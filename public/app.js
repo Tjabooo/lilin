@@ -50,6 +50,7 @@ import { createChannelStatic, STATIC_MIN_MS } from './channel-static.js'; // Liv
 import { createPauseScreen } from './pause-screen.js'; // the pause screen: logo + synopsis after a few seconds paused
 import { createStay } from './stinger.js'; // stinger: a scene during or after a film's credits (page, pause, credits card, room)
 import { createFiller } from './filler.js'; // filler: long anime's filler/mixed tags, Skip filler for Up next
+import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the folded Episode ratings grid on show pages
 import { createGettingReady } from './getting-ready.js';
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
@@ -2513,6 +2514,10 @@ function renderTitle() {
       reviews.section(rateKey, t.title), // reviews
       castRail(t.type, t.id) || castLine(t.type, t.id),
       moreLike(t.type, t.id),
+      tv && episodeRatings.section(t.id, { // ratings: watched and on-server marks; a cell shows its episode in the list
+        seen: (n, k) => seenEpisode(`tv:${t.id}`, n, k),
+        here: () => { const s = c.stateOf(); return new Set([...s.ready, ...s.onServer].filter((f) => f.episode != null).map((f) => `${f.season}:${f.episode}`)); },
+        open: (n) => $('#sheet-body .page-section.episodes')?.showEpisode?.(n) }),
       titleDetails.section(t.type, t.id))); // details
   if (tv && c.showId) themeMusic.enter(c.showId, themeUrl(c.stateOf().ready)); // theme: keeps going between seasons
   // A redraw keeps the keyboard where it was.
@@ -2645,6 +2650,7 @@ function episodeList(c) {
   if (t.id != null && state.status.search) {
     tvSeasons(t.id).then((list) => { tmdbSeasons = list || []; }, () => { tmdbSeasons = []; }).then(() => draw());
   }
+  section.showEpisode = (x) => { titleView.season.set(skey, x); draw(); return section; }; // ratings: a grid cell picks its season
   draw();
   return section;
 }
@@ -3958,6 +3964,8 @@ function renderMeButton() {
 }
 // details: crew, music, facts and links, folded away at the bottom of title pages (details.js)
 const titleDetails = createTitleDetails({ h, api, me: () => state.me, searchOn: () => Boolean(state.status.search), fmtRuntime });
+// ratings: every episode's TMDB score as a grid, folded away just above More details (episode-ratings.js)
+const episodeRatings = createEpisodeRatings({ h, cachedFor, me: () => state.me, searchOn: () => Boolean(state.status.search), seasons: tvSeasons });
 // theme: a show's theme song, softly, while its page is open (theme-music.js)
 const themeMusic = createThemeMusic({ h, icon, page: () => titleView.showId,
   quiet: () => Boolean(party) || state.sessions.length > 0 || ['in-player', 'trailer-live'].some((c) => document.body.classList.contains(c)),

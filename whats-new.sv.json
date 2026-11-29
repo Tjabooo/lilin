@@ -1,4 +1,13 @@
 {
+  "2026-11-29-episode-ratings": {
+    "title": "Betyg per avsnitt på seriesidor",
+    "items": {
+      "See how every episode rates": {
+        "title": "Se hur varje avsnitt får betyg",
+        "text": "En series sida har en ny del längst ner, Betyg per avsnitt: varje säsong på en rad och varje avsnitt färgat efter sitt betyg på TMDB, så att du ser var serien är som bäst, vilken säsong som dippar och vilka avsnitt alla pratar om. Tryck på ett för att hoppa till det i avsnittslistan. Den är stängd tills du öppnar den, ifall ett högt betyg avslöjar något."
+      }
+    }
+  },
   "2026-11-29-filler-guide": {
     "title": "Fillerguide för långa anime",
     "items": {

@@ -48,6 +48,7 @@ import * as profileHidden from './profile-hidden.js'; // hide from profile: titl
 import * as letterboxd from './letterboxd.js'; // profiles: a linked Letterboxd account's diary, stars and reviews
 import * as animeMap from './anime-map.js'; // MAL / AniList ids → Lilin titles (anime-list posters open the title page)
 import * as filler from './filler.js'; // filler: Anime Filler List's filler / mixed episodes of long anime
+import { episodeRatings } from './episode-ratings.js'; // ratings: the Ratings grid on show pages
 import * as animeLists from './anime-lists.js'; // profiles: linked MyAnimeList / AniList accounts (the Anime section)
 import * as tasteMatch from './taste-match.js'; // taste: Taste match on a friend's profile
 import { titleStinger } from './stinger.js'; // stinger: a scene during or after a film's credits
@@ -5574,6 +5575,15 @@ async function handleApi(req, res, url) {
     if (!tmdbOn()) return sendJson(res, 200, { episodes: [] });
     const d = await cachedTmdb(`/tv/${m[1]}/season/${m[2]}`, {}, 6 * 3600 * 1000);
     return sendJson(res, 200, { episodes: seasonEpisodes(d) });
+  }
+  // ratings: every season's TMDB episode scores for the folded Ratings grid (episode-ratings.js), from the same cached
+  // season details as the episode list; the page asks only when someone opens it.
+  if ((m = p.match(/^\/api\/tv\/(\d+)\/ratings$/)) && req.method === 'GET') {
+    if (!tmdbOn()) return sendJson(res, 200, { ratings: null });
+    return sendJson(res, 200, { ratings: await episodeRatings(m[1], {
+      show: (id) => cachedTmdb(`/tv/${id}`, {}, 6 * 3600 * 1000),
+      season: (id, n) => cachedTmdb(`/tv/${id}/season/${n}`, {}, 6 * 3600 * 1000),
+    }) });
   }
   // Anime get an Audio choice in the Download panel; `dubbed`: what this person last chose for it.
   if ((m = p.match(/^\/api\/title\/(movie|tv)\/(\d+)\/dub$/))) {

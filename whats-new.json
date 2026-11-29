@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-11-29-episode-ratings",
+  "date": "2026-11-29",
+  "title": "Episode ratings on show pages",
+  "items": [
+    {
+      "kind": "new",
+      "title": "See how every episode rates",
+      "text": "A show's page has a new Episode ratings section near the bottom: every season in a row, every episode coloured by its score on TMDB, so you can see where a show is at its best, which season dips and which episodes everyone talks about. Tap one to jump to it in the episode list. It stays closed until you open it, in case a high score gives something away."
+    }
+  ]
+},
+{
   "id": "2026-11-29-filler-guide",
   "date": "2026-11-29",
   "title": "Filler guide for long anime",

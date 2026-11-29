@@ -1,0 +1,107 @@
+/* ratings: "Episode ratings" on show pages (public/episode-ratings.js). The fold borrows More details' look (its
+   summary, chevron and hairlines from details.css) and sits right above it, the two sharing one hairline.
+   Cells: a diverging scale around 7.5-7.9 (neutral), pink below, green above (colour-blind safe, each arm one hue
+   with lightness stepping away from the middle), with its own steps for dark and light themes. The score is
+   always written in the cell, so colour is never the only cue. Marks use the cell's ink: a dot in the corner =
+   on the server, a bar along the bottom = watched. */
+
+.ep-ratings-section { margin-top: var(--s6); padding-bottom: 0; }
+.ep-ratings-section:not([hidden]) + .more-details-section { margin-top: 0; }
+.ep-ratings-section:not([hidden]) + .more-details-section .more-details { border-top: 0; }
+
+.ep-ratings {
+  --er-cell: 36px; --er-row: 30px; --er-gap: 2px; --er-label: 40px;
+  --er-ink-dark: #160f14; --er-ink-light: #f6f0f2;
+  /* dark themes: the middle is darkest, the ends brightest */
+  --er-p3: #fb89be; --er-p3-ink: var(--er-ink-dark);
+  --er-p2: #b7648a; --er-p2-ink: var(--er-ink-dark);
+  --er-p1: #89526b; --er-p1-ink: var(--er-ink-light);
+  --er-n:  #4e484d; --er-n-ink:  var(--er-ink-light);
+  --er-g1: #487249; --er-g1-ink: var(--er-ink-light);
+  --er-g2: #539556; --er-g2-ink: var(--er-ink-dark);
+  --er-g3: #71cd76; --er-g3-ink: var(--er-ink-dark);
+}
+/* light themes: the middle is lightest, the ends darkest */
+:root[data-scheme="light"] .ep-ratings {
+  --er-p3: #983f6b; --er-p3-ink: var(--er-ink-light);
+  --er-p2: #dd8aaf; --er-p2-ink: var(--er-ink-dark);
+  --er-p1: #f5c5d8; --er-p1-ink: var(--er-ink-dark);
+  --er-n:  #eee9ee; --er-n-ink:  var(--er-ink-dark);
+  --er-g1: #bcdfbc; --er-g1-ink: var(--er-ink-dark);
+  --er-g2: #7aba7c; --er-g2-ink: var(--er-ink-dark);
+  --er-g3: #27762f; --er-g3-ink: var(--er-ink-light);
+}
+@media (min-width: 900px) { .ep-ratings { --er-cell: 40px; --er-row: 32px; --er-label: 46px; } }
+
+.er-body { display: grid; gap: var(--s3); padding: var(--s1) 0 var(--s5); min-width: 0; }
+
+/* The grid scrolls sideways; season labels stay put on the left. */
+.er-scroll { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 6px; }
+.er-table { display: grid; gap: var(--er-gap); width: max-content; }
+.er-row { display: flex; gap: var(--er-gap); align-items: stretch; }
+.er-label {
+  position: sticky; left: 0; z-index: 1; flex: none; width: var(--er-label);
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  background: var(--velvet); box-shadow: var(--er-gap) 0 0 var(--velvet); color: var(--text-2); line-height: 1.05;
+}
+.er-label strong { font: 700 12px/1.1 var(--body); color: var(--text); font-variant-numeric: tabular-nums; }
+.er-label small { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.er-num {
+  flex: none; width: var(--er-cell); text-align: center;
+  font: 600 10.5px/1 var(--body); color: var(--text-3); font-variant-numeric: tabular-nums; padding-bottom: 2px;
+}
+
+.er-cell {
+  position: relative; flex: none; width: var(--er-cell); height: var(--er-row); padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: 4px; cursor: pointer;
+  font: 650 11.5px/1 var(--body); font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+  background: var(--er-c); color: var(--er-i);
+  transition: transform var(--d-1, .12s) var(--ease-out, ease-out), box-shadow var(--d-1, .12s);
+}
+@media (min-width: 900px) { .er-cell { font-size: 12.5px; } }
+.er-cell[data-step="p3"], .er-swatch[data-step="p3"] { --er-c: var(--er-p3); --er-i: var(--er-p3-ink); }
+.er-cell[data-step="p2"], .er-swatch[data-step="p2"] { --er-c: var(--er-p2); --er-i: var(--er-p2-ink); }
+.er-cell[data-step="p1"], .er-swatch[data-step="p1"] { --er-c: var(--er-p1); --er-i: var(--er-p1-ink); }
+.er-cell[data-step="n"],  .er-swatch[data-step="n"]  { --er-c: var(--er-n);  --er-i: var(--er-n-ink); }
+.er-cell[data-step="g1"], .er-swatch[data-step="g1"] { --er-c: var(--er-g1); --er-i: var(--er-g1-ink); }
+.er-cell[data-step="g2"], .er-swatch[data-step="g2"] { --er-c: var(--er-g2); --er-i: var(--er-g2-ink); }
+.er-cell[data-step="g3"], .er-swatch[data-step="g3"] { --er-c: var(--er-g3); --er-i: var(--er-g3-ink); }
+/* Too few votes: an empty slot. Not out yet: a dashed outline. */
+.er-cell.is-none { --er-c: color-mix(in srgb, var(--surface-2) 70%, transparent); --er-i: var(--text-3); }
+.er-cell.is-upcoming { --er-c: transparent; --er-i: var(--text-3); outline: 1px dashed var(--hairline-2); outline-offset: -1px; }
+:root[data-scheme="light"] .er-cell:not(.is-upcoming), :root[data-scheme="light"] .er-swatch { box-shadow: inset 0 0 0 1px rgb(0 0 0 / .07); }
+@media (hover: hover) { .er-cell:hover { transform: scale(1.08); z-index: 2; box-shadow: 0 0 0 2px var(--velvet), 0 0 0 3px var(--er-i); } }
+.er-cell:focus-visible { outline: 2px solid var(--bulb); outline-offset: 1px; z-index: 2; }
+
+/* Marks: on the server (corner dot), watched (bottom bar). In the cell's own ink, so they read on every colour. */
+.er-cell.is-here::before, .er-sample.is-here::before {
+  content: ""; position: absolute; top: 3px; right: 3px; width: 4px; height: 4px; border-radius: 50%;
+  background: currentColor; opacity: .85;
+}
+.er-cell.is-seen::after, .er-sample.is-seen::after {
+  content: ""; position: absolute; left: 6px; right: 6px; bottom: 3px; height: 2px; border-radius: 1px;
+  background: currentColor; opacity: .85;
+}
+
+/* The key: the seven steps with where each starts, then the marks that appear in this grid. */
+.er-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); font-size: 12px; color: var(--text-2); }
+.er-scale, .er-marks { display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 0; padding: 0; list-style: none; }
+.er-scale li { display: grid; justify-items: center; gap: 3px; min-width: 30px; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--text-3); }
+.er-swatch { display: block; width: 30px; height: 10px; border-radius: 3px; background: var(--er-c); }
+.er-marks { gap: 6px 14px; }
+.er-marks li { display: inline-flex; align-items: center; gap: 7px; }
+.er-sample { position: relative; display: inline-block; width: 22px; height: 18px; border-radius: 4px; background: var(--er-n); color: var(--er-n-ink); }
+.er-sample.is-seen::after { left: 4px; right: 4px; }
+.er-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-3); max-width: 64ch; }
+
+/* The episode a cell opened: lit for a moment in the episode list. */
+.ep.er-flash { animation: er-flash 2.1s var(--ease-out, ease-out); }
+@keyframes er-flash {
+  0%, 35% { background: color-mix(in srgb, var(--bulb) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bulb) 55%, transparent); }
+  100% { background: transparent; box-shadow: inset 0 0 0 1px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .er-cell { transition: none; }
+  .er-cell:hover { transform: none; }
+  .ep.er-flash { animation-duration: 3s; }
+}

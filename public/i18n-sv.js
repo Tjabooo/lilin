@@ -1,5 +1,20 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // Episode ratings (episode-ratings.js): the folded grid of TMDB episode scores on show pages
+  "Episode ratings": "Betyg per avsnitt",
+  "Every episode’s TMDB score, season by season": "Varje avsnitts betyg på TMDB, säsong för säsong",
+  "{0} on TMDB, {1} votes": "{0} på TMDB, {1} röster",
+  "Not out yet": "Inte ute än",
+  "Too few votes yet": "För få röster än",
+  "On the server": "På servern",
+  "Season average {0}": "Säsongens snitt {0}",
+  "S{0}": "S{0}",
+  "Colour key": "Färgförklaring",
+  "Scores from TMDB. Blank: fewer than {0} votes so far.": "Betyg från TMDB. Tom ruta: färre än {0} röster hittills.",
+  "Some seasons are missing for now.": "Några säsonger saknas just nu.",
+  "No episode ratings for this show yet.": "Inga avsnittsbetyg för den här serien än.",
+  "Too few people have rated this show’s episodes on TMDB for a grid yet.": "För få har betygsatt seriens avsnitt på TMDB för ett rutnät än.",
+  "Couldn’t load the ratings. Try again in a moment.": "Kunde inte läsa in betygen. Försök igen om en stund.",
   // Filler guide (filler.js): long anime's filler and mixed episodes, Skip filler
   "Filler": "Filler",
   "Mixed": "Blandat",
