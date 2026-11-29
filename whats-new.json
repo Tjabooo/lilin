@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-11-30-anime-songs-dub",
+  "date": "2026-11-30",
+  "title": "Cleaner anime songs, dub remembered",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Anime songs without code in the subtitles",
+      "text": "Song lyrics in some anime (like the Attack on Titan opening) showed strings of numbers and letters, cut-up words and repeated syllables. Now the line shows once, cleanly, with its translation."
+    },
+    {
+      "kind": "fix",
+      "title": "Dub stays on for the next episode",
+      "text": "If you switch an anime to the English dub in the Audio menu, the next episodes start in English too, instead of going back to Japanese every time. Switching back to Japanese is remembered the same way."
+    }
+  ]
+},
+{
   "id": "2026-11-29-foreign-parts-off",
   "date": "2026-11-29",
   "title": "Foreign-language lines with subtitles off",

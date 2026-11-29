@@ -1,4 +1,17 @@
 {
+  "2026-11-30-anime-songs-dub": {
+    "title": "Snyggare animelåtar, dubben kommer ihåg",
+    "items": {
+      "Anime songs without code in the subtitles": {
+        "title": "Animelåtar utan kod i undertexterna",
+        "text": "Låttexter i vissa anime (som öppningen i Attack on Titan) visade rader av siffror och bokstäver, avhuggna ord och upprepade stavelser. Nu visas raden en gång, rent, med sin översättning."
+      },
+      "Dub stays on for the next episode": {
+        "title": "Dubben ligger kvar till nästa avsnitt",
+        "text": "Byter du en anime till engelsk dubb i Ljud-menyn börjar nästa avsnitt också på engelska, i stället för att gå tillbaka till japanska varje gång. Byter du tillbaka till japanska kommer det också ihåg det."
+      }
+    }
+  },
   "2026-11-29-foreign-parts-off": {
     "title": "Repliker på andra språk utan undertexter",
     "items": {

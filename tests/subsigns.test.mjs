@@ -58,3 +58,20 @@ test('3D subtitles (every cue twice, one per eye) show each line once', () => {
   const plain = [cue(1, 1, 2, 'Hello.'), cue(2, 3, 4, 'Hello.')].join('\n\n');
   assert.equal(dropStereoTwins(plain), plain);
 });
+
+test('karaoke song: drawings, drop caps and per-syllable copies become one line (Attack on Titan OP)', () => {
+  const shape = 'm 60 0 b 45 21 21 45 0 60 b 22.5 76.5 43.5 97.5 60 120 b 81 105 103.5 82.5 120 60 b 106.5 39 84 16.5 60 0';
+  const srt = [
+    cue(1, 10, 15, sign('{\\an3}We are the hunters!')), cue(2, 10, 15, sign('{\\an7}W')), cue(3, 10, 15, sign(`{\\an7}${shape}`)),
+    cue(4, 10, 15, sign('{\\an7}ir sind die Jäger!')), cue(5, 11, 15, sign('{\\an7}ir')), cue(6, 12, 13, sign('{\\an7}sind')),
+    cue(7, 13, 15, sign('{\\an7}Jä')), talk(40),
+  ].join('\n\n');
+  const out = bodies(tidySigns(srt));
+  assert.equal(out[0], '{\\an8}We are the hunters! · Wir sind die Jäger!');
+  assert.ok(!out.some((b) => /m 60 0|^\{\\an8\}(ir|sind|Jä)$/.test(b)));
+});
+
+test('a drawing left as text is dropped even without fonts', () => {
+  const srt = [cue(1, 1, 2, 'Hello.'), cue(2, 2, 3, 'm 0 0 l 100 0 100 100 0 100'), cue(3, 3, 4, 'Bye.')].join('\n\n');
+  assert.deepEqual(bodies(tidySigns(srt)), ['Hello.', 'Bye.']);
+});

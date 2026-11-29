@@ -23,12 +23,44 @@ const faceOf = (text) => /<font\b[^>]*\bface="([^"]+)"/i.exec(text)?.[1] || null
 const visible = (text) => text.replace(/<[^>]*>/g, '').replace(/\{[^}]*\}/g, '').replace(/\\N/gi, ' ')
   .replace(/\s+/g, ' ').trim();
 
+// An ASS vector drawing (\p1): "m 60 0 b 45 21 ...". SRT has no drawing mode, so ffmpeg leaves the shape's
+// commands behind as text (song frames in Attack on Titan's opening).
+const DRAWING = /^m\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?(?:\s+(?:[mnlbspc]|-?\d+(?:\.\d+)?))*$/i;
+export const isDrawing = (text) => DRAWING.test(visible(text));
+
+// Drops drawing lines from every cue (and cues left with nothing to read).
+export function dropDrawings(srt) {
+  const text = String(srt);
+  if (!/\bm\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+[lbsp]\s/i.test(text)) return text;
+  const blocks = text.split(/(\n\s*\n)/);
+  const out = [];
+  for (let i = 0; i < blocks.length; i += 2) {
+    const lines = blocks[i].split('\n');
+    const at = lines.findIndex((l) => TIME.test(l));
+    const kept = lines.filter((l, j) => j <= at || !isDrawing(l));
+    // Only the shape was there to read: the whole cue goes.
+    if (kept.length < lines.length && !kept.slice(at + 1).some((l) => visible(l))) continue;
+    out.push(kept.join('\n'), blocks[i + 1] ?? '');
+  }
+  return out.join('');
+}
+
+// Karaoke and drop caps: a big first letter typeset apart from the rest of its line ("W" + "ir sind die Jäger!").
+function joinDropCaps(pieces) {
+  const out = [];
+  for (let i = 0; i < pieces.length; i++) {
+    if (/^\p{Lu}$/u.test(pieces[i]) && /^\p{Ll}/u.test(pieces[i + 1] || '')) { out.push(pieces[i] + pieces[i + 1]); i++; }
+    else out.push(pieces[i]);
+  }
+  return out;
+}
+
 const SHORT = 2; // a piece this short, in a group with others like it, is one letter of a typeset word
 const SHORT_RUN = 3; // ... when the group has at least this many
 const FRAME_GAP = 60; // ms between two copies of a sign that still count as one (re-sent per frame)
 
 export function tidySigns(srt) {
-  const text = String(srt);
+  const text = dropDrawings(srt);
   if (!/<font\b[^>]*\bface=/i.test(text)) return text;
   const blocks = text.replace(/^﻿/, '').replace(/^\s+/, '').split(/\n\s*\n/);
   const cues = [];
@@ -69,11 +101,26 @@ export function tidySigns(srt) {
     if (placed.has(key)) continue;
     placed.add(key);
     const group = groups.get(key);
-    let pieces = group.map((g) => visible(g.body)).filter(Boolean);
+    let pieces = joinDropCaps(group.map((g) => visible(g.body)).filter(Boolean));
     if (pieces.filter((p) => [...p].length <= SHORT).length >= SHORT_RUN) pieces = pieces.filter((p) => [...p].length > SHORT);
     pieces = [...new Set(pieces)];
     if (!pieces.length) continue;
-    out.push({ start: c.start, end: c.end, sign: pieces.join(' · ') });
+    out.push({ start: c.start, end: c.end, pieces });
+  }
+  // Karaoke: the whole sung line stays up while each syllable is drawn again on top of it as it's sung
+  // ("ir", "sind", "Jä"). A piece already inside a longer sign on screen for its whole time goes.
+  const signs = out.filter((c) => c.pieces);
+  for (const c of signs) {
+    c.pieces = c.pieces.filter((piece) => {
+      const low = piece.toLowerCase();
+      return !signs.some((o) => o.start <= c.start && o.end >= c.end
+        && o.pieces.some((q) => q !== piece && q.length > piece.length && q.toLowerCase().includes(low)));
+    });
+  }
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (!out[i].pieces) continue;
+    if (out[i].pieces.length) out[i].sign = out[i].pieces.join(' · ');
+    else out.splice(i, 1);
   }
 
   // The same sign re-sent frame after frame (moving camera) → one cue for the whole run.

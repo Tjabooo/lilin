@@ -6332,7 +6332,7 @@ function renderAudioControls() {
     const rows = choices.map(track => {
       const status = h('span', { class: 'audio-row-status' });
       const button = h('button', { type: 'button', role: 'menuitemradio', class: 'cc-item', tabindex: '-1',
-        'data-audio-index': track.index, onclick: () => { if (current?.audio) current.audio.ownPick = true; selectAudioTrack(track.index); } }, h('span', {}, track.label), status);
+        'data-audio-index': track.index, onclick: () => { if (current?.audio) current.audio.ownPick = true; rememberAudioLanguage(current, track); selectAudioTrack(track.index); } }, h('span', {}, track.label), status);
       audioRows.set(track.index, { button, status });
       return button;
     });
@@ -6587,6 +6587,12 @@ async function remapBridgedAudio(session, a, index) {
   return match.index;
 }
 
+// Picked in the Audio menu: an anime's next episode starts on the same language (English dub or Japanese).
+function rememberAudioLanguage(f, track) {
+  const language = audioLanguage(track?.language);
+  if (!f?.kind || !['en', 'ja'].includes(language)) return;
+  api(`/api/media/${f.kind}/${encodeURIComponent(mediaId(f))}/audio-language`, jsonPost({ language })).catch(() => {});
+}
 async function selectAudioTrack(index) {
   const session = current, a = session?.audio;
   if (!a || audioSuppressed() || !a.tracks.some(t => t.index === index)) return;

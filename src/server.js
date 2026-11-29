@@ -5612,6 +5612,15 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, { anime: anime.isAnimeDetails(d), dubbed: Boolean(user.settings?.dubbed?.includes(`${m[1]}:${m[2]}`)) });
   }
+  // The player's Audio menu: English or Japanese picked on an anime is remembered like the Download panel's
+  // choice, so the next episode starts on the same audio.
+  if ((m = p.match(/^\/api\/media\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/audio-language$/)) && req.method === 'POST') {
+    const language = String((await readJson(req)).language || '').toLowerCase();
+    const { info } = await subsTarget(user, m[1], m[2]);
+    const ctx = info?.title ? anime.contextForTitle(info.title) : null;
+    if (ctx && /^(en|ja)$/.test(language)) rememberDub(user, ctx.type, ctx.id, language === 'en');
+    return sendJson(res, 200, { ok: true, remembered: Boolean(ctx) });
+  }
   // filler: a long anime's filler guide (filler.js) for its title page, in TMDB's numbering; pending while it's read.
   if ((m = p.match(/^\/api\/filler\/tv\/(\d+)$/)) && req.method === 'GET') {
     if (!filler.enabled() || !tmdbOn()) return sendJson(res, 200, { guide: null });
@@ -6630,7 +6639,7 @@ async function handleRequest(req, res) {
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/move|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
         || /^\/api\/(me|me\/progress|me\/seen|me\/continue\/hide|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
-        || /^\/api\/title\/(movie|tv)\/\d+\/dub$/.test(url.pathname) || /^\/api\/watchlist(?:\/seen)?$/.test(url.pathname) || /^\/api\/travel(?:\/remove)?$/.test(url.pathname)
+        || /^\/api\/title\/(movie|tv)\/\d+\/dub$/.test(url.pathname) || /^\/api\/media\/(lib|dl|part)\/[A-Za-z0-9_-]+\/audio-language$/.test(url.pathname) || /^\/api\/watchlist(?:\/seen)?$/.test(url.pathname) || /^\/api\/travel(?:\/remove)?$/.test(url.pathname)
         || /^\/api\/admin\/notes(?:\/import|\/\d+(?:\/(?:trash|restore|share|unshare))?)?$/.test(url.pathname)
         || /^\/api\/admin\/notes\/uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?$/.test(url.pathname)
         || /^\/api\/live\/(?:channels|[\w-]{1,40}\/(?:tune|chat\/delete))$/.test(url.pathname)
