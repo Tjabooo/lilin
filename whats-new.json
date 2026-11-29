@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-11-29-pause-title",
+  "date": "2026-11-29",
+  "title": "The pause screen names the right show",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Paused episodes show their own title",
+      "text": "Pausing an episode that was still downloading could show a film that happens to share a number with the show in the movie database, so The Amazing World of Gumball said Valmont. Now the pause screen always shows the show, its episode and what the episode is about."
+    }
+  ]
+},
+{
   "id": "2026-11-29-tv-screensaver",
   "date": "2026-11-29",
   "title": "A screensaver on the TV apps",

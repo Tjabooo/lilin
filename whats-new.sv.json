@@ -1,4 +1,13 @@
 {
+  "2026-11-29-pause-title": {
+    "title": "Pausskärmen visar rätt serie",
+    "items": {
+      "Paused episodes show their own title": {
+        "title": "Pausade avsnitt visar sin egen titel",
+        "text": "Om du pausade ett avsnitt som fortfarande laddades ner kunde det visa en film som råkar ha samma nummer som serien i filmdatabasen, så The Amazing World of Gumball blev Valmont. Nu visar pausskärmen alltid serien, avsnittet och vad avsnittet handlar om."
+      }
+    }
+  },
   "2026-11-29-tv-screensaver": {
     "title": "En skärmsläckare i tv-apparna",
     "items": {

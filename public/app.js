@@ -3174,12 +3174,12 @@ async function applyLive() {
   if (has('travel')) jobs.push(loadTravel());
   if (has('push')) { pushView.loaded = false; if (settingsOpen() && !editingSettings()) jobs.push(loadPush().then(renderSettings)); }
   if (has('match')) pickUi.onLive(); // pick: Pick together
+  if (has('invites')) { invite.forget(); invite.refresh('lilin'); if (state.view === 'you' && location.hash.includes('invite')) renderSettingsWhenStill(); } // asking to invite someone
   // friends, Moments and answers to your ideas: You's For you and its tab dot (+ the friend request popup elsewhere)
   if (has('moments')) { momentsUI.invalidate(); jobs.push(momentsUI.load().then(() => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); })); }
   if (has('friends') || has('people')) { friendsUI.invalidate(); jobs.push(friendsUI.load().then(() => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); else maybeAskFriends(); })); }
   if (has('ideas')) { ideasView.loaded = false; if (settingsOpen() || !state.me?.isOwner) jobs.push(loadIdeas().then(() => { updateYouDot(); if (settingsOpen() && !editingSettings()) renderSettingsWhenStill(); })); }
   if (has('social') || has('avatars')) social.refreshRates();
-  if (has('invites')) { invite.forget(); invite.refresh('lilin'); if (state.view === 'you' && location.hash.includes('invite')) renderSettingsWhenStill(); } // asking to invite someone
   if (has('reviews') || has('social') || has('avatars') || has('people')) reviews.refresh(); // reviews
   if ((has('parties') || has('avatars') || has('match')) && view === 'live') jobs.push(loadParties().then(() => { if (state.view === 'live') renderLive(); }));
   if (has('me') || has('people') || has('avatars')) {
@@ -7352,23 +7352,27 @@ const pauseScreen = createPauseScreen({ h, playerEl, stage, video,
   info: pauseInfo,
   onRest: (on) => { if (on) { clearTimeout(uiTimer); setUi(false); } else showPlayerUi(); } });
 async function pauseInfo(s) {
-  const show = s.show != null ? state.libraryShows.find((x) => x.id === s.show) : null;
-  const type = show ? 'tv' : 'movie', id = show ? show.tmdbId : s.tmdbId;
-  let synopsis = show ? '' : s.overview || '', logo = null, stayNote = null;
+  // An episode still downloading (Play now) belongs to a show the library doesn't list yet. It's still a show and its
+  // tmdbId is the show's TV id: read as a film id, Gumball (TV 37606) became Valmont (film 37606).
+  const episodic = s.show != null || s.season != null;
+  const show = !episodic ? null : (s.show != null && state.libraryShows.find((x) => x.id === s.show))
+    || (s.tmdbId != null && state.libraryShows.find((x) => Number(x.tmdbId) === Number(s.tmdbId))) || null;
+  const type = episodic ? 'tv' : 'movie', id = show?.tmdbId ?? s.tmdbId;
+  let synopsis = episodic ? '' : s.overview || '', logo = null, stayNote = null;
   if (id && state.status.search) {
     const page = await pageInfo(type, id).catch(() => null);
-    if (!show) stayNote = stayCredits.pauseLine(page?.stinger); // stinger
+    if (!episodic) stayNote = stayCredits.pauseLine(page?.stinger); // stinger
     if (page?.logo?.url) {
       const big = innerWidth * (devicePixelRatio || 1) > 900;
       const tone = await logoTone(page.logo.url).catch(() => null);
       logo = { url: big ? page.logo.url.replace('/t/p/w500/', '/t/p/original/') : page.logo.url, dark: tone !== null && tone < 0.3 };
     }
-    if (show && s.season != null && s.episode != null) {
+    if (episodic && s.season != null && s.episode != null) {
       const d = await cachedFor(`/api/tv/${id}/season/${s.season}`, 60 * 60 * 1000).catch(() => null);
       synopsis = d?.episodes?.find((e) => e.number === s.episode)?.overview || '';
-    } else if (!show && !synopsis) synopsis = state.library.find((f) => f.id === s.id)?.overview || '';
+    } else if (!episodic && !synopsis) synopsis = state.library.find((f) => f.id === s.id)?.overview || '';
   }
-  return { kicker: T('You’re watching'), name: show?.title || s.filmTitle || s.title || '', episode: show ? playerEpisodeText(s) : '',
+  return { kicker: T('You’re watching'), name: show?.title || s.filmTitle || s.title || '', episode: episodic ? playerEpisodeText(s) : '',
     synopsis: synopsis || show?.overview || '', logo, stay: stayNote };
 }
 
