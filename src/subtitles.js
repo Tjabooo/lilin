@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf } from './subfix.js';
 import { applyProofread, enqueue as queueProofread } from './subllm.js';
 import { tidySigns } from './subsigns.js';
+import { unrollCaptions, unshout } from './subcaptions.js';
 
 const API_KEY = process.env.OPENSUBTITLES_API_KEY || '';
 const USER = process.env.OPENSUBTITLES_USER || '';
@@ -503,7 +504,13 @@ export async function readSubtitle(file, lang) {
   text = dropStereoTwins(text);
   // Fansub signs (text in the picture, typeset word by word or letter by letter) → one cue at the top.
   text = tidySigns(text);
-  return assBraces(cleanSubtitle(text, { lang, file: p, mtimeMs: st.mtimeMs, variant: proofread, characters, reference }));
+  // TV captions: roll-up lines (each shown two or three times as they scroll) → plain two-line cues,
+  // and ALL CAPS lowered so the English fixer can put sentence capitals and names back.
+  text = unrollCaptions(text);
+  let speakers = [];
+  if (lang === 'en') ({ text, names: speakers } = unshout(text));
+  const names = speakers.length ? [...characters, ...speakers] : characters;
+  return assBraces(cleanSubtitle(text, { lang, file: p, mtimeMs: st.mtimeMs, variant: proofread, characters: names, reference }));
 }
 
 // Subtitles made for 3D side-by-side video repeat every cue with the same timing and text, placed once

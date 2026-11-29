@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-11-29-tv-captions",
+  "date": "2026-11-29",
+  "title": "TV captions read like subtitles",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more lines repeating as they scroll",
+      "text": "Some shows come with TV captions that scroll up one line at a time, so every line showed two or three times, stacked on top of each other (The Amazing World of Gumball did this). Lilin now turns those into normal subtitles: each line once, two at a time, with a dash when two people talk."
+    },
+    {
+      "kind": "improved",
+      "title": "ALL CAPS subtitles in normal case",
+      "text": "English subtitles written all in capitals now show in normal sentence case, with names still capitalised."
+    }
+  ]
+},
+{
   "id": "2026-11-29-pause-title",
   "date": "2026-11-29",
   "title": "The pause screen names the right show",

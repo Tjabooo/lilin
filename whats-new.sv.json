@@ -1,4 +1,17 @@
 {
+  "2026-11-29-tv-captions": {
+    "title": "Tv-textning läses som vanliga undertexter",
+    "items": {
+      "No more lines repeating as they scroll": {
+        "title": "Inga fler rader som upprepas när de rullar",
+        "text": "Vissa serier har tv-textning som rullar upp en rad i taget, så varje rad visades två eller tre gånger, staplade på varandra (The Amazing World of Gumball gjorde så). Nu gör Lilin om dem till vanliga undertexter: varje rad en gång, två åt gången, med tankstreck när två personer pratar."
+      },
+      "ALL CAPS subtitles in normal case": {
+        "title": "Undertexter i VERSALER visas normalt",
+        "text": "Engelska undertexter skrivna helt i versaler visas nu med vanliga stora och små bokstäver, och namn får fortfarande stor bokstav."
+      }
+    }
+  },
   "2026-11-29-pause-title": {
     "title": "Pausskärmen visar rätt serie",
     "items": {
