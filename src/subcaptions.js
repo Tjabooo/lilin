@@ -158,3 +158,7 @@ export function fillForeignParts(srt, forcedSrt) {
   const kept = main.filter((m) => sayable(m.lines) || !add.some((f) => f.start < m.end + 10 && f.end > m.start));
   return toSrt([...kept, ...add].sort((a, b) => a.start - b.start));
 }
+
+// Cues that introduce a speaker's foreign line and then give none ("ÁLVARO [IN SPANISH]:"). Described sound
+// ("(NEWS REPORT IN SPANISH)") isn't a gap: nobody is meant to follow it.
+export const languageGaps = (srt) => parseCues(srt).filter((c) => { const t = plain(c.lines.join(' ')); return LANGUAGE_NOTE.test(t) && /:\s*$/.test(t); }).length;

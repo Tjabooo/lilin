@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf, looksEnglish } from './subfix.js';
 import { applyProofread, enqueue as queueProofread } from './subllm.js';
 import { tidySigns } from './subsigns.js';
-import { unrollCaptions, unshout, fillForeignParts } from './subcaptions.js';
+import { unrollCaptions, unshout, fillForeignParts, languageGaps } from './subcaptions.js';
 
 const API_KEY = process.env.OPENSUBTITLES_API_KEY || '';
 const USER = process.env.OPENSUBTITLES_USER || '';
@@ -217,7 +217,7 @@ export function promoteFullSidecar(file, lang) {
 // Release packs often ship "<stem>.srt" with no language in the name (the Day of the Jackal WEB-DL pack: the
 // streaming service's own English subtitles, the only ones that translate the Spanish scenes). An English one
 // becomes "<stem>.en.srt". A downloaded "<stem>.en.srt" already there moves aside to "<stem>.en.download.srt" when
-// the release's file is clearly fuller: that's the foreign-language lines a download leaves out.
+// the release's file is clearly fuller or translates foreign speech the download only names.
 const adopted = new Map(); // bare path -> "size:mtime" already checked
 export function adoptUntaggedSidecar(file) {
   const bare = `${stem(file)}.srt`;
@@ -233,7 +233,11 @@ export function adoptUntaggedSidecar(file) {
   const target = sidecarPath(file, 'en');
   try {
     if (fs.existsSync(target)) {
-      if (lines < cueCount(target) * 1.15) return; // only clearly fuller (foreign lines a download left out)
+      // Only when clearly fuller, or when the download leaves foreign speech untranslated ("[IN SPANISH]:") and this doesn't.
+      const have = cueCount(target);
+      let gaps = 0;
+      try { gaps = languageGaps(decodeText(fs.readFileSync(target))); } catch { /* unreadable: fuller wins */ }
+      if (lines < have * 1.15 && !(gaps > 0 && languageGaps(text) < gaps && lines >= have * 0.9)) return;
       const aside = `${stem(file)}.en.download.srt`;
       if (fs.existsSync(aside)) return;
       fs.renameSync(target, aside);

@@ -34,3 +34,13 @@ test('a clearly fuller release file replaces a download, which is kept; a simila
   assert.equal((fs.readFileSync(path.join(dir, 'B.en.srt'), 'utf8').match(/-->/g) || []).length, 290);
   assert.ok(fs.existsSync(path.join(dir, 'B.srt')));
 });
+
+test('a download that only names the foreign language loses to a release file that translates it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-untagged-'));
+  const v = path.join(dir, 'C.mp4');
+  fs.writeFileSync(v, '');
+  fs.writeFileSync(path.join(dir, 'C.en.srt'), `${english(290)}\n\n291\n00:20:00,000 --> 00:20:02,000\nÁLVARO [IN SPANISH]:\n`);
+  fs.writeFileSync(path.join(dir, 'C.srt'), `${english(290)}\n\n291\n00:20:00,000 --> 00:20:02,000\n[IN SPANISH]\nFamily!\n`);
+  findSidecar(v, 'en');
+  assert.match(fs.readFileSync(path.join(dir, 'C.en.srt'), 'utf8'), /Family!/);
+});
