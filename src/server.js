@@ -52,6 +52,7 @@ import { episodeRatings } from './episode-ratings.js'; // ratings: the Ratings g
 import * as animeLists from './anime-lists.js'; // profiles: linked MyAnimeList / AniList accounts (the Anime section)
 import * as tasteMatch from './taste-match.js'; // taste: Taste match on a friend's profile
 import { titleStinger } from './stinger.js'; // stinger: a scene during or after a film's credits
+import * as screensaver from './screensaver.js'; // the TV apps' library screensaver deck
 import * as scout from './scout.js'; // scout: the idea scout agent's ideas in the owner's inbox
 import * as reviews from './reviews.js'; // reviews: stars + written reviews (reviews.js)
 import * as lists from './lists.js'; // lists: shelves people put together and share (lists.js)
@@ -5773,6 +5774,10 @@ async function handleApi(req, res, url) {
     });
   }
   if (p === '/api/library') return sendJson(res, 200, localizedLibrary(await libraryView(user)));
+  // screensaver: the TV apps' slideshow of titles on the server (src/screensaver.js)
+  if (p === '/api/tv/screensaver' && req.method === 'GET') {
+    return sendJson(res, 200, screensaver.deckFor(user, await libraryView(user), { nameOf: personName, disliked: social.dislikedKeys(user.id) }));
+  }
   // Add videos already on the server to your library (no copy is made).
   if (p === '/api/library/identify') {
     if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can change a film’s identity.');

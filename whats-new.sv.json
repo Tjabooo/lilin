@@ -1,4 +1,13 @@
 {
+  "2026-11-29-tv-screensaver": {
+    "title": "En skärmsläckare i tv-apparna",
+    "items": {
+      "The TV shows your library while it waits": {
+        "title": "Tv:n visar biblioteket medan den väntar",
+        "text": "När Samsung- eller Android TV-appen står kvar på en meny i 5 minuter blir den ett lugnt bildspel med bilder från filmer och serier på Lilin, med en rad som \"Lades till i går\" eller \"ebis favorit\". Bilden byts var 20:e sekund och titeln och klockan flyttar sig lite varje gång, så att inget bränns in i skärmen. Tryck OK för att öppna det som visas, eller någon annan knapp för att komma tillbaka dit du var. Den startar aldrig medan något spelas eller är pausat. Vem tittar? → Inställningar stänger av den eller låter den vänta i 15 minuter."
+      }
+    }
+  },
   "2026-11-29-episode-ratings": {
     "title": "Betyg per avsnitt på seriesidor",
     "items": {

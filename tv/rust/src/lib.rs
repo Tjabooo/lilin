@@ -109,6 +109,8 @@ pub enum AppJob {
     Redraw,
     Toast,
     Ignore,
+    /// The library screensaver's idle check (screens/screensaver.rs).
+    Idle,
 }
 
 pub enum Nav {
@@ -139,6 +141,14 @@ pub trait Screen {
         false
     }
     fn is_home(&self) -> bool {
+        false
+    }
+    /// A browse screen (a menu, never the player): the library screensaver may take over when it sits idle.
+    fn idle_ok(&self) -> bool {
+        false
+    }
+    /// Closing it leaves the screen below as it was (no `refresh`): the screensaver.
+    fn passive(&self) -> bool {
         false
     }
 }
@@ -276,6 +286,8 @@ pub struct Cx {
     pub hidden: bool,
     /// The screen on top (screens that poll check they're the one showing).
     pub top: u32,
+    /// When someone last pressed a key or the screen changed (screens/screensaver.rs).
+    pub idle: screens::screensaver::Idle,
 }
 
 impl Cx {
@@ -450,7 +462,11 @@ impl App {
                 self.apply(n);
             }
         }
-        self.cx.top = self.stack.last().map(|s| s.sid()).unwrap_or(0);
+        let top = self.stack.last().map(|s| s.sid()).unwrap_or(0);
+        if top != self.cx.top {
+            self.cx.idle.from = self.cx.now; // a new screen: the screensaver's wait starts over
+        }
+        self.cx.top = top;
         let video = self.stack.last().map(|s| s.video()).unwrap_or(false);
         if video != self.video {
             self.video = video;
@@ -466,11 +482,15 @@ impl App {
                     host::quit();
                     return;
                 }
+                let mut passive = false;
                 if let Some(mut s) = self.stack.pop() {
+                    passive = s.passive();
                     s.leave(&mut self.cx);
                 }
                 if let Some(t) = self.stack.last_mut() {
-                    t.refresh(&mut self.cx);
+                    if !passive {
+                        t.refresh(&mut self.cx);
+                    }
                 }
             }
             Nav::Replace(s) => {
@@ -545,6 +565,7 @@ impl App {
     }
 
     fn app_job(&mut self, job: AppJob, j: u32, res: Option<Res>) {
+        let idle_ok = self.stack.last().map(|s| s.idle_ok()).unwrap_or(false);
         let cx = &mut self.cx;
         match job {
             AppJob::Library => {
@@ -593,6 +614,7 @@ impl App {
                 }
             }
             AppJob::Ignore => {}
+            AppJob::Idle => screens::screensaver::fire(cx, idle_ok),
         }
     }
 }
@@ -666,6 +688,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         upgraded: Vec::new(),
         hidden: false,
         top: 0,
+        idle: Default::default(),
     };
     unsafe {
         APP = Some(App { cx, stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false });
@@ -674,6 +697,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
     let boot = screens::pair::Boot::new(&mut a.cx, None);
     a.stack.push(Box::new(boot));
     a.settle();
+    screens::screensaver::arm(&mut a.cx);
 }
 
 #[no_mangle]
@@ -686,6 +710,7 @@ pub extern "C" fn key(code: i32, ch: u32) -> i32 {
     let a = app();
     a.cx.auto_chain = 0; // someone is there: Up next may chain again
     a.cx.now = host::time();
+    a.cx.idle.from = a.cx.now; // and the screensaver waits again
     let norm = if code == key::BACKSPACE || code == key::ESC { key::BACK } else { code };
     let k = Key { code: norm, raw: code, ch: if ch > 0 { char::from_u32(ch) } else { None } };
     let handled = match a.stack.last_mut() {

@@ -367,6 +367,10 @@ pub fn genre_grid(cx: &mut Cx, g: &Value, ty: &'static str) {
 }
 
 impl Screen for Discover {
+    /// A menu: the library screensaver may take over when it sits idle (screens/screensaver.rs).
+    fn idle_ok(&self) -> bool {
+        true
+    }
     fn sid(&self) -> u32 {
         self.sid
     }
@@ -542,6 +546,10 @@ pub fn docs_grid(cx: &mut Cx, c: &Value, title: &str) {
 }
 
 impl Screen for Docs {
+    /// A menu: the library screensaver may take over when it sits idle (screens/screensaver.rs).
+    fn idle_ok(&self) -> bool {
+        true
+    }
     fn sid(&self) -> u32 {
         self.sid
     }

@@ -8,6 +8,7 @@ pub mod pair;
 pub mod player;
 pub mod profiles;
 pub mod ready;
+pub mod screensaver;
 pub mod search;
 pub mod show;
 pub mod svt;

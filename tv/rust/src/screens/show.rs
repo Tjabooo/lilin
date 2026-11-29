@@ -70,6 +70,10 @@ impl ShowScreen {
 }
 
 impl Screen for ShowScreen {
+    /// A menu: the library screensaver may take over when it sits idle (screens/screensaver.rs).
+    fn idle_ok(&self) -> bool {
+        true
+    }
     fn sid(&self) -> u32 {
         self.sid
     }

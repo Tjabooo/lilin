@@ -142,8 +142,10 @@ fn initial(cx: &mut Cx, label: &str, r: Rect, alpha: f32) {
 pub struct Picker {
     sid: u32,
     list: Vec<Profile>,
-    /// The focused tile (the last one is Add profile); None = the Manage button under the row.
+    /// The focused tile (the last one is Add profile); None = the buttons under the row.
     at: Option<usize>,
+    /// Which button under the row: 0 Manage profiles, 1 Settings (this TV's own: the screensaver).
+    foot: usize,
     managing: bool,
     /// The tile waiting for a second OK to be removed.
     confirm: Option<usize>,
@@ -157,7 +159,7 @@ impl Picker {
         let sid = cx.sid();
         let current = cx.token().unwrap_or_default();
         let at = list.iter().position(|p| p.token == current).unwrap_or(0);
-        Picker { sid, list, at: Some(at), managing: false, confirm: None, home_ok, lit: Lit::default(), shown: Ease::at(0.0) }
+        Picker { sid, list, at: Some(at), foot: 0, managing: false, confirm: None, home_ok, lit: Lit::default(), shown: Ease::at(0.0) }
     }
     fn tiles(&self) -> usize {
         self.list.len() + if self.managing { 0 } else { 1 }
@@ -218,7 +220,7 @@ impl Screen for Picker {
         let y = 420.0;
         match self.at {
             Some(k) => self.lit.focus(1000 + k as u64),
-            None => self.lit.focus(1),
+            None => self.lit.focus(1 + if self.managing { 0 } else { self.foot as u64 }),
         }
         self.lit.step(cx);
         for k in 0..n {
@@ -262,12 +264,23 @@ impl Screen for Picker {
         let label = if self.managing { t!("Done") } else { t!("Manage profiles") };
         let w = ui::pill_w(cx, label, f, 34.0, 220.0);
         let lit = self.lit.get(1);
-        ui::pill(cx, rect(960.0 - w / 2.0, 860.0, w, 74.0), label, f, ui::Pill::Quiet, lit);
+        if self.managing {
+            ui::pill(cx, rect(960.0 - w / 2.0, 860.0, w, 74.0), label, f, ui::Pill::Quiet, lit);
+        } else {
+            // Manage profiles and this TV's Settings (the screensaver: screens/screensaver.rs), side by side.
+            let sl = t!("Settings");
+            let sw = ui::pill_w(cx, sl, f, 34.0, 220.0);
+            let x = 960.0 - (w + 24.0 + sw) / 2.0;
+            ui::pill(cx, rect(x, 860.0, w, 74.0), label, f, ui::Pill::Quiet, lit);
+            ui::pill(cx, rect(x + w + 24.0, 860.0, sw, 74.0), sl, f, ui::Pill::Quiet, self.lit.get(2));
+        }
         cx.g.pop_alpha();
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         let n = self.tiles();
         match k.code {
+            key::LEFT if self.at.is_none() => self.foot = 0,
+            key::RIGHT if self.at.is_none() => self.foot = if self.managing { 0 } else { 1 },
             key::LEFT => {
                 if let Some(at) = self.at {
                     self.at = Some(at.saturating_sub(1));
@@ -290,6 +303,10 @@ impl Screen for Picker {
                 }
             }
             key::ENTER => match self.at {
+                None if self.foot == 1 && !self.managing => {
+                    let s = super::screensaver::Settings::new(cx);
+                    cx.push(Box::new(s));
+                }
                 None => {
                     self.managing = !self.managing;
                     self.confirm = None;

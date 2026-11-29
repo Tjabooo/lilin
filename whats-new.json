@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-11-29-tv-screensaver",
+  "date": "2026-11-29",
+  "title": "A screensaver on the TV apps",
+  "items": [
+    {
+      "kind": "new",
+      "title": "The TV shows your library while it waits",
+      "text": "When the Samsung or Android TV app sits on a menu for 5 minutes, it turns into a slow slideshow of pictures from films and shows on Lilin, with a line like \"Added yesterday\" or \"ebi's pick\". The picture changes every 20 seconds and the title and clock move a little each time, so nothing burns into the screen. Press OK to open what's showing, or any other button to go back to where you were. It never starts while something plays or is paused. Who's watching? → Settings turns it off or makes it wait 15 minutes."
+    }
+  ]
+},
+{
   "id": "2026-11-29-episode-ratings",
   "date": "2026-11-29",
   "title": "Episode ratings on show pages",
