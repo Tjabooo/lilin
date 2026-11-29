@@ -5,10 +5,10 @@ import { currentLanguage, tr } from './i18n.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf } from './subfix.js';
+import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf, looksEnglish } from './subfix.js';
 import { applyProofread, enqueue as queueProofread } from './subllm.js';
 import { tidySigns } from './subsigns.js';
-import { unrollCaptions, unshout } from './subcaptions.js';
+import { unrollCaptions, unshout, fillForeignParts } from './subcaptions.js';
 
 const API_KEY = process.env.OPENSUBTITLES_API_KEY || '';
 const USER = process.env.OPENSUBTITLES_USER || '';
@@ -156,6 +156,7 @@ const isProperUpload = (sub) => !isAutoUpload(sub) && !sub.attributes?.foreign_p
 
 // Languages already saved beside a video ("Movie.en.srt", "Movie.sv.forced.srt", ...).
 export function localLanguages(file) {
+  adoptUntaggedSidecar(file);
   const name = path.basename(file, path.extname(file)).toLowerCase();
   const found = new Set();
   let entries = [];
@@ -213,7 +214,37 @@ export function promoteFullSidecar(file, lang) {
   return exact;
 }
 
+// Release packs often ship "<stem>.srt" with no language in the name (the Day of the Jackal WEB-DL pack: the
+// streaming service's own English subtitles, the only ones that translate the Spanish scenes). An English one
+// becomes "<stem>.en.srt". A downloaded "<stem>.en.srt" already there moves aside to "<stem>.en.download.srt" when
+// the release's file is clearly fuller: that's the foreign-language lines a download leaves out.
+const adopted = new Map(); // bare path -> "size:mtime" already checked
+export function adoptUntaggedSidecar(file) {
+  const bare = `${stem(file)}.srt`;
+  let st;
+  try { st = fs.statSync(bare); } catch { return; }
+  const key = `${st.size}:${st.mtimeMs}`;
+  if (adopted.get(bare) === key) return;
+  adopted.set(bare, key);
+  let text;
+  try { text = decodeText(fs.readFileSync(bare)); } catch { return; }
+  const lines = (text.match(/-->/g) || []).length;
+  if (lines < 100 || !looksEnglish(text)) return; // forced-only or another language: left alone
+  const target = sidecarPath(file, 'en');
+  try {
+    if (fs.existsSync(target)) {
+      if (lines < cueCount(target) * 1.15) return; // only clearly fuller (foreign lines a download left out)
+      const aside = `${stem(file)}.en.download.srt`;
+      if (fs.existsSync(aside)) return;
+      fs.renameSync(target, aside);
+    }
+    fs.renameSync(bare, target);
+    console.log(`[subtitles] ${path.basename(target)}: the release's own English subtitles (${lines} lines, untagged .srt)${fs.existsSync(`${stem(file)}.en.download.srt`) ? ', download kept as .en.download.srt' : ''}`);
+  } catch (e) { console.log(`[subtitles] ${path.basename(bare)}: couldn't take the untagged subtitles: ${e.message}`); }
+}
+
 export function findSidecar(file, lang) {
+  adoptUntaggedSidecar(file);
   const exact = sidecarPath(file, lang);
   if (fs.existsSync(exact)) return promoteFullSidecar(file, lang);
   const prefix = `${path.basename(file, path.extname(file))}.${lang}.`.toLowerCase();
@@ -488,6 +519,11 @@ export async function readSubtitle(file, lang) {
   if (!p) throw fail(404, 'Those subtitles aren’t on the server.');
   const [buf, st, characters] = await Promise.all([fs.promises.readFile(p), fs.promises.stat(p), lang === 'en' ? charactersFor(file) : []]);
   let text = decodeText(buf);
+  // Lines in another language (Spanish in an English show) often sit only in the forced track: added where
+  // the full subtitles have nothing, or just "NURIA, IN SPANISH:".
+  if (!/\.forced\./i.test(p)) {
+    try { text = fillForeignParts(text, decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`))); } catch { /* no forced track */ }
+  }
   let proofread = 0;
   if (lang === 'en') {
     // A language model's proofreading (subllm.js), once it has read this file; this one and the

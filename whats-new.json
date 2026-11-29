@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-11-29-foreign-lines",
+  "date": "2026-11-29",
+  "title": "Foreign-language scenes get their subtitles",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Spanish (and other) scenes translated in English subtitles",
+      "text": "When characters switched to another language, English subtitles could show nothing, or just \"IN SPANISH:\" (The Day of the Jackal did this). Lilin now uses the subtitles that come with the episode when they translate those scenes, and fills in the lines from the episode's foreign-parts track where the subtitles have a gap."
+    }
+  ]
+},
+{
   "id": "2026-11-29-tv-captions",
   "date": "2026-11-29",
   "title": "TV captions read like subtitles",

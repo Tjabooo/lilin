@@ -1,4 +1,13 @@
 {
+  "2026-11-29-foreign-lines": {
+    "title": "Scener på andra språk får sina undertexter",
+    "items": {
+      "Spanish (and other) scenes translated in English subtitles": {
+        "title": "Spanska (och andra) scener översätts i engelska undertexter",
+        "text": "När karaktärerna bytte till ett annat språk kunde de engelska undertexterna visa ingenting, eller bara \"IN SPANISH:\" (The Day of the Jackal gjorde så). Nu använder Lilin undertexterna som följer med avsnittet när de översätter de scenerna, och fyller i raderna från avsnittets spår för utländska delar där undertexterna har en lucka."
+      }
+    }
+  },
   "2026-11-29-tv-captions": {
     "title": "Tv-textning läses som vanliga undertexter",
     "items": {

@@ -137,3 +137,24 @@ export function unshout(srt) {
   }
   return { text: toSrt(cues), names: [...names] };
 }
+
+// A cue that only names the language ("NURIA, IN SPANISH:", "[SPEAKING SPANISH]") says nothing readable.
+const LANGUAGE_NOTE = /^[\s\-–]*[[(]?[^\]\n)]{0,40}\b(in|speaking|speaks|speak)\s+[A-Za-z]+(?:\s+[A-Za-z]+)?[\]):]*\s*$/i;
+const sayable = (lines) => {
+  const t = plain(lines.join(' '));
+  return Boolean(t) && !LANGUAGE_NOTE.test(t) && !/^([[(][^\])]*[\])]\s*)+$/.test(t) && !/^[A-Z][A-Z .,'-]*:$/.test(t);
+};
+
+// Adds the forced track's lines (translations of foreign speech, signs) wherever the full subtitles have
+// nothing readable at that moment. Returns the full subtitles unchanged when they already cover it all.
+export function fillForeignParts(srt, forcedSrt) {
+  const main = parseCues(srt);
+  const forced = parseCues(forcedSrt).filter((c) => c.end > c.start && sayable(c.lines));
+  if (!main.length || !forced.length) return srt;
+  const spoken = main.filter((c) => sayable(c.lines));
+  const add = forced.filter((f) => !spoken.some((m) => Math.min(m.end, f.end) - Math.max(m.start, f.start) > 0.3 * (f.end - f.start)));
+  if (!add.length) return srt;
+  // Language notes that a translation now follows go; the translation says it.
+  const kept = main.filter((m) => sayable(m.lines) || !add.some((f) => f.start < m.end + 10 && f.end > m.start));
+  return toSrt([...kept, ...add].sort((a, b) => a.start - b.start));
+}

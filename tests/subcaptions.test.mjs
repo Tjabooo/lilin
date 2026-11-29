@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { unrollCaptions, unshout, isRollUp, parseCues, allCaps } from '../src/subcaptions.js';
+import { unrollCaptions, unshout, isRollUp, parseCues, allCaps, fillForeignParts } from '../src/subcaptions.js';
 
 const stamp = (t) => {
   const ms = Math.round(t * 1000);
@@ -44,4 +44,13 @@ test('ALL CAPS captions are lowered, speaker labels kept as names', () => {
   assert.deepEqual(names, ['Gumball']);
   assert.match(text, />> Gumball: I think this is line 0\./);
   assert.match(text, /\[ upbeat music plays \]/);
+});
+
+test('forced lines fill the gaps the full subtitles leave (foreign speech), and nothing else', () => {
+  const main = srt([[1, 3, ['Hello there.']], [10, 11, ['NURIA, IN SPANISH:']], [20, 22, ['Back in English.']], [30, 32, ['[IN SPANISH]']]]);
+  const forced = srt([[1.2, 2.8, ['A sign that the main track already covers']], [11, 13, ['Family!']], [13, 15, ['Come on, let\'s eat!']], [31, 33, ['Morning, my love.']]]);
+  const out = parseCues(fillForeignParts(main, forced)).map((c) => c.lines.join(' '));
+  assert.deepEqual(out, ['Hello there.', 'Family!', 'Come on, let\'s eat!', 'Back in English.', 'Morning, my love.']);
+  // Already covered: unchanged.
+  assert.equal(fillForeignParts(main, srt([[1.5, 2.5, ['Hi.']]])), main);
 });

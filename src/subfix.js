@@ -47,7 +47,7 @@ const isEnglishName = (name) => /\.(en|eng)(\.(sdh|cc|hi|forced|ai|\d+))*\.srt$/
 const LANG_TAG = /\.([a-z]{2,3}(-[a-z]{2})?)(\.(sdh|cc|hi|forced|ai|\d+))*\.srt$/i;
 const untagged = (name) => /\.srt$/i.test(name) && !LANG_TAG.test(name);
 const COMMON = new Set(['the', 'you', 'to', 'and', 'it', 'is', 'that', 'what', 'of', 'in', 'me', 'this', 'we', 'he', 'for', 'have', 'your', 'do', 'be', 'not', 'are', 'was', 'with', 'my']);
-function looksEnglish(srt) {
+export function looksEnglish(srt) {
   const words = srt.slice(0, 40000).toLowerCase().match(/[a-z']+/g) || [];
   if (words.length < 200) return false;
   let hits = 0;
