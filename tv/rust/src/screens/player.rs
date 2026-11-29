@@ -292,7 +292,13 @@ impl Player {
                 cx.get(&alloc::format!("/api/subs/langs?kind=lib&id={}", crate::util::enc(&fid)), sid, LANGS_PREF);
             }
         }
-        let next = logic::next_episode(&fid, &cx.state.library, &cx.state.shows).cloned();
+        // Skip filler (public/filler.js): a long anime's filler episodes are passed over; the card says how many.
+        let skip_filler = cx.state.setting("skipFiller") == "skip";
+        let (found, skipped) = logic::next_episode_skipping(&fid, &cx.state.library, &cx.state.shows, skip_filler);
+        let mut next = found.cloned();
+        if let Some(n) = next.as_mut().filter(|_| skipped > 0) {
+            n["skipped"] = serde_json::json!(skipped);
+        }
         // No next one here: the one after it on TMDB (play first fetches it; cold-start follow-ups have usually
         // started it already).
         if next.is_none() && crate::util::has(&f, "season") {
@@ -1061,7 +1067,13 @@ impl Screen for Player {
                 let still = String::from(s(&next, "still"));
                 let pic = if !still.is_empty() { ui::tmdb_size(&still, "w780") } else { String::from(cx.state.show(s(&next, "show")).map(|x| s(x, "backdrop")).unwrap_or("")) };
                 ui::picture(cx, &pic, art, 12.0, Some(ui::seat()), 1.0);
-                cx.tx.draw(&mut cx.g, body(22.0, 700), &t!("Up next").to_uppercase(), r.x + 30.0, art.b() + 20.0, ui::dust());
+                let mut heading = t!("Up next").to_uppercase();
+                match crate::util::i(&next, "skipped").unwrap_or(0) {
+                    0 => {}
+                    1 => heading = alloc::format!("{} · {}", heading, t!("Skipping 1 filler episode").to_uppercase()),
+                    n => heading = alloc::format!("{} · {}", heading, t!("Skipping {0} filler episodes", n.to_string()).to_uppercase()),
+                }
+                cx.tx.draw_fit(&mut cx.g, body(22.0, 700), &heading, r.x + 30.0, art.b() + 20.0, 600.0, ui::dust());
                 cx.tx.draw_fit(&mut cx.g, body(34.0, 700), &episode_line(&next), r.x + 30.0, art.b() + 52.0, 600.0, ui::paper());
                 // In the credits card: the next episode's synopsis (when TMDB had one), above the buttons.
                 let overview = String::from(s(&next, "overview"));
@@ -1385,11 +1397,20 @@ impl Screen for Player {
                 if self.next.is_none() && res.ok() {
                     let se = crate::util::f(&self.f, "season").unwrap_or(0.0) as i64;
                     let ep = crate::util::f(&self.f, "episode").unwrap_or(0.0) as i64;
-                    if let Some((ns, ne)) = logic::next_after(crate::util::arr(&res.json, "seasons"), se, ep) {
+                    let seasons = crate::util::arr(&res.json, "seasons");
+                    // Skip filler: past the show's filler episodes, as next_episode_skipping does for the library.
+                    let skip = cx.state.setting("skipFiller") == "skip";
+                    let mut at = logic::next_after(seasons, se, ep);
+                    let mut skipped = 0;
+                    while let Some((ns, ne)) = at.filter(|(ns, ne)| skip && skipped < 1000 && logic::filler_kind(cx.state.show(s(&self.f, "show")), *ns, *ne) == "filler") {
+                        skipped += 1;
+                        at = logic::next_after(seasons, ns, ne);
+                    }
+                    if let Some((ns, ne)) = at {
                         let sh = cx.state.show(s(&self.f, "show"));
                         let still = sh.map(|x| String::from(s(x, "backdrop"))).filter(|x| !x.is_empty()).unwrap_or_else(|| String::from(s(&self.f, "still")));
                         self.next = Some(serde_json::json!({ "id": alloc::format!("next:{}:{}", ns, ne), "fetch": true, "season": ns, "episode": ne,
-                            "show": s(&self.f, "show"), "still": still }));
+                            "show": s(&self.f, "show"), "still": still, "skipped": skipped }));
                     }
                 }
             }

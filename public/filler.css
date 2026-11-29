@@ -1,0 +1,21 @@
+/* Filler guide (filler.js): long anime's filler and mixed episodes. A quiet tag in the episode's meta line (outlined,
+   never the bulb's fill: it's a note, not news), one line under the season's own line with the Skip filler switch,
+   and on the Up next card a line under the title saying what was skipped. */
+.filler-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--r-xs);
+  font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap;
+  color: var(--text-2); border: 1px solid var(--hairline-2, var(--line)); }
+.filler-tag.is-mixed { border-style: dashed; color: var(--text-3, var(--text-2)); }
+
+.filler-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px;
+  margin: calc(-1 * var(--s1, 4px)) 0 var(--s3, 12px); }
+.filler-counts { margin: 0; font-size: 13px; color: var(--text-2); min-width: 0; }
+.filler-counts a { color: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--hairline-2, var(--line));
+  text-underline-offset: 3px; }
+.filler-counts a:hover { color: var(--text); text-decoration-color: currentColor; }
+.filler-skip { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.filler-skip > span { cursor: pointer; user-select: none; }
+.filler-skip .switch { transform: scale(.86); transform-origin: right center; }
+
+.up-next-skipped { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: #c1b6ae; }
+.up-next-skipped[hidden] { display: none; }
+.credits-card .up-next-skipped { font-size: 13px; }

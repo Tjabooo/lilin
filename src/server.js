@@ -47,6 +47,7 @@ import * as profileComments from './profile-comments.js'; // the Comments sectio
 import * as profileHidden from './profile-hidden.js'; // hide from profile: titles kept off someone's profile
 import * as letterboxd from './letterboxd.js'; // profiles: a linked Letterboxd account's diary, stars and reviews
 import * as animeMap from './anime-map.js'; // MAL / AniList ids → Lilin titles (anime-list posters open the title page)
+import * as filler from './filler.js'; // filler: Anime Filler List's filler / mixed episodes of long anime
 import * as animeLists from './anime-lists.js'; // profiles: linked MyAnimeList / AniList accounts (the Anime section)
 import * as tasteMatch from './taste-match.js'; // taste: Taste match on a friend's profile
 import { titleStinger } from './stinger.js'; // stinger: a scene during or after a film's credits
@@ -319,6 +320,7 @@ startPlaybackGuard({
 shows.initShows({ dataDir: DATA_DIR });
 anime.initAnime({ dataDir: DATA_DIR });
 animeMap.init({ cacheDir: CACHE_DIR }).catch(() => {});
+filler.initFiller({ cacheDir: CACHE_DIR, enabled: process.env.FILLER_GUIDE !== 'off' }); // filler
 setInterval(() => animeMap.refresh().catch(() => {}), 6 * 3600 * 1000).unref();
 initCredits({ dataDir: DATA_DIR });
 // What's new (whats-new.js): update notes everyone sees once, and an id for the web app being served.
@@ -1476,6 +1478,7 @@ async function libraryView(user) {
     shows.filmInfo(items.map((i) => ({ ...i, mediaKey: accounts.mediaKey(i.full) })), tmdbOn ? tmdb : null),
   ]);
   if (tmdbOn) learnAnime(showList);
+  filler.attach(showList, anime.contextFor); // filler: fillerGuide on anime with a known guide
   // `items` is this person's library, with when each video was added. `server` is everything
   // else on the server (no word on whose it is), so search can offer to add it instead of downloading
   // it again.
@@ -5582,6 +5585,17 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true });
     }
     return sendJson(res, 200, { anime: anime.isAnimeDetails(d), dubbed: Boolean(user.settings?.dubbed?.includes(`${m[1]}:${m[2]}`)) });
+  }
+  // filler: a long anime's filler guide (filler.js) for its title page, in TMDB's numbering; pending while it's read.
+  if ((m = p.match(/^\/api\/filler\/tv\/(\d+)$/)) && req.method === 'GET') {
+    if (!filler.enabled() || !tmdbOn()) return sendJson(res, 200, { guide: null });
+    const d = await cachedTmdb(`/tv/${m[1]}`, {}, 6 * 3600 * 1000);
+    if (!anime.isAnimeDetails(d)) return sendJson(res, 200, { guide: null });
+    const late = (ms) => new Promise((ok) => setTimeout(ok, ms, undefined));
+    const ctx = await Promise.race([anime.buildContext('tv', Number(m[1]), tmdb, { details: d }).catch(() => null), late(8000)]);
+    if (ctx === null) return sendJson(res, 200, { guide: null });
+    const guide = ctx && await Promise.race([filler.guideFor(ctx), late(8000)]);
+    return sendJson(res, 200, guide === undefined ? { guide: null, pending: true } : { guide: guide || null });
   }
   // A show's seasons (TMDB), for the season chips in the details and show sheets.
   if ((m = p.match(/^\/api\/tv\/(\d+)\/seasons$/))) {

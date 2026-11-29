@@ -160,6 +160,12 @@ impl Screen for ShowScreen {
                 label.push_str(" · ");
                 label.push_str(&logic::minutes_left(p.unwrap()));
             }
+            // filler: a long anime's filler or mixed episode says so (public/filler.js).
+            match logic::filler_kind(Some(&self.show), crate::util::i(e, "season").unwrap_or(0), crate::util::i(e, "episode").unwrap_or(0)) {
+                "filler" => { label.push_str(" · "); label.push_str(t!("Filler")); }
+                "mixed" => { label.push_str(" · "); label.push_str(t!("Mixed")); }
+                _ => {}
+            }
             if busy {
                 label.push_str(" · ");
                 label.push_str(t!("getting ready"));

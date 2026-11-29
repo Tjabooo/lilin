@@ -1,6 +1,11 @@
 // Swedish for the TV app, keyed by the English line in tv.js and logic.js (loaded first by the shell).
 // tests/tv-app.test.mjs fails if a line in the app is missing here.
 window.LilinTvStrings = {
+  // filler: long anime's filler and mixed episodes, Skip filler
+  'Filler': 'Filler',
+  'Mixed': 'Blandat',
+  'Skipping 1 filler episode': 'Hoppar över 1 filleravsnitt',
+  'Skipping {0} filler episodes': 'Hoppar över {0} filleravsnitt',
   'Loading episodes…': 'Hämtar avsnitt…',
   'No episodes listed yet.': 'Inga avsnitt listade än.',
   'Couldn’t load the episodes.': 'Kunde inte hämta avsnitten.',

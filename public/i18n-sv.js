@@ -1,5 +1,23 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // Filler guide (filler.js): long anime's filler and mixed episodes, Skip filler
+  "Filler": "Filler",
+  "Mixed": "Blandat",
+  "Mixed canon and filler": "Blandning av kanon och filler",
+  "Filler: not from the original story": "Filler: inte från originalberättelsen",
+  "Skipping 1 filler episode": "Hoppar över 1 filleravsnitt",
+  "Skipping {0} filler episodes": "Hoppar över {0} filleravsnitt",
+  "No filler this season": "Ingen filler den här säsongen",
+  "1 filler": "1 filler",
+  "{0} filler": "{0} filler",
+  "1 mixed": "1 blandat",
+  "{0} mixed": "{0} blandade",
+  "Filler guide": "Fillerguide",
+  "From Anime Filler List": "Från Anime Filler List",
+  "Skip filler": "Hoppa över filler",
+  "Anime filler": "Filler i anime",
+  "Up next passes over filler episodes of long anime and says how many it skipped. They stay in the episode list.": "Nästa hoppar över filleravsnitt i långa anime och säger hur många den hoppade över. De finns kvar i avsnittslistan.",
+  "Episode lists of long anime mark filler and mixed episodes. Up next plays every episode.": "Avsnittslistorna i långa anime märker filler och blandade avsnitt. Nästa spelar alla avsnitt.",
   // Profile comments (the Comments section)
   "Reply to {0}": "Svara {0}",
   "Reply to {0}…": "Svara {0} …",

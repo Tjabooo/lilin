@@ -49,6 +49,7 @@ import { createHoliday, tiltForYou } from './holiday.js'; // holidays: a row nea
 import { createChannelStatic, STATIC_MIN_MS } from './channel-static.js'; // Live TV: grain + corner number on a channel switch
 import { createPauseScreen } from './pause-screen.js'; // the pause screen: logo + synopsis after a few seconds paused
 import { createStay } from './stinger.js'; // stinger: a scene during or after a film's credits (page, pause, credits card, room)
+import { createFiller } from './filler.js'; // filler: long anime's filler/mixed tags, Skip filler for Up next
 import { createGettingReady } from './getting-ready.js';
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
@@ -253,6 +254,8 @@ const pageFilters = { library: '', activity: '', house: '', clips: '', notes: ''
 
 const canDownload = () => state.status.downloads && state.me?.canDownload !== false;
 const prefs = () => state.me?.settings || {};
+// filler: Filler / Mixed tags on long anime's episodes and the Skip filler switch (filler.js)
+const fillerGuide = createFiller({ h, cachedFor, prefs, saveMe: (patch) => saveMe(patch), toggle, shows: () => state.libraryShows, library: () => state.library });
 
 // Local files (library + finished downloads) that belong to a TMDB title.
 // ---------- versions (src/versions.js) ----------
@@ -1201,7 +1204,7 @@ function nextUp(showId, files = state.library) {
   const partial = eps.map((f) => ({ f, progress: savedProgress(libraryFile(f)) })).filter((x) => partlyWatched(x.progress))
     .sort((a, b) => (b.progress.at || 0) - (a.progress.at || 0))[0];
   const fin = state.finished?.[titleKeyOf({ show: showId })];
-  const next = fin && main.find((f) => f.season > fin.season || (f.season === fin.season && f.episode > fin.episode));
+  const next = fin && main.find((f) => (f.season > fin.season || (f.season === fin.season && f.episode > fin.episode)) && !fillerGuide.skips(f)); // filler: Skip filler
   // Partway through the finished episode itself or the one after it: resume it whatever the clocks say (a rewatch,
   // or the next one). Any other episode only when it's newer than the finish: an old peek at a later season
   // mustn't take the place of the episode they just reached.
@@ -2576,6 +2579,7 @@ function episodeList(c) {
         .then(() => { if (titleView.season.get(skey) === n || !titleView.season.has(skey)) draw(); });
     }
     const info = new Map((asks.get(n) || []).map((ep) => [ep.number, ep]));
+    const guide = fillerGuide.guideFor(t, show, () => draw()); // filler
     const seasonFiles = files.filter((f) => f.season === n);
     const mine = new Map();
     for (const f of [...seasonFiles].sort((a, b) => a.episode - b.episode || String(a.id).localeCompare(String(b.id)))) if (!mine.has(f.episode)) mine.set(f.episode, f);
@@ -2585,7 +2589,7 @@ function episodeList(c) {
     const serverOnly = serverOnlyEpisodes(s, n);
     const numbers = new Set([...info.keys(), ...mine.keys(), ...pending.keys(), ...serverOnly.map((f) => f.episode)].filter((x) => x != null));
     if (!info.size && Number.isInteger(se.total) && se.total > 0 && se.total <= 1000) for (let k = se.first || 1; k < (se.first || 1) + se.total; k++) numbers.add(k);
-    const rows = [...numbers].sort((a, b) => a - b).map((k) => episodeRow(c, { k, ep: info.get(k) || se.lib?.[k] || {}, f: mine.get(k), p: pending.get(k), season: n, tvT }));
+    const rows = [...numbers].sort((a, b) => a - b).map((k) => episodeRow(c, { k, ep: info.get(k) || se.lib?.[k] || {}, f: mine.get(k), p: pending.get(k), season: n, tvT, guide }));
     for (const f of seasonFiles.filter((x) => x.episode == null)) rows.push(episodeRow(c, { k: null, ep: { name: f.episodeName || f.file }, f, season: n, tvT }));
     const loading = !rows.length && asks.get(n) === null;
     // The season's own line and ⋯ menu.
@@ -2630,6 +2634,7 @@ function episodeList(c) {
       h('h3', {}, T('Episodes')),
       picker,
       h('div', { class: 'season-head' }, h('p', { class: 'muted' }, summary), menu),
+      fillerGuide.seasonLine(guide, n, () => draw()), // filler
       seasonVersionPick(ready, () => draw()),
       upgradeLine,
       tools && packs.some((d) => !d.upgrade) && h('p', { class: 'muted season-pack' }, T('{0} pack', label(se)), ' · ', T('Episode availability is shown when individual files are verified.')),
@@ -2649,6 +2654,7 @@ function episodeList(c) {
 // download's details.
 function episodeRow(c, row) {
   const { k, ep, f, p, season, tvT } = row;
+  const fillerTag = k != null && fillerGuide.tag(row.guide, season, k); // filler: Filler / Mixed
   const name = k == null ? ep.name : `${k}. ${ep.name || f?.episodeName || T('Episode {0}', k)}`;
   const art = wideArt([ep.still || f?.still, c.t.backdrop]);
   const date = ep.airDate && new Date(`${ep.airDate}T12:00:00`);
@@ -2676,7 +2682,7 @@ function episodeRow(c, row) {
     return h('li', { class: `ep is-mine${done ? ' is-watched' : ''}`, 'data-episode': k ?? '' },
       h('button', { type: 'button', class: 'ep-art title-card', 'aria-label': f.converting ? T('{0}: getting ready to play', name) : T('Play {0}', name),
         'aria-disabled': f.converting ? 'true' : null, onclick: () => (f.converting ? toast(T('Almost ready. It can be played in a moment.')) : openPlayer(file)) }, art),
-      body([freshEpisode(ep.airDate) && !done && newMark(), done && watchedMark(), !f.converting && pct <= 1 && !done && bolt(), ep.runtime && fmtRuntime(ep.runtime), day, f.converting ? T('Getting ready to play') : pct > 1 && T('{0}% watched', Math.round(pct)),
+      body([freshEpisode(ep.airDate) && !done && newMark(), done && watchedMark(), !f.converting && pct <= 1 && !done && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), day, f.converting ? T('Getting ready to play') : pct > 1 && T('{0}% watched', Math.round(pct)),
         tools && f.versions?.length > 1 && f.versionLabel]),
       rowMenu(T('More for {0}', name), [
         mark(file),
@@ -2696,7 +2702,7 @@ function episodeRow(c, row) {
     return h('li', { class: 'ep is-missing pending-episode', 'data-episode': k, 'data-transfer-hash': d.hash, 'data-episode-number': part.episode, 'data-episode-season': part.season },
       press || h('div', { class: 'ep-art' }, art),
       body([tools ? h('span', { class: 'episode-transfer-state' }, part.available ? T('Ready · watch it from Details') : `${transferState(d)}${Number.isFinite(part.progress) ? ` · ${Math.floor(part.progress * 100)}%` : ''}`)
-        : T('Getting it ready'), ep.runtime && fmtRuntime(ep.runtime)]),
+        : T('Getting it ready'), fillerTag, ep.runtime && fmtRuntime(ep.runtime)]),
       tools && h('div', { class: 'ep-actions' },
         h('button', { type: 'button', class: 'chip', onclick: (e) => openTransferDetails({ ...(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title }), transfers: [d] }, e.currentTarget) }, T('Details'))));
   }
@@ -2704,7 +2710,7 @@ function episodeRow(c, row) {
   const copy = here && targetServerCopy(x);
   return h('li', { class: `ep ${here ? 'is-here' : 'is-missing'}${seen ? ' is-watched' : ''}`, 'data-episode': k },
     press || h('div', { class: 'ep-art' }, art),
-    body([freshEpisode(ep.airDate) && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), ep.runtime && fmtRuntime(ep.runtime), airs || day]),
+    body([freshEpisode(ep.airDate) && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airs || day]),
     (copy || mark()) && rowMenu(T('More for {0}', name), [
       mark(),
       copy && [icon('tv'), T('Play on TV'), (o) => openPicker(copy, o)],
@@ -4605,7 +4611,8 @@ function openRemote(session, { replace = false } = {}) {
       if (activeRemote === token) renderCues();
     }).catch(() => {});
   }
-  const nextUp = () => nextLibraryEpisode({ kind: session.media?.kind, id: session.media?.id }, state.library, state.libraryShows);
+  const nextUp = () => nextLibraryEpisode({ kind: session.media?.kind, id: session.media?.id }, state.library, state.libraryShows, [],
+    fillerGuide.nextOptions({ id: session.media?.id })); // filler
 
   function renderCues() {
     if (activeRemote !== token) return;
@@ -8402,7 +8409,7 @@ function updateUpNext() {
   // "End of episode" on the sleep timer: pause where Up next would start (the credits, or the end).
   if (sleep?.kind === 'episode' && session?.ready && !party && seeking == null && !video.seeking
     && isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: session.creditsAt })) sleepPause();
-  const next = session && nextLibraryEpisode(session, state.library, state.libraryShows, state.server);
+  const next = session && nextLibraryEpisode(session, state.library, state.libraryShows, state.server, fillerGuide.nextOptions(session)); // filler
   const externalPlayer = nativeSubs || video.webkitDisplayingFullscreen || inPip()
     || video.webkitCurrentPlaybackTargetIsWireless || video.remote?.state === 'connected' || onTvVersion;
   const show = Boolean(session?.ready && next && !party && !session.upNextDismissed && !externalPlayer && seeking == null && !video.seeking
@@ -8418,6 +8425,7 @@ function updateUpNext() {
   if (show) {
     const title = [episodeLabel(next), next.episodeName || next.title].filter(Boolean).join(' · ');
     if (upNextTitle.textContent !== title) upNextTitle.textContent = title;
+    const skippedLine = fillerGuide.upNextNote(upNextTitle.parentNode, next); // filler: "Skipping 3 filler episodes"
     if (upNextArt.dataset.for !== next.id) {
       upNextArt.dataset.for = next.id;
       upNextArt.replaceChildren(episodeArt(next.still, state.libraryShows.find((s) => s.id === next.show)));
@@ -8437,8 +8445,8 @@ function updateUpNext() {
     upNextError.hidden = !session.upNextError;
     if (session.upNextAnnounced !== next.id) {
       session.upNextAnnounced = next.id;
-      upNextStatus.textContent = session.autoLeft == null ? T('Up next: {0}. Next episode is available.', title)
-        : T('Up next: {0}. Plays in {1} seconds unless you choose Keep watching.', title, AUTOPLAY_SECONDS);
+      upNextStatus.textContent = [skippedLine, session.autoLeft == null ? T('Up next: {0}. Next episode is available.', title)
+        : T('Up next: {0}. Plays in {1} seconds unless you choose Keep watching.', title, AUTOPLAY_SECONDS)].filter(Boolean).join('. ');
     }
   } else if (!session) upNextStatus.textContent = '';
   const signature = show ? `${next.id}|${video.ended}|${session.upNextBusy}|${session.upNextError}` : '';
@@ -8486,7 +8494,7 @@ function stopAutoplay(session) {
 async function playNextEpisode() {
   const session = current;
   if (!session || session.upNextBusy || party || session.upNextDismissed) return;
-  const next = nextLibraryEpisode(session, state.library, state.libraryShows, state.server);
+  const next = nextLibraryEpisode(session, state.library, state.libraryShows, state.server, fillerGuide.nextOptions(session)); // filler
   if (!next) { updateUpNext(); return; }
   session.upNextBusy = true; // synchronous, including a second click before the first await
   session.upNextError = '';
@@ -8506,7 +8514,7 @@ async function playNextEpisode() {
     const file = libraryFile(next);
     const prepared = await preparePlayerSource(file, null, session.nextAbort.signal);
     if (current !== session || party || session.upNextDismissed) return;
-    const stillNext = nextLibraryEpisode(session, state.library, state.libraryShows, state.server);
+    const stillNext = nextLibraryEpisode(session, state.library, state.libraryShows, state.server, fillerGuide.nextOptions(session)); // filler
     if (stillNext?.id !== next.id) throw new Error(T('This episode is no longer available. Try again in a moment.'));
     await loadPlayerMedia(file, { prepared });
   } catch (error) {
@@ -9426,6 +9434,7 @@ function watchingPage() {
     select([['', T('Off')], ...(state.status.subLangs || []).map((l) => [l.code, l.name])], p.subLang || '', (v) => saveMe({ subLang: v }), T('Default subtitles'))));
   out.push(settingsRow(T('Intros'), p.skipIntro === 'auto' ? T('Opening titles are skipped as they start (not in Watch Together).') : T('A Skip intro button shows during opening titles.'),
     segmented([['button', T('Show a button')], ['auto', T('Skip automatically')]], p.skipIntro || 'button', (v) => saveMe({ skipIntro: v }).then(renderSettings), T('Intros'))));
+  out.push(fillerGuide.settings(settingsRow, renderSettings)); // filler: Skip filler
   out.push(themeMusic.settings(settingsRow, segmented, renderSettings)); // theme
   const start = ['live', 'you'].includes(p.startView) ? p.startView : 'discover'; // a Library start opens Discover now
   out.push(settingsRow(T('Open Lilin on'), null,

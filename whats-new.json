@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-11-29-filler-guide",
+  "date": "2026-11-29",
+  "title": "Filler guide for long anime",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Filler episodes are marked",
+      "text": "In long-running anime like Naruto, Bleach, One Piece and Black Clover, the episode list now marks filler episodes and episodes that are part filler, and each season says how many it has. The guide comes from Anime Filler List."
+    },
+    {
+      "kind": "new",
+      "title": "Skip filler",
+      "text": "Turn on Skip filler on the show's page or in Settings → Watching, and Up next jumps straight to the next story episode and says how many it skipped. Filler episodes stay in the list and play if you pick them. It works on the TV apps too."
+    }
+  ]
+},
+{
   "id": "2026-11-28-double-subs",
   "date": "2026-11-28",
   "title": "Subtitles no longer show twice",

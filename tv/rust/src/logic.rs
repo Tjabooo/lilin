@@ -48,6 +48,69 @@ pub fn next_episode<'a>(current_id: &str, library: &'a [Value], shows: &[Value])
     }
 }
 
+/// A long anime's filler guide (the library show's fillerGuide, src/filler.js): "filler", "mixed" or "" (canon, or not
+/// on the list) for one episode.
+pub fn filler_kind(show: Option<&Value>, season: i64, episode: i64) -> &'static str {
+    let g = match show.and_then(|x| x.get("fillerGuide")) {
+        Some(g) => g,
+        None => return "",
+    };
+    let within = |k: &str| {
+        arr(g, k).iter().any(|r| {
+            let n = |j: usize| r.get(j).and_then(|v| v.as_f64()).map(|v| v as i64);
+            n(0) == Some(season) && n(1).is_some_and(|a| episode >= a) && n(2).is_some_and(|z| episode <= z)
+        })
+    };
+    if within("filler") {
+        "filler"
+    } else if within("mixed") {
+        "mixed"
+    } else {
+        ""
+    }
+}
+
+/// next_episode for someone with Skip filler on (public/filler.js): the show's filler episodes are passed over, here or
+/// not, and the first one after them has to be here. Also says how many were passed over.
+pub fn next_episode_skipping<'a>(current_id: &str, library: &'a [Value], shows: &[Value], skip: bool) -> (Option<&'a Value>, u32) {
+    let current = match library.iter().find(|x| s(x, "id") == current_id) {
+        Some(c) if usable_episode(c) => c,
+        _ => return (None, 0),
+    };
+    let show = s(current, "show");
+    let sh = shows.iter().find(|x| s(x, "id") == show);
+    if !skip || sh.map(|x| arr(x.get("fillerGuide").unwrap_or(&Value::Null), "filler").is_empty()).unwrap_or(true) {
+        return (next_episode(current_id, library, shows), 0);
+    }
+    let choose = |se: i64, ep: i64| -> Option<&'a Value> {
+        let mut c: Vec<&Value> =
+            library.iter().filter(|x| usable_episode(x) && s(x, "show") == show && i(x, "season") == Some(se) && i(x, "episode") == Some(ep)).collect();
+        c.sort_by(|a, b| cmp_file(a, b));
+        c.first().copied()
+    };
+    let seasons = sh.map(|x| arr(x, "seasons")).unwrap_or(&[]);
+    let first_of = |n: i64| seasons.iter().find(|x| i(x, "number") == Some(n)).and_then(|x| i(x, "first")).filter(|v| *v >= 1).unwrap_or(1);
+    let last_of = |n: i64| seasons.iter().find(|x| i(x, "number") == Some(n)).and_then(|x| i(x, "total")).filter(|t| *t > 0).map(|t| first_of(n) + t - 1);
+    let (mut season, mut episode) = (i(current, "season").unwrap_or(0), i(current, "episode").unwrap_or(0));
+    let mut skipped = 0u32;
+    for _ in 0..1000 {
+        // Into the next season only where TMDB says this one ends (its own numbering: One Piece's 21st ends at 1088).
+        if Some(episode) == last_of(season) && choose(season, episode + 1).is_none() {
+            season += 1;
+            episode = first_of(season);
+        } else {
+            episode += 1;
+        }
+        if filler_kind(sh, season, episode) == "filler" {
+            skipped += 1;
+            continue;
+        }
+        let found = choose(season, episode);
+        return (found, if found.is_some() { skipped } else { 0 });
+    }
+    (None, 0)
+}
+
 /// The episode after season/episode by TMDB's seasons ({ number, episodes, first, upcoming }), or None at the end
 /// (public/tv/logic.js nextAfter).
 pub fn next_after(seasons: &[Value], season: i64, episode: i64) -> Option<(i64, i64)> {
@@ -295,7 +358,8 @@ fn finished(p: &Value) -> bool {
 }
 /// hidden: titles taken out of Continue watching (title key -> when, from /api/me/progress); watching again brings them back.
 /// One card per show: its latest episode, or, once that one is finished, the next one here (public/tv/logic.js homeRows).
-pub fn home_rows<'a>(library: &'a [Value], shows: &'a [Value], progress: &Value, hidden: &Value) -> HomeRows<'a> {
+/// skip_filler: Skip filler is on (the next one passes over a long anime's filler, next_episode_skipping).
+pub fn home_rows<'a>(library: &'a [Value], shows: &'a [Value], progress: &Value, hidden: &Value, skip_filler: bool) -> HomeRows<'a> {
     let prog = |x: &Value| progress.get(progress_ref(x));
     let at = |p: Option<&Value>| p.and_then(|p| f(p, "at")).unwrap_or(0.0);
     let shown = |x: &Value| -> bool {
@@ -346,7 +410,7 @@ pub fn home_rows<'a>(library: &'a [Value], shows: &'a [Value], progress: &Value,
             Some(p) if finished(p) => p,
             _ => continue,
         };
-        let next = match next_episode(s(x, "id"), library, shows) {
+        let next = match next_episode_skipping(s(x, "id"), library, shows, skip_filler).0 {
             Some(n) if !b(n, "converting") => n,
             _ => continue,
         };

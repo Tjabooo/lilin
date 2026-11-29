@@ -41,7 +41,7 @@ const SERVER_DEFAULTS = {
 };
 
 // Per-person preferences (Settings tab).
-const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button',
+const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button', skipFiller: 'play',
   pushDownload: true, pushMyList: true, pushEpisode: true, pushWatch: true, pushAgent: true, pushUpdate: true, pushIdea: true,
   pushFriend: true, pushShare: true, pushComment: true }; // which notifications they get (push.js)
 // Settings → Downloads. quality is the resolution chosen before profiles existed: it maps to a profile until one is chosen.
@@ -51,6 +51,7 @@ const QUALITIES = ['all', '2160p', '1440p', '1080p', '720p'];
 const START_VIEWS = ['discover', 'live', 'library', 'downloads', 'you']; // 'downloads' = Library › Downloads (older choice)
 const LIBRARY_SORTS = ['watched', 'newest', 'title']; // watched = Recently watched (the default)
 const SKIP_INTRO = ['button', 'auto']; // Skip intro: offer a button, or skip on its own
+const SKIP_FILLER = ['play', 'skip']; // filler: Up next plays anime filler, or passes over it (filler.js)
 const HEX = /^#[0-9a-f]{6}$/i;
 const THEME_KEYS = ['bg', 'surface', 'text', 'accent'];
 
@@ -413,6 +414,7 @@ export function updateMe(user, patch) {
   if ('startView' in patch && START_VIEWS.includes(patch.startView)) s.startView = patch.startView;
   if ('librarySort' in patch && LIBRARY_SORTS.includes(patch.librarySort)) s.librarySort = patch.librarySort;
   if ('skipIntro' in patch && SKIP_INTRO.includes(patch.skipIntro)) s.skipIntro = patch.skipIntro;
+  if ('skipFiller' in patch && SKIP_FILLER.includes(patch.skipFiller)) s.skipFiller = patch.skipFiller;
   // the newest What's new update this person has seen (whats-new.js)
   if ('seenUpdate' in patch && /^[A-Za-z0-9._-]{1,40}$/.test(String(patch.seenUpdate))) s.seenUpdate = String(patch.seenUpdate);
   for (const k of ['pushDownload', 'pushMyList', 'pushEpisode', 'pushWatch', 'pushAgent', 'pushUpdate', 'pushIdea', 'pushFriend', 'pushShare', 'pushComment']) if (k in patch) s[k] = Boolean(patch[k]);

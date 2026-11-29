@@ -1,4 +1,17 @@
 {
+  "2026-11-29-filler-guide": {
+    "title": "Fillerguide för långa anime",
+    "items": {
+      "Filler episodes are marked": {
+        "title": "Filleravsnitt är märkta",
+        "text": "I långa anime som Naruto, Bleach, One Piece och Black Clover märker avsnittslistan nu filleravsnitt och avsnitt som delvis är filler, och varje säsong visar hur många den har. Guiden kommer från Anime Filler List."
+      },
+      "Skip filler": {
+        "title": "Hoppa över filler",
+        "text": "Slå på Hoppa över filler på seriens sida eller i Inställningar → Uppspelning, så hoppar Nästa direkt till nästa avsnitt i berättelsen och säger hur många den hoppade över. Filleravsnitten finns kvar i listan och spelas om du väljer dem. Det fungerar i TV-apparna också."
+      }
+    }
+  },
   "2026-11-28-double-subs": {
     "title": "Undertexter visas inte längre dubbelt",
     "items": {

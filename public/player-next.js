@@ -7,7 +7,9 @@ const usableEpisode = (f) => Boolean(f?.id && f.show && positiveInteger(f.season
 
 // server: episodes on the server that aren't in this person's library yet (someone else downloaded them).
 // Your own copy wins; a server one is marked fromServer so the player adds it to your library first.
-export function nextLibraryEpisode(playing, library, shows, server = []) {
+// skip (filler.js, Skip filler): (season, episode) => true for episodes to pass over, here or not. The first one it
+// doesn't name is next and has to be here; the answer then says how many were passed over (`skipped`).
+export function nextLibraryEpisode(playing, library, shows, server = [], { skip = null } = {}) {
   if (playing?.kind !== 'lib') return null;
   // Group IDs can change when a delayed TMDB lookup resolves. Resolve the current file afresh.
   const current = library.find((f) => f.id === (playing.id || playing.key));
@@ -25,10 +27,29 @@ export function nextLibraryEpisode(playing, library, shows, server = []) {
     return other ? { ...other, fromServer: true } : null;
   };
   const next = choose(current.season, current.episode + 1);
-  if (next) return next;
-  const total = shows.find((s) => s.id === current.show)?.seasons?.find((s) => s.number === current.season)?.total;
-  // The last downloaded episode is not evidence of a season finale. Never skip a missing episode.
-  return positiveInteger(total) && current.episode === total ? choose(current.season + 1, 1) : null;
+  if (next && !skip?.(current.season, current.episode + 1)) return next;
+  const seasons = shows.find((s) => s.id === current.show)?.seasons || [];
+  if (!skip) {
+    const total = seasons.find((s) => s.number === current.season)?.total;
+    // The last downloaded episode is not evidence of a season finale. Never skip a missing episode.
+    return positiveInteger(total) && current.episode === total ? choose(current.season + 1, 1) : null;
+  }
+  // Skip filler: step on one episode at a time, into the next season only where TMDB says this one ends (its own
+  // numbering: One Piece's season 21 ends at 1088 and season 22 starts at 1089).
+  const firstOf = (n) => seasons.find((s) => s.number === n)?.first || 1;
+  const lastOf = (n) => {
+    const se = seasons.find((s) => s.number === n);
+    return positiveInteger(se?.total) ? (se.first || 1) + se.total - 1 : null;
+  };
+  let season = current.season, episode = current.episode, skipped = 0;
+  for (let steps = 0; steps < 1000; steps++) {
+    if (episode === lastOf(season) && !choose(season, episode + 1)) { season += 1; episode = firstOf(season); }
+    else episode += 1;
+    if (skip(season, episode)) { skipped++; continue; }
+    const found = choose(season, episode);
+    return found && skipped ? { ...found, skipped } : found;
+  }
+  return null;
 }
 
 // The prompt (and its countdown) starts exactly where the closing credits start: an ending chapter, or

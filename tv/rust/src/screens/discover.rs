@@ -209,7 +209,7 @@ impl Discover {
             return None;
         }
         let st = &cx.state;
-        let data = crate::logic::home_rows(&st.library, &st.shows, &st.progress, &st.continue_hidden);
+        let data = crate::logic::home_rows(&st.library, &st.shows, &st.progress, &st.continue_hidden, st.setting("skipFiller") == "skip");
         let cards: Vec<Card> = data.cont.iter().filter_map(|f| browse::continue_card(cx, f, data.up_next.contains(s(f, "id")))).collect();
         if cards.is_empty() {
             None

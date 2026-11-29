@@ -104,6 +104,15 @@ Films with a scene during or after the closing credits say so (src/stinger.js on
 - **Credits card**: "Stay: there's a scene after the credits" above the song, and the card now shows for a film with a scene even when no song was found. 20 seconds into the credits the picture comes back full size by itself (worked out from the playback time, so seeking back to the credits start shows the card again), so the scene isn't watched in a corner. The card still needs a credits start (a chapter or the subtitle guess); without one nothing shows at the end.
 - **Watch Together**: there's no credits card in a room, so the room panel shows the stay line under its status, and when the credits start a banner over the picture says it for 15 seconds. Each member's own player works it out from the same title page answer and credits start, so everyone sees it at the same moment without anything new in the room's messages.
 
+## Filler guide
+
+Long anime's filler, mixed canon/filler and canon episodes come from [Anime Filler List](https://www.animefillerlist.com) (src/filler.js on the server, public/filler.js + filler.css on the page, `CACHE_DIR/filler.json`; `FILLER_GUIDE=off` turns it off).
+
+- **Matching**: an anime's names (TMDB's and AniList's, from its anime context in anime.js) are matched against the site's show index (`/shows`, read weekly): the name, the Japanese name in brackets, and a year in brackets only for the show from that year. At most three pages are read, and a page only counts when its heading names the same show (the index has a few links to the wrong page) and its list isn't far longer than TMDB's episode count.
+- **Reading**: the page's episode table gives one kind per episode, counted from the very first (`manga_canon` and `anime_canon` are canon, `mixed_canon/filler` mixed, `filler` filler). That's anime.js's absolute count, so the spans land on TMDB's seasons and episode numbers, including shows that number on across seasons (One Piece). Episodes the list doesn't have yet carry nothing. One request at a time, 1.5 s apart, only for anime in someone's library (in the background, from the library listing) or a title page someone opens. Airing shows are read again weekly, finished ones every 60 days; a show the site doesn't have is asked about again after a week, and when the site doesn't answer nothing is stored and it waits an hour.
+- **Where it shows**: library shows carry `fillerGuide: { filler: [[season, from, to]], mixed: [[season, from, to]], url }`. Episode rows get a quiet **Filler** or **Mixed** tag (web and TV), and the web's season line says how many it has ("Filler guide · 5 filler · 2 mixed", the words linking to the source page) with the **Skip filler** switch.
+- **Skip filler** (`skipFiller: 'play' | 'skip'` in `/api/me`, per person): Up next (player, Play on TV remote, TV apps) passes over filler episodes, whether they're here or not, and the first one after them has to be here (a missing canon episode is still never skipped). It moves into the next season only where TMDB says the season ends. The card's line says "Skipping 3 filler episodes". Continue watching's next card does the same. Mixed episodes always play.
+
 ## Shows in the library
 
 Films and shows appear as poster cards, separated into Films and Shows inside each library section. Film posters, backdrops and descriptions come from TMDB, matched by title and year and cached in `.lilin-shows.json` (30 days for matches, one day for misses); unavailable artwork falls back to the title.
@@ -218,6 +227,7 @@ src/
   cast.js            DLNA and Apple TV
   watch.js, watch-page.js   Watch Together
   shows.js, episode-order.js, credits.js, previews.js, theme-music.js
+  anime.js, anime-map.js, filler.js   anime numbering, MAL/AniList ids, the filler guide (Anime Filler List)
   notes*.js, note-share.js  Notes, attachments, OCR, shared previews
   house.js, load.js, screentime.js, clips.js, invites.js, activity.js, live.js, network.js
   social.js, reviews.js thumbs, Popular, Wrapped, watch parties; stars + written reviews
@@ -288,6 +298,7 @@ The web client uses a JSON API that can also be scripted. `<kind>` is `lib` for 
 | `POST` | `/api/watch/<token>/cancel` | Whoever planned a party ends it |
 | `GET` | `/api/trending`, `/api/search?q=` | TMDB titles |
 | `GET` | `/api/title/<movie\|tv>/<id>/details` | A title page's **More details** (src/details.js), asked only when someone opens it: crew groups (`people: [{ key, people: [{ id, name, jobs?, episodes? }] }]`), `facts` (studios, countries, languages, dates, money), `keywords`, `links`, and `music.albums` (soundtrack albums with tracks from Wikidata + MusicBrainz, cached in `CACHE_DIR/title-music.json`; `musicPending: true` while still being looked up). Season answers (`/api/tv/<id>/season/<n>`) give episodes a `credits` field (director, writers, guest stars) when TMDB has them |
+| `GET` | `/api/filler/tv/<id>` | A long anime's filler guide for its title page (filler.js): `{ guide: { filler: [[season, from, to]], mixed: [[season, from, to]], url } \| null }`, `pending: true` while the page is still being read |
 | `GET` | `/api/title/<movie\|tv>/<id>/page` | A title page's extras beyond the card (one TMDB call, cached 12 h): `logo`, `backdrop`, `tagline`, `rating`, `runtime`, `genres`, `certification`, `seasons`, `episodes`, `status`, `release`, `cast`, `similar`, and `stinger` (`during \| after \| both \| null`: a film's scene during or after the credits, see [Stay for the credits](#stay-for-the-credits)) |
 | `GET` | `/api/lines?q=` | Quote search (quote-search.js): films and episodes on the server where the line is said, best first: `results: [{ id, mediaKey, kind: film \| episode, title, show, showTitle, season, episode, episodeName, art, titleKey, lang, count, line: { at, end, text, before, after }, times }]` (seconds), and `indexing`. `/api/status` carries `lines: true` once the index has something in it; 404 with `QUOTE_SEARCH=off` |
 | `GET` | `/api/vibes` | Discover's moods (`vibes: [{ id, name, blurb, colors, glyph, types, seasonal }]`, in the viewer's language; empty without TMDB) |
@@ -303,7 +314,7 @@ The web client uses a JSON API that can also be scripted. `<kind>` is `lib` for 
 | `POST` | `/api/auth/logout` | Ends this browser's session. Public |
 | `POST` | `/api/auth/password` | `{ current, next }`: change your Lilin password (signs out other sessions) |
 | `GET` | `/api/auth/status` | How this request is identified (`via`: proxy, session, home or null). Public |
-| `GET`, `POST` | `/api/me` | You and your settings (`{ name?, theme?, subLang?, quality?, startView?, librarySort?, seenUpdate?, skipIntro?, pushDownload?, pushEpisode?, pushWatch? }`); `skipIntro`: `button` or `auto` |
+| `GET`, `POST` | `/api/me` | You and your settings (`{ name?, theme?, subLang?, quality?, startView?, librarySort?, seenUpdate?, skipIntro?, skipFiller?, pushDownload?, pushEpisode?, pushWatch? }`); `skipIntro`: `button` or `auto`; `skipFiller`: `play` or `skip` (filler.js) |
 | `GET` | `/api/media/<lib\|dl>/<id>/credits` | When the closing credits start (`{ creditsAt }`, seconds or `null`) |
 | `GET` | `/api/media/<lib\|dl>/<id>/intro` | The opening titles to skip (`{ intro: { start, end } }` in seconds, or `intro: null`) |
 | `GET` | `/api/media/lib/<id>/theme` | A show page's theme music (src/theme-music.js): up to 30 s of the opening Skip intro found in any episode of the show `<id>` belongs to (the earliest season first), as `audio/mp4` (AAC, cached in `CACHE_DIR/theme-music`). Only what's already known is used: `204` when no opening is known yet, and one episode is then looked at in the background while nobody is watching |
