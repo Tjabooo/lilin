@@ -1,4 +1,13 @@
 {
+  "2026-11-29-foreign-parts-off": {
+    "title": "Repliker på andra språk utan undertexter",
+    "items": {
+      "Translations show even with subtitles off": {
+        "title": "Översättningar syns även med undertexter av",
+        "text": "När någon pratar ett annat språk (eller det finns en skylt att läsa) visas översättningen nu av sig själv även när undertexterna är avstängda, som på Netflix. Det fungerar när videon har ett spår för utländska delar, och det kliver åt sidan när du slår på hela undertexter."
+      }
+    }
+  },
   "2026-11-29-foreign-lines": {
     "title": "Scener på andra språk får sina undertexter",
     "items": {

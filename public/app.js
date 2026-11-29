@@ -5859,6 +5859,10 @@ const ccMenu = $('#cc-menu');
 let ccLangs = [];
 let ccActive = null;
 let ccSecond = null; // a second language shown with the first, smaller and above it
+// The forced track ("en-x-forced": only the lines spoken in another language, and signs), shown while
+// subtitles are off, so a scene in Spanish still gets its English lines.
+let ccForced = null;
+const isForcedTrack = (t) => /-x-forced$/.test(t.language || '');
 let subtitleGeneration = 0;
 let secondGeneration = 0;
 
@@ -5876,7 +5880,7 @@ function applySubModes() {
   subTrack = secondTrack = null;
   for (const t of video.textTracks) {
     if (t.kind !== 'subtitles') continue;
-    const first = Boolean(ccActive) && t.language === ccActive;
+    const first = ccActive ? t.language === ccActive : Boolean(ccForced) && t.language === ccForced;
     const second = !first && Boolean(ccSecond) && t.language === ccSecond;
     if (party && (first || second)) offsetCues(t, party.offsets[t.language] || 0);
     t.mode = first ? (nativeSubs ? 'showing' : 'hidden') : second && !nativeSubs ? 'hidden' : 'disabled';
@@ -5932,7 +5936,7 @@ video.addEventListener('webkitbeginfullscreen', () => {
   setTimeout(applySubModes, 500); // again, after the native player has applied its own choice
 });
 video.addEventListener('webkitendfullscreen', () => {
-  const showing = [...video.textTracks].find((t) => t.kind === 'subtitles' && t.mode === 'showing');
+  const showing = [...video.textTracks].find((t) => t.kind === 'subtitles' && t.mode === 'showing' && !isForcedTrack(t));
   ccActive = showing ? showing.language : null;
   if (ccActive && ccActive === ccSecond) ccSecond = null;
   nativeSubs = inPip(); // iOS's player can hand straight over to picture in picture
@@ -5955,7 +5959,7 @@ function clearSubTracks() {
   subtitleGeneration++;
   secondGeneration++;
   video.querySelectorAll('track').forEach((t) => t.remove());
-  ccActive = ccSecond = null;
+  ccActive = ccSecond = ccForced = null;
   ccSync = null;
   clearTimeout(ccSyncTimer);
   applySubModes();
@@ -6191,6 +6195,15 @@ async function setupPlayerSubs(f, session) {
   try { data = await api(`/api/subs/langs?kind=${f.kind}&id=${encodeURIComponent(mediaId(f))}`); } catch { return; }
   if (current !== session) return;
   ccLangs = data.languages;
+  // Foreign-language lines show by themselves while subtitles are off (and step aside when they're on).
+  if (data.forced?.url && !f.live) {
+    const code = `${data.forced.lang}-x-forced`;
+    const track = h('track', { kind: 'subtitles', srclang: code, label: T('Foreign parts'), src: data.forced.url });
+    video.append(track);
+    ccForced = code;
+    applySubModes();
+    track.addEventListener('load', applySubModes);
+  }
   if (!ccLangs.length && !data.configured) return; // nothing local and no API key
   ccBtn.hidden = false;
   renderCcMenu(f, session, ccLangs.length ? null : (data.problem || T('No subtitles found for this.')));

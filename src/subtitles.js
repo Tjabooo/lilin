@@ -163,7 +163,7 @@ export function localLanguages(file) {
   try { entries = fs.readdirSync(path.dirname(file)); } catch { return found; }
   for (const e of entries) {
     const lower = e.toLowerCase();
-    if (!lower.startsWith(`${name}.`) || !lower.endsWith('.srt')) continue;
+    if (!lower.startsWith(`${name}.`) || !lower.endsWith('.srt') || lower.endsWith('.forced.srt')) continue; // forced: shown while subtitles are off
     const code = lower.slice(name.length + 1, -4).split('.')[0];
     if (LANG_NAMES[code]) found.add(code);
   }
@@ -253,7 +253,8 @@ export function findSidecar(file, lang) {
   if (fs.existsSync(exact)) return promoteFullSidecar(file, lang);
   const prefix = `${path.basename(file, path.extname(file))}.${lang}.`.toLowerCase();
   try {
-    const hits = fs.readdirSync(path.dirname(file)).filter((e) => e.toLowerCase().startsWith(prefix) && e.toLowerCase().endsWith('.srt'));
+    // Never the forced track (only the lines in another language): that's shown while subtitles are off.
+    const hits = fs.readdirSync(path.dirname(file)).filter((e) => e.toLowerCase().startsWith(prefix) && e.toLowerCase().endsWith('.srt') && !e.toLowerCase().endsWith('.forced.srt'));
     const hit = hits.find((e) => !isAutoSidecar(e)) || hits[0];
     return hit ? path.join(path.dirname(file), hit) : null;
   } catch { return null; }
@@ -517,15 +518,23 @@ async function charactersFor(file) {
   } catch { return []; } finally { clearTimeout(timer); }
 }
 
-export async function readSubtitle(file, lang) {
+// The forced track saved beside a video ("Movie.en.forced.srt": only the lines in another language, and
+// signs), for showing while subtitles are off. Path, or null.
+export const forcedSidecarPath = (file, lang) => `${stem(file)}.${lang}.forced.srt`;
+export function forcedSidecar(file, lang) {
+  const p = forcedSidecarPath(file, lang);
+  return fs.existsSync(p) ? p : null;
+}
+
+export async function readSubtitle(file, lang, { forced = false } = {}) {
   lang = String(lang).toLowerCase();
-  const p = findSidecar(file, lang);
+  const p = forced ? forcedSidecar(file, lang) : findSidecar(file, lang);
   if (!p) throw fail(404, 'Those subtitles aren’t on the server.');
   const [buf, st, characters] = await Promise.all([fs.promises.readFile(p), fs.promises.stat(p), lang === 'en' ? charactersFor(file) : []]);
   let text = decodeText(buf);
   // Lines in another language (Spanish in an English show) often sit only in the forced track: added where
   // the full subtitles have nothing, or just "NURIA, IN SPANISH:".
-  if (!/\.forced\./i.test(p)) {
+  if (!forced && !/\.forced\./i.test(p)) {
     try { text = fillForeignParts(text, decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`))); } catch { /* no forced track */ }
   }
   let proofread = 0;

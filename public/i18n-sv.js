@@ -1,5 +1,7 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // Player: the forced track shown while subtitles are off (only the lines in another language)
+  "Foreign parts": "Utländska delar",
   // Episode ratings (episode-ratings.js): the folded grid of TMDB episode scores on show pages
   "Episode ratings": "Betyg per avsnitt",
   "Every episode’s TMDB score, season by season": "Varje avsnitts betyg på TMDB, säsong för säsong",

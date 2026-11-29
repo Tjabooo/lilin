@@ -44,3 +44,13 @@ test('a download that only names the foreign language loses to a release file th
   findSidecar(v, 'en');
   assert.match(fs.readFileSync(path.join(dir, 'C.en.srt'), 'utf8'), /Family!/);
 });
+
+test('the forced track is served on its own, and never mixed into itself', async () => {
+  const { readSubtitle } = await import('../src/subtitles.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-forced-'));
+  const v = path.join(dir, 'D.mp4');
+  fs.writeFileSync(v, '');
+  fs.writeFileSync(path.join(dir, 'D.en.forced.srt'), '1\n00:00:05,000 --> 00:00:07,000\nFamily!\n');
+  assert.match(await readSubtitle(v, 'en', { forced: true }), /Family!/);
+  await assert.rejects(readSubtitle(v, 'en'), /aren’t on the server/);
+});

@@ -29,6 +29,8 @@ const SUB_QUIET: u32 = 1 << 20;
 const LANGS_MENU: u32 = 5;
 const SUB_FETCH: u32 = 6;
 const SUB_FILE: u32 = 7;
+/// The forced track (only the lines spoken in another language, and signs), shown while subtitles are off.
+const FORCED_FILE: u32 = 15;
 
 const TICK_T: u32 = 20;
 const OSD_T: u32 = 21;
@@ -217,6 +219,7 @@ pub struct Player {
     auto_left: Option<f64>,
     auto_last: f64,
     cues: Vec<Cue>,
+    forced: Vec<Cue>,
     sub_lang: String,
     sub_name: String,
     last_save: f64,
@@ -334,6 +337,7 @@ impl Player {
             auto_left: None,
             auto_last: 0.0,
             cues: Vec::new(),
+            forced: Vec::new(),
             sub_lang: String::new(),
             sub_name: String::new(),
             last_save: 0.0,
@@ -785,6 +789,10 @@ impl Player {
         let body = serde_json::json!({ "kind": self.media_kind(), "id": s(&self.f, "id"), "lang": lang });
         cx.post("/api/subs/fetch", body, self.sid, SUB_FETCH);
     }
+    /// The subtitles on screen: the chosen language, or with subtitles off the forced track's foreign-language lines.
+    fn shown_cues(&self) -> &[Cue] {
+        if self.sub_lang.is_empty() { &self.forced } else { &self.cues }
+    }
     /// Play now videos (still downloading) are "part" to the subtitle endpoints.
     fn media_kind(&self) -> &'static str {
         if crate::util::b(&self.f, "part") { "part" } else { "lib" }
@@ -844,7 +852,7 @@ impl Player {
     fn signature(&self) -> String {
         let t = self.seek_target.unwrap_or(self.time);
         let pos = if self.osd_on { logic::fmt_time(t) } else { String::new() };
-        let sub = if self.cues.is_empty() { String::new() } else { logic::cue_text(&self.cues, self.time) };
+        let sub = if self.shown_cues().is_empty() { String::new() } else { logic::cue_text(self.shown_cues(), self.time) };
         alloc::format!("{}|{}|{}|{}|{}|{:?}|{}|{}|{}", pos, sub, self.skip_on() as u8 + self.recap_on() as u8, self.up_next_on(), self.playing, self.auto_left.map(|x| libm::ceil(x) as i64), self.osd_on, self.credits_on, self.song.is_some() as u8 + 2 * self.stinger)
     }
 }
@@ -947,8 +955,8 @@ impl Screen for Player {
             cx.g.pop_alpha();
         }
         // Subtitles
-        if !self.cues.is_empty() {
-            let text = logic::cue_text(&self.cues, self.time);
+        if !self.shown_cues().is_empty() {
+            let text = logic::cue_text(self.shown_cues(), self.time);
             if !text.is_empty() {
                 let f = body(52.0, 700).dark();
                 let lines = cx.tx.wrap(f, &text, 1600.0, 4);
@@ -1372,6 +1380,10 @@ impl Screen for Player {
                 }
             }
             LANGS_PREF => {
+                let forced = res.json.get("forced").map(|f| String::from(s(f, "url"))).unwrap_or_default();
+                if !forced.is_empty() {
+                    cx.get(&alloc::format!("{}{}", cx.server, forced), self.sid, FORCED_FILE);
+                }
                 let pref = String::from(cx.state.setting("subLang"));
                 if let Some(l) = arr(&res.json, "languages").iter().find(|l| s(l, "code") == pref) {
                     let name = String::from(s(l, "name"));
@@ -1435,6 +1447,11 @@ impl Screen for Player {
                 }
                 self.sub_growing = growing;
                 self.sub_watch = growing;
+            }
+            FORCED_FILE => {
+                if res.ok() {
+                    self.forced = logic::parse_vtt(&res.body);
+                }
             }
             t if t & 0xff == SUB_FILE => {
                 if res.ok() {

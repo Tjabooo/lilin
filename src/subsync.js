@@ -319,6 +319,40 @@ async function ownTrack(files, lang) {
 }
 const sourcesOf = (file) => [file, originalOf(file)];
 
+// The video's own forced track (only the lines in another language, and signs) for `lang`, saved as `out`
+// once. Returns `out`, or null when there's no such track. Tracks tagged forced with as many lines as a
+// full track aren't forced really, and aren't used.
+const FORCED_MAX = 400;
+export async function saveForcedTrack(file, lang, out) {
+  if (!guessable(lang)) return null;
+  for (const f of sourcesOf(file)) {
+    if (!f) continue;
+    let size;
+    try { size = fs.statSync(f).size; } catch { continue; }
+    const key = `forced:${f}`;
+    let hit = probeCache.get(key);
+    if (!hit || hit.size !== size) {
+      const info = await probe(f);
+      hit = { at: Date.now(), size, streams: (info?.streams || []).filter((t) => t.codec_type === 'subtitle' && TEXT_SUBS.has(t.codec_name)
+        && (t.disposition?.forced || /forced|foreign/i.test(t.tags?.title || '')) && !/\bsigns?\b|songs?/i.test(t.tags?.title || '')) };
+      probeCache.set(key, hit);
+    }
+    const pick = hit.streams.find((t) => sameLang(t.tags?.language, lang));
+    if (!pick) continue;
+    try {
+      const text = decode(await run(FFMPEG, ['-v', 'error', '-i', f, '-map', `0:${pick.index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: 2 * 60 * 1000 }));
+      const count = parseCues(text).length;
+      if (!count || count > FORCED_MAX) { hit.streams = hit.streams.filter((t) => t !== pick); continue; } // not asked again
+      const tmp = `${out}.subsync-tmp`;
+      fs.writeFileSync(tmp, text, 'utf8');
+      fs.renameSync(tmp, out);
+      console.log(`[subsync] ${path.basename(out)}: the video's own forced ${lang} track (${count} lines)`);
+      return out;
+    } catch (e) { hit.streams = hit.streams.filter((t) => t !== pick); console.warn(`[subsync] forced ${lang} from ${path.basename(f)}: ${e.message}`); }
+  }
+  return null;
+}
+
 // Languages the video carries as text (ISO 639-1 codes, as the subtitle menu uses).
 export async function embeddedLanguages(file) {
   const out = new Set();

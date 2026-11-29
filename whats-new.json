@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-11-29-foreign-parts-off",
+  "date": "2026-11-29",
+  "title": "Foreign-language lines with subtitles off",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Translations show even with subtitles off",
+      "text": "When someone speaks another language (or there's a sign to read), the translation now shows by itself even with subtitles turned off, like on Netflix. It works when the video comes with a foreign-parts track, and steps aside when you turn on full subtitles."
+    }
+  ]
+},
+{
   "id": "2026-11-29-foreign-lines",
   "date": "2026-11-29",
   "title": "Foreign-language scenes get their subtitles",

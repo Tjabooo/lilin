@@ -3171,6 +3171,21 @@ async function sourceFile(kind, id) {
 // Where a video's subtitles are kept and what they're looked up by. A Play now video (still downloading) keeps them
 // where the finished file will be, so they're already beside it once the download completes; its OpenSubtitles hash
 // comes from the file as it is now (the first and last pieces arrive first).
+// The forced track (only the lines spoken in another language, and signs) the player shows while
+// subtitles are off: a "<video>.<lang>.forced.srt" beside the video, or the video's own forced track,
+// saved beside it the first time. English first, then the server's language. { lang, url } or null.
+const FORCED_LANGS = () => [...new Set(['en', currentLanguage()])];
+async function forcedFor(kind, id, file) {
+  const url = (lang) => ({ lang, url: `/api/subs/file/${kind}/${encodeURIComponent(id)}/${lang}.forced.vtt` });
+  for (const lang of FORCED_LANGS()) if (subtitles.forcedSidecar(file, lang)) return url(lang);
+  for (const lang of FORCED_LANGS()) {
+    const job = subsync.saveForcedTrack(file, lang, subtitles.forcedSidecarPath(file, lang)).catch(() => null);
+    // A big file takes a while to read: this time the player goes on without it, next time it's there.
+    const saved = await Promise.race([job, new Promise((r) => { setTimeout(() => r(null), 5000).unref?.(); })]);
+    if (saved) return url(lang);
+  }
+  return null;
+}
 async function subsTarget(user, kind, id) {
   if (kind === 'part') {
     const partId = resolvePartId(String(id || ''));
@@ -6082,7 +6097,11 @@ async function handleApi(req, res, url) {
       // anime: Japanese audio, so the player turns on English subtitles for people who never chose any.
       // Not for a dual-audio copy of an anime they asked for dubbed.
       const heardDubbed = hasDubAudio(file) && wantsDub(user, info?.title);
-      return sendJson(res, 200, { ...await subtitles.languagesForFile(file, info), anime: Boolean(info?.title && anime.contextForTitle(info.title)) && !heardDubbed });
+      return sendJson(res, 200, {
+        ...await subtitles.languagesForFile(file, info),
+        anime: Boolean(info?.title && anime.contextForTitle(info.title)) && !heardDubbed,
+        forced: kind === 'part' ? null : await forcedFor(kind, url.searchParams.get('id'), file),
+      });
     }
     // Not downloaded yet (torrent search): look up by title.
     const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
@@ -6125,10 +6144,10 @@ async function handleApi(req, res, url) {
     }
     throw new HttpError(400, 'Unknown action.');
   }
-  if ((m = p.match(/^\/api\/subs\/file\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/([a-z]{2,3}(?:-[a-z]{2})?)\.(vtt|srt)$/))) {
+  if ((m = p.match(/^\/api\/subs\/file\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/([a-z]{2,3}(?:-[a-z]{2})?)(\.forced)?\.(vtt|srt)$/))) {
     const { file } = await subsTarget(user, m[1], m[2]);
-    const text = await subtitles.readSubtitle(file, m[3]);
-    const vtt = m[4] === 'vtt';
+    const text = await subtitles.readSubtitle(file, m[3], { forced: Boolean(m[4]) });
+    const vtt = m[5] === 'vtt';
     // Only TVs ask for .srt (browsers get .vtt): shows whether a TV really picked the subtitles up.
     if (!vtt && req.method === 'GET') console.log(`[cast] TV fetched ${m[3]} subtitles for ${path.basename(file)} (${String(req.headers['user-agent'] || 'no user agent').slice(0, 60)})`);
     res.writeHead(200, {
