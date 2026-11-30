@@ -2319,6 +2319,40 @@ function watchMeta(type, d) {
     overview: d.overview || null, rating: d.vote_average ? Math.round(d.vote_average * 10) / 10 : null,
   };
 }
+// Keep ahead: watching an episode queues the next KEEP_AHEAD ones (into the next season too) in the background,
+// so a show started with Play now doesn't stop after each episode (from two minutes in: sampling one doesn't count). Episodes already here, on the server or
+// downloading are left alone by the season job (haveEpisodes); an anime goes by this person's dub choice.
+const KEEP_AHEAD = Math.max(0, Math.min(5, Number(process.env.KEEP_AHEAD_EPISODES ?? 2) || 0));
+const KEEP_AHEAD_AGAIN_MS = 6 * 3600 * 1000;
+const keptAhead = new Map(); // "user:tv:id:SxE" -> when it was last asked
+async function keepAhead(user, about) {
+  if (!KEEP_AHEAD || !mayAutoDownload(user)) return;
+  const show = /^tv:(\d+)$/.exec(String(about?.titleKey || ''));
+  const season = Number(about?.season), episode = Number(about?.episode);
+  if (!show || !Number.isInteger(season) || season < 1 || !Number.isInteger(episode) || episode < 1) return;
+  const key = `${user.id}:${about.titleKey}:${season}x${episode}`;
+  const now = Date.now();
+  if (now - (keptAhead.get(key) || 0) < KEEP_AHEAD_AGAIN_MS) return;
+  keptAhead.set(key, now);
+  for (const [k, at] of keptAhead) if (now - at > KEEP_AHEAD_AGAIN_MS) keptAhead.delete(k);
+  const details = await cachedTmdb(`/tv/${show[1]}`, {}, 6 * 3600 * 1000);
+  const count = (n) => Number((details.seasons || []).find((x) => x.season_number === n)?.episode_count) || 0;
+  const wanted = new Map(); // season -> episodes
+  let s = season, e = episode;
+  for (let i = 0; i < KEEP_AHEAD; i++) {
+    e++;
+    if (e > count(s)) { s++; e = 1; if (!count(s)) break; }
+    if (!wanted.has(s)) wanted.set(s, []);
+    wanted.get(s).push(e);
+  }
+  const dub = wantsDub(user, details.name);
+  for (const [n, episodes] of wanted) {
+    const body = { type: 'tv', tmdbId: Number(show[1]), season: n, episodes, ...(dub ? { dub: true, dubCompanion: true } : {}) };
+    await startSmartFor(user, body, { background: true })
+      .then(() => console.log(`[keep-ahead] ${details.name} S${String(n).padStart(2, '0')} E${episodes.join(',')} for ${user.name || user.id}${dub ? ' (dub)' : ''}`))
+      .catch((err) => console.warn(`[keep-ahead] ${details.name} S${n}: ${err.message}`));
+  }
+}
 async function finishedSmartJob(user, body) {
   const { id } = await startSmartFor(user, body, { background: true });
   for (const end = Date.now() + 20 * 60 * 1000; Date.now() < end;) {
@@ -4703,6 +4737,7 @@ async function handleApi(req, res, url) {
         const finished = !onAir && !auto && time == null;
         social.logWatch(user.id, { ref, about, watched, finished, companions });
         if (finished && about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
+        if (!onAir && about.season != null && (time == null || Number(time) >= 120)) keepAhead(user, about).catch((e) => console.warn(`[keep-ahead] ${e.message}`));
       }
       return sendJson(res, 200, { ok: true });
     }

@@ -153,6 +153,7 @@ that is a hard disk shared with downloads and conversions.
 | `CONVERT_DETACHED` | `on` | Run each conversion in a process of its own (`src/convert-runner.js`), so restarting or updating Lilin doesn't throw away a half-done copy: the next start picks the running conversion up again and finishes it. `off` runs ffmpeg inside the server, so a restart starts the conversion over. |
 | `BROWSER_H264_DAYS` | `14` | HEVC files added within this many days get an H.264 copy for browsers without HEVC right away; older ones when first played. `0` = off. |
 | `PREPARE_NEXT_EPISODES` | `2` | Browser copies prepared ahead for the next episodes. `0` = off. |
+| `KEEP_AHEAD_EPISODES` | `2` | Episodes downloaded ahead of the one being watched (two minutes in, into the next season too; anime follow the dub choice). `0` = off, max `5`. |
 | `FFMPEG`, `FFPROBE` | on PATH | Full paths to ffmpeg and ffprobe. |
 | `AUDIO_FIX_DIR` | `audio` in `CACHE_DIR` | Where browser copies (audio-fixed and H.264) are kept. |
 | `BROWSER_COPIES_MAX_GB` | `150` | Size cap for browser copies. When a new one needs room, the ones watched longest ago are deleted (none watched in the last 3 hours). Copies made in the background never push others out; they wait. `0` = no cap. |
