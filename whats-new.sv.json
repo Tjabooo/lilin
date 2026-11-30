@@ -1,4 +1,13 @@
 {
+  "2026-11-30-room-phone-layout": {
+    "title": "Titta tillsammans passar mobilen",
+    "items": {
+      "A tidier room panel on phones": {
+        "title": "En snyggare rumspanel på mobilen",
+        "text": "På mobilen börjar Titta tillsammans-panelen inte längre med ett tomt glapp, namnen under ansiktena klipps inte av och chatten visar flera meddelanden i stället för ett. Reaktionerna är vanliga emojis igen."
+      }
+    }
+  },
   "2026-11-30-join-rooms-on-live": {
     "title": "Gå med i en väns rum från Live",
     "items": {

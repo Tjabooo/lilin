@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-11-30-room-phone-layout",
+  "date": "2026-11-30",
+  "title": "Watch Together fits your phone",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "A tidier room panel on phones",
+      "text": "On a phone the Watch Together panel no longer starts with an empty gap, names under faces aren't cut off, and the chat shows several messages instead of one. The reactions are plain emoji again."
+    }
+  ]
+},
+{
   "id": "2026-11-30-join-rooms-on-live",
   "date": "2026-11-30",
   "title": "Join a friend's room from Live",

@@ -3610,6 +3610,7 @@ html.wrapped-on { overflow: hidden; }
     top: auto; left: 0; width: auto; height: var(--room-h);
     border-left: 0; border-top: 1px solid var(--line); border-radius: 20px 20px 0 0;
     box-shadow: 0 -18px 50px rgb(0 0 0 / .5); animation-name: room-up;
+    padding-top: 0; /* the sheet never reaches the notch: no safe-area gap above the sign */
   }
   .room-body { max-height: 46%; }
   .room-chat { min-height: 150px; }
@@ -3631,6 +3632,21 @@ html.wrapped-on { overflow: hidden; }
   .room-body { flex-shrink: 0; max-height: 32%; }
   .room-chat { min-height: 0; padding: 6px 12px; }
   .room-foot { justify-content: flex-end; }
+  .room-foot small { display: none; }
+}
+/* Upright phones: the sheet takes what the picture doesn't need (a 16:9 frame under the notch plus the control row),
+   a one-line title, the chat keeps room for a few lines and the row of faces shows names in full (Ask people scrolls
+   under it). The explainer line goes; Leave stays. */
+@media (max-width: 699.98px) and (orientation: portrait) {
+  .player { --room-h: clamp(min(58dvh, 520px), calc(100dvh - var(--safe-top) - 56.25vw - 56px), 72dvh); }
+  .room-head { gap: 5px; padding: 10px 16px; }
+  .room-close { top: -3px; right: 6px; }
+  .room-title:not(:empty) { display: block; font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .room-status { padding: 3px 10px 3px 8px; font-size: 12.5px; }
+  .room-roster { padding-top: 6px; }
+  .room-chat { min-height: min(220px, 42%); gap: 6px; padding-bottom: 4px; }
+  .reaction-btn { max-width: 40px; font-size: 20px; }
+  .room-foot { justify-content: flex-end; padding: 0 10px 4px; border-top: 0; }
   .room-foot small { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
