@@ -4544,6 +4544,13 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, room);
   }
   if (p === '/api/watch/parties') return sendJson(res, 200, { parties: watchRooms.parties(user) });
+  // Live's Watch with someone: rooms going on now that you can join without a link. You see a room when its host is
+  // your friend (friends.js), or when you were in it before; the host can take it off with the room panel's switch.
+  // friends: restricted people share and join rooms by link only.
+  if (p === '/api/watch/open') {
+    if (accounts.isRestricted(user)) return sendJson(res, 200, { rooms: [] });
+    return sendJson(res, 200, { rooms: watchRooms.openRooms(user, (room, hostId) => friends.areFriends(user.id, hostId) || room.people.has(user.id)) });
+  }
   // Live TV: the guide, tuning in (then the room's own /api/watch/<token>/… routes), the owner's channels.
   if (p === '/api/live') {
     const num = (k) => (url.searchParams.has(k) ? Number(url.searchParams.get(k)) : undefined);
@@ -4573,13 +4580,14 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, await liveTv.editor());
   }
-  if ((m = p.match(/^\/api\/watch\/([A-Za-z0-9_-]{24})\/(preview|join|events|heartbeat|control|leave|play-link|part-status|switch|chat|react|schedule|cancel)$/))) {
+  if ((m = p.match(/^\/api\/watch\/([A-Za-z0-9_-]{24})\/(preview|join|events|heartbeat|control|leave|play-link|part-status|switch|chat|react|schedule|cancel|listed)$/))) {
     const [, token, action] = m;
     if (action === 'preview') return sendJson(res, 200, watchRooms.preview(token));
     if (req.method === 'POST') {
       const body = await readJson(req);
       const client = String(body.clientId || '');
       if (action === 'cancel') { watchRooms.cancel(token, user); return sendJson(res, 200, { ok: true }); }
+      if (action === 'listed') return sendJson(res, 200, watchRooms.setListed(token, user, client, body.listed));
       if (action === 'chat') return sendJson(res, 200, watchRooms.chat(token, user, client, body.text));
       if (action === 'react') return sendJson(res, 200, { ok: watchRooms.react(token, user, client, String(body.emoji || '')) });
       if (action === 'schedule') return sendJson(res, 200, watchRooms.schedule(token, user, client, body.startsAt ?? null));
@@ -4631,6 +4639,7 @@ async function handleApi(req, res, url) {
       };
       res.write('retry: 1000\n\n');
       const unsubscribe = watchRooms.subscribe(token, user, client, send);
+      if (!watchRooms.room(token).live) live.publish('parties'); // Live's Watch with someone lists rooms someone is connected to
       const ping = setInterval(() => { if (!res.destroyed) res.write(': keepalive\n\n'); }, 10000);
       res.on('close', () => { clearInterval(ping); unsubscribe(); });
       return;
@@ -6678,7 +6687,7 @@ async function handleRequest(req, res) {
         || /^\/api\/admin\/notes(?:\/import|\/\d+(?:\/(?:trash|restore|share|unshare))?)?$/.test(url.pathname)
         || /^\/api\/admin\/notes\/uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?$/.test(url.pathname)
         || /^\/api\/live\/(?:channels|[\w-]{1,40}\/(?:tune|chat\/delete))$/.test(url.pathname)
-        || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel))?$/.test(url.pathname)
+        || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/liklok\/(event|unnope)$/.test(url.pathname) // liklok
         || /^\/c\/jf\/v1\/(pair\/start|progress|disconnect)$/.test(url.pathname) || /^\/api\/jellyfin\/(approve|[\w-]+\/remove)$/.test(url.pathname)));

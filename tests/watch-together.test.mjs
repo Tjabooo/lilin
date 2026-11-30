@@ -244,3 +244,27 @@ test('a viewer’s own source swap never steers the room, and the room doesn’t
   session.close({ notify: false });
 });
 
+
+test('rooms going on show on Live for whoever the server allows, until the host takes them off', () => {
+  const now = 10000; const rooms = new WatchRooms({ now: () => now });
+  const c = { id: 3, name: 'Cleo' }, cc = 'cleoo-client-123456';
+  const friendsOfAlice = (room, hostId) => hostId === 1;
+  const { token } = rooms.create(a, media, ac, 0);
+  assert.deepEqual(rooms.openRooms(c, friendsOfAlice), [], 'nobody connected yet');
+  rooms.subscribe(token, a, ac, () => {});
+  const [open] = rooms.openRooms(c, friendsOfAlice);
+  assert.equal(open.token, token); assert.equal(open.hostId, 1); assert.equal(open.host, 'Alice');
+  assert.equal(open.media.title, 'Movie'); assert.equal(open.full, false); assert.equal(open.viewers, 1);
+  assert.deepEqual(rooms.openRooms(c, () => false), [], 'not a friend of the host');
+  assert.deepEqual(rooms.openRooms(a, () => true), [], 'not your own room');
+  rooms.join(token, b, bc);
+  assert.throws(() => rooms.setListed(token, b, bc, false), /Only the host/);
+  assert.equal(rooms.setListed(token, a, ac, false).listed, false);
+  assert.deepEqual(rooms.openRooms(c, friendsOfAlice), [], 'link only');
+  rooms.setListed(token, a, ac, true);
+  assert.equal(rooms.openRooms(c, friendsOfAlice).length, 1);
+  rooms.join(token, c, cc);
+  assert.deepEqual(rooms.openRooms(c, friendsOfAlice), [], 'already in it');
+  const later = rooms.plan(a, media, now + 3600000);
+  assert.ok(!rooms.openRooms(b, () => true).some((r) => r.token === later.token), 'planned parties stay in their own list');
+});

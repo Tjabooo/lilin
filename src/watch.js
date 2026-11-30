@@ -33,7 +33,7 @@ export class WatchRooms {
   blank({ token, creator, creatorName, media, position = 0, startsAt = null, created = this.now(), people = [] }) {
     return { token, creator, creatorName: String(creatorName || '').slice(0, 80), media, members: new Map(), host: null,
       position, playing: false, wantPlay: false, at: this.now(), created, touched: this.now(), revision: 0,
-      startsAt, started: false, people: new Set(people), chat: [], chatSeq: 0, download: null, live: null };
+      startsAt, started: false, people: new Set(people), chat: [], chatSeq: 0, download: null, live: null, listed: true };
   }
 
   // ---------- Live TV ----------
@@ -161,6 +161,37 @@ export class WatchRooms {
         media: { kind: r.media.kind, id: r.media.id, title: r.media.title, season: r.media.season ?? null, episode: r.media.episode ?? null } }));
   }
 
+  // Rooms going on right now that this viewer may join from Live (Watch with someone): a room someone is in,
+  // not a channel, not a planned party still counting down (those are in parties()), one the host keeps listed,
+  // and one the viewer isn't in already. `sees(room, hostId)` is the server's say on who (friends of the host).
+  openRooms(viewer, sees = () => false) {
+    this.cleanup();
+    return [...this.rooms.values()]
+      .filter((r) => !r.live && r.media && r.listed && (r.startsAt == null || r.started)
+        && [...r.members.values()].some((m) => m.streams.size)
+        && ![...r.members.values()].some((m) => m.userId === viewer.id)
+        && sees(r, this.hostId(r)))
+      .sort((a, b) => b.members.size - a.members.size || b.created - a.created)
+      .map((r) => ({ token: r.token, host: r.members.get(r.host)?.name || r.creatorName || 'Family', hostId: this.hostId(r),
+        hostAvatar: this.hostAvatar(r), viewers: new Set([...r.members.values()].map((m) => m.userId)).size,
+        full: r.members.size >= 12, playing: r.playing, faces: this.faces(r),
+        media: { kind: r.media.kind, id: r.media.id, title: r.media.title, filmTitle: r.media.filmTitle ?? null,
+          season: r.media.season ?? null, episode: r.media.episode ?? null } }));
+  }
+
+  hostId(room) { return room.members.get(room.host)?.userId ?? room.creator ?? null; }
+
+  // The host's switch in the room panel: friends can find this room on Live (on), or it's link-only (off).
+  setListed(token, user, client, listed) {
+    const room = this.room(token);
+    this.member(room, user, client);
+    if (room.live) throw fail(409, 'Everyone can tune in to a channel from the Live tab.');
+    if (room.host !== client) throw fail(403, 'Only the host can change who sees this room.');
+    room.listed = Boolean(listed);
+    this.changed(room);
+    return this.snapshot(room, room.members.get(client));
+  }
+
   hostAvatar(room) { return room.members.get(room.host)?.avatar ?? this.avatarOf(room.creator) ?? null; }
   // Who's in the room, one face per account (a person on two devices shows once). Signed-in views get each face's
   // account id, so a face can open that person's profile; the public share page (watch-page.js) doesn't.
@@ -260,7 +291,7 @@ export class WatchRooms {
     return { token: room.token, media: room.media, host: room.host, revision: room.revision, serverNow: this.now(),
       position: room.position, at: room.at, playing: room.playing, intentPlaying: room.wantPlay,
       ...(room.live ? { live: room.liveInfo || {}, watching: new Set([...room.members.values()].map((m) => m.userId)).size } : {}),
-      audioLang: room.audioLang || null,
+      audioLang: room.audioLang || null, listed: room.listed,
       startsAt: room.started ? null : room.startsAt,
       waitingFor: room.wantPlay && !room.live ? this.blockers(room).map((m) => m.name) : [], // a channel waits for nobody
       waitingForDownload: Boolean(room.wantPlay && this.downloadHolds(room)),

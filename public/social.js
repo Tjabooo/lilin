@@ -200,6 +200,22 @@ export function createSocial({ h, api, jsonPost, toast, icon, people }) {
     });
     return { items, tick: () => { for (const li of items) li.querySelector('.party-when-text').tick(); } };
   }
+  // Rooms going on right now that you can walk into (Live's Watch with someone): a friend's room, or one you were in.
+  // Same card as a planned party; Join opens the usual join ticket.
+  function openRoomCards(rooms, { join, label }) {
+    return rooms.map((r) => {
+      const others = r.faces?.filter((f) => f.id !== r.hostId) || [];
+      const here = others.length ? T('with {0}', namesText(others.map((f) => f.name))) : '';
+      return h('li', { class: 'party-card is-open' },
+        people?.faceButton({ id: r.hostId, name: r.host, avatar: r.hostAvatar }, { size: 44, cls: 'party-host' }) || null,
+        h('div', { class: 'party-text' }, h('strong', {}, label(r.media)),
+          h('span', { class: 'party-when-text' }, h('span', { class: 'party-live-dot', 'aria-hidden': 'true' }),
+            r.playing ? T('{0} is watching now', r.host) : T('{0} has a room open', r.host)),
+          here && h('span', { class: 'party-here' }, faces(others, { size: 20, max: 5, open: true }), h('span', { class: 'muted' }, here))),
+        h('div', { class: 'party-actions' },
+          h('button', { type: 'button', class: 'chip primary', disabled: r.full || undefined, onclick: () => join(r) }, r.full ? T('Full') : T('Join'))));
+    });
+  }
   // The same cards as a shelf of their own, ticking while it's on the page.
   function partiesShelf(parties, handlers) {
     if (!parties.length) return null;
@@ -426,5 +442,5 @@ export function createSocial({ h, api, jsonPost, toast, icon, people }) {
     return 'saved';
   }
 
-  return { rateRow, refreshRates, popularShelf, planPartyBody, plannedBody, partyCards, partiesShelf, burst, floatMessage, chatLine, wrappedSlides, shareWrapped };
+  return { rateRow, refreshRates, popularShelf, planPartyBody, plannedBody, partyCards, openRoomCards, partiesShelf, burst, floatMessage, chatLine, wrappedSlides, shareWrapped };
 }

@@ -1,4 +1,13 @@
 {
+  "2026-11-30-join-rooms-on-live": {
+    "title": "Gå med i en väns rum från Live",
+    "items": {
+      "Watch Together rooms on the Live page": {
+        "title": "Titta tillsammans-rum på Live-sidan",
+        "text": "När en vän startar ett Titta tillsammans-rum syns det nu under Titta med någon på Live-sidan. Tryck på Gå med för att titta med dem, ingen länk behövs. Värden kan stänga av det i rumspanelen så att rummet bara går att nå med länken."
+      }
+    }
+  },
   "2026-11-30-anime-songs-dub": {
     "title": "Snyggare animelåtar, dubben kommer ihåg",
     "items": {

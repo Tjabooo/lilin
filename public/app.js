@@ -4982,6 +4982,9 @@ function renderParty() {
   renderRoster(room);
   $('#watch-hint').textContent = party.isHost ? T('You have the remote: everyone follows your play, pause and seeking.')
     : T('{0} has the remote: play, pause and seeking follow them.', host);
+  // Who can find this room on Live (friends of the host): the host's switch; link only when it's off.
+  $('#watch-listed-row').hidden = !party.isHost || Boolean(room.live);
+  { const sw = $('#watch-listed'); if (!sw.dataset.busy) sw.checked = room.listed !== false; }
   playerEl.classList.toggle('party-guest', !party.isHost);
   airplayBtn.hidden = true;
   seekEl.setAttribute('aria-disabled', String(!party.isHost));
@@ -5527,9 +5530,12 @@ function pickTile(p) {
 let partiesRequest = null;
 async function loadParties() {
   const el = liveTogether();
-  partiesRequest ||= Promise.all([api('/api/watch/parties'), api('/api/match').catch(() => ({ picks: [] }))]).finally(() => { partiesRequest = null; });
-  let parties, picks;
-  try { const [a, b] = await partiesRequest; parties = a.parties || []; picks = b.picks || []; } catch { if (!el.childElementCount) el.replaceChildren(); return; }
+  partiesRequest ||= Promise.all([api('/api/watch/parties'), api('/api/match').catch(() => ({ picks: [] })),
+    api('/api/watch/open').catch(() => ({ rooms: [] }))]).finally(() => { partiesRequest = null; });
+  let parties, picks, open;
+  try { const [a, b, c] = await partiesRequest; parties = a.parties || []; picks = b.picks || []; open = (c.rooms || []).filter((r) => r.token !== party?.state.token); }
+  catch { if (!el.childElementCount) el.replaceChildren(); return; }
+  const rooms = social.openRoomCards(open, { label: partyTitle, join: (r) => offerWatchRoom(r.token) });
   const cards = social.partyCards(parties, {
     label: partyTitle,
     join: (p) => offerWatchRoom(p.token),
@@ -5542,11 +5548,20 @@ async function loadParties() {
     },
   });
   el.replaceChildren(h('h3', { class: 'live-sub', id: 'together-head' }, T('Watch with someone')),
-    h('ul', { class: 'party-list' }, h('li', {}, pickTile(picks[0])), ...cards.items));
+    h('ul', { class: 'party-list' }, ...rooms, h('li', {}, pickTile(picks[0])), ...cards.items));
   clearInterval(together.timer);
   if (parties.length) together.timer = setInterval(() => { if (el.isConnected && !el.closest('[hidden]')) cards.tick(); }, 1000);
 }
 $('#watch-btn').addEventListener('click', () => { if (party) setWatchPanel(!watchPanelOpen); else hostWatchRoom(); });
+$('#watch-listed').addEventListener('change', async (e) => {
+  const input = e.currentTarget, want = input.checked, token = party?.state.token;
+  if (!token) return;
+  input.dataset.busy = '1';
+  try { await api(`/api/watch/${token}/listed`, jsonPost({ clientId: watchClient, listed: want }));
+    toast(want ? T('Your friends can join from Live') : T('Only people with the link can join')); }
+  catch (err) { input.checked = !want; toast(err.message); }
+  finally { delete input.dataset.busy; }
+});
 $('#watch-hide').addEventListener('click', () => { setWatchPanel(false); $('#watch-btn').focus(); });
 $('#watch-leave').addEventListener('click', () => { leaveWatchRoom(); video.pause(); });
 // Ask people (invite.js, Room): people with Watch Together invites on get a notification that opens the room; the

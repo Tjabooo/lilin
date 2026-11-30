@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-11-30-join-rooms-on-live",
+  "date": "2026-11-30",
+  "title": "Join a friend's room from Live",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Watch Together rooms on the Live page",
+      "text": "When a friend starts a Watch Together room, it now shows under Watch with someone on the Live page. Tap Join to watch with them, no link needed. Hosts can switch this off in the room panel to keep a room link-only."
+    }
+  ]
+},
+{
   "id": "2026-11-30-anime-songs-dub",
   "date": "2026-11-30",
   "title": "Cleaner anime songs, dub remembered",

@@ -2008,6 +2008,13 @@ export default {
   "Notify someone": "Avisera någon",
   // invite.js: one Invite sheet (Lilin, Friend, Room, Pick, Moment)
   "Ask people": "Fråga folk",
+  "Friends can join from Live": "Vänner kan gå med från Live",
+  "Your friends can join from Live": "Dina vänner kan gå med från Live",
+  "Only people with the link can join": "Bara de med länken kan gå med",
+  "{0} is watching now": "{0} tittar nu",
+  "{0} has a room open": "{0} har ett rum öppet",
+  "with {0}": "med {0}",
+  "Full": "Fullt",
   "Ask people to join": "Be fler att titta med",
   "Ask people to pick": "Be fler att välja",
   "Send this moment": "Skicka ögonblicket",

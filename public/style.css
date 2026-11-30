@@ -3191,6 +3191,11 @@ button.st-col:hover .st-stack { filter: brightness(1.12); }
 .party-text strong { font: 700 16px/1.3 var(--display); overflow-wrap: anywhere; }
 .party-when-text { color: var(--bulb); font-weight: 600; font-variant-numeric: tabular-nums; }
 .party-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.party-card.is-open .party-when-text { display: inline-flex; align-items: center; gap: 7px; }
+.party-live-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; flex: none; }
+.party-card.is-open .chip[disabled] { opacity: .55; cursor: default; }
+.room-listed { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 13px; color: var(--dust); cursor: pointer; }
+.room-listed[hidden] { display: none; }
 .party-quick { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
 .party-when {
   width: 100%; height: 46px; padding: 0 12px; margin-bottom: 12px;

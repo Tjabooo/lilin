@@ -16,7 +16,7 @@ const RULES = [
   [/^\/api\/social\/rate$/, 'social', 'all'],
   [/^\/api\/reviews(?:\/delete)?$/, 'reviews', 'all'], // reviews: someone wrote, edited or removed a review
   [/^\/api\/(me|admin\/users\/\d+)\/avatar$/, 'avatars', 'all'], // pictures show beside names everywhere
-  [/^\/api\/watch\/(plan|[A-Za-z0-9_-]{24}\/(cancel|schedule|join))$/, 'parties', 'all'],
+  [/^\/api\/watch\/(plan|[A-Za-z0-9_-]{24}\/(cancel|schedule|join|leave|listed))$/, 'parties', 'all'], // + rooms on Live (open); a new room is told when its host connects
   [/^\/api\/(library|downloads)\/(?!.*-info$)/, 'library', 'all'], // not the read-only delete-info checks
   [/^\/api\/media\/\w+\/[\w-]+\/sync$/, 'library', 'all'],
   [/^\/api\/admin\/notes(?:\/import|\/\d+(?:\/\w+)?|\/uploads\/[a-f0-9]{32}\/finish)?$/, 'notes', 'notes'], // notes: owners allowed Notes (NOTES_EMAILS)
