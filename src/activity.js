@@ -94,16 +94,19 @@ export function seen(req) {
   lastSeen.set(userOf(req), { at: Date.now(), device: deviceOf(req), location: locationOf(req) });
 }
 
-// action: download | delete | play | cast | stop | subtitles. Repeats of the same thing by the same
-// person within `quietMs` are logged once (a film played twice in a row, a page reloaded).
+// action: download | delete | play | exit | finished | search | cast | stop | subtitles. Repeats of the same thing by
+// the same person within `quietMs` are logged once (a film played twice in a row, a page reloaded).
 // `user` overrides who it's logged as (an invite is accepted before its new user has signed in).
-export function record(req, action, detail, { quietMs = 0, user: who = null } = {}) {
+// `meta`: a few small extra facts the page shows as tags (where someone left a video, how a search went), see cleanMeta.
+export function record(req, action, detail, { quietMs = 0, user: who = null, meta = null } = {}) {
   const user = who || userOf(req);
   const key = `${user}|${action}|${detail}`;
   if (quietMs && Date.now() - (recentKeys.get(key) || 0) < quietMs) return;
   recentKeys.set(key, Date.now());
   if (recentKeys.size > 500) recentKeys.delete(recentKeys.keys().next().value);
   const entry = { at: Date.now(), user, device: deviceOf(req), location: locationOf(req), action, detail: String(detail || '').slice(0, 300) };
+  const extra = cleanMeta(meta);
+  if (extra) entry.meta = extra;
   events.push(entry);
   if (events.length > KEEP_MAX * 1.1) events = kept(events);
   console.log(`[activity] ${user} (${entry.device}): ${action} ${entry.detail}`);
@@ -112,6 +115,19 @@ export function record(req, action, detail, { quietMs = 0, user: who = null } = 
     fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
     if (fs.statSync(file).size > MAX_FILE) fs.writeFileSync(file, (events = kept(events)).map((e) => JSON.stringify(e)).join('\n') + '\n');
   } catch { /* best effort */ }
+}
+
+// Only short strings, finite numbers and booleans under a few known-short keys, so a client can't bloat the log.
+export function cleanMeta(meta) {
+  if (!meta || typeof meta !== 'object') return null;
+  const out = {};
+  for (const [k, v] of Object.entries(meta).slice(0, 12)) {
+    if (!/^[a-z][a-zA-Z]{0,15}$/.test(k)) continue;
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.round(v * 10) / 10;
+    else if (typeof v === 'boolean') out[k] = v;
+    else if (typeof v === 'string' && v) out[k] = v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // Same folding as the page's filter box: no accents, no case, letters and digits only.
