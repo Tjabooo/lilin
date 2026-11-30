@@ -10203,8 +10203,27 @@ const ACTIVITY_TEXT = {
   subtitles: (d) => T('got {0}', d),
   share: (d) => T('shared the clip {0}', d),
   trim: (d) => T('trimmed the clip {0}', d),
-  invite: (d) => T('made an invite link ({0})', d),
-  joined: (d) => T('joined Lilin ({0})', d),
+  invite: (d) => {
+    let m;
+    if ((m = /^asked to invite (.+)$/.exec(d))) return bold(T('asked the owners if they can invite {0}', m[1]), m[1]);
+    if ((m = /^said yes to (.+?) inviting (.+)$/.exec(d))) return bold(T('let {0} invite {1}', m[1], m[2]), m[1], m[2]);
+    if ((m = /^said no to (.+?) inviting (.+)$/.exec(d))) return bold(T('turned down {0}’s request to invite {1}', m[1], m[2]), m[1], m[2]);
+    if ((m = /^New password for (.+)$/.exec(d))) return bold(T('made a password reset link for {0}', m[1]), m[1]);
+    if ((m = /^Password for (.+)$/.exec(d))) return bold(T('made a password link for {0}', m[1]), m[1]);
+    return d === 'a new invite' ? T('made an invite link') : T('made an invite link for {0}', d);
+  },
+  joined: (d) => (d === 'with an invite' ? T('joined Lilin with an invite') : T('joined Lilin with the invite for {0}', d)),
+  // Sign-ins are logged as whole sentences (server.js, invites.js); unknown ones show as they are.
+  signin: (d) => {
+    const line = SIGN_IN_TEXT[d];
+    return line ? T(line) : d;
+  },
+  idea: (d) => {
+    const m = /^comment report (@.+)$/.exec(d);
+    return m ? bold(T('reported a comment by {0}', m[1]), m[1]) : T('sent feedback: {0}', d);
+  },
+  upgrade: (d) => T('started downloading a better copy of {0}', d),
+  'notes-import': (d) => { const m = /^imported (\d+) notes$/.exec(d); return m ? T('imported {0} notes', m[1]) : d; },
   revoke: (d) => T('removed {0}’s access', d),
   unshare: (d) => T('stopped sharing {0}', d),
   wake: (d) => T('woke {0}', d),
@@ -10221,6 +10240,19 @@ const ACTIVITY_TEXT = {
   permission: (d) => T('changed a permission: {0}', d),
   moment: (d) => T('made a moment of {0}', d), // friends
 };
+const SIGN_IN_TEXT = {
+  'Signed in to Lilin': 'signed in',
+  'Signed in to Lilin by scanning a code': 'signed in by scanning a QR code',
+  'Signed in a computer by scanning a code': 'signed in on a computer by scanning its QR code',
+  'Signed in a TV': 'signed in on a TV',
+  'Set a Lilin password': 'set a Lilin password',
+  'Reset their Lilin password': 'reset their Lilin password',
+  'Changed their Lilin password': 'changed their Lilin password',
+  'Signed out their other devices': 'signed out their other devices',
+  'Switched to a username': 'switched to signing in with a username',
+};
+// An activity sentence with some words picked out in bold (names, titles); activityLine() draws it.
+const bold = (text, ...words) => ({ text, bold: words });
 const personName = (person) => typeof person === 'string' ? person.split('@')[0]
   : person.name || String(person.user || T('Viewer')).split('@')[0];
 const clock = (ms) => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -10390,8 +10422,9 @@ const ACTIVITY_KIND = {
   download: ['download', 'download'], pause: ['download', 'pause'], resume: ['download', 'download'], upgrade: ['download', 'upgrade'],
   blocked: ['download', 'close'], slow: ['download', 'convert'], travel: ['download', 'phone'],
   add: ['library', 'plus'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
+  invite: ['people', 'send'], joined: ['people', 'friends'], revoke: ['people', 'close'], signin: ['people', 'lock'], permission: ['people', 'rules'],
 };
-const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['download', 'Downloads'], ['library', 'Library'], ['other', 'Other']];
+const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
 const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settings' ? 'rules' : action === 'wake' || action === 'restart' ? 'server' : action === 'share' || action === 'trim' ? 'share' : 'me'];
 const SESSION_GAP = 60 * 60000; // events further apart than this start a new card
 const SYSTEM_USER = 'Lilin';    // clean-ups and other things the server does by itself
@@ -10454,9 +10487,18 @@ function sessionLines(events) {
 // One line of a card: icon, the sentence with its title picked out, and a count or subtitle tag.
 function activityLine(l) {
   const [kind, ico] = kindOf(l.action);
-  const sentence = (ACTIVITY_TEXT[l.action] || ((d) => `${l.action} ${d}`))(l.detail);
-  const at = sentence.indexOf(l.label);
-  const text = at < 0 ? [sentence] : [sentence.slice(0, at), h('strong', { title: l.label }, l.label), sentence.slice(at + l.label.length)];
+  const said = (ACTIVITY_TEXT[l.action] || ((d) => d))(l.detail);
+  const sentence = typeof said === 'string' ? said : said.text;
+  // Pick out the title (or the names the sentence says are the point) in bold, wherever they landed.
+  const text = [];
+  let rest = sentence;
+  for (const word of typeof said === 'string' ? [l.label] : said.bold) {
+    const at = word ? rest.indexOf(word) : -1;
+    if (at < 0) continue;
+    text.push(rest.slice(0, at), h('strong', { title: word }, word));
+    rest = rest.slice(at + word.length);
+  }
+  text.push(rest);
   const repeats = l.ep ? 0 : l.n;
   return h('li', { class: `act-line act-${kind}` },
     h('span', { class: 'act-icon', 'aria-hidden': 'true' }, icon(ICONS[ico] ? ico : 'info')),
