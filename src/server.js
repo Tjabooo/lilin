@@ -4766,7 +4766,9 @@ async function handleApi(req, res, url) {
   // Activity: someone closed the player (or moved on to another video) before the end: where they were, or that it
   // never got going at all (waited: how long they looked at the spinner). Finished ones come with the progress save.
   if (p === '/api/activity/exit' && req.method === 'POST') {
-    const { kind, id, about, time, duration, loaded, waited, why } = await readJson(req, 8192);
+    const { kind, id, about, time, duration, loaded, waited, why, ref, only } = await readJson(req, 8192);
+    activity.stoppedPlaying(req, typeof ref === 'string' ? ref : null); // no longer "Watching now"
+    if (only === 'stop') return sendJson(res, 200, { ok: true }); // live TV / finished: nothing to log
     const title = await playedTitle({ kind, id, about });
     if (title) {
       const meta = loaded
@@ -4780,13 +4782,21 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
       // as watch time, but isn't marked finished, so Up next stays on the first episode they slept through.
-      const { ref, time, duration, watched, about, room, live: onAir, auto, why, kind, id } = await readJson(req);
+      const { ref, time, duration, watched, about, room, live: onAir, auto, why, kind, id, paused, rate, closing } = await readJson(req);
       // Watching a channel counts as watching (Wrapped), but only "Keep watching" makes a resume point.
       if (!onAir) saveProgressAllVersions(user.id, ref, time, duration);
       // Activity: reached the credits / the end / pressed Next episode. The website says why; the TV apps don't, so for
       // them a finished save with watch time in it counts (Mark as watched by hand sends none). Credits keep saving
       // "finished" every 15 s, hence the long quiet time.
       const finishWhy = ['credits', 'next', 'end'].includes(why) ? why : null;
+      // Activity's "Watching now" (owners only): where they are in it, playing or paused.
+      if (closing) activity.stoppedPlaying(req, String(ref || ''));
+      else if (time != null && secondsOrNull(time) != null) {
+        const known = activity.playingTitle(req, String(ref || ''));
+        (known ? Promise.resolve(known) : playedTitle({ kind, id, about })).then((title) => activity.playing(req, {
+          ref: String(ref || ''), title, time: secondsOrNull(time), duration: secondsOrNull(duration), paused, live: Boolean(onAir), rate,
+        })).catch(() => {});
+      } else if (finishWhy || Number(watched) > 0) activity.stoppedPlaying(req, String(ref || ''));
       if (!onAir && time == null && (finishWhy || (why == null && Number(watched) > 0))) {
         playedTitle({ kind, id, about }).then((title) => title && activity.record(req, 'finished', title, { quietMs: 3 * 3600 * 1000,
           meta: { why: finishWhy || undefined, auto: auto ? true : undefined, duration: secondsOrNull(duration) ?? undefined } }))

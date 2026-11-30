@@ -1466,6 +1466,10 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 #activity-body .act-stat.is-live { background: linear-gradient(var(--ok), var(--ok)) top / 100% 3px no-repeat, var(--ph-pnl2); }
 #activity-body .act-person { --c: 9px; border-radius: 0; clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
 #activity-body .act-person[aria-pressed="true"] { border-color: transparent; background: var(--ph-pnl2); box-shadow: inset 0 -2px 0 var(--ph-you); }
+#activity-body .act-now-card { --c: 10px; border: 0; border-radius: 0; background: var(--ph-pnl); clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+#activity-body .act-now-card[aria-pressed="true"] { background: var(--ph-pnl2); box-shadow: inset 3px 0 0 var(--st), inset 0 -2px 0 var(--ph-you); }
+#activity-body .act-now-title { letter-spacing: .02em; }
+#activity-body .act-now-time { font-family: var(--display); letter-spacing: .04em; color: var(--ph-warn); }
 #activity-body .act-card { --c: 10px; border: 0; border-radius: 0; background: var(--ph-pnl); box-shadow: inset 2px 0 0 var(--hairline-2); clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
 #activity-body .act-card.is-system { background: none; box-shadow: inset 0 0 0 1px var(--hairline); }
 #activity-body .act-icon { border-radius: 0; clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }

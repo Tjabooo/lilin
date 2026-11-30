@@ -1356,6 +1356,13 @@ export default {
   "Today": "Idag",
   "Yesterday": "Igår",
   "Active now": "Aktiv nu",
+  // Activity → Watching now (owners): who's in a video this minute
+  "under a minute": "under en minut",
+  "since {0}": "sedan {0}",
+  "Paused for {0}": "Pausad i {0}",
+  "No signal for {0}": "Ingen signal på {0}",
+  "watching for {0}": "har tittat i {0}",
+  "{0} left": "{0} kvar",
   "Seen {0} min ago": "Sågs för {0} min sedan",
   "Seen {0} h ago": "Sågs för {0} h sedan",
   "Seen {0}": "Sågs {0}",

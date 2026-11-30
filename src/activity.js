@@ -20,6 +20,7 @@ let file = null;
 let events = [];
 const lastSeen = new Map();          // user -> { at, device }
 const recentKeys = new Map();        // dedup key -> time
+const nowPlaying = new Map();        // user -> what they're watching right now (see playing())
 let resolveName = null;
 let resolveAvatar = null;
 let resolveId = null;
@@ -54,6 +55,7 @@ export function renameIdentity(previous, next) {
   if (!from || !next) return;
   events = events.map((e) => (JSON.stringify(e).toLowerCase().includes(from) ? JSON.parse(replaceAllCi(JSON.stringify(e), from, next)) : e));
   for (const [user, seen] of [...lastSeen]) if (String(user).toLowerCase() === from) { lastSeen.delete(user); lastSeen.set(next, seen); }
+  for (const [user, now] of [...nowPlaying]) if (String(user).toLowerCase() === from) { nowPlaying.delete(user); nowPlaying.set(next, now); }
   ADMINS = ADMINS.map((e) => (e === from ? next : e));
   if (file) fs.writeFileSync(file, events.map((e) => `${JSON.stringify(e)}\n`).join(''));
 }
@@ -98,6 +100,43 @@ export function seen(req) {
 // the same person within `quietMs` are logged once (a film played twice in a row, a page reloaded).
 // `user` overrides who it's logged as (an invite is accepted before its new user has signed in).
 // `meta`: a few small extra facts the page shows as tags (where someone left a video, how a search went), see cleanMeta.
+// Who's watching what right now (Activity's "Watching now"): the player saves progress every 15 s while playing and
+// once on pause, so the newest save says where they are. Kept in memory only; closing the player (exit) or finishing
+// drops it, and an old one stops counting by itself (TV apps never say they closed).
+const PLAYING_FOR = 20 * 60000;      // playing, but no save for this long: gone (closed the app, phone locked)
+const PAUSED_FOR = 2 * 3600 * 1000;  // paused this long: gone
+const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.round(Number(v) * 10) / 10 : null);
+export function playing(req, { ref = '', title, time, duration, paused = false, live = false, rate = 1 }) {
+  if (!title) return;
+  const user = userOf(req);
+  const at = Date.now();
+  const was = nowOf(user, at);
+  const same = was && was.ref === ref;
+  const isPaused = Boolean(paused);
+  nowPlaying.set(user, {
+    ref: String(ref).slice(0, 300), title: String(title).slice(0, 300), time: num(time) ?? 0, duration: num(duration),
+    paused: isPaused, live: Boolean(live), rate: num(rate) > 0 && num(rate) <= 16 ? num(rate) : 1, at,
+    since: same ? was.since : at, pausedAt: isPaused ? (same && was.paused ? was.pausedAt : at) : null,
+    device: deviceOf(req), location: locationOf(req),
+  });
+}
+// ref: the video that was closed; another one started since (Next episode) keeps its line.
+export function stoppedPlaying(req, ref = null) {
+  const user = userOf(req);
+  if (ref == null || nowPlaying.get(user)?.ref === ref) nowPlaying.delete(user);
+}
+// The title already worked out for this video (saves come every 15 s; no need to look the file up each time).
+export function playingTitle(req, ref) {
+  const n = nowPlaying.get(userOf(req));
+  return n && ref && n.ref === ref ? n.title : null;
+}
+function nowOf(user, at = Date.now()) {
+  const n = nowPlaying.get(user);
+  if (!n) return null;
+  if (at - n.at > (n.paused ? PAUSED_FOR : PLAYING_FOR)) { nowPlaying.delete(user); return null; }
+  return n;
+}
+
 export function record(req, action, detail, { quietMs = 0, user: who = null, meta = null } = {}) {
   const user = who || userOf(req);
   const key = `${user}|${action}|${detail}`;
@@ -158,7 +197,11 @@ export function report(opts = {}) {
     return ids.get(user);
   };
   return {
-    people: [...lastSeen.entries()].map(([user, s]) => ({ user, id: idOf(user), name: nameOf(user), avatar: avatarOf(user), ...s })).sort((a, b) => b.at - a.at),
+    people: [...lastSeen.entries()].map(([user, s]) => {
+      const now = nowOf(user);
+      return { user, id: idOf(user), name: nameOf(user), avatar: avatarOf(user), ...s, ...(now ? { now: { ...now, ref: undefined } } : {}) };
+    }).sort((a, b) => b.at - a.at),
+    serverNow: Date.now(), // the page ticks "Watching now" on its own clock, corrected by this
     ...feed(only, fold(q), limit, Number(since) || 0, nameOf),
   };
   function feed(person, needle, n, from, nameFor) {

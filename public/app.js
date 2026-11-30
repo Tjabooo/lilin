@@ -5587,7 +5587,7 @@ function saveProgress(force = false) {
     const watched = Math.round(playedSince * 10) / 10;
     playedSince = 0;
     if (watched > 0) api('/api/me/progress', { ...jsonPost({ ref: progressRef(current), time: video.currentTime, duration: video.duration,
-      watched, about: watchAbout(current), room: party?.state.token || undefined, live: true }), keepalive: true }).catch(() => {});
+      watched, about: watchAbout(current), room: party?.state.token || undefined, live: true, ...nowFacts() }), keepalive: true }).catch(() => {});
     return;
   }
   if (plainMedia(current) && current.kind !== 'part') return; // clips and note videos have no resume point
@@ -5618,9 +5618,13 @@ function saveProgress(force = false) {
   playedSince = 0;
   api('/api/me/progress', { ...jsonPost({ ref, time: done ? null : video.currentTime, duration: video.duration,
     watched, about: watchAbout(current), room: party?.state.token || undefined, auto: auto || undefined,
-    ...(done ? { why, kind: current.kind, id: mediaId(current) } : {}) }), keepalive: true }).catch(() => {}); // why: Activity
+    kind: current.kind, id: mediaId(current), ...(done ? { why } : nowFacts()) }), keepalive: true }).catch(() => {}); // why: Activity
 }
 let lastPush = 0;
+// For Activity's "Watching now" (owners): paused or not, and the speed, so the page can count the time on by itself.
+// closing: the last save as the player closes (after the exit), which mustn't put them back on "Watching now".
+const nowFacts = () => (current?.exitReported ? { closing: true }
+  : { paused: video.paused || undefined, rate: video.playbackRate !== 1 ? video.playbackRate : undefined });
 // Why a video counts as finished, or null: Next episode was pressed, the credits card / Up next shows (closing the
 // player or the app at the credits counts as watched, even with long credits left), or under 90 s are left.
 function finishedWhy(s) {
@@ -5632,12 +5636,17 @@ function finishedWhy(s) {
 // Activity (the owner's page): how a sitting ended when it didn't finish: where they left it, or that it never got going
 // (closed while it was still loading, or before pressing play). Finished ones are logged with the progress save.
 function reportPlayerExit(s) {
-  if (!s || s.live || s.exitReported || (plainMedia(s) && s.kind !== 'part') || !s.openedAt) return;
+  if (!s || s.exitReported || (plainMedia(s) && s.kind !== 'part') || !s.openedAt) return;
   s.exitReported = true;
+  const ref = progressRef(s);
   const loaded = Boolean(s.loadedAt);
-  if (loaded && s.ready && finishedWhy(s)) return;
+  // Live TV and finished videos get no exit line; this only ends their "Watching now".
+  if (s.live || (loaded && s.ready && finishedWhy(s))) {
+    api('/api/activity/exit', { ...jsonPost({ ref, only: 'stop' }), keepalive: true }).catch(() => {});
+    return;
+  }
   const duration = isFinite(video.duration) && video.duration > 0 ? video.duration : null;
-  api('/api/activity/exit', { ...jsonPost({ kind: s.kind, id: mediaId(s), about: watchAbout(s), loaded,
+  api('/api/activity/exit', { ...jsonPost({ ref, kind: s.kind, id: mediaId(s), about: watchAbout(s), loaded,
     ...(loaded ? { time: video.currentTime || 0, duration }
       : { waited: Math.round((Date.now() - s.openedAt) / 1000), why: s.ready ? 'ready' : 'loading' }) }), keepalive: true }).catch(() => {});
 }
@@ -8613,6 +8622,8 @@ for (const event of ['seeking', 'waiting']) video.addEventListener(event, () => 
 // Someone is still there: the countdown may chain another AUTOPLAY_CHAIN episodes.
 for (const event of ['keydown', 'pointerdown']) document.addEventListener(event, () => { autoChain = 0; }, true);
 video.addEventListener('pause', () => saveProgress(true));
+// Playing again or jumped: tell the server now, so Activity's "Watching now" doesn't run on a stale spot.
+for (const event of ['play', 'seeked']) video.addEventListener(event, () => saveProgress(true));
 // A video that already played and then errors lost its connection (Lilin restarted, Wi-Fi blip); it didn't
 // turn unplayable. Fetch a fresh link and carry on where it stopped. At most 3 reconnects per spot.
 let reconnect = null;
@@ -10320,7 +10331,10 @@ async function loadActivity() {
   const view = key && state.activityView?.key === key ? state.activityView : null;
   const [main, picked] = await Promise.allSettled([api(activityUrl(state.activityLimit || ACTIVITY_PAGE, '')),
     key ? api(activityUrl(view?.limit || ACTIVITY_PAGE, key)) : null]);
-  if (main.status === 'fulfilled') { state.activity = main.value; state.activityError = null; } else state.activityError = main.reason.message;
+  if (main.status === 'fulfilled') {
+    state.activity = main.value; state.activityError = null;
+    state.activityClock = Number.isFinite(main.value.serverNow) ? main.value.serverNow - Date.now() : 0; // "Watching now" ticks on the server's clock
+  } else state.activityError = main.reason.message;
   if (key && picked.status === 'fulfilled' && activityKey() === key) state.activityView = { key, limit: view?.limit || ACTIVITY_PAGE, ...picked.value };
 }
 let activityAsking = null;
@@ -10622,8 +10636,77 @@ function activitySummary(events) {
       h('span', { class: 'activity-face' }, people.face(p, { size: 44 }),
         h('span', { class: `activity-dot${Date.now() - p.at < 3 * 60000 ? ' is-on' : ''}`, 'aria-hidden': 'true' })),
       h('span', { class: 'act-person-name' }, personName(p)),
-      h('span', { class: 'act-person-seen' }, lastSeenText(p.at))))),
-  ];
+      p.now ? h('span', { class: `act-person-seen is-watching${nowState(p.now).kind === 'paused' ? ' is-paused' : ''}`, title: p.now.title }, icon(nowState(p.now).kind === 'paused' ? 'pause' : 'play'), p.now.title)
+        : h('span', { class: 'act-person-seen' }, lastSeenText(p.at))))),
+    watchingNow(peopleList),
+  ].filter(Boolean);
+}
+
+// ---------- Activity → Watching now: who's in a video this minute, and where in it ----------
+// The server keeps each person's newest progress save (every 15 s while playing, on pause, play and jumps); the page
+// counts the time on by itself every second between its 10-second refreshes.
+const NOW_QUIET_MS = 45000; // playing but no save for this long: the app went quiet (closed, phone locked, signal gone)
+const serverTime = () => Date.now() + (state.activityClock || 0);
+function nowState(n, at = serverTime()) {
+  const quiet = !n.paused && at - n.at > NOW_QUIET_MS;
+  const kind = n.paused ? 'paused' : quiet ? 'quiet' : 'playing';
+  const moving = kind === 'playing' ? Math.max(0, (at - n.at) / 1000) * (n.rate || 1) : 0;
+  const time = n.duration > 0 ? Math.min(n.duration, n.time + moving) : n.time + moving;
+  return { kind, time };
+}
+const minsText = (ms) => {
+  const m = Math.floor(ms / 60000);
+  return m < 1 ? T('under a minute') : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+};
+function watchingNow(peopleList) {
+  const list = peopleList.filter((p) => p.now);
+  if (!list.length) return null;
+  const pick = state.activityPerson;
+  return h('section', { class: 'act-now', 'aria-label': T('Watching now') },
+    h('h3', { class: 'activity-head' }, T('Watching now'), h('span', { class: 'act-now-count' }, String(list.length))),
+    h('ul', { class: 'act-now-list' }, list.map((p) => {
+      const n = p.now;
+      const card = h('li', {}, h('button', {
+        type: 'button', class: 'act-now-card', 'aria-pressed': String(pick === p.user),
+        onclick: () => { state.activityPerson = pick === p.user ? null : p.user; renderActivity(); },
+      },
+      h('span', { class: 'activity-face' }, people.face(p, { size: 40 })),
+      h('span', { class: 'act-now-main' },
+        h('span', { class: 'act-now-top' },
+          h('span', { class: 'act-now-who' }, personName(p)),
+          h('span', { class: 'act-now-state' }),
+          n.live && h('span', { class: 'act-tag' }, T('Live')),
+          n.rate && n.rate !== 1 && h('span', { class: 'act-tag' }, `×${n.rate}`)),
+        h('span', { class: 'act-now-title' }, n.title),
+        !n.live && n.duration > 0 && h('span', { class: 'act-now-bar', 'aria-hidden': 'true' }, h('i', {})),
+        h('span', { class: 'act-now-foot' },
+          h('span', { class: 'act-now-time' }),
+          h('span', { class: 'act-now-where' }, `${activityDevice(n)} · ${T('since {0}', clock(n.since))}`)))));
+      card.firstChild._now = n;
+      return card;
+    })));
+}
+// Fills in (and every second updates) the parts of the cards that move: state, position, bar.
+let nowTicker = null;
+function tickWatchingNow() {
+  const cards = [...document.querySelectorAll('#activity-body .act-now-card')];
+  if (!cards.length) { clearInterval(nowTicker); nowTicker = null; return; }
+  const at = serverTime();
+  for (const el of cards) {
+    const n = el._now;
+    if (!n) continue;
+    const st = nowState(n, at);
+    el.dataset.state = st.kind;
+    el.querySelector('.act-now-state').textContent = st.kind === 'playing' ? T('Playing')
+      : st.kind === 'paused' ? T('Paused for {0}', minsText(at - (n.pausedAt || n.at))) : T('No signal for {0}', minsText(at - n.at));
+    const time = el.querySelector('.act-now-time');
+    if (n.live) time.textContent = T('watching for {0}', minsText(at - n.since));
+    else if (n.duration > 0) {
+      const pct = Math.min(100, Math.round((st.time / n.duration) * 100));
+      time.textContent = `${fmtTime(st.time)} / ${fmtTime(n.duration)} · ${pct} % · ${T('{0} left', fmtTime(Math.max(0, n.duration - st.time)))}`;
+      el.querySelector('.act-now-bar i')?.style.setProperty('--p', `${(st.time / n.duration) * 100}%`);
+    } else time.textContent = fmtTime(st.time);
+  }
 }
 
 function renderActivity() {
@@ -10668,6 +10751,8 @@ function renderActivity() {
   body.replaceChildren(...out);
   const strip = body.querySelector('.act-people');
   if (strip) strip.scrollLeft = stripX;
+  tickWatchingNow();
+  if (body.querySelector('.act-now-card')) nowTicker ||= setInterval(tickWatchingNow, 1000);
 }
 
 function activityDevice(entry) {
