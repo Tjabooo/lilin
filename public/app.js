@@ -5597,8 +5597,8 @@ function saveProgress(force = false) {
   lastSave = now;
   // Treat as finished near the end, once Next episode was pressed, or once the credits card / Up next shows
   // (closing the player or the app at the credits counts as watched, even with long credits left).
-  const done = current.nextPressed || video.duration - video.currentTime < 90
-    || upNextShowing({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: current.creditsAt, creditsGuess: current.creditsGuess });
+  const why = finishedWhy(current);
+  const done = Boolean(why);
   try {
     if (done) localStorage.removeItem(resumeKey(current));
     else localStorage.setItem(resumeKey(current), JSON.stringify({ time: video.currentTime, duration: video.duration }));
@@ -5617,9 +5617,32 @@ function saveProgress(force = false) {
   const watched = Math.round(playedSince * 10) / 10;
   playedSince = 0;
   api('/api/me/progress', { ...jsonPost({ ref, time: done ? null : video.currentTime, duration: video.duration,
-    watched, about: watchAbout(current), room: party?.state.token || undefined, auto: auto || undefined }), keepalive: true }).catch(() => {});
+    watched, about: watchAbout(current), room: party?.state.token || undefined, auto: auto || undefined,
+    ...(done ? { why, kind: current.kind, id: mediaId(current) } : {}) }), keepalive: true }).catch(() => {}); // why: Activity
 }
 let lastPush = 0;
+// Why a video counts as finished, or null: Next episode was pressed, the credits card / Up next shows (closing the
+// player or the app at the credits counts as watched, even with long credits left), or under 90 s are left.
+function finishedWhy(s) {
+  if (s.nextPressed) return 'next';
+  if (!video.duration || !isFinite(video.duration)) return null;
+  if (upNextShowing({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: s.creditsAt, creditsGuess: s.creditsGuess })) return 'credits';
+  return video.duration - video.currentTime < 90 ? 'end' : null;
+}
+// Activity (the owner's page): how a sitting ended when it didn't finish: where they left it, or that it never got going
+// (closed while it was still loading, or before pressing play). Finished ones are logged with the progress save.
+function reportPlayerExit(s) {
+  if (!s || s.live || s.exitReported || (plainMedia(s) && s.kind !== 'part') || !s.openedAt) return;
+  s.exitReported = true;
+  const loaded = Boolean(s.loadedAt);
+  if (loaded && s.ready && finishedWhy(s)) return;
+  const duration = isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+  api('/api/activity/exit', { ...jsonPost({ kind: s.kind, id: mediaId(s), about: watchAbout(s), loaded,
+    ...(loaded ? { time: video.currentTime || 0, duration }
+      : { waited: Math.round((Date.now() - s.openedAt) / 1000), why: s.ready ? 'ready' : 'loading' }) }), keepalive: true }).catch(() => {});
+}
+// "Loaded" for Activity: the picture actually started moving once (metadata alone can still hang on buffering).
+video.addEventListener('playing', () => { if (current && !current.loadedAt) current.loadedAt = Date.now(); });
 
 // Watch time for Wrapped and Popular on Lilin: seconds the video really played (not seeking,
 // not paused, not a tab asleep in the background), sent with each progress save.
@@ -8025,6 +8048,7 @@ document.addEventListener('keyup', (e) => { if (e.key === ' ' && playerKeyTarget
 // Save and pause the old file before installing a new identity. This runs for both ordinary
 // closes and Next episode, which keeps the same overlay, fullscreen element and history entry.
 function resetPlayerMedia() {
+  reportPlayerExit(current); // Activity: before the save, which may mark it finished
   saveProgress(true);
   momentsUI.stop(); // friends: leave Clip a moment
   ghostsUI.stop(); // ghost reactions
@@ -8130,7 +8154,7 @@ async function loadPlayerMedia(f, opts = {}) {
   }
   fitToken++;
   resetPlayerMedia();
-  const session = current = { ...f, origin: f.origin || f, ready: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
+  const session = current = { ...f, origin: f.origin || f, ready: false, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
   syncSettingsBtn();
   setPlayerTitle(f);
@@ -8668,7 +8692,7 @@ video.addEventListener('error', () => {
   err.hidden = !$('#player-note').hidden;
 });
 $('#player-close').addEventListener('click', closeTopOverlay);
-window.addEventListener('pagehide', () => { saveProgress(true); party?.close(); });
+window.addEventListener('pagehide', () => { reportPlayerExit(current); saveProgress(true); party?.close(); });
 window.addEventListener('pageshow', (event) => {
   if (event.persisted && party?.closed) { const token = party.state.token; leaveWatchRoom(false); video.pause(); offerWatchRoom(token); }
 });
@@ -10200,6 +10224,13 @@ const ACTIVITY_TEXT = {
   play: (d) => T('watched {0}', d),
   cast: (d) => { const [what, tv] = d.split(' → '); return tv ? T('put {0} on {1}', what, tv) : T('put {0} on a TV', d); },
   stop: (d) => T('stopped {0}', d),
+  // exit / finished / search carry small facts in meta (src/activity.js cleanMeta), shown as tags by activityTags
+  exit: (d, meta) => (meta?.loaded === false
+    ? (meta.why === 'ready' ? T('closed {0} before pressing play', d) : T('closed {0} before it loaded', d))
+    : T('stopped watching {0}', d)),
+  finished: (d) => T('finished {0}', d),
+  search: (d, meta) => (meta?.mode === 'magic' ? T('described {0} to MAGIc search', d)
+    : meta?.mode === 'lines' ? T('searched for the line {0}', d) : T('searched for {0}', d)),
   subtitles: (d) => T('got {0}', d),
   share: (d) => T('shared the clip {0}', d),
   trim: (d) => T('trimmed the clip {0}', d),
@@ -10419,12 +10450,13 @@ function foldGroup(key, tag, cls, title, count, kids, forceOpen = false, foldedB
 // What each logged action is about: a filter group and an icon. Unknown actions land in Other.
 const ACTIVITY_KIND = {
   play: ['watch', 'play'], cast: ['watch', 'tv'], stop: ['watch', 'pause'], watch: ['watch', 'party'], subtitles: ['watch', 'info'],
+  exit: ['watch', 'pause'], finished: ['watch', 'check'], search: ['search', 'search'],
   download: ['download', 'download'], pause: ['download', 'pause'], resume: ['download', 'download'], upgrade: ['download', 'upgrade'],
   blocked: ['download', 'close'], slow: ['download', 'convert'], travel: ['download', 'phone'],
   add: ['library', 'plus'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
   invite: ['people', 'send'], joined: ['people', 'friends'], revoke: ['people', 'close'], signin: ['people', 'lock'], permission: ['people', 'rules'],
 };
-const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
+const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['search', 'Searches'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
 const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settings' ? 'rules' : action === 'wake' || action === 'restart' ? 'server' : action === 'share' || action === 'trim' ? 'share' : 'me'];
 const SESSION_GAP = 60 * 60000; // events further apart than this start a new card
 const SYSTEM_USER = 'Lilin';    // clean-ups and other things the server does by itself
@@ -10457,10 +10489,14 @@ function sessionLines(events) {
       const m = /^(.+?) subtitles for (.+)$/.exec(subject);
       if (m) { lang = m[1]; subject = m[2]; subs.push({ e, lang, subject }); continue; }
     }
-    const ep = episodeOf(subject);
-    const key = ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
-    const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0 };
+    // Each time someone left a video is its own line (each has its own spot); searches stay apart per kind.
+    const ep = action === 'exit' ? null : episodeOf(subject);
+    const key = action === 'exit' ? `exit|${e.at}|${subject}` : action === 'search' ? `search|${e.meta?.mode || ''}|${subject}`
+      : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
+    const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,
+      meta: e.meta || null, whys: new Set() };
     if (ep) line.ep.eps.push(ep.ep);
+    if (action === 'finished') line.whys.add(e.meta?.auto ? 'auto' : e.meta?.why || '');
     line.titles.add(subject);
     line.from = Math.min(line.from, e.at);
     line.n++;
@@ -10472,7 +10508,8 @@ function sessionLines(events) {
     if (owner) { owner.langs.add(s.lang); continue; }
     const ep = episodeOf(s.subject);
     const key = `subtitles|${s.lang}|${ep ? `${ep.show}|${ep.season}` : s.subject}`;
-    const line = lines.get(key) || { action: 'subtitles', lang: s.lang, subject: s.subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: s.e.at, from: s.e.at, n: 0 };
+    const line = lines.get(key) || { action: 'subtitles', lang: s.lang, subject: s.subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: s.e.at, from: s.e.at, n: 0,
+      meta: null, whys: new Set() };
     if (ep) line.ep.eps.push(ep.ep);
     line.titles.add(s.subject);
     line.n++;
@@ -10487,7 +10524,7 @@ function sessionLines(events) {
 // One line of a card: icon, the sentence with its title picked out, and a count or subtitle tag.
 function activityLine(l) {
   const [kind, ico] = kindOf(l.action);
-  const said = (ACTIVITY_TEXT[l.action] || ((d) => d))(l.detail);
+  const said = (ACTIVITY_TEXT[l.action] || ((d) => d))(l.detail, l.meta);
   const sentence = typeof said === 'string' ? said : said.text;
   // Pick out the title (or the names the sentence says are the point) in bold, wherever they landed.
   const text = [];
@@ -10504,8 +10541,29 @@ function activityLine(l) {
     h('span', { class: 'act-icon', 'aria-hidden': 'true' }, icon(ICONS[ico] ? ico : 'info')),
     h('span', { class: 'act-text' }, ...text,
       repeats > 1 && h('span', { class: 'act-tag' }, `×${repeats}`),
+      ...activityTags(l),
       ...[...l.langs].map((lang) => h('span', { class: 'act-tag', title: T('{0} subtitles', lang) }, T('{0} subs', lang)))),
     h('time', { class: 'act-time', datetime: new Date(l.at).toISOString() }, clock(l.at)));
+}
+
+// The small facts on exit / finished / search lines: where someone left a video (and how far in that is), how long they
+// waited for one that never loaded, how a finish happened, how many results a search had.
+const FINISH_TAGS = { credits: 'reached the credits', next: 'pressed Next episode', end: 'watched to the end', auto: 'autoplay' };
+function activityTags(l) {
+  const m = l.meta || {};
+  const tag = (text, title, cls = '') => h('span', { class: `act-tag${cls}`, ...(title ? { title } : {}) }, text);
+  if (l.action === 'exit') {
+    if (m.loaded === false) {
+      return Number.isFinite(m.waited) ? [tag(T('waited {0}', m.waited >= 60 ? `${Math.round(m.waited / 60)} min` : `${Math.round(m.waited)} s`), null, ' is-warn')] : [];
+    }
+    const pct = m.duration > 0 ? Math.min(100, Math.round(((m.time || 0) / m.duration) * 100)) : null;
+    return [tag(m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)}` : fmtTime(m.time || 0)), pct != null && tag(`${pct} %`)].filter(Boolean);
+  }
+  if (l.action === 'finished') return [...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w])));
+  if (l.action === 'search' && Number.isFinite(m.results)) {
+    return [m.results ? tag(m.results === 1 ? T('1 result') : T('{0} results', m.results)) : tag(T('no results'), null, ' is-warn')];
+  }
+  return [];
 }
 
 // Feed cards: one per person per sitting (same day, under an hour between things).

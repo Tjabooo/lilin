@@ -4264,6 +4264,36 @@ function titleOf(file) {
   return `${info.title}${info.year && !ep ? ` (${info.year})` : ''}${ep}`;
 }
 
+// Activity: what the player had open, named like the 'play' lines (titleOf the file) when the file can still be found,
+// otherwise from what the player says it is (Play now, the TV apps, a file that has gone since).
+async function playedTitle({ kind, id, about } = {}) {
+  if ((kind === 'lib' || kind === 'dl') && id) {
+    try { const file = await sourceFile(kind, String(id)); if (file) return titleOf(file); } catch { /* gone or not ours to name */ }
+  }
+  const a = about && typeof about === 'object' ? about : {};
+  const name = String(a.title || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!name) return null;
+  const n = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const season = n(a.season), episode = n(a.episode);
+  return season != null && episode != null ? `${name} S${String(season).padStart(2, '0')} E${String(episode).padStart(2, '0')}` : name;
+}
+const secondsOrNull = (v) => (v == null || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Math.min(Number(v), 48 * 3600));
+// Activity: searches are logged once the person stops typing (the page searches as they type), so "d", "du", "dun"
+// don't each get a line. One pending search per person and kind of search.
+const pendingSearches = new Map(); // who|mode -> { timer, q, headers, meta }
+function noteSearch(req, user, mode, q, meta = {}) {
+  const key = `${user?.id ?? clientAddress(req)}|${mode}`;
+  const was = pendingSearches.get(key);
+  if (was) clearTimeout(was.timer);
+  const entry = { q, headers: req.headers, meta: { ...meta, ...(mode !== 'title' ? { mode } : {}) } };
+  entry.timer = setTimeout(() => {
+    pendingSearches.delete(key);
+    activity.record({ headers: entry.headers }, 'search', entry.q, { quietMs: 10 * 60000, meta: entry.meta });
+  }, 4000);
+  entry.timer.unref?.();
+  pendingSearches.set(key, entry);
+}
+
 // Notifications for files that just landed in people's libraries: "ready to watch" for the people who
 // downloaded them, and "new episode" for others who have that show in their library.
 const watchInvitesSent = new Map(); // room|person -> when they were last invited
@@ -4733,13 +4763,35 @@ async function handleApi(req, res, url) {
     activity.record(req, 'signin', 'Signed in a TV');
     return sendJson(res, 200, result);
   }
+  // Activity: someone closed the player (or moved on to another video) before the end: where they were, or that it
+  // never got going at all (waited: how long they looked at the spinner). Finished ones come with the progress save.
+  if (p === '/api/activity/exit' && req.method === 'POST') {
+    const { kind, id, about, time, duration, loaded, waited, why } = await readJson(req, 8192);
+    const title = await playedTitle({ kind, id, about });
+    if (title) {
+      const meta = loaded
+        ? { time: secondsOrNull(time) ?? 0, duration: secondsOrNull(duration) ?? undefined }
+        : { loaded: false, waited: secondsOrNull(waited) ?? undefined, why: typeof why === 'string' ? why : undefined };
+      activity.record(req, 'exit', title, { meta });
+    }
+    return sendJson(res, 200, { ok: true });
+  }
   if (p === '/api/me/progress') {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
       // as watch time, but isn't marked finished, so Up next stays on the first episode they slept through.
-      const { ref, time, duration, watched, about, room, live: onAir, auto } = await readJson(req);
+      const { ref, time, duration, watched, about, room, live: onAir, auto, why, kind, id } = await readJson(req);
       // Watching a channel counts as watching (Wrapped), but only "Keep watching" makes a resume point.
       if (!onAir) saveProgressAllVersions(user.id, ref, time, duration);
+      // Activity: reached the credits / the end / pressed Next episode. The website says why; the TV apps don't, so for
+      // them a finished save with watch time in it counts (Mark as watched by hand sends none). Credits keep saving
+      // "finished" every 15 s, hence the long quiet time.
+      const finishWhy = ['credits', 'next', 'end'].includes(why) ? why : null;
+      if (!onAir && time == null && (finishWhy || (why == null && Number(watched) > 0))) {
+        playedTitle({ kind, id, about }).then((title) => title && activity.record(req, 'finished', title, { quietMs: 3 * 3600 * 1000,
+          meta: { why: finishWhy || undefined, auto: auto ? true : undefined, duration: secondsOrNull(duration) ?? undefined } }))
+          .catch(() => {});
+      }
       // Watch time for Wrapped and Popular on Lilin (see social.js), with who was in the same room.
       if (about && typeof about === 'object') {
         const companions = /^[A-Za-z0-9_-]{24}$/.test(String(room || '')) ? watchRooms.companions(room, user.id) : [];
@@ -5762,7 +5814,9 @@ async function handleApi(req, res, url) {
     }
     const svtHits = await svtHitsPromise;
     const results = mergeCatalogueResults(search, answers.map((data) => data.results || []));
-    return sendJson(res, 200, { results: results.filter(onlyScreen).map((x) => mapTitle(x)), svt: svtHits });
+    const shown = results.filter(onlyScreen);
+    noteSearch(req, user, 'title', q, { results: shown.length + svtHits.length });
+    return sendJson(res, 200, { results: shown.map((x) => mapTitle(x)), svt: svtHits });
   }
   // MAGIc search: titles from a description (magic-search.js, Wikipedia + TMDB); a few seconds
   if (p === '/api/magic-search') {
@@ -5775,6 +5829,7 @@ async function handleApi(req, res, url) {
     magicUses.set(who, [...recent, Date.now()]);
     try {
       const data = await magic.search(q, { lang: currentLanguage() });
+      noteSearch(req, user, 'magic', q, { results: Array.isArray(data?.results) ? data.results.length : undefined });
       return sendJson(res, 200, withoutDisliked(user, data));
     } catch (err) {
       if (err.code === 'busy' || err.code === 'offline') throw new HttpError(503, 'MAGIc search can’t reach Wikipedia right now. Try again in a minute, or search by title.');
@@ -5790,6 +5845,7 @@ async function handleApi(req, res, url) {
     const results = quotes.search(q, { items: await quoteItems(), langs }).map((r) => ({ id: r.id, mediaKey: r.key, kind: r.kind,
       title: r.title, show: r.show, showTitle: r.showTitle, season: r.season, episode: r.episode, episodeName: r.episodeName,
       art: r.art, titleKey: r.titleKey, lang: r.lang, count: r.count, line: r.line, times: r.times }));
+    if (q.length >= 3) noteSearch(req, user, 'lines', q, { results: results.length });
     return sendJson(res, 200, { results, indexing: quotes.status().indexing });
   }
   // ---- documentaries ----
@@ -6680,6 +6736,7 @@ async function handleRequest(req, res) {
         || /^\/api\/(house\/(report|boot|power)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename)$/.test(url.pathname)
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || url.pathname === '/api/me/username' // Account → Switch to a username
+        || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/move|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
         || /^\/api\/(me|me\/progress|me\/seen|me\/continue\/hide|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
