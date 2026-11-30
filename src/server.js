@@ -7382,6 +7382,12 @@ const tvPicks = LIVE_TV_PICKS_GB > 0 && QBIT_URL && MEDIA_DIR && (TMDB_TOKEN || 
   torrents: (hashes) => qbit(`/api/v2/torrents/info?hashes=${hashes.join('|')}`),
   sizeOf: pickSizeOf,
   held: (key) => accounts.holders(key).length > 0,
+  lastWatched: () => { // once a round: when anyone last watched each video, and each show as a whole (cleanup.js groups)
+    const { watched } = accounts.cleanupFacts();
+    const byGroup = new Map();
+    for (const [key, at] of watched) { const g = cleanup.groupOf(key); if (at > (byGroup.get(g) || 0)) byGroup.set(g, at); }
+    return (key) => Math.max(watched.get(key) || 0, byGroup.get(cleanup.groupOf(key)) || 0);
+  },
   forget: (key) => accounts.markDeleting(key),
   dropTorrent: async (hash) => {
     if (accounts.torrentClaimants(hash).length) return; // someone asked for it since: theirs

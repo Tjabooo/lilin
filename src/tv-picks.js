@@ -2,9 +2,10 @@
 // new, like a real TV station. Nobody asked for them, so they sit in nobody's library: they air on the
 // channels (and on Fresh, the channel for what's new) and anyone who likes one keeps it with Add to library.
 //
-// A round runs every few hours. It sees how the picks it started are getting on, makes room (the oldest picks
-// nobody kept go first, and any pick older than MAX_AGE), then starts at most a couple of new ones while the
-// total stays under the owner's cap (LIVE_TV_PICKS_GB) and the media drive keeps a healthy reserve.
+// A round runs every few hours. It sees how the picks it started are getting on, makes room (a pick nobody has
+// watched or kept for IDLE goes, then the oldest picks nobody kept, and any pick older than MAX_AGE), then starts
+// at most a couple of new ones while the total stays under the owner's cap (LIVE_TV_PICKS_GB) and the media
+// drive keeps a healthy reserve.
 //
 // What to pick: each pick is for one of the channels (CHANNELS: Anime, Sitcoms, Films, Documentaries, Drama, Sci-Fi &
 // Fantasy, Action & Adventure), the one with the fewest titles most likely, from TMDB's popular titles of that kind (a couple
@@ -17,6 +18,7 @@ import path from 'node:path';
 const HOUR = 3600 * 1000, DAY = 24 * HOUR, GB = 1024 ** 3;
 export const ROUND_EVERY = 3 * HOUR;
 export const MAX_AGE = 60 * DAY;          // a pick nobody kept leaves after this, cap or not
+export const IDLE = 7 * DAY;              // a pick nobody watched (any episode of it) in this long leaves, cap or not
 export const RETRY_AFTER = 30 * DAY;      // a title that couldn't be found is tried again after this
 export const IN_FLIGHT = 4;               // picks searching or downloading at once (people's downloads come first)
 export const PER_ROUND = 3;
@@ -94,6 +96,7 @@ export function firstSeason(details) {
 //   start(pick, details) -> job id (a smart download with nobody's name on it; its torrents come back via noteHash),
 //   job(id) -> { state, added: [] } | null, torrents(hashes) -> [{ hash, progress, size, state, added_on }],
 //   sizeOf(key) -> bytes | null (on disk), held(key) -> someone has it in their library,
+//   lastWatched() -> (key) -> ms anyone last watched it (or another episode of its show), 0 = never,
 //   forget(key) (the file goes: markDeleting), dropTorrent(hash) (delete with its files), freeBytes() -> media drive,
 //   reserveBytes, log }
 export function createTvPicks(deps) {
@@ -190,8 +193,12 @@ export function createTvPicks(deps) {
     let used = usage(torrents);
     const room = deps.capBytes;
     const old = data.picks.filter((p) => p.state === 'ready').sort((a, b) => a.at - b.at);
+    const seen = old.length && deps.lastWatched ? deps.lastWatched() : null;
+    // Nobody watched it since it arrived (or in the last IDLE): it isn't earning its space.
+    const idle = (p) => Boolean(seen) && t - (p.ready || p.at) > IDLE && !p.keys.some((k) => deps.held(k) || t - (seen(k) || 0) <= IDLE);
     for (const p of old) {
-      if (used <= room && t - p.at < MAX_AGE) continue;
+      const unwatched = idle(p);
+      if (used <= room && t - p.at < MAX_AGE && !unwatched) continue;
       let freed = 0;
       for (const k of p.keys) {
         if (deps.held(k)) continue; // someone kept it: it's theirs now
@@ -201,7 +208,7 @@ export function createTvPicks(deps) {
       }
       used -= freed;
       p.state = 'gone'; p.gone = t;
-      log(`[tv-picks] ${label(p)}: removed (${Math.round(freed / GB)} GB freed)`);
+      log(`[tv-picks] ${label(p)}: removed${unwatched ? ` (nobody watched it in ${IDLE / DAY} days)` : ''} (${Math.round(freed / GB)} GB freed)`);
     }
     // Long gone picks are only remembered by `tried`.
     data.picks = data.picks.filter((p) => p.state !== 'gone' && p.state !== 'failed' ? true : t - (p.gone || p.at) < RETRY_AFTER);

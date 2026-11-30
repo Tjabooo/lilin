@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createTvPicks, candidates, draw, firstSeason, chooseChannel, pickPages, CHANNELS, MAX_AGE, EPISODES } from '../src/tv-picks.js';
+import { createTvPicks, candidates, draw, firstSeason, chooseChannel, pickPages, CHANNELS, MAX_AGE, IDLE, EPISODES } from '../src/tv-picks.js';
 import { Channels, poolFor } from '../src/channels.js';
 
 const GB = 1024 ** 3, DAY = 24 * 3600 * 1000;
@@ -11,7 +11,7 @@ const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tvpicks-'
 
 // A fake server: TMDB lists, jobs that add one torrent each, torrents that finish when told.
 function fakeServer({ cap = 100 * GB, free = 5000 * GB, here = [], sizes = {} } = {}) {
-  const s = { now: Date.UTC(2026, 10, 16, 12), torrents: new Map(), sizes: new Map(), held: new Set(), forgotten: [], dropped: [], jobs: new Map(), started: [] };
+  const s = { now: Date.UTC(2026, 10, 16, 12), torrents: new Map(), sizes: new Map(), held: new Set(), watched: new Map(), forgotten: [], dropped: [], jobs: new Map(), started: [] };
   // TMDB: discover answers by genre (page 1 only), trending films, details.
   const discover = {
     'tv|16': [{ id: 20, name: 'Anime A', genre_ids: [16] }],
@@ -46,7 +46,7 @@ function fakeServer({ cap = 100 * GB, free = 5000 * GB, here = [], sizes = {} } 
     },
     job: (id) => s.jobs.get(id) || null,
     torrents: async (hashes) => hashes.map((h) => s.torrents.get(h)).filter(Boolean),
-    sizeOf: (k) => s.sizes.get(k) ?? null, held: (k) => s.held.has(k),
+    sizeOf: (k) => s.sizes.get(k) ?? null, held: (k) => s.held.has(k), lastWatched: () => (k) => s.watched.get(k) || 0,
     forget: (k) => s.forgotten.push(k), dropTorrent: (h) => { s.dropped.push(h); s.torrents.delete(h); },
     freeBytes: () => free,
   });
@@ -125,6 +125,30 @@ test('finished picks are tracked, kept ones are never deleted, the rest leave ov
   await s.picks.round();
   assert.deepEqual(s.forgotten.sort(), ['films/film.one', 'shows/show.ten.s01e02'], 'old picks go, the kept episode stays');
   assert.ok(!s.picks.isPick('films/film.one'));
+});
+
+test('a pick nobody watched or kept within a week leaves, even under the cap', async () => {
+  const s = fakeServer({ cap: 1000 * GB, here: ['tv:20'] });
+  await s.picks.round();
+  await new Promise((r) => setImmediate(r));
+  s.jobs.forEach((j) => { j.state = 'done'; });
+  const [film, show] = ['movie', 'tv'].map((t) => s.picks.data().picks.find((p) => p.type === t));
+  s.picks.noteFiles(film.hashes[0], ['films/film.one']);
+  s.picks.noteFiles(show.hashes[0], ['shows/show.ten.s01e01', 'shows/show.ten.s01e02']);
+  for (const t of s.torrents.values()) t.progress = 1;
+  for (const k of ['films/film.one', 'shows/show.ten.s01e01', 'shows/show.ten.s01e02']) s.sizes.set(k, 2 * GB);
+  s.now += 3 * 3600 * 1000;
+  await s.picks.round(); // both ready now
+  s.now += IDLE - 3600 * 1000;
+  await s.picks.round();
+  assert.deepEqual(s.forgotten, [], 'not a week since they arrived');
+  s.watched.set('shows/show.ten.s01e02', s.now); // someone watched an episode
+  s.now += 2 * 3600 * 1000;
+  await s.picks.round();
+  assert.deepEqual(s.forgotten, ['films/film.one'], 'the unwatched film goes, the watched show stays');
+  s.now += IDLE;
+  await s.picks.round();
+  assert.deepEqual(s.forgotten.sort(), ['films/film.one', 'shows/show.ten.s01e01', 'shows/show.ten.s01e02'], 'a week after the last watch it goes too');
 });
 
 test('a download that never finishes is given up and its torrent removed', async () => {
