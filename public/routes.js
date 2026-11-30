@@ -51,6 +51,8 @@ export const ROUTES = {
   'house/notes': { view: 'notes', tab: 'house', sub: 'notes', group: 'tools', label: 'Notes', allowed: (me, s) => Boolean(s?.notes) },
   'house/clips': { view: 'clips', tab: 'house', sub: 'clips', group: 'tools', label: 'Game clips', allowed: (me, s) => Boolean(s?.clips) },
   'house/people': { view: 'house', tab: 'house', sub: 'people', group: 'tools', label: 'People' },
+  // What each person downloaded and what the server got by itself, with Delete.
+  'house/storage': { view: 'house', tab: 'house', sub: 'storage', group: 'tools', label: 'Storage' },
   'house/ideas': { view: 'house', tab: 'house', sub: 'ideas', group: 'tools', label: 'Ideas' },
   'house/rules': { view: 'house', tab: 'house', sub: 'rules', group: 'tools', label: 'Server rules' },
   'house/screen-time': { view: 'house', tab: 'house', sub: 'screen-time', group: 'tools', label: 'Screen Time' },

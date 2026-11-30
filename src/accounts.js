@@ -456,6 +456,9 @@ export function listUsers() {
   });
 }
 
+// Every library row, for the owner's Storage page (who downloaded which video, who else has it).
+export const storageRows = () => db.prepare('SELECT user_id AS userId, media_key AS key, source, added_at AS addedAt FROM library').all();
+
 export function updateUser(id, patch) {
   const u = userById(id);
   if (!u) throw httpError(404, 'No such person.');

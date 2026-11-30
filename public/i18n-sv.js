@@ -3129,4 +3129,16 @@ export default {
   "Lilin doesn’t need your email any more. Pick a username: from now on you sign in with it and the password you already have.": "Lilin behöver inte din e-post längre. Välj ett användarnamn: från och med nu loggar du in med det och lösenordet du redan har.",
   "When you switch, every record of your email is deleted from Lilin: your account, sign-ins, activity and logs. Your history, friends and settings stay.": "När du byter raderas allt Lilin sparat om din e-post: ditt konto, inloggningar, aktivitet och loggar. Din historik, dina vänner och inställningar finns kvar.",
   "Asian drama": "Asiatiskt drama",
+  // House → Storage: what each person downloaded, and what the server got by itself
+  "Storage": "Lagring",
+  "What each person downloaded, and what the server got": "Vad var och en laddat ner, och vad servern hämtat själv",
+  "{0} on disk. Each person’s list is what they downloaded (something two people downloaded is under both). The server’s list is what nobody downloaded: Live TV picks, files copied in by hand and leftovers.": "{0} på disken. Varje persons lista är det de laddat ner (något två personer laddat ner står under båda). Serverns lista är det ingen laddat ner: Live TV-val, filer som kopierats in för hand och rester.",
+  "The server itself": "Servern själv",
+  "Nothing on the server yet.": "Inget på servern än.",
+  "Also in {0}’s library": "Finns också i biblioteket hos {0}",
+  "In nobody’s library": "Inte i någons bibliotek",
+  "Hide seasons": "Dölj säsonger",
+  "It’s also in {0}’s library, so it goes for them too.": "Det finns också i biblioteket hos {0}, så det försvinner för dem också.",
+  "Got by the server itself": "Hämtat av servern själv",
+  "Downloaded by {0}": "Nedladdat av {0}",
 };

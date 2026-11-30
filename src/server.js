@@ -5037,6 +5037,58 @@ async function handleApi(req, res, url) {
       });
       return sendJson(res, 200, { users });
     }
+    // Storage: every video on disk under the person who downloaded it (a video two people downloaded is under
+    // both). Videos nobody downloaded (Live TV picks, files copied in by hand, leftovers) go under the server.
+    if (p === '/api/admin/storage') {
+      const files = (await scanLibrary()) || [];
+      const byKey = new Map();
+      for (const r of accounts.storageRows()) {
+        if (!byKey.has(r.key)) byKey.set(r.key, []);
+        byKey.get(r.key).push(r);
+      }
+      const names = new Map();
+      const nameOf = (id) => {
+        if (!names.has(id)) names.set(id, accounts.userById(id)?.name || null);
+        return names.get(id);
+      };
+      const sections = new Map(); // user id ('server' for nobody) -> Map(title -> group)
+      const put = (owner, f, rows, added) => {
+        if (!sections.has(owner)) sections.set(owner, new Map());
+        const groups = sections.get(owner);
+        const gk = `${String(f.title || '').toLowerCase()}|${f.year || ''}`;
+        let g = groups.get(gk);
+        if (!g) groups.set(gk, g = { title: f.title, year: f.year || null, size: 0, added: 0, seasons: new Map(), others: new Set(), episodes: new Set() });
+        g.size += f.size;
+        g.added = Math.max(g.added, added || 0);
+        const sk = f.season ?? null;
+        if (!g.seasons.has(sk)) g.seasons.set(sk, { season: sk, ids: [], size: 0, episodes: new Set() });
+        const season = g.seasons.get(sk);
+        season.ids.push(f.id);
+        season.size += f.size;
+        const ep = f.episode != null ? `${sk}:${f.episode}` : f.id;
+        season.episodes.add(ep);
+        g.episodes.add(ep);
+        for (const r of rows) if (r.userId !== owner) g.others.add(r.userId);
+      };
+      for (const f of files) {
+        const rows = byKey.get(accounts.mediaKey(f.full)) || [];
+        const downloads = rows.filter((r) => r.source === 'download');
+        if (downloads.length) for (const r of downloads) put(r.userId, f, rows, r.addedAt);
+        else put('server', f, rows, f.added);
+      }
+      const out = [...sections].map(([owner, groups]) => {
+        const list = [...groups.values()].map((g) => ({
+          title: g.title, year: g.year, size: g.size, added: g.added, episodes: g.episodes.size,
+          others: [...g.others].map((id) => nameOf(id) || 'Someone who left'),
+          seasons: [...g.seasons.values()].sort((a, b) => (a.season ?? -1) - (b.season ?? -1))
+            .map((x) => ({ season: x.season, ids: x.ids, size: x.size, episodes: x.episodes.size })),
+        })).sort((a, b) => b.size - a.size);
+        const u = owner === 'server' ? null : accounts.userById(owner);
+        return { id: owner, server: owner === 'server', name: owner === 'server' ? null : u?.name || 'Someone who left', avatar: u?.avatar || null,
+          size: list.reduce((n, g) => n + g.size, 0), groups: list };
+      }).sort((a, b) => (a.server - b.server) || b.size - a.size);
+      return sendJson(res, 200, { sections: out, total: files.reduce((n, f) => n + f.size, 0) });
+    }
     // The owner can give someone a picture (handy for family who never open Settings).
     if ((m = p.match(/^\/api\/admin\/users\/(\d+)\/avatar$/)) && req.method === 'POST') {
       const body = await readRaw(req, 700 * 1024, 'That picture is too large.');

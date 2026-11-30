@@ -6,6 +6,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { killTree } from './kill-tree.mjs';
 
 const HASH = 'd'.repeat(40);
@@ -167,4 +168,33 @@ test('bulk delete validates its input', { timeout: 45000 }, async (t) => {
   await request('/api/library/delete-many', { ids: [] }, undefined, 400);
   await request('/api/library/delete-many', {}, undefined, 400);
   await request('/api/library/delete-many-info', { ids: [Buffer.from('../outside.mp4').toString('base64url')] }, undefined, 400);
+});
+
+test('Storage lists what each person downloaded and what nobody did; the owner deletes from there', { timeout: 45000 }, async (t) => {
+  const { app, state, request, file } = await fixture(t);
+  await file('Loose.Film.2020.mp4', 7); // nobody downloaded it (copied in by hand)
+  // A server past its first sync (that one files every finished download as already there).
+  const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+  const db = new DatabaseSync(path.join(app, '.lilin.db'));
+  db.prepare("INSERT INTO meta (key, value) VALUES ('migrated', '1') ON CONFLICT(key) DO UPDATE SET value = '1'").run();
+  db.close();
+  state.files = EPS.map((name) => ({ name, progress: 1, size: 10, priority: 1 }));
+  for (const name of EPS) await file(name);
+  await request('/api/downloads/add', { link: `magnet:?xt=urn:btih:${HASH}`, name: 'Example.Show.S01.COMPLETE', mediaType: 'tv', tvId: 42 });
+  Object.assign(state.torrents[0], { progress: 1, state: 'stoppedUP' });
+  await request('/api/downloads');
+  await request('/api/admin/storage', undefined, 'member@test.local', 403);
+  const { sections, total } = await request('/api/admin/storage', undefined, 'owner@test.local');
+  assert.equal(total, 37);
+  const member = sections.find((s) => !s.server);
+  assert.equal(member.size, 30);
+  assert.equal(member.groups.length, 1);
+  assert.equal(member.groups[0].episodes, 3);
+  assert.deepEqual(member.groups[0].seasons.map((x) => [x.season, x.ids.length]), [[1, 3]]);
+  const server = sections.at(-1);
+  assert.equal(server.server, true);
+  assert.deepEqual(server.groups.map((g) => [g.title, g.size]), [['Loose Film', 7]]);
+  const r = await request('/api/library/delete-many', { ids: member.groups[0].seasons[0].ids, everyone: true }, 'owner@test.local');
+  assert.equal(r.deleted, 3);
+  assert.equal(state.deletes.length, 1, 'the whole download goes from qBittorrent');
 });

@@ -4544,3 +4544,17 @@ html.wrapped-on { overflow: hidden; }
 @keyframes set-flash { 0%, 35% { background-color: var(--bulb-dim); box-shadow: inset 3px 0 0 var(--bulb); } 100% { background-color: transparent; box-shadow: inset 3px 0 0 transparent; } }
 .set-flash { animation: set-flash 2.2s var(--ease-out, ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .set-flash { animation-duration: .01s; outline: 2px solid var(--bulb); outline-offset: -2px; } }
+
+/* House → Storage: what each person downloaded (app.js storagePage) */
+.storage-intro { margin-bottom: var(--s3); }
+.storage-head { margin-top: 20px; }
+.storage-item { align-items: flex-start; }
+.storage-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex-shrink: 0; }
+.storage-where { margin-top: 2px; color: var(--text-3); }
+.storage-seasons { margin-top: 10px; }
+.storage-seasons .row { padding: 8px 8px 8px 12px; background: var(--surface-2); }
+@media (max-width: 520px) {
+  .storage-item { flex-wrap: wrap; }
+  .storage-actions { width: 100%; justify-content: flex-start; }
+}
+.storage-actions .chip.is-danger, .storage-actions .chip.is-danger svg, .storage-season .chip.is-danger, .storage-season .chip.is-danger svg { color: var(--alert); }

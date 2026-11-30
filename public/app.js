@@ -10683,11 +10683,91 @@ async function loadHouse() {
   const sub = state.view === 'house' ? state.sub : null;
   if (sub === 'screen-time') { await loadScreenTime(); return; }
   if (sub === 'people') { await loadPeople(); return; }
+  if (sub === 'storage') { await loadStorage(); return; }
   if (sub === 'ideas') { await loadIdeas(); return; }
   if (sub === 'rules') return;
   const [r, l] = await Promise.allSettled([api('/api/house'), api(`/api/house/load?hours=${state.houseHours || 1}`)]);
   if (r.status === 'fulfilled') { state.house = r.value; state.houseError = null; } else state.houseError = r.reason.message;
   state.houseLoad = l.status === 'fulfilled' ? l.value : null;
+}
+
+// ---------- house → storage: what each person downloaded, and what the server got by itself ----------
+// /api/admin/storage: a list per person (biggest first), then the server's own: Live TV picks, files copied in by
+// hand and anything nobody downloaded. Delete takes the files off the server for everyone who has them.
+const storageView = { data: null, error: null, open: new Set() };
+async function loadStorage() {
+  try { storageView.data = await api('/api/admin/storage'); storageView.error = null; } catch (err) { storageView.error = err.message; }
+}
+const storageName = (g) => (g.year ? `${g.title} (${g.year})` : g.title);
+const storageCount = (seasons) => (seasons.some((x) => x.season != null)
+  ? plural(seasons.reduce((n, x) => n + x.episodes, 0), 'episode') : plural(seasons.reduce((n, x) => n + x.ids.length, 0), 'video'));
+function storagePage() {
+  const d = storageView.data;
+  if (storageView.error) return [h('p', { class: 'muted' }, storageView.error)];
+  if (!d) return [h('p', { class: 'muted' }, T('Loading…'))];
+  const out = [h('p', { class: 'set-hint storage-intro' }, T('{0} on disk. Each person’s list is what they downloaded (something two people downloaded is under both). The server’s list is what nobody downloaded: Live TV picks, files copied in by hand and leftovers.', fmtBytes(d.total)))];
+  for (const sec of d.sections) {
+    const title = sec.server ? T('The server itself') : sec.name;
+    out.push(...foldGroup(`storage:${sec.id}`, 'h3', 'set-head storage-head', `${title} · ${fmtBytes(sec.size)}`, sec.groups.length,
+      [h('ul', { class: 'rows storage' }, sec.groups.map((g) => storageRow(sec, g)))], false, true));
+  }
+  if (!d.sections.length) out.push(h('p', { class: 'muted' }, T('Nothing on the server yet.')));
+  return out;
+}
+function storageRow(sec, g) {
+  const key = `${sec.id}|${g.title}|${g.year}`;
+  const many = g.seasons.length > 1;
+  const open = many && storageView.open.has(key);
+  const seasonText = g.seasons.some((x) => x.season != null) && (many ? plural(g.seasons.length, 'season') : T('Season {0}', g.seasons[0].season));
+  const where = g.others.length ? T('Also in {0}’s library', nameList(g.others)) : sec.server ? T('In nobody’s library') : null;
+  const del = (seasons, label) => h('button', { type: 'button', class: 'chip is-danger', 'aria-label': T('Delete {0}', label),
+    onclick: (e) => storageDelete(sec, g, seasons, label, e.currentTarget) }, icon('trash'), T('Delete'));
+  return h('li', { class: 'row storage-item' },
+    h('div', { class: 'row-text' },
+      h('div', { class: 'row-title' }, storageName(g)),
+      h('div', { class: 'row-meta' }, seasonText && h('span', {}, seasonText), h('span', {}, storageCount(g.seasons)), h('span', {}, fmtBytes(g.size)),
+        g.added ? h('span', {}, T('Added {0}', fmtAgo(g.added))) : null),
+      where && h('div', { class: 'row-meta storage-where' }, h('span', {}, where)),
+      open && h('ul', { class: 'rows storage-seasons' }, g.seasons.map((x) => h('li', { class: 'row storage-season' },
+        h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, x.season != null ? T('Season {0}', x.season) : T('Other videos')),
+          h('div', { class: 'row-meta' }, h('span', {}, storageCount([x])), h('span', {}, fmtBytes(x.size)))),
+        del([x], `${storageName(g)} · ${x.season != null ? T('Season {0}', x.season) : T('Other videos')}`))))),
+    h('div', { class: 'storage-actions' },
+      many && h('button', { type: 'button', class: 'chip', 'aria-expanded': String(open),
+        onclick: () => { if (open) storageView.open.delete(key); else storageView.open.add(key); renderHouse(); } }, open ? T('Hide seasons') : T('Seasons')),
+      del(g.seasons, storageName(g))));
+}
+function storageDelete(sec, g, seasons, label, opener) {
+  const ids = seasons.flatMap((x) => x.ids);
+  const size = seasons.reduce((n, x) => n + x.size, 0);
+  const body = $('#picker-body');
+  const status = h('p', { class: 'device-status', role: 'status' });
+  const cancel = h('button', { class: 'del-cancel', onclick: () => closeTopOverlay() }, T('Keep it'));
+  const go = h('button', { class: 'del-confirm' }, T('Delete'));
+  go.addEventListener('click', async () => {
+    body.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    go.textContent = T('Deleting…');
+    try {
+      const r = await api('/api/library/delete-many', jsonPost({ ids, everyone: true }));
+      await dismissTopOverlay().catch(() => {});
+      toast(r.failed ? T('{0} deleted, {1} kept: {2}', r.deleted + r.removed, r.failed, r.error) : T('Deleted {0}', label));
+      // The server finishes its clean-up (files, subtitles, qBittorrent) a moment later.
+      setTimeout(async () => { await loadStorage(); if (state.view === 'house' && state.sub === 'storage') renderHouse(); loadLibrary().catch(() => {}); }, 3000);
+    } catch (err) {
+      body.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+      go.textContent = T('Delete');
+      status.className = 'device-status is-error';
+      status.textContent = err.message;
+    }
+  });
+  const lines = [T('{0} · {1} will be freed.', storageCount(seasons), fmtBytes(size)),
+    g.others.length && T('It’s also in {0}’s library, so it goes for them too.', nameList(g.others)),
+    T('This can’t be undone.')].filter(Boolean);
+  body.replaceChildren(h('h2', { id: 'picker-title' }, T('Delete {0}?', label)),
+    h('p', { class: 'del-name' }, sec.server ? T('Got by the server itself') : T('Downloaded by {0}', sec.name)),
+    h('p', { class: 'muted' }, lines.join(' ')), h('div', { class: 'del-actions' }, go, cancel), status);
+  pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => opener?.focus({ preventScroll: true })));
+  cancel.focus();
 }
 
 // ---------- house → sharing: what streams and encodes cost the server (load.js) ----------
@@ -10902,6 +10982,7 @@ function renderHouse() {
   if (!sub) { renderHouseHub(body); return; }
   if (sub === 'screen-time') { body.replaceChildren(...screenTimeView()); return; }
   if (sub === 'people') { body.replaceChildren(...settingsGroups(peopleSettings(), T('People'))); return; }
+  if (sub === 'storage') { body.replaceChildren(...storagePage()); return; }
   if (sub === 'rules') { body.replaceChildren(...settingsGroups(ownerSettings(), T('Server rules'))); return; }
   if (sub === 'ideas') {
     body.replaceChildren(...settingsGroups(ideaInbox(), T('Ideas')));
@@ -10936,6 +11017,7 @@ function renderHouseHub(body) {
     ...['house/activity', 'house/notes', 'house/clips', 'house/people', 'house/ideas'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
     { route: 'house/downloads', line: stuck ? T('Needs attention') : active ? T('Downloading · {0}', plural(active, 'download')) : T('What’s downloading, and what needs a look'),
       count: stuck, run: () => setView('house/downloads') },
+    ...['house/storage'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
     { label: T('Your channels'), line: T('What plays on Live'), run: (e) => PLACE_ACTIONS.channels(e.currentTarget) },
     ...['house/rules', 'house/screen-time'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
   ];
@@ -10944,6 +11026,7 @@ function renderHouseHub(body) {
     'house/notes': T('Notes to yourself, with files and reminders'),
     'house/clips': state.clips?.clips ? plural(state.clips.clips.length, 'clip') : T('Clips from your desktop, ready to trim and share'),
     'house/people': T('Who uses Lilin and what they may do'),
+    'house/storage': T('What each person downloaded, and what the server got'),
     'house/ideas': newIdeas ? T('{0} new', newIdeas) : T('Ideas and bugs people sent you'),
     'house/rules': T('Clean-up, new people'),
     'house/screen-time': T('Time on your devices'),
@@ -10970,6 +11053,7 @@ const HOUSE_GLYPHS = {
   'house/people': '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.6 3-5.6 6-5.6s5.4 2 6 5.6"/><path d="M15.5 4.9a3.2 3.2 0 0 1 0 6.2M17.5 14.7c1.9.7 3.1 2.5 3.5 5.3"/>',
   'house/ideas': '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.3 1 2.2h5.2c0-.9.4-1.7 1-2.2A6 6 0 0 0 12 3z"/>',
   'house/downloads': '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M3 15v5h18v-5"/>',
+  'house/storage': '<ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v13c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/>',
   channels: '<circle cx="12" cy="12" r="1.6"/><path d="M8.2 15.8a5.4 5.4 0 0 1 0-7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.4 18.6a9.3 9.3 0 0 1 0-13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2"/>',
   'house/rules': '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   'house/screen-time': '<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9"/>',
