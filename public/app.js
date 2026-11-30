@@ -11026,7 +11026,7 @@ function renderHouseHub(body) {
     'house/notes': T('Notes to yourself, with files and reminders'),
     'house/clips': state.clips?.clips ? plural(state.clips.clips.length, 'clip') : T('Clips from your desktop, ready to trim and share'),
     'house/people': T('Who uses Lilin and what they may do'),
-    'house/storage': T('What each person downloaded, and what the server got'),
+    'house/storage': T('Who downloaded what, and what to delete'),
     'house/ideas': newIdeas ? T('{0} new', newIdeas) : T('Ideas and bugs people sent you'),
     'house/rules': T('Clean-up, new people'),
     'house/screen-time': T('Time on your devices'),

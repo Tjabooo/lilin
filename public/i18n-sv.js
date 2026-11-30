@@ -3131,7 +3131,7 @@ export default {
   "Asian drama": "Asiatiskt drama",
   // House → Storage: what each person downloaded, and what the server got by itself
   "Storage": "Lagring",
-  "What each person downloaded, and what the server got": "Vad var och en laddat ner, och vad servern hämtat själv",
+  "Who downloaded what, and what to delete": "Vem laddade ner vad, radera härifrån",
   "{0} on disk. Each person’s list is what they downloaded (something two people downloaded is under both). The server’s list is what nobody downloaded: Live TV picks, files copied in by hand and leftovers.": "{0} på disken. Varje persons lista är det de laddat ner (något två personer laddat ner står under båda). Serverns lista är det ingen laddat ner: Live TV-val, filer som kopierats in för hand och rester.",
   "The server itself": "Servern själv",
   "Nothing on the server yet.": "Inget på servern än.",
