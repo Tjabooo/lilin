@@ -1,4 +1,13 @@
 {
+  "2026-12-01-discover-type-bar": {
+    "title": "Upptäck-fältet passar mobilen",
+    "items": {
+      "Whole words in the All / Films / Shows bar": {
+        "title": "Hela ord i fältet Alla / Filmer / Serier",
+        "text": "På mobilen trycks knapparna högst upp i Upptäck inte längre ihop så att namnen klipps av. Svep fältet åt sidan för att nå Asiatiskt drama och Dokumentärer."
+      }
+    }
+  },
   "2026-11-30-room-phone-layout": {
     "title": "Titta tillsammans passar mobilen",
     "items": {

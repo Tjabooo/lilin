@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-01-discover-type-bar",
+  "date": "2026-12-01",
+  "title": "Discover's type bar fits on phones",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Whole words in the All / Films / Shows bar",
+      "text": "On a phone the buttons at the top of Discover no longer squash together and cut off their names. Swipe the bar sideways to reach Asian drama and Documentaries."
+    }
+  ]
+},
+{
   "id": "2026-11-30-room-phone-layout",
   "date": "2026-11-30",
   "title": "Watch Together fits your phone",
