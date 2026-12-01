@@ -4132,9 +4132,17 @@ async function readJson(req, maxBytes = 100_000) {
 // Safari and Chrome). A browser without HEVC (Firefox, Zen) needs an H.264 copy, which takes a minute
 // or two per episode. When one episode needs it, the next NEXT_EPISODES of the show get theirs made in
 // the background, so the next episode starts right away.
+// Sound works the same way: E-AC-3/DTS plays in Edge but is silent in Chrome and Firefox until the browser copy
+// with stereo AAC exists, so the next episodes' copies are made ahead too (converter.queueBrowserAudio).
+// The player asks every 3 s while a copy is made: once per episode and browser kind every 10 minutes is enough.
 const NEXT_EPISODES = Math.max(0, Number(process.env.PREPARE_NEXT_EPISODES ?? 2) || 0);
+const nextPrepared = new Map();
 async function prepareNextEpisodes(source, plays) {
   if (!NEXT_EPISODES) return;
+  const seenKey = `${source}|${[...plays].sort().join(',')}`;
+  if (Date.now() - (nextPrepared.get(seenKey) || 0) < 10 * 60_000) return;
+  nextPrepared.set(seenKey, Date.now());
+  if (nextPrepared.size > 200) nextPrepared.delete(nextPrepared.keys().next().value);
   const items = await scanLibrary();
   const all = libraryCache.all || items || [];
   const here = all.find((i) => samePath(i.full, source)) || items.find((i) => samePath(converter.preferConverted(i.full), source));
@@ -4152,6 +4160,14 @@ async function prepareNextEpisodes(source, plays) {
     const v = await converter.probeVideo(served).catch(() => null);
     if (v && !converter.videoBrowserSafe(v, { hevc: plays.has('hevc') }) && converter.queueBrowserVideo(i.full)) {
       console.log(`[convert] getting the next episode ready for this browser: ${path.basename(served)}`);
+    }
+    // What this browser would get for it now: no sound (or late sound) means its browser copy is made ahead.
+    const forBrowser = converter.preferConverted(i.full, { browser: true, hevc: plays.has('hevc') });
+    const tracks = await converter.probeAudio(forBrowser).catch(() => null);
+    const main = tracks?.[0]?.codec;
+    const soundOk = !main || ((converter.BROWSER_AUDIO.has(main) || plays.has(main)) && converter.isAligned(tracks));
+    if (!soundOk && converter.queueBrowserAudio(i.full)) {
+      console.log(`[convert] getting the next episode's sound ready for this browser: ${path.basename(forBrowser)}`);
     }
   }
 }
@@ -6431,8 +6447,8 @@ async function handleApi(req, res, url) {
     const fix = browserSafe && aligned && videoSafe ? {}
       : !videoSafe && vid?.codec === 'hevc' && !plays.has('hevc') ? converter.requestBrowserVideo(source)
         : converter.requestBrowserAudio(source);
-    // An episode this browser can't play as is: get the next ones ready now (see prepareNextEpisodes).
-    if (!videoSafe && m[1] === 'lib') prepareNextEpisodes(source, plays).catch(() => {});
+    // Get the next episodes ready for this browser now: picture and sound (see prepareNextEpisodes).
+    if (m[1] === 'lib') prepareNextEpisodes(source, plays).catch(() => {});
     const sync = converter.syncState(source);
     return sendJson(res, 200, {
       preferAudio, known: true, codec: main, tracks, browserSafe, aligned,

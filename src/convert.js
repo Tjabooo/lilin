@@ -529,6 +529,28 @@ export function queueBrowserVideo(file) {
   return true;
 }
 
+// Gets the next episodes' browser copy with stereo AAC made ahead of time when their sound (E-AC-3, DTS...)
+// doesn't play in the browser someone is watching in, so pressing Play on the next one starts with sound
+// instead of silence while "Adding normal stereo sound" runs. Goes behind whatever someone is waiting for
+// now (force) and ahead of the rest of the background queue. Returns true when it was queued or moved up.
+export function queueBrowserAudio(file) {
+  if (!status.enabled) return false;
+  const job = browserJob(file);
+  if (!job || failures[failureKey(job.file)]) return false;
+  const kind = kindOf(job);
+  if (activeJobs().some((j) => j.file === job.file && kindOf(j) === kind)) return false;
+  const i = queue.findIndex((q) => q.file === job.file && kindOf(q) === kind);
+  const queued = i >= 0 ? queue.splice(i, 1)[0] : null;
+  if (kind === 'mp4') { // a queued deletion of the original waits for the next scan (as in runFirst)
+    const r = queue.findIndex((q) => q.file === job.file && q.retire);
+    if (r >= 0) queue.splice(r, 1);
+  }
+  const at = queue.findIndex((q) => !q.force);
+  queue.splice(at < 0 ? queue.length : at, 0, { ...(queued || job), redo: job.redo, fix: job.fix, prepare: true });
+  drain(onConvertedHook);
+  return true;
+}
+
 export function requestBrowserAudio(file) {
   if (!status.enabled) return { fixable: false, error: status.reason };
   const job = browserJob(file);

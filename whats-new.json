@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-01-next-episode-sound",
+  "date": "2026-12-01",
+  "title": "The next episode starts with sound",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Sound ready before you press Play",
+      "text": "Some episodes have sound that Chrome and Firefox can't play, so the next one used to start silent while Lilin added normal stereo sound. Lilin now makes that sound for the next episodes while you watch, so they start with sound right away."
+    }
+  ]
+},
+{
   "id": "2026-12-01-discover-type-bar",
   "date": "2026-12-01",
   "title": "Discover's type bar fits on phones",

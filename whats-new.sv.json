@@ -1,4 +1,13 @@
 {
+  "2026-12-01-next-episode-sound": {
+    "title": "Nästa avsnitt börjar med ljud",
+    "items": {
+      "Sound ready before you press Play": {
+        "title": "Ljudet är klart innan du trycker på Spela",
+        "text": "Vissa avsnitt har ljud som Chrome och Firefox inte kan spela, så nästa avsnitt började förut tyst medan Lilin lade till vanligt stereoljud. Nu gör Lilin det ljudet för nästa avsnitt medan du tittar, så de börjar med ljud direkt."
+      }
+    }
+  },
   "2026-12-01-discover-type-bar": {
     "title": "Upptäck-fältet passar mobilen",
     "items": {
