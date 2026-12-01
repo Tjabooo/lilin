@@ -885,5 +885,20 @@
  "Most-loved C-dramas": "Mest älskade C-dramer",
  "Xianxia and wuxia": "Xianxia och wuxia",
  "Chinese films": "Kinesiska filmer",
- "Top rated C-dramas": "Högst betygsatta C-dramer"
+ "Top rated C-dramas": "Högst betygsatta C-dramer",
+ "Medialog isn’t set up on this server.": "Medialog är inte konfigurerat på den här servern.",
+ "Connect Medialog from your own account.": "Anslut Medialog från ditt eget konto.",
+ "Medialog didn’t answer. Try again in a bit.": "Medialog svarade inte. Försök igen om en stund.",
+ "Medialog doesn’t recognise this server. Check MEDIALOG_CLIENT_ID and MEDIALOG_CLIENT_SECRET.": "Medialog känner inte igen den här servern. Kontrollera MEDIALOG_CLIENT_ID och MEDIALOG_CLIENT_SECRET.",
+ "Medialog didn’t accept the sign-in. Try connecting again.": "Medialog godtog inte inloggningen. Försök ansluta igen.",
+ "That Medialog sign-in has expired. Connect again.": "Den Medialog-inloggningen har gått ut. Anslut igen.",
+ "That Medialog sign-in was started by someone else on this browser. Connect again.": "Den Medialog-inloggningen startades av någon annan i den här webbläsaren. Anslut igen.",
+ "You didn’t allow Lilin on Medialog, so nothing was connected.": "Du gav inte Lilin tillgång på Medialog, så inget anslöts.",
+ "Medialog didn’t connect. Try again.": "Medialog anslöts inte. Försök igen.",
+ "Connect Medialog first.": "Anslut Medialog först.",
+ "Medialog signed Lilin out. Connect again.": "Medialog loggade ut Lilin. Anslut igen.",
+ "Pick a rating from 0 to 5.": "Välj ett betyg från 0 till 5.",
+ "Medialog sent an unexpected address.": "Medialog skickade en oväntad adress.",
+ "Medialog answered {0}.": "Medialog svarade {0}.",
+ "Medialog: {0}": "Medialog: {0}"
 }

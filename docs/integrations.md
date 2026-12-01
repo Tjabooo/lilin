@@ -8,6 +8,36 @@ How to connect the optional services. Each one is off until its settings are fil
 2. Go to **Settings > API** and request an API key.
 3. Copy the **API Read Access Token** into `TMDB_TOKEN`.
 
+## Medialog
+
+[Medialog](https://github.com/dinkelspiel/medialog) is a self-hosted log of films, shows and books. With it connected,
+each person can press **Connect Medialog** in Edit profile and sign in there (Medialog's own OAuth2 sign-in; Lilin
+never sees the password). Then:
+
+- **Medialog → Lilin.** Their whole Medialog library is read right away and every 3 hours: films marked Completed
+  count as watched, and each season's progress ticks off its episodes (Up next, the show page's ticks, the diary and the
+  profile numbers follow). Disconnecting takes exactly those out again.
+- **Lilin → Medialog.** Starting a film imports it on Medialog if it isn't there and sets it to Watching, with the
+  minutes watched as progress; closing it in its last 30 minutes, or playing it to the end, marks it Completed. A show's
+  season is set to Watching with the episode being played as progress, and finishing its last episode marks it
+  Completed. The TV apps count too (it runs from the progress saves). Lilin never moves an entry backwards and leaves
+  anything already Completed alone.
+- **Rating popup.** When Lilin completes a film or a season there, a popup in Medialog's look (and the person's
+  Medialog colour theme) asks for a rating and notes and saves them on Medialog.
+- **Medialog button.** In the player, at the right end of the control bar: opens Medialog's own entry editor for what's
+  playing (status, progress, rating, notes, visibility, lists), embedded from Medialog's `/embed/user-entry` page.
+
+Setup, on the Medialog server (a Medialog with OAuth2 support):
+
+```sh
+pnpm cli oauth:client:create --name Lilin --redirect-uri https://lilin.example.com/api/medialog/callback
+```
+
+The redirect URI is Lilin's address (`PUBLIC_URL`, or the address people open) followed by `/api/medialog/callback`.
+Put the printed client id and secret in `MEDIALOG_CLIENT_ID` and `MEDIALOG_CLIENT_SECRET`, Medialog's address in
+`MEDIALOG_URL` (blank = `https://medialog.keii.dev`), and restart Lilin. Medialog needs a `TMDB_ACCESS_TOKEN` of its own to import titles nobody has
+logged there yet.
+
 ## qBittorrent
 
 1. In qBittorrent, open **Tools > Options > Web UI** and enable the Web User Interface.

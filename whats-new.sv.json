@@ -1,4 +1,17 @@
 {
+  "2026-12-01-medialog": {
+    "title": "Anslut din Medialog",
+    "items": {
+      "Your Medialog library in Lilin": {
+        "title": "Ditt Medialog-bibliotek i Lilin",
+        "text": "Tryck på Anslut Medialog under Redigera profil och logga in där. Filmerna och avsnitten du loggat på Medialog räknas som sedda här, och det du tittar på här uppdaterar Medialog av sig självt: Tittar, hur långt du kommit, och Klar när du ser klart en film eller en säsongs sista avsnitt."
+      },
+      "Rate it when it ends": {
+        "title": "Betygsätt när den är slut",
+        "text": "När Lilin markerar något som klart på Medialog frågar en ruta i Medialogs eget utseende efter ditt betyg och dina anteckningar och sparar dem där. Medialog-knappen längst till höger i spelarens kontroller öppnar hela din Medialog-post för det som spelas."
+      }
+    }
+  },
   "2026-12-01-next-episode-sound": {
     "title": "Nästa avsnitt börjar med ljud",
     "items": {

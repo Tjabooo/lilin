@@ -4,6 +4,17 @@ All notable changes to Lilin. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+### Added
+
+- **Medialog.** Connect a [Medialog](https://github.com/dinkelspiel/medialog) account (Edit profile → Medialog; Medialog's
+  OAuth2 sign-in with PKCE). Its library is read on connect and every 3 hours: completed films count as watched and
+  season progress ticks off episodes (`x:ml:` watch rows, taken out again on Disconnect). Playing here updates Medialog
+  from the progress saves (TV apps too): a film is imported and set to Watching with its minutes, and completed when
+  it's closed in its last 30 minutes or played to the end; a season follows the episode being played and completes on
+  its last one. Completing there brings up a rating popup in Medialog's look, and the player's Medialog button opens
+  Medialog's own entry editor in a frame (`src/medialog.js`, `public/medialog.js`, `/api/medialog/*`, `MEDIALOG_URL`,
+  `MEDIALOG_CLIENT_ID`, `MEDIALOG_CLIENT_SECRET`).
+
 ## [2.1.0] - 2026-11-22
 
 ### Added

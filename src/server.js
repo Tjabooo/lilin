@@ -50,6 +50,7 @@ import * as animeMap from './anime-map.js'; // MAL / AniList ids → Lilin title
 import * as filler from './filler.js'; // filler: Anime Filler List's filler / mixed episodes of long anime
 import { episodeRatings } from './episode-ratings.js'; // ratings: the Ratings grid on show pages
 import * as animeLists from './anime-lists.js'; // profiles: linked MyAnimeList / AniList accounts (the Anime section)
+import * as medialog from './medialog.js'; // a connected Medialog account: its library here, what's played here there
 import * as tasteMatch from './taste-match.js'; // taste: Taste match on a friend's profile
 import { titleStinger } from './stinger.js'; // stinger: a scene during or after a film's credits
 import * as screensaver from './screensaver.js'; // the TV apps' library screensaver deck
@@ -400,6 +401,9 @@ letterboxd.initLetterboxd(); // letterboxd: linked accounts and what was importe
 setInterval(() => letterboxd.syncRound().catch((e) => console.log(`[letterboxd] ${e.message || e}`)), 20 * 60 * 1000).unref();
 // Linked anime lists likewise (anime-lists.js SYNC_EVERY), on the same 20-minute check.
 setInterval(() => animeLists.syncRound().catch((e) => console.log(`[anime-lists] ${e.message || e}`)), 20 * 60 * 1000).unref();
+medialog.initMedialog(); // medialog: connected Medialog accounts and the copy of their library
+// Connected Medialog libraries are read again every few hours (medialog.SYNC_EVERY), on the same 20-minute check.
+setInterval(() => medialog.syncRound({ titleOf: medialogTitle }).catch((e) => console.log(`[medialog] ${e.message || e}`)), 20 * 60 * 1000).unref();
 scout.initScout({ dataDir: DATA_DIR }); // scout
 moments.initMoments({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, encoder: () => converter.converterStatus().encoder, // friends: Moments
   resolve: async (key) => { const i = key && (await scanLibrary())?.find((x) => accounts.mediaKey(x.full) === key); return i ? converter.preferConverted(i.full) : null; },
@@ -768,6 +772,14 @@ function cachedTmdb(endpoint, params = {}, ttl = 30 * 60 * 1000) {
   promise.catch(() => tmdbCache.delete(key));
   if (tmdbCache.size > 300) tmdbCache.delete(tmdbCache.keys().next().value);
   return promise;
+}
+
+// Medialog (medialog.js): the name Lilin uses for a title it brings over ("tv:1399" → "Game of Thrones"), from TMDB;
+// Medialog's own (the original title, "Show: Season 2") when TMDB isn't set up or doesn't answer.
+async function medialogTitle(key, fallback) {
+  if (!TMDB_TOKEN && !TMDB_KEY) return fallback;
+  const [kind, id] = String(key).split(':');
+  try { const d = await cachedTmdb(`/${kind}/${id}`, {}, 24 * 3600 * 1000); return d?.title || d?.name || fallback; } catch { return fallback; }
 }
 
 // Discover → Anime: Japanese animation (TMDB genre 16 + original language ja).
@@ -4794,6 +4806,45 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, { ok: true });
   }
+  // Medialog (medialog.js). GET /api/medialog: connected or not, as whom, how syncing goes. /connect sends the browser to
+  // Medialog's consent page and /callback brings it back. /sync reads the library again, /unlink disconnects. The player:
+  // /settle { about, time, duration, finished, closing } after a video ends or closes (→ { prompt } when the rating popup
+  // is due), /review { key, season, rating, notes } saves the popup, /embed { key, season } → the Medialog editor's
+  // address for the player's Medialog button, /reload { key, season } reads that entry back when the editor closes.
+  if (p === '/api/medialog' || p.startsWith('/api/medialog/')) {
+    if (!medialog.configured()) throw new HttpError(404, 'Medialog isn’t set up on this server.');
+    if (!profiles.canHaveProfile(user)) throw new HttpError(403, 'Connect Medialog from your own account.');
+    if (p === '/api/medialog' && req.method === 'GET') return sendJson(res, 200, medialog.status(user.id));
+    if (p === '/api/medialog/connect' && req.method === 'GET') {
+      res.writeHead(303, { Location: medialog.authorizeUrl(user.id, `${clips.baseUrl(req)}/api/medialog/callback`), 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    if (p === '/api/medialog/callback' && req.method === 'GET') {
+      let back = '/?medialog=linked';
+      try {
+        await medialog.finishLink({ code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error') }, { userId: user.id });
+        medialog.sync(user.id, { titleOf: medialogTitle }).catch((e) => console.log(`[medialog] first sync for ${user.id}: ${e.message || e}`));
+      } catch (e) { back = `/?medialog=failed&why=${encodeURIComponent(translate(e.message || 'Medialog didn’t connect. Try again.', languageOf(req)).slice(0, 200))}`; }
+      res.writeHead(303, { Location: back, 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    if (req.method !== 'POST') throw new HttpError(404, 'Not found.');
+    const body = await readJson(req, 16 * 1024);
+    if (p === '/api/medialog/unlink') { await medialog.unlink(user.id); return sendJson(res, 200, medialog.status(user.id)); }
+    if (p === '/api/medialog/sync') {
+      const added = await medialog.sync(user.id, { titleOf: medialogTitle });
+      return sendJson(res, 200, { ...medialog.status(user.id), added });
+    }
+    if (p === '/api/medialog/settle') {
+      const { about, time, duration, finished, closing } = body;
+      if (!about || typeof about !== 'object') throw new HttpError(400, 'Which film or show?');
+      return sendJson(res, 200, await medialog.settle(user.id, about, { time: secondsOrNull(time), duration: secondsOrNull(duration), finished: finished === true, closing: closing === true }));
+    }
+    if (p === '/api/medialog/review') return sendJson(res, 200, { entry: await medialog.review(user.id, body) });
+    if (p === '/api/medialog/embed') return sendJson(res, 200, await medialog.embed(user.id, body));
+    if (p === '/api/medialog/reload') return sendJson(res, 200, { entry: await medialog.reload(user.id, body) });
+    throw new HttpError(404, 'Not found.');
+  }
   if (p === '/api/me/progress') {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
@@ -4801,6 +4852,8 @@ async function handleApi(req, res, url) {
       const { ref, time, duration, watched, about, room, live: onAir, auto, why, kind, id, paused, rate, closing } = await readJson(req);
       // Watching a channel counts as watching (Wrapped), but only "Keep watching" makes a resume point.
       if (!onAir) saveProgressAllVersions(user.id, ref, time, duration);
+      // Medialog (medialog.js): Watching / progress / Completed there follow what's played here. Not waited for.
+      if (!onAir && about && typeof about === 'object') medialog.track(user.id, about, { time: secondsOrNull(time), duration: secondsOrNull(duration), finished: time == null && !auto, closing: Boolean(closing) }).catch(() => {});
       // Activity: reached the credits / the end / pressed Next episode. The website says why; the TV apps don't, so for
       // them a finished save with watch time in it counts (Mark as watched by hand sends none). Credits keep saving
       // "finished" every 15 s, hence the long quiet time.
@@ -6709,6 +6762,8 @@ async function readCredentials(req) {
 function meOut(user, req) {
   const out = { ...accounts.publicUser(user), via: req.auth.via };
   if (out.email) Object.assign(out, { handle: profiles.profileOf(user).handle, signIn: usernames.signInName(out.email), usernameSignIn: isAccountId(out.email), canSwitchToUsername: !USERNAMES_PAUSED && Boolean(oidc.configured) && !isAccountId(out.email) && auth.hasPassword(out.email) });
+  // Medialog (medialog.js): the player's Medialog button and the rating popup need to know it's connected.
+  if (medialog.configured() && profiles.canHaveProfile(user)) out.medialog = { linked: medialog.isLinked(user.id), origin: medialog.origin() };
   return out;
 }
 
@@ -6825,6 +6880,7 @@ async function handleRequest(req, res) {
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/liklok\/(event|unnope)$/.test(url.pathname) // liklok
+        || /^\/api\/medialog\/(sync|unlink|settle|review|embed|reload)$/.test(url.pathname) // medialog
         || /^\/c\/jf\/v1\/(pair\/start|progress|disconnect)$/.test(url.pathname) || /^\/api\/jellyfin\/(approve|[\w-]+\/remove)$/.test(url.pathname)));
     if (!allowed) throw new HttpError(405, 'Method not allowed.');
     if (url.pathname.startsWith('/api/')) await handleApi(req, res, url);
