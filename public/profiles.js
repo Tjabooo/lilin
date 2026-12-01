@@ -114,7 +114,7 @@ export function dragSort(ol, list, done) {
 }
 
 export function createProfiles({ h, api, jsonPost, toast, icon, people, me, openTitle, overlay, picker, copyText, friendsChanged = () => {},
-  changePicture, removePicture, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null) }) {
+  changePicture, removePicture, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null }) {
   const locale = () => appLocale;
   const nestedNow = () => ['#sheet', '#picker'].some((s) => document.querySelector(s)?.classList.contains('open'))
     || Boolean(document.querySelector('.pf.pf-nested.open'));
@@ -1283,6 +1283,8 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
               onclick: async (e) => { e.currentTarget.disabled = true; await removePicture(); ctx.data.person.avatar = null; repaint(); redraw(); } }, T('Remove picture'))),
           titled(T('Letterboxd'), letterboxdEditor(ctx, { repaint, redraw })),
           titled(T('Anime lists'), animeEditor(ctx, { repaint, redraw })),
+          // medialog: Connect / Sync now / Disconnect (medialog.js), when the server has Medialog set up
+          medialog?.available() && titled(T('Medialog'), medialog.settingsBlock()),
         ];
       },
       favorites: () => [favoritesEditor(ctx, draft, { repaint, redraw }), titled(T('Pinned review'), pinnedEditor(ctx, draft, { repaint, redraw }))],

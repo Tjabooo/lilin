@@ -42,9 +42,11 @@ export function checkConfig(env = process.env, { tools = true } = {}) {
     if (s && !(key === 'CLIPS_DIR' && s === 'read-only')) add('warn', key, `${key} (${env[key]}) ${s}`, `Create it or clear ${key} to use the default.`);
   }
 
-  for (const key of ['QBIT_URL', 'FLARESOLVERR_URL', 'ADGUARD_URL', 'PUBLIC_URL', 'TPB_API']) {
+  for (const key of ['QBIT_URL', 'FLARESOLVERR_URL', 'ADGUARD_URL', 'PUBLIC_URL', 'TPB_API', 'MEDIALOG_URL']) {
     if (env[key] && !validUrl(env[key])) add('error', key, `${key}=${env[key]} is not an http(s) URL`, 'Include the scheme, e.g. http://localhost:8081.');
   }
+  // MEDIALOG_URL has a default (medialog.keii.dev); the client id and secret are what switch it on.
+  if (Boolean(env.MEDIALOG_CLIENT_ID) !== Boolean(env.MEDIALOG_CLIENT_SECRET)) add('warn', 'MEDIALOG_CLIENT_ID', 'Medialog needs both MEDIALOG_CLIENT_ID and MEDIALOG_CLIENT_SECRET, so it is off', 'Create a client on the Medialog server (pnpm cli oauth:client:create) and fill in both.');
   if (env.QBIT_URL && !env.QBIT_PASS) add('info', 'QBIT_PASS', 'QBIT_PASS is empty', 'Fine if qBittorrent skips authentication for localhost; otherwise set it.');
 
   if (tools) {

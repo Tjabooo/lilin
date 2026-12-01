@@ -60,6 +60,7 @@
   <link rel="stylesheet" href="/notices.css"><!-- owner popups -->
   <link rel="stylesheet" href="/liklok.css"><!-- liklok: the clip feed -->
   <link rel="stylesheet" href="/quote-search.css"><!-- lines: quote search in the search layer -->
+  <link rel="stylesheet" href="/medialog.css"><!-- medialog: the rating popup and Medialog's entry editor -->
   <link rel="stylesheet" href="/phase.css"><!-- PHASE LOCK look: after every other stylesheet -->
 </head>
 <body>
@@ -297,6 +298,8 @@
         </button>
         <button class="pc-btn" id="pc-pip" aria-label="Picture in picture (P)" hidden></button>
         <button class="pc-btn" id="pc-fs" aria-label="Fullscreen (F)"></button>
+        <!-- medialog: what's playing, in Medialog's own entry editor (medialog.js); only with a connected account -->
+        <button class="pc-btn medialog-btn" id="medialog-btn" aria-label="Medialog" title="Medialog" hidden></button>
       </div>
     </div>
     <!-- Watch Together: the room panel. Docked on the right on wide or landscape screens (the picture moves over),

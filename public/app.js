@@ -40,6 +40,7 @@ import { createScout, scoutWaiting } from './scout.js'; // scout: the idea scout
 import { createTitleDetails } from './details.js'; // details: More details at the bottom of title pages
 import { createThemeMusic, themeUrl } from './theme-music.js'; // theme: theme music on show pages
 import { ROUTES, allowedRoute, tabsFor, pagesOf, resolve, linkRoute, startRoute } from './routes.js'; // the shell: tabs, addresses, Back
+import { createMedialog, targetOf as medialogTarget, logo as medialogLogo } from './medialog.js'; // medialog: a connected Medialog account
 import { createSearch } from './search.js'; // search: titles + Go to (places.js)
 import { createQuoteLines } from './quote-search.js'; // lines: quote search in the search layer
 import { titleModel } from './title-model.js'; // the one title page: its state, gold button, chips and ⋯ menu
@@ -3925,7 +3926,11 @@ const profilePicker = {
     },
     close: () => closeTopOverlay(),
 };
-const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, me: () => state.me, copyText,
+// medialog (medialog.js): the player's Medialog button, the rating popup when Lilin completes something there, and
+// Connect / Disconnect in the profile editor. Connecting or disconnecting reloads `me` (it says whether it's linked).
+const medialogUI = createMedialog({ h, api, jsonPost, toast, me: () => state.me,
+  onLinked: async () => { try { state.me = (await api('/api/me')).me; } catch { /* next load */ } syncMedialogBtn(); } });
+const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI,
   openTitle: openTitleFromProfile,
   overlay: { push: pushOverlay, close: closeTopOverlay },
   picker: profilePicker,
@@ -5612,6 +5617,8 @@ function saveProgress(force = false) {
   const auto = autoChain > 0;
   if (done) delete state.progress[ref];
   if (done && !auto) { noteFinished(current, now); rightNow.played(current); } // Right now: no longer "ready"
+  // medialog: finished here → progress / Completed there, and the rating popup when that completed it (once per video)
+  if (done && !auto && !current.medialogSettled) { current.medialogSettled = true; medialogUI.settle(watchAbout(current), { finished: true }); }
   else state.progress[ref] = { time: video.currentTime, duration: video.duration, at: now };
   invalidateLibraryProgress();
   const watched = Math.round(playedSince * 10) / 10;
@@ -5649,6 +5656,11 @@ function reportPlayerExit(s) {
   api('/api/activity/exit', { ...jsonPost({ ref, kind: s.kind, id: mediaId(s), about: watchAbout(s), loaded,
     ...(loaded ? { time: video.currentTime || 0, duration }
       : { waited: Math.round((Date.now() - s.openedAt) / 1000), why: s.ready ? 'ready' : 'loading' }) }), keepalive: true }).catch(() => {});
+  // medialog: a film closed in its last 30 minutes counts as watched there (the server decides), with the rating popup
+  if (loaded && s.ready && duration && s.season == null && !s.medialogSettled) {
+    s.medialogSettled = true;
+    medialogUI.settle(watchAbout(s), { time: video.currentTime || 0, duration, closing: true });
+  }
 }
 // "Loaded" for Activity: the picture actually started moving once (metadata alone can still hang on buffering).
 video.addEventListener('playing', () => { if (current && !current.loadedAt) current.loadedAt = Date.now(); });
@@ -7251,6 +7263,21 @@ const likLokUI = createLikLok({ h, api, jsonPost, toast, root: $('#liklok-body')
     await openPlayer({ kind: 'lib', id: p.libId, key: p.libId, mediaKey: p.mediaKey, title: p.title, season: p.season, episode: p.episode,
       episodeName: p.episodeName, done: true }, at > 0 ? { startAt: at } : {});
   } });
+// medialog: the Medialog button at the right end of the control bar opens Medialog's entry editor for what's playing
+// (a film, or the season of an episode). It pauses the video while it's open, unless in a Watch Together room.
+const medialogBtn = $('#medialog-btn');
+medialogBtn.append(medialogLogo());
+const medialogTargetOf = (f) => (f && !f.live && (!plainMedia(f) || f.kind === 'part') ? medialogTarget(watchAbout(f)) : null);
+function syncMedialogBtn() { medialogBtn.hidden = !(medialogUI.linked() && medialogTargetOf(current)); }
+medialogBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const target = medialogTargetOf(current);
+  if (!target) return;
+  const resume = !party && !video.paused;
+  if (resume) video.pause();
+  const session = current;
+  medialogUI.openEditor(target, { title: watchAbout(current).title, onClose: () => { if (resume && current === session && !playerEl.hidden) video.play().catch(() => {}); } });
+});
 const momentsUI = createMoments({ h, api, jsonPost, toast, icon, people, me: () => state.me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl: $('#player'),
   current: () => current, subCues: () => (subTrack?.cues ? [...subTrack.cues] : []), inRoom: () => Boolean(party),
   describe: (f) => {
@@ -8040,7 +8067,7 @@ const PLAYER_KEYS = {
 };
 // Keys typed into a menu or a text field are left alone.
 const playerKeyTarget = (e) => !playerEl.hidden && !e.ctrlKey && !e.metaKey && !e.altKey
-  && !e.target.closest?.('.cc-menu, #up-next, #part-popup, #watch-bar, #live-chat') && !e.target.matches?.('input:not([type="range"]), textarea, select');
+  && !e.target.closest?.('.cc-menu, #up-next, #part-popup, #watch-bar, #live-chat, .ml-layer') && !e.target.matches?.('input:not([type="range"]), textarea, select');
 document.addEventListener('keydown', (e) => {
   if (!playerKeyTarget(e)) return;
   if (e.key === 'Tab') { showPlayerUi(); return; } // hidden controls can't take focus
@@ -8171,6 +8198,7 @@ async function loadPlayerMedia(f, opts = {}) {
   stayCredits.load(session, () => updateUpNext()); // stinger: session.stinger for the credits card and Watch Together
   momentsUI.sync(); // friends: the Clip a moment button for library videos
   ghostsUI.sync(); // ghost reactions on this film or episode
+  syncMedialogBtn(); // medialog
   playerEl.classList.toggle('is-clip', plainMedia(f));
   updatePlayState();
   updateTime();
@@ -12553,6 +12581,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   else { state.route = 'discover'; rememberView('discover'); $('.tab[data-view="discover"]').setAttribute('aria-current', 'page'); renderDiscover(); }
   profiles.fromHash(linkHash);
   listsUI.fromHash(linkHash); // lists
+  medialogUI.fromUrl(); // medialog: back from Medialog's consent page (?medialog=linked)
   const watchToken = new URL(location.href).searchParams.get('watch');
   if (watchToken) await offerWatchRoom(watchToken);
   // pick: a Pick together invite (or its link) opens Lilin as ?pick=<id>

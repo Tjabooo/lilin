@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-01-medialog",
+  "date": "2026-12-01",
+  "title": "Connect your Medialog",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Your Medialog library in Lilin",
+      "text": "In Edit profile, press Connect Medialog and sign in there. The films and episodes you logged on Medialog count as watched here, and what you watch here updates Medialog by itself: Watching, how far you got, and Completed when you finish a film or a season's last episode."
+    },
+    {
+      "kind": "new",
+      "title": "Rate it when it ends",
+      "text": "When Lilin completes something on Medialog, a popup in Medialog's own look asks for your rating and notes and saves them there. The Medialog button at the right of the player's controls opens your full Medialog entry for what's playing."
+    }
+  ]
+},
+{
   "id": "2026-12-01-next-episode-sound",
   "date": "2026-12-01",
   "title": "The next episode starts with sound",

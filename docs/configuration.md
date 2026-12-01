@@ -51,6 +51,17 @@ See [remote-access.md](remote-access.md) for how accounts work and how to publis
 | `TITLE_MUSIC` | `on` | A title page's **More details** lists its soundtrack albums and their songs, looked up on Wikidata and MusicBrainz (free open data, no key) the first time someone opens it, then kept for 30 days in `CACHE_DIR/title-music.json`. Also adds the Wikipedia link. `off` = no requests to those sites; crew, facts and links from TMDB still show. |
 | `FILLER_GUIDE` | `on` | The filler guide for long anime (Naruto, Bleach, One Piece, Black Clover…): episode lists tag filler and mixed canon/filler episodes and **Skip filler** lets Up next pass over filler. The guide comes from [Anime Filler List](https://www.animefillerlist.com) (free, no key), read one page at a time for anime in someone's library or opened, and kept in `CACHE_DIR/filler.json` (airing shows re-read weekly, finished ones every two months). Needs TMDB. `off` = no lookups, no tags, Skip filler does nothing. |
 
+## Medialog
+
+Lets everyone connect their [Medialog](https://github.com/dinkelspiel/medialog) account (Edit profile → Medialog): their
+Medialog library counts as watched here, and what they watch here updates Medialog. Setup: [integrations](integrations.md#medialog).
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `MEDIALOG_URL` | `https://medialog.keii.dev` | The Medialog server's address. Set it only for another Medialog, e.g. your own. |
+| `MEDIALOG_CLIENT_ID` | | The client id Medialog's `oauth:client:create` printed for Lilin. Blank = Medialog is off. |
+| `MEDIALOG_CLIENT_SECRET` 🔒 | | Its client secret (shown once, when the client was created). |
+
 ## Library
 
 | Setting | Default | Purpose |
