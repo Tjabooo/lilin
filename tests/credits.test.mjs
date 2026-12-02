@@ -6,7 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { creditsStart, lastDialogueEnd, creditsGuess, creditsGuessFromSrt, longCredits, creditsSongStart, creditsFor, introFor, introChapter, agreeIntro, initCredits, fingerprint, matchEndings, matchOpenings, RATE, HOP,
-  recapChapter, saysPreviously, recapSpan, matchClips } from '../src/credits.js';
+  recapChapter, saysPreviously, recapSpan, matchClips, recapFromSubtitles } from '../src/credits.js';
 
 const info = (title, start = '1900') => ({ format: { duration: '2100' }, chapters: [{ start_time: start, tags: { title } }] });
 
@@ -398,4 +398,19 @@ test('recap chapters and a "Previously on" line', () => {
   assert.equal(saysPreviously('1\r\n00:00:00,500 --> 00:00:02,000\r\n<i>Previously on AMC\'s\r\nBreaking Bad...</i>\r\n'), true);
   assert.equal(saysPreviously('1\n00:20:01,001 --> 00:20:02,878\nPreviously on Chucky...\n'), false);
   assert.equal(saysPreviously('1\n00:00:01,001 --> 00:00:02,878\nWhat happened previously?\n'), false);
+});
+
+test('recapFromSubtitles finds a recap said word for word in earlier episodes, without a "Previously on"', () => {
+  const srt = (cues) => cues.map(([s, e, t], i) => `${i + 1}\n00:00:${String(s).padStart(2, '0')},000 --> 00:00:${String(e).padStart(2, '0')},000\n${t}\n`).join('\n');
+  const earlier = srt([[10, 12, 'When a sniper finds a rifle that allows him'], [20, 22, 'There is a gun maker who has been trying'], [30, 32, 'I have an asset in Belfast, code name Sparrow.'],
+    [40, 42, 'If Larry knew who I was talking to he would kill me.'], [50, 52, '♪ Some flowers never get to bloom ♪']]);
+  const episode = srt([[1, 3, 'The following programme contains strong language.'], [6, 8, 'WOMAN: <i>When a sniper finds a rifle</i>'], [9, 11, '- There is a gun maker\n- who has been trying'],
+    [13, 15, '[GUNSHOT] I have an asset in Belfast, code name Sparrow.'], [17, 22, 'If Larry knew who I was talking to,'], [25, 27, 'Brand new words nobody said before here.'],
+    [28, 30, 'And another fresh line for this episode.'], [31, 33, 'Then a third entirely new sentence.'], [40, 42, '♪ Some flowers never get to bloom ♪']]);
+  assert.deepEqual(recapFromSubtitles(episode, [earlier], { intro: { start: 40 } }), { start: 0, end: 23 });
+  // Two matching lines are not enough, and the theme song's lyrics never count.
+  const short = srt([[5, 7, 'When a sniper finds a rifle that allows him'], [8, 10, 'There is a gun maker who has been trying'], [11, 13, 'Fresh words that are new now.'],
+    [14, 16, 'More fresh words that are new.'], [17, 19, 'Yet more brand new talk here.'], [40, 42, '♪ Some flowers never get to bloom ♪']]);
+  assert.equal(recapFromSubtitles(short, [earlier]), null);
+  assert.equal(recapFromSubtitles(episode, []), null);
 });

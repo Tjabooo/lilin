@@ -204,6 +204,63 @@ export function saysPreviously(srt) {
   return false;
 }
 
+// The recap from the subtitles: its lines are said word for word in earlier episodes. The audio match misses
+// recaps played under a music bed (The Day of the Jackal), and many have no "Previously on" line at all.
+// A cue counts as earlier dialogue when most of its three-word runs appear in an earlier episode's subtitles;
+// three such cues in a row near the start, with nothing new said for long between them, make a recap.
+const SUB_RECAP_GAP = 15; // seconds between recap lines (a shot without dialogue, a narrator's pause)
+function cues(srt) {
+  const out = [];
+  for (const block of String(srt || '').replace(/\r/g, '').split(/\n\s*\n/)) {
+    const lines = block.split('\n');
+    const i = lines.findIndex((l) => l.includes('-->'));
+    const m = i < 0 ? null : /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/.exec(lines[i]);
+    if (!m) continue;
+    const text = lines.slice(i + 1).join('\n');
+    // Sung lines (the theme song) are in every episode's subtitles: no sign of a recap.
+    out.push({ start: SECS(m[1], m[2], m[3], m[4]), end: SECS(m[5], m[6], m[7], m[8]), words: spokenWords(text), sung: /♪|^\s*#|#\s*$/m.test(text) });
+  }
+  return out;
+}
+// Only what is said: no tags, sound notes ([YELLING], ♪), speaker labels (WOMAN:) or punctuation.
+function spokenWords(text) {
+  return text.replace(/<[^>]+>|\{[^}]*\}|\[[^\]]*\]|\([^)]*\)|♪/g, ' ')
+    .split('\n').map((l) => l.replace(/^\s*-?\s*[A-Z][A-Z0-9 .'-]*:\s*/, '')).join(' ')
+    .toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+}
+const shingles = (w) => { const out = []; for (let i = 0; i + 3 <= w.length; i++) out.push(`${w[i]} ${w[i + 1]} ${w[i + 2]}`); return out; };
+export function recapFromSubtitles(srt, earlier = [], { intro = null } = {}) {
+  const said = new Set();
+  for (const text of earlier) shingles(cues(text).flatMap((c) => c.words)).forEach((s) => said.add(s));
+  if (!said.size) return null;
+  const limit = Math.min(intro ? intro.start : Infinity, 300);
+  const list = cues(srt).filter((c) => c.start < limit && c.words.length >= 3 && !c.sung).map((c) => {
+    const own = shingles(c.words);
+    return { ...c, old: c.words.length >= 4 && own.filter((s) => said.has(s)).length >= own.length * 0.6 };
+  });
+  for (let first = 0; first < list.length && list[first].start <= 75; first++) {
+    if (!list[first].old) continue;
+    const run = [list[first]];
+    let misses = 0, last = first;
+    for (let i = first + 1; i < list.length; i++) {
+      const c = list[i];
+      if (c.start - run[run.length - 1].end > SUB_RECAP_GAP) break;
+      if (c.old) { run.push(c); misses = 0; last = i; continue; }
+      if (++misses > 2) break; // three new lines in a row: the episode itself has begun
+    }
+    const next = list[last + 1];
+    const start = run[0].start, end = run[run.length - 1].end;
+    if (run.length < 3 || end - start < RECAP_MIN || end - start > RECAP_MAX) continue;
+    // Skips to just past the last recap line, never into the next line; straight to the titles when they follow.
+    let to = Math.min(end + 1, next ? next.start - 0.2 : Infinity, intro ? intro.start : Infinity);
+    if (intro && intro.start >= end && intro.start - end <= 5) to = intro.start;
+    // A recap opens the episode: lines before the first one found (a content warning, a news report
+    // subtitled differently last time) are shown from the very start.
+    return { start: start <= 30 ? 0 : Math.ceil(start * 10) / 10, end: Math.floor(to * 10) / 10 };
+  }
+  return null;
+}
+
 function probe(file) {
   return new Promise((resolve) => {
     execFile(FFPROBE, ['-v', 'error', '-show_chapters', '-show_entries',
@@ -540,7 +597,9 @@ export function parseLooks(out, start) {
 let stateFile = null;
 let state = { files: {} };
 let saveTimer = null;
-const LIMIT = 3000;
+// Room for every episode in a big library: evicted entries had to be worked out again on the next play, which
+// was often too late for the Skip intro button (3000 was full by 2026-12).
+const LIMIT = 20000;
 
 export function initCredits({ dataDir } = {}) {
   stateFile = dataDir ? path.join(dataDir, '.lilin-credits.json') : null;
@@ -589,7 +648,9 @@ function save() {
     saveTimer = null;
     const names = Object.keys(state.files);
     if (names.length > LIMIT) {
-      names.sort((x, y) => (state.files[x].at || 0) - (state.files[y].at || 0));
+      // Files that are gone go first, then the ones looked at longest ago.
+      const gone = new Set(names.filter((name) => !fs.existsSync(name)));
+      names.sort((x, y) => (gone.has(y) - gone.has(x)) || (state.files[x].at || 0) - (state.files[y].at || 0));
       for (const name of names.slice(0, names.length - LIMIT)) delete state.files[name];
     }
     const tmp = `${stateFile}.tmp`;
@@ -862,12 +923,23 @@ async function compareRecap(file, entry, other, peer) {
 // { start, end } in seconds of the episode's "Previously on…" recap, or null. earlier: the one or two episodes
 // before it, nearest first (the last of the previous season for a premiere). sidecar: its subtitles, if any.
 // The opening titles are found first: the recap ends where they start.
-export async function recapFor(file, earlier = [], siblings = [], sidecar = null) {
+// audio: false looks at the subtitles only (the library sweep: decoding whole earlier episodes for every
+// season in the library would read terabytes; a play still runs the audio match).
+export async function recapFor(file, earlier = [], siblings = [], sidecar = null, earlierSubs = [], { audio = true } = {}) {
   const entry = await facts(file);
   if (!entry) return null;
   if (entry.recap) return entry.recap;
   if (!entry.duration || entry.duration < 300) return null;
   const intro = await introFor(file, siblings);
+  // The subtitles first: nothing to decode, and they find recaps the audio misses (recapFromSubtitles).
+  // earlierSubs: subtitle files of earlier episodes, nearest first.
+  const own = sidecar ? await fsp.readFile(sidecar, 'utf8').catch(() => '') : '';
+  if (own && earlierSubs.length) {
+    const texts = (await Promise.all(earlierSubs.map((f) => fsp.readFile(f, 'utf8').catch(() => '')))).filter(Boolean);
+    const fromSubs = recapFromSubtitles(own, texts, { intro });
+    if (fromSubs) { entry.recapAt = fromSubs; return fromSubs; }
+  }
+  if (!audio) return entry.recapAt || null;
   const clips = [];
   let compared = 0;
   for (const other of earlier.slice(0, 2)) {
@@ -879,11 +951,19 @@ export async function recapFor(file, earlier = [], siblings = [], sidecar = null
     if (entry.rvs[id]) { compared++; clips.push(...entry.rvs[id]); }
   }
   if (!compared) return null;
-  let said = false;
-  if (sidecar) { try { said = saysPreviously(await fsp.readFile(sidecar, 'utf8')); } catch { /* no hint */ } }
+  const said = saysPreviously(own);
   const found = recapSpan(clips, { intro, said });
   entry.recapAt = found;
   return found;
+}
+
+// Skip intro was never worked out for a file: no facts yet, or no neighbour compared with it. The library
+// sweep in server.js (prepUncheckedSeasons) queues its season.
+export function introUnchecked(file) {
+  const entry = state.files[file];
+  if (!entry) return true;
+  if (entry.intro || (entry.duration && entry.duration < 300)) return false;
+  return !Object.keys(entry.ivs || {}).length;
 }
 
 // The recap already worked out for a file, from the cache alone (nothing is read or decoded).

@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-03-skip-recap-intro",
+  "date": "2026-12-03",
+  "title": "Skip recap and Skip intro show up more",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Skip recap",
+      "text": "Recaps without a “Previously on” or with music under them (like The Day of the Jackal) now get a Skip recap button too: Lilin spots lines from earlier episodes in the subtitles."
+    },
+    {
+      "kind": "fix",
+      "title": "Skip intro",
+      "text": "Every show in the library now gets its intro worked out ahead of time, not just ones that arrived in one go, so the button is there from the first play."
+    }
+  ]
+},
+{
   "id": "2026-12-02-subtitle-credits",
   "date": "2026-12-02",
   "title": "No more credits in subtitles",

@@ -1,4 +1,17 @@
 {
+  "2026-12-03-skip-recap-intro": {
+    "title": "Hoppa över sammanfattning och intro syns oftare",
+    "items": {
+      "Skip recap": {
+        "title": "Hoppa över sammanfattning",
+        "text": "Sammanfattningar utan ”Tidigare i …” eller med musik under (som i The Day of the Jackal) får nu också knappen: Lilin känner igen repliker från tidigare avsnitt i undertexterna."
+      },
+      "Skip intro": {
+        "title": "Hoppa över intro",
+        "text": "Alla serier i biblioteket får nu sitt intro uträknat i förväg, inte bara de som kom in på en gång, så knappen finns där redan första gången du tittar."
+      }
+    }
+  },
   "2026-12-02-subtitle-credits": {
     "title": "Inga fler krediter i undertexterna",
     "items": {

@@ -97,7 +97,7 @@ import * as listShare from './list-share.js'; // shared list links with a poster
 import { WatchRooms } from './watch.js';
 import * as social from './social.js';
 import { handleWatchPage } from './watch-page.js';
-import { creditsFor, creditsGuessFor, introFor, initCredits, knownTimes, recapFor, storedIntro, storedRecap } from './credits.js';
+import { creditsFor, creditsGuessFor, introFor, introUnchecked, initCredits, knownTimes, recapFor, storedIntro, storedRecap } from './credits.js';
 import { createThemeMusic } from './theme-music.js'; // theme: theme music on show pages
 import { createLiveTv } from './live-tv.js';
 import { LiveChat } from './live-chat.js'; // livechat
@@ -4202,7 +4202,7 @@ async function creditPeers(file) {
   return { siblings: siblings.slice(0, 4).map((i) => i.full), next: siblings.find((i) => i.episode === here.episode + 1)?.full };
 }
 
-// Skip recap: the one or two episodes before this one in the show's order (originals, nearest first), across
+// Skip recap: up to six episodes before this one in the show's order (originals, nearest first), across
 // seasons, so a premiere's "Previously on" is compared with the last season's finale.
 async function recapPeers(file) {
   const items = await scanLibrary();
@@ -4216,12 +4216,15 @@ async function recapPeers(file) {
       && (i.season < here.season || (i.season === here.season && i.episode < here.episode)))
     .sort((a, b) => b.season - a.season || b.episode - a.episode || a.full.localeCompare(b.full))
     .filter((i) => !seen.has(`${i.season}|${i.episode}`) && seen.add(`${i.season}|${i.episode}`))
-    .slice(0, 2).map((i) => converter.originalFor(i.full) || i.full);
+    .slice(0, 6).map((i) => converter.originalFor(i.full) || i.full);
 }
 const CREDITS_WAIT = 4000;
 const englishSidecar = (file) => subtitles.findSidecar(file, 'en') || [...subtitles.localLanguages(file)].map((l) => subtitles.findSidecar(file, l)).find(Boolean) || null;
-async function recapOf(file, siblings) {
-  return recapFor(file, await recapPeers(file), siblings, subtitles.findSidecar(file, 'en') || null);
+// The audio is compared with the two nearest earlier episodes; the subtitles with up to six (cheap to read).
+async function recapOf(file, siblings, options) {
+  const earlier = await recapPeers(file);
+  const earlierSubs = earlier.map((f) => subtitles.findSidecar(f, 'en')).filter(Boolean);
+  return recapFor(file, earlier.slice(0, 2), siblings, subtitles.findSidecar(file, 'en') || null, earlierSubs, options);
 }
 
 // theme: every episode of the show a file belongs to (originals), for its theme music. Nothing is decoded here.
@@ -4269,7 +4272,7 @@ async function runSeasonPrep() {
     if (seasonsToPrep.get(id) === job) { seasonsToPrep.delete(id); savePrepSeasons(); } // more arrived meanwhile: goes again
   }
 }
-async function prepSeason({ key, season }) {
+async function prepSeason({ key, season, sweep = false }) {
   await scanLibrary();
   const files = new Set((libraryCache.all || [])
     .filter((i) => i.season === season && i.episode != null && shows.showKey(i.title) === key)
@@ -4279,12 +4282,37 @@ async function prepSeason({ key, season }) {
     const { siblings } = await creditPeers(file);
     await introFor(file, siblings);
     await creditsFor(file, siblings);
-    await recapOf(file, siblings);
+    await recapOf(file, siblings, { audio: !sweep });
     await new Promise((resolve) => { setTimeout(resolve, load.watching() ? 15e3 : 1e3); });
   }
   if (files.size) console.log(`[prep] Skip intro, Skip recap and Up next ready for ${files.size} files of ${key} season ${season}`);
 }
 setTimeout(startSeasonPrep, 60e3).unref();
+// Seasons that never got that (episodes that arrived some other way: a pack finishing after its first episode,
+// files copied in by hand, ones whose findings were evicted) are found by a sweep of the library, so Skip
+// intro is ready before anyone presses play. The sweep only reads the openings; recaps come from subtitles.
+const PREP_SWEEP_EVERY = 6 * 3600e3;
+async function prepUncheckedSeasons() {
+  await scanLibrary();
+  const seasons = new Map();
+  for (const i of libraryCache.all || []) {
+    if (i.season == null || i.episode == null) continue;
+    const id = `${shows.showKey(i.title)}|${i.season}`;
+    const s = seasons.get(id) || { key: shows.showKey(i.title), season: i.season, episodes: new Set(), files: [] };
+    s.episodes.add(i.episode);
+    s.files.push(converter.originalFor(i.full) || i.full);
+    seasons.set(id, s);
+  }
+  let queued = 0;
+  for (const [id, s] of seasons) {
+    if (s.episodes.size < 2 || seasonsToPrep.has(id) || !s.files.some(introUnchecked)) continue;
+    seasonsToPrep.set(id, { key: s.key, season: s.season, sweep: true });
+    queued++;
+  }
+  if (queued) { console.log(`[prep] sweep: ${queued} seasons without Skip intro checks queued`); savePrepSeasons(); startSeasonPrep(); }
+}
+setTimeout(() => prepUncheckedSeasons().catch((e) => console.warn(`[prep] sweep: ${e.message}`)), 10 * 60e3).unref();
+setInterval(() => prepUncheckedSeasons().catch((e) => console.warn(`[prep] sweep: ${e.message}`)), PREP_SWEEP_EVERY).unref();
 
 function titleOf(file) {
   const info = parseFile(file); // a full path: "Show/Season 1/S01E05.mkv" takes the show's folder name
