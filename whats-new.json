@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-02-subtitle-credits",
+  "date": "2026-12-02",
+  "title": "No more credits in subtitles",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Subtitle credits removed",
+      "text": "Lines that subtitle makers and websites add to their files, like “Synced by …”, “Subtitles downloaded from …” or ads, no longer show up while you watch."
+    }
+  ]
+},
+{
   "id": "2026-12-02-delete-history",
   "date": "2026-12-02",
   "title": "Delete things from your history",

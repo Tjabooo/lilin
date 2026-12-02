@@ -1,4 +1,13 @@
 {
+  "2026-12-02-subtitle-credits": {
+    "title": "Inga fler krediter i undertexterna",
+    "items": {
+      "Subtitle credits removed": {
+        "title": "Undertextkrediter borttagna",
+        "text": "Rader som undertextmakare och webbplatser lägger in i sina filer, som ”Synkad av …”, ”Undertexter nedladdade från …” eller reklam, syns inte längre när du tittar."
+      }
+    }
+  },
   "2026-12-02-delete-history": {
     "title": "Ta bort saker från din historik",
     "items": {

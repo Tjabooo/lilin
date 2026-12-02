@@ -551,6 +551,8 @@ export async function readSubtitle(file, lang, { forced = false } = {}) {
   const reference = lang === 'en' ? await referenceFor(file, p, text, characters) : null;
   // 3D subtitles carry every line twice (one per eye, side by side); flat video shows one.
   text = dropStereoTwins(text);
+  // Subtitle makers' credits and site ads.
+  text = dropSubtitleCredits(text);
   // Fansub signs (text in the picture, typeset word by word or letter by letter) → one cue at the top.
   text = tidySigns(text);
   // TV captions: roll-up lines (each shown two or three times as they scroll) → plain two-line cues,
@@ -582,6 +584,37 @@ export function dropStereoTwins(srt) {
     seen.add(text);
     out.push(block);
   }
+  return dropped ? out.join('\n\n') : srt;
+}
+
+// Credits and ads that subtitle makers put in their files ("Fixed & Synced by …", "Credits & Thanks to … for
+// the sub", "www.OpenSubtitles.org", "Support us and become VIP member"). Subtitle sites and their ads go
+// wherever they are; "… by someone" and web addresses only in the first three minutes or after the last
+// five, where makers sign their work, so a character saying "it was fixed by Monday" mid-film stays.
+const SUB_SITE = /opensubtitles|addic7ed|subscene|podnapisi|subdl\.|tvsubtitles|osdb\.link|\byts\.(mx|ag|lt|am)\b|\byify\b|become vip member|advertise your (product|brand)|rate this subtitle/i;
+const SUB_SIGNED = /\b(re-?)?(sync(h)?(ed|ronized|ronised)?|resynced|subtitles?|subs|subtitled|captions?|captioned|corrected|fixed|rip|transcribed|translated|translation|encoded|timing|timed|proofread|provided|ocr(ed)?)\b[^\n]{0,40}?\bby\b/i;
+const SUB_THANKS = /\b(credits?|thanks)\b[^\n]{0,50}\b(subs?|subtitles?|captions?)\b/i;
+const SUB_WEB = /\bwww\.[a-z0-9-]+\.[a-z]{2,}|https?:\/\//i;
+const cueSecs = (t) => { const m = /(\d+):(\d+):(\d+)[,.](\d+)/.exec(t); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / 1000 : 0; };
+export function dropSubtitleCredits(srt) {
+  const blocks = String(srt).split(/\n\s*\n/);
+  const cues = blocks.map((block) => {
+    const lines = block.replace(/^\s+/, '').split('\n');
+    const at = lines.findIndex((l) => l.includes('-->'));
+    if (at < 0) return null;
+    const text = lines.slice(at + 1).join(' ').replace(/<[^>]*>|\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim(); // {…}: tags, translator notes
+    return { start: cueSecs(lines[at]), text };
+  });
+  const last = cues.reduce((m, c) => Math.max(m, c?.start || 0), 0);
+  let dropped = 0;
+  const out = blocks.filter((_, i) => {
+    const c = cues[i];
+    if (!c || !c.text) return true;
+    const edge = c.start < 180 || c.start > last - 300;
+    const credit = SUB_SITE.test(c.text) || (edge && (SUB_SIGNED.test(c.text) || SUB_THANKS.test(c.text) || SUB_WEB.test(c.text)));
+    if (credit) dropped++;
+    return !credit;
+  });
   return dropped ? out.join('\n\n') : srt;
 }
 
