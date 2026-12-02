@@ -1,33 +1,43 @@
 /* Discover → Coming soon (coming-soon.js): dated poster cards with a one-tap Save / Follow, and the full page. */
 .cs-card { position: relative; }
-/* the date sits on the art, top left (the card index owns the bottom left); this week's glow like the bulb */
+/* the date: a two-line readout cell on the art, top left (the card index owns the bottom left), chamfered like the
+   other poster marks; this week's lights up like the bulb */
 .cs-date {
   position: absolute; left: 8px; top: 8px; z-index: 1;
-  max-width: calc(100% - 58px); padding: 3px 7px;
-  font: 700 11px/1.2 var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: #fff; background: rgb(var(--picture-dark) / .74); border: 1px solid rgb(255 255 255 / .14);
-  border-radius: var(--r-xs); box-shadow: 0 2px 10px rgb(0 0 0 / .35);
+  max-width: calc(100% - 50px); padding: 4px 8px 5px 7px;
+  display: flex; flex-direction: column; gap: 2px; white-space: nowrap; overflow: hidden;
+  color: #fff; background: rgb(var(--picture-dark) / .82); box-shadow: inset 2px 0 0 var(--ph-warn, var(--bulb));
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
-.cs-date.is-near { color: var(--on-bulb); background: var(--bulb); border-color: transparent; box-shadow: 0 0 14px -3px var(--glow-color); }
-.poster:has(> .instant-mark) > .cs-date { left: 44px; max-width: calc(100% - 94px); } /* a new season of something already here: the bolt keeps the corner */
-/* Save / Follow, top right of the art. Outside the card's button (buttons can't nest), so it's placed over it. */
+.cs-date small { font: 700 8px/1 var(--body); letter-spacing: .2em; text-transform: uppercase; color: var(--ph-warn, var(--text-2)); }
+.cs-date b { font: 800 12px/1 var(--display, var(--body)); letter-spacing: .02em; text-transform: uppercase; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.cs-date.is-near { color: var(--on-bulb); background: var(--bulb); box-shadow: none; }
+.cs-date.is-near small { color: inherit; opacity: .75; }
+.poster:has(> .instant-mark) > .cs-date { left: 38px; max-width: calc(100% - 80px); } /* a new season of something already here: the bolt keeps the corner */
+/* Save / Follow, top right of the art: a small cut-corner cell with a hairline, not a floating glass circle.
+   Outside the card's button (buttons can't nest), so it's placed over it. */
 .cs-save {
-  position: absolute; top: 6px; right: 6px; z-index: 2;
-  width: 34px; height: 34px; padding: 0;
+  --bl: rgb(255 255 255 / .45);
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  width: 28px; height: 28px; padding: 0;
   display: grid; place-items: center;
-  color: #fff; background: rgb(var(--picture-dark) / .62);
-  border: 1px solid rgb(255 255 255 / .18); border-radius: 50%;
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  color: #fff; border: 0; border-radius: 0;
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)) left top / 6px 6px no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)) right bottom / 6px 6px no-repeat,
+    rgb(var(--picture-dark) / .82);
+  box-shadow: inset 0 0 0 1px var(--bl);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
   transition: background-color var(--d-1), color var(--d-1), transform var(--d-1) var(--ease-out);
 }
-.cs-save svg { width: 16px; height: 16px; }
-.cs-save.is-on { color: var(--on-bulb); background: var(--bulb); border-color: transparent; }
-.cs-save.is-on svg { fill: currentColor; }
-.cs-save:active { transform: scale(.9); }
+.cs-save svg { width: 13px; height: 13px; stroke-width: 2.5; }
+.cs-save.is-on { --bl: transparent; color: var(--on-bulb); background: var(--bulb); box-shadow: none; }
+.cs-save.is-on svg { fill: none; }
+.cs-save:active { transform: scale(.92); }
 .cs-save.is-busy { opacity: .6; pointer-events: none; }
-.cs-save:focus-visible { outline: none; box-shadow: var(--ring); }
+.cs-save:focus-visible { outline: none; --bl: #fff; }
 @media (hover: hover) {
-  .cs-save:hover:not(.is-on) { background: rgb(var(--picture-dark) / .85); }
+  .cs-save:hover:not(.is-on) { --bl: rgb(255 255 255 / .9); }
   .cs-card:hover .cs-save { transform: translateY(-4px); } /* rides along with the lifted poster */
 }
 /* The full page */

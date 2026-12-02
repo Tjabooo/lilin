@@ -18,6 +18,15 @@ export function shortDate(iso, today = todayIso()) {
   if (iso.slice(0, 4) !== today.slice(0, 4)) { delete opts.weekday; opts.year = 'numeric'; }
   return new Date(`${iso}T12:00:00Z`).toLocaleDateString(langTag, opts).replace(/^([^\s,]+),/, '$1'); // "Wed, 18 Nov" in some browsers
 }
+// The date as a two-line readout for the poster: a small tag line (weekday, or the year when it isn't this one) over "15 Dec".
+export function dateReadout(iso, today = todayIso()) {
+  if (!isIso(iso)) return null;
+  const d = new Date(`${iso}T12:00:00Z`);
+  const tag = iso.slice(0, 4) !== today.slice(0, 4) ? iso.slice(0, 4)
+    : d.toLocaleDateString(langTag, { weekday: 'short', timeZone: 'UTC' }).replace(/[.,]$/, '');
+  const main = d.toLocaleDateString(langTag, { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/\.$/, '');
+  return { tag, main };
+}
 // "today", "tomorrow", "in 3 days", "in 2 weeks", "in 3 months".
 export function relativeDay(iso, today = todayIso()) {
   const days = daysUntil(iso, today);
@@ -108,7 +117,8 @@ export function createComingSoon(ui) {
       h('div', { class: 'poster' },
         t.poster ? h('img', { src: t.poster, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'poster-fallback' }, t.title),
         ui.ownershipBadge(t),
-        h('span', { class: `cs-date${days <= 7 ? ' is-near' : ''}` }, shortDate(t.soon.date, today))),
+        (() => { const r = dateReadout(t.soon.date, today); return r && h('span', { class: `cs-date${days <= 7 ? ' is-near' : ''}`, 'aria-label': shortDate(t.soon.date, today) },
+          h('small', { 'aria-hidden': 'true' }, r.tag), h('b', { 'aria-hidden': 'true' }, r.main)); })()),
       h('div', { class: 'name' }, t.title),
       h('div', { class: 'sub' }, ...[kindLabel(t.soon), relativeDay(t.soon.date, today)].filter(Boolean)
         .flatMap((part, i) => [i ? ' · ' : null, h('span', { class: 'cs-part' }, part)]).filter(Boolean)));

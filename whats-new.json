@@ -8,6 +8,11 @@
       "kind": "fix",
       "title": "Numbered posters",
       "text": "The small number in the bottom corner of each poster counts up along the row again (01, 02, 03…) instead of showing 00 everywhere. In Coming soon, the release date moved to the top of the poster so it no longer covers it."
+    },
+    {
+      "kind": "improved",
+      "title": "Coming soon cards",
+      "text": "The add-to-list button and the release date on Coming soon posters got the same squared-off look as the rest of Lilin, and the date shows in full again."
     }
   ]
 },
