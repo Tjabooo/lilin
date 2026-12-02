@@ -1,6 +1,6 @@
 /* Your taste (taste.js): You → Your taste. A meter that lights up as you pick, genre pills (tap: love, skip, clear)
    in each genre's own two colours, your favourites shelf and a poster wall with a heart that pops. */
-.taste-panel { position: relative; min-width: 0; padding: 18px 16px; overflow: hidden;
+.taste-panel { position: relative; min-width: 0; max-width: 100%; padding: 18px 16px; overflow: hidden; overflow: clip;
   background: linear-gradient(var(--ph-sq, transparent), var(--ph-sq, transparent)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl, var(--surface-1)); }
 .taste-hero { display: grid; gap: 14px; padding: 22px 18px 18px;
   background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--bulb) 18%, transparent), transparent 60%), var(--ph-pnl, var(--surface-1)); }
@@ -38,10 +38,12 @@
 
 .taste-faves-head { display: flex; align-items: baseline; gap: 10px; }
 .taste-count { font: 700 13px/1 var(--body); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.taste-faves { display: flex; gap: 8px; margin: 0 0 12px; padding: 2px 2px 6px; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.taste-faves { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; margin: 0 0 12px; padding: 2px; list-style: none; }
+@media (min-width: 600px) { .taste-faves { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); } }
+.taste-faves .taste-faves-empty { grid-column: 1 / -1; }
 .taste-faves-empty { color: var(--text-3); font-size: 14px; padding: 0 0 4px; list-style: none; }
 .taste-wall .taste-faves-empty { grid-column: 1 / -1; }
-.taste-fave { position: relative; display: block; width: 64px; aspect-ratio: 2 / 3; padding: 0; overflow: hidden; border: 0;
+.taste-fave { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; padding: 0; overflow: hidden; border: 0;
   border-radius: var(--r-sm); background: var(--surface-2); box-shadow: 0 0 0 2px var(--bulb); animation: taste-in .3s ease-out; }
 .taste-fave img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .taste-fave-name { display: grid; place-items: center; height: 100%; padding: 4px; font-size: 11px; color: var(--text-2); text-align: center; }
