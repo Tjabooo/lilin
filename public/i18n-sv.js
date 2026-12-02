@@ -1323,6 +1323,7 @@ export default {
   "paused the download of {0}": "pausade nedladdningen av {0}",
   "resumed the download of {0}": "återupptog nedladdningen av {0}",
   "watched {0}": "såg {0}",
+  "started watching {0}": "började titta på {0}",
   "put {0} on {1}": "spelade {0} på {1}",
   "put {0} on a TV": "spelade {0} på en TV",
   "stopped {0}": "stoppade {0}",

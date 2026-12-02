@@ -10302,7 +10302,7 @@ const ACTIVITY_TEXT = {
   travel: (d) => T('saved {0}', d),
   pause: (d) => T('paused the download of {0}', d),
   resume: (d) => T('resumed the download of {0}', d),
-  play: (d) => T('watched {0}', d),
+  play: (d) => T('started watching {0}', d),
   cast: (d) => { const [what, tv] = d.split(' → '); return tv ? T('put {0} on {1}', what, tv) : T('put {0} on a TV', d); },
   stop: (d) => T('stopped {0}', d),
   // exit / finished / search carry small facts in meta (src/activity.js cleanMeta), shown as tags by activityTags
