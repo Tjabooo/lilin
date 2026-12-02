@@ -8,8 +8,8 @@
 //
 // Ranking (rank/score, tested in tests/coming-soon.test.mjs):
 //   hype      = ln(1 + popularity) / ln(1 + REF_POPULARITY[kind])   1 = typical buzz for that kind of release
-//   closeness = 0.5 ^ (days until it's out / HALF_LIFE_DAYS)          halves every month
-//   score     = hype³ × closeness, × DEMOTE_FACTOR when hype < DEMOTE_BELOW
+//   closeness = 0.5 ^ (days until it's out / HALF_LIFE_DAYS)          halves every three months
+//   score     = hype⁵ × closeness, × DEMOTE_FACTOR when hype < DEMOTE_BELOW
 // Titles with hype under HIDE_BELOW (or no poster) are left out, so the row isn't a wall of obscure premieres.
 // TMDB's popularity runs on very different scales: a hyped new series sits around 10 while a big film sits at
 // 100+, so each kind is measured against its own reference.
@@ -19,7 +19,7 @@
 import { filmOut } from './watchlist.js';
 
 export const HORIZON_DAYS = 120;        // how far ahead Coming soon looks
-export const HALF_LIFE_DAYS = 30;
+export const HALF_LIFE_DAYS = 90;         // ebi 12-02: rank by buzz first, the date only nudges
 export const REF_POPULARITY = { cinema: 60, digital: 60, disc: 60, premiere: 8, season: 80 };
 export const HIDE_BELOW = 0.35;
 export const DEMOTE_BELOW = 0.5;
@@ -43,7 +43,7 @@ export function hype(popularity, kind) {
 export const closeness = (days) => 0.5 ** (Math.max(0, days) / HALF_LIFE_DAYS);
 export function score(item, today) {
   const h = hype(item.popularity, item.soon.kind);
-  const s = h ** 3 * closeness(daysUntil(item.soon.date, today));
+  const s = h ** 5 * closeness(daysUntil(item.soon.date, today));
   return h < DEMOTE_BELOW ? s * DEMOTE_FACTOR : s;
 }
 // What makes the list: dated from today to the horizon, with a poster, not obscure.

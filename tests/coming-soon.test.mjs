@@ -9,15 +9,17 @@ const item = (title, popularity, days, kind = 'cinema', extra = {}) => ({ id: ti
   title, popularity, poster: '/p.jpg', soon: { date: plus(days), kind, ...extra } });
 const titles = (list) => list.map((t) => t.title);
 
-test('ranking: closer wins at equal buzz, more buzz wins at equal date', () => {
+test('ranking: closer wins at equal buzz, more buzz wins over a nearer date', () => {
   const ranked = rank([item('Later', 60, 60), item('Sooner', 60, 3), item('Quiet', 20, 3), item('Loud', 150, 3)], TODAY);
-  assert.deepEqual(titles(ranked), ['Loud', 'Sooner', 'Quiet', 'Later']);
+  assert.deepEqual(titles(ranked), ['Loud', 'Sooner', 'Later', 'Quiet']);
 });
 
-test('ranking: a big release a month out beats a small one tomorrow, but not a mid-size one this week', () => {
+test('ranking: buzz leads (ebi 12-02): a big release a month out beats small and mid-size ones this week', () => {
   const big = item('Avengers', 170, 29), small = item('Small', 12, 1), mid = item('Mid', 90, 2);
-  assert.ok(score(big, TODAY) > score(small, TODAY));
-  assert.ok(score(mid, TODAY) > score(big, TODAY));
+  assert.ok(score(big, TODAY) > score(mid, TODAY));
+  assert.ok(score(mid, TODAY) > score(small, TODAY));
+  // the date still nudges: equal buzz, a week vs three months
+  assert.ok(score(item('Soon', 60, 7), TODAY) > score(item('Far', 60, 90), TODAY));
 });
 
 test('ranking: each kind is measured against its own buzz, so a hyped new series is not buried under films', () => {

@@ -9,6 +9,10 @@
       "Coming soon cards": {
         "title": "Kommer snart-kort",
         "text": "Knappen för att lägga till i listan och premiärdatumet på affischerna i Kommer snart har fått samma kantiga stil som resten av Lilin, och datumet syns i sin helhet igen."
+      },
+      "Biggest releases first": {
+        "title": "Största premiärerna först",
+        "text": "Kommer snart visar nu de mest efterlängtade filmerna och serierna först. Hur snart något kommer spelar bara roll när två premiärer är ungefär lika hajpade."
       }
     }
   },
