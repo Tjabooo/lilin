@@ -121,7 +121,7 @@ export function createTaste(ui) {
       taste = { love: [], nope: [], titles: [] };
       save(); drawChips(); drawFaves(); drawWall(); drawMeter();
     } }, T('Start over'));
-    const hero = h('section', { class: 'taste-hero' },
+    const hero = h('section', { class: 'taste-panel taste-hero' },
       h('div', { class: 'taste-hero-text' },
         h('h3', {}, T('Teach For you what you like')),
         h('p', {}, T('Totally optional. Tap the genres you love and a few favourites, and Discover’s For you row leans that way. Nothing else changes.'))),
@@ -239,11 +239,11 @@ export function createTaste(ui) {
     drawFaves(); drawMeter();
     return [
       hero,
-      h('section', { class: 'taste-section' },
+      h('section', { class: 'set-group taste-panel' },
         h('h3', { class: 'set-head' }, T('Genres')),
         h('p', { class: 'set-hint' }, T('Tap once to love, twice to skip, a third time to clear.')),
         chipBox),
-      h('section', { class: 'taste-section' },
+      h('section', { class: 'set-group taste-panel' },
         h('h3', { class: 'set-head taste-faves-head' }, T('Favourites'), faveCount),
         faveShelf,
         h('div', { class: 'taste-find' }, search, shuffle),
