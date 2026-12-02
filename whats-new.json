@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-02-poster-numbers",
+  "date": "2026-12-02",
+  "title": "Tidier posters",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Numbered posters",
+      "text": "The small number in the bottom corner of each poster counts up along the row again (01, 02, 03…) instead of showing 00 everywhere. In Coming soon, the release date moved to the top of the poster so it no longer covers it."
+    }
+  ]
+},
+{
   "id": "2026-12-01-medialog",
   "date": "2026-12-01",
   "title": "Connect your Medialog",

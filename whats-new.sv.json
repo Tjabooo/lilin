@@ -1,4 +1,13 @@
 {
+  "2026-12-02-poster-numbers": {
+    "title": "Snyggare affischer",
+    "items": {
+      "Numbered posters": {
+        "title": "Numrerade affischer",
+        "text": "Den lilla siffran i affischernas nedre hörn räknar uppåt längs raden igen (01, 02, 03…) i stället för att visa 00 överallt. I Kommer snart har premiärdatumet flyttat upp till affischens överkant så att det inte längre täcker siffran."
+      }
+    }
+  },
   "2026-12-01-medialog": {
     "title": "Anslut din Medialog",
     "items": {
