@@ -604,7 +604,7 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
     linear-gradient(var(--ph-fr), var(--ph-fr)) right 4px top 4px / 9px 1px, linear-gradient(var(--ph-fr), var(--ph-fr)) right 4px top 4px / 1px 9px,
     linear-gradient(var(--ph-fr), var(--ph-fr)) left 4px bottom 4px / 9px 1px, linear-gradient(var(--ph-fr), var(--ph-fr)) left 4px bottom 4px / 1px 9px;
   background-repeat: no-repeat; }
-:is(.shelf-items, .poster-grid, .grid) > li .poster::after { content: counter(ph-card, decimal-leading-zero); }
+:is(.shelf-items, .poster-grid, .grid) > li .poster::after { content: attr(data-ph-ix); } /* index set by phase.js numberPosters() */
 /* focus / hover / press: the frame goes bone and one short accent tick lights on the bottom edge */
 :is(.title-card, .ep-art):is(:hover, :focus-visible, :active) :is(.poster, .wide-art) { --ph-fr: rgb(255 255 255 / .9); }
 :is(.title-card, .ep-art):is(:hover, :focus-visible, :active) :is(.poster, .wide-art)::after {

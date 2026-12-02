@@ -978,6 +978,7 @@ function enhanceShelves() {
 /* ================= the pass ================= */
 function pass() {
   queued = false;
+  numberPosters();
   const bb = $('#discover-body .billboard');
   if (bb && $('.bb-slide', bb)) enhanceBillboard(bb);
   $$('.skel-billboard').forEach(enhanceSkeleton);
@@ -991,6 +992,20 @@ function pass() {
   enhancePlayer();
   relabelSwatches();
   $$('.party-card').forEach(enhanceParty);
+}
+// card index on each poster (bottom left). Set here, not with a CSS counter: Safari scopes counters inside the
+// shelves' content-visibility containment, so every card read 00.
+function numberPosters() {
+  for (const list of $$('.shelf-items, .poster-grid, .grid')) {
+    let i = 0;
+    for (const li of list.children) {
+      if (li.tagName !== 'LI') continue;
+      i++;
+      const p = li.querySelector('.poster'); if (!p) continue;
+      const v = String(i).padStart(2, '0');
+      if (p.dataset.phIx !== v) p.dataset.phIx = v;
+    }
+  }
 }
 let queued = false;
 const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(pass); } };
