@@ -394,6 +394,29 @@ export function moveWatch(userId, { key, day, to, time = null, episodes = null, 
   if (to > localDay(now + 864e5) || to < '1900-01-01') throw fail(400, 'That date hasn’t happened yet.');
   const clock = time == null || time === '' ? null : /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(time));
   if (time && !clock) throw fail(400, 'Pick a time.');
+  const rows = watchRows(userId, { key, day, episodes });
+  if (to === day && !clock) return 0;
+  return relog(userId, rows, to, clock, day);
+}
+
+// Delete from history (the diary's Edit): the same watches moveWatch would move (that day, or the ticked episodes,
+// plus the unfinished days of that viewing before it) are deleted outright: gone from the diary, Wrapped, the
+// profile and the watched ticks. Returns the progress refs they were, so the caller can drop those resume points.
+export function deleteWatch(userId, { key, day, episodes = null }) {
+  const rows = watchRows(userId, { key, day, episodes });
+  const drop = db().prepare('DELETE FROM watch_log WHERE user_id = ? AND day = ? AND ref = ?');
+  db().exec('BEGIN');
+  try {
+    for (const r of rows) drop.run(userId, r.day, r.ref);
+    db().exec('COMMIT');
+  } catch (err) { db().exec('ROLLBACK'); throw err; }
+  return [...new Set(rows.map((r) => r.ref))];
+}
+
+// The Lilin watches behind one diary line, for moveWatch and deleteWatch.
+function watchRows(userId, { key, day, episodes }) {
+  if (!validTitleKey(key)) throw fail(400, 'Which film or show?');
+  if (!DAY.test(String(day))) throw fail(400, 'Pick a date.');
   let rows = db().prepare('SELECT * FROM watch_log WHERE user_id = ? AND title_key = ? AND day = ?').all(userId, key, day);
   if (Array.isArray(episodes)) {
     const want = new Set(episodes.map((e) => `${Number(e?.[0])}:${Number(e?.[1])}`));
@@ -410,7 +433,10 @@ export function moveWatch(userId, { key, day, to, time = null, episodes = null, 
       if (!taken.has(`${r.day}|${r.ref}`)) { taken.add(`${r.day}|${r.ref}`); rows.push(r); }
     }
   }
-  if (to === day && !clock) return 0;
+  return rows;
+}
+
+function relog(userId, rows, to, clock, day) {
   const shift = Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / 864e5);
   const move = (at) => {
     if (at == null) return null;

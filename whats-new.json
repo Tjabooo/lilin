@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-02-delete-history",
+  "date": "2026-12-02",
+  "title": "Delete things from your history",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Delete from history",
+      "text": "In your diary, tap Edit dates, then a line, then Delete from history (tap twice to be sure). Unlike Hide from my profile, it’s gone for good: from your diary, Wrapped, the watched ticks and its resume point."
+    },
+    {
+      "kind": "fix",
+      "title": "New episodes",
+      "text": "A show you removed from Continue watching no longer pops up in New episodes instead. It comes back there only when a newer episode comes out."
+    }
+  ]
+},
+{
   "id": "2026-12-02-your-taste",
   "date": "2026-12-02",
   "title": "Tell For you what you like",

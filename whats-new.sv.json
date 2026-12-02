@@ -1,4 +1,17 @@
 {
+  "2026-12-02-delete-history": {
+    "title": "Ta bort saker från din historik",
+    "items": {
+      "Delete from history": {
+        "title": "Ta bort från historiken",
+        "text": "Tryck på Ändra datum i din dagbok, sedan på en rad och sedan på Ta bort från historiken (tryck två gånger för att vara säker). Till skillnad från Dölj från min profil försvinner den på riktigt: från dagboken, Wrapped, bockarna för sett och var du var i den."
+      },
+      "New episodes": {
+        "title": "Nya avsnitt",
+        "text": "En serie du tagit bort från Fortsätt titta dyker inte längre upp under Nya avsnitt i stället. Den kommer tillbaka där först när ett nyare avsnitt släpps."
+      }
+    }
+  },
   "2026-12-02-your-taste": {
     "title": "Berätta för För dig vad du gillar",
     "items": {

@@ -1292,6 +1292,7 @@ function continueRow() {
 // New episodes: shows you follow, or watch and still have in your library, whose latest episode came OUT (TMDB's
 // air date, not when Lilin got it) in the last two weeks and you haven't seen it yet. Shows already in Continue
 // watching stay there. A show you removed from your library (only someone else's copy left) stays out unless you follow it.
+// One you removed from Continue watching stays out until a newer episode airs.
 const reallyWatched = (p) => p?.duration > 0 && p.time >= Math.min(600, p.duration * 0.25);
 async function newEpisodeItems(signal) {
   const followed = new Set(watch.items.filter((i) => i.type === 'tv' && i.follow).map((i) => Number(i.id)));
@@ -1317,6 +1318,9 @@ async function newEpisodeItems(signal) {
     const fin = state.finished?.[`tv:${s.tmdbId}`];
     if (fin && (fin.season > e.season || (fin.season === e.season && fin.episode >= e.episode))) continue;
     if (seenEpisode(`tv:${s.tmdbId}`, e.season, e.episode)) continue;
+    // Removed from Continue watching: stays out of here too, until an episode comes out after that.
+    const hid = Math.max(state.hidden?.[`tv:${s.tmdbId}`] || 0, state.hidden?.[`show:${s.id}`] || 0);
+    if (hid && hid >= Date.parse(`${e.date}T00:00:00Z`)) continue;
     out.push({ s, e });
   }
   return out.sort((a, b) => b.e.date.localeCompare(a.e.date)).slice(0, 20);

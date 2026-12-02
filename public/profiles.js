@@ -830,7 +830,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
           h('button', { type: 'button', class: 'chip', 'aria-pressed': String(type === id), onclick: () => type !== id && setDiaryType(ctx, id) }, label)),
         canEdit && h('button', { type: 'button', class: 'chip pf-diary-edit', 'aria-pressed': String(editing), onclick: () => { ctx.editDates = !editing; paint(ctx); } },
           editing ? icon('check') : icon('pencil'), h('span', {}, editing ? T('Done') : T('Edit dates'))))),
-      editing && h('p', { class: 'pf-diary-hint' }, T('Tap a line to change when you watched it. Letterboxd logs change on Letterboxd.')));
+      editing && h('p', { class: 'pf-diary-hint' }, T('Tap a line to change when you watched it or delete it. Letterboxd logs change on Letterboxd.')));
     if (!ctx.diary.entries.length && type !== 'all') out.append(h('p', { class: 'pf-empty' }, type === 'movie' ? T('No films in the diary yet.') : T('No shows in the diary yet.')));
     ctx.diaryOpen ||= new Set();
     for (const [month, list] of months) {
@@ -897,6 +897,22 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
         return b;
       })));
     const old = `${e.day}|${time?.value || ''}`;
+    // Delete from history: gone for good (diary, Wrapped, watched ticks, its resume point). A second tap confirms.
+    const delLabel = h('span', {}, T('Delete from history'));
+    const del = h('button', { type: 'button', class: 'chip is-danger pf-when-delete', onclick: async () => {
+      if (!del.classList.contains('is-armed')) { del.classList.add('is-armed'); delLabel.textContent = T('Tap again to delete'); return; }
+      del.disabled = true;
+      status.textContent = '';
+      try {
+        await api('/api/profiles/me/diary/delete', jsonPost({ key: e.key, day: e.day,
+          episodes: eps.length > 1 && picked.size < eps.length ? eps.filter(([s, n]) => picked.has(`${s}:${n}`)) : null }));
+        picker.close();
+        toast(T('Deleted from your history'));
+        forgetMine();
+        ctx.diaryRefilter = true;
+        openDiary(ctx).finally(() => { ctx.diaryRefilter = false; });
+      } catch (err) { status.textContent = err.message; del.disabled = false; }
+    } }, icon('trash'), delLabel);
     const form = h('form', { class: 'pf-when', onsubmit: async (ev) => {
       ev.preventDefault();
       if (!date.value) { status.textContent = T('Pick a date.'); return; }
@@ -925,7 +941,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
         } }, label))),
       epList,
       status,
-      h('div', { class: 'pf-when-actions' }, save, h('button', { type: 'button', class: 'chip', onclick: () => picker.close() }, T('Cancel'))));
+      h('div', { class: 'pf-when-actions' }, save, h('button', { type: 'button', class: 'chip', onclick: () => picker.close() }, T('Cancel')), del));
     picker.open([form], opener, null, ctx.nested);
   }
 
