@@ -53,6 +53,7 @@ import { createStay } from './stinger.js'; // stinger: a scene during or after a
 import { createFiller } from './filler.js'; // filler: long anime's filler/mixed tags, Skip filler for Up next
 import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the folded Episode ratings grid on show pages
 import { createGettingReady } from './getting-ready.js';
+import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -1388,34 +1389,57 @@ function watchedSeeds() {
 }
 const ownedTitle = (t) => matchesFor(t).some((f) => f.done) || (t.type === 'tv' && state.libraryShows.some((x) => x.tmdbId === t.id));
 // For you: titles like the last few things you watched, the ones several of them point at first. Its See all page
-// groups them by what you watched ("Because you watched …").
-async function forYouGroups(seeds, signal) {
-  const pages = await Promise.all(seeds.map((x) => pageInfo(x.type, x.id).catch(() => null)));
-  if (signal.aborted) return [];
-  return seeds.map((seed, i) => ({ seed, items: (pages[i]?.similar || []).filter((t) => !ownedTitle(t) && (disc.type === 'all' || t.type === disc.type)) }));
+// groups them by what you watched ("Because you watched …"). taste: with a taste picked (You → Your taste), up to 3
+// favourites a day are seeds too, two loved genres a day add their popular titles, loved genres push matches up and
+// skipped ones drop out.
+function forYouSeeds() {
+  const watched = watchedSeeds(), seen = new Set(watched.map((x) => `${x.type}:${x.id}`));
+  return [...watched, ...tasteSeeds(tasteOf(state.me)).filter((x) => !seen.has(`${x.type}:${x.id}`))];
 }
-function forYouItems(groups) {
+async function forYouTaste(signal) {
+  const taste = tasteOf(state.me);
+  if (!hasTaste(taste)) return null;
+  const genres = disc.genres?.length ? disc.genres : (await cachedApi('/api/discover/genres', signal).catch(() => null))?.genres || [];
+  return { taste, genres, sets: tasteSets(taste, genres) };
+}
+async function forYouGroups(seeds, signal, mine) {
+  const loved = mine ? rotate(mine.genres.filter((g) => mine.taste.love.includes(chipId(g))), 2) : [];
+  const [pages, pools] = await Promise.all([
+    Promise.all(seeds.map((x) => pageInfo(x.type, x.id).catch(() => null))),
+    Promise.all(loved.map((g) => cachedApi(`/api/discover/genre?type=${disc.type}&movie=${g.movie || ''}&tv=${g.tv || ''}&sort=popular&page=1`, signal).catch(() => null)))]);
+  if (signal.aborted) return [];
+  const keep = (list) => list.filter((t) => !ownedTitle(t) && (disc.type === 'all' || t.type === disc.type));
+  return [...seeds.map((seed, i) => ({ seed, items: keep(pages[i]?.similar || []) })),
+    ...loved.map((g, i) => ({ seed: { title: g.name, genre: true }, weight: 0.5, items: keep(pools[i]?.results || []) }))];
+}
+function forYouItems(groups, mine) {
   const tally = new Map();
-  for (const { items } of groups) for (const t of items) {
+  for (const { items, weight = 1 } of groups) for (const t of items) {
     const key = `${t.type}:${t.id}`, hit = tally.get(key) || { t, n: 0 };
-    hit.n += 1; tally.set(key, hit);
+    hit.n += weight; tally.set(key, hit);
   }
-  return [...tally.values()].sort((a, b) => b.n - a.n || (b.t.rating || 0) - (a.t.rating || 0)).map((x) => x.t).slice(0, 20);
+  const hits = mine ? rankWithTaste([...tally.values()], mine.taste, mine.sets) : [...tally.values()];
+  return hits.sort((a, b) => b.n - a.n || (b.t.rating || 0) - (a.t.rating || 0)).map((x) => x.t).slice(0, 20);
 }
 async function forYouRow(seeds, signal) {
-  const [groups, holidayPool] = await Promise.all([forYouGroups(seeds, signal), holidayUi.pool(signal).catch(() => [])]);
-  const items = tiltForYou(forYouItems(groups), holidayPool, { skip: ownedTitle, type: disc.type });
+  const mine = await forYouTaste(signal);
+  const [groups, holidayPool] = await Promise.all([forYouGroups(seeds, signal, mine), holidayUi.pool(signal).catch(() => [])]);
+  const items = tiltForYou(forYouItems(groups, mine), holidayPool, { skip: ownedTitle, type: disc.type });
   if (items.length < 4 || signal.aborted) return null;
   return carousel(T('For you'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('For you') }, items.map(titleCard)),
     h('button', { class: 'see-all', onclick: () => { leaveDiscoverHome(); disc.list = { key: 'for-you', title: T('For you') }; window.scrollTo({ top: 0 }); renderDiscover(); } }, T('See all')), 'home-shelf');
 }
 async function forYouPage(content, signal) {
   content.replaceChildren(skeletonGrid());
-  const groups = (await forYouGroups(watchedSeeds(), signal)).filter((g) => g.items.length);
+  const mine = await forYouTaste(signal);
+  const groups = (await forYouGroups(forYouSeeds(), signal, mine))
+    .map((g) => (mine ? { ...g, items: rankWithTaste(g.items.map((t) => ({ t, n: 0 })), mine.taste, mine.sets).map((x) => x.t) } : g))
+    .filter((g) => g.items.length);
   if (signal.aborted) return;
-  content.replaceChildren(...(groups.length ? groups.map((g) => h('section', { class: 'lib-group' },
-    h('h3', { class: 'lib-subhead' }, T('Because you watched {0}', g.seed.title)), titleGrid(g.items)))
-    : [notice(T('Nothing here'), T('Watch something and Lilin finds more like it.'))]));
+  const tune = h('button', { type: 'button', class: 'taste-tune', onclick: () => setView('you/taste') }, icon('magic'), mine ? T('Tune your taste') : T('Pick genres and favourites'));
+  content.replaceChildren(tune, ...(groups.length ? groups.map((g) => h('section', { class: 'lib-group' },
+    h('h3', { class: 'lib-subhead' }, g.seed.genre ? T('Because you love {0}', g.seed.title) : g.seed.fave ? T('Because {0} is a favourite', g.seed.title) : T('Because you watched {0}', g.seed.title)), titleGrid(g.items)))
+    : [notice(T('Nothing here'), T('Watch something, or pick a few favourites in You → Your taste, and Lilin finds more like it.'))]));
 }
 // Popular and Top rated on All: TMDB's film and show lists woven into one row (the TV apps keep both rows).
 const MERGED_ROWS = { 'popular-movie': ['popular-tv', 'Popular'], 'top-movie': ['top-tv', 'Top rated'] };
@@ -1555,7 +1579,7 @@ async function renderDiscover() {
     const popularSlot = h('div', { class: 'popular-slot' });
     // Anime and Asian drama: no Moods, daypart, For you or Popular on Lilin (they can't tell what's anime or a K-drama)
     const anime = disc.type === 'anime' || disc.type === 'drama';
-    const seeds = anime ? [] : watchedSeeds();
+    const seeds = anime ? [] : forYouSeeds(); // taste: favourites count as seeds too
     const rows = (disc.type === 'all' ? mergeHomeRows(data.rows) : data.rows).map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
     const [trending, ...rest] = rows;
     const moods = anime ? Promise.resolve(null) : pickUi.tile(signal).catch(() => null) // pick: the first Moods tile
@@ -1569,7 +1593,7 @@ async function renderDiscover() {
       !anime && rowSlot(daypartUi.row(disc.type, signal), signal), // daypart: Good morning / Late night
       !anime && rowSlot(moods, signal),
       trending,
-      seeds.length > 0 && rowSlot(forYouRow(seeds, signal), signal),
+      (seeds.length > 0 || hasTaste(tasteOf(state.me))) && rowSlot(forYouRow(seeds, signal), signal),
       !anime && popularSlot,
       ...rest,
     ].filter(Boolean));
@@ -3997,6 +4021,9 @@ const vibesUi = createVibes({ h, leaveHome: () => leaveDiscoverHome(), cachedApi
     renderDiscover();
   } });
 // Time-of-day Discover: a warm morning row and look, a dark late-night one (daypart.js).
+// taste: You → Your taste (taste.js). Saved quietly; For you reads it from state.me on its next draw.
+const tasteUi = createTaste({ h, icon, toast, api, cachedApi, getTaste: () => tasteOf(state.me),
+  saveTaste: async (taste) => { try { state.me = (await api('/api/me', jsonPost({ taste }))).me; if (state.view === 'you') renderYouRows(); } catch (err) { toast(err.message); } } });
 const holidayUi = createHoliday({ h, cachedApi, carousel, titleCard, owned: (t) => isInstant(t), openVibe: (v, type) => vibesUi.open(v, type) });
 const daypartUi = createDaypart({ h, cachedApi, carousel, titleCard, owned: (t) => isInstant(t), openVibe: (v, type) => vibesUi.open(v, type) });
 
@@ -9108,6 +9135,7 @@ const YOU_PAGES = {
   account: () => accountPage(),
   look: () => appearanceSection(),
   watching: () => watchingPage(),
+  taste: () => tasteUi.page(), // taste: genres and favourites for For you
   devices: () => devicesPage(),
   'download-settings': () => downloadPrefsPage(),
   ideas: () => { markIdeaAnswersSeen(); return [ideaBox()]; },
@@ -9233,6 +9261,7 @@ function youRowMeta(sub) {
       const rated = d.ratings?.total || 0;
       return rated || st.reviews ? `${n1(rated, T('1 rating'), T('{0} ratings', rated))} · ${n1(st.reviews, T('1 review'), T('{0} reviews', st.reviews))}` : T('Nothing yet');
     }
+    case 'taste': return tasteUi.summary();
     case 'liked': return st && (st.likes ? n1(st.likes, T('1 title'), T('{0} titles', st.likes)) : T('Nothing yet'));
     case 'friends': {
       const f = friendsUI.summary();
@@ -9304,7 +9333,7 @@ function renderYouRows() {
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
 const YOU_ICONS = { history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', moments: 'camera', activity: 'bell', invite: 'send',
-  account: 'lock', look: 'palette', watching: 'play', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
+  account: 'lock', look: 'palette', watching: 'play', taste: 'magic', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
 const youIcon = (name) => h('span', { class: 'you-icon', 'aria-hidden': 'true' }, icon(name));
 // One of Your watching's tiles: its icon, how many there are, its name. The number waits for your profile ('·').
 function youTile(id, label) {

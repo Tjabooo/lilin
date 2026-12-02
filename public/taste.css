@@ -1,0 +1,87 @@
+/* Your taste (taste.js): You → Your taste. A meter that lights up as you pick, genre pills (tap: love, skip, clear)
+   in each genre's own two colours, your favourites shelf and a poster wall with a heart that pops. */
+.taste-hero { position: relative; display: grid; gap: 14px; padding: 18px; overflow: hidden; border-radius: var(--r-lg);
+  background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--bulb) 22%, transparent), transparent 60%), var(--surface-1);
+  border: 1px solid var(--hairline); }
+.taste-hero h3 { margin: 0 0 6px; font: 800 22px/1.15 var(--display); color: var(--text); }
+.taste-hero p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.45; max-width: 52ch; }
+.taste-meter { display: flex; align-items: center; gap: 12px; }
+.taste-bulbs { display: flex; gap: 6px; }
+.taste-bulbs i { width: 22px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--text) 12%, transparent); transition: background .25s, box-shadow .25s; }
+.taste-bulbs i.on { background: var(--bulb); box-shadow: 0 0 12px -2px var(--glow-color); }
+.taste-level-word { font: 800 15px/1 var(--display); letter-spacing: .02em; color: var(--text); }
+.taste-meter[data-level="4"] .taste-level-word { color: var(--bulb); }
+.taste-level-word.bump { animation: taste-bump .35s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes taste-bump { 0% { transform: scale(.85); opacity: .4; } 100% { transform: scale(1); opacity: 1; } }
+.taste-reset { justify-self: start; padding: 6px 12px; font-size: 13px; color: var(--text-2); background: transparent; border: 1px solid var(--hairline-2); border-radius: 999px; }
+.taste-reset:hover { color: var(--text); }
+
+.taste-section { margin-top: var(--s5, 28px); }
+.taste-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.taste-chip { --ga: var(--bulb); --gb: var(--seat); position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
+  padding: 0 8px 0 16px; font: 700 14px/1 var(--body); color: var(--text); background: var(--surface-1);
+  border: 1px solid color-mix(in srgb, var(--ga) 45%, var(--hairline)); border-radius: 999px; cursor: pointer;
+  transition: background .2s, color .2s, opacity .2s, border-color .2s; }
+.taste-chip-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--ga);
+  background: color-mix(in srgb, var(--ga) 14%, transparent); }
+.taste-chip-mark svg { width: 14px; height: 14px; }
+.taste-chip[data-state="love"] { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--ga), var(--gb));
+  box-shadow: 0 6px 18px -8px var(--ga); text-shadow: 0 1px 2px rgb(0 0 0 / .35); }
+.taste-chip[data-state="love"] .taste-chip-mark { color: #fff; background: rgb(255 255 255 / .22); }
+.taste-chip[data-state="love"] .taste-chip-mark svg { fill: currentColor; }
+.taste-chip[data-state="nope"] { opacity: .5; border-style: dashed; }
+.taste-chip[data-state="nope"] .taste-chip-name { text-decoration: line-through; }
+.taste-chip[data-state="nope"] .taste-chip-mark { color: var(--text-2); background: var(--surface-2); }
+.taste-chip.pop { animation: taste-pop .32s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes taste-pop { 0% { transform: scale(.9); } 60% { transform: scale(1.07); } 100% { transform: scale(1); } }
+
+.taste-faves-head { display: flex; align-items: baseline; gap: 10px; }
+.taste-count { font: 700 13px/1 var(--body); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.taste-faves { display: flex; gap: 8px; margin: 0 0 14px; padding: 2px 0 6px; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.taste-faves-empty { color: var(--text-3); font-size: 14px; padding: 10px 0; list-style: none; }
+.taste-fave { position: relative; display: block; width: 64px; aspect-ratio: 2 / 3; padding: 0; overflow: hidden; border: 0;
+  border-radius: var(--r-sm); background: var(--surface-2); box-shadow: 0 0 0 2px var(--bulb); animation: taste-in .3s ease-out; }
+.taste-fave img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.taste-fave-name { display: grid; place-items: center; height: 100%; padding: 4px; font-size: 11px; color: var(--text-2); text-align: center; }
+.taste-fave-x { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  color: #fff; background: rgb(0 0 0 / .6); }
+.taste-fave-x svg { width: 11px; height: 11px; }
+@keyframes taste-in { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.taste-find { display: flex; gap: 8px; margin-bottom: 12px; }
+.taste-search { flex: 1; min-width: 0; height: 42px; padding: 0 16px; font-size: 15px; color: var(--text); background: var(--surface-1);
+  border: 1px solid var(--hairline-2); border-radius: 999px; }
+.taste-shuffle { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 14px; font: 700 13px/1 var(--body);
+  color: var(--text); background: var(--surface-2); border: 0; border-radius: 999px; }
+.taste-shuffle svg { width: 16px; height: 16px; }
+.taste-shuffle[hidden] { display: none; }
+.taste-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 600px) { .taste-wall { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } }
+.taste-poster { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; padding: 0; overflow: hidden; border: 0;
+  border-radius: var(--r-md); background: var(--surface-2); cursor: pointer; transition: transform .15s, box-shadow .2s; }
+.taste-poster img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter .2s; }
+.taste-poster:active { transform: scale(.96); }
+.taste-poster-title { position: absolute; inset: auto 0 0; padding: 18px 8px 7px; font: 600 11px/1.2 var(--body); color: var(--on-image); text-align: left;
+  background: linear-gradient(transparent, rgb(0 0 0 / .8)); opacity: 0; transition: opacity .2s; }
+.taste-poster:hover .taste-poster-title, .taste-poster:focus-visible .taste-poster-title { opacity: 1; }
+.taste-heart { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  color: #fff; background: rgb(0 0 0 / .45); transition: background .2s, transform .2s; }
+.taste-heart svg { width: 16px; height: 16px; }
+.taste-poster.on { box-shadow: 0 0 0 3px var(--bulb), 0 10px 26px -12px var(--glow-color); }
+.taste-poster.on .taste-heart { background: var(--bulb); }
+.taste-poster.on .taste-heart svg { fill: currentColor; }
+.taste-poster.burst .taste-heart { animation: taste-heart .5s cubic-bezier(.3, 1.8, .5, 1); }
+.taste-poster.burst::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--bulb) 55%, transparent), transparent 60%); animation: taste-flash .5s ease-out forwards; }
+@keyframes taste-heart { 0% { transform: scale(.6); } 50% { transform: scale(1.45); } 100% { transform: scale(1); } }
+@keyframes taste-flash { from { opacity: 1; } to { opacity: 0; } }
+
+/* For you's See all page: the way in */
+.taste-tune { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 var(--s4, 20px); padding: 9px 16px; font: 700 14px/1 var(--body);
+  color: var(--text); background: color-mix(in srgb, var(--bulb) 16%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--bulb) 40%, transparent); border-radius: 999px; }
+.taste-tune svg { width: 16px; height: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-chip.pop, .taste-poster.burst .taste-heart, .taste-level-word.bump, .taste-fave { animation: none; }
+  .taste-poster.burst::after { display: none; }
+}

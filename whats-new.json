@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-02-your-taste",
+  "date": "2026-12-02",
+  "title": "Tell For you what you like",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Your taste",
+      "text": "You → Your taste lets you tap the genres you love (or would rather skip) and pick up to 12 favourite films and shows from a poster wall or search. Discover’s For you row then leans that way, even before you’ve watched anything. It’s completely optional, and Start over clears it."
+    }
+  ]
+},
+{
   "id": "2026-12-02-poster-numbers",
   "date": "2026-12-02",
   "title": "Tidier posters",

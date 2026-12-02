@@ -41,7 +41,7 @@ const SERVER_DEFAULTS = {
 };
 
 // Per-person preferences (Settings tab).
-const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button', skipFiller: 'play',
+const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button', skipFiller: 'play', taste: null,
   pushDownload: true, pushMyList: true, pushEpisode: true, pushWatch: true, pushAgent: true, pushUpdate: true, pushIdea: true,
   pushFriend: true, pushShare: true, pushComment: true }; // which notifications they get (push.js)
 // Settings → Downloads. quality is the resolution chosen before profiles existed: it maps to a profile until one is chosen.
@@ -415,6 +415,7 @@ export function updateMe(user, patch) {
   if ('librarySort' in patch && LIBRARY_SORTS.includes(patch.librarySort)) s.librarySort = patch.librarySort;
   if ('skipIntro' in patch && SKIP_INTRO.includes(patch.skipIntro)) s.skipIntro = patch.skipIntro;
   if ('skipFiller' in patch && SKIP_FILLER.includes(patch.skipFiller)) s.skipFiller = patch.skipFiller;
+  if ('taste' in patch) s.taste = cleanTaste(patch.taste); // You → Your taste (public/taste.js): steers For you
   // the newest What's new update this person has seen (whats-new.js)
   if ('seenUpdate' in patch && /^[A-Za-z0-9._-]{1,40}$/.test(String(patch.seenUpdate))) s.seenUpdate = String(patch.seenUpdate);
   for (const k of ['pushDownload', 'pushMyList', 'pushEpisode', 'pushWatch', 'pushAgent', 'pushUpdate', 'pushIdea', 'pushFriend', 'pushShare', 'pushComment']) if (k in patch) s[k] = Boolean(patch[k]);
@@ -422,6 +423,26 @@ export function updateMe(user, patch) {
   if (name !== null) db.prepare('UPDATE users SET name = ?, settings = ? WHERE id = ?').run(name || null, JSON.stringify(stored), user.id);
   else db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify(stored), user.id);
   return userById(user.id);
+}
+
+// You → Your taste: genre ids loved and skipped, up to 12 favourite titles. Nothing picked = null (not stored).
+const TMDB_POSTER = /^https:\/\/image\.tmdb\.org\/t\/p\/w\d{2,4}\/[A-Za-z0-9_-]{1,64}\.(jpg|jpeg|png|webp)$/;
+export function cleanTaste(t) {
+  if (!t || typeof t !== 'object') return null;
+  const ids = (list, max) => [...new Set((Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, max);
+  const love = ids(t.love, 40);
+  const nope = ids(t.nope, 40).filter((n) => !love.includes(n));
+  const titles = [], seen = new Set();
+  for (const x of Array.isArray(t.titles) ? t.titles : []) {
+    const type = x?.type, id = Number(x?.id);
+    if (!['movie', 'tv'].includes(type) || !Number.isSafeInteger(id) || id <= 0 || seen.has(`${type}:${id}`)) continue;
+    seen.add(`${type}:${id}`);
+    const year = Number(x.year);
+    titles.push({ type, id, title: String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+      poster: TMDB_POSTER.test(String(x.poster || '')) ? x.poster : null, year: Number.isSafeInteger(year) && year > 1800 && year < 3000 ? year : null });
+    if (titles.length >= 12) break;
+  }
+  return love.length || nope.length || titles.length ? { love, nope, titles } : null;
 }
 
 // { preset: 'forest' } or { preset: 'custom', colors: { bg, surface, text, accent } }; null = server default.

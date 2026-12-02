@@ -1,4 +1,13 @@
 {
+  "2026-12-02-your-taste": {
+    "title": "Berätta för För dig vad du gillar",
+    "items": {
+      "Your taste": {
+        "title": "Din smak",
+        "text": "Under Du → Din smak trycker du på genrerna du älskar (eller hellre slipper) och väljer upp till 12 favoritfilmer och serier från en affischvägg eller sökning. Raden För dig i Upptäck lutar sedan åt det hållet, även innan du har sett något. Det är helt valfritt, och Börja om rensar allt."
+      }
+    }
+  },
   "2026-12-02-poster-numbers": {
     "title": "Snyggare affischer",
     "items": {

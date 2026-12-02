@@ -27,7 +27,7 @@ const rows = (role) => {
   for (const id of pagesOf('you', me, status)) (out[ROUTES[id].group] ||= []).push(ROUTES[id].sub);
   return out;
 };
-const SETTINGS = ['account', 'look', 'watching', 'devices'];
+const SETTINGS = ['account', 'look', 'watching', 'taste', 'devices'];
 const WATCHING = ['history', 'ratings', 'liked'];
 
 test('You: each role gets exactly its rows, group by group', () => {

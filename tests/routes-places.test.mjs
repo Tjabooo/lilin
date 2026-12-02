@@ -81,12 +81,12 @@ test('a place is only offered to people who may open it', () => {
 test('You pages per role keep today’s rules', () => {
   const pages = (role) => pagesOf('you', ROLES[role].me, ROLES[role].status).map((id) => ROUTES[id].sub);
   const watching = ['history', 'ratings', 'liked'];
-  assert.deepEqual(pages('home'), [...watching, 'moments', 'account', 'look', 'watching', 'devices', 'download-settings', 'ideas']);
-  assert.deepEqual(pages('member'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'devices', 'ideas']);
-  assert.deepEqual(pages('memberAct'), [...watching, 'friends', 'moments', 'activity', 'invite', 'account', 'look', 'watching', 'devices', 'ideas']);
-  assert.deepEqual(pages('memberInv'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'devices', 'ideas']);
-  assert.deepEqual(pages('restricted'), ['history', 'liked', 'moments', 'account', 'look', 'watching', 'devices', 'ideas']);
-  assert.deepEqual(pages('owner'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'devices', 'download-settings']);
+  assert.deepEqual(pages('home'), [...watching, 'moments', 'account', 'look', 'watching', 'taste', 'devices', 'download-settings', 'ideas']);
+  assert.deepEqual(pages('member'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
+  assert.deepEqual(pages('memberAct'), [...watching, 'friends', 'moments', 'activity', 'invite', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
+  assert.deepEqual(pages('memberInv'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
+  assert.deepEqual(pages('restricted'), ['history', 'liked', 'moments', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
+  assert.deepEqual(pages('owner'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'taste', 'devices', 'download-settings']);
   assert.deepEqual(pagesOf('house', ROLES.owner.me, ROLES.owner.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
   assert.deepEqual(pagesOf('house', ROLES.ownerNotes.me, ROLES.ownerNotes.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'notes', 'clips', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
 });

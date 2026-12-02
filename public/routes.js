@@ -36,6 +36,7 @@ export const ROUTES = {
   'you/account': { view: 'you', tab: 'you', sub: 'account', group: 'settings', label: 'Account' },
   'you/look': { view: 'you', tab: 'you', sub: 'look', group: 'settings', label: 'Language and look' },
   'you/watching': { view: 'you', tab: 'you', sub: 'watching', group: 'settings', label: 'Watching' },
+  'you/taste': { view: 'you', tab: 'you', sub: 'taste', group: 'settings', label: 'Your taste', allowed: (me) => Boolean(me) }, // taste: steers For you
   'you/devices': { view: 'you', tab: 'you', sub: 'devices', group: 'settings', label: 'Devices and notifications' },
   // How Play picks a copy it fetches (quality, size, audio language); the address keeps its old name.
   'you/download-settings': { view: 'you', tab: 'you', sub: 'download-settings', group: 'settings', label: 'Picture and sound', allowed: (me, s) => Boolean(s?.downloads && me?.canDownload !== false) },
