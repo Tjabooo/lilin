@@ -1388,13 +1388,21 @@ function watchedSeeds() {
   return seeds;
 }
 const ownedTitle = (t) => matchesFor(t).some((f) => f.done) || (t.type === 'tv' && state.libraryShows.some((x) => x.tmdbId === t.id));
-// For you: titles like the last few things you watched, the ones several of them point at first. Its See all page
-// groups them by what you watched ("Because you watched …"). taste: with a taste picked (You → Your taste), up to 3
-// favourites a day are seeds too, two loved genres a day add their popular titles, loved genres push matches up and
-// skipped ones drop out.
-function forYouSeeds() {
-  const watched = watchedSeeds(), seen = new Set(watched.map((x) => `${x.type}:${x.id}`));
-  return [...watched, ...tasteSeeds(tasteOf(state.me)).filter((x) => !seen.has(`${x.type}:${x.id}`))];
+// For you: titles like what you really watch. The server ranks your titles by watch hours, recent hours counting
+// most (GET /api/me/for-you, profiles.js forYouSeeds), each with a weight (top = 1); a title's score is the weights
+// of the seeds recommending it, higher up their lists counting more. Without 20+ minutes of anything yet, the last
+// few things opened stand in, lightly. Its See all page groups them by seed ("Because you watched …").
+// taste: with a taste picked (You → Your taste), up to 3 favourites a day are seeds too, two loved genres a day add
+// their popular titles, loved genres push matches up and skipped ones drop out.
+const forYouCache = { at: 0, seeds: null };
+async function forYouSeeds() {
+  let watched = forYouCache.seeds && Date.now() - forYouCache.at < 5 * 60e3 ? forYouCache.seeds : null;
+  if (!watched) {
+    try { watched = (await api('/api/me/for-you')).seeds || []; Object.assign(forYouCache, { at: Date.now(), seeds: watched }); } catch { watched = []; }
+  }
+  if (!watched.length) watched = watchedSeeds().slice(0, 3).map((x) => ({ ...x, weight: 0.4 }));
+  const seen = new Set(watched.map((x) => `${x.type}:${x.id}`));
+  return [...watched, ...tasteSeeds(tasteOf(state.me)).filter((x) => !seen.has(`${x.type}:${x.id}`)).map((x) => ({ ...x, weight: 0.6 }))];
 }
 async function forYouTaste(signal) {
   const taste = tasteOf(state.me);
@@ -1408,23 +1416,25 @@ async function forYouGroups(seeds, signal, mine) {
     Promise.all(seeds.map((x) => pageInfo(x.type, x.id).catch(() => null))),
     Promise.all(loved.map((g) => cachedApi(`/api/discover/genre?type=${disc.type}&movie=${g.movie || ''}&tv=${g.tv || ''}&sort=popular&page=1`, signal).catch(() => null)))]);
   if (signal.aborted) return [];
-  const keep = (list) => list.filter((t) => !ownedTitle(t) && (disc.type === 'all' || t.type === disc.type));
-  return [...seeds.map((seed, i) => ({ seed, items: keep(pages[i]?.similar || []) })),
-    ...loved.map((g, i) => ({ seed: { title: g.name, genre: true }, weight: 0.5, items: keep(pools[i]?.results || []) }))];
+  const seedKeys = new Set(seeds.map((x) => `${x.type}:${x.id}`)); // what you watch already isn't a suggestion
+  const keep = (list) => list.filter((t) => !ownedTitle(t) && !seedKeys.has(`${t.type}:${t.id}`) && (disc.type === 'all' || t.type === disc.type));
+  return [...seeds.map((seed, i) => ({ seed: { ...seed, title: pages[i]?.title || seed.title }, weight: seed.weight ?? 1, items: keep(pages[i]?.similar || []) })),
+    ...loved.map((g, i) => ({ seed: { title: g.name, genre: true }, weight: 0.3, items: keep(pools[i]?.results || []) }))];
 }
 function forYouItems(groups, mine) {
   const tally = new Map();
-  for (const { items, weight = 1 } of groups) for (const t of items) {
+  for (const { items, weight = 1 } of groups) items.forEach((t, i) => {
     const key = `${t.type}:${t.id}`, hit = tally.get(key) || { t, n: 0 };
-    hit.n += weight; tally.set(key, hit);
-  }
+    hit.n += weight * (1 - 0.5 * (i / Math.max(items.length, 1))); // TMDB's first recommendations are its surest
+    tally.set(key, hit);
+  });
   const hits = mine ? rankWithTaste([...tally.values()], mine.taste, mine.sets) : [...tally.values()];
   return hits.sort((a, b) => b.n - a.n || (b.t.rating || 0) - (a.t.rating || 0)).map((x) => x.t).slice(0, 20);
 }
 async function forYouRow(seeds, signal) {
   const mine = await forYouTaste(signal);
   const [groups, holidayPool] = await Promise.all([forYouGroups(seeds, signal, mine), holidayUi.pool(signal).catch(() => [])]);
-  const items = tiltForYou(forYouItems(groups, mine), holidayPool, { skip: ownedTitle, type: disc.type });
+  const items = tiltForYou(forYouItems(groups, mine), holidayPool, { mix: 1, lift: 0, skip: ownedTitle, type: disc.type }); // one holiday pick, not a takeover
   if (items.length < 4 || signal.aborted) return null;
   return carousel(T('For you'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('For you') }, items.map(titleCard)),
     h('button', { class: 'see-all', onclick: () => { leaveDiscoverHome(); disc.list = { key: 'for-you', title: T('For you') }; window.scrollTo({ top: 0 }); renderDiscover(); } }, T('See all')), 'home-shelf');
@@ -1432,7 +1442,7 @@ async function forYouRow(seeds, signal) {
 async function forYouPage(content, signal) {
   content.replaceChildren(skeletonGrid());
   const mine = await forYouTaste(signal);
-  const groups = (await forYouGroups(forYouSeeds(), signal, mine))
+  const groups = (await forYouGroups(await forYouSeeds(), signal, mine))
     .map((g) => (mine ? { ...g, items: rankWithTaste(g.items.map((t) => ({ t, n: 0 })), mine.taste, mine.sets).map((x) => x.t) } : g))
     .filter((g) => g.items.length);
   if (signal.aborted) return;
@@ -1579,7 +1589,6 @@ async function renderDiscover() {
     const popularSlot = h('div', { class: 'popular-slot' });
     // Anime and Asian drama: no Moods, daypart, For you or Popular on Lilin (they can't tell what's anime or a K-drama)
     const anime = disc.type === 'anime' || disc.type === 'drama';
-    const seeds = anime ? [] : forYouSeeds(); // taste: favourites count as seeds too
     const rows = (disc.type === 'all' ? mergeHomeRows(data.rows) : data.rows).map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
     const [trending, ...rest] = rows;
     const moods = anime ? Promise.resolve(null) : pickUi.tile(signal).catch(() => null) // pick: the first Moods tile
@@ -1593,7 +1602,7 @@ async function renderDiscover() {
       !anime && rowSlot(daypartUi.row(disc.type, signal), signal), // daypart: Good morning / Late night
       !anime && rowSlot(moods, signal),
       trending,
-      (seeds.length > 0 || hasTaste(tasteOf(state.me))) && rowSlot(forYouRow(seeds, signal), signal),
+      !anime && rowSlot(forYouSeeds().then((seeds) => (seeds.length ? forYouRow(seeds, signal) : hasTaste(tasteOf(state.me)) ? forYouRow([], signal) : null)), signal),
       !anime && popularSlot,
       ...rest,
     ].filter(Boolean));

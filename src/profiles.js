@@ -358,6 +358,31 @@ function watches(userId) {
   return out.filter(Boolean);
 }
 
+// For you's seeds (Discover, public/app.js): what this person really watches, by hours played with recent hours
+// counting most (half-life HALF_LIFE_DAYS), so 48 hours of House outranks two minutes of whatever was opened last.
+// Under MIN_SECONDS in total is a peek, not taste. weight: the square root of the hours, the top title = 1.
+const FOR_YOU_HALF_LIFE_DAYS = 30;
+const FOR_YOU_MIN_SECONDS = 20 * 60;
+export function forYouSeeds(userId, { limit = 6, now = Date.now() } = {}) {
+  const rows = db().prepare(`SELECT title_key, MAX(title) AS title, day, SUM(seconds) AS seconds FROM watch_log
+    WHERE user_id = ? AND title_key IS NOT NULL GROUP BY title_key, day`).all(userId);
+  const byKey = new Map();
+  for (const r of rows) {
+    if (!validTitleKey(r.title_key) || !/^(movie|tv):\d+$/.test(r.title_key)) continue;
+    const age = Math.max(0, (now - new Date(`${r.day}T12:00:00`).getTime()) / 86400000);
+    const x = byKey.get(r.title_key) || { key: r.title_key, title: r.title, seconds: 0, score: 0 };
+    x.seconds += Number(r.seconds) || 0;
+    x.score += (Number(r.seconds) || 0) * 0.5 ** (age / FOR_YOU_HALF_LIFE_DAYS);
+    byKey.set(r.title_key, x);
+  }
+  const top = [...byKey.values()].filter((x) => x.seconds >= FOR_YOU_MIN_SECONDS).sort((a, b) => b.score - a.score).slice(0, limit);
+  const best = Math.sqrt(top[0]?.score || 1);
+  return top.map((x) => {
+    const [type, id] = x.key.split(':');
+    return { type, id: Number(id), title: x.title, hours: Math.round(x.seconds / 360) / 10, weight: Math.round((Math.sqrt(x.score) / best) * 100) / 100 };
+  });
+}
+
 // Change when something was watched (the diary's Edit dates): every Lilin watch of `key` on `day` moves to `to`,
 // keeping its time of day, or at `time` ("HH:MM") when given. episodes: [[season, episode]] moves only those.
 // A watch already on the new day for the same video merges into it. Letterboxd logs stay as Letterboxd has them.

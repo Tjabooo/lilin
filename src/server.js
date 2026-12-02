@@ -4845,6 +4845,8 @@ async function handleApi(req, res, url) {
     if (p === '/api/medialog/reload') return sendJson(res, 200, { entry: await medialog.reload(user.id, body) });
     throw new HttpError(404, 'Not found.');
   }
+  // For you's seeds: what you watch most, by recent hours (profiles.js forYouSeeds).
+  if (p === '/api/me/for-you' && req.method === 'GET') return sendJson(res, 200, { seeds: profiles.forYouSeeds(user.id) });
   if (p === '/api/me/progress') {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts

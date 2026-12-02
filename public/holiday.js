@@ -27,10 +27,10 @@ const keyOf = (t) => `${t.type}:${t.id}`;
 // For you with the holiday's lean. `items` is For you best first, `pool` the holiday vibe's titles. Titles in both
 // move up a few places; then up to `mix` pool titles you don't have yet, picked by how many genres they share with
 // your For you, go in at places 2, 5 and 8 so the row still starts with your own taste. Pure, for the tests.
-export function tiltForYou(items, pool, { mix = 3, skip = () => false, type = 'all', max = 20 } = {}) {
+export function tiltForYou(items, pool, { mix = 3, lift = 4, skip = () => false, type = 'all', max = 20 } = {}) {
   if (!pool?.length) return items.slice(0, max);
   const inPool = new Set(pool.map(keyOf));
-  const lifted = items.map((t, i) => ({ t, rank: i - (inPool.has(keyOf(t)) ? 4 : 0) }))
+  const lifted = items.map((t, i) => ({ t, rank: i - (inPool.has(keyOf(t)) ? lift : 0) }))
     .sort((a, b) => a.rank - b.rank).map((x) => x.t);
   const have = new Set(items.map(keyOf));
   const taste = new Map();
@@ -39,7 +39,7 @@ export function tiltForYou(items, pool, { mix = 3, skip = () => false, type = 'a
     .map((t, i) => ({ t, fit: (t.genres || []).reduce((n, g) => n + (taste.get(g) || 0), 0), i }))
     .sort((a, b) => b.fit - a.fit || a.i - b.i).slice(0, mix).map((x) => x.t);
   const out = [...lifted];
-  extras.forEach((t, i) => out.splice(Math.min(1 + i * 3, out.length), 0, t));
+  extras.forEach((t, i) => out.splice(Math.min((mix === 1 ? 5 : 1) + i * 3, out.length), 0, t));
   return out.slice(0, max);
 }
 
