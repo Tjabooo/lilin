@@ -214,7 +214,10 @@ const FRESH_DAYS = 14;                 // the Fresh channel: picks, plus anythin
 activity.initActivity({ dataDir: DATA_DIR, nameForUser: accounts.displayNameFor, avatarForUser: accounts.avatarForEmail, idForUser: accounts.idForEmail });
 dubGraft.init({ dataDir: DATA_DIR });
 accounts.initAccounts({ dataDir: DATA_DIR, adminEmails: activity.adminEmails(), mediaDir: MEDIA_DIR,
-  notesEmails: String(process.env.NOTES_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean) });
+  notesEmails: String(process.env.NOTES_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean),
+  clipsEmails: String(process.env.CLIPS_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean) });
+// Clips: owners only, and only those in CLIPS_EMAILS when it is set.
+const canSeeClips = (req) => activity.isAdmin(req) && Boolean(accounts.userFor(req).canSeeClips);
 reviews.initReviews(); // reviews: own table in the accounts database
 lists.initLists(); // lists: own tables in the accounts database
 ghosts.initGhosts(); // ghost reactions: own table in the accounts database
@@ -390,7 +393,7 @@ const androidTv = createAndroidTv({ port: () => PORT }); // the Android TV app's
 const webBuildFor = (req) => (preview.inPreview(req, PREVIEW_DIR) ? preview.previewBuild(PREVIEW_DIR) : WEB_BUILD);
 screenTime.initScreenTime({ dataDir: DATA_DIR });
 clips.initClips({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, getEncoder: () => converter.converterStatus().encoder });
-clips.watchClips(() => live.publish('clips', { audience: 'admin' })); // a new clip shows up in open Clips tabs
+clips.watchClips(() => live.publish('clips', { audience: 'clips' })); // a new clip shows up in open Clips tabs
 ideas.initIdeas({ dataDir: DATA_DIR });
 notices.initNotices({ dataDir: DATA_DIR });
 friends.initFriends(); // friends: friend_links in .lilin.db
@@ -3978,7 +3981,7 @@ async function streamInfo(req, src) {
         : translate(file === first ? 'Original file' : 'Browser copy');
     if (first !== file && fs.existsSync(first)) original = first;
   } else if ((m = src.match(/^\/api\/clips\/([\w-]{16})\/video$/))) {
-    if (!activity.isAdmin(req)) throw new HttpError(403, 'Only the server’s owner can see clips.');
+    if (!canSeeClips(req)) throw new HttpError(403, 'Only the server’s owner can see clips.');
     file = await clips.clipFile(m[1]);
     served = 'Clip file';
   } else return { known: false, reason: 'No file details for this kind of video.' };
@@ -4560,7 +4563,7 @@ async function handleApi(req, res, url) {
   }
   const user = accounts.userFor(req);
   // Live updates (live.js): one stream per open page, and every successful change announces itself.
-  if (p === '/api/events' && req.method === 'GET') return live.subscribe(req, res, { userId: user.id, admin: activity.isAdmin(req), notes: activity.isAdmin(req) && Boolean(user.canSeeNotes), tab: url.searchParams.get('tab') });
+  if (p === '/api/events' && req.method === 'GET') return live.subscribe(req, res, { userId: user.id, admin: activity.isAdmin(req), notes: activity.isAdmin(req) && Boolean(user.canSeeNotes), clips: canSeeClips(req), tab: url.searchParams.get('tab') });
   if (req.method === 'POST') res.once('finish', () => live.afterRequest(p, res.statusCode, { userId: user.id, tab: req.headers['x-lilin-tab'] }));
 
   // Watch-room links still require the normal Cloudflare sign-in. A room grants access to this
@@ -5692,7 +5695,7 @@ async function handleApi(req, res, url) {
     throw new HttpError(404, 'Unknown access route.');
   }
   if (p === '/api/clips' || p.startsWith('/api/clips/')) {
-    if (!activity.isAdmin(req)) throw new HttpError(403, 'Only the server’s owner can see clips.');
+    if (!canSeeClips(req)) throw new HttpError(403, 'Only the server’s owner can see clips.');
     if (p === '/api/clips') return sendJson(res, 200, await clips.listClips());
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/thumb\.jpg$/))) {
       const data = await fs.promises.readFile(await clips.thumbnail(m[1]));
@@ -5758,7 +5761,7 @@ async function handleApi(req, res, url) {
       admin: activity.isAdmin(req),
       notes: activity.isAdmin(req) && Boolean(user?.canSeeNotes),
       liklok: liklok.enabled() && liklok.allowed(user), // liklok
-      clips: activity.isAdmin(req) && clips.clipsConfigured(),
+      clips: canSeeClips(req) && clips.clipsConfigured(),
       me: { ...meOut(user, req), hasPassword: auth.hasPassword(req.auth.email), needsPassword: needsPassword(req) },
       rules: accounts.serverSettings(),
       liveName: liveTvName(),

@@ -58,14 +58,16 @@ const THEME_KEYS = ['bg', 'surface', 'text', 'accent'];
 let db = null;
 let admins = [];
 let notesEmails = []; // NOTES_EMAILS: owners who may use Notes; empty = every owner
+let clipsEmails = []; // CLIPS_EMAILS: owners who may see clips; empty = every owner
 let mediaDir = null;
 const lastTouch = new Map(); // user id -> last time last_seen was written
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
-export function initAccounts({ dataDir, adminEmails, notesEmails: notes = [], mediaDir: dir }) {
+export function initAccounts({ dataDir, adminEmails, notesEmails: notes = [], clipsEmails: clips = [], mediaDir: dir }) {
   admins = adminEmails.map((e) => e.toLowerCase());
   notesEmails = notes.map((e) => e.toLowerCase());
+  clipsEmails = clips.map((e) => e.toLowerCase());
   mediaDir = dir;
   avatarDir = path.join(dataDir, '.lilin-avatars');
   db = new DatabaseSync(path.join(dataDir, '.lilin.db'));
@@ -326,6 +328,8 @@ function rowToUser(r) {
     canSeeActivity: isOwner || Boolean(r.can_see_activity),
     // Notes: owners only, and only those in NOTES_EMAILS when it is set
     canSeeNotes: isOwner && (!notesEmails.length || notesEmails.includes(r.email)),
+    // Clips: the same rule with CLIPS_EMAILS
+    canSeeClips: isOwner && (!clipsEmails.length || clipsEmails.includes(r.email)),
     settings: { ...USER_DEFAULTS, ...settings },
     createdAt: r.created_at,
     lastSeen: r.last_seen,
@@ -346,10 +350,11 @@ function ensureUser(email, lastSeen = Date.now()) {
 // The account behind an identity, made now if it doesn't exist yet (a new username account, before its first visit).
 export const accountFor = (identity) => ensureUser(String(identity).trim().toLowerCase(), null);
 export const uuidForUser = (id) => db.prepare('SELECT uuid FROM users WHERE id = ?').get(id)?.uuid || null;
-// Someone switched to a username: owner and Notes rights follow them to their new identity.
+// Someone switched to a username: owner, Notes and clips rights follow them to their new identity.
 export function replaceOwnerIdentity(previous, next) {
   admins = admins.map((e) => (e === previous ? next : e));
   notesEmails = notesEmails.map((e) => (e === previous ? next : e));
+  clipsEmails = clipsEmails.map((e) => (e === previous ? next : e));
 }
 
 // The person making this request (created on their first visit).

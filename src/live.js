@@ -21,7 +21,7 @@ const RULES = [
   [/^\/api\/media\/\w+\/[\w-]+\/sync$/, 'library', 'all'],
   [/^\/api\/admin\/notes(?:\/import|\/\d+(?:\/\w+)?|\/uploads\/[a-f0-9]{32}\/finish)?$/, 'notes', 'notes'], // notes: owners allowed Notes (NOTES_EMAILS)
   [/^\/api\/(admin\/settings|admin\/users\/\d+|access\/)/, 'people', 'all'],
-  [/^\/api\/clips\//, 'clips', 'admin'],
+  [/^\/api\/clips\//, 'clips', 'clips'], // owners allowed clips (CLIPS_EMAILS)
   [/^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/, 'ideas', 'all'], // the owner's inbox and each sender's list
   [/^\/api\/friends\/(request|accept|remove)$/, 'friends', 'user'], // friends: the other person is told by the route
   [/^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/, 'ideas', 'admin'], // scout: the idea scout's posts (published in the route too)
@@ -39,13 +39,13 @@ export function topicFor(pathname) {
 
 // Opens the stream for one page. `tab` identifies the page so it isn't told about its own changes
 // where it already updated itself (progress, settings).
-export function subscribe(req, res, { userId, admin, notes = false, tab }) {
+export function subscribe(req, res, { userId, admin, notes = false, clips = false, tab }) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform',
     'CDN-Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   req.socket.setNoDelay(true);
   res.flushHeaders();
   res.write('retry: 3000\n\n');
-  const client = { res, userId, admin, notes: Boolean(notes), tab: String(tab || '') };
+  const client = { res, userId, admin, notes: Boolean(notes), clips: Boolean(clips), tab: String(tab || '') };
   clients.add(client);
   const ping = setInterval(() => { if (!res.destroyed) res.write(': keepalive\n\n'); }, 20000);
   res.on('close', () => { clearInterval(ping); clients.delete(client); });
@@ -62,6 +62,7 @@ export function publish(topic, { audience = 'all', userId = null, exceptTab = ''
       if (audience === 'user' && c.userId !== userId) continue;
       if (audience === 'admin' && !c.admin) continue;
       if (audience === 'notes' && !c.notes) continue;
+      if (audience === 'clips' && !c.clips) continue;
       if (exceptTab && c.tab === exceptTab) continue;
       if (c.res.destroyed || c.res.writableEnded) { clients.delete(c); continue; }
       c.res.write(line);
