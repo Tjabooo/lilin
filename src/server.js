@@ -553,7 +553,7 @@ subtitles.setOwnTracks({
     const growing = Boolean(info?.hashFile && (info.growing || info.hashFile !== file));
     return subsync.useOwnTrack(growing ? info.hashFile : file, subtitles.sidecarPath(file, lang), lang, { growing });
   },
-  replaceable: (srt) => subsync.replaceable(srt),
+  replaceable: (srt, opts) => subsync.replaceable(srt, opts),
 });
 // Downloaded subtitles that can't be lined up: the next best uploads are tried.
 subsync.setOtherUploads((srt, video, lang) => subtitles.otherUploads(video, infoFor(video), lang, srt));
@@ -7745,7 +7745,7 @@ converter.startConverter({
   scratchDir: CONVERT_SCRATCH_DIR,
   scratchRoom,
   onSidecar: (srt) => subsync.markTrusted(srt), // extracted from the video: already in sync
-  replaceable: (srt) => subsync.replaceable(srt),
+  replaceable: (srt, opts) => subsync.replaceable(srt, opts),
   retire: (srt) => subsync.retire(srt),
   listCandidates: conversionCandidates,
   onConverted: () => { invalidateLibrary(); },

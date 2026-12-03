@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-03-own-subs-win",
+  "date": "2026-12-03",
+  "title": "Subtitles in sync while it downloads",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "The video's own subtitles come first",
+      "text": "If you start something with Play now before its subtitles have arrived, Lilin sometimes grabbed a subtitle file made for another version, so lines came over a minute late. It now switches to the video's own subtitles as soon as they're there."
+    }
+  ]
+},
+{
   "id": "2026-12-03-letterboxd-festival-year",
   "date": "2026-12-03",
   "title": "Letterboxd imports miss fewer films",

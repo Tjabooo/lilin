@@ -384,7 +384,12 @@ export function ensureSubtitle(file, info, lang, { pending = false } = {}) {
   const existing = findSidecar(file, lang);
   const key = `${file}|${lang}`;
   // The video's own track beats any download, also one saved earlier (checked once per file and server run).
-  const ownFirst = ownTracks && !ownChecked.has(key) && (!existing || isAutoSidecar(existing) || ownTracks.replaceable(existing));
+  // A video still downloading may not have its own track's lines yet: a failed check is tried again a little later,
+  // and the download it fell back on (OpenSubtitles, maybe for another cut) gives way once the track can be read.
+  const growing = pending || Boolean(info?.growing || (info?.hashFile && info.hashFile !== file));
+  const checkedAt = ownChecked.get(key);
+  const checked = checkedAt === Infinity || (checkedAt != null && Date.now() - checkedAt < OWN_RETRY);
+  const ownFirst = ownTracks && !checked && (!existing || isAutoSidecar(existing) || ownTracks.replaceable(existing, { downloaded: picked.has(existing.toLowerCase()) }));
   if (!ownFirst) {
     if (existing && !isAutoSidecar(existing)) return Promise.resolve(existing);
     if (existing && !inflight.has(key) && Date.now() - (upgradeChecked.get(key) || 0) < SIX_HOURS) return Promise.resolve(existing);
@@ -392,8 +397,9 @@ export function ensureSubtitle(file, info, lang, { pending = false } = {}) {
   if (!inflight.has(key)) {
     const job = (async () => {
       if (ownFirst) {
-        ownChecked.add(key);
+        ownChecked.set(key, Infinity);
         const own = await ownTracks.use(file, info, lang).catch(() => null);
+        if (!own && growing) ownChecked.set(key, Date.now());
         if (own) {
           if (existing && existing !== own) await fs.promises.rm(existing, { force: true }).catch(() => {});
           return own;
@@ -411,7 +417,8 @@ export function ensureSubtitle(file, info, lang, { pending = false } = {}) {
 // The video's own subtitle tracks (subsync.js, set by the server):
 // { languages(file, info) → codes, use(file, info, lang) → saved path | null, replaceable(srt) → bool }
 let ownTracks = null;
-const ownChecked = new Set();
+const ownChecked = new Map(); // key -> Infinity (done) or when a check on a still-downloading video failed
+const OWN_RETRY = 2 * 60 * 1000;
 export function setOwnTracks(source) { ownTracks = source; }
 
 async function download(file, info, lang, { properOnly = false } = {}) {

@@ -421,9 +421,10 @@ export function refreshOwnTrack(srt, source, partial) {
 
 // A downloaded subtitle file (or a partial read of the video's own track) that the video's own track
 // may replace. Files a person put there, timed by hand or restored with Undo are left alone.
-export function replaceable(srt) {
+// downloaded: the file came from OpenSubtitles (no record here yet, e.g. saved while the video was still downloading).
+export function replaceable(srt, { downloaded = false } = {}) {
   const e = entryFor(srt);
-  if (!e) return false;
+  if (!e) return downloaded;
   if (e.growing) return true;
   return !e.trusted && !e.manual && e.state !== 'undone';
 }

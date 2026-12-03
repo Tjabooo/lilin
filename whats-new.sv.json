@@ -1,4 +1,13 @@
 {
+  "2026-12-03-own-subs-win": {
+    "title": "Undertexter i synk medan det laddas ner",
+    "items": {
+      "The video's own subtitles come first": {
+        "title": "Videons egna undertexter går först",
+        "text": "Om du startade något med Spela nu innan undertexterna hade kommit hämtade Lilin ibland en undertextfil gjord för en annan version, så replikerna kom över en minut sent. Nu byter den till videons egna undertexter så fort de finns."
+      }
+    }
+  },
   "2026-12-03-letterboxd-festival-year": {
     "title": "Letterboxd-importer missar färre filmer",
     "items": {
