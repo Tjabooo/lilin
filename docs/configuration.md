@@ -87,6 +87,7 @@ Medialog library counts as watched here, and what they watch here updates Medial
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `TORRENTS` | `on` | `off` hides torrent search. |
+| `LIVE_TV` | `on` | `off` parks Live TV: no Live tab, channels or TV-app entry, and picks stop downloading. See [live-tv.md](live-tv.md). |
 | `LIVE_TV_NAME` | `Lilin TV` | What Live TV (always-on channels from the library) is called in the app and on the TV. The owner can override it in Settings → Live TV. |
 | `LIVE_TV_PICKS_GB` | `0` (off) | Live TV picks: every 3 hours the server downloads a few popular films and shows by itself for the automatic channels (Anime, Sitcoms, Films, Documentaries, Drama, Sci-Fi & Fantasy, Action & Adventure), mostly for the channel with the fewest titles. A show gets its first season (at most 12 episodes); Balanced quality, ≤16 GB a film, ≤4 GB an episode. Picks sit in nobody's library (Add to library keeps one) and the oldest nobody kept are deleted once the picks pass this many GB or are 60 days old. The media drive always keeps 300 GB free. The owner sees the picks in Live → Your channels. |
 | `CONTENT_FILTER` | `on` | Keeps adult content off the server: porn is left out of torrent search, adult release names, `.torrent` files and TMDB titles are refused before they reach qBittorrent, and a download whose files turn out to be adult is removed with its files (logged under What happened). `members` exempts the owner, `off` turns it off. |

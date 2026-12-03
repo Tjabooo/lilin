@@ -8,6 +8,7 @@
 // Labels are English; app.js shows them through T() (Swedish in i18n-sv.js).
 
 const owner = (me, s) => Boolean(s?.admin);
+const liveOn = (me, s) => s?.liveTv !== false;
 const social = (me) => Boolean(me?.email && !me.restricted);
 
 // Tab order in the bar. House only shows for owners (and members with owner rights). There is no Library: Play is
@@ -18,7 +19,8 @@ export const ROUTES = {
   discover: { view: 'discover', tab: 'discover', label: 'Discover' },
   // Discover's Instant filter: everything on the server, which plays at once (the old Library's titles for everyone).
   'discover/instant': { view: 'discover', tab: 'discover', sub: 'instant', label: 'Plays instantly' },
-  live: { view: 'live', tab: 'live', label: 'Live' },
+  // live: parked when the server has LIVE_TV=off (docs/live-tv.md); Watch with someone then lives in You.
+  live: { view: 'live', tab: 'live', label: 'Live', allowed: liveOn },
   // liklok: the clip feed; the server says in /api/status whether it's on (LIKLOK, LIKLOK_EMAILS).
   liklok: { view: 'liklok', tab: 'liklok', label: 'LikLok', allowed: (me, s) => Boolean(s?.liklok) },
 
@@ -29,6 +31,7 @@ export const ROUTES = {
   'you/ratings': { view: 'you', tab: 'you', sub: 'ratings', group: 'watching', label: 'Ratings and reviews', allowed: (me) => Boolean(me && !me.restricted) }, // restricted people can't give stars
   'you/liked': { view: 'you', tab: 'you', sub: 'liked', group: 'watching', label: 'Liked', allowed: (me) => Boolean(me) },
   'you/friends': { view: 'you', tab: 'you', sub: 'friends', group: 'people', label: 'Friends', allowed: social },
+  'you/together': { view: 'you', tab: 'you', sub: 'together', group: 'people', label: 'Watch with someone', allowed: (me, s) => Boolean(me) && !liveOn(me, s) },
   'you/moments': { view: 'you', tab: 'you', sub: 'moments', group: 'people', label: 'Moments', allowed: (me) => Boolean(me) },
   // Owners read Activity in House; a member with "Can see activity" keeps it here (House is owners only).
   'you/activity': { view: 'activity', tab: 'you', sub: 'activity', group: 'people', label: 'Activity', allowed: (me, s) => Boolean(!s?.admin && me?.canSeeActivity) },
@@ -77,6 +80,7 @@ export const LEGACY = {
 
 // Pages that moved for some people: an old address they can't open falls through to the new one.
 export const MOVED = {
+  live: 'you/together',
   'you/activity': 'house/activity',
   'house/downloads': 'discover',
 };
@@ -127,4 +131,4 @@ export function linkRoute(params, me, status) {
 
 // The saved start view ("Open Lilin on"), checked like any link. A Library start opens Discover (Continue watching
 // is at its top), not the Instant filter an old #library link lands on.
-export const startRoute = (startView, me, status) => resolve(startView === 'library' ? 'discover' : startView || 'discover', me, status) || 'discover';
+export const startRoute = (startView, me, status) => resolve(startView === 'library' || (startView === 'live' && !liveOn(me, status)) ? 'discover' : startView || 'discover', me, status) || 'discover';

@@ -98,7 +98,7 @@ export function firstSeason(details) {
 //   sizeOf(key) -> bytes | null (on disk), held(key) -> someone has it in their library,
 //   lastWatched() -> (key) -> ms anyone last watched it (or another episode of its show), 0 = never,
 //   forget(key) (the file goes: markDeleting), dropTorrent(hash) (delete with its files), freeBytes() -> media drive,
-//   reserveBytes, log }
+//   reserveBytes, log, parked (Live TV is off: start nothing, drop unfinished downloads, let the rest leave) }
 export function createTvPicks(deps) {
   const now = deps.now || Date.now;
   const log = deps.log || (() => {});
@@ -166,6 +166,15 @@ export function createTvPicks(deps) {
   async function progress(torrents) {
     const t = now();
     for (const p of data.picks) {
+      // Parked: stop what hasn't finished, unless someone kept part of it or asked for it since (dropTorrent leaves theirs alone).
+      if (deps.parked && (p.state === 'searching' || p.state === 'downloading') && !p.keys.some((k) => deps.held(k))) {
+        const mine = p.hashes.map((h) => torrents.get(h)).filter(Boolean);
+        for (const x of mine) if (x.progress < 1) await Promise.resolve(deps.dropTorrent(x.hash)).catch(() => {});
+        if (p.keys.length || mine.some((x) => x.progress >= 1)) { p.state = 'ready'; p.ready = t; } else p.state = 'failed';
+        p.why = 'parked';
+        log(`[tv-picks] ${label(p)}: stopped (Live TV is off)`);
+        continue;
+      }
       if (p.state === 'searching') {
         const job = deps.job(p.job);
         // A restart forgets jobs; a job that finished without adding anything found nothing worth having.
@@ -288,7 +297,7 @@ export function createTvPicks(deps) {
       const torrents = new Map((hashes.length ? await deps.torrents(hashes) : []).map((x) => [x.hash.toLowerCase(), x]));
       await progress(torrents);
       const used = evict(torrents);
-      await pickNew(used);
+      if (!deps.parked) await pickNew(used);
     } catch (e) {
       log(`[tv-picks] ${e.message}`);
     } finally {

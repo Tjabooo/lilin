@@ -155,6 +155,8 @@ pub struct Discover {
     vibes: Vec<Value>,
     /// The app's first screen (play first, no library): Continue watching on top, Live TV and Switch account in the bar.
     root: bool,
+    /// Live TV in the bar (off when the server has LIVE_TV=off).
+    live: bool,
 }
 
 impl Discover {
@@ -175,6 +177,7 @@ impl Discover {
             home: None,
             vibes: Vec::new(),
             root: false,
+            live: true,
         };
         d.load(cx);
         d
@@ -182,12 +185,13 @@ impl Discover {
     pub fn root(cx: &mut Cx) -> Discover {
         let mut d = Discover::new(cx);
         d.root = true;
-        d.ti = 2;
+        d.live = !cx.state.live_off;
+        d.ti = d.type_tab();
         d
     }
     fn tab_list(&self) -> Vec<Tab> {
         let mut v = alloc::vec![Tab::Search];
-        if self.root {
+        if self.root && self.live {
             v.push(Tab::Live);
         }
         for n in 0..3 {

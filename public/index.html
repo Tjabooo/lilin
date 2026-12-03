@@ -76,7 +76,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M10 9.5v5l4-2.5z"/></svg>
           <span>Discover</span>
         </button>
-        <button class="tab" data-view="live">
+        <button class="tab" data-view="live" hidden><!-- app.js shows it unless LIVE_TV=off -->
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12.5" rx="2"/><path d="m8 3 4 4 4-4"/><circle cx="17.5" cy="10.5" r="1" fill="currentColor" stroke="none"/></svg>
           <span>Live</span>
         </button>
@@ -319,7 +319,7 @@
           <h3 class="room-label" id="watch-people-label">In the room <span id="watch-count"></span></h3>
           <ul class="room-roster" id="watch-members"></ul>
           <p class="room-hint" id="watch-hint"></p>
-          <label class="room-listed" id="watch-listed-row" hidden><span>Friends can join from Live</span><span class="switch"><input type="checkbox" role="switch" id="watch-listed"><span aria-hidden="true"></span></span></label>
+          <label class="room-listed" id="watch-listed-row" hidden><span>Friends can join</span><span class="switch"><input type="checkbox" role="switch" id="watch-listed"><span aria-hidden="true"></span></span></label>
         </section>
         <!-- Ask people: the Invite sheet's Room part (invite.js), drawn when the panel opens -->
         <section class="room-section" aria-labelledby="watch-invite-label">

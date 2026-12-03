@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-03-live-parked",
+  "date": "2026-12-03",
+  "title": "Live is taking a break",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "No Live tab",
+      "text": "Almost nobody used the channels, so they’re switched off for now. The server no longer downloads films and shows for them."
+    },
+    {
+      "kind": "improved",
+      "title": "Watch with someone moved",
+      "text": "Friends’ rooms, watch parties and Pick together are now in You → Watch with someone."
+    }
+  ]
+},
+{
   "id": "2026-12-03-popular-rows",
   "date": "2026-12-03",
   "title": "Popular rows show what people actually watch",

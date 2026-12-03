@@ -10,7 +10,7 @@ const GB = 1024 ** 3, DAY = 24 * 3600 * 1000;
 const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tvpicks-')), 'picks.json');
 
 // A fake server: TMDB lists, jobs that add one torrent each, torrents that finish when told.
-function fakeServer({ cap = 100 * GB, free = 5000 * GB, here = [], sizes = {} } = {}) {
+function fakeServer({ cap = 100 * GB, free = 5000 * GB, here = [], sizes = {}, file = tmpFile(), parked = false } = {}) {
   const s = { now: Date.UTC(2026, 10, 16, 12), torrents: new Map(), sizes: new Map(), held: new Set(), watched: new Map(), forgotten: [], dropped: [], jobs: new Map(), started: [] };
   // TMDB: discover answers by genre (page 1 only), trending films, details.
   const discover = {
@@ -30,7 +30,7 @@ function fakeServer({ cap = 100 * GB, free = 5000 * GB, here = [], sizes = {} } 
     '/tv/20': { id: 20, name: 'Anime A', seasons: [{ season_number: 1, episode_count: 12 }] },
   };
   s.picks = createTvPicks({
-    file: tmpFile(), capBytes: cap, reserveBytes: 300 * GB, now: () => s.now, rand: () => 0,
+    file, parked, capBytes: cap, reserveBytes: 300 * GB, now: () => s.now, rand: () => 0,
     tmdb: async (endpoint, params) => (details[endpoint] || { results: tmdbList(endpoint, params) }),
     channelSizes: () => sizes,
     filmOut: (d) => ({ out: Boolean(d.out) }),
@@ -202,4 +202,24 @@ test('the new channels: Drama is series only, Sci-Fi and Action take films and s
   assert.deepEqual(keys('drama'), ['crime-1-1']);
   assert.deepEqual(keys('scifi'), ['f-dune', 'space-1-1']);
   assert.deepEqual(keys('action'), ['f-dune', 'quest-1-1']);
+});
+
+test('parked: nothing new starts, unfinished downloads stop, finished picks leave once nobody watches them', async () => {
+  const file = tmpFile();
+  const now = Date.UTC(2026, 10, 16, 12);
+  const pick = (id, state, keys) => ({ id, type: 'movie', tmdbId: 1, channel: 'films', title: id, season: null, episodes: null, at: now, ready: now, state, job: null, hashes: [`h-${id}`], keys });
+  fs.writeFileSync(file, JSON.stringify({ tried: {}, picks: [pick('half', 'downloading', []), pick('halfkept', 'downloading', ['halfkept']),
+    pick('idle', 'ready', ['idle']), pick('kept', 'ready', ['kept']), pick('seen', 'ready', ['seen'])] }));
+  const s = fakeServer({ file, parked: true });
+  s.held.add('kept'); s.held.add('halfkept');
+  for (const id of ['half', 'halfkept']) s.torrents.set(`h-${id}`, { hash: `h-${id}`, progress: 0.5, size: GB });
+  await s.picks.round();
+  assert.deepEqual(s.started, []);
+  assert.deepEqual(s.dropped, ['h-half'], 'a download someone kept part of carries on');
+  assert.deepEqual(s.forgotten, [], 'finished picks get their usual week');
+  s.now += IDLE + DAY;
+  s.watched.set('seen', s.now - DAY);
+  await s.picks.round();
+  assert.deepEqual(s.forgotten, ['idle'], 'kept and recently watched picks stay');
+  assert.deepEqual(s.started, []);
 });

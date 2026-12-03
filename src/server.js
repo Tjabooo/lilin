@@ -186,6 +186,8 @@ function watchArtwork(media) {
 }
 setInterval(() => watchRooms.cleanup(), 3000).unref();
 // Live TV (live-tv.js, channels.js): always-on channels from the library, played in Watch Together rooms.
+// Parked with LIVE_TV=off: no Live tab, channels or API, and the picks stop downloading (docs/live-tv.md).
+const LIVE_TV = !/^(off|0|false|no)$/i.test(String(process.env.LIVE_TV || '').trim());
 const LIVE_TV_NAME = String(process.env.LIVE_TV_NAME || '').trim().slice(0, 30) || 'Lilin TV';
 const liveTvName = () => accounts.serverSettings().liveName || LIVE_TV_NAME;
 // livechat: each channel's chat, kept past its room; closed to restricted people (live-chat.js)
@@ -4643,6 +4645,7 @@ async function handleApi(req, res, url) {
     if (accounts.isRestricted(user)) return sendJson(res, 200, { rooms: [] });
     return sendJson(res, 200, { rooms: watchRooms.openRooms(user, (room, hostId) => friends.areFriends(user.id, hostId) || room.people.has(user.id)) });
   }
+  if (!LIVE_TV && /^\/api\/live(?:\/|$)/.test(p)) throw new HttpError(404, 'Live TV is off on this server.');
   // Live TV: the guide, tuning in (then the room's own /api/watch/<token>/… routes), the owner's channels.
   if (p === '/api/live') {
     const num = (k) => (url.searchParams.has(k) ? Number(url.searchParams.get(k)) : undefined);
@@ -5768,6 +5771,7 @@ async function handleApi(req, res, url) {
       clips: canSeeClips(req) && clips.clipsConfigured(),
       me: { ...meOut(user, req), hasPassword: auth.hasPassword(req.auth.email), needsPassword: needsPassword(req) },
       rules: accounts.serverSettings(),
+      liveTv: LIVE_TV, // off: no Live tab (Watch with someone is in You)
       liveName: liveTvName(),
       subLangs: subtitles.subtitleLanguages(),
       whatsNew: whatsNew.statusFor(user, webBuildFor(req)),
@@ -7544,7 +7548,7 @@ function pickSizeOf(key) {
   return pickSizes.map.get(key) ?? null;
 }
 const tvPicks = LIVE_TV_PICKS_GB > 0 && QBIT_URL && MEDIA_DIR && (TMDB_TOKEN || TMDB_KEY) ? createTvPicks({
-  file: path.join(DATA_DIR, '.lilin-tv-picks.json'), capBytes: LIVE_TV_PICKS_GB * 1024 ** 3, reserveBytes: PICKS_RESERVE,
+  file: path.join(DATA_DIR, '.lilin-tv-picks.json'), capBytes: LIVE_TV_PICKS_GB * 1024 ** 3, reserveBytes: PICKS_RESERVE, parked: !LIVE_TV,
   tmdb: (endpoint, params) => tmdb(endpoint, params), filmOut,
   onServer: async () => {
     const out = new Set((await liveTv.items()).map((i) => i.titleKey).filter(Boolean));
@@ -7576,7 +7580,8 @@ const tvPicks = LIVE_TV_PICKS_GB > 0 && QBIT_URL && MEDIA_DIR && (TMDB_TOKEN || 
   log: (msg) => console.log(msg),
 }) : null;
 if (tvPicks) {
-  console.log(`[tv-picks] on: up to ${LIVE_TV_PICKS_GB} GB of films and shows for the Live TV channels`);
+  console.log(LIVE_TV ? `[tv-picks] on: up to ${LIVE_TV_PICKS_GB} GB of films and shows for the Live TV channels`
+    : '[tv-picks] parked: nothing new is downloaded, and picks nobody watches or keeps leave');
   setTimeout(() => tvPicks.round(), 5 * 60 * 1000).unref();
   setInterval(() => tvPicks.round(), 3 * 3600 * 1000).unref();
 }

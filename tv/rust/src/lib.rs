@@ -175,6 +175,8 @@ pub struct State {
     owned: Option<(u64, Owned)>,
     /// Live TV's name (the owner picks it) and what the guide and the player share.
     pub live_name: String,
+    /// The server has Live TV parked (LIVE_TV=off): no Live TV in the bar.
+    pub live_off: bool,
     pub live: screens::live::LiveState,
 }
 impl State {
@@ -669,6 +671,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
             version: 0,
             owned: None,
             live_name: String::new(),
+            live_off: false,
             live: Default::default(),
         },
         next_sid: 0,

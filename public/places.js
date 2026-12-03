@@ -23,6 +23,7 @@ export const PLACES = [
   { id: 'activity', route: 'you/activity', syn: syn(['what happened', 'log', 'history of everyone'], ['aktivitet', 'logg', 'vad som hänt']) },
   { id: 'house-activity', route: 'house/activity', syn: syn(['what happened', 'log', 'history of everyone'], ['aktivitet', 'logg', 'vad som hänt']) },
   { id: 'friends', route: 'you/friends', syn: syn(['friend requests', 'add a friend', 'find someone'], ['vänner', 'vänförfrågningar', 'lägg till en vän']) },
+  { id: 'together', route: 'you/together', syn: syn(['watch together', 'rooms', 'watch party', 'parties', 'join a friend'], ['titta tillsammans', 'rum', 'tittarfest']) },
   { id: 'moments', route: 'you/moments', syn: syn(['clips from films', 'shared with you'], ['ögonblick', 'delat med dig']) },
   { id: 'invite', route: 'you/invite', syn: syn(['invite link', 'invite someone'], ['bjud in', 'inbjudningslänk']) },
   { id: 'account', route: 'you/account', syn: syn(['sign out', 'log out', 'password', 'change password'], ['logga ut', 'lösenord', 'byt lösenord', 'konto']) },
@@ -48,7 +49,7 @@ export const PLACES = [
   { id: 'pick', action: 'pick', label: 'Pick together', who: (me) => Boolean(me), syn: syn(['match', 'swipe', 'choose a film together'], ['välj tillsammans', 'matcha', 'swipa']) },
   { id: 'profile', action: 'profile', label: 'Your profile', who: (me) => Boolean(me?.email), syn: syn(['public page', 'my page', 'username', 'bio'], ['profil', 'din sida', 'användarnamn']) },
   { id: 'manage-downloads', action: 'manage-downloads', label: 'Manage downloads', who: (me, s) => Boolean(s?.admin), syn: syn(['server downloads', 'qbittorrent', 'transfers'], ['hantera nedladdningar', 'serverns nedladdningar']) },
-  { id: 'channels', action: 'channels', label: 'Your channels', who: (me, s) => Boolean(s?.admin), syn: syn(['edit channels', 'seele tv channels'], ['dina kanaler', 'ändra kanaler']) },
+  { id: 'channels', action: 'channels', label: 'Your channels', who: (me, s) => Boolean(s?.admin && s.liveTv !== false), syn: syn(['edit channels', 'seele tv channels'], ['dina kanaler', 'ändra kanaler']) },
   { id: 'torrents', action: 'torrents', label: 'Find torrents', who: (me, s) => Boolean(s?.admin && s.torrents && s.downloads), syn: syn(['torrent', 'search torrents'], ['sök torrents']) },
   { id: 'phone-copies', action: 'phone-copies', label: 'Copies on this phone', who: (me) => Boolean(me), syn: syn(['offline', 'to phone', 'download to phone', 'watch offline'], ['offline', 'till telefonen', 'titta offline']) },
 ];

@@ -43,7 +43,7 @@ Docker, and installs as a web app on your phone's home screen.
 - **Watch Together** rooms with synced playback.
 - **Live TV**: always-on channels made from the library (Anime, Sitcoms, Films, Documentaries, Fresh, Drama, Sci-Fi & Fantasy, Action & Adventure, each person's picks and
   channels the owner makes), with a guide on the web and the TV apps. Everyone on a channel sees the same frame; the name is
-  yours to pick (`LIVE_TV_NAME`, default Lilin TV).
+  yours to pick (`LIVE_TV_NAME`, default Lilin TV). `LIVE_TV=off` turns it all off.
   Each channel has a chat beside the picture that stays with the
   channel, so people tuning in later see what was said; the owner can remove messages.
 - **Notifications** on phones and computers (Web Push, nothing to sign up for): new titles, new

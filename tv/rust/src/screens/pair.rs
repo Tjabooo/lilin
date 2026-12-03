@@ -101,6 +101,7 @@ impl Screen for Boot {
                 }
                 let me = res.json.get("me").cloned().unwrap_or(Value::Null);
                 cx.state.live_name = String::from(s(&res.json, "liveName"));
+                cx.state.live_off = res.json.get("liveTv").and_then(|v| v.as_bool()) == Some(false);
                 self.has_me = me.get("id").map(|x| !x.is_null()).unwrap_or(false);
                 if let Some(tk) = cx.token() {
                     if tk != "home" && s(&me, "via") != "session" {

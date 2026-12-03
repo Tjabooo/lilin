@@ -3219,7 +3219,7 @@ async function applyLive() {
   if (has('ideas')) { ideasView.loaded = false; if (settingsOpen() || !state.me?.isOwner) jobs.push(loadIdeas().then(() => { updateYouDot(); if (settingsOpen() && !editingSettings()) renderSettingsWhenStill(); })); }
   if (has('social') || has('avatars')) social.refreshRates();
   if (has('reviews') || has('social') || has('avatars') || has('people')) reviews.refresh(); // reviews
-  if ((has('parties') || has('avatars') || has('match')) && view === 'live') jobs.push(loadParties().then(() => { if (state.view === 'live') renderLive(); }));
+  if ((has('parties') || has('avatars') || has('match')) && (view === 'live' || state.sub === 'together')) jobs.push(loadParties().then(() => { if (state.view === 'live') renderLive(); }));
   if (has('me') || has('people') || has('avatars')) {
     jobs.push((async () => {
       try {
@@ -5108,7 +5108,9 @@ liveView.onChanged(() => { if (state.view === 'live') liveView.load(true).then(r
 const liveChat = createLiveChat({ h, api, jsonPost, toast, people, social, reactions: REACTIONS, me: () => state.me, client: watchClient,
   player: $('#player'), floats: $('#chat-layer'), bursts: $('#reaction-layer'), channelName: (ch) => channelName(ch, state.me),
   say: (text) => party.say(text), react: (emoji) => party?.react(emoji), layout: () => requestAnimationFrame(layoutSubs) });
-function renderLive() { const body = $('#live-body'); if (body) liveView.render(body); }
+// Parked (LIVE_TV=off on the server): no tab or channels; Watch with someone is You's page (docs/live-tv.md).
+const liveOn = () => state.status?.liveTv !== false;
+function renderLive() { const body = $('#live-body'); if (body && liveOn()) liveView.render(body); }
 
 const liveMediaOf = (room) => ({ ...room.media, key: room.media.id, done: true, live: room.live,
   filmTitle: room.live?.now?.title || room.media.title, episodeName: room.live?.now?.name || null });
@@ -5603,7 +5605,7 @@ $('#watch-listed').addEventListener('change', async (e) => {
   if (!token) return;
   input.dataset.busy = '1';
   try { await api(`/api/watch/${token}/listed`, jsonPost({ clientId: watchClient, listed: want }));
-    toast(want ? T('Your friends can join from Live') : T('Only people with the link can join')); }
+    toast(want ? T('Your friends can join') : T('Only people with the link can join')); }
   catch (err) { input.checked = !want; toast(err.message); }
   finally { delete input.dataset.busy; }
 });
@@ -9156,6 +9158,7 @@ const YOU_PAGES = {
   ratings: () => profiles.privateList('ratings', redrawYouPage),
   liked: () => profiles.privateList('liked', redrawYouPage),
   friends: () => friendsUI.page(), // friends
+  together: () => { loadParties(); return [liveTogether()]; }, // Watch with someone while Live is parked
   moments: () => momentsUI.page(), // friends: Moments
   invite: () => invitePage(),
   account: () => accountPage(),
@@ -9301,6 +9304,7 @@ function youRowMeta(sub) {
       const all = m.mine + m.shared;
       return all ? n1(all, T('1 moment'), T('{0} moments', all)) : T('Clip one from the player’s ⋯ menu');
     }
+    case 'together': return T('Friends’ rooms, watch parties and Pick together');
     case 'activity': return T('Who watched what, and when');
     case 'invite': return T('A one-time link for someone new');
     case 'account': return me.signIn || me.email || T('Home network');
@@ -9358,7 +9362,7 @@ function renderYouRows() {
   $('#you-rows').replaceChildren(h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean));
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
-const YOU_ICONS = { history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', moments: 'camera', activity: 'bell', invite: 'send',
+const YOU_ICONS = { history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', invite: 'send',
   account: 'lock', look: 'palette', watching: 'play', taste: 'magic', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
 const youIcon = (name) => h('span', { class: 'you-icon', 'aria-hidden': 'true' }, icon(name));
 // One of Your watching's tiles: its icon, how many there are, its name. The number waits for your profile ('·').
@@ -9600,9 +9604,9 @@ function watchingPage() {
     segmented([['button', T('Show a button')], ['auto', T('Skip automatically')]], p.skipIntro || 'button', (v) => saveMe({ skipIntro: v }).then(renderSettings), T('Intros'))));
   out.push(fillerGuide.settings(settingsRow, renderSettings)); // filler: Skip filler
   out.push(themeMusic.settings(settingsRow, segmented, renderSettings)); // theme
-  const start = ['live', 'you'].includes(p.startView) ? p.startView : 'discover'; // a Library start opens Discover now
+  const start = [liveOn() && 'live', 'you'].includes(p.startView) ? p.startView : 'discover'; // a Library start opens Discover now
   out.push(settingsRow(T('Open Lilin on'), null,
-    segmented([['discover', T('Discover')], ['live', T('Live')], ['you', T('You')]], start, (v) => saveMe({ startView: v }).then(renderSettings), T('Open Lilin on'))));
+    segmented([['discover', T('Discover')], liveOn() && ['live', T('Live')], ['you', T('You')]].filter(Boolean), start, (v) => saveMe({ startView: v }).then(renderSettings), T('Open Lilin on'))));
   return out;
 }
 function devicesPage() {
@@ -11194,7 +11198,7 @@ function renderHouseHub(body) {
     { route: 'house/downloads', line: stuck ? T('Needs attention') : active ? T('Downloading · {0}', plural(active, 'download')) : T('What’s downloading, and what needs a look'),
       count: stuck, run: () => setView('house/downloads') },
     ...['house/storage'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
-    { label: T('Your channels'), line: T('What plays on Live'), run: (e) => PLACE_ACTIONS.channels(e.currentTarget) },
+    ...(liveOn() ? [{ label: T('Your channels'), line: T('What plays on Live'), run: (e) => PLACE_ACTIONS.channels(e.currentTarget) }] : []),
     ...['house/rules', 'house/screen-time'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
   ];
   const lines = {
@@ -12405,7 +12409,7 @@ const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'
 function setSearching(on) {
   document.body.classList.toggle('searching', on);
   searchToggle.setAttribute('aria-expanded', String(on));
-  if (on) { searchUi.open(); if (document.activeElement !== input) input.focus(); liveView.load(); } else searchUi.close(); // the channels, for search's Live group
+  if (on) { searchUi.open(); if (document.activeElement !== input) input.focus(); if (liveOn()) liveView.load(); } else searchUi.close(); // the channels, for search's Live group
 }
 function endSearch() { input.value = ''; $('#q-clear').hidden = true; setSearching(false); }
 // Go to: a place opens its page, or runs its action (places.js ACTIONS).

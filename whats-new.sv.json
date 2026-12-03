@@ -1,4 +1,17 @@
 {
+  "2026-12-03-live-parked": {
+    "title": "Live tar en paus",
+    "items": {
+      "No Live tab": {
+        "title": "Ingen Live-flik",
+        "text": "Nästan ingen använde kanalerna, så de är avstängda tills vidare. Servern laddar inte längre ner filmer och serier till dem."
+      },
+      "Watch with someone moved": {
+        "title": "Titta med någon har flyttat",
+        "text": "Vänners rum, tittarkvällar och Välj tillsammans finns nu under Du → Titta med någon."
+      }
+    }
+  },
   "2026-12-03-popular-rows": {
     "title": "Populärt visar det folk faktiskt tittar på",
     "items": {

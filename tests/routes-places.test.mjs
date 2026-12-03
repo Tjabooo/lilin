@@ -66,6 +66,18 @@ test('no Library tab: Discover, Live and You for everyone; owners get House, nob
   for (const t of TABS) assert.equal(ROUTES[t].tab, t);
 });
 
+test('LIVE_TV=off: no Live tab or places; Watch with someone moves to You', () => {
+  each((name, me, status) => {
+    const off = { ...status, liveTv: false };
+    assert.ok(!tabsFor(me, off).includes('live'), name);
+    assert.equal(allowedRoute('you/together', me, off), true, name);
+    assert.equal(allowedRoute('you/together', me, status), false, name);
+    assert.equal(resolve('#live', me, off), 'you/together', `${name}: an old link`);
+    assert.equal(startRoute('live', me, off), 'discover', name);
+    for (const p of PLACES) if (p.id === 'live' || p.id === 'channels') assert.equal(placeShown(p, me, off), false, name);
+  });
+});
+
 test('a place is only offered to people who may open it', () => {
   each((name, me, status) => {
     for (const p of PLACES) if (p.route && !allowedRoute(p.route, me, status)) assert.equal(placeShown(p, me, status), false, `${name}: ${p.id}`);
