@@ -11673,7 +11673,7 @@ async function openTrim(c, opener) {
   let tracks = [];        // the clip's audio tracks (from the server); the mix isn't offered
   const removed = new Set();
   // Camera overlay (clips recorded with the OBS virtual camera): a box you drag and resize on the
-  // picture, burned into the copy when it's on. Hold Alt (or turn on Crop) and drag a side to crop
+  // picture, burned into the copy when it's on. Hold Shift (or turn on Crop) and drag a side to crop
   // it, like in OBS. Place, crop and on/off are remembered for the next clip.
   let cam = null;         // { offset, duration, width, height } from the server
   let events = [];        // [{ t, type, label, hs }] game events in the clip, from the server
@@ -11687,7 +11687,7 @@ async function openTrim(c, opener) {
     v.crop = c && ['l', 't', 'r', 'b'].every((k) => Number.isFinite(c[k]) && c[k] >= 0) && c.l + c.r <= 0.95 && c.t + c.b <= 0.95 ? c : noCrop();
     return v;
   })();
-  let cropMode = false;   // drag the sides to crop without holding Alt (phones)
+  let cropMode = false;   // drag the sides to crop without holding Shift (phones)
   let camOn = (() => { try { return localStorage.getItem('clip:cam:on') !== '0'; } catch { return true; } })();
   const undo = [];
   let busy = false;
@@ -11820,7 +11820,7 @@ async function openTrim(c, opener) {
   const camVideo = h('video', { class: 'edit-cam-video', muted: true, playsinline: true, preload: 'auto', 'aria-hidden': 'true' });
   const camHandle = h('div', { class: 'edit-cam-size', title: T('Drag to resize the camera') });
   const camView = h('div', { class: 'edit-cam-view' }, camVideo);
-  const camBox = h('div', { class: 'edit-cam', title: T('Drag to move the camera · Alt+drag a side to crop it') }, camView, camHandle);
+  const camBox = h('div', { class: 'edit-cam', title: T('Drag to move the camera · Shift+drag a side to crop it') }, camView, camHandle);
   const camFrame = h('div', { class: 'edit-cam-frame', hidden: true }, camBox);
   const camRow = h('div', { class: 'edit-tracks', hidden: true });
   // the part of the camera that's shown, in camera pixels
@@ -11865,7 +11865,7 @@ async function openTrim(c, opener) {
   const CROP_CURSOR = { l: 'ew-resize', r: 'ew-resize', t: 'ns-resize', b: 'ns-resize', lt: 'nwse-resize', rb: 'nwse-resize', rt: 'nesw-resize', lb: 'nesw-resize' };
   camBox.addEventListener('pointermove', (e) => {
     if (e.buttons || e.target === camHandle) return;
-    camBox.style.cursor = e.altKey || cropMode ? CROP_CURSOR[cropSides(e).join('')] : '';
+    camBox.style.cursor = e.shiftKey || cropMode ? CROP_CURSOR[cropSides(e).join('')] : '';
   });
   camBox.addEventListener('pointerleave', () => { if (!camBox.classList.contains('is-dragging')) camBox.style.cursor = ''; });
   new ResizeObserver(layoutCam).observe(video);
@@ -11877,8 +11877,8 @@ async function openTrim(c, opener) {
     const r = camFrame.getBoundingClientRect();
     const start = { ...camPlace, crop: { ...camPlace.crop }, px: e.clientX, py: e.clientY };
     const resizing = e.target === camHandle;
-    const sides = !resizing && (e.altKey || cropMode) ? cropSides(e) : null;
-    // a crop drag keeps the camera's scale and the opposite side where they are (OBS's Alt+drag)
+    const sides = !resizing && (e.shiftKey || cropMode) ? cropSides(e) : null;
+    // a crop drag keeps the camera's scale and the opposite side where they are (like OBS's Alt+drag)
     const fullW = start.w / (1 - start.crop.l - start.crop.r);
     const fullH = camH() / (1 - start.crop.t - start.crop.b);
     const MIN_SHOWN = 0.05;
@@ -11924,7 +11924,7 @@ async function openTrim(c, opener) {
         title: camOn ? T('Leave the camera out of the copy') : T('Put the camera in the copy'),
         onclick: () => { if (busy) return; camOn = !camOn; if (!camOn) cropMode = false; rememberCam(); renderCam(); layoutCam(); syncCam(); render(); } }, T('Camera')),
       camOn && h('button', { type: 'button', class: `edit-chip${cropMode ? '' : ' is-off'}`, 'aria-pressed': String(cropMode),
-        title: T('Drag the camera’s sides to crop it (or hold Alt while dragging)'),
+        title: T('Drag the camera’s sides to crop it (or hold Shift while dragging)'),
         onclick: () => { if (busy) return; cropMode = !cropMode; renderCam(); layoutCam(); } }, T('Crop')),
       camOn && cropped() && h('button', { type: 'button', class: 'edit-chip is-off', title: T('Show the whole camera again'),
         onclick: () => {

@@ -659,7 +659,7 @@ export function planTracks(layout, remove = []) {
 // ---------- camera overlay ----------
 // The editor places the camera as fractions of the picture: x, y (top-left corner) and w (width);
 // the height follows from the shape of the part of the camera that's shown. crop { l, t, r, b } cuts
-// that share of the camera off each side first (Alt+drag a side in the editor, like OBS). In pixels,
+// that share of the camera off each side first (Shift+drag a side in the editor). In pixels,
 // even (4:2:0), kept inside the frame; crop is { x, y, w, h } in camera pixels, or null.
 export function planOverlay(overlay, frame, cam) {
   if (overlay == null) return null;
