@@ -10584,18 +10584,33 @@ function episodeRanges(eps) {
 function sessionLines(events) {
   const lines = new Map();
   const subs = [];
+  // A start that ended in this card (left or finished) rides on that end line as its start time, so each episode reads as
+  // one line "03:05–03:43"; starts with no end yet keep a line of their own, one per episode.
+  const subjectOf = (e) => e.subjectName || e.detail;
+  const startedAt = new Map();
+  const claimed = new Set();
+  const ends = events.filter((e) => e.action === 'exit' || e.action === 'finished').sort((a, b) => a.at - b.at);
+  const ridden = new Set();
+  for (const p of events.filter((e) => e.action === 'play').sort((a, b) => a.at - b.at)) {
+    const end = ends.find((e) => !claimed.has(e) && e.at >= p.at && subjectOf(e) === subjectOf(p));
+    if (!end) continue;
+    claimed.add(end); startedAt.set(end, p.at); ridden.add(p);
+  }
   for (const e of events) {
-    let action = e.action, subject = e.subjectName || e.detail, lang = null;
+    if (ridden.has(e)) continue;
+    let action = e.action, subject = subjectOf(e), lang = null;
     if (action === 'subtitles') {
       const m = /^(.+?) subtitles for (.+)$/.exec(subject);
       if (m) { lang = m[1]; subject = m[2]; subs.push({ e, lang, subject }); continue; }
     }
-    // Each time someone left a video is its own line (each has its own spot); searches stay apart per kind.
-    const ep = action === 'exit' ? null : episodeOf(subject);
-    const key = action === 'exit' ? `exit|${e.at}|${subject}` : action === 'search' ? `search|${e.meta?.mode || ''}|${subject}`
+    // Each time someone left or finished a video is its own line (each has its own spot); starts are one line per episode;
+    // searches stay apart per kind.
+    const own = action === 'exit' || action === 'finished';
+    const ep = own || action === 'play' ? null : episodeOf(subject);
+    const key = own ? `${action}|${e.at}|${subject}` : action === 'search' ? `search|${e.meta?.mode || ''}|${subject}`
       : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
     const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,
-      meta: e.meta || null, whys: new Set() };
+      meta: e.meta || null, whys: new Set(), started: startedAt.get(e) ?? null };
     if (ep) line.ep.eps.push(ep.ep);
     if (action === 'finished') line.whys.add(e.meta?.auto ? 'auto' : e.meta?.why || '');
     line.titles.add(subject);
@@ -10605,7 +10620,7 @@ function sessionLines(events) {
   }
   // Subtitles fetched for something played in the same card ride along with it; the rest get lines of their own.
   for (const s of subs) {
-    const owner = [...lines.values()].find((l) => l.action === 'play' && l.titles.has(s.subject));
+    const owner = [...lines.values()].find((l) => (l.action === 'play' || l.started != null) && l.titles.has(s.subject));
     if (owner) { owner.langs.add(s.lang); continue; }
     const ep = episodeOf(s.subject);
     const key = `subtitles|${s.lang}|${ep ? `${ep.show}|${ep.season}` : s.subject}`;
@@ -10644,7 +10659,8 @@ function activityLine(l) {
       repeats > 1 && h('span', { class: 'act-tag' }, `×${repeats}`),
       ...activityTags(l),
       ...[...l.langs].map((lang) => h('span', { class: 'act-tag', title: T('{0} subtitles', lang) }, T('{0} subs', lang)))),
-    h('time', { class: 'act-time', datetime: new Date(l.at).toISOString() }, clock(l.at)));
+    h('time', { class: 'act-time', datetime: new Date(l.at).toISOString(), ...(l.started != null ? { title: T('Started {0}', clock(l.started)) } : {}) },
+      l.started != null && clock(l.started) !== clock(l.at) ? `${clock(l.started)}–${clock(l.at)}` : clock(l.at)));
 }
 
 // The small facts on exit / finished / search lines: where someone left a video (and how far in that is), how long they

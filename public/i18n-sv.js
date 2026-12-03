@@ -1341,6 +1341,7 @@ export default {
   "autoplay": "autouppspelning",
   "waited {0}": "väntade {0}",
   "skipped {0}": "hoppade över {0}",
+  "Started {0}": "Började {0}",
   "Jumped ahead past this much of it": "Hoppade fram förbi så här mycket",
   "1 result": "1 träff",
   "{0} results": "{0} träffar",
