@@ -5665,7 +5665,7 @@ function saveProgress(force = false) {
   playedSince = 0;
   api('/api/me/progress', { ...jsonPost({ ref, time: done ? null : video.currentTime, duration: video.duration,
     watched, about: watchAbout(current), room: party?.state.token || undefined, auto: auto || undefined,
-    kind: current.kind, id: mediaId(current), ...(done ? { why } : nowFacts()) }), keepalive: true }).catch(() => {}); // why: Activity
+    kind: current.kind, id: mediaId(current), ...(done ? { why, skipped: skippedOf(current) || undefined } : nowFacts()) }), keepalive: true }).catch(() => {}); // why: Activity
 }
 let lastPush = 0;
 // For Activity's "Watching now" (owners): paused or not, and the speed, so the page can count the time on by itself.
@@ -5694,7 +5694,7 @@ function reportPlayerExit(s) {
   }
   const duration = isFinite(video.duration) && video.duration > 0 ? video.duration : null;
   api('/api/activity/exit', { ...jsonPost({ ref, kind: s.kind, id: mediaId(s), about: watchAbout(s), loaded,
-    ...(loaded ? { time: video.currentTime || 0, duration }
+    ...(loaded ? { time: video.currentTime || 0, duration, skipped: skippedOf(s) || undefined }
       : { waited: Math.round((Date.now() - s.openedAt) / 1000), why: s.ready ? 'ready' : 'loading' }) }), keepalive: true }).catch(() => {});
   // medialog: a film closed in its last 30 minutes counts as watched there (the server decides), with the rating popup
   if (loaded && s.ready && duration && s.season == null && !s.medialogSettled) {
@@ -5703,7 +5703,10 @@ function reportPlayerExit(s) {
   }
 }
 // "Loaded" for Activity: the picture actually started moving once (metadata alone can still hang on buffering).
-video.addEventListener('playing', () => { if (current && !current.loadedAt) current.loadedAt = Date.now(); });
+video.addEventListener('playing', () => {
+  if (current && !current.loadedAt) current.loadedAt = Date.now();
+  if (current && current.startPos == null) current.startPos = video.currentTime; // where this sitting began (resume point)
+});
 
 // Watch time for Wrapped and Popular on Lilin: seconds the video really played (not seeking,
 // not paused, not a tab asleep in the background), sent with each progress save.
@@ -5712,9 +5715,19 @@ function countPlayed() {
   const now = Date.now();
   if (playTick != null && !video.paused && !video.seeking) {
     const dt = (now - playTick) / 1000;
-    if (dt > 0 && dt < 3) playedSince += dt;
+    if (dt > 0 && dt < 3) {
+      playedSince += dt;
+      if (current) current.playedMedia = (current.playedMedia || 0) + dt * (video.playbackRate || 1);
+    }
   }
   playTick = video.paused ? null : now;
+}
+// Activity: how much of the video they jumped past this sitting. The position moved further than the video played
+// (media seconds, so 2x speed isn't a skip); rewinds count against it. Whole seconds, 0 when nothing was skipped.
+function skippedOf(s) {
+  if (!s || s.startPos == null || party || !isFinite(video.currentTime)) return 0; // a watch party follows the host
+  countPlayed();
+  return Math.max(0, Math.round(video.currentTime - s.startPos - (s.playedMedia || 0)));
 }
 const watchAbout = (f) => ({ titleKey: titleKeyOf(f.season == null && f.tmdbId ? { tmdbId: f.tmdbId } : f) || undefined,
   title: f.filmTitle || f.canonicalTitle || f.title || f.name || '', season: f.season ?? null, episode: f.episode ?? null });
@@ -10633,6 +10646,13 @@ function activityLine(l) {
 // The small facts on exit / finished / search lines: where someone left a video (and how far in that is), how long they
 // waited for one that never loaded, how a finish happened, how many results a search had.
 const FINISH_TAGS = { credits: 'reached the credits', next: 'pressed Next episode', end: 'watched to the end', auto: 'autoplay' };
+// "skipped 64 min": they jumped ahead (the player compares how far the position moved with how long it played).
+// Under 3 minutes is skip intro / recap and stays quiet.
+function skippedTag(m, tag) {
+  if (!(m.skipped >= 180)) return null;
+  return tag(T('skipped {0}', m.skipped >= 3600 ? `${Math.floor(m.skipped / 3600)} h ${Math.round((m.skipped % 3600) / 60)} min` : `${Math.round(m.skipped / 60)} min`),
+    T('Jumped ahead past this much of it'), ' is-warn');
+}
 function activityTags(l) {
   const m = l.meta || {};
   const tag = (text, title, cls = '') => h('span', { class: `act-tag${cls}`, ...(title ? { title } : {}) }, text);
@@ -10641,9 +10661,10 @@ function activityTags(l) {
       return Number.isFinite(m.waited) ? [tag(T('waited {0}', m.waited >= 60 ? `${Math.round(m.waited / 60)} min` : `${Math.round(m.waited)} s`), null, ' is-warn')] : [];
     }
     const pct = m.duration > 0 ? Math.min(100, Math.round(((m.time || 0) / m.duration) * 100)) : null;
-    return [tag(m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)}` : fmtTime(m.time || 0)), pct != null && tag(`${pct} %`)].filter(Boolean);
+    return [tag(m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)}` : fmtTime(m.time || 0)), pct != null && tag(`${pct} %`),
+      skippedTag(m, tag)].filter(Boolean);
   }
-  if (l.action === 'finished') return [...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w])));
+  if (l.action === 'finished') return [...[...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w]))), skippedTag(m, tag)].filter(Boolean);
   if (l.action === 'search' && Number.isFinite(m.results)) {
     return [m.results ? tag(m.results === 1 ? T('1 result') : T('{0} results', m.results)) : tag(T('no results'), null, ' is-warn')];
   }

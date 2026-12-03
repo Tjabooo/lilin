@@ -1340,6 +1340,8 @@ export default {
   "watched to the end": "såg till slutet",
   "autoplay": "autouppspelning",
   "waited {0}": "väntade {0}",
+  "skipped {0}": "hoppade över {0}",
+  "Jumped ahead past this much of it": "Hoppade fram förbi så här mycket",
   "1 result": "1 träff",
   "{0} results": "{0} träffar",
   "no results": "inga träffar",

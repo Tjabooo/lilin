@@ -4825,13 +4825,13 @@ async function handleApi(req, res, url) {
   // Activity: someone closed the player (or moved on to another video) before the end: where they were, or that it
   // never got going at all (waited: how long they looked at the spinner). Finished ones come with the progress save.
   if (p === '/api/activity/exit' && req.method === 'POST') {
-    const { kind, id, about, time, duration, loaded, waited, why, ref, only } = await readJson(req, 8192);
+    const { kind, id, about, time, duration, loaded, waited, why, ref, only, skipped } = await readJson(req, 8192);
     activity.stoppedPlaying(req, typeof ref === 'string' ? ref : null); // no longer "Watching now"
     if (only === 'stop') return sendJson(res, 200, { ok: true }); // live TV / finished: nothing to log
     const title = await playedTitle({ kind, id, about });
     if (title) {
       const meta = loaded
-        ? { time: secondsOrNull(time) ?? 0, duration: secondsOrNull(duration) ?? undefined }
+        ? { time: secondsOrNull(time) ?? 0, duration: secondsOrNull(duration) ?? undefined, skipped: secondsOrNull(skipped) || undefined }
         : { loaded: false, waited: secondsOrNull(waited) ?? undefined, why: typeof why === 'string' ? why : undefined };
       activity.record(req, 'exit', title, { meta });
     }
@@ -4882,7 +4882,7 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
       // as watch time, but isn't marked finished, so Up next stays on the first episode they slept through.
-      const { ref, time, duration, watched, about, room, live: onAir, auto, why, kind, id, paused, rate, closing } = await readJson(req);
+      const { ref, time, duration, watched, about, room, live: onAir, auto, why, kind, id, paused, rate, closing, skipped } = await readJson(req);
       // Watching a channel counts as watching (Wrapped), but only "Keep watching" makes a resume point.
       if (!onAir) saveProgressAllVersions(user.id, ref, time, duration);
       // Medialog (medialog.js): Watching / progress / Completed there follow what's played here. Not waited for.
@@ -4901,7 +4901,8 @@ async function handleApi(req, res, url) {
       } else if (finishWhy || Number(watched) > 0) activity.stoppedPlaying(req, String(ref || ''));
       if (!onAir && time == null && (finishWhy || (why == null && Number(watched) > 0))) {
         playedTitle({ kind, id, about }).then((title) => title && activity.record(req, 'finished', title, { quietMs: 3 * 3600 * 1000,
-          meta: { why: finishWhy || undefined, auto: auto ? true : undefined, duration: secondsOrNull(duration) ?? undefined } }))
+          meta: { why: finishWhy || undefined, auto: auto ? true : undefined, duration: secondsOrNull(duration) ?? undefined,
+            skipped: secondsOrNull(skipped) || undefined } }))
           .catch(() => {});
       }
       // Watch time for Wrapped and Popular on Lilin (see social.js), with who was in the same room.
