@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-03-letterboxd-festival-year",
+  "date": "2026-12-03",
+  "title": "Letterboxd imports miss fewer films",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Films with an early festival year",
+      "text": "A film Letterboxd dates by its festival premiere (like Terrifier, 2016) was sometimes left out of your import. It now counts in Films and its rating comes along."
+    }
+  ]
+},
+{
   "id": "2026-12-03-live-parked",
   "date": "2026-12-03",
   "title": "Live is taking a break",

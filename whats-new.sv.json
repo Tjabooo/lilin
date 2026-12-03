@@ -1,4 +1,13 @@
 {
+  "2026-12-03-letterboxd-festival-year": {
+    "title": "Letterboxd-importer missar färre filmer",
+    "items": {
+      "Films with an early festival year": {
+        "title": "Filmer med tidigt festivalår",
+        "text": "En film som Letterboxd daterar efter festivalpremiären (som Terrifier, 2016) kom ibland inte med i importen. Nu räknas den under Filmer och betyget följer med."
+      }
+    }
+  },
   "2026-12-03-live-parked": {
     "title": "Live tar en paus",
     "items": {
