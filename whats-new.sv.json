@@ -5,6 +5,10 @@
       "The video's own subtitles come first": {
         "title": "Videons egna undertexter går först",
         "text": "Om du startade något med Spela nu innan undertexterna hade kommit hämtade Lilin ibland en undertextfil gjord för en annan version, så replikerna kom över en minut sent. Nu byter den till videons egna undertexter så fort de finns."
+      },
+      "No more subtitle scraps": {
+        "title": "Inga fler undertextrester",
+        "text": "Vissa uppladdningar har bara några repliker från mitten av ett avsnitt, så det såg ut som att undertexterna saknades helt. Nu hoppar Lilin över dem och tar nästa bästa fil."
       }
     }
   },

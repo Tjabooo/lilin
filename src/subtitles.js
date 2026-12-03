@@ -421,6 +421,13 @@ const ownChecked = new Map(); // key -> Infinity (done) or when a check on a sti
 const OWN_RETRY = 2 * 60 * 1000;
 export function setOwnTracks(source) { ownTracks = source; }
 
+// A subtitle file with only a handful of lines over a few minutes: a scrap, not the episode's subtitles.
+export function isFragment(text) {
+  const times = [...String(text).matchAll(/(\d{1,2}):(\d{2}):(\d{2})[,.]\d{1,3}\s*-->/g)].map((m) => Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]));
+  if (times.length >= 40) return false;
+  return times.length < 3 || Math.max(...times) - Math.min(...times) < 600;
+}
+
 async function download(file, info, lang, { properOnly = false } = {}) {
   const search = async (extra) => (await osFetch(query(searchParams(info, { languages: lang, ...extra })))).data || [];
   // Remuxing/re-encoding changes the hash; the original release is much more likely to be indexed.
@@ -430,30 +437,40 @@ async function download(file, info, lang, { properOnly = false } = {}) {
   // film sit under another release, so look for those before settling.
   if (!results.some(isProperUpload)) results = [...results, ...await search({ ai_translated: 'exclude' })];
   if (!results.length && hash && !properOnly) results = await search({});
-  const best = selectSubtitle(properOnly ? results.filter(isProperUpload) : results, file, info, lang);
   const name = LANG_NAMES[lang];
-  if (!best) throw fail(404, `OpenSubtitles has no ${name} subtitles for this.`);
-
-  await login().catch((e) => console.warn(`[subtitles] ${e.message} Continuing without login.`));
-  let dl;
-  try {
-    dl = await osFetch('/download', { method: 'POST', body: { file_id: best.entry.file_id } });
-  } catch (e) {
-    // A 401 here is nearly always a stale login token (searches worked with the same key a moment ago):
-    // log in again and try once more before calling it a bad key.
-    if (e.status !== 502 || !/API key/.test(e.message)) throw e;
-    token = null; tokenAt = 0;
-    await login().catch(() => {});
-    dl = await osFetch('/download', { method: 'POST', body: { file_id: best.entry.file_id } });
+  // An upload that is only a scrap of the episode (a few lines, minutes long) is skipped for the next best.
+  let pool = properOnly ? results.filter(isProperUpload) : results;
+  let best, text, dl;
+  for (let tries = 0; ; tries++) {
+    best = selectSubtitle(pool, file, info, lang);
+    if (!best) throw fail(404, `OpenSubtitles has no ${name} subtitles for this.`);
+    await login().catch((e) => console.warn(`[subtitles] ${e.message} Continuing without login.`));
+    dl = null;
+    try {
+      dl = await osFetch('/download', { method: 'POST', body: { file_id: best.entry.file_id } });
+    } catch (e) {
+      // A 401 here is nearly always a stale login token (searches worked with the same key a moment ago):
+      // log in again and try once more before calling it a bad key.
+      if (e.status !== 502 || !/API key/.test(e.message)) throw e;
+      token = null; tokenAt = 0;
+      await login().catch(() => {});
+      dl = await osFetch('/download', { method: 'POST', body: { file_id: best.entry.file_id } });
+    }
+    if (!dl.link) throw fail(502, 'OpenSubtitles didn’t return a download link.');
+    let r;
+    try { r = await fetch(dl.link, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }); } catch {
+      throw fail(504, 'The subtitle download didn’t finish.');
+    }
+    if (!r.ok) throw fail(502, `The subtitle download failed (${r.status}).`);
+    text = decodeText(Buffer.from(await r.arrayBuffer()));
+    if (!/-->/.test(text)) throw fail(502, 'The subtitle file OpenSubtitles sent wasn’t readable.');
+    if (!isFragment(text)) break;
+    if (tries >= 2) throw fail(404, `OpenSubtitles only has scraps of ${name} subtitles for this.`);
+    console.warn(`[subtitles] skipped a ${name} upload for ${path.basename(file)}: only a fragment of the episode`);
+    noteDownloadsLeft(dl.remaining);
+    const used = best.sub;
+    pool = pool.filter((r) => r !== used);
   }
-  if (!dl.link) throw fail(502, 'OpenSubtitles didn’t return a download link.');
-  let r;
-  try { r = await fetch(dl.link, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }); } catch {
-    throw fail(504, 'The subtitle download didn’t finish.');
-  }
-  if (!r.ok) throw fail(502, `The subtitle download failed (${r.status}).`);
-  const text = decodeText(Buffer.from(await r.arrayBuffer()));
-  if (!/-->/.test(text)) throw fail(502, 'The subtitle file OpenSubtitles sent wasn’t readable.');
   const auto = isAutoUpload(best.sub);
   const out = auto ? autoSidecarPath(file, lang) : sidecarPath(file, lang);
   await fs.promises.mkdir(path.dirname(out), { recursive: true });

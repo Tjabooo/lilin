@@ -9,6 +9,9 @@ const upload = (id, extra = {}) => ({ attributes: {
   language: 'sv', release: 'The.Odyssey.2026', files: [{ file_id: id, file_name: `sub${id}.srt` }], ...extra,
 } });
 const video = 'The.Odyssey.2026.1080p.BluRay.mp4';
+// A whole film's worth of lines (a few lines over a minute or two counts as a scrap and is skipped).
+const stamp = (x) => `00:${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')},000`;
+const fullSrt = (first) => Array.from({ length: 60 }, (_, i) => `${i + 1}\n${stamp(1 + i * 50)} --> ${stamp(2 + i * 50)}\n${i ? `Line ${i + 1}` : first}\n`).join('\n');
 
 test('subtitles by people beat an AI translation of the exact release', () => {
   const best = selectSubtitle([
@@ -62,7 +65,7 @@ async function withApi(uploads, run) {
       downloads.push(id);
       return { ok: true, status: 200, json: async () => ({ link: `https://dl.invalid/${id}`, remaining: 5 }) };
     }
-    return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(`1\n00:00:01,000 --> 00:00:02,000\nfile ${u.pathname}\n`) };
+    return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(fullSrt(`file ${u.pathname}`)) };
   };
   try {
     return await run(downloads);
