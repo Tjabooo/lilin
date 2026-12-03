@@ -10659,8 +10659,7 @@ function activityLine(l) {
       repeats > 1 && h('span', { class: 'act-tag' }, `×${repeats}`),
       ...activityTags(l),
       ...[...l.langs].map((lang) => h('span', { class: 'act-tag', title: T('{0} subtitles', lang) }, T('{0} subs', lang)))),
-    h('time', { class: 'act-time', datetime: new Date(l.at).toISOString(), ...(l.started != null ? { title: T('Started {0}', clock(l.started)) } : {}) },
-      l.started != null && clock(l.started) !== clock(l.at) ? `${clock(l.started)}–${clock(l.at)}` : clock(l.at)));
+    h('time', { class: 'act-time', datetime: new Date(l.at).toISOString() }, clock(l.at)));
 }
 
 // The small facts on exit / finished / search lines: where someone left a video (and how far in that is), how long they
@@ -10676,6 +10675,11 @@ function skippedTag(m, tag) {
 function activityTags(l) {
   const m = l.meta || {};
   const tag = (text, title, cls = '') => h('span', { class: `act-tag${cls}`, ...(title ? { title } : {}) }, text);
+  // When the episode this line ends was started (the start has no line of its own any more).
+  const started = l.started != null ? [tag(T('started {0}', clock(l.started)))] : [];
+  return [...started, ...endTags(l, m, tag)];
+}
+function endTags(l, m, tag) {
   if (l.action === 'exit') {
     if (m.loaded === false) {
       return Number.isFinite(m.waited) ? [tag(T('waited {0}', m.waited >= 60 ? `${Math.round(m.waited / 60)} min` : `${Math.round(m.waited)} s`), null, ' is-warn')] : [];
