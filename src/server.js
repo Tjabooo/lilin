@@ -825,8 +825,11 @@ const LISTS = {
   'trending-all': ['/trending/all/week', null],
   'trending-movie': ['/trending/movie/week', 'movie'],
   'trending-tv': ['/trending/tv/week', 'tv'],
-  'popular-movie': ['/movie/popular', 'movie'],
-  'popular-tv': ['/tv/popular', 'tv'],
+  // TMDB's raw /tv/popular is topped by daily talk shows, news and decades-old reruns (Watch What Happens Live, Tagesschau,
+  // Johnny Carson), and /movie/popular by unreleased 0-vote titles. Discover with a vote floor, no talk/news/reality/soap/kids,
+  // and (for shows) an episode in the last year keeps the rows to things people actually watch now.
+  'popular-movie': ['/discover/movie', 'movie', () => ({ sort_by: 'popularity.desc', include_adult: 'false', 'vote_count.gte': '200', 'primary_release_date.lte': daysFromNow(0) })],
+  'popular-tv': ['/discover/tv', 'tv', () => ({ sort_by: 'popularity.desc', include_adult: 'false', without_genres: '10762,10763,10764,10766,10767', 'vote_count.gte': '150', 'air_date.gte': daysFromNow(-365) })],
   'top-movie': ['/movie/top_rated', 'movie'],
   'top-tv': ['/tv/top_rated', 'tv'],
   'cinemas': ['/movie/now_playing', 'movie'],

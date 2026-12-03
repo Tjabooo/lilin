@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-03-popular-rows",
+  "date": "2026-12-03",
+  "title": "Popular rows show what people actually watch",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Popular shows and films",
+      "text": "The Popular rows on Home, Films and Shows no longer fill up with daily talk shows, news, soaps or films nobody has seen yet. Shows need a new episode in the last year."
+    }
+  ]
+},
+{
   "id": "2026-12-03-skip-recap-intro",
   "date": "2026-12-03",
   "title": "Skip recap and Skip intro show up more",

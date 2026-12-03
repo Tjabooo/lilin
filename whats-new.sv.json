@@ -1,4 +1,13 @@
 {
+  "2026-12-03-popular-rows": {
+    "title": "Populärt visar det folk faktiskt tittar på",
+    "items": {
+      "Popular shows and films": {
+        "title": "Populära serier och filmer",
+        "text": "Populärt-raderna på Hem, Filmer och Serier fylls inte längre av dagliga pratshower, nyheter, såpor eller filmer som ingen har sett än. Serier måste ha fått ett nytt avsnitt det senaste året."
+      }
+    }
+  },
   "2026-12-03-skip-recap-intro": {
     "title": "Hoppa över sammanfattning och intro syns oftare",
     "items": {
