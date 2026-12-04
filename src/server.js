@@ -12,12 +12,10 @@ import * as cast from './cast.js';
 import * as converter from './convert.js';
 import * as torrents from './torrents.js';
 import * as subtitles from './subtitles.js';
-import { initSubfix, wordFiles, ordinaryWord, looksOcr, titleKeyOf } from './subfix.js';
-import { initProofread, setProofreadGuards } from './subllm.js';
+import { initSubfix } from './subfix.js';
 import { createMagicSearch } from './magic-search.js';
 import { createQuoteSearch } from './quote-search.js'; // lines: quote search over the subtitles on the server
 import { cleanSubtitle } from './subfix.js'; // lines: OCR'd English is tidied before it's indexed
-import { applyProofread } from './subllm.js'; // lines
 import * as subsync from './subsync.js';
 import { SubDoctor } from './subdoctor.js';
 import * as activity from './activity.js';
@@ -432,7 +430,7 @@ function quoteLanguages() {
   return [...langs].filter((l) => subtitles.validLang(l));
 }
 const quotes = createQuoteSearch({ cacheDir: CACHE_DIR, library: () => liveLibrary(), languages: quoteLanguages,
-  clean: (text, srt, lang) => (lang === 'en' ? cleanSubtitle(applyProofread(srt, text).text, { lang }) : text),
+  clean: (text, srt, lang) => (lang === 'en' ? cleanSubtitle(text, { lang }) : text),
   log: (m) => console.log(`[lines] ${m}`) });
 if (quoteSearchOn()) quotes.start();
 let quoteLibrary = { at: 0, items: [] }; // searches run as you type: the library is looked at once a minute
@@ -491,16 +489,6 @@ async function castOf(video) {
   return (d.cast || []).flatMap((c) => (c.roles ? c.roles.map((r) => ({ name: r.character, main: r.episode_count >= 3 })) : [{ name: c.character, main: c.order < 20 }])).filter((c) => c.name);
 }
 subtitles.setCharacterSource(castOf);
-// English subtitles are proofread once by a local language model when SUBTITLE_LLM_URL is set
-// (subllm.js): the whole library in the background, what's being watched first.
-initProofread({
-  llmUrl: process.env.SUBTITLE_LLM_URL,
-  llmModel: process.env.SUBTITLE_LLM_MODEL,
-  cacheDir: path.join(CACHE_DIR, 'subtitle-proofread'),
-  mediaRoots: [MEDIA_DIR],
-  characters: castOf,
-  title: (video) => parseFile(video).title,
-});
 // MAGIc search (magic-search.js): a film or show from what someone remembers, found through
 // Wikipedia's plot write-ups and TMDB (no language model). MAGIC_SEARCH=off hides it.
 const magicOn = () => process.env.MAGIC_SEARCH !== 'off' && tmdbOn();
@@ -531,11 +519,6 @@ const magic = createMagicSearch({
 });
 const magicUses = new Map(); // user id → recent search times (a few dozen an hour each)
 
-setProofreadGuards({
-  known: wordFiles, ordinary: ordinaryWord, reference: (srt) => subtitles.cachedReference(srt),
-  // Only OCR-made subtitles are worth the model (subfix.looksOcr).
-  ocr: (srt, text, characters) => looksOcr(text, { characters, title: titleKeyOf(srt) }),
-});
 // Broken English subtitles are guided by a human-made one of the same episode (subtitles.js).
 subtitles.setReferenceSource({
   dir: path.join(CACHE_DIR, 'subtitle-references'),

@@ -263,7 +263,7 @@ function decode(buf) {
 // ---------- fixing ----------
 const entry = (w) => (lexicon && lexicon.words[w.toLowerCase()]) || null;
 const fileCount = (w) => entry(w)?.[3] || 0;
-// How many library subtitles use this word (any case); for the proofreader's guards.
+// How many library subtitles use this word (any case).
 export const wordFiles = (lower) => fileCount(lower);
 
 // How clean files write this word mid-sentence: 'cap', 'upper' or null (lowercase / unsure).
@@ -495,8 +495,7 @@ export function wantsReference(srt, { characters = [], title = '' } = {}) {
   return casingBroken(cues, nameTable(characters, title));
 }
 
-// Does this English subtitle look made by OCR (read off a disc's picture subtitles)? Only those go to
-// the language model (subllm.js): proofreading a clean subtitle costs the GPU and only adds noise.
+// Does this English subtitle look made by OCR (read off a disc's picture subtitles)?
 // Signs: casing that's broken (names in lowercase), l/I mix-ups ("l'm", "lt's", a lone "l", "wiIl"),
 // digits inside words, split contractions ("don t", "he' s") and words glued together ("Ofcourse",
 // "areyou"). Measured on the library: clean subtitles stay under the limits, OCR'd ones far above.
@@ -729,7 +728,7 @@ export function fixEnglishSrt(srt, { characters = [], title = '', reference = nu
 
 // Cached by file path + modification time + word list age.
 // characters: the film's or show's cast list (character names) from TMDB, when known.
-// variant: anything else that changed the text before it got here (the proofreader's fix count).
+// variant: anything else that changed the text before it got here (part of the cache key).
 export function cleanSubtitle(text, { lang, file = '', mtimeMs = 0, characters = [], reference = null, variant = 0 } = {}) {
   if (lang !== 'en' || process.env.SUBTITLE_FIX === 'off') return text;
   const key = `${file}|${mtimeMs}|${variant}|${lexicon?.at || 0}|${characters.length}|${reference?.length || 0}`;

@@ -31,7 +31,7 @@ test('lines API: a quote finds its film', { timeout: 30000 }, async () => {
   let port = 0;
   const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, TEMP: process.env.TEMP, TMP: process.env.TMP,
     PORT: '0', DATA_DIR: data, MEDIA_DIR: media, ADMIN_EMAILS: 'owner@t.test', CONVERT: 'off', SUBSYNC: 'off', CAST_APPLETV: 'off', NOTES_OCR: 'off',
-    SERVER_IP: '127.0.0.1', SUBTITLE_LLM: 'off' };
+    SERVER_IP: '127.0.0.1' };
   const child = spawn(process.execPath, ['server.js'], { cwd: app, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   const exited = new Promise((r) => child.once('exit', r));
   await new Promise((resolve, reject) => {

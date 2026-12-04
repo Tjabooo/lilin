@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf, looksEnglish } from './subfix.js';
-import { applyProofread, enqueue as queueProofread } from './subllm.js';
 import { tidySigns } from './subsigns.js';
 import { unrollCaptions, unshout, fillForeignParts, languageGaps } from './subcaptions.js';
 
@@ -561,15 +560,6 @@ export async function readSubtitle(file, lang, { forced = false } = {}) {
   if (!forced && !/\.forced\./i.test(p)) {
     try { text = fillForeignParts(text, decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`))); } catch { /* no forced track */ }
   }
-  let proofread = 0;
-  if (lang === 'en') {
-    // A language model's proofreading (subllm.js), once it has read this file; this one and the
-    // next episode go to the front of its queue.
-    ({ text, count: proofread } = applyProofread(p, text));
-    queueProofread(p, true);
-    const next = nextSidecar(file);
-    if (next) queueProofread(next, true);
-  }
   // English text that came from OCR gets its names, acronyms and I/l mix-ups fixed (see subfix.js),
   // with a human-made subtitle of the same episode as a guide when one has been fetched.
   const reference = lang === 'en' ? await referenceFor(file, p, text, characters) : null;
@@ -585,7 +575,7 @@ export async function readSubtitle(file, lang, { forced = false } = {}) {
   let speakers = [];
   if (lang === 'en') ({ text, names: speakers } = unshout(text));
   const names = speakers.length ? [...characters, ...speakers] : characters;
-  return assBraces(cleanSubtitle(text, { lang, file: p, mtimeMs: st.mtimeMs, variant: proofread, characters: names, reference }));
+  return assBraces(cleanSubtitle(text, { lang, file: p, mtimeMs: st.mtimeMs, variant: 0, characters: names, reference }));
 }
 
 // Subtitles made for 3D side-by-side video repeat every cue with the same timing and text, placed once
@@ -777,19 +767,7 @@ async function downloadReference(best) {
   return decodeText(Buffer.from(await r.arrayBuffer()));
 }
 
-const VIDEO_FILE = /\.(mkv|mp4|m4v|mov|webm|avi)$/i;
-function nextVideo(video) {
-  let names;
-  try { names = fs.readdirSync(path.dirname(video)).filter((n) => VIDEO_FILE.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); } catch { return null; }
-  const at = names.indexOf(path.basename(video));
-  return at >= 0 && names[at + 1] ? path.join(path.dirname(video), names[at + 1]) : null;
-}
-function nextSidecar(video) {
-  const next = nextVideo(video);
-  return next ? findSidecar(next, 'en') : null;
-}
-
-// The reference saved for this subtitle, if any (the proofreader keeps words it contains).
+// The reference saved for this subtitle, if any.
 export function cachedReference(srtPath) {
   if (!refDir) return null;
   let ref;
@@ -797,6 +775,7 @@ export function cachedReference(srtPath) {
   return titleCased(ref) ? null : ref;
 }
 
+const VIDEO_FILE = /\.(mkv|mp4|m4v|mov|webm|avi)$/i;
 function prefetchNext(video, characters) {
   let names;
   try { names = fs.readdirSync(path.dirname(video)).filter((n) => VIDEO_FILE.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); } catch { return; }
