@@ -4469,6 +4469,16 @@ async function announceArrivals(hash, arrived, claimants) {
 
 // /api/client/report: a few log lines a minute per person at most.
 const clientReports = new Map();
+// A voice assistant or script on a home machine acting for the owner ("remove X as a friend", "read me the
+// open bug reports"): HOUSE_TOKEN straight from the home network plus `x-lilin-as: owner`, and only these calls.
+const OWNER_AGENT_CALLS = [
+  ['GET', /^\/api\/friends(\/search)?$/],
+  ['POST', /^\/api\/friends\/(request|accept|remove)$/],
+  ['GET', /^\/api\/ideas$/],
+  ['POST', /^\/api\/ideas\/[a-f0-9]{8}$/],
+  ['GET', /^\/api\/activity$/],
+];
+const ownerAgentCall = (method, p) => OWNER_AGENT_CALLS.some(([m, re]) => m === method && re.test(p));
 
 async function handleApi(req, res, url) {
   const p = url.pathname;
@@ -4564,12 +4574,14 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { device: got.device, profiles });
   }
 
-  activity.seen(req);
+  const asOwner = req.headers['x-lilin-as'] !== undefined;
+  if (asOwner && !(req.headers['x-lilin-as'] === 'owner' && house.agentAllowed(req) && ownerAgentCall(req.method, p))) throw new HttpError(403, 'Not allowed.');
+  if (!asOwner) activity.seen(req);
   { // video requests often come without the Access email: remember who this visitor's address is
     const email = String(req.headers['cf-access-authenticated-user-email'] || '').trim().toLowerCase();
     if (email && req.headers['cf-connecting-ip']) load.noteVisitor(req.headers['cf-connecting-ip'], accounts.displayNameFor(email));
   }
-  const user = accounts.userFor(req);
+  const user = asOwner ? accounts.ownerUser() : accounts.userFor(req);
   // Live updates (live.js): one stream per open page, and every successful change announces itself.
   if (p === '/api/events' && req.method === 'GET') return live.subscribe(req, res, { userId: user.id, admin: activity.isAdmin(req), notes: activity.isAdmin(req) && Boolean(user.canSeeNotes), clips: canSeeClips(req), tab: url.searchParams.get('tab') });
   if (req.method === 'POST') res.once('finish', () => live.afterRequest(p, res.statusCode, { userId: user.id, tab: req.headers['x-lilin-tab'] }));
@@ -5755,7 +5767,7 @@ async function handleApi(req, res, url) {
   }
 
   if (p === '/api/activity') {
-    if (!activity.isAdmin(req) && !user?.canSeeActivity) throw new HttpError(403, 'Only the server’s owner can see activity.');
+    if (!asOwner && !activity.isAdmin(req) && !user?.canSeeActivity) throw new HttpError(403, 'Only the server’s owner can see activity.');
     const sp = url.searchParams;
     return sendJson(res, 200, activity.report({ limit: sp.get('limit'), user: sp.get('user') || null, q: sp.get('q') || '', since: sp.get('since') }));
   }
