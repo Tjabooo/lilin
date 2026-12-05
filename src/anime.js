@@ -465,11 +465,16 @@ export function resolve(parsed, ctx) {
   if (parsed.episodes) {
     if (parsed.seasons?.length === 1) {
       const n = parsed.seasons[0];
+      // S00: TMDB's specials, numbered the way TMDB numbers them ("K-ON! - S00E19 (OVA)"). Not part of the
+      // absolute count, so never one of the regular episodes (Ace of Diamond's OVAs played as S01E01-E04).
       const t = seasonRange(ctx, n);
-      const named = namedSeason(ctx, n);
+      const named = n === 0 ? null : namedSeason(ctx, n);
       for (const e of parsed.episodes) {
         const first = t?.first || 1;
-        if (t && e >= first && e < first + t.count) out.push({ season: n, episode: e }); // TMDB's own number
+        // S00: TMDB's specials, numbered as TMDB numbers them ("K-ON! - S00E19 (OVA)"). Never on the absolute
+        // count: Ace of Diamond's "S00E01 OVA 1" played as S01E01.
+        if (n === 0) out.push({ season: 0, episode: e });
+        else if (t && e >= first && e < first + t.count) out.push({ season: n, episode: e }); // TMDB's own number
         // Counted within the season, also past TMDB's end of it: AoT "S04E29" (The Final Chapters, specials
         // on TMDB) stays season 4 instead of absolute episode 29 (S02E04).
         else if (t && (e <= t.count || e < t.start)) add(t.start + e - 1);

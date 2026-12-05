@@ -41,6 +41,8 @@ export function parseName(raw, { file = true, allowEmpty = false } = {}) {
   const bare = ep?.index === 0;
   let title = bare ? '' : cutAt.length ? name.slice(0, Math.min(...cutAt)) : name;
   title = title.replace(/[\s\-([]+$/g, '').replace(/\s+/g, ' ').trim() || (bare && allowEmpty ? '' : name.trim());
+  // "Kuroshitsuji - OVA (S00E02)": a special's label isn't part of the show's name.
+  if (ep && Number(ep[1]) === 0) title = title.replace(/(?:\s+-)?\s+(?:OVAs?|OADs?|ONAs?|Specials?|SP)$/i, '').trim() || title;
   return {
     title,
     year: year ? Number(year[1]) : null,

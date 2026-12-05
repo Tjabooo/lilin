@@ -91,6 +91,17 @@ test('every naming convention lands on TMDB’s season and episode', () => {
   assert.deepEqual(episodesInSeason('[Judas] Jujutsu Kaisen (Season 2) [1080p] (Batch)', 1, jjk), Array.from({ length: 23 }, (_, i) => 25 + i));
 });
 
+test('S00 is TMDB’s specials: never placed on the regular episodes', () => {
+  const kon = ctxOf({ title: 'K-ON!', keys: ['K-ON!'], seasons: [12, 24], entries: [[['K-ON!'], 12], [['K-ON!!'], 24]] });
+  assert.equal(place('[MTBB] K-ON! - S00E19 (OVA) (BD 1080p) [78AA63C8].mkv', kon), 'S0E19');
+  assert.equal(place('Ace of Diamond S00E01 OVA 1 Face.mp4', kon), null, 'another show');
+  assert.equal(place('[Judas] Black Clover - S00E02 [1080p].mkv', clover), 'S0E2');
+  assert.deepEqual(episodesIn('[Judas] Black Clover - S00E02 [1080p].mkv', 0, clover), [2]);
+  assert.deepEqual(episodesIn('[Judas] Black Clover - S00E02 [1080p].mkv', 1, clover), []);
+  assert.equal(parseName('[sam] Kuroshitsuji - OVA (S00E02) [BD 1080p FLAC] [442919EC].mkv').title, 'Kuroshitsuji');
+  assert.equal(parseName('Ace of Diamond S00E01 OVA 1 Face.mp4').title, 'Ace of Diamond');
+});
+
 test('without a context: what the name says, season 1 when it names none', () => {
   assert.deepEqual(episodesIn('[SubsPlease] Dandadan - 05 (1080p) [ABCDEF12].mkv', 1), [5]);
   assert.deepEqual(episodesIn('[SubsPlease] Dandadan S2 - 05 (1080p) [ABCDEF12].mkv', 2), [5]);
