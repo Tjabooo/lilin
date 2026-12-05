@@ -268,3 +268,18 @@ test('rooms going on show on Live for whoever the server allows, until the host 
   const later = rooms.plan(a, media, now + 3600000);
   assert.ok(!rooms.openRooms(b, () => true).some((r) => r.token === later.token), 'planned parties stay in their own list');
 });
+
+test('a planned party brought back after a restart keeps counting revisions up for its viewers', () => {
+  let now = 1_000_000; const saved = new Map();
+  const store = { save: (room) => saved.set(room.token, { token: room.token, creator: room.creator, creatorName: room.creatorName, media: room.media,
+    startsAt: room.startsAt, people: [...room.people], created: room.created }), remove: (token) => saved.delete(token), load: () => [...saved.values()] };
+  const rooms = new WatchRooms({ now: () => now, store });
+  const { token } = rooms.plan(a, media, now + 60000);
+  rooms.join(token, a, ac);
+  for (let i = 0; i < 50; i++) { now += 10; rooms.control(token, a, ac, i % 2 ? 'pause' : 'play', i); }
+  const before = rooms.snapshot(rooms.room(token)).revision;
+  now += 5000; // Lilin restarts
+  const again = new WatchRooms({ now: () => now, store });
+  const after = again.join(token, a, ac);
+  assert.ok(after.revision > before, `${after.revision} > ${before}`);
+});

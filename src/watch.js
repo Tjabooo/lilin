@@ -30,9 +30,11 @@ export class WatchRooms {
     this.rooms.set(token, this.blank({ token, creator, creatorName, media, position, startsAt, created, people }));
   }
 
+  // Revisions start at the clock, so a planned party brought back after a restart counts on from above what its
+  // viewers last saw: they drop older revisions, and from 0 they ignored the host's play, pause and seek.
   blank({ token, creator, creatorName, media, position = 0, startsAt = null, created = this.now(), people = [] }) {
     return { token, creator, creatorName: String(creatorName || '').slice(0, 80), media, members: new Map(), host: null,
-      position, playing: false, wantPlay: false, at: this.now(), created, touched: this.now(), revision: 0,
+      position, playing: false, wantPlay: false, at: this.now(), created, touched: this.now(), revision: this.now(),
       startsAt, started: false, people: new Set(people), chat: [], chatSeq: 0, download: null, live: null, listed: true };
   }
 
