@@ -68,3 +68,27 @@ export function decodeSubtitle(buf, lang = '') {
   }
   return text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
 }
+
+// SRT as players expect it: numbered cues apart by one blank line, "HH:MM:SS,mmm" times. Hand-made and older files
+// leave out the blank line between cues (a cue number and the next timing then showed up as text, and a site's ad
+// stuck to the last line took that line with it when the ad was removed), write "00:00:2,00" or no milliseconds at
+// all, which WebVTT and browsers throw away. Lines that aren't timings stay text; blank lines inside a cue go.
+const TIMING = /^\s*(\d{1,3}):(\d{1,2}):(\d{1,2})(?:[,.](\d{1,3}))?\s*-->\s*(\d{1,3}):(\d{1,2}):(\d{1,2})(?:[,.](\d{1,3}))?(.*)$/;
+const CUE_NUMBER = /^\s*\d+(?:\.\d+)?\s*$/;
+const two = (n) => String(Number(n)).padStart(2, '0');
+const time = (h, m, s, f) => `${two(h)}:${two(m)}:${two(s)},${String(f || '0').padEnd(3, '0')}`;
+export function normalizeSrt(text) {
+  const lines = String(text).split('\n');
+  if (!lines.some((l) => TIMING.test(l))) return String(text); // not SRT: left as it is
+  const cues = [];
+  let cue = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = TIMING.exec(lines[i]);
+    if (!m) { if (cue && lines[i].trim()) cue.text.push(lines[i].replace(/\s+$/, '')); continue; }
+    // The number of this cue, written right above its timing, belongs to it and not to the cue before.
+    if (cue && i > 0 && CUE_NUMBER.test(lines[i - 1]) && cue.text.at(-1) === lines[i - 1].replace(/\s+$/, '')) cue.text.pop();
+    cue = { timing: `${time(m[1], m[2], m[3], m[4])} --> ${time(m[5], m[6], m[7], m[8])}${m[9].replace(/\s+$/, '')}`, text: [] };
+    cues.push(cue);
+  }
+  return `${cues.filter((c) => c.text.length).map((c, i) => `${i + 1}\n${c.timing}\n${c.text.join('\n')}`).join('\n\n')}\n`;
+}

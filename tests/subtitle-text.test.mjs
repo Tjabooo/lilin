@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { decodeSubtitle, sidecarLanguage } from '../src/subtitle-text.js';
-import { findSidecar, readSubtitle } from '../src/subtitles.js';
+import { decodeSubtitle, normalizeSrt, sidecarLanguage } from '../src/subtitle-text.js';
+import { findSidecar, readSubtitle, srtToVtt } from '../src/subtitles.js';
 import { parseCues } from '../src/subsync.js';
 import { SubDoctor } from '../src/subdoctor.js';
 
@@ -57,4 +57,38 @@ test('a UTF-16 release subtitle is adopted, served and not called unreadable', a
     assert.deepEqual(await doctor.check(video, 'v', srt), { status: 'ok' });
     assert.ok(fs.existsSync(srt), 'kept where it is');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// Real files on the server: Eureka S01E01 and JAG S01E01 end with tvsubtitles.net's ad stuck to the last line, Journey
+// to the West (2013) numbers repeated lines "156.1" with no blank line, Oldboy writes a timing without milliseconds.
+test('cues without blank lines between them, odd times and ads stuck to the last line', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-srt-shape-'));
+  try {
+    const video = path.join(dir, 'Eureka.S01E01.mp4');
+    fs.writeFileSync(video, '');
+    fs.writeFileSync(path.join(dir, 'Eureka.S01E01.en.srt'), [
+      '1', '00:00:53,572 --> 00:00:54,869', 'Walter?', '',
+      '156', '00:18:08,166 --> 00:18:12,874', "I'll go!", '156.1', '00:18:22,080 --> 00:18:25,152', "I'll go again!", '',
+      '157', '00:20:00,000 --> 00:20:01,000', '3', '',
+      '158', '01:58:00 --> 01:59:00', 'No milliseconds', '',
+      '1294', '01:23:13,774 --> 01:23:15,503', 'Jo, call Henry.', '9999', '00:00:0,500 --> 00:00:2,00',
+      '<font color="#ffff00" size=14>www.tvsubtitles.net</font>', '',
+    ].join('\r\n'));
+    const vtt = srtToVtt(await readSubtitle(video, 'en'));
+    assert.match(vtt, /00:18:08\.166 --> 00:18:12\.874\nI'll go!\n\n/, 'the next cue’s number is not shown as text');
+    assert.match(vtt, /00:18:22\.080 --> 00:18:25\.152\nI'll go again!/);
+    assert.match(vtt, /00:20:00\.000 --> 00:20:01\.000\n3\n/, 'a line that is only a number stays');
+    assert.match(vtt, /01:58:00\.000 --> 01:59:00\.000\nNo milliseconds/);
+    assert.match(vtt, /Jo, call Henry\./, 'the last line stays when the ad goes');
+    assert.doesNotMatch(vtt, /tvsubtitles|9999/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('an arrow inside a line doesn’t end the cue in WebVTT', () => {
+  const vtt = srtToVtt('1\n00:00:01,000 --> 00:00:02,000\n"beast people" --> "beastkin"\n');
+  assert.match(vtt, /00:00:01\.000 --> 00:00:02\.000\n"beast people" --&gt; "beastkin"/);
+});
+
+test('normalizeSrt leaves text that has no SRT timings alone', () => {
+  assert.equal(normalizeSrt('WEBVTT\n\n00:01.000 --> 00:02.000\nHi'), 'WEBVTT\n\n00:01.000 --> 00:02.000\nHi');
 });

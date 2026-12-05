@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf, looksEnglish } from './subfix.js';
 import { tidySigns } from './subsigns.js';
 import { unrollCaptions, unshout, fillForeignParts, languageGaps } from './subcaptions.js';
-import { decodeSubtitle, sidecarLanguage } from './subtitle-text.js';
+import { decodeSubtitle, normalizeSrt, sidecarLanguage } from './subtitle-text.js';
 
 const API_KEY = process.env.OPENSUBTITLES_API_KEY || '';
 const USER = process.env.OPENSUBTITLES_USER || '';
@@ -566,11 +566,11 @@ export async function readSubtitle(file, lang, { forced = false } = {}) {
   const p = forced ? forcedSidecar(file, lang) : findSidecar(file, lang);
   if (!p) throw fail(404, 'Those subtitles aren’t on the server.');
   const [buf, st, characters] = await Promise.all([fs.promises.readFile(p), fs.promises.stat(p), lang === 'en' ? charactersFor(file) : []]);
-  let text = decodeText(buf, lang);
+  let text = normalizeSrt(decodeText(buf, lang));
   // Lines in another language (Spanish in an English show) often sit only in the forced track: added where
   // the full subtitles have nothing, or just "NURIA, IN SPANISH:".
   if (!forced && !/\.forced\./i.test(p)) {
-    try { text = fillForeignParts(text, decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`), lang)); } catch { /* no forced track */ }
+    try { text = fillForeignParts(text, normalizeSrt(decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`), lang))); } catch { /* no forced track */ }
   }
   // English text that came from OCR gets its names, acronyms and I/l mix-ups fixed (see subfix.js),
   // with a human-made subtitle of the same episode as a guide when one has been fetched.
@@ -818,7 +818,8 @@ export function srtToVtt(srt) {
     const at = lines.findIndex((l) => l.includes('-->'));
     if (at < 0) { cues.push({ raw: cue }); continue; }
     const timing = lines[at].trim();
-    const text = lines.slice(at + 1).join('\n').replace(/\s+$/, '');
+    // An arrow in the text ("beast people" --> "beastkin") would end the cue in WebVTT.
+    const text = lines.slice(at + 1).join('\n').replace(/\s+$/, '').replace(/-->/g, '--&gt;');
     const prev = cues[cues.length - 1];
     if (prev && prev.timing === timing) {
       if (text) prev.text = prev.text ? `${prev.text}\n${text}` : text;
