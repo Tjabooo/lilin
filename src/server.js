@@ -3814,8 +3814,24 @@ async function handlePlay(req, res, url) {
     return sendPartialPiece(req, res, url, { id, variant });
   }
   if (PHONE_VARIANT.test(variant)) return sendPhonePiece(req, res, url, { kind, id, variant });
+  let file = await streamFile(kind, id, variant);
+  // A link keeps serving the file it was made for: an MP4 or browser copy finishing mid-playback would otherwise
+  // answer the player's next range requests from a file with another size and layout (until it switches over).
+  let named = null;
+  try { named = decodeURIComponent(url.pathname.split('/').pop() || ''); } catch { /* not a name */ }
+  if (named && path.basename(file) !== named) file = (await linkedPlayFile(kind, id, named)) || file;
   // Library files name their stream for House → Sharing (cheap); downloads keep the file's own name.
-  return sendVideo(req, res, await streamFile(kind, id, variant), { label: kind === 'lib' ? streamLabel(librarySource(id)) : null });
+  return sendVideo(req, res, file, { label: kind === 'lib' ? streamLabel(librarySource(id)) : null });
+}
+// The version of a video named `name` that a play link was made for (the original, its MP4 copy or a browser
+// copy of either), if it's still there.
+async function linkedPlayFile(kind, id, name) {
+  let source;
+  try { source = kind === 'lib' ? librarySource(id) : await downloadSource(id); } catch { return null; }
+  const twin = converter.needsConversion(source) ? converter.twinPath(source) : null;
+  const versions = [source, twin].filter(Boolean);
+  return [...versions, ...versions.flatMap((f) => [converter.fixPath(f), converter.h264Path(f)])]
+    .find((f) => f && path.basename(f) === name && fs.existsSync(f)) || null;
 }
 
 // The adaptive stream (TV apps on a slow or uneven connection): an HLS master playlist over the live 1080p
@@ -4064,7 +4080,7 @@ async function sendVideo(req, res, file, { captionUrl, headers = {}, label = nul
   }
 
   res.writeHead(status, { ...base, 'Content-Length': end - start + 1 });
-  if (req.method === 'HEAD') return res.end();
+  if (req.method === 'HEAD' || size === 0) return res.end(); // nothing to read (an empty file can't be read from byte 0 to -1)
   const meter = trackStream(req, file, size, label);
   const read = fs.createReadStream(file, { start, end, highWaterMark: STREAM_READ_BYTES });
   read.on('data', (chunk) => meter.add(chunk.length));
