@@ -96,14 +96,18 @@ function describe(name) {
 // A cinema recording, by its release name: the camera and telesync tags in their many spellings, and "LINE"
 // audio (sound taken from a cinema's line feed), which uploaders keep even when they call the picture "WEB"
 // ("Project Hail Mary 2026 1080p WEB Line AC3 H264-DJT"). LINE, MIC and MD only count after the year or the
-// resolution, so titles like "The Thin Red Line" or "Line of Duty" stay clean.
+// resolution, so titles like "The Thin Red Line" or "Line of Duty" stay clean. The camera tags don't count in the title
+// either, when there is a year, resolution or episode number after it: the 2018 film "Cam" ("Cam.2018.1080p.NF.WEB-DL")
+// and "Nanny Cam S01E01 1080p" are no cinema recordings, and were never downloaded.
 const CAM_TAGS = /(?:^|[^a-z0-9])(cams?|cam-?rip|hd-?cam|hq-?cam|hdcamrip|newcam|ts|hd-?ts|ts-?rip|hdtsrip|tele-?sync|hdtc|tc|tele-?cine|pdvd|pre-?dvd)(?=$|[^a-z0-9])/i;
-const AFTER_TITLE = /(?:^|[^a-z0-9])(?:(?:19|20)\d{2}|(?:2160|1440|1080|720|576|480)p)(?=$|[^a-z0-9])/i;
+const AFTER_TITLE = /(?:^|[^a-z0-9])(?:(?:19|20)\d{2}|(?:2160|1440|1080|720|576|480)p|S\d{1,2}E\d{1,3}|S\d{1,2})(?=$|[^a-z0-9])/i;
 const CINEMA_AUDIO = /(?:^|[^a-z0-9])(line|line[ ._-]?audio|mic|md)(?=$|[^a-z0-9])/i;
 export function isCinemaRecording(name) {
   const n = String(name || '');
-  if (CAM_TAGS.test(n)) return true;
   const m = AFTER_TITLE.exec(n);
+  // (A name that starts with its year, "2012 2009 TS", still has its tags after it.)
+  const tail = m && m.index > 0 ? n.slice(m.index) : n;
+  if (CAM_TAGS.test(tail)) return true;
   return Boolean(m) && CINEMA_AUDIO.test(n.slice(m.index + m[0].length));
 }
 

@@ -19,6 +19,14 @@ test('a program dressed as an episode is fake; a real video with extras is not',
   assert.equal(fakeRelease([]), null, 'no metadata yet: not judged');
 });
 
+test('an archive or disc image instead of the video is no copy either', () => {
+  assert.match(fakeRelease([{ name: 'Show.S01E01.1080p.WEB/Show.S01E01.1080p.WEB.zip', size: 900 * MB }, { name: 'Show.S01E01.1080p.WEB/password.txt', size: 1024 }]), /archive \(Show\.S01E01\.1080p\.WEB\.zip\)/);
+  assert.match(fakeRelease([{ name: 'Film.2026.1080p.BluRay-GRP/grp.rar', size: 100 * MB }, { name: 'Film.2026.1080p.BluRay-GRP/grp.r00', size: 100 * MB }]), /archive/);
+  assert.match(fakeRelease([{ name: 'Film.2026.iso', size: 30 * GB }]), /archive/);
+  assert.equal(fakeRelease([{ name: 'Film/Film.mkv', size: 8 * GB }, { name: 'Film/Subs.zip', size: MB }]), null, 'a real film with zipped subtitles');
+  assert.equal(fakeRelease([{ name: 'Album/01.flac', size: 30 * MB }, { name: 'Album/Artwork.zip', size: 20 * MB }]), null, 'not only archives');
+});
+
 test('a torrent with nothing playable never holds up the season', () => {
   const ep = (hash, n, files, extra = {}) => ({ hash, name: `Show S01E0${n} 1080p WEB`, state: 'downloading', progress: 0, files, ...extra });
   const real = (n) => [{ index: 0, name: `Show.S01E0${n}.mkv`, progress: 0, priority: 1 }];

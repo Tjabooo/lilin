@@ -67,7 +67,7 @@ import { matchesRelease, exactFirst } from './release-match.js';
 import { parseCatalogueSearch, needsExactCatalogueFallback, mergeCatalogueResults } from './title-search.js';
 import { parseName, folderShowTitle } from './release-name.js';
 import * as anime from './anime.js';
-import { downloadDestination, downloadFilePath } from './download-paths.js';
+import { downloadDestination, downloadFilePath, EXTRAS_FOLDER, unseenFiles } from './download-paths.js';
 import { fetchTorrentFile, TorrentFetchError } from './torrent-fetch.js';
 import { filterMode, filterApplies, firstAdult, adultReason, torrentFileNames, BLOCKED_MESSAGE } from './content-filter.js';
 import * as smart from './smart-download.js';
@@ -79,6 +79,7 @@ import { createDetails, episodeCredits } from './details.js'; // details: More d
 import { createVibes } from './vibes.js'; // vibes: Discover's Moods
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
+import { finishedAction, StuckAtEnd } from './finished-downloads.js';
 import * as versions from './versions.js';
 import { planEpisodeOrder, activeSeasons, holdSeason } from './episode-order.js';
 import { fakeRelease } from './fake-release.js';
@@ -1308,8 +1309,7 @@ async function scanLibrary({ stale = false } = {}) {
 
 // Bonus material inside a title's folder (Plex/Jellyfin names): not films of their own, so not in the
 // library (they showed up as extra "versions" of the film). Deleting the film takes them along.
-const EXTRAS_DIR = /^(extras?|featurettes?|behind[ ._-]the[ ._-]scenes|deleted[ ._-]scenes|interviews?|scenes|shorts?|trailers?|bonus|special[ ._-]features|other)$/i;
-const isExtrasDir = (dir) => EXTRAS_DIR.test(path.basename(dir)) && path.relative(MEDIA_DIR, dir).split(path.sep).length >= 3;
+const isExtrasDir = (dir) => EXTRAS_FOLDER.test(path.basename(dir)) && path.relative(MEDIA_DIR, dir).split(path.sep).length >= 3;
 // After a film is deleted: its folder's extras subfolders go too, once no other video is left beside them.
 function removeOrphanExtras(dir, deleted = []) {
   if (!MEDIA_DIR || !isInside(dir, MEDIA_DIR) || path.relative(MEDIA_DIR, dir).split(path.sep).length < 2) return;
@@ -1830,7 +1830,12 @@ async function addDownloadNow({ link, file, user = null, name = '', film = null,
 // or a season pack, which counts as every episode). Episodes already on the server go straight into
 // `user`'s library instead of being downloaded twice.
 // dub: only dual-audio copies count, so a subtitled copy never stands in for the dub someone asked for.
-async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = false } = {}) {
+// A Library file of this show: by name, or (tmdbId given) by any other name the Library matched to the same TMDB show
+// ("The.Office.US.S04E09" files are TMDB's "The Office", 2026-12-05).
+const ofShowItem = (i, key, tmdbId = null) => season.sameShow(i.title, key)
+  || (Boolean(tmdbId) && Number(shows.knownShow(i.title, i.year)?.id) === Number(tmdbId));
+// tmdbId: the show's, so files and downloads under another name of it count too.
+async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = false, tmdbId = null } = {}) {
   const have = new Set();
   const queued = new Set(); // in `have` because a download has them, not yet playable
   have.queued = queued;
@@ -1841,7 +1846,8 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
     // Anime: a torrent Lilin downloaded for this show, or any name the context places in this season.
     if (ctx && (shows.showDownload(t.hash)?.id === ctx.id || season.episodesIn(t.name, seasonNo, ctx).length)) return true;
     const identity = torrentIdentity(t.name);
-    return (identity.season === seasonNo && season.sameShow(identity.title, key)) || Boolean(season.seasonSet(t.name, key, seasonNo, parseName));
+    return (identity.season === seasonNo && (season.sameShow(identity.title, key) || (tmdbId && Number(shows.showDownload(t.hash)?.id) === Number(tmdbId))))
+      || Boolean(season.seasonSet(t.name, key, seasonNo, parseName));
   });
   const managed = new Map();
   // A set of several seasons ("S01-S10"): only its files that name this season count.
@@ -1861,7 +1867,7 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
         const failed = /^(missingFiles|error|unknown)$/.test(t.state || '');
         // Selected queued files count, but a completed/missing download must prove its files exist.
         if (!ready && (failed || t.progress >= 1)) continue;
-        for (const ep of season.episodesIn(path.basename(f.name.replace(/\\/g, '/')), seasonNo, ctx)) { have.add(ep); if (!ready) queued.add(ep); covered = true; }
+        for (const ep of packFileEpisodes(f.name, seasonNo, ctx)) { have.add(ep); if (!ready) queued.add(ep); covered = true; }
       }
       if (covered && user) {
         accounts.recordTorrent(t.hash, torrentOwner(t), t.name);
@@ -1873,7 +1879,7 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
   for (const i of library || []) {
     if (dub && !hasDubAudio(i.full)) continue;
     if (ctx ? i.episode == null || !(season.sameShow(i.title, key) || ctx.keys.includes(shows.showKey(i.title)))
-      : i.season !== seasonNo || i.episode == null || !season.sameShow(i.title, key)) continue;
+      : i.season !== seasonNo || i.episode == null || !ofShowItem(i, key, tmdbId)) continue;
     const managedState = managed.get(path.resolve(i.full).toLowerCase());
     // A partial file may already be visible in MEDIA_DIR; never adopt it as a playable episode.
     if (managedState === false || (managedState == null && relevant.some((t) => isInside(i.full, t.content_path || path.join(t.save_path || '', t.name))))) continue;
@@ -2073,7 +2079,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
   const animeCtx = anime.isAnimeDetails(details)
     ? anime.buildContext(type, tmdbId, tmdb, { details }).catch((e) => { console.warn(`[anime] ${title}: ${e.message}`); return null; })
     : null; // a promise: the job waits for it, the Download button doesn't
-  const upgrade = type === 'tv' && body.upgrade ? await upgradeSource(user, title, seasonNo) : null;
+  const upgrade = type === 'tv' && body.upgrade ? await upgradeSource(user, title, seasonNo, tmdbId) : null;
   // A film here below 4K, from the player's "Get a sharper copy": the quality it's here in (smart-download.js lift).
   const lift = type === 'movie' && body.upgrade ? await filmQualityHere(tmdbId, user) : null;
   if (lift) background = true; // nobody waits on it: no cold start, and it yields to first watches
@@ -2101,7 +2107,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
     wantSubtitles: (link, list, name) => { subtitles.wantSubtitles(link, list, name); setTimeout(checkSubtitleWants, 30_000); },
     filmHave: () => filmHave(tmdbId, user, want.quality, { dub, onTheWay: Boolean(lift) }), freeBytes: freeBytesFor,
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
-    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, user, ctx, { dub }),
+    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, user, ctx, { dub, tmdbId }),
     trimPack: (link, n, owned, ctx, opts = {}) => trimSeasonPack(link, n, owned, { ctx, only: opts.only ?? null }), removePack: removeNewPack,
     reopenPack: (link, n, owned, ctx) => reopenPack(link, n, owned, { ctx, key: shows.showKey(title) }),
     torrentsHere: async () => new Set((await qbit('/api/v2/torrents/info')).map((t) => t.hash.toLowerCase())),
@@ -2128,10 +2134,10 @@ async function filmQualityHere(tmdbId, user) {
 // ---- Upgrade quality ----
 // The season as this person has it (their library): its files, episodes, size and release name.
 // Replacing deletes files, so someone else's copy can only be upgraded by the server's owner.
-async function upgradeSource(user, title, seasonNo) {
+async function upgradeSource(user, title, seasonNo, tmdbId = null) {
   const key = shows.showKey(title);
   const items = ((await libraryVisibleItems(await scanLibrary(), user)) || [])
-    .filter((i) => i.season === seasonNo && i.episode != null && season.sameShow(i.title, key));
+    .filter((i) => i.season === seasonNo && i.episode != null && ofShowItem(i, key, tmdbId));
   if (!items.length) throw new HttpError(409, 'There’s nothing of this season in your library to upgrade.');
   if (!user.isOwner && items.some((i) => accounts.heldOutside(accounts.mediaKey(i.full), user.id))) {
     throw new HttpError(403, 'Someone else also has these episodes, so only the server’s owner can upgrade them.');
@@ -2183,7 +2189,8 @@ async function upgradeRound() {
         if (f.priority === 0 || !isVideo(f.name) || f.progress < 1) continue;
         const full = torrentFilePath(t, f);
         if (!fileExists(full)) continue;
-        for (const ep of season.episodesIn(path.basename(f.name.replace(/\\/g, '/')), u.season)) if (!ready.has(ep)) ready.set(ep, full);
+        // (Read like a season pack's files: "Season 2/Show - 05.mkv" isn't season 1's, extras and "._" leftovers no episode.)
+        for (const ep of packFileEpisodes(f.name, u.season, null)) if (!ready.has(ep)) ready.set(ep, full);
       }
       const finished = t.progress >= 1 && !BUSY_STATES.test(t.state || '');
       const left = [];
@@ -2453,21 +2460,10 @@ async function packFilesOf(hash, timeout) {
   return files;
 }
 
+// Episodes of TMDB season `seasonNo` in one file of a pack (season.js): `name` is its path inside the torrent.
+const packFileEpisodes = (name, seasonNo, ctx) => season.packFileEpisodes(String(name).replace(/\\/g, '/'), seasonNo, ctx);
 // The batch is already on the server, perhaps with episodes switched off (someone's range, or ones
 // deleted earlier). Switches back on the ones this request wants, so "on the way" is true.
-// Episodes of TMDB season `seasonNo` in one file of a pack already matched to the show by its name.
-// Anime files are read with the show's own numbering; a file the anime reader can't make sense of
-// ("S01E05-Episode Title [CRC].mkv": no show name, only the pack's folder has it) falls back to its
-// plain SxxEyy, so a good batch is never thrown away for its file naming.
-function packFileEpisodes(base, seasonNo, ctx) {
-  if (ctx) {
-    const eps = season.episodesIn(base, seasonNo, ctx);
-    if (eps.length || anime.parseAnimeName(base, { file: true })) return eps;
-  }
-  const fileSeason = parseName(base).season;
-  if (fileSeason != null && fileSeason !== seasonNo) return [];
-  return season.episodesIn(base, seasonNo);
-}
 async function reopenPack(link, seasonNo, owned, { timeout = 45000, ctx = null, key = null } = {}) {
   const hash = accounts.magnetHash(link);
   if (!hash) return null;
@@ -2479,8 +2475,7 @@ async function reopenPack(link, seasonNo, owned, { timeout = 45000, ctx = null, 
   let deleted = false;
   files.forEach((f, i) => {
     if (!isVideo(f.name)) return;
-    const base = path.basename(f.name.replace(/\\/g, '/'));
-    const eps = packFileEpisodes(base, seasonNo, ctx).filter((e) => !owned.has(e));
+    const eps = packFileEpisodes(f.name, seasonNo, ctx).filter((e) => !owned.has(e));
     if (!eps.length) return;
     eps.forEach((e) => covered.add(e));
     if (f.priority !== 0) return;
@@ -2500,49 +2495,18 @@ async function reopenPack(link, seasonNo, owned, { timeout = 45000, ctx = null, 
 }
 
 // only: one episode wanted from the pack (a first watch, smart-download.js): every other file is switched off, other
-// seasons' too (a set of every season).
-async function trimSeasonPack(link, seasonNo, owned, { timeout = 45000, ctx = null, only = null } = {}) {
+// seasons' too (a set of every season). Files that aren't this season's episodes go off too (season.js packPlan),
+// unless keepOthers (a pack someone picked by hand).
+async function trimSeasonPack(link, seasonNo, owned, { timeout = 45000, ctx = null, only = null, keepOthers = false } = {}) {
   const hash = accounts.magnetHash(link);
   if (!hash) return null;
   const files = await packFilesOf(hash, timeout);
   if (!files.length) return null;
-  const covered = new Set(), skip = [];
-  if (only != null) {
-    files.forEach((f, i) => {
-      const eps = isVideo(f.name) ? packFileEpisodes(path.basename(f.name.replace(/\\/g, '/')), seasonNo, ctx) : [];
-      if (eps.includes(only)) eps.forEach((e) => covered.add(e));
-      else if (f.priority !== 0) skip.push(f.index ?? i);
-    });
-    if (covered.size && skip.length) await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash, id: skip.join('|'), priority: '0' }) });
-    torrentFilesCache.delete(hash);
-    torrentInventory.at = 0;
-    return { covered, skipped: covered.size ? skip.length : 0 };
-  }
-  files.forEach((f, i) => {
-    if (!isVideo(f.name)) return;
-    const name = f.name.replace(/\\/g, '/');
-    if (ctx) {
-      const eps = packFileEpisodes(path.basename(name), seasonNo, ctx);
-      if (!eps.length) { if (anime.resolve(anime.parseAnimeName(path.basename(name), { file: true }), ctx)) skip.push(f.index ?? i); return; }
-      if (eps.every((e) => owned.has(e))) skip.push(f.index ?? i);
-      else eps.forEach((e) => covered.add(e));
-      return;
-    }
-    const fileSeason = parseName(path.basename(name)).season;
-    if (fileSeason != null && fileSeason !== seasonNo) return;
-    const eps = season.episodesIn(path.basename(name), seasonNo);
-    if (!eps.length) return;
-    if (eps.every((e) => owned.has(e))) skip.push(f.index ?? i);
-    else eps.forEach((e) => covered.add(e));
-  });
-  if (skip.length && covered.size) {
-    await qbitRequest('/api/v2/torrents/filePrio', {
-      method: 'POST', body: new URLSearchParams({ hash, id: skip.join('|'), priority: '0' }),
-    });
-  }
+  const { covered, skip, allOwned } = season.packPlan(files, seasonNo, owned, { ctx, only, isVideo, keepOthers });
+  if (skip.length) await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash, id: skip.join('|'), priority: '0' }) });
   torrentFilesCache.delete(hash);
   torrentInventory.at = 0;
-  return { covered, skipped: covered.size ? skip.length : 0, allOwned: !covered.size && skip.length > 0 };
+  return { covered, skipped: skip.length, allOwned };
 }
 
 // ---- versions: no second copy in the same resolution (versions.js) ----
@@ -2589,7 +2553,7 @@ async function newVersionCheck(user, { link, name, film, show, mediaType }) {
   if (seasonNo == null) return null;
   const key = shows.showKey(show?.name || identity.title || '');
   if (!key) return null;
-  const here = items.filter((i) => i.season === seasonNo && i.episode != null && season.sameShow(i.title, key) && same(i));
+  const here = items.filter((i) => i.season === seasonNo && i.episode != null && ofShowItem(i, key, show?.id) && same(i));
   const eps = season.episodesIn(name, seasonNo);
   if (eps.length) {
     const found = here.filter((i) => eps.includes(i.episode));
@@ -2614,7 +2578,7 @@ async function trimDuplicatePack(link, { seasonNo, here }) {
   const own = new Set(files.map((f) => path.resolve(torrentFilePath(t, f)).toLowerCase()));
   const owned = new Set(here.filter((i) => !own.has(path.resolve(i.full).toLowerCase())).map((i) => i.episode));
   if (!owned.size) return;
-  trimSeasonPack(link, seasonNo, owned).then(async (trim) => {
+  trimSeasonPack(link, seasonNo, owned, { keepOthers: true }).then(async (trim) => {
     if (!trim?.covered) return;
     if (trim.allOwned) {
       await removeNewPack(link);
@@ -2844,7 +2808,9 @@ async function fakeGuardRound() {
     for (const t of list) {
       const hash = t.hash.toLowerCase();
       present.add(hash);
-      if (fakeChecked.has(hash) || deletingDownloads.has(hash)) continue;
+      if (deletingDownloads.has(hash)) continue;
+      if (!extrasChecked.has(hash) && t.progress < 1 && shows.filmDownload(hash)) await skipUnseen(t);
+      if (fakeChecked.has(hash)) continue;
       if (coldStarts?.owns(hash)) continue; // a first-time watch checks its pick and spares itself (cold-start.js)
       const ownerId = accounts.torrentRow(hash)?.user_id ?? accounts.userFromTags(t.tags);
       if (ownerId == null || (Number(t.added_on) < fakeGuardSince && t.progress >= 1)) { fakeChecked.add(hash); continue; }
@@ -2857,11 +2823,28 @@ async function fakeGuardRound() {
       if (film?.id && Number(film.runtime) > 0 && mainVideo(files)) sameNamePending.set(hash, { film, since: Date.now(), tried: 0 });
     }
     for (const hash of fakeChecked) if (!present.has(hash)) fakeChecked.delete(hash);
+    for (const hash of extrasChecked) if (!present.has(hash)) extrasChecked.delete(hash);
     for (const hash of sameNamePending.keys()) if (!present.has(hash)) sameNamePending.delete(hash);
   } catch { /* qBittorrent down: next round */ }
   finally { fakeGuardBusy = false; }
 }
 setInterval(() => fakeGuardRound(), 3000).unref();
+// A film download's extras (download-paths.js unseenFiles): switched off once its file list is here, since the
+// library never shows them.
+const extrasChecked = new Set();
+async function skipUnseen(t) {
+  const files = await torrentFileMetadata(t, { fresh: true }).catch(() => null);
+  if (!files?.length) return; // no metadata yet: next round
+  extrasChecked.add(t.hash.toLowerCase());
+  const off = unseenFiles(files, isVideo);
+  if (!off.length) return;
+  try {
+    await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash: t.hash, id: off.join('|'), priority: '0' }) });
+    torrentFilesCache.delete(t.hash);
+    torrentInventory.at = 0;
+    console.log(`[downloads] "${t.name}": ${off.length} extra(s) switched off, the library doesn't show them`);
+  } catch (e) { extrasChecked.delete(t.hash.toLowerCase()); console.warn(`[downloads] "${t.name}": ${e.message}`); }
+}
 
 // Removes a fake (or wrong-film) download with its files and runs its Download again. notFilm: the TMDB
 // film it was mistaken for; such an upload is real, so it stays allowed for every other film.
@@ -3335,7 +3318,7 @@ function coldFile(c, t, files) {
   if (!videos.length) return null;
   if (c.kind === 'episode') {
     const ctx = c.title ? anime.contextForTitle(c.title) : null;
-    const hit = videos.find((f) => packFileEpisodes(path.basename(f.name.replace(/\\/g, '/')), c.season, ctx).includes(c.episode))
+    const hit = videos.find((f) => packFileEpisodes(f.name, c.season, ctx).includes(c.episode))
       || (!c.pack && videos.find((f) => season.episodesIn(f.name, c.season).includes(c.episode)));
     if (hit) return hit.index;
     if (videos.length > 1) return null;
@@ -3348,11 +3331,11 @@ async function followPack(c, user, show) {
   const files = await qbit(`/api/v2/torrents/files?hash=${c.hash}`);
   if (!Array.isArray(files) || !files.length) return;
   const ctx = anime.contextForTitle(show.name || c.title || '');
-  const have = await haveEpisodes(shows.showKey(show.name || c.title || ''), c.season, user, ctx);
+  const have = await haveEpisodes(shows.showKey(show.name || c.title || ''), c.season, user, ctx, { tmdbId: show.id || null });
   const on = [];
   files.forEach((f, i) => {
     if (f.priority !== 0 || !isVideo(f.name)) return;
-    const eps = packFileEpisodes(path.basename(f.name.replace(/\\/g, '/')), c.season, ctx);
+    const eps = packFileEpisodes(f.name, c.season, ctx);
     if (eps.length && eps.every((e) => e > c.episode && e <= c.episode + FOLLOW_EPISODES && !have.has(e))) on.push(f.index ?? i);
   });
   if (!on.length) return;
@@ -7445,35 +7428,48 @@ setInterval(subDoctorRound, 30 * 60_000).unref();
 // stays in the Library (and gets its MP4 copy as usual). A download still waiting for its automatic
 // subtitles is stopped instead and removed once they're fetched (or 2 hours after it finished).
 // One saved outside MEDIA_DIR is only stopped, so it stays playable from the Downloads tab.
-// To keep seeding a particular torrent, give it the tag "seed" in qBittorrent.
+// To keep seeding a particular torrent, give it the tag "seed" in qBittorrent. A download an Upgrade quality is still
+// swapping old episodes for is only stopped until that's done (finished-downloads.js).
 const REMOVE_FINISHED = (process.env.QBIT_REMOVE_FINISHED || 'on').toLowerCase() !== 'off';
-const SEEDING = /^(uploading|stalledUP|forcedUP|queuedUP|pausedUP|stoppedUP)$/;
 let stoppingSeeds = false;
 async function stopSeeding() {
   if (!QBIT_URL || !REMOVE_FINISHED || stoppingSeeds) return;
   stoppingSeeds = true;
   try {
     for (const t of await qbit('/api/v2/torrents/info?filter=completed')) {
-      if (t.progress < 1 || !SEEDING.test(t.state || '')) continue;
-      if ((t.tags || '').split(',').some((tag) => tag.trim().toLowerCase() === 'seed')) continue;
       const content = t.content_path || path.join(t.save_path || '', t.name);
-      if (SCRATCH_DIR && isInside(content, SCRATCH_DIR)) continue; // still being moved off the scratch drive
       const inLibrary = Boolean(MEDIA_DIR) && isInside(content, MEDIA_DIR);
-      // Not in anyone's library yet (claimFiles below does that first): keep it until it is.
-      if (inLibrary && !accounts.torrentRow(t.hash)?.claimed_at) continue;
       const waitingSubs = (subtitles.subtitleWants(t.hash) || []).some((w) => w.state === 'waiting');
-      const finishedFor = t.completion_on > 0 ? Date.now() / 1000 - t.completion_on : 0;
+      const upgrading = upgrades.has(t.hash.toLowerCase());
+      const action = finishedAction(t, { inLibrary, waitingSubs, upgrading,
+        onScratch: Boolean(SCRATCH_DIR) && isInside(content, SCRATCH_DIR), // still being moved off the scratch drive
+        claimed: Boolean(accounts.torrentRow(t.hash)?.claimed_at) });
       try {
-        if (inLibrary && (!waitingSubs || finishedFor > 2 * 3600)) {
+        if (action === 'remove') {
           await deleteDownload(t, false);
-        } else if (!/^(pausedUP|stoppedUP)$/.test(t.state)) {
+        } else if (action === 'pause') {
           await setPaused(t.hash, true);
-          console.log(`[downloads] stopped seeding "${t.name}"${waitingSubs ? ' (removed once its subtitles are fetched)' : ''}`);
+          const until = upgrading ? ' (removed once its upgrade is done)' : waitingSubs ? ' (removed once its subtitles are fetched)' : '';
+          console.log(`[downloads] stopped seeding "${t.name}"${inLibrary ? until : ''}`);
         }
       } catch (e) { console.warn(`[downloads] couldn't stop "${t.name}" seeding: ${e.message}`); }
     }
   } catch { /* qBittorrent unreachable: next round */ } finally {
     stoppingSeeds = false;
+  }
+}
+// At 100 % with nothing left to download, yet never finishing (finished-downloads.js): qBittorrent checks its files.
+const stuckAtEnd = new StuckAtEnd();
+async function unstickFinished() {
+  if (!QBIT_URL) return;
+  let list;
+  try { list = await qbit('/api/v2/torrents/info'); } catch { return; }
+  for (const t of stuckAtEnd.see(list)) {
+    try {
+      await qbitRequest('/api/v2/torrents/recheck', { method: 'POST', body: new URLSearchParams({ hashes: t.hash }) });
+      torrentInventory.at = 0;
+      console.log(`[downloads] "${t.name}" sat at 100 % without finishing: asked qBittorrent to check its files`);
+    } catch (e) { console.warn(`[downloads] couldn't check "${t.name}": ${e.message}`); }
   }
 }
 // ---------- whose library each video is in ----------
@@ -7588,7 +7584,7 @@ function startPickJob(pick, details) {
     wantSubtitles: (link, list, name) => { subtitles.wantSubtitles(link, list, name); setTimeout(checkSubtitleWants, 30_000); },
     filmHave: async () => null, freeBytes: freeBytesFor,
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
-    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, null, ctx),
+    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, null, ctx, { tmdbId: pick.tmdbId }),
     trimPack: (link, n, owned, ctx, opts = {}) => trimSeasonPack(link, n, owned, { ctx, only: opts.only ?? null }), removePack: removeNewPack,
     reopenPack: (link, n, owned, ctx) => reopenPack(link, n, owned, { ctx, key: shows.showKey(pick.title) }),
     torrentsHere: async () => new Set((await qbit('/api/v2/torrents/info')).map((t) => t.hash.toLowerCase())),
@@ -7722,6 +7718,7 @@ async function libraryRound() {
   try {
     await claimFiles().catch((e) => console.warn(`[accounts] ${e.message}`));
     await stopSeeding();
+    await unstickFinished();
     if (Date.now() - lastCleanup > 10 * 60 * 1000) {
       lastCleanup = Date.now();
       await cleanupLibrary().catch((e) => console.warn(`[cleanup] ${e.message}`));

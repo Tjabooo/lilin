@@ -47,7 +47,9 @@ const qualityOrder = (prefer, profile = 'balanced') => {
 // "Severance S02 1080p", "Severance Season 2 Complete" -> "Severance" (null when it's no season pack).
 export function packTitle(name, season) {
   const n = name.replace(/[._]+/g, ' ');
-  if (/\bS\d{1,2}\s?E\d{1,3}\b|\b\d{1,2}x\d{2,3}\b/i.test(n)) return null;          // single episodes
+  // Single episodes, also spelled out: "S38 Episode 02", "S01EP03", "Season 2 Episode 5" (2026-11-24: "The Simpsons S38
+  // Episode 02" was taken for a pack of the season and reported as all of its episodes).
+  if (/\bS\d{1,2}\s?E\d{1,3}\b|\b\d{1,2}x\d{2,3}\b|\b(?:S\d{1,2}|season\s?\d{1,2})\s?(?:-\s?)?(?:episode|ep\.?)\s?\d{1,3}\b|\bS\d{1,2}EP\d{1,3}\b/i.test(n)) return null;
   if (/\bS\d{1,2}\s?-\s?S?\d{1,2}\b|\bseasons?\s?\d{1,2}\s?-\s?\d{1,2}\b|complete series/i.test(n)) return null; // ranges
   const m = new RegExp(`^(.*?)\\b(?:S0?${season}|season\\s?0?${season})\\b(?!\\s?E\\d)`, 'i').exec(n);
   return m ? m[1] : null;

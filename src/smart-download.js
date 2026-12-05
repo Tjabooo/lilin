@@ -281,7 +281,9 @@ async function add(r, mediaType, spec, deps, need = null) {
     if (spec.subs?.length) deps.wantSubtitles?.(link, spec.subs, r.name);
     return { link, hash, ...(result || {}) };
   } catch (e) {
-    rejected.set(r.magnet || r.ref, Date.now());
+    // Only the release's own fault counts: qBittorrent being down or refusing sign-ins (5xx) says nothing about it,
+    // and the best release would otherwise be passed over for six hours once it's back.
+    if (!(e.status >= 500)) rejected.set(r.magnet || r.ref, Date.now());
     throw e;
   }
 }

@@ -7,12 +7,14 @@ import { pickBest } from '../src/recommend.js';
 test('cinema recordings are recognised by their release names', () => {
   for (const name of ['Project Hail Mary 2026 1080p WEB Line AC3 H264-DJT', 'Movie.2026.HDCAM.x264', 'Movie 2026 HQCAM 720p',
     'Movie (2026) HDTS 1080p', 'Movie.2026.TELESYNC', 'Movie 2026 HDCAMRip', 'Movie.2026.1080p.TS.x264', 'Film 2026 PreDVD',
-    'Film 2026 720p HDTC', 'Film.2026.1080p.WEBRip.LiNE.Audio', 'Film 2026 1080p HD-TS', 'Film 2026 CAMRip']) {
+    'Film 2026 720p HDTC', 'Film.2026.1080p.WEBRip.LiNE.Audio', 'Film 2026 1080p HD-TS', 'Film 2026 CAMRip',
+    'Moana 2 CAM x264', 'Cam.2018.HDCAM', '2012 2009 TS']) {
     assert.equal(isCinemaRecording(name), true, name);
   }
   for (const name of ['The Thin Red Line 1998 1080p BluRay', 'Line of Duty S06 1080p WEB-DL', 'Tsunami 2026 1080p', 'Camera Obscura 2026 1080p WEB',
     'Project Hail Mary (2026) [2160p DV P7 HDR MULTiLANG MULTISUB BluRay Remux] - BTM [80GB]', 'Movie.2026.1080p.AMZN.WEB-DL.DDP5.1.Atmos.H.264-FLUX',
-    'Cast Away 2000 1080p', 'Mad Max Fury Road 2015 2160p UHD BluRay']) {
+    'Cast Away 2000 1080p', 'Mad Max Fury Road 2015 2160p UHD BluRay', 'Cam.2018.1080p.NF.WEB-DL.DDP5.1.x264-NTG',
+    'Nanny Cam S01E01 1080p WEB', 'Cam Girl 2024 1080p WEB']) {
     assert.equal(isCinemaRecording(name), false, name);
   }
 });

@@ -22,3 +22,20 @@ export function downloadDestination(mediaDir, { mediaType, film, name = '' } = {
   }
   return null;
 }
+
+// Folders of a film's or show's extras. The library never lists what's in them (server.js scanLibrary), so a film
+// Download switches their videos off instead of downloading them ("Featuretes" is how some uploads spell it).
+export const EXTRAS_FOLDER = /^(extras?|featurett?es?|behind[ ._-]the[ ._-]scenes|deleted[ ._-]scenes|interviews?|scenes|shorts?|trailers?|bonus|special[ ._-]features|other)$/i;
+
+// Indexes of a torrent's files the library would never show: videos in an extras folder inside the torrent's own
+// folder, and macOS "._" leftovers. Never every video: a torrent of nothing but extras is left alone.
+// (2026-12-05: The Witch, Blackfish, A Clockwork Orange and a dozen more films brought their featurettes, which were
+// downloaded and converted to MP4 for nobody.)
+export function unseenFiles(files, isVideo) {
+  const videos = files.map((f, i) => ({ index: f.index ?? i, f })).filter(({ f }) => isVideo(f.name));
+  const unseen = videos.filter(({ f }) => {
+    const parts = String(f.name).split(/[\\/]/);
+    return parts.at(-1).startsWith('._') || parts.slice(1, -1).some((dir) => EXTRAS_FOLDER.test(dir));
+  });
+  return unseen.length < videos.length ? unseen.filter(({ f }) => f.priority !== 0).map(({ index }) => index) : [];
+}
