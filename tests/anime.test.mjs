@@ -183,6 +183,15 @@ test('a season named in a release is the AniList season called that, even when s
   assert.equal(place('[ToonsHub] Re:Zero kara Hajimeru Isekai Seikatsu S03E01 1080p.mkv', rezero), 'S1E51');
   assert.equal(place('[ToonsHub] Re:Zero kara Hajimeru Isekai Seikatsu S01E25 1080p.mkv', rezero), 'S1E25');
   assert.deepEqual(episodesInSeason('[Judas] Re:Zero kara Hajimeru Isekai Seikatsu (Season 2) [1080p] (Batch)', 1, rezero), Array.from({ length: 25 }, (_, i) => 26 + i));
+  assert.equal(place('[Erai-raws] Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2 - 01 [1080p].mkv', rezero), 'S1E39', 'part 2 counts within itself');
+  // TMDB has the season: "Season 3 Part 2 - 01" is its 13th episode; numbering that carries on stays as it is.
+  const aot = ctxOf({ title: 'Attack on Titan', keys: ['Attack on Titan', 'Shingeki no Kyojin'], seasons: [25, 12, 22, 28],
+    entries: [[['Shingeki no Kyojin'], 25], [['Shingeki no Kyojin Season 2'], 12], [['Shingeki no Kyojin Season 3'], 12],
+      [['Shingeki no Kyojin Season 3 Part 2'], 10], [['Shingeki no Kyojin: The Final Season'], 16], [['Shingeki no Kyojin: The Final Season Part 2'], 12]] });
+  assert.equal(place('[Erai-raws] Shingeki no Kyojin Season 3 Part 2 - 01 [1080p].mkv', aot), 'S3E13');
+  assert.equal(place('[Erai-raws] Shingeki no Kyojin Season 3 Part 2 - 13 [1080p].mkv', aot), 'S3E13');
+  assert.equal(place('[Erai-raws] Shingeki no Kyojin Season 3 - 05 [1080p].mkv', aot), 'S3E5');
+  assert.equal(place('[Erai-raws] Shingeki no Kyojin - The Final Season Part 2 - 12 [1080p].mkv', aot), 'S4E28');
   // Without such names, the n-th AniList season (Frieren "S2").
   assert.equal(place('[SubsPlease] Sousou no Frieren S2 - 03 (1080p) [7556A22B].mkv', frieren), 'S1E31');
 });

@@ -78,6 +78,10 @@ export function parseAnimeName(raw, { file = false } = {}) {
     cut = m.index;
   }
   if (!seasons && (m = at(/\s(\d{1,2})(?:st|nd|rd|th)\sSeason(?=\s)/i))) { seasons = [Number(m[1])]; cut = m.index; }
+  // "Season 3 Part 2 - 01": the season's second part, its episodes counted within that part (resolve()).
+  let part = null;
+  if (seasons?.length === 1 && !episodes
+    && (m = /^\s(?:-\s)?(?:(?:S|Seasons?\s?)\d{1,2}|\d{1,2}(?:st|nd|rd|th)\sSeason)\s(?:-\s)?(?:Part|Cour)\s?(\d)(?=\s)/i.exec(core.slice(cut)))) part = Number(m[1]);
   if (!episodes) {
     // After a season marker ("S2 - 05"), else anywhere: the earliest one ends the title.
     const base = seasons ? cut : 0;
@@ -133,7 +137,7 @@ export function parseAnimeName(raw, { file = false } = {}) {
   if (!title && !episodes && !seasons) return null;
   // Worded brackets ("(The Final Season)") may name the season the release belongs to (whichPart).
   const subs = brackets.filter((b) => /^\p{L}[\p{L}\s'’:!.,&-]*$/u.test(b) && /\s/.test(b));
-  return { group: group ? group[1].trim() : null, title, alt, subs, seasons, episodes, batch, special, movie, year };
+  return { group: group ? group[1].trim() : null, title, alt, subs, seasons, part, episodes, batch, special, movie, year };
 }
 
 // ---------- contexts ----------
@@ -498,6 +502,21 @@ export function fromAbsolute(ctx, abs) {
   return null;
 }
 const seasonRange = (ctx, n) => ctx.seasons.find((s) => s.n === n) || null;
+// The AniList seasons named as TMDB-style season n, in order: "Re:Zero ... 2nd Season" and "... 2nd Season Part 2", "Shingeki
+// no Kyojin Season 3" and "Season 3 Part 2". Season 1: the first, then its own parts ("SPY×FAMILY Part 2").
+function seasonEntries(ctx, n) {
+  if (n === 1) {
+    return ctx.entries.filter((x, i) => x.from && (i === 0 || (x.titles || []).some((t) => /\bPart\s?\d\b/i.test(t))
+      && !(x.titles || []).some((t) => /\bSeason\b|\d(?:st|nd|rd|th)\s+Season/i.test(t))));
+  }
+  const said = new RegExp(`\\b(?:${n}(?:st|nd|rd|th)\\s+Season|Season\\s+${n})\\b`, 'i');
+  return ctx.entries.filter((x, i) => i > 0 && x.from && (x.titles || []).some((title) => said.test(title)));
+}
+// Part k of season n ("Season 3 Part 2"): the season's entry that says "Part k", else its k-th.
+function seasonPart(ctx, n, k) {
+  const list = seasonEntries(ctx, n);
+  return list.find((x) => (x.titles || []).some((t) => new RegExp(`\\bPart\\s?${k}\\b`, 'i').test(t))) || (k > 1 ? list[k - 1] : null) || null;
+}
 // A season the release names (its own counting): TMDB's season n when TMDB has it, else the AniList season
 // named as season n, else the n-th AniList season (Frieren "S2" = TMDB season 1 from episode 29).
 // A whole-season batch ("Season 1") holds the Japanese season: when TMDB's season n starts with an
@@ -508,8 +527,7 @@ function namedSeason(ctx, n, { whole = false } = {}) {
   if (t) return { start: t.start, count: own ? Math.min(t.count, own.episodes) : t.count };
   // Seasons split in parts aren't one entry each: Re:Zero's "2nd Season" and "2nd Season Part 2" are both season 2, so
   // "S04E17" is "4th Season" episode 17 (TMDB: one season of 85), not the 4th entry ("3rd Season").
-  const said = new RegExp(`\\b(?:${n}(?:st|nd|rd|th)\\s+Season|Season\\s+${n})\\b`, 'i');
-  const named = n > 1 ? ctx.entries.filter((x, i) => i > 0 && x.from && (x.titles || []).some((title) => said.test(title))) : [];
+  const named = n > 1 ? seasonEntries(ctx, n) : [];
   if (named.length) return { start: named[0].from, count: named.reduce((a, x) => a + (x.episodes ?? 999), 0) };
   const e = ctx.entries[n - 1];
   if (e && e.from) return { start: e.from, count: e.episodes ?? 999 };
@@ -547,6 +565,9 @@ export function resolve(parsed, ctx) {
         // S00: TMDB's specials, numbered as TMDB numbers them ("K-ON! - S00E19 (OVA)"). Never on the absolute
         // count: Ace of Diamond's "S00E01 OVA 1" played as S01E01.
         if (n === 0) out.push({ season: 0, episode: e });
+        else if (parsed.part > 1 && seasonPart(ctx, n, parsed.part) && e <= (seasonPart(ctx, n, parsed.part).episodes ?? Infinity)) {
+          add(seasonPart(ctx, n, parsed.part).from + e - 1);
+        }
         else if (t && e >= first && e < first + t.count) out.push({ season: n, episode: e }); // TMDB's own number
         // Counted within the season, also past TMDB's end of it: AoT "S04E29" (The Final Chapters, specials
         // on TMDB) stays season 4 instead of absolute episode 29 (S02E04).
