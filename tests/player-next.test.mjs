@@ -112,6 +112,18 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
   return { context, $, video, logs, metadata, run: code => vm.runInContext(code, context) };
 }
 
+test('a finished episode stays finished on this page through later saves at the credits', () => {
+  const h = playbackHarness();
+  h.video.currentTime = 850; // credits from 800
+  h.context.state.progress['l:one'] = { time: 400, duration: 1000, at: 1 };
+  h.run('saveProgress(true)');
+  h.run('lastPush = 0; lastSave = 0; saveProgress(true)'); // the 15 s save, or closing the player
+  assert.equal(h.context.state.progress['l:one'], undefined, 'not offered as Resume at its credits');
+  const saves = h.logs.filter((entry) => entry.path === '/api/me/progress');
+  assert.equal(saves.length, 2);
+  assert.ok(saves.every((entry) => entry.options.body.time === null));
+});
+
 test('manual Next saves the old episode, ignores a double click, preserves overlay and tolerates autoplay rejection', async () => {
   const pending = deferred();
   const h = playbackHarness({ prepare: () => pending.promise, autoplayRejected: true });

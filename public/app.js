@@ -5658,10 +5658,11 @@ function saveProgress(force = false) {
   // server doesn't count it as finished (Up next stays on it).
   const auto = autoChain > 0;
   if (done) delete state.progress[ref];
-  if (done && !auto) { noteFinished(current, now); rightNow.played(current); } // Right now: no longer "ready"
-  // medialog: finished here → progress / Completed there, and the rating popup when that completed it (once per video)
-  if (done && !auto && !current.medialogSettled) { current.medialogSettled = true; medialogUI.settle(watchAbout(current), { finished: true }); }
-  else state.progress[ref] = { time: video.currentTime, duration: video.duration, at: now };
+  if (done && !auto) {
+    noteFinished(current, now); rightNow.played(current); // Right now: no longer "ready"
+    // medialog: finished here → progress / Completed there, and the rating popup when that completed it (once per video)
+    if (!current.medialogSettled) { current.medialogSettled = true; medialogUI.settle(watchAbout(current), { finished: true }); }
+  } else state.progress[ref] = { time: video.currentTime, duration: video.duration, at: now };
   invalidateLibraryProgress();
   const watched = Math.round(playedSince * 10) / 10;
   playedSince = 0;
