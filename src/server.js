@@ -2336,22 +2336,20 @@ const keptAhead = new Map(); // "user:tv:id:SxE" -> when it was last asked
 async function keepAhead(user, about) {
   if (!KEEP_AHEAD || !mayAutoDownload(user)) return;
   const show = /^tv:(\d+)$/.exec(String(about?.titleKey || ''));
-  const season = Number(about?.season), episode = Number(about?.episode);
-  if (!show || !Number.isInteger(season) || season < 1 || !Number.isInteger(episode) || episode < 1) return;
-  const key = `${user.id}:${about.titleKey}:${season}x${episode}`;
+  const seasonNo = Number(about?.season), episode = Number(about?.episode);
+  if (!show || !Number.isInteger(seasonNo) || seasonNo < 1 || !Number.isInteger(episode) || episode < 1) return;
+  const key = `${user.id}:${about.titleKey}:${seasonNo}x${episode}`;
   const now = Date.now();
   if (now - (keptAhead.get(key) || 0) < KEEP_AHEAD_AGAIN_MS) return;
   keptAhead.set(key, now);
   for (const [k, at] of keptAhead) if (now - at > KEEP_AHEAD_AGAIN_MS) keptAhead.delete(k);
   const details = await cachedTmdb(`/tv/${show[1]}`, {}, 6 * 3600 * 1000);
-  const count = (n) => Number((details.seasons || []).find((x) => x.season_number === n)?.episode_count) || 0;
+  const counts = Object.fromEntries((details.seasons || []).map((x) => [x.season_number, x.episode_count]));
   const wanted = new Map(); // season -> episodes
-  let s = season, e = episode;
-  for (let i = 0; i < KEEP_AHEAD; i++) {
-    e++;
-    if (e > count(s)) { s++; e = 1; if (!count(s)) break; }
-    if (!wanted.has(s)) wanted.set(s, []);
-    wanted.get(s).push(e);
+  const next = season.episodesAfter({ season: seasonNo, episode, episodeEnd: about.episodeEnd, n: KEEP_AHEAD, counts, ctx: anime.contextFor('tv', Number(show[1])) });
+  for (const x of next) {
+    if (!wanted.has(x.season)) wanted.set(x.season, []);
+    wanted.get(x.season).push(x.episode);
   }
   const dub = wantsDub(user, details.name);
   for (const [n, episodes] of wanted) {
@@ -4917,7 +4915,12 @@ async function handleApi(req, res, url) {
         const finished = !onAir && !auto && time == null;
         social.logWatch(user.id, { ref, about, watched, finished, companions });
         if (finished && about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
-        if (!onAir && about.season != null && (time == null || Number(time) >= 120)) keepAhead(user, about).catch((e) => console.warn(`[keep-ahead] ${e.message}`));
+        if (!onAir && about.season != null && (time == null || Number(time) >= 120)) {
+          // A two-episode library file ("S01E01-E02"): keep ahead from its second episode.
+          const item = kind === 'lib' ? libraryCache.items.find((i) => i.id === id) : null;
+          keepAhead(user, { ...about, episodeEnd: item?.season === Number(about.season) && item?.episode === Number(about.episode) ? item.episodeEnd : undefined })
+            .catch((e) => console.warn(`[keep-ahead] ${e.message}`));
+        }
       }
       return sendJson(res, 200, { ok: true });
     }
