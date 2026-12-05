@@ -82,13 +82,14 @@ export function parseAnimeName(raw, { file = false } = {}) {
     // After a season marker ("S2 - 05"), else anywhere: the earliest one ends the title.
     const base = seasons ? cut : 0;
     const hay = core.slice(base);
-    const r = /\s(?:-\s)?(\d{1,4})\s?[-~～]\s?(\d{1,4})(?=\s)/.exec(hay);           // " - 001 ~ 170", " 01 - 60"
+    // " - 001 ~ 170", " 01 - 60". Not "Cyberpunk - Edgerunners 2 - 03" (episode 3 of "Edgerunners 2"): a range pads both
+    // ends alike, and a file's range doesn't start at a lone 2-9 ("Edgerunners 2 - 10").
+    const ranges = /\s(?:-\s)?(\d{1,4})\s?[-~～]\s?(\d{1,4})(?=\s)/g;
+    let r;
+    while ((r = ranges.exec(hay)) && ((/^0/.test(r[2]) && !/^0/.test(r[1])) || (file && /^[2-9]$/.test(r[1])))) ranges.lastIndex = r.index + 1;
     const ep = /\s-\s(?:#|EP?\s?)?(\d{1,4})(\.\d)?(?:v\d)?(?:\sEND)?(?=\s)/i.exec(hay) // " - 05", " - 05v2"
       || /\s(?:EP|Episode)\s?(\d{1,4})(\.\d)?(?:v\d)?(?=\s)/i.exec(hay);           // " EP1158"
-    // "Cyberpunk - Edgerunners 2 - 03" is episode 3 of "Edgerunners 2", not episodes 2-3: a range pads both ends
-    // alike, and a file's range doesn't start at a lone 2-9 ("Edgerunners 2 - 10").
-    const titleNumber = r && ((/^0/.test(r[2]) && !/^0/.test(r[1])) || (file && /^[2-9]$/.test(r[1])));
-    const range = r && !titleNumber && span(Number(r[1]), Number(r[2]));
+    const range = r && span(Number(r[1]), Number(r[2]));
     if (range && (!ep || r.index <= ep.index)) {
       episodes = range;
       if (!seasons) cut = base + r.index;
@@ -175,7 +176,10 @@ export const contextFor = (type, id) => contexts[`${type}:${id}`] || null;
 // The anime context a show name belongs to (library files, torrents), from the cache only.
 export function contextForTitle(title) {
   const key = showKey(title);
-  return key ? byKey.get(key) || null : null;
+  if (!key) return null;
+  // "Cyberpunk - Edgerunners 2": the show's season 2 (resolve() checks that TMDB has it).
+  const base = /^(.*\S)\s+\d{1,2}$/.exec(String(title))?.[1];
+  return byKey.get(key) || (base && byKey.get(showKey(base))) || null;
 }
 
 // "SPY×FAMILY" and "SPY x FAMILY" are the same name.
@@ -395,6 +399,13 @@ function whichPart(parsed, ctx) {
   const keys = [parsed.title, parsed.alt].filter((t) => t != null).flatMap((t) => [showKey(t), showKey(t.replace(/\s*×\s*/g, ' x '))]);
   if (!keys.length || !keys[0]) return {};
   const groups = entryGroups(ctx);
+  // "Cyberpunk - Edgerunners 2 - 03": the show's own name and a season TMDB has, unless AniList names that season
+  // on its own (then its entry counts). TMDB lists "Cyberpunk: Edgerunners 2" among the show's names too.
+  const numbered = /^(.*\S)\s+(\d{1,2})$/.exec(parsed.title || '');
+  if (numbered && Number(numbered[2]) >= 2 && seasonRange(ctx, Number(numbered[2])) && ctx.keys.includes(showKey(numbered[1]))
+    && !groups.some((g) => g.key === keys[0]) && !ctx.entries.some((e, i) => i > 0 && e.keys.includes(keys[0]))) {
+    return { season: Number(numbered[2]), title: numbered[1] };
+  }
   // "Shingeki no Kyojin (The Final Season) - 15": a worded bracket names AniList's season, counted within it.
   for (const sub of parsed.subs || []) {
     const k = showKey(`${parsed.title} ${sub}`);
@@ -473,6 +484,7 @@ export function resolve(parsed, ctx) {
   }
   const part = whichPart(parsed, ctx);
   if (!part) return null;
+  if (part.season && !parsed.seasons) return resolve({ ...parsed, title: part.title, seasons: [part.season] }, ctx);
   const out = [];
   const add = (abs) => { const x = fromAbsolute(ctx, abs); if (x) out.push(x); };
   if (parsed.episodes) {

@@ -120,6 +120,20 @@ test('S00 is TMDB’s specials: never placed on the regular episodes', () => {
   assert.equal(parseName('Ace of Diamond S00E01 OVA 1 Face.mp4').title, 'Ace of Diamond');
 });
 
+test('the show’s name and a season number ("Edgerunners 2 - 03") is that TMDB season', () => {
+  // TMDB: season 2 is "Cyberpunk: Edgerunners 2" (also among the show's names); AniList's chain stops at season 1.
+  const edge = ctxOf({ title: 'Cyberpunk: Edgerunners', keys: ['Cyberpunk: Edgerunners', 'Cyberpunk: Edgerunners 2'], seasons: [10, 10],
+    entries: [[['Cyberpunk: Edgerunners'], 10]] });
+  assert.equal(place('[Erai-raws] Cyberpunk - Edgerunners 2 - 03 [1080p NF WEB-DL HEVC EAC3][MultiSub][EC20E7CA].mkv', edge), 'S2E3');
+  assert.equal(place('[Erai-raws] Cyberpunk - Edgerunners 2 - 10 [1080p][3A5ED45D].mkv', edge), 'S2E10');
+  assert.equal(place('[Erai-raws] Cyberpunk - Edgerunners - 03 [1080p][EC20E7CA].mkv', edge), 'S1E3');
+  assert.equal(place('[Erai-raws] Cyberpunk - Edgerunners 3 - 03 [1080p][EC20E7CA].mkv', edge), null, 'no season 3 on TMDB');
+  assert.deepEqual(episodesIn('[Erai-raws] Cyberpunk - Edgerunners 2 - 01 ~ 10 [1080p][Batch]', 2, edge), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  // An AniList season of that name keeps counting within itself.
+  const sao = ctxOf({ title: 'Sword Art Online', keys: ['Sword Art Online'], seasons: [25, 24], entries: [[['Sword Art Online'], 25], [['Sword Art Online 2'], 24]] });
+  assert.equal(place('[X] Sword Art Online 2 - 05 [1080p].mkv', sao), 'S2E5');
+});
+
 test('without a context: what the name says, season 1 when it names none', () => {
   assert.deepEqual(episodesIn('[SubsPlease] Dandadan - 05 (1080p) [ABCDEF12].mkv', 1), [5]);
   assert.deepEqual(episodesIn('[SubsPlease] Dandadan S2 - 05 (1080p) [ABCDEF12].mkv', 2), [5]);
