@@ -771,6 +771,44 @@ const lastLine = (s) => {
 // probe can take seconds, and every page or player asking again used to start another one.
 // Each caller still gets its own parsed copy.
 const probing = new Map();
+// How long a file's picture and sound run, in seconds (0 when unknown). Not the container's duration: an MKV's
+// subtitle tracks often run on past the video (Erai-raws' Black Clover: subtitles end at 26:53, the episode at
+// 23:54), and the container counts them, while the MP4 copy (subtitles as .srt beside it) doesn't. MKVs keep a
+// stream's length in its DURATION tag; MP4s in the stream itself.
+const tagSeconds = (s) => {
+  const tags = s.tags || {};
+  const k = Object.keys(tags).find((t) => /^DURATION(-|$)/i.test(t));
+  const m = k && /^(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/.exec(String(tags[k]).trim());
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+};
+const isMedia = (s) => (s.codec_type === 'video' && !s.disposition?.attached_pic) || s.codec_type === 'audio';
+// 0 when no picture or sound stream states its length (older MKV muxers write no DURATION tags).
+function streamLength(info) {
+  const lengths = (info?.streams || []).filter(isMedia).map((s) => Number(s.duration) || tagSeconds(s)).filter((n) => Number.isFinite(n) && n > 0);
+  return lengths.length ? Math.max(...lengths) : 0;
+}
+export function mediaLength(info) {
+  return streamLength(info) || Number(info?.format?.duration) || 0;
+}
+// Where a file's picture and sound really end, read around `at` seconds: the last video or audio packet
+// within a minute after it (null when none is found there). For originals whose streams don't state
+// their length and whose container length may be the subtitles' (Seisenshi's REBORN DVD rips).
+async function mediaEndNear(file, info, at) {
+  const media = new Set((info.streams || []).filter(isMedia).map((s) => String(s.index)));
+  let out;
+  try {
+    out = await run(FFPROBE, ['-v', 'error', '-read_intervals', `${Math.max(0, at - 10).toFixed(3)}%+70`,
+      '-show_entries', 'packet=stream_index,pts_time,duration_time', '-of', 'csv=p=0', file], { priorityLow: true });
+  } catch { return null; }
+  let end = null;
+  for (const line of out.split(/\r?\n/)) {
+    const [index, pts, duration] = line.split(',');
+    const t = Number(pts) + (Number(duration) || 0);
+    if (media.has(index) && Number.isFinite(t)) end = Math.max(end ?? 0, t);
+  }
+  return end;
+}
+
 async function probe(file) {
   const key = String(file);
   let pending = probing.get(key);
@@ -876,7 +914,7 @@ function plan(input, output, info, encoder, shift = 0, safeAudio = false, sideca
   args.push('-avoid_negative_ts', 'disabled', ...(reserve ? ['-moov_size', String(reserve)] : ['-movflags', '+faststart']),
     '-progress', 'pipe:1', '-nostats', '-f', 'mp4', output);
   for (const sc of sidecars) args.push('-map', `0:${sc.index}`, '-c:s', 'srt', '-f', 'srt', sc.tmp);
-  return { args, reencode, surroundEac3, duration: Number(info.format?.duration) || Number(video.duration) || null };
+  return { args, reencode, surroundEac3, duration: mediaLength(info) || Number(video.duration) || null };
 }
 
 async function convert(job, slot) {
@@ -1083,6 +1121,17 @@ function adoptRuns() {
 // from DVDs) can't go in MP4, and forced or untagged text tracks get no .srt. So every subtitle track,
 // plus the fonts styled ASS subtitles use, is first copied unchanged into "<name>.subtitles.mks" beside
 // it (mpv, VLC and Plex load it as an external subtitle file). The original is kept if anything fails.
+// A copy within 2 s (or 0.5 %) of its original is complete.
+const lengthsDiffer = (original, copy) => original > 0 && Math.abs(copy - original) > Math.max(2, original * 0.005);
+// The original's length to hold its MP4 copy against (info: its ffprobe). When its streams don't state their
+// length and the container's may be the subtitles', where its picture and sound actually end is read.
+export async function originalLength(file, info, copyLength) {
+  const length = mediaLength(info);
+  if (!lengthsDiffer(length, copyLength) || streamLength(info) || !(copyLength > 0)
+    || !(info.streams || []).some((st) => st.codec_type === 'subtitle')) return length;
+  const end = await mediaEndNear(file, info, copyLength);
+  return end != null && !lengthsDiffer(end, copyLength) ? end : length;
+}
 export const subtitleArchivePath = (file) => path.join(path.dirname(file), `${path.basename(file, path.extname(file))}.subtitles.mks`);
 const retireSkipped = new Map(); // file key -> reason; checked again only after a restart or a change to the file
 
@@ -1098,10 +1147,9 @@ async function retireOriginal(file, slot = {}) {
   catch (e) { return keep(`it or its MP4 copy couldn't be read (${e.message})`); }
   const hasVideo = (i) => (i.streams || []).some((st) => st.codec_type === 'video' && !st.disposition?.attached_pic);
   if (hasVideo(info) && !hasVideo(copy)) return keep('the MP4 copy has no video');
-  const length = (i) => Number(i.format?.duration) || 0;
-  if (length(info) > 0 && Math.abs(length(copy) - length(info)) > Math.max(2, length(info) * 0.005)) {
-    return keep(`the MP4 copy is ${Math.round(length(copy))} s long, the original ${Math.round(length(info))} s`);
-  }
+  const copyLength = mediaLength(copy);
+  const length = await originalLength(file, info, copyLength);
+  if (lengthsDiffer(length, copyLength)) return keep(`the MP4 copy is ${Math.round(copyLength)} s long, the original ${Math.round(length)} s`);
   const subs = (info.streams || []).filter((st) => st.codec_type === 'subtitle');
   const archive = subtitleArchivePath(file);
   if (subs.length && !fs.existsSync(archive)) {
