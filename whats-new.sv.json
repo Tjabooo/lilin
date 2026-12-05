@@ -1,4 +1,13 @@
 {
+  "2026-12-05-ipad-shake-undo": {
+    "title": "Ingen Ångra skrivning-ruta mitt i avsnittet",
+    "items": {
+      "Moving your iPad no longer pops up Undo Typing": {
+        "title": "Rutan Ångra skrivning dyker inte längre upp när du flyttar iPaden",
+        "text": "På iPad och iPhone kunde en ruta om att ångra skrivning dyka upp över videon när du lyfte eller flyttade enheten, eftersom något du skrivit tidigare (en sökning, ett chattmeddelande) fortfarande gick att ångra. Nu glömmer Lilin den skrivningen när du lämnar textrutan och när ett avsnitt startar."
+      }
+    }
+  },
   "2026-12-05-shadow-subs-again": {
     "title": "Undertexterna har skugga igen",
     "items": {

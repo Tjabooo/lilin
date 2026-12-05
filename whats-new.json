@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-ipad-shake-undo",
+  "date": "2026-12-05",
+  "title": "No Undo Typing box mid-episode",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Moving your iPad no longer pops up Undo Typing",
+      "text": "On iPads and iPhones, picking the device up or moving it while watching could open an \"Undo Typing\" box over the video, because something you typed earlier (a search, a chat message) was still undoable. Lilin now forgets that typing when you leave the text box and when an episode starts."
+    }
+  ]
+},
+{
   "id": "2026-12-05-shadow-subs-again",
   "date": "2026-12-05",
   "title": "Subtitles back on Shadow",

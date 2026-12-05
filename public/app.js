@@ -7915,6 +7915,30 @@ function immersiveOnOpen() {
   } catch { /* not allowed right now */ }
 }
 
+// iPhones and iPads offer "Undo Typing" when shaken, and anything typed earlier (search, chat, a name)
+// stays undoable until the page reloads, so moving the iPad mid-episode popped that box over the video.
+// Pages can't switch shake-to-undo off, but WebKit wipes the page's undo history whenever a frame
+// unloads, so a blank frame added and removed straight away clears it. Done when a text field loses
+// focus and when the player opens; on other devices nothing happens.
+const appleTouch = isIPad || /iPhone|iPod/.test(navigator.userAgent);
+function forgetTyping() {
+  if (!appleTouch || !document.body) return;
+  try {
+    const f = document.createElement('iframe');
+    f.hidden = true;
+    f.setAttribute('aria-hidden', 'true');
+    f.tabIndex = -1;
+    document.body.appendChild(f);
+    f.remove();
+  } catch { /* nothing to clear */ }
+}
+if (appleTouch) {
+  document.addEventListener('focusout', (e) => {
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) setTimeout(forgetTyping, 0);
+  }, true);
+}
+
 // iPhones don't offer the standard picture-in-picture API to web pages, so the button used to be hidden
 // there. Safari's own presentation mode does the same job: use it wherever it's offered.
 function webkitPip() {
@@ -8510,6 +8534,7 @@ function openPlayerShell(opts = {}) {
   setTheme('#000000');
   $('#player-close').focus({ preventScroll: true });
   immersiveOnOpen();
+  forgetTyping();
 }
 
 // ---- Up next ----
