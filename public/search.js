@@ -14,35 +14,62 @@ import { ROUTES } from './routes.js';
 const RECENT_KEY = 'lilin:recent-search';
 // Titles opened from the results (a poster, a Plays instantly row, a MAGIc hit): shown as posters when the box is empty.
 const RECENT_TITLES_KEY = 'lilin:recent-search-titles';
+const RECENT_SYNCED_KEY = 'lilin:recent-search-synced'; // this device's list has been moved to the server
 const titleKey = (t) => `${t.type}:${t.id ?? String(t.title || '').toLowerCase()}`;
 
 export function createSearch({ h, T, lang, api, input, layer, me, status, onLilin, openPlace, titleGrid, titleCard, carousel,
   skeletonGrid, emptyState, notice, footer, onChange, findPeople = null, findChannels = null, icon, openTitle, poster, lines = null }) {
   let ctrl = null, timer = 0, peopleCtrl = null, magicCtrl = null, magicTick = 0;
   let magic = null; // { q, slot }: the MAGIc row or its results, kept while the box says the same
+  // Kept on the server per account (/api/me/recent-search), so every device shows the same ones; localStorage is
+  // this device's copy, drawn at once and refreshed from the server each time the sheet opens.
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
   const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } };
+  const recentTitles = () => { try { return (JSON.parse(localStorage.getItem(RECENT_TITLES_KEY)) || []).filter((t) => t?.title); } catch { return []; } };
+  let syncing = null;
+  const keepServer = (r) => {
+    if (!r || !Array.isArray(r.queries) || !Array.isArray(r.titles)) return;
+    const before = localStorage.getItem(RECENT_KEY) + localStorage.getItem(RECENT_TITLES_KEY);
+    store(RECENT_KEY, r.queries); store(RECENT_TITLES_KEY, r.titles);
+    if (before !== localStorage.getItem(RECENT_KEY) + localStorage.getItem(RECENT_TITLES_KEY) && isOpen() && !input.value.trim()) render();
+  };
+  const send = (body) => api('/api/me/recent-search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .then(keepServer, () => { /* offline or signed out: this device's copy still has it */ });
+  function pull() {
+    if (syncing) return;
+    // The first time on this device: what it remembered before syncing goes up first (behind the server's own).
+    const moved = localStorage.getItem(RECENT_SYNCED_KEY) === '1';
+    const queries = recent(), titles = recentTitles();
+    syncing = (!moved && (queries.length || titles.length)
+      ? api('/api/me/recent-search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ queries, titles }) })
+      : api('/api/me/recent-search'))
+      .then((r) => { try { localStorage.setItem(RECENT_SYNCED_KEY, '1'); } catch { /* private mode */ } keepServer(r); }, () => {})
+      .finally(() => { syncing = null; });
+  }
   function remember(text = input.value) {
     const q = String(text || '').trim();
     if (q.length < 2) return;
-    try { localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...recent().filter((r) => r.toLowerCase() !== q.toLowerCase())].slice(0, 5))); } catch { /* private mode */ }
+    store(RECENT_KEY, [q, ...recent().filter((r) => r.toLowerCase() !== q.toLowerCase())].slice(0, 5));
+    send({ query: q });
   }
-  const recentTitles = () => { try { return (JSON.parse(localStorage.getItem(RECENT_TITLES_KEY)) || []).filter((t) => t?.title); } catch { return []; } };
   function rememberTitle(t) {
     if (!t?.title || !t.type) return;
     // Plain fields only (no "New episode" tag that goes stale), so a card drawn days later still opens the title.
     const keep = Object.fromEntries(Object.entries(t).filter(([k, v]) => k !== 'fresh' && k !== 'matched' && v != null && typeof v !== 'object' && typeof v !== 'function'
       || (k === 'genres' && Array.isArray(v))));
     const key = titleKey(keep);
-    try { localStorage.setItem(RECENT_TITLES_KEY, JSON.stringify([keep, ...recentTitles().filter((r) => titleKey(r) !== key)].slice(0, 12))); } catch { /* private mode */ }
+    store(RECENT_TITLES_KEY, [keep, ...recentTitles().filter((r) => titleKey(r) !== key)].slice(0, 12));
+    send({ title: keep });
   }
   function forget(text) {
-    try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent().filter((r) => r !== text))); } catch { /* private mode */ }
+    store(RECENT_KEY, recent().filter((r) => r !== text));
+    send({ forget: text });
   }
   const isOpen = () => !layer.hidden;
   function open() {
     if (isOpen()) return;
     layer.hidden = false; input.setAttribute('aria-expanded', 'true');
-    render(); onChange?.(true);
+    render(); onChange?.(true); pull();
   }
   function close() {
     clearTimeout(timer); ctrl?.abort(); peopleCtrl?.abort(); stopMagic(); magic = null; lines?.stop();

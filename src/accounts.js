@@ -127,6 +127,14 @@ export function initAccounts({ dataDir, adminEmails, notesEmails: notes = [], cl
       at INTEGER NOT NULL,
       PRIMARY KEY (user_id, key)
     );
+    CREATE TABLE IF NOT EXISTS recent_searches (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('q', 't')),
+      key TEXT NOT NULL,
+      value TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, kind, key)
+    );
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS ratings (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -771,6 +779,54 @@ export function hideFromContinue(userId, key, at) {
   db.prepare(`DELETE FROM continue_hidden WHERE user_id = ? AND key NOT IN
     (SELECT key FROM continue_hidden WHERE user_id = ? ORDER BY at DESC LIMIT 500)`).run(userId, userId);
   return db.prepare('SELECT at FROM continue_hidden WHERE user_id = ? AND key = ?').get(userId, key).at;
+}
+// Recent searches (the search sheet with an empty box), on all of this person's devices: what they typed (kind 'q',
+// the last 5) and the titles they opened from the results (kind 't', the last 12, kept as the card's plain fields).
+const RECENT_KEEP = { q: 5, t: 12 };
+const recentTitleKey = (t) => `${t.type}:${t.id ?? String(t.title || '').toLowerCase()}`;
+function recentItem(kind, v) {
+  if (kind === 'q') {
+    const q = String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
+    return q.length >= 2 ? { key: q.toLowerCase(), value: q } : null;
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v) || typeof v.title !== 'string' || typeof v.type !== 'string' || !v.title) return null;
+  const keep = Object.fromEntries(Object.entries(v).filter(([k, x]) => k.length <= 40
+    && (x != null && ['string', 'number', 'boolean'].includes(typeof x) || (k === 'genres' && Array.isArray(x)))));
+  const value = JSON.stringify(keep);
+  return value.length <= 4000 ? { key: recentTitleKey(keep).slice(0, 400), value } : null;
+}
+export function recentSearchesOf(userId) {
+  const rows = db.prepare('SELECT kind, value FROM recent_searches WHERE user_id = ? ORDER BY at DESC, rowid DESC').all(userId);
+  const queries = rows.filter((r) => r.kind === 'q').map((r) => r.value).slice(0, RECENT_KEEP.q);
+  const titles = rows.filter((r) => r.kind === 't').map((r) => { try { return JSON.parse(r.value); } catch { return null; } }).filter(Boolean).slice(0, RECENT_KEEP.t);
+  return { queries, titles };
+}
+// { query } / { title }: newest first. { forget }: a typed search out. { queries, titles }: one device's old local
+// list moved over, behind what the server already has (newest first in each list, nothing overwritten).
+export function updateRecentSearches(userId, { query, title, forget, queries, titles } = {}) {
+  const now = Date.now();
+  const put = db.prepare(`INSERT INTO recent_searches (user_id, kind, key, value, at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, kind, key) DO UPDATE SET value = excluded.value, at = excluded.at`);
+  const add = db.prepare('INSERT OR IGNORE INTO recent_searches (user_id, kind, key, value, at) VALUES (?, ?, ?, ?, ?)');
+  // strictly newer than anything kept, so two picks in the same millisecond still keep their order
+  const one = (kind, v) => {
+    const it = recentItem(kind, v); if (!it) return;
+    const top = db.prepare('SELECT MAX(at) AS at FROM recent_searches WHERE user_id = ? AND kind = ?').get(userId, kind)?.at ?? 0;
+    put.run(userId, kind, it.key, it.value, Math.max(now, top + 1));
+  };
+  if (query != null) one('q', query);
+  if (title != null) one('t', title);
+  if (forget != null) { const it = recentItem('q', forget); if (it) db.prepare("DELETE FROM recent_searches WHERE user_id = ? AND kind = 'q' AND key = ?").run(userId, it.key); }
+  for (const [kind, list] of [['q', queries], ['t', titles]]) {
+    if (!Array.isArray(list)) continue;
+    const oldest = db.prepare('SELECT MIN(at) AS at FROM recent_searches WHERE user_id = ? AND kind = ?').get(userId, kind)?.at ?? now;
+    list.slice(0, RECENT_KEEP[kind]).forEach((v, i) => { const it = recentItem(kind, v); if (it) add.run(userId, kind, it.key, it.value, oldest - 1 - i); });
+  }
+  for (const kind of ['q', 't']) {
+    db.prepare(`DELETE FROM recent_searches WHERE user_id = ? AND kind = ? AND key NOT IN
+      (SELECT key FROM recent_searches WHERE user_id = ? AND kind = ? ORDER BY at DESC, rowid DESC LIMIT ?)`).run(userId, kind, userId, kind, RECENT_KEEP[kind]);
+  }
+  return recentSearchesOf(userId);
 }
 // Has anyone's player reported a position on this video in the last `ms`? (Players save it every few seconds while playing.)
 export function playedWithin(key, ms) {

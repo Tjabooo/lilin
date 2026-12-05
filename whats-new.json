@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-recent-searches-sync",
+  "date": "2026-12-05",
+  "title": "Recent searches follow you",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Recent searches are the same on every device",
+      "text": "What you searched for and the titles you opened from search now show up on your phone, computer and everywhere else you're signed in, not just the device you searched on. Removing a search removes it everywhere."
+    }
+  ]
+},
+{
   "id": "2026-12-05-up-next-filler",
   "date": "2026-12-05",
   "title": "Filler warning before the next episode",

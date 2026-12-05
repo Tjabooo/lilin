@@ -1,4 +1,13 @@
 {
+  "2026-12-05-recent-searches-sync": {
+    "title": "Senaste sökningar följer med dig",
+    "items": {
+      "Recent searches are the same on every device": {
+        "title": "Senaste sökningar är desamma på alla enheter",
+        "text": "Det du har sökt efter och titlarna du öppnat från sökningen syns nu på mobilen, datorn och överallt där du är inloggad, inte bara på enheten du sökte på. Tar du bort en sökning försvinner den överallt."
+      }
+    }
+  },
   "2026-12-05-up-next-filler": {
     "title": "Filler-varning före nästa avsnitt",
     "items": {
