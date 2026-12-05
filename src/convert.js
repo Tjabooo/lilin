@@ -1019,6 +1019,22 @@ async function convert(job, slot) {
 // After ffmpeg succeeded: subtitles beside the video, the copy moved into place (from the scratch drive
 // when it was made there), caches and records updated, and the original retired when asked.
 async function finishConvert({ job, slot, file, output, tmp, localTmp, sidecars, shift, releaseScratch, started = 0 }) {
+  // ffmpeg ends without an error on a source that breaks off partway (a download with pieces missing):
+  // such a copy would replace the whole video in the library, so it isn't kept.
+  const made = [tmp, localTmp].find((f) => fs.existsSync(f));
+  if (made) {
+    let short = null;
+    try {
+      const copyLength = mediaLength(await probe(made));
+      const length = await originalLength(file, await probe(file), copyLength);
+      if (lengthsDiffer(length, copyLength)) short = `the copy came out ${Math.round(copyLength)} s long, the original is ${Math.round(length)} s`;
+    } catch (e) { short = `the copy couldn't be read (${e.message})`; }
+    if (short) {
+      for (const f of new Set([tmp, localTmp, ...sidecars.map((sc) => sc.tmp)])) fs.rmSync(f, { force: true });
+      releaseScratch();
+      throw new Error(short);
+    }
+  }
   for (const sc of sidecars) {
     try {
       const taken = fs.existsSync(sc.target);

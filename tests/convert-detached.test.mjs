@@ -107,3 +107,26 @@ test('new conversions run in their own process and leave nothing behind', { time
   assert.ok(sawRun, 'through a run folder (a separate process)');
   assert.ok(await waitFor(() => readdirSync(path.join(dir, '.lilin-convert-runs')).length === 0, 5000), 'run folder removed');
 });
+
+test('a source that breaks off partway gets no MP4 copy in place of the whole video', { timeout: 60000 }, async (t) => {
+  if (!(await ffmpegReady(t))) return;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-cut-source-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const full = path.join(dir, 'full.mkv');
+  try {
+    await run(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=128x128:r=4:d=10',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=10', '-c:v', 'libx264', '-g', '4', '-c:a', 'aac', '-y', full]);
+  } catch { t.skip('FFmpeg without libx264'); return; }
+  // Half the file, like a download with its last pieces missing: ffmpeg copies the first 5 s and exits 0.
+  const bytes = await fs.readFile(full);
+  const mkv = path.join(dir, 'Monster - 16.mkv');
+  await fs.writeFile(mkv, bytes.subarray(0, Math.floor(bytes.length / 2)));
+  await fs.rm(full);
+  const convert = await import('../src/convert.js?cut-source-test');
+  await convert.startConverter({ dataDir: dir, listCandidates: async () => [{ file: mkv, deleteOriginal: true }] });
+  assert.ok(await waitFor(() => convert.jobFiles().failures.length > 0, 40000), 'the conversion is recorded as failed');
+  assert.match(convert.jobFiles().failures[0].error, /came out \d s long, the original is 10 s/);
+  assert.ok(!existsSync(convert.twinPath(mkv)), 'no short MP4 copy hides the original');
+  assert.ok(existsSync(mkv), 'the original stays');
+  assert.deepEqual(readdirSync(dir).filter((n) => n.includes('.lilin-tmp')), [], 'no temp file left behind');
+});
