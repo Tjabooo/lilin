@@ -1865,7 +1865,7 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
         const failed = /^(missingFiles|error|unknown)$/.test(t.state || '');
         // Selected queued files count, but a completed/missing download must prove its files exist.
         if (!ready && (failed || t.progress >= 1)) continue;
-        for (const ep of season.episodesIn(path.basename(f.name.replace(/\\/g, '/')), seasonNo, ctx)) { have.add(ep); if (!ready) queued.add(ep); covered = true; }
+        for (const ep of packFileEpisodes(f.name, seasonNo, ctx)) { have.add(ep); if (!ready) queued.add(ep); covered = true; }
       }
       if (covered && user) {
         accounts.recordTorrent(t.hash, torrentOwner(t), t.name);
@@ -2187,7 +2187,8 @@ async function upgradeRound() {
         if (f.priority === 0 || !isVideo(f.name) || f.progress < 1) continue;
         const full = torrentFilePath(t, f);
         if (!fileExists(full)) continue;
-        for (const ep of season.episodesIn(path.basename(f.name.replace(/\\/g, '/')), u.season)) if (!ready.has(ep)) ready.set(ep, full);
+        // (Read like a season pack's files: "Season 2/Show - 05.mkv" isn't season 1's, extras and "._" leftovers no episode.)
+        for (const ep of packFileEpisodes(f.name, u.season, null)) if (!ready.has(ep)) ready.set(ep, full);
       }
       const finished = t.progress >= 1 && !BUSY_STATES.test(t.state || '');
       const left = [];
@@ -2457,21 +2458,10 @@ async function packFilesOf(hash, timeout) {
   return files;
 }
 
+// Episodes of TMDB season `seasonNo` in one file of a pack (season.js): `name` is its path inside the torrent.
+const packFileEpisodes = (name, seasonNo, ctx) => season.packFileEpisodes(String(name).replace(/\\/g, '/'), seasonNo, ctx);
 // The batch is already on the server, perhaps with episodes switched off (someone's range, or ones
 // deleted earlier). Switches back on the ones this request wants, so "on the way" is true.
-// Episodes of TMDB season `seasonNo` in one file of a pack already matched to the show by its name.
-// Anime files are read with the show's own numbering; a file the anime reader can't make sense of
-// ("S01E05-Episode Title [CRC].mkv": no show name, only the pack's folder has it) falls back to its
-// plain SxxEyy, so a good batch is never thrown away for its file naming.
-function packFileEpisodes(base, seasonNo, ctx) {
-  if (ctx) {
-    const eps = season.episodesIn(base, seasonNo, ctx);
-    if (eps.length || anime.parseAnimeName(base, { file: true })) return eps;
-  }
-  const fileSeason = parseName(base).season;
-  if (fileSeason != null && fileSeason !== seasonNo) return [];
-  return season.episodesIn(base, seasonNo);
-}
 async function reopenPack(link, seasonNo, owned, { timeout = 45000, ctx = null, key = null } = {}) {
   const hash = accounts.magnetHash(link);
   if (!hash) return null;
@@ -2483,8 +2473,7 @@ async function reopenPack(link, seasonNo, owned, { timeout = 45000, ctx = null, 
   let deleted = false;
   files.forEach((f, i) => {
     if (!isVideo(f.name)) return;
-    const base = path.basename(f.name.replace(/\\/g, '/'));
-    const eps = packFileEpisodes(base, seasonNo, ctx).filter((e) => !owned.has(e));
+    const eps = packFileEpisodes(f.name, seasonNo, ctx).filter((e) => !owned.has(e));
     if (!eps.length) return;
     eps.forEach((e) => covered.add(e));
     if (f.priority !== 0) return;
@@ -2504,49 +2493,18 @@ async function reopenPack(link, seasonNo, owned, { timeout = 45000, ctx = null, 
 }
 
 // only: one episode wanted from the pack (a first watch, smart-download.js): every other file is switched off, other
-// seasons' too (a set of every season).
-async function trimSeasonPack(link, seasonNo, owned, { timeout = 45000, ctx = null, only = null } = {}) {
+// seasons' too (a set of every season). Files that aren't this season's episodes go off too (season.js packPlan),
+// unless keepOthers (a pack someone picked by hand).
+async function trimSeasonPack(link, seasonNo, owned, { timeout = 45000, ctx = null, only = null, keepOthers = false } = {}) {
   const hash = accounts.magnetHash(link);
   if (!hash) return null;
   const files = await packFilesOf(hash, timeout);
   if (!files.length) return null;
-  const covered = new Set(), skip = [];
-  if (only != null) {
-    files.forEach((f, i) => {
-      const eps = isVideo(f.name) ? packFileEpisodes(path.basename(f.name.replace(/\\/g, '/')), seasonNo, ctx) : [];
-      if (eps.includes(only)) eps.forEach((e) => covered.add(e));
-      else if (f.priority !== 0) skip.push(f.index ?? i);
-    });
-    if (covered.size && skip.length) await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash, id: skip.join('|'), priority: '0' }) });
-    torrentFilesCache.delete(hash);
-    torrentInventory.at = 0;
-    return { covered, skipped: covered.size ? skip.length : 0 };
-  }
-  files.forEach((f, i) => {
-    if (!isVideo(f.name)) return;
-    const name = f.name.replace(/\\/g, '/');
-    if (ctx) {
-      const eps = packFileEpisodes(path.basename(name), seasonNo, ctx);
-      if (!eps.length) { if (anime.resolve(anime.parseAnimeName(path.basename(name), { file: true }), ctx)) skip.push(f.index ?? i); return; }
-      if (eps.every((e) => owned.has(e))) skip.push(f.index ?? i);
-      else eps.forEach((e) => covered.add(e));
-      return;
-    }
-    const fileSeason = parseName(path.basename(name)).season;
-    if (fileSeason != null && fileSeason !== seasonNo) return;
-    const eps = season.episodesIn(path.basename(name), seasonNo);
-    if (!eps.length) return;
-    if (eps.every((e) => owned.has(e))) skip.push(f.index ?? i);
-    else eps.forEach((e) => covered.add(e));
-  });
-  if (skip.length && covered.size) {
-    await qbitRequest('/api/v2/torrents/filePrio', {
-      method: 'POST', body: new URLSearchParams({ hash, id: skip.join('|'), priority: '0' }),
-    });
-  }
+  const { covered, skip, allOwned } = season.packPlan(files, seasonNo, owned, { ctx, only, isVideo, keepOthers });
+  if (skip.length) await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash, id: skip.join('|'), priority: '0' }) });
   torrentFilesCache.delete(hash);
   torrentInventory.at = 0;
-  return { covered, skipped: covered.size ? skip.length : 0, allOwned: !covered.size && skip.length > 0 };
+  return { covered, skipped: skip.length, allOwned };
 }
 
 // ---- versions: no second copy in the same resolution (versions.js) ----
@@ -2618,7 +2576,7 @@ async function trimDuplicatePack(link, { seasonNo, here }) {
   const own = new Set(files.map((f) => path.resolve(torrentFilePath(t, f)).toLowerCase()));
   const owned = new Set(here.filter((i) => !own.has(path.resolve(i.full).toLowerCase())).map((i) => i.episode));
   if (!owned.size) return;
-  trimSeasonPack(link, seasonNo, owned).then(async (trim) => {
+  trimSeasonPack(link, seasonNo, owned, { keepOthers: true }).then(async (trim) => {
     if (!trim?.covered) return;
     if (trim.allOwned) {
       await removeNewPack(link);
@@ -3339,7 +3297,7 @@ function coldFile(c, t, files) {
   if (!videos.length) return null;
   if (c.kind === 'episode') {
     const ctx = c.title ? anime.contextForTitle(c.title) : null;
-    const hit = videos.find((f) => packFileEpisodes(path.basename(f.name.replace(/\\/g, '/')), c.season, ctx).includes(c.episode))
+    const hit = videos.find((f) => packFileEpisodes(f.name, c.season, ctx).includes(c.episode))
       || (!c.pack && videos.find((f) => season.episodesIn(f.name, c.season).includes(c.episode)));
     if (hit) return hit.index;
     if (videos.length > 1) return null;
@@ -3356,7 +3314,7 @@ async function followPack(c, user, show) {
   const on = [];
   files.forEach((f, i) => {
     if (f.priority !== 0 || !isVideo(f.name)) return;
-    const eps = packFileEpisodes(path.basename(f.name.replace(/\\/g, '/')), c.season, ctx);
+    const eps = packFileEpisodes(f.name, c.season, ctx);
     if (eps.length && eps.every((e) => e > c.episode && e <= c.episode + FOLLOW_EPISODES && !have.has(e))) on.push(f.index ?? i);
   });
   if (!on.length) return;
