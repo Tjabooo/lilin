@@ -1834,7 +1834,12 @@ async function addDownloadNow({ link, file, user = null, name = '', film = null,
 // or a season pack, which counts as every episode). Episodes already on the server go straight into
 // `user`'s library instead of being downloaded twice.
 // dub: only dual-audio copies count, so a subtitled copy never stands in for the dub someone asked for.
-async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = false } = {}) {
+// A Library file of this show: by name, or (tmdbId given) by any other name the Library matched to the same TMDB show
+// ("The.Office.US.S04E09" files are TMDB's "The Office", 2026-12-05).
+const ofShowItem = (i, key, tmdbId = null) => season.sameShow(i.title, key)
+  || (Boolean(tmdbId) && Number(shows.knownShow(i.title, i.year)?.id) === Number(tmdbId));
+// tmdbId: the show's, so files and downloads under another name of it count too.
+async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = false, tmdbId = null } = {}) {
   const have = new Set();
   const queued = new Set(); // in `have` because a download has them, not yet playable
   have.queued = queued;
@@ -1845,7 +1850,8 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
     // Anime: a torrent Lilin downloaded for this show, or any name the context places in this season.
     if (ctx && (shows.showDownload(t.hash)?.id === ctx.id || season.episodesIn(t.name, seasonNo, ctx).length)) return true;
     const identity = torrentIdentity(t.name);
-    return (identity.season === seasonNo && season.sameShow(identity.title, key)) || Boolean(season.seasonSet(t.name, key, seasonNo, parseName));
+    return (identity.season === seasonNo && (season.sameShow(identity.title, key) || (tmdbId && Number(shows.showDownload(t.hash)?.id) === Number(tmdbId))))
+      || Boolean(season.seasonSet(t.name, key, seasonNo, parseName));
   });
   const managed = new Map();
   // A set of several seasons ("S01-S10"): only its files that name this season count.
@@ -1877,7 +1883,7 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
   for (const i of library || []) {
     if (dub && !hasDubAudio(i.full)) continue;
     if (ctx ? i.episode == null || !(season.sameShow(i.title, key) || ctx.keys.includes(shows.showKey(i.title)))
-      : i.season !== seasonNo || i.episode == null || !season.sameShow(i.title, key)) continue;
+      : i.season !== seasonNo || i.episode == null || !ofShowItem(i, key, tmdbId)) continue;
     const managedState = managed.get(path.resolve(i.full).toLowerCase());
     // A partial file may already be visible in MEDIA_DIR; never adopt it as a playable episode.
     if (managedState === false || (managedState == null && relevant.some((t) => isInside(i.full, t.content_path || path.join(t.save_path || '', t.name))))) continue;
@@ -2077,7 +2083,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
   const animeCtx = anime.isAnimeDetails(details)
     ? anime.buildContext(type, tmdbId, tmdb, { details }).catch((e) => { console.warn(`[anime] ${title}: ${e.message}`); return null; })
     : null; // a promise: the job waits for it, the Download button doesn't
-  const upgrade = type === 'tv' && body.upgrade ? await upgradeSource(user, title, seasonNo) : null;
+  const upgrade = type === 'tv' && body.upgrade ? await upgradeSource(user, title, seasonNo, tmdbId) : null;
   // A film here below 4K, from the player's "Get a sharper copy": the quality it's here in (smart-download.js lift).
   const lift = type === 'movie' && body.upgrade ? await filmQualityHere(tmdbId, user) : null;
   if (lift) background = true; // nobody waits on it: no cold start, and it yields to first watches
@@ -2105,7 +2111,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
     wantSubtitles: (link, list, name) => { subtitles.wantSubtitles(link, list, name); setTimeout(checkSubtitleWants, 30_000); },
     filmHave: () => filmHave(tmdbId, user, want.quality, { dub, onTheWay: Boolean(lift) }), freeBytes: freeBytesFor,
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
-    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, user, ctx, { dub }),
+    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, user, ctx, { dub, tmdbId }),
     trimPack: (link, n, owned, ctx, opts = {}) => trimSeasonPack(link, n, owned, { ctx, only: opts.only ?? null }), removePack: removeNewPack,
     reopenPack: (link, n, owned, ctx) => reopenPack(link, n, owned, { ctx, key: shows.showKey(title) }),
     torrentsHere: async () => new Set((await qbit('/api/v2/torrents/info')).map((t) => t.hash.toLowerCase())),
@@ -2132,10 +2138,10 @@ async function filmQualityHere(tmdbId, user) {
 // ---- Upgrade quality ----
 // The season as this person has it (their library): its files, episodes, size and release name.
 // Replacing deletes files, so someone else's copy can only be upgraded by the server's owner.
-async function upgradeSource(user, title, seasonNo) {
+async function upgradeSource(user, title, seasonNo, tmdbId = null) {
   const key = shows.showKey(title);
   const items = ((await libraryVisibleItems(await scanLibrary(), user)) || [])
-    .filter((i) => i.season === seasonNo && i.episode != null && season.sameShow(i.title, key));
+    .filter((i) => i.season === seasonNo && i.episode != null && ofShowItem(i, key, tmdbId));
   if (!items.length) throw new HttpError(409, 'There’s nothing of this season in your library to upgrade.');
   if (!user.isOwner && items.some((i) => accounts.heldOutside(accounts.mediaKey(i.full), user.id))) {
     throw new HttpError(403, 'Someone else also has these episodes, so only the server’s owner can upgrade them.');
@@ -2551,7 +2557,7 @@ async function newVersionCheck(user, { link, name, film, show, mediaType }) {
   if (seasonNo == null) return null;
   const key = shows.showKey(show?.name || identity.title || '');
   if (!key) return null;
-  const here = items.filter((i) => i.season === seasonNo && i.episode != null && season.sameShow(i.title, key) && same(i));
+  const here = items.filter((i) => i.season === seasonNo && i.episode != null && ofShowItem(i, key, show?.id) && same(i));
   const eps = season.episodesIn(name, seasonNo);
   if (eps.length) {
     const found = here.filter((i) => eps.includes(i.episode));
@@ -3329,7 +3335,7 @@ async function followPack(c, user, show) {
   const files = await qbit(`/api/v2/torrents/files?hash=${c.hash}`);
   if (!Array.isArray(files) || !files.length) return;
   const ctx = anime.contextForTitle(show.name || c.title || '');
-  const have = await haveEpisodes(shows.showKey(show.name || c.title || ''), c.season, user, ctx);
+  const have = await haveEpisodes(shows.showKey(show.name || c.title || ''), c.season, user, ctx, { tmdbId: show.id || null });
   const on = [];
   files.forEach((f, i) => {
     if (f.priority !== 0 || !isVideo(f.name)) return;
@@ -7544,7 +7550,7 @@ function startPickJob(pick, details) {
     wantSubtitles: (link, list, name) => { subtitles.wantSubtitles(link, list, name); setTimeout(checkSubtitleWants, 30_000); },
     filmHave: async () => null, freeBytes: freeBytesFor,
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
-    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, null, ctx),
+    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, null, ctx, { tmdbId: pick.tmdbId }),
     trimPack: (link, n, owned, ctx, opts = {}) => trimSeasonPack(link, n, owned, { ctx, only: opts.only ?? null }), removePack: removeNewPack,
     reopenPack: (link, n, owned, ctx) => reopenPack(link, n, owned, { ctx, key: shows.showKey(pick.title) }),
     torrentsHere: async () => new Set((await qbit('/api/v2/torrents/info')).map((t) => t.hash.toLowerCase())),

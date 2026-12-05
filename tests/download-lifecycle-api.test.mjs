@@ -57,7 +57,7 @@ async function fixture(t, { authenticated = false, missingMedia = false, inspect
     }
     const result = url.pathname === '/tv/42' ? { id: 42, name: 'Example Show', first_air_date: '2020-01-01', poster_path: '/example.jpg', seasons: [] }
       : url.pathname === '/search/tv' ? { results: [{ id: 42, name: 'Example Show' }] }
-        : url.pathname.startsWith('/tv/42/season/') ? { episodes: [] } : {};
+        : url.pathname.startsWith('/tv/42/season/') ? { episodes: state.season || [] } : {};
     res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(result));
   });
   await new Promise((r) => mock.listen(0, '127.0.0.1', r));
@@ -308,4 +308,23 @@ test('removing a show mid-download keeps it out of your library as more episodes
   await request('/api/downloads'); await request('/api/downloads', undefined, 'leo@test.local');
   assert.deepEqual(await library(), []);
   assert.equal((await library('leo@test.local')).length, 2);
+});
+
+test('a season under another name of the show counts as here, so Download doesn\'t fetch it again', { timeout: 45000 }, async (t) => {
+  // The Office's season 4 is in the Library as "The.Office.US.S04E09": the same TMDB show, matched by the Library.
+  const { state, request, file } = await fixture(t);
+  state.season = [1, 2].map((n) => ({ episode_number: n, air_date: '2020-01-0' + n }));
+  await file('TV/Example.Show.US.S01/Example.Show.US.S01E01.1080p.mkv');
+  await file('TV/Example.Show.US.S01/Example.Show.US.S01E02.1080p.mkv');
+  const lib = await request('/api/library', undefined, 'owner@test.local');
+  assert.equal(lib.items.length + lib.server.length, 2);
+  const { id } = await request('/api/downloads/smart', { type: 'tv', tmdbId: 42, season: 1 }, 'owner@test.local', 202);
+  let job;
+  for (let i = 0; i < 100; i++) {
+    job = await request(`/api/downloads/smart/${id}`, undefined, 'owner@test.local');
+    if (job.state !== 'running') break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(job.outcome, 'have', JSON.stringify(job));
+  assert.equal(state.adds, 0);
 });
