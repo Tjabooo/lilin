@@ -41,7 +41,7 @@ function standardEpisodes(name, season) {
   const episodes = [Number(m[1])];
   let tail = normalized.slice(m.index + m[0].length);
   for (;;) {
-    const next = /^\s*(-\s*E?|E)\s*(\d{1,3})(?![\dp])/i.exec(tail);
+    const next = /^\s*(-\s*E?|E)\s*(\d{1,3})(?![\dp]|\s?bit)/i.exec(tail); // not "S01E09-10bit"
     if (!next) break;
     const ep = Number(next[2]), previous = episodes.at(-1);
     if (next[1].trim().startsWith('-') && ep > previous && ep - previous <= 100) {
