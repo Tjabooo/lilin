@@ -113,6 +113,14 @@ test('an AniList season an episode or two longer than TMDB’s: the next one sta
   assert.deepEqual(alignEntries([{ n: 1, count: 25, start: 1 }, { n: 2, count: 12, start: 26 }, { n: 3, count: 5, start: 38 }],
     [{ episodes: 25 }, { episodes: 13 }, { episodes: 5 }]).map((e) => e.from), [1, 26, 38]);
   assert.deepEqual(alignEntries([{ n: 1, count: 12, start: 1 }, { n: 2, count: 13, start: 13 }], [{ episodes: 13 }, { episodes: 13 }]).map((e) => e.from), [1, 13]);
+  const tmdb = (...counts) => { let start = 1; return counts.map((count, i) => { const out = { n: i + 1, count, start }; start += count; return out; }); };
+  const froms = (seasons, ...eps) => alignEntries(seasons, eps.map((episodes) => ({ episodes }))).map((e) => e.from);
+  // Pokémon: Advanced Generation 192 on AniList, TMDB's seasons 6-9 hold 191; Diamond & Pearl starts season 10.
+  assert.deepEqual(froms(tmdb(82, 36, 41, 52, 65, 40, 52, 53, 46, 52, 52, 53, 34), 276, 192, 191), [1, 277, 468]);
+  // Mushoku Tensei: TMDB 23, 24, 14; AniList 11 + 12, 13 + 12, 14. Season III starts TMDB's season 3.
+  assert.deepEqual(froms(tmdb(23, 24, 14), 11, 12, 13, 12, 14), [1, 12, 24, 37, 48]);
+  // The first AniList season starts the show even when it's longer than TMDB's first (Bakemonogatari 15, TMDB 12).
+  assert.equal(froms(tmdb(12, 11, 23), 15, 11)[0], 1);
   // TMDB counts a recap AniList doesn't: 25 + 12, AniList 24 + 12.
   assert.deepEqual(alignEntries([{ n: 1, count: 25, start: 1 }, { n: 2, count: 12, start: 26 }], [{ episodes: 24 }, { episodes: 12 }]).map((e) => e.from), [1, 26]);
 });

@@ -305,7 +305,7 @@ const slack = (count) => Math.max(1, Math.round(count / 12));
 export function alignEntries(seasons, entries) {
   let i = 0, used = 0;
   const total = seasons.reduce((n, s) => n + s.count, 0);
-  for (const e of entries) {
+  entries.forEach((e, n) => {
     for (;;) {
       if (i >= seasons.length) { e.from = total + 1; break; }
       const left = seasons[i].count - used;
@@ -322,7 +322,16 @@ export function alignEntries(seasons, entries) {
         if (e.episodes - left <= slack(left)) { e.from = seasons[i].start; i++; break; }
         let sum = 0, k = i;
         while (k < seasons.length && sum < e.episodes) sum += seasons[k++].count;
-        if (sum === e.episodes || k === seasons.length) { e.from = seasons[i].start; i = k; used = 0; if (sum > e.episodes) { i = k - 1; used = seasons[i].count - (sum - e.episodes); } break; }
+        // Whole TMDB seasons, give or take the episode or two TMDB keeps among its specials (Pokémon Advanced
+        // Generation: 192, TMDB's seasons 6-9: 191).
+        const whole = sum - seasons[k - 1].count;
+        if (k - 1 > i && sum !== e.episodes && e.episodes - whole <= slack(seasons[k - 1].count)) { e.from = seasons[i].start; i = k - 1; used = 0; break; }
+        // The first season starts the show: TMDB's first season is never one the chain doesn't have (Bakemonogatari).
+        if (sum === e.episodes || k === seasons.length || n === 0) {
+          e.from = seasons[i].start; i = k; used = 0;
+          if (sum > e.episodes) { i = k - 1; used = seasons[i].count - (sum - e.episodes); }
+          break;
+        }
         i++; // a TMDB season this chain doesn't have
         continue;
       }
@@ -330,12 +339,15 @@ export function alignEntries(seasons, entries) {
       if (left <= slack(seasons[i].count)) { i++; used = 0; continue; }
       e.from = seasons[i].start + used; // out of step: carry on counting
       let rest = e.episodes - left;
+      const over = seasons[i].count;
       i++; used = 0;
       while (i < seasons.length && rest >= seasons[i].count) { rest -= seasons[i].count; i++; }
-      used = rest;
+      // An episode or two past TMDB's season end are its specials, not the next season's start (Mushoku Tensei II:
+      // 13 + 12 on AniList, 24 on TMDB; season III started an episode late).
+      used = rest <= slack(over) ? 0 : rest;
       break;
     }
-  }
+  });
   return entries;
 }
 
