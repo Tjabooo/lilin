@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-anime-episode-order",
+  "date": "2026-12-05",
+  "title": "Anime episodes in the right season",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No finale in season 2",
+      "text": "Some anime episodes were filed under the wrong season, so playing Attack on Titan season 2 could start the very last episode of the series. Episodes past the end of a season and parts named in brackets, like \"(The Final Season)\", now land where they belong."
+    }
+  ]
+},
+{
   "id": "2026-12-05-unfinished-episodes",
   "date": "2026-12-05",
   "title": "No more episodes that never load",

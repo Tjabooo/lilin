@@ -1,4 +1,13 @@
 {
+  "2026-12-05-anime-episode-order": {
+    "title": "Animeavsnitt i rätt säsong",
+    "items": {
+      "No finale in season 2": {
+        "title": "Inget seriefinal i säsong 2",
+        "text": "Vissa animeavsnitt hamnade under fel säsong, så när man spelade säsong 2 av Attack on Titan kunde allra sista avsnittet i serien börja. Avsnitt efter en säsongs slut och delar som namnges inom parentes, som \"(The Final Season)\", hamnar nu där de hör hemma."
+      }
+    }
+  },
   "2026-12-05-unfinished-episodes": {
     "title": "Inga fler avsnitt som aldrig laddar",
     "items": {

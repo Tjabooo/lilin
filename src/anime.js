@@ -116,7 +116,9 @@ export function parseAnimeName(raw, { file = false } = {}) {
   const crc = /\[[0-9A-F]{8}\]/i.test(raw);
   if (!seasons && !episodes && !special && !(group && (batch || crc || movie))) return null;
   if (!title && !episodes && !seasons) return null;
-  return { group: group ? group[1].trim() : null, title, alt, seasons, episodes, batch, special, movie, year };
+  // Worded brackets ("(The Final Season)") may name the season the release belongs to (whichPart).
+  const subs = brackets.filter((b) => /^\p{L}[\p{L}\s'’:!.,&-]*$/u.test(b) && /\s/.test(b));
+  return { group: group ? group[1].trim() : null, title, alt, subs, seasons, episodes, batch, special, movie, year };
 }
 
 // ---------- contexts ----------
@@ -380,6 +382,14 @@ function whichPart(parsed, ctx) {
   const keys = [parsed.title, parsed.alt].filter((t) => t != null).flatMap((t) => [showKey(t), showKey(t.replace(/\s*×\s*/g, ' x '))]);
   if (!keys.length || !keys[0]) return {};
   const groups = entryGroups(ctx);
+  // "Shingeki no Kyojin (The Final Season) - 15": a worded bracket names AniList's season, counted within it.
+  for (const sub of parsed.subs || []) {
+    const k = showKey(`${parsed.title} ${sub}`);
+    const group = groups.find((g) => g.key === k);
+    if (group) return { entry: group.from, group };
+    const entry = ctx.entries.findIndex((e, i) => i > 0 && e.keys.includes(k));
+    if (entry > 0) return { entry };
+  }
   for (const k of keys) {
     if (!k) continue;
     const group = groups.find((g) => g.key === k);
@@ -460,12 +470,19 @@ export function resolve(parsed, ctx) {
       for (const e of parsed.episodes) {
         const first = t?.first || 1;
         if (t && e >= first && e < first + t.count) out.push({ season: n, episode: e }); // TMDB's own number
-        else if (t && e <= t.count) add(t.start + e - 1); // counted within the season
+        // Counted within the season, also past TMDB's end of it: AoT "S04E29" (The Final Chapters, specials
+        // on TMDB) stays season 4 instead of absolute episode 29 (S02E04).
+        else if (t && (e <= t.count || e < t.start)) add(t.start + e - 1);
         else if (!t && named && e <= named.count) add(named.start + e - 1);
         else add(e); // numbered from the first episode after all
       }
     } else if (parsed.seasons) return null;
-    else if (part.group) parsed.episodes.forEach((x) => add(ctx.entries[part.group.from].from + x - 1));
+    else if (part.group) {
+      // Counted within the group, unless past its end and already absolute ("(The Final Season) - 76").
+      const from = ctx.entries[part.group.from].from;
+      const total = ctx.entries.slice(part.group.from, part.group.to + 1).reduce((a, e) => a + (e.episodes ?? Infinity), 0);
+      parsed.episodes.forEach((x) => add(x > total && x >= from ? x : from + x - 1));
+    }
     else if (part.entry) {
       const e = ctx.entries[part.entry];
       for (const x of parsed.episodes) add(x <= (e.episodes ?? Infinity) ? e.from + x - 1 : x);

@@ -420,3 +420,15 @@ test('anime: split AniList seasons named as one (JoJo Steel Ball Run, Stone Ocea
   assert.ok(qs.includes('JoJo no Kimyou na Bouken: Steel Ball Run 07'), qs.join(' | '));
   assert.ok(qs.includes('JoJo\'s Bizarre Adventure S06E07'), qs.join(' | '));
 });
+
+// Attack on Titan: TMDB's season 4 has 28 episodes (The Final Chapters are specials there).
+const aot = ctxOf({ title: 'Attack on Titan', keys: ['Shingeki no Kyojin', 'Attack on Titan'], seasons: [25, 12, 22, 28],
+  entries: [[['Shingeki no Kyojin'], 25], [['Shingeki no Kyojin Season 2'], 12], [['Shingeki no Kyojin Season 3'], 12],
+    [['Shingeki no Kyojin Season 3 Part 2'], 10], [['Shingeki no Kyojin: The Final Season'], 16], [['Shingeki no Kyojin: The Final Season Part 2'], 12]] });
+test('anime: past the end of a named season stays in it; worded brackets name the part', () => {
+  assert.equal(place('[Baws] Attack on Titan - S04E30 v3 - The Final Chapters (Part 2) (WEB 1080p HEVC EAC3 AAC) [766C95C2].mp4', aot), 'S4E30',
+    'not absolute 30 (S02E05): season 2 played the series finale');
+  assert.equal(place('[Anime Time] Attack on Titan - 26.mp4', aot), 'S2E1');
+  assert.equal(place('[AnimeRG] Shingeki no Kyojin (The Final Season) - 15 [1080p 10bit Dual Audio] (Attack on Titan - 74).mkv', aot), 'S4E15');
+  assert.equal(place('[SubsPlease] Shingeki no Kyojin (The Final Season) - 76 (1080p) [4A116C1E].mkv', aot), 'S4E17', 'absolute within the part');
+});
