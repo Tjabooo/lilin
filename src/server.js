@@ -643,7 +643,8 @@ function parseFile(full) {
   // Anime: "Black Clover - 176" / "Sousou no Frieren S2 - 03" on TMDB's seasons (Black Clover S02E06,
   // Frieren S01E31), under TMDB's name, once the show's anime context is cached (anime.js).
   if (parsed.anime || (parsed.season != null && parsed.episode != null)) {
-    const placed = anime.placeFile(parsed, path.basename(full));
+    const folders = [path.basename(path.dirname(full)), path.basename(path.dirname(path.dirname(full)))];
+    const placed = anime.placeFile(parsed, path.basename(full), { folders, prefer: shows.knownShow(parsed.title, parsed.year)?.id });
     if (placed) Object.assign(parsed, placed);
   }
   return parsed;

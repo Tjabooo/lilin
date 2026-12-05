@@ -2,7 +2,11 @@
 // downloads and library numbering. Names below are real Nyaa release names (November 2026).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAnimeName, alignEntries, resolve, episodesInSeason, seasonPacks, packQueries, episodeQueriesAnime, isAnimeDetails } from '../src/anime.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { parseAnimeName, alignEntries, resolve, episodesInSeason, seasonPacks, packQueries, episodeQueriesAnime, isAnimeDetails,
+  initAnime, placeFile, contextForTitle } from '../src/anime.js';
 import { parseName } from '../src/release-name.js';
 import { episodesIn } from '../src/season.js';
 import { parseNyaa } from '../src/torrents.js';
@@ -493,4 +497,34 @@ test('anime: past the end of a named season stays in it; worded brackets name th
   assert.equal(place('[Anime Time] Attack on Titan - 26.mp4', aot), 'S2E1');
   assert.equal(place('[AnimeRG] Shingeki no Kyojin (The Final Season) - 15 [1080p 10bit Dual Audio] (Attack on Titan - 74).mkv', aot), 'S4E15');
   assert.equal(place('[SubsPlease] Shingeki no Kyojin (The Final Season) - 76 (1080p) [4A116C1E].mkv', aot), 'S4E17', 'absolute within the part');
+});
+
+test('library files: shows that share a name are told apart by year and episode count; cached contexts re-placed', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-anime-'));
+  const hxh = (id, year, counts) => ({ ...ctxOf({ id, title: 'Hunter x Hunter', keys: ['Hunter x Hunter', 'HxH'], seasons: counts, year, years: counts.map((_, i) => year + i),
+    entries: [[['Hunter x Hunter'], counts.reduce((a, b) => a + b, 0)]] }), v: 4 });
+  const kenshin = (id, year, counts) => ({ ...ctxOf({ id, title: 'Rurouni Kenshin', keys: ['Rurouni Kenshin'], seasons: counts, year, years: counts.map((_, i) => year + i),
+    entries: [[['Rurouni Kenshin'], counts[0]]] }), v: 4 });
+  const kon = { ...ctxOf({ id: 42253, title: 'K-ON!', keys: ['K-ON!'], seasons: [12, 24], entries: [[['K-ON!'], 13], [['K-ON!!'], 26]] }), v: 4 };
+  kon.entries[1].from = 14; // as an older Lilin placed it
+  const saved = { 'tv:45952': hxh(45952, 1999, [62]), 'tv:46298': hxh(46298, 2011, [62, 74, 12]),
+    'tv:28136': kenshin(28136, 1996, [27, 35, 32]), 'tv:210879': kenshin(210879, 2023, [47]), 'tv:42253': kon };
+  try {
+    fs.writeFileSync(path.join(dir, '.lilin-anime.json'), JSON.stringify(saved));
+    initAnime({ dataDir: dir });
+    assert.equal(contextForTitle('K-ON!').entries[1].from, 13);
+    const at = (title, year, name, opts) => { const x = placeFile({ title, year }, name, opts); return x && `${x.title} ${x.year} S${x.season}E${x.episode}`; };
+    const erai = ['[Erai-raws] Hunter X Hunter - 01 ~ 148 [1080p][Multiple Subtitle]', 'TV'];
+    assert.equal(at('Hunter X Hunter', null, '[Erai-raws] Hunter X Hunter - 005 [1080p][Multiple Subtitle].mkv', { folders: erai, prefer: 45952 }), 'Hunter x Hunter 2011 S1E5');
+    assert.equal(at('Hunter X Hunter', null, '[Erai-raws] Hunter X Hunter - 063 [1080p][Multiple Subtitle].mkv', { folders: erai, prefer: 45952 }), 'Hunter x Hunter 2011 S2E1');
+    assert.equal(at('Hunter X Hunter', null, '[X] Hunter X Hunter - 005 [1080p].mkv', { folders: ['Hunter X Hunter', 'TV'], prefer: 45952 }), 'Hunter x Hunter 1999 S1E5', 'the name’s own show');
+    assert.equal(at('Hunter X Hunter', 2011, '[X] Hunter X Hunter - 005 [1080p].mkv'), 'Hunter x Hunter 2011 S1E5');
+    // The year from the folder ("Rurouni Kenshin (2023) S01/S01E01-Kenshin - Himura Battosai.mp4") picks the remake.
+    assert.equal(at('Rurouni Kenshin', 2023, 'S01E01-Kenshin - Himura Battosai [8F39209C].mp4', { prefer: 28136 }), 'Rurouni Kenshin 2023 S1E1');
+    assert.equal(at('Rurouni Kenshin', 1996, 'S01E01-Kenshin - Himura Battosai [8F39209C].mp4'), 'Rurouni Kenshin 1996 S1E1');
+    assert.equal(at('Rurouni Kenshin', 2010, 'S01E01-Kenshin.mp4'), null, 'neither show’s year');
+  } finally {
+    initAnime({});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

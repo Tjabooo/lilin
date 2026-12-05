@@ -138,7 +138,7 @@ export function parseAnimeName(raw, { file = false } = {}) {
 // ---------- contexts ----------
 let cacheFile = null;
 let contexts = {};                 // "tv:123" -> context
-let byKey = new Map();             // title key -> context
+let byKey = new Map();             // title key -> contexts (the shows' own names first)
 const building = new Map();
 
 export function initAnime({ dataDir } = {}) {
@@ -159,10 +159,10 @@ function save() {
 }
 function reindex() {
   byKey = new Map();
-  for (const c of Object.values(contexts)) {
-    if (c.type !== 'tv') continue;
-    for (const k of [...c.keys, ...c.entries.flatMap((e) => e.keys)]) if (!byKey.has(k)) byKey.set(k, c);
-  }
+  const put = (k, c) => { const list = byKey.get(k) || []; if (!list.includes(c)) list.push(c); byKey.set(k, list); };
+  const tv = Object.values(contexts).filter((c) => c.type === 'tv');
+  for (const c of tv) c.keys.forEach((k) => put(k, c));
+  for (const c of tv) c.entries.forEach((e) => e.keys.forEach((k) => put(k, c)));
 }
 
 // TMDB details of an anime: animation from Japan (or Japanese-language animation).
@@ -176,12 +176,21 @@ export function isAnimeDetails(d) {
 
 export const contextFor = (type, id) => contexts[`${type}:${id}`] || null;
 // The anime context a show name belongs to (library files, torrents), from the cache only.
-export function contextForTitle(title) {
+// Several shows can go by one name (Hunter x Hunter 1999 and 2011, Rurouni Kenshin 1996 and 2023): with a year, the
+// one closest to it (none when it's neither's), else the first.
+export function contextForTitle(title, year = null) {
+  return contextsForTitle(title, year)[0] || null;
+}
+function contextsForTitle(title, year = null) {
   const key = showKey(title);
-  if (!key) return null;
+  if (!key) return [];
   // "Cyberpunk - Edgerunners 2": the show's season 2 (resolve() checks that TMDB has it).
   const base = /^(.*\S)\s+\d{1,2}$/.exec(String(title))?.[1];
-  return byKey.get(key) || (base && byKey.get(showKey(base))) || null;
+  const list = byKey.get(key) || (base && byKey.get(showKey(base))) || [];
+  if (!year) return list;
+  const gap = (c) => Math.min(...[c.year, ...c.seasons.map((x) => x.year)].filter(Boolean).map((y) => Math.abs(y - year)), Infinity);
+  return list.filter((c) => !c.year || Math.abs(c.year - year) <= 1 || c.seasons.some((x) => yearFitsSeason(c, x.n, year)))
+    .sort((a, b) => gap(a) - gap(b));
 }
 
 // "SPY×FAMILY" and "SPY x FAMILY" are the same name.
@@ -571,12 +580,27 @@ export function episodesInSeason(name, season, ctx, { file = true } = {}) {
 }
 
 // A library file's TMDB season and episode, when its name is anime style and its show is known.
-export function placeFile(parsed, name) {
-  const ctx = contextForTitle(parsed.title);
+// parsed: release-name.js parseName() of the file, its title and year maybe from its folder ("Rurouni Kenshin (2023) S01/
+// S01E01-Kenshin.mp4"). folders: the names of the folders it's in, nearest first. prefer: the TMDB id the show's name
+// alone finds, for a name several anime go by.
+export function placeFile(parsed, name, { folders = [], prefer = null } = {}) {
+  let list = contextsForTitle(parsed.title, parsed.year);
+  if (list.length > 1) {
+    // The highest episode the file or its folder counts to: "[Erai-raws] Hunter X Hunter - 01 ~ 148/... - 005" is the 2011
+    // series (148 episodes), not 1999's (62).
+    const key = showKey(parsed.title);
+    const counts = [parseAnimeName(name, { file: true }), ...folders.map((f) => parseAnimeName(f))]
+      .filter((x) => x?.episodes && (!x.title || showKey(x.title) === key)).flatMap((x) => x.episodes);
+    const top = Math.max(0, ...counts);
+    const room = list.filter((c) => c.seasons.reduce((a, x) => a + x.count, 0) >= top);
+    if (room.length) list = room;
+    if (prefer && !parsed.year) list = [...list.filter((c) => c.id === prefer), ...list.filter((c) => c.id !== prefer)];
+  }
+  const ctx = list[0];
   if (!ctx) return null;
-  const list = resolve(parseAnimeName(name, { file: true }), ctx);
-  if (!list?.length) return null;
-  return { title: ctx.title, year: ctx.year, season: list[0].season, episode: list[0].episode };
+  const placed = resolve(parseAnimeName(name, { file: true }), ctx);
+  if (!placed?.length) return null;
+  return { title: ctx.title, year: ctx.year, season: placed[0].season, episode: placed[0].episode };
 }
 
 // ---------- searching ----------
