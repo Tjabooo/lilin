@@ -145,6 +145,8 @@ export function initAnime({ dataDir } = {}) {
   cacheFile = dataDir ? path.join(dataDir, '.lilin-anime.json') : null;
   try { contexts = cacheFile ? JSON.parse(fs.readFileSync(cacheFile, 'utf8')) : {}; } catch { contexts = {}; }
   for (const [k, c] of Object.entries(contexts)) if (c?.v !== VERSION) delete contexts[k];
+  // Placed afresh from what's cached (no requests), so a better alignment counts for contexts built before it.
+  for (const c of Object.values(contexts)) if (c.type === 'tv' && c.seasons && c.entries) alignEntries(c.seasons, c.entries);
   reindex();
 }
 let saveTimer = null;
@@ -289,6 +291,7 @@ const absoluteOf = (s, episode) => s.start + episode - (s.first || 1);
 // Places AniList's seasons on TMDB's absolute count. A season that fits in what's left of a TMDB
 // season goes there; one that spans several whole TMDB seasons (One Piece) starts at the first; a
 // TMDB season no AniList season fits (Demon Slayer's Mugen Train arc) is skipped.
+const slack = (count) => Math.max(1, Math.round(count / 12));
 export function alignEntries(seasons, entries) {
   let i = 0, used = 0;
   const total = seasons.reduce((n, s) => n + s.count, 0);
@@ -304,12 +307,17 @@ export function alignEntries(seasons, entries) {
         break;
       }
       if (used === 0) {
+        // A season an episode or two longer than TMDB's is still that one: TMDB keeps the extra among its specials
+        // (K-ON!: AniList 13, TMDB 12 + the 13th in season 0), and the next season starts TMDB's next.
+        if (e.episodes - left <= slack(left)) { e.from = seasons[i].start; i++; break; }
         let sum = 0, k = i;
         while (k < seasons.length && sum < e.episodes) sum += seasons[k++].count;
         if (sum === e.episodes || k === seasons.length) { e.from = seasons[i].start; i = k; used = 0; if (sum > e.episodes) { i = k - 1; used = seasons[i].count - (sum - e.episodes); } break; }
         i++; // a TMDB season this chain doesn't have
         continue;
       }
+      // An episode or two of TMDB's season left over (a recap AniList doesn't count): the next season starts TMDB's next.
+      if (left <= slack(seasons[i].count)) { i++; used = 0; continue; }
       e.from = seasons[i].start + used; // out of step: carry on counting
       let rest = e.episodes - left;
       i++; used = 0;
@@ -487,11 +495,16 @@ export function resolve(parsed, ctx) {
   if (part.season && !parsed.seasons) return resolve({ ...parsed, title: part.title, seasons: [part.season] }, ctx);
   const out = [];
   const add = (abs) => { const x = fromAbsolute(ctx, abs); if (x) out.push(x); };
+  // Episode x of the AniList season starting at `from`, when TMDB doesn't count it in that season (K-ON!'s 13th is
+  // among TMDB's specials, so its place on the count is K-ON!!'s first): not placed at all.
+  const extra = (from, x) => {
+    const i = ctx.entries.findIndex((e) => e.from === from);
+    const e = ctx.entries[i], next = ctx.entries[i + 1];
+    return Boolean(e?.episodes && next?.from && x <= e.episodes && from + x - 1 >= next.from);
+  };
   if (parsed.episodes) {
     if (parsed.seasons?.length === 1) {
       const n = parsed.seasons[0];
-      // S00: TMDB's specials, numbered the way TMDB numbers them ("K-ON! - S00E19 (OVA)"). Not part of the
-      // absolute count, so never one of the regular episodes (Ace of Diamond's OVAs played as S01E01-E04).
       const t = seasonRange(ctx, n);
       const named = n === 0 ? null : namedSeason(ctx, n);
       for (const e of parsed.episodes) {
@@ -502,6 +515,7 @@ export function resolve(parsed, ctx) {
         else if (t && e >= first && e < first + t.count) out.push({ season: n, episode: e }); // TMDB's own number
         // Counted within the season, also past TMDB's end of it: AoT "S04E29" (The Final Chapters, specials
         // on TMDB) stays season 4 instead of absolute episode 29 (S02E04).
+        else if (t && extra(t.start, e)) continue;
         else if (t && (e <= t.count || e < t.start)) add(t.start + e - 1);
         else if (!t && named && e <= named.count) add(named.start + e - 1);
         else add(e); // numbered from the first episode after all
@@ -515,8 +529,8 @@ export function resolve(parsed, ctx) {
     }
     else if (part.entry) {
       const e = ctx.entries[part.entry];
-      for (const x of parsed.episodes) add(x <= (e.episodes ?? Infinity) ? e.from + x - 1 : x);
-    } else parsed.episodes.forEach(add);
+      for (const x of parsed.episodes) if (!extra(e.from, x)) add(x <= (e.episodes ?? Infinity) ? e.from + x - 1 : x);
+    } else parsed.episodes.forEach((x) => { if (!extra(1, x)) add(x); });
   } else if (parsed.seasons) {
     for (const n of parsed.seasons) {
       const named = namedSeason(ctx, n, { whole: true });

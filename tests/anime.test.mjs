@@ -87,6 +87,23 @@ test('AniList seasons are placed on TMDB’s count, skipping TMDB seasons AniLis
   assert.deepEqual(onePiece.entries.map((e) => e.from), [1]);
 });
 
+test('an AniList season an episode or two longer than TMDB’s: the next one starts TMDB’s next season', () => {
+  // AniList K-ON! 13 (the 13th is a TMDB special), K-ON!! 26; TMDB 12 + 24.
+  const kon = ctxOf({ title: 'K-ON!', keys: ['K-ON!'], seasons: [12, 24], entries: [[['K-ON!'], 13], [['K-ON!!', 'K-ON! Season 2'], 26]] });
+  assert.deepEqual(kon.entries.map((e) => e.from), [1, 13]);
+  assert.equal(place('[MTBB] K-ON! - 12 (BD 1080p) [E90CD79B].mkv', kon), 'S1E12');
+  assert.equal(place('[MTBB] K-ON! - 13 (BD 1080p) [0F0757EA].mkv', kon), null, 'TMDB’s special, not K-ON!! episode 1');
+  assert.equal(place('[MTBB] K-ON! S01E13 (BD 1080p) [0F0757EA].mkv', kon), null);
+  assert.equal(place('[X] K-ON! Season 2 - 01 [1080p].mkv', kon), 'S2E1');
+  assert.equal(place('K-ON.S02E01.1080p.BluRay.mkv', kon), 'S2E1');
+  // Kimi ni Todoke: TMDB 25 + 12 + 5, AniList 25 + 13 + 5. Fate/stay night UBW: TMDB 12 + 13, AniList 13 + 13.
+  assert.deepEqual(alignEntries([{ n: 1, count: 25, start: 1 }, { n: 2, count: 12, start: 26 }, { n: 3, count: 5, start: 38 }],
+    [{ episodes: 25 }, { episodes: 13 }, { episodes: 5 }]).map((e) => e.from), [1, 26, 38]);
+  assert.deepEqual(alignEntries([{ n: 1, count: 12, start: 1 }, { n: 2, count: 13, start: 13 }], [{ episodes: 13 }, { episodes: 13 }]).map((e) => e.from), [1, 13]);
+  // TMDB counts a recap AniList doesn't: 25 + 12, AniList 24 + 12.
+  assert.deepEqual(alignEntries([{ n: 1, count: 25, start: 1 }, { n: 2, count: 12, start: 26 }], [{ episodes: 24 }, { episodes: 12 }]).map((e) => e.from), [1, 26]);
+});
+
 test('every naming convention lands on TMDB’s season and episode', () => {
   assert.equal(place('[SubsPlease] Sousou no Frieren S2 - 03 (1080p) [7556A22B].mkv', frieren), 'S1E31');
   assert.equal(place('[Erai-raws] Sousou no Frieren 2nd Season - 10 [1080p][5A357DEE].mkv', frieren), 'S1E38');
