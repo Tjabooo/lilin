@@ -139,7 +139,7 @@ Episodes are recognised from `S01E05`, `S01E01E02`, `1x05` and `Season 1 Episode
 
 ## Finished downloads
 
-With `QBIT_REMOVE_FINISHED=on` (the default), a finished download is removed from qBittorrent within a minute, with its files kept, so it never seeds. Categorized downloads go into `MEDIA_DIR/Movies` or `MEDIA_DIR/TV` (unclassified ones use qBittorrent's default, ideally `MEDIA_DIR/Downloads`), so the video stays in the Library and gets its MP4 copy as usual. A download still waiting for subtitles requested with it is stopped first and removed once they're fetched (at most 2 hours later). Downloads saved outside `MEDIA_DIR` are only stopped, so they stay accessible from Library transfer details. Give a torrent the tag `seed` in qBittorrent to keep it seeding. Once a download is removed, its files count as ordinary library files, so `CONVERT_DELETE_ORIGINAL=on` applies to them.
+With `QBIT_REMOVE_FINISHED=on` (the default), a finished download is removed from qBittorrent within a minute, with its files kept, so it never seeds. Categorized downloads go into `MEDIA_DIR/Movies` or `MEDIA_DIR/TV` (unclassified ones use qBittorrent's default, ideally `MEDIA_DIR/Downloads`), so the video stays in the Library and gets its MP4 copy as usual. A download still waiting for subtitles requested with it is stopped first and removed once they're fetched (at most 2 hours later). Downloads saved outside `MEDIA_DIR` are only stopped, so they stay accessible from Library transfer details. A download that **Upgrade quality** is still swapping old episodes for is stopped and removed once every old episode is replaced. Give a torrent the tag `seed` in qBittorrent to keep it seeding. Once a download is removed, its files count as ordinary library files, so `CONVERT_DELETE_ORIGINAL=on` applies to them.
 
 ## Accounts
 
@@ -239,7 +239,7 @@ src/
   config-check.js    setting checks shared by startup and doctor
   accounts.js        people, libraries, progress (SQLite)
   convert.js         MP4 conversion, browser audio, browser copies
-  torrents.js, smart-download.js, season.js, release-match.js, recommend.js, download-paths.js, torrent-fetch.js
+  torrents.js, smart-download.js, season.js, release-match.js, recommend.js, download-paths.js, torrent-fetch.js, finished-downloads.js
   documentaries.js (Discover's documentary categories), vibes.js (Discover's Moods), svtplay.js + svt-queue.js (SVT Play catalogue, saved copies)
   subtitles.js, subsync.js
   cast.js            DLNA and Apple TV

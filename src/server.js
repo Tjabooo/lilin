@@ -79,6 +79,7 @@ import { createDetails, episodeCredits } from './details.js'; // details: More d
 import { createVibes } from './vibes.js'; // vibes: Discover's Moods
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
+import { finishedAction } from './finished-downloads.js';
 import * as versions from './versions.js';
 import { planEpisodeOrder, activeSeasons, holdSeason } from './episode-order.js';
 import { fakeRelease } from './fake-release.js';
@@ -7369,30 +7370,29 @@ setInterval(subDoctorRound, 30 * 60_000).unref();
 // stays in the Library (and gets its MP4 copy as usual). A download still waiting for its automatic
 // subtitles is stopped instead and removed once they're fetched (or 2 hours after it finished).
 // One saved outside MEDIA_DIR is only stopped, so it stays playable from the Downloads tab.
-// To keep seeding a particular torrent, give it the tag "seed" in qBittorrent.
+// To keep seeding a particular torrent, give it the tag "seed" in qBittorrent. A download an Upgrade quality is still
+// swapping old episodes for is only stopped until that's done (finished-downloads.js).
 const REMOVE_FINISHED = (process.env.QBIT_REMOVE_FINISHED || 'on').toLowerCase() !== 'off';
-const SEEDING = /^(uploading|stalledUP|forcedUP|queuedUP|pausedUP|stoppedUP)$/;
 let stoppingSeeds = false;
 async function stopSeeding() {
   if (!QBIT_URL || !REMOVE_FINISHED || stoppingSeeds) return;
   stoppingSeeds = true;
   try {
     for (const t of await qbit('/api/v2/torrents/info?filter=completed')) {
-      if (t.progress < 1 || !SEEDING.test(t.state || '')) continue;
-      if ((t.tags || '').split(',').some((tag) => tag.trim().toLowerCase() === 'seed')) continue;
       const content = t.content_path || path.join(t.save_path || '', t.name);
-      if (SCRATCH_DIR && isInside(content, SCRATCH_DIR)) continue; // still being moved off the scratch drive
       const inLibrary = Boolean(MEDIA_DIR) && isInside(content, MEDIA_DIR);
-      // Not in anyone's library yet (claimFiles below does that first): keep it until it is.
-      if (inLibrary && !accounts.torrentRow(t.hash)?.claimed_at) continue;
       const waitingSubs = (subtitles.subtitleWants(t.hash) || []).some((w) => w.state === 'waiting');
-      const finishedFor = t.completion_on > 0 ? Date.now() / 1000 - t.completion_on : 0;
+      const upgrading = upgrades.has(t.hash.toLowerCase());
+      const action = finishedAction(t, { inLibrary, waitingSubs, upgrading,
+        onScratch: Boolean(SCRATCH_DIR) && isInside(content, SCRATCH_DIR), // still being moved off the scratch drive
+        claimed: Boolean(accounts.torrentRow(t.hash)?.claimed_at) });
       try {
-        if (inLibrary && (!waitingSubs || finishedFor > 2 * 3600)) {
+        if (action === 'remove') {
           await deleteDownload(t, false);
-        } else if (!/^(pausedUP|stoppedUP)$/.test(t.state)) {
+        } else if (action === 'pause') {
           await setPaused(t.hash, true);
-          console.log(`[downloads] stopped seeding "${t.name}"${waitingSubs ? ' (removed once its subtitles are fetched)' : ''}`);
+          const until = upgrading ? ' (removed once its upgrade is done)' : waitingSubs ? ' (removed once its subtitles are fetched)' : '';
+          console.log(`[downloads] stopped seeding "${t.name}"${inLibrary ? until : ''}`);
         }
       } catch (e) { console.warn(`[downloads] couldn't stop "${t.name}" seeding: ${e.message}`); }
     }
