@@ -23,12 +23,14 @@ export function parseName(raw, { file = true, allowEmpty = false } = {}) {
     const one = anime?.episodes?.length === 1 && !anime.movie && (!anime.seasons || anime.seasons.length === 1);
     // A lone " - 7" without a group tag is too weak a sign ("Rocky - 4"); "- 07" or a group isn't.
     if (one && (anime.group || !anime.title || anime.episodes[0] >= 10 || /\s-\s0\d/.test(raw) || anime.seasons) && (anime.title || allowEmpty)) {
+      // "Attack on Titan OAD - 03": the show's specials, not its third episode.
+      const special = !anime.seasons && /^(.*?\S)[\s:-]+(?:OVAs?|OADs?|ONAs?|Specials?)$/i.exec(anime.title);
       return {
-        title: anime.title,
+        title: special ? special[1] : anime.title,
         year: anime.year,
-        season: anime.seasons ? anime.seasons[0] : 1,
+        season: special ? 0 : anime.seasons ? anime.seasons[0] : 1,
         episode: anime.episodes[0],
-        absolute: !anime.seasons,
+        absolute: !anime.seasons && !special,
         anime: true,
       };
     }

@@ -105,7 +105,8 @@ export function parseAnimeName(raw, { file = false } = {}) {
   if (file && group && !episodes && !seasons && !special
     && (m = /\s(\d{2,3})(?:v\d)?(?:\s(?:BD|DVD|TV|END|-))*\s$/i.exec(core))
     && (m[1].length === 2 || m[1].startsWith('0') || /\[[0-9A-F]{8}\]/i.test(raw))
-    && !/\b(?:movie|film|gekijouban|part|vol|no|chapter|stage|season|cour)\.?$/i.test(core.slice(0, m.index).trim())) {
+    && !/\b(?:movie|film|gekijouban|part|vol|no|chapter|stage|season|cour)\.?$/i.test(core.slice(0, m.index).trim())
+    && !/\b(?:extras?|nc(?:op|ed)|clean|opening|ending|menu|pv|cm|trailer|preview|bonus)\b/i.test(core)) { // not "Extra 11 - Clean Ending 10"
     episodes = [Number(m[1])];
     cut = m.index;
   }

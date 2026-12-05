@@ -80,6 +80,9 @@ test('file names: numbers straight after the title, "S01EP01", a season number i
   assert.equal(ep('[Erai-raws] Cyberpunk - Edgerunners 2 - 03 [1080p NF WEB-DL HEVC EAC3][MultiSub][EC20E7CA].mkv'), 'Cyberpunk - Edgerunners 2 S1E3');
   assert.equal(ep('[Erai-raws] Cyberpunk - Edgerunners 2 - 10 [1080p NF WEB-DL HEVC EAC3][MultiSub][3A5ED45D].mkv'), 'Cyberpunk - Edgerunners 2 S1E10');
   assert.deepEqual(parseAnimeName('[HorribleSubs] Black Clover 01 - 60 [720p] [Batch]').episodes.length, 60, 'padded alike: still a range');
+  assert.equal(ep('[CBM]_Chainsaw_Man_-_Extra_11_-_Clean_Ending_10_[H.265_10bit]_[32F14089].mp4').startsWith('Chainsaw Man - Extra 11'), true, 'an extra, no episode');
+  assert.equal(ep('[Anime Time] Attack on Titan OAD - 03.mp4'), 'Attack on Titan S0E3', 'OADs are specials, not episode 3');
+  assert.equal(ep('[Group] Kaguya-sama wa Kokurasetai OVA - 01 [1080p].mkv'), 'Kaguya-sama wa Kokurasetai S0E1');
 });
 
 test('AniList seasons are placed on TMDB’s count, skipping TMDB seasons AniList doesn’t have', () => {
