@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { decodeSubtitle } from './subtitle-text.js';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 
@@ -27,17 +28,8 @@ const CONTEXT_MS = 8000; // a neighbouring line counts as "around it" within thi
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- subtitles (pure) ----------
-// Bytes → text: UTF-16 by its BOM, else UTF-8, falling back to Windows-1252 (like subtitles.js).
-export function decodeSubtitle(buf) {
-  let s;
-  if (buf[0] === 0xff && buf[1] === 0xfe) s = buf.toString('utf16le');
-  else if (buf[0] === 0xfe && buf[1] === 0xff) s = new TextDecoder('utf-16be').decode(buf);
-  else {
-    s = buf.toString('utf8');
-    if (s.includes('�')) s = new TextDecoder('windows-1252').decode(buf);
-  }
-  return s.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
-}
+// Bytes → text: the same reading as the player's (subtitle-text.js).
+export { decodeSubtitle };
 
 const TIME = /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/;
 const ms = (m) => ((Number(m[1]) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number(m[4].padEnd(3, '0'));

@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { trackChild } from './load.js';
 import { background } from './priority.js';
+import { decodeSubtitle, sidecarLanguage } from './subtitle-text.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -123,7 +124,7 @@ export function nudge(srt, seconds) {
   const backup = backupPath(srt);
   const changed = e?.state === 'synced' && fs.existsSync(backup);
   // Always recomputed from the original, so lines pushed before 0:00 come back when moved later again.
-  const original = decode(fs.readFileSync(changed ? backup : srt));
+  const original = decode(fs.readFileSync(changed ? backup : srt), srt);
   if (!changed) { fs.mkdirSync(backupDir, { recursive: true }); fs.writeFileSync(backup, original, 'utf8'); }
   const auto = changed && e.offset != null ? e : null; // an automatic fix stays applied underneath
   const manual = round((changed ? e.manual || 0 : 0) + seconds);
@@ -207,7 +208,7 @@ const fmt = (s) => `${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(2)} s`;
 // ---------- the job ----------
 async function syncFile(srt, video, fromBackup = false, prior = null) {
   const backup = backupPath(srt);
-  const text = decode(await fs.promises.readFile(fromBackup ? backup : srt));
+  const text = decode(await fs.promises.readFile(fromBackup ? backup : srt), srt);
   const cues = parseCues(text);
   if (cues.length < MIN_CUES) return { state: 'unsure', reference: null, error: 'Too few lines to check the timing.' };
   const lang = (/\.([a-z]{2,3}(?:-[a-z]{2})?)\.(?:[\w-]+\.)?srt$/i.exec(srt)?.[1] || '').toLowerCase();
@@ -441,11 +442,8 @@ export function retire(srt) {
 const round = (n) => Math.round(n * 1000) / 1000;
 
 // ---------- SRT ----------
-function decode(buf) {
-  let s = buf.toString('utf8');
-  if (s.includes('�')) s = new TextDecoder('windows-1252').decode(buf);
-  return s.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
-}
+// srt: the sidecar the text belongs to (its language picks the old code page, see subtitle-text.js).
+function decode(buf, srt = '') { return decodeSubtitle(buf, sidecarLanguage(srt)); }
 
 const TIME = /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/;
 const secs = (m) => Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(3, '0')) / 1000;
@@ -553,12 +551,12 @@ async function subtitleReferences(srt, video, lang) {
     const l = e.toLowerCase();
     if (!l.startsWith(`${stem}.`) || !l.endsWith('.srt') || keyOf(full) === keyOf(srt)) continue;
     if (!entryFor(full)?.trusted) continue;
-    refs.push({ label: `extracted ${e.slice(stem.length + 1, -4)} subtitles`, load: async () => parseCues(decode(await fs.promises.readFile(full))) });
+    refs.push({ label: `extracted ${e.slice(stem.length + 1, -4)} subtitles`, load: async () => parseCues(decode(await fs.promises.readFile(full), full)) });
   }
   // 3. Subtitles that came with the release (Subs/<video name>/*.srt, or Subs/*.srt next to a single film).
   for (const file of releaseSubtitles(video, entries).slice(0, 3)) {
     if (keyOf(file) === keyOf(srt)) continue;
-    refs.push({ label: 'release subtitles', load: async () => parseCues(decode(await fs.promises.readFile(file))) });
+    refs.push({ label: 'release subtitles', load: async () => parseCues(decode(await fs.promises.readFile(file), file)) });
   }
   return refs;
 }

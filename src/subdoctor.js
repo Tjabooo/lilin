@@ -10,6 +10,7 @@
 // Everything it found and did is kept in .lilin-subdoctor.json; the log gets one summary line per round.
 import fs from 'node:fs';
 import path from 'node:path';
+import { decodeSubtitle } from './subtitle-text.js';
 
 const MIN_VIDEO = 20 * 60;        // shorter videos (clips, extras) aren't checked for coverage
 const SHORT_GAP = 15 * 60;        // "short": the last line ends this long before the video does...
@@ -133,7 +134,7 @@ export class SubDoctor {
 
   async check(file, vsig, srt) {
     const { parseCues } = this.deps;
-    const text = srt ? fs.readFileSync(srt, 'utf8') : null;
+    const text = srt ? decodeSubtitle(fs.readFileSync(srt), this.lang) : null; // UTF-16 or cp1252 isn't "unreadable"
     const duration = await this.deps.duration(file).catch(() => null);
     // Extras, trailers and clips: not worth a download, and a title search would find the main film's subtitles.
     if (!duration || duration < MIN_VIDEO) return { status: 'ok', note: 'too short to check' };
@@ -146,7 +147,7 @@ export class SubDoctor {
       if (this.deps.quotaLow?.()) return { status: 'waiting', note: `${problem}, download limit` };
       try {
         const got = await this.deps.ensureSubtitle(file, info, this.lang);
-        const again = got && diagnose({ text: fs.readFileSync(got, 'utf8'), duration, parseCues });
+        const again = got && diagnose({ text: decodeSubtitle(fs.readFileSync(got), this.lang), duration, parseCues });
         if (got) this.deps.sync?.(got, file);
         return again ? { status: again, repaired: true, note: 'new file has the same problem' } : { status: 'ok', repaired: true };
       } catch (e) {

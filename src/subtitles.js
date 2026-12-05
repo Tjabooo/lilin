@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf, looksEnglish } from './subfix.js';
 import { tidySigns } from './subsigns.js';
 import { unrollCaptions, unshout, fillForeignParts, languageGaps } from './subcaptions.js';
+import { decodeSubtitle, sidecarLanguage } from './subtitle-text.js';
 
 const API_KEY = process.env.OPENSUBTITLES_API_KEY || '';
 const USER = process.env.OPENSUBTITLES_USER || '';
@@ -176,7 +177,7 @@ export function localLanguages(file) {
   return found;
 }
 
-const cueCount = (p) => { try { return (fs.readFileSync(p, 'utf8').match(/-->/g) || []).length; } catch { return 0; } };
+const cueCount = (p) => { try { return (decodeText(fs.readFileSync(p), sidecarLanguage(p)).match(/-->/g) || []).length; } catch { return 0; } };
 
 // Some releases ship their forced track (only the odd shouted line or sign) as the plain "<stem>.en.srt" and the
 // real one as "<stem>.en.2.srt" / "<stem>.en.sdh.srt". When the plain file has under 100 lines and is a small fraction of a full sibling
@@ -475,7 +476,7 @@ async function download(file, info, lang, { properOnly = false } = {}) {
       throw fail(504, 'The subtitle download didn’t finish.');
     }
     if (!r.ok) throw fail(502, `The subtitle download failed (${r.status}).`);
-    text = decodeText(Buffer.from(await r.arrayBuffer()));
+    text = decodeText(Buffer.from(await r.arrayBuffer()), lang);
     if (!/-->/.test(text)) throw fail(502, 'The subtitle file OpenSubtitles sent wasn’t readable.');
     if (!isFragment(text)) break;
     if (tries >= 2) throw fail(404, `OpenSubtitles only has scraps of ${name} subtitles for this.`);
@@ -538,12 +539,8 @@ export async function otherUploads(file, info, lang, srt, { limit = 2 } = {}) {
   return out;
 }
 
-// Decodes as UTF-8, falling back to Windows-1252.
-function decodeText(buf) {
-  let s = buf.toString('utf8');
-  if (s.includes('\uFFFD')) s = new TextDecoder('windows-1252').decode(buf);
-  return s.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-}
+// UTF-8, UTF-16 or the language's old code page (see subtitle-text.js).
+function decodeText(buf, lang = '') { return decodeSubtitle(buf, lang); }
 
 // The server's look-up of a video's cast list (character names from TMDB), for subfix.js.
 let charactersOf = null;
@@ -569,11 +566,11 @@ export async function readSubtitle(file, lang, { forced = false } = {}) {
   const p = forced ? forcedSidecar(file, lang) : findSidecar(file, lang);
   if (!p) throw fail(404, 'Those subtitles aren’t on the server.');
   const [buf, st, characters] = await Promise.all([fs.promises.readFile(p), fs.promises.stat(p), lang === 'en' ? charactersFor(file) : []]);
-  let text = decodeText(buf);
+  let text = decodeText(buf, lang);
   // Lines in another language (Spanish in an English show) often sit only in the forced track: added where
   // the full subtitles have nothing, or just "NURIA, IN SPANISH:".
   if (!forced && !/\.forced\./i.test(p)) {
-    try { text = fillForeignParts(text, decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`))); } catch { /* no forced track */ }
+    try { text = fillForeignParts(text, decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`), lang)); } catch { /* no forced track */ }
   }
   // English text that came from OCR gets its names, acronyms and I/l mix-ups fixed (see subfix.js),
   // with a human-made subtitle of the same episode as a guide when one has been fetched.
