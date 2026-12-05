@@ -9,7 +9,7 @@
 .ep-ratings-section:not([hidden]) + .more-details-section { margin-top: 0; }
 .ep-ratings-section:not([hidden]) + .more-details-section .more-details { border-top: 0; }
 
-.ep-ratings {
+.ep-ratings, .ep-score {
   --er-cell: 36px; --er-row: 30px; --er-gap: 2px; --er-label: 40px;
   --er-ink-dark: #160f14; --er-ink-light: #f6f0f2;
   /* dark themes: the middle is darkest, the ends brightest */
@@ -22,7 +22,7 @@
   --er-g3: #71cd76; --er-g3-ink: var(--er-ink-dark);
 }
 /* light themes: the middle is lightest, the ends darkest */
-:root[data-scheme="light"] .ep-ratings {
+:root[data-scheme="light"] :is(.ep-ratings, .ep-score) {
   --er-p3: #983f6b; --er-p3-ink: var(--er-ink-light);
   --er-p2: #dd8aaf; --er-p2-ink: var(--er-ink-dark);
   --er-p1: #f5c5d8; --er-p1-ink: var(--er-ink-dark);
@@ -59,13 +59,13 @@
   transition: transform var(--d-1, .12s) var(--ease-out, ease-out), box-shadow var(--d-1, .12s);
 }
 @media (min-width: 900px) { .er-cell { font-size: 12.5px; } }
-.er-cell[data-step="p3"], .er-swatch[data-step="p3"] { --er-c: var(--er-p3); --er-i: var(--er-p3-ink); }
-.er-cell[data-step="p2"], .er-swatch[data-step="p2"] { --er-c: var(--er-p2); --er-i: var(--er-p2-ink); }
-.er-cell[data-step="p1"], .er-swatch[data-step="p1"] { --er-c: var(--er-p1); --er-i: var(--er-p1-ink); }
-.er-cell[data-step="n"],  .er-swatch[data-step="n"]  { --er-c: var(--er-n);  --er-i: var(--er-n-ink); }
-.er-cell[data-step="g1"], .er-swatch[data-step="g1"] { --er-c: var(--er-g1); --er-i: var(--er-g1-ink); }
-.er-cell[data-step="g2"], .er-swatch[data-step="g2"] { --er-c: var(--er-g2); --er-i: var(--er-g2-ink); }
-.er-cell[data-step="g3"], .er-swatch[data-step="g3"] { --er-c: var(--er-g3); --er-i: var(--er-g3-ink); }
+.er-cell[data-step="p3"], .ep-score[data-step="p3"], .er-swatch[data-step="p3"] { --er-c: var(--er-p3); --er-i: var(--er-p3-ink); }
+.er-cell[data-step="p2"], .ep-score[data-step="p2"], .er-swatch[data-step="p2"] { --er-c: var(--er-p2); --er-i: var(--er-p2-ink); }
+.er-cell[data-step="p1"], .ep-score[data-step="p1"], .er-swatch[data-step="p1"] { --er-c: var(--er-p1); --er-i: var(--er-p1-ink); }
+.er-cell[data-step="n"],  .ep-score[data-step="n"],  .er-swatch[data-step="n"]  { --er-c: var(--er-n);  --er-i: var(--er-n-ink); }
+.er-cell[data-step="g1"], .ep-score[data-step="g1"], .er-swatch[data-step="g1"] { --er-c: var(--er-g1); --er-i: var(--er-g1-ink); }
+.er-cell[data-step="g2"], .ep-score[data-step="g2"], .er-swatch[data-step="g2"] { --er-c: var(--er-g2); --er-i: var(--er-g2-ink); }
+.er-cell[data-step="g3"], .ep-score[data-step="g3"], .er-swatch[data-step="g3"] { --er-c: var(--er-g3); --er-i: var(--er-g3-ink); }
 /* Too few votes: an empty slot. Not out yet: a dashed outline. */
 .er-cell.is-none { --er-c: color-mix(in srgb, var(--surface-2) 70%, transparent); --er-i: var(--text-3); }
 .er-cell.is-upcoming { --er-c: transparent; --er-i: var(--text-3); outline: 1px dashed var(--hairline-2); outline-offset: -1px; }
@@ -104,4 +104,11 @@
   .er-cell { transition: none; }
   .er-cell:hover { transform: none; }
   .ep.er-flash { animation-duration: 3s; }
+}
+
+/* the score pill after the air date in each episode row (episodeRow in app.js) */
+.ep-score {
+  display: inline-flex; align-items: center; align-self: center; padding: 1px 6px; border-radius: 4px;
+  font: 650 12px/1.35 var(--body); font-variant-numeric: tabular-nums; white-space: nowrap;
+  background: var(--er-c); color: var(--er-i);
 }

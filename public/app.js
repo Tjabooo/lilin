@@ -2691,6 +2691,7 @@ function episodeList(c) {
     tvSeasons(t.id).then((list) => { tmdbSeasons = list || []; }, () => { tmdbSeasons = []; }).then(() => draw());
   }
   section.showEpisode = (x) => { titleView.season.set(skey, x); draw(); return section; }; // ratings: a grid cell picks its season
+  section.redraw = () => draw(); // ratings: the row scores arrived
   draw();
   return section;
 }
@@ -2707,6 +2708,8 @@ function episodeRow(c, row) {
   const airs = airsLabel(ep.airDate);
   const day = date && !airs && date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const tools = Boolean(state.status.admin);
+  // ratings: TMDB's score after the date (episode-ratings.js); the list redraws when a show's scores first arrive
+  const rowScore = () => tvT.id != null && episodeRatings.score(tvT.id, season, k, () => $('#sheet-body .page-section.episodes')?.redraw?.());
   const body = (meta) => h('div', { class: 'ep-body' },
     h('p', { class: 'ep-title', title: f?.file || null }, name),
     h('p', { class: 'ep-meta' }, meta.filter(Boolean).map((x) => (x instanceof Node ? x : h('span', {}, x)))),
@@ -2728,7 +2731,7 @@ function episodeRow(c, row) {
     return h('li', { class: `ep is-mine${done ? ' is-watched' : ''}`, 'data-episode': k ?? '' },
       h('button', { type: 'button', class: 'ep-art title-card', 'aria-label': f.converting ? T('{0}: getting ready to play', name) : T('Play {0}', name),
         'aria-disabled': f.converting ? 'true' : null, onclick: () => (f.converting ? toast(T('Almost ready. It can be played in a moment.')) : openPlayer(file)) }, art),
-      body([freshEpisode(ep.airDate) && !done && newMark(), done && watchedMark(), !f.converting && pct <= 1 && !done && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), day, f.converting ? T('Getting ready to play') : pct > 1 && T('{0}% watched', Math.round(pct)),
+      body([freshEpisode(ep.airDate) && !done && newMark(), done && watchedMark(), !f.converting && pct <= 1 && !done && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), day, rowScore(), f.converting ? T('Getting ready to play') : pct > 1 && T('{0}% watched', Math.round(pct)),
         tools && f.versions?.length > 1 && f.versionLabel]),
       rowMenu(T('More for {0}', name), [
         mark(file),
@@ -2756,7 +2759,7 @@ function episodeRow(c, row) {
   const copy = here && targetServerCopy(x);
   return h('li', { class: `ep ${here ? 'is-here' : 'is-missing'}${seen ? ' is-watched' : ''}`, 'data-episode': k },
     press || h('div', { class: 'ep-art' }, art),
-    body([freshEpisode(ep.airDate) && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airs || day]),
+    body([freshEpisode(ep.airDate) && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airs || day, !airs && rowScore()]),
     (copy || mark()) && rowMenu(T('More for {0}', name), [
       mark(),
       copy && [icon('tv'), T('Play on TV'), (o) => openPicker(copy, o)],

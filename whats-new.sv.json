@@ -1,4 +1,13 @@
 {
+  "2026-12-05-episode-scores-in-rows": {
+    "title": "Avsnittsbetyg i listan",
+    "items": {
+      "See how good an episode is at a glance": {
+        "title": "Se direkt hur bra ett avsnitt är",
+        "text": "Varje avsnitt i en series avsnittslista visar nu sitt TMDB-betyg direkt efter sändningsdatumet, färgat som i rutnätet Betyg per avsnitt: grönt för de bästa avsnitten, rosa för de svagare. Avsnitt med för få röster visar inget betyg."
+      }
+    }
+  },
   "2026-12-05-search-recent-posters": {
     "title": "Sök kommer ihåg vad du öppnade",
     "items": {

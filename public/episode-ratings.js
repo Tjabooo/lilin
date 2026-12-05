@@ -193,5 +193,29 @@ export function createEpisodeRatings({ h, cachedFor, me, searchOn, seasons }) {
     return wrap;
   }
 
-  return { section };
+  // One episode's score as a small coloured pill for its row in the episode list (after the air date). The first
+  // call for a show asks for its ratings once (the same cached answer the grid uses) and redraws the list when it
+  // lands; until then, and for episodes with too few votes, nothing is shown.
+  const asking = new Map(); // show id -> redraws waiting on the answer
+  function score(id, season, k, redraw) {
+    if (id == null || k == null || season == null || !searchOn()) return null;
+    const key = String(id);
+    if (!last.has(key)) {
+      if (!asking.has(key)) {
+        asking.set(key, new Set());
+        cachedFor(`/api/tv/${encodeURIComponent(key)}/ratings`, KEEP_MS)
+          .then((d) => { last.set(key, d.ratings); for (const fn of asking.get(key) || []) fn(); }, () => {})
+          .finally(() => asking.delete(key));
+      }
+      if (redraw) asking.get(key)?.add(redraw);
+      return null;
+    }
+    const e = last.get(key)?.seasons?.find((x) => x.number === season)?.episodes?.find((x) => x.n === k);
+    if (e?.rating == null) return null;
+    const label = T('{0} on TMDB, {1} votes', fmtScore(e.rating), e.votes);
+    return h('span', { class: 'ep-score', 'data-step': stepOf(e.rating), title: label },
+      h('span', { 'aria-hidden': 'true' }, `\u2605 ${fmtScore(e.rating)}`), h('span', { class: 'sr-only' }, label));
+  }
+
+  return { section, score };
 }

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-episode-scores-in-rows",
+  "date": "2026-12-05",
+  "title": "Episode scores in the list",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "See how good an episode is at a glance",
+      "text": "Every episode in a show's episode list now shows its TMDB score right after the air date, coloured like the Episode ratings grid: green for standout episodes, pink for weaker ones. Episodes with too few votes show no score."
+    }
+  ]
+},
+{
   "id": "2026-12-05-search-recent-posters",
   "date": "2026-12-05",
   "title": "Search remembers what you opened",
