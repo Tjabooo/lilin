@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-unfinished-episodes",
+  "date": "2026-12-05",
+  "title": "No more episodes that never load",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Half-downloaded copies are gone",
+      "text": "When a season download skipped an episode you already had, a broken, mostly empty copy of it could be left behind, and Lilin sometimes picked that one, so the episode just sat loading. Those copies are now deleted, and the ones already in the library have been cleared out."
+    }
+  ]
+},
+{
   "id": "2026-12-03-own-subs-win",
   "date": "2026-12-03",
   "title": "Subtitles in sync while it downloads",

@@ -7311,6 +7311,30 @@ async function deleteDownload(t, withFiles, user = null) {
   try { return await deleteDownloadNow(t, withFiles, user); }
   finally { deletingDownloads.delete(hash); }
 }
+// Files of a download that were switched off (priority 0: an episode already here, a trimmed season pack) but
+// partly written anyway: qBittorrent writes the pieces they share with wanted neighbours, leaving a full-size
+// file that is mostly zeros. Removing the download with its files kept left those in the library as
+// unplayable copies (South Park S29E05 wouldn't load, 2026-12-05), so they go with it, plus their MP4 copies
+// and subtitles. Only files written since the download was added: an older file at that path isn't its own.
+async function skippedLeftovers(t) {
+  let files;
+  try { files = await torrentFileMetadata(t, { fresh: true }); } catch { return []; }
+  const addedMs = (t.added_on || 0) * 1000;
+  const out = [];
+  for (const f of files) {
+    if (f.priority !== 0 || !(f.progress < 1)) continue;
+    const paths = [];
+    for (const where of [torrentFilePath, torrentLivePath]) { try { paths.push(where(t, f)); } catch { /* no such place */ } }
+    for (const p of new Set(paths.flatMap((p) => [p, `${p}.!qB`]))) {
+      let st;
+      try { st = fs.statSync(p); } catch { continue; }
+      if (!st.isFile() || (addedMs && st.mtimeMs < addedMs - 60_000)) continue;
+      out.push(p);
+      if (isVideo(p)) out.push(...extrasFor(p));
+    }
+  }
+  return [...new Set(out)];
+}
 async function deleteDownloadNow(t, withFiles, user = null) {
   let videos = [], extras = [];
   if (withFiles) {
@@ -7328,11 +7352,17 @@ async function deleteDownloadNow(t, withFiles, user = null) {
     }
     extras = videos.flatMap((v) => extrasFor(v));
   }
+  const leftovers = withFiles ? [] : await skippedLeftovers(t);
+  for (const v of leftovers) if (converter.isBusy(v)) await converter.cancel(v).catch(() => {});
   await qbitRequest('/api/v2/torrents/delete', {
     method: 'POST', body: new URLSearchParams({ hashes: t.hash, deleteFiles: withFiles ? 'true' : 'false' }),
   });
   for (const extra of extras) removeFile(extra);
   for (const v of videos) converter.forget(v);
+  for (const file of leftovers) {
+    try { removeFile(file); converter.forget(file); } catch (e) { console.warn(`[downloads] couldn't delete leftover ${path.basename(file)}: ${e.message}`); }
+  }
+  if (leftovers.length) console.log(`[downloads] deleted ${leftovers.length} unfinished skipped file(s) of "${t.name}"`);
   torrentFilesCache.delete(t.hash);
   recentlyAddedDownloads.delete(t.hash.toLowerCase());
   torrentInventory.at = 0;

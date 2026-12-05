@@ -1,4 +1,13 @@
 {
+  "2026-12-05-unfinished-episodes": {
+    "title": "Inga fler avsnitt som aldrig laddar",
+    "items": {
+      "Half-downloaded copies are gone": {
+        "title": "Halvt nedladdade kopior är borta",
+        "text": "När en säsongsnedladdning hoppade över ett avsnitt du redan hade kunde en trasig, nästan tom kopia av det bli kvar, och Lilin valde ibland den, så avsnittet bara stod och laddade. De kopiorna tas nu bort, och de som redan låg i biblioteket är rensade."
+      }
+    }
+  },
   "2026-12-03-own-subs-win": {
     "title": "Undertexter i synk medan det laddas ner",
     "items": {
