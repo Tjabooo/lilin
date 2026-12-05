@@ -230,11 +230,13 @@ export class PhoneStreams {
   }
 
   async restart(s, n) {
+    // Asked first: from here to the spawn nothing waits, so two requests restarting at once (the first stream after a
+    // server start, while the capabilities are read) can't both start an ffmpeg and leave one running untracked.
+    const caps = await this.capabilities();
     this.stop(s);
     // Too many at once (the GPU has a few encoder sessions): stop the one nobody asked for longest.
     const running = [...this.sessions.values()].filter((x) => x.proc);
     if (running.length >= MAX_RUNNING) this.stop(running.sort((a, b) => a.last - b.last)[0]);
-    const caps = await this.capabilities();
     const encoder = caps.nvenc && !this.nvencBroken ? 'nvenc' : 'x264';
     const args = streamArgs({ input: s.file, dir: s.dir, video: s.info.video, audio: s.audio, quality: s.quality, start: n, encoder, tonemap: caps.zscale,
       linear: n === 0 && Boolean(s.linear?.()) });

@@ -132,3 +132,27 @@ test('a stream is as long as its picture, not as an MKV\'s subtitles', async (t)
   assert.ok(Math.abs(info.duration - 6) < 0.5, `6 s of video, not the subtitle track's 20 s (${info.duration})`);
   assert.equal(pieceCount(info.duration), pieceCount(6));
 });
+
+test('two restarts at once leave one ffmpeg running, the one the session tracks', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-race-'));
+  const children = [];
+  const fake = fakeFfmpeg([]);
+  const streams = new PhoneStreams({ dir: path.join(dir, 'phone'), spawnFn: (...a) => { const c = fake(...a); c.alive = true; const kill = c.kill; c.kill = () => { c.alive = false; kill(); }; children.push(c); return c; } });
+  // The first stream after a start: the encoder capabilities are still being read.
+  streams.capabilities = () => new Promise((resolve) => setTimeout(() => resolve({ nvenc: false, x264: true, zscale: false }), 30));
+  const session = {
+    key: 'k', file: 'film.mkv', quality: '1080', label: '', audio: null, dir: path.join(dir, 'phone', 'k'),
+    info: { duration: 120, video: { index: 0 }, audios: [] }, proc: null, start: 0, next: 0, last: Date.now(), want: 0, error: null,
+  };
+  fs.mkdirSync(session.dir, { recursive: true });
+  streams.sessions.set('k', session);
+  try {
+    await Promise.all([streams.restart(session, 0), streams.restart(session, 0)]);
+    const alive = children.filter((c) => c.alive);
+    assert.equal(alive.length, 1);
+    assert.equal(alive[0], session.proc);
+  } finally {
+    streams.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
