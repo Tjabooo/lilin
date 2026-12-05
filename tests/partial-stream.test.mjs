@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileLayout, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
-import { BufferNotice, RebufferHold, pastDownloaded, progressLine, startLine, fmtEta } from '../public/player-partial.js';
+import { BufferNotice, RebufferHold, pastDownloaded, progressLine, startLine, fmtEta, networkVerdict, NETWORK_ROUNDS } from '../public/player-partial.js';
 import { PhoneStreams } from '../src/phone-stream.js';
 import { killTree } from './kill-tree.mjs';
 
@@ -489,4 +489,14 @@ test('Play now without a chosen audio track gets the default, also when the file
   assert.match(dubbed.url, /phone1080-a2\//);
   const chosen = await context.partialLink({}, 'id', { audio: 0, user: { id: 1 } });
   assert.equal(chosen.audio, 0, 'a chosen stream 0 still counts');
+});
+
+test('Play now stops retrying what can\'t work: an expired link is renewed, a gone download ends, the rest is capped', () => {
+  assert.equal(networkVerdict(410, 0), 'relink', 'a tab paused past the 12-hour link');
+  assert.equal(networkVerdict(410, 99), 'relink');
+  assert.equal(networkVerdict(404, 0), 'stop', 'That download no longer exists');
+  assert.equal(networkVerdict(403, 0), 'stop');
+  assert.equal(networkVerdict(503, 0), 'retry');
+  assert.equal(networkVerdict(undefined, NETWORK_ROUNDS - 1), 'retry');
+  assert.equal(networkVerdict(undefined, NETWORK_ROUNDS), 'stop', 'not forever');
 });

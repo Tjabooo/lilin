@@ -88,6 +88,15 @@ const HLS_CONFIG = {
     errorRetry: { maxNumRetry: 10, retryDelayMs: 2000, maxRetryDelayMs: 8000 } } },
 };
 const NATIVE_RETRIES = 40;
+// What to do when hls.js has given up on a piece (each round already retried for minutes): a link older than its
+// 12 hours (a tab left paused overnight) gets a fresh one, a download that's gone or refused ends playback, and
+// anything else is tried a few more rounds. Retrying all of these forever only kept the spinner up.
+export const NETWORK_ROUNDS = 5;
+export function networkVerdict(code, rounds) {
+  if (code === 410) return 'relink';
+  if (code === 403 || code === 404) return 'stop';
+  return rounds < NETWORK_ROUNDS ? 'retry' : 'stop';
+}
 const STATUS_MS = 3000;
 const OPEN_MS = 1500;
 const HOLD_TICK_MS = 500;
@@ -262,19 +271,39 @@ export async function playPartial(session, ctx) {
     ctx.hideNote();
   }, { once: true });
 
-  // Safari gives up on a piece that takes too long: start that spot again until the download has it.
+  const cantKeepPlaying = (message = T('This video can’t keep playing right now. Press Play again in a few minutes.')) => {
+    ctx.setSpinner(false);
+    ctx.showError(message);
+  };
+  // A new signed link for the stream being played (same audio track); null when it isn't ready. Throws when the
+  // download is gone.
+  let currentAudio = null;
+  const freshLink = async () => {
+    const party = room();
+    const link = await api(party ? `${party.base}/play-link?clientId=${encodeURIComponent(party.clientId)}`
+      : `/api/part/open?${query}${currentAudio != null ? `&audio=${currentAudio}` : ''}`, { signal });
+    return link?.ready ? link.url : null;
+  };
+
+  // Safari gives up on a piece that takes too long: start that spot again until the download has it. The count
+  // starts over once playback has got on (a slow download stalls now and then across a whole film), and each try
+  // asks for a fresh link, so one that expired or a download that's gone doesn't keep failing.
   let nativeRetries = 0, sourceUrl = null, nativeLastTime = 0;
   function onNativeError() {
     if (!ctx.isCurrent(session) || session.hlsPlayer || !sourceUrl) return;
-    if (++nativeRetries > NATIVE_RETRIES) {
-      ctx.setSpinner(false);
-      ctx.showError(T('This video can’t keep playing right now. Press Play again in a few minutes.'));
-      return;
-    }
+    if ((video.currentTime || 0) > nativeLastTime + 30) nativeRetries = 0;
+    if (++nativeRetries > NATIVE_RETRIES) { cantKeepPlaying(); return; }
     nativeLastTime = video.currentTime || nativeLastTime;
-    setTimeout(() => {
+    setTimeout(async () => {
       if (!ctx.isCurrent(session)) return;
-      ctx.setSource(sourceUrl, session, () => { video.currentTime = nativeLastTime; video.play().catch(() => {}); });
+      let url = sourceUrl;
+      try { url = (await freshLink()) || sourceUrl; } catch (error) {
+        if (signal.aborted || !ctx.isCurrent(session)) return;
+        if (error.status === 403 || error.status === 404) { cantKeepPlaying(error.message); return; }
+      }
+      if (signal.aborted || !ctx.isCurrent(session)) return;
+      sourceUrl = url;
+      ctx.setSource(url, session, () => { video.currentTime = nativeLastTime; video.play().catch(() => {}); });
     }, 3000);
   }
 
@@ -321,14 +350,22 @@ export async function playPartial(session, ctx) {
       session.hlsPlayer?.destroy();
       const hls = new Hls(HLS_CONFIG);
       session.hlsPlayer = hls;
-      hls.on(Hls.Events.ERROR, (_, data) => {
+      let rounds = 0;
+      hls.on(Hls.Events.FRAG_LOADED, () => { rounds = 0; });
+      hls.on(Hls.Events.ERROR, async (_, data) => {
         if (!data.fatal || !ctx.isCurrent(session) || session.hlsPlayer !== hls) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-        else {
-          ctx.setSpinner(false);
-          ctx.showError(T('This video can’t keep playing right now. Press Play again in a few minutes.'));
-        }
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          const verdict = networkVerdict(data.response?.code, rounds++);
+          if (verdict === 'retry') { hls.startLoad(); return; }
+          if (verdict === 'stop') { cantKeepPlaying(); return; }
+          let fresh = null;
+          try { fresh = await freshLink(); } catch { /* gone: said below */ }
+          if (signal.aborted || !ctx.isCurrent(session) || session.hlsPlayer !== hls) return;
+          if (!fresh) { cantKeepPlaying(); return; }
+          const at = video.currentTime || 0, playing = !video.paused;
+          attach(fresh, () => { if (at > 1) video.currentTime = at; if (playing) video.play().catch(() => {}); });
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+        else cantKeepPlaying();
       });
       ctx.setHlsSource(hls, url, session, after);
     } else {
@@ -337,6 +374,7 @@ export async function playPartial(session, ctx) {
       ctx.setSource(url, session, after);
     }
   };
+  currentAudio = opened.audio ?? null;
   attach(opened.url, onMetadata);
   // Several audio tracks (a dual-audio anime): the player's Audio menu. Picking one makes the live stream again with
   // that track and carries on at the same spot.
@@ -352,6 +390,7 @@ export async function playPartial(session, ctx) {
       } catch { return false; }
       if (!link?.ready || link.audio !== index || signal.aborted || !ctx.isCurrent(session)) return false;
       const at = video.currentTime || 0, playing = !video.paused;
+      currentAudio = index;
       attach(link.url, () => { if (at > 1) video.currentTime = at; if (playing) video.play().catch(() => {}); });
       return true;
     });
