@@ -23,16 +23,18 @@ export function episodesIn(name, season, ctx = null) {
   if (!Number.isInteger(season) || season < 0 || season > 99) return [];
   if (ctx) return episodesInSeason(name, season, ctx);
   const standard = standardEpisodes(name, season);
-  return standard.length || /\bS\d{1,2}\s?E\d/i.test(name) ? standard : episodesInSeason(name, season, null);
+  return standard.length || EPISODE_MARK.test(name) ? standard : episodesInSeason(name, season, null);
 }
 
+// "S01E05", and the spelled-out "S01EP05" / "S01 Ep 05" / "S38 Episode 02" some uploaders use.
+const EPISODE_MARK = /\bS\d{1,2}\s?(?:episode\s?|ep\.?\s?|e)\d/i;
 function standardEpisodes(name, season) {
   const normalized = String(name).replace(/[._]+/g, ' ');
   const x = new RegExp(`\\b0?${season}x(\\d{1,3})(?!\\d)`, 'i').exec(normalized);
   if (x) return [Number(x[1])];
   const long = new RegExp(`\\bSeason\\s*0?${season}\\s+Episode\\s*(\\d{1,3})(?!\\d)`, 'i').exec(normalized);
   if (long) return [Number(long[1])];
-  const m = new RegExp(`\\bS0?${season}\\s?E(\\d{1,3})(?![\\dp])`, 'i').exec(normalized);
+  const m = new RegExp(`\\bS0?${season}\\s?(?:episode\\s?|ep\\.?\\s?|e)(\\d{1,3})(?![\\dp])`, 'i').exec(normalized);
   if (!m) return [];
   const episodes = [Number(m[1])];
   let tail = normalized.slice(m.index + m[0].length);
