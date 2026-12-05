@@ -7369,6 +7369,23 @@ async function deleteDownloadNow(t, withFiles, user = null) {
   console.log(`[downloads] removed "${t.name}"${withFiles ? ' and its files' : ''}`);
 }
 
+// What subtitles asked for at download time go beside: the film, or every episode of a season pack (not only its
+// biggest file). A film's extras and samples get none.
+async function subtitleTargets(t, main) {
+  const info = infoFor(main);
+  if (info.season == null) return [{ file: main, info }];
+  const files = await torrentFileMetadata(t, { fresh: false }).catch(() => []);
+  const targets = [];
+  for (const f of files) {
+    if (f.priority === 0 || !isVideo(f.name) || !(f.progress >= 1)) continue;
+    let full;
+    try { full = torrentFilePath(t, f); if (!fileExists(full)) full = torrentLivePath(t, f); } catch { continue; }
+    if (!fileExists(full) || samePath(full, main)) continue;
+    const ep = infoFor(full);
+    if (ep.season != null && ep.episode != null) targets.push({ file: full, info: ep });
+  }
+  return [{ file: main, info }, ...targets.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }))];
+}
 // Fetches subtitles requested at download time once each torrent completes.
 async function checkSubtitleWants() {
   if (!QBIT_URL) return;
@@ -7377,8 +7394,7 @@ async function checkSubtitleWants() {
     if (!t || t.progress < 1) return null;
     // Still on the scratch drive or being moved off it: subtitles saved now would stay behind there.
     if (BUSY_STATES.test(t.state || '') || (liveRoot(t) && t.save_path && !samePath(liveRoot(t), t.save_path))) return null;
-    const file = await downloadSource(hash);
-    return { file, info: infoFor(file) };
+    return subtitleTargets(t, await downloadSource(hash));
   }).catch((e) => console.warn(`[subtitles] ${e.message}`));
 }
 setTimeout(checkSubtitleWants, 20_000);

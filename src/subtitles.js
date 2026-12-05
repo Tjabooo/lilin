@@ -873,7 +873,9 @@ export const subtitleWants = (hash) => (wants[hash]
   ? Object.entries(wants[hash].langs).map(([code, state]) => ({ code, name: LANG_NAMES[code], state }))
   : null);
 
-// Called periodically. finishedFile(hash) returns { file, info }, or null while downloading.
+// Called periodically. finishedFile(hash) returns { file, info } (or a list of them: every episode of a season pack),
+// or null while downloading. A language is ready once any of the videos has it; one an episode doesn't have online
+// isn't held against the rest.
 let processing = false;
 export async function processWants(finishedFile) {
   if (processing || !API_KEY) return;
@@ -883,18 +885,24 @@ export async function processWants(finishedFile) {
       if (Date.now() - w.at > 30 * 86400000) { delete wants[hash]; continue; } // expire after 30 days
       const waiting = Object.keys(w.langs).filter((l) => w.langs[l] === 'waiting');
       if (!waiting.length) continue;
-      let target;
-      try { target = await finishedFile(hash); } catch { continue; }
-      if (!target) continue;
+      let found;
+      try { found = await finishedFile(hash); } catch { continue; }
+      const targets = (Array.isArray(found) ? found : [found]).filter(Boolean);
+      if (!targets.length) continue;
       for (const lang of waiting) {
-        try {
-          await ensureSubtitle(target.file, target.info, lang);
-          w.langs[lang] = 'ready';
-        } catch (e) {
-          if (e.quota) return; // retry after the quota resets
-          w.langs[lang] = e.status === 404 ? 'missing' : 'error';
-          console.warn(`[subtitles] ${w.name} (${lang}): ${e.message}`);
+        let ready = 0;
+        let problem = null;
+        for (const target of targets) {
+          try {
+            await ensureSubtitle(target.file, target.info, lang);
+            ready++;
+          } catch (e) {
+            if (e.quota) return; // retry after the quota resets (episodes already saved are found at once then)
+            if (problem?.status !== 404 || e.status === 404) problem = e;
+            console.warn(`[subtitles] ${w.name}${targets.length > 1 ? ` (${path.basename(target.file)})` : ''} (${lang}): ${e.message}`);
+          }
         }
+        w.langs[lang] = ready ? 'ready' : problem?.status === 404 ? 'missing' : 'error';
       }
     }
   } finally {
