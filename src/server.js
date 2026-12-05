@@ -79,7 +79,7 @@ import { createDetails, episodeCredits } from './details.js'; // details: More d
 import { createVibes } from './vibes.js'; // vibes: Discover's Moods
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
-import { finishedAction } from './finished-downloads.js';
+import { finishedAction, StuckAtEnd } from './finished-downloads.js';
 import * as versions from './versions.js';
 import { planEpisodeOrder, activeSeasons, holdSeason } from './episode-order.js';
 import { fakeRelease } from './fake-release.js';
@@ -7400,6 +7400,20 @@ async function stopSeeding() {
     stoppingSeeds = false;
   }
 }
+// At 100 % with nothing left to download, yet never finishing (finished-downloads.js): qBittorrent checks its files.
+const stuckAtEnd = new StuckAtEnd();
+async function unstickFinished() {
+  if (!QBIT_URL) return;
+  let list;
+  try { list = await qbit('/api/v2/torrents/info'); } catch { return; }
+  for (const t of stuckAtEnd.see(list)) {
+    try {
+      await qbitRequest('/api/v2/torrents/recheck', { method: 'POST', body: new URLSearchParams({ hashes: t.hash }) });
+      torrentInventory.at = 0;
+      console.log(`[downloads] "${t.name}" sat at 100 % without finishing: asked qBittorrent to check its files`);
+    } catch (e) { console.warn(`[downloads] couldn't check "${t.name}": ${e.message}`); }
+  }
+}
 // ---------- whose library each video is in ----------
 // Finished downloads go into the library of whoever started them (the torrent's lilin-u<id> tag, or
 // the infohash recorded when it was added). Torrents added straight in qBittorrent belong to the owner.
@@ -7646,6 +7660,7 @@ async function libraryRound() {
   try {
     await claimFiles().catch((e) => console.warn(`[accounts] ${e.message}`));
     await stopSeeding();
+    await unstickFinished();
     if (Date.now() - lastCleanup > 10 * 60 * 1000) {
       lastCleanup = Date.now();
       await cleanupLibrary().catch((e) => console.warn(`[cleanup] ${e.message}`));
