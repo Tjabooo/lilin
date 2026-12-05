@@ -356,6 +356,14 @@ function score(sub, fileTokens, videoName, subtitleName) {
   return n;
 }
 
+// The season and episode a subtitle file in a season upload is named for: "Show.S01E05", "Show_S01E05" (fansub names
+// join words with underscores, which \b doesn't separate), "Show S01 E05", "Show 1x05". [season, episode] or null.
+function episodeOfName(name) {
+  const n = String(name || '');
+  const m = /(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?!\d)/i.exec(n) || /(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?![\dp])/i.exec(n);
+  return m ? [m[1], m[2]] : null;
+}
+
 // Multi-file uploads can contain an entire season; select the matching file, not just the first one.
 export function selectSubtitle(results, file, info, lang) {
   const name = path.basename(file);
@@ -370,8 +378,8 @@ export function selectSubtitle(results, file, info, lang) {
     // Another show with a similar name (a title search found it).
     if (info.parentTmdbId && a.feature_details?.parent_tmdb_id && Number(a.feature_details.parent_tmdb_id) !== Number(info.parentTmdbId)) continue;
     for (const entry of a.files || []) {
-      const ep = /\bs(\d{1,2})e(\d{1,3})\b/i.exec(entry.file_name || '');
-      if (ep && !sameEpisode(ep[1], ep[2])) continue;
+      const ep = episodeOfName(entry.file_name);
+      if (ep && !sameEpisode(ep[0], ep[1])) continue;
       if (entry.file_id) candidates.push({ sub, entry, score: score(sub, fileTokens, name, entry.file_name) });
     }
   }
