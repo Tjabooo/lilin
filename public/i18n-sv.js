@@ -1338,6 +1338,7 @@ export default {
   "reached the credits": "nådde eftertexterna",
   "pressed Next episode": "tryckte på Nästa avsnitt",
   "watched to the end": "såg till slutet",
+  "stopped near the end": "stängde av strax före slutet",
   "autoplay": "autouppspelning",
   "waited {0}": "väntade {0}",
   "skipped {0}": "hoppade över {0}",

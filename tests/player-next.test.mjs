@@ -94,7 +94,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
   const video = new Element();
   const context = vm.createContext({ T: englishT, $, video, URL, h: (tag, props, ...kids) => ({ tag, props, text: kids.join('') }), titleKeyOf: () => null, AbortController, setTimeout: clock?.setTimeout || ((fn, ms, ...args) => { const t = setTimeout(fn, ms, ...args); t.unref?.(); return t; }), clearTimeout: clock?.clearTimeout || clearTimeout,
     Date: clock?.Date || Date, location: { href: 'https://example.test/' },
-    nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN, autoplayNextOn: () => true, noteFinished() {}, rightNow: { played() {} },
+    nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN, FINISHED_SHARE: 0.9, autoplayNextOn: () => true, noteFinished() {}, rightNow: { played() {} },
     createCreditsCard: () => ({ sync() {}, leave() {} }), stage: new Element(), seekRow: new Element(), syncSettingsBtn() {}, invalidateLibraryProgress() {}, state: { library: [episode('one', 1), episode('two', 2, { still: 'https://image.test/two.jpg' })], libraryShows: [{ id: 'tv-123', title: 'Example Show', backdrop: 'https://image.test/show.jpg' }], progress: {}, view: 'library' },
     current: { ...playing, ready: true, sourceUrl: 'https://example.test/one.mp4', abort: new AbortController(), creditsAt: 800, upNextDismissed: false },
     party: null, nativeSubs: false, onTvVersion: false, seeking: null, hasRemotePlayback: false,

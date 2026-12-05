@@ -1539,6 +1539,9 @@ function dropStaleEpisodeProgress(userId, titleKey) {
   return accounts.dropProgressBefore(userId, refs, fin.at);
 }
 
+// Stopped this far in counts as finished (long credits, or the last scene skipped), from every app: the TV apps only
+// count the credits or the last 90 s themselves. Same share as Plex and Jellyfin.
+const FINISHED_SHARE = 0.9;
 function saveProgressAllVersions(userId, ref, time, duration) {
   accounts.saveProgress(userId, ref, time, duration);
   const key = /^m:(.+)$/.exec(String(ref || ''))?.[1];
@@ -4883,7 +4886,11 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
       // as watch time, but isn't marked finished, so Up next stays on the first episode they slept through.
-      const { ref, time, duration, watched, about, room, live: onAir, auto, why, kind, id, paused, rate, closing, skipped } = await readJson(req);
+      const { ref, time: sentTime, duration, watched, about, room, live: onAir, auto, why: sentWhy, kind, id, paused, rate, closing, skipped } = await readJson(req);
+      // 90 % in (FINISHED_SHARE) is a finished save, whichever app sent it. Autoplay nobody touched still isn't.
+      const nearEnd = !onAir && !auto && sentTime != null && Number(duration) > 0 && Number(sentTime) / Number(duration) >= FINISHED_SHARE;
+      const time = nearEnd ? null : sentTime;
+      const why = nearEnd && !sentWhy ? 'most' : sentWhy;
       // Watching a channel counts as watching (Wrapped), but only "Keep watching" makes a resume point.
       if (!onAir) saveProgressAllVersions(user.id, ref, time, duration);
       // Medialog (medialog.js): Watching / progress / Completed there follow what's played here. Not waited for.
@@ -4891,7 +4898,7 @@ async function handleApi(req, res, url) {
       // Activity: reached the credits / the end / pressed Next episode. The website says why; the TV apps don't, so for
       // them a finished save with watch time in it counts (Mark as watched by hand sends none). Credits keep saving
       // "finished" every 15 s, hence the long quiet time.
-      const finishWhy = ['credits', 'next', 'end'].includes(why) ? why : null;
+      const finishWhy = ['credits', 'next', 'end', 'most'].includes(why) ? why : null;
       // Activity's "Watching now" (owners only): where they are in it, playing or paused.
       if (closing) activity.stoppedPlaying(req, String(ref || ''));
       else if (time != null && secondsOrNull(time) != null) {

@@ -1920,7 +1920,9 @@ const seasonName = (n) => (n === 0 ? T('Specials') : T('Season {0}', n));
 // Library cards share the same identity as playback, including old browser resume points.
 const libraryFile = (f) => ({ ...f, kind: 'lib', key: f.id, done: true });
 // Partway: past 1 %, or a minute in (1 % of a four-hour film is 2.5 min), and not at the end.
-const partlyWatched = (p) => p?.duration > 0 && (p.time >= 60 || p.time / p.duration > 0.01) && p.time / p.duration < 0.95;
+// 90 % in counts as finished (the server's FINISHED_SHARE): long credits, or the last scene skipped.
+const FINISHED_SHARE = 0.9;
+const partlyWatched = (p) => p?.duration > 0 && (p.time >= 60 || p.time / p.duration > 0.01) && p.time / p.duration < FINISHED_SHARE;
 
 function libraryEntries(items) {
   const shows = new Map(state.libraryShows.map((s) => [s.id, s]));
@@ -5676,12 +5678,13 @@ let lastPush = 0;
 const nowFacts = () => (current?.exitReported ? { closing: true }
   : { paused: video.paused || undefined, rate: video.playbackRate !== 1 ? video.playbackRate : undefined });
 // Why a video counts as finished, or null: Next episode was pressed, the credits card / Up next shows (closing the
-// player or the app at the credits counts as watched, even with long credits left), or under 90 s are left.
+// player or the app at the credits counts as watched, even with long credits left), under 90 s are left, or 90 % is played.
 function finishedWhy(s) {
   if (s.nextPressed) return 'next';
   if (!video.duration || !isFinite(video.duration)) return null;
   if (upNextShowing({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: s.creditsAt, creditsGuess: s.creditsGuess })) return 'credits';
-  return video.duration - video.currentTime < 90 ? 'end' : null;
+  if (video.duration - video.currentTime < 90) return 'end';
+  return video.currentTime / video.duration >= FINISHED_SHARE ? 'most' : null;
 }
 // Activity (the owner's page): how a sitting ended when it didn't finish: where they left it, or that it never got going
 // (closed while it was still loading, or before pressing play). Finished ones are logged with the progress save.
@@ -10680,7 +10683,7 @@ function activityLine(l) {
 
 // The small facts on exit / finished / search lines: where someone left a video (and how far in that is), how long they
 // waited for one that never loaded, how a finish happened, how many results a search had.
-const FINISH_TAGS = { credits: 'reached the credits', next: 'pressed Next episode', end: 'watched to the end', auto: 'autoplay' };
+const FINISH_TAGS = { credits: 'reached the credits', next: 'pressed Next episode', end: 'watched to the end', most: 'stopped near the end', auto: 'autoplay' };
 // "skipped 64 min": they jumped ahead (the player compares how far the position moved with how long it played).
 // Under 3 minutes is skip intro / recap and stays quiet.
 function skippedTag(m, tag) {
