@@ -149,6 +149,11 @@ Lilin adds it to the Zero Trust email list your Access policy allows.
 
 Invite links expire after `INVITE_DAYS` and work once. Send them privately.
 
+Every address that signs in through Access takes one of the plan's seats (the free plan has 50). When
+someone switches to a username or an owner removes them, Lilin frees the old address's seat itself
+(it doesn't end that address's sign-ins). The [nightly janitor](configuration.md#nightly-janitor) frees
+seats of people who haven't signed in for a while once more than `JANITOR_SEATS_MAX` are taken.
+
 ### Lilin as the sign-in for Access (no email codes)
 
 Access can use Lilin's own accounts as its login, so people sign in with a Lilin password and

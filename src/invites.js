@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 import { esc, page, baseUrl, brandCard } from './clips.js';
 import { passwordProblem, passwordPeek, brandMark } from './auth.js';
 import { translateHtml, translate, tr } from './i18n.js';
+import { unseatEmail } from './cf-seats.js';
 
 const CF_API = (process.env.CF_API_BASE || 'https://api.cloudflare.com/client/v4').replace(/\/+$/, '');
 const CF_TOKEN = process.env.CF_API_TOKEN || '';
@@ -81,6 +82,12 @@ export async function revokeAccess(email) {
     body: JSON.stringify({ email: String(email).toLowerCase() }), signal: AbortSignal.timeout(10000),
   });
   if (!r.ok) throw new Error(`Cloudflare refused: HTTP ${r.status}`);
+}
+
+// Frees the Cloudflare Access seat of an address Lilin no longer uses (cf-seats.js). Its sign-ins are left alone.
+export async function unseat(email) {
+  if (!invitesConfigured() || !EMAIL.test(String(email || ''))) return 0;
+  return unseatEmail(email);
 }
 
 export async function removeMember(email, admins = []) {

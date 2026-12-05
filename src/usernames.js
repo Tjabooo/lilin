@@ -22,7 +22,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 let deps = {
   auth: null,        // auth.js: passwords and sessions
   activity: null,    // activity.js: renameIdentity
-  invites: null,     // invites.js: addMember, removeMember, revokeAccess, renameIdentity, invitesConfigured
+  invites: null,     // invites.js: addMember, removeMember, unseat, renameIdentity, invitesConfigured
   envFile: null,     // .env, whose *_EMAILS lines follow an owner who switches
   logDirs: [],       // folders of *.log files the email is scrubbed from
 };
@@ -169,6 +169,8 @@ export async function switchToUsername(user, rawHandle) {
     // login in a loop (2026-11-23). They run out on their own; until then auth.js treats the email as unknown and
     // the browser's Lilin session (or Lilin's sign-in page) says who it is.
     await inv.removeMember(previous).catch((e) => console.warn('[usernames] access list:', e.message));
+    // Its Access seat is freed too (free plan: 50 seats), or every switch would keep two. No sign-in is revoked.
+    Promise.resolve(inv.unseat?.(previous)).catch((e) => console.warn('[usernames] access seat:', e.message));
   }
   scrubLogs(previous);
   console.log(`[usernames] user ${user.id} now signs in as @${handle} (${moved} rows moved)`);

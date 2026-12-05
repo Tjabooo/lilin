@@ -5700,7 +5700,9 @@ async function handleApi(req, res, url) {
       const { email } = await readJson(req);
       const left = await invites.removeMember(email, activity.adminEmails());
       auth.store.remove(String(email || '')); // their Lilin password and sessions go too
-      invites.revokeAccess(String(email || '')).catch((e) => console.warn('[invites] revoke:', e.message)); // and their Cloudflare sign-ins
+      // and their Cloudflare sign-ins, then their Access seat (free plan: 50 seats; a removed member's seat stayed taken)
+      invites.revokeAccess(String(email || '')).catch((e) => console.warn('[invites] revoke:', e.message))
+        .then(() => invites.unseat?.(String(email || ''))).catch((e) => console.warn('[invites] seat:', e.message));
       const gone = accounts.listUsers().find((u) => u.email && u.email === String(email || '').trim().toLowerCase());
       if (gone) { push.forgetUser(gone.id); jellyfin.store.removeUser(gone.id); inviteRequests.forgetUser(gone.id); } // their devices stop getting notifications, their Jellyfin servers lose access
       activity.record(req, 'revoke', String(email || '').toLowerCase());

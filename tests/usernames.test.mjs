@@ -35,8 +35,10 @@ test('switching to a username moves the account off its email and deletes the em
     addMember: async (e) => { list.add(e); },
     removeMember: async (e) => { list.delete(e); return [...list]; },
     revokeAccess: async () => { revoked = true; },
+    unseat: async (e) => { unseated.push(e); return 1; },
     renameIdentity: () => {},
   };
+  const unseated = []; // the old email's Access seat is freed (free plan: 50 seats), its sign-ins are not revoked
   usernames.initUsernames({ auth, activity, invites, envFile, logDirs: [logs] });
 
   await auth.store.setPassword(lower, 'a long password here');
@@ -78,6 +80,7 @@ test('switching to a username moves the account off its email and deletes the em
   assert.ok(!log.includes(lower));
   assert.equal(accounts.publicUser(accounts.userById(ana.id)).isOwner, true); // owner rights follow
   assert.deepEqual([...list], [done.identity]);
+  assert.deepEqual(unseated, [lower]);
   assert.equal(revoked, false);
 
   // the browser stays signed in as the new identity, even while Cloudflare still sends the old email
