@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-season-picker",
+  "date": "2026-12-05",
+  "title": "A nicer season picker",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Pick a season from a proper list",
+      "text": "Shows with lots of seasons, like Naruto Shippuden, now open a clean season list instead of the browser's plain dropdown: each season's number and name, how many episodes you have or how many there are, and a tick on the one you're on. It scrolls straight to your current season."
+    }
+  ]
+},
+{
   "id": "2026-12-05-episode-scores-in-rows",
   "date": "2026-12-05",
   "title": "Episode scores in the list",

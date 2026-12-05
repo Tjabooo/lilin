@@ -661,7 +661,7 @@ function rowActions(label, items) {
       onclick: (e) => { e.stopPropagation(); run(e.currentTarget); } }, ic.cloneNode(true), h('span', {}, text))));
   return h('div', { class: 'row-tools' }, chips, rowMenu(label, items));
 }
-document.addEventListener('click', (e) => { for (const m of document.querySelectorAll('details.row-more[open]')) if (!m.contains(e.target)) m.open = false; });
+document.addEventListener('click', (e) => { for (const m of document.querySelectorAll('details.row-more[open], details.season-menu[open]')) if (!m.contains(e.target)) m.open = false; });
 
 // ---------- Download to phone (travel.js; the server makes the copies, src/travel.js) ----------
 // Small MP4s to watch offline: Small (480p) or Standard (720p), or the file at full quality.
@@ -2569,6 +2569,60 @@ function renderTitle() {
 // its way says how far it got. The season's own ⋯ adds or downloads it, upgrades it, keeps it, takes it to your
 // phone or deletes it. TMDB fills in names, stills, running times and stories when it answers.
 const SEASON_CHIPS_MAX = 8; // seasons before the chips become a picker
+// Past 8 seasons: a button with the season's number and name, opening a numbered list (the ⋯ menus' language) that
+// scrolls to the open season, sizes itself to the room on screen and walks with the arrow keys.
+function seasonMenu(list, n, pick, metaOf) {
+  const num = (x) => String(x.number).padStart(2, '0');
+  // Names like "S2 • Long-Awaited Reunion" repeat the number the list already shows.
+  const nameOf = (x) => localSeasonName(x.name, x.number).replace(new RegExp(`^S0*${x.number}\\s*[•·:\\-–]\\s*`), '') || seasonName(x.number);
+  const cur = list.find((x) => x.number === n) || list[0];
+  const summary = h('summary', { class: 'season-menu-btn', 'aria-label': `${T('Season')}: ${seasonName(cur.number)}, ${nameOf(cur)}` },
+    h('span', { class: 'season-menu-no', 'aria-hidden': 'true' }, cur.number === 0 ? 'SP' : num(cur)),
+    h('span', { class: 'season-menu-text' },
+      h('span', { class: 'season-menu-kicker' }, cur.number === 0 ? T('Specials') : `${T('Season')} ${cur.number} / ${list.filter((x) => x.number > 0).length}`),
+      h('span', { class: 'season-menu-name' }, nameOf(cur))),
+    h('span', { class: 'season-menu-chev', 'aria-hidden': 'true' }, icon('chevron')));
+  const items = list.map((x) => {
+    const meta = metaOf(x);
+    return h('button', { type: 'button', class: 'season-menu-item', 'aria-current': x.number === n ? 'true' : null, onclick: (e) => {
+      e.stopPropagation();
+      menu.open = false;
+      if (x.number !== n) pick(x.number); else summary.focus();
+    } },
+      h('span', { class: 'season-menu-item-no', 'aria-hidden': 'true' }, x.number === 0 ? 'SP' : num(x)),
+      h('span', { class: 'season-menu-item-name' }, nameOf(x)),
+      meta && h('span', { class: `season-menu-item-meta${meta.have ? ' is-have' : ''}` }, meta.text),
+      x.number === n && h('span', { class: 'season-menu-item-check', 'aria-hidden': 'true' }, icon('check')));
+  });
+  const panel = h('div', { class: 'season-menu-list', role: 'group', 'aria-label': T('Seasons') }, items);
+  const menu = h('details', { class: 'season-menu' }, summary, panel);
+  menu.addEventListener('toggle', () => {
+    if (!menu.open) return;
+    // Room below the button (inside a sheet, its bottom edge); flip up only when below is cramped and above isn't.
+    panel.classList.remove('is-up');
+    panel.style.maxHeight = '';
+    const btn = summary.getBoundingClientRect();
+    const sheet = menu.closest('.sheet')?.getBoundingClientRect();
+    const floor = Math.min(innerHeight, sheet?.bottom ?? innerHeight), ceil = Math.max(0, sheet?.top ?? 0);
+    const below = floor - btn.bottom - 14, above = btn.top - ceil - 14;
+    const up = below < 260 && above > below;
+    panel.classList.toggle('is-up', up);
+    panel.style.maxHeight = `${Math.max(180, Math.min(460, up ? above : below))}px`;
+    const on = panel.querySelector('[aria-current="true"]') || items[0];
+    panel.scrollTop = Math.max(0, on.offsetTop - (panel.clientHeight - on.offsetHeight) / 2);
+    on.focus({ preventScroll: true });
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (!menu.open) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); menu.open = false; summary.focus(); return; }
+    const at = items.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? items.length - 1 : at - 1, Home: 0, End: items.length - 1, PageDown: at + 8, PageUp: at - 8 }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    items[Math.max(0, Math.min(items.length - 1, to))].focus({ preventScroll: false });
+  });
+  return menu;
+}
 function episodeList(c) {
   const { t } = c;
   const skey = `tv:${t.id ?? c.showId}`;
@@ -2612,10 +2666,14 @@ function episodeList(c) {
       picker = h('div', { class: 'season-chips', role: 'group', 'aria-label': T('Seasons') }, list.map((x) => h('button', {
         type: 'button', class: 'chip', 'aria-pressed': String(x.number === n), onclick: () => pick(x.number) }, label(x))));
     } else if (list.length > SEASON_CHIPS_MAX) {
-      const sel = h('select', { class: 'sub-select season-select', 'aria-label': T('Season') }, list.map((x) => h('option', { value: String(x.number) }, label(x))));
-      sel.value = String(n);
-      sel.addEventListener('change', () => pick(Number(sel.value)));
-      picker = sel;
+      const have = new Map();
+      for (const f of files) if (f.episode != null) (have.get(f.season) || have.set(f.season, new Set()).get(f.season)).add(f.episode);
+      picker = seasonMenu(list, n, pick, (x) => {
+        const got = have.get(x.number)?.size || 0;
+        if (got) return { text: Number.isInteger(x.total) && x.total >= got ? T('{0} of {1}', got, x.total) : T('Downloaded'), have: true };
+        if (x.upcoming) return { text: T('Coming soon') };
+        return Number.isInteger(x.total) && x.total > 0 ? { text: T('{0} episodes', x.total) } : null;
+      });
     }
     // TMDB's episodes for the season, once (cachedFor keeps them for an hour across redraws).
     if (t.id != null && state.status.search && !asks.has(n)) {

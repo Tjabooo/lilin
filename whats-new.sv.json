@@ -1,4 +1,13 @@
 {
+  "2026-12-05-season-picker": {
+    "title": "En snyggare säsongsväljare",
+    "items": {
+      "Pick a season from a proper list": {
+        "title": "Välj säsong i en riktig lista",
+        "text": "Serier med många säsonger, som Naruto Shippuden, öppnar nu en ren säsongslista i stället för webbläsarens vanliga rullgardin: varje säsongs nummer och namn, hur många avsnitt du har eller hur många det finns, och en bock på den du är på. Den rullar direkt till din nuvarande säsong."
+      }
+    }
+  },
   "2026-12-05-episode-scores-in-rows": {
     "title": "Avsnittsbetyg i listan",
     "items": {
