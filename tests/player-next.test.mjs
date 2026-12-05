@@ -27,6 +27,24 @@ test('Next never skips an episode or infers a finale from downloaded files', () 
   assert.equal(nextLibraryEpisode(playing, [episode('one', 1), episode('season-three', 1, { season: 3 })], [{ id: 'tv-123', seasons: [{ number: 1, total: 1 }] }]), null);
 });
 
+test('Next crosses into the next season where TMDB numbers on across seasons (One Piece 1088 -> 1089)', () => {
+  const finale = { ...episode('s21-last', 1088, { show: 'tv-37854', season: 21 }), kind: 'lib', key: 's21-last' };
+  const premiere = episode('s22-first', 1089, { show: 'tv-37854', season: 22 });
+  const shows = [{ id: 'tv-37854', seasons: [{ number: 21, total: 197, first: 892 }, { number: 22, total: 100, first: 1089 }] }];
+  assert.equal(nextLibraryEpisode(finale, [finale, premiere], shows).id, 's22-first');
+  const mid = { ...episode('s21-mid', 900, { show: 'tv-37854', season: 21 }), kind: 'lib', key: 's21-mid' };
+  assert.equal(nextLibraryEpisode(mid, [mid, premiere], shows), null, 'not the finale');
+});
+
+test('Next after a file with two episodes (S01E01-E02) is the episode after the second', () => {
+  const double = { ...episode('double', 1, { episodeEnd: 2 }), kind: 'lib', key: 'double' };
+  const third = episode('three', 3);
+  assert.equal(nextLibraryEpisode(double, [double, third], []).id, 'three');
+  const finale = { ...episode('finale', 21, { episodeEnd: 22 }), kind: 'lib', key: 'finale' };
+  const nextSeason = episode('s2', 1, { season: 2 });
+  assert.equal(nextLibraryEpisode(finale, [finale, nextSeason], [{ id: 'tv-123', seasons: [{ number: 1, total: 22 }] }]).id, 's2');
+});
+
 test('specials, malformed numbers and unready files are excluded, and duplicates resolve deterministically', () => {
   const one = episode('one', 1);
   const a = episode('two-a', 2, { file: 'a.mp4' });

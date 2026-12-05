@@ -29,7 +29,8 @@ pub fn next_episode<'a>(current_id: &str, library: &'a [Value], shows: &[Value])
     }
     let show = s(current, "show");
     let season = i(current, "season")?;
-    let episode = i(current, "episode")?;
+    // A file with two episodes ("S01E01-E02", episodeEnd 2): on from the last one it holds.
+    let episode = i(current, "episode")?.max(i(current, "episodeEnd").unwrap_or(0));
     let choose = |se: i64, ep: i64| -> Option<&'a Value> {
         let mut c: Vec<&Value> =
             library.iter().filter(|x| usable_episode(x) && s(x, "show") == show && i(x, "season") == Some(se) && i(x, "episode") == Some(ep)).collect();
@@ -40,9 +41,12 @@ pub fn next_episode<'a>(current_id: &str, library: &'a [Value], shows: &[Value])
         return Some(n);
     }
     let sh = shows.iter().find(|x| s(x, "id") == show)?;
-    let total = arr(sh, "seasons").iter().find(|x| i(x, "number") == Some(season)).and_then(|x| i(x, "total"));
-    if pos_int(total) && Some(episode) == total {
-        choose(season + 1, 1)
+    // TMDB's own numbering: One Piece's season 21 ends at 1088 and season 22 starts at 1089.
+    let seasons = arr(sh, "seasons");
+    let first_of = |n: i64| seasons.iter().find(|x| i(x, "number") == Some(n)).and_then(|x| i(x, "first")).filter(|v| *v >= 1).unwrap_or(1);
+    let total = seasons.iter().find(|x| i(x, "number") == Some(season)).and_then(|x| i(x, "total"));
+    if pos_int(total) && Some(episode) == total.map(|t| first_of(season) + t - 1) {
+        choose(season + 1, first_of(season + 1))
     } else {
         None
     }
@@ -91,7 +95,7 @@ pub fn next_episode_skipping<'a>(current_id: &str, library: &'a [Value], shows: 
     let seasons = sh.map(|x| arr(x, "seasons")).unwrap_or(&[]);
     let first_of = |n: i64| seasons.iter().find(|x| i(x, "number") == Some(n)).and_then(|x| i(x, "first")).filter(|v| *v >= 1).unwrap_or(1);
     let last_of = |n: i64| seasons.iter().find(|x| i(x, "number") == Some(n)).and_then(|x| i(x, "total")).filter(|t| *t > 0).map(|t| first_of(n) + t - 1);
-    let (mut season, mut episode) = (i(current, "season").unwrap_or(0), i(current, "episode").unwrap_or(0));
+    let (mut season, mut episode) = (i(current, "season").unwrap_or(0), i(current, "episode").unwrap_or(0).max(i(current, "episodeEnd").unwrap_or(0)));
     let mut skipped = 0u32;
     for _ in 0..1000 {
         // Into the next season only where TMDB says this one ends (its own numbering: One Piece's 21st ends at 1088).

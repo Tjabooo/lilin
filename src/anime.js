@@ -67,7 +67,7 @@ export function parseAnimeName(raw, { file = false } = {}) {
   const at = (re) => { const m = re.exec(core); return m && m.index < cut ? m : null; };
   let m;
   // S01E05, S01E13-E25, and a file's "S01E05-Episode Title" (EMBER) with the dash straight after
-  if ((m = at(/\s(?:-\s)?S(\d{1,2})\s?E(\d{1,4})(?:\s?-\s?E?(\d{1,4})(?=\s))?(?:v\d)?(?=\s|-)/i))) {
+  if ((m = at(/\s(?:-\s)?S(\d{1,2})\s?EP?(\d{1,4})(?:\s?-\s?E?(\d{1,4})(?=\s))?(?:v\d)?(?=\s|-)/i))) {
     seasons = [Number(m[1])];
     episodes = (m[3] && span(Number(m[2]), Number(m[3]))) || [Number(m[2])];
     cut = m.index;
@@ -78,11 +78,19 @@ export function parseAnimeName(raw, { file = false } = {}) {
     cut = m.index;
   }
   if (!seasons && (m = at(/\s(\d{1,2})(?:st|nd|rd|th)\sSeason(?=\s)/i))) { seasons = [Number(m[1])]; cut = m.index; }
+  // "Season 3 Part 2 - 01": the season's second part, its episodes counted within that part (resolve()).
+  let part = null;
+  if (seasons?.length === 1 && !episodes
+    && (m = /^\s(?:-\s)?(?:(?:S|Seasons?\s?)\d{1,2}|\d{1,2}(?:st|nd|rd|th)\sSeason)\s(?:-\s)?(?:Part|Cour)\s?(\d)(?=\s)/i.exec(core.slice(cut)))) part = Number(m[1]);
   if (!episodes) {
     // After a season marker ("S2 - 05"), else anywhere: the earliest one ends the title.
     const base = seasons ? cut : 0;
     const hay = core.slice(base);
-    const r = /\s(?:-\s)?(\d{1,4})\s?[-~～]\s?(\d{1,4})(?=\s)/.exec(hay);           // " - 001 ~ 170", " 01 - 60"
+    // " - 001 ~ 170", " 01 - 60". Not "Cyberpunk - Edgerunners 2 - 03" (episode 3 of "Edgerunners 2"): a range pads both
+    // ends alike, and a file's range doesn't start at a lone 2-9 ("Edgerunners 2 - 10").
+    const ranges = /\s(?:-\s)?(\d{1,4})\s?[-~～]\s?(\d{1,4})(?=\s)/g;
+    let r;
+    while ((r = ranges.exec(hay)) && ((/^0/.test(r[2]) && !/^0/.test(r[1])) || (file && /^[2-9]$/.test(r[1])))) ranges.lastIndex = r.index + 1;
     const ep = /\s-\s(?:#|EP?\s?)?(\d{1,4})(\.\d)?(?:v\d)?(?:\sEND)?(?=\s)/i.exec(hay) // " - 05", " - 05v2"
       || /\s(?:EP|Episode)\s?(\d{1,4})(\.\d)?(?:v\d)?(?=\s)/i.exec(hay);           // " EP1158"
     const range = r && span(Number(r[1]), Number(r[2]));
@@ -94,6 +102,17 @@ export function parseAnimeName(raw, { file = false } = {}) {
       else episodes = [Number(ep[1])];
       if (!seasons) cut = base + ep.index;
     }
+  }
+  // A grouped file with the number straight after the title, no dash: "[Seisenshi]_Katekyou_Hitman_REBORN!_004_-_[DVD]",
+  // "[EG]Eureka_Seven_01_BD". Two or three digits (a film can be "Patlabor 2"), never a film's or a part's number; past
+  // 99 only zero-padded or with a checksum (a title can end in "100": "Mob Psycho 100 [BD]").
+  if (file && group && !episodes && !seasons && !special
+    && (m = /\s(\d{2,3})(?:v\d)?(?:\s(?:BD|DVD|TV|END|-))*\s$/i.exec(core))
+    && (m[1].length === 2 || m[1].startsWith('0') || /\[[0-9A-F]{8}\]/i.test(raw))
+    && !/\b(?:movie|film|gekijouban|part|vol|no|chapter|stage|season|cour)\.?$/i.test(core.slice(0, m.index).trim())
+    && !/\b(?:extras?|nc(?:op|ed)|clean|opening|ending|menu|pv|cm|trailer|preview|bonus)\b/i.test(core)) { // not "Extra 11 - Clean Ending 10"
+    episodes = [Number(m[1])];
+    cut = m.index;
   }
   // Brackets: "(01-170)", "(0001-1071+Movies)", "(Season 2)", "(Seasons 1-4 + Extras)", "(2017-2021)"
   let year = null;
@@ -118,19 +137,21 @@ export function parseAnimeName(raw, { file = false } = {}) {
   if (!title && !episodes && !seasons) return null;
   // Worded brackets ("(The Final Season)") may name the season the release belongs to (whichPart).
   const subs = brackets.filter((b) => /^\p{L}[\p{L}\s'’:!.,&-]*$/u.test(b) && /\s/.test(b));
-  return { group: group ? group[1].trim() : null, title, alt, subs, seasons, episodes, batch, special, movie, year };
+  return { group: group ? group[1].trim() : null, title, alt, subs, seasons, part, episodes, batch, special, movie, year };
 }
 
 // ---------- contexts ----------
 let cacheFile = null;
 let contexts = {};                 // "tv:123" -> context
-let byKey = new Map();             // title key -> context
+let byKey = new Map();             // title key -> contexts (the shows' own names first)
 const building = new Map();
 
 export function initAnime({ dataDir } = {}) {
   cacheFile = dataDir ? path.join(dataDir, '.lilin-anime.json') : null;
   try { contexts = cacheFile ? JSON.parse(fs.readFileSync(cacheFile, 'utf8')) : {}; } catch { contexts = {}; }
   for (const [k, c] of Object.entries(contexts)) if (c?.v !== VERSION) delete contexts[k];
+  // Placed afresh from what's cached (no requests), so a better alignment counts for contexts built before it.
+  for (const c of Object.values(contexts)) if (c.type === 'tv' && c.seasons && c.entries) alignEntries(c.seasons, c.entries);
   reindex();
 }
 let saveTimer = null;
@@ -143,10 +164,10 @@ function save() {
 }
 function reindex() {
   byKey = new Map();
-  for (const c of Object.values(contexts)) {
-    if (c.type !== 'tv') continue;
-    for (const k of [...c.keys, ...c.entries.flatMap((e) => e.keys)]) if (!byKey.has(k)) byKey.set(k, c);
-  }
+  const put = (k, c) => { const list = byKey.get(k) || []; if (!list.includes(c)) list.push(c); byKey.set(k, list); };
+  const tv = Object.values(contexts).filter((c) => c.type === 'tv');
+  for (const c of tv) c.keys.forEach((k) => put(k, c));
+  for (const c of tv) c.entries.forEach((e) => e.keys.forEach((k) => put(k, c)));
 }
 
 // TMDB details of an anime: animation from Japan (or Japanese-language animation).
@@ -160,9 +181,21 @@ export function isAnimeDetails(d) {
 
 export const contextFor = (type, id) => contexts[`${type}:${id}`] || null;
 // The anime context a show name belongs to (library files, torrents), from the cache only.
-export function contextForTitle(title) {
+// Several shows can go by one name (Hunter x Hunter 1999 and 2011, Rurouni Kenshin 1996 and 2023): with a year, the
+// one closest to it (none when it's neither's), else the first.
+export function contextForTitle(title, year = null) {
+  return contextsForTitle(title, year)[0] || null;
+}
+function contextsForTitle(title, year = null) {
   const key = showKey(title);
-  return key ? byKey.get(key) || null : null;
+  if (!key) return [];
+  // "Cyberpunk - Edgerunners 2": the show's season 2 (resolve() checks that TMDB has it).
+  const base = /^(.*\S)\s+\d{1,2}$/.exec(String(title))?.[1];
+  const list = byKey.get(key) || (base && byKey.get(showKey(base))) || [];
+  if (!year) return list;
+  const gap = (c) => Math.min(...[c.year, ...c.seasons.map((x) => x.year)].filter(Boolean).map((y) => Math.abs(y - year)), Infinity);
+  return list.filter((c) => !c.year || Math.abs(c.year - year) <= 1 || c.seasons.some((x) => yearFitsSeason(c, x.n, year)))
+    .sort((a, b) => gap(a) - gap(b));
 }
 
 // "SPY×FAMILY" and "SPY x FAMILY" are the same name.
@@ -272,10 +305,11 @@ const absoluteOf = (s, episode) => s.start + episode - (s.first || 1);
 // Places AniList's seasons on TMDB's absolute count. A season that fits in what's left of a TMDB
 // season goes there; one that spans several whole TMDB seasons (One Piece) starts at the first; a
 // TMDB season no AniList season fits (Demon Slayer's Mugen Train arc) is skipped.
+const slack = (count) => Math.max(1, Math.round(count / 12));
 export function alignEntries(seasons, entries) {
   let i = 0, used = 0;
   const total = seasons.reduce((n, s) => n + s.count, 0);
-  for (const e of entries) {
+  entries.forEach((e, n) => {
     for (;;) {
       if (i >= seasons.length) { e.from = total + 1; break; }
       const left = seasons[i].count - used;
@@ -287,20 +321,37 @@ export function alignEntries(seasons, entries) {
         break;
       }
       if (used === 0) {
+        // A season an episode or two longer than TMDB's is still that one: TMDB keeps the extra among its specials
+        // (K-ON!: AniList 13, TMDB 12 + the 13th in season 0), and the next season starts TMDB's next.
+        if (e.episodes - left <= slack(left)) { e.from = seasons[i].start; i++; break; }
         let sum = 0, k = i;
         while (k < seasons.length && sum < e.episodes) sum += seasons[k++].count;
-        if (sum === e.episodes || k === seasons.length) { e.from = seasons[i].start; i = k; used = 0; if (sum > e.episodes) { i = k - 1; used = seasons[i].count - (sum - e.episodes); } break; }
+        // Whole TMDB seasons, give or take the episode or two TMDB keeps among its specials (Pokémon Advanced
+        // Generation: 192, TMDB's seasons 6-9: 191).
+        const whole = sum - seasons[k - 1].count;
+        if (k - 1 > i && sum !== e.episodes && e.episodes - whole <= slack(seasons[k - 1].count)) { e.from = seasons[i].start; i = k - 1; used = 0; break; }
+        // The first season starts the show: TMDB's first season is never one the chain doesn't have (Bakemonogatari).
+        if (sum === e.episodes || k === seasons.length || n === 0) {
+          e.from = seasons[i].start; i = k; used = 0;
+          if (sum > e.episodes) { i = k - 1; used = seasons[i].count - (sum - e.episodes); }
+          break;
+        }
         i++; // a TMDB season this chain doesn't have
         continue;
       }
+      // An episode or two of TMDB's season left over (a recap AniList doesn't count): the next season starts TMDB's next.
+      if (left <= slack(seasons[i].count)) { i++; used = 0; continue; }
       e.from = seasons[i].start + used; // out of step: carry on counting
       let rest = e.episodes - left;
+      const over = seasons[i].count;
       i++; used = 0;
       while (i < seasons.length && rest >= seasons[i].count) { rest -= seasons[i].count; i++; }
-      used = rest;
+      // An episode or two past TMDB's season end are its specials, not the next season's start (Mushoku Tensei II:
+      // 13 + 12 on AniList, 24 on TMDB; season III started an episode late).
+      used = rest <= slack(over) ? 0 : rest;
       break;
     }
-  }
+  });
   return entries;
 }
 
@@ -382,6 +433,21 @@ function whichPart(parsed, ctx) {
   const keys = [parsed.title, parsed.alt].filter((t) => t != null).flatMap((t) => [showKey(t), showKey(t.replace(/\s*×\s*/g, ' x '))]);
   if (!keys.length || !keys[0]) return {};
   const groups = entryGroups(ctx);
+  // "Cyberpunk - Edgerunners 2 - 03": the show's own name and a season TMDB has, unless AniList names that season
+  // on its own (then its entry counts). TMDB lists "Cyberpunk: Edgerunners 2" among the show's names too.
+  const numbered = /^(.*\S)\s+(\d{1,2})$/.exec(parsed.title || '');
+  if (numbered && Number(numbered[2]) >= 2 && seasonRange(ctx, Number(numbered[2])) && ctx.keys.includes(showKey(numbered[1]))
+    && !groups.some((g) => g.key === keys[0]) && !ctx.entries.some((e, i) => i > 0 && e.keys.includes(keys[0]))) {
+    return { season: Number(numbered[2]), title: numbered[1] };
+  }
+  // "K-On!! - 01" is K-ON!!, not K-ON!: names that differ only in punctuation share a key, so an exact later season's
+  // name (not the show's own) goes first.
+  const exact = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const name = exact(parsed.title);
+  if (name && ctx.keys.includes(keys[0]) && exact(ctx.title) !== name && !(ctx.entries[0]?.titles || []).some((t) => exact(t) === name)) {
+    const entry = ctx.entries.findIndex((e, i) => i > 0 && e.from && (e.titles || []).some((t) => exact(t) === name));
+    if (entry > 0) return { entry };
+  }
   // "Shingeki no Kyojin (The Final Season) - 15": a worded bracket names AniList's season, counted within it.
   for (const sub of parsed.subs || []) {
     const k = showKey(`${parsed.title} ${sub}`);
@@ -436,14 +502,33 @@ export function fromAbsolute(ctx, abs) {
   return null;
 }
 const seasonRange = (ctx, n) => ctx.seasons.find((s) => s.n === n) || null;
-// A season the release names (its own counting): TMDB's season n when TMDB has it, else the n-th
-// AniList season (Frieren "S2" = TMDB season 1 from episode 29).
+// The AniList seasons named as TMDB-style season n, in order: "Re:Zero ... 2nd Season" and "... 2nd Season Part 2", "Shingeki
+// no Kyojin Season 3" and "Season 3 Part 2". Season 1: the first, then its own parts ("SPY×FAMILY Part 2").
+function seasonEntries(ctx, n) {
+  if (n === 1) {
+    return ctx.entries.filter((x, i) => x.from && (i === 0 || (x.titles || []).some((t) => /\bPart\s?\d\b/i.test(t))
+      && !(x.titles || []).some((t) => /\bSeason\b|\d(?:st|nd|rd|th)\s+Season/i.test(t))));
+  }
+  const said = new RegExp(`\\b(?:${n}(?:st|nd|rd|th)\\s+Season|Season\\s+${n})\\b`, 'i');
+  return ctx.entries.filter((x, i) => i > 0 && x.from && (x.titles || []).some((title) => said.test(title)));
+}
+// Part k of season n ("Season 3 Part 2"): the season's entry that says "Part k", else its k-th.
+function seasonPart(ctx, n, k) {
+  const list = seasonEntries(ctx, n);
+  return list.find((x) => (x.titles || []).some((t) => new RegExp(`\\bPart\\s?${k}\\b`, 'i').test(t))) || (k > 1 ? list[k - 1] : null) || null;
+}
+// A season the release names (its own counting): TMDB's season n when TMDB has it, else the AniList season
+// named as season n, else the n-th AniList season (Frieren "S2" = TMDB season 1 from episode 29).
 // A whole-season batch ("Season 1") holds the Japanese season: when TMDB's season n starts with an
 // AniList season that's shorter (Frieren: 28 of TMDB's 38), that many.
 function namedSeason(ctx, n, { whole = false } = {}) {
   const t = seasonRange(ctx, n);
   const own = whole && t && ctx.entries.find((e) => e.from === t.start && e.episodes > 0);
   if (t) return { start: t.start, count: own ? Math.min(t.count, own.episodes) : t.count };
+  // Seasons split in parts aren't one entry each: Re:Zero's "2nd Season" and "2nd Season Part 2" are both season 2, so
+  // "S04E17" is "4th Season" episode 17 (TMDB: one season of 85), not the 4th entry ("3rd Season").
+  const named = n > 1 ? seasonEntries(ctx, n) : [];
+  if (named.length) return { start: named[0].from, count: named.reduce((a, x) => a + (x.episodes ?? 999), 0) };
   const e = ctx.entries[n - 1];
   if (e && e.from) return { start: e.from, count: e.episodes ?? 999 };
   return null;
@@ -460,18 +545,33 @@ export function resolve(parsed, ctx) {
   }
   const part = whichPart(parsed, ctx);
   if (!part) return null;
+  if (part.season && !parsed.seasons) return resolve({ ...parsed, title: part.title, seasons: [part.season] }, ctx);
   const out = [];
   const add = (abs) => { const x = fromAbsolute(ctx, abs); if (x) out.push(x); };
+  // Episode x of the AniList season starting at `from`, when TMDB doesn't count it in that season (K-ON!'s 13th is
+  // among TMDB's specials, so its place on the count is K-ON!!'s first): not placed at all.
+  const extra = (from, x) => {
+    const i = ctx.entries.findIndex((e) => e.from === from);
+    const e = ctx.entries[i], next = ctx.entries[i + 1];
+    return Boolean(e?.episodes && next?.from && x <= e.episodes && from + x - 1 >= next.from);
+  };
   if (parsed.episodes) {
     if (parsed.seasons?.length === 1) {
       const n = parsed.seasons[0];
       const t = seasonRange(ctx, n);
-      const named = namedSeason(ctx, n);
+      const named = n === 0 ? null : namedSeason(ctx, n);
       for (const e of parsed.episodes) {
         const first = t?.first || 1;
-        if (t && e >= first && e < first + t.count) out.push({ season: n, episode: e }); // TMDB's own number
+        // S00: TMDB's specials, numbered as TMDB numbers them ("K-ON! - S00E19 (OVA)"). Never on the absolute
+        // count: Ace of Diamond's "S00E01 OVA 1" played as S01E01.
+        if (n === 0) out.push({ season: 0, episode: e });
+        else if (parsed.part > 1 && seasonPart(ctx, n, parsed.part) && e <= (seasonPart(ctx, n, parsed.part).episodes ?? Infinity)) {
+          add(seasonPart(ctx, n, parsed.part).from + e - 1);
+        }
+        else if (t && e >= first && e < first + t.count) out.push({ season: n, episode: e }); // TMDB's own number
         // Counted within the season, also past TMDB's end of it: AoT "S04E29" (The Final Chapters, specials
         // on TMDB) stays season 4 instead of absolute episode 29 (S02E04).
+        else if (t && extra(t.start, e)) continue;
         else if (t && (e <= t.count || e < t.start)) add(t.start + e - 1);
         else if (!t && named && e <= named.count) add(named.start + e - 1);
         else add(e); // numbered from the first episode after all
@@ -485,8 +585,8 @@ export function resolve(parsed, ctx) {
     }
     else if (part.entry) {
       const e = ctx.entries[part.entry];
-      for (const x of parsed.episodes) add(x <= (e.episodes ?? Infinity) ? e.from + x - 1 : x);
-    } else parsed.episodes.forEach(add);
+      for (const x of parsed.episodes) if (!extra(e.from, x)) add(x <= (e.episodes ?? Infinity) ? e.from + x - 1 : x);
+    } else parsed.episodes.forEach((x) => { if (!extra(1, x)) add(x); });
   } else if (parsed.seasons) {
     for (const n of parsed.seasons) {
       const named = namedSeason(ctx, n, { whole: true });
@@ -519,12 +619,27 @@ export function episodesInSeason(name, season, ctx, { file = true } = {}) {
 }
 
 // A library file's TMDB season and episode, when its name is anime style and its show is known.
-export function placeFile(parsed, name) {
-  const ctx = contextForTitle(parsed.title);
+// parsed: release-name.js parseName() of the file, its title and year maybe from its folder ("Rurouni Kenshin (2023) S01/
+// S01E01-Kenshin.mp4"). folders: the names of the folders it's in, nearest first. prefer: the TMDB id the show's name
+// alone finds, for a name several anime go by.
+export function placeFile(parsed, name, { folders = [], prefer = null } = {}) {
+  let list = contextsForTitle(parsed.title, parsed.year);
+  if (list.length > 1) {
+    // The highest episode the file or its folder counts to: "[Erai-raws] Hunter X Hunter - 01 ~ 148/... - 005" is the 2011
+    // series (148 episodes), not 1999's (62).
+    const key = showKey(parsed.title);
+    const counts = [parseAnimeName(name, { file: true }), ...folders.map((f) => parseAnimeName(f))]
+      .filter((x) => x?.episodes && (!x.title || showKey(x.title) === key)).flatMap((x) => x.episodes);
+    const top = Math.max(0, ...counts);
+    const room = list.filter((c) => c.seasons.reduce((a, x) => a + x.count, 0) >= top);
+    if (room.length) list = room;
+    if (prefer && !parsed.year) list = [...list.filter((c) => c.id === prefer), ...list.filter((c) => c.id !== prefer)];
+  }
+  const ctx = list[0];
   if (!ctx) return null;
-  const list = resolve(parseAnimeName(name, { file: true }), ctx);
-  if (!list?.length) return null;
-  return { title: ctx.title, year: ctx.year, season: list[0].season, episode: list[0].episode };
+  const placed = resolve(parseAnimeName(name, { file: true }), ctx);
+  if (!placed?.length) return null;
+  return { title: ctx.title, year: ctx.year, season: placed[0].season, episode: placed[0].episode };
 }
 
 // ---------- searching ----------

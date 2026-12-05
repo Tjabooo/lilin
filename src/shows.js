@@ -65,18 +65,33 @@ function once(key, fn) {
 }
 
 // TMDB id for a show name (+ year from the file name, when there is one), or null.
+// "The Office US", "Would I Lie To You (UK)": the country tells which of the shows by that name.
+const COUNTRY = /^(.*?\S)\s*[\s(]\s*(US|USA|UK|GB|AU|NZ|CA)\s*\)?$/; // capitals only: "This Is Us"
+const countryCode = (c) => ({ USA: 'US', UK: 'GB' }[c.toUpperCase()] || c.toUpperCase());
 function lookupName(key, title, year, tmdb) {
   const ck = `${key}|${year || ''}`;
   const hit = cache.names[ck];
-  if (hit && (hit.pinned || Date.now() - hit.at < (hit.id ? NAME_TTL : MISS_TTL))) return Promise.resolve(hit.id);
+  const country = COUNTRY.exec(title);
+  // country: picked by country since v2 (Would I Lie To You US was the British show before).
+  if (hit && (hit.pinned || Date.now() - hit.at < (hit.id ? NAME_TTL : MISS_TTL)) && (!country || hit.pinned || hit.v === 2)) return Promise.resolve(hit.id);
   return once(`name:${ck}`, async () => {
-    let results = [];
-    if (year) results = (await tmdb('/search/tv', { query: title, first_air_date_year: String(year) })).results || [];
-    if (!results.length) results = (await tmdb('/search/tv', { query: title })).results || [];
+    const search = async (query) => {
+      let results = [];
+      if (year) results = (await tmdb('/search/tv', { query, first_air_date_year: String(year) })).results || [];
+      if (!results.length) results = (await tmdb('/search/tv', { query })).results || [];
+      return results;
+    };
+    let results = await search(title);
     // An exact (loose) name match wins; otherwise TMDB's first, most relevant result.
-    const exact = results.filter((r) => showKey(r.name) === key || showKey(r.original_name) === key);
+    let exact = results.filter((r) => showKey(r.name) === key || showKey(r.original_name) === key);
+    if (country && !exact.length) {
+      const base = showKey(country[1]), code = countryCode(country[2]);
+      const named = (await search(country[1])).filter((r) => showKey(r.name) === base || showKey(r.original_name) === base);
+      const from = named.filter((r) => (r.origin_country || []).includes(code));
+      if (from.length) { results = from; exact = from; }
+    }
     const pick = (year && exact.find((r) => (r.first_air_date || '').startsWith(String(year)))) || exact[0] || results[0];
-    cache.names[ck] = { id: pick?.id ?? null, at: Date.now() };
+    cache.names[ck] = { id: pick?.id ?? null, at: Date.now(), ...(country ? { v: 2 } : {}) };
     save();
     return pick?.id ?? null;
   });

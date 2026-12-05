@@ -2,7 +2,11 @@
 // downloads and library numbering. Names below are real Nyaa release names (November 2026).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAnimeName, alignEntries, resolve, episodesInSeason, seasonPacks, packQueries, episodeQueriesAnime, isAnimeDetails } from '../src/anime.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { parseAnimeName, alignEntries, resolve, episodesInSeason, seasonPacks, packQueries, episodeQueriesAnime, isAnimeDetails,
+  initAnime, placeFile, contextForTitle } from '../src/anime.js';
 import { parseName } from '../src/release-name.js';
 import { episodesIn } from '../src/season.js';
 import { parseNyaa } from '../src/torrents.js';
@@ -58,6 +62,31 @@ test('parseName: anime episodes without SxxEyy, group tags never part of a title
   assert.equal(parseName('[SubsPlease] Kimetsu no Yaiba Movie 1 - Mugenjou-hen - Akaza Sairai (1080p) [E0B0972D].mkv').season, null);
   assert.equal(parseName('Rocky - 4 (1986).mkv').season, null, 'a lone low number is no episode');
   assert.deepEqual(parseName('Severance.S02E03.1080p.mkv'), { title: 'Severance', year: null, season: 2, episode: 3 });
+  assert.deepEqual(parseName('JAG S01E01-E02 A New Life.mp4'), { title: 'JAG', year: null, season: 1, episode: 1, episodeEnd: 2 });
+  assert.equal(parseName('The.Office.US.S04E05E06.1080p.BluRay.x265-RARBG.mp4').episodeEnd, 6);
+  assert.equal(parseName('Show.S01E09-10bit.x265.mkv').episodeEnd, undefined, '10bit is no episode');
+  assert.deepEqual(episodesIn('Show.S01E09-10bit.x265.mkv', 1), [9]);
+});
+
+test('file names: numbers straight after the title, "S01EP01", a season number in the title', () => {
+  const ep = (n) => { const x = parseName(n); return x.season == null ? x.title : `${x.title} S${x.season}E${x.episode}`; };
+  assert.equal(ep('[Seisenshi]_Katekyou_Hitman_REBORN!_004_-_[DVD][A3C6ACCD].mp4'), 'Katekyou Hitman REBORN! S1E4');
+  assert.equal(ep('[Seisenshi]_Katekyou_Hitman_REBORN!_104_-_[DVD][F3C6ACCD].mp4'), 'Katekyou Hitman REBORN! S1E104');
+  assert.equal(ep('[EG]Eureka_Seven_01_BD.mp4'), 'Eureka Seven S1E1');
+  assert.equal(ep('[EG]Mobile_Suit_Gundam_SEED_05_BD[HEVC_DualAudio_AI-Upscale].mp4'), 'Mobile Suit Gundam SEED S1E5');
+  assert.equal(ep('[Paradise] Hamtaro 11.mp4'), 'Hamtaro S1E11');
+  assert.equal(ep('[Group] Detective Conan Movie 25.mkv'), 'Detective Conan Movie 25', 'a film’s number');
+  assert.equal(ep('[Group] Mob Psycho 100 [BD].mkv'), 'Mob Psycho 100 [BD]', 'a title ending in a number');
+  assert.equal(ep('[Group] Patlabor 2 [BD].mkv').startsWith('Patlabor 2'), true);
+  assert.equal(ep('Hamtaro 11.mp4'), 'Hamtaro 11', 'without a group tag');
+  assert.equal(ep('Man Vs Wild S01EP03 1080p DSCP WEB-DL Multi Audio AAC2.0 x264-TBMovies.mkv'), 'Man Vs Wild S1E3');
+  assert.deepEqual(episodesIn('Man Vs Wild S01EP03 1080p DSCP WEB-DL.mkv', 1), [3]);
+  assert.equal(ep('[Erai-raws] Cyberpunk - Edgerunners 2 - 03 [1080p NF WEB-DL HEVC EAC3][MultiSub][EC20E7CA].mkv'), 'Cyberpunk - Edgerunners 2 S1E3');
+  assert.equal(ep('[Erai-raws] Cyberpunk - Edgerunners 2 - 10 [1080p NF WEB-DL HEVC EAC3][MultiSub][3A5ED45D].mkv'), 'Cyberpunk - Edgerunners 2 S1E10');
+  assert.deepEqual(parseAnimeName('[HorribleSubs] Black Clover 01 - 60 [720p] [Batch]').episodes.length, 60, 'padded alike: still a range');
+  assert.equal(ep('[CBM]_Chainsaw_Man_-_Extra_11_-_Clean_Ending_10_[H.265_10bit]_[32F14089].mp4').startsWith('Chainsaw Man - Extra 11'), true, 'an extra, no episode');
+  assert.equal(ep('[Anime Time] Attack on Titan OAD - 03.mp4'), 'Attack on Titan S0E3', 'OADs are specials, not episode 3');
+  assert.equal(ep('[Group] Kaguya-sama wa Kokurasetai OVA - 01 [1080p].mkv'), 'Kaguya-sama wa Kokurasetai S0E1');
 });
 
 test('AniList seasons are placed on TMDB’s count, skipping TMDB seasons AniList doesn’t have', () => {
@@ -67,6 +96,33 @@ test('AniList seasons are placed on TMDB’s count, skipping TMDB seasons AniLis
   // TMDB: 26, Mugen Train arc (7), 11, 11, 8. AniList skips the Mugen Train TV arc.
   assert.deepEqual(slayer.entries.map((e) => e.from), [1, 34, 45, 56]);
   assert.deepEqual(onePiece.entries.map((e) => e.from), [1]);
+});
+
+test('an AniList season an episode or two longer than TMDB’s: the next one starts TMDB’s next season', () => {
+  // AniList K-ON! 13 (the 13th is a TMDB special), K-ON!! 26; TMDB 12 + 24.
+  const kon = ctxOf({ title: 'K-ON!', keys: ['K-ON!'], seasons: [12, 24], entries: [[['K-ON!'], 13], [['K-ON!!', 'K-ON! Season 2'], 26]] });
+  assert.deepEqual(kon.entries.map((e) => e.from), [1, 13]);
+  assert.equal(place('[MTBB] K-ON! - 12 (BD 1080p) [E90CD79B].mkv', kon), 'S1E12');
+  assert.equal(place('[MTBB] K-ON! - 13 (BD 1080p) [0F0757EA].mkv', kon), null, 'TMDB’s special, not K-ON!! episode 1');
+  assert.equal(place('[MTBB] K-ON! S01E13 (BD 1080p) [0F0757EA].mkv', kon), null);
+  assert.equal(place('[X] K-ON! Season 2 - 01 [1080p].mkv', kon), 'S2E1');
+  assert.equal(place('K-ON.S02E01.1080p.BluRay.mkv', kon), 'S2E1');
+  assert.equal(place('[Tsundere] K-On!! - 01 [BDRip h264 1920x1080 10bit FLAC][A46ED207].mkv', kon), 'S2E1', 'K-ON!!, not K-ON!');
+  assert.equal(place('[Tsundere] K-On! - 03 [BDRip h264 1920x1080 10bit FLAC][A46ED207].mkv', kon), 'S1E3');
+  // Kimi ni Todoke: TMDB 25 + 12 + 5, AniList 25 + 13 + 5. Fate/stay night UBW: TMDB 12 + 13, AniList 13 + 13.
+  assert.deepEqual(alignEntries([{ n: 1, count: 25, start: 1 }, { n: 2, count: 12, start: 26 }, { n: 3, count: 5, start: 38 }],
+    [{ episodes: 25 }, { episodes: 13 }, { episodes: 5 }]).map((e) => e.from), [1, 26, 38]);
+  assert.deepEqual(alignEntries([{ n: 1, count: 12, start: 1 }, { n: 2, count: 13, start: 13 }], [{ episodes: 13 }, { episodes: 13 }]).map((e) => e.from), [1, 13]);
+  const tmdb = (...counts) => { let start = 1; return counts.map((count, i) => { const out = { n: i + 1, count, start }; start += count; return out; }); };
+  const froms = (seasons, ...eps) => alignEntries(seasons, eps.map((episodes) => ({ episodes }))).map((e) => e.from);
+  // Pokémon: Advanced Generation 192 on AniList, TMDB's seasons 6-9 hold 191; Diamond & Pearl starts season 10.
+  assert.deepEqual(froms(tmdb(82, 36, 41, 52, 65, 40, 52, 53, 46, 52, 52, 53, 34), 276, 192, 191), [1, 277, 468]);
+  // Mushoku Tensei: TMDB 23, 24, 14; AniList 11 + 12, 13 + 12, 14. Season III starts TMDB's season 3.
+  assert.deepEqual(froms(tmdb(23, 24, 14), 11, 12, 13, 12, 14), [1, 12, 24, 37, 48]);
+  // The first AniList season starts the show even when it's longer than TMDB's first (Bakemonogatari 15, TMDB 12).
+  assert.equal(froms(tmdb(12, 11, 23), 15, 11)[0], 1);
+  // TMDB counts a recap AniList doesn't: 25 + 12, AniList 24 + 12.
+  assert.deepEqual(alignEntries([{ n: 1, count: 25, start: 1 }, { n: 2, count: 12, start: 26 }], [{ episodes: 24 }, { episodes: 12 }]).map((e) => e.from), [1, 26]);
 });
 
 test('every naming convention lands on TMDB’s season and episode', () => {
@@ -89,6 +145,55 @@ test('every naming convention lands on TMDB’s season and episode', () => {
   assert.deepEqual(episodesIn('[SubsPlease] Black Clover - 176 (1080p) [DC022518].mkv', 2, clover), [6]);
   assert.deepEqual(episodesIn('[SubsPlease] Black Clover - 176 (1080p) [DC022518].mkv', 1, clover), []);
   assert.deepEqual(episodesInSeason('[Judas] Jujutsu Kaisen (Season 2) [1080p] (Batch)', 1, jjk), Array.from({ length: 23 }, (_, i) => 25 + i));
+});
+
+test('S00 is TMDB’s specials: never placed on the regular episodes', () => {
+  const kon = ctxOf({ title: 'K-ON!', keys: ['K-ON!'], seasons: [12, 24], entries: [[['K-ON!'], 12], [['K-ON!!'], 24]] });
+  assert.equal(place('[MTBB] K-ON! - S00E19 (OVA) (BD 1080p) [78AA63C8].mkv', kon), 'S0E19');
+  assert.equal(place('Ace of Diamond S00E01 OVA 1 Face.mp4', kon), null, 'another show');
+  assert.equal(place('[Judas] Black Clover - S00E02 [1080p].mkv', clover), 'S0E2');
+  assert.deepEqual(episodesIn('[Judas] Black Clover - S00E02 [1080p].mkv', 0, clover), [2]);
+  assert.deepEqual(episodesIn('[Judas] Black Clover - S00E02 [1080p].mkv', 1, clover), []);
+  assert.equal(parseName('[sam] Kuroshitsuji - OVA (S00E02) [BD 1080p FLAC] [442919EC].mkv').title, 'Kuroshitsuji');
+  assert.equal(parseName('Ace of Diamond S00E01 OVA 1 Face.mp4').title, 'Ace of Diamond');
+});
+
+test('the show’s name and a season number ("Edgerunners 2 - 03") is that TMDB season', () => {
+  // TMDB: season 2 is "Cyberpunk: Edgerunners 2" (also among the show's names); AniList's chain stops at season 1.
+  const edge = ctxOf({ title: 'Cyberpunk: Edgerunners', keys: ['Cyberpunk: Edgerunners', 'Cyberpunk: Edgerunners 2'], seasons: [10, 10],
+    entries: [[['Cyberpunk: Edgerunners'], 10]] });
+  assert.equal(place('[Erai-raws] Cyberpunk - Edgerunners 2 - 03 [1080p NF WEB-DL HEVC EAC3][MultiSub][EC20E7CA].mkv', edge), 'S2E3');
+  assert.equal(place('[Erai-raws] Cyberpunk - Edgerunners 2 - 10 [1080p][3A5ED45D].mkv', edge), 'S2E10');
+  assert.equal(place('[Erai-raws] Cyberpunk - Edgerunners - 03 [1080p][EC20E7CA].mkv', edge), 'S1E3');
+  assert.equal(place('[Erai-raws] Cyberpunk - Edgerunners 3 - 03 [1080p][EC20E7CA].mkv', edge), null, 'no season 3 on TMDB');
+  assert.deepEqual(episodesIn('[Erai-raws] Cyberpunk - Edgerunners 2 - 01 ~ 10 [1080p][Batch]', 2, edge), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  // An AniList season of that name keeps counting within itself.
+  const sao = ctxOf({ title: 'Sword Art Online', keys: ['Sword Art Online'], seasons: [25, 24], entries: [[['Sword Art Online'], 25], [['Sword Art Online 2'], 24]] });
+  assert.equal(place('[X] Sword Art Online 2 - 05 [1080p].mkv', sao), 'S2E5');
+});
+
+test('a season named in a release is the AniList season called that, even when seasons come in parts', () => {
+  // TMDB: one season of 85. AniList: 25, 13 + 12 (season 2 in two parts), 16, 19.
+  const rezero = ctxOf({ title: 'Re:ZERO -Starting Life in Another World-', keys: ['Re:ZERO -Starting Life in Another World-', 'Re:Zero kara Hajimeru Isekai Seikatsu'],
+    seasons: [85], entries: [[['Re:Zero kara Hajimeru Isekai Seikatsu'], 25], [['Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season'], 13],
+      [['Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2'], 12], [['Re:Zero kara Hajimeru Isekai Seikatsu 3rd Season'], 16],
+      [['Re:Zero kara Hajimeru Isekai Seikatsu 4th Season'], 19]] });
+  assert.equal(place('ReZERO.-Starting.Life.in.Another.World-.S04E17.Good.Loser.1080p.CR.WEB-DL.DUAL.DDP2.0.H.264.MSubs-ToonsHub.mkv', rezero), 'S1E83');
+  assert.equal(place('[ToonsHub] Re:Zero kara Hajimeru Isekai Seikatsu S02E14 1080p.mkv', rezero), 'S1E39');
+  assert.equal(place('[ToonsHub] Re:Zero kara Hajimeru Isekai Seikatsu S03E01 1080p.mkv', rezero), 'S1E51');
+  assert.equal(place('[ToonsHub] Re:Zero kara Hajimeru Isekai Seikatsu S01E25 1080p.mkv', rezero), 'S1E25');
+  assert.deepEqual(episodesInSeason('[Judas] Re:Zero kara Hajimeru Isekai Seikatsu (Season 2) [1080p] (Batch)', 1, rezero), Array.from({ length: 25 }, (_, i) => 26 + i));
+  assert.equal(place('[Erai-raws] Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2 - 01 [1080p].mkv', rezero), 'S1E39', 'part 2 counts within itself');
+  // TMDB has the season: "Season 3 Part 2 - 01" is its 13th episode; numbering that carries on stays as it is.
+  const aot = ctxOf({ title: 'Attack on Titan', keys: ['Attack on Titan', 'Shingeki no Kyojin'], seasons: [25, 12, 22, 28],
+    entries: [[['Shingeki no Kyojin'], 25], [['Shingeki no Kyojin Season 2'], 12], [['Shingeki no Kyojin Season 3'], 12],
+      [['Shingeki no Kyojin Season 3 Part 2'], 10], [['Shingeki no Kyojin: The Final Season'], 16], [['Shingeki no Kyojin: The Final Season Part 2'], 12]] });
+  assert.equal(place('[Erai-raws] Shingeki no Kyojin Season 3 Part 2 - 01 [1080p].mkv', aot), 'S3E13');
+  assert.equal(place('[Erai-raws] Shingeki no Kyojin Season 3 Part 2 - 13 [1080p].mkv', aot), 'S3E13');
+  assert.equal(place('[Erai-raws] Shingeki no Kyojin Season 3 - 05 [1080p].mkv', aot), 'S3E5');
+  assert.equal(place('[Erai-raws] Shingeki no Kyojin - The Final Season Part 2 - 12 [1080p].mkv', aot), 'S4E28');
+  // Without such names, the n-th AniList season (Frieren "S2").
+  assert.equal(place('[SubsPlease] Sousou no Frieren S2 - 03 (1080p) [7556A22B].mkv', frieren), 'S1E31');
 });
 
 test('without a context: what the name says, season 1 when it names none', () => {
@@ -431,4 +536,34 @@ test('anime: past the end of a named season stays in it; worded brackets name th
   assert.equal(place('[Anime Time] Attack on Titan - 26.mp4', aot), 'S2E1');
   assert.equal(place('[AnimeRG] Shingeki no Kyojin (The Final Season) - 15 [1080p 10bit Dual Audio] (Attack on Titan - 74).mkv', aot), 'S4E15');
   assert.equal(place('[SubsPlease] Shingeki no Kyojin (The Final Season) - 76 (1080p) [4A116C1E].mkv', aot), 'S4E17', 'absolute within the part');
+});
+
+test('library files: shows that share a name are told apart by year and episode count; cached contexts re-placed', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-anime-'));
+  const hxh = (id, year, counts) => ({ ...ctxOf({ id, title: 'Hunter x Hunter', keys: ['Hunter x Hunter', 'HxH'], seasons: counts, year, years: counts.map((_, i) => year + i),
+    entries: [[['Hunter x Hunter'], counts.reduce((a, b) => a + b, 0)]] }), v: 4 });
+  const kenshin = (id, year, counts) => ({ ...ctxOf({ id, title: 'Rurouni Kenshin', keys: ['Rurouni Kenshin'], seasons: counts, year, years: counts.map((_, i) => year + i),
+    entries: [[['Rurouni Kenshin'], counts[0]]] }), v: 4 });
+  const kon = { ...ctxOf({ id: 42253, title: 'K-ON!', keys: ['K-ON!'], seasons: [12, 24], entries: [[['K-ON!'], 13], [['K-ON!!'], 26]] }), v: 4 };
+  kon.entries[1].from = 14; // as an older Lilin placed it
+  const saved = { 'tv:45952': hxh(45952, 1999, [62]), 'tv:46298': hxh(46298, 2011, [62, 74, 12]),
+    'tv:28136': kenshin(28136, 1996, [27, 35, 32]), 'tv:210879': kenshin(210879, 2023, [47]), 'tv:42253': kon };
+  try {
+    fs.writeFileSync(path.join(dir, '.lilin-anime.json'), JSON.stringify(saved));
+    initAnime({ dataDir: dir });
+    assert.equal(contextForTitle('K-ON!').entries[1].from, 13);
+    const at = (title, year, name, opts) => { const x = placeFile({ title, year }, name, opts); return x && `${x.title} ${x.year} S${x.season}E${x.episode}`; };
+    const erai = ['[Erai-raws] Hunter X Hunter - 01 ~ 148 [1080p][Multiple Subtitle]', 'TV'];
+    assert.equal(at('Hunter X Hunter', null, '[Erai-raws] Hunter X Hunter - 005 [1080p][Multiple Subtitle].mkv', { folders: erai, prefer: 45952 }), 'Hunter x Hunter 2011 S1E5');
+    assert.equal(at('Hunter X Hunter', null, '[Erai-raws] Hunter X Hunter - 063 [1080p][Multiple Subtitle].mkv', { folders: erai, prefer: 45952 }), 'Hunter x Hunter 2011 S2E1');
+    assert.equal(at('Hunter X Hunter', null, '[X] Hunter X Hunter - 005 [1080p].mkv', { folders: ['Hunter X Hunter', 'TV'], prefer: 45952 }), 'Hunter x Hunter 1999 S1E5', 'the name’s own show');
+    assert.equal(at('Hunter X Hunter', 2011, '[X] Hunter X Hunter - 005 [1080p].mkv'), 'Hunter x Hunter 2011 S1E5');
+    // The year from the folder ("Rurouni Kenshin (2023) S01/S01E01-Kenshin - Himura Battosai.mp4") picks the remake.
+    assert.equal(at('Rurouni Kenshin', 2023, 'S01E01-Kenshin - Himura Battosai [8F39209C].mp4', { prefer: 28136 }), 'Rurouni Kenshin 2023 S1E1');
+    assert.equal(at('Rurouni Kenshin', 1996, 'S01E01-Kenshin - Himura Battosai [8F39209C].mp4'), 'Rurouni Kenshin 1996 S1E1');
+    assert.equal(at('Rurouni Kenshin', 2010, 'S01E01-Kenshin.mp4'), null, 'neither show’s year');
+  } finally {
+    initAnime({});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
