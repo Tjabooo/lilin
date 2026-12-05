@@ -4,7 +4,7 @@
 /* ---------- Discover's tile (the first in Moods) ---------- */
 .pick-tile { --v1: color-mix(in srgb, var(--bulb) 28%, #120d0a); --v2: var(--bulb); }
 .pick-tile.is-going { box-shadow: inset 0 0 0 2px var(--bulb), 0 0 18px color-mix(in srgb, var(--bulb) 35%, transparent); }
-.pick-tile .vibe-kicker { margin: 0 0 3px; font-size: 11px; letter-spacing: .02em; text-transform: none; }
+.pick-tile .vibe-kicker { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 0 0 3px; font-size: 11px; letter-spacing: .02em; text-transform: none; }
 .pick-going-go { flex: none; font-size: 24px; line-height: 1; color: var(--text-3); }
 /* three little posters fanned out, like a hand of cards */
 .pick-tile-art, .pick-join-fan { position: relative; flex: none; width: 44px; height: 44px; }
@@ -17,7 +17,8 @@
 .pick-tile-art span:nth-child(1), .pick-join-fan span:nth-child(1) { transform: rotate(-16deg) translateX(-5px); }
 .pick-tile-art span:nth-child(3), .pick-join-fan span:nth-child(3) { transform: rotate(16deg) translateX(5px); }
 .pick-tile-art span:nth-child(2), .pick-join-fan span:nth-child(2) { z-index: 1; background: linear-gradient(160deg, var(--bulb), color-mix(in srgb, var(--bulb) 55%, var(--seat))); }
-.pick-tile .pick-tile-art { position: absolute; top: 8px; right: 10px; }
+/* small enough to stay above the two-line kicker on a 152 px phone tile (it covered the text before) */
+.pick-tile .pick-tile-art { position: absolute; top: 2px; right: 6px; transform: scale(.62); transform-origin: top right; }
 
 /* ---------- the room ---------- */
 body.pick-open { overflow: hidden; }
