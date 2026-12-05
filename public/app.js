@@ -8006,9 +8006,9 @@ for (const ev of ['playing', 'canplay', 'pause', 'emptied', 'error']) video.addE
 // usually want different ones.
 let look = subLook();
 try {
-  // Shadow became the default look on 2026-11-26 (Oliver) and every device switched to it once; picking another
-  // look afterwards sticks.
-  if (!localStorage.getItem('subs:look-shadow-20261126')) { localStorage.setItem('subs:look', 'shadow'); localStorage.setItem('subs:look-shadow-20261126', '1'); }
+  // Shadow became the default look on 2026-11-26 (Oliver); every device was switched to it once then, and once
+  // more on 2026-12-05 for the ones that had picked another look since. Picking another look afterwards sticks.
+  if (!localStorage.getItem('subs:look-shadow-20261205')) { localStorage.setItem('subs:look', 'shadow'); localStorage.setItem('subs:look-shadow-20261205', '1'); }
   look = subLook({ size: localStorage.getItem('subs:size'), background: localStorage.getItem('subs:look'), position: localStorage.getItem('subs:position') });
 } catch { /* blocked */ }
 function applySubLook() {

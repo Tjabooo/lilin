@@ -1,4 +1,13 @@
 {
+  "2026-12-05-shadow-subs-again": {
+    "title": "Undertexterna har skugga igen",
+    "items": {
+      "Every device is back on the Shadow subtitle look": {
+        "title": "Alla enheter använder undertextstilen Skugga igen",
+        "text": "Undertexterna är vit text med en mjuk skugga och ingen mörk ruta, på webbplatsen, i mobilen och i tv-apparna. Om du hade bytt till Ruta eller Kontur har du Skugga igen; du kan fortfarande ändra det i spelarens undertextmeny."
+      }
+    }
+  },
   "2026-12-05-audio-language-first": {
     "title": "Filmer börjar på rätt språk",
     "items": {

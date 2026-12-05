@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-shadow-subs-again",
+  "date": "2026-12-05",
+  "title": "Subtitles back on Shadow",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Every device is back on the Shadow subtitle look",
+      "text": "Subtitles are white text with a soft shadow and no dark box, on the website, phones and the TV apps. If you had switched to Box or Outline, you're on Shadow again; you can still change it in the player's subtitle menu."
+    }
+  ]
+},
+{
   "id": "2026-12-05-audio-language-first",
   "date": "2026-12-05",
   "title": "Films start in the right language",
