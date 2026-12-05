@@ -8773,8 +8773,22 @@ function startReconnect(session) {
   })();
   return true;
 }
+// A signed video link lasts 12 hours (server PLAY_LINK_HOURS). Pressing play in a tab left paused longer than that
+// gets a fresh link at the same spot first: Safari didn't report the refused link as an error and kept asking
+// with it (thousands of requests for one film), so the player just sat there.
+const playLinkExpiresAt = (url) => {
+  const m = /\/play\/(?:lib|dl)\/[A-Za-z0-9_-]+\/[^/]+\/(\d+)\//.exec(String(url || ''));
+  return m ? Number(m[1]) * 1000 : null;
+};
+video.addEventListener('play', () => {
+  const session = current;
+  if (!session?.sourceUrl || party || !session.ready || video.currentSrc !== session.sourceUrl) return;
+  const expires = playLinkExpiresAt(session.sourceUrl);
+  if (expires != null && expires - Date.now() < 60_000 && startReconnect(session)) session.renewing = true;
+});
 video.addEventListener('error', () => {
   if (!current?.sourceUrl || video.currentSrc !== current.sourceUrl || current.kind === 'part') return;
+  if (current.renewing) return; // the old link failing while the new one loads (above)
   if (!party && !plainMedia(current) && current.ready && (video.error?.code === 2 || video.currentTime > 0) && startReconnect(current)) return;
   const err = $('#player-error');
   showPlayerError(current.kind === 'note'

@@ -382,3 +382,15 @@ test('the next episode can be one someone else downloaded (on the server, not in
   assert.equal(nextLibraryEpisode(playing, [e6], [], [other]), null);
   assert.equal(nextLibraryEpisode(playing, [e6], []), null, 'no server list = library only');
 });
+
+test('a video link about to run out is renewed when play is pressed, other links are left alone', () => {
+  const context = vm.createContext({});
+  vm.runInContext(`${between('const playLinkExpiresAt =', "video.addEventListener('play'")}; this.playLinkExpiresAt = playLinkExpiresAt;`, context);
+  const at = context.playLinkExpiresAt;
+  assert.equal(at('https://lilin.test/play/lib/abc_-1/browser-hevc/1790000000/' + 's'.repeat(32) + '/Film.mp4'), 1790000000000);
+  assert.equal(at('/play/dl/' + 'a'.repeat(40) + '/browser-a1-' + 'f'.repeat(24) + '/1790000000/sig/x.mp4'), 1790000000000);
+  assert.equal(at('/play/part/id/phone1080/1790000000/sig/index.m3u8'), null, 'Play now renews its own links');
+  assert.equal(at('blob:https://lilin.test/1234'), null);
+  assert.equal(at(null), null);
+  assert.match(source, /video\.addEventListener\('play', \(\) => \{[^]*?playLinkExpiresAt\(session\.sourceUrl\)[^]*?startReconnect\(session\)/);
+});
