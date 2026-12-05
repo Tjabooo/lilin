@@ -2,7 +2,7 @@
 // and the Library: which show a release is, and which episodes of a season it covers.
 import path from 'node:path';
 import { showKey } from './shows.js';
-import { episodesInSeason, parseAnimeName, resolve as resolveAnime } from './anime.js';
+import { episodesInSeason, fromAbsolute, parseAnimeName, resolve as resolveAnime } from './anime.js';
 import { parseName } from './release-name.js';
 
 // "South Park S18", "South Park season 18", "south.park.s18.complete" -> { title, year, season }
@@ -174,4 +174,36 @@ export function packPlan(files, seasonNo, owned, { ctx = null, only = null, isVi
   if (only != null) return { covered, skip: covered.size ? skip : [], allOwned: false };
   // (Nothing new in it: nothing is switched off, the caller decides what happens to it.)
   return { covered, skip: !covered.size ? [] : keepOthers ? skip : [...skip, ...others], allOwned: !covered.size && skip.length > 0 };
+}
+
+// The `n` episodes after season/episode (a two-episode file: after episodeEnd), in TMDB's numbering, for Keep ahead:
+// [{ season, episode }]. counts: TMDB's episode count per season (details.seasons). ctx: the show's anime context
+// (anime.js), when there is one: it knows where TMDB numbers on across seasons (One Piece's season 22 starts at 1089)
+// and turns a library episode that still carries an absolute number ("Black Clover - 176" before the context was
+// built: season 1 episode 176) into TMDB's (S02E06). Without one, an episode past its season's end can't be placed:
+// nothing rather than a wrong guess (S22E01 for One Piece's 1089).
+export function episodesAfter({ season, episode, episodeEnd = null, n, counts = {}, ctx = null }) {
+  const last = Math.max(episode, Number.isInteger(episodeEnd) ? episodeEnd : 0);
+  const out = [];
+  const t = ctx?.seasons?.find((x) => x.n === season);
+  if (t) {
+    const first = t.first || 1;
+    // Inside TMDB's season, or past its end as an absolute number (season 1 holds absolute names): one count.
+    const abs = last >= first && last < first + t.count ? t.start + last - first : season === 1 && first === 1 ? last : t.start + last - first;
+    for (let k = 1; k <= n; k++) {
+      const x = fromAbsolute(ctx, abs + k);
+      if (!x) break;
+      out.push(x);
+    }
+    return out;
+  }
+  const count = (x) => Number(counts[x]) || 0;
+  if (!count(season) || last > count(season)) return out;
+  let s = season, e = last;
+  for (let k = 0; k < n; k++) {
+    e++;
+    if (e > count(s)) { s++; e = 1; if (!count(s)) break; }
+    out.push({ season: s, episode: e });
+  }
+  return out;
 }

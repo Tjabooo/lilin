@@ -10,7 +10,7 @@ import { parseAnimeName } from './anime.js';
 import { episodesIn } from './season.js';
 
 const EPISODE_PATTERNS = [
-  /\bS(\d{1,2})\s?EP?(\d{1,3})(?=\b|E\d)/i,
+  /\bS(\d{1,2})\s?(?:E|EP\s?|Episode\s?)(\d{1,3})(?=\b|E\d)/i,
   /\bSeason\s?(\d{1,2})\s?Episode\s?(\d{1,3})\b/i,
   /\b(\d{1,2})x(\d{2,3})\b/i,
 ];

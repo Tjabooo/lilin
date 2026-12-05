@@ -81,6 +81,10 @@ test('file names: numbers straight after the title, "S01EP01", a season number i
   assert.equal(ep('Hamtaro 11.mp4'), 'Hamtaro 11', 'without a group tag');
   assert.equal(ep('Man Vs Wild S01EP03 1080p DSCP WEB-DL Multi Audio AAC2.0 x264-TBMovies.mkv'), 'Man Vs Wild S1E3');
   assert.deepEqual(episodesIn('Man Vs Wild S01EP03 1080p DSCP WEB-DL.mkv', 1), [3]);
+  assert.equal(ep('Show.S01.Ep.05.1080p.WEB-DL.mkv'), 'Show S1E5');
+  assert.equal(ep('Survivor S38 Episode 02 720p HDTV.mkv'), 'Survivor S38E2');
+  assert.deepEqual(parseName('Survivor S38 Episode 02 720p HDTV.mkv'), { title: 'Survivor', year: null, season: 38, episode: 2 });
+  assert.equal(ep('Show S02 Extras 1080p.mkv').startsWith('Show S02 Extras'), true);
   assert.equal(ep('[Erai-raws] Cyberpunk - Edgerunners 2 - 03 [1080p NF WEB-DL HEVC EAC3][MultiSub][EC20E7CA].mkv'), 'Cyberpunk - Edgerunners 2 S1E3');
   assert.equal(ep('[Erai-raws] Cyberpunk - Edgerunners 2 - 10 [1080p NF WEB-DL HEVC EAC3][MultiSub][3A5ED45D].mkv'), 'Cyberpunk - Edgerunners 2 S1E10');
   assert.deepEqual(parseAnimeName('[HorribleSubs] Black Clover 01 - 60 [720p] [Batch]').episodes.length, 60, 'padded alike: still a range');
