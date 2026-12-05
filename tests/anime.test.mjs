@@ -96,6 +96,8 @@ test('an AniList season an episode or two longer than TMDB’s: the next one sta
   assert.equal(place('[MTBB] K-ON! S01E13 (BD 1080p) [0F0757EA].mkv', kon), null);
   assert.equal(place('[X] K-ON! Season 2 - 01 [1080p].mkv', kon), 'S2E1');
   assert.equal(place('K-ON.S02E01.1080p.BluRay.mkv', kon), 'S2E1');
+  assert.equal(place('[Tsundere] K-On!! - 01 [BDRip h264 1920x1080 10bit FLAC][A46ED207].mkv', kon), 'S2E1', 'K-ON!!, not K-ON!');
+  assert.equal(place('[Tsundere] K-On! - 03 [BDRip h264 1920x1080 10bit FLAC][A46ED207].mkv', kon), 'S1E3');
   // Kimi ni Todoke: TMDB 25 + 12 + 5, AniList 25 + 13 + 5. Fate/stay night UBW: TMDB 12 + 13, AniList 13 + 13.
   assert.deepEqual(alignEntries([{ n: 1, count: 25, start: 1 }, { n: 2, count: 12, start: 26 }, { n: 3, count: 5, start: 38 }],
     [{ episodes: 25 }, { episodes: 13 }, { episodes: 5 }]).map((e) => e.from), [1, 26, 38]);

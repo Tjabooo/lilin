@@ -414,6 +414,14 @@ function whichPart(parsed, ctx) {
     && !groups.some((g) => g.key === keys[0]) && !ctx.entries.some((e, i) => i > 0 && e.keys.includes(keys[0]))) {
     return { season: Number(numbered[2]), title: numbered[1] };
   }
+  // "K-On!! - 01" is K-ON!!, not K-ON!: names that differ only in punctuation share a key, so an exact later season's
+  // name (not the show's own) goes first.
+  const exact = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const name = exact(parsed.title);
+  if (name && ctx.keys.includes(keys[0]) && exact(ctx.title) !== name && !(ctx.entries[0]?.titles || []).some((t) => exact(t) === name)) {
+    const entry = ctx.entries.findIndex((e, i) => i > 0 && e.from && (e.titles || []).some((t) => exact(t) === name));
+    if (entry > 0) return { entry };
+  }
   // "Shingeki no Kyojin (The Final Season) - 15": a worded bracket names AniList's season, counted within it.
   for (const sub of parsed.subs || []) {
     const k = showKey(`${parsed.title} ${sub}`);
