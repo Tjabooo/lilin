@@ -31,6 +31,7 @@ import { videoFilter } from './phone-stream.js';
 import { isHdr } from './travel.js';
 import { trackChild } from './load.js';
 import { background } from './priority.js';
+import { decodeSubtitle } from './subtitle-text.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -299,7 +300,7 @@ async function buildEpisode(item) {
   const { cuts, rms } = await analyse(item.file, info, audio);
   let cues = [];
   const sidecar = deps.subtitleFor(item.file);
-  if (sidecar) { try { cues = parseSrt(await fs.promises.readFile(sidecar, 'utf8')); } catch { /* no subs then */ } }
+  if (sidecar) { try { cues = parseSrt(decodeSubtitle(await fs.promises.readFile(sidecar))); } catch { /* no subs then */ } }
   if (cues.length < 20) cues = await embeddedCues(item.file).catch(() => []);
   const times = deps.timesFor(item.file) || {};
   const recap = range(times.recap), intro = range(times.intro);

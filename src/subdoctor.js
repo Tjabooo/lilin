@@ -10,6 +10,7 @@
 // Everything it found and did is kept in .lilin-subdoctor.json; the log gets one summary line per round.
 import fs from 'node:fs';
 import path from 'node:path';
+import { decodeSubtitle } from './subtitle-text.js';
 
 const MIN_VIDEO = 20 * 60;        // shorter videos (clips, extras) aren't checked for coverage
 const SHORT_GAP = 15 * 60;        // "short": the last line ends this long before the video does...
@@ -44,7 +45,8 @@ export function fits(text, duration, parseCues) {
 export class SubDoctor {
   // deps: { videos() → paths, infoFor(file), findSidecar(file, lang), ensureSubtitle(file, info, lang),
   //         otherUploads(file, info, lang, srt) → [{ text, label }], parseCues(text), duration(file) → seconds,
-  //         sync(srt, file), busy() → bool, quotaLow() → bool }
+  //         sync(srt, file), busy() → bool, quotaLow() → bool,
+  //         refresh(srt, file) → reads a video's own track again when the file is a read taken while it downloaded }
   constructor({ dataDir, lang = 'en', perRound = 12, now = () => Date.now(), log = console.log, ...deps }) {
     this.deps = deps;
     this.lang = lang;
@@ -133,7 +135,10 @@ export class SubDoctor {
 
   async check(file, vsig, srt) {
     const { parseCues } = this.deps;
-    const text = srt ? fs.readFileSync(srt, 'utf8') : null;
+    // Play now's read of the video's own track covers only what had arrived: the finished video has all of it, and
+    // that beats any download (otherwise the partial read looks "short" and is replaced by an upload).
+    if (srt && this.deps.refresh) await this.deps.refresh(srt, file).catch(() => false);
+    const text = srt ? decodeSubtitle(fs.readFileSync(srt), this.lang) : null; // UTF-16 or cp1252 isn't "unreadable"
     const duration = await this.deps.duration(file).catch(() => null);
     // Extras, trailers and clips: not worth a download, and a title search would find the main film's subtitles.
     if (!duration || duration < MIN_VIDEO) return { status: 'ok', note: 'too short to check' };
@@ -146,7 +151,7 @@ export class SubDoctor {
       if (this.deps.quotaLow?.()) return { status: 'waiting', note: `${problem}, download limit` };
       try {
         const got = await this.deps.ensureSubtitle(file, info, this.lang);
-        const again = got && diagnose({ text: fs.readFileSync(got, 'utf8'), duration, parseCues });
+        const again = got && diagnose({ text: decodeSubtitle(fs.readFileSync(got), this.lang), duration, parseCues });
         if (got) this.deps.sync?.(got, file);
         return again ? { status: again, repaired: true, note: 'new file has the same problem' } : { status: 'ok', repaired: true };
       } catch (e) {

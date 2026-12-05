@@ -35,6 +35,15 @@ test('exact hash wins and season uploads choose the matching subtitle file', () 
   ], file, info, 'en');
   assert.equal(result.entry.file_id, 21);
   assert.equal(selectSubtitle([upload(1, 'South.Park.S18E08')], file, info, 'en'), null);
+  // Fansub names join words with underscores ("\b" doesn't split "_S18E08"), others write "18x08" or "S18 E08":
+  // the first file of the season isn't taken for every episode.
+  for (const names of [['South_Park_S18E08', 'South_Park_S18E09'], ['South Park 18x08', 'South Park 18x09'], ['South.Park.S18.E08', 'South.Park.S18.E09']]) {
+    const pick = selectSubtitle([upload(1, 'South.Park.Season.18', { files: [
+      { file_id: 30, file_name: `${names[0]}.1080p.srt` }, { file_id: 31, file_name: `${names[1]}.1080p.srt` },
+    ] })], file, info, 'en');
+    assert.equal(pick.entry.file_id, 31, names[1]);
+  }
+  assert.equal(selectSubtitle([upload(1, 'Show.1920x1080', { files: [{ file_id: 40, file_name: 'Show.1920x1080.srt' }] })], file, info, 'en').entry.file_id, 40, 'a resolution is no episode');
   assert.equal(selectSubtitle([upload(1, 'South.Park.S18E09', { language: 'sv' })], file, info, 'en'), null);
 });
 

@@ -522,11 +522,7 @@ const magicUses = new Map(); // user id → recent search times (a few dozen an 
 // Broken English subtitles are guided by a human-made one of the same episode (subtitles.js).
 subtitles.setReferenceSource({
   dir: path.join(CACHE_DIR, 'subtitle-references'),
-  info: (video) => {
-    const info = infoFor(video);
-    if (info.season != null) info.parentTmdbId = shows.knownShow(info.title, info.year)?.id || null;
-    return info;
-  },
+  info: (video) => infoFor(video),
 });
 // The video's own subtitle tracks come before downloads. During Play now `info.hashFile` is the partial file.
 subtitles.setOwnTracks({
@@ -4003,11 +3999,13 @@ async function streamInfo(req, src) {
   return { known: true, served, expires, file: playing, original: originalInfo };
 }
 
-// Title, year and episode used for subtitle searches.
+// Title, year and episode used for subtitle searches. Episodes carry their show's TMDB ID (parentTmdbId), so the
+// search can't land on another show with a similar name.
 const infoFor = (file) => {
   const parsed = parseFile(file);
   const film = parsed.season == null ? shows.knownFilm(accounts.mediaKey(file), parsed.title, parsed.year) : null;
-  return { ...parsed, tmdbId: film?.id || null, hashFile: converter.originalFor(file) || file };
+  const show = parsed.season != null ? shows.knownShow(parsed.title, parsed.year) : null;
+  return { ...parsed, tmdbId: film?.id || null, parentTmdbId: show?.id || null, hashFile: converter.originalFor(file) || file };
 };
 
 // ---------- streaming (HTTP range requests) ----------
@@ -6418,12 +6416,15 @@ async function handleApi(req, res, url) {
     const lang = String(body.lang || '').toLowerCase();
     const { file, info, partial } = await subsTarget(user, body.kind, body.id);
     const srt = await subtitles.ensureSubtitle(file, info, lang, { pending: partial });
+    // The file as it is now: the player loads the track again when it has changed since (read again from the
+    // finished video, or retimed), instead of keeping the partial read it may have loaded meanwhile.
+    const { stamp } = subsync.stateOf(srt);
     // The timing check listens to the video's sound: a download still missing pieces waits until it's watched in full.
     if (!partial) subsync.ensureSync(srt, file);
     // Read from the video while it downloads: read again (now and then, and once complete).
     subsync.refreshOwnTrack(srt, partial ? info.hashFile : file, partial).catch(() => {});
     activity.record(req, 'subtitles', `${subtitles.LANG_NAMES[lang] || lang} subtitles for ${titleOf(file)}`, { quietMs: 24 * 3600 * 1000 });
-    return sendJson(res, 200, { url: `/api/subs/file/${body.kind}/${encodeURIComponent(body.id)}/${lang}.vtt` });
+    return sendJson(res, 200, { url: `/api/subs/file/${body.kind}/${encodeURIComponent(body.id)}/${lang}.vtt`, stamp });
   }
   if (p === '/api/subs/sync') {
     // Timing of a saved subtitle: GET for its state, POST { action: 'sync' | 'undo' | 'shift', seconds }.
@@ -7387,6 +7388,23 @@ async function deleteDownloadNow(t, withFiles, user = null) {
   console.log(`[downloads] removed "${t.name}"${withFiles ? ' and its files' : ''}`);
 }
 
+// What subtitles asked for at download time go beside: the film, or every episode of a season pack (not only its
+// biggest file). A film's extras and samples get none.
+async function subtitleTargets(t, main) {
+  const info = infoFor(main);
+  if (info.season == null) return [{ file: main, info }];
+  const files = await torrentFileMetadata(t, { fresh: false }).catch(() => []);
+  const targets = [];
+  for (const f of files) {
+    if (f.priority === 0 || !isVideo(f.name) || !(f.progress >= 1)) continue;
+    let full;
+    try { full = torrentFilePath(t, f); if (!fileExists(full)) full = torrentLivePath(t, f); } catch { continue; }
+    if (!fileExists(full) || samePath(full, main)) continue;
+    const ep = infoFor(full);
+    if (ep.season != null && ep.episode != null) targets.push({ file: full, info: ep });
+  }
+  return [{ file: main, info }, ...targets.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }))];
+}
 // Fetches subtitles requested at download time once each torrent completes.
 async function checkSubtitleWants() {
   if (!QBIT_URL) return;
@@ -7395,8 +7413,7 @@ async function checkSubtitleWants() {
     if (!t || t.progress < 1) return null;
     // Still on the scratch drive or being moved off it: subtitles saved now would stay behind there.
     if (BUSY_STATES.test(t.state || '') || (liveRoot(t) && t.save_path && !samePath(liveRoot(t), t.save_path))) return null;
-    const file = await downloadSource(hash);
-    return { file, info: infoFor(file) };
+    return subtitleTargets(t, await downloadSource(hash));
   }).catch((e) => console.warn(`[subtitles] ${e.message}`));
 }
 setTimeout(checkSubtitleWants, 20_000);
@@ -7415,6 +7432,7 @@ const subDoctor = new SubDoctor({
   parseCues: subsync.parseCues,
   duration: (file) => converter.probeDuration(file),
   sync: (srt, file) => subsync.ensureSync(srt, file),
+  refresh: (srt, file) => subsync.refreshOwnTrack(srt, file, false),
   quotaLow: () => { const n = subtitles.downloadsLeftToday(); return n != null && n <= 10; }, // leaves room for people pressing play
 });
 const subDoctorRound = () => { if (MEDIA_DIR && subtitles.subtitlesConfigured()) subDoctor.round().catch((e) => console.warn(`[subdoctor] ${e.message}`)); };

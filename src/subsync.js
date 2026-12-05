@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { trackChild } from './load.js';
 import { background } from './priority.js';
+import { decodeSubtitle, sidecarLanguage } from './subtitle-text.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -123,7 +124,7 @@ export function nudge(srt, seconds) {
   const backup = backupPath(srt);
   const changed = e?.state === 'synced' && fs.existsSync(backup);
   // Always recomputed from the original, so lines pushed before 0:00 come back when moved later again.
-  const original = decode(fs.readFileSync(changed ? backup : srt));
+  const original = decode(fs.readFileSync(changed ? backup : srt), srt);
   if (!changed) { fs.mkdirSync(backupDir, { recursive: true }); fs.writeFileSync(backup, original, 'utf8'); }
   const auto = changed && e.offset != null ? e : null; // an automatic fix stays applied underneath
   const manual = round((changed ? e.manual || 0 : 0) + seconds);
@@ -187,12 +188,20 @@ async function drain() {
       registry[k] = { ...registry[k], state: 'syncing' };
       try {
         const result = await syncFile(srt, video, fromBackup, prior);
+        // Replaced meanwhile (the video's own track, a new download): that file's record stands.
+        if (registry[k]?.state !== 'syncing') continue;
         registry[k] = { path: srt, ...result, version: ENGINE_VERSION, stamp: stamp(srt), at: Date.now() };
         const what = result.replaced ? `replaced by another upload, shifted ${fmt(result.offset)}`
           : result.state === 'synced' ? `shifted ${fmt(result.offset)}${result.ratio !== 1 ? `, rate ×${result.ratio.toFixed(4)}` : ''}`
           : result.state === 'ok' ? 'already in sync' : 'no confident match, left unchanged';
         console.log(`[subsync] ${path.basename(srt)}: ${what} (reference: ${result.reference || 'none'})`);
       } catch (err) {
+        if (err.superseded || registry[k]?.state !== 'syncing') {
+          // The new file is checked like any other the next time it's shown (unless it has a record of its own).
+          if (registry[k]?.state === 'syncing') { delete registry[k]; save(); }
+          console.log(`[subsync] ${path.basename(srt)}: replaced while its timing was checked, left as it is now`);
+          continue;
+        }
         registry[k] = { path: srt, video, state: 'failed', version: ENGINE_VERSION, error: err.message, stamp: stamp(srt), at: Date.now() };
         console.warn(`[subsync] ${path.basename(srt)}: ${err.message}`);
       }
@@ -205,9 +214,20 @@ async function drain() {
 const fmt = (s) => `${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(2)} s`;
 
 // ---------- the job ----------
+// Writes the result over `srt`, unless the file changed since the check read it: a check takes a while (the audio:
+// 10-20 s, and it may wait in the queue), and meanwhile the MP4 conversion or a new pick can put the video's own
+// track there. That must not be overwritten with the retimed download it replaced.
+async function writeChecked(srt, before, text) {
+  if (stamp(srt) !== before) throw Object.assign(new Error('The subtitle file was replaced while its timing was checked.'), { superseded: true });
+  const tmp = `${srt}.subsync-tmp`;
+  await fs.promises.writeFile(tmp, text, 'utf8');
+  await fs.promises.rename(tmp, srt);
+}
+
 async function syncFile(srt, video, fromBackup = false, prior = null) {
   const backup = backupPath(srt);
-  const text = decode(await fs.promises.readFile(fromBackup ? backup : srt));
+  const before = stamp(srt);
+  const text = decode(await fs.promises.readFile(fromBackup ? backup : srt), srt);
   const cues = parseCues(text);
   if (cues.length < MIN_CUES) return { state: 'unsure', reference: null, error: 'Too few lines to check the timing.' };
   const lang = (/\.([a-z]{2,3}(?:-[a-z]{2})?)\.(?:[\w-]+\.)?srt$/i.exec(srt)?.[1] || '').toLowerCase();
@@ -238,23 +258,23 @@ async function syncFile(srt, video, fromBackup = false, prior = null) {
     if (fromBackup) return { state: 'synced', ...prior }; // keep the earlier fix
     // Made for another cut (scenes moved, a recap added) or just badly timed: another upload of the same
     // subtitles may fit. Only tried when there was something to check against.
-    const other = tracks.length ? await tryOtherUploads(srt, video, lang, text, tracks) : null;
+    const other = tracks.length ? await tryOtherUploads(srt, video, lang, text, tracks, before) : null;
     if (other) return other;
+    if (stamp(srt) !== before) throw Object.assign(new Error('The subtitle file was replaced while its timing was checked.'), { superseded: true });
     return { state: 'unsure', reference: attempts.map((a) => a.reference).join(', ') || null, othersTried: Boolean(tracks.length && otherUploads) };
   }
 
   const tolerance = best.kind === 'audio' ? 0.25 : 0.12;
   if (best.ratio === 1 && best.sections.length === 1 && Math.abs(best.offset) < tolerance) {
-    if (fromBackup) await fs.promises.copyFile(backup, srt); // the earlier fix wasn't needed after all
+    if (fromBackup) await writeChecked(srt, before, text); // the earlier fix wasn't needed after all
     return { state: 'ok', offset: 0, ratio: 1, reference: best.reference };
   }
 
+  if (stamp(srt) !== before) throw Object.assign(new Error('The subtitle file was replaced while its timing was checked.'), { superseded: true });
   fs.mkdirSync(backupDir, { recursive: true });
   if (!fromBackup) await fs.promises.writeFile(backup, text, 'utf8');
-  const tmp = `${srt}.subsync-tmp`;
   const sections = best.sections.length > 1 ? best.sections.map((x) => ({ from: round(x.from), offset: round(x.offset) })) : null;
-  await fs.promises.writeFile(tmp, retime(text, best.ratio, best.offset, sections), 'utf8');
-  await fs.promises.rename(tmp, srt);
+  await writeChecked(srt, before, retime(text, best.ratio, best.offset, sections));
   return { state: 'synced', offset: round(best.offset), ratio: best.ratio, sections, reference: best.reference, confidence: round(best.z) };
 }
 
@@ -263,7 +283,7 @@ async function syncFile(srt, video, fromBackup = false, prior = null) {
 let otherUploads = null;
 export function setOtherUploads(fn) { otherUploads = fn; }
 
-async function tryOtherUploads(srt, video, lang, text, tracks) {
+async function tryOtherUploads(srt, video, lang, text, tracks, before = stamp(srt)) {
   if (!otherUploads) return null;
   let others = [];
   try { others = await otherUploads(srt, video, lang) || []; } catch (e) { console.warn(`[subsync] other uploads for ${path.basename(srt)}: ${e.message}`); }
@@ -273,12 +293,11 @@ async function tryOtherUploads(srt, video, lang, text, tracks) {
     for (const t of tracks) {
       const r = solve(cues, t.data, { kind: t.kind });
       if (!r.confident) continue;
+      if (stamp(srt) !== before) throw Object.assign(new Error('The subtitle file was replaced while its timing was checked.'), { superseded: true });
       fs.mkdirSync(backupDir, { recursive: true });
       await fs.promises.writeFile(backupPath(srt), text, 'utf8'); // Undo goes back to the first download
       const sections = r.sections.length > 1 ? r.sections.map((x) => ({ from: round(x.from), offset: round(x.offset) })) : null;
-      const tmp = `${srt}.subsync-tmp`;
-      await fs.promises.writeFile(tmp, retime(other.text, r.ratio, r.offset, sections), 'utf8');
-      await fs.promises.rename(tmp, srt);
+      await writeChecked(srt, before, retime(other.text, r.ratio, r.offset, sections));
       const reference = `${t.label}, other subtitles (${other.label})`;
       return { state: 'synced', offset: round(r.offset), ratio: r.ratio, sections, reference, confidence: round(r.z), replaced: true };
     }
@@ -441,11 +460,8 @@ export function retire(srt) {
 const round = (n) => Math.round(n * 1000) / 1000;
 
 // ---------- SRT ----------
-function decode(buf) {
-  let s = buf.toString('utf8');
-  if (s.includes('�')) s = new TextDecoder('windows-1252').decode(buf);
-  return s.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
-}
+// srt: the sidecar the text belongs to (its language picks the old code page, see subtitle-text.js).
+function decode(buf, srt = '') { return decodeSubtitle(buf, sidecarLanguage(srt)); }
 
 const TIME = /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/;
 const secs = (m) => Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(3, '0')) / 1000;
@@ -553,12 +569,12 @@ async function subtitleReferences(srt, video, lang) {
     const l = e.toLowerCase();
     if (!l.startsWith(`${stem}.`) || !l.endsWith('.srt') || keyOf(full) === keyOf(srt)) continue;
     if (!entryFor(full)?.trusted) continue;
-    refs.push({ label: `extracted ${e.slice(stem.length + 1, -4)} subtitles`, load: async () => parseCues(decode(await fs.promises.readFile(full))) });
+    refs.push({ label: `extracted ${e.slice(stem.length + 1, -4)} subtitles`, load: async () => parseCues(decode(await fs.promises.readFile(full), full)) });
   }
   // 3. Subtitles that came with the release (Subs/<video name>/*.srt, or Subs/*.srt next to a single film).
   for (const file of releaseSubtitles(video, entries).slice(0, 3)) {
     if (keyOf(file) === keyOf(srt)) continue;
-    refs.push({ label: 'release subtitles', load: async () => parseCues(decode(await fs.promises.readFile(file))) });
+    refs.push({ label: 'release subtitles', load: async () => parseCues(decode(await fs.promises.readFile(file), file)) });
   }
   return refs;
 }

@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf, looksEnglish } from './subfix.js';
 import { tidySigns } from './subsigns.js';
 import { unrollCaptions, unshout, fillForeignParts, languageGaps } from './subcaptions.js';
+import { decodeSubtitle, normalizeSrt, sidecarLanguage } from './subtitle-text.js';
 
 const API_KEY = process.env.OPENSUBTITLES_API_KEY || '';
 const USER = process.env.OPENSUBTITLES_USER || '';
@@ -111,11 +112,15 @@ function query(params) {
   return `/subtitles?${q}`;
 }
 
+// Episodes of a show Lilin has identified are searched by the show's TMDB ID: a title search for "Gotham" S01E02
+// also returns Gotham Knights S01E02, and "Doctor Who" three different series.
 function searchParams(info, extra = {}) {
   const episode = info.season != null || Boolean(info.tv);
+  const show = episode ? info.parentTmdbId || null : null;
   return {
-    query: info.tmdbId && !episode ? null : info.title,
+    query: (info.tmdbId && !episode) || show ? null : info.title,
     tmdb_id: !episode ? info.tmdbId : null,
+    parent_tmdb_id: show,
     year: episode || info.tmdbId ? null : info.year,
     season_number: episode ? info.season : null,
     episode_number: episode ? info.episode : null,
@@ -149,6 +154,9 @@ export const sidecarPath = (file, lang) => `${stem(file)}.${lang}.srt`;
 // AI translations are saved as "Movie.sv.ai.srt", so what they are stays with the file when it moves.
 const autoSidecarPath = (file, lang) => `${stem(file)}.${lang}.ai.srt`;
 export const isAutoSidecar = (file) => /\.ai\.srt$/i.test(String(file || ''));
+// A track the MP4 conversion is still writing ("Movie.en.lilin-tmp.srt", renamed to "Movie.en.srt" when it's done):
+// not subtitles yet, and never to be read, timed or replaced while it's being written.
+const isTempSidecar = (name) => /\.lilin-tmp\./i.test(name);
 const isAutoUpload = (sub) => Boolean(sub.attributes?.ai_translated || sub.attributes?.machine_translated);
 // Written by a person and covers the whole film (foreign-parts files only have the odd line).
 const isProperUpload = (sub) => !isAutoUpload(sub) && !sub.attributes?.foreign_parts_only;
@@ -162,14 +170,14 @@ export function localLanguages(file) {
   try { entries = fs.readdirSync(path.dirname(file)); } catch { return found; }
   for (const e of entries) {
     const lower = e.toLowerCase();
-    if (!lower.startsWith(`${name}.`) || !lower.endsWith('.srt') || lower.endsWith('.forced.srt')) continue; // forced: shown while subtitles are off
+    if (!lower.startsWith(`${name}.`) || !lower.endsWith('.srt') || lower.endsWith('.forced.srt') || isTempSidecar(lower)) continue; // forced: shown while subtitles are off
     const code = lower.slice(name.length + 1, -4).split('.')[0];
     if (LANG_NAMES[code]) found.add(code);
   }
   return found;
 }
 
-const cueCount = (p) => { try { return (fs.readFileSync(p, 'utf8').match(/-->/g) || []).length; } catch { return 0; } };
+const cueCount = (p) => { try { return (decodeText(fs.readFileSync(p), sidecarLanguage(p)).match(/-->/g) || []).length; } catch { return 0; } };
 
 // Some releases ship their forced track (only the odd shouted line or sign) as the plain "<stem>.en.srt" and the
 // real one as "<stem>.en.2.srt" / "<stem>.en.sdh.srt". When the plain file has under 100 lines and is a small fraction of a full sibling
@@ -190,7 +198,7 @@ export function promoteFullSidecar(file, lang) {
   try {
     siblings = fs.readdirSync(dir).filter((e) => {
       const l = e.toLowerCase();
-      return l.startsWith(prefix) && l.endsWith('.srt') && l !== path.basename(exact).toLowerCase() && !isAutoSidecar(e) && !/\.forced\./i.test(l);
+      return l.startsWith(prefix) && l.endsWith('.srt') && l !== path.basename(exact).toLowerCase() && !isAutoSidecar(e) && !/\.forced\./i.test(l) && !isTempSidecar(l);
     });
   } catch { return exact; }
   if (!siblings.length) return exact;
@@ -253,7 +261,7 @@ export function findSidecar(file, lang) {
   const prefix = `${path.basename(file, path.extname(file))}.${lang}.`.toLowerCase();
   try {
     // Never the forced track (only the lines in another language): that's shown while subtitles are off.
-    const hits = fs.readdirSync(path.dirname(file)).filter((e) => e.toLowerCase().startsWith(prefix) && e.toLowerCase().endsWith('.srt') && !e.toLowerCase().endsWith('.forced.srt'));
+    const hits = fs.readdirSync(path.dirname(file)).filter((e) => e.toLowerCase().startsWith(prefix) && e.toLowerCase().endsWith('.srt') && !e.toLowerCase().endsWith('.forced.srt') && !isTempSidecar(e));
     const hit = hits.find((e) => !isAutoSidecar(e)) || hits[0];
     return hit ? path.join(path.dirname(file), hit) : null;
   } catch { return null; }
@@ -348,6 +356,14 @@ function score(sub, fileTokens, videoName, subtitleName) {
   return n;
 }
 
+// The season and episode a subtitle file in a season upload is named for: "Show.S01E05", "Show_S01E05" (fansub names
+// join words with underscores, which \b doesn't separate), "Show S01 E05", "Show 1x05". [season, episode] or null.
+function episodeOfName(name) {
+  const n = String(name || '');
+  const m = /(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?!\d)/i.exec(n) || /(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?![\dp])/i.exec(n);
+  return m ? [m[1], m[2]] : null;
+}
+
 // Multi-file uploads can contain an entire season; select the matching file, not just the first one.
 export function selectSubtitle(results, file, info, lang) {
   const name = path.basename(file);
@@ -359,9 +375,11 @@ export function selectSubtitle(results, file, info, lang) {
     const a = sub.attributes || {};
     if (String(a.language || '').toLowerCase() !== lang || !sameEpisode(a.feature_details?.season_number, a.feature_details?.episode_number)) continue;
     if (info.tmdbId && a.feature_details?.tmdb_id && Number(a.feature_details.tmdb_id) !== Number(info.tmdbId)) continue;
+    // Another show with a similar name (a title search found it).
+    if (info.parentTmdbId && a.feature_details?.parent_tmdb_id && Number(a.feature_details.parent_tmdb_id) !== Number(info.parentTmdbId)) continue;
     for (const entry of a.files || []) {
-      const ep = /\bs(\d{1,2})e(\d{1,3})\b/i.exec(entry.file_name || '');
-      if (ep && !sameEpisode(ep[1], ep[2])) continue;
+      const ep = episodeOfName(entry.file_name);
+      if (ep && !sameEpisode(ep[0], ep[1])) continue;
       if (entry.file_id) candidates.push({ sub, entry, score: score(sub, fileTokens, name, entry.file_name) });
     }
   }
@@ -436,6 +454,11 @@ async function download(file, info, lang, { properOnly = false } = {}) {
   // film sit under another release, so look for those before settling.
   if (!results.some(isProperUpload)) results = [...results, ...await search({ ai_translated: 'exclude' })];
   if (!results.length && hash && !properOnly) results = await search({});
+  // A show OpenSubtitles hasn't linked to its TMDB ID: by its name after all (other shows are filtered out).
+  if (!results.some(isProperUpload) && info.parentTmdbId) {
+    const byName = { ...info, parentTmdbId: null };
+    results = [...results, ...(await osFetch(query(searchParams(byName, { languages: lang, ...(properOnly && { ai_translated: 'exclude' }) })))).data || []];
+  }
   const name = LANG_NAMES[lang];
   // An upload that is only a scrap of the episode (a few lines, minutes long) is skipped for the next best.
   let pool = properOnly ? results.filter(isProperUpload) : results;
@@ -461,7 +484,7 @@ async function download(file, info, lang, { properOnly = false } = {}) {
       throw fail(504, 'The subtitle download didn’t finish.');
     }
     if (!r.ok) throw fail(502, `The subtitle download failed (${r.status}).`);
-    text = decodeText(Buffer.from(await r.arrayBuffer()));
+    text = decodeText(Buffer.from(await r.arrayBuffer()), lang);
     if (!/-->/.test(text)) throw fail(502, 'The subtitle file OpenSubtitles sent wasn’t readable.');
     if (!isFragment(text)) break;
     if (tries >= 2) throw fail(404, `OpenSubtitles only has scraps of ${name} subtitles for this.`);
@@ -503,7 +526,8 @@ export async function otherUploads(file, info, lang, srt, { limit = 2 } = {}) {
   const used = new Set(picked.get(srt.toLowerCase()) || []);
   const search = async (extra) => (await osFetch(query(searchParams(info, { languages: lang, ai_translated: 'exclude', ...extra })))).data || [];
   const hash = await movieHash(info.hashFile || file).catch(() => null);
-  const results = [...(hash ? await search({ moviehash: hash }) : []), ...await search({})];
+  let results = [...(hash ? await search({ moviehash: hash }) : []), ...await search({})];
+  if (!results.length && info.parentTmdbId) results = (await osFetch(query(searchParams({ ...info, parentTmdbId: null }, { languages: lang, ai_translated: 'exclude' })))).data || [];
   const seen = new Set();
   const out = [];
   let tries = 0;
@@ -523,12 +547,8 @@ export async function otherUploads(file, info, lang, srt, { limit = 2 } = {}) {
   return out;
 }
 
-// Decodes as UTF-8, falling back to Windows-1252.
-function decodeText(buf) {
-  let s = buf.toString('utf8');
-  if (s.includes('\uFFFD')) s = new TextDecoder('windows-1252').decode(buf);
-  return s.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-}
+// UTF-8, UTF-16 or the language's old code page (see subtitle-text.js).
+function decodeText(buf, lang = '') { return decodeSubtitle(buf, lang); }
 
 // The server's look-up of a video's cast list (character names from TMDB), for subfix.js.
 let charactersOf = null;
@@ -554,11 +574,11 @@ export async function readSubtitle(file, lang, { forced = false } = {}) {
   const p = forced ? forcedSidecar(file, lang) : findSidecar(file, lang);
   if (!p) throw fail(404, 'Those subtitles aren’t on the server.');
   const [buf, st, characters] = await Promise.all([fs.promises.readFile(p), fs.promises.stat(p), lang === 'en' ? charactersFor(file) : []]);
-  let text = decodeText(buf);
+  let text = normalizeSrt(decodeText(buf, lang));
   // Lines in another language (Spanish in an English show) often sit only in the forced track: added where
   // the full subtitles have nothing, or just "NURIA, IN SPANISH:".
   if (!forced && !/\.forced\./i.test(p)) {
-    try { text = fillForeignParts(text, decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`))); } catch { /* no forced track */ }
+    try { text = fillForeignParts(text, normalizeSrt(decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`), lang))); } catch { /* no forced track */ }
   }
   // English text that came from OCR gets its names, acronyms and I/l mix-ups fixed (see subfix.js),
   // with a human-made subtitle of the same episode as a guide when one has been fetched.
@@ -806,7 +826,8 @@ export function srtToVtt(srt) {
     const at = lines.findIndex((l) => l.includes('-->'));
     if (at < 0) { cues.push({ raw: cue }); continue; }
     const timing = lines[at].trim();
-    const text = lines.slice(at + 1).join('\n').replace(/\s+$/, '');
+    // An arrow in the text ("beast people" --> "beastkin") would end the cue in WebVTT.
+    const text = lines.slice(at + 1).join('\n').replace(/\s+$/, '').replace(/-->/g, '--&gt;');
     const prev = cues[cues.length - 1];
     if (prev && prev.timing === timing) {
       if (text) prev.text = prev.text ? `${prev.text}\n${text}` : text;
@@ -860,7 +881,9 @@ export const subtitleWants = (hash) => (wants[hash]
   ? Object.entries(wants[hash].langs).map(([code, state]) => ({ code, name: LANG_NAMES[code], state }))
   : null);
 
-// Called periodically. finishedFile(hash) returns { file, info }, or null while downloading.
+// Called periodically. finishedFile(hash) returns { file, info } (or a list of them: every episode of a season pack),
+// or null while downloading. A language is ready once any of the videos has it; one an episode doesn't have online
+// isn't held against the rest.
 let processing = false;
 export async function processWants(finishedFile) {
   if (processing || !API_KEY) return;
@@ -870,18 +893,24 @@ export async function processWants(finishedFile) {
       if (Date.now() - w.at > 30 * 86400000) { delete wants[hash]; continue; } // expire after 30 days
       const waiting = Object.keys(w.langs).filter((l) => w.langs[l] === 'waiting');
       if (!waiting.length) continue;
-      let target;
-      try { target = await finishedFile(hash); } catch { continue; }
-      if (!target) continue;
+      let found;
+      try { found = await finishedFile(hash); } catch { continue; }
+      const targets = (Array.isArray(found) ? found : [found]).filter(Boolean);
+      if (!targets.length) continue;
       for (const lang of waiting) {
-        try {
-          await ensureSubtitle(target.file, target.info, lang);
-          w.langs[lang] = 'ready';
-        } catch (e) {
-          if (e.quota) return; // retry after the quota resets
-          w.langs[lang] = e.status === 404 ? 'missing' : 'error';
-          console.warn(`[subtitles] ${w.name} (${lang}): ${e.message}`);
+        let ready = 0;
+        let problem = null;
+        for (const target of targets) {
+          try {
+            await ensureSubtitle(target.file, target.info, lang);
+            ready++;
+          } catch (e) {
+            if (e.quota) return; // retry after the quota resets (episodes already saved are found at once then)
+            if (problem?.status !== 404 || e.status === 404) problem = e;
+            console.warn(`[subtitles] ${w.name}${targets.length > 1 ? ` (${path.basename(target.file)})` : ''} (${lang}): ${e.message}`);
+          }
         }
+        w.langs[lang] = ready ? 'ready' : problem?.status === 404 ? 'missing' : 'error';
       }
     }
   } finally {

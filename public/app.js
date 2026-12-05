@@ -6350,7 +6350,7 @@ async function pickPlayerSub(f, session, l, { quiet = false } = {}) {
   const generation = subtitleGeneration;
   if (!l.code) { dropSecondSub(); renderCcMenu(f, session); return; } // Off means no text at all
   try {
-    const { url } = await api('/api/subs/fetch', jsonPost({ kind: f.kind, id: mediaId(f), lang: l.code }));
+    const { url, stamp } = await api('/api/subs/fetch', jsonPost({ kind: f.kind, id: mediaId(f), lang: l.code }));
     if (current !== session || generation !== subtitleGeneration) return;
     const track = h('track', { kind: 'subtitles', srclang: l.code, label: l.name, src: url, default: true });
     video.append(track);
@@ -6359,7 +6359,8 @@ async function pickPlayerSub(f, session, l, { quiet = false } = {}) {
     track.addEventListener('load', applySubModes);
     l.saved = true;
     renderCcMenu(f, session);
-    watchSubSync(f, session, l);
+    // Read from a video that has finished downloading since: the full track replaces the partial read in a moment.
+    watchSubSync(f, session, l, false, stamp || null);
   } catch (err) {
     if (current !== session || generation !== subtitleGeneration) return;
     renderCcMenu(f, session, err.message);

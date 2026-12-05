@@ -81,6 +81,26 @@ test('a timing response from an earlier selection cannot overwrite a reselected 
   assert.equal(h.context.ccSync, null);
 });
 
+// Play now, watched again once the download had finished: the track loaded the partial read (9 lines) while the server
+// read the full track from the finished video, and nothing loaded it again.
+test('a track read again since it was fetched is loaded again', async () => {
+  const h = subtitles();
+  vm.runInContext(between('async function watchSubSync(', '// Swaps the track'), h.context);
+  const reloads = [];
+  h.context.reloadSubTrack = (l) => reloads.push(l.code);
+  h.context.subSyncBusy = () => false;
+  const tick = () => new Promise((r) => setImmediate(r));
+  // pickPlayerSub hands the fetch's stamp to the (real) watchSubSync, whose request is the next one.
+  const selected = h.pick('en');
+  h.requests[0].resolve({ url: '/example.en.vtt', stamp: '120:1' }); await selected;
+  h.requests[1].resolve({ state: 'trusted', growing: false, stamp: '48000:2' }); await tick();
+  assert.deepEqual(reloads, ['en']);
+  const again = h.pick('en');
+  h.requests[2].resolve({ url: '/example.en.vtt', stamp: '48000:2' }); await again;
+  h.requests[3].resolve({ state: 'trusted', growing: false, stamp: '48000:2' }); await tick();
+  assert.deepEqual(reloads, ['en'], 'unchanged: no reload');
+});
+
 function casting() {
   const requests = [], swaps = [];
   const button = { hidden: false, classList: { remove() {} } };

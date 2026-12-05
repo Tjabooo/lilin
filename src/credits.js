@@ -8,6 +8,7 @@ import { execFile, spawn } from 'node:child_process';
 import { setImmediate as yieldNow } from 'node:timers/promises';
 import { trackChild } from './load.js';
 import { background } from './priority.js';
+import { decodeSubtitle } from './subtitle-text.js';
 
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
@@ -771,7 +772,7 @@ async function checkRoll(file, entry, at, wait = Infinity) {
 export async function creditsGuessFor(file, sidecar) {
   const entry = await facts(file);
   if (!entry?.duration || !sidecar) return null;
-  try { return creditsGuessFromSrt(await fsp.readFile(sidecar, 'utf8'), entry.duration, entry.marks); } catch { return null; }
+  try { return creditsGuessFromSrt(decodeSubtitle(await fsp.readFile(sidecar)), entry.duration, entry.marks); } catch { return null; }
 }
 
 // What's already known about a video for Live TV: its length, the opening titles and where the credits start.
@@ -933,9 +934,9 @@ export async function recapFor(file, earlier = [], siblings = [], sidecar = null
   const intro = await introFor(file, siblings);
   // The subtitles first: nothing to decode, and they find recaps the audio misses (recapFromSubtitles).
   // earlierSubs: subtitle files of earlier episodes, nearest first.
-  const own = sidecar ? await fsp.readFile(sidecar, 'utf8').catch(() => '') : '';
+  const own = sidecar ? await fsp.readFile(sidecar).then(decodeSubtitle, () => '') : '';
   if (own && earlierSubs.length) {
-    const texts = (await Promise.all(earlierSubs.map((f) => fsp.readFile(f, 'utf8').catch(() => '')))).filter(Boolean);
+    const texts = (await Promise.all(earlierSubs.map((f) => fsp.readFile(f).then(decodeSubtitle, () => '')))).filter(Boolean);
     const fromSubs = recapFromSubtitles(own, texts, { intro });
     if (fromSubs) { entry.recapAt = fromSubs; return fromSubs; }
   }

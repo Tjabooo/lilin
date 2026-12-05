@@ -16,6 +16,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { decodeSubtitle } from './subtitle-text.js';
 
 const LEXICON_VERSION = 2; // 2: which titles write each word lowercase / capitalised
 const REBUILD_MS = 24 * 3600 * 1000;
@@ -254,11 +255,7 @@ export function setLexiconForTest(srts) {
   fixedCache.clear();
 }
 
-function decode(buf) {
-  let s = buf.toString('utf8');
-  if (s.includes('�')) s = new TextDecoder('windows-1252').decode(buf);
-  return s;
-}
+function decode(buf) { return decodeSubtitle(buf, 'en'); }
 
 // ---------- fixing ----------
 const entry = (w) => (lexicon && lexicon.words[w.toLowerCase()]) || null;
