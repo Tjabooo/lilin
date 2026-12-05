@@ -99,5 +99,18 @@ export function createFiller({ h, cachedFor, prefs, saveMe, toggle, shows, libra
     return text;
   }
 
-  return { guideFor, tag, seasonLine, settings, nextOptions, skips, upNextNote };
+  // The Up next card's Filler / Mixed tag beside its "Up next" label (the credits card shows the same card), so a
+  // filler episode is flagged before it starts. label: the card's label; next: what Up next offers (or null).
+  let pill = null, pillFor = '';
+  function upNextTag(label, next) {
+    const kind = next && next.show ? kindOf(libraryGuide(next.show), next.season, next.episode) : null;
+    if (pillFor === (kind || '')) return kind;
+    pillFor = kind || '';
+    pill?.remove();
+    pill = kind ? tag(libraryGuide(next.show), next.season, next.episode) : null;
+    if (pill) { pill.classList.add('up-next-filler'); label?.append(pill); }
+    return kind;
+  }
+
+  return { guideFor, tag, seasonLine, settings, nextOptions, skips, upNextNote, upNextTag };
 }

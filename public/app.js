@@ -8656,6 +8656,7 @@ function updateUpNext() {
     const title = [episodeLabel(next), next.episodeName || next.title].filter(Boolean).join(' · ');
     if (upNextTitle.textContent !== title) upNextTitle.textContent = title;
     const skippedLine = fillerGuide.upNextNote(upNextTitle.parentNode, next); // filler: "Skipping 3 filler episodes"
+    const nextKind = fillerGuide.upNextTag($('#up-next-label'), next); // filler: Filler / Mixed beside "Up next"
     if (upNextArt.dataset.for !== next.id) {
       upNextArt.dataset.for = next.id;
       upNextArt.replaceChildren(episodeArt(next.still, state.libraryShows.find((s) => s.id === next.show)));
@@ -8675,7 +8676,7 @@ function updateUpNext() {
     upNextError.hidden = !session.upNextError;
     if (session.upNextAnnounced !== next.id) {
       session.upNextAnnounced = next.id;
-      upNextStatus.textContent = [skippedLine, session.autoLeft == null ? T('Up next: {0}. Next episode is available.', title)
+      upNextStatus.textContent = [skippedLine, nextKind === 'filler' ? T('Next episode is filler') : nextKind === 'mixed' ? T('Mixed canon and filler') : '', session.autoLeft == null ? T('Up next: {0}. Next episode is available.', title)
         : T('Up next: {0}. Plays in {1} seconds unless you choose Keep watching.', title, AUTOPLAY_SECONDS)].filter(Boolean).join('. ');
     }
   } else if (!session) upNextStatus.textContent = '';

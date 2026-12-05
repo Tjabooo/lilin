@@ -1,4 +1,13 @@
 {
+  "2026-12-05-up-next-filler": {
+    "title": "Filler-varning före nästa avsnitt",
+    "items": {
+      "Up next tells you when the next episode is filler": {
+        "title": "Nästa-kortet säger till när nästa avsnitt är filler",
+        "text": "När eftertexterna rullar i en lång anime och nästa avsnitt är filler står nu en Filler-tagg direkt bredvid Nästa, så att du kan välja att hoppa över det innan det börjar. Avsnitt som blandar handling och filler får taggen Blandat."
+      }
+    }
+  },
   "2026-12-05-reload-keeps-player": {
     "title": "Du tittar vidare efter en omladdning",
     "items": {

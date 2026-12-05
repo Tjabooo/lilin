@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-up-next-filler",
+  "date": "2026-12-05",
+  "title": "Filler warning before the next episode",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Up next tells you when the next episode is filler",
+      "text": "When the credits roll on a long anime and the next episode is filler, a Filler tag now sits right beside Up next, so you can decide to skip it before it starts. Episodes that mix story and filler get a Mixed tag."
+    }
+  ]
+},
+{
   "id": "2026-12-05-reload-keeps-player",
   "date": "2026-12-05",
   "title": "Reloading keeps you watching",

@@ -55,6 +55,7 @@ export default {
   "Filler": "Filler",
   "Mixed": "Blandat",
   "Mixed canon and filler": "Blandning av kanon och filler",
+  "Next episode is filler": "Nästa avsnitt är filler",
   "Filler: not from the original story": "Filler: inte från originalberättelsen",
   "Skipping 1 filler episode": "Hoppar över 1 filleravsnitt",
   "Skipping {0} filler episodes": "Hoppar över {0} filleravsnitt",
