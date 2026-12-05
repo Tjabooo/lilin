@@ -1,13 +1,4 @@
 {
-  "2026-12-05-finished-at-90": {
-    "title": "Nästan klart räknas som sett",
-    "items": {
-      "Finished at 90 %": {
-        "title": "Klart vid 90 %",
-        "text": "Stänger du av en film eller ett avsnitt när 90 % är sett räknas det nu som sett, på alla enheter: det försvinner från Fortsätt titta och Nästa går vidare till nästa avsnitt. Förut räknades det bara vid eftertexterna eller under sista en och en halv minut."
-      }
-    }
-  },
   "2026-12-05-anime-episode-order": {
     "title": "Animeavsnitt i rätt säsong",
     "items": {

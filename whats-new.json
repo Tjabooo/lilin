@@ -1,17 +1,5 @@
 [
 {
-  "id": "2026-12-05-finished-at-90",
-  "date": "2026-12-05",
-  "title": "Nearly done counts as watched",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Finished at 90 %",
-      "text": "Stopping a movie or episode 90 % of the way in now counts as watched, on every device: it leaves Continue watching and Up next moves on to the next episode. Before, it only counted at the credits or in the last minute and a half."
-    }
-  ]
-},
-{
   "id": "2026-12-05-anime-episode-order",
   "date": "2026-12-05",
   "title": "Anime episodes in the right season",
