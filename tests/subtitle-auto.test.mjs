@@ -46,6 +46,20 @@ test('an AI sidecar counts as its language, and any other file is preferred over
   fs.rmSync(v.dir, { recursive: true, force: true });
 });
 
+// The MP4 conversion writes each track as "Movie.en.lilin-tmp.srt" and renames it when it's done. Picked up halfway,
+// the half-written file was served, timed and even replaced by downloads (Evil Dead Burn, Rings of Power S01E01).
+test('a subtitle track the conversion is still writing is not a subtitle yet', () => {
+  const v = tempVideo('en.lilin-tmp', 'en.2.lilin-tmp', 'sv.lilin-tmp');
+  assert.deepEqual([...localLanguages(v.file)], []);
+  assert.equal(findSidecar(v.file, 'en'), null);
+  assert.equal(findSidecar(v.file, 'sv'), null);
+  fs.writeFileSync(v.name('en'), '1\n00:00:01,000 --> 00:00:02,000\nHi\n');
+  fs.writeFileSync(v.name('en.lilin-tmp'), fullSrt('Being written'));
+  assert.equal(findSidecar(v.file, 'en'), v.name('en'), 'a short own file stays put: the temp file is no fuller sibling');
+  assert.ok(fs.existsSync(v.name('en.lilin-tmp')));
+  fs.rmSync(v.dir, { recursive: true, force: true });
+});
+
 // A fake OpenSubtitles: `uploads` is what exists; ai_translated=exclude hides the AI ones like the real API.
 async function withApi(uploads, run) {
   const savedKey = process.env.OPENSUBTITLES_API_KEY;
