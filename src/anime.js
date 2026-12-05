@@ -486,14 +486,19 @@ export function fromAbsolute(ctx, abs) {
   return null;
 }
 const seasonRange = (ctx, n) => ctx.seasons.find((s) => s.n === n) || null;
-// A season the release names (its own counting): TMDB's season n when TMDB has it, else the n-th
-// AniList season (Frieren "S2" = TMDB season 1 from episode 29).
+// A season the release names (its own counting): TMDB's season n when TMDB has it, else the AniList season
+// named as season n, else the n-th AniList season (Frieren "S2" = TMDB season 1 from episode 29).
 // A whole-season batch ("Season 1") holds the Japanese season: when TMDB's season n starts with an
 // AniList season that's shorter (Frieren: 28 of TMDB's 38), that many.
 function namedSeason(ctx, n, { whole = false } = {}) {
   const t = seasonRange(ctx, n);
   const own = whole && t && ctx.entries.find((e) => e.from === t.start && e.episodes > 0);
   if (t) return { start: t.start, count: own ? Math.min(t.count, own.episodes) : t.count };
+  // Seasons split in parts aren't one entry each: Re:Zero's "2nd Season" and "2nd Season Part 2" are both season 2, so
+  // "S04E17" is "4th Season" episode 17 (TMDB: one season of 85), not the 4th entry ("3rd Season").
+  const said = new RegExp(`\\b(?:${n}(?:st|nd|rd|th)\\s+Season|Season\\s+${n})\\b`, 'i');
+  const named = n > 1 ? ctx.entries.filter((x, i) => i > 0 && x.from && (x.titles || []).some((title) => said.test(title))) : [];
+  if (named.length) return { start: named[0].from, count: named.reduce((a, x) => a + (x.episodes ?? 999), 0) };
   const e = ctx.entries[n - 1];
   if (e && e.from) return { start: e.from, count: e.episodes ?? 999 };
   return null;

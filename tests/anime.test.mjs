@@ -164,6 +164,21 @@ test('the show’s name and a season number ("Edgerunners 2 - 03") is that TMDB 
   assert.equal(place('[X] Sword Art Online 2 - 05 [1080p].mkv', sao), 'S2E5');
 });
 
+test('a season named in a release is the AniList season called that, even when seasons come in parts', () => {
+  // TMDB: one season of 85. AniList: 25, 13 + 12 (season 2 in two parts), 16, 19.
+  const rezero = ctxOf({ title: 'Re:ZERO -Starting Life in Another World-', keys: ['Re:ZERO -Starting Life in Another World-', 'Re:Zero kara Hajimeru Isekai Seikatsu'],
+    seasons: [85], entries: [[['Re:Zero kara Hajimeru Isekai Seikatsu'], 25], [['Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season'], 13],
+      [['Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2'], 12], [['Re:Zero kara Hajimeru Isekai Seikatsu 3rd Season'], 16],
+      [['Re:Zero kara Hajimeru Isekai Seikatsu 4th Season'], 19]] });
+  assert.equal(place('ReZERO.-Starting.Life.in.Another.World-.S04E17.Good.Loser.1080p.CR.WEB-DL.DUAL.DDP2.0.H.264.MSubs-ToonsHub.mkv', rezero), 'S1E83');
+  assert.equal(place('[ToonsHub] Re:Zero kara Hajimeru Isekai Seikatsu S02E14 1080p.mkv', rezero), 'S1E39');
+  assert.equal(place('[ToonsHub] Re:Zero kara Hajimeru Isekai Seikatsu S03E01 1080p.mkv', rezero), 'S1E51');
+  assert.equal(place('[ToonsHub] Re:Zero kara Hajimeru Isekai Seikatsu S01E25 1080p.mkv', rezero), 'S1E25');
+  assert.deepEqual(episodesInSeason('[Judas] Re:Zero kara Hajimeru Isekai Seikatsu (Season 2) [1080p] (Batch)', 1, rezero), Array.from({ length: 25 }, (_, i) => 26 + i));
+  // Without such names, the n-th AniList season (Frieren "S2").
+  assert.equal(place('[SubsPlease] Sousou no Frieren S2 - 03 (1080p) [7556A22B].mkv', frieren), 'S1E31');
+});
+
 test('without a context: what the name says, season 1 when it names none', () => {
   assert.deepEqual(episodesIn('[SubsPlease] Dandadan - 05 (1080p) [ABCDEF12].mkv', 1), [5]);
   assert.deepEqual(episodesIn('[SubsPlease] Dandadan S2 - 05 (1080p) [ABCDEF12].mkv', 2), [5]);
