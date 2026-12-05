@@ -111,3 +111,14 @@ test('extras and unmatched videos are left alone', async () => {
   assert.deepEqual(b.calls, []);
   assert.equal(Object.values(b.doctor.state)[0].status, 'nothing');
 });
+
+// Play now's read of the video's own track (Rings of Power S02E01: 9 lines) looked "short" once the download had
+// finished, and the doctor replaced it with an upload instead of reading the finished video's full track.
+test('a partial read of the video’s own track is read again from the finished video, not replaced', async () => {
+  const { doctor, sidecar, calls } = setup({ 'Film.mp4': 'x', 'Film.en.srt': srt(9, 300) }, {
+    refresh: async (file) => { calls.push('refresh'); fs.writeFileSync(file, srt(900, 7000)); return true; },
+  });
+  await doctor.round();
+  assert.deepEqual(calls, ['refresh']);
+  assert.equal(parseCues(fs.readFileSync(sidecar, 'utf8')).length, 900);
+});

@@ -45,7 +45,8 @@ export function fits(text, duration, parseCues) {
 export class SubDoctor {
   // deps: { videos() → paths, infoFor(file), findSidecar(file, lang), ensureSubtitle(file, info, lang),
   //         otherUploads(file, info, lang, srt) → [{ text, label }], parseCues(text), duration(file) → seconds,
-  //         sync(srt, file), busy() → bool, quotaLow() → bool }
+  //         sync(srt, file), busy() → bool, quotaLow() → bool,
+  //         refresh(srt, file) → reads a video's own track again when the file is a read taken while it downloaded }
   constructor({ dataDir, lang = 'en', perRound = 12, now = () => Date.now(), log = console.log, ...deps }) {
     this.deps = deps;
     this.lang = lang;
@@ -134,6 +135,9 @@ export class SubDoctor {
 
   async check(file, vsig, srt) {
     const { parseCues } = this.deps;
+    // Play now's read of the video's own track covers only what had arrived: the finished video has all of it, and
+    // that beats any download (otherwise the partial read looks "short" and is replaced by an upload).
+    if (srt && this.deps.refresh) await this.deps.refresh(srt, file).catch(() => false);
     const text = srt ? decodeSubtitle(fs.readFileSync(srt), this.lang) : null; // UTF-16 or cp1252 isn't "unreadable"
     const duration = await this.deps.duration(file).catch(() => null);
     // Extras, trailers and clips: not worth a download, and a title search would find the main film's subtitles.

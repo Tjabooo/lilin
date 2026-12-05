@@ -7416,6 +7416,7 @@ const subDoctor = new SubDoctor({
   parseCues: subsync.parseCues,
   duration: (file) => converter.probeDuration(file),
   sync: (srt, file) => subsync.ensureSync(srt, file),
+  refresh: (srt, file) => subsync.refreshOwnTrack(srt, file, false),
   quotaLow: () => { const n = subtitles.downloadsLeftToday(); return n != null && n <= 10; }, // leaves room for people pressing play
 });
 const subDoctorRound = () => { if (MEDIA_DIR && subtitles.subtitlesConfigured()) subDoctor.round().catch((e) => console.warn(`[subdoctor] ${e.message}`)); };
