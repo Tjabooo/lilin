@@ -23,7 +23,7 @@ export function episodesIn(name, season, ctx = null) {
   if (!Number.isInteger(season) || season < 0 || season > 99) return [];
   if (ctx) return episodesInSeason(name, season, ctx);
   const standard = standardEpisodes(name, season);
-  return standard.length || /\bS\d{1,2}\s?E\d/i.test(name) ? standard : episodesInSeason(name, season, null);
+  return standard.length || /\bS\d{1,2}\s?EP?\d/i.test(name) ? standard : episodesInSeason(name, season, null);
 }
 
 function standardEpisodes(name, season) {
@@ -32,7 +32,7 @@ function standardEpisodes(name, season) {
   if (x) return [Number(x[1])];
   const long = new RegExp(`\\bSeason\\s*0?${season}\\s+Episode\\s*(\\d{1,3})(?!\\d)`, 'i').exec(normalized);
   if (long) return [Number(long[1])];
-  const m = new RegExp(`\\bS0?${season}\\s?E(\\d{1,3})(?![\\dp])`, 'i').exec(normalized);
+  const m = new RegExp(`\\bS0?${season}\\s?EP?(\\d{1,3})(?![\\dp])`, 'i').exec(normalized);
   if (!m) return [];
   const episodes = [Number(m[1])];
   let tail = normalized.slice(m.index + m[0].length);
@@ -75,7 +75,7 @@ export function episodeQueries(title, season, episode) {
 // without numbers like "Complete Series").
 export function seasonSet(name, title, season, parseName) {
   const n = String(name).replace(/[._]+/g, ' ');
-  if (/\bS\d{1,2}\s?E\d{1,3}\b|\b\d{1,2}x\d{2,3}\b/i.test(n)) return null;
+  if (/\bS\d{1,2}\s?EP?\d{1,3}\b|\b\d{1,2}x\d{2,3}\b/i.test(n)) return null;
   // ("Show S2 - 05" is season 2 episode 5 in anime names: a second S, or two digits each without spaces, for a set.)
   const m = /\bS(\d{1,2})\s?-\s?S(\d{1,2})\b/i.exec(n) || /\bS(\d{2})-(\d{2})\b/i.exec(n)
     || /\bseasons?\s?(\d{1,2})\s?(?:-|to|–)\s?(?:season\s?)?(\d{1,2})\b/i.exec(n);

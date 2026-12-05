@@ -67,7 +67,7 @@ export function parseAnimeName(raw, { file = false } = {}) {
   const at = (re) => { const m = re.exec(core); return m && m.index < cut ? m : null; };
   let m;
   // S01E05, S01E13-E25, and a file's "S01E05-Episode Title" (EMBER) with the dash straight after
-  if ((m = at(/\s(?:-\s)?S(\d{1,2})\s?E(\d{1,4})(?:\s?-\s?E?(\d{1,4})(?=\s))?(?:v\d)?(?=\s|-)/i))) {
+  if ((m = at(/\s(?:-\s)?S(\d{1,2})\s?EP?(\d{1,4})(?:\s?-\s?E?(\d{1,4})(?=\s))?(?:v\d)?(?=\s|-)/i))) {
     seasons = [Number(m[1])];
     episodes = (m[3] && span(Number(m[2]), Number(m[3]))) || [Number(m[2])];
     cut = m.index;
@@ -85,7 +85,10 @@ export function parseAnimeName(raw, { file = false } = {}) {
     const r = /\s(?:-\s)?(\d{1,4})\s?[-~～]\s?(\d{1,4})(?=\s)/.exec(hay);           // " - 001 ~ 170", " 01 - 60"
     const ep = /\s-\s(?:#|EP?\s?)?(\d{1,4})(\.\d)?(?:v\d)?(?:\sEND)?(?=\s)/i.exec(hay) // " - 05", " - 05v2"
       || /\s(?:EP|Episode)\s?(\d{1,4})(\.\d)?(?:v\d)?(?=\s)/i.exec(hay);           // " EP1158"
-    const range = r && span(Number(r[1]), Number(r[2]));
+    // "Cyberpunk - Edgerunners 2 - 03" is episode 3 of "Edgerunners 2", not episodes 2-3: a range pads both ends
+    // alike, and a file's range doesn't start at a lone 2-9 ("Edgerunners 2 - 10").
+    const titleNumber = r && ((/^0/.test(r[2]) && !/^0/.test(r[1])) || (file && /^[2-9]$/.test(r[1])));
+    const range = r && !titleNumber && span(Number(r[1]), Number(r[2]));
     if (range && (!ep || r.index <= ep.index)) {
       episodes = range;
       if (!seasons) cut = base + r.index;
@@ -94,6 +97,16 @@ export function parseAnimeName(raw, { file = false } = {}) {
       else episodes = [Number(ep[1])];
       if (!seasons) cut = base + ep.index;
     }
+  }
+  // A grouped file with the number straight after the title, no dash: "[Seisenshi]_Katekyou_Hitman_REBORN!_004_-_[DVD]",
+  // "[EG]Eureka_Seven_01_BD". Two or three digits (a film can be "Patlabor 2"), never a film's or a part's number; past
+  // 99 only zero-padded or with a checksum (a title can end in "100": "Mob Psycho 100 [BD]").
+  if (file && group && !episodes && !seasons && !special
+    && (m = /\s(\d{2,3})(?:v\d)?(?:\s(?:BD|DVD|TV|END|-))*\s$/i.exec(core))
+    && (m[1].length === 2 || m[1].startsWith('0') || /\[[0-9A-F]{8}\]/i.test(raw))
+    && !/\b(?:movie|film|gekijouban|part|vol|no|chapter|stage|season|cour)\.?$/i.test(core.slice(0, m.index).trim())) {
+    episodes = [Number(m[1])];
+    cut = m.index;
   }
   // Brackets: "(01-170)", "(0001-1071+Movies)", "(Season 2)", "(Seasons 1-4 + Extras)", "(2017-2021)"
   let year = null;

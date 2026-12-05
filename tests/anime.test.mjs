@@ -60,6 +60,24 @@ test('parseName: anime episodes without SxxEyy, group tags never part of a title
   assert.deepEqual(parseName('Severance.S02E03.1080p.mkv'), { title: 'Severance', year: null, season: 2, episode: 3 });
 });
 
+test('file names: numbers straight after the title, "S01EP01", a season number in the title', () => {
+  const ep = (n) => { const x = parseName(n); return x.season == null ? x.title : `${x.title} S${x.season}E${x.episode}`; };
+  assert.equal(ep('[Seisenshi]_Katekyou_Hitman_REBORN!_004_-_[DVD][A3C6ACCD].mp4'), 'Katekyou Hitman REBORN! S1E4');
+  assert.equal(ep('[Seisenshi]_Katekyou_Hitman_REBORN!_104_-_[DVD][F3C6ACCD].mp4'), 'Katekyou Hitman REBORN! S1E104');
+  assert.equal(ep('[EG]Eureka_Seven_01_BD.mp4'), 'Eureka Seven S1E1');
+  assert.equal(ep('[EG]Mobile_Suit_Gundam_SEED_05_BD[HEVC_DualAudio_AI-Upscale].mp4'), 'Mobile Suit Gundam SEED S1E5');
+  assert.equal(ep('[Paradise] Hamtaro 11.mp4'), 'Hamtaro S1E11');
+  assert.equal(ep('[Group] Detective Conan Movie 25.mkv'), 'Detective Conan Movie 25', 'a film’s number');
+  assert.equal(ep('[Group] Mob Psycho 100 [BD].mkv'), 'Mob Psycho 100 [BD]', 'a title ending in a number');
+  assert.equal(ep('[Group] Patlabor 2 [BD].mkv').startsWith('Patlabor 2'), true);
+  assert.equal(ep('Hamtaro 11.mp4'), 'Hamtaro 11', 'without a group tag');
+  assert.equal(ep('Man Vs Wild S01EP03 1080p DSCP WEB-DL Multi Audio AAC2.0 x264-TBMovies.mkv'), 'Man Vs Wild S1E3');
+  assert.deepEqual(episodesIn('Man Vs Wild S01EP03 1080p DSCP WEB-DL.mkv', 1), [3]);
+  assert.equal(ep('[Erai-raws] Cyberpunk - Edgerunners 2 - 03 [1080p NF WEB-DL HEVC EAC3][MultiSub][EC20E7CA].mkv'), 'Cyberpunk - Edgerunners 2 S1E3');
+  assert.equal(ep('[Erai-raws] Cyberpunk - Edgerunners 2 - 10 [1080p NF WEB-DL HEVC EAC3][MultiSub][3A5ED45D].mkv'), 'Cyberpunk - Edgerunners 2 S1E10');
+  assert.deepEqual(parseAnimeName('[HorribleSubs] Black Clover 01 - 60 [720p] [Batch]').episodes.length, 60, 'padded alike: still a range');
+});
+
 test('AniList seasons are placed on TMDB’s count, skipping TMDB seasons AniList doesn’t have', () => {
   assert.deepEqual(frieren.entries.map((e) => e.from), [1, 29]);
   assert.deepEqual(clover.entries.map((e) => e.from), [1, 171]);
