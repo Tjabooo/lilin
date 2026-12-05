@@ -176,6 +176,29 @@ the CPU. See [hardware-acceleration.md](hardware-acceleration.md).
 | `CLEANUP_MIN_AGE_DAYS` | `30` | A download is only cleaned up once it has been on the server this many days. |
 | `CLEANUP_IDLE_DAYS` | `30` | ...and only when nobody has watched it (or, for a show, any of its episodes) in this many days. `node src/cleanup.js` lists what would go; `--run` deletes it now. |
 
+## Nightly janitor
+
+`node tools/janitor.mjs` does the routine housekeeping and writes a report to `<CACHE_DIR>/janitor/reports`.
+Run it nightly: on Windows `scripts\windows\install-janitor-task.ps1` registers the "Lilin janitor" task (05:00),
+elsewhere use cron. `--dry-run` shows what it would do and changes nothing. It frees Cloudflare Access seats
+when they run low, deletes old folders in the quarantine folder that carry a `MANIFEST.tsv` and a date in
+their name (`broken-downloads-20261205`), lists broken videos in the library (zero-filled downloads; report
+only, nothing is moved) and checks the subtitle doctor still runs. The summary goes to `JANITOR_NOTIFY_CMD`
+only when something happened or needs you.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `JANITOR_SEATS_MAX` | `45` | Above this many taken Access seats, free the seats of addresses without a Lilin account and of people idle for `JANITOR_SEAT_IDLE_DAYS`. Owners keep theirs. |
+| `JANITOR_SEAT_IDLE_DAYS` | `15` | Days since the last Cloudflare sign-in. A freed person just takes a seat again when they next sign in. |
+| `JANITOR_QUARANTINE_DIR` | | Folder where files set aside by hand wait. Sizes are reported; nothing without a manifest and a date is deleted. |
+| `JANITOR_QUARANTINE_DAYS` | `14` | Age at which a dated folder with a `MANIFEST.tsv` is deleted. Older leftovers without one are mentioned once a week. |
+| `JANITOR_SWEEP` | `on` | `off` skips the broken-video check. |
+| `JANITOR_SWEEP_DIRS` | `MEDIA_DIR` | Folders to check, separated by `;` or `,`. Each video is read again only when its size or time changes (17 small reads). |
+| `JANITOR_SWEEP_MAX_FILES` | `1500` | Videos checked per night; the rest wait for the next nights, newest first. |
+| `JANITOR_SWEEP_MINUTES` | `15` | The check stops after this long. |
+| `JANITOR_STATE_DIR` | `<CACHE_DIR>/janitor` | State, reports and the Access user list backups. |
+| `JANITOR_NOTIFY_CMD` | | Command that gets the summary on standard input, e.g. a chat bot's post command or `mail -s Lilin you@example.com`. |
+
 ## Download to phone
 
 | Setting | Default | Purpose |
