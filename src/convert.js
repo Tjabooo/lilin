@@ -781,6 +781,8 @@ const tagSeconds = (s) => {
   const m = k && /^(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/.exec(String(tags[k]).trim());
   return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
 };
+// ffprobe's field_order: tt/bb/tb/bt are interlaced; progressive and unknown aren't treated as such.
+export const interlaced = (video) => /^(tt|bb|tb|bt)$/.test(String(video?.field_order || ''));
 const isMedia = (s) => (s.codec_type === 'video' && !s.disposition?.attached_pic) || s.codec_type === 'audio';
 // 0 when no picture or sound stream states its length (older MKV muxers write no DURATION tags).
 function streamLength(info) {
@@ -875,6 +877,8 @@ function plan(input, output, info, encoder, shift = 0, safeAudio = false, sideca
     args.push('-c:v', 'copy', '-tag:v', 'hvc1'); // hvc1 tag required by Apple players
   } else {
     reencode = true;
+    // Interlaced video (DVD and TV recordings in MPEG-2 or VC-1) would show combing on every movement in a browser.
+    if (interlaced(video)) args.push('-vf', 'bwdif=mode=send_frame:deint=interlaced');
     args.push(...(encoder === 'nvenc'
       ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '21', '-b:v', '0']
       : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20']),

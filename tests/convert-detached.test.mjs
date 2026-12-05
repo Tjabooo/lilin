@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 // half-done encode: the next server start finds the run folder and finishes the job.
 const run = promisify(execFile);
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+const FFPROBE = process.env.FFPROBE || 'ffprobe';
 const RUNNER = fileURLToPath(new URL('../src/convert-runner.js', import.meta.url));
 
 async function ffmpegReady(t) {
@@ -106,6 +107,30 @@ test('new conversions run in their own process and leave nothing behind', { time
   assert.ok(ok, 'the MP4 copy was made');
   assert.ok(sawRun, 'through a run folder (a separate process)');
   assert.ok(await waitFor(() => readdirSync(path.join(dir, '.lilin-convert-runs')).length === 0, 5000), 'run folder removed');
+});
+
+test('interlaced video is deinterlaced when it is re-encoded', { timeout: 60000 }, async (t) => {
+  if (!(await ffmpegReady(t))) return;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-interlaced-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const mkv = path.join(dir, 'Old.Show.S01E01.DVD.mkv');
+  // An MPEG-2 DVD rip: 50 moving pictures a second woven into 25 interlaced frames, top field first.
+  await run(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=50:d=2', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+    '-vf', 'tinterlace=mode=interleave_top,setfield=tff', '-c:v', 'mpeg2video', '-b:v', '4M', '-flags', '+ilme+ildct', '-field_order', 'tt',
+    '-c:a', 'mp2', '-y', mkv]);
+  const field = async (f) => JSON.parse((await run(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=field_order', '-of', 'json', f])).stdout).streams[0].field_order;
+  if (!['tt', 'bb', 'tb', 'bt'].includes(await field(mkv))) { t.skip('this ffmpeg writes no interlaced MPEG-2'); return; }
+  // ffmpeg's interlace detector: how many frames still look like two fields woven together.
+  const combed = async (f) => {
+    const { stderr } = await run(FFMPEG, ['-hide_banner', '-i', f, '-vf', 'idet', '-an', '-f', 'null', '-']);
+    const m = [...stderr.matchAll(/Multi frame detection: TFF:\s*(\d+)\s*BFF:\s*(\d+)\s*Progressive:\s*(\d+)/g)].at(-1);
+    return { interlaced: Number(m[1]) + Number(m[2]), progressive: Number(m[3]) };
+  };
+  const convert = await import('../src/convert.js?interlaced-test');
+  await convert.startConverter({ dataDir: dir, listCandidates: async () => [{ file: mkv, deleteOriginal: false }] });
+  assert.ok(await waitFor(() => existsSync(convert.twinPath(mkv)), 40000), 'the MP4 copy was made');
+  const out = await combed(convert.twinPath(mkv));
+  assert.ok(out.progressive > out.interlaced * 3, `no combing left (${JSON.stringify(out)})`);
 });
 
 test('a source that breaks off partway gets no MP4 copy in place of the whole video', { timeout: 60000 }, async (t) => {

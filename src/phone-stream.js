@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isHdr, capabilities } from './travel.js';
 import { trackChild } from './load.js';
-import { mediaLength } from './convert.js';
+import { mediaLength, interlaced } from './convert.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -58,7 +58,8 @@ export const segmentIndex = (name) => { const m = /^s(\d{5})\.ts$/.exec(name); r
 
 // Never upscale, square pixels, even sizes; HDR tone-mapped to SDR (phones get BT.709 H.264).
 export function videoFilter(video, height, { tonemap = true } = {}) {
-  const scale = `scale='trunc(min(${height},ih)*dar/2+0.5)*2':'trunc(min(${height},ih)/2)*2':flags=bicubic,setsar=1`;
+  const deint = interlaced(video) ? 'bwdif=mode=send_frame:deint=interlaced,' : ''; // DVD/TV recordings: no combing
+  const scale = `${deint}scale='trunc(min(${height},ih)*dar/2+0.5)*2':'trunc(min(${height},ih)/2)*2':flags=bicubic,setsar=1`;
   if (!tonemap || !isHdr(video)) return `${scale},format=yuv420p`;
   const tin = video.color_transfer === 'arib-std-b67' ? 'arib-std-b67' : 'smpte2084';
   return `${scale},zscale=tin=${tin}:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,format=gbrpf32le,`

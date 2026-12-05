@@ -156,3 +156,9 @@ test('two restarts at once leave one ffmpeg running, the one the session tracks'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('interlaced video is deinterlaced before scaling in the phone stream', () => {
+  assert.match(videoFilter({ field_order: 'tt' }, 720), /^bwdif=mode=send_frame:deint=interlaced,scale=/);
+  assert.match(videoFilter({ field_order: 'bt' }, 720), /^bwdif/);
+  for (const field_order of ['progressive', 'unknown', undefined]) assert.match(videoFilter({ field_order }, 720), /^scale=/);
+});
