@@ -48,3 +48,22 @@ test('an episode that is not the same one is refused', { skip: !haveFfmpeg && 'n
   assert.equal(probe(target).streams.filter((s) => s.codec_type === 'audio').length, 1, 'left as it was');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('copies whose starts fall between two 10 ms frames still line up', { skip: !haveFfmpeg && 'no ffmpeg' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-dub-'));
+  dubGraft.init({ dataDir: dir });
+  const source = path.join(dir, 'Show - 03 [Dual Audio].mkv');
+  assert.equal(ffmpeg(['-f', 'lavfi', '-i', 'sine=f=440:d=200', '-f', 'lavfi', '-i', pattern, '-map', '0', '-map', '1', '-c:a', 'flac',
+    '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=jpn', source]).status, 0);
+  const sPlan = await dubGraft.audioPlan(source);
+  // On and a quarter / half / three quarters of a frame off the source's grid: plain 10 ms blocks scored 0.37 on one.
+  for (const offset of [2.5, 2.5025, 2.505, 2.5075]) {
+    const target = path.join(dir, `Show - 03 ${offset}.mka`);
+    assert.equal(ffmpeg(['-ss', String(offset), '-i', source, '-map', '0:a:1', '-c:a', 'flac', '-metadata:s:a:0', 'language=jpn', target]).status, 0);
+    const r = await dubGraft.findShift(target, source, await dubGraft.audioPlan(target), sPlan);
+    assert.equal(r.error, undefined, `${offset}: ${r.error}`);
+    assert.ok(r.score > 0.8, `${offset}: score ${r.score}`);
+    assert.ok(Math.abs(r.shift - offset) < 0.006, `${offset}: shift ${r.shift}`);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});

@@ -23,13 +23,20 @@ const MIN_SCORE = 0.45;       // correlation a match needs to count
 const TMP_TAG = '.lilin-tmp'; // convert.js isTempFile: scans skip it
 
 let stateFile = null;
-let state = { v: 2, grafted: {}, failed: {}, tries: {}, english: {} };
+let state = { v: 3, grafted: {}, failed: {}, tries: {}, english: {} };
 
 export function init({ dataDir }) {
   stateFile = path.join(dataDir, 'dub-graft.json');
   try { state = { grafted: {}, failed: {}, tries: {}, english: {}, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch { /* first run */ }
   // v2 (2026-11-21): fetches queued before then lost their episode list and asked for whole seasons. Start over.
   if (!state.v) { state.tries = {}; state.v = 2; save(); }
+  // v3 (2026-12-05): the matcher measured loudness on one 10 ms grid, so copies starting half a frame apart could
+  // score under MIN_SCORE (JoJo 22: 0.43), and a source cut short read as "score -Infinity". Pairs it refused for
+  // not matching get one more try with the overlapping two-grid matcher.
+  if (state.v < 3) {
+    for (const [k, f] of Object.entries(state.failed)) if (/didn't match/.test(f?.error || '')) delete state.failed[k];
+    state.v = 3; save();
+  }
 }
 function save() {
   if (!stateFile) return;
@@ -114,16 +121,25 @@ export async function audioPlan(file) {
 }
 
 // Loudness every 10 ms from `start` for `length` seconds, normalised (mean 0, deviation 1).
-async function envelope(file, streamIndex, start, length) {
+async function samplesOf(file, streamIndex, start, length) {
   const raw = await run(FFMPEG, ['-v', 'error', '-ss', String(Math.max(0, start)), '-t', String(length), '-i', file,
     '-map', `0:${streamIndex}`, '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-'], { binary: true });
-  const samples = new Int16Array(raw.buffer, raw.byteOffset, Math.floor(raw.length / 2));
-  const n = Math.floor(samples.length / FRAME);
+  return new Int16Array(raw.buffer, raw.byteOffset, Math.floor(raw.length / 2));
+}
+
+// Loudness per 10 ms step, each measured over 20 ms (SPAN frames), starting `phase` samples in. The overlap keeps two
+// copies whose step grids sit half a frame apart comparable: with plain 10 ms blocks a 5 ms offset alone dropped a
+// perfect match to a score of 0.37 (the copies' starts fall anywhere between two of our frames).
+const SPAN = 2;
+function envelope(samples, phase = 0) {
+  const width = SPAN * FRAME;
+  const n = Math.max(0, Math.floor((samples.length - phase - width) / FRAME) + 1);
   const env = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     let sum = 0;
-    for (let j = i * FRAME; j < (i + 1) * FRAME; j++) sum += samples[j] * samples[j];
-    env[i] = Math.log1p(Math.sqrt(sum / FRAME));
+    const from = phase + i * FRAME;
+    for (let j = from; j < from + width; j++) sum += samples[j] * samples[j];
+    env[i] = Math.log1p(Math.sqrt(sum / width));
   }
   // Changes in loudness, not loudness itself: two masters at different volumes still line up.
   const diff = new Float64Array(Math.max(0, n - 1));
@@ -134,27 +150,40 @@ async function envelope(file, streamIndex, start, length) {
   return diff;
 }
 
-// Shift (seconds) such that the source at time t + shift is the target at time t, and how sure (0..1).
-async function shiftAt(target, tTrack, source, sTrack, at) {
-  const reach = Math.min(REACH, at);
-  const [a, b] = await Promise.all([envelope(target, tTrack, at, WINDOW), envelope(source, sTrack, at - reach, WINDOW + reach + REACH)]);
-  if (a.length < FPS * 30) return null;
-  let best = -Infinity, bestLag = 0;
+// Best lag of a inside b: { lag (frames, with a parabolic fraction), score }, or null when b can't hold a.
+function bestLag(a, b) {
   const maxLag = b.length - a.length;
-  const scores = new Float64Array(Math.max(0, maxLag + 1));
+  if (maxLag < 0) return null;
+  const scores = new Float64Array(maxLag + 1);
+  let best = -Infinity, at = 0;
   for (let lag = 0; lag <= maxLag; lag++) {
     let s = 0;
     for (let i = 0; i < a.length; i++) s += a[i] * b[i + lag];
     scores[lag] = s / a.length;
-    if (scores[lag] > best) { best = scores[lag]; bestLag = lag; }
+    if (scores[lag] > best) { best = scores[lag]; at = lag; }
   }
-  // Parabolic interpolation between frames for a finer shift.
   let frac = 0;
-  if (bestLag > 0 && bestLag < maxLag) {
-    const l = scores[bestLag - 1], r = scores[bestLag + 1], d = l - 2 * best + r;
+  if (at > 0 && at < maxLag) {
+    const l = scores[at - 1], r = scores[at + 1], d = l - 2 * best + r;
     if (d < 0) frac = 0.5 * (l - r) / d;
   }
-  return { shift: (bestLag + frac) / FPS - reach, score: best };
+  return { lag: at + frac, score: best };
+}
+
+// Shift (seconds) such that the source at time t + shift is the target at time t, and how sure (0..1).
+// The source is measured on two grids half a frame apart and the better one counts, so wherever the copies' starts
+// fall between our 10 ms frames, one grid is within a quarter frame of the target's.
+async function shiftAt(target, tTrack, source, sTrack, at) {
+  const reach = Math.min(REACH, at);
+  const [ta, sb] = await Promise.all([samplesOf(target, tTrack, at, WINDOW), samplesOf(source, sTrack, at - reach, WINDOW + reach + REACH)]);
+  const a = envelope(ta);
+  if (a.length < FPS * 30) return null;
+  let found = null;
+  for (const phase of [0, FRAME / 2]) {
+    const r = bestLag(a, envelope(sb, phase));
+    if (r && (!found || r.score > found.score)) found = { shift: (r.lag + phase / FRAME) / FPS - reach, score: r.score };
+  }
+  return found || { short: sb.length / RATE };
 }
 
 // How far the source copy is from the target, or { error } when they don't line up.
@@ -162,11 +191,12 @@ export async function findShift(target, source, tPlan, sPlan) {
   const length = Math.min(tPlan.duration, sPlan.duration);
   if (length < 120) return { error: 'too short to line up' };
   const points = [Math.min(120, length * 0.15), Math.max(length * 0.65, Math.min(120, length * 0.15) + WINDOW)]
-    .filter((p) => p + WINDOW <= tPlan.duration + 1);
+    .filter((p) => p + WINDOW <= length + 1);
   if (!points.length) return { error: 'too short to line up' };
   const found = [];
   for (const at of points) {
     const r = await shiftAt(target, tPlan.japanese.index, source, sPlan.japanese.index, at);
+    if (r?.short != null) return { error: `the dual-audio copy's audio stops ${Math.round(r.short)} s after ${Math.round(at - Math.min(REACH, at))} s (an unfinished file or a different cut)` };
     if (!r || r.score < MIN_SCORE) return { error: `the audio didn't match at ${Math.round(at)} s (score ${r ? r.score.toFixed(2) : 'none'})` };
     found.push(r);
   }
