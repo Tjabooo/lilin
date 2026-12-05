@@ -214,7 +214,9 @@ impl Discover {
         }
         let st = &cx.state;
         let data = crate::logic::home_rows(&st.library, &st.shows, &st.progress, &st.continue_hidden, st.setting("skipFiller") == "skip");
-        let cards: Vec<Card> = data.cont.iter().filter_map(|f| browse::continue_card(cx, f, data.up_next.contains(s(f, "id")))).collect();
+        // Play now videos still downloading first (just watched), then the library's.
+        let mut cards: Vec<Card> = crate::logic::play_now_resumes(&st.pending, &st.library, &st.progress, &st.continue_hidden).iter().map(browse::play_now_card).collect();
+        cards.extend(data.cont.iter().filter_map(|f| browse::continue_card(cx, f, data.up_next.contains(s(f, "id")))));
         if cards.is_empty() {
             None
         } else {

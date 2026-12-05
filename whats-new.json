@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-05-audio-language-first",
+  "date": "2026-12-05",
+  "title": "Films start in the right language",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more starting in a dub",
+      "text": "Some downloads put a dubbed track first, like Russian on an English film or Italian on a 4K copy. Lilin now starts on the language the film or show was made in (or your Audio language setting), on the website, Play now and the TV apps. You can still change it in the Audio menu."
+    },
+    {
+      "kind": "fix",
+      "title": "Continue watching on the TV keeps films that are still downloading",
+      "text": "Stop a film you started with Play now and it shows up in Continue watching right away, even before the download has finished. Picking it carries on where you left off."
+    },
+    {
+      "kind": "fix",
+      "title": "TV subtitle menu",
+      "text": "A short subtitle list no longer scrolls its heading out of view, it says when no subtitles were found, and Play now films on the TV get an Audio section to switch language."
+    }
+  ]
+},
+{
   "id": "2026-12-05-recent-searches-sync",
   "date": "2026-12-05",
   "title": "Recent searches follow you",

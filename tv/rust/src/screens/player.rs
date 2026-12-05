@@ -31,6 +31,8 @@ const SUB_FETCH: u32 = 6;
 const SUB_FILE: u32 = 7;
 /// The forced track (only the lines spoken in another language, and signs), shown while subtitles are off.
 const FORCED_FILE: u32 = 15;
+/// Play now: the same stream again with another audio track (its tag carries the track's stream index).
+const PART_AUDIO: u32 = 16;
 
 const TICK_T: u32 = 20;
 const OSD_T: u32 = 21;
@@ -177,6 +179,8 @@ enum MenuAct {
     None,
     Subs(String, String),
     Audio(i32),
+    /// Play now: a stream index of the downloading file (the server makes the stream with that track).
+    PartAudio(i64),
     Autoplay(bool),
 }
 
@@ -198,6 +202,9 @@ pub struct Player {
     /// Play now: subtitles read from the still-downloading video grow as it arrives; checked every minute and
     /// loaded again while the server says they're growing (once more when they stop).
     sub_url: String,
+    /// The audio language to start on ('en'): the server's pick when a dub comes first, or the track chosen in
+    /// the menu. Applied whenever the stream opens (a reopen starts on the file's default track again).
+    want_audio: String,
     sub_watch: bool,
     sub_growing: bool,
     sub_ticks: u32,
@@ -317,6 +324,7 @@ impl Player {
             song_tries: -1,
             upgrade_ticks: 0,
             sub_url: String::new(),
+            want_audio: String::new(),
             sub_watch: false,
             sub_growing: false,
             sub_ticks: 0,
@@ -793,6 +801,22 @@ impl Player {
     fn shown_cues(&self) -> &[Cue] {
         if self.sub_lang.is_empty() { &self.forced } else { &self.cues }
     }
+    /// Starts on the wanted audio language when the file has it and isn't already playing it (a Russian
+    /// voice-over first on an English film).
+    fn apply_audio(&mut self) {
+        if self.want_audio.is_empty() || crate::util::b(&self.f, "part") {
+            return;
+        }
+        let audio: Value = serde_json::from_str(&av::audio()).unwrap_or(Value::Null);
+        let current = i(&audio, "current").unwrap_or(-1);
+        let tracks = arr(&audio, "tracks");
+        if tracks.iter().any(|t| i(t, "index") == Some(current) && logic::audio_code(s(t, "language")) == self.want_audio) {
+            return;
+        }
+        if let Some(idx) = tracks.iter().find(|t| logic::audio_code(s(t, "language")) == self.want_audio).and_then(|t| i(t, "index")) {
+            av::select_audio(idx as i32);
+        }
+    }
     /// Play now videos (still downloading) are "part" to the subtitle endpoints.
     fn media_kind(&self) -> &'static str {
         if crate::util::b(&self.f, "part") { "part" } else { "lib" }
@@ -808,12 +832,31 @@ impl Player {
         ];
         for l in langs {
             let code = String::from(s(l, "code"));
-            let name = String::from(s(l, "name"));
+            if code.is_empty() {
+                continue;
+            }
+            let name = String::from(if s(l, "name").is_empty() { s(l, "code") } else { s(l, "name") });
             items.push(MenuItem { head: false, label: name.clone(), on: self.sub_lang == code, act: MenuAct::Subs(code, name) });
+        }
+        if items.len() == 2 {
+            items.push(MenuItem { head: false, label: String::from(t!("None found for this one yet")), on: false, act: MenuAct::None });
         }
         let audio: Value = serde_json::from_str(&av::audio()).unwrap_or(Value::Null);
         let tracks = arr(&audio, "tracks");
-        if tracks.len() > 1 {
+        // Play now streams carry one track, made on the server: its menu lists the file's tracks instead.
+        let part_tracks = if crate::util::b(&self.f, "part") { arr(&self.f, "tracks").to_vec() } else { Vec::new() };
+        if part_tracks.len() > 1 {
+            let current = i(&self.f, "audio").unwrap_or(-1);
+            items.push(MenuItem { head: true, label: String::from(t!("Audio")), on: false, act: MenuAct::None });
+            for (n, tr) in part_tracks.iter().enumerate() {
+                let idx = i(tr, "index").unwrap_or(-1);
+                let lang = s(tr, "language");
+                let name_lang = if lang.is_empty() { t!("Track {0}", (n + 1).to_string()) } else { lang.to_uppercase() };
+                let ch = i(tr, "channels").filter(|c| *c > 0).map(|c| alloc::format!("{} ch", c)).unwrap_or_default();
+                let label = crate::util::join(&[&name_lang, s(tr, "title"), &ch], " · ");
+                items.push(MenuItem { head: false, label, on: idx == current, act: MenuAct::PartAudio(idx) });
+            }
+        } else if tracks.len() > 1 {
             let current = i(&audio, "current").unwrap_or(-1);
             items.push(MenuItem { head: true, label: String::from(t!("Audio")), on: false, act: MenuAct::None });
             for tr in tracks {
@@ -1131,7 +1174,8 @@ impl Screen for Player {
         // Menu
         if let Some(items) = &self.menu {
             let n = items.len();
-            let h = (48.0 + items.iter().map(|m| if m.head { 52.0 } else { 62.0 }).sum::<f32>()).min(760.0);
+            let total = 48.0 + items.iter().map(|m| if m.head { 52.0 } else { 62.0 }).sum::<f32>();
+            let h = total.min(760.0);
             let r = rect(1920.0 - ui::EDGE - 580.0, 120.0, 580.0, h);
             let labels: Vec<(bool, String, bool)> = items.iter().map(|m| (m.head, m.label.clone(), m.on)).collect();
             let sel = self.menu_i;
@@ -1146,8 +1190,9 @@ impl Screen for Player {
                 }
                 before += if it.0 { 52.0 } else { 62.0 };
             }
-            if before > h - 160.0 {
-                y -= before - (h - 160.0);
+            // Only a list taller than the panel scrolls (a short one scrolled its heading out of view).
+            if total > h && before > h - 160.0 {
+                y -= (before - (h - 160.0)).min(total - h);
             }
             for (k, (head, label, on)) in labels.iter().enumerate() {
                 if *head {
@@ -1210,6 +1255,7 @@ impl Screen for Player {
                     let act = self.menu.as_ref().and_then(|m| m.get(self.menu_i)).map(|m| match &m.act {
                         MenuAct::Subs(c, n) => MenuAct::Subs(c.clone(), n.clone()),
                         MenuAct::Audio(i) => MenuAct::Audio(*i),
+                        MenuAct::PartAudio(i) => MenuAct::PartAudio(*i),
                         MenuAct::Autoplay(on) => MenuAct::Autoplay(*on),
                         MenuAct::None => MenuAct::None,
                     });
@@ -1221,9 +1267,21 @@ impl Screen for Player {
                             }
                             self.set_subs(cx, &code, &name);
                         }
-                        Some(MenuAct::Audio(i)) => {
-                            if !av::select_audio(i) {
+                        Some(MenuAct::Audio(n)) => {
+                            if !av::select_audio(n) {
                                 cx.toast(t!("This audio track can’t be picked here."));
+                            } else {
+                                // Kept across a reopen (the stream starts on its default track again).
+                                let audio: Value = serde_json::from_str(&av::audio()).unwrap_or(Value::Null);
+                                if let Some(tr) = arr(&audio, "tracks").iter().find(|t| i(t, "index") == Some(n as i64)) {
+                                    self.want_audio = logic::audio_code(s(tr, "language"));
+                                }
+                            }
+                        }
+                        Some(MenuAct::PartAudio(idx)) => {
+                            if idx >= 0 && Some(idx) != i(&self.f, "audio") {
+                                let url = alloc::format!("/api/part/open?id={}&audio={}", crate::util::enc(s(&self.f, "id")), idx);
+                                cx.get(&url, self.sid, PART_AUDIO);
                             }
                         }
                         Some(MenuAct::Autoplay(on)) => {
@@ -1317,8 +1375,33 @@ impl Screen for Player {
                     return;
                 }
                 self.stream = alloc::format!("{}{}", cx.server, s(&res.json, "url"));
+                if self.want_audio.is_empty() {
+                    self.want_audio = String::from(s(&res.json, "preferAudio"));
+                }
                 let at = self.start_at;
                 self.open_stream(cx, at);
+            }
+            PART_AUDIO => {
+                if !res.ok() || !crate::util::b(&res.json, "ready") {
+                    let e = if res.ok() { String::from(t!("Loading…")) } else { res.error() };
+                    cx.toast(&t!("Couldn’t switch the audio: {0}", e));
+                    return;
+                }
+                let at = self.playing_at();
+                self.time = at;
+                self.save(cx, true);
+                for k in ["url", "adaptiveUrl", "audio"] {
+                    self.f[k] = res.json.get(k).cloned().unwrap_or(Value::Null);
+                }
+                let url = if self.adaptive && !s(&res.json, "adaptiveUrl").is_empty() { s(&res.json, "adaptiveUrl") } else { s(&res.json, "url") };
+                self.stream = alloc::format!("{}{}", cx.server, url);
+                self.spinner = Some(String::from(t!("Loading…")));
+                av::close();
+                self.open_at = at;
+                self.reopening = true;
+                self.retries = 0;
+                self.timers[4] = cx.timer(1.0, self.sid, REOPEN_T);
+                cx.redraw();
             }
             SONG => {
                 match res.json.get("song").filter(|v| v.is_object()) {
@@ -1391,6 +1474,9 @@ impl Screen for Player {
                 }
             }
             LANGS_MENU => {
+                if !res.ok() {
+                    cx.toast(&t!("Couldn’t get those subtitles: {0}", res.error()));
+                }
                 let langs = arr(&res.json, "languages").to_vec();
                 self.build_menu(&langs);
             }
@@ -1606,6 +1692,7 @@ impl Screen for Player {
             }
             6 => {
                 self.duration = value / 1000.0;
+                self.apply_audio();
                 let at = self.open_at;
                 if at > 5.0 {
                     self.time = at;

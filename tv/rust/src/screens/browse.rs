@@ -61,6 +61,8 @@ pub enum Act {
     Film(String),
     Resume(String, f64),
     Pending(String),
+    /// Continue watching a Play now video still downloading: (pending key, season, episode) through Play.
+    PlayNow(String, i64, i64),
     Svt(Value),
     /// Handled by the screen that owns the card (genre tiles, categories, See all).
     Local(u32),
@@ -273,6 +275,20 @@ pub fn continue_card(cx: &Cx, f: &Value, up_next: bool) -> Option<Card> {
         }
     }
     Some(c)
+}
+/// Continue watching for a Play now video that hasn't reached the library yet (logic::play_now_resumes).
+pub fn play_now_card(r: &crate::logic::PlayNowResume) -> Card {
+    let p = &r.pending;
+    let mut c = Card::new(alloc::format!("playnow:{}", p.key), Kind::Wide, p.title.clone(), Act::PlayNow(p.key.clone(), r.season, r.episode));
+    c.img = if !p.backdrop.is_empty() { p.backdrop.clone() } else { p.poster.clone() };
+    c.back = c.img.clone();
+    let ep = if p.tv && r.season > 0 { t!("S{0} E{1}", logic::pad2(r.season), logic::pad2(r.episode)) } else { String::new() };
+    c.sub = crate::util::join(&[&ep, &logic::minutes_left(&r.progress)], " · ");
+    let time = crate::util::f(&r.progress, "time").unwrap_or(0.0);
+    let dur = crate::util::f(&r.progress, "duration").unwrap_or(1.0).max(1.0);
+    c.bar = Some(Some((time / dur).min(1.0) as f32));
+    c.hero = Some(serde_json::json!({ "title": c.title, "overview": "", "type": if p.tv { "tv" } else { "movie" }, "year": p.year.parse::<i64>().ok() }));
+    c
 }
 pub fn svt_owned(cx: &mut Cx, title: &str) -> bool {
     let k = crate::util::search_key(title);
@@ -869,6 +885,15 @@ pub fn open(cx: &mut Cx, c: &Card) -> bool {
         Act::Resume(fid, at) => {
             if let Some(file) = cx.state.file(fid).cloned() {
                 super::player::play(cx, &file, *at, false);
+            }
+        }
+        Act::PlayNow(key, season, episode) => {
+            let Some(p) = cx.state.pending.iter().find(|p| &p.key == key).cloned() else { return true };
+            let tmdb = p.tmdb_id.parse::<i64>().unwrap_or(0);
+            if tmdb > 0 {
+                let art = if !p.backdrop.is_empty() { p.backdrop.clone() } else { p.poster.clone() };
+                let sub = if p.tv { t!("S{0} E{1}", logic::pad2(*season), logic::pad2(*episode)) } else { String::new() };
+                super::ready::play_first(cx, super::ready::Target { tv: p.tv, tmdb, season: *season, episode: *episode, title: p.title.clone(), sub, art, allow_cam: false });
             }
         }
         Act::Pending(key) => {

@@ -237,7 +237,7 @@ impl Ready {
                 // Play now: a stream of a video that's still downloading (the player's `part`).
                 let mut f = serde_json::json!({ "id": s(&p, "id"), "part": true, "url": s(&p, "url"), "adaptiveUrl": s(&p, "adaptiveUrl"), "title": if s(&p, "title").is_empty() { self.x.title.as_str() } else { s(&p, "title") },
                     "filmTitle": self.x.title, "still": self.x.art });
-                for k in ["mediaKey", "show", "season", "episode"] {
+                for k in ["mediaKey", "show", "season", "episode", "tracks", "audio"] {
                     if let Some(v) = p.get(k) {
                         f[k] = v.clone();
                     }

@@ -33,6 +33,8 @@ window.LilinTvStrings = {
   'Clear': 'Rensa',
   'Continue watching': 'Fortsätt titta',
   'Couldn’t get those subtitles: {0}': 'Kunde inte hämta undertexterna: {0}',
+  'Couldn’t switch the audio: {0}': 'Kunde inte byta ljudspår: {0}',
+  'None found for this one yet': 'Inga hittade för den här än',
   'Couldn’t load seasons: {0}': 'Kunde inte läsa in säsonger: {0}',
   'Couldn’t restore your playback position.': 'Kunde inte hitta var du slutade.',
   'Discover': 'Upptäck',

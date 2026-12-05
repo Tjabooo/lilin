@@ -115,6 +115,7 @@ import { checkConfig } from './config-check.js';
 import { raiseServer } from './priority.js';
 import { startPlaybackGuard } from './playback-guard.js';
 import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone } from './phone-stream.js';
+import { preferredAudio, audioCode } from './audio-pref.js';
 import { creditsSong } from '../public/credits-song.js';
 import { PartialStreams, parsePartialId, roomGate } from './partial-stream.js';
 import { ColdStarts, THROTTLE_BPS } from './cold-start.js';
@@ -3512,10 +3513,13 @@ async function partialLink(req, id, { audio = null, user = null } = {}) {
   const tracks = partialTracks(entry.info);
   let chosen = audio != null ? tracks.find((t) => t.index === Number(audio)) || null : null; // Number(null) is stream 0
   if (!chosen && audio == null && user && tracks.length > 1 && wantsDub(user, infoFor(entry.file)?.title)) chosen = tracks.find((t) => /^(en|eng|english)$/i.test(t.language || '')) || null;
+  // A dub first (a Russian voice-over on an English film): their language / the original instead.
+  if (!chosen && audio == null && tracks.length > 1) chosen = await audioPreference(user, entry.finalFile || entry.file, tracks).catch(() => null);
   const variant = chosen ? `phone1080-a${chosen.index}` : 'phone1080';
+  const abr = chosen ? `abr-a${chosen.index}` : 'abr';
   const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;
   return { ready: true, status, url: `/play/part/${id}/${variant}/${exp}/${signPlay('part', id, variant, exp)}/index.m3u8`,
-    adaptiveUrl: `/play/part/${id}/abr/${exp}/${signPlay('part', id, 'abr', exp)}/master.m3u8`,
+    adaptiveUrl: `/play/part/${id}/${abr}/${exp}/${signPlay('part', id, abr, exp)}/master.m3u8`,
     sourceHeight: entry.info.height || null, tracks, audio: chosen ? chosen.index : (pickAudio(entry.info.audios || [])?.index ?? null) };
 }
 // A still-downloading video's audio tracks, the way the player's Audio menu lists them.
@@ -3777,7 +3781,7 @@ async function convertStatusFor(user, plays) {
 
 // The file a signed /play/ path names, once its signature checks out (expiry is the caller's business).
 function verifiedPlayPath(pathname) {
-  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tv|abr|phone(?:1080|720)(?:-a\d{1,5})?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
+  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tv|abr(?:-a\d{1,5})?|phone(?:1080|720)(?:-a\d{1,5})?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
   if (!m) throw new HttpError(404, 'Not found.');
   const [, kind, id, variant, exp, sig] = m;
   const expected = signPlay(kind, id, variant, exp);
@@ -3790,7 +3794,8 @@ function verifiedPlayPath(pathname) {
 async function handlePlay(req, res, url) {
   const { kind, id, variant, exp } = verifiedPlayPath(url.pathname);
   if (exp < Date.now() / 1000) throw new HttpError(410, 'This link has expired. Start playback again.');
-  if (variant === 'abr') return sendAdaptiveMaster(req, res, url, { kind, id, exp });
+  const abr = /^abr(?:-a(\d{1,5}))?$/.exec(variant);
+  if (abr) return sendAdaptiveMaster(req, res, url, { kind, id, exp, audio: abr[1] != null ? Number(abr[1]) : null });
   if (kind === 'part') {
     if (!PHONE_VARIANT.test(variant)) throw new HttpError(404, 'Not found.');
     return sendPartialPiece(req, res, url, { id, variant });
@@ -3824,10 +3829,10 @@ export const ADAPTIVE_RUNGS = [
   { quality: '1080', bandwidth: 8_000_000, average: 6_200_000, codecs: 'avc1.640028,mp4a.40.2' },
   { quality: '720', bandwidth: 3_200_000, average: 2_600_000, codecs: 'avc1.64001f,mp4a.40.2' },
 ];
-export function adaptiveMaster(rungUrl) {
+export function adaptiveMaster(rungUrl, audio = null) {
   const lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-INDEPENDENT-SEGMENTS'];
   for (const r of ADAPTIVE_RUNGS) {
-    lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${r.bandwidth},AVERAGE-BANDWIDTH=${r.average},CODECS="${r.codecs}"`, rungUrl(`phone${r.quality}`));
+    lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${r.bandwidth},AVERAGE-BANDWIDTH=${r.average},CODECS="${r.codecs}"`, rungUrl(`phone${r.quality}${audio != null ? `-a${audio}` : ''}`));
   }
   return lines.join('\n') + '\n';
 }
@@ -3847,18 +3852,19 @@ function sendSpeedtest(req, res, kb) {
   res.on('close', () => { sent = total; }); // gone early: stop writing
   pump();
 }
-function adaptiveLink(kind, id) {
+function adaptiveLink(kind, id, audio = null) {
   const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;
-  return { url: `/play/${kind}/${id}/abr/${exp}/${signPlay(kind, id, 'abr', exp)}/master.m3u8`, ext: 'm3u8', adaptive: true };
+  const abr = audio != null ? `abr-a${audio}` : 'abr';
+  return { url: `/play/${kind}/${id}/${abr}/${exp}/${signPlay(kind, id, abr, exp)}/master.m3u8`, ext: 'm3u8', adaptive: true };
 }
-async function sendAdaptiveMaster(req, res, url, { kind, id, exp }) {
+async function sendAdaptiveMaster(req, res, url, { kind, id, exp, audio = null }) {
   if (url.pathname.split('/').pop() !== 'master.m3u8') throw new HttpError(404, 'Not found.');
   if (kind !== 'part') {
     const file = await streamFile(kind, id, 'phone1080');
     if (!fs.existsSync(file)) throw new HttpError(404, 'That file is no longer on the server.');
   }
   // Relative to /play/<kind>/<id>/abr/<exp>/<sig>/, so it works the same through the TV gateway.
-  const body = adaptiveMaster((variant) => `../../../${variant}/${exp}/${signPlay(kind, id, variant, exp)}/index.m3u8`);
+  const body = adaptiveMaster((variant) => `../../../${variant}/${exp}/${signPlay(kind, id, variant, exp)}/index.m3u8`, audio);
   res.writeHead(200, { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': Buffer.byteLength(body) });
   return res.end(req.method === 'HEAD' ? undefined : body);
 }
@@ -3993,6 +3999,34 @@ const infoFor = (file) => {
   const show = parsed.season != null ? shows.knownShow(parsed.title, parsed.year) : null;
   return { ...parsed, tmdbId: film?.id || null, parentTmdbId: show?.id || null, hashFile: converter.originalFor(file) || file };
 };
+
+// The language the title of a file was made in (TMDB's original_language, 'en'), or null when unknown.
+// Cached for a day (cachedTmdb); a slow TMDB answers null rather than hold up playback.
+async function originalLanguageOf(file, { wait = 2500 } = {}) {
+  if (!tmdbOn()) return null;
+  const info = infoFor(file);
+  const look = async () => {
+    const tv = info.season != null;
+    let d = null;
+    if (!tv && info.tmdbId) d = await cachedTmdb(`/movie/${info.tmdbId}`, {}, 24 * 3600 * 1000);
+    else if (tv && info.parentTmdbId) d = await cachedTmdb(`/tv/${info.parentTmdbId}`, {}, 24 * 3600 * 1000);
+    else if (info.title) {
+      const params = { query: info.title, ...(info.year ? { [tv ? 'first_air_date_year' : 'year']: String(info.year) } : {}) };
+      d = (await cachedTmdb(`/search/${tv ? 'tv' : 'movie'}`, params, 24 * 3600 * 1000))?.results?.[0] || null;
+    }
+    const code = String(d?.original_language || '').toLowerCase();
+    return /^[a-z]{2}$/.test(code) && code !== 'xx' ? code : null;
+  };
+  return Promise.race([look().catch(() => null), new Promise((r) => setTimeout(() => r(null), wait))]);
+}
+// The audio track a player should start on for this person (audio-pref.js), or null for the file's default.
+// tracks: [{ index, language, default }] or ffprobe audio streams.
+async function audioPreference(user, file, tracks) {
+  if (!tracks || tracks.length < 2) return null;
+  const title = infoFor(file)?.title;
+  return preferredAudio(tracks, { setting: user?.settings?.audioLang || '', original: await originalLanguageOf(file), dub: wantsDub(user, title) });
+}
+const trackLanguage = (t) => (t ? audioCode(t.language ?? t.tags?.language) || null : null);
 
 // ---------- streaming (HTTP range requests) ----------
 // Media is read in large pieces (STREAM_READ_KB, 4 MB by default). With Node's default 64 KB, a stream
@@ -6278,7 +6312,7 @@ async function handleApi(req, res, url) {
       listDownloads: (u) => listDownloads(u),
       startSmart: (u, body) => startSmartFor(u, body),
       smartJob: (id, u) => (/^[a-f0-9]{12}$/.test(id) ? smart.smartJob(id, { userId: u.id, owner: u.isOwner }) : null),
-      partLink: async (u, id) => { const r = resolvePartId(id); if (!(await partialAccess(u, r))) return null; return partialLink(req, r); },
+      partLink: async (u, id) => { const r = resolvePartId(id); if (!(await partialAccess(u, r))) return null; return partialLink(req, r, { user: u }); },
       addToLibrary: async (u, item) => {
         const available = new Set((await libraryVisibleItems(await scanLibrary(), u) || []).map((i) => i.id));
         const full = librarySource(item.id);
@@ -6321,6 +6355,21 @@ async function handleApi(req, res, url) {
     const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', q.get('quality'), q.get('bridge') === '1');
     // Named from the library/download file: browsers often stream a cached copy named by a hash.
     if (link.url && q.get('audio') === null) activity.record(req, 'play', titleOf(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
+    // Nobody picked a track: the one to start on when a dub comes first (audio-pref.js). The adaptive stream
+    // carries it; a file says which language the player should switch to (the TV apps pick it themselves).
+    if (link.url && q.get('audio') === null && ['lib', 'dl'].includes(q.get('kind'))) {
+      try {
+        const kind = q.get('kind'), id = q.get('id');
+        if (link.adaptive) {
+          const phoneFile = await streamFile(kind, id, 'phone1080');
+          const pref = await audioPreference(user, phoneFile, (await probePhone(phoneFile)).audios || []);
+          if (pref) link.url = adaptiveLink(kind, id, pref.index).url;
+        } else if (!/\.m3u8(?:$|\?)/.test(link.url)) {
+          const source = await sourceFile(kind, id);
+          link.preferAudio = trackLanguage(await audioPreference(user, source, await converter.probeAudio(source)));
+        }
+      } catch { /* unreadable: the file's default track */ }
+    }
     return sendJson(res, link.ready === false ? 202 : 200, link);
   }
   // The player's connection test (public/connection.js): up to 8 MB of random bytes (random, so nothing on the way
@@ -6549,8 +6598,10 @@ async function handleApi(req, res, url) {
     let vid = null;
     try { [tracks, vid] = await Promise.all([converter.probeAudio(served), converter.probeVideo(served)]); } catch { /* unreadable: say nothing */ }
     if (!tracks) return sendJson(res, 200, { known: false });
-    // They asked for this anime dubbed: the player starts on the English track.
-    const preferAudio = (hasDubAudio(source) || tracks.some((t) => /^(en|eng|english)$/i.test(t.language || ''))) && wantsDub(user, infoFor(source)?.title) ? 'en' : null;
+    // They asked for this anime dubbed: the player starts on the English track. Otherwise their Audio language,
+    // else the language it was made in when a dub comes first (audio-pref.js).
+    const dubbed = (hasDubAudio(source) || tracks.some((t) => /^(en|eng|english)$/i.test(t.language || ''))) && wantsDub(user, infoFor(source)?.title);
+    const preferAudio = dubbed ? 'en' : trackLanguage(await audioPreference(user, source, tracks).catch(() => null));
     if (phone) {
       return sendJson(res, 200, {
         preferAudio, known: true, codec: 'aac', tracks, browserSafe: true, aligned: true, phone: true,

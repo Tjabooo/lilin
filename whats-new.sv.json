@@ -1,4 +1,21 @@
 {
+  "2026-12-05-audio-language-first": {
+    "title": "Filmer börjar på rätt språk",
+    "items": {
+      "No more starting in a dub": {
+        "title": "Slut på att börja med dubbat ljud",
+        "text": "Vissa nedladdningar lägger ett dubbat ljudspår först, som ryska på en engelsk film eller italienska på en 4K-kopia. Nu börjar Lilin på språket filmen eller serien gjordes på (eller ditt val under Ljudspråk), på webbplatsen, i Spela nu och i tv-apparna. Du kan fortfarande byta i ljudmenyn."
+      },
+      "Continue watching on the TV keeps films that are still downloading": {
+        "title": "Fortsätt titta på tv:n visar filmer som fortfarande laddas ner",
+        "text": "Stänger du en film du startade med Spela nu dyker den upp under Fortsätt titta direkt, redan innan nedladdningen är klar. Väljer du den fortsätter den där du slutade."
+      },
+      "TV subtitle menu": {
+        "title": "Undertextmenyn på tv:n",
+        "text": "En kort undertextlista scrollar inte längre bort sin rubrik, den säger till när inga undertexter hittades, och filmer i Spela nu på tv:n får en ljuddel där du kan byta språk."
+      }
+    }
+  },
   "2026-12-05-recent-searches-sync": {
     "title": "Senaste sökningar följer med dig",
     "items": {

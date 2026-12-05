@@ -646,3 +646,125 @@ pub fn cue_text(cues: &[Cue], t: f64) -> String {
 pub fn same_title(a: &str, b: &str) -> bool {
     search_key(a) == search_key(b)
 }
+
+/// An audio track's language as a two-letter code ('eng' / 'en' / 'English' -> "en"); "" when it says nothing.
+/// The same codes as the server's audio-pref.js (its preferAudio).
+pub fn audio_code(tag: &str) -> String {
+    let c = tag.trim().to_ascii_lowercase();
+    if matches!(c.as_str(), "" | "und" | "mul" | "zxx" | "mis" | "unknown") {
+        return String::new();
+    }
+    let two = match c.as_str() {
+        "eng" | "english" => "en",
+        "swe" => "sv",
+        "dan" => "da",
+        "nor" | "nob" | "nno" => "no",
+        "fin" => "fi",
+        "ice" | "isl" => "is",
+        "ger" | "deu" => "de",
+        "dut" | "nld" => "nl",
+        "fre" | "fra" => "fr",
+        "spa" => "es",
+        "ita" => "it",
+        "pol" => "pl",
+        "cze" | "ces" => "cs",
+        "slo" | "slk" => "sk",
+        "hun" => "hu",
+        "rum" | "ron" => "ro",
+        "gre" | "ell" => "el",
+        "tur" => "tr",
+        "rus" | "russian" => "ru",
+        "ukr" => "uk",
+        "bul" => "bg",
+        "hrv" => "hr",
+        "srp" => "sr",
+        "slv" => "sl",
+        "est" => "et",
+        "lav" => "lv",
+        "lit" => "lt",
+        "ara" => "ar",
+        "heb" => "he",
+        "per" | "fas" => "fa",
+        "hin" => "hi",
+        "tha" => "th",
+        "vie" => "vi",
+        "ind" => "id",
+        "may" | "msa" => "ms",
+        "jpn" | "japanese" => "ja",
+        "kor" => "ko",
+        "chi" | "zho" | "cmn" | "yue" => "zh",
+        "por" => "pt",
+        "geo" | "kat" => "ka",
+        "tgl" | "fil" => "tl",
+        _ => "",
+    };
+    if !two.is_empty() {
+        return String::from(two);
+    }
+    // "en", or "en-US"
+    let b = c.as_bytes();
+    if b.len() >= 2 && b[0].is_ascii_lowercase() && b[1].is_ascii_lowercase() && (b.len() == 2 || b[2] == b'-') {
+        return String::from(&c[..2]);
+    }
+    c
+}
+
+/// A Play now video watched part way that hasn't reached the library yet (still downloading). Its progress is
+/// saved under the media key of the file it becomes, so the library card takes over once it lands.
+pub struct PlayNowResume {
+    pub pending: Pending,
+    pub season: i64,
+    pub episode: i64,
+    pub progress: Value,
+    pub at: f64,
+}
+
+/// Continue watching for downloads still on their way: one card per title, newest first.
+pub fn play_now_resumes(pending: &[Pending], library: &[Value], progress: &Value, hidden: &Value) -> Vec<PlayNowResume> {
+    let mut out: Vec<PlayNowResume> = Vec::new();
+    for p in pending {
+        if p.tmdb_id.is_empty() || p.tmdb_id == "0" {
+            continue;
+        }
+        let mut best: Option<PlayNowResume> = None;
+        for d in &p.items {
+            // (media key, season, episode) of what Play now streams from this download.
+            let mut keys: Vec<(String, i64, i64)> = Vec::new();
+            for e in arr(d, "episodes") {
+                if !s(e, "mediaKey").is_empty() {
+                    keys.push((String::from(s(e, "mediaKey")), i(e, "season").unwrap_or(0), i(e, "episode").unwrap_or(0)));
+                }
+            }
+            if keys.is_empty() {
+                let files = arr(d, "files");
+                if let Some(main) = files.iter().max_by(|a, b| f(a, "size").unwrap_or(0.0).partial_cmp(&f(b, "size").unwrap_or(0.0)).unwrap_or(core::cmp::Ordering::Equal)) {
+                    if !s(main, "mediaKey").is_empty() {
+                        keys.push((String::from(s(main, "mediaKey")), i(d, "season").unwrap_or(0), i(d, "episode").unwrap_or(0)));
+                    }
+                }
+            }
+            for (key, season, episode) in keys {
+                if library.iter().any(|x| s(x, "mediaKey") == key) {
+                    continue; // in the library: its own card
+                }
+                let Some(pr) = progress.get(alloc::format!("m:{}", key).as_str()) else { continue };
+                if !resumable(Some(pr)) {
+                    continue;
+                }
+                let at = f(pr, "at").unwrap_or(0.0);
+                if best.as_ref().is_some_and(|b| b.at >= at) {
+                    continue;
+                }
+                best = Some(PlayNowResume { pending: p.clone(), season, episode, progress: pr.clone(), at });
+            }
+        }
+        let Some(b) = best else { continue };
+        let title = alloc::format!("{}:{}", if p.tv { "tv" } else { "movie" }, p.tmdb_id);
+        if hidden.get(title.as_str()).and_then(|v| v.as_f64()).is_some_and(|h| h >= b.at) {
+            continue;
+        }
+        out.push(b);
+    }
+    out.sort_by(|a, b| b.at.partial_cmp(&a.at).unwrap_or(core::cmp::Ordering::Equal));
+    out
+}
