@@ -36,6 +36,15 @@ test('Next crosses into the next season where TMDB numbers on across seasons (On
   assert.equal(nextLibraryEpisode(mid, [mid, premiere], shows), null, 'not the finale');
 });
 
+test('Next after a file with two episodes (S01E01-E02) is the episode after the second', () => {
+  const double = { ...episode('double', 1, { episodeEnd: 2 }), kind: 'lib', key: 'double' };
+  const third = episode('three', 3);
+  assert.equal(nextLibraryEpisode(double, [double, third], []).id, 'three');
+  const finale = { ...episode('finale', 21, { episodeEnd: 22 }), kind: 'lib', key: 'finale' };
+  const nextSeason = episode('s2', 1, { season: 2 });
+  assert.equal(nextLibraryEpisode(finale, [finale, nextSeason], [{ id: 'tv-123', seasons: [{ number: 1, total: 22 }] }]).id, 's2');
+});
+
 test('specials, malformed numbers and unready files are excluded, and duplicates resolve deterministically', () => {
   const one = episode('one', 1);
   const a = episode('two-a', 2, { file: 'a.mp4' });

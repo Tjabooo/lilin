@@ -62,6 +62,10 @@ test('parseName: anime episodes without SxxEyy, group tags never part of a title
   assert.equal(parseName('[SubsPlease] Kimetsu no Yaiba Movie 1 - Mugenjou-hen - Akaza Sairai (1080p) [E0B0972D].mkv').season, null);
   assert.equal(parseName('Rocky - 4 (1986).mkv').season, null, 'a lone low number is no episode');
   assert.deepEqual(parseName('Severance.S02E03.1080p.mkv'), { title: 'Severance', year: null, season: 2, episode: 3 });
+  assert.deepEqual(parseName('JAG S01E01-E02 A New Life.mp4'), { title: 'JAG', year: null, season: 1, episode: 1, episodeEnd: 2 });
+  assert.equal(parseName('The.Office.US.S04E05E06.1080p.BluRay.x265-RARBG.mp4').episodeEnd, 6);
+  assert.equal(parseName('Show.S01E09-10bit.x265.mkv').episodeEnd, undefined, '10bit is no episode');
+  assert.deepEqual(episodesIn('Show.S01E09-10bit.x265.mkv', 1), [9]);
 });
 
 test('file names: numbers straight after the title, "S01EP01", a season number in the title', () => {

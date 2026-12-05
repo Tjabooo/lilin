@@ -645,6 +645,7 @@ function parseFile(full) {
   if (parsed.anime || (parsed.season != null && parsed.episode != null)) {
     const folders = [path.basename(path.dirname(full)), path.basename(path.dirname(path.dirname(full)))];
     const placed = anime.placeFile(parsed, path.basename(full), { folders, prefer: shows.knownShow(parsed.title, parsed.year)?.id });
+    if (placed && parsed.episodeEnd) parsed.episodeEnd += placed.episode - parsed.episode;
     if (placed) Object.assign(parsed, placed);
   }
   return parsed;

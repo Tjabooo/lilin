@@ -26,8 +26,10 @@ export function nextLibraryEpisode(playing, library, shows, server = [], { skip 
     const other = pick(others, season, episode);
     return other ? { ...other, fromServer: true } : null;
   };
-  const next = choose(current.season, current.episode + 1);
-  if (next && !skip?.(current.season, current.episode + 1)) return next;
+  // A file with two episodes ("S01E01-E02", episodeEnd 2): on from the last one it holds.
+  const last = Math.max(current.episode, positiveInteger(current.episodeEnd) ? current.episodeEnd : 0);
+  const next = choose(current.season, last + 1);
+  if (next && !skip?.(current.season, last + 1)) return next;
   const seasons = shows.find((s) => s.id === current.show)?.seasons || [];
   // Where TMDB says a season ends and the next begins, in its own numbering: One Piece's season 21 ends at 1088 and
   // season 22 starts at 1089.
@@ -38,10 +40,10 @@ export function nextLibraryEpisode(playing, library, shows, server = [], { skip 
   };
   if (!skip) {
     // The last downloaded episode is not evidence of a season finale. Never skip a missing episode.
-    return current.episode === lastOf(current.season) ? choose(current.season + 1, firstOf(current.season + 1)) : null;
+    return last === lastOf(current.season) ? choose(current.season + 1, firstOf(current.season + 1)) : null;
   }
   // Skip filler: step on one episode at a time, into the next season only where TMDB says this one ends.
-  let season = current.season, episode = current.episode, skipped = 0;
+  let season = current.season, episode = last, skipped = 0;
   for (let steps = 0; steps < 1000; steps++) {
     if (episode === lastOf(season) && !choose(season, episode + 1)) { season += 1; episode = firstOf(season); }
     else episode += 1;
