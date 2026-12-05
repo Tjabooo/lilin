@@ -109,6 +109,24 @@ test('a release qBittorrent rejected is not picked again by the next Download', 
   assert.equal(second.outcome, 'started'); assert.deepEqual(tried, ['Heat.1995.1080p.BluRay', 'Heat.1995.1080p.WEB']);
 });
 
+test('a release that failed only because qBittorrent was down is picked again once it is back', async () => {
+  // 2026-11-2x: "qBittorrent has temporarily blocked sign-ins" put each film's best release out of reach for six hours.
+  const tried = [], ronin = results([['Ronin.1998.1080p.BluRay', 900, 9 * GB], ['Ronin.1998.1080p.WEB', 40, 6 * GB]]);
+  let down = true;
+  const deps = filmDeps({
+    searchTorrents: async () => ({ results: ronin }),
+    addDownload: async ({ name }) => {
+      tried.push(name);
+      if (down) throw Object.assign(Error('qBittorrent has temporarily blocked sign-ins after too many failed attempts.'), { status: 502 });
+    },
+  });
+  const first = await wait(startSmartJob({ type: 'movie', title: 'Ronin', year: 1998, want: {} }, deps));
+  assert.equal(first.state, 'failed');
+  down = false;
+  const second = await wait(startSmartJob({ type: 'movie', title: 'Ronin', year: 1998, want: {} }, deps));
+  assert.equal(second.outcome, 'started'); assert.deepEqual(tried, ['Ronin.1998.1080p.BluRay', 'Ronin.1998.1080p.BluRay']);
+});
+
 test('search sites that never answer fail the command with a retryable message', async () => {
   const job = await wait(startSmartJob({ type: 'movie', title: 'Offline', year: 2000, want: {} }, filmDeps({
     sleep: async () => {}, searchTorrents: async () => { throw Error('ETIMEDOUT'); },
