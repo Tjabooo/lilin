@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { playlist, pieceCount, segmentName, segmentIndex, streamArgs, isHeavy, pickAudio, videoFilter, PhoneStreams, SEGMENT } from '../src/phone-stream.js';
+import { execFileSync } from 'node:child_process';
+import { playlist, pieceCount, segmentName, segmentIndex, streamArgs, isHeavy, pickAudio, videoFilter, PhoneStreams, SEGMENT, probe } from '../src/phone-stream.js';
 
 test('playlist lists every piece of the video with the right lengths', () => {
   const text = playlist(10.5);
@@ -114,4 +115,20 @@ test('pieces are made on demand; a seek restarts ffmpeg there; nearby requests w
     streams.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a stream is as long as its picture, not as an MKV\'s subtitles', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-phone-length-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const srt = path.join(dir, 'a.srt');
+  fs.writeFileSync(srt, '1\n00:00:00,500 --> 00:00:20,000\nHello\n');
+  const mkv = path.join(dir, 'Black Clover 163.mkv');
+  try {
+    execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=128x128:r=4:d=6',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6', '-i', srt, '-map', '0:v', '-map', '1:a', '-map', '2:s',
+      '-c:v', 'mpeg4', '-c:a', 'aac', '-c:s', 'srt', '-y', mkv], { stdio: 'ignore' });
+  } catch { t.skip('FFmpeg unavailable'); return; }
+  const info = await probe(mkv);
+  assert.ok(Math.abs(info.duration - 6) < 0.5, `6 s of video, not the subtitle track's 20 s (${info.duration})`);
+  assert.equal(pieceCount(info.duration), pieceCount(6));
 });

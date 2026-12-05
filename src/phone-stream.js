@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isHdr, capabilities } from './travel.js';
 import { trackChild } from './load.js';
+import { mediaLength } from './convert.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -103,7 +104,9 @@ function runProbe(input, { size, timeout = 60000, linear = false }) {
           const streams = info.streams || [];
           const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
           const audios = streams.filter((s) => s.codec_type === 'audio');
-          const duration = Number(info.format?.duration) || Number(video?.duration) || 0;
+          // The picture's and sound's length: an MKV's container also counts subtitle tracks that run on past the
+          // episode, which made the stream minutes too long, with pieces that can never be made and no end.
+          const duration = mediaLength(info) || Number(video?.duration) || 0;
           const bitrate = Number(info.format?.bit_rate) || (duration > 0 ? (size * 8) / duration : 0);
           if (!video || !(duration > 0)) return reject(new Error('Couldn’t read this video.'));
           resolve({ duration, height: Number(video.height) || 0, width: Number(video.width) || 0, bitrate, video, audios });
