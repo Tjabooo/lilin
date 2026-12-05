@@ -6400,12 +6400,15 @@ async function handleApi(req, res, url) {
     const lang = String(body.lang || '').toLowerCase();
     const { file, info, partial } = await subsTarget(user, body.kind, body.id);
     const srt = await subtitles.ensureSubtitle(file, info, lang, { pending: partial });
+    // The file as it is now: the player loads the track again when it has changed since (read again from the
+    // finished video, or retimed), instead of keeping the partial read it may have loaded meanwhile.
+    const { stamp } = subsync.stateOf(srt);
     // The timing check listens to the video's sound: a download still missing pieces waits until it's watched in full.
     if (!partial) subsync.ensureSync(srt, file);
     // Read from the video while it downloads: read again (now and then, and once complete).
     subsync.refreshOwnTrack(srt, partial ? info.hashFile : file, partial).catch(() => {});
     activity.record(req, 'subtitles', `${subtitles.LANG_NAMES[lang] || lang} subtitles for ${titleOf(file)}`, { quietMs: 24 * 3600 * 1000 });
-    return sendJson(res, 200, { url: `/api/subs/file/${body.kind}/${encodeURIComponent(body.id)}/${lang}.vtt` });
+    return sendJson(res, 200, { url: `/api/subs/file/${body.kind}/${encodeURIComponent(body.id)}/${lang}.vtt`, stamp });
   }
   if (p === '/api/subs/sync') {
     // Timing of a saved subtitle: GET for its state, POST { action: 'sync' | 'undo' | 'shift', seconds }.
