@@ -522,11 +522,7 @@ const magicUses = new Map(); // user id → recent search times (a few dozen an 
 // Broken English subtitles are guided by a human-made one of the same episode (subtitles.js).
 subtitles.setReferenceSource({
   dir: path.join(CACHE_DIR, 'subtitle-references'),
-  info: (video) => {
-    const info = infoFor(video);
-    if (info.season != null) info.parentTmdbId = shows.knownShow(info.title, info.year)?.id || null;
-    return info;
-  },
+  info: (video) => infoFor(video),
 });
 // The video's own subtitle tracks come before downloads. During Play now `info.hashFile` is the partial file.
 subtitles.setOwnTracks({
@@ -3987,11 +3983,13 @@ async function streamInfo(req, src) {
   return { known: true, served, expires, file: playing, original: originalInfo };
 }
 
-// Title, year and episode used for subtitle searches.
+// Title, year and episode used for subtitle searches. Episodes carry their show's TMDB ID (parentTmdbId), so the
+// search can't land on another show with a similar name.
 const infoFor = (file) => {
   const parsed = parseFile(file);
   const film = parsed.season == null ? shows.knownFilm(accounts.mediaKey(file), parsed.title, parsed.year) : null;
-  return { ...parsed, tmdbId: film?.id || null, hashFile: converter.originalFor(file) || file };
+  const show = parsed.season != null ? shows.knownShow(parsed.title, parsed.year) : null;
+  return { ...parsed, tmdbId: film?.id || null, parentTmdbId: show?.id || null, hashFile: converter.originalFor(file) || file };
 };
 
 // ---------- streaming (HTTP range requests) ----------

@@ -111,11 +111,15 @@ function query(params) {
   return `/subtitles?${q}`;
 }
 
+// Episodes of a show Lilin has identified are searched by the show's TMDB ID: a title search for "Gotham" S01E02
+// also returns Gotham Knights S01E02, and "Doctor Who" three different series.
 function searchParams(info, extra = {}) {
   const episode = info.season != null || Boolean(info.tv);
+  const show = episode ? info.parentTmdbId || null : null;
   return {
-    query: info.tmdbId && !episode ? null : info.title,
+    query: (info.tmdbId && !episode) || show ? null : info.title,
     tmdb_id: !episode ? info.tmdbId : null,
+    parent_tmdb_id: show,
     year: episode || info.tmdbId ? null : info.year,
     season_number: episode ? info.season : null,
     episode_number: episode ? info.episode : null,
@@ -359,6 +363,8 @@ export function selectSubtitle(results, file, info, lang) {
     const a = sub.attributes || {};
     if (String(a.language || '').toLowerCase() !== lang || !sameEpisode(a.feature_details?.season_number, a.feature_details?.episode_number)) continue;
     if (info.tmdbId && a.feature_details?.tmdb_id && Number(a.feature_details.tmdb_id) !== Number(info.tmdbId)) continue;
+    // Another show with a similar name (a title search found it).
+    if (info.parentTmdbId && a.feature_details?.parent_tmdb_id && Number(a.feature_details.parent_tmdb_id) !== Number(info.parentTmdbId)) continue;
     for (const entry of a.files || []) {
       const ep = /\bs(\d{1,2})e(\d{1,3})\b/i.exec(entry.file_name || '');
       if (ep && !sameEpisode(ep[1], ep[2])) continue;
@@ -436,6 +442,11 @@ async function download(file, info, lang, { properOnly = false } = {}) {
   // film sit under another release, so look for those before settling.
   if (!results.some(isProperUpload)) results = [...results, ...await search({ ai_translated: 'exclude' })];
   if (!results.length && hash && !properOnly) results = await search({});
+  // A show OpenSubtitles hasn't linked to its TMDB ID: by its name after all (other shows are filtered out).
+  if (!results.some(isProperUpload) && info.parentTmdbId) {
+    const byName = { ...info, parentTmdbId: null };
+    results = [...results, ...(await osFetch(query(searchParams(byName, { languages: lang, ...(properOnly && { ai_translated: 'exclude' }) })))).data || []];
+  }
   const name = LANG_NAMES[lang];
   // An upload that is only a scrap of the episode (a few lines, minutes long) is skipped for the next best.
   let pool = properOnly ? results.filter(isProperUpload) : results;
@@ -503,7 +514,8 @@ export async function otherUploads(file, info, lang, srt, { limit = 2 } = {}) {
   const used = new Set(picked.get(srt.toLowerCase()) || []);
   const search = async (extra) => (await osFetch(query(searchParams(info, { languages: lang, ai_translated: 'exclude', ...extra })))).data || [];
   const hash = await movieHash(info.hashFile || file).catch(() => null);
-  const results = [...(hash ? await search({ moviehash: hash }) : []), ...await search({})];
+  let results = [...(hash ? await search({ moviehash: hash }) : []), ...await search({})];
+  if (!results.length && info.parentTmdbId) results = (await osFetch(query(searchParams({ ...info, parentTmdbId: null }, { languages: lang, ai_translated: 'exclude' })))).data || [];
   const seen = new Set();
   const out = [];
   let tries = 0;
