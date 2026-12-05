@@ -67,7 +67,7 @@ import { matchesRelease, exactFirst } from './release-match.js';
 import { parseCatalogueSearch, needsExactCatalogueFallback, mergeCatalogueResults } from './title-search.js';
 import { parseName, folderShowTitle } from './release-name.js';
 import * as anime from './anime.js';
-import { downloadDestination, downloadFilePath } from './download-paths.js';
+import { downloadDestination, downloadFilePath, EXTRAS_FOLDER, unseenFiles } from './download-paths.js';
 import { fetchTorrentFile, TorrentFetchError } from './torrent-fetch.js';
 import { filterMode, filterApplies, firstAdult, adultReason, torrentFileNames, BLOCKED_MESSAGE } from './content-filter.js';
 import * as smart from './smart-download.js';
@@ -1313,8 +1313,7 @@ async function scanLibrary({ stale = false } = {}) {
 
 // Bonus material inside a title's folder (Plex/Jellyfin names): not films of their own, so not in the
 // library (they showed up as extra "versions" of the film). Deleting the film takes them along.
-const EXTRAS_DIR = /^(extras?|featurettes?|behind[ ._-]the[ ._-]scenes|deleted[ ._-]scenes|interviews?|scenes|shorts?|trailers?|bonus|special[ ._-]features|other)$/i;
-const isExtrasDir = (dir) => EXTRAS_DIR.test(path.basename(dir)) && path.relative(MEDIA_DIR, dir).split(path.sep).length >= 3;
+const isExtrasDir = (dir) => EXTRAS_FOLDER.test(path.basename(dir)) && path.relative(MEDIA_DIR, dir).split(path.sep).length >= 3;
 // After a film is deleted: its folder's extras subfolders go too, once no other video is left beside them.
 function removeOrphanExtras(dir, deleted = []) {
   if (!MEDIA_DIR || !isInside(dir, MEDIA_DIR) || path.relative(MEDIA_DIR, dir).split(path.sep).length < 2) return;
@@ -2807,7 +2806,9 @@ async function fakeGuardRound() {
     for (const t of list) {
       const hash = t.hash.toLowerCase();
       present.add(hash);
-      if (fakeChecked.has(hash) || deletingDownloads.has(hash)) continue;
+      if (deletingDownloads.has(hash)) continue;
+      if (!extrasChecked.has(hash) && t.progress < 1 && shows.filmDownload(hash)) await skipUnseen(t);
+      if (fakeChecked.has(hash)) continue;
       if (coldStarts?.owns(hash)) continue; // a first-time watch checks its pick and spares itself (cold-start.js)
       const ownerId = accounts.torrentRow(hash)?.user_id ?? accounts.userFromTags(t.tags);
       if (ownerId == null || (Number(t.added_on) < fakeGuardSince && t.progress >= 1)) { fakeChecked.add(hash); continue; }
@@ -2820,11 +2821,28 @@ async function fakeGuardRound() {
       if (film?.id && Number(film.runtime) > 0 && mainVideo(files)) sameNamePending.set(hash, { film, since: Date.now(), tried: 0 });
     }
     for (const hash of fakeChecked) if (!present.has(hash)) fakeChecked.delete(hash);
+    for (const hash of extrasChecked) if (!present.has(hash)) extrasChecked.delete(hash);
     for (const hash of sameNamePending.keys()) if (!present.has(hash)) sameNamePending.delete(hash);
   } catch { /* qBittorrent down: next round */ }
   finally { fakeGuardBusy = false; }
 }
 setInterval(() => fakeGuardRound(), 3000).unref();
+// A film download's extras (download-paths.js unseenFiles): switched off once its file list is here, since the
+// library never shows them.
+const extrasChecked = new Set();
+async function skipUnseen(t) {
+  const files = await torrentFileMetadata(t, { fresh: true }).catch(() => null);
+  if (!files?.length) return; // no metadata yet: next round
+  extrasChecked.add(t.hash.toLowerCase());
+  const off = unseenFiles(files, isVideo);
+  if (!off.length) return;
+  try {
+    await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash: t.hash, id: off.join('|'), priority: '0' }) });
+    torrentFilesCache.delete(t.hash);
+    torrentInventory.at = 0;
+    console.log(`[downloads] "${t.name}": ${off.length} extra(s) switched off, the library doesn't show them`);
+  } catch (e) { extrasChecked.delete(t.hash.toLowerCase()); console.warn(`[downloads] "${t.name}": ${e.message}`); }
+}
 
 // Removes a fake (or wrong-film) download with its files and runs its Download again. notFilm: the TMDB
 // film it was mistaken for; such an upload is real, so it stays allowed for every other film.
