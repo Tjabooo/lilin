@@ -3528,7 +3528,7 @@ async function partialLink(req, id, { audio = null, user = null } = {}) {
   if (!ready) return { ready: false, status };
   if (!entry.announced) { entry.announced = true; activity.record(req, 'play', titleOf(entry.file), { quietMs: 3 * 3600 * 1000 }); }
   const tracks = partialTracks(entry.info);
-  let chosen = tracks.find((t) => t.index === Number(audio)) || null;
+  let chosen = audio != null ? tracks.find((t) => t.index === Number(audio)) || null : null; // Number(null) is stream 0
   if (!chosen && audio == null && user && tracks.length > 1 && wantsDub(user, infoFor(entry.file)?.title)) chosen = tracks.find((t) => /^(en|eng|english)$/i.test(t.language || '')) || null;
   const variant = chosen ? `phone1080-a${chosen.index}` : 'phone1080';
   const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;

@@ -471,3 +471,22 @@ test('a Watch Together room on a download waits for a lead it can keep', () => {
 test('a crawling download gives no start estimate rather than days', () => {
   assert.deepEqual(roomGate({ duration: 6000, done: false, position: 0, edge: 5, rate: 0.0001, holding: true }), { holding: true, wait: null });
 });
+
+test('Play now without a chosen audio track gets the default, also when the file starts with an audio stream', async () => {
+  const { readFileSync } = await import('node:fs');
+  const vm = await import('node:vm');
+  const source = readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
+  const code = source.slice(source.indexOf('async function partialLink('), source.indexOf('// The library copy of a finished download'));
+  // Stream 0 is the (default) Japanese track, stream 2 the English dub; the video is stream 1.
+  const audios = [{ index: 0, codec_name: 'aac', tags: { language: 'jpn' }, disposition: { default: 1 } },
+    { index: 2, codec_name: 'aac', tags: { language: 'eng' }, disposition: { default: 0 } }];
+  const context = vm.createContext({ partialStreams: { open: async () => ({ entry: { announced: true, file: 'x.mkv', info: { audios, height: 1080 } }, ready: true }), status: () => ({}) },
+    HttpError: Error, activity: { record() {} }, titleOf: () => '', wantsDub: () => true, infoFor: () => ({ title: 'Show' }),
+    PLAY_LINK_HOURS: 12, signPlay: () => 's'.repeat(32), pickAudio: (list) => list.find((a) => a.disposition?.default) || list[0], Date, Math });
+  vm.runInContext(`${code}; this.partialLink = partialLink;`, context);
+  const dubbed = await context.partialLink({}, 'id', { user: { id: 1 } });
+  assert.equal(dubbed.audio, 2, 'someone who asked for the dub gets the English track');
+  assert.match(dubbed.url, /phone1080-a2\//);
+  const chosen = await context.partialLink({}, 'id', { audio: 0, user: { id: 1 } });
+  assert.equal(chosen.audio, 0, 'a chosen stream 0 still counts');
+});
