@@ -4900,7 +4900,9 @@ async function handleApi(req, res, url) {
       // "finished" every 15 s, hence the long quiet time.
       const finishWhy = ['credits', 'next', 'end', 'most'].includes(why) ? why : null;
       // Activity's "Watching now" (owners only): where they are in it, playing or paused.
-      if (closing) activity.stoppedPlaying(req, String(ref || ''));
+      // Closing: kept a minute in case the exit line (/api/activity/exit) never makes it; then logged from this save.
+      if (closing && secondsOrNull(time) != null) activity.closingPlayer(req, String(ref || ''), { time: secondsOrNull(time), duration: secondsOrNull(duration) });
+      else if (closing) activity.stoppedPlaying(req, String(ref || ''));
       else if (time != null && secondsOrNull(time) != null) {
         const known = activity.playingTitle(req, String(ref || ''));
         (known ? Promise.resolve(known) : playedTitle({ kind, id, about })).then((title) => activity.playing(req, {

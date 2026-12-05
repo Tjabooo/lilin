@@ -10801,7 +10801,8 @@ function endTags(l, m, tag) {
     }
     const pct = m.duration > 0 ? Math.min(100, Math.round(((m.time || 0) / m.duration) * 100)) : null;
     return [tag(m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)}` : fmtTime(m.time || 0)), pct != null && tag(`${pct} %`),
-      skippedTag(m, tag)].filter(Boolean);
+      skippedTag(m, tag), m.lost && tag(T('last known spot'), T('The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was'))]
+      .filter(Boolean);
   }
   if (l.action === 'finished') return [...[...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w]))), skippedTag(m, tag)].filter(Boolean);
   if (l.action === 'search' && Number.isFinite(m.results)) {

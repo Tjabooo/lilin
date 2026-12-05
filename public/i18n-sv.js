@@ -1342,6 +1342,8 @@ export default {
   "stopped near the end": "stängde av strax före slutet",
   "autoplay": "autouppspelning",
   "waited {0}": "väntade {0}",
+  "last known spot": "senast kända läge",
+  "The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was": "Spelaren sa aldrig att den stängdes (fliken stängd, datorn i viloläge, tv:n av), så det här är var den sparade sist",
   "skipped {0}": "hoppade över {0}",
   "started {0}": "började {0}",
   "Jumped ahead past this much of it": "Hoppade fram förbi så här mycket",

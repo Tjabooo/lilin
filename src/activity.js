@@ -17,6 +17,7 @@ const PAGE_MAX = 5000;               // the most one request may ask for
 const kept = (list) => { const cut = Date.now() - KEEP_MS; let i = 0; while (i < list.length && list[i].at < cut) i++; return list.slice(Math.max(i, list.length - KEEP_MAX)); };
 
 let file = null;
+let nowFile = null;                  // nowPlaying survives restarts here, so a video left open over one still gets its end line
 let events = [];
 const lastSeen = new Map();          // user -> { at, device }
 const recentKeys = new Map();        // dedup key -> time
@@ -35,6 +36,15 @@ export function initActivity({ dataDir, nameForUser = null, avatarForUser = null
       try { return JSON.parse(l); } catch { return null; }
     }).filter((e) => e && Number.isFinite(e.at)));
   } catch { events = []; }
+  events.sort((a, b) => a.at - b.at); // ends logged late (lostPlayers) are stamped with the last save, a little in the past
+  nowFile = path.join(dataDir, '.lilin-now-playing.json');
+  nowPlaying.clear();
+  try {
+    for (const [user, n] of Object.entries(JSON.parse(fs.readFileSync(nowFile, 'utf8')))) if (n && Number.isFinite(n.at)) nowPlaying.set(user, n);
+  } catch { /* none saved */ }
+  clearInterval(sweeper);
+  sweeper = setInterval(() => { lostPlayers(); saveNow(); }, 30000);
+  sweeper.unref?.();
   for (const e of events) lastSeen.set(e.user, { at: e.at, device: e.device, location: e.location || null });
 }
 
@@ -105,6 +115,9 @@ export function seen(req) {
 // drops it, and an old one stops counting by itself (TV apps never say they closed).
 const PLAYING_FOR = 20 * 60000;      // playing, but no save for this long: gone (closed the app, phone locked)
 const PAUSED_FOR = 2 * 3600 * 1000;  // paused this long: gone
+const CLOSED_FOR = 60000;            // the player said it was closing; its own exit line normally lands within a second
+let sweeper = null;
+let nowDirty = false;
 const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.round(Number(v) * 10) / 10 : null);
 export function playing(req, { ref = '', title, time, duration, paused = false, live = false, rate = 1 }) {
   if (!title) return;
@@ -119,11 +132,40 @@ export function playing(req, { ref = '', title, time, duration, paused = false, 
     since: same ? was.since : at, pausedAt: isPaused ? (same && was.paused ? was.pausedAt : at) : null,
     device: deviceOf(req), location: locationOf(req),
   });
+  nowDirty = true;
 }
 // ref: the video that was closed; another one started since (Next episode) keeps its line.
 export function stoppedPlaying(req, ref = null) {
   const user = userOf(req);
-  if (ref == null || nowPlaying.get(user)?.ref === ref) nowPlaying.delete(user);
+  if (ref == null || nowPlaying.get(user)?.ref === ref) { nowPlaying.delete(user); nowDirty = true; }
+}
+// The player's last save said it was closing. Its exit line (/api/activity/exit, which calls stoppedPlaying) usually
+// follows at once; if that request never arrives (tab killed, laptop shut), lostPlayers logs the end from this save.
+export function closingPlayer(req, ref, { time, duration } = {}) {
+  const n = nowPlaying.get(userOf(req));
+  if (!n || n.ref !== String(ref || '')) return;
+  if (num(time) != null) n.time = num(time);
+  if (num(duration) != null) n.duration = num(duration);
+  n.closedAt = Date.now();
+  nowDirty = true;
+}
+// Videos whose player went quiet without saying where it stopped (closed tab, dead battery, lost connection, a TV app
+// switched off): the Activity feed still gets "stopped watching" with the last known spot, stamped when it was saved.
+export function lostPlayers(at = Date.now()) {
+  for (const [user, n] of nowPlaying) {
+    const gone = n.closedAt ? at - n.closedAt > CLOSED_FOR : at - n.at > (n.paused ? PAUSED_FOR : PLAYING_FOR);
+    if (!gone) continue;
+    nowPlaying.delete(user);
+    nowDirty = true;
+    if (n.live) continue; // live TV has no spot to report
+    addEntry({ at: n.closedAt || n.at, user, device: n.device, location: n.location || null, action: 'exit', detail: n.title,
+      meta: cleanMeta({ time: n.time ?? 0, duration: n.duration ?? undefined, lost: true }) });
+  }
+}
+export function saveNow() {
+  if (!nowDirty || !nowFile) return;
+  nowDirty = false;
+  try { fs.writeFileSync(nowFile, JSON.stringify(Object.fromEntries(nowPlaying))); } catch { /* best effort */ }
 }
 // The title already worked out for this video (saves come every 15 s; no need to look the file up each time).
 export function playingTitle(req, ref) {
@@ -133,7 +175,7 @@ export function playingTitle(req, ref) {
 function nowOf(user, at = Date.now()) {
   const n = nowPlaying.get(user);
   if (!n) return null;
-  if (at - n.at > (n.paused ? PAUSED_FOR : PLAYING_FOR)) { nowPlaying.delete(user); return null; }
+  if (n.closedAt || at - n.at > (n.paused ? PAUSED_FOR : PLAYING_FOR)) { lostPlayers(at); return null; }
   return n;
 }
 
@@ -146,9 +188,16 @@ export function record(req, action, detail, { quietMs = 0, user: who = null, met
   const entry = { at: Date.now(), user, device: deviceOf(req), location: locationOf(req), action, detail: String(detail || '').slice(0, 300) };
   const extra = cleanMeta(meta);
   if (extra) entry.meta = extra;
-  events.push(entry);
+  addEntry(entry);
+}
+function addEntry(entry) {
+  if (!entry.meta) delete entry.meta;
+  // Kept in time order (the feed reads from the end): a late end line stamped in the past goes in its place.
+  let i = events.length;
+  while (i > 0 && events[i - 1].at > entry.at) i--;
+  events.splice(i, 0, entry);
   if (events.length > KEEP_MAX * 1.1) events = kept(events);
-  console.log(`[activity] ${user} (${entry.device}): ${action} ${entry.detail}`);
+  console.log(`[activity] ${entry.user} (${entry.device}): ${entry.action} ${entry.detail}`);
   if (!file) return;
   try {
     fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
