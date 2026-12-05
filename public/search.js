@@ -12,6 +12,9 @@ import { matchPlaces, defaultPlaces, placeLabel } from './places.js';
 import { ROUTES } from './routes.js';
 
 const RECENT_KEY = 'lilin:recent-search';
+// Titles opened from the results (a poster, a Plays instantly row, a MAGIc hit): shown as posters when the box is empty.
+const RECENT_TITLES_KEY = 'lilin:recent-search-titles';
+const titleKey = (t) => `${t.type}:${t.id ?? String(t.title || '').toLowerCase()}`;
 
 export function createSearch({ h, T, lang, api, input, layer, me, status, onLilin, openPlace, titleGrid, titleCard, carousel,
   skeletonGrid, emptyState, notice, footer, onChange, findPeople = null, findChannels = null, icon, openTitle, poster, lines = null }) {
@@ -22,6 +25,15 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
     const q = String(text || '').trim();
     if (q.length < 2) return;
     try { localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...recent().filter((r) => r.toLowerCase() !== q.toLowerCase())].slice(0, 5))); } catch { /* private mode */ }
+  }
+  const recentTitles = () => { try { return (JSON.parse(localStorage.getItem(RECENT_TITLES_KEY)) || []).filter((t) => t?.title); } catch { return []; } };
+  function rememberTitle(t) {
+    if (!t?.title || !t.type) return;
+    // Plain fields only (no "New episode" tag that goes stale), so a card drawn days later still opens the title.
+    const keep = Object.fromEntries(Object.entries(t).filter(([k, v]) => k !== 'fresh' && k !== 'matched' && v != null && typeof v !== 'object' && typeof v !== 'function'
+      || (k === 'genres' && Array.isArray(v))));
+    const key = titleKey(keep);
+    try { localStorage.setItem(RECENT_TITLES_KEY, JSON.stringify([keep, ...recentTitles().filter((r) => titleKey(r) !== key)].slice(0, 12))); } catch { /* private mode */ }
   }
   function forget(text) {
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent().filter((r) => r !== text))); } catch { /* private mode */ }
@@ -53,8 +65,9 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
     clearTimeout(timer);
     if (!q) {
       ctrl?.abort(); lines?.stop();
-      const recents = recent();
+      const recents = recent(), opened = recentTitles();
       layer.replaceChildren(h('div', { class: 'sr-body' },
+        opened.length > 0 && carousel(T('Recently opened'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('Recently opened') }, opened.map(titleCard))),
         recents.length > 0 && group(T('Recent searches'), chips(recents.map((r, i) => h('span', { class: 'chip sr-recent' },
           h('button', { type: 'button', class: 'sr-recent-pick', onclick: () => {
             input.value = r; input.dispatchEvent(new Event('input')); input.focus();
@@ -157,7 +170,7 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
       }
       const kind = (t) => (t.type === 'tv' ? T('Series') : T('Film'));
       slot.replaceChildren(group(T('MAGIc search'), h('ul', { class: 'set-stack magic-list' }, list.map((t, i) => h('li', {},
-        h('button', { type: 'button', class: `sr-row magic-hit${i === 0 && data.sure ? ' is-best' : ''}`, onclick: (e) => { remember(); openTitle(t, e.currentTarget); } },
+        h('button', { type: 'button', class: `sr-row magic-hit${i === 0 && data.sure ? ' is-best' : ''}`, onclick: (e) => { remember(); rememberTitle(t); openTitle(t, e.currentTarget); } },
           h('span', { class: 'magic-poster' }, poster(t) || h('span', { class: 'poster-fallback' }, t.title)),
           h('span', { class: 'lrow-text' },
             h('span', { class: 'magic-name' }, h('span', { class: 'set-label' }, t.title), i === 0 && data.sure && h('span', { class: 'magic-best' }, T('Best match'))),
@@ -183,8 +196,13 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
     e.preventDefault();
     (e.key === 'ArrowDown' ? list[i + 1] : list[i - 1] || input)?.focus();
   });
-  // Opening a title from the results counts as a search worth remembering.
-  layer.addEventListener('click', (e) => { if (e.target.closest?.('.title-card')) remember(); });
+  // Opening a title from the results counts as a search worth remembering, and the title goes on the poster row.
+  layer.addEventListener('click', (e) => {
+    const card = e.target.closest?.('.title-card');
+    if (!card) return;
+    if (input.value.trim()) remember();
+    rememberTitle(card._title);
+  });
 
-  return { open, close, isOpen, render, remember };
+  return { open, close, isOpen, render, remember, rememberTitle };
 }

@@ -1,4 +1,13 @@
 {
+  "2026-12-05-search-recent-posters": {
+    "title": "Sök kommer ihåg vad du öppnade",
+    "items": {
+      "Recently opened in search": {
+        "title": "Senast öppnade i sök",
+        "text": "Titlar du öppnar från sök visas nu som affischer när du trycker på sökrutan igen, så att komma tillbaka till Mr. Robot är ett tryck i stället för att skriva in det."
+      }
+    }
+  },
   "2026-12-05-anime-episode-order": {
     "title": "Animeavsnitt i rätt säsong",
     "items": {

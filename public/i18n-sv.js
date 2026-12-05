@@ -2815,6 +2815,7 @@ export default {
   "Search Lilin": "Sök i Lilin",
   "Search results": "Sökresultat",
   "Recent searches": "Senaste sökningar",
+  "Recently opened": "Senast öppnade",
   "Remove “{0}” from recent searches": "Ta bort ”{0}” från senaste sökningar",
   "Go to": "Gå till",
   "Now: {0}": "Nu: {0}",

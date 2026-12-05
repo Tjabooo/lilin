@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-search-recent-posters",
+  "date": "2026-12-05",
+  "title": "Search remembers what you opened",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Recently opened in search",
+      "text": "Titles you open from search now show up as posters when you tap the search box again, so getting back to Mr. Robot is one tap instead of typing it out."
+    }
+  ]
+},
+{
   "id": "2026-12-05-anime-episode-order",
   "date": "2026-12-05",
   "title": "Anime episodes in the right season",

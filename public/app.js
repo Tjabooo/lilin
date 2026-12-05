@@ -12402,7 +12402,7 @@ function clearFilter(view, value = '') {
 const searchToggle = $('#search-toggle');
 const wideHeader = matchMedia('(min-width: 900px)');
 // What's on the server plays at once: those matches come first, as rows with the lightning mark.
-const searchInstantRow = ({ t }) => h('button', { type: 'button', class: 'sr-row', onclick: (ev) => { searchUi.remember(); openDetails(t, ev.currentTarget); } },
+const searchInstantRow = ({ t }) => h('button', { type: 'button', class: 'sr-row', onclick: (ev) => { searchUi.remember(); searchUi.rememberTitle(t); openDetails(t, ev.currentTarget); } },
   t.poster ? h('img', { class: 'sr-thumb', src: t.poster, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'sr-thumb' }),
   h('span', { class: 'lrow-text' }, h('span', { class: 'set-label' }, t.title),
     h('span', { class: 'set-hint' }, h('span', { class: 'instant-mark' }, icon('bolt')), [t.year, t.type === 'tv' ? T('Series') : T('Film')].filter(Boolean).join(' · '))));
