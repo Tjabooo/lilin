@@ -1,4 +1,13 @@
 {
+  "2026-12-05-reload-keeps-player": {
+    "title": "Du tittar vidare efter en omladdning",
+    "items": {
+      "A refresh no longer throws you out of the player": {
+        "title": "En omladdning kastar inte längre ut dig ur spelaren",
+        "text": "Laddar du om sidan medan du tittar öppnar Lilin samma avsnitt eller film igen, ett par sekunder före där du var, i stället för att släppa dig på startsidan. Stänger du spelaren först kommer du till startsidan som vanligt."
+      }
+    }
+  },
   "2026-12-05-season-picker": {
     "title": "En snyggare säsongsväljare",
     "items": {

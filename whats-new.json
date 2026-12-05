@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-05-reload-keeps-player",
+  "date": "2026-12-05",
+  "title": "Reloading keeps you watching",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "A refresh no longer throws you out of the player",
+      "text": "Reload the page while you're watching and Lilin opens the same episode or film again, a couple of seconds before where you were, instead of dropping you on the home screen. Closing the player first still takes you home as before."
+    }
+  ]
+},
+{
   "id": "2026-12-05-season-picker",
   "date": "2026-12-05",
   "title": "A nicer season picker",

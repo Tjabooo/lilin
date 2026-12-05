@@ -8313,6 +8313,7 @@ async function loadPlayerMedia(f, opts = {}) {
   resetPlayerMedia();
   const session = current = { ...f, origin: f.origin || f, ready: false, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
+  rememberOpenPlayer(f, opts); // a reload comes back to this video
   syncSettingsBtn();
   setPlayerTitle(f);
   pauseScreen.load(f.live || !['lib', 'part'].includes(f.kind) ? null : session); // the pause screen's title
@@ -8490,6 +8491,7 @@ function openPlayerShell(opts = {}) {
   (opts.replace ? swapTopOverlay : pushOverlay)(() => {
     stopReady();
     resetPlayerMedia();
+    forgetOpenPlayer(); // closed on purpose: a reload stays out of the player
     clearSleep();
     setTheme(pageThemeColor);
     if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -8866,7 +8868,39 @@ video.addEventListener('error', () => {
   err.hidden = !$('#player-note').hidden;
 });
 $('#player-close').addEventListener('click', closeTopOverlay);
-window.addEventListener('pagehide', () => { reportPlayerExit(current); saveProgress(true); party?.close(); });
+window.addEventListener('pagehide', () => { rememberPlayerSpot(); reportPlayerExit(current); saveProgress(true); party?.close(); });
+// A reload in the player lands back in the same video at the same second: the open film or episode is kept for
+// this tab (sessionStorage) while the player is up, and init() opens it again. Watch Together rooms, live streams,
+// clips and moments are left out: those have their own ways back in.
+const OPEN_PLAYER_KEY = 'lilin-open-player';
+function rememberOpenPlayer(f, opts = {}) {
+  if (opts.watchRoom || party || f.live || !['lib', 'part', 'dl'].includes(f.kind)) { forgetOpenPlayer(); return; }
+  const { origin, abort, nextAbort, speedNote, ...media } = f; // eslint-disable-line no-unused-vars
+  try { sessionStorage.setItem(OPEN_PLAYER_KEY, JSON.stringify({ f: media, at: 0, savedAt: Date.now() })); } catch { /* storage full or off */ }
+}
+function forgetOpenPlayer() { try { sessionStorage.removeItem(OPEN_PLAYER_KEY); } catch { /* storage off */ } }
+function rememberPlayerSpot() {
+  if (!current || party) return;
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(OPEN_PLAYER_KEY) || 'null');
+    if (!kept) return;
+    kept.at = Number.isFinite(video.currentTime) ? video.currentTime : 0; kept.savedAt = Date.now();
+    sessionStorage.setItem(OPEN_PLAYER_KEY, JSON.stringify(kept));
+  } catch { /* storage off */ }
+}
+async function reopenPlayerAfterReload() {
+  let kept = null;
+  try { kept = JSON.parse(sessionStorage.getItem(OPEN_PLAYER_KEY) || 'null'); } catch { /* storage off */ }
+  if (!kept?.f) return;
+  if (Date.now() - (kept.savedAt || 0) > 12 * 60 * 60 * 1000) { forgetOpenPlayer(); return; } // a tab left for days starts fresh
+  if (kept.f.kind === 'lib' && !state.library.some((x) => x.id === kept.f.id || x.versions?.some((v) => v.id === kept.f.id))) {
+    forgetOpenPlayer(); toast(T('That video isn’t here any more')); return;
+  }
+  const at = kept.at > 5 ? kept.at - 2 : 0; // a couple of seconds back, to pick the scene up again
+  // The reload sits on the player's own history entry: reuse it, so Back/X still lands on the page underneath.
+  const replace = !!history.state?.overlay && !overlayStack.length;
+  await openPlayer(kept.f, { replace, ...(at > 0 ? { startAt: at } : {}) });
+}
 window.addEventListener('pageshow', (event) => {
   if (event.persisted && party?.closed) { const token = party.state.token; leaveWatchRoom(false); video.pause(); offerWatchRoom(token); }
 });
@@ -12751,6 +12785,9 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   medialogUI.fromUrl(); // medialog: back from Medialog's consent page (?medialog=linked)
   const watchToken = new URL(location.href).searchParams.get('watch');
   if (watchToken) await offerWatchRoom(watchToken);
+  // Reloaded while watching: back into that video. A link that opens something else wins.
+  if (['watch', 'pick', 'play', 'friends', 'ideas', 'moment', 'travel', 'note', 'wrapped', 'signin', 'update'].some((k) => new URL(location.href).searchParams.has(k))) forgetOpenPlayer();
+  else reopenPlayerAfterReload().catch(() => forgetOpenPlayer()); // not awaited: live updates start meanwhile
   // pick: a Pick together invite (or its link) opens Lilin as ?pick=<id>
   if (new URL(location.href).searchParams.get('pick')) {
     const url = new URL(location.href); const id = url.searchParams.get('pick'); url.searchParams.delete('pick'); history.replaceState(null, '', url.pathname + url.search + url.hash);
