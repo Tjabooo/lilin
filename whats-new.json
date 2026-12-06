@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-06-double-subs-ipad",
+  "date": "2026-12-06",
+  "title": "Subtitles once, not twice",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more doubled subtitles on iPad",
+      "text": "On some iPads every subtitle line showed twice: once inside the picture and once below it. Safari was turning on its own copy of the subtitles next to Lilin's. Lilin now switches Safari's copy back off, so you see each line once."
+    }
+  ]
+},
+{
   "id": "2026-12-06-coloured-logos",
   "date": "2026-12-06",
   "title": "Title logos you can read",

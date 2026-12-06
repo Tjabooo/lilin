@@ -1,4 +1,13 @@
 {
+  "2026-12-06-double-subs-ipad": {
+    "title": "Undertexter en gång, inte två",
+    "items": {
+      "No more doubled subtitles on iPad": {
+        "title": "Inga dubbla undertexter på iPad längre",
+        "text": "På vissa iPads visades varje undertextrad två gånger: en gång inne i bilden och en gång under den. Safari slog på en egen kopia av undertexterna bredvid Lilins. Nu stänger Lilin av Safaris kopia, så du ser varje rad en gång."
+      }
+    }
+  },
   "2026-12-06-coloured-logos": {
     "title": "Titellogor som går att läsa",
     "items": {

@@ -6134,6 +6134,13 @@ video.addEventListener('webkitendfullscreen', () => {
     b.setAttribute('aria-checked', String(i === 0 ? !ccActive : ccLangs[i - 1]?.code === ccActive));
   });
 });
+// Safari can switch a track to 'showing' by itself after the page set it to 'hidden' (the default
+// flag, or the iPad's own caption setting), so the browser draws the line inside the picture while the
+// page draws it below: every line twice. While the page draws, put it back.
+video.textTracks.addEventListener?.('change', () => {
+  if (nativeSubs || video.webkitDisplayingFullscreen) return; // the browser's own player draws, and the viewer may pick there
+  if ([...video.textTracks].some((t) => t.kind === 'subtitles' && t.mode === 'showing')) applySubModes();
+});
 // Picture in picture shows the browser's own captions. iPhones report it as a presentation mode change.
 for (const event of ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged']) {
   video.addEventListener(event, () => {
