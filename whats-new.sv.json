@@ -1,5 +1,14 @@
 {
-  "2026-12-06-early-subs-play-now": {
+  "2026-12-06-coloured-logos": {
+    "title": "Titellogor som går att läsa",
+    "items": {
+      "Coloured title logos keep their colours": {
+        "title": "Färgade titellogor behåller sina färger",
+        "text": "När du pausade, väntade på att en film skulle starta eller kom till eftertexterna kunde vissa färgglada titellogor (som Superbads röda bokstäver) bli en vit klump som inte gick att läsa. Nu visas de i sina egna färger. Logor som verkligen är svarta blir fortfarande vita så att de syns."
+      }
+    }
+  },
+"2026-12-06-early-subs-play-now": {
     "title": "Undertexter i takt på helt nya avsnitt",
     "items": {
       "Subtitles no longer come out early on episodes that are still downloading": {

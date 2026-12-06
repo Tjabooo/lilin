@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-06-coloured-logos",
+  "date": "2026-12-06",
+  "title": "Title logos you can read",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Coloured title logos keep their colours",
+      "text": "When you paused, waited for a film to start or reached the credits, some colourful title logos (like Superbad's red letters) were turned into a plain white shape you couldn't read. They now show in their own colours. Logos that really are black still turn white so you can see them."
+    }
+  ]
+},
+{
   "id": "2026-12-06-early-subs-play-now",
   "date": "2026-12-06",
   "title": "Subtitles on time on brand-new episodes",

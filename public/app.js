@@ -2134,8 +2134,8 @@ function readyLogo(t) {
     if (!page?.logo?.url) return;
     const big = innerWidth * (devicePixelRatio || 1) > 700;
     const url = big ? page.logo.url.replace('/t/p/w500/', '/t/p/original/') : page.logo.url;
-    const tone = await logoTone(page.logo.url);
-    if (readyRun?.x.t === t) gettingReady.logo(url, { dark: tone !== null && tone < 0.3 });
+    const dark = await logoIsDark(page.logo.url);
+    if (readyRun?.x.t === t) gettingReady.logo(url, { dark });
   }).catch(() => {});
 }
 function stopReady({ quiet = false } = {}) {
@@ -3513,9 +3513,13 @@ function pageTitle(title, type, id) {
 }
 // Whether a logo is mostly light (white lettering): the average brightness of its visible pixels (logoTone: 0-1,
 // null when it can't be read, e.g. an SVG logo).
+// logoIsDark: dark lettering that vanishes on a dark picture, so it is drawn white. Coloured logos (Superbad's red
+// letters with a black edge) read as dark by brightness alone but are readable: they keep their colours.
 const logoTones = new Map();
 const logoIsLight = (url) => logoTone(url).then((tone) => tone !== null && tone > 0.62);
-function logoTone(url) {
+function logoIsDark(url) { return logoLook(url).then((l) => l.tone !== null && l.tone < 0.3 && l.colour < 0.15, () => false); }
+function logoTone(url) { return logoLook(url).then((l) => l.tone); }
+function logoLook(url) {
   if (!logoTones.has(url)) logoTones.set(url, new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -3524,14 +3528,19 @@ function logoTone(url) {
         const g = c.getContext('2d', { willReadFrequently: true });
         g.drawImage(img, 0, 0, 48, 24);
         const d = g.getImageData(0, 0, 48, 24).data;
-        let sum = 0, n = 0;
-        for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { sum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; n++; }
-        resolve(n > 0 ? sum / n : null);
-      } catch { resolve(null); }
+        let sum = 0, n = 0, coloured = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] <= 128) continue;
+          sum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; n++;
+          const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]);
+          if (hi > 90 && hi - lo > 80) coloured++; // a clear colour, not black, grey or a dim tint
+        }
+        resolve(n > 0 ? { tone: sum / n, colour: coloured / n } : { tone: null, colour: 0 });
+      } catch { resolve({ tone: null, colour: 0 }); }
     };
-    img.onerror = () => resolve(null);
+    img.onerror = () => resolve({ tone: null, colour: 0 });
     const small = new URL(String(url).replace(/\/t\/p\/(w\d+|original)\//, '/t/p/w185/')).pathname;
-    if (!/\.png$/.test(small)) return resolve(null); // an SVG logo: leave it as it is
+    if (!/\.png$/.test(small)) return resolve({ tone: null, colour: 0 }); // an SVG logo: leave it as it is
     img.src = `/api/art?path=${encodeURIComponent(small)}`;
   }));
   return logoTones.get(url);
@@ -7578,8 +7587,8 @@ async function pauseInfo(s) {
     if (!episodic) stayNote = stayCredits.pauseLine(page?.stinger); // stinger
     if (page?.logo?.url) {
       const big = innerWidth * (devicePixelRatio || 1) > 900;
-      const tone = await logoTone(page.logo.url).catch(() => null);
-      logo = { url: big ? page.logo.url.replace('/t/p/w500/', '/t/p/original/') : page.logo.url, dark: tone !== null && tone < 0.3 };
+      const dark = await logoIsDark(page.logo.url);
+      logo = { url: big ? page.logo.url.replace('/t/p/w500/', '/t/p/original/') : page.logo.url, dark };
     }
     if (episodic && s.season != null && s.episode != null) {
       const d = await cachedFor(`/api/tv/${id}/season/${s.season}`, 60 * 60 * 1000).catch(() => null);
@@ -8560,8 +8569,8 @@ async function creditsLook(ref) {
   const backdrop = bigArt(page?.backdrop || show?.backdrop || film?.backdrop || null, Infinity);
   let logo = null;
   if (page?.logo?.url) {
-    const tone = await logoTone(page.logo.url).catch(() => null);
-    logo = { url: innerWidth * (devicePixelRatio || 1) > 900 ? page.logo.url.replace('/t/p/w500/', '/t/p/original/') : page.logo.url, dark: tone !== null && tone < 0.3 };
+    const dark = await logoIsDark(page.logo.url);
+    logo = { url: innerWidth * (devicePixelRatio || 1) > 900 ? page.logo.url.replace('/t/p/w500/', '/t/p/original/') : page.logo.url, dark };
   }
   return { backdrop, logo };
 }
