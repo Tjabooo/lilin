@@ -121,3 +121,22 @@ test('after the original is deleted, the saved .subtitles.mks still counts as th
   assert.equal(await subsync.useOwnTrack(mp4, out, 'en'), out);
   assert.ok(fs.readFileSync(out, 'utf8').includes('Line 5'));
 });
+
+test('a downloading file missing its first pieces still gives lines at their own times', { skip: !hasFfmpeg }, async () => {
+  const dir = setup();
+  const video = makeVideo(dir, 'Anime.01.mkv', srt(300));
+  // Blank the first cluster, as when the torrent hasn't fetched the start yet (Overgeared E01 came out 2.0 s early).
+  const buf = fs.readFileSync(video);
+  const id = Buffer.from([0x1f, 0x43, 0xb6, 0x75]);
+  const a = buf.indexOf(id);
+  const b = buf.indexOf(id, a + 4);
+  assert.ok(a > 0 && b > a, 'two clusters');
+  buf.fill(0, a, b);
+  fs.writeFileSync(video, buf);
+  const side = path.join(dir, 'Anime.01.en.srt');
+  assert.equal(await subsync.useOwnTrack(video, side, 'en', { growing: true }), side);
+  const want = new Set(subsync.parseCues(srt(300)).map((c) => c.start.toFixed(3)));
+  const got = subsync.parseCues(fs.readFileSync(side, 'utf8'));
+  assert.ok(got.length > 0);
+  for (const c of got) assert.ok(want.has(c.start.toFixed(3)), `line at ${c.start} isn't one of the track's own times`);
+});

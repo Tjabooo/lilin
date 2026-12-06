@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-06-early-subs-play-now",
+  "date": "2026-12-06",
+  "title": "Subtitles on time on brand-new episodes",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Subtitles no longer come out early on episodes that are still downloading",
+      "text": "If you started an episode before it had finished downloading, the subtitles that came with the video could all show up a couple of seconds too early, and stop partway through. They now keep the right timing, and the rest of the lines arrive when the download finishes."
+    }
+  ]
+},
+{
   "id": "2026-12-05-ipad-shake-undo",
   "date": "2026-12-05",
   "title": "No Undo Typing box mid-episode",

@@ -1,4 +1,13 @@
 {
+  "2026-12-06-early-subs-play-now": {
+    "title": "Undertexter i takt på helt nya avsnitt",
+    "items": {
+      "Subtitles no longer come out early on episodes that are still downloading": {
+        "title": "Undertexterna kommer inte längre för tidigt på avsnitt som fortfarande laddas ner",
+        "text": "Om du startade ett avsnitt innan det laddats ner klart kunde undertexterna som följde med videon visas ett par sekunder för tidigt och sluta halvvägs. Nu har de rätt tid, och resten av raderna kommer när nedladdningen är klar."
+      }
+    }
+  },
   "2026-12-05-ipad-shake-undo": {
     "title": "Ingen Ångra skrivning-ruta mitt i avsnittet",
     "items": {
