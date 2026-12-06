@@ -4366,16 +4366,28 @@ async function playedTitle({ kind, id, about } = {}) {
 }
 const secondsOrNull = (v) => (v == null || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Math.min(Number(v), 48 * 3600));
 // Activity: searches are logged once the person stops typing (the page searches as they type), so "d", "du", "dun"
-// don't each get a line. One pending search per person and kind of search.
-const pendingSearches = new Map(); // who|mode -> { timer, q, headers, meta }
+// don't each get a line. One pending search per person and kind of search. A typed search asks for titles and for
+// lines (quote search) at once: that is one search, logged as a title search with the titles found, or as a line
+// search when only lines turned something up.
+const pendingSearches = new Map(); // who|kind -> { timer, q, headers, found, meta }
+function searchMeta({ found, meta }) {
+  if (!('title' in found) && !('lines' in found)) return meta;
+  const { title, lines } = found;
+  if (title > 0 || (title != null && !(lines > 0))) return { ...meta, results: title };
+  return { ...meta, results: lines, mode: 'lines' };
+}
 function noteSearch(req, user, mode, q, meta = {}) {
-  const key = `${user?.id ?? clientAddress(req)}|${mode}`;
+  const kind = mode === 'lines' ? 'title' : mode;
+  const key = `${user?.id ?? clientAddress(req)}|${kind}`;
   const was = pendingSearches.get(key);
   if (was) clearTimeout(was.timer);
-  const entry = { q, headers: req.headers, meta: { ...meta, ...(mode !== 'title' ? { mode } : {}) } };
+  const found = was && was.q === q && kind === 'title' ? was.found : {};
+  if (kind === 'title') found[mode] = meta.results;
+  const { results, ...rest } = meta;
+  const entry = { q, headers: req.headers, found, meta: kind === 'title' ? rest : { ...meta, mode } };
   entry.timer = setTimeout(() => {
     pendingSearches.delete(key);
-    activity.record({ headers: entry.headers }, 'search', entry.q, { quietMs: 10 * 60000, meta: entry.meta });
+    activity.record({ headers: entry.headers }, 'search', entry.q, { quietMs: 10 * 60000, meta: searchMeta(entry) });
   }, 4000);
   entry.timer.unref?.();
   pendingSearches.set(key, entry);

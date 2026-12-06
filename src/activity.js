@@ -181,7 +181,7 @@ function nowOf(user, at = Date.now()) {
 
 export function record(req, action, detail, { quietMs = 0, user: who = null, meta = null } = {}) {
   const user = who || userOf(req);
-  const key = `${user}|${action}|${detail}`;
+  const key = `${user}|${action}|${meta?.mode || ''}|${detail}`; // a MAGIc search isn't a repeat of the same words typed
   if (quietMs && Date.now() - (recentKeys.get(key) || 0) < quietMs) return;
   recentKeys.set(key, Date.now());
   if (recentKeys.size > 500) recentKeys.delete(recentKeys.keys().next().value);
