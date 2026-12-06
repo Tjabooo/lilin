@@ -784,6 +784,19 @@ impl Player {
             self.reopen(cx);
         }
     }
+    /// A language picked in the menu becomes the account's subtitle language (the server keeps it when the
+    /// subtitles are fetched; Off is saved here), so the next episode starts with it, or without after Off.
+    fn remember_subs(&mut self, cx: &mut Cx, lang: &str) {
+        if cx.state.setting("subLang") == lang {
+            return;
+        }
+        if let Some(settings) = cx.state.me.get_mut("settings").and_then(|v| v.as_object_mut()) {
+            settings.insert(String::from("subLang"), Value::String(String::from(lang)));
+        }
+        if lang.is_empty() {
+            cx.post_quiet("/api/me", serde_json::json!({ "subLang": "" }));
+        }
+    }
     fn set_subs(&mut self, cx: &mut Cx, lang: &str, name: &str) {
         self.sub_lang = String::from(lang);
         self.sub_name = String::from(name);
@@ -1265,6 +1278,7 @@ impl Screen for Player {
                             if !code.is_empty() {
                                 cx.toast(&t!("Getting {0} subtitles…", name.clone()));
                             }
+                            self.remember_subs(cx, &code);
                             self.set_subs(cx, &code, &name);
                         }
                         Some(MenuAct::Audio(n)) => {

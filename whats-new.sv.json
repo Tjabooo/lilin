@@ -1,4 +1,13 @@
 {
+  "2026-12-06-subtitles-stay-on": {
+    "title": "Undertexterna stannar på",
+    "items": {
+      "Subtitles stay on for the next episode": {
+        "title": "Undertexterna är kvar till nästa avsnitt",
+        "text": "Undertexter som du slog på gällde bara för den videon: nästa avsnitt eller film började utan dem igen. Nu kommer ditt konto ihåg språket du väljer i spelaren, på webben och på TV:n, så allt efteråt börjar med det. Du kan också ändra det under Inställningar → Uppspelning."
+      }
+    }
+  },
   "2026-12-06-double-subs-ipad": {
     "title": "Undertexter en gång, inte två",
     "items": {

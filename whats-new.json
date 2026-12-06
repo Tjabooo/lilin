@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-06-subtitles-stay-on",
+  "date": "2026-12-06",
+  "title": "Subtitles stay on",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Subtitles stay on for the next episode",
+      "text": "Turning on subtitles only lasted for that one video: the next episode or film started without them again. Now the language you pick in the player is remembered on your account, on the web and on the TV, so everything after starts with it. You can also change it under Settings → Watching."
+    }
+  ]
+},
+{
   "id": "2026-12-06-double-subs-ipad",
   "date": "2026-12-06",
   "title": "Subtitles once, not twice",

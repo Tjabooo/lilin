@@ -6477,6 +6477,11 @@ async function handleApi(req, res, url) {
     // Read from the video while it downloads: read again (now and then, and once complete).
     subsync.refreshOwnTrack(srt, partial ? info.hashFile : file, partial).catch(() => {});
     activity.record(req, 'subtitles', `${subtitles.LANG_NAMES[lang] || lang} subtitles for ${titleOf(file)}`, { quietMs: 24 * 3600 * 1000 });
+    // Picked in a player (web, or the TV apps, which don't say): the account's subtitle language from now on, so the
+    // next episode starts with them. The web player's automatic pick at the start sends remember: false.
+    if (body.remember !== false && user?.id && user.settings?.subLang !== lang) {
+      try { accounts.updateMe(user, { subLang: lang }); } catch { /* keep the subtitles anyway */ }
+    }
     return sendJson(res, 200, { url: `/api/subs/file/${body.kind}/${encodeURIComponent(body.id)}/${lang}.vtt`, stamp });
   }
   if (p === '/api/subs/sync') {

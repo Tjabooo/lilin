@@ -1193,6 +1193,7 @@ export default {
   "Your year in watching so far": "Ditt tittarår hittills",
   "Watching": "Uppspelning",
   "Turned on automatically when a video has them in this language.": "Slås på automatiskt när en video har dem på det här språket.",
+  "Turned on automatically when a video has them in this language. Picking subtitles in the player changes it too.": "Slås på automatiskt när en video har dem på det här språket. Väljer du undertexter i spelaren ändras det här också.",
   "Default subtitles": "Standardundertexter",
   "Intros": "Intron",
   "Opening titles are skipped as they start (not in Watch Together).": "Förtexter hoppas över när de börjar (inte i Titta tillsammans).",

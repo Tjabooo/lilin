@@ -6402,13 +6402,14 @@ async function setupPlayerSubs(f, session) {
   if (!ccLangs.length && !data.configured) return; // nothing local and no API key
   ccBtn.hidden = false;
   renderCcMenu(f, session, ccLangs.length ? null : (data.problem || T('No subtitles found for this.')));
-  // Re-enable the last used language if it's already saved locally (no download quota used).
-  // Or the language picked in Settings, which is fetched when it isn't saved yet.
+  // The account's language comes first: the one from Settings, which picking subtitles in any player (here or on
+  // a TV) also changes, so the next episode starts with them; fetched when it isn't saved yet. Then this browser's
+  // last used language when it's already saved locally (no download quota used).
   let pref = null;
   try { pref = localStorage.getItem('subs:lang'); } catch { /* blocked */ }
   const want = prefs().subLang;
   // Live TV: the language you turned on stays on when the channel moves to the next programme (fetched if need be).
-  const saved = ccLangs.find((l) => l.code === pref && (l.saved || f.live)) || (want && pref !== '' && ccLangs.find((l) => l.code === want))
+  const saved = (want && ccLangs.find((l) => l.code === want)) || ccLangs.find((l) => l.code === pref && (l.saved || f.live))
     // Anime (Japanese audio) for someone who never picked subtitles: the English ones it came with.
     || (data.anime && pref == null && !want && ccLangs.find((l) => l.code === 'en' && l.saved));
   if (!saved) return;
@@ -6420,17 +6421,23 @@ async function setupPlayerSubs(f, session) {
   if (again) pickSecondSub(f, session, again, { quiet: true });
 }
 
-async function pickPlayerSub(f, session, l, { quiet = false } = {}) {
+// remember: a choice made by the viewer (not the automatic one at the start) becomes the account's subtitle
+// language, so every later video, on any device, starts with it, or without subtitles after Off.
+async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet } = {}) {
   if (current !== session) return;
   if (!quiet) closeCcMenu();
   try { localStorage.setItem('subs:lang', l.code || ''); } catch { /* blocked */ }
+  if (remember && state.me?.settings && (prefs().subLang || '') !== (l.code || '')) {
+    state.me.settings.subLang = l.code || '';
+    if (!l.code) api('/api/me', jsonPost({ subLang: '' })).catch(() => {}); // a language is kept by /api/subs/fetch
+  }
   // Picking the language that was second makes it the first; there's no point showing it twice.
   if (l.code && l.code === ccSecond) { dropSecondSub(); try { localStorage.setItem('subs:second', ''); } catch { /* blocked */ } }
   dropFirstSub();
   const generation = subtitleGeneration;
   if (!l.code) { dropSecondSub(); renderCcMenu(f, session); return; } // Off means no text at all
   try {
-    const { url, stamp } = await api('/api/subs/fetch', jsonPost({ kind: f.kind, id: mediaId(f), lang: l.code }));
+    const { url, stamp } = await api('/api/subs/fetch', jsonPost({ kind: f.kind, id: mediaId(f), lang: l.code, remember }));
     if (current !== session || generation !== subtitleGeneration) return;
     const track = h('track', { kind: 'subtitles', srclang: l.code, label: l.name, src: url, default: true });
     video.append(track);
@@ -8139,7 +8146,7 @@ async function toggleSubs() {
   if (ccActive) {
     lastSubLang = ccActive;
     lastSecondLang = ccSecond;
-    pickPlayerSub(current, current, { code: null, name: T('Off') }, { quiet: true });
+    pickPlayerSub(current, current, { code: null, name: T('Off') }, { quiet: true, remember: true });
     osd(T('Subtitles off'));
     return;
   }
@@ -9754,7 +9761,7 @@ function devicesSection() {
 function watchingPage() {
   const p = prefs();
   const out = [];
-  out.push(settingsRow(T('Subtitles'), T('Turned on automatically when a video has them in this language.'),
+  out.push(settingsRow(T('Subtitles'), T('Turned on automatically when a video has them in this language. Picking subtitles in the player changes it too.'),
     select([['', T('Off')], ...(state.status.subLangs || []).map((l) => [l.code, l.name])], p.subLang || '', (v) => saveMe({ subLang: v }), T('Default subtitles'))));
   out.push(settingsRow(T('Intros'), p.skipIntro === 'auto' ? T('Opening titles are skipped as they start (not in Watch Together).') : T('A Skip intro button shows during opening titles.'),
     segmented([['button', T('Show a button')], ['auto', T('Skip automatically')]], p.skipIntro || 'button', (v) => saveMe({ skipIntro: v }).then(renderSettings), T('Intros'))));
