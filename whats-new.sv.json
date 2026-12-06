@@ -1,4 +1,13 @@
 {
+  "2026-12-07-anime-episode-ratings": {
+    "title": "Avsnittsbetyg för anime",
+    "items": {
+      "Anime get episode ratings too": {
+        "title": "Anime får också avsnittsbetyg",
+        "text": "Betyg per avsnitt på en series sida var oftast tomma för anime, eftersom för få betygsätter animeavsnitt på TMDB. Där TMDB har för få röster kommer betygen nu från IMDb i stället, så serier som NANA, Chihayafuru och Pokémon får ett helt rutnät och ett betyg på varje avsnitt. Håll muspekaren över eller håll in ett betyg för att se vilken sajt det kommer från."
+      }
+    }
+  },
   "2026-12-06-subtitles-stay-on": {
     "title": "Undertexterna stannar på",
     "items": {

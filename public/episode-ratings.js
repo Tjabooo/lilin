@@ -1,5 +1,6 @@
 // ratings: "Episode ratings" on a show's page, one fold just above More details: seasons as rows, episodes as columns,
-// each cell coloured by TMDB's score (src/episode-ratings.js, GET /api/tv/:id/ratings). A standout score can give
+// each cell coloured by TMDB's score, or IMDb's where TMDB has too few votes (anime; src/episode-ratings.js,
+// GET /api/tv/:id/ratings). A standout score can give
 // something away, so it stays closed and nothing is fetched until someone opens it; like More details, people who
 // open it on three shows get it open from then on (on this device), and closing one that opened by itself puts it
 // back to closed. Cells mark the episodes you've watched and the ones on the server; pressing one shows that
@@ -28,10 +29,19 @@ export function seasonAverage(episodes) {
   const rated = (episodes || []).filter((e) => e.rating != null);
   return rated.length ? Math.round(rated.reduce((a, e) => a + e.rating, 0) / rated.length * 10) / 10 : null;
 }
+// A score and where it's from: TMDB, or IMDb where TMDB had too few votes (src: 'imdb').
+export const scoreLabel = (e) => (e.src === 'imdb' ? T('{0} on IMDb, {1} votes', fmtScore(e.rating), e.votes) : T('{0} on TMDB, {1} votes', fmtScore(e.rating), e.votes));
+// The note under the grid: which sites the scores came from.
+export function sourceNote(sources, minVotes) {
+  const both = sources?.includes('imdb') && sources.includes('tmdb');
+  return sources?.includes('imdb') && !both ? T('Scores from IMDb. Blank: fewer than {0} votes so far.', minVotes)
+    : both ? T('Scores from TMDB and IMDb. Blank: fewer than {0} votes so far.', minVotes)
+      : T('Scores from TMDB. Blank: fewer than {0} votes so far.', minVotes);
+}
 // What a cell says to screen readers and in its tooltip.
 export function cellLabel(season, e, { seen = false, here = false } = {}) {
   const what = [T('Season {0}, episode {1}', season, e.n), e.name].filter(Boolean).join(': ');
-  const score = e.rating != null ? T('{0} on TMDB, {1} votes', fmtScore(e.rating), e.votes)
+  const score = e.rating != null ? scoreLabel(e)
     : e.upcoming ? T('Not out yet') : T('Too few votes yet');
   return [what, score, seen && T('Watched'), here && T('On the server')].filter(Boolean).join(' · ');
 }
@@ -137,13 +147,13 @@ export function createEpisodeRatings({ h, cachedFor, me, searchOn, seasons }) {
         anySeen && h('li', {}, h('span', { class: 'er-sample is-seen', 'aria-hidden': 'true' }), T('Watched')),
         anyHere && h('li', {}, h('span', { class: 'er-sample is-here', 'aria-hidden': 'true' }), T('On the server'))));
     return [scroller, key,
-      h('p', { class: 'er-note' }, T('Scores from TMDB. Blank: fewer than {0} votes so far.', data.minVotes),
+      h('p', { class: 'er-note' }, sourceNote(data.sources, data.minVotes),
         data.partial ? ` ${T('Some seasons are missing for now.')}` : '')];
   }
 
   function body(id, data, hooks) {
     if (!data?.seasons?.length) return [h('p', { class: 'muted' }, T('No episode ratings for this show yet.'))];
-    if (!data.seasons.some((s) => s.episodes.some((e) => e.rating != null))) return [h('p', { class: 'muted' }, T('Too few people have rated this show’s episodes on TMDB for a grid yet.'))];
+    if (!data.seasons.some((s) => s.episodes.some((e) => e.rating != null))) return [h('p', { class: 'muted' }, T('Too few people have rated this show’s episodes on TMDB or IMDb for a grid yet.'))];
     return grid(id, data, hooks);
   }
 
@@ -158,7 +168,7 @@ export function createEpisodeRatings({ h, cachedFor, me, searchOn, seasons }) {
     const fold = h('details', { class: 'more-details ep-ratings' },
       h('summary', { onclick: () => { byUser = true; } },
         h('span', { class: 'md-summary-text' }, h('span', { class: 'md-summary-title' }, T('Episode ratings')),
-          h('span', { class: 'md-summary-sub' }, T('Every episode’s TMDB score, season by season'))),
+          h('span', { class: 'md-summary-sub' }, T('Every episode’s score, season by season'))),
         h('span', { class: 'md-chev', 'aria-hidden': 'true' })),
       inner);
     const wrap = h('section', { class: 'page-section more-details-section ep-ratings-section' }, fold);
@@ -212,7 +222,7 @@ export function createEpisodeRatings({ h, cachedFor, me, searchOn, seasons }) {
     }
     const e = last.get(key)?.seasons?.find((x) => x.number === season)?.episodes?.find((x) => x.n === k);
     if (e?.rating == null) return null;
-    const label = T('{0} on TMDB, {1} votes', fmtScore(e.rating), e.votes);
+    const label = scoreLabel(e);
     return h('span', { class: 'ep-score', 'data-step': stepOf(e.rating), title: label },
       h('span', { 'aria-hidden': 'true' }, `\u2605 ${fmtScore(e.rating)}`), h('span', { class: 'sr-only' }, label));
   }

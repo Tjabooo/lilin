@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-07-anime-episode-ratings",
+  "date": "2026-12-07",
+  "title": "Episode ratings for anime",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Anime get episode ratings too",
+      "text": "Episode ratings on a show's page were mostly blank for anime, because too few people rate anime episodes on TMDB. Where TMDB has too few votes, the scores now come from IMDb instead, so shows like NANA, Chihayafuru and Pokémon get a full grid and a score on every episode. Hover or hold a score to see which site it's from."
+    }
+  ]
+},
+{
   "id": "2026-12-06-subtitles-stay-on",
   "date": "2026-12-06",
   "title": "Subtitles stay on",

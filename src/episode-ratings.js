@@ -4,6 +4,10 @@
 //
 // An episode needs MIN_VOTES votes before its score counts: with one or two votes a 10 or a 3 says nothing (small
 // shows often have none at all). Those, and episodes that haven't aired, come back with rating null.
+//
+// imdb: TMDB's episode votes are thin for most anime and small shows (0-4 an episode), so where TMDB leaves episodes
+// blank, IMDb's scores fill in (imdb-ratings.js). When TMDB leaves a quarter or more blank and IMDb rates more, IMDb
+// leads (one scale across the grid) and TMDB fills its gaps; an episode scored from IMDb says so (src: 'imdb').
 
 export const MIN_VOTES = 5;
 export const MAX_SEASONS = 60;      // a show with more seasons than this shows its first 60
@@ -35,7 +39,57 @@ export function seasonRow(number, name, d, today) {
   return { number, name: name || null, episodes };
 }
 
-// The grid for one show. deps: { show(id) -> TMDB /tv/{id}, season(id, n) -> TMDB /tv/{id}/season/{n}, today? }.
+// IMDb's episodes lined up with TMDB's rows: Map 'season:n' -> { rating, votes }. imdb: imdb-ratings.js episodesOf().
+// The two number episodes differently now and then (anime especially), so a season only lines up when IMDb's has
+// exactly as many episodes, numbered 1 on. When every season does, each maps to its namesake; otherwise, when both
+// count the same episodes in total, they're matched in order across seasons (IMDb splitting a long run differently);
+// otherwise only the seasons that line up are used. Episodes go by their place in TMDB's season, not TMDB's number
+// (some shows number on across seasons).
+export function imdbMatch(seasons, imdb) {
+  const out = new Map();
+  if (!imdb?.rows?.length || !seasons?.length) return out;
+  const rated = new Map(imdb.rows.map((r) => [`${r.s}:${r.e}`, r]));
+  const clean = imdb.seasons.filter((x) => x.s > 0 && x.count > 0 && x.max === x.count);
+  const own = new Map(clean.map((x) => [x.s, x]));
+  const put = (row, i, s, e) => { const r = rated.get(`${s}:${e}`); if (r) out.set(`${row.number}:${row.episodes[i].n}`, r); };
+  const same = seasons.filter((row) => own.get(row.number)?.count === row.episodes.length);
+  const total = (list, f) => list.reduce((a, x) => a + f(x), 0);
+  if (same.length < seasons.length && clean.length === imdb.seasons.filter((x) => x.s > 0).length
+    && total(seasons, (r) => r.episodes.length) === total(clean, (x) => x.count)) {
+    const order = clean.slice().sort((a, b) => a.s - b.s);
+    let k = 0, e = 0;
+    for (const row of seasons) {
+      for (let i = 0; i < row.episodes.length; i++) {
+        if (e >= order[k].count) { k++; e = 0; }
+        put(row, i, order[k].s, ++e);
+      }
+    }
+    return out;
+  }
+  for (const row of same) for (let i = 0; i < row.episodes.length; i++) put(row, i, row.number, i + 1);
+  return out;
+}
+
+// Fills TMDB's blanks from IMDb (rows changed in place). Returns the sources that ended up in the grid.
+export function mergeImdb(seasons, imdb) {
+  const match = imdbMatch(seasons, imdb);
+  if (!match.size) return ['tmdb'];
+  const aired = seasons.flatMap((row) => row.episodes.filter((e) => !e.upcoming).map((e) => [row.number, e]));
+  const byImdb = (row, e) => { const r = match.get(`${row}:${e.n}`); return r && r.votes >= MIN_VOTES ? r : null; };
+  // IMDb leads only when TMDB leaves a quarter or more blank: a show TMDB rates well keeps TMDB's scores.
+  const tmdbRated = aired.filter(([, e]) => e.rating != null).length;
+  const imdbLeads = tmdbRated < aired.length * 0.75 && aired.filter(([row, e]) => byImdb(row, e)).length > tmdbRated;
+  let used = false, tmdb = false;
+  for (const [row, e] of aired) {
+    const r = byImdb(row, e);
+    if (r && (imdbLeads || e.rating == null)) { e.rating = round1(r.rating); e.votes = r.votes; e.src = 'imdb'; used = true; }
+    if (e.rating != null && e.src !== 'imdb') tmdb = true;
+  }
+  return [tmdb && 'tmdb', used && 'imdb'].filter(Boolean);
+}
+
+// The grid for one show. deps: { show(id) -> TMDB /tv/{id}, season(id, n) -> TMDB /tv/{id}/season/{n}, today?,
+// imdb?(id) -> the show's IMDb episodes (asked only when TMDB leaves an aired episode blank) }.
 // A season that fails is left out and the answer says partial, so a retry later fills it in (nothing is stored here).
 export async function episodeRatings(id, deps) {
   const details = await deps.show(id);
@@ -61,5 +115,9 @@ export async function episodeRatings(id, deps) {
   await Promise.all(Array.from({ length: Math.min(PARALLEL, wanted.length) }, worker));
   const seasons = rows.filter((r) => r && r.episodes.length);
   if (!seasons.length && failure) throw failure; // TMDB's own error (server.js words it)
-  return { minVotes: MIN_VOTES, seasons, ...(partial || wanted.length < list.length ? { partial: true } : {}) };
+  let sources = ['tmdb'];
+  if (deps.imdb && seasons.some((row) => row.episodes.some((e) => !e.upcoming && e.rating == null))) {
+    try { sources = mergeImdb(seasons, await deps.imdb(id)); } catch { /* TMDB's scores alone */ }
+  }
+  return { minVotes: MIN_VOTES, seasons, sources, ...(partial || wanted.length < list.length ? { partial: true } : {}) };
 }

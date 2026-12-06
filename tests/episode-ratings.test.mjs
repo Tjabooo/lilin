@@ -64,7 +64,7 @@ test('the grid for a show: every season, a few at a time; a failed season makes 
   // Everything failing is an error (TMDB's own words), not an empty grid.
   await assert.rejects(episodeRatings('1', { ...deps, season: async () => { throw Error('Could not reach TMDB. Check the server’s internet connection.'); } }), /Could not reach TMDB/);
   // A show with no rated seasons at all: an empty grid, not an error.
-  assert.deepEqual(await episodeRatings('1', { ...deps, show: async () => ({ seasons: [] }) }), { minVotes: MIN_VOTES, seasons: [] });
+  assert.deepEqual(await episodeRatings('1', { ...deps, show: async () => ({ seasons: [] }) }), { minVotes: MIN_VOTES, seasons: [], sources: ['tmdb'] });
 });
 
 test('a daily soap stops at the cell budget', async () => {
@@ -160,4 +160,48 @@ test('GET /api/tv/:id/ratings against a running server', { timeout: 60000 }, asy
   assert.deepEqual(seasonsAsked.sort(), [1, 2]);
   r = await get('/api/tv/abc/ratings');
   assert.equal(r.status, 404);
+});
+
+// imdb: IMDb's scores fill TMDB's blanks (src/imdb-ratings.js, imdbMatch/mergeImdb in src/episode-ratings.js).
+test('the IMDb datasets join while streaming: rated episodes and every season\'s count', async () => {
+  const { build, use, episodesOf } = await import('../src/imdb-ratings.js');
+  const lines = (list) => (async function* () { yield* list; })();
+  const db = await build(lines(['tconst\tparentTconst\tseasonNumber\tepisodeNumber',
+    'tt01\ttt9\t1\t1', 'tt02\ttt9\t1\t2', 'tt03\ttt9\t2\t1', 'tt04\ttt8\t1\t1', 'tt05\ttt9\t\\N\t\\N', 'tt06\ttt9\t2\t2']),
+  lines(['tconst\taverageRating\tnumVotes', 'tt00\t5.0\t3', 'tt01\t8.4\t120', 'tt03\t7.1\t40', 'tt06\t9.0\t15']));
+  use(db);
+  assert.deepEqual(episodesOf('tt9'), {
+    rows: [{ s: 1, e: 1, rating: 8.4, votes: 120 }, { s: 2, e: 1, rating: 7.1, votes: 40 }, { s: 2, e: 2, rating: 9, votes: 15 }],
+    seasons: [{ s: 1, count: 2, max: 2 }, { s: 2, count: 2, max: 2 }],
+  });
+  assert.equal(episodesOf('tt8'), null); // nothing rated
+  assert.equal(episodesOf('nonsense'), null);
+});
+
+const row = (number, count, rated = () => null) => ({ number, name: null, episodes: Array.from({ length: count }, (_, i) => ({ n: i + 1, rating: rated(i), votes: 0, airDate: '2010-01-01' })) });
+const imdbOf = (counts) => ({
+  seasons: counts.map((c, i) => ({ s: i + 1, count: c, max: c })),
+  rows: counts.flatMap((c, i) => Array.from({ length: c }, (_, k) => ({ s: i + 1, e: k + 1, rating: 8 + (i + k) / 100, votes: 50 }))),
+});
+
+test('IMDb lines up season by season, in order across seasons when only the split differs, never when counts differ', async () => {
+  const { imdbMatch } = await import('../src/episode-ratings.js');
+  assert.equal(imdbMatch([row(1, 12), row(2, 13)], imdbOf([12, 13])).size, 25);
+  const across = imdbMatch([row(1, 3), row(2, 2)], imdbOf([5])); // Naruto: TMDB's seasons, one long season on IMDb
+  assert.equal(across.get('2:2').rating, 8.04);
+  const off = imdbMatch([row(1, 25), row(2, 25)], imdbOf([25, 26])); // IMDb counts an OVA: that season stays blank
+  assert.equal(off.size, 25);
+  assert.equal(off.has('2:1'), false);
+  assert.equal(imdbMatch([row(1, 4)], null).size, 0);
+});
+
+test('IMDb leads when TMDB leaves a quarter blank, and only fills gaps when TMDB rates most of a show', async () => {
+  const { mergeImdb } = await import('../src/episode-ratings.js');
+  const thin = [row(1, 4, (i) => (i === 0 ? 6 : null))];
+  assert.deepEqual(mergeImdb(thin, imdbOf([4])), ['imdb']);
+  assert.ok(thin[0].episodes.every((e) => e.src === 'imdb' && e.votes === 50));
+  const rich = [row(1, 4, (i) => (i < 3 ? 6 : null))];
+  assert.deepEqual(mergeImdb(rich, imdbOf([4])), ['tmdb', 'imdb']);
+  assert.deepEqual(rich[0].episodes.map((e) => e.src || 'tmdb'), ['tmdb', 'tmdb', 'tmdb', 'imdb']);
+  assert.equal(cellLabel(1, rich[0].episodes[3]).includes('IMDb'), true);
 });

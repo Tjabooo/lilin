@@ -47,6 +47,7 @@ import * as letterboxd from './letterboxd.js'; // profiles: a linked Letterboxd 
 import * as animeMap from './anime-map.js'; // MAL / AniList ids → Lilin titles (anime-list posters open the title page)
 import * as filler from './filler.js'; // filler: Anime Filler List's filler / mixed episodes of long anime
 import { episodeRatings } from './episode-ratings.js'; // ratings: the Ratings grid on show pages
+import * as imdbRatings from './imdb-ratings.js'; // imdb: IMDb's episode scores where TMDB's are thin (anime)
 import * as animeLists from './anime-lists.js'; // profiles: linked MyAnimeList / AniList accounts (the Anime section)
 import * as medialog from './medialog.js'; // a connected Medialog account: its library here, what's played here there
 import * as tasteMatch from './taste-match.js'; // taste: Taste match on a friend's profile
@@ -328,6 +329,8 @@ startPlaybackGuard({
 shows.initShows({ dataDir: DATA_DIR });
 anime.initAnime({ dataDir: DATA_DIR });
 animeMap.init({ cacheDir: CACHE_DIR }).catch(() => {});
+imdbRatings.init({ cacheDir: CACHE_DIR, enabled: process.env.IMDB_RATINGS !== 'off' }).catch(() => {}); // imdb: weekly datasets
+setInterval(() => imdbRatings.refresh().catch(() => {}), 6 * 3600 * 1000).unref();
 filler.initFiller({ cacheDir: CACHE_DIR, enabled: process.env.FILLER_GUIDE !== 'off' }); // filler
 setInterval(() => animeMap.refresh().catch(() => {}), 6 * 3600 * 1000).unref();
 initCredits({ dataDir: DATA_DIR });
@@ -5925,6 +5928,8 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ratings: await episodeRatings(m[1], {
       show: (id) => cachedTmdb(`/tv/${id}`, {}, 6 * 3600 * 1000),
       season: (id, n) => cachedTmdb(`/tv/${id}/season/${n}`, {}, 6 * 3600 * 1000),
+      // imdb: IMDb's scores where TMDB's are blank (imdb-ratings.js; most anime)
+      imdb: async (id) => (imdbRatings.ready() ? imdbRatings.episodesOf((await cachedTmdb(`/tv/${id}/external_ids`, {}, 7 * 24 * 3600 * 1000))?.imdb_id) : null),
     }) });
   }
   // Anime get an Audio choice in the Download panel; `dubbed`: what this person last chose for it.
