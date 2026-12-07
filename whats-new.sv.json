@@ -1,4 +1,13 @@
 {
+  "2026-12-07-title-logo-flash": {
+    "title": "Lugnare titelsidor",
+    "items": {
+      "No more name flash before the logo": {
+        "title": "Namnet blinkar inte längre före loggan",
+        "text": "När du öppnade en film eller serie syntes namnet i stora bokstäver en kort stund innan det blev titelns logga. Nu dyker loggan upp direkt."
+      }
+    }
+  },
   "2026-12-07-home-your-way": {
     "title": "Din startsida, på ditt sätt",
     "items": {

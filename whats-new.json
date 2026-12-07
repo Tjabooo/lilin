@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-07-title-logo-flash",
+  "date": "2026-12-07",
+  "title": "Calmer title pages",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more name flash before the logo",
+      "text": "Opening a film or show used to show its name in big letters for a moment before it turned into the title's logo. Now the logo shows up on its own."
+    }
+  ]
+},
+{
   "id": "2026-12-07-home-your-way",
   "date": "2026-12-07",
   "title": "Your home, your way",

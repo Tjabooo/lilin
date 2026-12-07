@@ -3558,18 +3558,35 @@ function washPage(backdrop) {
   });
 }
 // The title as logo art when TMDB has some (the heading keeps the name as the picture's alt text).
+// While we don't yet know whether a title has a logo, the written name stays invisible (its space kept), so the big
+// name doesn't flash up and then turn into the logo; after 1.2 s without an answer the name shows after all.
 const loadedLogos = new Set();
+const pageLogos = new Map(); // 'type:id' → logo (or null: none), so a page seen before has its title from the first frame
 function pageTitle(title, type, id) {
   const heading = h('h2', { id: 'sheet-title' }, title);
   if (!id || !['movie', 'tv'].includes(type) || !state.status.search) return heading;
-  pageInfo(type, id).then((page) => {
-    if (!page?.logo || !heading.isConnected) return;
-    const logo = h('img', { class: `page-logo${page.logo.aspect > 3.2 ? ' is-wide' : ''}`, src: page.logo.url, alt: title, decoding: 'async' });
+  const key = `${type}:${id}`;
+  const logoFor = (logo) => {
+    const img = h('img', { class: `page-logo${logo.aspect > 3.2 ? ' is-wide' : ''}`, src: logo.url, alt: title, decoding: 'async' });
     // Light themes: a white logo would vanish on the page, so light logos are drawn dark there.
-    if (document.documentElement.dataset.scheme === 'light') logoIsLight(page.logo.url).then((light) => logo.classList.toggle('on-light', light));
-    if (loadedLogos.has(page.logo.url)) heading.replaceChildren(logo);
-    else logo.addEventListener('load', () => { loadedLogos.add(page.logo.url); if (heading.isConnected) heading.replaceChildren(logo); }, { once: true });
-  }).catch(() => {});
+    if (document.documentElement.dataset.scheme === 'light') logoIsLight(logo.url).then((light) => img.classList.toggle('on-light', light));
+    return img;
+  };
+  const known = pageLogos.get(key);
+  if (known && loadedLogos.has(known.url)) { heading.replaceChildren(logoFor(known)); return heading; }
+  if (pageLogos.has(key) && !known) return heading; // no logo: the name at once
+  heading.classList.add('is-pending');
+  const reveal = () => heading.classList.remove('is-pending');
+  const giveUp = setTimeout(reveal, 1200);
+  const done = () => { clearTimeout(giveUp); reveal(); };
+  pageInfo(type, id).then((page) => {
+    pageLogos.set(key, page?.logo || null);
+    if (!page?.logo || !heading.isConnected) return done();
+    const logo = logoFor(page.logo);
+    if (loadedLogos.has(page.logo.url)) { heading.replaceChildren(logo); return done(); }
+    logo.addEventListener('load', () => { loadedLogos.add(page.logo.url); if (heading.isConnected) heading.replaceChildren(logo); done(); }, { once: true });
+    logo.addEventListener('error', () => { pageLogos.set(key, null); done(); }, { once: true });
+  }).catch(done);
   return heading;
 }
 // Whether a logo is mostly light (white lettering): the average brightness of its visible pixels (logoTone: 0-1,

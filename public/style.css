@@ -701,6 +701,7 @@ main {
   max-width: 14ch;
 }
 .bb-title.is-pending { color: transparent; text-shadow: none; }
+#sheet-title.is-pending { visibility: hidden; } /* title page: logo or name not known yet (pageTitle) */
 .bb-logo { display: block; width: auto; height: auto; max-width: min(80vw, 340px); max-height: clamp(84px, 12vw + 40px, 190px); object-fit: contain; filter: drop-shadow(0 2px 20px rgb(0 0 0 / .5)); }
 .bb-logo.is-wide { max-width: min(88vw, 520px); }
 .bb-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin: var(--s3) 0 0; font-size: var(--t-small); font-weight: 600; color: rgb(255 255 255 / .86); text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
