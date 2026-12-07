@@ -5,7 +5,7 @@ import { createNotesView } from './notes-view.js';
 import { createLiveView, channelName, clock as liveClock, programmeLine } from './live.js';
 import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
 import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
-import { audioChoices, audioLanguage, nativeAudioMapping, sameAudio } from './player-audio.js';
+import { audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio } from './player-audio.js';
 import { createSeekPreview } from './seek-preview.js';
 import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor } from './connection.js';
 import * as pushDevice from './notifications.js';
@@ -6777,18 +6777,36 @@ function reflectNativeAudio() {
   const a = current?.audio;
   if (!a || a.usingFallback || !a.sourceMatches || a.pending != null || audioSuppressed()) return;
   const mapping = nativeAudioMapping(a.tracks, video.audioTracks);
-  if (!mapping) return;
-  const enabled = [...mapping].filter(([, track]) => track.enabled);
   // Safari picks the audio of a multi-language MP4 by the Mac's own language (the English dub of a Korean show)
-  // instead of the file's default track. Nobody chose that: start on the default, once per source; the Audio
-  // menu, a room's language and an anime's dub choice still switch it afterwards.
-  if (enabled.length === 1 && a.nativeChecked !== a.source) {
-    a.nativeChecked = a.source;
-    if (!a.userChoice && !a.ownPick && enabled[0][0] !== a.default && mapping.has(a.default)) {
-      for (const [id, track] of mapping) track.enabled = id === a.default;
-      if (mapping.get(a.default).enabled) { a.actual = a.default; a.activeLabel = audioLabel(a, a.actual); renderAudioControls(); return; }
+  // instead of the file's default track, and can do it again after loading. Nobody chose that: until this source
+  // has played a few seconds, keep it on the default (a few times at most); the Audio menu, a room's language and
+  // an anime's dub choice still switch it afterwards.
+  if (!a.userChoice && !a.ownPick && a.nativeSettled !== a.source && (a.nativeFixes || 0) < 6) {
+    if (mapping) {
+      const enabled = [...mapping].filter(([, track]) => track.enabled);
+      if (enabled.length === 1 && enabled[0][0] !== a.default && mapping.has(a.default)) {
+        a.nativeFixes = (a.nativeFixes || 0) + 1;
+        const before = [...mapping].map(([, track]) => [track, track.enabled]);
+        try { for (const [id, track] of mapping) track.enabled = id === a.default; } catch { /* read-only implementation */ }
+        if (mapping.get(a.default).enabled) { a.actual = a.default; a.activeLabel = audioLabel(a, a.actual); renderAudioControls(); return; }
+        // The browser refused: put its own pick back and show that one.
+        a.nativeFixes = Infinity;
+        for (const [track, enabled] of before) try { track.enabled = enabled; } catch { /* read-only implementation */ }
+      }
+    } else {
+      const target = nativeDefaultTrack(a.tracks, a.default, video.audioTracks);
+      if (target) {
+        a.nativeFixes = (a.nativeFixes || 0) + 1;
+        const before = [...video.audioTracks].map((track) => [track, track.enabled]);
+        try { for (const track of video.audioTracks) track.enabled = track === target; } catch { /* read-only implementation */ }
+        if (target.enabled) return;
+        a.nativeFixes = Infinity;
+        for (const [track, enabled] of before) try { track.enabled = enabled; } catch { /* read-only implementation */ }
+      }
     }
   }
+  if (!mapping) return;
+  const enabled = [...mapping].filter(([, track]) => track.enabled);
   if (enabled.length === 1) {
     a.actual = enabled[0][0];
     a.activeLabel = audioLabel(a, a.actual);
@@ -6798,6 +6816,11 @@ function reflectNativeAudio() {
 }
 video.audioTracks?.addEventListener?.('change', reflectNativeAudio);
 video.addEventListener('loadedmetadata', reflectNativeAudio);
+// The default-audio guard above ends once this source has really played for a few seconds.
+video.addEventListener('playing', () => {
+  const a = current?.audio, source = a?.source;
+  if (a && a.nativeSettled !== source) setTimeout(() => { if (current?.audio === a && a.source === source && !video.paused) { reflectNativeAudio(); a.nativeSettled = source; } }, 4000);
+});
 for (const event of ['webkitbeginfullscreen', 'webkitendfullscreen', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged']) video.addEventListener(event, () => { reflectNativeAudio(); renderAudioControls(); });
 if (hasRemotePlayback) for (const event of ['connect', 'disconnect']) video.remote.addEventListener(event, () => {
   if (audioSuppressed()) cancelAudioIntent(current);

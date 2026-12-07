@@ -60,6 +60,20 @@ export function nativeAudioMapping(tracks, nativeTracks) {
   return mapping;
 }
 
+// Safari's own audio pick when the full mapping above can't be made: WebKit numbers an MP4's audio options 0..n-1
+// (not the file's track ids), and a file with two Korean tracks has no unique language. Returns the native track to
+// enable so the default track's language plays (same position first), or null when it already does or can't tell.
+export function nativeDefaultTrack(tracks, defaultIndex, nativeTracks) {
+  const list = [...(nativeTracks || [])];
+  const base = (value) => audioLanguage(String(value || '').split(/[-_]/)[0]);
+  const def = tracks.find(t => t.index === defaultIndex);
+  const want = base(def?.language);
+  const on = list.filter(t => t.enabled);
+  if (!want || on.length !== 1 || list.length !== tracks.length || !base(on[0].language) || base(on[0].language) === want) return null;
+  const position = [...tracks].sort((a, b) => a.audioIndex - b.audioIndex).indexOf(def);
+  return base(list[position]?.language) === want ? list[position] : list.find(t => base(t.language) === want) || null;
+}
+
 // The same audio in another copy of the video (converting can add, drop or reorder tracks): the same language,
 // then the closest codec, channel count, title and position. null when that language isn't there.
 export function sameAudio(track, tracks) {

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
-import { audioChoices, audioLanguage, nativeAudioMapping, sameAudio } from '../public/player-audio.js';
+import { audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio } from '../public/player-audio.js';
 
 const tracks = [
   { index: 1, audioIndex: 0, streamId: '0x2', language: 'kor', title: '', channels: 2, codec: 'aac', default: true },
@@ -59,7 +59,7 @@ function harness({ native, request, autoplayBlocked = false, kind = 'lib', bridg
   Object.assign(video, { currentSrc: sourceUrl, currentTime: 17, duration: 180, paused: false, ended: false, readyState: 3, muted: true, volume: .4, playbackRate: 1.5, audioTracks: native,
     play() { calls.push(['play']); this.paused = autoplayBlocked; return autoplayBlocked ? Promise.reject(Error('gesture needed')) : Promise.resolve(); }, pause() { this.paused = true; calls.push(['pause']); } });
   const current = { id: 'episode', kind, ready: true, sourceUrl, abort: new AbortController() };
-  const context = vm.createContext({ T: englishT, $, video, current, document, Node: Element, audioChoices, audioLanguage, nativeAudioMapping, sameAudio, AbortController, URL, location: { href: 'https://example.test/' },
+  const context = vm.createContext({ T: englishT, $, video, current, document, Node: Element, audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio, AbortController, URL, location: { href: 'https://example.test/' },
     party: null, nativeSubs: false, onTvVersion: false, hasRemotePlayback: false, canSetVolume: true,
     closeCcMenu() {}, extraPlayable: () => '', browserVariant: () => 'browser', mediaId: f => f.id,
     applySubModes: () => calls.push(['subtitles']), updateUpNext() {}, toast() {},
@@ -364,3 +364,20 @@ test('in a room the host’s pick becomes the room language, and viewers follow 
   assert.equal(own.calls.filter(c => c[0] === 'api').length, 0, 'their own pick stays');
 });
 
+
+test('Safari default-audio guard finds the default language when WebKit numbers duplicate-language options 0..n-1', () => {
+  const tracks = [
+    { index: 1, audioIndex: 0, language: 'kor', streamId: '0x2' },
+    { index: 2, audioIndex: 1, language: 'kor', streamId: '0x3' },
+    { index: 3, audioIndex: 2, language: 'eng', streamId: '0x4' },
+  ];
+  const native = (on) => ['ko', 'ko', 'en'].map((language, i) => ({ id: String(i), language, enabled: i === on }));
+  assert.equal(nativeAudioMapping(tracks, native(2)), null);
+  const list = native(2);
+  assert.equal(nativeDefaultTrack(tracks, 1, list), list[0]);
+  assert.equal(nativeDefaultTrack(tracks, 1, native(0)), null, 'already on Korean');
+  assert.equal(nativeDefaultTrack(tracks, 1, native(1)), null, 'the other Korean track is still Korean');
+  const regional = ['ko-KR', 'ko-KR', 'en-US'].map((language, i) => ({ language, enabled: i === 2 }));
+  assert.equal(nativeDefaultTrack(tracks, 1, regional), regional[0]);
+  assert.equal(nativeDefaultTrack(tracks, 1, [{ language: '', enabled: true }, { language: '', enabled: false }, { language: '', enabled: false }]), null, 'unlabelled: leave it');
+});
