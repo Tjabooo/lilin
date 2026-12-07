@@ -76,6 +76,21 @@ export function languageFit(name, audioLang = '') {
   return other ? 0 : 1;
 }
 
+// Subtitled for one other language only, and named for it: "VOSTFR" (French), "SUBFRENCH", "VOSE" (Spanish), "SUB ITA",
+// "Legendado" (Portuguese), "RUS SUB". Usually burned in or the only track, so for everyone else it's the worst copy
+// there is; a release that also names English or multi subs is fine. (2026-12-08: Iseleve E01 picked a near-dead
+// VOSTFR single over a 42-seeder English batch and sat on "Fetching the start" for minutes.)
+const SUBS_ONLY = {
+  fr: /\b(vostfr|vost|subfrench|stfr)\b/i, es: /\b(vose|subesp|sub ?espa[nñ]ol|subspanish)\b/i, it: /\b(sub ?ita|subita)\b/i,
+  pt: /\b(legendado|legendas)\b/i, ru: /\b(rus ?subs?|sub ?rus)\b/i, ar: /\b(arabic ?subs?|subarabic)\b/i,
+};
+const ENGLISH_SUBS = /\b(eng(lish)?|multi[ -]?subs?|multisubs?|multi)\b/i;
+export function foreignSubs(name, lang = '') {
+  const n = String(name || '').replace(/[._\[\]()]+/g, ' ');
+  if (ENGLISH_SUBS.test(n)) return false;
+  return Object.entries(SUBS_ONLY).some(([code, re]) => code !== lang && re.test(n));
+}
+
 // A dual-audio release of an anime: Japanese plus an English dub. Spelled "Dual Audio", "Dual-Audio",
 // "DualAudio" or, in capitals only, "DUAL" ("Dual" alone may be part of a title). Dual audio with
 // another language ("Dual Audio Hindi", a German dub) isn't the English dub someone asked for; those
@@ -365,6 +380,9 @@ function limits(fits, want, kind) {
 
 export function choose(found, want, kind, minAlive = ALIVE) {
   const none = kind === 'pack' ? 'No complete season pack clearly matches.' : 'No release clearly matches this title.';
+  // Foreign-subtitle-only releases only when there's nothing else.
+  const own = found.filter((r) => !foreignSubs(r.name, want.audioLang));
+  if (own.length) found = own;
   const limited = limits(found, want, kind);
   let fits = limited.fits;
   // The seeder floor among the quality asked for (Advanced), else among everything that fits.

@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import { showKey } from './shows.js';
 import { sameShow, episodesIn, episodeQueries, seasonSet } from './season.js';
-import { pickBest, pickEpisode, choose, pictureScore, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
+import { pickBest, pickEpisode, choose, foreignSubs, pictureScore, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
 import { seasonPacks, packQueries, episodeQueriesAnime } from './anime.js';
 
 const jobs = new Map();          // id -> job
@@ -709,7 +709,9 @@ async function findEpisode(job, season, episode, want, deps, ctx = null, hurry =
 // Jujutsu Kaisen E8's single had 10 seeders and played with four stalls next to a 360-seeder batch.)
 const SINGLE_HEALTHY = 25;       // seeders: a single-episode release this lively is used as is
 const PACK_LEAD = 4;             // ...else a pack with this many times its seeders (and at least SINGLE_HEALTHY) goes first
-export const packFirst = (one, pack) => Boolean(pack) && (!one || (one.seeders < SINGLE_HEALTHY && pack.seeders >= Math.max(SINGLE_HEALTHY, one.seeders * PACK_LEAD)));
+// A single subtitled only in another language ("VOSTFR") loses to any pack with a working swarm.
+export const packFirst = (one, pack, lang = '') => Boolean(pack) && (!one || (foreignSubs(one.name, lang) && pack.seeders >= MIN_SEEDERS)
+  || (one.seeders < SINGLE_HEALTHY && pack.seeders >= Math.max(SINGLE_HEALTHY, one.seeders * PACK_LEAD)));
 
 async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, covered }) {
   job.step = `Looking for episode ${ep}…`;
@@ -723,10 +725,10 @@ async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, cover
   packs.catch(() => {}); // (waited for below, or only as a spare)
   const found = await findEpisode(job, season, ep, want, deps, ctx, hurried);
   hurry();
-  const healthy = found.pick && found.pick.seeders >= SINGLE_HEALTHY;
+  const healthy = found.pick && found.pick.seeders >= SINGLE_HEALTHY && !foreignSubs(found.pick.name, want.audioLang);
   const pack = healthy ? null : await packs.catch((e) => { if (e.status === 503) throw e; return { pick: null, rest: [] }; });
   const asSpare = (r) => ({ ...r, pack: true });
-  if (pack && packFirst(found.pick, pack.pick)) {
+  if (pack && packFirst(found.pick, pack.pick, want.audioLang)) {
     try {
       const added = await add(pack.pick, 'tv', spec, deps, needOf(pack.pick, packWant, 'pack'));
       deps.inOrder?.(added, season);

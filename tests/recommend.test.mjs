@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickBest } from '../src/recommend.js';
+import { pickBest, foreignSubs } from '../src/recommend.js';
+import { packFirst } from '../src/smart-download.js';
 import { parseTpb } from '../src/torrents.js';
 import { startSmartJob, smartJob } from '../src/smart-download.js';
 
@@ -201,4 +202,18 @@ test('a starved "1080p" pack loses to a real one, but is still picked when it is
   assert.equal(pick([starved, proper], { ...show, profile: 'save' }), starved[0], 'Save Space keeps small');
   const hevc = ['Severance.S02.1080p.WEB-DL.x265-GOOD', 300, 14 * GB];
   assert.equal(pick([starved, hevc], show), hevc[0], 'a solid HEVC encode passes the floor');
+});
+
+test('a release subtitled only in another language (VOSTFR) is a last resort', () => {
+  const vostfr = 'The.Matrix.1999.1080p.BluRay.x264.VOSTFR';
+  assert.equal(pick([[vostfr, 400], ['The.Matrix.1999.1080p.BluRay.x264', 30]], film), 'The.Matrix.1999.1080p.BluRay.x264');
+  assert.equal(pick([[vostfr, 400]], film), vostfr, 'nothing else: still better than nothing');
+  assert.equal(foreignSubs('Show S01E01 SUB ITA ENG 1080p'), false, 'English subs named too');
+  assert.equal(foreignSubs('[Erai-raws] Show - 01 [1080p][Multiple Subtitle]'), false);
+  assert.equal(foreignSubs('Show S01E01 VOSTFR 1080p', 'fr'), false, 'wanted by a French viewer');
+  // Iseleve E01 (2026-12-08): a VOSTFR single with stale seeders kept the 42-seeder batch out.
+  const single = { name: 'Show S01E01 VOSTFR 1080p WEB x264 AAC -Tsundere-Raws (CR)', seeders: 15 };
+  const batch = { name: '[EMBER] Show (Season 1) [1080p] (Batch)', seeders: 42 };
+  assert.equal(packFirst(single, batch, 'en'), true);
+  assert.equal(packFirst({ ...single, name: 'Show S01E01 1080p WEB x264' }, batch, 'en'), false, 'an English single at 15 stays');
 });
