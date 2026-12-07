@@ -1,4 +1,13 @@
 {
+  "2026-12-08-smooth-billboard-scroll": {
+    "title": "Mjukare scrollning i Upptäck",
+    "items": {
+      "The big picture on Discover no longer judders": {
+        "title": "Den stora bilden i Upptäck hackar inte längre",
+        "text": "På iPad och iPhone skakade bilden högst upp i Upptäck när du scrollade. Nu glider den bakom raderna i takt med fingret."
+      }
+    }
+  },
   "2026-12-07-mac-audio-language": {
     "title": "Avsnitt börjar på sitt eget språk",
     "items": {

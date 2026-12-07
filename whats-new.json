@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-smooth-billboard-scroll",
+  "date": "2026-12-08",
+  "title": "Smoother scrolling on Discover",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "The big picture on Discover no longer judders",
+      "text": "On iPad and iPhone the picture at the top of Discover shook while you scrolled. It now glides behind the rows in step with your finger."
+    }
+  ]
+},
+{
   "id": "2026-12-07-mac-audio-language",
   "date": "2026-12-07",
   "title": "Episodes start in their own language",

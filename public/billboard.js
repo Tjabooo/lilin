@@ -190,7 +190,9 @@ export function createBillboard({ h, icon, cachedFor, pageInfo, openDetails, qui
       if (frame) frame.style.translate = t;
     };
     const onPageScroll = () => { if (!shiftFrame && !reduced()) shiftFrame = requestAnimationFrame(shift); };
-    window.addEventListener('scroll', onPageScroll, { passive: true });
+    // style.css does it on the compositor where it can; touch screens without that get no sink (the rAF copy lags).
+    const cssSink = window.CSS?.supports?.('(view-timeline: --bb block) and (animation-range: exit-crossing)');
+    if (!cssSink && !matchMedia('(pointer: coarse)').matches) window.addEventListener('scroll', onPageScroll, { passive: true });
     function stop() {
       clearInterval(timer); stopTrailer();
       io.disconnect(); mo?.disconnect();
