@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-07-double-subs-iphone",
+  "date": "2026-12-07",
+  "title": "Subtitles once on iPhone",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more doubled subtitles in iPhone fullscreen",
+      "text": "Some videos carry their own subtitles inside the file. In the iPhone's fullscreen player those showed next to Lilin's, so every line appeared twice. Lilin now keeps the file's copy off."
+    }
+  ]
+},
+{
   "id": "2026-12-07-anime-intros-subs",
   "date": "2026-12-07",
   "title": "Anime intros and subtitles",

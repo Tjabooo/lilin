@@ -6155,9 +6155,16 @@ let subTrack = null;
 let secondTrack = null;
 
 // The browser's own drawing (iOS fullscreen, picture-in-picture) shows one language: the first.
+// Lilin's subtitles all come from its own <track> elements. A file can also carry subtitle tracks
+// inside it (mp4 mov_text); iOS's fullscreen player lists those with the same language, so turning on
+// "en" there drew every line twice. Tracks from inside the file stay off.
+const ownTracks = () => new Set([...video.querySelectorAll('track')].map((el) => el.track));
+const isInFileSubs = (t, own) => (t.kind === 'subtitles' || t.kind === 'captions') && !own.has(t);
 function applySubModes() {
   subTrack = secondTrack = null;
+  const own = ownTracks();
   for (const t of video.textTracks) {
+    if (isInFileSubs(t, own)) { if (own.size && t.mode !== 'disabled') t.mode = 'disabled'; continue; }
     if (t.kind !== 'subtitles') continue;
     const first = ccActive ? t.language === ccActive : Boolean(ccForced) && t.language === ccForced;
     const second = !first && Boolean(ccSecond) && t.language === ccSecond;
@@ -6229,6 +6236,12 @@ video.addEventListener('webkitendfullscreen', () => {
 // flag, or the iPad's own caption setting), so the browser draws the line inside the picture while the
 // page draws it below: every line twice. While the page draws, put it back.
 video.textTracks.addEventListener?.('change', () => {
+  const own = ownTracks(), list = [...video.textTracks];
+  // iOS's player can switch a track from inside the file back on next to ours: same line twice. Off
+  // again, unless the viewer picked it there instead of ours (then none of ours is showing).
+  if (list.some((t) => own.has(t) && t.mode === 'showing')) {
+    for (const t of list) if (isInFileSubs(t, own) && t.mode === 'showing') t.mode = 'disabled';
+  }
   if (nativeSubs || video.webkitDisplayingFullscreen) return; // the browser's own player draws, and the viewer may pick there
   if ([...video.textTracks].some((t) => t.kind === 'subtitles' && t.mode === 'showing')) applySubModes();
 });

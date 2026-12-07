@@ -1,4 +1,13 @@
 {
+  "2026-12-07-double-subs-iphone": {
+    "title": "Undertexter en gång på iPhone",
+    "items": {
+      "No more doubled subtitles in iPhone fullscreen": {
+        "title": "Inga dubbla undertexter i helskärm på iPhone",
+        "text": "En del videor har egna undertexter inbyggda i filen. I iPhonens helskärmsspelare visades de bredvid Lilins, så varje rad syntes två gånger. Nu håller Lilin filens kopia avstängd."
+      }
+    }
+  },
   "2026-12-07-anime-intros-subs": {
     "title": "Anime-intron och undertexter",
     "items": {
