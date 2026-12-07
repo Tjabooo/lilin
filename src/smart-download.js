@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import { showKey } from './shows.js';
 import { sameShow, episodesIn, episodeQueries, seasonSet } from './season.js';
-import { pickBest, pickEpisode, choose, pictureScore, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN } from './recommend.js';
+import { pickBest, pickEpisode, choose, pictureScore, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
 import { seasonPacks, packQueries, episodeQueriesAnime } from './anime.js';
 
 const jobs = new Map();          // id -> job
@@ -303,8 +303,13 @@ function nextPicks(pool, pick, choosePick, n = 2) {
 }
 // Someone is about to watch what was just added (not a background job, not someone else's download): watch-ready
 // from the start, with spares in case the pick can't deliver. True when it's being looked after that way.
+// Spares keep the seeder floor (recommend.js MIN_SEEDERS) whenever the pick meets it: a spare takes over without a
+// second look when the pick can't deliver (2026-12-07: Angel Beats' 98-seeder batch was replaced by a 0-seeder one).
 function coldStart(added, pick, alternatives, spec, deps, where) {
   if (!watchingNow(spec, deps) || added.existing || !added.hash) return false;
+  const floor = (pick.seeders || 0) >= MIN_SEEDERS ? (list) => (list || []).filter((r) => (r.seeders || 0) >= MIN_SEEDERS) : (list) => list || [];
+  alternatives = floor(alternatives);
+  if (where?.more) { const more = where.more; where = { ...where, more: async () => floor(await more()) }; }
   try { deps.coldStart({ hash: added.hash, name: pick.name, alternatives, ...where }); return true; } catch (e) { deps.log?.(`[smart] ${spec.title}: ${e.message}`); return false; }
 }
 

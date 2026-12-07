@@ -78,7 +78,10 @@ test('a thin release of the episode gives way to a far livelier pack; a lively o
   };
   const thin = await run(6);
   assert.deepEqual(thin.added, ['Show.S01.1080p.WEB.H264-PACK']);
-  assert.deepEqual(thin.starts[0].alternatives.map((r) => [r.name, Boolean(r.pack)]), [['Show.S01E04.1080p.WEB.H264-ONE', false]], 'the single stands by');
+  assert.deepEqual(thin.starts[0].alternatives, [], 'a single under the seeder floor never stands by for a pack above it');
+  const modest = await run(15);
+  assert.deepEqual(modest.added, ['Show.S01.1080p.WEB.H264-PACK']);
+  assert.deepEqual(modest.starts[0].alternatives.map((r) => [r.name, Boolean(r.pack)]), [['Show.S01E04.1080p.WEB.H264-ONE', false]], 'the single stands by');
   const lively = await run(200);
   assert.deepEqual(lively.added, ['Show.S01E04.1080p.WEB.H264-ONE']);
   assert.equal(lively.starts[0].pack, undefined);

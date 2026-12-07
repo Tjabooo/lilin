@@ -106,3 +106,14 @@ test('spelled-out episode numbers are single episodes, not season packs', () => 
   assert.equal(packTitle('Man Vs Wild S01 1080p DSCP WEB-DL', 1)?.trim(), 'Man Vs Wild');
   assert.equal(packTitle('Show S01 Episodes 1-10 720p', 1)?.trim(), 'Show');
 });
+
+test('files numbered only by position read as that episode (Angel Beats kuchikirukia batch)', () => {
+  const name = (n) => `Angel Beats! (2010) 1-13 + 2 OVA [BD 1080p Hi10P AAC dual-audio ][kuchikirukia]/${n}. Angel Beats! (2010) [BD 1080p Hi10P AAC dual-audio ][kuchikirukia].mkv`;
+  assert.deepEqual(packFileEpisodes(name('01'), 1), [1]);
+  assert.deepEqual(packFileEpisodes(name('13'), 1), [13]);
+  const ctx = ctxOf({ title: 'Angel Beats!', keys: ['angelbeats'], seasons: [13], year: 2010 });
+  assert.deepEqual(packFileEpisodes(name('01'), 1, ctx), [1]);
+  assert.deepEqual(packFileEpisodes('Pack/99. Angel Beats! NCOP (for linked mkvs).mkv', 1), []);
+  assert.deepEqual(packFileEpisodes('Pack/Angel Beats! OVA 1 (2010) [BD 1080p Hi10P AAC dual-audio ][kuchikirukia].mkv', 1), []);
+  assert.deepEqual(packFileEpisodes('Pack/1080p.sample.mkv', 1), []);
+});

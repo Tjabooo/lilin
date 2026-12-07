@@ -137,9 +137,12 @@ export function packFileEpisodes(name, seasonNo, ctx = null) {
   if (fileSeason != null && fileSeason !== seasonNo) return [];
   const own = fileSeason != null || EPISODE_MARK.test(base) || /\b\d{1,2}x\d{2,3}\b|\bseason\s?\d/i.test(base.replace(/[._]+/g, ' '));
   const folder = own || ctx ? null : folderSeason(name);
-  if (folder == null) return episodesIn(base, seasonNo);
-  // (A name without a season reads as season 1's.)
-  return folder === seasonNo ? episodesIn(base, 1) : [];
+  const eps = folder == null ? episodesIn(base, seasonNo) : folder === seasonNo ? episodesIn(base, 1) : []; // (no season: season 1's)
+  if (eps.length || (folder != null && folder !== seasonNo) || fileSeason != null) return eps;
+  // Numbered by position only: "01. Angel Beats! (2010) [BD 1080p][kuchikirukia].mkv" (2026-12-07: the whole 98-seeder
+  // batch read as holding no episode 1, so a dead release took over). A pack's own file order, so its leading number.
+  const lead = /^(\d{1,3})(?:\s*[.)\]_-]\s*|\s+)(?=\D)/.exec(base);
+  return lead && Number(lead[1]) > 0 ? [Number(lead[1])] : [];
 }
 
 // Which files of a season pack to switch off. owned: episodes already here (or not wanted). only: the one episode
