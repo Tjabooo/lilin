@@ -165,15 +165,19 @@ export const INTRO_MAX = 180;
 const chapterTitle = (chapter) => String(chapter.tags?.title || '').trim().replace(/[_–—-]+/g, ' ').replace(/\s+/g, ' ');
 
 // { start, end } of an opening-titles chapter in the first third, or null.
+// "Intro" is the weaker label: anime BDs often name the cold open "Intro" and the theme song "OP" right after
+// it (Horimiya: Intro 0–177 s, OP 177–267 s), so a chapter named for the opening itself wins over it.
+const OPENING_CHAPTER = /^(?:opening(?:\s+(?:credits?|titles?|theme|song|sequence))?|op|title\s+sequence|main\s+titles?|theme\s+song)(?:\s*\(?\d+\)?)?$/i;
+const INTRO_CHAPTER = /^intro(?:\s*\(?\d+\)?)?$/i;
 export function introChapter(info) {
   const duration = Number(info?.format?.duration);
   if (!Number.isFinite(duration) || duration <= 0 || !Array.isArray(info?.chapters)) return null;
-  const found = info.chapters.filter((chapter) =>
-    /^(?:intro|opening(?:\s+(?:credits?|titles?|theme|song|sequence))?|op|title\s+sequence|main\s+titles?|theme\s+song)(?:\s*\(?\d+\)?)?$/i.test(chapterTitle(chapter)))
+  const pick = (label) => info.chapters.filter((chapter) => label.test(chapterTitle(chapter)))
     .map((chapter) => ({ start: Number(chapter.start_time), end: Number(chapter.end_time) }))
     .filter(({ start, end }) => Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start < duration / 3
-      && end - start >= INTRO_MIN && end - start <= INTRO_MAX && end < duration);
-  return found.length ? found.sort((a, b) => a.start - b.start)[0] : null;
+      && end - start >= INTRO_MIN && end - start <= INTRO_MAX && end < duration)
+    .sort((a, b) => a.start - b.start)[0] || null;
+  return pick(OPENING_CHAPTER) || pick(INTRO_CHAPTER);
 }
 
 // The "Previously on…" recap (Skip recap) is found in three ways: a recap chapter, or the opening minutes
@@ -660,7 +664,7 @@ function save() {
   saveTimer.unref?.();
 }
 
-const FACTS = 4; // 2: opening chapters, 3: recap chapters, 4: chapter marks (long film credits)
+const FACTS = 5; // 2: opening chapters, 3: recap chapters, 4: chapter marks (long film credits), 5: OP beats Intro
 const probing = new Map();
 async function facts(file) {
   const stat = await fsp.stat(file).catch(() => null);

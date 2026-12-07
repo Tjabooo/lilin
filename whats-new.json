@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-07-anime-intros-subs",
+  "date": "2026-12-07",
+  "title": "Anime intros and subtitles",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Skip intro skips the actual opening",
+      "text": "Some anime mark the scene before the opening song as the intro, so Skip intro showed during that scene and vanished the moment the song started. It now shows for the opening song itself."
+    },
+    {
+      "kind": "fix",
+      "title": "Subtitles stay at the bottom in fansubbed anime",
+      "text": "In some fansubbed anime every line of dialogue showed at the top of the picture, whatever position you picked. Dialogue now sits where you chose; only signs in the picture go to the top."
+    }
+  ]
+},
+{
   "id": "2026-12-07-title-logo-flash",
   "date": "2026-12-07",
   "title": "Calmer title pages",

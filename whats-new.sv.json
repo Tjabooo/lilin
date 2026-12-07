@@ -1,4 +1,17 @@
 {
+  "2026-12-07-anime-intros-subs": {
+    "title": "Anime-intron och undertexter",
+    "items": {
+      "Skip intro skips the actual opening": {
+        "title": "Hoppa över intro hoppar över själva introt",
+        "text": "En del anime märker scenen före introlåten som intro, så Hoppa över intro syntes under den scenen och försvann precis när låten började. Nu syns knappen under själva introlåten."
+      },
+      "Subtitles stay at the bottom in fansubbed anime": {
+        "title": "Undertexterna stannar längst ner i fansubbad anime",
+        "text": "I en del fansubbad anime hamnade all dialog högst upp i bilden, oavsett vilken position du valt. Nu ligger dialogen där du valde; bara skyltar i bilden hamnar högst upp."
+      }
+    }
+  },
   "2026-12-07-title-logo-flash": {
     "title": "Lugnare titelsidor",
     "items": {

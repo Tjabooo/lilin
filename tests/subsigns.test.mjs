@@ -75,3 +75,11 @@ test('a drawing left as text is dropped even without fonts', () => {
   const srt = [cue(1, 1, 2, 'Hello.'), cue(2, 2, 3, 'm 0 0 l 100 0 100 100 0 100'), cue(3, 3, 4, 'Bye.')].join('\n\n');
   assert.deepEqual(bodies(tidySigns(srt)), ['Hello.', 'Bye.']);
 });
+
+test('a sign re-sent every frame does not outweigh the dialogue font', () => {
+  const frames = Array.from({ length: 300 }, (_, i) => `${i + 1}\n00:00:01,${String(i).padStart(3, '0')} --> 00:00:01,${String(i + 1).padStart(3, '0')}\n${sign('A long animated title card on the screen')}`);
+  const srt = [...frames, cue(400, 10, 11, say('Hello there.')), cue(401, 12, 13, say('See you tomorrow.')), talk(402)].join('\n\n');
+  const out = tidySigns(srt);
+  assert.doesNotMatch(out, /\{\\an8\}(?:Hello|See you)/);
+  assert.match(out, /\{\\an8\}A long animated title card/);
+});

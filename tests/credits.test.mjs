@@ -119,6 +119,14 @@ test('opening chapters give the intro; other labels and odd lengths do not', () 
   assert.equal(at('Intro', 1200, 1290), null, 'not in the first third');
 });
 
+test('an OP chapter beats a cold open labelled Intro before it', () => {
+  const info = { format: { duration: '1425' }, chapters: [
+    { start_time: '0', end_time: '177.051', tags: { title: 'Intro' } },
+    { start_time: '177.051', end_time: '267.016', tags: { title: 'OP' } },
+    { start_time: '267.016', end_time: '708.04', tags: { title: 'Part A' } }] };
+  assert.deepEqual(introChapter(info), { start: 177.051, end: 267.016 });
+});
+
 test('siblings that disagree about the intro only skip what they agree on', () => {
   assert.equal(agreeIntro([]), null);
   assert.deepEqual(agreeIntro([{ start: 30, end: 90 }]), { start: 30, end: 90 });

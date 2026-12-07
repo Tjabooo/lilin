@@ -78,8 +78,15 @@ export function tidySigns(srt) {
     cues.push({ start: ms(m[1], m[2], m[3], m[4]), end: ms(m[5], m[6], m[7], m[8]), body, face: faceOf(body) });
   }
 
-  const count = new Map();
-  for (const c of cues) if (c.face) count.set(c.face, (count.get(c.face) || 0) + visible(c.body).length); // by text, not cues
+  // By distinct text, not cues: animated signs are re-sent every frame (Horimiya: 12k "Reef" cues repeating
+  // ~300 characters outweighed 370 dialogue lines, so every line of dialogue went to the top as a sign).
+  const count = new Map(), seen = new Set();
+  for (const c of cues) {
+    const line = c.face && visible(c.body).toLowerCase();
+    if (!line || seen.has(`${c.face}\n${line}`)) continue;
+    seen.add(`${c.face}\n${line}`);
+    count.set(c.face, (count.get(c.face) || 0) + line.length);
+  }
   if (count.size < 2) return text;
   const dialogue = [...count].sort((a, b) => b[1] - a[1])[0][0];
   const isSign = (c) => c.face && c.face !== dialogue;
