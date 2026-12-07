@@ -1,4 +1,21 @@
 {
+  "2026-12-07-home-your-way": {
+    "title": "Din startsida, på ditt sätt",
+    "items": {
+      "Customize home": {
+        "title": "Anpassa startsidan",
+        "text": "Tryck på pennan bredvid Genrer och Direkt på Upptäck (eller Anpassa startsidan under sista raden) för att dölja rader du aldrig använder och flytta upp dem du gillar. Varje flik (Alla, Filmer, Serier, Anime, Asiatiskt drama) har sin egen ordning, och den följer ditt konto till alla enheter. Återställ tar tillbaka standardordningen."
+      },
+      "Because you watched …": {
+        "title": "Eftersom du tittade på …",
+        "text": "Under För dig plockar nu upp till två rader upp från de serier och filmer du faktiskt tittar mest på, med deras namn i rubriken och titlar som För dig inte redan visar."
+      },
+      "A shorter home": {
+        "title": "En kortare startsida",
+        "text": "För dig ligger nu direkt under Nya avsnitt i stället för under fyra andra rader. Högtidsraden och God morgon / Sen kväll delar en plats, så du ser bara en av dem åt gången."
+      }
+    }
+  },
   "2026-12-07-anime-tab-for-you": {
     "title": "Anime och asiatiskt drama, gjort för dig",
     "items": {

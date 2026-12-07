@@ -41,7 +41,7 @@ const SERVER_DEFAULTS = {
 };
 
 // Per-person preferences (Settings tab).
-const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button', skipFiller: 'play', taste: null,
+const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button', skipFiller: 'play', taste: null, home: null,
   pushDownload: true, pushMyList: true, pushEpisode: true, pushWatch: true, pushAgent: true, pushUpdate: true, pushIdea: true,
   pushFriend: true, pushShare: true, pushComment: true }; // which notifications they get (push.js)
 // Settings → Downloads. quality is the resolution chosen before profiles existed: it maps to a profile until one is chosen.
@@ -429,6 +429,7 @@ export function updateMe(user, patch) {
   if ('skipIntro' in patch && SKIP_INTRO.includes(patch.skipIntro)) s.skipIntro = patch.skipIntro;
   if ('skipFiller' in patch && SKIP_FILLER.includes(patch.skipFiller)) s.skipFiller = patch.skipFiller;
   if ('taste' in patch) s.taste = cleanTaste(patch.taste); // You → Your taste (public/taste.js): steers For you
+  if ('home' in patch) s.home = cleanHome(patch.home); // Customize home (public/home-layout.js): Discover's rows, your way
   // the newest What's new update this person has seen (whats-new.js)
   if ('seenUpdate' in patch && /^[A-Za-z0-9._-]{1,40}$/.test(String(patch.seenUpdate))) s.seenUpdate = String(patch.seenUpdate);
   for (const k of ['pushDownload', 'pushMyList', 'pushEpisode', 'pushWatch', 'pushAgent', 'pushUpdate', 'pushIdea', 'pushFriend', 'pushShare', 'pushComment']) if (k in patch) s[k] = Boolean(patch[k]);
@@ -436,6 +437,20 @@ export function updateMe(user, patch) {
   if (name !== null) db.prepare('UPDATE users SET name = ?, settings = ? WHERE id = ?').run(name || null, JSON.stringify(stored), user.id);
   else db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify(stored), user.id);
   return userById(user.id);
+}
+
+// Customize home: per Discover tab, the block ids in the order moved and the ones hidden ('for-you', 'anime-isekai').
+// Nothing changed = null (not stored).
+const HOME_TABS = ['all', 'movie', 'tv', 'anime', 'drama'];
+export function cleanHome(x) {
+  if (!x || typeof x !== 'object') return null;
+  const ids = (list) => [...new Set((Array.isArray(list) ? list : []).map(String).filter((id) => /^[a-z0-9-]{1,40}$/.test(id)))].slice(0, 60);
+  const out = {};
+  for (const tab of HOME_TABS) {
+    const order = ids(x[tab]?.order), hidden = ids(x[tab]?.hidden);
+    if (order.length || hidden.length) out[tab] = { order, hidden };
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // You → Your taste: genre ids loved and skipped, up to 12 favourite titles. Nothing picked = null (not stored).

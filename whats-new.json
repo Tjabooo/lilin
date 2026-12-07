@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-07-home-your-way",
+  "date": "2026-12-07",
+  "title": "Your home, your way",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Customize home",
+      "text": "Tap the pencil next to Genres and Instant on Discover (or Customize home under the last row) to hide rows you never use and move the ones you love up. Each tab (All, Films, Shows, Anime, Asian drama) keeps its own layout, and it follows your account to every device. Reset to default puts it back."
+    },
+    {
+      "kind": "new",
+      "title": "Because you watched …",
+      "text": "Under For you, up to two rows now pick up from the shows and films you actually watch the most, named after them, with titles For you isn't already showing."
+    },
+    {
+      "kind": "improved",
+      "title": "A shorter home",
+      "text": "For you sits right under New episodes now, instead of below four other rows. The holiday row and Good morning / Late night share one spot, so you only see one of them at a time."
+    }
+  ]
+},
+{
   "id": "2026-12-07-anime-tab-for-you",
   "date": "2026-12-07",
   "title": "Anime and Asian drama, made for you",

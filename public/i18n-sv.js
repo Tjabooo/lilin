@@ -3228,4 +3228,13 @@ export default {
   "Disconnecting takes out the films and episodes Medialog brought over. Nothing on Medialog changes.": "Att koppla från tar bort filmerna och avsnitten som Medialog förde över. Inget ändras på Medialog.",
   "Medialog connected. Your library is coming over now.": "Medialog anslutet. Ditt bibliotek förs över nu.",
   "Medialog didn’t connect. Try again.": "Medialog anslöts inte. Försök igen.",
+  "Because you watched …": "Eftersom du tittade på …",
+  "Holidays and time of day": "Högtider och tid på dygnet",
+  "Customize home": "Anpassa startsidan",
+  "Hide {0}": "Dölj {0}",
+  "Move {0} up": "Flytta upp {0}",
+  "Move {0} down": "Flytta ner {0}",
+  "Reset to default": "Återställ",
+  "Hide rows you never use and move the ones you love up. Only you see it, on every device.": "Dölj rader du aldrig använder och flytta upp dem du gillar. Bara du ser det, på alla dina enheter.",
+  "Wait a moment: Discover is still loading.": "Vänta lite: Upptäck laddar fortfarande.",
 };

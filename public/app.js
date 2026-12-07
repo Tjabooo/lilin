@@ -22,6 +22,7 @@ import { createReviews } from './reviews.js'; // reviews: stars + written review
 import { rateHooks } from './social.js'; // reviews: the Review button beside the thumbs
 import { createDocumentaries } from './documentaries.js';
 import { createVibes, genreForMood } from './vibes.js'; // vibes: Discover's Moods row and pages
+import { createHomeLayout } from './home-layout.js'; // Customize home: hide and move Discover's rows
 import { createPeople } from './people.js';
 import { createFriends } from './friends.js'; // friends
 import { createProfiles } from './profiles.js'; // profiles: everyone's own page
@@ -1057,9 +1058,12 @@ function discoverControls() {
   // Instant: only what's on the server (it plays at once); its own address, #discover/instant.
   const instant = disc.type !== 'docs' && h('button', { type: 'button', class: 'chip instant-toggle', 'aria-pressed': String(instantPage()),
     onclick: () => setView(instantPage() ? 'discover' : 'discover/instant') }, icon('bolt'), h('span', {}, T('Instant')));
+  // Customize home (home-layout.js): on the home of every tab but Documentaries
+  const custom = disc.type !== 'docs' && !instantPage() && !disc.list && !disc.genre && h('button', { type: 'button', class: 'chip hl-chip',
+    title: T('Customize home'), 'aria-label': T('Customize home'), onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'));
   return h('div', { class: 'discover-controls' },
     h('div', { class: 'dc-line' }, instantPage() ? segmented(TYPE_LABELS.slice(0, 3), allOnInstant(disc.type), (type) => pick({ type }), T('Show'))
-      : segmented(TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant),
+      : segmented(TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant, custom),
     disc.type !== 'docs' && !disc.genre && !instantPage() && chips);
 }
 const instantPage = () => state.route === 'discover/instant';
@@ -1457,13 +1461,34 @@ function tasteOrder(rows, moods) {
   const up = liked.map((k) => rows.find((r) => r.key === k)).filter(Boolean);
   return [...rows.slice(0, at), ...up, ...rows.slice(at).filter((r) => !up.includes(r))];
 }
-async function forYouRow(seeds, signal) {
+// For you and up to two "Because you watched …" rows share one pass over the seeds. The Because rows are your
+// most-watched titles' own recommendations, without what For you already shows (5+ left, or no row).
+const forYouSeeAll = () => h('button', { class: 'see-all', onclick: () => { leaveDiscoverHome(); disc.list = { key: 'for-you', title: T('For you') }; window.scrollTo({ top: 0 }); renderDiscover(); } }, T('See all'));
+async function forYouRows(seeds, signal) {
   const mine = await forYouTaste(signal);
   const [groups, holidayPool] = await Promise.all([forYouGroups(seeds, signal, mine), holidayUi.pool(signal).catch(() => [])]);
-  const items = tiltForYou(forYouItems(groups, mine), holidayPool, { mix: 1, lift: 0, skip: ownedTitle, type: disc.type }); // one holiday pick, not a takeover
-  if (items.length < 4 || signal.aborted) return null;
-  return carousel(T('For you'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('For you') }, items.map(titleCard)),
-    h('button', { class: 'see-all', onclick: () => { leaveDiscoverHome(); disc.list = { key: 'for-you', title: T('For you') }; window.scrollTo({ top: 0 }); renderDiscover(); } }, T('See all')), 'home-shelf');
+  const items = tiltForYou(forYouItems(groups, mine), holidayPool, { mix: 1, lift: 0, skip: (t) => ownedTitle(t) || !fitsTab(t), type: disc.type }); // one holiday pick, not a takeover
+  if (signal.aborted) return null;
+  const row = items.length >= 4 ? carousel(T('For you'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('For you') }, items.map(titleCard)), forYouSeeAll(), 'home-shelf') : null;
+  return { row, because: becauseRows(groups, row ? items : []) };
+}
+function becauseRows(groups, shown) {
+  const key = (t) => `${t.type}:${t.id}`;
+  const seen = new Set(shown.map(key));
+  const rows = [];
+  for (const g of groups) {
+    if (rows.length >= 2) break;
+    if (g.seed.genre || g.seed.fave) continue; // only what you really watched
+    const items = g.items.filter((t) => !seen.has(key(t)));
+    if (items.length < 5) continue;
+    items.forEach((t) => seen.add(key(t)));
+    const title = T('Because you watched {0}', g.seed.title);
+    rows.push(carousel(title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': title }, items.map(titleCard)), forYouSeeAll(), 'home-shelf because-shelf'));
+  }
+  if (!rows.length) return null;
+  const out = document.createDocumentFragment();
+  out.append(...rows);
+  return out;
 }
 async function forYouPage(content, signal) {
   content.replaceChildren(skeletonGrid());
@@ -1618,24 +1643,35 @@ async function renderDiscover() {
     const ranked = anime ? await Promise.race([tabMoods, new Promise((r) => setTimeout(r, 800))]) : null; // never holds the page long
     // Popular on Lilin arrives separately (it's quick, but shouldn't hold up TMDB's rows).
     const popularSlot = h('div', { class: 'popular-slot' });
-    const rows = (disc.type === 'all' ? mergeHomeRows(data.rows) : tasteOrder(data.rows, ranked?.moods)).map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
+    const rawRows = disc.type === 'all' ? mergeHomeRows(data.rows) : tasteOrder(data.rows, ranked?.moods);
+    const rows = rawRows.map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
     const [trending, ...rest] = rows;
     const moods = anime ? vibesUi.tabRow(tabMoods, signal) : pickUi.tile(signal).catch(() => null) // pick: the first Moods tile
       .then((pick) => vibesUi.row(disc.type, signal, { lead: pick })); // vibes: the Moods row
+    const fy = forYouSeeds().then((seeds) => (seeds.length || hasTaste(tasteOf(state.me)) ? forYouRows(seeds, signal) : null));
+    // One seasonal slot: a holiday row in its week (Christmas, Halloween…), else Good morning / Late night (daypart)
+    const moment = !anime && holidayUi.row(disc.type, signal).catch(() => null).then((r) => r || daypartUi.row(disc.type, signal));
+    // Every block has an id, so Customize home (home-layout.js) can hide and move it per tab.
+    const tmdbIds = rawRows.map((r) => r.key);
+    const blocks = [
+      { id: 'continue', title: T('Continue watching'), el: continueRow() },
+      { id: 'my-list', title: T('My list'), el: savedRow() }, // My list: right under Continue watching
+      { id: 'new-episodes', title: T('New episodes'), el: rowSlot(newEpisodesRow(signal), signal) },
+      { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal) },
+      { id: 'because', title: T('Because you watched …'), el: rowSlot(fy.then((x) => x?.because || null), signal) },
+      moment && { id: 'moment', title: T('Holidays and time of day'), el: rowSlot(moment, signal) },
+      { id: 'moods', title: T('Moods'), el: rowSlot(moods, signal) },
+      { id: tmdbIds[0], title: rawRows[0]?.title, el: trending },
+      { id: 'popular-lilin', title: T('Popular on Lilin'), el: popularSlot },
+      ...rest.map((el, i) => ({ id: tmdbIds[i + 1], title: rawRows[i + 1].title, el })),
+    ].filter((b) => b && b.id);
+    disc.home = { tab: disc.type, list: blocks.map(({ id, title }) => ({ id, title })) };
     content.replaceChildren(...[
       ...homeTop(data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null),
-      continueRow(),
-      savedRow(), // My list: right under Continue watching
-      rowSlot(newEpisodesRow(signal), signal),
-      !anime && rowSlot(holidayUi.row(disc.type, signal), signal), // holidays: Christmas, Halloween… in their weeks
-      !anime && rowSlot(daypartUi.row(disc.type, signal), signal), // daypart: Good morning / Late night
-      rowSlot(moods, signal),
-      trending,
-      rowSlot(forYouSeeds().then((seeds) => (seeds.length ? forYouRow(seeds, signal) : hasTaste(tasteOf(state.me)) ? forYouRow([], signal) : null)), signal),
-      popularSlot,
-      ...rest,
+      ...homeLayout.apply(disc.type, blocks),
+      h('div', { class: 'hl-foot' }, h('button', { type: 'button', class: 'chip hl-open', onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'), h('span', {}, T('Customize home')))),
     ].filter(Boolean));
-    social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => { if (shelf && !signal.aborted) popularSlot.replaceWith(shelf); });
+    if (popularSlot.isConnected) social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => { if (shelf && !signal.aborted) popularSlot.replaceWith(shelf); });
   } catch (err) {
     if (err.name !== 'AbortError') content.replaceChildren(notice(T('Couldn’t load Discover'), err.message, renderDiscover));
   }
@@ -4132,6 +4168,17 @@ const vibesUi = createVibes({ h, leaveHome: () => leaveDiscoverHome(), cachedApi
   },
   // Anime / Asian drama Moods: a category tile opens its See all page.
   openList: (list) => { leaveDiscoverHome(); disc.list = list; window.scrollTo({ top: 0 }); renderDiscover(); } });
+// Customize home: hide and move Discover's rows, per tab, saved on the account (home-layout.js, accounts.js cleanHome).
+const homeLayout = createHomeLayout({ h, icon, me: () => state.me, rerender: () => renderDiscover(), close: () => closeTopOverlay(),
+  saveHome: async (home) => { state.me = (await api('/api/me', jsonPost({ home }))).me; },
+  sheet: (nodes, opener) => {
+    $('#picker-body').replaceChildren(...nodes);
+    pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => opener?.isConnected && opener.focus({ preventScroll: true })));
+  } });
+function openCustomizeHome(opener) {
+  if (disc.home?.tab !== disc.type || !disc.home.list.length) return toast(T('Wait a moment: Discover is still loading.'));
+  homeLayout.open({ tab: disc.type, tabName: TYPE_LABELS.find(([t]) => t === disc.type)?.[1] || T('Discover'), list: disc.home.list, opener });
+}
 // Time-of-day Discover: a warm morning row and look, a dark late-night one (daypart.js).
 // taste: You → Your taste (taste.js). Saved quietly; For you reads it from state.me on its next draw.
 const tasteUi = createTaste({ h, icon, toast, api, cachedApi, getTaste: () => tasteOf(state.me),

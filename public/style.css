@@ -4647,3 +4647,28 @@ html.wrapped-on { overflow: hidden; }
   .storage-actions { width: 100%; justify-content: flex-start; }
 }
 .storage-actions .chip.is-danger, .storage-actions .chip.is-danger svg, .storage-season .chip.is-danger, .storage-season .chip.is-danger svg { color: var(--alert); }
+
+/* ---------- Customize home (home-layout.js): the pencil on Discover, the button under the rows, the sheet ---------- */
+.hl-chip { padding: 0; width: 40px; justify-content: center; }
+.hl-foot { display: flex; justify-content: center; padding: var(--s6) 0 var(--s4); }
+.hl-open { color: var(--text-2); }
+.hl-open:hover { color: var(--text); }
+.hl-title { margin: 2px 0 var(--s2); font-family: var(--display); font-size: clamp(24px, 20px + 1vw, 32px); line-height: 1.06; letter-spacing: -.02em; }
+.hl-lead { margin: 0 0 var(--s4); }
+.hl-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hairline-2); }
+.hl-item { display: flex; align-items: center; gap: var(--s2); min-height: 52px; padding: 4px 0; border-bottom: 1px solid var(--hairline); }
+.hl-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-item.off .hl-name { color: var(--text-3); text-decoration: line-through; text-decoration-color: var(--hairline-2); }
+.hl-eye, .hl-move {
+  display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px;
+  color: var(--text-2); background: none; border: 1px solid transparent; border-radius: 999px;
+  transition: background-color var(--d-1), color var(--d-1);
+}
+.hl-eye svg, .hl-move svg { width: 19px; height: 19px; }
+.hl-eye[aria-pressed="true"] { color: var(--bulb); }
+.hl-eye:hover, .hl-move:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.hl-move:disabled { opacity: .25; }
+.hl-status:empty { display: none; }
+.hl-status { color: var(--alert); margin: var(--s2) 0 0; }
+.hl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding-top: var(--s4);
+  position: sticky; bottom: 0; background: linear-gradient(to top, var(--surface-1) 70%, transparent); }
