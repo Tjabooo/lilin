@@ -6028,11 +6028,13 @@ async function handleApi(req, res, url) {
     const d = await cachedTmdb(`/tv/${m[1]}`, {}, 6 * 3600 * 1000);
     const today = new Date().toISOString().slice(0, 10);
     // Anime: where each season's numbering starts (One Piece's season 21 is episodes 892-1088), for
-    // the Download panel's episode range. The context is cached; building it waits a few seconds at most.
-    const ctx = anime.isAnimeDetails(d) ? await Promise.race([
-      anime.buildContext('tv', Number(m[1]), tmdb, { details: d }).catch(() => null),
-      new Promise((ok) => setTimeout(ok, 8000, null)),
-    ]) : null;
+    // the Download panel's episode range. TMDB alone answers that, so the list shows at once; the full
+    // context (AniList, a few seconds behind its queue) builds in the background for Play and Download.
+    let ctx = null;
+    if (anime.isAnimeDetails(d)) {
+      anime.buildContext('tv', Number(m[1]), tmdb, { details: d }).catch(() => {});
+      ctx = { seasons: await anime.seasonStarts(Number(m[1]), (ep) => cachedTmdb(ep, {}, 6 * 3600 * 1000), d).catch(() => []) };
+    }
     return sendJson(res, 200, {
       seasons: (d.seasons || []).filter((x) => x.season_number > 0).map((x) => ({
         number: x.season_number,

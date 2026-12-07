@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-07-anime-seasons-instant",
+  "date": "2026-12-07",
+  "title": "Anime episodes show at once",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Anime seasons and episodes load right away",
+      "text": "On an anime's page the seasons and episode list used to take up to eight seconds to appear. They now show as soon as the page opens."
+    }
+  ]
+},
+{
   "id": "2026-12-07-double-subs-iphone",
   "date": "2026-12-07",
   "title": "Subtitles once on iPhone",

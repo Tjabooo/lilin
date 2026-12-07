@@ -355,6 +355,26 @@ export function alignEntries(seasons, entries) {
   return entries;
 }
 
+// Does TMDB number on across seasons? Its last season's first episode tells (one request). Sets each
+// season's `first` to its absolute start when it does.
+async function numberOnAcross(id, tmdb, seasons) {
+  const last = seasons.at(-1);
+  if (!last || last.start <= 1) return;
+  try {
+    const sd = await tmdb(`/tv/${id}/season/${last.n}`);
+    const firstNo = Math.min(...(sd.episodes || []).map((e) => e.episode_number).filter((x) => Number.isInteger(x) && x > 0));
+    if (firstNo === last.start) seasons.forEach((x) => { x.first = x.start; });
+  } catch { /* optional: numbered per season */ }
+}
+// Where each season's numbering starts (One Piece's season 21 is episode 892 on), from TMDB alone: the show
+// page's season list can't wait behind AniList's spaced queue. A built context answers when there is one.
+export async function seasonStarts(id, tmdb, details) {
+  const have = contexts[`tv:${id}`];
+  if (have && Date.now() - have.at < have.ttl) return have.seasons;
+  const seasons = tmdbSeasons(details);
+  await numberOnAcross(id, tmdb, seasons);
+  return seasons;
+}
 // The context of a TMDB title, built once and cached. tmdb: the server's TMDB client. Never throws:
 // without AniList it still knows TMDB's names and seasons.
 export async function buildContext(type, id, tmdb, { details = null } = {}) {
@@ -382,15 +402,7 @@ export async function buildContext(type, id, tmdb, { details = null } = {}) {
     try { chain = await anilistChain([...new Set([...romaji, name, original].filter((t) => t && LATIN.test(t)))], year, keysOf(baseTitles), type); }
     catch { anilistOk = false; }
     const seasons = type === 'tv' ? tmdbSeasons(full) : [];
-    // Does TMDB number on across seasons? Its last season's first episode tells (one request).
-    const last = seasons.at(-1);
-    if (last && last.start > 1) {
-      try {
-        const sd = await tmdb(`/tv/${id}/season/${last.n}`);
-        const firstNo = Math.min(...(sd.episodes || []).map((e) => e.episode_number).filter((x) => Number.isInteger(x) && x > 0));
-        if (firstNo === last.start) seasons.forEach((x) => { x.first = x.start; });
-      } catch { /* optional: numbered per season */ }
-    }
+    await numberOnAcross(id, tmdb, seasons);
     const firstTitles = chain[0] ? titlesOf(chain[0]) : [];
     let keys = keysOf([...baseTitles, ...firstTitles]);
     const entries = type === 'tv' ? alignEntries(seasons, chain.map((m) => ({
