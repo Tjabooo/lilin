@@ -6764,6 +6764,16 @@ function reflectNativeAudio() {
   const mapping = nativeAudioMapping(a.tracks, video.audioTracks);
   if (!mapping) return;
   const enabled = [...mapping].filter(([, track]) => track.enabled);
+  // Safari picks the audio of a multi-language MP4 by the Mac's own language (the English dub of a Korean show)
+  // instead of the file's default track. Nobody chose that: start on the default, once per source; the Audio
+  // menu, a room's language and an anime's dub choice still switch it afterwards.
+  if (enabled.length === 1 && a.nativeChecked !== a.source) {
+    a.nativeChecked = a.source;
+    if (!a.userChoice && !a.ownPick && enabled[0][0] !== a.default && mapping.has(a.default)) {
+      for (const [id, track] of mapping) track.enabled = id === a.default;
+      if (mapping.get(a.default).enabled) { a.actual = a.default; a.activeLabel = audioLabel(a, a.actual); renderAudioControls(); return; }
+    }
+  }
   if (enabled.length === 1) {
     a.actual = enabled[0][0];
     a.activeLabel = audioLabel(a, a.actual);
@@ -8931,6 +8941,7 @@ for (const event of ['play', 'seeked']) video.addEventListener(event, () => save
 // A video that already played and then errors lost its connection (Lilin restarted, Wi-Fi blip); it didn't
 // turn unplayable. Fetch a fresh link and carry on where it stopped. At most 3 reconnects per spot.
 let reconnect = null;
+let silentRetry = null; // { key, at }: the one quiet retry before "Can’t play here" (video error handler)
 // The error card over the picture: what went wrong, a way on (Try again) and a way out (Back). While it shows,
 // the play button and spinner under it are hidden (style.css), so nothing pokes out around it.
 function showPlayerError(text, { title = T('Something went wrong'), retry = retryPlayer, retryLabel = T('Try again'), busy = false } = {}) {
@@ -9010,6 +9021,14 @@ video.addEventListener('error', () => {
   if (!current?.sourceUrl || video.currentSrc !== current.sourceUrl || current.kind === 'part') return;
   if (current.renewing) return; // the old link failing while the new one loads (above)
   if (!party && !plainMedia(current) && current.ready && (video.error?.code === 2 || video.currentTime > 0) && startReconnect(current)) return;
+  // Safari sometimes refuses the first load of an episode that plays fine when tried again: try once by itself
+  // before asking (per video, once a minute, so a file that really can't play still gets the message).
+  const key = mediaId(current);
+  if (!party && !plainMedia(current) && (silentRetry?.key !== key || Date.now() - silentRetry.at > 60000)) {
+    silentRetry = { key, at: Date.now() };
+    retryPlayer();
+    return;
+  }
   const err = $('#player-error');
   showPlayerError(current.kind === 'note'
     ? T('This video can’t play in this browser. Its format isn’t supported here; open the file link under the video to download it, or try another browser.')

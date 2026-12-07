@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-07-mac-audio-language",
+  "date": "2026-12-07",
+  "title": "Episodes start in their own language",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Safari no longer switches shows to the English dub",
+      "text": "On a Mac, Safari sometimes started an episode on its English dub (All of Us Are Dead, for one) just because the Mac is set to English. Episodes now start on their own audio. You can still pick the dub in the Audio menu."
+    },
+    {
+      "kind": "fix",
+      "title": "Fewer false \"Can’t play here\" messages",
+      "text": "Sometimes an episode showed \"Can’t play here\" and then played fine after Try again. Lilin now tries once more by itself before showing the message."
+    }
+  ]
+},
+{
   "id": "2026-12-07-anime-seasons-instant",
   "date": "2026-12-07",
   "title": "Anime episodes show at once",

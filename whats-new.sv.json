@@ -1,4 +1,17 @@
 {
+  "2026-12-07-mac-audio-language": {
+    "title": "Avsnitt börjar på sitt eget språk",
+    "items": {
+      "Safari no longer switches shows to the English dub": {
+        "title": "Safari byter inte längre till den engelska dubben",
+        "text": "På en Mac kunde Safari starta ett avsnitt med engelsk dubb (till exempel All of Us Are Dead) bara för att Macen är inställd på engelska. Nu börjar avsnitten med sitt eget ljud. Dubben går fortfarande att välja i ljudmenyn."
+      },
+      "Fewer false \"Can’t play here\" messages": {
+        "title": "Färre felaktiga \"Går inte att spela här\"",
+        "text": "Ibland visade ett avsnitt \"Går inte att spela här\" och spelades sedan utan problem efter Försök igen. Nu försöker Lilin en gång till själv innan meddelandet visas."
+      }
+    }
+  },
   "2026-12-07-anime-seasons-instant": {
     "title": "Animeavsnitt syns direkt",
     "items": {

@@ -233,8 +233,17 @@ test('repeated fallback choices can switch back from a one-track rendition witho
 });
 
 
-test('initial metadata reflects a verified native language already chosen by the operating system', () => {
+test('a language Safari picked by itself (the Mac\'s English over a Korean default) gives way to the file\'s default', () => {
   const native = nativeTracks(); native[0].enabled = false; native[2].enabled = true;
+  const h = harness({ native });
+  assert.equal(h.current.audio.actual, 1);
+  assert.deepEqual(native.map(t => t.enabled), [true, false, false]);
+  assert.equal(h.current.audio.userChoice, false);
+});
+
+test('a language the browser keeps after the default was asked for is shown as it is', () => {
+  const native = nativeTracks(); native[0].enabled = false; native[2].enabled = true;
+  native[0] = new Proxy(native[0], { set: (t, k, v) => (k === 'enabled' ? true : Reflect.set(t, k, v)) }); // refuses the switch
   const h = harness({ native });
   assert.equal(h.current.audio.actual, 3);
   assert.equal(h.$('#sync-btn').getAttribute('aria-label'), 'Audio: English');
