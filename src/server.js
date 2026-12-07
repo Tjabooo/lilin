@@ -1481,7 +1481,7 @@ async function qbitRequest(endpoint, init = {}, retry = true) {
   return r;
 }
 
-const torrentInventory = { at: 0, items: null, pending: null };
+const torrentInventory = { at: 0, items: null, pending: null, lastGood: 0 };
 const knownLibraryAvailability = new Map();
 async function qbit(endpoint) {
   let data;
@@ -1491,7 +1491,7 @@ async function qbit(endpoint) {
     throw error;
   }
   if (/^\/api\/v2\/torrents\/info(?:\?|$)/.test(endpoint) && !/[?&](?:hashes|filter)=/.test(endpoint) && Array.isArray(data)) {
-    torrentInventory.at = Date.now(); torrentInventory.items = data;
+    torrentInventory.at = torrentInventory.lastGood = Date.now(); torrentInventory.items = data;
   }
   return data;
 }
@@ -1621,7 +1621,7 @@ async function libraryVisibleItems(items, user) {
   if (!QBIT_URL || !items) return items;
   const mine = accounts.libraryOf(user.id);
   const trusted = (item) => mine.has(accounts.mediaKey(item.full)) && knownLibraryAvailability.get(accounts.mediaKey(item.full)) !== false;
-  let torrents = torrentInventory.items;
+  let torrents = torrentInventory.items, stale = 0;
   if (!torrents || Date.now() - torrentInventory.at > 5000) {
     try {
       if (!torrentInventory.pending) {
@@ -1629,9 +1629,12 @@ async function libraryVisibleItems(items, user) {
       }
       torrents = await torrentInventory.pending;
     } catch {
-      // A disconnected client must not make existing trusted ownership disappear. Unowned files
-      // cannot be offered for adoption until their completion can be established again.
-      return items.filter(trusted);
+      // qBittorrent stalls now and then under heavy disk writes (15 s timeouts seen 2026-12-08). The last list it
+      // gave (up to 30 min old) still says which files belong to a download; a file in none of them is finished.
+      // With no list at all, a disconnected client must not make existing trusted ownership disappear, and
+      // unowned files can't be offered for adoption until their completion can be established again.
+      if (!torrentInventory.items || Date.now() - (torrentInventory.lastGood || 0) > 30 * 60_000) return items.filter(trusted);
+      torrents = torrentInventory.items; stale = torrentInventory.lastGood;
     }
   }
   const availability = new Map(), uncertain = [];
@@ -1653,6 +1656,9 @@ async function libraryVisibleItems(items, user) {
       const ready = availability.get(key); knownLibraryAvailability.set(key, ready); return ready;
     }
     if (uncertain.some((dir) => dir && isInside(item.full, dir))) return trusted(item);
+    // From an old list: only a file nobody has written to since that list (a download added after it is still
+    // being written, so it waits like before).
+    if (stale) { let mtime = Infinity; try { mtime = fs.statSync(item.full).mtimeMs; } catch { /* gone */ } if (!(mtime < stale)) return trusted(item); }
     knownLibraryAvailability.set(key, true);
     return true;
   });

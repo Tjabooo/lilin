@@ -214,7 +214,11 @@ test('download outages preserve trusted owned videos and root-folder failures re
   await request('/api/downloads', undefined, undefined, 502);
   const offline = await request('/api/library');
   assert.deepEqual(offline.items.map((v) => v.id), [owned.id]);
-  assert.deepEqual(offline.server, [], 'unowned files stay unavailable until completion can be checked');
+  // A file finished before qBittorrent's last answer stays offered from that list (a stall shouldn't hide it)...
+  assert.deepEqual(offline.server.map((v) => v.file), ['Unowned.2020.mp4'], 'finished before the last list: still offered');
+  // ...but one written after it can't be told apart from a new download, so it waits until completion can be checked.
+  const later = await file('Later.2020.mp4'); const ahead = new Date(Date.now() + 60_000); await fs.utimes(later, ahead, ahead);
+  assert.ok(!(await request('/api/library')).server.some((v) => v.file === 'Later.2020.mp4'), 'written after the last list: unavailable');
   const unavailable = await fixture(t, { missingMedia: true });
   await unavailable.request('/api/library', undefined, undefined, 503);
 });
