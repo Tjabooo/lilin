@@ -641,6 +641,16 @@ function parseFile(full) {
       if (title && !/^(season|series|s)\s*\d+$/i.test(title)) { parsed.title = title; parsed.year ??= t.year; break; }
     }
   }
+  // Numbered by position only, in a folder named for the show: "Angel Beats! (2010) [kuchikirukia]/01. Angel Beats! (2010)
+  // [BD 1080p].mkv" is episode 1 (2026-12-07: read as a title "01 Angel Beats!" with no episode).
+  const lead = parsed.season == null && parsed.episode == null && /^(\d{1,3})\.\s+(\S.*)$/.exec(path.basename(full));
+  if (lead && Number(lead[1]) > 0) {
+    const rest = parseName(lead[2], { allowEmpty: true });
+    const folder = parseName(path.basename(path.dirname(full)), { file: false });
+    if (rest.title && rest.episode == null && folder.title && season.sameShow(rest.title, folder.title)) {
+      Object.assign(parsed, { title: rest.title, year: rest.year ?? parsed.year, season: 1, episode: Number(lead[1]) });
+    }
+  }
   if (!parsed.title) parsed.title = path.basename(full).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[._]+/g, ' ').trim();
   // Anime: "Black Clover - 176" / "Sousou no Frieren S2 - 03" on TMDB's seasons (Black Clover S02E06,
   // Frieren S01E31), under TMDB's name, once the show's anime context is cached (anime.js).
@@ -3132,7 +3142,9 @@ async function listDownloads(user, all = false) {
       const placed = animeCtx && anime.resolve(anime.parseAnimeName(base, { file: true }), animeCtx);
       const fileSeason = parseName(base, { file: true }).season ?? parseName(videos[i].name).season ?? parsed.season;
       const own = season.episodesIn(base, fileSeason);
-      const list = placed?.length ? placed : (own.length ? own : season.episodesIn(videos[i].name, fileSeason)).map((episode) => ({ season: fileSeason, episode }));
+      let list = placed?.length ? placed : (own.length ? own : season.episodesIn(videos[i].name, fileSeason)).map((episode) => ({ season: fileSeason, episode }));
+      // A pack's files numbered only by position ("01. Angel Beats! (2010) [BD].mkv"): read the way cold starts do.
+      if (!list.length && videos.length > 1) list = season.packFileEpisodes(videos[i].name, fileSeason ?? 1, animeCtx).map((episode) => ({ season: fileSeason ?? 1, episode }));
       for (const { season: s, episode } of list) {
         episodes.push({ season: s, episode, progress: safeFiles[i].progress,
           available: safeFiles[i].available, started: safeFiles[i].started, libraryId: safeFiles[i].libraryId,
