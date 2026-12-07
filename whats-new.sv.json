@@ -1,4 +1,13 @@
 {
+  "2026-12-07-mydramalist": {
+    "title": "Ditt MyDramaList på din profil",
+    "items": {
+      "Link MyDramaList": {
+        "title": "Koppla MyDramaList",
+        "text": "Redigera profil → Anime- och dramalistor tar nu även ditt MyDramaList-användarnamn. Din profil får en Dramer-sektion med det du tittar på, det du har sett klart på sistone (eller dina högst betygsatta) och din statistik, och du kan visa hela listan om du vill. Dramer som Lilin har öppnar sin sida här. Listan måste vara offentlig."
+      }
+    }
+  },
   "2026-12-07-title-logo-flash": {
     "title": "Lugnare titelsidor",
     "items": {

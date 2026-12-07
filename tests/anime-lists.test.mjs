@@ -31,7 +31,7 @@ test('usernames: plain names and pasted profile links, nothing else', () => {
   assert.equal(anime.cleanUsername(' @ebi_chan '), 'ebi_chan');
   assert.equal(anime.cleanUsername('https://myanimelist.net/profile/Xinil'), 'Xinil');
   assert.equal(anime.cleanUsername('https://anilist.co/user/Taluun/animelist'), 'Taluun');
-  for (const bad of ['', 'a', 'x'.repeat(21), 'evil name', '../etc', '<b>']) assert.equal(anime.cleanUsername(bad), null, bad);
+  for (const bad of ['', 'a', 'x'.repeat(31), 'evil name', '../etc', '<b>']) assert.equal(anime.cleanUsername(bad), null, bad);
 });
 
 test('MyAnimeList: numbers, watching and finished, newest first, plan-to-watch left out', async () => {
@@ -57,7 +57,7 @@ test('link, show, sync and unlink; visitors only see lists that were read', asyn
   const { ebi, anna } = setup();
   const good = { mal: async (u) => ({ username: u, stats: { completed: 2, episodes: 30, days: null, mean: 8 }, watching: [{ title: 'Frieren', cover: null, url: null, progress: 5, episodes: 28, score: null }], finished: [] }) };
   await assert.rejects(anime.link(ebi.id, 'mal', 'no spaces please', { readers: good }), /look like/);
-  await assert.rejects(anime.link(ebi.id, 'kitsu', 'ebi', { readers: good }), /AniList or MyAnimeList/);
+  await assert.rejects(anime.link(ebi.id, 'kitsu', 'ebi', { readers: good }), /AniList, MyAnimeList or MyDramaList/);
   const missing = { mal: async () => { throw Object.assign(new Error('There’s no MyAnimeList user by that name, or their list is private.'), { status: 400 }); } };
   await assert.rejects(anime.link(ebi.id, 'mal', 'typo', { readers: missing }), /no MyAnimeList user/);
   assert.equal(anime.linksOf(ebi.id).length, 0, 'a name that fails isn’t kept');
@@ -98,7 +98,7 @@ test('link, show, sync and unlink; visitors only see lists that were read', asyn
 
 test('the Anime section slots in after Taste match on profiles saved before it', () => {
   const s = profiles.cleanSections(['favorites', 'recent', 'stats', 'ratings', 'match', 'reviews', 'lists', 'liked', 'friends']);
-  assert.deepEqual(s.map((x) => x.id).slice(4, 7), ['match', 'anime', 'reviews']);
+  assert.deepEqual(s.map((x) => x.id).slice(4, 8), ['match', 'anime', 'dramas', 'reviews']);
   assert.equal(s.find((x) => x.id === 'anime').on, true);
 });
 

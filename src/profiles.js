@@ -32,9 +32,9 @@ import { hiddenKeys, hiddenList, NOT_HIDDEN, ensureTable as ensureHidden } from 
 
 const HOME = 'home';
 export const VISIBILITY = ['public', 'friends', 'private'];
-export const SECTIONS = ['favorites', 'recent', 'stats', 'ratings', 'match', 'anime', 'reviews', 'lists', 'liked', 'friends', 'comments'];
+export const SECTIONS = ['favorites', 'recent', 'stats', 'ratings', 'match', 'anime', 'dramas', 'reviews', 'lists', 'liked', 'friends', 'comments'];
 // sections that came later, and the one they follow (match: taste-match.js, only shown to friends)
-const NEW_AFTER = { lists: 'reviews', match: 'ratings', anime: 'match' };
+const NEW_AFTER = { lists: 'reviews', match: 'ratings', anime: 'match', dramas: 'anime' };
 const SECTIONS_OFF = new Set(); // every section starts on; empty ones hide themselves for visitors
 export const FONTS = ['display', 'condensed', 'light', 'serif', 'mono', 'rounded'];
 export const POSTERS = ['soft', 'square', 'round', 'polaroid'];
@@ -638,7 +638,8 @@ export function view(viewer, target) {
     hidden: self ? hiddenList(target.id) : [],
     // Their Letterboxd link for everyone who can see the page; how syncing goes only for themselves.
     letterboxd: !lb.linked ? (self ? { linked: false } : null) : self ? lb : { linked: true, username: lb.username, url: lb.url },
-    // Linked anime lists (anime-lists.js): the header links always, what's on the lists only while Anime is on.
-    anime: animeLists.viewOf(target.id, { self }).map((a) => (on('anime') ? a : { service: a.service, name: a.name, username: a.username, url: a.url, stats: null, watching: [], finished: [], fullCount: 0 })),
+    // Linked anime lists (anime-lists.js): the header links always, what's on the lists only while Anime is on
+    // (a MyDramaList: while Dramas is on).
+    anime: animeLists.viewOf(target.id, { self }).map((a) => (on(a.service === 'mdl' ? 'dramas' : 'anime') ? a : { service: a.service, name: a.name, username: a.username, url: a.url, stats: null, watching: [], finished: [], fullCount: 0 })),
   };
 }

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-07-mydramalist",
+  "date": "2026-12-07",
+  "title": "Your MyDramaList on your profile",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Link MyDramaList",
+      "text": "Edit profile → Anime & drama lists now takes your MyDramaList username too. Your profile gets a Dramas section with what you're watching, what you finished lately (or your top rated) and your numbers, and you can show your whole list if you like. Dramas Lilin knows open their page here. Your list has to be public."
+    }
+  ]
+},
+{
   "id": "2026-12-07-title-logo-flash",
   "date": "2026-12-07",
   "title": "Calmer title pages",

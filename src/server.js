@@ -48,7 +48,8 @@ import * as animeMap from './anime-map.js'; // MAL / AniList ids → Lilin title
 import * as filler from './filler.js'; // filler: Anime Filler List's filler / mixed episodes of long anime
 import { episodeRatings } from './episode-ratings.js'; // ratings: the Ratings grid on show pages
 import * as imdbRatings from './imdb-ratings.js'; // imdb: IMDb's episode scores where TMDB's are thin (anime)
-import * as animeLists from './anime-lists.js'; // profiles: linked MyAnimeList / AniList accounts (the Anime section)
+import * as animeLists from './anime-lists.js'; // profiles: linked MyAnimeList / AniList accounts (the Anime section) + MyDramaList (Dramas)
+import * as mdl from './mdl.js'; // MyDramaList: list reader + TMDB matches for its titles
 import * as medialog from './medialog.js'; // a connected Medialog account: its library here, what's played here there
 import * as tasteMatch from './taste-match.js'; // taste: Taste match on a friend's profile
 import { titleStinger } from './stinger.js'; // stinger: a scene during or after a film's credits
@@ -330,6 +331,7 @@ startPlaybackGuard({
 shows.initShows({ dataDir: DATA_DIR });
 anime.initAnime({ dataDir: DATA_DIR });
 animeMap.init({ cacheDir: CACHE_DIR }).catch(() => {});
+mdl.init({ tmdb: (endpoint, params) => tmdb(endpoint, params) }); // MyDramaList titles → TMDB (Lilin title pages + posters)
 imdbRatings.init({ cacheDir: CACHE_DIR, enabled: process.env.IMDB_RATINGS !== 'off' }).catch(() => {}); // imdb: weekly datasets
 setInterval(() => imdbRatings.refresh().catch(() => {}), 6 * 3600 * 1000).unref();
 filler.initFiller({ cacheDir: CACHE_DIR, enabled: process.env.FILLER_GUIDE !== 'off' }); // filler
@@ -5535,7 +5537,7 @@ async function handleApi(req, res, url) {
         if (req.method !== 'POST') throw new HttpError(404, 'Not found.');
         const body = await readJson(req, 4 * 1024);
         const service = String(body.service || '');
-        if (!animeLists.SERVICES.includes(service)) throw new HttpError(400, 'Pick AniList or MyAnimeList.');
+        if (!animeLists.SERVICES.includes(service)) throw new HttpError(400, 'Pick AniList, MyAnimeList or MyDramaList.');
         if (p.endsWith('/sync')) await animeLists.sync(user.id, service);
         else if (p.endsWith('/full')) await animeLists.setShowFull(user.id, service, Boolean(body.on)); // { service, on }
         else if (!String(body.username ?? '').trim()) animeLists.unlink(user.id, service);
@@ -5621,7 +5623,7 @@ async function handleApi(req, res, url) {
         }
         return sendJson(res, 200, profileComments.list(user, target.id, { offset: Number(url.searchParams.get('offset')) || 0 }));
       }
-      if ((m = p.match(/^\/api\/profiles\/(?:(\d{1,9})|@([A-Za-z0-9._]{1,24}))(?:\/(diary|reviews|liked|banner|anime\/mal|anime\/anilist))?$/)) && req.method === 'GET') {
+      if ((m = p.match(/^\/api\/profiles\/(?:(\d{1,9})|@([A-Za-z0-9._]{1,24}))(?:\/(diary|reviews|liked|banner|anime\/mal|anime\/anilist|anime\/mdl))?$/)) && req.method === 'GET') {
         const id = m[1] ? Number(m[1]) : profiles.idForHandle(m[2]);
         const target = id ? accounts.userById(id) : null;
         if (!target) throw new HttpError(404, 'No such profile.');
@@ -5648,8 +5650,9 @@ async function handleApi(req, res, url) {
           return sendJson(res, 200, { liked: await withCards(page.slice(0, 24)), more: page.length > 24 });
         }
         // a linked anime list in full (anime-lists.js), when they chose to show it and the Anime section is on
+        // (a MyDramaList: the Dramas section)
         if (m[3].startsWith('anime/')) {
-          const list = shown('anime') && animeLists.fullListOf(target.id, m[3].slice(6));
+          const list = shown(m[3] === 'anime/mdl' ? 'dramas' : 'anime') && animeLists.fullListOf(target.id, m[3].slice(6));
           if (!list) throw new HttpError(404, 'This list isn’t shown.');
           return sendJson(res, 200, list);
         }

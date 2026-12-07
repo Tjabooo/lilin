@@ -11,14 +11,18 @@
 //     profile page (myanimelist.net/profile/USER), and a page that can't be read keeps the last ones.
 // Favourites show first in the Anime section, and the profile editor can put the ones Lilin has into the four
 // Lilin favourites.
+//   - MyDramaList (mdl.js reads it): the public drama list page. It goes in its own Dramas section, not Anime. MDL has
+//     no favourites; a list in the legacy look has no dates either, so its second shelf is Top rated, not Finished
+//     lately (order 'score'). Titles are matched to TMDB (mdl.js), so posters open the title page here.
 import { database } from './accounts.js';
 import { anilistQuery } from './anime.js';
+import * as mdl from './mdl.js'; // MyDramaList: reading the list + TMDB matches
 import { keyOf } from './anime-map.js'; // the Lilin title of an entry, so its poster opens the title page here
 import { validTitleKey } from './social.js'; // a favourite there is a thumbs up here (the ratings table)
 
-export const SERVICES = ['anilist', 'mal'];
-export const NAMES = { anilist: 'AniList', mal: 'MyAnimeList' };
-export const USERNAME = /^[A-Za-z0-9_-]{2,20}$/;
+export const SERVICES = ['anilist', 'mal', 'mdl'];
+export const NAMES = { anilist: 'AniList', mal: 'MyAnimeList', mdl: 'MyDramaList' };
+export const USERNAME = /^[A-Za-z0-9_-]{2,30}$/;
 export const SYNC_EVERY = 6 * 3600 * 1000;
 const SHOW = 12;                 // entries kept per shelf (watching, finished)
 const FAVS = 25;                 // favourites kept (AniList allows 25 per page; MAL shows 10)
@@ -71,16 +75,17 @@ export function setHidden(userId, hidden) {
 }
 
 export const cleanUsername = (raw) => {
-  const u = String(raw ?? '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?(myanimelist\.net\/(profile|animelist)|anilist\.co\/user)\//i, '').replace(/[/?#].*$/, '');
+  const u = String(raw ?? '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?(myanimelist\.net\/(profile|animelist)|anilist\.co\/user|mydramalist\.com\/(profile|dramalist))\//i, '').replace(/[/?#].*$/, '');
   return USERNAME.test(u) ? u : null;
 };
-const urlOf = (service, username) => (service === 'mal' ? `https://myanimelist.net/animelist/${encodeURIComponent(username)}` : `https://anilist.co/user/${encodeURIComponent(username)}/`);
+const urlOf = (service, username) => (service === 'mal' ? `https://myanimelist.net/animelist/${encodeURIComponent(username)}`
+  : service === 'mdl' ? `https://mydramalist.com/dramalist/${encodeURIComponent(username)}` : `https://anilist.co/user/${encodeURIComponent(username)}/`);
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const text = (s, max = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 // Only pictures from the sites' own CDNs go into an <img>.
-const COVER = /^https:\/\/(cdn\.myanimelist\.net|s4\.anilist\.co|img\.anili\.st)\/[^\s"'<>]+$/;
+const COVER = /^https:\/\/(cdn\.myanimelist\.net|s4\.anilist\.co|img\.anili\.st|i\.mydramalist\.com)\/[^\s"'<>]+$/;
 const cover = (u) => (COVER.test(String(u || '')) ? String(u) : null);
-const SITE = /^https:\/\/(myanimelist\.net|anilist\.co)\/[^\s"'<>]*$/;
+const SITE = /^https:\/\/(myanimelist\.net|anilist\.co|mydramalist\.com)\/[^\s"'<>]*$/;
 const site = (u) => (SITE.test(String(u || '')) ? String(u) : null);
 const num = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Number(n) : 0);
 const entry = (e) => ({ title: text(e.title), cover: cover(e.cover), url: site(e.url), progress: num(e.progress) || null, episodes: num(e.episodes) || null, score: num(e.score) || null });
@@ -216,7 +221,35 @@ export async function readMal(username, { page = malPage, profile = malProfile, 
   };
 }
 
-const READERS = { anilist: readAnilist, mal: readMal };
+// MyDramaList: the whole list is one read (mdl.js), so the shelves and numbers come from it. The shelves' titles are
+// matched to TMDB right away; the rest of the list a batch per read, in the background.
+export async function readMdl(username, { rows: read = mdl.readRows, match = mdl.matchRows, full = false } = {}) {
+  const { rows, days, modern } = await read(username);
+  if (!rows.length) throw fail(400, 'That MyDramaList list is empty or private.');
+  const done = rows.filter((r) => r.status === 'completed');
+  const watching = rows.filter((r) => r.status === 'watching').sort((a, b) => b.updated - a.updated).slice(0, SHOW);
+  const scored = done.filter((r) => r.score);
+  const finished = (modern ? [...done].sort((a, b) => (b.finished || b.updated) - (a.finished || a.updated))
+    : (scored.length ? [...scored].sort((a, b) => b.score - a.score) : done)).slice(0, SHOW);
+  // the list's covers are thumbnails (…t.jpg); …c.jpg is the same picture at poster size
+  const toEntry = (r) => entry({ ...r, cover: r.cover && r.cover.replace(/t\.jpg$/, 'c.jpg') });
+  await match([...watching, ...finished]).catch(() => {});
+  match(rows, { budget: 150 }).catch(() => {});
+  const all = rows.filter((r) => r.status !== 'planning');
+  const rated = all.filter((r) => r.score);
+  return {
+    full: full ? capFull(rows.map((r) => fullEntry({ ...r, updated: Math.round(r.updated / 1000) }))) : null,
+    username,
+    order: modern ? 'recent' : 'score',
+    stats: { completed: done.length, episodes: all.reduce((n, r) => n + num(r.progress), 0), days,
+      mean: rated.length ? Math.round(rated.reduce((n, r) => n + r.score, 0) / rated.length * 10) / 10 : 0 },
+    watching: watching.map(toEntry).filter((e) => e.title),
+    finished: finished.map(toEntry).filter((e) => e.title),
+    favorites: [],
+  };
+}
+
+const READERS = { anilist: readAnilist, mal: readMal, mdl: readMdl };
 
 // ---------- links ----------
 export function linksOf(userId) {
@@ -230,7 +263,7 @@ export function linksOf(userId) {
 export function fullListOf(userId, service) {
   const r = db().prepare('SELECT username, show_full, full FROM anime_links WHERE user_id = ? AND service = ?').get(userId, service);
   if (!r || !r.show_full || !r.full) return null;
-  return { service, name: NAMES[service], username: r.username, url: urlOf(service, r.username), entries: (parse(r.full) || []).map(withKey('u')) };
+  return { service, name: NAMES[service], username: r.username, url: urlOf(service, r.username), entries: (parse(r.full) || []).map(withKey('u', 'c', 'w92')) };
 }
 
 // Show my full list on or off. On reads the list now (so it's there right away); off forgets the copy.
@@ -243,7 +276,14 @@ export async function setShowFull(userId, service, on, { readers = READERS, now 
 
 // key: the Lilin title ('tv:30981') of an entry whose anime-site page is at e[field], when the anime map knows it
 // (looked up as the profile is sent, so a newer map counts without reading the lists again).
-const withKey = (field) => (e) => { const key = keyOf(e[field]); return key ? { ...e, key } : e; };
+// A MyDramaList entry goes by its TMDB match (mdl.js) instead, which also gives a poster when the list had no cover.
+const withKey = (field, coverField = null, size = 'w342') => (e) => {
+  const key = keyOf(e[field]);
+  if (key) return { ...e, key };
+  const m = /^https:\/\/mydramalist\.com\//.test(String(e[field] || '')) ? mdl.lookup(e[field]) : null;
+  if (!m) return e;
+  return { ...e, key: m.key, ...(coverField && !e[coverField] && m.poster ? { [coverField]: `https://image.tmdb.org/t/p/${size}${m.poster}` } : {}) };
+};
 
 // What a profile shows: every linked list that has been read at least once. self adds the ones still failing, and why.
 // hidden: the parts they switched off. Visitors don't get those at all (stats comes as {}: the list was read, nothing
@@ -255,8 +295,9 @@ export function viewOf(userId, { self = false } = {}) {
     service: l.service, name: NAMES[l.service], username: l.username, url: l.url, hidden,
     stats: l.stats ? (off('stats') ? {} : l.stats) : null,
     favorites: off('favorites') ? [] : (l.favorites || []).map(withKey('url')),
-    watching: off('watching') ? [] : (l.watching || []).map(withKey('url')),
-    finished: off('finished') ? [] : (l.finished || []).map(withKey('url')),
+    watching: off('watching') ? [] : (l.watching || []).map(withKey('url', 'cover')),
+    finished: off('finished') ? [] : (l.finished || []).map(withKey('url', 'cover')),
+    order: l.order || 'recent', // 'score': the second shelf is their top rated (a MyDramaList list without dates)
     fullCount: l.fullCount,
     ...(self ? { syncedAt: l.syncedAt, error: l.error, showFull: l.showFull } : {}),
   }));
@@ -264,7 +305,7 @@ export function viewOf(userId, { self = false } = {}) {
 
 // Links (or relinks under a new name) and reads the list right away; a name that doesn't work isn't kept.
 export async function link(userId, service, username, { readers = READERS, now = Date.now() } = {}) {
-  if (!SERVICES.includes(service)) throw fail(400, 'Pick AniList or MyAnimeList.');
+  if (!SERVICES.includes(service)) throw fail(400, 'Pick AniList, MyAnimeList or MyDramaList.');
   const u = cleanUsername(username);
   if (!u) throw fail(400, `That doesn’t look like a ${NAMES[service]} username.`);
   const got = await readers[service](u);
@@ -307,7 +348,7 @@ export function likeFavorites(userId, favorites, { now = Date.now() } = {}) {
 }
 
 // What's kept of a read list. Favourites that couldn't be read this time (null) stay as they were.
-const dataOf = (got, old = null) => ({ stats: got.stats, watching: got.watching, finished: got.finished,
+const dataOf = (got, old = null) => ({ stats: got.stats, watching: got.watching, finished: got.finished, ...(got.order ? { order: got.order } : {}),
   favorites: Array.isArray(got.favorites) ? got.favorites : old?.favorites || [] });
 
 export function unlink(userId, service) {
