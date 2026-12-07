@@ -37,7 +37,7 @@ const FRAME_HINTS = { panel: T('Lilin’s own look: square panels, numbered sect
 const PATTERNS = [['none', T('None')], ['dots', T('Dots')], ['grid', T('Grid')], ['stripes', T('Stripes')], ['grain', T('Grain')], ['stars', T('Stars')], ['hearts', T('Hearts')]];
 const frameOf = (look) => (FRAMES.some(([k]) => k === look?.frame) ? look.frame : 'panel');
 const patternOf = (look) => (PATTERNS.some(([k]) => k === look?.pattern) && look.pattern !== 'none' ? look.pattern : null);
-const SECTION_NAMES = { favorites: T('Favourites'), recent: T('Recent activity'), stats: T('Numbers'), ratings: T('Ratings'), match: T('Taste match'), anime: T('Anime'), dramas: T('Dramas'), reviews: T('Reviews'), lists: T('Lists'), liked: T('Liked'), friends: T('Friends'), comments: T('Comments') };
+const SECTION_NAMES = { favorites: T('Favourites'), recent: T('Recent activity'), stats: T('Numbers'), ratings: T('Ratings'), match: T('Taste match'), anime: T('Anime'), reviews: T('Reviews'), lists: T('Lists'), liked: T('Liked'), friends: T('Friends'), comments: T('Comments') };
 const VISIBILITY = [['public', T('Everyone')], ['friends', T('Friends')], ['private', T('Only me')]];
 const VISIBILITY_HINTS = {
   public: T('Everyone on this Lilin can see your profile.'),
@@ -281,7 +281,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const lb = !d.locked && d.letterboxd?.linked && d.letterboxd;
     const sub = [h('span', { class: 'pf-handle' }, `@${p.handle}`), p.pronouns && h('span', { class: 'pf-pronouns' }, p.pronouns),
       lb && h('a', { class: 'pf-lb-link', href: lb.url, target: '_blank', rel: 'noopener noreferrer', title: T('{0} on Letterboxd', lb.username) }, T('Letterboxd')),
-      ...(d.locked ? [] : (d.anime || []).filter((a) => !d.me || a.stats).map((a) => h('a', { class: 'pf-lb-link', href: a.url, target: '_blank', rel: 'noopener noreferrer', title: T('{0} on {1}', a.username, a.name) }, a.service === 'mal' ? 'MAL' : a.service === 'mdl' ? 'MDL' : a.name)))].filter(Boolean);
+      ...(d.locked ? [] : (d.anime || []).filter((a) => !d.me || a.stats).map((a) => h('a', { class: 'pf-lb-link', href: a.url, target: '_blank', rel: 'noopener noreferrer', title: T('{0} on {1}', a.username, a.name) }, a.service === 'mal' ? 'MAL' : a.name)))].filter(Boolean);
     return h('header', { class: 'pf-head' },
       d.me && changePicture
         ? h('button', { type: 'button', class: 'pf-face pf-face-mine', 'aria-label': p.avatar ? T('Change your picture') : T('Add a picture'),
@@ -433,15 +433,9 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     match: (ctx, d) => taste.section(ctx, d), // taste: friends only (taste-match.js)
     // anime (anime-lists.js): a linked MyAnimeList / AniList, mirrored: numbers, watching now, finished lately.
     anime(ctx, d) {
-      const lists = (d.anime || []).filter((a) => a.stats && a.service !== 'mdl');
+      const lists = (d.anime || []).filter((a) => a.stats);
       if (!lists.length) return d.me ? sectionBox('anime', T('Anime'), null, h('p', { class: 'pf-empty' }, T('Link your MyAnimeList or AniList in Edit profile and what you watch there shows up here.'))) : null;
       return sectionBox('anime', T('Anime'), null, ...lists.map((a) => animeList(a, lists.length > 1, ctx)));
-    },
-    // dramas: a linked MyDramaList, the same way (anime-lists.js + mdl.js)
-    dramas(ctx, d) {
-      const lists = (d.anime || []).filter((a) => a.stats && a.service === 'mdl');
-      if (!lists.length) return d.me ? sectionBox('dramas', T('Dramas'), null, h('p', { class: 'pf-empty' }, T('Link your MyDramaList in Edit profile and what you watch there shows up here.'))) : null;
-      return sectionBox('dramas', T('Dramas'), null, ...lists.map((a) => animeList(a, false, ctx)));
     },
     reviews(ctx, d) {
       const list = ctx.allReviews?.reviews || d.reviews?.reviews || [];
@@ -670,7 +664,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       !off('stats') && h('dl', { class: 'pf-anime-stats' }, facts.map(([label, v, digits]) => h('div', {}, h('dt', {}, label), h('dd', {}, n(v, digits))))),
       shelf(T('Favourites'), a.favorites || [], 'favorites'),
       shelf(T('Watching now'), a.watching || [], 'watching'),
-      shelf(a.order === 'score' ? T('Top rated') : T('Finished lately'), a.finished || [], 'finished'),
+      shelf(T('Finished lately'), a.finished || [], 'finished'),
       a.fullCount > 0 && h('button', { type: 'button', class: 'chip pf-anime-all', onclick: (e) => openAnimeList(ctx, a, e.currentTarget) },
         T('See the full list ({0})', Number(a.fullCount).toLocaleString(locale()))));
   }
@@ -700,14 +694,11 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const entries = list.entries || [];
     const counts = Object.fromEntries(ANIME_STATUS.map(([k]) => [k, entries.filter((e) => e.st === k).length]));
     const statuses = ANIME_STATUS.filter(([k]) => counts[k]);
-    // a MyDramaList list in the legacy look has no dates: no Recent sort then
-    const dated = entries.some((e) => e.at);
-    const st = { tab: statuses[0]?.[0] || 'completed', sort: dated ? 'recent' : 'score', q: '', limit: 150 };
+    const st = { tab: statuses[0]?.[0] || 'completed', sort: 'recent', q: '', limit: 150 };
     const n = (v, digits = 0) => Number(v).toLocaleString(locale(), { maximumFractionDigits: digits });
     // the editor's look (.pf-editor): EVA heading, ticked tabs, framed search box; the sheet gets the editor's height
     const body = h('div', { class: 'pf-editor pf-al' });
-    const heading = a.service === 'mdl' ? T('Drama list') : T('Anime list');
-    const tabs = h('div', { class: 'pf-ed-tabs pf-al-tabs', role: 'tablist', 'aria-label': heading });
+    const tabs = h('div', { class: 'pf-ed-tabs pf-al-tabs', role: 'tablist', 'aria-label': T('Anime list') });
     const search = h('input', { type: 'search', class: 'invite-note pf-al-search', placeholder: T('Search this list'), 'aria-label': T('Search this list'), autocomplete: 'off', enterkeyhint: 'search' });
     search.addEventListener('input', () => { st.q = search.value.trim().toLowerCase(); st.limit = 150; draw(); });
     const sorts = h('div', { class: 'pf-al-sort', role: 'group', 'aria-label': T('Sort') });
@@ -726,7 +717,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const draw = () => {
       tabs.replaceChildren(...statuses.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.tab === k),
         onclick: () => { st.tab = k; st.limit = 150; draw(); } }, label, h('span', { class: 'pf-al-count' }, n(counts[k])))));
-      sorts.replaceChildren(...[dated && ['recent', T('Recent')], ['score', T('Top rated')], ['title', T('A–Z')]].filter(Boolean).map(([k, label]) =>
+      sorts.replaceChildren(...[['recent', T('Recent')], ['score', T('Top rated')], ['title', T('A–Z')]].map(([k, label]) =>
         h('button', { type: 'button', 'aria-pressed': String(st.sort === k), onclick: () => { st.sort = k; draw(); } }, label)));
       let shown = entries.filter((e) => e.st === st.tab && (!st.q || e.t.toLowerCase().includes(st.q)));
       if (st.sort === 'score') shown = [...shown].sort((x, y) => (y.s || 0) - (x.s || 0) || x.t.localeCompare(y.t));
@@ -736,7 +727,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       more.replaceChildren(shown.length > st.limit ? h('button', { type: 'button', class: 'chip', onclick: () => { st.limit += 150; draw(); } }, T('Show more ({0} left)', n(shown.length - st.limit))) : '');
     };
     body.append(
-      h('h2', { id: 'picker-title', class: 'pf-ed-heading' }, heading),
+      h('h2', { id: 'picker-title', class: 'pf-ed-heading' }, T('Anime list')),
       h('p', { class: 'pf-al-from' }, h('span', {}, ctx.data.person.name), h('a', { href: list.url, target: '_blank', rel: 'noopener noreferrer' }, T('{0} on {1}', list.username, list.name))),
       tabs,
       h('div', { class: 'pf-al-tools' }, entries.length > 30 && search, sorts),
@@ -1153,8 +1144,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       h('p', { class: 'set-hint' }, T('Unlinking takes the Letterboxd films out of your diary, and the stars and reviews it brought over that you haven’t changed.')));
   }
 
-  // MyAnimeList / AniList / MyDramaList (anime-lists.js): like Letterboxd, linking reads the list right away so a typo
-  // says so here.
+  // MyAnimeList / AniList (anime-lists.js): like Letterboxd, linking reads the list right away so a typo says so here.
   function animeEditor(ctx, { repaint, redraw }) {
     const linked = new Map((ctx.data.anime || []).map((a) => [a.service, a]));
     const done = (data) => { ctx.data = { ...ctx.data, ...data }; own.data = ctx.data; own.at = Date.now(); mineChanged(); repaint(); redraw(); };
@@ -1200,9 +1190,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       }));
     return h('div', { class: 'pf-lb' },
       h('p', { class: 'set-hint' }, T('Link MyAnimeList, AniList or both: your profile gets an Anime section with what you’re watching there, what you finished lately and your numbers. Lilin checks every few hours. The list has to be public.')),
-      one('mal', 'MyAnimeList'), one('anilist', 'AniList'),
-      h('p', { class: 'set-hint' }, T('Link MyDramaList and your profile gets a Dramas section the same way.')),
-      one('mdl', 'MyDramaList'), shown);
+      one('mal', 'MyAnimeList'), one('anilist', 'AniList'), shown);
   }
 
   // The editor is four tabs under a small live card of how your profile looks (on phones the sheet covers the page it
@@ -1310,7 +1298,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
             avatar && removePicture && h('button', { type: 'button', class: 'pf-pic-remove',
               onclick: async (e) => { e.currentTarget.disabled = true; await removePicture(); ctx.data.person.avatar = null; repaint(); redraw(); } }, T('Remove picture'))),
           titled(T('Letterboxd'), letterboxdEditor(ctx, { repaint, redraw })),
-          titled(T('Anime & drama lists'), animeEditor(ctx, { repaint, redraw })),
+          titled(T('Anime lists'), animeEditor(ctx, { repaint, redraw })),
           // medialog: Connect / Sync now / Disconnect (medialog.js), when the server has Medialog set up
           medialog?.available() && titled(T('Medialog'), medialog.settingsBlock()),
         ];

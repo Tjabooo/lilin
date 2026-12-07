@@ -99,7 +99,6 @@ Medialog library counts as watched here, and what they watch here updates Medial
 | `SVT_PLAY` | on | SVT Play in Discover → Documentaries, search and as a source when no torrent can be found. Works only from a Swedish address. `off` leaves it out. See [Integrations](integrations.md#svt-play). |
 | `ANILIST_URL` | `https://graphql.anilist.co` | AniList API: anime names and how their seasons line up with TMDB's. |
 | `MAL_URL` | `https://myanimelist.net` | MyAnimeList, read for a linked MAL profile's anime list and favourites. |
-| `MDL_URL` | `https://mydramalist.com` | MyDramaList, read for a linked MyDramaList profile's drama list. |
 | `FLARESOLVERR_URL` | | FlareSolverr address, e.g. `http://localhost:8191`, for when every 1337x mirror is behind a Cloudflare check. |
 
 ## Subtitles

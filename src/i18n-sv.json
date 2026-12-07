@@ -761,10 +761,7 @@
  "That device is already signed out.": "Den enheten är redan utloggad.",
  "Only people signed in with an email have devices to sign out.": "Bara den som är inloggad med e-post har enheter att logga ut.",
  "Profiles aren’t available on this account.": "Profiler finns inte på det här kontot.",
- "Pick AniList, MyAnimeList or MyDramaList.": "Välj AniList, MyAnimeList eller MyDramaList.",
-  "There’s no MyDramaList user by that name.": "Det finns ingen MyDramaList-användare med det namnet.",
-  "MyDramaList didn’t answer. Try again in a bit.": "MyDramaList svarade inte. Försök igen om en stund.",
-  "That MyDramaList list is empty or private.": "Den MyDramaList-listan är tom eller privat.",
+ "Pick AniList or MyAnimeList.": "Välj AniList eller MyAnimeList.",
  "There’s no AniList user by that name.": "Det finns ingen AniList-användare med det namnet.",
  "There’s no AniList user by that name, or their profile is private.": "Det finns ingen AniList-användare med det namnet, eller så är profilen privat.",
  "AniList didn’t answer. Try again in a bit.": "AniList svarade inte. Försök igen om en stund.",
@@ -868,8 +865,7 @@
  "This account has no id yet. Reload and try again.": "Kontot har inget id än. Ladda om och försök igen.",
  "Usernames need Lilin to be the sign-in for Cloudflare (OIDC_* in .env).": "Användarnamn kräver att Lilin är inloggningen för Cloudflare (OIDC_* i .env).",
  "Switching to a username is paused for now.": "Bytet till användarnamn är pausat just nu.",
-  "That title isn’t there.": "Den titeln finns inte här."
-,
+  "That title isn’t there.": "Den titeln finns inte här.",
  "New K-dramas": "Nya K-dramer",
  "Popular K-dramas right now": "Populära K-dramer just nu",
  "New J-dramas": "Nya J-dramer",

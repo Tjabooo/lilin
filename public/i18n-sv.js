@@ -2908,12 +2908,6 @@ export default {
   "Watching now": "Tittar på nu",
   "Finished lately": "Nyss avslutade",
   "Anime lists": "Animelistor",
-  // MyDramaList (anime-lists.js + mdl.js): the Dramas section
-  "Dramas": "Dramer",
-  "Drama list": "Dramalista",
-  "Anime & drama lists": "Anime- och dramalistor",
-  "Link your MyDramaList in Edit profile and what you watch there shows up here.": "Koppla ditt MyDramaList i Redigera profil så syns det du tittar på där här.",
-  "Link MyDramaList and your profile gets a Dramas section the same way.": "Koppla MyDramaList så får din profil en Dramer-sektion på samma sätt.",
   "Your {0} username": "Ditt användarnamn på {0}",
   "{0} username": "Användarnamn på {0}",
   "{0} linked": "{0} kopplat",
