@@ -4,7 +4,8 @@
 // every episode (title.episode, ~56 MB gzipped) and every title's average and vote count (title.ratings, ~9 MB). Both
 // are sorted by id, so they're joined while streaming, once a week. Kept: each show's rated episodes plus how many
 // episodes each of its seasons has (to line IMDb's numbering up with TMDB's), packed in typed arrays: ~900k
-// episodes, ~11 MB in memory and in CACHE_DIR.
+// episodes, ~15 MB in memory and in CACHE_DIR. title.basics (~230 MB) adds each episode's title as a 32-bit key
+// (titleKey), so seasons whose episode counts differ (IMDb counting an OVA) can still be lined up by title.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -16,13 +17,24 @@ export const BASE = process.env.IMDB_DATASETS_URL || 'https://datasets.imdbws.co
 export const REFRESH = 7 * 24 * 3600 * 1000;
 const RETRY = 6 * 3600 * 1000;
 const MAX_NO = 0xffff;   // season/episode numbers above this are dates (daily shows): left out
-const ROW = 3;           // rows: season << 16 | episode, rating x10, votes
+const ROW = 4;           // rows: season << 16 | episode, rating x10, votes, title key
 const SEA = 3;           // seasons: number, episodes, highest episode number
 const ID = /^tt\d+$/;
+const FORMAT = 2;        // 2: rows carry title keys (an older copy is read again)
 
 let dir = null;
 let db = empty();
 let running = null;
+
+// An episode title as a 32-bit key (FNV-1a over lowercase letters and digits, accents dropped), or 0 for titles that
+// say nothing ("Episode #1.3", "Episode 12", "Part 2"). The page's TMDB names go through the same function.
+export function titleKey(name) {
+  const t = String(name || '').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[^0-9a-z]+/g, '');
+  if (t.length < 3 || /^(?:episode|ep|chapter|part|vol|volume)?\d+$/.test(t)) return 0;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0;
+  return h || 1;
+}
 
 function empty(at = 0) { return { at, index: new Map(), rows: new Uint32Array(0), seasons: new Uint32Array(0) }; }
 
@@ -35,11 +47,14 @@ async function* fields(lines) {
   }
 }
 
-// Joins the two datasets. episodes: lines of title.episode (tconst, parentTconst, seasonNumber, episodeNumber),
-// ratings: lines of title.ratings (tconst, averageRating, numVotes); both sorted by tconst as IMDb ships them.
-export async function build(episodes, ratings, at = Date.now()) {
+// Joins the datasets. episodes: lines of title.episode (tconst, parentTconst, seasonNumber, episodeNumber),
+// ratings: lines of title.ratings (tconst, averageRating, numVotes), basics (optional): lines of title.basics
+// (tconst, titleType, primaryTitle, …); all sorted by tconst as IMDb ships them.
+export async function build(episodes, ratings, at = Date.now(), basics = null) {
   const rIt = fields(ratings)[Symbol.asyncIterator]();
   let r = (await rIt.next()).value;
+  const bIt = basics ? fields(basics)[Symbol.asyncIterator]() : null;
+  let b = bIt ? (await bIt.next()).value : null;
   const rated = new Map();   // parent -> flat [season, episode, rating x10, votes, …]
   const counts = new Map();  // `${parent}\t${season}` -> episodes * 65536 + highest episode number
   for await (const [t, parent, s, e] of fields(episodes)) {
@@ -52,9 +67,10 @@ export async function build(episodes, ratings, at = Date.now()) {
     if (!r || r[0] !== t) continue;
     const avg = Number(r[1]), votes = Number(r[2]);
     if (!(avg > 0) || !(votes > 0)) continue;
+    while (b && b[0] < t) b = (await bIt.next()).value;
     let list = rated.get(parent);
     if (!list) rated.set(parent, list = []);
-    list.push(season, no, Math.round(avg * 10), votes);
+    list.push(season, no, Math.round(avg * 10), votes, b && b[0] === t ? titleKey(b[2]) : 0);
   }
   const bySeason = new Map(); // parent -> flat [season, episodes, highest, …], only for shows with a rated episode
   for (const [k, c] of counts) {
@@ -66,27 +82,27 @@ export async function build(episodes, ratings, at = Date.now()) {
     list.push(Number(k.slice(tab + 1)), Math.floor(c / 65536), c % 65536);
   }
   let nRows = 0, nSea = 0;
-  for (const [p, list] of rated) { nRows += list.length / 4; nSea += (bySeason.get(p)?.length || 0) / 3; }
+  for (const [p, list] of rated) { nRows += list.length / 5; nSea += (bySeason.get(p)?.length || 0) / 3; }
   const out = empty(at);
   out.rows = new Uint32Array(nRows * ROW);
   out.seasons = new Uint32Array(nSea * SEA);
   let ri = 0, si = 0;
   for (const [p, list] of rated) {
     const items = [];
-    for (let i = 0; i < list.length; i += 4) items.push(list.slice(i, i + 4));
+    for (let i = 0; i < list.length; i += 5) items.push(list.slice(i, i + 5));
     items.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const sea = [];
     const sl = bySeason.get(p) || [];
     for (let i = 0; i < sl.length; i += 3) sea.push(sl.slice(i, i + 3));
     sea.sort((a, b) => a[0] - b[0]);
     out.index.set(p, [ri, items.length, si, sea.length]);
-    for (const [s, e, x, v] of items) { out.rows.set([(s << 16 | e) >>> 0, x, v], ri * ROW); ri++; }
+    for (const [s, e, x, v, k] of items) { out.rows.set([(s << 16 | e) >>> 0, x, v, k], ri * ROW); ri++; }
     for (const [s, n, m] of sea) { out.seasons.set([s, n, m], si * SEA); si++; }
   }
   return out;
 }
 
-// A show's IMDb episodes: { rows: [{ s, e, rating, votes }], seasons: [{ s, count, max }] }, or null when IMDb has no
+// A show's IMDb episodes: { rows: [{ s, e, rating, votes, t (titleKey, 0 = none) }], seasons: [{ s, count, max }] }, or null when IMDb has no
 // rated episode of it (or the datasets haven't been read yet).
 export function episodesOf(imdbId) {
   const at = ID.test(String(imdbId || '')) && db.index.get(imdbId);
@@ -95,7 +111,7 @@ export function episodesOf(imdbId) {
   const rows = [], seasons = [];
   for (let i = rs; i < rs + rn; i++) {
     const w = db.rows[i * ROW];
-    rows.push({ s: w >>> 16, e: w & 0xffff, rating: db.rows[i * ROW + 1] / 10, votes: db.rows[i * ROW + 2] });
+    rows.push({ s: w >>> 16, e: w & 0xffff, rating: db.rows[i * ROW + 1] / 10, votes: db.rows[i * ROW + 2], t: db.rows[i * ROW + 3] });
   }
   for (let i = ss; i < ss + sn; i++) seasons.push({ s: db.seasons[i * SEA], count: db.seasons[i * SEA + 1], max: db.seasons[i * SEA + 2] });
   return { rows, seasons };
@@ -112,7 +128,7 @@ function load() {
     const { bin, json } = files();
     const meta = JSON.parse(fs.readFileSync(json, 'utf8'));
     const buf = fs.readFileSync(bin);
-    if (buf.length !== (meta.rows * ROW + meta.seasons * SEA) * 4) return;
+    if (meta.v !== FORMAT || buf.length !== (meta.rows * ROW + meta.seasons * SEA) * 4) return;
     const words = new Uint32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
     db = { at: meta.at, index: new Map(meta.index.map(([p, ...x]) => [p, x])), rows: words.subarray(0, meta.rows * ROW), seasons: words.subarray(meta.rows * ROW) };
   } catch { /* first start: read below */ }
@@ -125,7 +141,7 @@ async function save(next) {
     Buffer.from(next.seasons.buffer, next.seasons.byteOffset, next.seasons.byteLength)]);
   await fs.promises.writeFile(`${bin}.part`, both);
   await fs.promises.rename(`${bin}.part`, bin);
-  await fs.promises.writeFile(json, JSON.stringify({ at: next.at, rows: next.rows.length / ROW, seasons: next.seasons.length / SEA,
+  await fs.promises.writeFile(json, JSON.stringify({ v: FORMAT, at: next.at, rows: next.rows.length / ROW, seasons: next.seasons.length / SEA,
     index: [...next.index].map(([p, x]) => [p, ...x]) }));
 }
 
@@ -147,8 +163,8 @@ export function refresh({ fetcher = fetch, now = Date.now() } = {}) {
     const got = [];
     try {
       await fs.promises.mkdir(dir, { recursive: true });
-      got.push(await download('title.episode', fetcher), await download('title.ratings', fetcher));
-      const next = await build(linesOf(got[0]), linesOf(got[1]), now);
+      got.push(await download('title.episode', fetcher), await download('title.ratings', fetcher), await download('title.basics', fetcher));
+      const next = await build(linesOf(got[0]), linesOf(got[1]), now, linesOf(got[2]));
       if (next.index.size < 1000) throw new Error('the datasets look cut short');
       await save(next);
       db = next;

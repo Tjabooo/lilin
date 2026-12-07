@@ -164,14 +164,17 @@ test('GET /api/tv/:id/ratings against a running server', { timeout: 60000 }, asy
 
 // imdb: IMDb's scores fill TMDB's blanks (src/imdb-ratings.js, imdbMatch/mergeImdb in src/episode-ratings.js).
 test('the IMDb datasets join while streaming: rated episodes and every season\'s count', async () => {
-  const { build, use, episodesOf } = await import('../src/imdb-ratings.js');
+  const { build, use, episodesOf, titleKey } = await import('../src/imdb-ratings.js');
+  assert.equal(titleKey('Episode #1.3'), 0); // says nothing
+  assert.equal(titleKey('Pokémon, I Choose You!'), titleKey('pokemon i choose you'));
   const lines = (list) => (async function* () { yield* list; })();
   const db = await build(lines(['tconst\tparentTconst\tseasonNumber\tepisodeNumber',
     'tt01\ttt9\t1\t1', 'tt02\ttt9\t1\t2', 'tt03\ttt9\t2\t1', 'tt04\ttt8\t1\t1', 'tt05\ttt9\t\\N\t\\N', 'tt06\ttt9\t2\t2']),
-  lines(['tconst\taverageRating\tnumVotes', 'tt00\t5.0\t3', 'tt01\t8.4\t120', 'tt03\t7.1\t40', 'tt06\t9.0\t15']));
+  lines(['tconst\taverageRating\tnumVotes', 'tt00\t5.0\t3', 'tt01\t8.4\t120', 'tt03\t7.1\t40', 'tt06\t9.0\t15']), Date.now(),
+  lines(['tconst\ttitleType\tprimaryTitle', 'tt01\ttvEpisode\tThe Fall of Shiganshina', 'tt02\ttvEpisode\tX', 'tt03\ttvEpisode\tEpisode #2.1']));
   use(db);
   assert.deepEqual(episodesOf('tt9'), {
-    rows: [{ s: 1, e: 1, rating: 8.4, votes: 120 }, { s: 2, e: 1, rating: 7.1, votes: 40 }, { s: 2, e: 2, rating: 9, votes: 15 }],
+    rows: [{ s: 1, e: 1, rating: 8.4, votes: 120, t: titleKey('the fall of shiganshina!') }, { s: 2, e: 1, rating: 7.1, votes: 40, t: 0 }, { s: 2, e: 2, rating: 9, votes: 15, t: 0 }],
     seasons: [{ s: 1, count: 2, max: 2 }, { s: 2, count: 2, max: 2 }],
   });
   assert.equal(episodesOf('tt8'), null); // nothing rated
@@ -193,6 +196,27 @@ test('IMDb lines up season by season, in order across seasons when only the spli
   assert.equal(off.size, 25);
   assert.equal(off.has('2:1'), false);
   assert.equal(imdbMatch([row(1, 4)], null).size, 0);
+  // Frieren: one TMDB season of 38, IMDb 28 + 10 and a coming season already listed.
+  const coming = imdbMatch([row(1, 38)], imdbOf([28, 10, 1]));
+  assert.equal(coming.size, 38);
+  assert.deepEqual([coming.get('1:29').s, coming.get('1:29').e], [2, 1]);
+});
+
+test('seasons that don\'t line up go by title: anchors, the episodes between them, and the ends', async () => {
+  const { imdbMatch } = await import('../src/episode-ratings.js');
+  const { titleKey } = await import('../src/imdb-ratings.js');
+  // TMDB 6 episodes; IMDb 7, with a recap inserted after episode 3.
+  const tmdb = [{ number: 1, episodes: ['A start', 'B road', 'C hill', 'D sea', 'E ship', 'F home'].map((name, i) => ({ n: i + 1, name })) }];
+  const imdbNames = ['A start', 'B road', 'C hill', 'Recap', 'D sea', 'E ship', 'F home'];
+  const imdb = { seasons: [{ s: 1, count: 7, max: 7 }], rows: imdbNames.map((name, i) => ({ s: 1, e: i + 1, rating: 7 + i / 10, votes: 40, t: i === 1 || i === 5 ? 0 : titleKey(name) })) };
+  const m = imdbMatch(tmdb, imdb);
+  assert.deepEqual([...m].map(([k, r]) => `${k}=${r.e}`).sort(), ['1:1=1', '1:2=2', '1:3=3', '1:4=5', '1:5=6', '1:6=7']);
+  // Titles alone never guess across a gap that doesn't agree.
+  imdb.rows[0].t = 0; imdb.rows[2].t = 0;
+  const gap = imdbMatch(tmdb, imdb);
+  assert.equal(gap.has('1:1'), false); // the first anchor (D sea) sits one off from the start, so the start stays blank
+  assert.equal(gap.has('1:3'), false);
+  assert.equal(gap.get('1:6').e, 7); // F home: after the last anchor both count to the end
 });
 
 test('IMDb leads when TMDB leaves a quarter blank, and only fills gaps when TMDB rates most of a show', async () => {
