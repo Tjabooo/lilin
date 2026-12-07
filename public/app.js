@@ -1398,11 +1398,14 @@ const ownedTitle = (t) => matchesFor(t).some((f) => f.done) || (t.type === 'tv' 
 // few things opened stand in, lightly. Its See all page groups them by seed ("Because you watched …").
 // taste: with a taste picked (You → Your taste), up to 3 favourites a day are seeds too, two loved genres a day add
 // their popular titles, loved genres push matches up and skipped ones drop out.
-const forYouCache = { at: 0, seeds: null };
+// Anime and Asian drama: the seeds are what you watch on that tab (server.js tabSeedsFor).
+const forYouCache = new Map(); // 'all' | 'anime' | 'drama' → { at, seeds }
 async function forYouSeeds() {
-  let watched = forYouCache.seeds && Date.now() - forYouCache.at < 5 * 60e3 ? forYouCache.seeds : null;
+  const tab = disc.type === 'anime' || disc.type === 'drama' ? disc.type : 'all';
+  const hit = forYouCache.get(tab);
+  let watched = hit && Date.now() - hit.at < 5 * 60e3 ? hit.seeds : null;
   if (!watched) {
-    try { watched = (await api('/api/me/for-you')).seeds || []; Object.assign(forYouCache, { at: Date.now(), seeds: watched }); } catch { watched = []; }
+    try { watched = (await api(`/api/me/for-you${tab === 'all' ? '' : `?type=${tab}`}`)).seeds || []; forYouCache.set(tab, { at: Date.now(), seeds: watched }); } catch { watched = []; }
   }
   if (!watched.length) watched = watchedSeeds().slice(0, 3).map((x) => ({ ...x, weight: 0.4 }));
   const seen = new Set(watched.map((x) => `${x.type}:${x.id}`));
@@ -1421,7 +1424,7 @@ async function forYouGroups(seeds, signal, mine) {
     Promise.all(loved.map((g) => cachedApi(`/api/discover/genre?type=${disc.type}&movie=${g.movie || ''}&tv=${g.tv || ''}&sort=popular&page=1`, signal).catch(() => null)))]);
   if (signal.aborted) return [];
   const seedKeys = new Set(seeds.map((x) => `${x.type}:${x.id}`)); // what you watch already isn't a suggestion
-  const keep = (list) => list.filter((t) => !ownedTitle(t) && !seedKeys.has(`${t.type}:${t.id}`) && (disc.type === 'all' || t.type === disc.type));
+  const keep = (list) => list.filter((t) => !ownedTitle(t) && !seedKeys.has(`${t.type}:${t.id}`) && fitsTab(t));
   return [...seeds.map((seed, i) => ({ seed: { ...seed, title: pages[i]?.title || seed.title }, weight: seed.weight ?? 1, items: keep(pages[i]?.similar || []) })),
     ...loved.map((g, i) => ({ seed: { title: g.name, genre: true }, weight: 0.3, items: keep(pools[i]?.results || []) }))];
 }
@@ -1434,6 +1437,25 @@ function forYouItems(groups, mine) {
   });
   const hits = mine ? rankWithTaste([...tally.values()], mine.taste, mine.sets) : [...tally.values()];
   return hits.sort((a, b) => b.n - a.n || (b.t.rating || 0) - (a.t.rating || 0)).map((x) => x.t).slice(0, 20);
+}
+// Whether a card belongs on this Discover tab. Anime: animation made in Japanese; Asian drama: Korean, Chinese or
+// Japanese live action (server.js tab-taste.js has the same rules). Cards cached before they carried `lang` pass
+// on Anime by their genre alone.
+const DRAMA_LANG = new Set(['ko', 'zh', 'cn', 'ja']), DRAMA_NOT = new Set([16, 99, 10762, 10763, 10764, 10767]);
+function fitsTab(t, type = disc.type) {
+  const g = t.genres || [];
+  if (type === 'anime') return g.includes(16) && (!t.lang || t.lang === 'ja');
+  if (type === 'drama') return DRAMA_LANG.has(t.lang) && !g.some((x) => DRAMA_NOT.has(x));
+  return type === 'all' || t.type === type;
+}
+// Anime and Asian drama: the category rows you watch most of move up, right under the tab's own first rows.
+function tasteOrder(rows, moods) {
+  const all = new Set((moods || []).map((m) => m.key));
+  const liked = (moods || []).filter((m) => m.score > 0).map((m) => m.key);
+  const at = rows.findIndex((r) => all.has(r.key));
+  if (!liked.length || at < 0) return rows;
+  const up = liked.map((k) => rows.find((r) => r.key === k)).filter(Boolean);
+  return [...rows.slice(0, at), ...up, ...rows.slice(at).filter((r) => !up.includes(r))];
 }
 async function forYouRow(seeds, signal) {
   const mine = await forYouTaste(signal);
@@ -1587,15 +1609,18 @@ async function renderDiscover() {
   }
 
   content.replaceChildren(homeSkeleton());
+  // Anime and Asian drama: no daypart or holidays. For you, Moods and Popular on Lilin keep to that tab, built from
+  // what you watch there (server.js tab-taste.js); its categories ranked by it lead Moods and move up as rows.
+  const anime = disc.type === 'anime' || disc.type === 'drama';
+  const tabMoods = anime ? cachedApi(`/api/discover/moods?type=${disc.type}`, signal).catch(() => null) : null;
   try {
     const data = await cachedApi(`/api/discover/home?type=${disc.type}`, signal);
+    const ranked = anime ? await Promise.race([tabMoods, new Promise((r) => setTimeout(r, 800))]) : null; // never holds the page long
     // Popular on Lilin arrives separately (it's quick, but shouldn't hold up TMDB's rows).
     const popularSlot = h('div', { class: 'popular-slot' });
-    // Anime and Asian drama: no Moods, daypart, For you or Popular on Lilin (they can't tell what's anime or a K-drama)
-    const anime = disc.type === 'anime' || disc.type === 'drama';
-    const rows = (disc.type === 'all' ? mergeHomeRows(data.rows) : data.rows).map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
+    const rows = (disc.type === 'all' ? mergeHomeRows(data.rows) : tasteOrder(data.rows, ranked?.moods)).map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
     const [trending, ...rest] = rows;
-    const moods = anime ? Promise.resolve(null) : pickUi.tile(signal).catch(() => null) // pick: the first Moods tile
+    const moods = anime ? vibesUi.tabRow(tabMoods, signal) : pickUi.tile(signal).catch(() => null) // pick: the first Moods tile
       .then((pick) => vibesUi.row(disc.type, signal, { lead: pick })); // vibes: the Moods row
     content.replaceChildren(...[
       ...homeTop(data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null),
@@ -1604,13 +1629,13 @@ async function renderDiscover() {
       rowSlot(newEpisodesRow(signal), signal),
       !anime && rowSlot(holidayUi.row(disc.type, signal), signal), // holidays: Christmas, Halloween… in their weeks
       !anime && rowSlot(daypartUi.row(disc.type, signal), signal), // daypart: Good morning / Late night
-      !anime && rowSlot(moods, signal),
+      rowSlot(moods, signal),
       trending,
-      !anime && rowSlot(forYouSeeds().then((seeds) => (seeds.length ? forYouRow(seeds, signal) : hasTaste(tasteOf(state.me)) ? forYouRow([], signal) : null)), signal),
-      !anime && popularSlot,
+      rowSlot(forYouSeeds().then((seeds) => (seeds.length ? forYouRow(seeds, signal) : hasTaste(tasteOf(state.me)) ? forYouRow([], signal) : null)), signal),
+      popularSlot,
       ...rest,
     ].filter(Boolean));
-    if (!anime) social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => { if (shelf && !signal.aborted) popularSlot.replaceWith(shelf); });
+    social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => { if (shelf && !signal.aborted) popularSlot.replaceWith(shelf); });
   } catch (err) {
     if (err.name !== 'AbortError') content.replaceChildren(notice(T('Couldn’t load Discover'), err.message, renderDiscover));
   }
@@ -4104,7 +4129,9 @@ const vibesUi = createVibes({ h, leaveHome: () => leaveDiscoverHome(), cachedApi
     Object.assign(disc, { genre, sort: m.sort || 'popular', list: null });
     window.scrollTo({ top: 0 });
     renderDiscover();
-  } });
+  },
+  // Anime / Asian drama Moods: a category tile opens its See all page.
+  openList: (list) => { leaveDiscoverHome(); disc.list = list; window.scrollTo({ top: 0 }); renderDiscover(); } });
 // Time-of-day Discover: a warm morning row and look, a dark late-night one (daypart.js).
 // taste: You → Your taste (taste.js). Saved quietly; For you reads it from state.me on its next draw.
 const tasteUi = createTaste({ h, icon, toast, api, cachedApi, getTaste: () => tasteOf(state.me),

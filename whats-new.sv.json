@@ -1,4 +1,13 @@
 {
+  "2026-12-07-anime-tab-for-you": {
+    "title": "Anime och asiatiskt drama, gjort för dig",
+    "items": {
+      "For you, Moods and Popular on Lilin on Anime": {
+        "title": "För dig, Stämningar och Populärt på Lilin under Anime",
+        "text": "Flikarna Anime och Asiatiskt drama hoppade förut över de personliga raderna. Nu har de dem också, byggda bara på det du tittar på där: För dig föreslår anime som liknar den anime du faktiskt tittar på, Populärt på Lilin visar vad hemmet tittar på och gillar under den fliken, och Stämningar gör kategorier som Isekai, Iyashikei eller Sageuk till rutor. De som passar dina serier kommer först och är märkta För dig, och deras rader flyttar upp på sidan."
+      }
+    }
+  },
   "2026-12-07-anime-episode-ratings": {
     "title": "Avsnittsbetyg för anime",
     "items": {

@@ -96,6 +96,7 @@ import * as noteShare from './note-share.js';
 import * as listShare from './list-share.js'; // shared list links with a poster card, /c/l/<id>
 import { WatchRooms } from './watch.js';
 import * as social from './social.js';
+import * as tabTaste from './tab-taste.js'; // Discover → Anime / Asian drama from your own history
 import { handleWatchPage } from './watch-page.js';
 import { creditsFor, creditsGuessFor, introFor, introUnchecked, initCredits, knownTimes, recapFor, storedIntro, storedRecap } from './credits.js';
 import { createThemeMusic } from './theme-music.js'; // theme: theme music on show pages
@@ -686,6 +687,7 @@ function mapTitle(x, knownType) {
     poster: x.poster_path ? `https://image.tmdb.org/t/p/w342${x.poster_path}` : null,
     backdrop: x.backdrop_path ? `https://image.tmdb.org/t/p/w780${x.backdrop_path}` : null,
     genres: x.genre_ids || [],
+    lang: x.original_language || null, // Discover → Anime / Asian drama: For you keeps that tab's titles
     popularity: x.popularity || 0,
     votes: x.vote_count || 0,
     date,
@@ -1015,6 +1017,33 @@ async function discoverHome(type) {
     featured,
     rows: rows.map(([key, title], i) => ({ key, title: translate(title), items: lists[i]?.results || [] })).filter((r) => r.items.length),
   };
+}
+
+// Discover → Anime / Asian drama from your own history (tab-taste.js). Your For you seeds of that tab: the
+// top watched titles, kept when TMDB says they're anime (or Asian drama).
+const TAB_SEED_POOL = 24, TAB_DETAILS_TTL = 6 * 3600 * 1000;
+async function tabSeedsFor(userId, tab) {
+  if (!tmdbOn()) return [];
+  const seeds = profiles.forYouSeeds(userId, { limit: TAB_SEED_POOL });
+  const details = await Promise.all(seeds.map((s) => cachedTmdb(`/${s.type}/${s.id}`, {}, TAB_DETAILS_TTL).catch(() => null)));
+  return tabTaste.tabSeeds(seeds, details, tab);
+}
+// The tab's categories as Moods tiles, the ones that share keywords with what you watch first.
+const TAB_MOODS = {
+  anime: Object.keys(ANIME_KEYWORDS).map((k) => `anime-${k}`),
+  drama: [...Object.keys(DRAMA_KEYWORDS).map((k) => `drama-${k}`), 'drama-comedy', 'drama-crime', 'drama-fantasy'],
+};
+async function tabMoods(userId, tab) {
+  const seeds = await tabSeedsFor(userId, tab);
+  const tagged = await Promise.all(seeds.map(async (s) => {
+    const [d, kw] = await Promise.all([cachedTmdb(`/${s.type}/${s.id}`, {}, TAB_DETAILS_TTL).catch(() => null),
+      cachedTmdb(`/${s.type}/${s.id}/keywords`, {}, 24 * 3600 * 1000).catch(() => null)]);
+    return { title: d?.name || d?.title || s.title, weight: s.weight, genres: (d?.genres || []).map((g) => g.id), keywords: (kw?.results || kw?.keywords || []).map((k) => k.id) };
+  }));
+  const titles = new Map(HOME_ROWS[tab].map(([key, title]) => [key, title]));
+  const categories = TAB_MOODS[tab].filter((key) => LISTS[key]?.[2] && titles.has(key))
+    .map((key) => tabTaste.categoryOf(key, translate(titles.get(key)), LISTS[key][2](), tab));
+  return tabTaste.rankMoods(categories, tagged);
 }
 
 // TMDB splits genres by media type and TV merges some ("Action & Adventure"). One list, matched by ID.
@@ -4929,8 +4958,11 @@ async function handleApi(req, res, url) {
     if (p === '/api/medialog/reload') return sendJson(res, 200, { entry: await medialog.reload(user.id, body) });
     throw new HttpError(404, 'Not found.');
   }
-  // For you's seeds: what you watch most, by recent hours (profiles.js forYouSeeds).
-  if (p === '/api/me/for-you' && req.method === 'GET') return sendJson(res, 200, { seeds: profiles.forYouSeeds(user.id) });
+  // For you's seeds: what you watch most, by recent hours (profiles.js forYouSeeds). ?type=anime|drama: that tab's only.
+  if (p === '/api/me/for-you' && req.method === 'GET') {
+    const tab = ['anime', 'drama'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : null;
+    return sendJson(res, 200, { seeds: tab ? await tabSeedsFor(user.id, tab) : profiles.forYouSeeds(user.id) });
+  }
   if (p === '/api/me/progress') {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
@@ -5132,21 +5164,25 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, card);
     } }
   if (p === '/api/social/popular') {
-    const type = ['movie', 'tv'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : 'all';
+    const type = ['movie', 'tv', 'anime', 'drama'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : 'all';
     if (!TMDB_TOKEN && !TMDB_KEY) return sendJson(res, 200, { items: [] });
     const disliked = social.dislikedKeys(user.id);
-    const ranked = social.popular({ type, limit: 20 + disliked.size }).filter((r) => !disliked.has(r.key)).slice(0, 20);
+    // Anime / Asian drama: the house's ranking over everything, kept when TMDB says the title is that tab's
+    const tab = type === 'anime' || type === 'drama' ? type : null;
+    const ranked = social.popular({ type: tab ? 'all' : type, limit: (tab ? 50 : 20) + disliked.size }).filter((r) => !disliked.has(r.key)).slice(0, tab ? 50 : 20);
     const sight = socialSight(user);
     const cards = await Promise.allSettled(ranked.map(async (r) => {
       const [kind, id] = r.key.split(':');
-      const card = mapTitle(await cachedTmdb(`/${kind}/${id}`, {}, 6 * 3600 * 1000), kind);
+      const details = await cachedTmdb(`/${kind}/${id}`, {}, 6 * 3600 * 1000);
+      if (tab && tabTaste.tabOf(details) !== tab) return null;
+      const card = mapTitle(details, kind);
       const others = r.likedBy.filter((u) => u !== user.id && !sight.hide.has(u) && !sight.blind); // friends: Restrict
       return { ...card, likes: r.likes, viewers: r.viewers,
         likedBy: others.map(personName).slice(0, 4),
         people: others.slice(0, 4).map((u) => ({ name: personName(u), avatar: avatarOf(u) })),
         youLiked: r.likedBy.includes(user.id) };
     }));
-    return sendJson(res, 200, { items: cards.filter((c) => c.status === 'fulfilled').map((c) => c.value) });
+    return sendJson(res, 200, { items: cards.filter((c) => c.status === 'fulfilled' && c.value).map((c) => c.value).slice(0, 20) });
   }
   // ---- the owner's settings: server rules and people ----
   if (p.startsWith('/api/admin/')) {
@@ -6108,6 +6144,11 @@ async function handleApi(req, res, url) {
   }
   // vibes: the Moods chips on Discover and one mood's titles (best first; the page shuffles them)
   if (p === '/api/vibes') return sendJson(res, 200, { vibes: tmdbOn() ? vibes.list() : [] });
+  // Moods on Anime / Asian drama: the tab's categories, ranked by what you watch there.
+  if (p === '/api/discover/moods') {
+    const tab = ['anime', 'drama'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : null;
+    return sendJson(res, 200, { moods: tab && tmdbOn() ? await tabMoods(user.id, tab) : [] });
+  }
   if ((m = p.match(/^\/api\/vibes\/([a-z0-9-]{1,40})$/))) {
     if (!tmdbOn()) throw new HttpError(503, 'Moods need TMDB. Add TMDB_TOKEN to .env and restart.');
     const data = await vibes.vibe(m[1]);

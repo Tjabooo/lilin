@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-07-anime-tab-for-you",
+  "date": "2026-12-07",
+  "title": "Anime and Asian drama, made for you",
+  "items": [
+    {
+      "kind": "new",
+      "title": "For you, Moods and Popular on Lilin on Anime",
+      "text": "The Anime and Asian drama tabs used to skip the personal rows. Now they have them too, built only from what you watch there: For you suggests anime like the anime you actually watch, Popular on Lilin shows what the house watches and likes on that tab, and Moods turns categories like Isekai, Iyashikei or Sageuk into tiles. The ones that match your shows come first and say For you, and their rows move up the page."
+    }
+  ]
+},
+{
   "id": "2026-12-07-anime-episode-ratings",
   "date": "2026-12-07",
   "title": "Episode ratings for anime",

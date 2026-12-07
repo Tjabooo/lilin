@@ -107,6 +107,38 @@ export function genreForMood(m, genres = []) {
 
 const PAGE = 36;
 
+// How the Anime / Asian drama category tiles look (glyph + gradient), by list key.
+const TAB_LOOK_DEFAULT = { glyph: 'sparkle', colors: ['#1b1410', '#ff8c1a'] };
+const TAB_LOOKS = {
+  'anime-shounen': { glyph: 'firework', colors: ['#3d1400', '#ff8c1a'] },
+  'anime-seinen': { glyph: 'eye', colors: ['#1d1d24', '#a3a3b8'] },
+  'anime-shoujo': { glyph: 'blossom', colors: ['#3d0f22', '#ff8fb1'] },
+  'anime-josei': { glyph: 'heart', colors: ['#2a1238', '#d17ad8'] },
+  'anime-isekai': { glyph: 'planet', colors: ['#10163d', '#7c8cff'] },
+  'anime-dark-fantasy': { glyph: 'candle', colors: ['#120a12', '#9b2c4a'] },
+  'anime-slice-of-life': { glyph: 'mug', colors: ['#33200f', '#e0a96d'] },
+  'anime-romance': { glyph: 'heart', colors: ['#3d0f22', '#ff6b8b'] },
+  'anime-sports': { glyph: 'trophy', colors: ['#16301a', '#8ed47a'] },
+  'anime-mecha': { glyph: 'tower', colors: ['#1a2230', '#6fa8dc'] },
+  'anime-psychological': { glyph: 'eye-swirl', colors: ['#2a0f2f', '#c86bd6'] },
+  'anime-supernatural': { glyph: 'sparkle', colors: ['#0d3036', '#4fd1c5'] },
+  'anime-iyashikei': { glyph: 'couch', colors: ['#2e2410', '#f5c46a'] },
+  'anime-magical-girl': { glyph: 'star', colors: ['#3a1030', '#ff9ad5'] },
+  'anime-idols': { glyph: 'crown', colors: ['#2a1040', '#ff7ad9'] },
+  'anime-cyberpunk': { glyph: 'neon', colors: ['#0a1a2e', '#38e1ff'] },
+  'anime-martial-arts': { glyph: 'bolt', colors: ['#3b0d0d', '#e5484d'] },
+  'anime-time-travel': { glyph: 'spiral', colors: ['#10213d', '#7fb3ff'] },
+  'anime-school': { glyph: 'bike', colors: ['#1c2a12', '#b5d86a'] },
+  'drama-romance': { glyph: 'blossom', colors: ['#3d0f22', '#ff8fb1'] },
+  'drama-sageuk': { glyph: 'crown', colors: ['#33200f', '#f5a524'] },
+  'drama-xianxia': { glyph: 'diamond', colors: ['#0d3036', '#4fd1c5'] },
+  'drama-school': { glyph: 'bike', colors: ['#1c2a12', '#b5d86a'] },
+  'drama-revenge': { glyph: 'candle', colors: ['#3b0d0d', '#e5484d'] },
+  'drama-comedy': { glyph: 'smirk', colors: ['#6b3d00', '#ffc94a'] },
+  'drama-crime': { glyph: 'magnifier', colors: ['#1d1d24', '#a3a3b8'] },
+  'drama-fantasy': { glyph: 'planet', colors: ['#10163d', '#7c8cff'] },
+};
+
 export function createVibes(ui) {
   const { h } = ui;
   const view = { vibe: null, type: 'all', seed: null };
@@ -129,6 +161,24 @@ export function createVibes(ui) {
       ...list.map((v) => tile(v, () => open(v, type))),
       ...others.map((m) => tile(m, () => ui.openGenre(m)))].filter(Boolean);
     if (tiles.length < 3) return null;
+    return ui.carousel(T('Moods'), h('ul', { class: 'shelf-items vibe-tiles', tabindex: '0', 'aria-label': T('Moods') }, tiles), null, 'vibes-shelf');
+  }
+
+  // Moods on Anime / Asian drama: the tab's categories (server.js TAB_MOODS) ranked by what you watch there. Up to
+  // three that fit you lead, marked For you; the rest rotate daily. A tile opens the category's See all page.
+  async function tabRow(moodsPromise, signal) {
+    const moods = (await moodsPromise)?.moods || [];
+    if (signal.aborted || moods.length < 3) return null;
+    const fits = moods.filter((m) => m.score > 0).slice(0, 3);
+    const rest = moods.filter((m) => !fits.includes(m));
+    const start = rest.length ? (dailySeed() * 5) % rest.length : 0;
+    const tiles = [...fits, ...rest.slice(start), ...rest.slice(0, start)].map((m) => {
+      const look = TAB_LOOKS[m.key] || TAB_LOOK_DEFAULT;
+      return h('li', { class: 'vibe-item' },
+        h('button', { type: 'button', class: 'vibe-tile', style: tileStyle(look), title: m.because ? T('Because you watched {0}', m.because) : null,
+          onclick: () => ui.openList?.({ key: m.key, title: m.title }) },
+        glyph(look.glyph), fits.includes(m) && h('span', { class: 'vibe-kicker' }, T('For you')), h('span', { class: 'vibe-name' }, m.title)));
+    });
     return ui.carousel(T('Moods'), h('ul', { class: 'shelf-items vibe-tiles', tabindex: '0', 'aria-label': T('Moods') }, tiles), null, 'vibes-shelf');
   }
 
@@ -190,5 +240,5 @@ export function createVibes(ui) {
     }
   }
 
-  return { row, render, open, active: () => Boolean(view.vibe), reset: () => { view.vibe = null; } };
+  return { row, tabRow, render, open, active: () => Boolean(view.vibe), reset: () => { view.vibe = null; } };
 }
