@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-play-now-audio-switch",
+  "date": "2026-12-08",
+  "title": "Switching language while it downloads",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Picking another language works after the download finishes",
+      "text": "Watching an episode while it downloaded, choosing Japanese (or any other audio) after the download had finished said the audio couldn’t play. It now moves to the finished episode at the same spot, in the language you picked."
+    }
+  ]
+},
+{
   "id": "2026-12-08-long-shows-freeze",
   "date": "2026-12-08",
   "title": "Very long shows open smoothly",

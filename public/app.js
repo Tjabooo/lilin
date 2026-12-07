@@ -5976,6 +5976,7 @@ function setPlayerSource(url, session, onMetadata) {
     sourceMetadataHandler = null;
     session.ready = true;
     onMetadata?.();
+    followCarriedAudio();
     updateUpNext();
   };
   sourceMetadataHandler = handler;
@@ -5996,6 +5997,7 @@ function setHlsSource(hls, url, session, onMetadata) {
     sourceMetadataHandler = null;
     session.ready = true;
     onMetadata?.();
+    followCarriedAudio();
     updateUpNext();
   };
   sourceMetadataHandler = handler;
@@ -6733,6 +6735,7 @@ function installAudioMetadata(session, data, reset = false) {
   renderAudioControls();
   reflectNativeAudio();
   followRoomAudio();
+  followCarriedAudio();
 }
 // Watch Together: the host's language becomes the room's (party.state.audioLang). Everyone who hasn't picked
 // their own in the menu switches to it, including people who join later; their own pick stays private.
@@ -6743,6 +6746,15 @@ function shareRoomAudio(a) {
   const room = party;
   room.sharingAudio = language;
   room.setAudio(language).catch(() => {}).finally(() => { if (room.sharingAudio === language) room.sharingAudio = null; });
+}
+// A language picked on the Play now stream after its download had finished (player-partial.js): the finished file
+// starts on it, once its tracks are known and it plays.
+function followCarriedAudio() {
+  const session = current, a = session?.audio, want = session?.carryAudio;
+  if (!a || !want || !session.ready || party || a.pending != null || a.swap || audioSuppressed()) return;
+  session.carryAudio = null;
+  const track = a.tracks.find(t => audioLanguage(t.language) === want);
+  if (track && track.index !== a.actual) { a.ownPick = true; selectAudioTrack(track.index); }
 }
 function followRoomAudio() {
   const session = current, a = session?.audio, want = party?.state?.audioLang;
@@ -8477,6 +8489,7 @@ async function loadPlayerMedia(f, opts = {}) {
   resetPlayerMedia();
   const session = current = { ...f, origin: f.origin || f, ready: false, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
+  if (opts.audioLanguage) session.carryAudio = audioLanguage(opts.audioLanguage); // picked on the Play now stream
   rememberOpenPlayer(f, opts); // a reload comes back to this video
   syncSettingsBtn();
   setPlayerTitle(f);
@@ -8574,10 +8587,10 @@ async function loadPlayerMedia(f, opts = {}) {
           return !a.known || !a.fixable || Boolean(a.browserSafe && a.aligned && a.videoSafe !== false);
         } catch { return false; }
       },
-      switchToFull: (item) => {
+      switchToFull: (item, { audioLanguage: language = null } = {}) => {
         const at = video.currentTime || 0;
         saveProgress(true);
-        loadPlayerMedia(libraryFile(item), { startAt: at });
+        loadPlayerMedia(libraryFile(item), { startAt: at, ...(language ? { audioLanguage: language } : {}) });
       },
       leave: closeTopOverlay,
       toast,

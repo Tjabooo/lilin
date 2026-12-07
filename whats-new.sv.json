@@ -1,4 +1,13 @@
 {
+  "2026-12-08-play-now-audio-switch": {
+    "title": "Byta språk medan det laddas ner",
+    "items": {
+      "Picking another language works after the download finishes": {
+        "title": "Att välja ett annat språk funkar när nedladdningen är klar",
+        "text": "Om du tittade på ett avsnitt medan det laddades ner och valde japanska (eller annat ljud) efter att nedladdningen blivit klar, stod det att ljudet inte kunde spelas. Nu går den över till det färdiga avsnittet på samma ställe, på språket du valde."
+      }
+    }
+  },
   "2026-12-08-long-shows-freeze": {
     "title": "Väldigt långa serier öppnas smidigt",
     "items": {

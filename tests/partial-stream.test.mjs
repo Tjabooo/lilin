@@ -500,3 +500,13 @@ test('Play now stops retrying what can\'t work: an expired link is renewed, a go
   assert.equal(networkVerdict(undefined, NETWORK_ROUNDS - 1), 'retry');
   assert.equal(networkVerdict(undefined, NETWORK_ROUNDS), 'stop', 'not forever');
 });
+
+test('Play now: an audio pick after the download finished and left goes to the finished file on that language', async () => {
+  const partial = await fs.readFile(new URL('../public/player-partial.js', import.meta.url), 'utf8');
+  const app = await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(partial, /catch \{ return toFull\(index\); \}/);
+  assert.match(partial, /if \(!link\?\.ready \|\| link\.audio !== index\) return toFull\(index\);/);
+  assert.match(partial, /ctx\.switchToFull\(item, \{ audioLanguage: language \}\)/);
+  assert.match(app, /session\.carryAudio = audioLanguage\(opts\.audioLanguage\)/);
+  assert.match(app, /function followCarriedAudio\(\)/);
+});

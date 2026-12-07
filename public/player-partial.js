@@ -109,7 +109,7 @@ const sleep = (ms, signal) => new Promise((resolve) => {
 
 // ctx: video, playerEl, seekEl, api, $, isCurrent(session), setSource(url, session, onMetadata),
 // setHlsSource(hls, url, session, onMetadata), onMetadata(session), setSpinner(on), showNote(text), hideNote(),
-// showError(text), fullItem(libraryId), switchToFull(item), leave(), toast(text), starting(status, ready) (optional),
+// showError(text), fullItem(libraryId), switchToFull(item, { audioLanguage }), leave(), toast(text), starting(status, ready) (optional),
 // fullPlays(libraryId) (optional): resolves true once the finished file plays here as it is (its sound converted).
 // In Watch Together: room() = the WatchSession (or null); the room starts playback, not this.
 // The room then decides when everyone plays and waits (the server holds it for the download), so the hold and
@@ -124,6 +124,7 @@ export async function playPartial(session, ctx) {
   const hold = new RebufferHold();
   let holdTimer = null, holdRate = 1;
   let popupKind = null, bufferTimer = null, buffering = false, statusTimer = null, fullOffered = false;
+  let finishedId = null; // the finished file in this person's library, once the download is done
   session.part = null;
 
   const hidePopup = () => {
@@ -245,6 +246,7 @@ export async function playPartial(session, ctx) {
       const status = party ? await party.partStatus(signal) : await api(`/api/part/status?${query}`, { signal });
       if (!ctx.isCurrent(session)) return;
       paintStatus(status);
+      if (status.done && status.libraryId && !party) finishedId = status.libraryId;
       if (status.done && status.libraryId && !fullOffered && (!party || party.isHost)) {
         // A guest may not have it in their library: the room's switch doesn't need that.
         const item = party ? { id: status.libraryId } : ctx.fullItem(status.libraryId);
@@ -378,6 +380,16 @@ export async function playPartial(session, ctx) {
   attach(opened.url, onMetadata);
   // Several audio tracks (a dual-audio anime): the player's Audio menu. Picking one makes the live stream again with
   // that track and carries on at the same spot.
+  // The download finished and left qBittorrent while it played: the live stream can't be made again, so the pick
+  // goes to the finished file instead, from the same spot and on that language. false when there's none to go to.
+  const toFull = (index) => {
+    const item = finishedId && ctx.fullItem(finishedId);
+    if (!item || room() || signal.aborted || !ctx.isCurrent(session)) return false;
+    const language = opened.tracks.find((t) => t.index === index)?.language || null;
+    hidePopup();
+    ctx.switchToFull(item, { audioLanguage: language });
+    return true;
+  };
   if (!room() && opened.tracks?.length > 1) {
     ctx.partAudio?.(session, opened.tracks, opened.audio, async (index) => {
       let link;
@@ -387,8 +399,9 @@ export async function playPartial(session, ctx) {
           if (link.ready || tries >= 10 || signal.aborted) break;
           await sleep(OPEN_MS, signal);
         }
-      } catch { return false; }
-      if (!link?.ready || link.audio !== index || signal.aborted || !ctx.isCurrent(session)) return false;
+      } catch { return toFull(index); }
+      if (signal.aborted || !ctx.isCurrent(session)) return false;
+      if (!link?.ready || link.audio !== index) return toFull(index);
       const at = video.currentTime || 0, playing = !video.paused;
       currentAudio = index;
       attach(link.url, () => { if (at > 1) video.currentTime = at; if (playing) video.play().catch(() => {}); });
