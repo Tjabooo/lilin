@@ -1,4 +1,13 @@
 {
+  "2026-12-08-long-shows-freeze": {
+    "title": "Väldigt långa serier öppnas smidigt",
+    "items": {
+      "Shows with huge seasons no longer freeze the page": {
+        "title": "Serier med jättelånga säsonger låser inte längre sidan",
+        "text": "Att öppna en serie med en säsong på hundratals avsnitt, som Detective Conan, kunde låsa hela sidan när avsnittsbetygen kom. Nu fortsätter den att svara."
+      }
+    }
+  },
   "2026-12-08-smooth-billboard-scroll": {
     "title": "Mjukare scrollning i Upptäck",
     "items": {

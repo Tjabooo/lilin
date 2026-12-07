@@ -2818,6 +2818,9 @@ function episodeList(c) {
 // coming or not here yet gets ready in the player (the server brings the next ones along). The lightning mark says
 // it plays at once; one not aired yet shows its date. ⋯: Play on TV and To phone; the owner also Keep, Delete and the
 // download's details.
+// One function for every row, so the ratings' waiting Set holds it once: a fresh arrow per row meant one full
+// redraw per row when the scores landed (Detective Conan's 1225-episode season froze the page).
+const redrawEpisodeList = () => $('#sheet-body .page-section.episodes')?.redraw?.();
 function episodeRow(c, row) {
   const { k, ep, f, p, season, tvT } = row;
   const fillerTag = k != null && fillerGuide.tag(row.guide, season, k); // filler: Filler / Mixed
@@ -2828,7 +2831,7 @@ function episodeRow(c, row) {
   const day = date && !airs && date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const tools = Boolean(state.status.admin);
   // ratings: TMDB's score after the date (episode-ratings.js); the list redraws when a show's scores first arrive
-  const rowScore = () => tvT.id != null && episodeRatings.score(tvT.id, season, k, () => $('#sheet-body .page-section.episodes')?.redraw?.());
+  const rowScore = () => tvT.id != null && episodeRatings.score(tvT.id, season, k, redrawEpisodeList);
   const body = (meta) => h('div', { class: 'ep-body' },
     h('p', { class: 'ep-title', title: f?.file || null }, name),
     h('p', { class: 'ep-meta' }, meta.filter(Boolean).map((x) => (x instanceof Node ? x : h('span', {}, x)))),

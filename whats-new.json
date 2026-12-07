@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-long-shows-freeze",
+  "date": "2026-12-08",
+  "title": "Very long shows open smoothly",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Shows with huge seasons no longer freeze the page",
+      "text": "Opening a show with a season of hundreds of episodes, like Detective Conan, could freeze the whole page once the episode ratings arrived. It now stays responsive."
+    }
+  ]
+},
+{
   "id": "2026-12-08-smooth-billboard-scroll",
   "date": "2026-12-08",
   "title": "Smoother scrolling on Discover",
