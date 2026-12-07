@@ -32,8 +32,8 @@ export function createHomeLayout(ui) {
     return arrange(blocks.map((b) => b.id), prefOf(tab)).map((id) => byId.get(id)).filter(Boolean);
   }
 
-  // The sheet: one line per block with Show/Hide and Up/Down; Save keeps it on the account.
-  // list: [{ id, title }] in Lilin's order; tabName: "Anime".
+  // The sheet: one line per block with Show/Hide and a grip to drag it up or down (touch or mouse; on a keyboard
+  // the grip moves with the arrow keys). Save keeps it on the account. list: [{ id, title }] in Lilin's order.
   function open({ tab, tabName, list, opener }) {
     const ids = list.map((x) => x.id);
     const titles = new Map(list.map((x) => [x.id, x.title]));
@@ -42,30 +42,95 @@ export function createHomeLayout(ui) {
     const hidden = new Set((pref?.hidden || []).filter((id) => ids.includes(id)));
     const items = h('ol', { class: 'hl-list' });
     const status = h('p', { class: 'muted hl-status', role: 'status' });
-    const move = (id, by) => {
-      const i = order.indexOf(id), j = i + by;
-      if (j < 0 || j >= order.length) return;
-      order = order.slice(); [order[i], order[j]] = [order[j], order[i]];
-      draw(id, by < 0 ? 'up' : 'down');
+    const live = h('p', { class: 'sr-only', 'aria-live': 'polite' });
+    const readOrder = () => { order = [...items.children].map((li) => li.dataset.id); };
+
+    // Neighbours slide into their new place instead of jumping (FLIP).
+    const slide = (el, from) => {
+      const by = from - el.getBoundingClientRect().top;
+      if (by) el.animate?.([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
     };
-    function draw(focusId = null, focusWhich = null) {
-      items.replaceChildren(...order.map((id, i) => {
-        const off = hidden.has(id);
-        return h('li', { class: `hl-item${off ? ' off' : ''}`, 'data-id': id },
-          h('button', { type: 'button', class: 'hl-eye', 'aria-pressed': String(!off), title: off ? T('Show') : T('Hide'),
-            'aria-label': off ? T('Show {0}', titles.get(id)) : T('Hide {0}', titles.get(id)),
-            onclick: () => { if (off) hidden.delete(id); else hidden.add(id); draw(id, 'eye'); } }, icon(off ? 'eyeOff' : 'eye')),
-          h('span', { class: 'hl-name' }, titles.get(id)),
-          h('button', { type: 'button', class: 'hl-move', 'data-which': 'up', disabled: i === 0, 'aria-label': T('Move {0} up', titles.get(id)), onclick: () => move(id, -1) }, icon('up')),
-          h('button', { type: 'button', class: 'hl-move', 'data-which': 'down', disabled: i === order.length - 1, 'aria-label': T('Move {0} down', titles.get(id)), onclick: () => move(id, 1) }, icon('down')));
-      }));
-      if (focusId) {
-        const li = items.querySelector(`[data-id="${focusId}"]`);
-        const btn = focusWhich === 'eye' ? li?.querySelector('.hl-eye') : li?.querySelector(`[data-which="${focusWhich}"]`);
-        (btn && !btn.disabled ? btn : li?.querySelector('.hl-eye'))?.focus({ preventScroll: true });
-        li?.scrollIntoView({ block: 'nearest' });
-      }
+    function keyMove(li, by) {
+      const other = by < 0 ? li.previousElementSibling : li.nextElementSibling;
+      if (!other) return;
+      const top = other.getBoundingClientRect().top;
+      if (by < 0) items.insertBefore(li, other); else items.insertBefore(other, li);
+      slide(other, top);
+      readOrder();
+      live.textContent = T('{0}: place {1} of {2}', titles.get(li.dataset.id), order.indexOf(li.dataset.id) + 1, order.length);
+      li.querySelector('.hl-grip').focus({ preventScroll: true });
+      li.scrollIntoView({ block: 'nearest' });
     }
+    function drag(e, li) {
+      if (e.button > 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const grip = e.currentTarget;
+      grip.setPointerCapture?.(e.pointerId);
+      const scroller = li.closest('.sheet') || document.scrollingElement;
+      let clientY = e.clientY, base = e.clientY + scroller.scrollTop, raf = 0;
+      li.classList.add('dragging'); items.classList.add('sorting');
+      const place = () => {
+        let dy = clientY + scroller.scrollTop - base;
+        for (;;) { // past half of a neighbour: swap with it
+          const prev = li.previousElementSibling, next = li.nextElementSibling;
+          if (next && dy > next.offsetHeight / 2) {
+            const top = next.getBoundingClientRect().top;
+            items.insertBefore(next, li); base += next.offsetHeight; dy -= next.offsetHeight; slide(next, top);
+          } else if (prev && dy < -prev.offsetHeight / 2) {
+            const top = prev.getBoundingClientRect().top;
+            items.insertBefore(li, prev); base -= prev.offsetHeight; dy += prev.offsetHeight; slide(prev, top);
+          } else break;
+        }
+        li.style.transform = `translateY(${dy}px)`;
+      };
+      const edge = () => { // near the sheet's top or bottom edge: scroll it along
+        const box = scroller === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
+        const v = clientY < box.top + 70 ? -10 : clientY > box.bottom - 110 ? 10 : 0;
+        if (v) { scroller.scrollTop += v; place(); }
+        raf = requestAnimationFrame(edge);
+      };
+      raf = requestAnimationFrame(edge);
+      const move = (ev) => { clientY = ev.clientY; place(); };
+      const end = () => {
+        cancelAnimationFrame(raf);
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', end);
+        grip.removeEventListener('pointercancel', end);
+        const from = li.getBoundingClientRect().top;
+        li.style.transform = '';
+        li.classList.remove('dragging'); items.classList.remove('sorting');
+        slide(li, from);
+        readOrder();
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', end);
+      grip.addEventListener('pointercancel', end);
+    }
+    function line(id) {
+      const name = titles.get(id);
+      const li = h('li', { class: `hl-item${hidden.has(id) ? ' off' : ''}`, 'data-id': id });
+      const eye = h('button', { type: 'button', class: 'hl-eye', onclick: () => {
+        if (hidden.has(id)) hidden.delete(id); else hidden.add(id);
+        paintEye();
+      } });
+      const paintEye = () => {
+        const off = hidden.has(id);
+        li.classList.toggle('off', off);
+        eye.setAttribute('aria-pressed', String(!off));
+        eye.title = off ? T('Show') : T('Hide');
+        eye.setAttribute('aria-label', off ? T('Show {0}', name) : T('Hide {0}', name));
+        eye.replaceChildren(icon(off ? 'eyeOff' : 'eye'));
+      };
+      paintEye();
+      const grip = h('button', { type: 'button', class: 'hl-grip', 'aria-label': T('Move {0}: drag, or use the arrow keys', name),
+        onkeydown: (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); keyMove(li, e.key === 'ArrowUp' ? -1 : 1); } } },
+      h('span', { class: 'hl-dots', 'aria-hidden': 'true' }));
+      grip.addEventListener('pointerdown', (e) => drag(e, li));
+      grip.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true }); // not the sheet's swipe-to-close
+      li.append(eye, h('span', { class: 'hl-name' }, name), grip);
+      return li;
+    }
+    items.replaceChildren(...order.map(line));
     const save = async (layout) => {
       status.textContent = '';
       try {
@@ -76,12 +141,11 @@ export function createHomeLayout(ui) {
         ui.rerender();
       } catch (err) { status.textContent = err.message; }
     };
-    draw();
-    ui.sheet([h('div', { class: 'hl' },
-      h('p', { class: 'ph-kick' }, T('Customize home')),
-      h('h2', { id: 'picker-title', class: 'hl-title' }, tabName),
-      h('p', { class: 'muted hl-lead' }, T('Hide rows you never use and move the ones you love up. Only you see it, on every device.')),
-      items, status,
+    ui.sheet([h('div', { class: 'cm hl' },
+      h('p', { class: 'ph-kick cm-kick' }, T('Customize home')),
+      h('h2', { id: 'picker-title', class: 'cm-title hl-title' }, tabName),
+      h('p', { class: 'muted hl-lead' }, T('Hide rows you never use and drag the ones you love up. Only you see it, on every device.')),
+      items, live, status,
       h('div', { class: 'hl-actions' },
         h('button', { type: 'button', class: 'play-btn', onclick: () => save(layoutOf(ids, order, [...hidden])) }, T('Save')),
         h('button', { type: 'button', class: 'chip', onclick: () => save(null) }, T('Reset to default'))))], opener);

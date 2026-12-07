@@ -3232,9 +3232,9 @@ export default {
   "Holidays and time of day": "Högtider och tid på dygnet",
   "Customize home": "Anpassa startsidan",
   "Hide {0}": "Dölj {0}",
-  "Move {0} up": "Flytta upp {0}",
-  "Move {0} down": "Flytta ner {0}",
+  "Move {0}: drag, or use the arrow keys": "Flytta {0}: dra, eller använd piltangenterna",
+  "{0}: place {1} of {2}": "{0}: plats {1} av {2}",
   "Reset to default": "Återställ",
-  "Hide rows you never use and move the ones you love up. Only you see it, on every device.": "Dölj rader du aldrig använder och flytta upp dem du gillar. Bara du ser det, på alla dina enheter.",
+  "Hide rows you never use and drag the ones you love up. Only you see it, on every device.": "Dölj rader du aldrig använder och dra upp dem du gillar. Bara du ser det, på alla dina enheter.",
   "Wait a moment: Discover is still loading.": "Vänta lite: Upptäck laddar fortfarande.",
 };
