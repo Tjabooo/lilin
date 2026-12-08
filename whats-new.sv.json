@@ -1,4 +1,17 @@
 {
+  "2026-12-08-subs-bottom": {
+    "title": "Undertexter alltid längst ner",
+    "items": {
+      "Subtitles always show at the bottom": {
+        "title": "Undertexter visas alltid längst ner",
+        "text": "Vissa animeundertexter hoppade upp till toppen av bilden, repliker och allt. Nu visas alla undertexter längst ner, på alla enheter, även skyltar och text i bilden som förut låg överst."
+      },
+      "Timing fixes save while you watch": {
+        "title": "Tidsjusteringar sparas medan du tittar",
+        "text": "Att flytta undertexterna tidigare eller senare kunde misslyckas medan avsnittet spelades. Nu sparas ändringen alltid."
+      }
+    }
+  },
   "2026-12-08-aniskip": {
     "title": "Hoppa över intro från AniSkip för anime",
     "items": {

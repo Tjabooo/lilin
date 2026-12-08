@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-08-subs-bottom",
+  "date": "2026-12-08",
+  "title": "Subtitles always at the bottom",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Subtitles always show at the bottom",
+      "text": "Some anime subtitles jumped to the top of the picture, dialogue and all. Every subtitle now shows at the bottom, on every device, including signs and on-screen text that used to sit at the top."
+    },
+    {
+      "kind": "fix",
+      "title": "Timing fixes save while you watch",
+      "text": "Moving the subtitles earlier or later could fail while the episode was playing. The change now always saves."
+    }
+  ]
+},
+{
   "id": "2026-12-08-aniskip",
   "date": "2026-12-08",
   "title": "Skip intro from AniSkip for anime",

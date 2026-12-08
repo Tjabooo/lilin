@@ -7,10 +7,11 @@
 // a 54-line column of single letters over the picture (K-ON! episode 1).
 //
 // tidySigns finds the dialogue font (the one most of the text is in) and treats cues in any other font as
-// signs. Signs shown at the same moment become one cue at the top of the picture, pieces joined
-// with " · "; letter-by-letter pieces are dropped (their spaces are gone, so they'd read as one long
+// signs. Signs shown at the same moment become one cue, pieces joined with " · "; letter-by-letter pieces are dropped (their spaces are gone, so they'd read as one long
 // word), as are copies from extra layers. A sign repeated frame after frame becomes one cue.
 // Files without font tags (OpenSubtitles downloads, OCR) come back unchanged.
+// Sign cues are marked {\an8} so tests and tools can tell them apart; readSubtitle strips every position tag
+// before anything is served, so all subtitles show at the bottom.
 
 const TIME = /^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})/;
 const ms = (h, m, s, f) => ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(f);
@@ -78,17 +79,23 @@ export function tidySigns(srt) {
     cues.push({ start: ms(m[1], m[2], m[3], m[4]), end: ms(m[5], m[6], m[7], m[8]), body, face: faceOf(body) });
   }
 
-  // By distinct text, not cues: animated signs are re-sent every frame (Horimiya: 12k "Reef" cues repeating
-  // ~300 characters outweighed 370 dialogue lines, so every line of dialogue went to the top as a sign).
-  const count = new Map(), seen = new Set();
+  // The dialogue font is the one with the most different lines placed where the player puts them anyway
+  // (bottom centre, no {\an} tag). Counting characters failed twice: Horimiya's 12k per-frame "Reef"
+  // cues outweighed 370 dialogue lines, and Cheat Skill's long status windows ("Skill [Appraisal]
+  // acquired", a paragraph about the Door) outweighed 222 lines of dialogue. Either way every line of
+  // dialogue was treated as a sign. Signs are typeset in place ({\an7}, {\an8}, {\an5}); dialogue isn't.
+  const score = new Map(), seen = new Set();
   for (const c of cues) {
     const line = c.face && visible(c.body).toLowerCase();
     if (!line || seen.has(`${c.face}\n${line}`)) continue;
     seen.add(`${c.face}\n${line}`);
-    count.set(c.face, (count.get(c.face) || 0) + line.length);
+    const s = score.get(c.face) || { lines: 0, plain: 0 };
+    s.lines++;
+    if (!/\{\\an?[013-9]\}/.test(c.body)) s.plain++;
+    score.set(c.face, s);
   }
-  if (count.size < 2) return text;
-  const dialogue = [...count].sort((a, b) => b[1] - a[1])[0][0];
+  if (score.size < 2) return text;
+  const dialogue = [...score].sort((a, b) => b[1].plain - a[1].plain || b[1].lines - a[1].lines)[0][0];
   const isSign = (c) => c.face && c.face !== dialogue;
   if (!cues.some(isSign)) return text;
 

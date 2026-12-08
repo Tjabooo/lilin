@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tidySigns } from '../src/subsigns.js';
-import { srtToVtt, dropStereoTwins } from '../src/subtitles.js';
+import { srtToVtt, dropStereoTwins, bottomOnly } from '../src/subtitles.js';
 
 const pad = (s) => String(s).padStart(2, '0');
 const cue = (n, from, to, text) => `${n}\n00:00:${pad(from)},000 --> 00:00:${pad(to)},000\n${text}`;
@@ -11,7 +11,7 @@ const sign = (t) => `<font face="PC Pencil" size="40" color="#777777">{=3}<b>${t
 const talk = (n) => Array.from({ length: 6 }, (_, i) => cue(n + i, 40 + i, 41 + i, say(`A long enough line of dialogue number ${i}.`))).join('\n\n');
 const bodies = (srt) => srt.trim().split('\n\n').map((b) => b.split('\n').slice(2).join('\n'));
 
-test('signs shown together become one top cue; letter-by-letter pieces and layer copies go', () => {
+test('signs shown together become one cue; letter-by-letter pieces and layer copies go', () => {
   const letters = [...'Iwantto'].map((c, i) => cue(10 + i, 12, 19, sign(c)));
   const srt = [
     cue(1, 10, 11, say('Hello.')), cue(2, 11, 12, say('Here.')), cue(3, 11, 12, say('Thanks.')),
@@ -20,7 +20,8 @@ test('signs shown together become one top cue; letter-by-letter pieces and layer
   ].join('\n\n');
   const out = bodies(tidySigns(srt)).slice(0, 5);
   assert.deepEqual(out, [say('Hello.'), say('Here.'), say('Thanks.'), '{\\an8}Club Sign-up Sheet · Hirasawa Yui', say('Hirasawa Yui...')]);
-  assert.match(srtToVtt(tidySigns(srt)), /00:00:12\.000 --> 00:00:19\.000 line:0\nClub Sign-up Sheet · Hirasawa Yui/);
+  assert.match(srtToVtt(tidySigns(srt)), /00:00:12\.000 --> 00:00:19\.000\nClub Sign-up Sheet · Hirasawa Yui/);
+  assert.doesNotMatch(srtToVtt(tidySigns(srt)), /line:/);
 });
 
 test('a sign re-sent frame after frame becomes one cue', () => {
@@ -82,4 +83,22 @@ test('a sign re-sent every frame does not outweigh the dialogue font', () => {
   const out = tidySigns(srt);
   assert.doesNotMatch(out, /\{\\an8\}(?:Hello|See you)/);
   assert.match(out, /\{\\an8\}A long animated title card/);
+});
+
+test('long status-window signs do not outweigh the dialogue font (Cheat Skill)', () => {
+  const window = (n, t) => cue(n, 20 + n, 21 + n, `<font face="Trebuchet MS" size="14" color="#94fbfb"><b>{\\an7}${t}</b></font>`);
+  const srt = [
+    cue(1, 1, 2, say('Here. Take hold of my shoulder.')), cue(2, 3, 4, say('Okay.')),
+    ...Array.from({ length: 4 }, (_, i) => window(10 + i, `Skill [Appraisal ${i}] acquired. Title [Master of the Door] acquired. A door which suddenly appeared on the planet and connects to another world. Even the gods do not know why it appeared.`)),
+  ].join('\n\n');
+  const out = tidySigns(srt);
+  assert.doesNotMatch(out, /\{\\an8\}(?:Here|Okay)/);
+  assert.match(out, /\{\\an8\}Skill \[Appraisal 0\]/);
+});
+
+test('served subtitles carry no position: everything shows at the bottom', () => {
+  const srt = [cue(1, 1, 2, '{\\an8}Hey, please stop it!'), cue(2, 3, 4, '{\\an7}{\\pos(10,20)}Math II'),
+    cue(3, 5, 6, '<b>{\\an8}Fatso\\h\\h\\hUgly\n\\h\\h\\h</b>'), cue(4, 7, 8, '{\\an8}')].join('\n\n');
+  assert.deepEqual(bodies(bottomOnly(srt)), ['Hey, please stop it!', 'Math II', '<b>Fatso Ugly</b>']);
+  assert.doesNotMatch(srtToVtt(bottomOnly(srt)), /line:|\\an/);
 });

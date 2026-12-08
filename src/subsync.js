@@ -36,6 +36,29 @@ let manualShift = () => 0;   // audio correction the viewer applied to a video, 
 let ffmpegOk = null;
 
 const keyOf = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+// Windows won't replace a file someone has open (the player reading the subtitles, a virus scan): rename
+// fails with EPERM/EBUSY for a moment. Tried again for a few seconds, then copied over instead, so a timing
+// fix never gets lost (Cheat Skill E01: a timing nudge failed while the episode played).
+const BUSY = /EPERM|EBUSY|EACCES/;
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+export function replaceFileSync(tmp, dest) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(tmp, dest); } catch (e) {
+      if (!BUSY.test(e.code || '')) throw e;
+      if (i >= 5) { fs.copyFileSync(tmp, dest); try { fs.unlinkSync(tmp); } catch { /* left for the next write */ } return; }
+      pause(50); // short: this blocks the server
+    }
+  }
+}
+export async function replaceFile(tmp, dest) {
+  for (let i = 0; ; i++) {
+    try { return await fs.promises.rename(tmp, dest); } catch (e) {
+      if (!BUSY.test(e.code || '')) throw e;
+      if (i >= 20) { await fs.promises.copyFile(tmp, dest); await fs.promises.unlink(tmp).catch(() => {}); return; }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+}
 const save = () => { try { fs.writeFileSync(registryFile, JSON.stringify(registry, null, 2)); } catch { /* best effort */ } };
 const stamp = (p) => { try { const s = fs.statSync(p); return `${s.size}:${Math.floor(s.mtimeMs)}`; } catch { return null; } };
 
@@ -136,7 +159,7 @@ export function nudge(srt, seconds) {
   const tmp = `${srt}.subsync-tmp`;
   const parts = auto?.sections?.map((x) => ({ from: x.from, offset: x.offset + manual })) || null;
   fs.writeFileSync(tmp, retime(original, auto ? auto.ratio : 1, (auto ? auto.offset : 0) + manual, parts), 'utf8');
-  fs.renameSync(tmp, srt);
+  replaceFileSync(tmp, srt);
   registry[keyOf(srt)] = {
     ...(auto || { offset: null, ratio: null, reference: null }),
     path: srt, state: 'synced', manual, stamp: stamp(srt), at: Date.now(),
@@ -221,7 +244,7 @@ async function writeChecked(srt, before, text) {
   if (stamp(srt) !== before) throw Object.assign(new Error('The subtitle file was replaced while its timing was checked.'), { superseded: true });
   const tmp = `${srt}.subsync-tmp`;
   await fs.promises.writeFile(tmp, text, 'utf8');
-  await fs.promises.rename(tmp, srt);
+  await replaceFile(tmp, srt);
 }
 
 async function syncFile(srt, video, fromBackup = false, prior = null) {
@@ -364,7 +387,7 @@ export async function saveForcedTrack(file, lang, out) {
       if (!count || count > FORCED_MAX) { hit.streams = hit.streams.filter((t) => t !== pick); continue; } // not asked again
       const tmp = `${out}.subsync-tmp`;
       fs.writeFileSync(tmp, text, 'utf8');
-      fs.renameSync(tmp, out);
+      replaceFileSync(tmp, out);
       console.log(`[subsync] ${path.basename(out)}: the video's own forced ${lang} track (${count} lines)`);
       return out;
     } catch (e) { hit.streams = hit.streams.filter((t) => t !== pick); console.warn(`[subsync] forced ${lang} from ${path.basename(f)}: ${e.message}`); }
@@ -403,7 +426,7 @@ async function extractTo(src, out, { min = 1, before = null, copyts = false } = 
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const tmp = `${out}.subsync-tmp`;
   fs.writeFileSync(tmp, text, 'utf8');
-  fs.renameSync(tmp, out);
+  replaceFileSync(tmp, out);
   return count;
 }
 

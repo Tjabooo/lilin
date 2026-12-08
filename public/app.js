@@ -6183,8 +6183,9 @@ function applySubModes() {
   renderCues();
 }
 
-// Cues placed at the top of the picture ({\an8} in the SRT, `line:0` in the VTT) stay at the top.
-const cueAtTop = (c) => typeof c.line === 'number' && (c.snapToLines ? c.line >= 0 : c.line < 50);
+// Every subtitle shows at the bottom, even a cue that asks for the top (`line:0` in a VTT, a file's own
+// track, an old cached copy): nothing is ever drawn over the top of the picture.
+const cueAtTop = () => false;
 
 // A cue broken into three or more short lines stacks up tall and narrow. Its line breaks become
 // spaces (a dialogue line starting with "-" keeps its own line) and the text wraps across the width.

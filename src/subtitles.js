@@ -595,7 +595,30 @@ export async function readSubtitle(file, lang, { forced = false } = {}) {
   let speakers = [];
   if (lang === 'en') ({ text, names: speakers } = unshout(text));
   const names = speakers.length ? [...characters, ...speakers] : characters;
-  return assBraces(cleanSubtitle(text, { lang, file: p, mtimeMs: st.mtimeMs, variant: 0, characters: names, reference }));
+  return bottomOnly(assBraces(cleanSubtitle(text, { lang, file: p, mtimeMs: st.mtimeMs, variant: 0, characters: names, reference })));
+}
+
+// Every subtitle shows at the bottom, on every client (web, TV apps, Jellyfin, casting). ASS override tags
+// that ffmpeg keeps in SRT ({\an8}, {\an7}, {\pos(...)}, {\fad(...)}) go, so nothing can move a line
+// to the top of the picture. ASS hard spaces (\h) become plain spaces; a line left empty goes, and so
+// does a cue left with nothing to read.
+export function bottomOnly(srt) {
+  const blocks = String(srt).split(/\n\s*\n/);
+  const out = [];
+  for (const block of blocks) {
+    const lines = block.replace(/^\s+/, '').split('\n');
+    const at = lines.findIndex((l) => l.includes('-->'));
+    if (at < 0) { if (block.trim()) out.push(block); continue; }
+    const text = [];
+    for (const raw of lines.slice(at + 1)) {
+      const l = raw.replace(/\{\\[^}]*\}/g, '').replace(/(?:\\h)+/g, ' ').replace(/ {2,}/g, ' ').replace(/[ \t]+$/, '');
+      if (l.replace(/<[^>]*>/g, '').trim()) text.push(l);
+      else if (text.length) text[text.length - 1] += l.trim(); // only closing tags left: keep them on the line before
+    }
+    if (!text.length) continue;
+    out.push([...lines.slice(0, at + 1), ...text].join('\n'));
+  }
+  return out.join('\n\n') + '\n';
 }
 
 // Subtitles made for 3D side-by-side video repeat every cue with the same timing and text, placed once
@@ -809,19 +832,18 @@ function prefetchNext(video, characters) {
   fs.promises.readFile(p).then((buf) => referenceFor(nextVideo, p, decodeText(buf), characters, { ahead: true })).catch(() => {});
 }
 
-// SRT to WebVTT: header, dotted timestamps, ASS override tags removed. Lines tagged {\an7}–{\an9}
-// (signs and captions placed at the top of the picture) keep that position as a `line:0` cue setting.
+// SRT to WebVTT: header, dotted timestamps, ASS override tags removed. No cue gets a position: every
+// subtitle shows at the bottom, {\an8} signs and captions included.
 // Some files split one two-line subtitle into two cues with the same timing. The page draws those in
 // order, but the browser's own caption drawing (iOS/iPadOS fullscreen, picture in picture) stacks them
 // bottom-up, so the first line lands underneath. Same-timed neighbours become one cue, lines in order.
 export function srtToVtt(srt) {
   const cues = [];
   for (const block of srt.replace(/^\s+/, '').split(/\n\s*\n/)) {
-    const top = /\{\\an[789]\}/.test(block);
     const cue = block
       .replace(/\{\\[^}]*\}/g, '')
       .replace(/(\d{1,2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
-      .replace(/^(.*-->\s*\S+).*$/m, top ? '$1 line:0' : '$1');
+      .replace(/^(.*-->\s*\S+).*$/m, '$1');
     const lines = cue.split('\n');
     const at = lines.findIndex((l) => l.includes('-->'));
     if (at < 0) { cues.push({ raw: cue }); continue; }
