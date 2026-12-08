@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-mylist-bookmark",
+  "date": "2026-12-08",
+  "title": "My list for films that are already out",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Films that are out are just saved",
+      "text": "Adding a film that’s already out to My list now just saves it to watch later. Lilin no longer starts looking for a copy of it, since you can already play it. Films that aren’t out yet still download by themselves once a good copy is out."
+    }
+  ]
+},
+{
   "id": "2026-12-08-convert-retry",
   "date": "2026-12-08",
   "title": "Episodes that wouldn’t play in Safari",

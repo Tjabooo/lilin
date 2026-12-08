@@ -1,7 +1,9 @@
 // My list, per person (it was Save for later + Follow until 2026-11-21; both are one list now).
 //
-// Everything on someone's list downloads by itself (when they may download; see runRound):
-// - A film waits for its release: once TMDB says it's out (digital or disc; the cinema date when neither is known)
+// What's on someone's list downloads by itself (when they may download; see runRound):
+// - A film that's already out when it's added is just a bookmark (state 'listed', ebi 2026-12-08: it can be played
+//   right away, so My list is a watch-later list for it and nothing downloads).
+// - A film that isn't out yet waits for its release: once TMDB says it's out (digital or disc; the cinema date when neither is known)
 //   the server looks for a good copy with the normal Download command (smart-download.js, which never takes a
 //   cam; see filmOut) and keeps looking, with growing pauses, until one turns up. The person hears about it when
 //   it lands (server.js announceArrivals). People who can't download hear once that it's out.
@@ -149,10 +151,10 @@ export class WatchlistStore {
       .run(...keys.map((k) => fields[k]), row.user_id, row.type, row.tmdb_id);
   }
 
-  // Rows whose next check is due: shows, and films not yet downloaded.
+  // Rows whose next check is due: shows, and films still waiting for a copy (not downloaded, not bookmarks).
   due(now = Date.now()) {
     return this.db.prepare(`SELECT * FROM watchlist WHERE check_at <= ?
-      AND (type = 'tv' OR (type = 'movie' AND state != 'got')) ORDER BY check_at`).all(now);
+      AND (type = 'tv' OR (type = 'movie' AND state NOT IN ('got', 'listed'))) ORDER BY check_at`).all(now);
   }
 
   addEpisode(userId, tmdbId, season, episode, airDate) {

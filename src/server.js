@@ -6096,6 +6096,11 @@ async function handleApi(req, res, url) {
     // New episodes start after the one that aired last; what came before is the season to start with (watchlist.js).
     const flags = { saved: true, ...(type === 'tv' && !old?.baseline ? { baseline: baselineFrom(details) } : {}) };
     watchlist.set(user.id, type, tmdbId, watchMeta(type, details), flags);
+    // A film that's already out goes on the list as a bookmark (watch later); only unreleased films wait and download.
+    if (type === 'movie' && !old) {
+      const rel = filmOut(details);
+      if (rel.out) watchlist.patch(watchlist.get(user.id, type, tmdbId), { state: 'listed', release: rel.date, release_kind: rel.kind, checked_at: Date.now() });
+    }
     setImmediate(checkWatchlist);
     return sendJson(res, 200, { item: mine() });
   }

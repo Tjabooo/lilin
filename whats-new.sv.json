@@ -1,4 +1,13 @@
 {
+  "2026-12-08-mylist-bookmark": {
+    "title": "Min lista för filmer som redan har kommit ut",
+    "items": {
+      "Films that are out are just saved": {
+        "title": "Filmer som har kommit ut sparas bara",
+        "text": "Lägger du till en film som redan har kommit ut i Min lista sparas den nu bara så att du kan se den senare. Lilin börjar inte längre leta efter en kopia av den, eftersom du redan kan spela den. Filmer som inte har kommit ut än laddas fortfarande ner av sig själva när en bra kopia finns."
+      }
+    }
+  },
   "2026-12-08-convert-retry": {
     "title": "Avsnitt som inte ville spelas i Safari",
     "items": {
