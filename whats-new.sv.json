@@ -59,6 +59,14 @@
         "title": "Undertexter visas alltid längst ner",
         "text": "Vissa animeundertexter hoppade upp till toppen av bilden, repliker och allt. Nu visas alla undertexter längst ner, på alla enheter, även skyltar och text i bilden som förut låg överst."
       },
+      "No more song syllables under the dialogue": {
+        "title": "Inga fler sångstavelser under replikerna",
+        "text": "Animelåtar som skrivs ut stavelse för stavelse (\"ki\", \"zu\", \"nem\") blinkar inte längre bredvid undertexterna. De översatta sångraderna visas fortfarande."
+      },
+      "English subtitles from mislabeled videos": {
+        "title": "Engelska undertexter från felmärkta videor",
+        "text": "Vissa videor märker sin engelska dialog som japanska och har bara sånger och skyltar som engelska (Toradora, Initial D). Lilin märker det nu och visar hela de engelska undertexterna."
+      },
       "Timing fixes save while you watch": {
         "title": "Tidsjusteringar sparas medan du tittar",
         "text": "Att flytta undertexterna tidigare eller senare kunde misslyckas medan avsnittet spelades. Nu sparas ändringen alltid."

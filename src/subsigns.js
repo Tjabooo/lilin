@@ -58,6 +58,7 @@ function joinDropCaps(pieces) {
 
 const SHORT = 2; // a piece this short, in a group with others like it, is one letter of a typeset word
 const SHORT_RUN = 3; // ... when the group has at least this many
+const KARAOKE_MIN = 8; // a sign font with at least this many syllable-length lines, half or more of its lines
 const FRAME_GAP = 60; // ms between two copies of a sign that still count as one (re-sent per frame)
 
 export function tidySigns(srt) {
@@ -99,6 +100,24 @@ export function tidySigns(srt) {
   const isSign = (c) => c.face && c.face !== dialogue;
   if (!cues.some(isSign)) return text;
 
+  // Karaoke: songs typed out syllable by syllable ("ki", "zu", "nem", "あん") in their own font. Shown as
+  // signs they flicker under the dialogue as noise, so a font whose lines are mostly that short loses its
+  // one-word pieces (its full translated lines stay). Pieces with no letter of the dialogue's script
+  // (kana karaoke, "!!!!!!" under an English translation) go too.
+  const lines = new Map();
+  for (const key of seen) {
+    const [face, line] = key.split('\n');
+    if (!lines.has(face)) lines.set(face, []);
+    lines.get(face).push(line);
+  }
+  const karaoke = new Set([...lines].filter(([face, list]) => {
+    const short = list.filter((l) => [...l].length <= SHORT + 1).length;
+    return face !== dialogue && short >= KARAOKE_MIN && short * 2 >= list.length;
+  }).map(([face]) => face));
+  const latin = (lines.get(dialogue) || []).filter((l) => /[a-z]/i.test(l)).length * 2 > (lines.get(dialogue) || []).length;
+  const keep = (piece, face) => !(karaoke.has(face) && !/\s/.test(piece) && [...piece].length <= 6)
+    && !(latin && !/[\p{Script=Latin}\d]/u.test(piece));
+
   // Signs on screen at the same moment → one cue.
   const groups = new Map();
   for (const c of cues) {
@@ -115,7 +134,7 @@ export function tidySigns(srt) {
     if (placed.has(key)) continue;
     placed.add(key);
     const group = groups.get(key);
-    let pieces = joinDropCaps(group.map((g) => visible(g.body)).filter(Boolean));
+    let pieces = joinDropCaps(group.filter((g) => keep(visible(g.body), g.face)).map((g) => visible(g.body)).filter(Boolean));
     if (pieces.filter((p) => [...p].length <= SHORT).length >= SHORT_RUN) pieces = pieces.filter((p) => [...p].length > SHORT);
     pieces = [...new Set(pieces)];
     if (!pieces.length) continue;

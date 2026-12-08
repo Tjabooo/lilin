@@ -81,6 +81,16 @@
     },
     {
       "kind": "fix",
+      "title": "No more song syllables under the dialogue",
+      "text": "Anime songs typed out syllable by syllable (\"ki\", \"zu\", \"nem\") no longer flicker next to the subtitles. The translated song lines still show."
+    },
+    {
+      "kind": "fix",
+      "title": "English subtitles from mislabeled videos",
+      "text": "Some videos label their English dialogue as Japanese and keep only songs and signs under English (Toradora, Initial D). Lilin now notices and shows the full English subtitles."
+    },
+    {
+      "kind": "fix",
       "title": "Timing fixes save while you watch",
       "text": "Moving the subtitles earlier or later could fail while the episode was playing. The change now always saves."
     }

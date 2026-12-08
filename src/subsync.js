@@ -15,6 +15,7 @@ import { spawn } from 'node:child_process';
 import { trackChild } from './load.js';
 import { background } from './priority.js';
 import { decodeSubtitle, sidecarLanguage } from './subtitle-text.js';
+import { looksEnglish } from './subfix.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -416,9 +417,15 @@ export async function embeddedLanguages(file) {
 export const FORCED_LIKE = 50;
 // copyts: keep the file's own times. A file that's still arriving can miss its first pieces; ffmpeg then takes
 // the first part it can read as time 0 and every line comes out early by the missing stretch (Overgeared E01: 2.0 s).
-async function extractTo(src, out, { min = 1, before = null, copyts = false } = {}) {
+async function extractTo(src, out, { min = 1, before = null, copyts = false, notEnglish = false } = {}) {
   const text = decode(await run(FFMPEG, ['-v', 'error', ...(copyts ? ['-copyts'] : []), '-i', src.file, '-map', `0:${src.index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: 5 * 60 * 1000 }));
   const count = parseCues(text).length;
+  // A track tagged with another language that is really English (the other half of the Initial D mix-up)
+  // would show English under "Japanese": not saved.
+  if (notEnglish && looksEnglish(plainText(text))) {
+    console.log(`[subsync] ${path.basename(out)}: the video's own track is English, not used for this language`);
+    return 0;
+  }
   if (count < min) {
     if (count) console.log(`[subsync] ${path.basename(out)}: the video's own track has only ${count} lines (forced only), not used`);
     return 0;
@@ -433,12 +440,37 @@ async function extractTo(src, out, { min = 1, before = null, copyts = false } = 
   return count;
 }
 
+// Some releases tag their tracks wrong: [a-S] Initial D carries the English dialogue (365 lines) as "jpn" and
+// the English dub's songs and signs (59 lines) as "eng". A short English track gives way to another text track
+// of the same file that is at least twice as long and reads as English.
+const SHORT_TRACK = 150;
+const plainText = (srt) => srt.replace(/<[^>]*>|\{[^}]*\}/g, ' ');
+async function trackText(file, index) {
+  return decode(await run(FFMPEG, ['-v', 'error', '-i', file, '-map', `0:${index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: 5 * 60 * 1000 }));
+}
+async function englishInDisguise(src) {
+  try {
+    const count = parseCues(await trackText(src.file, src.index)).length;
+    if (count >= SHORT_TRACK) return src;
+    for (const t of await textTracks(src.file)) {
+      if (t.index === src.index || sameLang(t.tags?.language, 'en')) continue;
+      const text = await trackText(src.file, t.index);
+      if (parseCues(text).length >= Math.max(2 * count, FORCED_LIKE) && looksEnglish(plainText(text))) {
+        console.log(`[subsync] ${path.basename(src.file)}: track ${t.index} (tagged ${t.tags?.language || 'none'}) is the English dialogue, not the ${count}-line English track`);
+        return { file: src.file, index: t.index };
+      }
+    }
+  } catch (e) { console.warn(`[subsync] checking ${path.basename(src.file)}'s tracks: ${e.message}`); }
+  return src;
+}
+
 // Saves the video's own `lang` track as `out`. source: the file to read (the partial file during Play now).
 // Returns `out`, or null when the video has no such track.
 export async function useOwnTrack(source, out, lang, { growing = false } = {}) {
-  const src = await ownTrack(growing ? [source] : sourcesOf(source), lang);
+  let src = await ownTrack(growing ? [source] : sourcesOf(source), lang);
   if (!src) return null;
-  const count = await extractTo(src, out, { min: growing ? 1 : FORCED_LIKE, copyts: growing, before: () => { if (fs.existsSync(out)) retire(out); } }).catch((e) => { console.warn(`[subsync] reading ${lang} from ${path.basename(src.file)}: ${e.message}`); return 0; });
+  if (!growing && lang === 'en') src = await englishInDisguise(src);
+  const count = await extractTo(src, out, { min: growing ? 1 : FORCED_LIKE, copyts: growing, notEnglish: lang !== 'en', before: () => { if (fs.existsSync(out)) retire(out); } }).catch((e) => { console.warn(`[subsync] reading ${lang} from ${path.basename(src.file)}: ${e.message}`); return 0; });
   if (!count) return null;
   registry[keyOf(out)] = { path: out, trusted: true, stamp: stamp(out), ...(growing && { growing: { lang, at: Date.now() } }) };
   save();
