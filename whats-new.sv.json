@@ -4,7 +4,7 @@
     "items": {
       "Post a picture in a comment": {
         "title": "Lägg upp en bild i en kommentar",
-        "text": "Kommentarer på profiler har nu en bildknapp i skrivrutan. Lägg till ett foto eller en skärmbild i en kommentar eller ett svar, med eller utan text. Tryck på en bild för att se den i full storlek."
+        "text": "Kommentarer på profiler har nu en bildknapp i skrivrutan. Lägg till ett foto, en skärmbild eller en GIF i en kommentar eller ett svar, med eller utan text. GIF:ar fortsätter röra sig. Tryck på en bild för att se den i full storlek."
       }
     }
   },

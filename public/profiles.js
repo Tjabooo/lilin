@@ -568,8 +568,9 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   }
 
   // A picture for a comment: turned the right way up and shrunk to fit 2048 px (most phone photos go from several MB to
-  // a few hundred KB). PNG, WebP and GIF go as PNG so see-through parts survive; photos go as JPEG.
+  // a few hundred KB). PNG and WebP go as PNG so see-through parts survive; photos go as JPEG.
   async function shrinkPicture(f) {
+    if (f.type === 'image/gif') return f; // GIFs go as they are, so they keep moving (the server makes them small)
     try {
       const bmp = await createImageBitmap(f);
       const scale = Math.min(1, 2048 / bmp.width, 2048 / bmp.height);
@@ -578,11 +579,11 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       canvas.height = Math.max(1, Math.round(bmp.height * scale));
       canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
       bmp.close?.();
-      let blob = /png|webp|gif/.test(f.type) ? await new Promise((r) => canvas.toBlob(r, 'image/png')) : null;
+      let blob = /png|webp/.test(f.type) ? await new Promise((r) => canvas.toBlob(r, 'image/png')) : null;
       if (!blob?.size || blob.size > 4 * 1024 * 1024) blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
       if (blob?.size) return blob;
     } catch { /* the server takes the file as it is */ }
-    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) throw new Error(T('Use a JPEG, PNG or WebP picture.'));
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) throw new Error(T('Use a JPEG, PNG, WebP or GIF picture.'));
     return f;
   }
   const base64Of = (blob) => new Promise((resolve, reject) => {

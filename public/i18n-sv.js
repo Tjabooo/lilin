@@ -93,6 +93,7 @@ export default {
   "Write something to {0}…": "Skriv något till {0} …",
   "Open picture": "Öppna bilden",
   "Use a JPEG, PNG or WebP picture.": "Använd en JPEG-, PNG- eller WebP-bild.",
+  "Use a JPEG, PNG, WebP or GIF picture.": "Använd en JPEG-, PNG-, WebP- eller GIF-bild.",
   "That picture couldn’t be read. Try another one.": "Bilden gick inte att läsa. Prova en annan.",
   "Post comment": "Skicka kommentar",
   "Post": "Skicka",

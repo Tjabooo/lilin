@@ -51,3 +51,4 @@ tools/playback-stress/results/
 tv/rust/target/
 .lilin-*.pem
 .lilin-*.bak*
+.lilin-comment-images/

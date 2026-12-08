@@ -904,5 +904,6 @@
  "Medialog sent an unexpected address.": "Medialog skickade en oväntad adress.",
  "Medialog answered {0}.": "Medialog svarade {0}.",
  "Medialog: {0}": "Medialog: {0}",
-  "That’s a lot of pictures. Try again in an hour.": "Det är många bilder. Försök igen om en timme."
+  "That’s a lot of pictures. Try again in an hour.": "Det är många bilder. Försök igen om en timme.",
+  "Use a JPEG, PNG, WebP or GIF picture.": "Använd en JPEG-, PNG-, WebP- eller GIF-bild."
 }

@@ -155,3 +155,20 @@ test('a comment with only a picture: posted, served, gone with the comment', { s
   assert.throws(() => comments.add(ben, anna.id, 'x'.repeat(comments.MAX_COMMENT + 1), 5002, null, lost), (e) => e.status === 400);
   assert.equal(fs.existsSync(lost.file), false);
 });
+
+test('a GIF keeps moving: animated WebP, fitted in ANIM_BOX', { skip: !hasFfmpeg && 'no ffmpeg' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-comment-gif-'));
+  pictures.initCommentImages({ dataDir: dir });
+  const gifFile = path.join(dir, 'in.gif');
+  spawnSync(process.env.FFMPEG || 'ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=800x400:rate=10', '-t', '1', '-y', gifFile], { windowsHide: true });
+  const gif = fs.readFileSync(gifFile);
+  assert.deepEqual(pictures.gifSize(gif), { kind: 'gif', width: 800, height: 400, animated: true });
+  assert.equal(pictures.checkPicture(gif).kind, 'gif');
+  const pic = await pictures.preparePicture(gif);
+  assert.equal(pic.ext, 'webp');
+  assert.deepEqual([pic.width, pic.height], [pictures.ANIM_BOX, pictures.ANIM_BOX / 2]);
+  const out = fs.readFileSync(pic.file);
+  assert.equal(out.toString('ascii', 12, 16), 'VP8X');
+  assert.ok(out[20] & 0x02, 'animated');
+  pictures.dropPicture(pic);
+});
