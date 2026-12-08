@@ -1934,12 +1934,12 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
   }
   const library = await libraryVisibleItems(await scanLibrary(), user || accounts.ownerUser());
   for (const i of library || []) {
-    if (dub && !hasDubAudio(i.full)) continue;
     if (ctx ? i.episode == null || !(season.sameShow(i.title, key) || ctx.keys.includes(shows.showKey(i.title)))
       : i.season !== seasonNo || i.episode == null || !ofShowItem(i, key, tmdbId)) continue;
     const managedState = managed.get(path.resolve(i.full).toLowerCase());
     // A partial file may already be visible in MEDIA_DIR; never adopt it as a playable episode.
     if (managedState === false || (managedState == null && relevant.some((t) => isInside(i.full, t.content_path || path.join(t.save_path || '', t.name))))) continue;
+    if (dub && !hasDubAudio(i.full) && !(await probeEnglish(i.full))) continue;
     const eps = ctx ? (i.season === seasonNo && i.title === ctx.title ? [i.episode] : season.episodesIn(i.file, seasonNo, ctx)) : season.episodesIn(i.file, seasonNo);
     if (ctx && !eps.length) continue;
     for (const ep of eps) { have.add(ep); queued.delete(ep); }
@@ -1962,12 +1962,20 @@ function rememberDub(user, type, id, on) {
 
 // A copy with an English track: dual audio by name, a grafted dub, or English audio found inside (dubRound looks).
 const hasDubAudio = (full) => isDualAudio(full) || dubGraft.hasGraft(full) || dubGraft.englishOf(full) === true;
+// A copy not looked at yet: read its audio tracks now (a dub fetch asks before downloading another copy). True when
+// it has an English track.
+async function probeEnglish(full) {
+  if (dubGraft.englishOf(full) !== undefined) return dubGraft.englishOf(full) === true;
+  try { const en = dubGraft.noteEnglish(full, await converter.probeAudio(full)); dubGraft.saveEnglish(); return en; }
+  catch { return false; }
+}
 
 // ---- English dubs for anime (dub-graft.js) ----
 // Downloading an anime also fetches a dual-audio release of it (two minutes later, in the background, dual audio
 // only). Once both copies of an episode are on the server, the dub becomes an audio track of the copy that was
 // asked for and the dual-audio copy is deleted. No dub out yet: tried again weekly, six times in all.
 const DUB_RETRY_MS = 7 * 24 * 3600 * 1000, DUB_TRIES = 6;
+const DUB_COPY_MAX = { movie: 10, episode: 2.5 }; // GB per film / per episode a dub fetch may add
 const dubKey = (b) => `${b.type}:${b.tmdbId}:${b.season ?? ''}`;
 function queueDubFetch(user, body) {
   const key = dubKey(body), prev = dubGraft.tryOf(key);
@@ -1981,12 +1989,29 @@ function queueDubFetch(user, body) {
   setTimeout(() => runDubFetch(key), dubSlot - Date.now()).unref?.();
 }
 let dubSlot = 0;
+// The copy that was asked for may carry English audio itself, which nobody knows until it's here: the dub fetch
+// waits for it (every 20 minutes, two days at most). 2026-12-08: Perfect Blue's dub fetch ran while its 1080p was
+// still downloading and added a 45 GB 4K remux; the 1080p turned out to have the English track.
+const DUB_WAIT_MS = 20 * 60 * 1000, DUB_WAIT_MAX = 144;
+async function originalOnItsWay(body) {
+  let list = [];
+  try { list = await qbit('/api/v2/torrents/info'); } catch { return false; }
+  const id = Number(body.tmdbId);
+  return list.some((t) => Number(t.progress) < 1 && !isDualAudio(t.name) && !dubGraft.isCompanion(t.hash)
+    && !/^(missingFiles|error)$/.test(t.state || '')
+    && Number((body.type === 'tv' ? shows.showDownload(t.hash) : shows.filmDownload(t.hash))?.id) === id);
+}
 async function runDubFetch(key) {
   const t = dubGraft.tryOf(key);
   const user = t && accounts.userById(t.user);
   if (!user || (t.at && Date.now() - t.at < 3600_000)) return; // already ran (the queue and a retry can meet)
-  dubGraft.noteTry(key, { at: Date.now(), count: (t.count || 0) + 1 });
-  try { await startSmartFor(user, { ...t.body, dub: true, dubCompanion: true }, { background: true }); }
+  if ((t.waits || 0) < DUB_WAIT_MAX && await originalOnItsWay(t.body)) {
+    dubGraft.noteTry(key, { waits: (t.waits || 0) + 1 });
+    setTimeout(() => runDubFetch(key), DUB_WAIT_MS).unref?.();
+    return;
+  }
+  dubGraft.noteTry(key, { at: Date.now(), count: (t.count || 0) + 1, waits: 0 });
+  try { await startSmartFor(user, { ...t.body, dub: true, dubCompanion: true, dubFetch: true }, { background: true, onAdded: (hash) => dubGraft.noteCompanion(hash) }); }
   catch (e) { console.warn(`[dub] ${key}: ${e.message}`); }
 }
 // Weekly retries, and fetches queued before a restart that never ran (at 0), a minute apart.
@@ -2036,7 +2061,14 @@ async function dubRound() {
       if (found) { console.log(`[dub] ${found} of ${looked} anime file${looked > 1 ? 's' : ''} already have English audio`); invalidateLibrary(); }
     }
     if (Math.random() < 0.05) dubGraft.pruneEnglish(items.map((i) => i.full));
-    if (!items.some((i) => isDualAudio(i.full))) { dubPending = new Set(); return; }
+    // Files a dub fetch brought, remembered while qBittorrent still knows which download they came from.
+    for (const t of list) {
+      if (!dubGraft.isCompanion(t.hash)) continue;
+      const root = t.content_path || path.join(t.save_path || '', t.name);
+      for (const i of items) if (isInside(i.full, root)) dubGraft.noteCompanionFile(i.full);
+    }
+    const isDubCopy = (full) => isDualAudio(full) || dubGraft.isCompanionFile(full);
+    if (!items.some((i) => isDubCopy(i.full))) { dubPending = new Set(); return; }
     const groups = new Map();
     for (const i of items) {
       const key = versions.versionKey({ ...i, ...showOf.get(i.id), ...filmOf.get(i.id) });
@@ -2065,15 +2097,22 @@ async function dubRound() {
     }
     const pending = new Set();
     for (const group of groups.values()) {
-      const dubs = group.filter((i) => isDualAudio(i.full));
-      const others = group.filter((i) => !isDualAudio(i.full) && dubGraft.englishOf(i.full) !== true);
-      if (!dubs.length || !others.length) continue;
+      const dubs = group.filter((i) => isDubCopy(i.full));
+      const others = group.filter((i) => !isDubCopy(i.full) && dubGraft.englishOf(i.full) !== true);
+      // A copy a dub fetch brought while the copy that was asked for already has English audio: not needed.
+      const english = group.find((i) => !isDubCopy(i.full) && !owned(i.full) && (dubGraft.englishOf(i.full) === true || dubGraft.hasGraft(i.full)));
+      if (!dubs.length || (!others.length && !english)) continue;
       for (const d of dubs) {
-        if (owned(d.full)) { pending.add(d.full); continue; } // still downloading or seeding
-        const done = others.find((o) => dubGraft.hasGraft(o.full));
+        const spare = !others.length && dubGraft.isCompanionFile(d.full);
+        if (!others.length && !spare) continue; // a dual-audio copy someone chose: a version of its own
+        if (owned(d.full)) { pending.add(d.full); if (converter.isBusy(d.full)) await converter.cancel(d.full).catch(() => {}); continue; } // still downloading or seeding
+        const done = spare ? english : others.find((o) => dubGraft.hasGraft(o.full));
         const target = done || others.find((o) => !dubGraft.pairFailed(o.full, d.full) && !owned(o.full));
         if (!target) continue; // nothing it could go into: it stays a version of its own
         pending.add(d.full);
+        // Only here for its English track: no browser copy of it.
+        if (converter.isBusy(d.full)) await converter.cancel(d.full).catch(() => {});
+        if (spare && watchRooms.protects(accounts.mediaKey(d.full))) continue; // someone is watching it: next round
         if (!done) {
           if (converter.needsConversion(target.full) || converter.isBusy(target.full) || converter.isBusy(d.full)
             || watchRooms.protects(accounts.mediaKey(target.full))) continue; // next round
@@ -2086,6 +2125,7 @@ async function dubRound() {
         try {
           await deleteMediaPlan(await deletePlan(d.id), 'file', { everyone: true });
           pending.delete(d.full);
+          if (spare) console.log(`[dub] ${d.file}: deleted, only fetched for an English track ${target.file} already has`);
         } catch (e) { console.warn(`[dub] couldn't delete ${d.file} yet: ${e.message}`); }
       }
     }
@@ -2146,6 +2186,12 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
   // Running time (minutes, a film's or an episode's): Best Quality checks a pick can play while it downloads.
   const runtime = Number(type === 'tv' ? details.episode_run_time?.[0] || details.last_episode_to_air?.runtime : details.runtime) || null;
   const want = { ...downloadWant(user, body, { background }), runtime, ...(body.allowCam === true && type === 'movie' ? { allowCam: true } : {}) };
+  // A dub fetch is only here for its English track: Save Space (a compact 1080p or 720p), never a giant copy.
+  // (keep-ahead's dubbed episodes are watched as they are: dubCompanion without dubFetch keeps the usual quality.)
+  if (body.dubFetch) {
+    const cap = (type === 'movie' ? DUB_COPY_MAX.movie : DUB_COPY_MAX.episode) * 1024 ** 3;
+    Object.assign(want, { profile: 'save', screen: 'hd', maxBytes: want.maxBytes > 0 ? Math.min(want.maxBytes, cap) : cap });
+  }
   const documentary = (details.genres || []).some((g) => g.id === 99);
   const id = smart.startSmartJob({
     type, title, year, tmdbId, season: seasonNo, episodes: upgrade || !episodes?.length ? null : episodes, range: !upgrade && range, requester: user.id, subs, anime: upgrade ? null : animeCtx, dub, background, lift,
@@ -2484,8 +2530,12 @@ async function filmHave(tmdbId, user, quality = null, { dub = false, onTheWay = 
   if (items?.length) {
     const ids = await shows.filmInfo(items.map((i) => ({ ...i, mediaKey: accounts.mediaKey(i.full) })), null);
     const mine = accounts.libraryOf(user.id);
-    const matches = items.filter((i) => Number(ids.get(i.id)?.tmdbId) === Number(tmdbId) && !ids.get(i.id)?.movieAmbiguous
-      && (!quality || versions.sameQuality(versions.qualityOf(i.file), quality)) && (!dub || hasDubAudio(i.full)));
+    const matches = [];
+    for (const i of items) {
+      if (Number(ids.get(i.id)?.tmdbId) !== Number(tmdbId) || ids.get(i.id)?.movieAmbiguous
+        || (quality && !versions.sameQuality(versions.qualityOf(i.file), quality))) continue;
+      if (!dub || hasDubAudio(i.full) || await probeEnglish(i.full)) matches.push(i);
+    }
     if (matches.some((i) => mine.has(accounts.mediaKey(i.full)))) return 'library';
     if (matches.length) {
       for (const i of matches) accounts.addEntry(user.id, accounts.mediaKey(i.full), 'added');
@@ -6021,7 +6071,7 @@ async function handleApi(req, res, url) {
     if (!tmdbOn()) return sendJson(res, 200, { ratings: null });
     return sendJson(res, 200, { ratings: await episodeRatings(m[1], {
       show: (id) => cachedTmdb(`/tv/${id}`, {}, 6 * 3600 * 1000),
-      season: (id, n) => cachedTmdb(`/tv/${id}/season/${n}`, {}, 6 * 3600 * 1000),
+      season: (id, n) => cachedTmdb(`/tv/${id}/season/${n}`, { append_to_response: 'credits' }, 6 * 3600 * 1000), // same request as the episode list's, so one cached copy
       // imdb: IMDb's scores where TMDB's are blank (imdb-ratings.js; most anime)
       imdb: async (id) => (imdbRatings.ready() ? imdbRatings.episodesOf((await cachedTmdb(`/tv/${id}/external_ids`, {}, 7 * 24 * 3600 * 1000))?.imdb_id) : null),
     }) });
@@ -7201,7 +7251,7 @@ async function conversionCandidates() {
   const isTorrentFile = (file) => torrentFiles.some((t) => samePath(t, file));
   const isUnfinished = (file) => unfinished.some((t) => samePath(t, file));
 
-  const list = torrentFiles.map((file) => ({ file, deleteOriginal: false }));
+  const list = torrentFiles.filter((file) => !dubPending.has(file)).map((file) => ({ file, deleteOriginal: false }));
   if (MEDIA_DIR) {
     invalidateLibrary();
     await scanLibrary();

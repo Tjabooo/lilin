@@ -23,11 +23,11 @@ const MIN_SCORE = 0.45;       // correlation a match needs to count
 const TMP_TAG = '.lilin-tmp'; // convert.js isTempFile: scans skip it
 
 let stateFile = null;
-let state = { v: 3, grafted: {}, failed: {}, tries: {}, english: {} };
+let state = { v: 3, grafted: {}, failed: {}, tries: {}, english: {}, companions: {}, companionFiles: {} };
 
 export function init({ dataDir }) {
   stateFile = path.join(dataDir, 'dub-graft.json');
-  try { state = { grafted: {}, failed: {}, tries: {}, english: {}, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch { /* first run */ }
+  try { state = { grafted: {}, failed: {}, tries: {}, english: {}, companions: {}, companionFiles: {}, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch { /* first run */ }
   // v2 (2026-11-21): fetches queued before then lost their episode list and asked for whole seasons. Start over.
   if (!state.v) { state.tries = {}; state.v = 2; save(); }
   // v3 (2026-12-05): the matcher measured loudness on one 10 ms grid, so copies starting half a frame apart could
@@ -50,6 +50,17 @@ export const hasGraft = (file) => Boolean(state.grafted[fileKey(file)]);
 export const tryOf = (key) => state.tries[key] || null;
 export function noteTry(key, info) { state.tries[key] = { ...(state.tries[key] || {}), ...info }; save(); }
 export const allTries = () => Object.entries(state.tries);
+// Downloads a dub fetch added (torrent hash -> when), and the files they brought (by path): copies that are only
+// here for their English track, whatever their file names say ("Perfect.Blue...Remux-CiNEPHiLES.mkv" came from
+// "[CiNEPHiLES] Perfect Blue ... [Dual-Audio]", 2026-12-08). server.js maps hashes to files while qBittorrent has them.
+export function noteCompanion(hash) { if (hash) { state.companions[String(hash).toLowerCase()] = Date.now(); save(); } }
+export const isCompanion = (hash) => Boolean(hash && state.companions[String(hash).toLowerCase()]);
+export function noteCompanionFile(file) {
+  const k = fileKey(file);
+  if (state.companionFiles[k]) return false;
+  state.companionFiles[k] = true; save(); return true;
+}
+export const isCompanionFile = (file) => Boolean(state.companionFiles[fileKey(file)]);
 
 const pairKey = (target, source) => {
   let size = 0;
@@ -76,6 +87,9 @@ export function pruneEnglish(files) {
   const keep = new Set(files.map(fileKey));
   let changed = false;
   for (const k of Object.keys(state.english)) if (!keep.has(k)) { delete state.english[k]; changed = true; }
+  for (const k of Object.keys(state.companionFiles)) if (!keep.has(k)) { delete state.companionFiles[k]; changed = true; }
+  const old = Date.now() - 90 * 24 * 3600 * 1000;
+  for (const [h, at] of Object.entries(state.companions)) if (at < old) { delete state.companions[h]; changed = true; }
   if (changed) save();
 }
 export const saveEnglish = () => save();
