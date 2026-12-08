@@ -4,7 +4,7 @@
     "items": {
       "A failed copy gets another try": {
         "title": "En misslyckad kopia får ett nytt försök",
-        "text": "När servern fick ont om minne kunde Lilin misslyckas med att göra en spelbar kopia av ett avsnitt och sedan aldrig försöka igen, så avsnittet sa att det inte gick att konvertera. Nu försöker den igen av sig själv, och All of Us Are Dead-avsnitten som drabbades görs nu."
+        "text": "När servern fick ont om minne kunde Lilin misslyckas med att göra en spelbar kopia av ett avsnitt och sedan aldrig försöka igen, så avsnittet sa att det inte gick att konvertera. Nu försöker den igen av sig själv, och avsnitten som drabbades görs nu."
       }
     }
   },
@@ -35,7 +35,7 @@
     "items": {
       "Skip intro finds theme songs with sound over them": {
         "title": "Hoppa över intro hittar ledmotiv med ljud ovanpå",
-        "text": "En del serier spelar ledmotivet med andra ljud ovanpå (zombierna i All of Us Are Dead), så Lilin kände inte igen samma låt i varje avsnitt och visade ingen Hoppa över intro. Nu hittas låten i alla avsnitt när den väl hörts rent i två av dem."
+        "text": "En del serier spelar ledmotivet med andra ljud ovanpå, så Lilin kände inte igen samma låt i varje avsnitt och visade ingen Hoppa över intro. Nu hittas låten i alla avsnitt när den väl hörts rent i två av dem."
       },
       "Next episode shows up when the credits start": {
         "title": "Nästa avsnitt dyker upp när eftertexterna börjar",
@@ -75,7 +75,7 @@
     "items": {
       "Safari no longer switches shows to the English dub": {
         "title": "Safari byter inte längre till den engelska dubben",
-        "text": "På en Mac kunde Safari starta ett avsnitt med engelsk dubb (till exempel All of Us Are Dead) bara för att Macen är inställd på engelska. Nu börjar avsnitten med sitt eget ljud. Dubben går fortfarande att välja i ljudmenyn."
+        "text": "På en Mac kunde Safari starta ett avsnitt med engelsk dubb bara för att Macen är inställd på engelska. Nu börjar avsnitten med sitt eget ljud. Dubben går fortfarande att välja i ljudmenyn."
       },
       "Fewer false \"Can’t play here\" messages": {
         "title": "Färre felaktiga \"Går inte att spela här\"",

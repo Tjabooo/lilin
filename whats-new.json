@@ -7,7 +7,7 @@
     {
       "kind": "fix",
       "title": "A failed copy gets another try",
-      "text": "When the server ran short on memory, Lilin could fail to make an episode’s playable copy and then never try again, so the episode said it couldn’t be converted. It now tries again by itself, and the All of Us Are Dead episodes this hit are being made now."
+      "text": "When the server ran short on memory, Lilin could fail to make an episode’s playable copy and then never try again, so the episode said it couldn’t be converted. It now tries again by itself, and the episodes this hit are being made now."
     }
   ]
 },
@@ -48,7 +48,7 @@
     {
       "kind": "fix",
       "title": "Skip intro finds theme songs with sound over them",
-      "text": "Some shows play their theme with other sounds on top (the zombies in All of Us Are Dead), so Lilin couldn't tell it was the same song in each episode and showed no Skip intro. It now finds the song in every episode once it's been heard cleanly in two of them."
+      "text": "Some shows play their theme with other sounds on top, so Lilin couldn't tell it was the same song in each episode and showed no Skip intro. It now finds the song in every episode once it's been heard cleanly in two of them."
     },
     {
       "kind": "fix",
@@ -101,7 +101,7 @@
     {
       "kind": "fix",
       "title": "Safari no longer switches shows to the English dub",
-      "text": "On a Mac, Safari sometimes started an episode on its English dub (All of Us Are Dead, for one) just because the Mac is set to English. Episodes now start on their own audio. You can still pick the dub in the Audio menu."
+      "text": "On a Mac, Safari sometimes started an episode on its English dub just because the Mac is set to English. Episodes now start on their own audio. You can still pick the dub in the Audio menu."
     },
     {
       "kind": "fix",
