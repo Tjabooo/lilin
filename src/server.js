@@ -2506,9 +2506,23 @@ async function restoreContinuePlan() {
   for (const g of groups.values()) g.body.episodes?.sort((a, b) => a - b);
   return [...groups.values()];
 }
+// Explicit jobs (POST body { jobs: [{ userId, type, tmdbId, title, season, episodes }] }): for what the row rules
+// miss (more than 12 titles, plays the watch log never matched, finished titles someone wants back).
+function restoreContinueJobs(list) {
+  const ownerRow = accounts.listUsers().find((u) => u.isOwner);
+  return list.slice(0, 200).map((j) => {
+    const person = accounts.userById(Number(j.userId)) || (ownerRow && accounts.userById(ownerRow.id));
+    const tmdbId = Number(j.tmdbId);
+    if (!person || !Number.isSafeInteger(tmdbId) || tmdbId <= 0) return null;
+    const tv = j.type === 'tv';
+    const episodes = tv && Array.isArray(j.episodes) && j.episodes.length ? j.episodes.map(Number) : undefined;
+    const title = String(j.title || `${tv ? 'tv' : 'movie'}:${tmdbId}`).slice(0, 200);
+    return { user: person, body: { type: tv ? 'tv' : 'movie', tmdbId, ...(tv ? { season: Number(j.season), ...(episodes ? { episodes } : {}) } : {}) }, title, who: new Set([person.name || String(person.id)]), dub: tv && wantsDub(person, title) };
+  }).filter(Boolean);
+}
 async function restoreContinueRun(plan) {
   for (const g of plan) {
-    const what = g.body.type === 'tv' ? `${g.title} S${String(g.body.season).padStart(2, '0')} E${g.body.episodes.join(',')}` : g.title;
+    const what = g.body.type === 'tv' ? `${g.title} S${String(g.body.season).padStart(2, '0')} ${g.body.episodes ? `E${g.body.episodes.join(',')}` : 'whole season'}` : g.title;
     await startSmartFor(g.user, { ...g.body, ...(g.dub ? { dub: true, dubCompanion: true } : {}) }, { background: true })
       .then(() => console.log(`[restore-continue] ${what} for ${g.user.name || g.user.id} (row of ${[...g.who].join(', ')})`))
       .catch((err) => console.warn(`[restore-continue] ${what}: ${err.message}`));
@@ -4721,7 +4735,8 @@ async function handleApi(req, res, url) {
   if (p === '/api/house/restore-continue' && req.method === 'POST') {
     if (!house.agentAllowed(req) && !activity.isAdmin(req)) throw new HttpError(403, 'Not allowed.');
     if (restoring) throw new HttpError(409, 'Already restoring.');
-    const plan = await restoreContinuePlan();
+    const asked = await readJson(req).catch(() => null);
+    const plan = Array.isArray(asked?.jobs) ? restoreContinueJobs(asked.jobs) : await restoreContinuePlan();
     const start = url.searchParams.get('dry') !== '1';
     if (start) restoring = restoreContinueRun(plan).finally(() => { restoring = null; });
     return sendJson(res, 200, { started: start, jobs: plan.map((g) => ({ title: g.title, type: g.body.type, season: g.body.season ?? null, episodes: g.body.episodes ?? null, for: g.user.name, rowOf: [...g.who], dub: g.dub })) });
