@@ -65,6 +65,7 @@ import { innerPath as tvGatewayPath, gatewayAllows as tvGatewayAllows, createPai
 import { createOidc } from './oidc.js';
 import * as shows from './shows.js';
 import * as season from './season.js';
+import * as restoreContinue from './restore-continue.js'; // rebuild everyone's Continue watching as downloads after the files are gone
 import { matchesRelease, exactFirst } from './release-match.js';
 import { parseCatalogueSearch, needsExactCatalogueFallback, mergeCatalogueResults } from './title-search.js';
 import { parseName, folderShowTitle } from './release-name.js';
@@ -2465,6 +2466,56 @@ async function keepAhead(user, about) {
       .catch((err) => console.warn(`[keep-ahead] ${details.name} S${n}: ${err.message}`));
   }
 }
+// Restore Continue watching (restore-continue.js): download what everyone's row held, one job per film or show
+// season, credited to the person (the owner when they can't download). POST /api/house/restore-continue (?dry=1).
+let restoring = null;
+async function restoreContinuePlan() {
+  const ownerRow = accounts.listUsers().find((u) => u.isOwner);
+  const owner = ownerRow ? accounts.userById(ownerRow.id) : null;
+  const groups = new Map(); // "movie:557" | "tv:1408:5" -> { user, body, title, who, dub }
+  const cards = new Map(); // userId -> cards counted (the app shows 12; a caught-up show is no card)
+  for (const w of restoreContinue.continueWanted({ limit: Infinity })) {
+    if ((cards.get(w.userId) || 0) >= restoreContinue.PER_PERSON) continue;
+    const person = accounts.userById(w.userId);
+    const user = mayAutoDownload(person) ? person : owner;
+    if (!user) continue;
+    const who = person?.name || `#${w.userId}`;
+    const [type, idText] = w.key.split(':');
+    const tmdbId = Number(idText);
+    if (type === 'movie') {
+      if (!groups.has(w.key)) groups.set(w.key, { user, body: { type: 'movie', tmdbId }, title: w.title, who: new Set(), dub: false });
+      groups.get(w.key).who.add(who);
+      cards.set(w.userId, (cards.get(w.userId) || 0) + 1);
+      continue;
+    }
+    if (!Number.isInteger(w.season) || w.season < 1 || !Number.isInteger(w.episode) || w.episode < 1) continue;
+    const details = await cachedTmdb(`/tv/${tmdbId}`, {}, 6 * 3600 * 1000).catch(() => null);
+    if (!details?.name) continue;
+    const counts = Object.fromEntries((details.seasons || []).map((x) => [x.season_number, x.episode_count]));
+    const after = season.episodesAfter({ season: w.season, episode: w.episode, n: w.kind === 'resume' ? 2 : 3, counts, ctx: anime.contextFor('tv', tmdbId) });
+    if (w.kind === 'next' && !after.length) continue; // caught up: no Up next card
+    cards.set(w.userId, (cards.get(w.userId) || 0) + 1);
+    for (const e of [...(w.kind === 'resume' ? [{ season: w.season, episode: w.episode }] : []), ...after]) {
+      const k = `${w.key}:${e.season}`;
+      if (!groups.has(k)) groups.set(k, { user, body: { type: 'tv', tmdbId, season: e.season, episodes: [] }, title: details.name, who: new Set(), dub: wantsDub(person || user, details.name) });
+      const g = groups.get(k);
+      if (!g.body.episodes.includes(e.episode)) g.body.episodes.push(e.episode);
+      g.who.add(who);
+    }
+  }
+  for (const g of groups.values()) g.body.episodes?.sort((a, b) => a - b);
+  return [...groups.values()];
+}
+async function restoreContinueRun(plan) {
+  for (const g of plan) {
+    const what = g.body.type === 'tv' ? `${g.title} S${String(g.body.season).padStart(2, '0')} E${g.body.episodes.join(',')}` : g.title;
+    await startSmartFor(g.user, { ...g.body, ...(g.dub ? { dub: true, dubCompanion: true } : {}) }, { background: true })
+      .then(() => console.log(`[restore-continue] ${what} for ${g.user.name || g.user.id} (row of ${[...g.who].join(', ')})`))
+      .catch((err) => console.warn(`[restore-continue] ${what}: ${err.message}`));
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  console.log(`[restore-continue] done: ${plan.length} downloads asked for`);
+}
 async function finishedSmartJob(user, body) {
   const { id } = await startSmartFor(user, body, { background: true });
   for (const end = Date.now() + 20 * 60 * 1000; Date.now() < end;) {
@@ -4667,6 +4718,14 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, await house.houseSummary());
   }
   // What sharing costs the server right now (load.js): House → Sharing, Archfleet, the machines' panels.
+  if (p === '/api/house/restore-continue' && req.method === 'POST') {
+    if (!house.agentAllowed(req) && !activity.isAdmin(req)) throw new HttpError(403, 'Not allowed.');
+    if (restoring) throw new HttpError(409, 'Already restoring.');
+    const plan = await restoreContinuePlan();
+    const start = url.searchParams.get('dry') !== '1';
+    if (start) restoring = restoreContinueRun(plan).finally(() => { restoring = null; });
+    return sendJson(res, 200, { started: start, jobs: plan.map((g) => ({ title: g.title, type: g.body.type, season: g.body.season ?? null, episodes: g.body.episodes ?? null, for: g.user.name, rowOf: [...g.who], dub: g.dub })) });
+  }
   if (p === '/api/house/load') {
     if (!house.agentAllowed(req) && !activity.isAdmin(req)) throw new HttpError(403, 'Not allowed.');
     return sendJson(res, 200, load.loadReport({ hours: url.searchParams.get('hours') === '24' ? 24 : 1 }));
@@ -7180,7 +7239,7 @@ async function handleRequest(req, res) {
     }
     const allowed = req.method === 'GET' || req.method === 'HEAD'
       || (req.method === 'POST' && (url.pathname.startsWith('/api/cast/') || url.pathname === '/api/downloads/add' || url.pathname === '/api/downloads/smart' || url.pathname === '/api/svt/add' || url.pathname === '/api/subs/fetch' || url.pathname === '/api/subs/sync' || url.pathname === '/api/subs/off' || url.pathname === '/api/library/delete' || url.pathname === '/api/library/delete-many' || url.pathname === '/api/library/delete-many-info' || /^\/api\/downloads\/\w+\/(pause|resume|retry|delete|leave)$/.test(url.pathname) || /^\/api\/media\/\w+\/[\w-]+\/sync$/.test(url.pathname)
-        || /^\/api\/(house\/(report|boot|power)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename)$/.test(url.pathname)
+        || /^\/api\/(house\/(report|boot|power|restore-continue)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename)$/.test(url.pathname)
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || url.pathname === '/api/me/username' // Account → Switch to a username
         || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)
