@@ -2,9 +2,9 @@
   "2026-12-08-one-line-row-titles": {
     "title": "Snyggare radrubriker",
     "items": {
-      "Row names stay on one line": {
-        "title": "Radnamn håller sig på en rad",
-        "text": "På mobilen ryms radnamnen på Upptäck nu på en rad i stället för att delas i två."
+      "Row names fit better": {
+        "title": "Radnamn får bättre plats",
+        "text": "På mobilen får radnamnen på Upptäck mer plats, så de flesta ryms på en rad. Långa som Eftersom du tittade på … delas i två jämna rader i stället för att lämna ett ord ensamt."
       }
     }
   },

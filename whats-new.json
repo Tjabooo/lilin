@@ -6,8 +6,8 @@
   "items": [
     {
       "kind": "improved",
-      "title": "Row names stay on one line",
-      "text": "On phones, row names on Discover like Snowed-in Christmas now fit on one line instead of breaking in two."
+      "title": "Row names fit better",
+      "text": "On phones, row names on Discover get more room, so most fit on one line. Long ones like Because you watched … split into two even lines instead of leaving a word on its own."
     }
   ]
 },
