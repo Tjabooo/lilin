@@ -2877,7 +2877,7 @@ function episodeRow(c, row) {
     if (Number.isFinite(part.progress) && part.progress > 0) art.append(h('span', { class: 'poster-progress', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, part.progress * 100)}%` })));
     return h('li', { class: 'ep is-missing pending-episode', 'data-episode': k, 'data-transfer-hash': d.hash, 'data-episode-number': part.episode, 'data-episode-season': part.season },
       press || h('div', { class: 'ep-art' }, art),
-      body([fillerTag, ep.runtime && fmtRuntime(ep.runtime), h('span', { class: 'episode-transfer-state', 'data-live': tools ? '' : null }, tools ? (part.available ? T('Ready · watch it from Details') : `${transferState(d)}${Number.isFinite(part.progress) ? ` · ${Math.floor(part.progress * 100)}%` : ''}`)
+      body([fillerTag, ep.runtime && fmtRuntime(ep.runtime), h('span', { class: 'episode-transfer-state', 'data-live': tools ? '' : null }, tools ? episodeTransferText(d, part)
         : T('Getting it ready'))]),
       tools && rowMenu(T('More for {0}', name), [
         mark(null),
@@ -3228,6 +3228,14 @@ function drawTransferDetails() {
   for (const child of [...list.children]) if (child._refs && !seen.has(child._refs.data.hash)) child.remove();
   if (!items.length && !list.children.length) list.append(h('li', { class: 'muted' }, state.downloadsError || T('No downloads in this view.')));
 }
+// One episode of a download, on its row in the episode list. Its own progress, not the whole download's state: a
+// finished episode in a pack that's still downloading said "On its way · 100%" (ebi 2026-12-08).
+function episodeTransferText(d, part) {
+  if (part.available) return T('Ready · watch it from Details');
+  if (d.converting) return T('Preparing playback');
+  if (Number(part.progress) >= 1) return T('Almost ready');
+  return `${transferState(d)}${Number.isFinite(part.progress) ? ` · ${Math.floor(part.progress * 100)}%` : ''}`;
+}
 function patchTransferNodes() {
   for (const node of transferNodes) {
     if (!node.isConnected) { transferNodes.delete(node); continue; }
@@ -3238,7 +3246,7 @@ function patchTransferNodes() {
     const line = $('.episode-transfer-state[data-live]', row); // the owner's rows say how the transfer is doing
     const bar = $('.poster-progress > i', row);
     if (ep && bar && Number.isFinite(ep.progress)) bar.style.width = `${Math.min(100, ep.progress * 100)}%`;
-    if (ep && line) line.textContent = ep.available ? T('Ready · watch it from Details') : `${transferState(d)}${Number.isFinite(ep.progress) ? ` · ${Math.floor(ep.progress*100)}%` : ''}`;
+    if (ep && line) line.textContent = episodeTransferText(d, ep);
   }
   drawTransferDetails();
   refreshCommandViews();
