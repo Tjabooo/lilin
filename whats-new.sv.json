@@ -1,4 +1,13 @@
 {
+  "2026-12-08-aniskip": {
+    "title": "Hoppa över intro från AniSkip för anime",
+    "items": {
+      "Anime get skip times from AniSkip": {
+        "title": "Anime får hopptider från AniSkip",
+        "text": "När Lilin inte själv hittar ett animeavsnitts intro, eftertexter eller sammanfattning frågar den nu AniSkip, där animefans delar de här tiderna. En tid används bara om den delades för en video som är exakt lika lång som din, så att hoppet hamnar rätt."
+      }
+    }
+  },
   "2026-12-08-intro-credits-sound-over": {
     "title": "Hoppa över intro och Nästa avsnitt i fler serier",
     "items": {

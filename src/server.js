@@ -68,6 +68,7 @@ import { matchesRelease, exactFirst } from './release-match.js';
 import { parseCatalogueSearch, needsExactCatalogueFallback, mergeCatalogueResults } from './title-search.js';
 import { parseName, folderShowTitle } from './release-name.js';
 import * as anime from './anime.js';
+import { createAniSkip } from './aniskip.js';
 import { downloadDestination, downloadFilePath, EXTRAS_FOLDER, unseenFiles } from './download-paths.js';
 import { fetchTorrentFile, TorrentFetchError } from './torrent-fetch.js';
 import { filterMode, filterApplies, firstAdult, adultReason, torrentFileNames, BLOCKED_MESSAGE } from './content-filter.js';
@@ -335,6 +336,8 @@ setInterval(() => imdbRatings.refresh().catch(() => {}), 6 * 3600 * 1000).unref(
 filler.initFiller({ cacheDir: CACHE_DIR, enabled: process.env.FILLER_GUIDE !== 'off' }); // filler
 setInterval(() => animeMap.refresh().catch(() => {}), 6 * 3600 * 1000).unref();
 initCredits({ dataDir: DATA_DIR });
+// AniSkip: the community's opening/ending/recap times for anime, where Lilin's own search found nothing (aniskip.js).
+const aniskip = createAniSkip({ dataDir: DATA_DIR, malIdOf: anime.malIdOf });
 // What's new (whats-new.js): update notes everyone sees once, and an id for the web app being served.
 whatsNew.initWhatsNew(path.join(APP_DIR, 'whats-new.json'));
 const WEB_BUILD = whatsNew.buildId(['index.html', 'app.js', 'style.css'].map((f) => path.join(PUBLIC_DIR, f)));
@@ -4050,6 +4053,18 @@ const infoFor = (file) => {
   return { ...parsed, tmdbId: film?.id || null, parentTmdbId: show?.id || null, hashFile: converter.originalFor(file) || file };
 };
 
+// AniSkip's times for an anime episode file ({ intro, credits, recap }, each possibly null), or null when the file
+// isn't an anime episode Lilin can place on AniList's seasons. Answers within `wait` ms or not at all this time.
+async function aniskipTimes(file, { wait = 4000 } = {}) {
+  const info = infoFor(file);
+  if (info.season == null || !Number.isInteger(info.episode)) return null;
+  const where = anime.entryEpisode(anime.contextForTitle(info.title, info.year), info.season, info.episode);
+  if (!where) return null;
+  const duration = (await knownTimes(file).catch(() => null))?.duration;
+  if (!duration) return null;
+  return Promise.race([aniskip.timesFor(where, duration), new Promise((resolve) => { setTimeout(resolve, wait, null).unref?.(); })]);
+}
+
 // The language the title of a file was made in (TMDB's original_language, 'en'), or null when unknown.
 // Cached for a day (cachedTmdb); a slow TMDB answers null rather than hold up playback.
 async function originalLanguageOf(file, { wait = 2500 } = {}) {
@@ -6619,7 +6634,7 @@ async function handleApi(req, res, url) {
     const file = converter.originalFor(listed) || listed;
     const peers = m[1] === 'lib' ? await creditPeers(file) : { siblings: [] };
     // The picture check (credits.js checkRoll) holds the answer at most CREDITS_WAIT; it finishes for the next play.
-    const creditsAt = await creditsFor(file, peers.siblings, { wait: CREDITS_WAIT });
+    const creditsAt = (await creditsFor(file, peers.siblings, { wait: CREDITS_WAIT })) ?? (await aniskipTimes(file))?.credits ?? null;
     if (peers.next) creditPeers(peers.next).then((n) => creditsFor(peers.next, n.siblings)).catch(() => {});
     // No credits start found: where the dialogue ends, for a Next episode button without the countdown.
     const sidecar = creditsAt == null ? englishSidecar(file) : null;
@@ -6635,7 +6650,7 @@ async function handleApi(req, res, url) {
     const listed = await sourceFile(m[1], m[2]);
     const file = converter.originalFor(listed) || listed;
     const peers = m[1] === 'lib' ? await creditPeers(file) : { siblings: [] };
-    const intro = await introFor(file, peers.siblings, { season: peers.season });
+    const intro = (await introFor(file, peers.siblings, { season: peers.season })) || (await aniskipTimes(file))?.intro || null;
     if (peers.next) creditPeers(peers.next).then((n) => introFor(peers.next, n.siblings, { season: n.season })).catch(() => {});
     return sendJson(res, 200, { intro });
   }
@@ -6650,7 +6665,7 @@ async function handleApi(req, res, url) {
     const task = recapOf(file, peers.siblings).catch(() => null);
     task.then(() => { if (peers.next) creditPeers(peers.next).then((n) => recapOf(peers.next, n.siblings)).catch(() => {}); });
     const recap = await Promise.race([task, new Promise((resolve) => { setTimeout(resolve, RECAP_WAIT, null).unref?.(); })]);
-    return sendJson(res, 200, { recap: recap || null });
+    return sendJson(res, 200, { recap: recap || (await aniskipTimes(file))?.recap || null });
   }
   // theme: a show page's theme music (theme-music.js), from the opening its episodes share. 204 = none (yet).
   if ((m = p.match(/^\/api\/media\/lib\/([A-Za-z0-9_-]+)\/theme$/))) {

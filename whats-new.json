@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-aniskip",
+  "date": "2026-12-08",
+  "title": "Skip intro from AniSkip for anime",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Anime get skip times from AniSkip",
+      "text": "When Lilin can't find an anime episode's opening, ending or recap by itself, it now asks AniSkip, where anime fans share these times. A time is only used when it was shared for a video exactly as long as yours, so the skip lands in the right place."
+    }
+  ]
+},
+{
   "id": "2026-12-08-intro-credits-sound-over",
   "date": "2026-12-08",
   "title": "Skip intro and Next episode on more shows",

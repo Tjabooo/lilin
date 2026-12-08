@@ -514,6 +514,23 @@ export function fromAbsolute(ctx, abs) {
   return null;
 }
 const seasonRange = (ctx, n) => ctx.seasons.find((s) => s.n === n) || null;
+
+// TMDB's season/episode -> the AniList season it belongs to and its episode number there ({ anilistId, episode }),
+// for services numbered per AniList/MyAnimeList season (aniskip.js). null when the count doesn't place it.
+export function entryEpisode(ctx, season, episode) {
+  const s = ctx && season > 0 ? seasonRange(ctx, season) : null;
+  if (!s || !Number.isInteger(episode) || episode < 1) return null;
+  const abs = absoluteOf(s, episode);
+  const entry = [...ctx.entries].filter((e) => e.from && e.from <= abs).sort((a, b) => b.from - a.from)[0];
+  if (!entry || (entry.episodes != null && abs >= entry.from + entry.episodes)) return null;
+  return { anilistId: entry.id, episode: abs - entry.from + 1 };
+}
+
+// An AniList id's MyAnimeList id (AniSkip is keyed by those), or null.
+export async function malIdOf(anilistId) {
+  const data = await anilist('query($id:Int){Media(id:$id){idMal}}', { id: anilistId });
+  return data?.Media?.idMal ?? null;
+}
 // The AniList seasons named as TMDB-style season n, in order: "Re:Zero ... 2nd Season" and "... 2nd Season Part 2", "Shingeki
 // no Kyojin Season 3" and "Season 3 Part 2". Season 1: the first, then its own parts ("SPY×FAMILY Part 2").
 function seasonEntries(ctx, n) {
