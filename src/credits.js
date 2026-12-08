@@ -31,6 +31,11 @@ export function creditsStart(info) {
 // file. When the subtitles end in a sung credits song (italic or ♪ lines), the credits start with the song;
 // otherwise they start a moment after the last spoken line. The player treats it like a real credits start.
 const NOT_DIALOGUE = /subtit|opensubtitles|addic7ed|synced|sync and correct|corrected by|ripped by|www\.|\.(?:com|org|net)\b/i;
+// The card after the credits ("ALL CHARACTERS, LOCATIONS, ORGANIZATIONS, / AND EVENTS IN THIS SHOW ARE FICTIONAL.",
+// one or two cues) isn't the last line of the episode: counted as one, the credits seemed to start minutes late.
+const DISCLAIMER = /^all characters\b|\b(?:are|is) (?:entirely |purely )?(?:fictional|fictitious)\.?$|resemblance to (?:any )?(?:actual|real)|no animals? (?:was|were) harmed/i;
+// Hard-of-hearing subtitles name the credits music: "[closing theme music]", "[end credits song playing]".
+const CREDITS_CUE = /^[[(]\s*(?:closing|end(?:ing)?)\b[^\])]*\b(?:theme|music|song|credits?)\b[^\])]*[\])]$/i;
 const SECS = (h, m, s, ms) => Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(String(ms).padEnd(3, '0')) / 1000;
 export function lastDialogueEnd(srt) {
   let last = null;
@@ -42,7 +47,7 @@ export function lastDialogueEnd(srt) {
     const text = lines.slice(i + 1).join(' ').replace(/<[^>]*>|\{[^}]*\}/g, '').trim();
     // Music notes, [sound cues] and credit lines for the subtitle makers are not dialogue.
     const words = text.replace(/\[[^\]]*\]|\([^)]*\)|[♪♫#*]/g, '').trim();
-    if (!/\p{L}/u.test(words) || NOT_DIALOGUE.test(text)) continue;
+    if (!/\p{L}/u.test(words) || NOT_DIALOGUE.test(text) || DISCLAIMER.test(text)) continue;
     const end = SECS(m[5], m[6], m[7], m[8]);
     if (last == null || end > last) last = end;
   }
@@ -85,8 +90,27 @@ export function creditsSongStart(srt) {
   return run >= SONG_LINES && cues[cues.length - 1].end - cues[k].start >= SONG_MIN ? cues[k].start : null;
 }
 
+// The last "[closing theme music]"-style cue (CREDITS_CUE), in seconds, or null.
+export function creditsCueStart(srt) {
+  let at = null;
+  for (const block of String(srt || '').replace(/\r/g, '').split(/\n\s*\n/)) {
+    const lines = block.split('\n');
+    const i = lines.findIndex((l) => l.includes('-->'));
+    const m = i < 0 ? null : /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->/.exec(lines[i]);
+    if (!m) continue;
+    const text = lines.slice(i + 1).join(' ').replace(/<[^>]*>|\{[^}]*\}/g, '').replace(/^-\s*/, '').trim();
+    if (CREDITS_CUE.test(text)) at = Math.max(at ?? 0, SECS(m[1], m[2], m[3], m[4]));
+  }
+  return at;
+}
+
 // marks: chapter starts in the second half (chapterMarks), named or not.
 export function creditsGuessFromSrt(srt, duration, marks = []) {
+  const cue = creditsCueStart(srt);
+  if (cue != null && Number.isFinite(duration) && duration >= 300 && cue > duration / 2) {
+    const tail = duration - cue;
+    if (tail >= GUESS_MIN_TAIL && tail <= GUESS_MAX_TAIL) return Math.floor(cue);
+  }
   const song = creditsSongStart(srt);
   if (song != null && Number.isFinite(duration) && duration >= 300 && song > duration / 2) {
     const tail = duration - song;
@@ -614,7 +638,7 @@ export function initCredits({ dataDir } = {}) {
     const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
     if (saved && typeof saved.files === 'object') state = { files: saved.files };
   } catch { /* first run */ }
-  for (const entry of Object.values(state.files)) { addIdentity(entry); entry.ifar ||= {}; entry.rvs ||= {}; entry.roll ||= {}; }
+  for (const entry of Object.values(state.files)) { addIdentity(entry); entry.ifar ||= {}; entry.itpl ||= {}; entry.rvs ||= {}; entry.roll ||= {}; }
 }
 
 const stem = (file) => file.slice(0, file.length - path.extname(file).length);
@@ -674,12 +698,12 @@ async function facts(file) {
   if (hit?.key === key && hit.probed && hit.v === FACTS) { hit.at = Date.now(); return hit; }
   if (probing.has(file)) return probing.get(file);
   const task = probe(file).then((info) => {
-    if (!info) return { key, tok: key, duration: null, chapter: null, intro: null, recap: null, marks: [], vs: {}, ivs: {}, ifar: {}, rvs: {}, roll: {} }; // not cached: retried next time
+    if (!info) return { key, tok: key, duration: null, chapter: null, intro: null, recap: null, marks: [], vs: {}, ivs: {}, ifar: {}, itpl: {}, rvs: {}, roll: {} }; // not cached: retried next time
     const same = hit?.key === key; // only the probe got older: keep the comparisons already made
     const twin = !same && info.duration ? twinOf(file, info.duration) : null;
     const entry = { key, tok: same && hit.tok || twin?.entry.tok || key, duration: info.duration,
       chapter: info.chapter ?? twin?.entry.chapter ?? null, marks: info.marks?.length ? info.marks : twin?.entry.marks || [], intro: info.intro ?? twin?.entry.intro ?? null, recap: info.recap ?? twin?.entry.recap ?? null,
-      vs: same && hit.vs || { ...twin?.entry.vs }, ivs: same && hit.ivs || { ...twin?.entry.ivs }, ifar: same && hit.ifar || { ...twin?.entry.ifar },
+      vs: same && hit.vs || { ...twin?.entry.vs }, ivs: same && hit.ivs || { ...twin?.entry.ivs }, ifar: same && hit.ifar || { ...twin?.entry.ifar }, itpl: same && hit.itpl || { ...twin?.entry.itpl },
       rvs: same && hit.rvs || { ...twin?.entry.rvs }, roll: same && hit.roll || { ...twin?.entry.roll }, probed: true, v: FACTS, at: Date.now() };
     state.files[file] = entry;
     if (twin && !fs.existsSync(twin.file)) delete state.files[twin.file];
@@ -792,7 +816,7 @@ export async function knownTimes(file, siblings = []) {
   const found = ends.length ? Math.max(...ends) : null;
   const creditsAt = entry.chapter ?? (found != null ? entry.roll?.[found.toFixed(1)] ?? found : null);
   const far = stored('ifar');
-  const intro = entry.intro || agreeIntro(stored('ivs')) || (far.length >= 2 ? agreeIntro(far) : null);
+  const intro = entry.intro || agreeIntro(stored('ivs')) || (far.length >= 2 ? agreeIntro(far) : null) || themeFound(entry);
   return { duration: entry.duration, intro, creditsAt };
 }
 
@@ -802,10 +826,80 @@ export function storedIntro(file) {
   const entry = state.files[file];
   if (!entry) return null;
   if (entry.intro) return entry.intro;
+  return pairIntro(entry) || themeFound(entry);
+}
+
+// The opening a file's neighbours agreed on by comparing the two of them (not one found with a theme from
+// elsewhere, below, so a theme is only ever looked for with a copy that was matched directly).
+function pairIntro(entry) {
   const near = Object.values(entry.ivs || {}).filter(Boolean);
   if (near.length) return agreeIntro(near);
   const far = Object.values(entry.ifar || {}).filter(Boolean);
   return far.length >= 2 ? agreeIntro(far) : null;
+}
+const themeFound = (entry) => Object.values(entry.itpl || {}).find(Boolean) || null;
+
+// ---- the theme found elsewhere ----
+// Theme music with sound over it (a zombie show's growls: All of Us Are Dead) doesn't match between two episodes
+// that both have something on top, but the copy a clean pair of neighbours agreed on finds it in each episode
+// on its own. Measured on that show: 12 of 12 found at 5-12 differing bits per code; nothing else in the first
+// 15 minutes came below 15 (unrelated audio is about 16).
+const THEME_BITS = 12.5; // average over the whole theme
+const THEME_MARGIN = 2.5; // and this much better than the best spot anywhere else
+
+// Where the theme (a fingerprint stretch) sits in print, as { at, frames } frame indexes, or null.
+export function findTheme(theme, print) {
+  const L = theme.codes.length, n = print.codes.length - L + 1;
+  let heard = 0;
+  for (let k = 0; k < L; k++) if (!theme.quiet[k]) heard++;
+  if (L < FRAMES(INTRO_MIN) || n <= 0 || heard < L / 2) return null;
+  const scores = new Float32Array(n);
+  for (let j = 0; j < n; j++) {
+    let sum = 0;
+    for (let k = 0; k < L; k++) if (!theme.quiet[k]) sum += print.quiet[j + k] ? 16 : popcount(theme.codes[k] ^ print.codes[j + k]);
+    scores[j] = sum / heard;
+  }
+  let best = 0;
+  for (let j = 1; j < n; j++) if (scores[j] < scores[best]) best = j;
+  let other = Infinity;
+  for (let j = 0; j < n; j++) if (Math.abs(j - best) > L && scores[j] < other) other = scores[j];
+  return scores[best] <= THEME_BITS && other - scores[best] >= THEME_MARGIN ? { at: best, frames: L } : null;
+}
+
+// The opening titles found with a season neighbour's theme (sources: any episodes of the season, nearest first).
+async function themeIntro(file, entry, sources) {
+  entry.itpl ||= {};
+  let tried = 0;
+  for (const other of sources) {
+    if (tried >= 2) break;
+    if (path.resolve(other) === path.resolve(file)) continue;
+    const peer = await facts(other);
+    const theme = peer?.duration >= 300 && pairIntro(peer);
+    if (!theme) continue;
+    tried++;
+    const id = siblingKey(other, peer);
+    if (!(id in entry.itpl)) {
+      const tp = await audioPrint(other, peer, theme.end <= Math.min(INTRO_WINDOW, peer.duration / 3) ? 'opening' : 'far');
+      if (!tp) continue; // couldn't decode: another time
+      const from = FRAMES(theme.start - tp.start), to = FRAMES(theme.end - tp.start);
+      const clip = { codes: tp.codes.slice(from, to), quiet: tp.quiet.slice(from, to) };
+      let span = null;
+      for (const part of entry.duration / 3 > INTRO_WINDOW ? ['opening', 'far'] : ['opening']) {
+        const print = await audioPrint(file, entry, part);
+        if (!print) return null;
+        const m = findTheme(clip, print);
+        if (!m) continue;
+        const start = Math.ceil((print.start + SECONDS(m.at)) * 10) / 10, end = Math.floor((print.start + SECONDS(m.at + m.frames) - 0.5) * 10) / 10;
+        if (end - start >= INTRO_MIN && end < entry.duration / 2) span = { start, end };
+        break;
+      }
+      entry.itpl[id] = span;
+      save();
+    }
+    if (entry.itpl[id]) return entry.itpl[id];
+  }
+  entry.themeChecked = true;
+  return null;
 }
 
 // The theme song both episodes open with, in each one's own time. Rounded inwards: the button may
@@ -845,7 +939,7 @@ export function agreeIntro(found) {
 // Some cold opens run past INTRO_WINDOW. Further in, shared audio is more likely to be something else (a scene
 // repeated from the last episode), so the longer search only runs when the normal one finds nothing, which
 // keeps it from replacing real titles, and both siblings must then agree.
-export async function introFor(file, siblings = []) {
+export async function introFor(file, siblings = [], { season = [] } = {}) {
   const entry = await facts(file);
   if (!entry) return null;
   if (entry.intro) return entry.intro;
@@ -875,7 +969,7 @@ export async function introFor(file, siblings = []) {
     }
     if (far.length >= 2) return agreeIntro(far);
   }
-  return null;
+  return themeIntro(file, entry, [...new Set([...siblings, ...season])]);
 }
 
 // ---- recaps ----
@@ -968,7 +1062,8 @@ export function introUnchecked(file) {
   const entry = state.files[file];
   if (!entry) return true;
   if (entry.intro || (entry.duration && entry.duration < 300)) return false;
-  return !Object.keys(entry.ivs || {}).length;
+  // Shows checked before the theme search (credits.js themeIntro) existed get one more look.
+  return !Object.keys(entry.ivs || {}).length || (!entry.themeChecked && !pairIntro(entry) && !themeFound(entry));
 }
 
 // The recap already worked out for a file, from the cache alone (nothing is read or decoded).

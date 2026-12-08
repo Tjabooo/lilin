@@ -1,4 +1,17 @@
 {
+  "2026-12-08-intro-credits-sound-over": {
+    "title": "Hoppa över intro och Nästa avsnitt i fler serier",
+    "items": {
+      "Skip intro finds theme songs with sound over them": {
+        "title": "Hoppa över intro hittar ledmotiv med ljud ovanpå",
+        "text": "En del serier spelar ledmotivet med andra ljud ovanpå (zombierna i All of Us Are Dead), så Lilin kände inte igen samma låt i varje avsnitt och visade ingen Hoppa över intro. Nu hittas låten i alla avsnitt när den väl hörts rent i två av dem."
+      },
+      "Next episode shows up when the credits start": {
+        "title": "Nästa avsnitt dyker upp när eftertexterna börjar",
+        "text": "En text som visas efter eftertexterna (\"alla karaktärer är påhittade\") räknades som avsnittets sista replik, så knappen Nästa avsnitt kom först flera minuter in i eftertexterna. Nu kommer den när de börjar."
+      }
+    }
+  },
   "2026-12-08-play-now-audio-switch": {
     "title": "Byta språk medan det laddas ner",
     "items": {

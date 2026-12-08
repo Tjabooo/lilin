@@ -422,3 +422,36 @@ test('recapFromSubtitles finds a recap said word for word in earlier episodes, w
   assert.equal(recapFromSubtitles(short, [earlier]), null);
   assert.equal(recapFromSubtitles(episode, []), null);
 });
+
+// All of Us Are Dead: a disclaimer card after the credits, and "[closing theme music]" in the SDH subtitles.
+const cue = (n, from, to, text) => `${n}\n${from} --> ${to}\n${text}\n`;
+const ending = [
+  cue(1, '01:03:40,000', '01:03:42,000', 'Be soon.'),
+  cue(2, '01:04:02,025', '01:04:04,027', '[closing theme music]'),
+  cue(3, '01:07:48,043', '01:07:50,000', '{\\an8}ALL CHARACTERS, LOCATIONS, ORGANIZATIONS,'),
+  cue(4, '01:07:50,100', '01:07:52,130', 'AND EVENTS IN THIS SHOW ARE FICTIONAL.'),
+].join('\n');
+
+test('the "characters are fictional" card after the credits is not the last line of dialogue', async () => {
+  const { lastDialogueEnd } = await import('../src/credits.js');
+  assert.equal(lastDialogueEnd(ending), 3822);
+});
+
+test('a "[closing theme music]" cue is where the credits start', async () => {
+  const { creditsCueStart, creditsGuessFromSrt } = await import('../src/credits.js');
+  assert.equal(Math.floor(creditsCueStart(ending)), 3842);
+  assert.equal(creditsGuessFromSrt(ending, 4201), 3842);
+  assert.equal(creditsCueStart(cue(1, '00:50:00,000', '00:50:02,000', '[door closing]')), null);
+  assert.equal(creditsCueStart(cue(1, '00:50:00,000', '00:50:02,000', '[end credits song playing]')), 3000);
+});
+
+test('a theme with sound over it is found by the clean copy, and nothing is found without it', async () => {
+  const { findTheme } = await import('../src/credits.js');
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0);
+  const noise = (n) => ({ codes: Uint32Array.from({ length: n }, rnd), quiet: new Uint8Array(n) });
+  const theme = noise(500), print = noise(8000);
+  // the theme at frame 3000, a third of its bits flipped by what plays on top
+  for (let k = 0; k < 500; k++) print.codes[3000 + k] = theme.codes[k] ^ (rnd() & rnd() & 0x5555ffff);
+  assert.deepEqual(findTheme(theme, print), { at: 3000, frames: 500 });
+  assert.equal(findTheme(theme, noise(8000)), null);
+});

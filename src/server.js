@@ -4277,7 +4277,8 @@ async function creditPeers(file) {
     .map((i) => ({ episode: i.episode, full: converter.originalFor(i.full) || i.full }))
     .sort((a, b) => rank(a) - rank(b) || a.full.localeCompare(b.full))
     .filter((i) => !seen.has(i.episode) && seen.add(i.episode));
-  return { siblings: siblings.slice(0, 4).map((i) => i.full), next: siblings.find((i) => i.episode === here.episode + 1)?.full };
+  // season: the whole season, nearest first, for a theme song another episode's neighbours found (credits.js themeIntro).
+  return { siblings: siblings.slice(0, 4).map((i) => i.full), season: siblings.map((i) => i.full), next: siblings.find((i) => i.episode === here.episode + 1)?.full };
 }
 
 // Skip recap: up to six episodes before this one in the show's order (originals, nearest first), across
@@ -4307,7 +4308,7 @@ async function recapOf(file, siblings, options) {
 
 // theme: every episode of the show a file belongs to (originals), for its theme music. Nothing is decoded here.
 const themeMusic = createThemeMusic({ dir: path.join(CACHE_DIR, 'theme-music'), storedIntro, idle: () => !load.watching(),
-  search: async (file) => introFor(file, (await creditPeers(file)).siblings) });
+  search: async (file) => { const peers = await creditPeers(file); return introFor(file, peers.siblings, { season: peers.season }); } });
 async function themeEpisodes(file) {
   const items = await scanLibrary();
   const all = libraryCache.all || items || [];
@@ -4357,11 +4358,17 @@ async function prepSeason({ key, season, sweep = false }) {
     .sort((a, b) => a.episode - b.episode)
     .map((i) => converter.originalFor(i.full) || i.full));
   for (const file of files) {
-    const { siblings } = await creditPeers(file);
-    await introFor(file, siblings);
+    const { siblings, season: all } = await creditPeers(file);
+    await introFor(file, siblings, { season: all });
     await creditsFor(file, siblings);
     await recapOf(file, siblings, { audio: !sweep });
     await new Promise((resolve) => { setTimeout(resolve, load.watching() ? 15e3 : 1e3); });
+  }
+  // A theme found only by a later pair of episodes: the earlier ones look for it now (cheap when none was found).
+  for (const file of files) {
+    if (storedIntro(file)) continue;
+    const { siblings, season: all } = await creditPeers(file);
+    await introFor(file, siblings, { season: all });
   }
   if (files.size) console.log(`[prep] Skip intro, Skip recap and Up next ready for ${files.size} files of ${key} season ${season}`);
 }
@@ -6610,7 +6617,9 @@ async function handleApi(req, res, url) {
     if (peers.next) creditPeers(peers.next).then((n) => creditsFor(peers.next, n.siblings)).catch(() => {});
     // No credits start found: where the dialogue ends, for a Next episode button without the countdown.
     const sidecar = creditsAt == null ? englishSidecar(file) : null;
-    const guess = sidecar ? await creditsGuessFor(file, sidecar) : null;
+    // Hard-of-hearing subtitles beside it say where the credits music starts ("[closing theme music]"): asked first.
+    const sdh = sidecar && `${file.slice(0, file.length - path.extname(file).length)}.en.sdh.srt`;
+    const guess = sidecar ? (sdh !== sidecar && fs.existsSync(sdh) ? await creditsGuessFor(file, sdh) : null) ?? await creditsGuessFor(file, sidecar) : null;
     // The guess counts as the credits start (card, 10 s countdown); creditsGuess says it was guessed.
     return sendJson(res, 200, { creditsAt: creditsAt ?? guess, creditsGuess: guess });
   }
@@ -6620,8 +6629,8 @@ async function handleApi(req, res, url) {
     const listed = await sourceFile(m[1], m[2]);
     const file = converter.originalFor(listed) || listed;
     const peers = m[1] === 'lib' ? await creditPeers(file) : { siblings: [] };
-    const intro = await introFor(file, peers.siblings);
-    if (peers.next) creditPeers(peers.next).then((n) => introFor(peers.next, n.siblings)).catch(() => {});
+    const intro = await introFor(file, peers.siblings, { season: peers.season });
+    if (peers.next) creditPeers(peers.next).then((n) => introFor(peers.next, n.siblings, { season: n.season })).catch(() => {});
     return sendJson(res, 200, { intro });
   }
   // Skip recap: a "Previously on…" recap chapter, or the opening minutes matching scenes of the episode or two

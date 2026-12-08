@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-08-intro-credits-sound-over",
+  "date": "2026-12-08",
+  "title": "Skip intro and Next episode on more shows",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Skip intro finds theme songs with sound over them",
+      "text": "Some shows play their theme with other sounds on top (the zombies in All of Us Are Dead), so Lilin couldn't tell it was the same song in each episode and showed no Skip intro. It now finds the song in every episode once it's been heard cleanly in two of them."
+    },
+    {
+      "kind": "fix",
+      "title": "Next episode shows up when the credits start",
+      "text": "A note shown after the credits (\"all characters are fictional\") was taken as the last line of the episode, so the Next episode button only came up minutes into the credits. It now comes up when they start."
+    }
+  ]
+},
+{
   "id": "2026-12-08-play-now-audio-switch",
   "date": "2026-12-08",
   "title": "Switching language while it downloads",
