@@ -8,6 +8,11 @@
       "kind": "fix",
       "title": "Episodes on their way line up",
       "text": "Episodes that are still on their way now line up with the rest of the list on a phone. Each one shows its progress as a thin bar on the picture and how it’s doing on a line of its own."
+    },
+    {
+      "kind": "fix",
+      "title": "Episode credits are readable on a phone",
+      "text": "Opening an episode’s credits on a phone squeezed the names into a column a few letters wide. The description and credits now use the full width under the picture."
     }
   ]
 },

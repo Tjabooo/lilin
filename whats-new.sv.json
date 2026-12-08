@@ -5,6 +5,10 @@
       "Episodes on their way line up": {
         "title": "Avsnitt på väg ligger i linje",
         "text": "Avsnitt som fortfarande är på väg ligger nu i linje med resten av listan på mobilen. Vart och ett visar hur långt det har kommit med en tunn stapel på bilden och hur det går på en egen rad."
+      },
+      "Episode credits are readable on a phone": {
+        "title": "Avsnittens medverkande går att läsa på mobilen",
+        "text": "När man öppnade ett avsnitts medverkande på mobilen trycktes namnen ihop i en kolumn bara några bokstäver bred. Beskrivningen och medverkande använder nu hela bredden under bilden."
       }
     }
   },

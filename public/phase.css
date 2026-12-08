@@ -1501,3 +1501,20 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
    sideways, so the bar keeps its full width and every word stays whole. */
 .dc-line > .segmented { max-width: none; flex: none; }
 .dc-line > .segmented button { flex: none; }
+
+/* Episode rows on phones (ebi, 12-08): the text column next to the picture is only ~120px wide, so the folded-out
+   credits put one or two letters per line ("Lis/a/M/ulc/ah/y"). Title and the short meta stay beside the picture;
+   the description and credits run under it, from the picture's left edge to the row's end. Columns count from the
+   end so this holds with or without the number column. */
+@media (max-width: 599px) {
+  .ep:not(.skeleton) { grid-template-rows: auto 1fr; row-gap: 0; }
+  .ep:not(.skeleton)::before { grid-column: 1; grid-row: 1 / span 2; }
+  .ep:not(.skeleton) > .ep-art { grid-column: -4 / -3; grid-row: 1 / span 2; }
+  .ep:not(.skeleton) > .ep-body { display: contents; }
+  .ep:not(.skeleton) > .ep-body > * { grid-column: -4 / -1; }
+  .ep:not(.skeleton) > .ep-body > .ep-title { grid-column: -3 / -2; grid-row: 1; padding-top: 2px; }
+  .ep:not(.skeleton) > .ep-body > .ep-meta { grid-column: -3 / -1; grid-row: 2; align-self: start; }
+  .ep:not(.skeleton) > .ep-body > .ep-overview { margin-top: 10px; }
+  .ep:not(.skeleton) > .row-more { grid-column: -2 / -1; grid-row: 1; }
+  .ep-credits .md-list { grid-template-columns: max-content minmax(0, 1fr); }
+}
