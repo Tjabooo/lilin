@@ -133,3 +133,36 @@ test('a video counts as watched while it or a copy of it next to it is being sen
   assert.equal(load.watchingFile('E:/Media/TV/RoP S02/RoP - S02E04.mp4'), false);
   s.done();
 });
+
+test('Linux: CPU, network, disks and processes are read from /proc', () => {
+  assert.deepEqual(load.parseProcStat('cpu  100 5 50 800 20 3 2 0 0 0\ncpu0 1 2 3 4 5 6 7 8\n'), { idle: 820, total: 980 });
+  const netdev = `Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo: 9000 10 0 0 0 0 0 0 9000 10 0 0 0 0 0 0
+enp4s0: 1000 10 0 0 0 0 0 0 5000 20 0 0 0 0 0 0
+wg-torrent: 777 1 0 0 0 0 0 0 888 1 0 0 0 0 0 0
+`;
+  assert.deepEqual(load.parseNetDev(netdev, new Set(['enp4s0'])), { rx: 1000, tx: 5000 }, 'only real network cards count');
+  const disks = load.parseDiskstats(`   8      16 sdb 9706 2144 32022231 510759 37170 8649 170638050 2729069 0 478830 3274943 0 0 0 0 1166 35114
+   8      17 sdb1 9642 2144 32011535 510370 37170 8649 170638050 2729069 0 492214 3239440 0 0 0 0 0 0
+ 259       0 nvme0n1 182 0 22990 16 7501 26664 2127366 3597355 0 16207 3599534 467 0 1953523088 2149 4 12
+   7       0 loop0 1 0 2 0 0 0 0 0 0 0 0
+ 252       0 zram0 1 0 2 0 0 0 0 0 0 0 0
+`);
+  assert.deepEqual(Object.keys(disks), ['sdb', 'nvme0n1'], 'whole disks only: no partitions, loop or zram');
+  assert.deepEqual(disks.sdb, { read: 32022231 * 512, write: 170638050 * 512, busyMs: 478830 });
+  const p = load.parsePidStat('4242 (Web Content) (x)) S 1 2 3 4 5 6 7 8 9 10 1500 250 0 0 20 0 1 0 100 123456 2048 rest');
+  assert.deepEqual(p, { name: 'Web Content) (x)', total: 17.5, mem: 2048 * 4096 });
+});
+
+test('Linux: a folder belongs to the disk under its mount, bind mounts included', () => {
+  const info = `67 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw
+59 67 8:17 / /srv/dogma rw,noatime shared:123 - ext4 /dev/sdb1 rw
+176 67 8:17 /engine /srv/engine rw,noatime shared:123 - ext4 /dev/sdb1 rw
+180 67 0:60 / /srv/my\\040stuff rw - tmpfs tmpfs rw
+`;
+  assert.deepEqual(load.mountFor(info, '/srv/dogma/Media'), { dev: '8:17', mountPoint: '/srv/dogma' });
+  assert.deepEqual(load.mountFor(info, '/srv/engine/Clips'), { dev: '8:17', mountPoint: '/srv/engine' });
+  assert.deepEqual(load.mountFor(info, '/srv/dogmatic'), { dev: '8:2', mountPoint: '/' }, 'a longer name is not inside the mount');
+  assert.equal(load.mountFor(info, '/srv/my stuff/x').mountPoint, '/srv/my stuff');
+});

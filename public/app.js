@@ -11422,10 +11422,10 @@ function sharingSection(L) {
       T('{0}: NVENC is the hardware encoder conversions use. GPU {1} % busy, decoder {2} %.', g.name, g.busy ?? 0, g.dec ?? 0)));
   }
   for (const d of (L.disks || []).filter((x) => x.label).sort((a, b) => (a.label === 'Media' ? -1 : b.label === 'Media' ? 1 : 0))) {
-    rows.push(loadRow(T('{0} drive {1}:', T(d.label), d.drive), [[d.busy, null]], 100, T('{0} % busy · reads {1}/s', d.busy, fmtBytes(d.read)),
+    rows.push(loadRow(/^[A-Z]$/.test(d.drive) ? T('{0} drive {1}:', T(d.label), d.drive) : T('{0} drive {1}', T(d.label), d.drive), [[d.busy, null]], 100, T('{0} % busy · reads {1}/s', d.busy, fmtBytes(d.read)),
       T('Writes {0}/s. A drive near 100 % busy makes streams from it stutter.', fmtBytes(d.write))));
   }
-  if (!L.sampled) rows.push(h('p', { class: 'muted load-note' }, T('Machine readings are starting (or only work on the Windows server); streams and jobs are still counted.')));
+  if (!L.sampled) rows.push(h('p', { class: 'muted load-note' }, T('Machine readings are starting (or only work on Windows and Linux servers); streams and jobs are still counted.')));
 
   const hist = L.history || [];
   const span = (state.houseHours || 1) === 24 ? T('last day') : T('last hour');

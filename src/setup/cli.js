@@ -509,7 +509,7 @@ async function doctor(opts) {
   if (info.gpus.length) report('info', `GPU: ${info.gpus.join('; ')}`);
   report(info.tesseract ? 'ok' : 'info', info.tesseract === 'windows-ocr' ? 'Notes OCR: Windows OCR' : info.tesseract ? `Notes OCR: Tesseract (${info.tesseract})` : 'Notes OCR off (install tesseract to search text in images)');
   if (String(env.CAST_APPLETV || 'on') !== 'off') report(info.pyatv.works ? 'ok' : 'info', info.pyatv.works ? `Apple TV: ${info.pyatv.atvscript}` : 'Apple TV casting off (pipx install pyatv)');
-  if (process.platform !== 'win32') report('info', 'House → Sharing CPU/GPU history uses Windows performance counters and is off on this system');
+  if (!['win32', 'linux'].includes(process.platform)) report('info', 'House → Sharing CPU/GPU history reads Windows performance counters or Linux /proc and is off on this system');
 
   console.log(bold('\nServer'));
   const port = Number(env.PORT || 8080);

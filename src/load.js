@@ -56,7 +56,7 @@ let file = null;
 let nameForIp = () => null;      // ip -> "desktop", "Living room TV", ...
 let torrentRate = null;          // async () => { up, down, upLimit } bytes/s, or null without qBittorrent
 let conversion = () => null;     // () => { name, percent, speed } of the running conversion
-const watched = [];              // [{ label, dir }]: the drives media and clips live on
+const watched = [];              // [{ label, drive }]: the drives media and clips live on (Windows: "E", Linux: "sdb")
 
 const out = { internet: new Rate(), lan: new Rate() };
 const streams = new Map();       // key -> stream
@@ -76,15 +76,16 @@ let lilinCpu = { at: Date.now(), usage: process.cpuUsage(), pct: null };
 let fallbackCpu = null;
 const prevProcs = new Map();     // pid -> { cpu seconds, at }
 
-export function initLoad({ dataDir, mediaDir, clipsDir, ipName, torrentsUp, conversionStatus, sample = process.platform === 'win32' && process.env.LOAD_SAMPLER !== 'off' } = {}) {
+const SAMPLED_ON = ['win32', 'linux'];
+export function initLoad({ dataDir, mediaDir, clipsDir, ipName, torrentsUp, conversionStatus, sample = SAMPLED_ON.includes(process.platform) && process.env.LOAD_SAMPLER !== 'off' } = {}) {
   file = dataDir ? path.join(dataDir, '.lilin-load.json') : null;
   if (ipName) nameForIp = ipName;
   if (torrentsUp) torrentRate = torrentsUp;
   if (conversionStatus) conversion = conversionStatus;
   watched.length = 0;
   for (const [label, dir] of [['Media', mediaDir], ['Clips', clipsDir]]) {
-    const drive = dir && /^([a-z]):/i.exec(path.resolve(dir))?.[1];
-    if (drive) watched.push({ label, drive: drive.toUpperCase() });
+    const drive = dir && (process.platform === 'linux' ? diskForPath(dir) : /^([a-z]):/i.exec(path.resolve(dir))?.[1]?.toUpperCase());
+    if (drive && !watched.some((w) => w.drive === drive)) watched.push({ label, drive });
   }
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -249,7 +250,7 @@ function remember(entry) {
   recent.length = Math.min(recent.length, RECENT);
 }
 
-// ---------- the machine (Windows: performance counters and nvidia-smi, both long-running) ----------
+// ---------- the machine (Windows: performance counters; Linux: /proc; nvidia-smi on both) ----------
 const children = new Set();
 function stopChildren() { for (const c of children) { try { c.kill(); } catch { /* gone */ } } }
 
@@ -291,6 +292,7 @@ function keepRunning(name, start) {
 }
 
 function startSampler() {
+  if (process.platform === 'linux') return startLinuxSampler();
   const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const encoded = Buffer.from(SAMPLER, 'utf16le').toString('base64');
   keepRunning((line) => { sys = parseSample(JSON.parse(line), Date.now()); }, () => spawn(exe, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { windowsHide: true }));
@@ -337,25 +339,172 @@ export function parseSample(d, at = Date.now()) {
     } else if (p.includes('processor utility')) cpu = Math.max(0, Math.min(100, Math.round(v)));
   }
   const lines = Array.isArray(d.p) ? d.p : d.p ? [d.p] : [];
+  const procs = procDeltas(lines.map((l) => {
+    const [pid, name, secs, mem] = String(l).split('|');
+    return { pid: Number(pid), name, total: Number(String(secs).replace(',', '.')), mem: Number(mem) || null };
+  }), at);
+  return { at, cpu, net, link: Number(d.link) || null, disks, procs };
+}
+
+// [{ pid, name, total (CPU seconds so far), mem }] -> the same with `cpu`: % of the whole machine since the last reading.
+function procDeltas(list, at) {
   const procs = [];
   const seen = new Set();
-  for (const l of lines) {
-    const [pid, name, secs, mem] = String(l).split('|');
-    const id = Number(pid);
-    const total = Number(String(secs).replace(',', '.'));
+  for (const { pid: id, name, total, mem } of list) {
     if (!id || !Number.isFinite(total)) continue;
     seen.add(id);
     const prev = prevProcs.get(id);
     prevProcs.set(id, { cpu: total, at });
     if (!prev || at <= prev.at) continue;
     const pct = (100 * (total - prev.cpu)) / (((at - prev.at) / 1000) * THREADS);
-    procs.push({ pid: id, name, cpu: Math.max(0, Math.min(100, Math.round(pct * 10) / 10)), mem: Number(mem) || null, total });
+    procs.push({ pid: id, name, cpu: Math.max(0, Math.min(100, Math.round(pct * 10) / 10)), mem: mem || null, total });
   }
   for (const id of prevProcs.keys()) if (!seen.has(id)) prevProcs.delete(id);
-  return { at, cpu, net, link: Number(d.link) || null, disks, procs };
+  return procs;
 }
 
-// Without the Windows sampler (another OS, or switched off): CPU from os.cpus().
+// ---------- Linux: counters straight from /proc and /sys, read in-process every TICK_MS ----------
+const PROC = '/proc';
+const CLK_TCK = 100;  // USER_HZ: 100 on every Linux build Lilin runs on
+const PAGE = 4096;    // statm/stat sizes are in pages
+
+// /proc/stat's first line -> { idle, total } in ticks (iowait counts as idle; guest time is already in user)
+export function parseProcStat(text) {
+  const line = String(text).split('\n').find((l) => l.startsWith('cpu '));
+  if (!line) return null;
+  const [user, nice, system, idle, iowait, irq, softirq, steal] = line.trim().split(/\s+/).slice(1).map((n) => Number(n) || 0);
+  return { idle: idle + iowait, total: user + nice + system + idle + iowait + irq + softirq + (steal || 0) };
+}
+
+// /proc/net/dev -> { rx, tx } bytes so far, summed over the named interfaces
+export function parseNetDev(text, names) {
+  const sum = { rx: 0, tx: 0 };
+  for (const line of String(text).split('\n')) {
+    const m = /^\s*([^:\s]+):\s*(.*)$/.exec(line);
+    if (!m || !names.has(m[1])) continue;
+    const f = m[2].trim().split(/\s+/).map(Number);
+    sum.rx += f[0] || 0;
+    sum.tx += f[8] || 0;
+  }
+  return sum;
+}
+
+// /proc/diskstats -> { sdb: { read, write, busyMs } } (bytes and ms so far), whole disks only
+const WHOLE_DISK = /^(sd[a-z]+|hd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme\d+n\d+|mmcblk\d+|md\d+|dm-\d+)$/;
+export function parseDiskstats(text) {
+  const disks = {};
+  for (const line of String(text).split('\n')) {
+    const f = line.trim().split(/\s+/);
+    if (f.length < 13 || !WHOLE_DISK.test(f[2])) continue;
+    disks[f[2]] = { read: Number(f[5]) * 512, write: Number(f[9]) * 512, busyMs: Number(f[12]) };
+  }
+  return disks;
+}
+
+// /proc/PID/stat -> { name, total CPU seconds, mem bytes }. The name sits in brackets and may hold spaces or brackets.
+export function parsePidStat(text) {
+  const t = String(text);
+  const open = t.indexOf('(');
+  const close = t.lastIndexOf(')');
+  if (open < 0 || close < open) return null;
+  const f = t.slice(close + 2).split(' ');
+  const ticks = Number(f[11]) + Number(f[12]);
+  if (!Number.isFinite(ticks)) return null;
+  return { name: t.slice(open + 1, close), total: ticks / CLK_TCK, mem: (Number(f[21]) || 0) * PAGE };
+}
+
+// The mount a path lives on, from /proc/self/mountinfo: { dev: 'MAJ:MIN', mountPoint }. Bind mounts report the
+// device underneath, so /srv/engine bound from /srv/dogma/engine counts as the /srv/dogma disk.
+export function mountFor(mountinfo, file) {
+  const unescape = (s) => s.replace(/\\([0-7]{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8)));
+  let best = null;
+  for (const line of String(mountinfo).split('\n')) {
+    const f = line.split(' ');
+    if (f.length < 5) continue;
+    const mountPoint = unescape(f[4]);
+    const inside = file === mountPoint || file.startsWith(mountPoint.endsWith('/') ? mountPoint : `${mountPoint}/`);
+    if (inside && (!best || mountPoint.length >= best.mountPoint.length)) best = { dev: f[2], mountPoint };
+  }
+  return best;
+}
+
+// The whole disk a folder is on ("sdb", "nvme0n1"), or null (tmpfs, network shares, missing folders).
+export function diskForPath(dir) {
+  try {
+    const m = mountFor(fs.readFileSync(`${PROC}/self/mountinfo`, 'utf8'), fs.realpathSync(dir));
+    if (!m || m.dev.startsWith('0:')) return null;
+    const node = fs.realpathSync(`/sys/dev/block/${m.dev}`);
+    const disk = fs.existsSync(`${node}/partition`) ? path.basename(path.dirname(node)) : path.basename(node);
+    return WHOLE_DISK.test(disk) ? disk : null;
+  } catch { return null; }
+}
+
+// Real network cards (not lo, docker, veth or VPN tunnels) and the fastest link among those that are up.
+function physicalNics() {
+  const names = new Set();
+  let link = 0;
+  try {
+    for (const n of fs.readdirSync('/sys/class/net')) {
+      if (!fs.existsSync(`/sys/class/net/${n}/device`)) continue;
+      names.add(n);
+      try {
+        if (fs.readFileSync(`/sys/class/net/${n}/operstate`, 'utf8').trim() !== 'up') continue;
+        link = Math.max(link, Number(fs.readFileSync(`/sys/class/net/${n}/speed`, 'utf8')) || 0);
+      } catch { /* no speed (wifi) */ }
+    }
+  } catch { /* no /sys */ }
+  return { names, link: link > 0 ? link * 1e6 : null };
+}
+
+async function readProcs() {
+  const list = [];
+  let pids = [];
+  try { pids = (await fs.promises.readdir(PROC)).filter((n) => /^\d+$/.test(n)); } catch { return list; }
+  await Promise.all(pids.map(async (pid) => {
+    try {
+      const p = parsePidStat(await fs.promises.readFile(`${PROC}/${pid}/stat`, 'utf8'));
+      if (p && p.total > 0) list.push({ pid: Number(pid), ...p });
+    } catch { /* exited meanwhile */ }
+  }));
+  return list;
+}
+
+let linuxPrev = null;
+async function linuxSample() {
+  const at = Date.now();
+  const read = (f) => fs.promises.readFile(f, 'utf8');
+  const nics = physicalNics();
+  const [stat, netdev, diskstats, procList] = await Promise.all([read(`${PROC}/stat`), read(`${PROC}/net/dev`), read(`${PROC}/diskstats`), readProcs()]);
+  const now = { at, cpu: parseProcStat(stat), net: parseNetDev(netdev, nics.names), disks: parseDiskstats(diskstats) };
+  const prev = linuxPrev;
+  linuxPrev = now;
+  const procs = procDeltas(procList, at);
+  if (!prev || at <= prev.at) return;
+  const secs = (at - prev.at) / 1000;
+  const rate = (a, b) => Math.max(0, (a - b) / secs);
+  const dTotal = now.cpu && prev.cpu ? now.cpu.total - prev.cpu.total : 0;
+  const cpu = dTotal > 0 ? Math.max(0, Math.min(100, Math.round(100 * (1 - (now.cpu.idle - prev.cpu.idle) / dTotal)))) : null;
+  const disks = {};
+  for (const [name, d] of Object.entries(now.disks)) {
+    const p = prev.disks[name];
+    if (!p) continue;
+    disks[name] = { read: rate(d.read, p.read), write: rate(d.write, p.write), busy: Math.max(0, Math.min(100, Math.round((100 * (d.busyMs - p.busyMs)) / (at - prev.at)))) };
+  }
+  sys = { at, cpu, net: { up: rate(now.net.tx, prev.net.tx), down: rate(now.net.rx, prev.net.rx) }, link: nics.link, disks, procs };
+}
+
+function startLinuxSampler() {
+  let busy = false;
+  const run = () => {
+    if (busy) return;
+    busy = true;
+    linuxSample().catch(() => {}).finally(() => { busy = false; });
+  };
+  run();
+  setInterval(run, TICK_MS).unref();
+}
+
+// Without a sampler (another OS, or switched off): CPU from os.cpus().
 function cpuFallback() {
   const t = os.cpus().reduce((a, c) => { a.idle += c.times.idle; a.total += c.times.user + c.times.nice + c.times.sys + c.times.idle + c.times.irq; return a; }, { idle: 0, total: 0 });
   const prev = fallbackCpu;
@@ -454,6 +603,7 @@ export function historyFor(hours = 1) {
 
 // ---------- the snapshot ----------
 const mbit = (bytesPerSec) => (bytesPerSec * 8) / 1e6;
+const driveName = (d) => (/^[A-Z]$/.test(d) ? `${d}:` : d); // "E:" on Windows, "sdb" on Linux
 
 export function loadReport({ hours = 1 } = {}) {
   const now = Date.now();
@@ -489,7 +639,7 @@ export function loadReport({ hours = 1 } = {}) {
   if (g?.sessions != null && g.sessions >= NVENC_LIMIT) warnings.push(`The GPU is running ${g.sessions} encodes, its limit: new NVENC encodes fail and fall back to the CPU.`);
   for (const w of watched) {
     const d = fresh?.disks[w.drive];
-    if (d && d.busy >= 90) warnings.push(`The ${w.label.toLowerCase()} drive (${w.drive}:) is ${d.busy} % busy: streams from it may stutter.`);
+    if (d && d.busy >= 90) warnings.push(`The ${w.label.toLowerCase()} drive (${driveName(w.drive)}) is ${d.busy} % busy: streams from it may stutter.`);
   }
   const linkMbps = fresh?.link ? fresh.link / 1e6 : null;
   if (fresh && linkMbps && mbit(fresh.net.up) > 0.85 * linkMbps) warnings.push(`The server's network link is nearly full (${Math.round(mbit(fresh.net.up))} of ${Math.round(linkMbps)} Mbit/s).`);
@@ -508,7 +658,7 @@ export function loadReport({ hours = 1 } = {}) {
 }
 
 // For tests.
-export function _reset() { upRecent.length = 0; visitors.clear(); streams.clear(); jobs.clear(); recent = []; history = []; minute = null; sys = null; gpu = null; torrents = null; out.internet = new Rate(); out.lan = new Rate(); }
+export function _reset() { upRecent.length = 0; visitors.clear(); streams.clear(); jobs.clear(); recent = []; history = []; minute = null; sys = null; gpu = null; torrents = null; linuxPrev = null; out.internet = new Rate(); out.lan = new Rate(); }
 export const _tick = () => tick();
 export const _flush = () => flushMinute();
 export const _setSample = (s) => { sys = s; };
