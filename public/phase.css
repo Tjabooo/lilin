@@ -1523,3 +1523,12 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   .ep::before { font-size: 27px; }
   .ep-credits .md-list { grid-template-columns: max-content minmax(0, 1fr); }
 }
+
+/* Phones: shelf titles stay on one line (ebi 12-08). The hairline after the title gives its room back, and a title still
+   too long ends in an ellipsis instead of wrapping. Block layout so text-overflow applies to the text itself. */
+@media (max-width: 599px) {
+  #discover-body .shelf-head h3, #discover-body .holiday-shelf .shelf-head h3, #discover-body .daypart-shelf .shelf-head h3 {
+    display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #discover-body .shelf-head h3::after { content: none; }
+  #discover-body .daypart-shelf .shelf-head h3::before { display: inline-block; margin-right: 10px; vertical-align: .12em; }
+}

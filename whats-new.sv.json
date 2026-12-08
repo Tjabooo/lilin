@@ -1,10 +1,10 @@
 {
-  "2026-12-08-one-line-titles": {
-    "title": "Snyggare rader",
+  "2026-12-08-one-line-row-titles": {
+    "title": "Snyggare radrubriker",
     "items": {
-      "Titles stay on one line": {
-        "title": "Titlar håller sig på en rad",
-        "text": "Långa titlar under affischerna ryms nu på en rad och slutar med … i stället för att radbrytas, så år och betyg står i linje i varje rad."
+      "Row names stay on one line": {
+        "title": "Radnamn håller sig på en rad",
+        "text": "På mobilen ryms radnamnen på Upptäck nu på en rad i stället för att delas i två."
       }
     }
   },

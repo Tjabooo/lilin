@@ -1,13 +1,13 @@
 [
 {
-  "id": "2026-12-08-one-line-titles",
+  "id": "2026-12-08-one-line-row-titles",
   "date": "2026-12-08",
-  "title": "Tidier rows",
+  "title": "Tidier row headings",
   "items": [
     {
       "kind": "improved",
-      "title": "Titles stay on one line",
-      "text": "Long titles under posters now fit on one line and end in … instead of wrapping, so years and ratings line up across every row."
+      "title": "Row names stay on one line",
+      "text": "On phones, row names on Discover like Snowed-in Christmas now fit on one line instead of breaking in two."
     }
   ]
 },
