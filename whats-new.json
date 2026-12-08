@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-one-line-titles",
+  "date": "2026-12-08",
+  "title": "Tidier rows",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Titles stay on one line",
+      "text": "Long titles under posters now fit on one line and end in … instead of wrapping, so years and ratings line up across every row."
+    }
+  ]
+},
+{
   "id": "2026-12-08-for-you-tabs",
   "date": "2026-12-08",
   "title": "For you follows the tab you pick",

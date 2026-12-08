@@ -1,4 +1,13 @@
 {
+  "2026-12-08-one-line-titles": {
+    "title": "Snyggare rader",
+    "items": {
+      "Titles stay on one line": {
+        "title": "Titlar håller sig på en rad",
+        "text": "Långa titlar under affischerna ryms nu på en rad och slutar med … i stället för att radbrytas, så år och betyg står i linje i varje rad."
+      }
+    }
+  },
   "2026-12-08-for-you-tabs": {
     "title": "För dig följer fliken du väljer",
     "items": {
