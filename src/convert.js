@@ -48,6 +48,13 @@ const status = {
 
 let stateFile = null;
 let failures = {};     // key -> { error, at }
+// The recorded failure for a file key, or null. A transient one (see ffmpegError) is forgotten once its retryAt
+// has passed, so the next scan or Play queues the file again.
+function failedFor(key) {
+  const f = failures[key];
+  if (f?.retryAt && Date.now() >= f.retryAt) return null;
+  return f || null;
+}
 let audioChecked = {}; // file key -> true once its audio is known to be browser-compatible and in sync
 let syncShift = {};    // source key -> manual audio correction in seconds (negative = earlier)
 let syncApplied = {};  // source key -> correction baked into the current copy
@@ -473,7 +480,7 @@ function browserJob(file) {
 }
 
 function runFirst(job) {
-  const failed = failures[failureKey(job.file)];
+  const failed = failedFor(failureKey(job.file));
   if (failed) return { fixable: false, error: failed.error };
   const kind = kindOf(job);
   const running = [...active.values()].find((a) => a.job.file === job.file && kindOf(a.job) === kind);
@@ -504,7 +511,7 @@ export function requestBrowserVideo(file) {
   if (canFix(target) && !fs.existsSync(target) && target !== file) {
     // Just downloaded: its MP4 copy (which the H.264 copy is made from) is still being made. Say so
     // instead of "can't play"; the player keeps asking and the H.264 copy starts once the MP4 is there.
-    const failed = failures[failureKey(file)];
+    const failed = failedFor(failureKey(file));
     if (failed) return { fixable: false, error: failed.error };
     const running = [...active.values()].find((a) => a.job.file === file && kindOf(a.job) === 'mp4');
     if (running) return { fixable: true, state: 'converting', percent: running.slot.percent ?? 0 };
@@ -522,7 +529,7 @@ export function queueBrowserVideo(file) {
   const target = needsConversion(file) ? twinPath(file) : file;
   if (!canFix(target) || !fs.existsSync(target)) return false; // not converted yet: that comes first
   const copy = h264Path(target);
-  if (!copy || fs.existsSync(copy) || failures[failureKey(target)]) return false;
+  if (!copy || fs.existsSync(copy) || failedFor(failureKey(target))) return false;
   if (hasJob(target, 'h264')) return false;
   queue.push({ file: target, fix: true, h264: true, prepare: true }); // someone is watching: may make room
   drain(onConvertedHook);
@@ -536,7 +543,7 @@ export function queueBrowserVideo(file) {
 export function queueBrowserAudio(file) {
   if (!status.enabled) return false;
   const job = browserJob(file);
-  if (!job || failures[failureKey(job.file)]) return false;
+  if (!job || failedFor(failureKey(job.file))) return false;
   const kind = kindOf(job);
   if (activeJobs().some((j) => j.file === job.file && kindOf(j) === kind)) return false;
   const i = queue.findIndex((q) => q.file === job.file && kindOf(q) === kind);
@@ -624,7 +631,7 @@ function run(cmd, args, { onStdout, priorityLow = false, slot = null } = {}) {
     child.stdout.on('data', (d) => { out += d; onStdout?.(d.toString()); });
     child.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
     child.on('error', reject);
-    child.on('close', (code) => (code === 0 ? resolve(out) : reject(Object.assign(new Error(lastLine(err) || `exit code ${code}`), { stderr: err }))));
+    child.on('close', (code) => (code === 0 ? resolve(out) : reject(ffmpegError(err, code))));
   });
 }
 // ---------- conversions that outlive a restart ----------
@@ -703,7 +710,7 @@ function watchRun(dir, { cmd, args, onStdout, priorityLow = false, started = Dat
       const exit = readJson(path.join(dir, 'exit.json'));
       if (exit) {
         if (exit.code === 0) return end(resolve, dir, 0);
-        return end(reject, Object.assign(new Error(lastLine(exit.stderr || '') || `exit code ${exit.code}`), { stderr: exit.stderr || '' }), exit.code);
+        return end(reject, ffmpegError(exit.stderr, exit.code), exit.code);
       }
       if (stopped) return end(reject, Object.assign(new Error('stopped'), { stderr: '' }), 1);
       let beat = st?.at || started;
@@ -762,9 +769,20 @@ function progressInto(slot, duration, started) {
 }
 
 // Picks the meaningful error line from ffmpeg's stderr (the last line is usually generic).
+const ERRORISH = /error|invalid|cannot|could not|not supported|no such|denied/i;
 const lastLine = (s) => {
   const lines = s.trim().split(/\r?\n/).filter((l) => l && !/^Conversion failed/i.test(l));
-  return lines.reverse().find((l) => /error|invalid|cannot|could not|not supported|no such|denied/i.test(l)) || lines[0] || '';
+  return lines.reverse().find((l) => ERRORISH.test(l)) || lines[0] || '';
+};
+// The Error for an ffmpeg that exited non-zero. Without an error line in its output ffmpeg didn't stop over the
+// file: it crashed or was killed (e.g. Windows out of memory, 12-07: every All of Us Are Dead episode "failed"
+// within 3 s with its last stderr line, a metadata tag like "DURATION : 01:11:33", as the reason). Those are
+// marked `transient` so the failure is retried later instead of sticking until the file changes.
+const ffmpegError = (stderr, code) => {
+  const line = lastLine(stderr || '');
+  const transient = !ERRORISH.test(line);
+  const msg = transient ? `ffmpeg stopped without an error (exit code ${code}); Lilin will try again` : line;
+  return Object.assign(new Error(msg), { stderr: stderr || '', code, transient });
 };
 
 // Callers asking about the same file at once share one ffprobe run: on a busy hard drive a single
@@ -1366,7 +1384,7 @@ async function audioNeedsFix(file) {
 // Firefox can't play HEVC, so without this its first Play starts a long re-encode.
 async function browserH264Job(target, added) {
   if (!(BROWSER_H264_DAYS > 0) || !canFix(target)) return null;
-  if (hasJob(target, 'h264') || failures[failureKey(target)]) return null;
+  if (hasJob(target, 'h264') || failedFor(failureKey(target))) return null;
   const copy = h264Path(target);
   if (!copy || fs.existsSync(copy) || copyEvicted[path.basename(copy)]) return null;
   try {
@@ -1523,7 +1541,10 @@ async function runJob(lane, job, adopted = null) {
     }
     const msg = e.message || String(e);
     console.warn(`[convert] failed: ${path.basename(job.file)}: ${msg}`);
-    failures[failureKey(job.file)] = { error: msg, at: Date.now() };
+    const key = failureKey(job.file);
+    // A crash without an error line (transient) is tried again after 30 min, 1 h, 2 h; then it sticks like any failure.
+    const tries = e.transient ? (failures[key]?.tries || 0) + 1 : 0;
+    failures[key] = e.transient && tries <= 3 ? { error: msg, at: Date.now(), tries, retryAt: Date.now() + 30 * 60_000 * 2 ** (tries - 1) } : { error: msg, at: Date.now() };
     saveFailures();
     failureFiles.set(msg + path.basename(job.file), job.file);
     status.recentFailures = [{ name: path.basename(job.file), error: msg }, ...status.recentFailures].slice(0, 5);
@@ -1587,6 +1608,11 @@ export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'c
         delete failures[key];
         if (fs.existsSync(file) && !pendingDeletes.includes(file)) pendingDeletes.push(file);
       }
+      // Earlier versions recorded an ffmpeg that crashed or was killed (no error line: its last output was a metadata
+      // tag) as a lasting failure. Those get the retry a transient failure gets now (see ffmpegError).
+      for (const f of Object.values(failures)) {
+        if (!f.retryAt && /^\s*(DURATION|handler_name|_STATISTICS_TAGS)\s*:|received signal/.test(f.error || '')) Object.assign(f, { tries: 1, retryAt: 0 });
+      }
     } else failures = saved;
   } catch { failures = {}; }
   onConvertedHook = onConverted;
@@ -1602,7 +1628,7 @@ export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'c
       cleanTemps(candidates);
       for (const c of candidates) {
         if (!needsConversion(c.file) || isTempFile(c.file)) continue;
-        if (failures[failureKey(c.file)]) continue; // failed before; retried only if the file changes
+        if (failedFor(failureKey(c.file))) continue; // failed before; retried only if the file changes
         if (isActive(c.file) || queue.some((q) => q.file === c.file)) continue;
         if (fs.existsSync(twinPath(c.file))) {
           if (await audioNeedsFix(twinPath(c.file))) queue.push({ ...c, deleteOriginal: false, redo: true });
@@ -1634,7 +1660,7 @@ export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'c
         await moveOldH264Copy(c.file);
         const h264 = await browserH264Job(c.file, c.file); // runs beside the audio fix below (another lane)
         if (h264) queue.push(h264);
-        if (fs.existsSync(fixed) || failures[failureKey(c.file)]) continue;
+        if (fs.existsSync(fixed) || failedFor(failureKey(c.file))) continue;
         if (copyEvicted[path.basename(fixed)]) continue; // removed to make room: only Play makes it again
         if (hasJob(c.file, 'fix')) continue;
         if (await audioNeedsFix(c.file)) queue.push({ file: c.file, fix: true });

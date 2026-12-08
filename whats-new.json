@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-convert-retry",
+  "date": "2026-12-08",
+  "title": "Episodes that wouldn’t play in Safari",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "A failed copy gets another try",
+      "text": "When the server ran short on memory, Lilin could fail to make an episode’s playable copy and then never try again, so the episode said it couldn’t be converted. It now tries again by itself, and the All of Us Are Dead episodes this hit are being made now."
+    }
+  ]
+},
+{
   "id": "2026-12-08-subs-bottom",
   "date": "2026-12-08",
   "title": "Subtitles always at the bottom",

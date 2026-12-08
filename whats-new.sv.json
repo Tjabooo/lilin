@@ -1,4 +1,13 @@
 {
+  "2026-12-08-convert-retry": {
+    "title": "Avsnitt som inte ville spelas i Safari",
+    "items": {
+      "A failed copy gets another try": {
+        "title": "En misslyckad kopia får ett nytt försök",
+        "text": "När servern fick ont om minne kunde Lilin misslyckas med att göra en spelbar kopia av ett avsnitt och sedan aldrig försöka igen, så avsnittet sa att det inte gick att konvertera. Nu försöker den igen av sig själv, och All of Us Are Dead-avsnitten som drabbades görs nu."
+      }
+    }
+  },
   "2026-12-08-subs-bottom": {
     "title": "Undertexter alltid längst ner",
     "items": {
