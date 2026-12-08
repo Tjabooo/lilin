@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-episode-rows",
+  "date": "2026-12-08",
+  "title": "Tidier episode list on phones",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Episodes on their way line up",
+      "text": "Episodes that are still on their way now line up with the rest of the list on a phone. Each one shows its progress as a thin bar on the picture and how it’s doing on a line of its own."
+    }
+  ]
+},
+{
   "id": "2026-12-08-mylist-bookmark",
   "date": "2026-12-08",
   "title": "My list for films that are already out",

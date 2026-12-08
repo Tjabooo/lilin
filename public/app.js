@@ -2871,12 +2871,18 @@ function episodeRow(c, row) {
   const press = startable && h('button', { type: 'button', class: 'ep-art title-card', 'aria-label': T('Play {0}', name), onclick: (e) => playTitle(x, e.currentTarget) }, art);
   if (p) {
     const { d, ep: part } = p;
+    // Download progress as a slim bar on the picture; the state gets its own line so every row lines up on a phone,
+    // and the owner's download details sit in the same ⋯ as every other row (ebi 2026-12-08: a Details chip under the
+    // picture made the list choppy).
+    if (Number.isFinite(part.progress) && part.progress > 0) art.append(h('span', { class: 'poster-progress', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, part.progress * 100)}%` })));
     return h('li', { class: 'ep is-missing pending-episode', 'data-episode': k, 'data-transfer-hash': d.hash, 'data-episode-number': part.episode, 'data-episode-season': part.season },
       press || h('div', { class: 'ep-art' }, art),
-      body([tools ? h('span', { class: 'episode-transfer-state' }, part.available ? T('Ready · watch it from Details') : `${transferState(d)}${Number.isFinite(part.progress) ? ` · ${Math.floor(part.progress * 100)}%` : ''}`)
-        : T('Getting it ready'), fillerTag, ep.runtime && fmtRuntime(ep.runtime)]),
-      tools && h('div', { class: 'ep-actions' },
-        h('button', { type: 'button', class: 'chip', onclick: (e) => openTransferDetails({ ...(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title }), transfers: [d] }, e.currentTarget) }, T('Details'))));
+      body([fillerTag, ep.runtime && fmtRuntime(ep.runtime), h('span', { class: 'episode-transfer-state', 'data-live': tools ? '' : null }, tools ? (part.available ? T('Ready · watch it from Details') : `${transferState(d)}${Number.isFinite(part.progress) ? ` · ${Math.floor(part.progress * 100)}%` : ''}`)
+        : T('Getting it ready'))]),
+      tools && rowMenu(T('More for {0}', name), [
+        mark(null),
+        [icon('download'), T('Download details'), (o) => openTransferDetails({ ...(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title }), transfers: [d] }, o)],
+      ]));
   }
   // Someone else's copy on the server gets the same ⋯ as one of yours: TV, phone and (owner) delete work on any copy.
   const copy = here && targetServerCopy(x);
@@ -3229,7 +3235,9 @@ function patchTransferNodes() {
   }
   for (const row of document.querySelectorAll('.pending-episode')) {
     const d = state.downloads.find(d => d.hash === row.dataset.transferHash), ep = d?.episodes?.find(ep => String(ep.season) === row.dataset.episodeSeason && String(ep.episode) === row.dataset.episodeNumber);
-    const line = $('.episode-transfer-state', row); // the owner's rows say how the transfer is doing
+    const line = $('.episode-transfer-state[data-live]', row); // the owner's rows say how the transfer is doing
+    const bar = $('.poster-progress > i', row);
+    if (ep && bar && Number.isFinite(ep.progress)) bar.style.width = `${Math.min(100, ep.progress * 100)}%`;
     if (ep && line) line.textContent = ep.available ? T('Ready · watch it from Details') : `${transferState(d)}${Number.isFinite(ep.progress) ? ` · ${Math.floor(ep.progress*100)}%` : ''}`;
   }
   drawTransferDetails();

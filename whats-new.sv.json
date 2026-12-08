@@ -1,4 +1,13 @@
 {
+  "2026-12-08-episode-rows": {
+    "title": "Snyggare avsnittslista på mobilen",
+    "items": {
+      "Episodes on their way line up": {
+        "title": "Avsnitt på väg ligger i linje",
+        "text": "Avsnitt som fortfarande är på väg ligger nu i linje med resten av listan på mobilen. Vart och ett visar hur långt det har kommit med en tunn stapel på bilden och hur det går på en egen rad."
+      }
+    }
+  },
   "2026-12-08-mylist-bookmark": {
     "title": "Min lista för filmer som redan har kommit ut",
     "items": {
