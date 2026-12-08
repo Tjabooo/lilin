@@ -2876,11 +2876,14 @@ function episodeRow(c, row) {
     // Download progress as a slim bar on the picture; the state gets its own line so every row lines up on a phone,
     // and the owner's download details sit in the same ⋯ as every other row (ebi 2026-12-08: a Details chip under the
     // picture made the list choppy).
-    if (Number.isFinite(part.progress) && part.progress > 0) art.append(h('span', { class: 'poster-progress', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, part.progress * 100)}%` })));
-    return h('li', { class: 'ep is-missing pending-episode', 'data-episode': k, 'data-transfer-hash': d.hash, 'data-episode-number': part.episode, 'data-episode-season': part.season },
+    // An episode that's fully downloaded plays like any other (ebi: no "Almost ready" on something you can watch):
+    // full colour, the lightning mark, no status.
+    const got = episodeGot(part);
+    if (!got && Number.isFinite(part.progress) && part.progress > 0) art.append(h('span', { class: 'poster-progress', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, part.progress * 100)}%` })));
+    const line = h('span', { class: 'episode-transfer-state', hidden: got || null }, episodeTransferText(d, part, tools));
+    return h('li', { class: `ep ${got ? 'is-here' : 'is-missing'} pending-episode`, 'data-episode': k, 'data-transfer-hash': d.hash, 'data-episode-number': part.episode, 'data-episode-season': part.season },
       press || h('div', { class: 'ep-art' }, art),
-      body([fillerTag, ep.runtime && fmtRuntime(ep.runtime), h('span', { class: 'episode-transfer-state', 'data-live': tools ? '' : null }, tools ? episodeTransferText(d, part)
-        : T('Getting it ready'))]),
+      body([got && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), line]),
       tools && rowMenu(T('More for {0}', name), [
         mark(null),
         [icon('download'), T('Download details'), (o) => openTransferDetails({ ...(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title }), transfers: [d] }, o)],
@@ -3232,10 +3235,12 @@ function drawTransferDetails() {
 }
 // One episode of a download, on its row in the episode list. Its own progress, not the whole download's state: a
 // finished episode in a pack that's still downloading said "On its way · 100%" (ebi 2026-12-08).
-function episodeTransferText(d, part) {
-  if (part.available) return T('Ready · watch it from Details');
-  if (d.converting) return T('Preparing playback');
-  if (Number(part.progress) >= 1) return T('Almost ready');
+// A downloaded episode can be watched straight away (pressing the row plays it), so it gets no status at all; only the
+// owner sees the download's state while it's coming, everyone else "Getting it ready".
+const episodeGot = (part) => Boolean(part.available) || Number(part.progress) >= 1;
+function episodeTransferText(d, part, tools = Boolean(state.status.admin)) {
+  if (episodeGot(part)) return '';
+  if (!tools) return T('Getting it ready');
   return `${transferState(d)}${Number.isFinite(part.progress) ? ` · ${Math.floor(part.progress * 100)}%` : ''}`;
 }
 function patchTransferNodes() {
@@ -3245,10 +3250,13 @@ function patchTransferNodes() {
   }
   for (const row of document.querySelectorAll('.pending-episode')) {
     const d = state.downloads.find(d => d.hash === row.dataset.transferHash), ep = d?.episodes?.find(ep => String(ep.season) === row.dataset.episodeSeason && String(ep.episode) === row.dataset.episodeNumber);
-    const line = $('.episode-transfer-state[data-live]', row); // the owner's rows say how the transfer is doing
-    const bar = $('.poster-progress > i', row);
-    if (ep && bar && Number.isFinite(ep.progress)) bar.style.width = `${Math.min(100, ep.progress * 100)}%`;
-    if (ep && line) line.textContent = episodeTransferText(d, ep);
+    const line = $('.episode-transfer-state', row), bar = $('.poster-progress', row);
+    if (!ep) continue;
+    const got = episodeGot(ep);
+    if (bar) { if (got) bar.remove(); else if (Number.isFinite(ep.progress)) bar.firstChild.style.width = `${Math.min(100, ep.progress * 100)}%`; }
+    if (line) { line.textContent = episodeTransferText(d, ep); line.hidden = got; }
+    row.classList.toggle('is-here', got);
+    row.classList.toggle('is-missing', !got);
   }
   drawTransferDetails();
   refreshCommandViews();
