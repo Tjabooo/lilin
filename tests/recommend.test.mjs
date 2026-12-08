@@ -217,3 +217,16 @@ test('a release subtitled only in another language (VOSTFR) is a last resort', (
   assert.equal(packFirst(single, batch, 'en'), true);
   assert.equal(packFirst({ ...single, name: 'Show S01E01 1080p WEB x264' }, batch, 'en'), false, 'an English single at 15 stays');
 });
+
+test('the unlabelled twin of a ".HC." release counts as hardsubbed too', () => {
+  const clay = { type: 'movie', title: 'Clayface', year: 2026 };
+  assert.equal(pick([
+    ['Clayface.2026.1080p.HC.REPACK.WEB-DL.AAC5.1.H.264-DUDU', 2815, 4 * GB],
+    ['Clayface.2026.1080p.REPACK.WEB-DL.AAC5.1.H.264-DUDU', 2686, 4 * GB],
+    ['Clayface.2026.1080p.WEB-DL.DDP5.1.H.264-FO', 608, 10 * GB],
+  ], clay), 'Clayface.2026.1080p.WEB-DL.DDP5.1.H.264-FO');
+  assert.equal(pick([
+    ['Clayface.2026.1080p.REPACK.WEB-DL.AAC5.1.H.264-DUDU', 2686, 4 * GB],
+    ['Clayface.2026.1080p.WEB-DL.DDP5.1.H.264-FO', 608, 10 * GB],
+  ], clay), 'Clayface.2026.1080p.REPACK.WEB-DL.AAC5.1.H.264-DUDU', 'no labelled twin: no penalty');
+});

@@ -256,6 +256,19 @@ export function bitrateFloor(list, want = {}, kind = 'movie') {
   return list.filter((r) => !fed.has(tier(r)) || !starved(r, want, kind));
 }
 
+// Burned-in subtitles. Some groups upload the same release twice, one named ".HC." and one not, and both have the
+// subtitles in the picture (Clayface 2026 DUDU: the unlabelled copy had Korean subtitles burned in too). A
+// release whose name matches a labelled one once the label is taken out counts as hardsubbed as well.
+const HARDSUB = /\b(hc|hardsub|korsub|hcsubs?)\b/i;
+const HARDSUB_TOKEN = /^(hc|hardsub|korsub|hcsubs?)$/i;
+const hardsubTwins = new WeakSet();
+const unlabelled = (name) => String(name).toLowerCase().split(/[\s._\-[\]()]+/).filter((t) => t && !HARDSUB_TOKEN.test(t)).join('.');
+export function markHardsubTwins(list) {
+  const labelled = new Set(list.filter((r) => HARDSUB.test(r.name)).map((r) => unlabelled(r.name)));
+  if (!labelled.size) return;
+  for (const r of list) if (!HARDSUB.test(r.name) && labelled.has(unlabelled(r.name))) hardsubTwins.add(r);
+}
+
 // Higher is better; only compares torrents of the same quality (Best Quality: of 1080p and up).
 function score(r, want, kind) {
   const profile = want.profile;
@@ -271,7 +284,7 @@ function score(r, want, kind) {
   if (want.cold) s += 2 * Math.log10(Math.min(r.seeders || 0, 1000) + 1);
   if (r.trusted) s += profile === 'best' ? 0.1 : 0.3;
   if (profile !== 'best' && r.tags?.includes('Remux')) s -= 2;
-  if (/\b(hc|hardsub|korsub|hcsubs?)\b/i.test(r.name)) s -= 2;
+  if (HARDSUB.test(r.name) || hardsubTwins.has(r)) s -= 2;
   if (/\b(dv|dovi|dolby ?vision)\b/i.test(r.name) && !/\bhdr(10)?\b/i.test(r.name)) s -= 1;
   if (want.audioLang) {
     const fit = languageFit(r.name, want.audioLang) - 1;
@@ -379,6 +392,7 @@ function limits(fits, want, kind) {
 }
 
 export function choose(found, want, kind, minAlive = ALIVE) {
+  markHardsubTwins(found);
   const none = kind === 'pack' ? 'No complete season pack clearly matches.' : 'No release clearly matches this title.';
   // Foreign-subtitle-only releases only when there's nothing else.
   const own = found.filter((r) => !foreignSubs(r.name, want.audioLang));
