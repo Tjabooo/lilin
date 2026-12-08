@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-for-you-tabs",
+  "date": "2026-12-08",
+  "title": "For you follows the tab you pick",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Films, Shows and Anime filter For you",
+      "text": "On the For you page, tapping Films, Shows, Anime or Asian drama now shows your For you picks for just that, instead of sending you back to Discover."
+    }
+  ]
+},
+{
   "id": "2026-12-08-episode-rows",
   "date": "2026-12-08",
   "title": "Tidier episode list on phones",

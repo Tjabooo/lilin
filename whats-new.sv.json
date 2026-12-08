@@ -1,4 +1,13 @@
 {
+  "2026-12-08-for-you-tabs": {
+    "title": "För dig följer fliken du väljer",
+    "items": {
+      "Films, Shows and Anime filter For you": {
+        "title": "Filmer, Serier och Anime filtrerar För dig",
+        "text": "På sidan För dig visar Filmer, Serier, Anime eller Asiatisk drama nu dina förslag för just det, i stället för att skicka dig tillbaka till Upptäck."
+      }
+    }
+  },
   "2026-12-08-episode-rows": {
     "title": "Snyggare avsnittslista på mobilen",
     "items": {

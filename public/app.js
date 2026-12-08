@@ -1033,7 +1033,9 @@ function restoreDiscoverHome() {
 
 function pickDiscover(changes) {
   if (changes.genre) leaveDiscoverHome();
-  Object.assign(disc, changes, { list: null });
+  // On For you, All · Films · Shows · Anime · Asian drama switch For you itself instead of dropping you on that tab's home.
+  const keep = changes.type && changes.type !== 'docs' && disc.list?.key === 'for-you' ? disc.list : null;
+  Object.assign(disc, changes, { list: keep });
   documentaries.reset();
   vibesUi.reset(); // vibes
   if (disc.genre && !genreFits(disc.genre)) disc.genre = null;
@@ -1064,7 +1066,7 @@ function discoverControls() {
     title: T('Customize home'), 'aria-label': T('Customize home'), onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'));
   return h('div', { class: 'discover-controls' },
     h('div', { class: 'dc-line' }, instantPage() ? segmented(TYPE_LABELS.slice(0, 3), allOnInstant(disc.type), (type) => pick({ type }), T('Show'))
-      : segmented(TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant, custom),
+      : segmented(disc.list?.key === 'for-you' ? TYPE_LABELS.filter(([t]) => t !== 'docs') : TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant, custom),
     disc.type !== 'docs' && !disc.genre && !instantPage() && chips);
 }
 const instantPage = () => state.route === 'discover/instant';
