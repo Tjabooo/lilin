@@ -1337,6 +1337,8 @@ export default {
   "closed {0} before it loaded": "stängde {0} innan den laddat klart",
   "stopped watching {0}": "slutade titta på {0}",
   "finished {0}": "såg klart {0}",
+  "added {0} to My list": "lade till {0} i Min lista",
+  "added {0} to the list {1}": "lade till {0} i listan {1}",
   "described {0} to MAGIc search": "beskrev {0} för MAGIc-sökningen",
   "searched for the line {0}": "sökte efter repliken {0}",
   "searched for {0}": "sökte efter {0}",

@@ -5184,7 +5184,12 @@ async function handleApi(req, res, url) {
       if (!profiles.canHaveProfile(user)) throw new HttpError(403, 'Lists aren’t available on this account.');
       const body = await readJson(req, 64 * 1024);
       let out;
-      if (lm[2] === 'add') out = { list: await lists.add(user.id, lm[1], body.key, { resolve: profileCard }) };
+      if (lm[2] === 'add') {
+        // resolve only runs for a title that isn't on the list yet, so a repeat add logs nothing.
+        let card = null;
+        out = { list: await lists.add(user.id, lm[1], body.key, { resolve: async (k) => (card = await profileCard(k)) }) };
+        if (card?.title) activity.record(req, 'list', card.year ? `${card.title} (${card.year})` : card.title, { quietMs: 10 * 60000, meta: { list: out.list?.name } });
+      }
       else if (lm[2] === 'remove') out = { list: lists.removeItem(user.id, lm[1], body.key) };
       else if (lm[2] === 'delete') { lists.remove(user.id, lm[1]); out = { ok: true }; }
       else out = { list: maker(lists.update(user.id, lm[1], body)) };
@@ -6096,7 +6101,10 @@ async function handleApi(req, res, url) {
     const details = await cachedTmdb(`/${type}/${tmdbId}`, {}, 3600 * 1000);
     // New episodes start after the one that aired last; what came before is the season to start with (watchlist.js).
     const flags = { saved: true, ...(type === 'tv' && !old?.baseline ? { baseline: baselineFrom(details) } : {}) };
-    watchlist.set(user.id, type, tmdbId, watchMeta(type, details), flags);
+    const meta = watchMeta(type, details);
+    watchlist.set(user.id, type, tmdbId, meta, flags);
+    // Activity: "added X to My list" (only a real add, not a re-save; quietMs stops add/remove/add from repeating it).
+    if (!(old?.saved || old?.follow)) activity.record(req, 'list', meta.year ? `${meta.title} (${meta.year})` : meta.title, { quietMs: 10 * 60000 });
     // A film that's already out goes on the list as a bookmark (watch later); only unreleased films wait and download.
     if (type === 'movie' && !old) {
       const rel = filmOut(details);

@@ -10680,6 +10680,7 @@ const ACTIVITY_TEXT = {
     ? (meta.why === 'ready' ? T('closed {0} before pressing play', d) : T('closed {0} before it loaded', d))
     : T('stopped watching {0}', d)),
   finished: (d) => T('finished {0}', d),
+  list: (d, meta) => (meta?.list ? T('added {0} to the list {1}', d, meta.list) : T('added {0} to My list', d)),
   search: (d, meta) => (meta?.mode === 'magic' ? T('described {0} to MAGIc search', d)
     : meta?.mode === 'lines' ? T('searched for the line {0}', d) : T('searched for {0}', d)),
   subtitles: (d) => T('got {0}', d),
@@ -10907,7 +10908,7 @@ const ACTIVITY_KIND = {
   exit: ['watch', 'pause'], finished: ['watch', 'check'], search: ['search', 'search'],
   download: ['download', 'download'], pause: ['download', 'pause'], resume: ['download', 'download'], upgrade: ['download', 'upgrade'],
   blocked: ['download', 'close'], slow: ['download', 'convert'], travel: ['download', 'phone'],
-  add: ['library', 'plus'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
+  add: ['library', 'plus'], list: ['library', 'bookmark'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
   invite: ['people', 'send'], joined: ['people', 'friends'], revoke: ['people', 'close'], signin: ['people', 'lock'], permission: ['people', 'rules'],
 };
 const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['search', 'Searches'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
