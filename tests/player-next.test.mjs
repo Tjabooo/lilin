@@ -110,7 +110,9 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     fetch: async () => ({ ok: true, body: { cancel: () => Promise.resolve() } }),
     leaveWatchRoom: () => { context.party = null; }, resetCasting() {}, clearSubTracks() {}, closeCcMenu() {}, closeAudioMenu() {}, resetAudioSelection() {},
     endSeek: () => { context.seeking = null; }, setSpinner() {}, updatePlayState() {}, updateTime() {}, showPlayerUi() {}, renderParty() {}, seekPreview: { load() {}, show() {} }, momentsUI: { stop() {}, sync() {} }, medialogUI: { settle() {} }, syncMedialogBtn() {}, ghostsUI: { stop() {}, sync() {}, closeTray() {}, trayOpen: () => false }, pauseScreen: { load() {}, wake() {} }, stayCredits: { load() {}, room() {} },
-    fillerGuide: { nextOptions: () => ({}), upNextNote: () => '' }, // filler: Skip filler off
+    fillerGuide: { nextOptions: () => ({}), upNextNote: () => '', upNextTag: () => null }, // filler: Skip filler off
+    followCarriedAudio() {}, // no language carried over from a Play now stream
+    rememberOpenPlayer() {}, // page-reload memory (sessionStorage)
     setupPlayerSubs() {}, watchAudio() {}, watchCastTargets() {}, canCastFromBrowser: false, browserVariant: () => 'browser',
     baseVariant: () => 'browser', wantedQuality: () => 'original', renderQualityMenu() {}, closeQualityMenu() {}, closeFsGuide() {}, qualityBtn: { hidden: true },
     fsElement: () => false, inPip: () => false, exitPip() {}, setTheme() {}, pageThemeColor: '#000', renderLibrary() {},

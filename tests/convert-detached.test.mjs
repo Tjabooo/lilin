@@ -14,6 +14,8 @@ const run = promisify(execFile);
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
 const RUNNER = fileURLToPath(new URL('../src/convert-runner.js', import.meta.url));
+// Test videos are a few KB: the converter's free-space floor (20 GB by default) would make a small /tmp wait forever.
+process.env.MIN_FREE_GB = '0';
 
 async function ffmpegReady(t) {
   try { await run(FFMPEG, ['-version']); await run(process.env.FFPROBE || 'ffprobe', ['-version']); return true; }

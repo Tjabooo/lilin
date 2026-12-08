@@ -16,6 +16,7 @@ function subtitles() {
   const requests = [], tracks = [], messages = [];
   const context = vm.createContext({ T: englishT, current: {}, subtitleGeneration: 0, secondGeneration: 0, ccActive: null, ccSecond: null, ccSync: null, ccSyncTimer: null,
     localStorage: { setItem() {} }, mediaId: () => 'example', jsonPost: value => value,
+    state: {}, prefs: () => ({}), // signed out: no saved subtitle language to update
     closeCcMenu() {}, applySubModes() {}, renderCcMenu() {}, watchSubSync() {}, clearTimeout() {},
     toast: message => messages.push(message), api: () => { const request = deferred(); requests.push(request); return request.promise; },
     video: { append: track => tracks.push(track), querySelectorAll: () => [...tracks] },

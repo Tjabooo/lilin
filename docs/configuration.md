@@ -51,6 +51,8 @@ See [remote-access.md](remote-access.md) for how accounts work and how to publis
 | `TMDB_REGION` | country in `TMDB_LANG` | Two-letter country whose cinema dates Discover's Coming soon shows first (`SE` = Swedish premieres). Streaming and disc dates come from anywhere. |
 | `TITLE_MUSIC` | `on` | A title page's **More details** lists its soundtrack albums and their songs, looked up on Wikidata and MusicBrainz (free open data, no key) the first time someone opens it, then kept for 30 days in `CACHE_DIR/title-music.json`. Also adds the Wikipedia link. `off` = no requests to those sites; crew, facts and links from TMDB still show. |
 | `FILLER_GUIDE` | `on` | The filler guide for long anime (Naruto, Bleach, One Piece, Black Clover…): episode lists tag filler and mixed canon/filler episodes and **Skip filler** lets Up next pass over filler. The guide comes from [Anime Filler List](https://www.animefillerlist.com) (free, no key), read one page at a time for anime in someone's library or opened, and kept in `CACHE_DIR/filler.json` (airing shows re-read weekly, finished ones every two months). Needs TMDB. `off` = no lookups, no tags, Skip filler does nothing. |
+| `IMDB_RATINGS` | `on` | Episode ratings fill TMDB's blanks (most anime have none there) from [IMDb's free datasets](https://datasets.imdbws.com), downloaded once a week (~300 MB) into `CACHE_DIR`. `off` = TMDB ratings only. |
+| `IMDB_DATASETS_URL` | `https://datasets.imdbws.com` | Where those datasets are downloaded from (a mirror, or a local server in tests). |
 
 ## Medialog
 

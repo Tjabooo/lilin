@@ -794,7 +794,7 @@ impl Player {
             settings.insert(String::from("subLang"), Value::String(String::from(lang)));
         }
         if lang.is_empty() {
-            cx.post_quiet("/api/me", serde_json::json!({ "subLang": "" }));
+            cx.post_quiet("/api/subs/off", serde_json::json!({}));
         }
     }
     fn set_subs(&mut self, cx: &mut Cx, lang: &str, name: &str) {
