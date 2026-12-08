@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-08-comment-pictures",
+  "date": "2026-12-08",
+  "title": "Pictures in profile comments",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Post a picture in a comment",
+      "text": "The Comments section on profiles now has a picture button in the write box. Add a photo or screenshot to a comment or a reply, with or without text. Tap a picture to see it full size."
+    }
+  ]
+},
+{
   "id": "2026-12-08-one-line-row-titles",
   "date": "2026-12-08",
   "title": "Tidier row headings",

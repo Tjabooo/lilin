@@ -83,7 +83,7 @@ export function allowUpload(userId, now = Date.now()) {
 }
 export const resetLimits = () => recent.clear(); // tests
 
-function run(args, timeoutMs = 30000) {
+export function run(args, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     let child;
     try { child = spawn(FFMPEG, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }); } catch (e) { return reject(e); }
@@ -96,10 +96,11 @@ function run(args, timeoutMs = 30000) {
 }
 
 // The ffmpeg arguments (pure, for tests): a still image only (image2, no patterns), first frame, shrunk to OUT_WIDTH,
-// no metadata, 8-bit 4:2:0.
-export function encodeArgs(input, output, format) {
-  const scale = `scale='min(${OUT_WIDTH},iw)':-2:flags=lanczos`;
-  const codec = format === 'webp' ? ['-vf', `${scale},format=yuv420p`, '-c:v', 'libwebp', '-quality', '82', '-compression_level', '4', '-f', 'webp']
+// no metadata, 8-bit 4:2:0. box (comment pictures): fit inside box x box instead, keeping see-through parts in WebP.
+export function encodeArgs(input, output, format, box = null) {
+  const scale = box ? `scale='min(${box},iw)':'min(${box},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos`
+    : `scale='min(${OUT_WIDTH},iw)':-2:flags=lanczos`;
+  const codec = format === 'webp' ? ['-vf', `${scale},format=${box ? 'yuva420p' : 'yuv420p'}`, '-c:v', 'libwebp', '-quality', '82', '-compression_level', '4', '-f', 'webp']
     : ['-vf', `${scale},format=yuvj420p`, '-c:v', 'mjpeg', '-q:v', '3', '-f', 'image2'];
   return ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', '-f', 'image2', '-pattern_type', 'none', '-i', input,
     '-frames:v', '1', '-map', '0:v:0', '-map_metadata', '-1', '-map_chapters', '-1', ...codec, output];

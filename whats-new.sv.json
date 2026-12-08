@@ -1,4 +1,13 @@
 {
+  "2026-12-08-comment-pictures": {
+    "title": "Bilder i profilkommentarer",
+    "items": {
+      "Post a picture in a comment": {
+        "title": "Lägg upp en bild i en kommentar",
+        "text": "Kommentarer på profiler har nu en bildknapp i skrivrutan. Lägg till ett foto eller en skärmbild i en kommentar eller ett svar, med eller utan text. Tryck på en bild för att se den i full storlek."
+      }
+    }
+  },
   "2026-12-08-one-line-row-titles": {
     "title": "Snyggare radrubriker",
     "items": {

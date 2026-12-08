@@ -489,31 +489,64 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   };
 
   const MAX_COMMENT = 500;
+  const PICTURE_MAX = 8 * 1024 * 1024;
   // The write box. reply: { thread, to } answers a comment (the thread is its top-level comment); else a new comment.
+  // The picture button adds one picture (shrunk here, re-encoded by the server); then the text may stay empty.
   function commentForm(ctx, d, reply = null) {
     const key = reply ? 'replyDraft' : 'commentDraft'; // a repaint (the editor, More, a like) keeps what you were typing
+    const picKey = reply ? 'replyPicture' : 'commentPicture'; // { blob, url } waiting to be posted
     const field = h('textarea', { class: 'pf-comment-field', rows: '1', maxlength: String(MAX_COMMENT), 'aria-label': reply ? T('Reply to {0}', reply.to.author.name) : T('Comment'),
       placeholder: reply ? T('Reply to {0}…', reply.to.author.name) : d.me ? T('Write on your profile…') : T('Write something to {0}…', d.person.name) });
     field.value = ctx[key] || '';
     const count = h('span', { class: 'pf-comment-count', 'aria-live': 'polite' });
     const send = h('button', { type: 'submit', class: 'pf-comment-send', 'aria-label': reply ? T('Post reply') : T('Post comment'), title: T('Post') }, icon('send'));
+    const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif', hidden: true });
+    const addPic = h('button', { type: 'button', class: 'pf-comment-pic-btn', 'aria-label': T('Add a picture'), title: T('Add a picture'), onclick: () => file.click() }, icon('image'));
+    const preview = h('div', { class: 'pf-comment-pic-draft' });
+    const showPicture = () => {
+      const pic = ctx[picKey];
+      addPic.hidden = Boolean(pic);
+      preview.replaceChildren(...(pic ? [h('img', { src: pic.url, alt: '' }),
+        h('button', { type: 'button', class: 'pf-comment-pic-x', 'aria-label': T('Remove picture'), title: T('Remove picture'), onclick: () => { dropPicture(); sync(); field.focus(); } }, icon('close'))] : []));
+      preview.hidden = !pic;
+    };
+    const dropPicture = () => { if (ctx[picKey]) URL.revokeObjectURL(ctx[picKey].url); ctx[picKey] = null; showPicture(); };
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0];
+      file.value = '';
+      if (!f) return;
+      addPic.disabled = true;
+      try {
+        const blob = await shrinkPicture(f);
+        if (blob.size > PICTURE_MAX) throw new Error(T('That picture is too large. Keep it under 8 MB.'));
+        dropPicture();
+        ctx[picKey] = { blob, url: URL.createObjectURL(blob) };
+        showPicture(); sync();
+      } catch (err) { toast(err.message); }
+      addPic.disabled = false;
+    });
     const sync = () => {
       ctx[key] = field.value;
       field.style.height = 'auto';
       field.style.height = `${Math.min(field.scrollHeight, 220)}px`;
       const left = MAX_COMMENT - field.value.length;
       count.textContent = left <= 60 ? String(left) : '';
-      send.disabled = !field.value.trim();
+      send.disabled = !field.value.trim() && !ctx[picKey];
     };
     const form = h('form', { class: `pf-comment-form${reply ? ' pf-reply-form' : ''}`, onsubmit: async (e) => {
       e.preventDefault();
       const text = field.value.trim();
-      if (!text || send.disabled) return;
+      const pic = ctx[picKey];
+      if ((!text && !pic) || send.disabled) return;
       send.disabled = true;
       field.readOnly = true;
+      addPic.disabled = true;
+      form.classList.toggle('is-sending', Boolean(pic));
       try {
-        const r = await api(`/api/profiles/${d.person.id}/comments`, jsonPost({ text, replyTo: reply ? reply.to.id : null }));
+        const image = pic ? await base64Of(pic.blob) : undefined;
+        const r = await api(`/api/profiles/${d.person.id}/comments`, jsonPost({ text, replyTo: reply ? reply.to.id : null, image }));
         ctx[key] = '';
+        if (pic) { URL.revokeObjectURL(pic.url); ctx[picKey] = null; }
         if (reply) { // keep the pages already open; just swap in this thread
           ctx.replyTo = null;
           const had = ctx.data.comments;
@@ -521,8 +554,10 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
           ctx.data.comments = { ...had, total: r.total, comments: had.comments.map((x) => (x.id === reply.thread ? { ...x, replies: thread ? thread.replies : [...(x.replies || []), r.comment] } : x)) };
         } else ctx.data.comments = { comments: r.comments, more: r.more, total: r.total, canPost: true };
         paint(ctx);
-      } catch (err) { toast(err.message); field.readOnly = false; send.disabled = false; field.focus(); }
-    } }, h('span', { class: 'pf-comment-me', 'aria-hidden': 'true' }, people.face(me(), { size: reply ? 28 : 36 })), h('div', { class: 'pf-comment-input' }, field, count), send);
+      } catch (err) { toast(err.message); field.readOnly = false; send.disabled = false; addPic.disabled = false; form.classList.remove('is-sending'); field.focus(); }
+    } }, h('span', { class: 'pf-comment-me', 'aria-hidden': 'true' }, people.face(me(), { size: reply ? 28 : 36 })),
+    h('div', { class: 'pf-comment-input' }, field, count, addPic, file, preview), send);
+    showPicture();
     field.addEventListener('input', sync);
     field.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); }
@@ -530,6 +565,44 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     });
     requestAnimationFrame(() => { sync(); if (reply && ctx.focusReply) { ctx.focusReply = false; field.focus(); field.setSelectionRange(field.value.length, field.value.length); } });
     return form;
+  }
+
+  // A picture for a comment: turned the right way up and shrunk to fit 2048 px (most phone photos go from several MB to
+  // a few hundred KB). PNG, WebP and GIF go as PNG so see-through parts survive; photos go as JPEG.
+  async function shrinkPicture(f) {
+    try {
+      const bmp = await createImageBitmap(f);
+      const scale = Math.min(1, 2048 / bmp.width, 2048 / bmp.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      bmp.close?.();
+      let blob = /png|webp|gif/.test(f.type) ? await new Promise((r) => canvas.toBlob(r, 'image/png')) : null;
+      if (!blob?.size || blob.size > 4 * 1024 * 1024) blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
+      if (blob?.size) return blob;
+    } catch { /* the server takes the file as it is */ }
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) throw new Error(T('Use a JPEG, PNG or WebP picture.'));
+    return f;
+  }
+  const base64Of = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(',') + 1));
+    r.onerror = () => reject(new Error(T('That picture couldn’t be read. Try another one.')));
+    r.readAsDataURL(blob);
+  });
+
+  // A comment's picture, big: fills the screen over everything; a tap or Escape closes it.
+  function viewPicture(img) {
+    const box = h('div', { class: 'pf-pic-view', role: 'dialog', 'aria-label': T('Picture'), tabindex: '-1' },
+      h('img', { src: img.url, alt: '' }),
+      h('button', { type: 'button', class: 'icon-btn pf-pic-view-x', 'aria-label': T('Close') }, icon('close')));
+    const close = () => { box.remove(); document.removeEventListener('keydown', key, true); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+    box.addEventListener('click', close);
+    document.addEventListener('keydown', key, true);
+    document.body.append(box);
+    box.focus();
   }
 
   // "5 min ago", "yesterday", then the date
@@ -572,7 +645,9 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
           h('button', { type: 'button', class: 'pf-comment-name', onclick: toAuthor }, c.author.name),
           h('time', { datetime: when.toISOString(), title: when.toLocaleString(locale()) }, ago(c.created)),
           c.canDelete && h('button', { type: 'button', class: 'pf-comment-del', 'aria-label': T('Delete comment'), title: T('Delete comment'), onclick: (e) => deleteComment(ctx, c, e.currentTarget) }, icon('trash'))),
-        h('p', { class: 'pf-comment-text' }, c.text),
+        c.text && h('p', { class: 'pf-comment-text' }, c.text),
+        c.image && h('button', { type: 'button', class: 'pf-comment-pic', 'aria-label': T('Open picture'), onclick: () => viewPicture(c.image) },
+          h('img', { src: c.image.url, alt: '', loading: 'lazy', decoding: 'async', width: String(c.image.width || ''), height: String(c.image.height || '') })),
         actions.length > 0 && h('div', { class: 'pf-comment-acts' }, actions),
         replies.length > 0 && h('ul', { class: 'pf-replies' }, replies.map((x) => commentRow(ctx, x, c.id))),
         replyTo && commentForm(ctx, d, { thread: c.id, to: replyTo })));

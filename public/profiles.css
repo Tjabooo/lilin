@@ -833,3 +833,31 @@ span.pf-comment-like { pointer-events: none; }
 .pf-reply-form .pf-comment-send { width: 36px; height: 36px; }
 .pf-reply-form .pf-comment-field { min-height: 36px; padding: 7px 11px; font-size: 14px; }
 .pf-fav-anime-more { display: block; margin: 4px auto 0; }
+
+/* Comments: pictures. A picture button sits in the write box; the picked one shows as a thumbnail under it. */
+.pf-comment-input .pf-comment-field { padding-right: 42px; }
+.pf-comment-input .pf-comment-count { right: 44px; }
+.pf-comment-pic-btn { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--text-2);
+  background: none; border: 0; border-radius: var(--r-xs); transition: color var(--d-2); }
+.pf-comment-pic-btn:hover, .pf-comment-pic-btn:focus-visible { color: var(--pf-accent); }
+.pf-comment-pic-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
+.pf-comment-pic-btn:disabled { opacity: .4; }
+.pf-reply-form .pf-comment-pic-btn { width: 32px; height: 32px; }
+.pf-comment-pic-draft { position: relative; width: fit-content; margin-top: 8px; }
+.pf-comment-pic-draft[hidden] { display: none; }
+.pf-comment-pic-draft img { display: block; max-width: min(220px, 100%); max-height: 160px; border-radius: var(--r-sm); border: 1px solid var(--hairline); }
+.pf-comment-pic-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; color: #fff;
+  background: rgb(0 0 0 / .65); border: 0; border-radius: 50%; backdrop-filter: blur(6px); }
+.pf-comment-pic-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.pf-comment-form.is-sending .pf-comment-pic-draft img { opacity: .5; }
+.pf-comment-form.is-sending .pf-comment-pic-x { display: none; }
+.pf-comment-pic { display: block; width: fit-content; max-width: 100%; margin: 6px 0 0; padding: 0; background: color-mix(in srgb, var(--text) 5%, transparent);
+  border: 1px solid var(--hairline); border-radius: var(--r-sm); overflow: hidden; cursor: zoom-in; }
+.pf-comment-pic img { display: block; width: auto; height: auto; max-width: min(100%, 360px); max-height: 320px; }
+.is-reply .pf-comment-pic img { max-width: min(100%, 280px); max-height: 240px; }
+.pf-pic-view { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgb(0 0 0 / .9); cursor: zoom-out; animation: pf-pic-in var(--d-2) var(--ease-out); }
+.pf-pic-view img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-xs); }
+.pf-pic-view-x { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; color: #fff; }
+@keyframes pf-pic-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pf-pic-view { animation: none; } }

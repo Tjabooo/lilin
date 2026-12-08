@@ -42,6 +42,7 @@ import { isAccountId } from './account-ids.js';
 import { ENV_FILE } from './env.js';
 import * as profileBanner from './profile-banner.js'; // profiles: banners people upload
 import * as profileComments from './profile-comments.js'; // the Comments section on profiles
+import * as commentImages from './comment-images.js'; // profiles: pictures in comments
 import * as profileHidden from './profile-hidden.js'; // hide from profile: titles kept off someone's profile
 import * as letterboxd from './letterboxd.js'; // profiles: a linked Letterboxd account's diary, stars and reviews
 import * as animeMap from './anime-map.js'; // MAL / AniList ids → Lilin titles (anime-list posters open the title page)
@@ -408,6 +409,7 @@ notices.initNotices({ dataDir: DATA_DIR });
 friends.initFriends(); // friends: friend_links in .lilin.db
 profiles.initProfiles(); // profiles: profiles in .lilin.db
 profileBanner.initBanners({ dataDir: DATA_DIR }); // profiles: uploaded banners in .lilin-banners
+commentImages.initCommentImages({ dataDir: DATA_DIR }); // profiles: comment pictures in .lilin-comment-images
 letterboxd.initLetterboxd(); // letterboxd: linked accounts and what was imported from them
 // Linked Letterboxd feeds are read again every few hours (letterboxd.SYNC_EVERY); checked every 20 minutes.
 setInterval(() => letterboxd.syncRound().catch((e) => console.log(`[letterboxd] ${e.message || e}`)), 20 * 60 * 1000).unref();
@@ -5666,9 +5668,10 @@ async function handleApi(req, res, url) {
         if (p === '/api/profiles/me/letterboxd/import' && req.method === 'GET') return sendJson(res, 200, letterboxdImports.get(user.id) || { state: 'none' });
         throw new HttpError(404, 'Not found.');
       }
-      // Comments (profile-comments.js): GET ?offset= pages, POST { text, replyTo } posts, POST /comments/<id>/delete
-      // deletes, /like { on } likes, /report sends it to the owner's idea box (under Bugs).
-      if ((m = p.match(/^\/api\/profiles\/(\d{1,9})\/comments(?:\/(\d{1,12})\/(delete|like|report))?$/))) {
+      // Comments (profile-comments.js): GET ?offset= pages, POST { text, replyTo, image } posts (image: a picture's
+      // bytes in base64, comment-images.js), POST /comments/<id>/delete deletes, /like { on } likes, /report sends it to
+      // the owner's idea box (under Bugs), GET /comments/<id>/image is its picture.
+      if ((m = p.match(/^\/api\/profiles\/(\d{1,9})\/comments(?:\/(\d{1,12})\/(delete|like|report|image))?$/))) {
         const target = accounts.userById(Number(m[1]));
         if (!target) throw new HttpError(404, 'No such profile.');
         // friends: Restrict. Restricted people have no comments at all, not even on their own page.
@@ -5676,6 +5679,13 @@ async function handleApi(req, res, url) {
         const sight = profiles.access(user, target);
         const on = sight === 'self' || (sight === 'full' && profiles.profileOf(target).sections.some((s) => s.id === 'comments' && s.on));
         if (!on) throw new HttpError(403, 'Comments aren’t open on this profile.');
+        if (m[3] === 'image') {
+          const id = req.method === 'GET' && profileComments.pictureOf(target.id, Number(m[2]));
+          const found = id && commentImages.pictureFile(id);
+          if (!found) throw new HttpError(404, 'No picture.');
+          res.writeHead(200, { 'Content-Type': found.type, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline', 'Cache-Control': 'private, max-age=31536000, immutable' });
+          return res.end(await fs.promises.readFile(found.file));
+        }
         if (m[2] && req.method !== 'POST') throw new HttpError(404, 'Not found.');
         if (m[3] === 'delete') {
           profileComments.remove(user, m[2]);
@@ -5701,16 +5711,24 @@ async function handleApi(req, res, url) {
         }
         if (req.method === 'POST') {
           writer();
-          const body = await readJson(req, 8 * 1024);
-          const comment = profileComments.add(user, target.id, body.text, Date.now(), body.replyTo == null ? null : Number(body.replyTo));
+          const body = await readJson(req, Math.ceil(commentImages.IMAGE_MAX * 4 / 3) + 16 * 1024);
+          let picture = null;
+          if (body.image) {
+            const buf = Buffer.from(String(body.image), 'base64');
+            commentImages.checkPicture(buf); // a wrong file says so before it counts against the limit
+            if (!commentImages.allowPicture(user.id)) throw Object.assign(new HttpError(429, 'That’s a lot of pictures. Try again in an hour.'), { retryAfter: 3600 });
+            picture = await commentImages.preparePicture(buf);
+          }
+          const comment = profileComments.add(user, target.id, body.text, Date.now(), body.replyTo == null ? null : Number(body.replyTo), picture);
+          const said = (comment.text || '📷 Picture').slice(0, 140);
           const link = `/#@${profiles.profileOf(target).handle}`;
           const told = new Set([user.id]);
           const answered = comment.replyingTo?.authorId;
           if (answered && !told.has(answered)) {
             told.add(answered);
-            notify([answered], 'comment', { title: `${user.name || 'Someone'} replied to your comment`, body: comment.text.slice(0, 140), url: link, tag: `comment-${comment.parent}` });
+            notify([answered], 'comment', { title: `${user.name || 'Someone'} replied to your comment`, body: said, url: link, tag: `comment-${comment.parent}` });
           }
-          if (!told.has(target.id)) notify([target.id], 'comment', { title: `${user.name || 'Someone'} commented on your Lilin profile`, body: comment.text.slice(0, 140), url: link, tag: `comment-${target.id}` });
+          if (!told.has(target.id)) notify([target.id], 'comment', { title: `${user.name || 'Someone'} commented on your Lilin profile`, body: said, url: link, tag: `comment-${target.id}` });
           delete comment.replyingTo;
           return sendJson(res, 200, { comment, ...profileComments.list(user, target.id) });
         }

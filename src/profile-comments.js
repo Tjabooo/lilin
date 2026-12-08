@@ -4,11 +4,13 @@
 // profile (then nobody can post or read them) and delete any comment on their page; everyone can delete their own.
 // Deleting a comment takes its replies with it. Lilin's owners can delete any comment too, but an owner peeking at a
 // page that isn't shared with them can't post on it. Reports go to the owner's idea box (server.js).
-// Plain text only (shown as text, never HTML), at most MAX_COMMENT characters, a few a minute per person.
+// Plain text only (shown as text, never HTML), at most MAX_COMMENT characters, a few a minute per person. A comment can
+// carry one picture (comment-images.js; then the text may be empty); it goes when the comment goes.
 // Restricted people (accounts.isRestricted) have no comments: what they wrote before is hidden (not deleted) while
 // they're restricted, their likes don't count, and they can't reply to, like or report anything (server.js).
 import { database, userById, restrictedIds } from './accounts.js';
 import { cleanBio } from './profiles.js';
+import { keepPicture, dropPicture, removePictures, sweepPictures } from './comment-images.js';
 
 export const MAX_COMMENT = 500;
 export const PAGE = 20;
@@ -37,7 +39,13 @@ function db() {
       d.exec('ALTER TABLE profile_comments ADD COLUMN parent_id INTEGER REFERENCES profile_comments(id) ON DELETE CASCADE');
       d.exec('CREATE INDEX IF NOT EXISTS profile_comments_by_parent ON profile_comments (parent_id)');
     }
+    if (!d.prepare('PRAGMA table_info(profile_comments)').all().some((c) => c.name === 'image')) {
+      d.exec('ALTER TABLE profile_comments ADD COLUMN image TEXT; ALTER TABLE profile_comments ADD COLUMN image_w INTEGER; ALTER TABLE profile_comments ADD COLUMN image_h INTEGER;');
+    }
     ready.add(d);
+    // pictures whose comment went with a deleted account (ON DELETE CASCADE leaves the files)
+    const kept = new Set(d.prepare('SELECT id FROM profile_comments WHERE image IS NOT NULL').all().map((r) => r.id));
+    try { sweepPictures((id) => kept.has(id)); } catch (e) { console.log(`[comment pictures] sweep: ${e.message}`); }
   }
   return d;
 }
@@ -61,6 +69,7 @@ function shape(r, viewer, hidden = restrictedIds()) {
   if (!a || hidden.has(a.id)) return null;
   return {
     id: r.id, parent: r.parent_id || null, text: r.body, created: r.created_at,
+    image: r.image ? { url: `/api/profiles/${r.profile_id}/comments/${r.id}/image`, width: r.image_w, height: r.image_h } : null,
     author: { id: a.id, name: a.name, avatar: a.avatar, handle: r.handle || null },
     likes: r.likes, liked: Boolean(r.liked), mine: viewer.id === r.author_id,
     canDelete: viewer.id === r.author_id || viewer.id === r.profile_id || Boolean(viewer.isOwner),
@@ -100,10 +109,14 @@ export function get(viewer, id) {
 
 // A new comment by author on profileId's page (the caller checks the author may see the whole page). replyTo: a
 // comment on the same page; a reply to a reply goes in that reply's thread. Returns it with replyingTo (the comment
-// answered, for the notification).
-export function add(author, profileId, text, now = Date.now(), replyTo = null) {
+// answered, for the notification). picture: one made by comment-images.preparePicture, filed under the new comment's
+// id here (and thrown away when the comment fails).
+export function add(author, profileId, text, now = Date.now(), replyTo = null, picture = null) {
+  try { return addComment(author, profileId, text, now, replyTo, picture); } catch (e) { dropPicture(picture); throw e; }
+}
+function addComment(author, profileId, text, now, replyTo, picture) {
   const body = cleanBio(text);
-  if (!body) throw fail(400, 'Write something first.');
+  if (!body && !picture) throw fail(400, 'Write something first.');
   if (body.length > MAX_COMMENT) throw fail(400, `Keep it under ${MAX_COMMENT} characters.`);
   let parent = null;
   if (replyTo != null) {
@@ -113,8 +126,11 @@ export function add(author, profileId, text, now = Date.now(), replyTo = null) {
   if (!allowed(author.id, now)) throw Object.assign(fail(429, 'That’s a lot of comments. Wait a minute.'), { retryAfter: 60 });
   recent.get(author.id).push(now);
   const threadId = parent ? parent.parent_id || parent.id : null;
-  const id = db().prepare('INSERT INTO profile_comments (profile_id, author_id, body, created_at, parent_id) VALUES (?, ?, ?, ?, ?)')
-    .run(profileId, author.id, body, now, threadId).lastInsertRowid;
+  const id = db().prepare('INSERT INTO profile_comments (profile_id, author_id, body, created_at, parent_id, image, image_w, image_h) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(profileId, author.id, body, now, threadId, picture ? picture.ext : null, picture ? picture.width : null, picture ? picture.height : null).lastInsertRowid;
+  if (picture) {
+    try { keepPicture(picture, id); } catch (e) { db().prepare('DELETE FROM profile_comments WHERE id = ?').run(id); throw e; }
+  }
   return { ...get(author, id), replyingTo: parent ? { id: parent.id, authorId: parent.author_id } : null };
 }
 
@@ -131,6 +147,7 @@ export function remove(viewer, id) {
     db().prepare(`DELETE FROM profile_comments WHERE id IN (${marks})`).run(...ids);
     db().exec('COMMIT');
   } catch (e) { db().exec('ROLLBACK'); throw e; }
+  removePictures(ids);
   return r.profile_id;
 }
 
@@ -149,5 +166,11 @@ export function reportable(viewer, profileId, id) {
   const r = rowOf(id);
   if (!r || r.profile_id !== profileId) throw fail(404, 'That comment is gone.');
   if (r.author_id === viewer.id) throw fail(400, 'That’s your own comment. You can delete it instead.');
-  return { id: r.id, text: r.body, author: userById(r.author_id)?.name || 'Someone' };
+  return { id: r.id, text: r.image ? `${r.body}${r.body ? ' ' : ''}[with a picture]` : r.body, author: userById(r.author_id)?.name || 'Someone' };
+}
+
+// A comment's picture on profileId's page: the comment's id, or null (no picture, gone, or hidden while restricted).
+export function pictureOf(profileId, id) {
+  const r = rowOf(id);
+  return r && r.profile_id === profileId && r.image ? r.id : null;
 }

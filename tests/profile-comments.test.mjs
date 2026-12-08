@@ -104,3 +104,54 @@ test('reports: not your own, only on that page', () => {
   assert.throws(() => comments.reportable(ben, anna.id, c.id), { status: 400 });
   assert.throws(() => comments.reportable(anna, ben.id, c.id), { status: 404 });
 });
+
+// A real PNG (solid colour) built here, so the picture tests need nothing but ffmpeg.
+import zlib from 'node:zlib';
+import { spawnSync } from 'node:child_process';
+import * as pictures from '../src/comment-images.js';
+function realPng(w, h) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const t = Buffer.from(type, 'ascii'); const out = Buffer.alloc(12 + data.length); out.writeUInt32BE(data.length, 0); t.copy(out, 4); data.copy(out, 8); out.writeUInt32BE(crc(Buffer.concat([t, data])), 8 + data.length); return out; };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const rows = Buffer.alloc((w * 3 + 1) * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rows.set([200, 60, 30], y * (w * 3 + 1) + 1 + x * 3);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+const hasFfmpeg = spawnSync(process.env.FFMPEG || 'ffmpeg', ['-version'], { windowsHide: true }).status === 0;
+
+test('pictures: checked by their bytes, fitted size, limited per hour', () => {
+  assert.throws(() => pictures.checkPicture(Buffer.from('<svg></svg>')), (e) => e.status === 415);
+  assert.throws(() => pictures.checkPicture(Buffer.alloc(0)), (e) => e.status === 400);
+  assert.equal(pictures.checkPicture(realPng(40, 30)).width, 40);
+  assert.deepEqual(pictures.fitted(3200, 1600), { width: 1600, height: 800 });
+  assert.deepEqual(pictures.fitted(300, 200), { width: 300, height: 200 });
+  pictures.resetPictureLimits();
+  for (let i = 0; i < pictures.IMAGES_PER_HOUR; i++) assert.ok(pictures.allowPicture(7, 1000));
+  assert.equal(pictures.allowPicture(7, 1000), false);
+  assert.ok(pictures.allowPicture(7, 1000 + 3600_001));
+});
+
+test('a comment with only a picture: posted, served, gone with the comment', { skip: !hasFfmpeg && 'no ffmpeg' }, async () => {
+  const { anna, ben } = setup();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-comment-pics-'));
+  pictures.initCommentImages({ dataDir: dir });
+  assert.throws(() => comments.add(ben, anna.id, '   ', 5000), (e) => e.status === 400); // no text, no picture
+  const pic = await pictures.preparePicture(realPng(64, 48));
+  const c = comments.add(ben, anna.id, '', 5000, null, pic);
+  assert.equal(c.text, '');
+  assert.deepEqual(c.image, { url: `/api/profiles/${anna.id}/comments/${c.id}/image`, width: 64, height: 48 });
+  assert.equal(comments.pictureOf(anna.id, c.id), c.id);
+  assert.equal(comments.pictureOf(ben.id, c.id), null); // not on that page
+  const file = pictures.pictureFile(c.id);
+  assert.ok(file && fs.statSync(file.file).size > 0);
+  assert.match(comments.reportable(anna, anna.id, c.id).text, /picture/);
+  const reply = comments.add(anna, anna.id, 'nice', 5001, c.id, await pictures.preparePicture(realPng(20, 20)));
+  assert.ok(pictures.pictureFile(reply.id));
+  comments.remove(anna, c.id); // the comment and its reply, pictures too
+  assert.equal(pictures.pictureFile(c.id), null);
+  assert.equal(pictures.pictureFile(reply.id), null);
+  // a comment that fails takes its waiting picture with it
+  const lost = await pictures.preparePicture(realPng(20, 20));
+  assert.throws(() => comments.add(ben, anna.id, 'x'.repeat(comments.MAX_COMMENT + 1), 5002, null, lost), (e) => e.status === 400);
+  assert.equal(fs.existsSync(lost.file), false);
+});
