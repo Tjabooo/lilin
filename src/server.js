@@ -978,7 +978,7 @@ export function titlePage(type, d) {
 export const seasonEpisodes = (d) => (d.episodes || []).map((e) => ({
   number: e.episode_number, name: e.name || null, overview: e.overview || '', runtime: e.runtime || null,
   airDate: e.air_date || null, still: e.still_path ? `${TMDB_IMG}w300${e.still_path}` : null,
-  ...(episodeCredits(e) ? { credits: episodeCredits(e) } : {}), // details: the episode's director, writers, guests
+  ...(episodeCredits(e, d.credits?.cast) ? { credits: episodeCredits(e, d.credits?.cast) } : {}), // details: director, writers, cast
 }));
 
 async function discoverList(key, page = 1) {
@@ -6006,7 +6006,8 @@ async function handleApi(req, res, url) {
   // One season's episodes with descriptions, running times and air dates, for a title page's episode list.
   if ((m = p.match(/^\/api\/tv\/(\d+)\/season\/(\d+)$/))) {
     if (!tmdbOn()) return sendJson(res, 200, { episodes: [] });
-    const d = await cachedTmdb(`/tv/${m[1]}/season/${m[2]}`, {}, 6 * 3600 * 1000);
+    // credits: the season's regular cast, the episode credits' Starring row (details.js episodeCredits)
+    const d = await cachedTmdb(`/tv/${m[1]}/season/${m[2]}`, { append_to_response: 'credits' }, 6 * 3600 * 1000);
     return sendJson(res, 200, { episodes: seasonEpisodes(d) });
   }
   // ratings: every season's TMDB episode scores for the folded Ratings grid (episode-ratings.js), from the same cached

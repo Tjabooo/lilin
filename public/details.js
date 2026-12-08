@@ -220,6 +220,7 @@ export function createTitleDetails({ h, api, me, searchOn, fmtRuntime }) {
     const rows = [
       c.directors?.length && row(T('Directed by'), ...names(c.directors)),
       c.writers?.length && row(T('Written by'), ...names(c.writers)),
+      c.starring?.length && row(T('Starring'), ...names(c.starring)),
       c.guests?.length && row(T('Guest stars'), ...names(c.guests)),
     ].filter(Boolean).flat();
     if (!rows.length) return null;

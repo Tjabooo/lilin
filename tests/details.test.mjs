@@ -117,6 +117,16 @@ test('episode credits: director, writers, guests; nothing when TMDB has none', (
     directors: [{ id: 1, name: 'Michelle MacLaren' }], writers: [{ id: 5, name: 'Peter Gould' }],
     guests: [{ id: 9, name: 'Giancarlo Esposito', character: 'Gus Fring' }, { id: 10, name: 'Nobody' }],
   });
+  // The season's regulars star; guests are only the known ones, best known first, never uncredited or a regular.
+  const s = episodeCredits({ guest_stars: [
+    { id: 20, name: 'Georgina Bitmead', character: 'Young Julie', popularity: 0.3 },
+    { id: 21, name: 'Pavel Actor', character: 'Pavel (uncredited)', popularity: 3 },
+    { id: 22, name: 'Small Star', character: 'Doctor', popularity: 1.2 },
+    { id: 23, name: 'Big Star', character: 'Villain', popularity: 9 },
+    { id: 1, name: 'Keeley Hawes', character: 'Julie Green', popularity: 5 },
+  ] }, [{ id: 2, name: 'Freddie Highmore', character: 'Edward Green', order: 1 }, { id: 1, name: 'Keeley Hawes', character: 'Julie Green', order: 0 }]);
+  assert.deepEqual(s.starring.map((p) => p.name), ['Keeley Hawes', 'Freddie Highmore']);
+  assert.deepEqual(s.guests.map((p) => p.name), ['Big Star', 'Small Star']);
 });
 
 test('soundtrack search hits must be the same title from the right years', () => {

@@ -297,6 +297,7 @@ export default {
   "Couldn’t load the details. Try again in a moment.": "Kunde inte hämta detaljerna. Försök igen om en stund.",
   "Credits": "Medverkande",
   "Guest stars": "Gästroller",
+  "Starring": "I huvudrollerna",
   "Waiting for the download": "Väntar på nedladdningen",
   "Waiting for the download · starts in about {0}": "Väntar på nedladdningen · börjar om ungefär {0}",
   "Switching to full quality": "Byter till full kvalitet",

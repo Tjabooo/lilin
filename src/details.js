@@ -169,9 +169,12 @@ export function shapeDetails(type, id, d, { country = 'US' } = {}) {
   return { people: peopleGroups(type, d), facts: titleFacts(type, d, country), keywords: titleKeywords(type, d), links: titleLinks(type, id, d) };
 }
 
-// An episode's own director, writers and guest stars (TMDB season answers carry them), for the episode
-// list. Empty when TMDB has none, so the list stays exactly as it was.
-export function episodeCredits(e) {
+// An episode's own director, writers and cast, for the episode list. Empty when TMDB has none, so the list stays
+// exactly as it was. Starring: the season's regular cast (seasonCast: the season answer's credits.cast), the people
+// you know. Guest stars: only ones people may know (TMDB popularity 1+ when it says, never "(uncredited)"), best known
+// first; TMDB's raw guest list is mostly one-scene parts like "Young Julie" or "Check In Lady" (ebi 2026-12-08).
+const castPerson = (g) => ({ id: validId(g.id) ? g.id : null, name: cleanName(g.name), ...(cleanName(g.character) ? { character: cleanName(g.character) } : {}) });
+export function episodeCredits(e, seasonCast = []) {
   const crew = Array.isArray(e?.crew) ? e.crew : [];
   const pick = (jobs) => {
     const seen = new Map();
@@ -180,10 +183,15 @@ export function episodeCredits(e) {
   };
   const directors = pick(['Director']);
   const writers = pick(['Writer', 'Teleplay', 'Story', 'Screenplay']);
-  const guests = (Array.isArray(e?.guest_stars) ? e.guest_stars : []).filter((g) => cleanName(g?.name)).slice(0, 6)
-    .map((g) => ({ id: validId(g.id) ? g.id : null, name: cleanName(g.name), ...(cleanName(g.character) ? { character: cleanName(g.character) } : {}) }));
-  if (!directors.length && !writers.length && !guests.length) return null;
-  return { directors, writers, guests };
+  const starring = (Array.isArray(seasonCast) ? seasonCast : []).filter((g) => cleanName(g?.name))
+    .sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).slice(0, 5).map(castPerson);
+  const regulars = new Set(starring.map((g) => g.id ?? g.name));
+  const guests = (Array.isArray(e?.guest_stars) ? e.guest_stars : [])
+    .filter((g) => cleanName(g?.name) && !/\(uncredited\)/i.test(g.character || '') && !(Number.isFinite(g.popularity) && g.popularity < 1))
+    .map((g, i) => ({ g, i })).sort((a, b) => (b.g.popularity ?? 0) - (a.g.popularity ?? 0) || a.i - b.i).map((x) => x.g)
+    .map(castPerson).filter((g) => !regulars.has(g.id ?? g.name)).slice(0, 4);
+  if (!directors.length && !writers.length && !starring.length && !guests.length) return null;
+  return { directors, writers, ...(starring.length ? { starring } : {}), guests };
 }
 
 // ---------- music (Wikidata + MusicBrainz) ----------

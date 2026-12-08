@@ -9,6 +9,10 @@
       "Episode credits are readable on a phone": {
         "title": "Avsnittens medverkande går att läsa på mobilen",
         "text": "När man öppnade ett avsnitts medverkande på mobilen trycktes namnen ihop i en kolumn bara några bokstäver bred. Beskrivningen och medverkande använder nu hela bredden under bilden."
+      },
+      "Episode credits show the main cast": {
+        "title": "Avsnittens medverkande visar huvudrollerna",
+        "text": "Ett avsnitts medverkande börjar nu med seriens huvudroller under I huvudrollerna. Gästroller visar bara skådespelare du kanske känner igen, inte varenda liten roll."
       }
     }
   },

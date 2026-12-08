@@ -13,6 +13,11 @@
       "kind": "fix",
       "title": "Episode credits are readable on a phone",
       "text": "Opening an episode’s credits on a phone squeezed the names into a column a few letters wide. The description and credits now use the full width under the picture."
+    },
+    {
+      "kind": "improved",
+      "title": "Episode credits show the main cast",
+      "text": "An episode’s credits now start with the show’s main cast under Starring. Guest stars only lists people you might know, instead of every small part."
     }
   ]
 },
