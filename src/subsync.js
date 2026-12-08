@@ -251,6 +251,9 @@ async function syncFile(srt, video, fromBackup = false, prior = null) {
   const backup = backupPath(srt);
   const before = stamp(srt);
   const text = decode(await fs.promises.readFile(fromBackup ? backup : srt), srt);
+  // Replaced between the stamp and the read: what was read isn't the file that was stamped, so no result about it
+  // stands (the new file is checked on its next showing).
+  if (stamp(srt) !== before) throw Object.assign(new Error('The subtitle file was replaced while its timing was checked.'), { superseded: true });
   const cues = parseCues(text);
   if (cues.length < MIN_CUES) return { state: 'unsure', reference: null, error: 'Too few lines to check the timing.' };
   const lang = (/\.([a-z]{2,3}(?:-[a-z]{2})?)\.(?:[\w-]+\.)?srt$/i.exec(srt)?.[1] || '').toLowerCase();
