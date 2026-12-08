@@ -1,5 +1,7 @@
 # Torrent VPN (Windows)
 
+On Linux, see [linux/README.md](linux/README.md).
+
 Puts qBittorrent, and only qBittorrent, behind a WireGuard VPN, so peers and trackers see the
 VPN's address instead of yours. Lilin, remote access, DNS and everything else on the machine keep
 the normal connection. It fails closed: if the tunnel is down, torrents stop moving instead of

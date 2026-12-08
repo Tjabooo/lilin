@@ -233,7 +233,7 @@ only when something happened or needs you.
 | `NVENC_SESSION_LIMIT` | `8` | Hardware encodes the GPU runs at once. |
 | `LOAD_SAMPLER` | on (Windows, Linux) | `off` stops sampling the machine (Windows performance counters, Linux `/proc`) and `nvidia-smi` every 5 seconds. Not available on other systems. |
 | `NVIDIA_SMI` | `nvidia-smi` on PATH | Full path to `nvidia-smi`. |
-| `TORRENT_VPN_STATUS` | `%ProgramData%\TorrentVpn-Status\status.json` on Windows | Status file written by [tools/torrent-vpn](../tools/torrent-vpn/README.md). |
+| `TORRENT_VPN_STATUS` | `%ProgramData%\TorrentVpn-Status\status.json` on Windows | Status file written by [tools/torrent-vpn](../tools/torrent-vpn/README.md). On Linux set it to `/var/lib/torrent-vpn/status.json` ([tools/torrent-vpn/linux](../tools/torrent-vpn/linux/README.md)). |
 
 ## Clips
 
