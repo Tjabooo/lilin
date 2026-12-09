@@ -250,6 +250,7 @@ src/
   house.js, load.js, screentime.js, clips.js, invites.js, activity.js, live.js, network.js
   social.js, reviews.js thumbs, Popular, Wrapped, watch parties; stars + written reviews
   profiles.js, taste-match.js  profile pages; Taste match on a friend's profile
+  time-plan.js       what fits in the time you have, a show's time to finish (sums shared with the page: public/time-plan.js)
   match.js           Pick together (swipe to match)
   quote-search.js    Quote search: the subtitle line index (CACHE_DIR/lines.db) and Search's Lines group
   setup/             wizard, detection, integrations, services, packages, backups
@@ -341,6 +342,8 @@ The web client uses a JSON API that can also be scripted. `<kind>` is `lib` for 
 | `GET` | `/api/whats-new` | Every update's notes (`updates`, newest first) and the newest one you've seen (`seen`); `/api/status` carries `whatsNew: { latest, unseen, build }` |
 | `GET`, `POST` | `/api/me/progress` | Where you stopped watching (`{ ref, time, duration }`; `time: null` = finished). The player adds `{ watched, about: { titleKey, title, season, episode }, room }`: seconds really played since the last save, logged per day in `watch_log` (capped at ~2x the time that passed) |
 | `GET` | `/api/me/wrapped?year=` | Lilin Wrapped: your year from `watch_log`, `watch_company` and `ratings` |
+| `GET` | `/api/me/fits?min=&or=&tz=&type=` | "Got 45 minutes?" on Discover (src/time-plan.js): what fits in the time you have. `min`: `20`, `45`, `90`, `150` (open-ended), `bed` (until your usual bedtime) or `auto` (bedtime when it's late and known, else `or`); `tz`: the browser's `getTimezoneOffset()`; `type`: the Discover tab. → `{ budget: { choice, minutes, open, bedMinutes }, total, items: [{ kind: finish\|next\|list\|pick, type, id, title, poster, backdrop, season, episode, episodes, minutes, instant, percent }] }` |
+| `GET` | `/api/me/time-left?id=&tz=` | A show's page: `{ started, left, minutes, coming, days }`: episodes still ahead of you, how long they take, episodes scheduled but not out, and days until you'd finish at your pace (last three weeks; `null` without one) |
 | `POST` | `/api/social/rate` | Thumbs `{ key: "movie:<tmdb id>" \| "tv:<tmdb id>", value: 1 \| -1 \| 0, title }` |
 | `GET` | `/api/social/title?key=`, `/api/social/ratings?keys=` | Your thumb and who else liked a title (dislikes are never shown to others); bulk `{ mine, likes }` |
 | `GET` | `/api/social/popular?type=` | Popular on Lilin: last 60 days of likes, viewers and hours, as TMDB cards |

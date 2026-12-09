@@ -126,6 +126,7 @@ import { startPlaybackGuard } from './playback-guard.js';
 import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone } from './phone-stream.js';
 import { preferredAudio, audioCode } from './audio-pref.js';
 import { creditsSong } from '../public/credits-song.js';
+import { createTimePlan, tzOf } from './time-plan.js'; // timeplan: Got 40 minutes?, a show's time to finish
 import { PartialStreams, parsePartialId, roomGate } from './partial-stream.js';
 import { ColdStarts, THROTTLE_BPS } from './cold-start.js';
 import { PlayheadService, playheadBinding, mergeStates } from './playhead.js';
@@ -474,6 +475,13 @@ const match = createMatch({
     if (startsAt != null) live.publish('parties');
     return room;
   },
+});
+// timeplan: what fits in the time someone has (Discover's "Got 40 minutes?") and how long a show still takes them.
+const timePlan = createTimePlan({
+  tmdb: (endpoint) => tmdb(endpoint), library: () => liveLibrary(), watchlist: (userId) => watchlist.list(userId),
+  seeds: (userId) => profiles.forYouSeeds(userId), similar: async (type, id) => titlePage(type, await titlePageData(type, id)).similar,
+  lastFinished: (userId) => social.lastFinished(userId), finishedEpisodes: (userId) => social.finishedEpisodes(userId),
+  hiddenOf: (userId) => accounts.continueHiddenOf(userId), disliked: (userId) => social.dislikedKeys(userId),
 });
 invites.initInvites({ dataDir: DATA_DIR, onEvent: activity.record, passwordFor: (email) => Boolean(oidc.configured) && auth.hasPassword(email) });
 inviteRequests.initInviteRequests({ dataDir: DATA_DIR });
@@ -5259,6 +5267,20 @@ async function handleApi(req, res, url) {
   if (p === '/api/me/for-you' && req.method === 'GET') {
     const tab = ['anime', 'drama'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : null;
     return sendJson(res, 200, { seeds: tab ? await tabSeedsFor(user.id, tab) : profiles.forYouSeeds(user.id) });
+  }
+  // timeplan (time-plan.js): what fits in the time you have. ?min=20|45|90|150|bed|auto, or= (auto's daytime length),
+  // tz= (the browser's getTimezoneOffset()), type= the Discover tab.
+  if (p === '/api/me/fits' && req.method === 'GET') {
+    if (!tmdbOn()) return sendJson(res, 200, { budget: null, total: 0, items: [] });
+    const q = url.searchParams;
+    return sendJson(res, 200, await timePlan.fits(user.id, { min: q.get('min'), or: q.get('or'), tz: tzOf(q.get('tz')), type: q.get('type') || 'all' }));
+  }
+  // timeplan: a show's page: episodes left, how long they take, when you'd finish at your pace. ?id= TMDB's, tz=.
+  if (p === '/api/me/time-left' && req.method === 'GET') {
+    const id = url.searchParams.get('id') || '';
+    if (!/^\d{1,9}$/.test(id)) throw new HttpError(400, 'Which show?');
+    if (!tmdbOn()) return sendJson(res, 200, { started: false });
+    return sendJson(res, 200, await timePlan.timeLeft(user.id, Number(id), { tz: tzOf(url.searchParams.get('tz')) }));
   }
   if (p === '/api/me/progress') {
     if (req.method === 'POST') {

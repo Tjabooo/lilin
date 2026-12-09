@@ -24,6 +24,7 @@ import { rateHooks } from './social.js'; // reviews: the Review button beside th
 import { createDocumentaries } from './documentaries.js';
 import { createVibes, genreForMood } from './vibes.js'; // vibes: Discover's Moods row and pages
 import { createHomeLayout } from './home-layout.js'; // Customize home: hide and move Discover's rows
+import { createTimePlanUi } from './time-plan-ui.js'; // timeplan: Got 45 minutes?, a show's time to finish, Up next's end time
 import { createPeople } from './people.js';
 import { createFriends } from './friends.js'; // friends
 import { createProfiles } from './profiles.js'; // profiles: everyone's own page
@@ -1662,6 +1663,7 @@ async function renderDiscover() {
       { id: 'continue', title: T('Continue watching'), el: continueRow() },
       { id: 'my-list', title: T('My list'), el: savedRow() }, // My list: right under Continue watching
       { id: 'new-episodes', title: T('New episodes'), el: rowSlot(newEpisodesRow(signal), signal) },
+      { id: 'time-fit', title: T('Got some time?'), el: rowSlot(timePlanUi.row(disc.type, signal), signal) }, // timeplan: what fits in the time you have
       { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal) },
       { id: 'because', title: T('Because you watched …'), el: rowSlot(fy.then((x) => x?.because || null), signal) },
       moment && { id: 'moment', title: T('Holidays and time of day'), el: rowSlot(moment, signal) },
@@ -2801,6 +2803,7 @@ function episodeList(c) {
     const summary = se.total ? plural(se.total, 'episode') : '';
     section.replaceChildren(
       h('h3', {}, T('Episodes')),
+      timePlanUi.finishLine(t.id), // timeplan: "6 episodes left · 4 h 12 min", and when you'd finish at your pace
       picker,
       h('div', { class: 'season-head' }, h('p', { class: 'muted' }, summary), menu),
       fillerGuide.seasonLine(guide, n, () => draw()), // filler
@@ -4228,6 +4231,13 @@ function openCustomizeHome(opener) {
   if (disc.home?.tab !== disc.type || !disc.home.list.length) return toast(T('Wait a moment: Discover is still loading.'));
   homeLayout.open({ tab: disc.type, tabName: TYPE_LABELS.find(([t]) => t === disc.type)?.[1] || T('Discover'), list: disc.home.list, opener });
 }
+// timeplan (time-plan-ui.js): Discover's "Got 45 minutes?" row, a show page's time to finish, Up next's "ends at".
+const timePlanUi = createTimePlanUi({ h, icon, api, carousel, wideArt, episodeLabel, locale, clock: (ms) => clock(ms),
+  open: (x, opener) => openDetails({ type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop, rating: x.rating }, opener),
+  play: (x, opener) => playTitle({ t: { type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop },
+    ...(x.type === 'tv' ? { season: x.season, episode: x.episode } : {}) }, opener),
+  fileFor: (x) => { const show = state.libraryShows.find((s) => Number(s.tmdbId) === Number(x.id)); return show ? [...state.library, ...state.server].find((f) => f.show === show.id && f.season === x.season && f.episode === x.episode) || null : null; },
+  seenCount: (id) => state.seen?.[`tv:${id}`]?.length || 0 });
 // Time-of-day Discover: a warm morning row and look, a dark late-night one (daypart.js).
 // taste: You → Your taste (taste.js). Saved quietly; For you reads it from state.me on its next draw.
 const tasteUi = createTaste({ h, icon, toast, api, cachedApi, getTaste: () => tasteOf(state.me),
@@ -8865,6 +8875,8 @@ function updateUpNext() {
     const title = [episodeLabel(next), next.episodeName || next.title].filter(Boolean).join(' · ');
     if (upNextTitle.textContent !== title) upNextTitle.textContent = title;
     const skippedLine = fillerGuide.upNextNote(upNextTitle.parentNode, next); // filler: "Skipping 3 filler episodes"
+    timePlanUi.upNextNote(upNextTitle.parentNode, next, { rate: video.playbackRate, redraw: () => { updateUpNext(); layoutSubs(); }, // timeplan: after 23:00, "Next one ends at 00:47"
+      runtime: (ep) => creditsEpisode(ep).then((e) => e?.runtime || null) });
     const nextKind = fillerGuide.upNextTag($('#up-next-label'), next); // filler: Filler / Mixed beside "Up next"
     if (upNextArt.dataset.for !== next.id) {
       upNextArt.dataset.for = next.id;
