@@ -13,6 +13,7 @@
   background: var(--ph-pnl2, var(--surface-2)); box-shadow: inset 0 0 0 1px var(--hairline-2); border-radius: var(--r-md);
 }
 .tg-strip[hidden] { display: none; }
+.tg-strip:focus { outline: none; }
 /* PHASE LOCK (phase.js marks the root): the skin's panel, a soft field with square corners and a 4 px square in one */
 :root.ph .tg-strip { border-radius: 0; box-shadow: none;
   background: linear-gradient(var(--ph-sq), var(--ph-sq)) 6px 6px / 4px 4px no-repeat, var(--ph-pnl2); }

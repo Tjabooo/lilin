@@ -1661,7 +1661,7 @@ async function renderDiscover() {
     const blocks = [
       { id: 'continue', title: T('Continue watching'), el: continueRow() },
       { id: 'my-list', title: T('My list'), el: savedRow() }, // My list: right under Continue watching
-      disc.type !== 'movie' && { id: 'with-friends', title: T('Watching with friends'), el: rowSlot(pactsUI.homeRow(signal, disc.type), signal) }, // together: pacts, then friends part-way through what you watch
+      disc.type !== 'movie' && sharesSocial() && { id: 'with-friends', title: T('Watching with friends'), el: rowSlot(pactsUI.homeRow(signal, disc.type), signal) }, // together: pacts, then friends part-way through what you watch
       { id: 'new-episodes', title: T('New episodes'), el: rowSlot(newEpisodesRow(signal), signal) },
       { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal) },
       { id: 'because', title: T('Because you watched …'), el: rowSlot(fy.then((x) => x?.because || null), signal) },

@@ -374,6 +374,7 @@ test('a pact ends by itself when both have seen the last episode', () => {
   const { pact } = pacts.invite(anna, ben.id, { key: SHOW, title: 'Show' });
   pacts.accept(ben, pact.id);
   watched(anna, SHOW, 2, 3); watched(ben, SHOW, 2, 2);
+  assert.deepEqual(pacts.activeKeys(), [SHOW]);
   assert.deepEqual(pacts.settle(SHOW, map), [], 'Ben has one to go');
   watched(ben, SHOW, 2, 3);
   assert.deepEqual(pacts.settle(SHOW, { ...map, over: false }), [], 'more episodes are coming: it stays');
@@ -384,6 +385,7 @@ test('a pact ends by itself when both have seen the last episode', () => {
   assert.deepEqual(pacts.notesFor(ben).map((n) => [n.kind, n.from.name]), [['done', 'Anna']]);
   assert.equal(db().prepare('SELECT ended_why FROM pacts WHERE id = ?').get(pact.id).ended_why, 'finished');
   assert.deepEqual(pacts.settle(SHOW, map), []);
+  assert.deepEqual(pacts.activeKeys(), []);
 });
 
 // ---------- what friends already share ----------

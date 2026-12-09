@@ -425,6 +425,9 @@ export function settle(key, map, { now = Date.now() } = {}) {
   return out;
 }
 
+// The shows with a pact going on (the timer's settle round).
+export const activeKeys = () => db().prepare("SELECT DISTINCT title_key AS key FROM pacts WHERE status = 'active'").all().map((r) => r.key);
+
 // ---------- what friends already share ----------
 // Does this friend show what they watch? Their page is one friends may see (not "Only me") and Recently watched is on
 // it. Being friends is the caller's check (friendIds); the server's owners get no extra sight here.

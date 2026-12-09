@@ -187,8 +187,9 @@ export function createTogether(ui) {
   function section(t, nextTarget) {
     if (!allowed() || t?.type !== 'tv' || t.id == null) return null;
     const id = Number(t.id), key = `tv:${id}`;
-    const box = h('section', { class: 'tg-strip', 'aria-label': T('Watching with friends'), hidden: true });
+    const box = h('section', { class: 'tg-strip', 'aria-label': T('Watching with friends'), tabindex: '-1', hidden: true });
     box._draw = () => {
+      const focused = box.contains(document.activeElement); // an answer redraws the strip: the keyboard stays in it
       const rows = [];
       for (const n of view.notes.filter((x) => x.key === key)) rows.push(line(n.from, noteWords(n), null, noteActions(n), `is-note is-${n.kind}`));
       const mine = view.pacts.filter((p) => p.key === key);
@@ -202,6 +203,7 @@ export function createTogether(ui) {
       const shown = rows.filter(Boolean);
       box.replaceChildren(...shown);
       box.hidden = !shown.length;
+      if (focused && shown.length) (box.querySelector('button:not(:disabled)') || box).focus({ preventScroll: true });
     };
     box._draw();
     if (!view.loaded) load();

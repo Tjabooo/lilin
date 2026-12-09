@@ -23,6 +23,7 @@ import { areFriends } from './friends.js';
 
 export const HOME_CARDS = 8;
 const MAP_WAIT_MS = 4000; // TMDB slow or down: the answer goes out without the track
+const SETTLE_EVERY_MS = 12 * 3600000;
 const pad2 = (n) => String(n).padStart(2, '0');
 export const episodeLabel = (ep) => `S${pad2(ep.season)} E${pad2(ep.episode)}`;
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -68,17 +69,18 @@ export function createPactApi({ sendJson, readJson, notify, publish, showMap, ca
       out.push({ kind: p.status === 'pending' ? 'ask' : 'pact', pactId: p.id, state: p.state, person: p.partner, me: p.me, them: p.them,
         next: p.next, theirNext: p.theirNext, key: p.key, t: p.t });
     }
+    if (out.length >= HOME_CARDS) return out;
     const shown = new Set(out.map((c) => c.key)); // one card per show: a pact on it says more than a second poster
-    for (const x of pacts.overlap(user)) {
-      if (out.length >= HOME_CARDS) break;
-      if (shown.has(x.key)) continue;
-      const map = await mapFor(x.key);
-      if (tab && map?.tab !== tab) continue;
+    const others = pacts.overlap(user).filter((x) => !shown.has(x.key)).slice(0, HOME_CARDS * 2);
+    const [maps, cards] = await Promise.all([Promise.all(others.map((x) => mapFor(x.key))), Promise.all(others.map((x) => cardFor(x.key)))]); // all at once: TMDB may be slow
+    others.forEach((x, i) => {
+      const map = maps[i];
+      if (out.length >= HOME_CARDS || (tab && map?.tab !== tab)) return;
       const theirNext = pacts.episodeAfter(map, x.them), next = pacts.episodeAfter(map, x.me);
       // part-way through means there is more for them to watch; and a show you've both seen all of says nothing
-      if (map && (!theirNext || pacts.standing(x.me, x.them, map) === 'done')) continue;
-      out.push({ kind: 'friend', person: x.friend, me: x.me, them: x.them, next, theirNext, key: x.key, t: titleOf(x.key, await cardFor(x.key), x) });
-    }
+      if (map && (!theirNext || pacts.standing(x.me, x.them, map) === 'done')) return;
+      out.push({ kind: 'friend', person: x.friend, me: x.me, them: x.them, next, theirNext, key: x.key, t: titleOf(x.key, cards[i], x) });
+    });
     return out;
   }
 
@@ -206,9 +208,18 @@ export function createPactApi({ sendJson, readJson, notify, publish, showMap, ca
     try { if (pacts.endBetween(a, b)) tell(a, b); } catch (e) { log.warn?.(`[pacts] ${e.message}`); }
   }
 
-  // Every few minutes: the nudges that waited for the morning.
+  // Every few minutes: the nudges that waited for the morning. Twice a day: pacts on shows that have ended since
+  // both caught up (TMDB only says "Ended" some time after the finale) end by themselves too.
+  let settledAt = 0;
   function tick(now = Date.now()) {
     try { for (const n of pacts.dueNudges(now)) sendNudge(n); } catch (e) { log.warn?.(`[pacts] ${e.message}`); }
+    if (now - settledAt < SETTLE_EVERY_MS) return;
+    settledAt = now;
+    let keys = [];
+    try { keys = pacts.activeKeys(); } catch (e) { log.warn?.(`[pacts] ${e.message}`); }
+    for (const key of keys) {
+      mapFor(key).then((map) => { for (const e of pacts.settle(key, map)) tell(e.a, e.b); }).catch((e) => log.warn?.(`[pacts] ${e.message}`));
+    }
   }
 
   return { handle, finished, unfriended, tick, full, home, sync };
