@@ -118,6 +118,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     playQueue: { upNext: (session, own) => own(), upNextTitle: () => null, upNextLabel() {}, nextButton: () => null, playing() {}, playerClosed() {}, closeTray() {}, trayOpen: () => false },
     followCarriedAudio() {}, // no language carried over from a Play now stream
     createPlaybackPulse: () => ({ opening() {}, begin() {}, leave() {}, failed() {} }), // pulse: playback health beacons (tests/pulse.test.mjs)
+    viewAsUi: { noPlay: () => false, viewing: () => null }, // view as: this page is the person's own
     rememberOpenPlayer() {}, // page-reload memory (sessionStorage)
     setupPlayerSubs() {}, watchAudio() {}, watchCastTargets() {}, canCastFromBrowser: false, browserVariant: () => 'browser',
     baseVariant: () => 'browser', wantedQuality: () => 'original', renderQualityMenu() {}, closeQualityMenu() {}, closeFsGuide() {}, qualityBtn: { hidden: true },

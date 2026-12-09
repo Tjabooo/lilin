@@ -64,6 +64,8 @@ import { placeAfter } from './queue-model.js'; // queue: a shuffled episode neve
 import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the folded Episode ratings grid on show pages
 import { createGettingReady } from './getting-ready.js';
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
+import { createTitleDoctor } from './title-doctor.js'; // title doctor: the owner's sheet about a title's files (its ⋯ menu)
+import { createViewAs, viewAsHeaders, viewAsAnswer } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -180,13 +182,14 @@ const TAB_ID = Math.random().toString(36).slice(2, 12);
 async function api(path, opts = {}) {
   let r;
   try {
-    r = await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-Lang': lang } });
+    r = await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-Lang': lang, ...viewAsHeaders() } });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     if (await signedOut()) throw new Error(T('You’ve been signed out. Sign in again to carry on.'));
     // The browser's own words ("Failed to fetch", "Load failed", …) mean nothing to anyone, and they're always English.
     throw Object.assign(new Error(T('No connection to Lilin. Check your Wi-Fi and try again.')), { offline: true, cause: err });
   }
+  viewAsAnswer(r); // view as: reloads when the page and the server disagree about whose Lilin this is
   let data = {};
   try { data = await r.json(); } catch { /* non-JSON */ }
   if (r.status === 401 && data.signin) { toSignIn(); throw Object.assign(new Error(T('Sign in to carry on.')), { status: 401 }); }
@@ -614,6 +617,7 @@ function savedProgress(f) {
   const synced = (f.versions?.length > 1 ? f.versions.map((v) => state.progress[progressRef(v)]).filter(Boolean)
     .sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null) || state.progress[progressRef(f)];
   if (synced) return synced;
+  if (viewAsUi.viewing()) return null; // view as: this browser's own resume points aren't theirs
   try { return JSON.parse(localStorage.getItem(resumeKey(f))); } catch { return null; }
 }
 async function loadProgress() {
@@ -1357,7 +1361,7 @@ function playNowContinue() {
 // What Continue watching shows (Discover and Library both use this, so they always agree): everything partway
 // plus Up next cards, newest first, one card per show (its latest), at most 12. keep: which Play now cards fit.
 function continueItems(files, keep = () => true) {
-  moveLegacyHidden(state.library || []);
+  if (!viewAsUi.viewing()) moveLegacyHidden(state.library || []); // view as: this browser's old hides are the owner's
   const watching = [...files.map((f) => ({ f, progress: savedProgress(libraryFile(f)) }))
     .filter((x) => partlyWatched(x.progress) && !hiddenFromContinue(x.f, x.progress) && !shuffledAside(x.f, x.progress)).map((x) => ({ ...x, at: x.progress.at || 0 })), // queue: shuffledAside
   ...upNextItems(files), ...playNowContinue().filter((x) => keep(x.f))]
@@ -2253,6 +2257,7 @@ async function addAndPlay(copy, opts = {}) {
   return opts.inShell ? loadPlayerMedia(libraryFile(added)) : openPlayer(libraryFile(added));
 }
 async function playTitle(x, opener, { body = null, dub = false } = {}) {
+  if (viewAsUi.noPlay()) return; // view as: read-only, nothing plays
   const mine = targetFile(x);
   if (mine) return openPlayer(libraryFile(mine));
   const copy = targetServerCopy(x, { dub });
@@ -2689,6 +2694,7 @@ function renderTitle() {
     if (node && !seen.has(node)) { seen.add(node); bar.append(node); }
   }
   const items = model.more.map((id) => TITLE_ACTIONS[id](c)).filter(Boolean);
+  items.push(titleDoctor.menuItem(c)); // title doctor: owners, on every title
   if (items.length) bar.append(rowMenu(T('More for {0}', t.title), items));
   // The hero stays while the same title is redrawn, so a playing trailer (and the picture's fade) carries on.
   const heroKey = `${t.type}:${t.id}:${t.backdrop}`;
@@ -4219,6 +4225,20 @@ function filmUpgrade(session) {
 
 // ---------- casting: device picker ----------
 const jsonPost = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const viewAsUi = createViewAs({ h, icon: (name) => icon(name), api, jsonPost: (body) => jsonPost(body), toast: (t) => toast(t), me: () => state.me }); // view as
+// title doctor: its sheet is the picker (like Download details); updateSheet swaps what it shows while it's still open
+let doctorOpen = false;
+const titleDoctor = createTitleDoctor({ h, icon: (name) => icon(name), api, jsonPost: (body) => jsonPost(body), toast: (t) => toast(t), fmtBytes, ago: (ms) => ago(ms),
+  isOwner: () => Boolean(state.me?.isOwner) && !viewAsUi.viewing(),
+  openSheet: (nodes, opener) => {
+    $('#picker-body').replaceChildren(h('div', { class: 'title-doctor' }, nodes));
+    doctorOpen = true;
+    pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => { doctorOpen = false; opener?.focus({ preventScroll: true }); }));
+  },
+  updateSheet: (nodes) => { if (doctorOpen) $('#picker-body').replaceChildren(h('div', { class: 'title-doctor' }, nodes)); },
+  closeSheet: () => { if (doctorOpen) closeTopOverlay(); },
+  openDelete: (f, opener) => openDelete(f, opener), upgrade: (body) => runDownloadCommand(body), transferState,
+  openTransfers: (c, opener) => openTransferDetails(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title, transfers: c.stateOf().transfers }, opener) });
 const notices = createNotices({ h, api, jsonPost, toast: (t) => toast(t), ago: (ms) => ago(ms), rerender: () => { if (settingsOpen()) renderSettingsWhenStill(); } });
 const people = createPeople({ h, api, toast, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener) }); // faces and profile pictures (people.js); a face with an id opens its profile
 const social = createSocial({ h, api, jsonPost, toast, icon, people }); // likes, Popular, watch parties, Wrapped (social.js)
@@ -8725,6 +8745,7 @@ async function fitToConnection(f) {
 }
 
 async function loadPlayerMedia(f, opts = {}) {
+  if (viewAsUi.noPlay()) return; // view as: read-only, nothing plays (rooms and channels included)
   if (!opts.fitted) playbackPulse.opening(); // pulse: Play was pressed (the connection check below counts as waiting)
   if (f.kind === 'lib' && !opts.fitted && !(opts.startAt > 0) && !opts.watchRoom && !party && !opts.prepared) {
     const token = ++fitToken;
@@ -8907,6 +8928,7 @@ async function loadPlayerMedia(f, opts = {}) {
 
 let lastTimePassed = false; // previously: the card's own Continue is starting the video
 async function openPlayer(f, opts = {}) {
+  if (viewAsUi.noPlay()) return; // view as: read-only, nothing plays
   // previously: back after 10 days or more, "Last time" shows first; its Continue comes back here
   if (!lastTimePassed && lastTime.intercept(f, opts, (o) => { lastTimePassed = true; try { return openPlayer(f, o); } finally { lastTimePassed = false; } })) return;
   openPlayerShell(opts);
@@ -9467,7 +9489,7 @@ $('#whats-new-btn').addEventListener('click', () => {
 function maybeShowWhatsNew() {
   const wn = state.status?.whatsNew;
   renderWhatsNewButton();
-  if (!wn) return;
+  if (!wn || viewAsUi.viewing()) return; // view as: their unseen count shows on the button, the popup stays shut
   whatsNewView.build ??= wn.build;
   const stale = Boolean(wn.build && whatsNewView.build !== wn.build);
   if (!wn.unseen?.length) {
@@ -9489,7 +9511,7 @@ function maybeShowWhatsNew() {
   openWhatsNew(wn.unseen, { latest: wn.latest, stale });
 }
 function markUpdatesSeen(latest) {
-  if (!latest || state.me?.settings?.seenUpdate === latest) return;
+  if (!latest || state.me?.settings?.seenUpdate === latest || viewAsUi.viewing()) return; // view as: reading their notes doesn't mark them read
   if (state.status?.whatsNew) state.status.whatsNew.unseen = [];
   renderWhatsNewButton();
   saveMe({ seenUpdate: latest }, null);
@@ -10119,6 +10141,9 @@ function accountPage() {
     ...(me.canSwitchToUsername ? [usernameSwitchRow()] : []),
     ...(signedIn ? [passwordRow()] : []),
     ...(signedIn ? devicesSection() : []),
+    // view as: owners are equals, so being looked at is each owner's own switch (members are always viewable by owners)
+    ...(me.isOwner ? [settingsRow(T('Let owners view Lilin as me'), T('The other owners can then see Lilin the way you see it, read-only, to help when something looks wrong. They can’t change or play anything, and every look is in Activity.'),
+      toggle(me.settings?.allowViewAs === true, (on) => saveMe({ allowViewAs: on }), T('Let owners view Lilin as me')))] : []),
     h('h3', { class: 'set-head' }, T('This device')),
     signOutRow(),
   ];
@@ -10820,7 +10845,8 @@ function peopleSettings() {
           h('span', {}, `${plural(u.items, 'video')}, ${fmtBytes(u.size)}`),
           u.lastSeen && h('span', {}, lastSeenText(u.lastSeen)),
           onAccessList(u.email) && a.passwords && !a.passwords.includes(String(u.email).toLowerCase()) && h('span', {}, T('No password yet'))),
-        u.email && accessActions(u.email, u.name).length > 0 && h('div', { class: 'person-access' }, accessActions(u.email, u.name))),
+        u.email && accessActions(u.email, u.name).length > 0 && h('div', { class: 'person-access' }, accessActions(u.email, u.name)),
+        viewAsUi.personButton(u)), // view as: see Lilin the way they do, read-only
       h('div', { class: 'person-controls' },
         h('label', { class: 'person-toggle' }, T('Can download'),
           toggle(u.canDownload, async (on, input) => {
@@ -10946,6 +10972,14 @@ const ACTIVITY_TEXT = {
   settings: (d) => T('changed the server rules ({0})', d),
   permission: (d) => T('changed a permission: {0}', d),
   moment: (d) => T('made a moment of {0}', d), // friends
+  // view as (src/view-as.js): an owner looked at Lilin as someone, read-only
+  viewas: (d) => {
+    let m;
+    if ((m = /^started viewing as (.+)$/.exec(d))) return bold(T('started viewing Lilin as {0}, read-only', m[1]), m[1]);
+    if ((m = /^viewing as (.+) ended by itself after (\d+) min$/.exec(d))) return bold(T('stopped viewing as {0} (it ended by itself after {1} min)', m[1], m[2]), m[1]);
+    if ((m = /^(?:stopped viewing as (.+)|viewing as (.+) ended \(.*\))$/.exec(d))) return bold(T('stopped viewing as {0}', m[1] || m[2]), m[1] || m[2]);
+    return d;
+  },
 };
 const SIGN_IN_TEXT = {
   'Signed in to Lilin': 'signed in',
@@ -11134,6 +11168,7 @@ const ACTIVITY_KIND = {
   blocked: ['download', 'close'], slow: ['download', 'convert'], travel: ['download', 'phone'],
   add: ['library', 'plus'], list: ['library', 'bookmark'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
   invite: ['people', 'send'], joined: ['people', 'friends'], revoke: ['people', 'close'], signin: ['people', 'lock'], permission: ['people', 'rules'],
+  viewas: ['people', 'eye'], // view as
 };
 const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['search', 'Searches'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
 const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settings' ? 'rules' : action === 'wake' || action === 'restart' ? 'server' : action === 'share' || action === 'trim' ? 'share' : 'me'];
@@ -13244,14 +13279,15 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
     return;
   }
   state.me = state.status.me;
+  viewAsUi.begin(state.status.viewAs); // view as: the read-only banner when this page shows Lilin as someone else
   renderTabs();
   renderMeButton();
   // The preview of a redesign (PREVIEW_DIR on the server): a small way back to the live app.
   if (state.status.preview) document.body.append(h('a', { class: 'preview-pill', href: '/preview/off', title: T('Leave the preview and go back to the live app') },
     h('span', { class: 'preview-pill-bulb', 'aria-hidden': 'true' }), h('strong', {}, T('Preview mode')), h('span', { class: 'preview-pill-sep', 'aria-hidden': 'true' }, '·'), T('Back to live')));
-  syncLanguage();
+  if (!viewAsUi.viewing()) syncLanguage(); // view as: this browser keeps the owner's language
   if (state.me?.needsPassword) { showPasswordGate(); return; }
-  if (state.me?.canSwitchToUsername && !sessionStorage.getItem('lilin-username-later')) { showUsernameGate(); return; }
+  if (state.me?.canSwitchToUsername && !viewAsUi.viewing() && !sessionStorage.getItem('lilin-username-later')) { showUsernameGate(); return; } // (view as: straight to their Lilin)
   state.rules = state.status.rules;
   applyTheme(prefs().theme);
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab
@@ -13319,7 +13355,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   schedulePoll();
   connectLive();
   pushDevice.registerWorker();
-  notices.showPending(); // owner popups: over everything, OK to carry on
+  if (!viewAsUi.viewing()) notices.showPending(); // owner popups: over everything, OK to carry on (view as: theirs stay unread)
   setTimeout(maybeShowWhatsNew, 1200); // let the first screen settle before showing update notes
   // For you (the You tab's dot) and friend requests waiting for an answer (their popup)
   setTimeout(() => loadForYou().then(() => { if (sharesSocial()) maybeAskFriends(); }), 1600);

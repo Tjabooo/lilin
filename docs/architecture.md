@@ -387,6 +387,11 @@ The web client uses a JSON API that can also be scripted. `<kind>` is `lib` for 
 | `GET`, `POST` | `/api/admin/settings` | Server rules and defaults (`ADMIN_EMAILS` only) |
 | `GET` | `/api/admin/users` | Everyone who has used Lilin, with their library size (`ADMIN_EMAILS` only) |
 | `POST` | `/api/admin/users/<id>` | `{ canDownload?, canInvite?, restricted?, keep?, libraryWith? }` (`ADMIN_EMAILS` only) |
+| `GET` | `/api/view-as` | View as (view-as.js): `{ viewing: { id, name, avatar, startedAt, expiresAt } \| null }` for this browser |
+| `POST` | `/api/view-as/start` | `{ userId }`: an owner starts looking at Lilin as that person, read-only, for 30 minutes (`ADMIN_EMAILS` only; not themselves; another owner only when that owner's `allowViewAs` setting is on). Sets the `lilin_view_as` cookie, which only names a record on the server. While it runs, a short list of GETs is served as the person (`X-Lilin-View-As: <id>` on the answers) and every other request is refused with 403; pages send `X-Lilin-View-As: <id>` and get 409 once the view is over |
+| `POST` | `/api/view-as/stop` | Ends it (so do signing out and the 30 minutes). Starts and ends are in Activity as `viewas`, under the owner |
+| `GET` | `/api/admin/title-doctor?type=movie\|tv&tmdbId=` (or `show=`, `file=`) | Title doctor (title-doctor.js): every copy of a title on the server with its files, which one each screen is sent, conversion state and last failure, subtitle files with their timing checks, the subtitle doctor's note, stored intro / recap / credits marks, who has it (`ADMIN_EMAILS` only; read-only) |
+| `GET` | `/api/admin/title-doctor/file?id=` | One copy's streams (one ffprobe, cached) and AniSkip's marks when Lilin has none (`ADMIN_EMAILS` only) |
 | `GET` | `/api/downloads` | Your qBittorrent downloads (`?all=1`: everyone's, owner only) |
 | `POST` | `/api/downloads/add` | Add a magnet or `.torrent` URL (`{ link, subs?, movieId? }`); `movieId` carries the selected TMDB film identity |
 | `POST` | `/api/downloads/smart` | Download a film or season (`{ type: "movie" \| "tv", tmdbId, season?, episodes?, profile?, quality? }`), returns `{ id }` |

@@ -1,0 +1,44 @@
+/* View as (view-as.js): the owner's read-only look at Lilin as someone else.
+   The banner is a strip pinned over everything, on every page. It takes its room from --safe-top, which the header,
+   sheets and the player already start below, so nothing ends up underneath it (notch included). Its colours are its
+   own on purpose: it has to read the same, and stand out, in every theme and every account's accent. */
+:root.viewing-as {
+  --view-as-h: 40px;
+  --view-as-bg: #f5b83d;
+  --view-as-ink: #1a1206;
+  --safe-top: calc(env(safe-area-inset-top, 0px) + var(--view-as-h));
+}
+.view-as-banner {
+  position: fixed; inset: 0 0 auto; z-index: 20000;
+  box-sizing: border-box; height: calc(env(safe-area-inset-top, 0px) + var(--view-as-h));
+  padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
+  display: flex; align-items: center; gap: 10px;
+  background: var(--view-as-bg); color: var(--view-as-ink);
+  font: 600 13.5px/1.2 var(--body); letter-spacing: .005em;
+  box-shadow: 0 1px 0 rgb(0 0 0 / .35), 0 6px 18px -8px rgb(0 0 0 / .55);
+  user-select: none; -webkit-user-select: none;
+}
+.view-as-eye { flex: none; display: grid; place-items: center; }
+.view-as-eye svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.view-as-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; }
+.view-as-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.view-as-who strong { font-weight: 800; }
+.view-as-ro, .view-as-left { flex: none; }
+.view-as-ro::before, .view-as-left::before { content: "·"; margin-right: 8px; opacity: .55; }
+.view-as-ro { font-weight: 800; text-transform: uppercase; font-size: 11.5px; letter-spacing: .07em; }
+.view-as-left { font-variant-numeric: tabular-nums; opacity: .8; }
+.view-as-stop {
+  flex: none; height: 28px; padding: 0 14px; border: 0; border-radius: 999px; cursor: pointer;
+  font: 800 13px/1 var(--body); color: var(--view-as-bg); background: var(--view-as-ink);
+}
+.view-as-stop:hover { background: #000; }
+.view-as-stop:focus-visible { outline: 2px solid var(--view-as-ink); outline-offset: 2px; }
+.view-as-stop:disabled { opacity: .6; cursor: default; }
+/* Narrow phones: the name, READ-ONLY and Stop always fit; the minutes go first. */
+@media (max-width: 400px) { .view-as-left { display: none; } }
+@media (max-width: 330px) { .view-as-eye { display: none; } }
+
+/* House → People: View as, under the person's name with their other actions. */
+.view-as-start { margin-top: 6px; }
+.view-as-start svg { width: 16px; height: 16px; }
+.view-as-ask { display: block; margin-top: 6px; }

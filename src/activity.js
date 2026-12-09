@@ -55,7 +55,12 @@ function userOf(req) {
   return email || 'Home network';
 }
 
-export const isAdmin = (req) => ADMINS.includes(userOf(req));
+// View as (view-as.js): a request an owner makes while looking at Lilin as someone else carries that person's
+// identity, marked. It leaves no trace under their name (last seen, Watching now, the log) and is never an owner's.
+// The mark is also a header, so it survives where only a request's headers are kept (server.js noteSearch).
+const viewing = (req) => Boolean(req?.viewAs || req?.headers?.['x-lilin-viewing-as']);
+
+export const isAdmin = (req) => !viewing(req) && ADMINS.includes(userOf(req));
 export const adminEmails = () => [...ADMINS];
 
 // Someone switched from their email to a username account (usernames.js): every entry of theirs moves to
@@ -103,6 +108,7 @@ export function locationOf(req) {
 
 // Called for every API request.
 export function seen(req) {
+  if (viewing(req)) return;
   lastSeen.set(userOf(req), { at: Date.now(), device: deviceOf(req), location: locationOf(req) });
 }
 
@@ -120,7 +126,7 @@ let sweeper = null;
 let nowDirty = false;
 const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.round(Number(v) * 10) / 10 : null);
 export function playing(req, { ref = '', title, time, duration, paused = false, live = false, rate = 1 }) {
-  if (!title) return;
+  if (!title || viewing(req)) return;
   const user = userOf(req);
   const at = Date.now();
   const was = nowOf(user, at);
@@ -136,12 +142,14 @@ export function playing(req, { ref = '', title, time, duration, paused = false, 
 }
 // ref: the video that was closed; another one started since (Next episode) keeps its line.
 export function stoppedPlaying(req, ref = null) {
+  if (viewing(req)) return;
   const user = userOf(req);
   if (ref == null || nowPlaying.get(user)?.ref === ref) { nowPlaying.delete(user); nowDirty = true; }
 }
 // The player's last save said it was closing. Its exit line (/api/activity/exit, which calls stoppedPlaying) usually
 // follows at once; if that request never arrives (tab killed, laptop shut), lostPlayers logs the end from this save.
 export function closingPlayer(req, ref, { time, duration } = {}) {
+  if (viewing(req)) return;
   const n = nowPlaying.get(userOf(req));
   if (!n || n.ref !== String(ref || '')) return;
   if (num(time) != null) n.time = num(time);
@@ -180,6 +188,7 @@ function nowOf(user, at = Date.now()) {
 }
 
 export function record(req, action, detail, { quietMs = 0, user: who = null, meta = null } = {}) {
+  if (viewing(req)) return;
   const user = who || userOf(req);
   const key = `${user}|${action}|${meta?.mode || ''}|${detail}`; // a MAGIc search isn't a repeat of the same words typed
   if (quietMs && Date.now() - (recentKeys.get(key) || 0) < quietMs) return;

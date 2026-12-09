@@ -1,0 +1,73 @@
+/* Title doctor (title-doctor.js): the owner's sheet about one title's files, in the picker.
+   Folded cards (a film's copies; a show's seasons, then episodes) with short status tags; opened, a card is a few
+   small sections of key/value lines. Colours and shapes are the theme's own, so it sits right in Dusk, Bone and any
+   accent; the three tag tones use the status tokens (--ok, --alert, --info). */
+.title-doctor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.title-doctor .td-lede { margin: 4px 0 4px; }
+.td-empty { margin: 8px 0; padding: 18px 16px; border-radius: var(--r-md); background: var(--surface-1); color: var(--text-2); }
+
+.td-copies { display: flex; flex-direction: column; gap: 8px; }
+.td-copy, .td-season { border-radius: var(--r-md); background: var(--surface-1); box-shadow: 0 0 0 1px var(--hairline); min-width: 0; }
+.td-season { background: none; }
+.td-season > .td-copies { padding: 0 0 4px; }
+.td-season .td-copy { background: var(--surface-1); }
+.td-copy.is-bad { box-shadow: 0 0 0 1px color-mix(in srgb, var(--alert) 55%, transparent); }
+.td-copy > summary, .td-season > summary {
+  list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px;
+  padding: 12px 14px; min-height: 44px; border-radius: var(--r-md);
+}
+.td-copy > summary::-webkit-details-marker, .td-season > summary::-webkit-details-marker { display: none; }
+.td-copy > summary:hover, .td-season > summary:hover { background: var(--surface-2); }
+.td-copy > summary:focus-visible, .td-season > summary:focus-visible { outline: 2px solid var(--bulb); outline-offset: -2px; }
+.td-copy[open] > summary .set-details-chev, .td-season[open] > summary .set-details-chev { transform: rotate(225deg) translate(-2px, -2px); }
+.td-copy-name { grid-column: 1; font-weight: 700; overflow-wrap: anywhere; }
+.td-season > summary .td-copy-name { font: 800 var(--t-h3)/1.2 var(--display); }
+.td-copy-meta { grid-column: 1; font-size: var(--t-small); color: var(--text-2); overflow-wrap: anywhere; }
+.td-copy-meta:empty { display: none; }
+.td-tags { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 46vw; }
+.td-copy > summary .set-details-chev, .td-season > summary .set-details-chev { grid-column: 3; grid-row: 1 / span 2; margin: 0 4px 0 2px; }
+.td-tag { padding: 2px 9px; border-radius: 999px; font: 700 11.5px/18px var(--body); letter-spacing: .01em; white-space: nowrap; }
+.td-tag.is-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.td-tag.is-warn, .td-tag.is-bad { color: var(--alert); background: color-mix(in srgb, var(--alert) 16%, transparent); }
+.td-tag.is-busy { color: var(--info); background: color-mix(in srgb, var(--info) 16%, transparent); }
+
+.td-copy-body { padding: 2px 14px 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.td-sec { min-width: 0; }
+.td-head { margin: 0 0 6px; font: 700 var(--t-kicker)/1.3 var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); }
+.td-line { display: grid; grid-template-columns: minmax(96px, 30%) minmax(0, 1fr); gap: 2px 12px; padding: 3px 0; font-size: var(--t-small); line-height: 1.45; }
+.td-key { color: var(--text-2); }
+.td-val { min-width: 0; overflow-wrap: anywhere; }
+.td-list { margin: 0; padding: 0; list-style: none; }
+.td-path {
+  display: block; width: 100%; margin: 0 0 6px; padding: 8px 10px; border: 0; border-radius: var(--r-sm); cursor: copy; text-align: left;
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); background: var(--surface-2); overflow-wrap: anywhere;
+}
+.td-path:focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
+.td-files, .td-subs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.td-files li, .td-subs li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2);
+  font-size: var(--t-small); line-height: 1.4;
+}
+.td-file-role, .td-sub-lang { grid-column: 1; font-weight: 700; }
+.td-file-size { grid-column: 2; grid-row: 1; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.td-file-name { grid-column: 1 / -1; color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.td-file-gets, .td-sub-how { grid-column: 1 / -1; }
+.td-file-gets.is-none { color: var(--text-3); }
+.td-sub-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.td-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
+.td-bad { color: var(--alert); }
+.td-probe .muted, .td-copy-body p { margin: 0; font-size: var(--t-small); line-height: 1.45; }
+.td-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.td-season > .td-actions { padding: 0 2px 8px; }
+.td-actions .chip, .td-sub-btns .chip { min-height: 40px; }
+.td-actions .chip.is-danger, .td-actions .chip.is-danger svg { color: var(--alert); }
+.td-status { margin: 0; min-height: 1.3em; font-size: var(--t-small); color: var(--text-2); }
+.td-status:empty { display: none; }
+.title-doctor > .td-sec { padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-1); box-shadow: 0 0 0 1px var(--hairline); }
+.title-doctor > .td-sec .td-actions { margin-top: 10px; }
+@media (max-width: 520px) {
+  .td-copy > summary, .td-season > summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .td-tags { grid-column: 1; grid-row: auto; justify-content: flex-start; max-width: none; }
+  .td-copy > summary .set-details-chev, .td-season > summary .set-details-chev { grid-column: 2; grid-row: 1 / span 3; }
+  .td-line { grid-template-columns: 1fr; }
+}
