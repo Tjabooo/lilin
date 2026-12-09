@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN, tvIntroShowing, tvNextShowing, tvFinished } from '../public/player-next.js';
+import { autoFlag, askLimit } from '../public/doze.js'; // doze: Still watching? (the card itself needs a real page)
 
 const episode = (id, number, extra = {}) => ({ id, show: 'tv-123', title: 'Example Show', season: 1, episode: number, file: `${id}.mp4`, ...extra });
 const playing = { ...episode('one', 1), kind: 'lib', key: 'one' };
@@ -117,6 +118,8 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     // queue: nothing queued, no shuffle (play-queue.js): Up next is the show's own next episode
     playQueue: { upNext: (session, own) => own(), upNextTitle: () => null, upNextLabel() {}, nextButton: () => null, playing() {}, playerClosed() {}, closeTray() {}, trayOpen: () => false },
     pactsUI: { gated: () => false }, pactTarget: () => null, pactHost: async (friendIds, key) => { logs.push({ host: friendIds, key }); }, // together: no watch-along pact
+    // doze (doze.js): the countdown waits once the chain reaches the person's number (3 unless they chose another)
+    autoFlag, dozeUI: { holds: (session, chain) => chain >= askLimit({}), facts: (auto) => (auto ? {} : { touch: { pos: 1, ago: 2 } }), isResting: () => false, ghost: () => false, opened() {}, closed() {}, limit: () => askLimit({}) },
     followCarriedAudio() {}, // no language carried over from a Play now stream
     createPlaybackPulse: () => ({ opening() {}, begin() {}, leave() {}, failed() {} }), // pulse: playback health beacons (tests/pulse.test.mjs)
     viewAsUi: { noPlay: () => false, viewing: () => null }, // view as: this page is the person's own
@@ -323,6 +326,26 @@ test('after a few unattended episodes the card waits for a person', () => {
   assert.equal(h.$('#up-next').hidden, false);
   assert.equal(h.$('#up-next-play').textContent, 'Next episode');
   assert.equal(clock.pending(), 0);
+});
+
+test('the countdown: the episode a person started still counts as finished, the one it starts is flagged auto', async () => {
+  const clock = fakeClock(); const h = playbackHarness({ clock });
+  h.video.currentTime = 800; h.run('updateUpNext()');
+  clock.advance(10200);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(h.context.current.id, 'two');
+  const saves = (id) => h.logs.filter((entry) => entry.path === '/api/me/progress' && entry.id === id).map((entry) => entry.options.body);
+  assert.ok(saves('one').length >= 1);
+  assert.ok(saves('one').every((b) => b.time === null && b.auto === undefined && b.touch), 'the last saves of episode one are a person\'s, with where they last pressed something');
+  // episode two plays on with nobody touching anything
+  h.metadata(); h.video.currentTime = 300; h.run('lastPush = 0; lastSave = 0; saveProgress(true)');
+  const two = saves('two').at(-1);
+  assert.equal(two.auto, true);
+  assert.equal(two.touch, undefined);
+  // someone presses a key: the chain is over and its saves are theirs again
+  h.run('autoChain = 0; lastPush = 0; lastSave = 0; saveProgress(true)');
+  assert.equal(saves('two').at(-1).auto, undefined);
+  assert.ok(saves('two').at(-1).touch);
 });
 
 test('closed-session credits, links and metadata cannot revive playback or seek the next file', async () => {

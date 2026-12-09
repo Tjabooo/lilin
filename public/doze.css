@@ -1,0 +1,92 @@
+/* doze: "Still watching?" over the player and the "You dozed off" offers (doze.js). */
+
+/* ---- Still watching?: a calm card over the whole player ---- */
+.doze-ask {
+  position: absolute; inset: 0; z-index: 9; /* over everything else in the player (the Home Screen tip is 8) */
+  display: grid; place-items: center;
+  padding: max(16px, var(--safe-top, 0px)) var(--pad-x) max(16px, var(--safe-bottom, 0px));
+  background: rgb(0 0 0 / .58); transition: background-color .8s ease;
+  animation: doze-in .4s ease-out;
+}
+/* nobody answered: the picture dims right down */
+.doze-ask.is-paused { background: rgb(0 0 0 / .88); }
+@keyframes doze-in { from { opacity: 0; } }
+.doze-card {
+  width: min(430px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain;
+  padding: 22px 22px 18px;
+  color: #efe8e1; background: rgb(24 16 21 / .9); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  border: 1px solid rgb(255 255 255 / .14); border-radius: var(--r-lg);
+  box-shadow: 0 24px 60px -16px rgb(0 0 0 / .7);
+}
+.doze-card:focus { outline: none; }
+.doze-card h2 { margin: 0; font: 700 clamp(22px, 19px + .9vw, 28px)/1.15 var(--display); letter-spacing: -.01em; text-wrap: balance; }
+.doze-kicker { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; }
+.doze-moon { display: inline-flex; flex: none; }
+.doze-moon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.doze-text { margin: 8px 0 0; font-size: 15px; line-height: 1.45; color: rgb(239 232 225 / .8); }
+.doze-line { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / .12); font-size: 15px; line-height: 1.45; color: #efe8e1; }
+.doze-actions { margin-top: 18px; flex-wrap: wrap; }
+.doze-actions button { flex: 1 1 150px; }
+.doze-foot { margin-top: 16px; }
+.doze-foot p { margin: 8px 0 0; font-size: 12.5px; line-height: 1.3; color: rgb(239 232 225 / .58); }
+/* the minute runs out along this line: one transition, nothing ticking */
+.doze-meter { display: block; height: 2px; overflow: hidden; background: rgb(255 255 255 / .12); }
+.doze-meter i { display: block; height: 100%; background: rgb(239 232 225 / .7); transform-origin: left; }
+.doze-ask.is-running .doze-meter i { transform: scaleX(0); transition: transform 60s linear; }
+/* While the card is up the controls step aside; the way out (‹) stays. */
+.player.has-doze :is(.player-controls, .player-center, .skip-intro, .doze-prompt, .up-next) { opacity: 0 !important; visibility: hidden !important; pointer-events: none; }
+.player.has-doze .player-bar { z-index: 10; opacity: 1 !important; visibility: visible !important; background: none; }
+.player.has-doze { cursor: auto; }
+@media (max-height: 420px) {
+  .doze-card { padding: 14px 18px 12px; }
+  .doze-card h2 { font-size: 20px; }
+  .doze-text, .doze-line { font-size: 14px; }
+  .doze-line { margin-top: 8px; padding-top: 8px; }
+  .doze-actions { margin-top: 12px; }
+  .doze-foot { margin-top: 10px; }
+}
+
+/* ---- the player's own offer, the first half minute of an episode the offer is about ---- */
+.doze-prompt {
+  position: absolute; z-index: 3; left: var(--pad-x); top: calc(var(--safe-top) + 70px);
+  width: min(360px, calc(100% - var(--pad-x) * 2)); padding: 14px 16px 16px;
+  color: #efe8e1; background: rgb(24 16 21 / .88); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  border: 1px solid rgb(255 255 255 / .14); border-radius: var(--r-lg);
+  box-shadow: 0 24px 60px -16px rgb(0 0 0 / .7);
+  animation: menu-in var(--d-3) var(--ease-out);
+}
+.doze-prompt .doze-kicker { margin: 0 28px 6px 0; }
+.doze-prompt .doze-text { margin: 0; font-size: 14.5px; color: #efe8e1; }
+.doze-prompt .doze-actions { margin-top: 12px; }
+.doze-prompt-close {
+  position: absolute; top: 6px; right: 8px; width: 36px; height: 36px; padding: 0;
+  font: 400 22px/1 var(--body); color: rgb(239 232 225 / .7); background: none; border: 0; border-radius: 50%; cursor: pointer;
+}
+.doze-prompt-close:hover, .doze-prompt-close:focus-visible { color: #fff; background: rgb(255 255 255 / .1); }
+/* a note already sits there (a copy being made): under it */
+.player:has(> .player-note:not([hidden])) .doze-prompt { top: calc(var(--safe-top) + 150px); }
+.player:is(.is-credits, .has-up-next) .doze-prompt { display: none; }
+
+/* ---- under a Continue watching card ---- */
+.doze-note { margin-top: 10px; padding: 10px 12px 12px; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+.doze-note p { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--text); text-wrap: pretty; }
+.doze-note .doze-moon, .doze-banner .doze-moon { color: var(--bulb); margin-right: 6px; vertical-align: -2px; }
+.doze-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.doze-note .chip { min-height: 36px; padding: 0 13px; font-size: 13px; }
+/* Go back is the one being offered: the accent runs along its edge */
+.doze-buttons .chip.doze-go.doze-go.doze-go { --bl: color-mix(in srgb, var(--bulb) 60%, transparent); --hl: var(--bulb); border-color: color-mix(in srgb, var(--bulb) 50%, transparent); }
+
+/* ---- on the show's page, under Play ---- */
+.doze-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  margin: var(--s4, 16px) 0 0; padding: 12px 14px; max-width: 760px;
+  border: 1px solid var(--hairline-2); border-radius: var(--r-md); background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.doze-banner .doze-moon { margin: 0; }
+.doze-banner .doze-moon svg { width: 18px; height: 18px; }
+.doze-banner p { flex: 1 1 240px; margin: 0; font-size: 14.5px; line-height: 1.4; color: var(--text); text-wrap: pretty; }
+
+@media (prefers-reduced-motion: reduce) {
+  .doze-ask, .doze-prompt { animation: none; transition: none; }
+  .doze-meter { display: none; }
+}

@@ -58,7 +58,7 @@ export function nextLibraryEpisode(playing, library, shows, server = [], { skip 
 // the closing-credits music found by comparing episodes (server credits.js). No guessed end window:
 // when the credits start is unknown, the prompt waits for the real end of the file.
 export const AUTOPLAY_SECONDS = 10;
-export const AUTOPLAY_CHAIN = 3; // auto-played episodes in a row before it waits for a person again
+export const AUTOPLAY_CHAIN = 3; // auto-played episodes in a row before it waits for a person again (the web player asks each person's own number: doze.js)
 
 export function nextEpisodePromptAt(duration, creditsAt) {
   if (!Number.isFinite(duration) || duration <= 0) return null;

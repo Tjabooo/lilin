@@ -4,7 +4,7 @@ import { WatchSession, offsetCues } from './watch-sync.js';
 import { createNotesView } from './notes-view.js';
 import { createLiveView, channelName, clock as liveClock, programmeLine } from './live.js';
 import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
-import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
+import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
 import { audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio } from './player-audio.js';
 import { createSeekPreview } from './seek-preview.js';
 import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor } from './connection.js';
@@ -62,6 +62,7 @@ import { createSpoilers } from './spoilers.js'; // spoilers: later episodes stay
 import { createPreviously } from './previously.js'; // previously: "Last time" when you come back to a show or film
 import { createPlayQueue } from './play-queue.js'; // queue: Tonight's queue (Play next / Add to queue) and Shuffle
 import { placeAfter } from './queue-model.js'; // queue: a shuffled episode never moves a show's place back
+import { createDoze, autoFlag } from './doze.js'; // doze: Still watching? and You dozed off (sleep-aware autoplay)
 import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the folded Episode ratings grid on show pages
 import { createGettingReady } from './getting-ready.js';
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
@@ -619,10 +620,14 @@ function savedProgress(f) {
     .sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null) || state.progress[progressRef(f)];
   if (synced) return synced;
   if (viewAsUi.viewing()) return null; // view as: this browser's own resume points aren't theirs
+  // doze: Go back (here or on another device) took this resume point away: this browser's own copy goes too
+  if (dozeUndone.has(progressRef(f))) { try { localStorage.removeItem(resumeKey(f)); } catch { /* blocked */ } return null; }
   try { return JSON.parse(localStorage.getItem(resumeKey(f))); } catch { return null; }
 }
+let dozeUndone = new Set();
 async function loadProgress() {
-  try { const data = await api('/api/me/progress'); state.progress = data.progress || {}; state.finished = data.finished || {}; state.seen = data.seen || {}; state.hidden = data.hidden || {}; } catch { /* local copy only */ }
+  try { const data = await api('/api/me/progress'); state.progress = data.progress || {}; state.finished = data.finished || {}; state.seen = data.seen || {}; state.hidden = data.hidden || {};
+    dozeUndone = new Set(dozeUI.load(data.doze)); } catch { /* local copy only */ } // doze: "You dozed off" offers
 }
 
 // ---------- My list (watchlist.js; the server downloads everything on it, src/watchlist.js) ----------
@@ -2143,14 +2148,14 @@ function continueCard(f, progress) {
   if (hidden) spoilers.veil(art);
   if (progress) art.append(h('span', { class: 'poster-progress', 'aria-label': T('{0}% watched', Math.round(pct)) }, h('i', { style: `width:${pct}%` })));
   if (progress?.time > 20 && f.id) stoppedFrame(f.id, progress.time, art);
-  return h('li', { class: `continue-card${progress ? '' : ' is-up-next'}` },
+  return dozeUI.note(h('li', { class: `continue-card${progress ? '' : ' is-up-next'}` }, // doze: "You may have fallen asleep in…" under the card
     h('button', { type: 'button', class: 'continue-more', 'aria-label': T('More for {0}', name), title: T('More'), onclick: (e) => openContinueMenu(f, progress, name, e.currentTarget) }, icon('more')),
     h('button', { type: 'button', class: 'title-card', 'data-library-focus': `play-${f.id || f.key}`, onclick: () => openPlayer(f.playNow ? f : libraryFile(f)) },
       art, h('div', { class: 'name' }, h('span', { class: 'continue-title', title: T('Details'),
         // The name opens the title page instead of playing (the rest of the card still resumes).
         onclick: (e) => { e.stopPropagation(); continueDetails(f, show, e.currentTarget.closest('button')); } }, name)),
       f.season != null && f.episodeName && !hidden?.title && h('div', { class: 'sub continue-episode' }, f.episodeName),
-      h('div', { class: 'sub' }, [episodeLabel(f), left].filter(Boolean).join(' · '))));
+      h('div', { class: 'sub' }, [episodeLabel(f), left].filter(Boolean).join(' · ')))), f);
 }
 
 // A Continue watching card's title page. Play now cards (still downloading) open the TMDB title.
@@ -2726,6 +2731,7 @@ function renderTitle() {
       pageFacts([t.year, tv ? T('Series') : T('Film'), t.rating && h('li', { class: 'fact-rating' }, `★ ${fmtRating(t.rating)}`)], t.type, t.id),
       titleStateLine(c),
       bar,
+      tv && dozeUI.banner(t), // doze: "You may have fallen asleep in…"
       c.watch,
       lastTimeOnPage(c), // previously: "Last time", back after 10 days or more
       tv && pactsUI.section(t, () => pactNext(t, c.up)), // together: the pact with a friend, asks, "also on this episode"
@@ -5091,7 +5097,7 @@ function openRemote(session, { replace = false } = {}) {
     // Counts only when the episode really plays out: at the credits, or after the TV finished it
     // (not after someone stopped it with the TV's own remote halfway through the credits).
     const ended = tvFinished(reading);
-    const counting = show && !cue.busy && !cue.error && autoChain < AUTOPLAY_CHAIN && autoplayNextOn() && (st.state === 'playing' || ended);
+    const counting = show && !cue.busy && !cue.error && autoChain < dozeUI.limit() && autoplayNextOn() && (st.state === 'playing' || ended);
     if (counting && cue.autoLeft == null && !cue.autoTimer) startTvAutoplay();
     else if (!counting && !(show && st.state === 'paused')) stopTvAutoplay();
     if (!show) return;
@@ -6032,6 +6038,7 @@ function mountRoomInvite() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && party) { party.clock().then(() => party?.pulse()).catch(() => {}); } });
 
 function saveProgress(force = false) {
+  if (dozeUI.ghost()) return; // doze: the page said goodbye and nobody has touched it since: nothing it plays counts
   countPlayed();
   // Live TV counts as watching (Wrapped) but leaves Continue watching alone, until "Keep watching".
   if (current?.live) {
@@ -6064,7 +6071,8 @@ function saveProgress(force = false) {
   const ref = progressRef(current);
   // Started by the Next episode countdown and nobody has pressed or tapped anything since: maybe asleep, so the
   // server doesn't count it as finished (Up next stays on it).
-  const auto = autoChain > 0;
+  // (doze.js: an episode whose own countdown has fired isn't auto for that; the sleep timer's pause is.)
+  const auto = autoFlag(autoChain, current.countdownDone) || dozeUI.isResting();
   if (done) delete state.progress[ref];
   if (done && !auto) {
     noteFinished(current, now); rightNow.played(current); // Right now: no longer "ready"
@@ -6078,7 +6086,7 @@ function saveProgress(force = false) {
   const finishAsk = done && !auto && !current.finishAsked ? watchAbout(current) : null;
   if (finishAsk) current.finishAsked = true;
   api('/api/me/progress', { ...jsonPost({ ref, time: done ? null : video.currentTime, duration: video.duration,
-    watched, about: watchAbout(current), room: party?.state.token || undefined, auto: auto || undefined,
+    watched, about: watchAbout(current), room: party?.state.token || undefined, auto: auto || undefined, ...dozeUI.facts(auto), // doze: where the last input was
     shuffle: current.shuffled || undefined, // queue: watched as usual, but the show's place never moves back
     kind: current.kind, id: mediaId(current), ...(done ? { why, skipped: skippedOf(current) || undefined } : nowFacts()) }), keepalive: true }) // why: Activity
     .then(() => { if (finishAsk) finishCard.episodeFinished(finishAsk); }).catch(() => {});
@@ -7518,7 +7526,7 @@ function sleepStep() {
 function sleepPause() {
   clearSleep();
   video.pause();
-  autoChain = AUTOPLAY_CHAIN; // no Next episode countdown while they sleep; a key press or tap brings it back
+  dozeUI.rest(); // no Next episode countdown while they sleep; a key press or tap brings it back
   osd(T('Paused by the sleep timer'));
   toast(T('Paused by the sleep timer. Press play to keep watching.'));
   renderNightMenu();
@@ -7843,6 +7851,22 @@ const playQueue = createPlayQueue({ h, icon, api, jsonPost, toast, playerEl: $('
   // The Shuffle verdict can arrive (from the cache) before the title page's sheet has finished opening: look again once it has.
   titleChanged: () => { updateOpenTitle(); requestAnimationFrame(() => requestAnimationFrame(() => updateOpenTitle())); },
   closeOthers: () => closePlayerMenus('queue'), showUi: () => showPlayerUi() });
+// doze: Still watching? after a few autoplayed episodes nobody touched, and the "You dozed off" offers (doze.js)
+const dozeUI = createDoze({ h, api, jsonPost, toast, video, playerEl: $('#player'), prefs, fmtTime, episodeLabel,
+  saveMe: (patch) => saveMe(patch, ''), current: () => current, inParty: () => Boolean(party), keyOf: (f) => titleKeyOf(f),
+  fileFor: (key, season, episode) => state.library.find((f) => f.season === season && f.episode === episode && titleKeyOf(f) === key) || null,
+  play: (f) => ($('#player').hidden ? openPlayer : loadPlayerMedia)(libraryFile(f)),
+  save: () => saveProgress(true), changed: () => updateUpNext(),
+  applied: (r, undone) => {
+    state.progress = r.progress || {}; state.finished = r.finished || {}; state.seen = r.seen || {}; dozeUndone = new Set(undone);
+    invalidateLibraryProgress(); libraryRenderPending = true; renderUpdatedLibrary();
+    // Discover's Continue watching row and an open show page follow at once.
+    const old = state.view === 'discover' && $('#discover-body .discover-content > .continue-shelf');
+    if (old) old.replaceWith(continueRow() || '');
+    if (titleView.ref && $('#sheet').classList.contains('open') && !sheetBusy()) { const top = $('#sheet').scrollTop; renderTitle(); $('#sheet').scrollTop = top; }
+  },
+  leaveFullscreen: () => { if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); },
+  autoplayOn: () => autoplayNextOn(), setAutoplay: (on) => { try { localStorage.setItem(AUTOPLAY_KEY, on ? '1' : '0'); } catch { /* private mode */ } updateUpNext(); } });
 const playBtns = [$('#pc-play'), $('.pc-big-play')];
 const muteBtn = $('#pc-mute');
 const volInput = $('#pc-vol');
@@ -7922,7 +7946,7 @@ function autoplayRow() {
 function closeSettingsMenu() { settingsMenu.hidden = true; settingsBtn.setAttribute('aria-expanded', 'false'); }
 function renderSettingsMenu() {
   const rows = tuckedMenus().filter((t) => !t.btn.hidden);
-  const extra = playingEpisode() ? [autoplayRow()] : [];
+  const extra = playingEpisode() ? [autoplayRow(), dozeUI.cogRow(() => { renderSettingsMenu(); settingsMenu.querySelector('.doze-cog')?.focus(); })] : []; // doze
   extra.push(ambient.row(T('Ambient glow'), (on) => { setAmbient(on); renderSettingsMenu(); settingsMenu.querySelector('.ambient-toggle')?.focus(); })); // player-qol
   settingsMenu.replaceChildren(h('p', { class: 'audio-title' }, T('Settings')), ...rows.map((t) => {
     const art = t.btn.querySelector('svg')?.cloneNode(true);
@@ -8699,6 +8723,7 @@ function resetPlayerMedia() {
   const old = current;
   resetAudioSelection(old);
   creditsCard?.leave();
+  dozeUI.closed(); // doze: the Still watching? card and the player's offer go with the video
   current = null;
   old?.abort?.abort();
   old?.nextAbort?.abort();
@@ -8803,6 +8828,7 @@ async function loadPlayerMedia(f, opts = {}) {
   playbackPulse.begin(session, opts); // pulse: a sitting begins (or carries on after Try again / a reconnect)
   if (opts.audioLanguage) session.carryAudio = audioLanguage(opts.audioLanguage); // picked on the Play now stream
   rememberOpenPlayer(f, opts); // a reload comes back to this video
+  dozeUI.opened(session, autoChain > 0, Boolean(opts.watchRoom || party)); // doze: started by a person, or by the countdown with nobody touching anything
   syncSettingsBtn();
   setPlayerTitle(f);
   pauseScreen.load(f.live || !['lib', 'part'].includes(f.kind) ? null : session); // the pause screen's title
@@ -9156,7 +9182,7 @@ function updateUpNext() {
   creditsCard.sync(session, creditsState(session, show, externalPlayer, next));
   // The countdown starts the moment the card does: at the credits, or at the end of the file.
   const counting = show && isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: session.creditsAt })
-    && !session.upNextBusy && !session.upNextError && autoChain < AUTOPLAY_CHAIN && autoplayNextOn()
+    && !session.upNextBusy && !session.upNextError && autoplayNextOn() && !dozeUI.holds(session, autoChain) // doze: Still watching?
     && !pactsUI.gated(pactTarget(next)); // together: an episode your pact partner hasn't seen never starts by itself
   if (counting && session.autoLeft == null) startAutoplay(session);
   else if (!counting && session) stopAutoplay(session);
@@ -9221,6 +9247,7 @@ function startAutoplay(session) {
     last = now;
     if (session.autoLeft <= 0) {
       session.autoLeft = null; session.autoTimer = null;
+      session.countdownDone = true; // doze: this episode's own last saves aren't the autoplayed one's
       autoChain++;
       playNextEpisode();
       return;
@@ -9290,8 +9317,9 @@ if (hasRemotePlayback) for (const event of ['connect', 'disconnect']) video.remo
 
 video.addEventListener('timeupdate', () => saveProgress());
 for (const event of ['seeking', 'waiting']) video.addEventListener(event, () => { countPlayed(); playTick = null; });
-// Someone is still there: the countdown may chain another AUTOPLAY_CHAIN episodes.
-for (const event of ['keydown', 'pointerdown']) document.addEventListener(event, () => { autoChain = 0; }, true);
+// Someone is still there: the countdown may chain on again (until Still watching? asks, doze.js).
+for (const event of ['keydown', 'pointerdown']) document.addEventListener(event, () => { autoChain = 0; dozeUI.touched(); }, true);
+playerEl.addEventListener('pointermove', (e) => { if (dozeUI.moved(e)) autoChain = 0; }, { passive: true }); // doze: so is the mouse moving over the player
 video.addEventListener('pause', () => saveProgress(true));
 // Playing again or jumped: tell the server now, so Activity's "Watching now" doesn't run on a stale spot.
 for (const event of ['play', 'seeked']) video.addEventListener(event, () => saveProgress(true));
@@ -9398,7 +9426,7 @@ video.addEventListener('error', () => {
   err.hidden = !$('#player-note').hidden;
 });
 $('#player-close').addEventListener('click', closeTopOverlay);
-window.addEventListener('pagehide', () => { rememberPlayerSpot(); reportPlayerExit(current); saveProgress(true); party?.close(); });
+window.addEventListener('pagehide', () => { rememberPlayerSpot(); reportPlayerExit(current); saveProgress(true); dozeUI.leftPage(); party?.close(); }); // doze: a page that lives on untouched is a ghost
 // A reload in the player lands back in the same video at the same second: the open film or episode is kept for
 // this tab (sessionStorage) while the player is up, and init() opens it again. Watch Together rooms, live streams,
 // clips and moments are left out: those have their own ways back in.
@@ -10251,6 +10279,7 @@ function watchingPage() {
     select([['', T('Off')], ...(state.status.subLangs || []).map((l) => [l.code, l.name])], p.subLang || '', (v) => saveMe({ subLang: v }), T('Default subtitles'))));
   out.push(settingsRow(T('Intros'), p.skipIntro === 'auto' ? T('Opening titles are skipped as they start (not in Watch Together).') : T('A Skip intro button shows during opening titles.'),
     segmented([['button', T('Show a button')], ['auto', T('Skip automatically')]], p.skipIntro || 'button', (v) => saveMe({ skipIntro: v }).then(renderSettings), T('Intros'))));
+  out.push(...dozeUI.settings(settingsRow, toggle, select, renderSettings)); // doze: Autoplay next episode, Ask if I'm still watching
   out.push(fillerGuide.settings(settingsRow, renderSettings)); // filler: Skip filler
   out.push(settingsRow(T('Ambient glow'), T('A soft glow of the picture’s colours fills the empty space around the video. Also a switch in the player’s settings.'),
     toggle(Boolean(p.ambient), (v) => { ambient.set(v); saveMe({ ambient: v }); }, T('Ambient glow')))); // player-qol
@@ -10983,6 +11012,7 @@ const ACTIVITY_TEXT = {
     ? (meta.why === 'ready' ? T('closed {0} before pressing play', d) : T('closed {0} before it loaded', d))
     : T('stopped watching {0}', d)),
   finished: (d) => T('finished {0}', d),
+  rewind: (d) => T('went back to {0} after dozing off', d), // doze: Go back (meta: where to, how many episodes it un-watched)
   list: (d, meta) => (meta?.list ? T('added {0} to the list {1}', d, meta.list) : T('added {0} to My list', d)),
   search: (d, meta) => (meta?.mode === 'magic' ? T('described {0} to MAGIc search', d)
     : meta?.mode === 'lines' ? T('searched for the line {0}', d) : T('searched for {0}', d)),
@@ -11216,7 +11246,7 @@ function foldGroup(key, tag, cls, title, count, kids, forceOpen = false, foldedB
 // What each logged action is about: a filter group and an icon. Unknown actions land in Other.
 const ACTIVITY_KIND = {
   play: ['watch', 'play'], cast: ['watch', 'tv'], stop: ['watch', 'pause'], watch: ['watch', 'party'], subtitles: ['watch', 'info'],
-  exit: ['watch', 'pause'], finished: ['watch', 'check'], search: ['search', 'search'],
+  exit: ['watch', 'pause'], finished: ['watch', 'check'], rewind: ['watch', 'undo'], search: ['search', 'search'], // rewind: doze, Go back
   download: ['download', 'download'], pause: ['download', 'pause'], resume: ['download', 'download'], upgrade: ['download', 'upgrade'],
   blocked: ['download', 'close'], slow: ['download', 'convert'], travel: ['download', 'phone'],
   add: ['library', 'plus'], list: ['library', 'bookmark'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
@@ -11356,6 +11386,7 @@ function endTags(l, m, tag) {
       .filter(Boolean);
   }
   if (l.action === 'finished') return [...[...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w]))), skippedTag(m, tag)].filter(Boolean);
+  if (l.action === 'rewind') return [tag(fmtTime(m.time || 0)), m.episodes > 0 && tag(m.episodes === 1 ? T('1 episode un-watched') : T('{0} episodes un-watched', m.episodes))].filter(Boolean); // doze
   if (l.action === 'search' && Number.isFinite(m.results)) {
     return [m.results ? tag(m.results === 1 ? T('1 result') : T('{0} results', m.results)) : tag(T('no results'), null, ' is-warn')];
   }
