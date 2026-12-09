@@ -2202,13 +2202,14 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
     originalTitle: original && original !== title && /^[\p{Script=Latin}\d\s\p{P}]+$/u.test(original) ? original : null,
     want,
     preferAlternative: !upgrade && !animeCtx && details.original_language === 'sv',
+    retry: body.retry === true, // a dead pick's second try (deadSwarm): a second dead pick stays
   }, {
     parseName, magnetFor1337x: torrents.magnetFor1337x, titleTwin: () => tvTitleTwin(title, tmdbId),
     // Someone is waiting to watch: the sites that answer quickly decide (torrents.js, quick).
     // (opts: what settles a search, how long the slower sites may take: smart-download.js)
     searchTorrents: (q, t, opts = {}) => torrents.searchTorrents(q, t, { documentary, quick: !background && !upgrade, good: opts.good, wait: opts.wait, hurry: opts.hurry }),
     alternative: upgrade || animeCtx ? null : svtAlternative(user, { type, title, originalTitle: original, year, tmdbId }),
-    addDownload: async (opts) => { const added = await addDownload({ ...opts, user, film, show }); if (added?.hash) onAdded?.(added.hash); return added; },
+    addDownload: async (opts) => { const added = await addDownload({ ...opts, user, film, show }); if (added?.hash) { onAdded?.(added.hash); if (!body.retry) rememberPick(added.hash, user.id, body); } return added; },
     coldStart: background || !coldStarts ? null : (start) => coldStarts.register({ ...start, userId: user.id, runtime: type === 'tv' ? runtime || 45 : runtime, title, tmdbId }),
     wantSubtitles: (link, list, name) => { subtitles.wantSubtitles(link, list, name); setTimeout(checkSubtitleWants, 30_000); },
     filmHave: () => filmHave(tmdbId, user, want.quality, { dub, onTheWay: Boolean(lift) }), freeBytes: freeBytesFor,
@@ -2222,7 +2223,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
     log: (msg) => console.log(msg),
   });
   // An anime: its English dub is fetched alongside and added to these episodes as an audio track (dub-graft.js).
-  if (animeCtx && !dub && !upgrade && !lift && !body.dubCompanion) queueDubFetch(user, { type, tmdbId, season: seasonNo, episodes: episodes?.length ? episodes : null, range });
+  if (animeCtx && !dub && !upgrade && !lift && !body.dubCompanion && !body.retry) queueDubFetch(user, { type, tmdbId, season: seasonNo, episodes: episodes?.length ? episodes : null, range });
   return { id, title, type, season: seasonNo, episodes: upgrade ? null : episodes, upgrade: Boolean(upgrade || lift) };
 }
 // The best quality this film is here in, for someone who can watch it ("1080p"); 409 when it isn't here or is already 4K.
@@ -3130,13 +3131,36 @@ let swarmBusy = false;
 // no data for DEAD_AFTER (from when it was added or last received anything) is removed and its Download runs again
 // without it, like a slow one. Not while someone is watching it.
 const DEAD_AFTER = 10 * 60e3;
+// What each pick was downloaded for ({ userId, body: the Download request, at }), saved so a dead pick added before a
+// restart can still be removed and its Download run again (smart-download.js only remembers its origins in memory).
+const PICKS_FILE = path.join(DATA_DIR, '.lilin-pick-requests.json');
+const PICK_TTL = 3 * 24 * 3600e3;
+const savedPicks = new Map(Object.entries((() => { try { return JSON.parse(fs.readFileSync(PICKS_FILE, 'utf8')); } catch { return {}; } })()));
+function savePicks() {
+  for (const [h, v] of savedPicks) if (!(Date.now() - v.at < PICK_TTL)) savedPicks.delete(h);
+  try { fs.writeFileSync(PICKS_FILE, JSON.stringify(Object.fromEntries(savedPicks))); } catch (e) { console.warn(`[swarm] ${e.message}`); }
+}
+function rememberPick(hash, userId, body) {
+  const saved = { userId, body: { ...body }, at: Date.now() };
+  if (JSON.stringify(saved).length > 8000) return;
+  savedPicks.set(String(hash).toLowerCase(), saved);
+  savePicks();
+}
 async function deadSwarm(t, hash) {
   if (!['metaDL', 'stalledDL'].includes(t.state) || t.dlspeed > 0 || t.num_seeds > 0) return false;
   const since = Math.max(t.added_on || 0, t.last_activity || 0) * 1000;
-  if (!since || Date.now() - since < DEAD_AFTER || !smart.deadCandidate(hash)) return false;
+  const saved = savedPicks.get(hash);
+  const live = smart.deadCandidate(hash);
+  const fromDisk = !live && saved && !saved.body?.retry && Date.now() - saved.at < PICK_TTL ? saved : null;
+  if (!since || Date.now() - since < DEAD_AFTER || (!live && !fromDisk)) return false;
   if (partialStreams.activeHashes().has(hash)) return false;
   try { await removeDownloadWithFiles(t); } catch (e) { console.warn(`[swarm] couldn’t remove ${t.name}: ${e.message}`); return true; }
-  const retried = smart.slowFound(hash);
+  if (saved) { savedPicks.delete(hash); savePicks(); }
+  let retried = smart.slowFound(hash); // never picked again for a day; reruns the Download when it's in memory
+  if (fromDisk && fromDisk.body?.rerun !== false) {
+    const user = accounts.userById(fromDisk.userId);
+    retried = user ? await startSmartFor(user, { ...fromDisk.body, retry: true }, { background: true }).then(() => true, (e) => { console.warn(`[swarm] ${t.name}: ${e.message}`); return false; }) : false;
+  }
   console.warn(`[swarm] removed ${t.name}: no seeders for ${Math.round((Date.now() - since) / 60e3)} min${retried ? '; looking for a release that has some' : ''}`);
   const ownerId = accounts.torrentRow(hash)?.user_id ?? accounts.userFromTags(t.tags);
   activity.record(SYSTEM, 'slow', `${String(t.name).slice(0, 200)} (no seeders)`, { user: accounts.userById(ownerId)?.email || 'Lilin' });
