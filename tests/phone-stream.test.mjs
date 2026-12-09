@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { execFileSync } from 'node:child_process';
-import { playlist, pieceCount, segmentName, segmentIndex, streamArgs, isHeavy, pickAudio, videoFilter, PhoneStreams, SEGMENT, probe } from '../src/phone-stream.js';
+import { playlist, pieceCount, segmentName, segmentIndex, streamArgs, isHeavy, pickAudio, videoFilter, PhoneStreams, SEGMENT, TS_BASE, probe } from '../src/phone-stream.js';
 
 test('playlist lists every piece of the video with the right lengths', () => {
   const text = playlist(10.5);
@@ -47,7 +47,7 @@ test('ffmpeg args start at a piece, keep its timeline and force keyframes on pie
   const args = streamArgs({ input: 'in.mkv', dir: 'D', video, audio: { index: 2 }, quality: '1080', start: 25 });
   const at = (flag) => args[args.indexOf(flag) + 1];
   assert.equal(at('-ss'), '100');
-  assert.equal(at('-output_ts_offset'), '100');
+  assert.equal(at('-output_ts_offset'), String(100 + TS_BASE), 'the piece\'s own time, on the raised timeline every run shares');
   assert.equal(at('-start_number'), '25');
   assert.equal(at('-hls_time'), String(SEGMENT));
   assert.equal(at('-force_key_frames'), `expr:gte(t,n_forced*${SEGMENT})`);
@@ -161,4 +161,35 @@ test('interlaced video is deinterlaced before scaling in the phone stream', () =
   assert.match(videoFilter({ field_order: 'tt' }, 720), /^bwdif=mode=send_frame:deint=interlaced,scale=/);
   assert.match(videoFilter({ field_order: 'bt' }, 720), /^bwdif/);
   for (const field_order of ['progressive', 'unknown', undefined]) assert.match(videoFilter({ field_order }, 720), /^scale=/);
+});
+
+test('where two ffmpeg runs meet, the picture carries on at the same time and the sound has no hole', { timeout: 60000 }, async (t) => {
+  const ffmpeg = process.env.FFMPEG || 'ffmpeg', ffprobe = process.env.FFPROBE || 'ffprobe';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-phone-timeline-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.mkv');
+  try {
+    execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=128x72:r=25:d=17', '-f', 'lavfi', '-i', 'sine=f=440:d=17',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', input]);
+  } catch { t.skip('FFmpeg unavailable'); return; }
+  const info = await probe(input);
+  // Where the picture and the sound of each piece start and end, for a run that starts at piece `start`.
+  const run = (start) => {
+    const out = path.join(dir, `run${start}`);
+    fs.mkdirSync(out);
+    execFileSync(ffmpeg, streamArgs({ input, dir: out, video: info.video, audio: pickAudio(info.audios), quality: '720', start, encoder: 'x264' }));
+    const span = (n, stream) => {
+      const packets = execFileSync(ffprobe, ['-v', 'error', '-select_streams', stream, '-show_entries', 'packet=pts_time,duration_time', '-of', 'csv=p=0',
+        path.join(out, segmentName(n))], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean).map((line) => line.split(',').map(Number));
+      return { from: Math.min(...packets.map((p) => p[0])), to: Math.max(...packets.map((p) => p[0] + p[1])) };
+    };
+    return (n) => ({ video: span(n, 'v'), audio: span(n, 'a') });
+  };
+  const fromStart = run(0), second = run(1), third = run(2);
+  // [the piece before, made by one run; the piece after, made by another]
+  for (const [before, after, what] of [[fromStart(0), second(1), 'start → later run'], [second(1), third(2), 'later run → later run']]) {
+    assert.ok(Math.abs(after.video.from - before.video.to) < 0.005, `${what}: picture ${before.video.to} → ${after.video.from}`);
+    const gap = after.audio.from - before.audio.to; // below zero = a few ms told twice, which players drop
+    assert.ok(gap <= 0.001 && gap > -0.05, `${what}: sound ${before.audio.to} → ${after.audio.from} (${Math.round(gap * 1000)} ms)`);
+  }
 });

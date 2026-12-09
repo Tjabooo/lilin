@@ -8,6 +8,11 @@
 // (-output_ts_offset), so pieces made by different runs fit together. A seek outside what is being made
 // restarts ffmpeg at the wanted piece (about a second on a 4K HEVC film).
 //
+// Every run's timestamps also sit TS_BASE seconds up. A run from the very beginning has timestamps just below
+// zero (the AAC encoder's first frame; with B-frames the picture's decode times too, 125 ms with NVENC), and
+// ffmpeg then moves that whole run up to make them positive, but not a run started later, where they already
+// are. A stream played from the start therefore overlapped the pieces of its next run by that much.
+//
 // Measured on the server (i5-14600KF, GTX 1650, CPU decode + NVENC): a 2160p HEVC film at ~10x realtime.
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -19,6 +24,7 @@ import { mediaLength, interlaced } from './convert.js';
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
 export const SEGMENT = 4; // seconds per piece
+export const TS_BASE = 10; // seconds every run's timestamps are raised by (see above)
 const AHEAD = 75;          // pieces (5 min) made ahead of the player before ffmpeg is stopped
 const BEHIND = 30;         // pieces (2 min) kept behind the player for short rewinds
 const JUMP = 6;            // a request this far past what ffmpeg is making restarts it there
@@ -84,12 +90,16 @@ export function streamArgs({ input, dir, video, audio, quality, start = 0, encod
   args.push(...(encoder === 'nvenc'
     ? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', String(q.cq), '-b:v', `${q.video}k`, '-forced-idr', '1']
     : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(q.cq)]),
+  // No B-frames: with them a keyframe is written a few frames before its own time, and a piece's sound is cut
+  // where its keyframe is written. A piece then ended its sound that much early (85 ms with NVENC) while the
+  // next run starts its sound exactly on the piece's edge: a hole in the sound wherever two runs meet.
+  '-bf', '0',
   '-maxrate', `${q.max}k`, '-bufsize', `${q.max * 2}k`, '-profile:v', 'high',
   '-force_key_frames', `expr:gte(t,n_forced*${SEGMENT})`);
   if (isHdr(video) && tonemap) args.push('-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709');
   if (audio) args.push('-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', `${q.audio}k`);
   args.push('-f', 'hls', '-hls_time', String(SEGMENT), '-hls_list_size', '0', '-hls_flags', 'temp_file',
-    '-hls_segment_type', 'mpegts', '-start_number', String(start), '-output_ts_offset', String(at),
+    '-hls_segment_type', 'mpegts', '-start_number', String(start), '-output_ts_offset', String(at + TS_BASE),
     '-hls_segment_filename', path.join(dir, 's%05d.ts'), path.join(dir, 'ffmpeg.m3u8'));
   return args;
 }
