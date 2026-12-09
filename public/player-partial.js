@@ -97,6 +97,16 @@ export function networkVerdict(code, rounds) {
   if (code === 403 || code === 404) return 'stop';
   return rounds < NETWORK_ROUNDS ? 'retry' : 'stop';
 }
+// What to do about an hls.js error: 'ignore' (hls.js is still on it), 'retry', 'relink', 'stop' or 'media'.
+// An answer that can't change by asking again (expired link, download gone, refused) is acted on the first time:
+// with one quality and nothing to fall back on, hls.js keeps asking for such a piece for the whole retry policy
+// (61 requests over 8 minutes here) before it calls the error fatal, and the viewer sat on a spinner that long.
+export function hlsErrorVerdict({ fatal, network, media, code }, rounds) {
+  if (network && (code === 410 || code === 403 || code === 404)) return networkVerdict(code, rounds);
+  if (!fatal) return 'ignore';
+  if (network) return networkVerdict(code, rounds);
+  return media ? 'media' : 'stop';
+}
 const STATUS_MS = 3000;
 const OPEN_MS = 1500;
 const HOLD_TICK_MS = 500;
@@ -352,22 +362,31 @@ export async function playPartial(session, ctx) {
       session.hlsPlayer?.destroy();
       const hls = new Hls(HLS_CONFIG);
       session.hlsPlayer = hls;
-      let rounds = 0;
+      let rounds = 0, settled = false;
       hls.on(Hls.Events.FRAG_LOADED, () => { rounds = 0; });
       hls.on(Hls.Events.ERROR, async (_, data) => {
-        if (!data.fatal || !ctx.isCurrent(session) || session.hlsPlayer !== hls) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          const verdict = networkVerdict(data.response?.code, rounds++);
-          if (verdict === 'retry') { hls.startLoad(); return; }
-          if (verdict === 'stop') { cantKeepPlaying(); return; }
-          let fresh = null;
-          try { fresh = await freshLink(); } catch { /* gone: said below */ }
-          if (signal.aborted || !ctx.isCurrent(session) || session.hlsPlayer !== hls) return;
-          if (!fresh) { cantKeepPlaying(); return; }
-          const at = video.currentTime || 0, playing = !video.paused;
-          attach(fresh, () => { if (at > 1) video.currentTime = at; if (playing) video.play().catch(() => {}); });
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-        else cantKeepPlaying();
+        if (settled || !ctx.isCurrent(session) || session.hlsPlayer !== hls) return;
+        const network = data.type === Hls.ErrorTypes.NETWORK_ERROR;
+        const verdict = hlsErrorVerdict({ fatal: data.fatal, network, media: data.type === Hls.ErrorTypes.MEDIA_ERROR, code: data.response?.code }, network && data.fatal ? rounds++ : rounds);
+        if (verdict === 'ignore') return;
+        if (verdict === 'retry') { hls.startLoad(); return; }
+        if (verdict === 'media') { hls.recoverMediaError(); return; }
+        settled = true; // one answer per stream: the pieces being fetched side by side fail together
+        hls.stopLoad();
+        if (verdict === 'stop') {
+          // The download finished and left while this played (and the server no longer has the stream): its
+          // finished file is in the library, so that carries on from the same spot.
+          const full = network && !room() && finishedId ? ctx.fullItem(finishedId) : null;
+          if (full) { hidePopup(); ctx.switchToFull(full); return; }
+          cantKeepPlaying();
+          return;
+        }
+        let fresh = null;
+        try { fresh = await freshLink(); } catch { /* gone: said below */ }
+        if (signal.aborted || !ctx.isCurrent(session) || session.hlsPlayer !== hls) return;
+        if (!fresh) { cantKeepPlaying(); return; }
+        const at = video.currentTime || 0, playing = !video.paused;
+        attach(fresh, () => { if (at > 1) video.currentTime = at; if (playing) video.play().catch(() => {}); });
       });
       ctx.setHlsSource(hls, url, session, after);
     } else {

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileLayout, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
-import { BufferNotice, RebufferHold, pastDownloaded, progressLine, startLine, fmtEta, networkVerdict, NETWORK_ROUNDS } from '../public/player-partial.js';
+import { BufferNotice, RebufferHold, pastDownloaded, progressLine, startLine, fmtEta, networkVerdict, hlsErrorVerdict, NETWORK_ROUNDS } from '../public/player-partial.js';
 import { PhoneStreams } from '../src/phone-stream.js';
 import { killTree } from './kill-tree.mjs';
 
@@ -499,6 +499,22 @@ test('Play now stops retrying what can\'t work: an expired link is renewed, a go
   assert.equal(networkVerdict(503, 0), 'retry');
   assert.equal(networkVerdict(undefined, NETWORK_ROUNDS - 1), 'retry');
   assert.equal(networkVerdict(undefined, NETWORK_ROUNDS), 'stop', 'not forever');
+});
+
+// hls.js 1.7 keeps asking for a refused piece (2 s, 4 s, then every 8 s, 60 times with Play now's policy) and only
+// then reports a fatal error: on 2026-12-08 a browser asked 61 times in 8 minutes for a download that was gone.
+test('Play now acts on a refused piece the first time, before hls.js calls it fatal', () => {
+  const net = (code, fatal = false) => ({ fatal, network: true, media: false, code });
+  assert.equal(hlsErrorVerdict(net(404), 0), 'stop', 'gone: no 8 minutes of spinner');
+  assert.equal(hlsErrorVerdict(net(403), 0), 'stop');
+  assert.equal(hlsErrorVerdict(net(410), 0), 'relink', 'an expired link is renewed at once');
+  assert.equal(hlsErrorVerdict(net(503), 0), 'ignore', 'still starting: hls.js retries by itself');
+  assert.equal(hlsErrorVerdict(net(undefined), 0), 'ignore');
+  assert.equal(hlsErrorVerdict(net(503, true), 0), 'retry');
+  assert.equal(hlsErrorVerdict(net(503, true), NETWORK_ROUNDS), 'stop');
+  assert.equal(hlsErrorVerdict({ fatal: false, network: false, media: true }, 0), 'ignore', 'a stall hls.js nudges past');
+  assert.equal(hlsErrorVerdict({ fatal: true, network: false, media: true }, 0), 'media');
+  assert.equal(hlsErrorVerdict({ fatal: true, network: false, media: false }, 0), 'stop');
 });
 
 test('Play now: an audio pick after the download finished and left goes to the finished file on that language', async () => {
