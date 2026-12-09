@@ -310,3 +310,20 @@ test('backfill stamps old finishes once, as already seen', async () => {
   assert.equal(second.stamped, 0, 'nothing stamped twice');
   assert.equal(await wrap.backfill({ show: async () => { throw new Error('must not be asked'); } }, { pause: 0 }), null, 'only once per database');
 });
+
+test('the shelf comes a page at a time, newest finish first', async () => {
+  const { ben } = setup();
+  for (let n = 1; n <= wrap.SHELF_PAGE + 1; n++) {
+    for (const e of [1, 2, 3, 4]) watch(ben, 1, e, n, { key: `tv:${100 + n}` });
+    await wrap.check(ben.id, `tv:${100 + n}`, deps());
+  }
+  const view = profiles.view(ben, ben);
+  const first = await wrap.forProfile(ben, ben, view, { withCards });
+  assert.equal(first.items.length, wrap.SHELF_PAGE);
+  assert.equal(first.total, wrap.SHELF_PAGE + 1);
+  assert.equal(first.more, true);
+  assert.equal(first.items[0].key, `tv:${100 + wrap.SHELF_PAGE + 1}`);
+  const rest = await wrap.forProfile(ben, ben, view, { withCards, offset: wrap.SHELF_PAGE });
+  assert.deepEqual(rest.items.map((i) => i.key), ['tv:101']);
+  assert.equal(rest.more, false);
+});
