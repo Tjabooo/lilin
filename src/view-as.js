@@ -55,6 +55,8 @@ export const READS = [
   /^\/api\/profiles\/(?:\d{1,9}|@[A-Za-z0-9._]{1,24})(?:\/(?:diary|reviews|liked|banner|anime\/mal|anime\/anilist))?$/,
   /^\/api\/profiles\/\d{1,9}\/comments$/,
   /^\/api\/watch\/(?:parties|open)$/, /^\/api\/activity$/,
+  // 12-09 sweep: Got some time?, time to finish, Last time, the queue, Shuffle's place, finish cards and the Finished shelf
+  /^\/api\/me\/(?:fits|time-left|previously|queue|shuffle|wrap)$/, /^\/api\/wraps\/\d{1,9}$/,
   /^\/api\/events$/, // live updates: topic names only; the stream is closed when the view ends
 ];
 
