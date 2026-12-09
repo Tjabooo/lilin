@@ -5308,7 +5308,7 @@ async function handleApi(req, res, url) {
     const at = Date.now();
     list.map(Number).sort((a, b) => a - b).forEach((e, i) => social.markEpisode(user.id, { key: String(key || ''), season, episode: e, seen: Boolean(seen), title, now: at + i }));
     if (seen) dropStaleEpisodeProgress(user.id, String(key || ''));
-    doze.marked(user.id, key, season, list); // doze: ticking them by hand answers a "You dozed off" offer about them
+    try { doze.marked(user.id, key, season, list); } catch (e) { console.warn(`[doze] ${e.message}`); } // doze: ticking them by hand answers a "You dozed off" offer about them
     return sendJson(res, 200, { ok: true, seen: social.finishedEpisodes(user.id), finished: social.lastFinished(user.id) });
   }
   // Remove from Continue watching, everywhere this person signs in. at: only for moving an older hide over.

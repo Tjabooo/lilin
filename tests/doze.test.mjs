@@ -284,6 +284,8 @@ test('Go back: chained episodes are un-watched everywhere and the show resumes b
   assert.deepEqual(after.offers, {});
   assert.deepEqual(after.undone.sort(), ['m:e6', 'm:e7', 'm:e8']);
   assert.equal(doze.answer(anna.id, KEY, 'back', { saveProgress: save }, morning + 2000), null, 'answering twice changes nothing');
+  // two weeks later the note for other devices is gone (checked on a copy of the clock, the evening goes on below)
+  assert.deepEqual(doze.offersOf(anna.id, morning + 15 * 86400_000), { offers: {}, undone: [] });
 
   // watching on from there: E5 finishes for real, and a new chain starts from the new spot
   clock.now = morning + 3000;

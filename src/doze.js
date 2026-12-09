@@ -236,6 +236,7 @@ export function noteSave(userId, about, save, now = Date.now()) {
     touch, rest: save.rest === 'asked' || save.rest === 'timer' ? save.rest : null,
     manual: !save.auto && time == null && !(Number(save.watched) > 0) && !touch,
   });
+  if (after.undone && now - after.undone.at > OFFER_MS) after.undone = null; // every device has heard by now
   write(userId, key, after, now);
   return after;
 }
