@@ -10,11 +10,14 @@ const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const blanks = (s) => (s.match(/\{\d+\}/g) || []).sort().join();
 const WEB = fs.readdirSync(new URL('../public/', import.meta.url)).filter((f) => f.endsWith('.js') && !['sw.js', 'i18n.js', 'i18n-sv.js'].includes(f));
 
-// T('…') and T(`…`) with plain text as its first argument, without parsing the whole file.
-const linesIn = (src, fn = 'T') => [...src.matchAll(new RegExp(`\\b${fn}\\('((?:[^'\\\\\\n]|\\\\.)*)'`, 'g'))]
-  .map((m) => m[1].replace(/\\'/g, "'").replace(/\\n/g, '\n').replace(/\\\\/g, '\\'));
+// T('…'), T("…") and T(`…`) with plain text as its first argument, without parsing the whole file.
+// (A template with ${…} in it can't be looked up at all: T takes a fixed line and fills {0}, {1}.)
+const linesIn = (src, fn = 'T') => ["'", '"', '`'].flatMap((q) =>
+  [...src.matchAll(new RegExp(`\\b${fn}\\(${q}((?:[^${q}\\\\\\n]|\\\\.)*)${q}`, 'g'))]
+    .map((m) => m[1].replace(new RegExp(`\\\\${q}`, 'g'), q).replace(/\\n/g, '\n').replace(/\\\\/g, '\\')));
 
 test('every line in the web app has Swedish, with the same blanks', () => {
+  assert.deepEqual(linesIn('T(\'a\\\'b\') T("c") T(`d`) T(`e ${f}`) notT("g")').sort(), ["a'b", 'c', 'd', 'e ${f}'], 'all three kinds of quotes are read');
   const missing = [];
   for (const f of WEB) for (const line of linesIn(read(`public/${f}`))) {
     if (!(line in sv)) missing.push(`${f}: ${line}`);
