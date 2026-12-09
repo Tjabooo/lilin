@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { subLook, subRaise, secondChoices, sleepTimer, sleepSecondsLeft, sleepFade, sleepLabel,
+import { subLook, subRaise, sleepTimer, sleepSecondsLeft, sleepFade, sleepLabel,
   SLEEP_FADE_SECONDS, createNightAudio, NIGHT, autoMakeup } from '../public/player-comfort.js';
 
 test('subtitle look falls back to the defaults for anything unknown', () => {
@@ -11,12 +11,6 @@ test('subtitle look falls back to the defaults for anything unknown', () => {
   assert.equal(subRaise('low'), 0);
   assert.ok(subRaise('high') > subRaise('mid'));
   assert.equal(subRaise('nope'), 0);
-});
-
-test('the second language never repeats the first', () => {
-  const langs = [{ code: 'en', name: 'English' }, { code: 'sv', name: 'Swedish' }, { code: '', name: 'broken' }];
-  assert.deepEqual(secondChoices(langs, 'en').map((l) => l.code), ['sv']);
-  assert.deepEqual(secondChoices(null, 'en'), []);
 });
 
 test('sleep timer counts wall-clock time and fades only at the very end', () => {
@@ -115,7 +109,7 @@ test('night mode reports false where Web Audio is missing or capture fails', () 
   assert.equal(broken.on, false);
 });
 
-test('the player wires the Bedtime menu, N shortcut and dual subtitles', async () => {
+test('the player wires the Bedtime menu and N shortcut, and shows one subtitle language', async () => {
   const [app, html] = await Promise.all([
     fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8'),
     fs.readFile(new URL('../public/index.html', import.meta.url), 'utf8'),
@@ -125,5 +119,6 @@ test('the player wires the Bedtime menu, N shortcut and dual subtitles', async (
   assert.match(app, /n: \(\) => setNight\(!night\.on, true\)/);
   assert.match(app, /sleep\?\.kind === 'episode'[\s\S]{0,200}isNextEpisodeTime/, 'End of episode pauses where Up next would start');
   assert.match(app, /autoChain = AUTOPLAY_CHAIN; \/\/ no Next episode countdown/);
-  assert.match(app, /const second = !first && Boolean\(ccSecond\)/, 'both languages load as hidden tracks');
+  // The second-language option is gone (it doubled lines for people who couldn't find where to turn it off).
+  assert.doesNotMatch(app, /ccSecond|secondTrack|pickSecondSub|sub-second/, 'no second subtitle language is left in the player');
 });

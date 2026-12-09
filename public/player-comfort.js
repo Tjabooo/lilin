@@ -21,11 +21,6 @@ export function subLook({ size, background, position } = {}) {
 }
 export const subRaise = (position) => SUB_POSITIONS.find(([v]) => v === position)?.[2] ?? 0;
 
-// The second language is never the one already showing, and only languages on offer count.
-export function secondChoices(langs, primary) {
-  return (langs || []).filter((l) => l?.code && l.code !== primary);
-}
-
 // ---- sleep timer ----
 export const SLEEP_MINUTES = [15, 30, 45, 60, 90];
 export const SLEEP_FADE_SECONDS = 20; // the sound fades out over the last seconds instead of stopping dead

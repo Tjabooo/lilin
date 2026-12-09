@@ -14,7 +14,7 @@ const deferred = () => {
 
 function subtitles() {
   const requests = [], tracks = [], messages = [];
-  const context = vm.createContext({ T: englishT, current: {}, subtitleGeneration: 0, secondGeneration: 0, ccActive: null, ccSecond: null, ccSync: null, ccSyncTimer: null,
+  const context = vm.createContext({ T: englishT, current: {}, subtitleGeneration: 0, ccActive: null, ccSync: null, ccSyncTimer: null,
     localStorage: { setItem() {} }, mediaId: () => 'example', jsonPost: value => value,
     state: {}, prefs: () => ({}), // signed out: no saved subtitle language to update
     closeCcMenu() {}, applySubModes() {}, renderCcMenu() {}, watchSubSync() {}, clearTimeout() {},
@@ -46,17 +46,20 @@ test('the newest subtitle language wins regardless of response order', async () 
   assert.deepEqual(h.tracks.map(track => track.srclang), ['sv']);
 });
 
-// The second-language picker is gone (2026-12-09), so nothing sets ccSecond any more; Off must still
-// clear a track left over from it rather than leave text nobody can turn off.
-test('Off removes every subtitle track, a leftover second language included', async () => {
+// One language at a time: the second-language option was removed, and a track of ours left behind (an old page's
+// second language, a copy from a reload) must never stay next to the newly picked one, or lines show twice.
+test('picking a language or Off leaves no other subtitle track of ours behind', async () => {
   const h = subtitles();
+  const stray = (srclang) => ({ srclang, getAttribute(k) { return this[k]; }, remove() { h.tracks.splice(h.tracks.indexOf(this), 1); } });
   const english = h.pick('en'); h.requests[0].resolve({ url: '/example.en.vtt' }); await english;
-  h.tracks.push({ srclang: 'sv', getAttribute(k) { return this[k]; }, remove() { h.tracks.splice(h.tracks.indexOf(this), 1); } });
-  h.context.ccSecond = 'sv';
+  h.tracks.push(stray('sv'), stray('en'));
+  const swedish = h.pick('sv'); h.requests[1].resolve({ url: '/example.sv.vtt' }); await swedish;
+  assert.equal(h.context.ccActive, 'sv');
+  assert.deepEqual(h.tracks.map(track => track.srclang), ['sv']);
+  h.tracks.push(stray('en'), stray('en-x-forced'));
   await h.pick(null);
   assert.equal(h.context.ccActive, null);
-  assert.equal(h.context.ccSecond, null);
-  assert.equal(h.tracks.length, 0);
+  assert.deepEqual(h.tracks.map(track => track.srclang), ['en-x-forced'], 'only the forced track (foreign lines while subtitles are off) stays');
 });
 
 test('a superseded subtitle failure does not replace the new selection with an error', async () => {

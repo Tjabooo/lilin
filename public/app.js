@@ -6170,14 +6170,12 @@ const ccBtn = $('#cc-btn');
 const ccMenu = $('#cc-menu');
 let ccLangs = [];
 let ccActive = null;
-let ccSecond = null; // a second language shown with the first, smaller and above it
 // The forced track ("en-x-forced": only the lines spoken in another language, and signs), shown while
 // subtitles are off, so a scene in Spanish still gets its English lines.
 let ccForced = null;
 const isForcedTrack = (t) => /-x-forced$/.test(t.language || '');
 let subtitleGeneration = 0;
-let secondGeneration = 0;
-try { localStorage.removeItem('subs:second'); } catch { /* blocked */ } // the second-language picker is gone
+try { localStorage.removeItem('subs:second'); } catch { /* blocked */ } // the second language is gone: one language at a time
 
 // Subtitles are drawn by the page (#player-subs) rather than the browser, so they stay inside the
 // picture and move up out of the way while the controls are showing. The track runs in 'hidden'
@@ -6186,29 +6184,31 @@ try { localStorage.removeItem('subs:second'); } catch { /* blocked */ } // the s
 const subsEl = $('#player-subs');
 let nativeSubs = false;
 let subTrack = null;
-let secondTrack = null;
 
-// The browser's own drawing (iOS fullscreen, picture-in-picture) shows one language: the first.
+// One subtitle track is ever on: the chosen language, or with subtitles off the forced track.
 // Lilin's subtitles all come from its own <track> elements. A file can also carry subtitle tracks
 // inside it (mp4 mov_text); iOS's fullscreen player lists those with the same language, so turning on
 // "en" there drew every line twice. Tracks from inside the file stay off.
 const ownTracks = () => new Set([...video.querySelectorAll('track')].map((el) => el.track));
 const isInFileSubs = (t, own) => (t.kind === 'subtitles' || t.kind === 'captions') && !own.has(t);
 function applySubModes() {
-  subTrack = secondTrack = null;
+  subTrack = null;
   const own = ownTracks();
+  const want = ccActive || ccForced || null;
+  // Exactly one track draws. Should two of ours ever carry the wanted language (a copy left behind by a reload
+  // or a quick re-pick), the newest wins and the other stays off, so no line can show twice.
+  let chosen = null;
+  for (const t of video.textTracks) if (want && t.kind === 'subtitles' && !isInFileSubs(t, own) && t.language === want) chosen = t;
   for (const t of video.textTracks) {
     if (isInFileSubs(t, own)) { if (own.size && t.mode !== 'disabled') t.mode = 'disabled'; continue; }
     if (t.kind !== 'subtitles') continue;
-    const first = ccActive ? t.language === ccActive : Boolean(ccForced) && t.language === ccForced;
-    const second = !first && Boolean(ccSecond) && t.language === ccSecond;
-    if (party && (first || second)) offsetCues(t, party.offsets[t.language] || 0);
-    t.mode = first ? (nativeSubs ? 'showing' : 'hidden') : second && !nativeSubs ? 'hidden' : 'disabled';
-    if (first && !nativeSubs) subTrack = t;
-    if (second && !nativeSubs) secondTrack = t;
+    const on = t === chosen;
+    if (party && on) offsetCues(t, party.offsets[t.language] || 0);
+    const mode = on ? (nativeSubs ? 'showing' : 'hidden') : 'disabled';
+    if (t.mode !== mode) t.mode = mode;
+    if (on && !nativeSubs) subTrack = t;
   }
   if (subTrack) subTrack.oncuechange = renderCues;
-  if (secondTrack) secondTrack.oncuechange = renderCues;
   renderCues();
 }
 
@@ -6234,18 +6234,16 @@ function widenCue(node) {
 
 function renderCues() {
   const [top, bottom] = subsEl.children;
-  const active = (t) => (t?.activeCues ? [...t.activeCues] : []);
-  const cues = active(subTrack), seconds = active(secondTrack);
-  const draw = (list, second = false) => list.map((c) => {
+  const cues = subTrack?.activeCues ? [...subTrack.activeCues] : [];
+  const draw = (list) => list.map((c) => {
     const text = h('span');
     if (typeof c.getCueAsHTML === 'function') text.append(c.getCueAsHTML()); // <i>, <b> and friends; never parsed as page HTML
     else text.textContent = c.text;
     widenCue(text);
-    return h('div', { class: second ? 'sub-cue sub-second' : 'sub-cue' }, text);
+    return h('div', { class: 'sub-cue' }, text);
   });
-  // The second language sits just above the first, so the eye moves between them line by line.
-  top.replaceChildren(...draw(cues.filter(cueAtTop)), ...draw(seconds.filter(cueAtTop), true));
-  bottom.replaceChildren(...draw(seconds.filter((c) => !cueAtTop(c)), true), ...draw(cues.filter((c) => !cueAtTop(c))));
+  top.replaceChildren(...draw(cues.filter(cueAtTop)));
+  bottom.replaceChildren(...draw(cues.filter((c) => !cueAtTop(c))));
 }
 
 // iOS's own fullscreen player picks captions itself and often lands on "Auto", which hides
@@ -6259,7 +6257,6 @@ video.addEventListener('webkitbeginfullscreen', () => {
 video.addEventListener('webkitendfullscreen', () => {
   const showing = [...video.textTracks].find((t) => t.kind === 'subtitles' && t.mode === 'showing' && !isForcedTrack(t));
   ccActive = showing ? showing.language : null;
-  if (ccActive && ccActive === ccSecond) ccSecond = null;
   nativeSubs = inPip(); // iOS's player can hand straight over to picture in picture
   applySubModes();
   ccBtn.classList.toggle('is-on', Boolean(ccActive));
@@ -6291,27 +6288,19 @@ for (const event of ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpr
 
 function clearSubTracks() {
   subtitleGeneration++;
-  secondGeneration++;
   video.querySelectorAll('track').forEach((t) => t.remove());
-  ccActive = ccSecond = ccForced = null;
+  ccActive = ccForced = null;
   ccSync = null;
   clearTimeout(ccSyncTimer);
   applySubModes();
 }
-const subTrackEl = (code) => (code ? [...video.querySelectorAll('track')].find((t) => t.getAttribute('srclang') === code) : null);
-// Drops the first language only; a second language stays on.
+// Drops the language that's on: every track of ours but the forced one (shown again while subtitles are off).
 function dropFirstSub() {
   subtitleGeneration++;
-  subTrackEl(ccActive)?.remove();
+  for (const t of video.querySelectorAll('track')) if (!/-x-forced$/.test(t.getAttribute('srclang') || '')) t.remove();
   ccActive = null;
   ccSync = null;
   clearTimeout(ccSyncTimer);
-  applySubModes();
-}
-function dropSecondSub() {
-  secondGeneration++;
-  subTrackEl(ccSecond)?.remove();
-  ccSecond = null;
   applySubModes();
 }
 function closeCcMenu() { ccMenu.hidden = true; ccBtn.setAttribute('aria-expanded', 'false'); }
@@ -6511,11 +6500,11 @@ async function watchSubSync(f, session, l, wasBusy = false, lastStamp = null) {
 
 // Swaps the track for a fresh copy of the same file.
 function reloadSubTrack(l) {
-  const old = video.querySelector(`track[srclang="${l.code}"]`);
-  if (!old) return;
-  const src = `${old.getAttribute('src').split('?')[0]}?v=${Date.now()}`;
+  const olds = [...video.querySelectorAll('track')].filter((t) => t.getAttribute('srclang') === l.code);
+  if (!olds.length) return;
+  const src = `${olds[0].getAttribute('src').split('?')[0]}?v=${Date.now()}`;
   const track = h('track', { kind: 'subtitles', srclang: l.code, label: l.name, src, default: true });
-  old.remove();
+  for (const old of olds) old.remove();
   video.append(track);
   applySubModes();
   track.addEventListener('load', applySubModes);
@@ -6565,10 +6554,9 @@ async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet }
     state.me.settings.subLang = l.code || '';
     if (!l.code) api('/api/me', jsonPost({ subLang: '' })).catch(() => {}); // a language is kept by /api/subs/fetch
   }
-  // Picking the language that was second makes it the first; there's no point showing it twice.
   dropFirstSub();
   const generation = subtitleGeneration;
-  if (!l.code) { dropSecondSub(); renderCcMenu(f, session); return; } // Off means no text at all
+  if (!l.code) { renderCcMenu(f, session); return; } // Off means no text at all (but the forced track's foreign lines)
   try {
     const { url, stamp } = await api('/api/subs/fetch', jsonPost({ kind: f.kind, id: mediaId(f), lang: l.code, remember }));
     if (current !== session || generation !== subtitleGeneration) return;
@@ -8278,7 +8266,7 @@ function subLookRows() {
   ];
 }
 
-// C turns subtitles off, or back on in the language used last (with its second language).
+// C turns subtitles off, or back on in the language used last.
 let lastSubLang = null;
 async function toggleSubs() {
   if (!current || ccBtn.hidden) return;

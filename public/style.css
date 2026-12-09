@@ -1666,8 +1666,6 @@ html.has-vt .view { animation: none; }
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
 /* A second language: smaller and warm-tinted, right above the first */
-.sub-cue.sub-second { font-size: 0.82em; }
-.sub-cue.sub-second > span { color: #ffe2a8; font-weight: 500; }
 
 /* Keyboard shortcuts (?) */
 .player-help {
