@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { trackChild } from './load.js';
@@ -652,11 +652,43 @@ let launchWarned = false;
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const removeRun = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* next start cleans it */ } };
 
+// Linux under systemd: stopping or restarting a service ends every process in its control group, detached or
+// not, so a runner started as a plain child died with each restart and both lanes' jobs started over (seen on
+// a user service, 2026-12-09). There the runner is started as a transient unit of its own (systemd-run), which
+// is to systemd what the WMI launch is to the Windows task's job object. Only where Lilin may ask its service
+// manager: a user service (systemctl --user), or a system service running as root. Returns systemd-run's
+// arguments, or null to start the runner as a detached child (no systemd, Docker, a system service with User=).
+export function systemdRunArgs(dir, { platform = process.platform, env = process.env, cgroup = null, uid = process.getuid?.() } = {}) {
+  if (platform !== 'linux' || !env.INVOCATION_ID) return null; // INVOCATION_ID: set by systemd for what it starts
+  let cg = cgroup;
+  if (cg == null) { try { cg = fs.readFileSync('/proc/self/cgroup', 'utf8'); } catch { return null; } }
+  if (!/\.service\s*$/m.test(cg)) return null;
+  const userManager = /\/user@\d+\.service\//.test(cg);
+  if (!userManager && uid !== 0) return null;
+  return [...(userManager ? ['--user'] : []), '--quiet', '--collect', `--unit=${runnerUnit(dir)}`, '--description=Lilin conversion',
+    `--working-directory=${path.dirname(RUNNER)}`, process.execPath, RUNNER, dir];
+}
+const runnerUnit = (dir) => `lilin-convert-${path.basename(dir).replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+let systemdRunFailed = false;
+
 function launchRunner(dir) {
   if (process.platform !== 'win32') {
-    const c = spawn(process.execPath, [RUNNER, dir], { detached: true, stdio: 'ignore', windowsHide: true });
-    c.unref();
-    return Promise.resolve(c.pid);
+    const detached = () => {
+      const c = spawn(process.execPath, [RUNNER, dir], { detached: true, stdio: 'ignore', windowsHide: true });
+      c.unref();
+      return c.pid;
+    };
+    const args = systemdRunFailed ? null : systemdRunArgs(dir);
+    if (!args) return Promise.resolve(detached());
+    return new Promise((resolve) => {
+      execFile('systemd-run', args, { timeout: 20000 }, (err, _out, stderr) => {
+        if (!err) return resolve(null); // the runner's pid is in its status.json
+        systemdRunFailed = true;
+        console.warn(`[convert] couldn’t start a conversion as its own systemd unit (${lastLine(String(stderr || '')) || err.message}); restarting Lilin will start running conversions over.`);
+        // Should the unit have started after all (a timeout), it must not write the same files as the fallback.
+        execFile('systemctl', [...(args[0] === '--user' ? ['--user'] : []), 'stop', runnerUnit(dir)], { timeout: 10000 }, () => resolve(detached()));
+      });
+    });
   }
   const ps = "$ErrorActionPreference='Stop'; "
     + '$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; '

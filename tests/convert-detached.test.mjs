@@ -157,3 +157,28 @@ test('a source that breaks off partway gets no MP4 copy in place of the whole vi
   assert.ok(existsSync(mkv), 'the original stays');
   assert.deepEqual(readdirSync(dir).filter((n) => n.includes('.lilin-tmp')), [], 'no temp file left behind');
 });
+
+// Under systemd a detached child still sits in the service's control group and is stopped with it, so the
+// runner goes into a transient unit of its own wherever Lilin may ask its service manager for one.
+test('under systemd the runner is started as its own transient unit', async () => {
+  const { systemdRunArgs } = await import('../src/convert.js?systemd-run-test');
+  const dir = '/data/.lilin-convert-runs/mwgorn4w-2a2607';
+  const userService = '0::/user.slice/user-1000.slice/user@1000.service/app.slice/lilin.service\n';
+  const systemService = '0::/system.slice/lilin.service\n';
+  const env = { INVOCATION_ID: 'abc' };
+
+  const user = systemdRunArgs(dir, { platform: 'linux', env, cgroup: userService, uid: 1000 });
+  assert.equal(user[0], '--user');
+  assert.ok(user.includes('--unit=lilin-convert-mwgorn4w-2a2607') && user.includes('--collect'));
+  assert.deepEqual(user.slice(-3), [process.execPath, RUNNER, dir]);
+
+  const root = systemdRunArgs(dir, { platform: 'linux', env, cgroup: systemService, uid: 0 });
+  assert.ok(!root.includes('--user') && root.includes('--unit=lilin-convert-mwgorn4w-2a2607'));
+
+  // Nowhere to ask: a system service with User= (no rights), a shell or Docker (no service manager), Windows/macOS.
+  assert.equal(systemdRunArgs(dir, { platform: 'linux', env, cgroup: systemService, uid: 1000 }), null);
+  assert.equal(systemdRunArgs(dir, { platform: 'linux', env: {}, cgroup: userService, uid: 1000 }), null);
+  assert.equal(systemdRunArgs(dir, { platform: 'linux', env, cgroup: '0::/user.slice/user-1000.slice/session-3.scope\n', uid: 1000 }), null);
+  assert.equal(systemdRunArgs(dir, { platform: 'linux', env, cgroup: '0::/\n', uid: 0 }), null);
+  assert.equal(systemdRunArgs(dir, { platform: 'darwin', env, cgroup: userService, uid: 501 }), null);
+});
