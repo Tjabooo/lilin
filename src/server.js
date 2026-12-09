@@ -87,6 +87,7 @@ import { createTorrentLine, isLocalUrl } from './torrent-line.js';
 import { LateTrims } from './late-trim.js'; // a pack's trim, applied when its file list comes late
 import { SwarmClock, tunnelState, deadFor } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
 import { finishedAction, StuckAtEnd } from './finished-downloads.js';
+import { ErroredDownloads } from './errored-downloads.js'; // stopped on a file error: checked and started again
 import * as versions from './versions.js';
 import { planEpisodeOrder, activeSeasons, holdSeason } from './episode-order.js';
 import { fakeRelease } from './fake-release.js';
@@ -7944,6 +7945,24 @@ async function unstickFinished() {
     } catch (e) { console.warn(`[downloads] couldn't check "${t.name}": ${e.message}`); }
   }
 }
+// Stopped by qBittorrent on a file error (errored-downloads.js): its files are checked and it starts again, as Resume does.
+const erroredDownloads = new ErroredDownloads();
+let erroredBusy = false;
+async function erroredRound() {
+  if (!QBIT_URL || erroredBusy) return;
+  erroredBusy = true;
+  try {
+    const list = await qbit('/api/v2/torrents/info?filter=errored');
+    for (const { torrent: t, attempt } of erroredDownloads.see(list, Date.now(), (hash) => deletingDownloads.has(hash))) {
+      try {
+        await retryDownload(t);
+        console.warn(`[downloads] "${t.name}" was stopped by a file error in qBittorrent: checking its files and starting it again (try ${attempt})`);
+      } catch (e) { console.warn(`[downloads] couldn't restart "${t.name}" after a file error: ${e.message}`); }
+    }
+  } catch { /* qBittorrent unreachable: next round */ }
+  finally { erroredBusy = false; }
+}
+setInterval(() => erroredRound(), 20e3).unref();
 // ---------- whose library each video is in ----------
 // Finished downloads go into the library of whoever started them (the torrent's lilin-u<id> tag, or
 // the infohash recorded when it was added). Torrents added straight in qBittorrent belong to the owner.
