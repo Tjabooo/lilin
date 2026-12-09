@@ -26,6 +26,8 @@ const RECAP: u32 = 13;
 const SUB_STATE: u32 = 14;
 /// Flag on a SUB_FILE tag: a background re-read, no toast when it fails.
 const SUB_QUIET: u32 = 1 << 20;
+/// Flag on a SUB_FILE tag: the file was replaced or retimed on the server, so this copy is taken even when shorter.
+const SUB_NEW: u32 = 1 << 21;
 const LANGS_MENU: u32 = 5;
 const SUB_FETCH: u32 = 6;
 const SUB_FILE: u32 = 7;
@@ -201,7 +203,12 @@ pub struct Player {
     upgrade_ticks: u32,
     /// Play now: subtitles read from the still-downloading video grow as it arrives; checked every minute and
     /// loaded again while the server says they're growing (once more when they stop).
+    /// Any video: a download's timing is checked on the server in the background (it can move every line by many
+    /// seconds, or swap the file for one that fits); the TV kept showing the copy from before the fix for the whole
+    /// film. While that check runs the state is asked every 10 s, and the file loaded again when it has changed.
     sub_url: String,
+    /// The file's version (size + time) the server gave with the copy on screen.
+    sub_stamp: String,
     /// The audio language to start on ('en'): the server's pick when a dub comes first, or the track chosen in
     /// the menu. Applied whenever the stream opens (a reopen starts on the file's default track again).
     want_audio: String,
@@ -324,6 +331,7 @@ impl Player {
             song_tries: -1,
             upgrade_ticks: 0,
             sub_url: String::new(),
+            sub_stamp: String::new(),
             want_audio: String::new(),
             sub_watch: false,
             sub_growing: false,
@@ -802,6 +810,7 @@ impl Player {
         self.sub_name = String::from(name);
         self.cues.clear();
         self.sub_url.clear();
+        self.sub_stamp.clear();
         self.sub_watch = false;
         self.sub_growing = false;
         if lang.is_empty() {
@@ -1499,7 +1508,9 @@ impl Screen for Player {
                     let url = alloc::format!("{}{}", cx.server, s(&res.json, "url"));
                     cx.get(&url, self.sid, SUB_FILE | ((self.sub_lang.len() as u32) << 8));
                     self.sub_url = url;
-                    self.sub_watch = self.media_kind() == "part";
+                    self.sub_stamp = String::from(s(&res.json, "stamp"));
+                    // Watched from the start: the timing check (or the next read of a downloading video) may change the file.
+                    self.sub_watch = true;
                     self.sub_ticks = 0;
                 } else {
                     cx.toast(&t!("Couldn’t get those subtitles: {0}", res.error()));
@@ -1541,12 +1552,22 @@ impl Screen for Player {
             }
             SUB_STATE => {
                 let growing = res.ok() && crate::util::b(&res.json, "growing");
-                if (growing || self.sub_growing) && !self.sub_url.is_empty() {
+                let state = s(&res.json, "state");
+                let checking = res.ok() && (state == "queued" || state == "syncing");
+                let stamp = String::from(s(&res.json, "stamp"));
+                // Retimed, swapped for another upload, or replaced by the video's own track since it was loaded.
+                let changed = res.ok() && !stamp.is_empty() && !self.sub_stamp.is_empty() && stamp != self.sub_stamp;
+                if (growing || self.sub_growing || changed) && !self.sub_url.is_empty() {
                     let url = self.sub_url.clone();
-                    cx.get(&url, self.sid, SUB_FILE | ((self.sub_lang.len() as u32) << 8) | SUB_QUIET);
+                    // A growing read keeps the longer copy; a changed file is the one to show, whatever its length.
+                    let fresh = if changed && !growing && !self.sub_growing { SUB_NEW } else { 0 };
+                    cx.get(&url, self.sid, SUB_FILE | ((self.sub_lang.len() as u32) << 8) | SUB_QUIET | fresh);
+                }
+                if !stamp.is_empty() {
+                    self.sub_stamp = stamp;
                 }
                 self.sub_growing = growing;
-                self.sub_watch = growing;
+                self.sub_watch = growing || checking;
             }
             FORCED_FILE => {
                 if res.ok() {
@@ -1557,7 +1578,7 @@ impl Screen for Player {
                 if res.ok() {
                     let cues = logic::parse_vtt(&res.body);
                     // A re-read can come back shorter (pieces arrive out of order): keep the longer copy.
-                    if self.cues.is_empty() || cues.len() >= self.cues.len() {
+                    if self.cues.is_empty() || cues.len() >= self.cues.len() || (t & SUB_NEW != 0 && !cues.is_empty()) {
                         self.cues = cues;
                     }
                 } else if t & SUB_QUIET == 0 {
@@ -1593,9 +1614,11 @@ impl Screen for Player {
                     self.try_upgrade(cx); // every 20 s
                 }
                 self.sub_ticks += 1;
-                if self.sub_watch && self.sub_ticks % 120 == 0 {
-                    // every 60 s; the server reads the video again at most every 2 min
-                    let q = alloc::format!("/api/subs/sync?kind=part&id={}&lang={}", crate::util::enc(s(&self.f, "id")), self.sub_lang);
+                // Play now: every 60 s (the server reads the video again at most every 2 min). Otherwise every 10 s
+                // while the timing check runs; it stops by itself once the server says the file is settled.
+                let every = if self.media_kind() == "part" { 120 } else { 20 };
+                if self.sub_watch && !self.sub_lang.is_empty() && self.sub_ticks % every == 0 {
+                    let q = alloc::format!("/api/subs/sync?kind={}&id={}&lang={}", self.media_kind(), crate::util::enc(s(&self.f, "id")), self.sub_lang);
                     cx.get(&q, self.sid, SUB_STATE);
                 }
                 self.settle(cx);
