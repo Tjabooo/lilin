@@ -20,6 +20,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: ['22.16.0', '24']
+        # The newest Node too, on Linux only: a rolling-release server (Arch) runs it long before 24 is retired.
+        include:
+          - os: ubuntu-latest
+            node: '26'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

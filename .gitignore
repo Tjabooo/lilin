@@ -52,3 +52,6 @@ tv/rust/target/
 .lilin-*.pem
 .lilin-*.bak*
 .lilin-comment-images/
+
+# Python bytecode (tools/*.py)
+__pycache__/
