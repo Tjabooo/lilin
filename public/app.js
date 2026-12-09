@@ -44,6 +44,7 @@ import { createTitleDetails } from './details.js'; // details: More details at t
 import { createThemeMusic, themeUrl } from './theme-music.js'; // theme: theme music on show pages
 import { ROUTES, allowedRoute, tabsFor, pagesOf, resolve, linkRoute, startRoute } from './routes.js'; // the shell: tabs, addresses, Back
 import { createMedialog, targetOf as medialogTarget, logo as medialogLogo } from './medialog.js'; // medialog: a connected Medialog account
+import { createFinishCard } from './finish-card.js'; // finish: a show's own Wrapped when you finish it
 import { createSearch } from './search.js'; // search: titles + Go to (places.js)
 import { createQuoteLines } from './quote-search.js'; // lines: quote search in the search layer
 import { titleModel } from './title-model.js'; // the one title page: its state, gold button, chips and ⋯ menu
@@ -4281,7 +4282,14 @@ const profilePicker = {
 // Connect / Disconnect in the profile editor. Connecting or disconnecting reloads `me` (it says whether it's linked).
 const medialogUI = createMedialog({ h, api, jsonPost, toast, me: () => state.me,
   onLinked: async () => { try { state.me = (await api('/api/me')).me; } catch { /* next load */ } syncMedialogBtn(); } });
-const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI,
+// finish (finish-card.js): the card for a show you just finished (after the player closes, and after Medialog's rating
+// popup when one is up) and the Finished section on profiles.
+const finishCard = createFinishCard({ h, api, jsonPost, icon, people, me: () => state.me, playerEl: $('#player'),
+  overlay: { push: pushOverlay, close: closeTopOverlay, dismiss: dismissTopOverlay },
+  openTitle: (t) => openDetails(t, null), openProfile: (p) => profiles.open(p, null),
+  washColour: (url) => washColour(url), logoIsDark: (url) => logoIsDark(url), logoIsLight: (url) => logoIsLight(url),
+  medialogOpen: () => medialogUI.isOpen(), busy: () => overlayStack.length > 0 });
+const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
   openTitle: openTitleFromProfile,
   overlay: { push: pushOverlay, close: closeTopOverlay },
   picker: profilePicker,
@@ -6002,10 +6010,14 @@ function saveProgress(force = false) {
   invalidateLibraryProgress();
   const watched = Math.round(playedSince * 10) / 10;
   playedSince = 0;
+  // finish: once this finished save has landed, ask whether that was the show's finale (once per video)
+  const finishAsk = done && !auto && !current.finishAsked ? watchAbout(current) : null;
+  if (finishAsk) current.finishAsked = true;
   api('/api/me/progress', { ...jsonPost({ ref, time: done ? null : video.currentTime, duration: video.duration,
     watched, about: watchAbout(current), room: party?.state.token || undefined, auto: auto || undefined,
     shuffle: current.shuffled || undefined, // queue: watched as usual, but the show's place never moves back
-    kind: current.kind, id: mediaId(current), ...(done ? { why, skipped: skippedOf(current) || undefined } : nowFacts()) }), keepalive: true }).catch(() => {}); // why: Activity
+    kind: current.kind, id: mediaId(current), ...(done ? { why, skipped: skippedOf(current) || undefined } : nowFacts()) }), keepalive: true }) // why: Activity
+    .then(() => { if (finishAsk) finishCard.episodeFinished(finishAsk); }).catch(() => {});
 }
 let lastPush = 0;
 // For Activity's "Watching now" (owners): paused or not, and the speed, so the page can count the time on by itself.
@@ -13227,6 +13239,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   profiles.fromHash(linkHash);
   listsUI.fromHash(linkHash); // lists
   medialogUI.fromUrl(); // medialog: back from Medialog's consent page (?medialog=linked)
+  setTimeout(() => finishCard.resume(), 3500); // finish: a show finished on the TV (or closed at the credits) gets its card now
   const watchToken = new URL(location.href).searchParams.get('watch');
   if (watchToken) await offerWatchRoom(watchToken);
   // Reloaded while watching: back into that video. A link that opens something else wins.

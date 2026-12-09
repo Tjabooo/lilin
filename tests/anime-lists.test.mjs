@@ -98,7 +98,7 @@ test('link, show, sync and unlink; visitors only see lists that were read', asyn
 
 test('the Anime section slots in after Taste match on profiles saved before it', () => {
   const s = profiles.cleanSections(['favorites', 'recent', 'stats', 'ratings', 'match', 'reviews', 'lists', 'liked', 'friends']);
-  assert.deepEqual(s.map((x) => x.id).slice(4, 7), ['match', 'anime', 'reviews']);
+  assert.deepEqual(s.map((x) => x.id).slice(5, 8), ['match', 'anime', 'reviews']); // 5: Finished (wrap.js) sits after Recent activity
   assert.equal(s.find((x) => x.id === 'anime').on, true);
 });
 

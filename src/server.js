@@ -53,6 +53,7 @@ import * as imdbRatings from './imdb-ratings.js'; // imdb: IMDb's episode scores
 import * as animeLists from './anime-lists.js'; // profiles: linked MyAnimeList / AniList accounts (the Anime section)
 import * as medialog from './medialog.js'; // a connected Medialog account: its library here, what's played here there
 import * as tasteMatch from './taste-match.js'; // taste: Taste match on a friend's profile
+import * as wraps from './wrap.js'; // finish: a show's own Wrapped when you finish it, and the Finished shelf on profiles
 import { titleStinger } from './stinger.js'; // stinger: a scene during or after a film's credits
 import * as screensaver from './screensaver.js'; // the TV apps' library screensaver deck
 import * as scout from './scout.js'; // scout: the idea scout agent's ideas in the owner's inbox
@@ -420,6 +421,7 @@ ideas.initIdeas({ dataDir: DATA_DIR });
 notices.initNotices({ dataDir: DATA_DIR });
 friends.initFriends(); // friends: friend_links in .lilin.db
 profiles.initProfiles(); // profiles: profiles in .lilin.db
+wraps.initWraps(); // finish: wraps (one stamp per person and finished show) in .lilin.db
 profileBanner.initBanners({ dataDir: DATA_DIR }); // profiles: uploaded banners in .lilin-banners
 commentImages.initCommentImages({ dataDir: DATA_DIR }); // profiles: comment pictures in .lilin-comment-images
 letterboxd.initLetterboxd(); // letterboxd: linked accounts and what was imported from them
@@ -2446,18 +2448,44 @@ function startLetterboxdImport(user, buf) {
   })();
 }
 
+// ---- finish cards (wrap.js): what it asks TMDB, all from the caches the title pages already fill ----
+const wrapDeps = {
+  show: (id) => cachedTmdb(`/tv/${id}`, {}, 24 * 3600 * 1000), // the same answer profile cards use
+  page: async (id) => {
+    const d = await titlePageData('tv', id);
+    const page = titlePage('tv', d);
+    return { card: mapTitle(d, 'tv'), logo: page.logo, backdrop: page.backdrop, similar: page.similar };
+  },
+  grid: (id) => episodeRatings(String(id), { // the show page's Ratings grid, same cached requests
+    show: (tv) => cachedTmdb(`/tv/${tv}`, {}, 6 * 3600 * 1000),
+    season: (tv, n) => cachedTmdb(`/tv/${tv}/season/${n}`, { append_to_response: 'credits' }, 6 * 3600 * 1000),
+    imdb: async (tv) => (imdbRatings.ready() ? imdbRatings.episodesOf((await cachedTmdb(`/tv/${tv}/external_ids`, {}, 7 * 24 * 3600 * 1000))?.imdb_id) : null),
+  }),
+  still: async (id, season, episode) => {
+    const d = await cachedTmdb(`/tv/${id}/season/${season}`, { append_to_response: 'credits' }, 6 * 3600 * 1000);
+    const file = (d.episodes || []).find((e) => e.episode_number === episode)?.still_path;
+    return file ? `${TMDB_IMG}w780${file}` : null;
+  },
+};
+// Once per database, a minute after start: stamps for the shows people finished before finish cards existed.
+// Straight to TMDB (not through the small cache the pages share), one show at a time.
+setTimeout(() => {
+  if (tmdbOn()) wraps.backfill({ show: (id) => tmdb(`/tv/${id}`) }, { log: (line) => console.log(line) }).catch((e) => console.warn(`[wrap] ${e.message}`));
+}, 60_000).unref();
+
 async function profileView(viewer, target) {
   const v = profiles.view(viewer, target);
   if (v.locked) return v;
-  const [recent, reviewList, liked, match, hidden] = await Promise.all([withCards(v.recent), withCards(v.reviews.reviews), withCards(v.liked),
-    tasteMatch.forProfile(viewer, target, v, { withCards }), withCards(v.hidden || [])]); // taste: Taste match on a friend's profile, else null
+  const [recent, reviewList, liked, match, hidden, finished] = await Promise.all([withCards(v.recent), withCards(v.reviews.reviews), withCards(v.liked),
+    tasteMatch.forProfile(viewer, target, v, { withCards }), withCards(v.hidden || []), // taste: Taste match on a friend's profile, else null
+    wraps.forProfile(viewer, target, v, { withCards })]); // finish: the Finished shelf, else null
   const look = v.look;
   // The banner: a picked title's picture, else (auto) a favourite's or the last thing they watched.
   const auto = v.favorites.find((f) => f.backdrop)?.backdrop || recent.find((r) => r.card?.backdrop)?.card.backdrop || liked.find((r) => r.card?.backdrop)?.card.backdrop || null;
   const banner = look.banner === 'title' ? look.bannerImage : look.banner === 'upload' ? profileBanner.bannerUrl(target.id, look.upload)
     : look.banner === 'auto' && auto ? auto.replace(/\/t\/p\/w\d+\//, '/t/p/w1280/') : null;
   const [pinned] = v.pinned ? await withCards([v.pinned]) : [null];
-  return { ...v, banner, recent, reviews: { ...v.reviews, reviews: reviewList }, liked: liked.filter((l) => l.card), match, hidden, hiddenKeys: (v.hidden || []).map((x) => x.key), pinned,
+  return { ...v, banner, recent, reviews: { ...v.reviews, reviews: reviewList }, liked: liked.filter((l) => l.card), match, finished, hidden, hiddenKeys: (v.hidden || []).map((x) => x.key), pinned,
     // the editor shows your uploaded banner even while the banner is set to something else
     uploadUrl: v.me ? profileBanner.bannerUrl(target.id, look.upload) : undefined,
     // Comments (profile-comments.js): the first page while the section is on; an owner peeking can read, not post
@@ -5346,6 +5374,7 @@ async function handleApi(req, res, url) {
         const companions = /^[A-Za-z0-9_-]{24}$/.test(String(room || '')) ? watchRooms.companions(room, user.id) : [];
         const finished = !onAir && !auto && time == null;
         social.logWatch(user.id, { ref, about, watched, finished, companions, shuffled });
+        if (finished && tmdbOn()) wraps.noteFinish(user.id, about, wrapDeps).catch(() => {}); // finish: a finale stamps the show as finished (wrap.js)
         if (finished && about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
         if (finished) queue.dropPlayed(user.id, about, /^m:(.+)$/.exec(String(ref || ''))?.[1] || null); // queue: finished = out of the queue
         if (!onAir && !shuffled && about.season != null && (time == null || Number(time) >= 120)) { // a shuffled episode isn't a reason to fetch the ones after it
@@ -5424,6 +5453,36 @@ async function handleApi(req, res, url) {
       lilin: { ...w.lilin, top: w.lilin.top && { ...w.lilin.top, ...pic(w.lilin.top.key) } },
       genres: [...genres].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, seconds]) => ({ name, seconds: Math.round(seconds) })),
     });
+  }
+  // finish cards (wrap.js): your card for a show you finished ({ finished: false } until then). ?just=S:E is the
+  // player asking right after an episode ended: fresh says whether this is the moment to show it.
+  // /seen: the card was shown, so it won't come up by itself again. /unseen: a finish from the last days whose card
+  // hasn't been (finished on the TV, or the app was closed at the credits).
+  // /api/wraps/<person>: their Finished shelf as their profile shows it (?offset= for more), or with ?key= one card.
+  if (p === '/api/me/wrap' || p.startsWith('/api/me/wrap/') || p.startsWith('/api/wraps/')) {
+    try {
+      if (p === '/api/me/wrap' && req.method === 'GET') {
+        const just = /^(\d{1,4}):(\d{1,5})$/.exec(url.searchParams.get('just') || '');
+        return sendJson(res, 200, await wraps.card(user, String(url.searchParams.get('key') || ''), wrapDeps,
+          { just: just ? { season: Number(just[1]), episode: Number(just[2]) } : null }));
+      }
+      if (p === '/api/me/wrap/seen' && req.method === 'POST') {
+        wraps.markSeen(user.id, String((await readJson(req)).key || ''));
+        return sendJson(res, 200, { ok: true });
+      }
+      if (p === '/api/me/wrap/unseen' && req.method === 'GET') return sendJson(res, 200, { wrap: wraps.unseen(user.id) });
+      if ((m = p.match(/^\/api\/wraps\/(\d{1,9})$/)) && req.method === 'GET') {
+        const target = accounts.userById(Number(m[1]));
+        if (!target) throw new HttpError(404, 'No such profile.');
+        const view = profiles.view(user, target);
+        const key = url.searchParams.get('key');
+        if (key) return sendJson(res, 200, target.id === user.id ? await wraps.card(user, key, wrapDeps) : await wraps.cardFor(user, target, key, view, wrapDeps));
+        const shelf = await wraps.forProfile(user, target, view, { withCards, offset: Number(url.searchParams.get('offset')) || 0 });
+        if (!shelf) throw new HttpError(404, 'Not found.');
+        return sendJson(res, 200, shelf);
+      }
+    } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
+    throw new HttpError(404, 'Not found.');
   }
   // A browser feature failed on someone's device (picture in picture so far): log the browser's own reason,
   // so it can be fixed without that device at hand. Only logged, never stored.
@@ -6310,7 +6369,8 @@ async function handleApi(req, res, url) {
   // without them, which a page can't read. TMDB's host and small sizes only; kept in memory for a day.
   if (p === '/api/art') {
     const want = String(url.searchParams.get('path') || '');
-    if (!/^\/t\/p\/w(92|154|185|300)\/[A-Za-z0-9_-]{4,64}\.(jpg|png)$/.test(want)) throw new HttpError(400, 'Not a TMDB picture.');
+    // w500 and w780: the finish card's share picture (finish-card.js) draws the logo and the backdrop on a canvas
+    if (!/^\/t\/p\/w(92|154|185|300|500|780)\/[A-Za-z0-9_-]{4,64}\.(jpg|png)$/.test(want)) throw new HttpError(400, 'Not a TMDB picture.');
     const hit = artCache.get(want);
     if (hit && Date.now() - hit.at < 24 * 3600 * 1000) return sendArt(res, hit);
     let r;
@@ -6319,7 +6379,7 @@ async function handleApi(req, res, url) {
     const body = Buffer.from(await r.arrayBuffer());
     if (body.length > 400 * 1024) throw new HttpError(413, 'That picture is too big.');
     const art = { at: Date.now(), type: want.endsWith('.png') ? 'image/png' : 'image/jpeg', body };
-    artCache.set(want, art);
+    if (!/^\/t\/p\/w(500|780)\//.test(want)) artCache.set(want, art); // the big ones are rare: the browser keeps them, not this server's memory
     if (artCache.size > 300) artCache.delete(artCache.keys().next().value);
     return sendArt(res, art);
   }
@@ -7466,6 +7526,7 @@ async function handleRequest(req, res) {
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/liklok\/(event|unnope)$/.test(url.pathname) // liklok
+        || url.pathname === '/api/me/wrap/seen' // finish cards (wrap.js)
         || /^\/api\/medialog\/(sync|unlink|settle|review|embed|reload)$/.test(url.pathname) // medialog
         || /^\/c\/jf\/v1\/(pair\/start|progress|disconnect)$/.test(url.pathname) || /^\/api\/jellyfin\/(approve|[\w-]+\/remove)$/.test(url.pathname)));
     if (!allowed) throw new HttpError(405, 'Method not allowed.');
