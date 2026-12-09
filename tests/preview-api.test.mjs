@@ -22,6 +22,8 @@ test('preview helpers', async () => {
   assert.equal(staticFile(dir, '/a/b.css'), path.join(dir, 'a', 'b.css'));
   assert.equal(staticFile(dir, '/../secret'), null);
   assert.equal(staticFile(dir, '/%2e%2e/secret'), null);
+  assert.equal(staticFile(dir, '/%E0%A4%A.js'), null, 'a broken %-escape is a bad path, not a server error');
+  assert.equal(staticFile(dir, '/a%00.js'), null);
   assert.equal(staticFile(dir, '/..%2f..%2fetc%2fpasswd'), null);
   // No preview folder: /preview is just another unknown path, and the cookie changes nothing.
   assert.equal(previewRoute({ headers: {} }, {}, '/preview', ''), false);

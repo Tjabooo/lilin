@@ -44,7 +44,9 @@ export function previewRoute(req, res, pathname, dir) {
 
 // The file a static path points at inside `root`, refusing anything that climbs out of it.
 export function staticFile(root, pathname) {
-  const rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
+  let rel;
+  try { rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname); } catch { return null; } // "%zz": not a path
+  if (rel.includes('\0')) return null;
   const full = path.resolve(root, '.' + rel);
   if (!full.startsWith(root + path.sep)) return null;
   return full;
