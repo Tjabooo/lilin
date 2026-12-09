@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { trackChild } from './load.js';
 import { background } from './priority.js';
@@ -84,6 +85,8 @@ export function initSubsync({ dataDir, cacheDir = path.join(dataDir, 'cache'), a
   backupDir = path.join(cacheDir, 'subsync');
   if (audioShift) manualShift = audioShift;
   try { registry = JSON.parse(fs.readFileSync(registryFile, 'utf8')); } catch { registry = {}; }
+  // Records from when the library lived on another system ("e:\\media\\…" on a Linux server) can never match a file again.
+  for (const k of Object.keys(registry)) if (!path.isAbsolute(k)) delete registry[k];
   // Jobs interrupted by a restart run again.
   for (const [k, e] of Object.entries(registry)) {
     if (e.state === 'queued' || e.state === 'syncing') { e.state = null; if (e.video) setTimeout(() => queueSync(e.path || k, e.video), 15000); }
@@ -338,23 +341,39 @@ async function tryOtherUploads(srt, video, lang, text, tracks, before = stamp(sr
 // languages that have no subtitle file yet (or only a downloaded one), also while a Play now video is
 // still arriving: then only the part that's there can be read, so it's read again every couple of minutes
 // and once more when the download has finished.
-const probeCache = new Map(); // file -> { at, size, streams }
-async function textTracks(file) {
+const probeCache = new Map(); // file -> { at, size, all, streams }
+async function probedTracks(file) {
   let size;
-  try { size = fs.statSync(file).size; } catch { return []; }
+  try { size = fs.statSync(file).size; } catch { return { all: [], streams: [] }; }
   const hit = probeCache.get(file);
-  if (hit && hit.size === size && Date.now() - hit.at < 10 * 60 * 1000) return hit.streams;
+  if (hit && hit.size === size && Date.now() - hit.at < 10 * 60 * 1000) return hit;
   const info = await probe(file);
-  const streams = (info?.streams || []).filter((s) => s.codec_type === 'subtitle' && TEXT_SUBS.has(s.codec_name)
-    && !s.disposition?.forced && !/forced|\bsigns?\b/i.test(s.tags?.title || ''));
-  probeCache.set(file, { at: Date.now(), size, streams });
+  const all = (info?.streams || []).filter((s) => s.codec_type === 'subtitle' && TEXT_SUBS.has(s.codec_name));
+  const entry = { at: Date.now(), size, all, streams: all.filter((s) => !s.disposition?.forced && !/forced|\bsigns?\b/i.test(s.tags?.title || '')) };
+  probeCache.set(file, entry);
   if (probeCache.size > 200) probeCache.delete(probeCache.keys().next().value);
-  return streams;
+  return entry;
+}
+// The regular text tracks: not flagged forced, not named forced or signs.
+const textTracks = async (file) => (await probedTracks(file)).streams;
+
+// A "<name>.subtitles.mks" (what the MP4 conversion keeps of a deleted original) holds subtitle tracks only, so the
+// file "starts" at its first line. ffmpeg counts from a file's start unless told to keep its times: every line read
+// from the archive came out early by that much (In the Mood for Love: 10.3 s, the first line at 0:00).
+const isArchive = (file) => /\.subtitles\.mks$/i.test(String(file || ''));
+const timeArgs = (file, keep = false) => (keep || isArchive(file) ? ['-copyts'] : []);
+// One subtitle track can only be read by going through the whole file: 5 minutes was too short for a 24 GB film on
+// a busy hard drive (the read was stopped, and a download for another cut took its place). A minute more per GB.
+function readTimeout(file) {
+  let gb = 0;
+  try { gb = fs.statSync(file).size / 2 ** 30; } catch { /* gone: the read fails by itself */ }
+  return Math.min(60, 5 + gb) * 60 * 1000;
 }
 // Chinese and Portuguese tags don't say which variant; those aren't guessed.
 const guessable = (lang) => !/^(zh|pt)-/.test(lang);
 const sdhLike = (s) => s.disposition?.hearing_impaired || /\bsdh\b|hearing|\bcc\b|dubtitle|commentary/i.test(s.tags?.title || '');
-async function ownTrack(files, lang) {
+// disguised: also look for full subtitles that aren't labelled as such (see disguisedTrack): finished files only.
+async function ownTrack(files, lang, { disguised = false } = {}) {
   if (!guessable(lang)) return null;
   for (const file of files) {
     if (!file) continue;
@@ -362,7 +381,61 @@ async function ownTrack(files, lang) {
     const pick = same.find((s) => !sdhLike(s)) || same[0];
     if (pick) return { file, index: pick.index };
   }
+  if (disguised) {
+    for (const file of files) {
+      const found = file ? await disguisedTrack(file, lang) : null;
+      if (found) return found;
+    }
+  }
   return null;
+}
+
+// Full subtitles that don't look like it to a player:
+//  - flagged "forced" though they hold every line (Netflix marks the English track of a Korean or Japanese show
+//    that way; HorribleSubs did it to its only track), and not named forced or signs;
+//  - no language tag at all (TrollHD's Gilmore Girls, MeGusta's 37 unnamed tracks): counted as English when
+//    the text reads as English.
+// Lilin skipped both, so such a video got a download made for another release, or nothing once the daily
+// download limit was used up. A track counts when it has at least SHORT_TRACK lines; the candidates are read
+// in one pass over the file.
+const DISGUISE_MAX = 8; // tracks looked at per file
+const disguises = new Map(); // "file|lang" -> { size, index | null }
+const untagged = (s) => !s.tags?.language || /^und$/i.test(s.tags.language);
+const namedPartial = (s) => /forced|foreign|\bsigns?\b|songs?|comment/i.test(s.tags?.title || '');
+async function disguisedTrack(file, lang) {
+  let size;
+  try { size = fs.statSync(file).size; } catch { return null; }
+  const key = `${file}|${lang}`;
+  const hit = disguises.get(key);
+  if (hit && hit.size === size) return hit.index == null ? null : { file, index: hit.index, disguised: true };
+  const { all } = await probedTracks(file);
+  const candidates = all.filter((s) => !namedPartial(s) && ((s.disposition?.forced && sameLang(s.tags?.language, lang)) || (lang === 'en' && untagged(s))))
+    .slice(0, DISGUISE_MAX);
+  let index = null;
+  if (candidates.length) {
+    const texts = await tracksText(file, candidates.map((s) => s.index));
+    const pick = candidates.find((s, i) => parseCues(texts[i]).length >= SHORT_TRACK && (!untagged(s) || looksEnglish(plainText(texts[i]))));
+    if (pick) {
+      index = pick.index;
+      console.log(`[subsync] ${path.basename(file)}: track ${pick.index} (${untagged(pick) ? 'no language tag' : 'flagged forced'}) holds the full ${lang} subtitles`);
+    }
+  }
+  disguises.set(key, { size, index });
+  if (disguises.size > 500) disguises.delete(disguises.keys().next().value);
+  return index == null ? null : { file, index, disguised: true };
+}
+// Several tracks of one file as SRT text, read in a single pass (each track by itself would read the file again).
+async function tracksText(file, indexes) {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'lilin-subs-'));
+  try {
+    const outs = indexes.map((n) => path.join(dir, `${n}.srt`));
+    await run(FFMPEG, ['-v', 'error', '-nostdin', ...timeArgs(file), '-i', file, ...indexes.flatMap((n, i) => ['-map', `0:${n}`, '-f', 'srt', '-y', outs[i]])],
+      { timeoutMs: readTimeout(file) });
+    return outs.map((f) => { try { return decode(fs.readFileSync(f)); } catch { return ''; } });
+  } catch (e) {
+    console.warn(`[subsync] checking ${path.basename(file)}'s unlabelled tracks: ${e.message}`);
+    return indexes.map(() => '');
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
 const sourcesOf = (file) => [file, originalOf(file)];
 
@@ -387,9 +460,11 @@ export async function saveForcedTrack(file, lang, out) {
     const pick = hit.streams.find((t) => sameLang(t.tags?.language, lang));
     if (!pick) continue;
     try {
-      const text = decode(await run(FFMPEG, ['-v', 'error', '-i', f, '-map', `0:${pick.index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: 2 * 60 * 1000 }));
+      const text = decode(await run(FFMPEG, ['-v', 'error', ...timeArgs(f), '-i', f, '-map', `0:${pick.index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: readTimeout(f) }));
       const count = parseCues(text).length;
-      if (!count || count > FORCED_MAX) { hit.streams = hit.streams.filter((t) => t !== pick); continue; } // not asked again
+      // Flagged forced but not named so, with a whole episode's worth of lines: the full subtitles (see disguisedTrack).
+      const full = count > FORCED_MAX || (count >= SHORT_TRACK && !/forced|foreign/i.test(pick.tags?.title || ''));
+      if (!count || full) { hit.streams = hit.streams.filter((t) => t !== pick); continue; } // not asked again
       const tmp = `${out}.subsync-tmp`;
       fs.writeFileSync(tmp, text, 'utf8');
       replaceFileSync(tmp, out);
@@ -419,7 +494,7 @@ export const FORCED_LIKE = 50;
 // copyts: keep the file's own times. A file that's still arriving can miss its first pieces; ffmpeg then takes
 // the first part it can read as time 0 and every line comes out early by the missing stretch (Overgeared E01: 2.0 s).
 async function extractTo(src, out, { min = 1, before = null, copyts = false, notEnglish = false } = {}) {
-  const text = decode(await run(FFMPEG, ['-v', 'error', ...(copyts ? ['-copyts'] : []), '-i', src.file, '-map', `0:${src.index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: 5 * 60 * 1000 }));
+  const text = decode(await run(FFMPEG, ['-v', 'error', ...timeArgs(src.file, copyts), '-i', src.file, '-map', `0:${src.index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: readTimeout(src.file) }));
   const count = parseCues(text).length;
   // A track tagged with another language that is really English (the other half of the Initial D mix-up)
   // would show English under "Japanese": not saved.
@@ -447,7 +522,7 @@ async function extractTo(src, out, { min = 1, before = null, copyts = false, not
 const SHORT_TRACK = 150;
 const plainText = (srt) => srt.replace(/<[^>]*>|\{[^}]*\}/g, ' ');
 async function trackText(file, index) {
-  return decode(await run(FFMPEG, ['-v', 'error', '-i', file, '-map', `0:${index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: 5 * 60 * 1000 }));
+  return decode(await run(FFMPEG, ['-v', 'error', ...timeArgs(file), '-i', file, '-map', `0:${index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: readTimeout(file) }));
 }
 async function englishInDisguise(src) {
   try {
@@ -466,12 +541,16 @@ async function englishInDisguise(src) {
 }
 
 // Saves the video's own `lang` track as `out`. source: the file to read (the partial file during Play now).
-// Returns `out`, or null when the video has no such track.
+// Returns `out`, or null when the video has no such track. A read that fails (the file is busy, the read ran out of
+// time) throws with `retry` set: the track is there, so it's worth asking again later.
 export async function useOwnTrack(source, out, lang, { growing = false } = {}) {
-  let src = await ownTrack(growing ? [source] : sourcesOf(source), lang);
+  let src = await ownTrack(growing ? [source] : sourcesOf(source), lang, { disguised: !growing });
   if (!src) return null;
-  if (!growing && lang === 'en') src = await englishInDisguise(src);
-  const count = await extractTo(src, out, { min: growing ? 1 : FORCED_LIKE, copyts: growing, notEnglish: lang !== 'en', before: () => { if (fs.existsSync(out)) retire(out); } }).catch((e) => { console.warn(`[subsync] reading ${lang} from ${path.basename(src.file)}: ${e.message}`); return 0; });
+  if (!growing && lang === 'en' && !src.disguised) src = await englishInDisguise(src);
+  const count = await extractTo(src, out, { min: growing ? 1 : FORCED_LIKE, copyts: growing, notEnglish: lang !== 'en', before: () => { if (fs.existsSync(out)) retire(out); } }).catch((e) => {
+    console.warn(`[subsync] reading ${lang} from ${path.basename(src.file)}: ${e.message}`);
+    throw Object.assign(new Error(`Couldn’t read the video’s own ${lang} subtitles: ${e.message}`), { retry: true });
+  });
   if (!count) return null;
   registry[keyOf(out)] = { path: out, trusted: true, stamp: stamp(out), ...(growing && { growing: { lang, at: Date.now() } }) };
   save();
@@ -488,7 +567,7 @@ export function refreshOwnTrack(srt, source, partial) {
   if (growJobs.has(k)) return growJobs.get(k);
   if (partial && Date.now() - (e.growing.at || 0) < 120 * 1000) return Promise.resolve(false);
   const job = (async () => {
-    const src = await ownTrack(partial ? [source] : sourcesOf(source), e.growing.lang);
+    const src = await ownTrack(partial ? [source] : sourcesOf(source), e.growing.lang, { disguised: !partial });
     const count = src ? await extractTo(src, srt, { min: partial ? 1 : FORCED_LIKE, copyts: partial }).catch(() => 0) : 0;
     registry[k] = partial ? { ...e, stamp: stamp(srt), growing: { ...e.growing, at: Date.now() } }
       : { path: srt, trusted: true, stamp: stamp(srt) }; // complete now (or the track wasn't found: the copy stays)
@@ -568,7 +647,8 @@ function run(cmd, args, { maxBytes = 64 * 1024 * 1024, timeoutMs = 10 * 60 * 100
     const chunks = [];
     let size = 0;
     let err = '';
-    const timer = setTimeout(() => child.kill(), timeoutMs);
+    let late = false;
+    const timer = setTimeout(() => { late = true; child.kill(); }, timeoutMs);
     child.stdout.on('data', (d) => {
       if (onData) return onData(d);
       size += d.length;
@@ -578,7 +658,9 @@ function run(cmd, args, { maxBytes = 64 * 1024 * 1024, timeoutMs = 10 * 60 * 100
     child.on('error', (e) => { clearTimeout(timer); ffmpegOk = false; reject(e); });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (code === 0) { ffmpegOk = true; resolve(Buffer.concat(chunks)); } else reject(new Error(err.trim().split('\n').pop() || `${path.basename(cmd)} exited with ${code}`));
+      if (code === 0) { ffmpegOk = true; resolve(Buffer.concat(chunks)); }
+      else if (late) reject(new Error(`${path.basename(cmd)} took longer than ${Math.round(timeoutMs / 60000)} min and was stopped`));
+      else reject(new Error(err.trim().split('\n').pop() || `${path.basename(cmd)} exited with ${code}`));
     });
   });
 }
@@ -610,12 +692,12 @@ async function subtitleReferences(srt, video, lang) {
       refs.push({
         label: `embedded ${s.tags?.language || ''}${BITMAP_SUBS.has(s.codec_name) ? ' bitmap' : ''} track`.replace(/\s+/g, ' '),
         load: async () => {
-          if (TEXT_SUBS.has(s.codec_name)) return parseCues(decode(await run(FFMPEG, ['-v', 'error', '-i', file, '-map', `0:${s.index}`, '-f', 'srt', 'pipe:1'])));
+          if (TEXT_SUBS.has(s.codec_name)) return parseCues(decode(await run(FFMPEG, ['-v', 'error', ...timeArgs(file), '-i', file, '-map', `0:${s.index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: readTimeout(file) })));
           // PGS/DVD captions are pictures, but their display/clear times are still exact references.
           // Read just those times: no OCR, additional subtitle download or video re-encode is needed.
           const data = JSON.parse((await run(FFPROBE, ['-v', 'error', '-select_streams', String(s.index), '-show_frames',
             '-show_entries', 'subtitle=pts_time,start_display_time,end_display_time,num_rects', '-of', 'json', file],
-          { maxBytes: 8 * 1024 * 1024, timeoutMs: 120000 })).toString());
+          { maxBytes: 8 * 1024 * 1024, timeoutMs: readTimeout(file) })).toString());
           const picture = info.streams.find((v) => v.codec_type === 'video' && !v.disposition?.attached_pic);
           return bitmapCues(data.frames || [], Number(picture?.start_time) || 0);
         },

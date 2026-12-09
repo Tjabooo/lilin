@@ -109,17 +109,108 @@ test('a download made for another cut is swapped for an upload that fits', { ski
   subsync.setOtherUploads(null);
 });
 
+// What the MP4 conversion leaves of an original it deletes: the MP4 copy (no subtitle tracks) and the subtitle
+// tracks + attachments in "<name>.subtitles.mks". With a Blu-ray picture track or an attachment ffmpeg can't name
+// in it, ffmpeg takes the archive to start at its first line (a third of the real archives are like that).
+function retire(dir, name, subs) {
+  const src = makeVideo(dir, `${name}.src.mkv`, subs);
+  const blob = path.join(dir, 'blob.bin');
+  fs.writeFileSync(blob, Buffer.alloc(2000, 7));
+  const mkv = path.join(dir, `${name}.mkv`);
+  const ff = (args) => assert.equal(spawnSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', ...args]).status, 0, args.join(' '));
+  ff(['-i', src, '-map', '0', '-c', 'copy', '-attach', blob, '-metadata:s:t', 'mimetype=application/x-lilin-test', '-metadata:s:t', 'filename=blob.bin', mkv]);
+  ff(['-i', mkv, '-map', '0:s', '-map', '0:t?', '-c', 'copy', '-f', 'matroska', path.join(dir, `${name}.subtitles.mks`)]);
+  const mp4 = path.join(dir, `${name}.mp4`);
+  ff(['-i', mkv, '-map', '0:v', '-map', '0:a', '-c', 'copy', mp4]);
+  fs.rmSync(mkv);
+  fs.rmSync(src);
+  return mp4;
+}
+
 test('after the original is deleted, the saved .subtitles.mks still counts as the own track', { skip: !hasFfmpeg }, async () => {
   const dir = setup();
-  const mkv = makeVideo(dir, 'Show.S01E03.mkv', srt(300));
-  const archive = path.join(dir, 'Show.S01E03.subtitles.mks');
-  assert.equal(spawnSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', mkv, '-map', '0:s', '-c', 'copy', '-f', 'matroska', '-y', archive]).status, 0);
-  const mp4 = path.join(dir, 'Show.S01E03.mp4');
-  assert.equal(spawnSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', mkv, '-map', '0:v', '-map', '0:a', '-c', 'copy', '-y', mp4]).status, 0);
-  fs.rmSync(mkv); // convert deleted the original; the MP4 copy has no subtitle tracks
+  const mp4 = retire(dir, 'Show.S01E03', srt(300)); // convert deleted the original; the MP4 copy has no subtitle tracks
   const out = path.join(dir, 'Show.S01E03.en.srt');
   assert.equal(await subsync.useOwnTrack(mp4, out, 'en'), out);
   assert.ok(fs.readFileSync(out, 'utf8').includes('Line 5'));
+  // The archive holds subtitles only, so it "starts" at its first line (2.0 s here): the lines must keep their
+  // own times, not come out early by that much (In the Mood for Love: every line 10.3 s early).
+  assert.match(fs.readFileSync(out, 'utf8'), /^1\n00:00:02,000 --> /, 'the first line is still at 0:02');
+  assert.deepEqual(subsync.parseCues(fs.readFileSync(out, 'utf8')).map((c) => c.start.toFixed(3)), subsync.parseCues(srt(300)).map((c) => c.start.toFixed(3)));
+});
+
+// A download checked against the archive's track must come out where that track really is.
+test('a download is timed against the .subtitles.mks at its real times', { skip: !hasFfmpeg }, async () => {
+  const dir = setup();
+  const mp4 = retire(dir, 'Show.S01E04', srt(300, 0, { from: 40 })); // the first line at 0:40 or so
+  const side = path.join(dir, 'Show.S01E04.sv.srt');
+  fs.writeFileSync(side, srt(300, 0, { from: 40, word: 'Rad' })); // a Swedish download, already in sync
+  subsync.queueSync(side, mp4);
+  for (let i = 0; i < 200 && ['queued', 'syncing'].includes(subsync.stateOf(side).state); i++) await new Promise((r) => setTimeout(r, 50));
+  const state = subsync.stateOf(side);
+  assert.equal(state.state, 'ok', `left alone, not moved ${state.offset} s`);
+  assert.match(state.reference, /embedded/);
+});
+
+// Makes a video with several subtitle tracks: [{ text, lang, forced, title }].
+function makeTracks(dir, name, tracks) {
+  const args = ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=64x36:r=5:d=300', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono'];
+  tracks.forEach((t, i) => { const f = path.join(dir, `t${i}.srt`); fs.writeFileSync(f, t.text); args.push('-i', f); });
+  args.push('-t', '300', '-map', '0:v', '-map', '1:a');
+  tracks.forEach((t, i) => {
+    args.push('-map', `${i + 2}:s`);
+    if (t.lang) args.push(`-metadata:s:s:${i}`, `language=${t.lang}`);
+    if (t.title) args.push(`-metadata:s:s:${i}`, `title=${t.title}`);
+    args.push(`-disposition:s:${i}`, t.forced ? 'forced' : '0');
+  });
+  const out = path.join(dir, name);
+  const r = spawnSync(process.env.FFMPEG || 'ffmpeg', [...args, '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-c:s', 'srt', '-y', out]);
+  assert.equal(r.status, 0, String(r.stderr));
+  return out;
+}
+// n lines of plain English / Swedish dialogue.
+const talk = (n, lines) => Array.from({ length: n }, (_, i) => `${i + 1}\n${stamp(2 + i * 1.5)} --> ${stamp(3 + i * 1.5)}\n${lines[i % lines.length]}\n`).join('\n');
+const ENGLISH = ['I waited and waited, but you never came.', 'What do you think she would have said about that?', 'There is nothing you can do with them now.', 'We should have been there before it was too late.'];
+const SWEDISH = ['Jag väntade och väntade men du kom aldrig.', 'Vad tror du att hon skulle ha sagt om det?', 'Det finns inget du kan göra med dem nu.', 'Vi borde ha varit där innan det var för sent.'];
+
+test('a track with no language tag that reads as English is the English subtitles', { skip: !hasFfmpeg }, async () => {
+  const dir = setup();
+  // TrollHD's Gilmore Girls and MeGusta's packs: full subtitles, no language tag (the first one here is Swedish).
+  const video = makeTracks(dir, 'Show.S02E16.mkv', [{ text: talk(180, SWEDISH) }, { text: talk(180, ENGLISH) }]);
+  const out = path.join(dir, 'Show.S02E16.en.srt');
+  assert.equal(await subsync.useOwnTrack(video, out, 'en'), out);
+  assert.ok(fs.readFileSync(out, 'utf8').includes('I waited and waited'));
+  assert.equal(subsync.stateOf(out).state, 'trusted');
+  assert.equal(await subsync.useOwnTrack(video, path.join(dir, 'Show.S02E16.sv.srt'), 'sv'), null, 'other languages are never guessed');
+});
+
+test('a full track flagged forced is the subtitles, a real forced track is not', { skip: !hasFfmpeg }, async () => {
+  const dir = setup();
+  // Netflix marks the English track of a Korean show forced; HorribleSubs did it to its only track.
+  const full = makeTracks(dir, 'Anime.01.mkv', [{ text: talk(200, ENGLISH), lang: 'eng', forced: true, title: 'English' }]);
+  const out = path.join(dir, 'Anime.01.en.srt');
+  assert.equal(await subsync.useOwnTrack(full, out, 'en'), out);
+  assert.ok(subsync.parseCues(fs.readFileSync(out, "utf8")).length >= 190);
+  assert.equal(await subsync.saveForcedTrack(full, 'en', path.join(dir, 'Anime.01.en.forced.srt')), null, 'never shown as the forced track while subtitles are off');
+  // Only the odd foreign line: stays a forced track.
+  const few = makeTracks(dir, 'Film.mkv', [{ text: talk(12, ENGLISH), lang: 'eng', forced: true }]);
+  assert.equal(await subsync.useOwnTrack(few, path.join(dir, 'Film.en.srt'), 'en'), null);
+  const forced = path.join(dir, 'Film.en.forced.srt');
+  assert.equal(await subsync.saveForcedTrack(few, 'en', forced), forced);
+  // Named forced or signs: never the full subtitles, however long.
+  const signs = makeTracks(dir, 'Anime.02.mkv', [{ text: talk(200, ENGLISH), lang: 'eng', forced: true, title: 'Signs/Songs' }]);
+  assert.equal(await subsync.useOwnTrack(signs, path.join(dir, 'Anime.02.en.srt'), 'en'), null);
+});
+
+test('a read that fails says so, so it is tried again', { skip: !hasFfmpeg }, async () => {
+  const dir = setup();
+  const video = makeVideo(dir, 'Broken.mkv', srt(300));
+  const size = fs.statSync(video).size;
+  await subsync.embeddedLanguages(video); // the tracks are known...
+  const fd = fs.openSync(video, 'r+');
+  fs.writeSync(fd, Buffer.alloc(size - 64), 0, size - 64, 64); // ...then the file turns to junk of the same size
+  fs.closeSync(fd);
+  await assert.rejects(subsync.useOwnTrack(video, path.join(dir, 'Broken.en.srt'), 'en'), (e) => e.retry === true);
 });
 
 test('a downloading file missing its first pieces still gives lines at their own times', { skip: !hasFfmpeg }, async () => {
