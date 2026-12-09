@@ -28,8 +28,8 @@ export function offsetCues(track, seconds) {
 
 export class WatchSession {
   constructor({ video, room, clientId, request, onState, onEnd, onError, onChat = () => {}, onReaction = () => {},
-    now = () => performance.now(), makeEvents = (url) => new EventSource(url) }) {
-    Object.assign(this, { video, state: room, clientId, request, onState, onEnd, onError, onChat, onReaction, now, makeEvents });
+    now = () => performance.now(), makeEvents = (url) => new EventSource(url), eventsRetryMs = 3000 }) {
+    Object.assign(this, { video, state: room, clientId, request, onState, onEnd, onError, onChat, onReaction, now, makeEvents, eventsRetryMs });
     this.chat = [];
     this.base = `/api/watch/${room.token}`;
     this.offsets = {}; this.samples = []; this.clockOffset = room.serverNow - now(); this.rtt = 0;
@@ -104,11 +104,19 @@ export class WatchSession {
 
   openEvents() {
     this.events?.close();
+    clearTimeout(this.eventsRetry);
     this.connected = false;
-    this.events = this.makeEvents(`${this.base}/events?clientId=${encodeURIComponent(this.clientId)}`);
-    this.events.onopen = () => { this.connected = true; this.pulse(); };
-    this.events.onmessage = (e) => { try { this.receive(JSON.parse(e.data)); } catch (err) { this.onError(err.message); } };
-    this.events.onerror = () => { this.connected = false; this.pauseVideo(); this.onState(this); this.pulse(); };
+    const events = this.events = this.makeEvents(`${this.base}/events?clientId=${encodeURIComponent(this.clientId)}`);
+    events.onopen = () => { this.connected = true; this.pulse(); };
+    events.onmessage = (e) => { try { this.receive(JSON.parse(e.data)); } catch (err) { this.onError(err.message); } };
+    events.onerror = () => {
+      this.connected = false; this.pauseVideo(); this.onState(this); this.pulse();
+      // The browser retries a dropped stream by itself, but gives up for good when the retry is answered
+      // with an error page (a proxy's 502 during a hiccup). Heartbeats keep working, so without a new
+      // stream this viewer stays on "Reconnecting…" and holds the whole room: open one again.
+      if (events.readyState !== 2 || this.closed || this.events !== events) return; // 2 = EventSource.CLOSED
+      this.eventsRetry = setTimeout(() => { if (!this.closed && this.events === events) this.openEvents(); }, this.eventsRetryMs);
+    };
   }
 
   listen(event, callback) { this.listeners.push([event, callback]); this.video.addEventListener(event, callback); }
@@ -242,7 +250,7 @@ export class WatchSession {
     if (this.closed) return;
     this.closed = true;
     this.events?.close();
-    clearInterval(this.syncTimer); clearInterval(this.pulseTimer); clearInterval(this.clockTimer); clearTimeout(this.startTimer); clearTimeout(this.swapTimer);
+    clearInterval(this.syncTimer); clearInterval(this.pulseTimer); clearInterval(this.clockTimer); clearTimeout(this.startTimer); clearTimeout(this.swapTimer); clearTimeout(this.eventsRetry);
     for (const [event, callback] of this.listeners) this.video.removeEventListener(event, callback);
     this.video.playbackRate = 1;
     if (notify) this.post('leave', {}, true).catch(() => {});

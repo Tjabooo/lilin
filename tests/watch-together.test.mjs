@@ -106,6 +106,28 @@ test('autoplay denial blocks readiness; reconnecting after stale membership rejo
   session.close({ notify: false });
 });
 
+test('an event stream the browser gave up on is opened again; one it is retrying is left alone', async () => {
+  const video = { paused: true, readyState: 4, currentTime: 0, duration: 100, playbackRate: 1, seeking: false, play: () => Promise.resolve(), pause() {} };
+  const room = { token: 'a'.repeat(24), host: ac, position: 0, at: 0, playing: false, revision: 1, serverNow: 1000, members: [] };
+  const streams = [];
+  const session = new WatchSession({ video, room, clientId: ac, now: () => 1000, onState: () => {}, onEnd: () => {}, onError: () => {},
+    eventsRetryMs: 5, request: async () => room,
+    makeEvents: () => { const s = { readyState: 0, closed: false, close() { this.closed = true; } }; streams.push(s); return s; } });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  session.openEvents(); streams[0].readyState = 1; streams[0].onopen();
+  assert.equal(session.connected, true);
+  streams[0].readyState = 0; streams[0].onerror(); await wait(20); // a dropped connection: the browser reconnects by itself
+  assert.equal(session.connected, false);
+  assert.equal(streams.length, 1);
+  streams[0].readyState = 2; streams[0].onerror(); await wait(20); // its retry got an error page: closed for good
+  assert.equal(streams.length, 2, 'a new stream replaces the dead one');
+  assert.equal(streams[0].closed, true);
+  streams[1].readyState = 1; streams[1].onopen();
+  assert.equal(session.connected, true);
+  streams[1].readyState = 2; streams[1].onerror(); session.close({ notify: false }); await wait(20);
+  assert.equal(streams.length, 2, 'nothing reopens after leaving');
+});
+
 test('two simulated players stay aligned through start, pause, seek and a buffering stall', async () => {
   let serverTime = 100000;
   const rooms = new WatchRooms({ now: () => serverTime });
