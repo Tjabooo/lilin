@@ -4,7 +4,6 @@ import './env.js'; // must be the first import so .env is loaded before other mo
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -27,6 +26,7 @@ import { createCopyCheck } from './copy-check.js'; // only cinema recordings of 
 import { startWeb as startWebSignIn, tvExtras as tvSignInExtras, placeOf as signInPlace, WEB_TTL_MS } from './signin-link.js';
 import { createJellyfin } from './jellyfin.js';
 import * as load from './load.js';
+import { sendFileBody } from './send-file.js';
 import * as screenTime from './screentime.js';
 import * as clips from './clips.js';
 import { createStaticFiles } from './static-files.js';
@@ -4167,17 +4167,17 @@ async function sendPhonePiece(req, res, url, { kind, id, variant }) {
   }
   const n = segmentIndex(name);
   if (n == null) throw new HttpError(404, 'Not found.');
+  // A player that seeks away drops this request: stop waiting for a piece nobody will read.
+  const stop = new AbortController();
+  res.once('close', () => stop.abort());
   let piece;
-  try { piece = await phoneStreams.segment(session, n); }
+  try { piece = await phoneStreams.segment(session, n, { signal: stop.signal }); }
   catch (e) { throw new HttpError(e.status || 500, e.message); }
   const size = (await fs.promises.stat(piece)).size;
   res.writeHead(200, { ...headers, 'Content-Type': 'video/mp2t', 'Content-Length': size });
   if (req.method === 'HEAD') return res.end();
   // One stream per session in House → Sharing (keyed by its folder, which has no bitrate of its own).
-  const meter = trackStream(req, session.dir, size, label);
-  const read = fs.createReadStream(piece, { highWaterMark: STREAM_READ_BYTES });
-  read.on('data', (chunk) => meter.add(chunk.length));
-  pipeline(read, res, () => meter.done());
+  sendFileBody(res, piece, { highWaterMark: STREAM_READ_BYTES, track: () => trackStream(req, session.dir, size, label) });
 }
 
 // Play now: the same playlist and pieces, from a video still downloading. A piece the download hasn't reached
@@ -4224,10 +4224,8 @@ async function sendPartialPiece(req, res, url, { id, variant }) {
     catch { return res.destroy(); }
     finally { clearInterval(beat); }
   }
-  const meter = trackStream(req, session.dir, size ?? (await fs.promises.stat(piece)).size, label);
-  const read = fs.createReadStream(piece, { highWaterMark: STREAM_READ_BYTES });
-  read.on('data', (chunk) => meter.add(chunk.length));
-  pipeline(read, res, () => meter.done());
+  const bytes = size ?? (await fs.promises.stat(piece)).size;
+  sendFileBody(res, piece, { highWaterMark: STREAM_READ_BYTES, track: () => trackStream(req, session.dir, bytes, label) });
 }
 
 // Stats for nerds: what ffprobe says about the exact file the player streams (its src path), and
@@ -4388,10 +4386,7 @@ async function sendVideo(req, res, file, { captionUrl, headers = {}, label = nul
 
   res.writeHead(status, { ...base, 'Content-Length': end - start + 1 });
   if (req.method === 'HEAD' || size === 0) return res.end(); // nothing to read (an empty file can't be read from byte 0 to -1)
-  const meter = trackStream(req, file, size, label);
-  const read = fs.createReadStream(file, { start, end, highWaterMark: STREAM_READ_BYTES });
-  read.on('data', (chunk) => meter.add(chunk.length));
-  pipeline(read, res, () => meter.done()); // aborted by seeks; safe to ignore
+  sendFileBody(res, file, { start, end, highWaterMark: STREAM_READ_BYTES, track: () => trackStream(req, file, size, label) });
 }
 
 // ---------- casting ----------
@@ -7403,7 +7398,8 @@ async function handleRequest(req, res) {
     const status = err.status || 500;
     if (status === 500) console.error(err);
     // TV players (ExoPlayer, AVPlay) only show "bad HTTP status", so the server says which one and why.
-    else if (String(req.url || '').startsWith('/play/')) {
+    // (499 = the player dropped the request itself, on every seek: nothing to tell anyone.)
+    else if (status !== 499 && String(req.url || '').startsWith('/play/')) {
       const parts = String(req.url).split('?')[0].split('/');
       let name = '';
       try { if (parts[2] === 'lib') name = path.basename(Buffer.from(parts[3] || '', 'base64url').toString()); } catch { /* not a library id */ }
