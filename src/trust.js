@@ -134,7 +134,11 @@ export function createTrust({
   if (invalid.length) console.warn(`TRUSTED_PROXIES: ignoring ${invalid.join(', ')} (not an IP address or CIDR range)`);
   const verify = createAccessVerifier({ teamDomain, audience, ...(fetchImpl ? { fetchImpl } : {}) });
 
-  async function sanitize(req) {
+  // `open`: the request is for a path the proxy lets through without signing anyone in (the TV gateway under
+  // /c, which Cloudflare Access bypasses). Access adds no identity there, and Cloudflare passes a header the
+  // client typed itself on to the origin, so an identity header on such a request is the visitor's own claim:
+  // "I'm the owner", from anyone who knows the owner's email. Only a verified token counts there.
+  async function sanitize(req, { open = false } = {}) {
     const fromProxy = matches(rules, req.socket?.remoteAddress);
     if (!fromProxy) for (const h of PROXY_HEADERS) delete req.headers[h];
     if (verify) {
@@ -142,7 +146,7 @@ export function createTrust({
       const email = token ? await verify(token) : null;
       if (email) req.headers[IDENTITY] = email;
       else delete req.headers[IDENTITY];
-    } else if (!fromProxy) {
+    } else if (!fromProxy || open) {
       delete req.headers[IDENTITY];
     }
     return req;

@@ -98,3 +98,13 @@ test('an unknown key id does not trigger a certs fetch per request', async () =>
   for (let i = 0; i < 5; i++) await trust.sanitize(req('127.0.0.1', { 'cf-access-jwt-assertion': sign(good, { kid: 'unknown' }) }));
   assert.ok(fetches() <= 2);
 });
+
+test('on a path the proxy leaves open, an identity header is the visitor’s own claim and is dropped', async () => {
+  const trust = createTrust({ trustedProxies: '127.0.0.1,::1' });
+  const claimed = req('127.0.0.1', { [ID]: 'owner@example.com', 'cf-connecting-ip': '203.0.113.9', 'cf-ray': 'x' });
+  await trust.sanitize(claimed, { open: true });
+  assert.equal(claimed.headers[ID], undefined);
+  // The proxy's own headers still say where the visit came from.
+  assert.equal(claimed.headers['cf-ray'], 'x');
+  assert.equal(claimed.headers['cf-connecting-ip'], '203.0.113.9');
+});

@@ -7373,7 +7373,7 @@ async function handleRequest(req, res) {
     }
     // Liveness for Docker, service managers and setup.js doctor. Says nothing about the library.
     if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
-    await trust.sanitize(req);
+    await trust.sanitize(req, { open: Boolean(req.tvGateway) }); // through the gateway only the TV's own session says who it is
     auth.guard(req, res);       // DNS rebinding, cross-site requests, security headers (auth.js)
     auth.identify(req);         // proxy identity, Lilin sign-in, or the shared home account
     if (url.pathname === '/signin' || url.pathname.startsWith('/c/')) preview.previewPageStyles(req, res, PREVIEW_DIR);
