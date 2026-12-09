@@ -7,7 +7,8 @@
 //   - starts the tunnel (and qBittorrent, which systemd stops with it) when it's down
 //   - re-adds the `ip rule` if it went missing
 //   - re-sends the endpoint when the handshake goes stale, and after two tries moves to another server
-//   - every 10 minutes reads AirVPN's status API and moves off a crowded server (same hysteresis as
+//   - every 10 minutes reads AirVPN's status API and moves off a crowded server, or back to a server
+//     earlier in the list (the preferred ones come first) once that has room again (same hysteresis as
 //     the Windows watchdog: wanted twice in a row, 30 min after the last switch, waits up to 20 min
 //     while a Play now download has connections)
 //   - checks qBittorrent's binding, its public address and every socket qBittorrent and playhead own;
@@ -184,11 +185,19 @@ async function serverChoice(c, load, skip = []) {
   const best = bestIndex >= 0 ? load.get(String(await peerIp(c.peers[bestIndex]))) : null;
   return { current, best, bestIndex, currentPos: currentPos < 0 ? c.peerIndex : currentPos };
 }
-function shouldMove(c, choice) {
-  if (!choice.best || !choice.current) return false;
-  if (!choice.current.healthy) return true;
-  const { minFree, margin } = limits(c);
-  return choice.current.freeMbit < minFree && choice.best.freeMbit >= choice.current.freeMbit + margin;
+// Why the tunnel should move to choice.best, or null: the current server is unhealthy or crowded ('crowded'), or it
+// is only a stand-in ('home'). The list is in order of preference (the nearest, fastest servers first), and after a
+// failover the tunnel used to stay on whatever it landed on for as long as that had minFree free: 2026-12-09 it sat on
+// the second server at 17 MB/s per connection (55 in all) while the first, twice as roomy, does line rate. So once a
+// server earlier in the list is roomy again, the tunnel goes back to it, with the same hysteresis as any move.
+// noHome: list positions that died too recently to go back to.
+export function moveReason(c, choice, noHome = []) {
+  if (!choice.best || !choice.current) return null;
+  if (!choice.current.healthy) return 'crowded';
+  const { minFree, margin, roomy } = limits(c);
+  if (choice.current.freeMbit < minFree && choice.best.freeMbit >= choice.current.freeMbit + margin) return 'crowded';
+  if (choice.bestIndex >= 0 && choice.bestIndex < choice.currentPos && choice.best.freeMbit >= roomy && !noHome.includes(choice.bestIndex)) return 'home';
+  return null;
 }
 async function failoverPeer(c, skip) {
   const load = await serverLoad(c);
@@ -344,13 +353,17 @@ async function watchdog({ quiet }) {
       const cur = choice.current; const best = choice.best;
       state.serverLoad = { server: cur?.name ?? null, loadPct: cur?.loadPct ?? null, freeMbit: cur?.freeMbit ?? null, maxMbit: cur?.maxMbit ?? null,
         best: best?.name ?? null, bestFreeMbit: best?.freeMbit ?? null, checkedAt: new Date().toISOString() };
-      if (shouldMove(c, choice)) {
+      // A server that stopped answering is not gone back to for six hours (failover skips it for 30 minutes).
+      const noHome = Object.entries(state.deadPeers || {}).filter(([, t]) => now - t < 6 * 3600).map(([i]) => Number(i));
+      const reason = moveReason(c, choice, noHome);
+      if (reason) {
         state.moveWanted = (state.moveWanted || 0) + 1;
         const busy = await playNowBusy(c);
         if (!busy) state.busySince = null; else state.busySince ??= now;
         const waited = now - (state.busySince ?? now);
         if (state.moveWanted >= 2 && now - (state.lastSwitchAt || 0) >= 1800 && (!busy || waited >= 1200)) {
-          const why = `${cur.name} has ${cur.freeMbit} Mbit/s free (${cur.loadPct} %), ${best.name} ${best.freeMbit}`;
+          const why = reason === 'home' ? `${best.name} comes first in the list and has ${best.freeMbit} Mbit/s free again (${cur.name} was a stand-in)`
+            : `${cur.name} has ${cur.freeMbit} Mbit/s free (${cur.loadPct} %), ${best.name} ${best.freeMbit}`;
           state.moveWanted = 0; state.busySince = null; state.lastSwitchAt = now; state.exitAt = 0;
           try {
             if (!(await switchPeer(c, choice.bestIndex, why))) log(`no handshake yet with ${best.name} after the switch`);
