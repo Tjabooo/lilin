@@ -304,6 +304,8 @@ export function createFinishCard({ h, api, jsonPost, icon, people, me, playerEl,
 
   // ---------- when it comes up by itself ----------
   let armed = null; // the finale's card, waiting for the player (and Medialog's popup) to get out of the way
+  // Nothing comes up by itself on the Home network's shared account: "you finished it" could be anyone in the house.
+  const own = () => Boolean(me()?.email);
   let waiting = 0;
   function tryShow() {
     clearTimeout(waiting);
@@ -318,7 +320,7 @@ export function createFinishCard({ h, api, jsonPost, icon, people, me, playerEl,
   // The player, once a finished episode's progress is saved: was that the finale? about: { titleKey, season, episode }.
   async function episodeFinished(about) {
     const key = String(about?.titleKey || '');
-    if (!/^tv:\d+$/.test(key) || about.season == null || about.episode == null || !me()) return;
+    if (!/^tv:\d+$/.test(key) || about.season == null || about.episode == null || !own()) return;
     try {
       const c = await api(`/api/me/wrap?key=${encodeURIComponent(key)}&just=${about.season}:${about.episode}`);
       if (!c?.fresh) return;
@@ -329,7 +331,7 @@ export function createFinishCard({ h, api, jsonPost, icon, people, me, playerEl,
 
   // The app just opened: a finish from the last few days whose card was never shown.
   async function resume() {
-    if (!me() || armed || open) return;
+    if (!own() || armed || open) return;
     try {
       const { wrap } = await api('/api/me/wrap/unseen');
       if (!wrap || armed || open) return;
@@ -502,7 +504,7 @@ export function createFinishCard({ h, api, jsonPost, icon, people, me, playerEl,
     const first = d.finished;
     if (!first) return null;
     const items = ctx.finishedAll || first.items || [];
-    if (!items.length) return d.me ? ui.sectionBox('finished', T('Finished'), null, h('p', { class: 'pf-empty' }, T('Shows you finish get a stamp here.'))) : null;
+    if (!items.length) return d.me ? ui.sectionBox('finished', T('Finished shows'), null, h('p', { class: 'pf-empty' }, T('Shows you finish get a stamp here.'))) : null;
     const more = ctx.finishedAll ? ctx.finishedMore : first.more;
     const of = d.me ? null : d.person;
     const item = (x) => {
@@ -519,7 +521,7 @@ export function createFinishCard({ h, api, jsonPost, icon, people, me, playerEl,
         x.stars ? h('span', { class: 'pf-stars', 'aria-hidden': 'true' }, starsText(x.stars)) : null,
         h('span', { class: 'pf-eps' }, x.ended ? dayText(localDayOf(x.finishedAt)) : `S${x.season}`)));
     };
-    return ui.sectionBox('finished', T('Finished'), h('span', { class: 'pf-sec-note' }, String(first.total)),
+    return ui.sectionBox('finished', T('Finished shows'), h('span', { class: 'pf-sec-note' }, String(first.total)),
       h('ul', { class: `pf-strip fc-shelf${ctx.finishedAll ? ' pf-strip-all' : ''}` }, items.map(item)),
       more && h('button', { type: 'button', class: 'pf-more', onclick: async (e) => {
         const btn = e.currentTarget; btn.disabled = true;

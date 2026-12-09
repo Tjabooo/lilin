@@ -3265,6 +3265,7 @@ export default {
   "You finished it on {0}.": "Du såg klart den {0}.",
   "You finished season {0} on {1}.": "Du såg klart säsong {0} den {1}.",
   "Finished": "Klar",
+  "Finished shows": "Avklarade serier",
   "Season {0} finished": "Säsong {0} klar",
   "You and {0} both gave it {1}.": "Du och {0} gav den båda {1}.",
   "You and {0} rated it within half a star.": "Du och {0} hamnade inom en halv stjärna från varandra.",
