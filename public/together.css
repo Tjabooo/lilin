@@ -1,0 +1,110 @@
+/* together: watch-along pacts with a friend (public/together.js).
+   Two signals on one line: you (the accent) and your friend (the support colour); what both have seen is one
+   colour. The PHASE LOCK tokens are used where the skin is loaded, with the theme's own colours behind them. */
+.tg-strip, .tg-gate, .tg-card {
+  --tg-you: var(--ph-you, var(--bulb));
+  --tg-them: var(--ph-film, #E9B8A4);
+  --tg-lock: var(--ph-lock, var(--text));
+}
+
+/* ---------- the show page's strip ---------- */
+.tg-strip {
+  max-width: 720px; margin: 0 0 var(--s5);
+  background: var(--ph-pnl2, var(--surface-2)); box-shadow: inset 0 0 0 1px var(--hairline-2); border-radius: var(--r-md);
+}
+.tg-strip[hidden] { display: none; }
+.tg-strip:focus { outline: none; }
+/* PHASE LOCK (phase.js marks the root): the skin's panel, a soft field with square corners and a 4 px square in one */
+:root.ph .tg-strip { border-radius: 0; box-shadow: none;
+  background: linear-gradient(var(--ph-sq), var(--ph-sq)) 6px 6px / 4px 4px no-repeat, var(--ph-pnl2); }
+.tg-strip > * + * { border-top: 1px solid var(--hairline); }
+.tg-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.tg-text { flex: 1; min-width: 0; }
+.tg-title { margin: 0; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.tg-sub { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.tg-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.tg-actions .chip { min-height: 36px; padding: 0 14px; }
+/* phones: the answer buttons go under the words instead of squeezing them */
+@media (max-width: 560px) {
+  .tg-row.is-ask, .tg-row.is-sync { flex-wrap: wrap; }
+  .tg-row.is-ask .tg-actions, .tg-row.is-sync .tg-actions { flex-basis: 100%; padding-left: 48px; }
+  .tg-row.is-ask .tg-actions .chip, .tg-row.is-sync .tg-actions .chip { min-height: 40px; }
+}
+
+.tg-pact { padding: 12px 14px 14px; }
+.tg-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.tg-head .faces { --ring: var(--surface-1); }
+.tg-with { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-end { flex: none; }
+
+/* the track: a hairline for the show, both-seen in the lock colour, the stretch someone is ahead in theirs */
+.tg-track { position: relative; height: 32px; margin: 8px 13px 0; }
+.tg-track > i { position: absolute; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; }
+.tg-line { left: 0; right: 0; background: var(--ph-dim, var(--hairline-2)); }
+.tg-both { left: 0; width: var(--both); background: var(--tg-lock); }
+.tg-lead { left: var(--both); width: var(--lead); background: var(--tg-you); opacity: .75; }
+.tg-track.is-behind .tg-lead { background: var(--tg-them); }
+.tg-mark { position: absolute; top: 50%; line-height: 0; transform: translate(-50%, -50%); }
+.tg-mark.is-me { left: var(--me); z-index: 1; }
+.tg-mark.is-them { left: var(--them); }
+.tg-mark .face { box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 3.5px var(--tg-you); }
+.tg-mark.is-them .face { box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 3.5px var(--tg-them); }
+/* level: side by side, and the two rings lock into one colour */
+.tg-track:is(.is-level, .is-done) .tg-mark.is-me { margin-left: -8px; }
+.tg-track:is(.is-level, .is-done) .tg-mark.is-them { margin-left: 8px; }
+.tg-track:is(.is-level, .is-done) .tg-mark .face { box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 3.5px var(--tg-lock); }
+
+.tg-where { margin: 6px 0 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tg-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 36px; margin-top: 6px; }
+.tg-state { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.tg-state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tg-lock); }
+.tg-pact.is-behind .tg-state::before { background: var(--tg-you); }   /* your move */
+.tg-pact.is-ahead .tg-state::before { background: var(--tg-them); }   /* theirs */
+.tg-status .chip { min-height: 36px; padding: 0 14px; }
+.tg-status .chip svg, .tg-row.is-sync .chip svg { fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* ---------- the gate before Play ---------- */
+.tg-gate-back {
+  position: fixed; inset: 0; z-index: 65; display: grid; place-items: center; cursor: auto;
+  padding: max(16px, var(--safe-top)) 16px max(16px, var(--safe-bottom));
+  background: rgb(var(--picture-dark) / .7);
+}
+.player .tg-gate-back { position: absolute; z-index: 200; }
+.tg-gate {
+  width: min(100%, 420px); max-height: 100%; overflow-y: auto; padding: 24px 22px 18px; text-align: center;
+  color: var(--text); background: var(--surface-1); border-radius: var(--r-lg); box-shadow: var(--e3);
+}
+.tg-gate .faces { justify-content: center; margin-bottom: 14px; --ring: var(--surface-1); }
+.tg-gate .faces > .face { box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 4px var(--tg-them); }
+.tg-gate h2 { margin: 0; font: 800 clamp(20px, 18px + .6vw, 26px)/1.15 var(--display); letter-spacing: -.015em; overflow-wrap: anywhere; text-wrap: balance; }
+.tg-gate-sub { margin: 8px 0 0; font-size: 16px; color: var(--text-2); }
+.tg-gate-actions { display: grid; gap: 10px; margin-top: 20px; }
+.tg-gate-room { width: 100%; }
+.tg-gate-room svg { fill: none; stroke: currentColor; stroke-width: 2; }
+.tg-gate-more { display: flex; gap: 10px; }
+.tg-gate-more .chip { flex: 1; justify-content: center; min-height: 44px; }
+.tg-gate-hint { margin: 14px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-3); text-wrap: pretty; }
+@media (prefers-reduced-motion: no-preference) {
+  .tg-gate-back { animation: tg-fade var(--d-2) var(--ease-out); }
+  .tg-gate { animation: tg-rise var(--d-2) var(--ease-out); }
+}
+@keyframes tg-fade { from { opacity: 0; } }
+@keyframes tg-rise { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+
+/* ---------- "Watch with a friend…" sheet ---------- */
+.tg-pick { display: grid; gap: 12px; }
+.tg-pick-lead { margin: 0; max-width: 46ch; }
+.tg-pick-list .friend { min-height: 56px; }
+.tg-pick-status:empty { display: none; }
+.tg-pick-status { margin: 0; }
+
+/* ---------- Discover: Watching with friends ---------- */
+.tg-home:empty { display: none; }
+.tg-card .sub { display: grid; gap: 1px; white-space: normal; }
+.tg-card-line { font-weight: 600; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.tg-card-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-card-faces {
+  position: absolute; left: 6px; bottom: 6px; z-index: 1; display: inline-flex; padding: 3px; line-height: 0;
+  border-radius: 999px; background: rgb(var(--picture-dark) / .72);
+}
+.tg-card-faces .faces { --ring: rgb(var(--picture-dark)); }

@@ -29,6 +29,7 @@ import { createHomeLayout } from './home-layout.js'; // Customize home: hide and
 import { createTimePlanUi } from './time-plan-ui.js'; // timeplan: Got 45 minutes?, a show's time to finish, Up next's end time
 import { createPeople } from './people.js';
 import { createFriends } from './friends.js'; // friends
+import { createTogether } from './together.js'; // together: watch-along pacts with a friend
 import { createProfiles } from './profiles.js'; // profiles: everyone's own page
 import { createLists } from './lists.js'; // lists: shelves on profiles, with their own links
 import { createMoments } from './moments.js'; // friends: Moments
@@ -1742,6 +1743,7 @@ async function renderDiscover() {
       { id: 'continue', title: T('Continue watching'), el: continueRow() },
       { id: 'queue', title: T('Your queue'), el: playQueue.homeRow() }, // queue: only while something is queued
       { id: 'my-list', title: T('My list'), el: savedRow() }, // My list: right under Continue watching
+      disc.type !== 'movie' && sharesSocial() && { id: 'with-friends', title: T('Watching with friends'), el: rowSlot(pactsUI.homeRow(signal, disc.type), signal) }, // together: pacts, then friends part-way through what you watch
       { id: 'new-episodes', title: T('New episodes'), el: rowSlot(newEpisodesRow(signal), signal) },
       { id: 'time-fit', title: T('Got some time?'), el: rowSlot(timePlanUi.row(disc.type, signal), signal) }, // timeplan: what fits in the time you have
       { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal) },
@@ -2266,6 +2268,9 @@ async function playTitle(x, opener, { body = null, dub = false } = {}) {
     ? { type: 'tv', tmdbId: x.t.id, season: x.season, episodes: [x.episode] }
     : { type: 'movie', tmdbId: x.t.id }) : null);
   if (!fetch && !targetTransfers(x).length) { toast(T('This isn’t on Lilin yet.')); return; }
+  // together: an episode that still has to be fetched takes you past your pact partner all the same: ask first
+  const ep = isEpisodeTarget(x) && x.t.id != null ? { tmdbId: Number(x.t.id), season: x.season, episode: x.episode } : null;
+  if (pactsUI.gated(ep) && !(await pactsUI.gate(ep))) return;
   getReady(x, fetch, opener);
 }
 
@@ -2695,6 +2700,7 @@ function renderTitle() {
   }
   const items = model.more.map((id) => TITLE_ACTIONS[id](c)).filter(Boolean);
   items.push(titleDoctor.menuItem(c)); // title doctor: owners, on every title
+  { const withFriend = tv && pactsUI.menuItem(t); if (withFriend) items.unshift(withFriend); } // together: Watch with a friend…
   if (items.length) bar.append(rowMenu(T('More for {0}', t.title), items));
   // The hero stays while the same title is redrawn, so a playing trailer (and the picture's fade) carries on.
   const heroKey = `${t.type}:${t.id}:${t.backdrop}`;
@@ -2722,6 +2728,7 @@ function renderTitle() {
       bar,
       c.watch,
       lastTimeOnPage(c), // previously: "Last time", back after 10 days or more
+      tv && pactsUI.section(t, () => pactNext(t, c.up)), // together: the pact with a friend, asks, "also on this episode"
       tv && reactions, // shows: up top, not below a long episode list
       c.fa, versions || null,
       tv && state.status.admin && transferSummary(() => c.stateOf().transfers, t.title, { lead: () => false }),
@@ -3509,6 +3516,7 @@ async function applyLive() {
   if (has('travel')) jobs.push(loadTravel());
   if (has('push')) { pushView.loaded = false; if (settingsOpen() && !editingSettings()) jobs.push(loadPush().then(renderSettings)); }
   if (has('match')) pickUi.onLive(); // pick: Pick together
+  if (has('pacts')) pactsUI.onLive(); // together: a pact partner answered, finished an episode or left a note
   if (has('invites')) { invite.forget(); invite.refresh('lilin'); if (state.view === 'you' && location.hash.includes('invite')) renderSettingsWhenStill(); } // asking to invite someone
   // friends, Moments and answers to your ideas: You's For you and its tab dot (+ the friend request popup elsewhere)
   if (has('moments')) { momentsUI.invalidate(); jobs.push(momentsUI.load().then(() => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); })); }
@@ -4252,6 +4260,40 @@ const invite = createInvite({ h, api, jsonPost, toast, icon, people, me: () => s
     $('#picker-body').replaceChildren(...nodes);
     pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => { onClosed?.(); opener?.isConnected && opener.focus({ preventScroll: true }); }));
   } } });
+// together: watch-along pacts with a friend (together.js; src/pacts.js on the server). The show page's strip and ⋯
+// item, the gate before Play, Discover's Watching with friends row and its cards under Waiting for you.
+const pactsUI = createTogether({ h, icon, api, jsonPost, toast: (t) => toast(t), people, me: () => state.me,
+  friends: () => friendsUI.friendList(), loadFriends: () => friendsUI.load(),
+  sheet: { open: (nodes, opener) => {
+    $('#picker-body').replaceChildren(...nodes);
+    pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => opener?.isConnected && opener.focus({ preventScroll: true })));
+  }, close: () => closeTopOverlay() },
+  addFriend: async (opener) => { await dismissTopOverlay().catch(() => {}); invite.open({ kind: 'friend' }, opener); },
+  openDetails: (t, opener) => openDetails(t, opener), titleCard: (t) => titleCard(t), carousel: (...args) => carousel(...args),
+  joinRoom: (token) => offerWatchRoom(token), watchTogether: (file, friendIds, key) => pactRoom(file, friendIds, key),
+  gateHost: () => ($('#player').hidden ? document.body : $('#player')), // the player may be full screen: the question goes inside it
+  changed: () => { updateYouDot(); if (state.view === 'you') renderForYou(); } });
+// A library episode as pacts know it ({ tmdbId, season, episode }); null for films, clips and shows TMDB doesn't know.
+function pactTarget(f) {
+  const key = f && f.season != null && f.episode != null && (!f.kind || f.kind === 'lib') ? titleKeyOf({ show: f.show }) : null;
+  return key ? { tmdbId: Number(key.slice(3)), season: f.season, episode: f.episode } : null;
+}
+// A show page's next episode when it's in this person's library: what the strip's Watch together starts.
+function pactNext(t, up) {
+  const x = showNextTarget(t, up);
+  const f = x && (x.f || targetFile(x));
+  return f ? { file: libraryFile(f), season: x.season, episode: x.episode } : null;
+}
+// "Watch together": play it, host a Watch Together room on it and ask the friend in (the room's own invite).
+async function pactRoom(f, friendIds, key) {
+  if (!$('#player').hidden && current) await loadPlayerMedia(f); else await openPlayer(f, { pactOk: true });
+  await pactHost(friendIds, key);
+}
+async function pactHost(friendIds, key) {
+  if (!current || party) return;
+  await hostWatchRoom();
+  if (party?.state.token) pactsUI.invite(party.state.token, watchClient, friendIds, key);
+}
 // friends: unanswered friend requests pop up (friends.js askSheet) when Lilin opens and when one arrives
 // while it's open. It waits while a video plays or another sheet is open (What's new goes first), and
 // stays away from the You tab, where the requests are already on screen.
@@ -8929,11 +8971,15 @@ async function loadPlayerMedia(f, opts = {}) {
 let lastTimePassed = false; // previously: the card's own Continue is starting the video
 async function openPlayer(f, opts = {}) {
   if (viewAsUi.noPlay()) return; // view as: read-only, nothing plays
+  // together: a watch-along pact asks first before Play takes you past your partner (together.js gate)
+  const pact = !opts.watchRoom && !opts.pactOk && pactsUI.gated(pactTarget(f)) ? await pactsUI.gate(pactTarget(f), { room: true }) : null;
+  if (pact === false) return;
   // previously: back after 10 days or more, "Last time" shows first; its Continue comes back here
-  if (!lastTimePassed && lastTime.intercept(f, opts, (o) => { lastTimePassed = true; try { return openPlayer(f, o); } finally { lastTimePassed = false; } })) return;
+  if (!pact?.room && !lastTimePassed && lastTime.intercept(f, opts, (o) => { lastTimePassed = true; try { return openPlayer(f, { ...o, pactOk: true }); } finally { lastTimePassed = false; } })) return; // (a room with a friend skips it)
   openPlayerShell(opts);
   nightWanted = nightRemembered(f);
   if (nightWanted !== night.on && nightAvailable()) night.set(nightWanted); // opening the player is a click
+  if (pact?.room) return loadPlayerMedia(f, opts).then(() => pactHost(pact.room, pact.key)); // together: Watch together now
   return loadPlayerMedia(f, opts);
 }
 // The player over everything, with nothing loaded yet: openPlayer loads a video into it, Getting it ready waits in it.
@@ -9110,7 +9156,8 @@ function updateUpNext() {
   creditsCard.sync(session, creditsState(session, show, externalPlayer, next));
   // The countdown starts the moment the card does: at the credits, or at the end of the file.
   const counting = show && isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: session.creditsAt })
-    && !session.upNextBusy && !session.upNextError && autoChain < AUTOPLAY_CHAIN && autoplayNextOn();
+    && !session.upNextBusy && !session.upNextError && autoChain < AUTOPLAY_CHAIN && autoplayNextOn()
+    && !pactsUI.gated(pactTarget(next)); // together: an episode your pact partner hasn't seen never starts by itself
   if (counting && session.autoLeft == null) startAutoplay(session);
   else if (!counting && session) stopAutoplay(session);
   if (show) {
@@ -9193,6 +9240,9 @@ async function playNextEpisode() {
   if (!session || session.upNextBusy || party || session.upNextDismissed) return;
   const next = upNextFor(session);
   if (!next) { updateUpNext(); return; }
+  // together: the next episode would take you past your pact partner: ask first (never while it counts down)
+  const pact = pactsUI.gated(pactTarget(next)) ? await pactsUI.gate(pactTarget(next), { room: !next.fromServer }) : null;
+  if (pact === false || current !== session || party || session.upNextBusy) return;
   session.upNextBusy = true; // synchronous, including a second click before the first await
   session.upNextError = '';
   updateUpNext();
@@ -9216,6 +9266,7 @@ async function playNextEpisode() {
     const stillNext = upNextFor(session);
     if (stillNext?.id !== next.id) throw new Error(T('This episode is no longer available. Try again in a moment.'));
     await loadPlayerMedia(file, { prepared });
+    if (pact?.room) await pactHost(pact.room, pact.key); // together: Watch together now
   } catch (error) {
     if (current !== session || session.upNextDismissed) return;
     session.upNextError = error.name === 'AbortError' ? T('Starting took too long. Try Next episode again.') : T('{0} Try Next episode again.', error.message);
@@ -9807,7 +9858,7 @@ function markIdeaAnswersSeen() {
   requestAnimationFrame(() => { updateYouDot(); if (state.view === 'you') { renderForYou(); renderYouRows(); } });
 }
 const IDEA_ANSWER_TITLE = () => ({ planned: T('Your idea is planned'), added: T('Your idea is in Lilin now') });
-const forYouCount = () => (sharesSocial() ? friendsUI.incomingCount() : 0) + momentsUI.unseenCount() + newIdeaAnswers().length;
+const forYouCount = () => (sharesSocial() ? friendsUI.incomingCount() : 0) + momentsUI.unseenCount() + newIdeaAnswers().length + pactsUI.count(); // together
 function updateYouDot() { if (state.me) setYouDot(forYouCount()); }
 
 // Who you are: picture, name, @username and who sees your page; Edit profile and your public page (Overview: your
@@ -9845,7 +9896,7 @@ function forYouCards() {
         h('span', { class: 'set-label' }, IDEA_ANSWER_TITLE()[i.status] || T('An answer to your idea')),
         h('span', { class: 'set-hint' }, i.reply || i.text || i.about?.title || '')),
       ideaStatusPill(i.status, isBugReport(i)))));
-  const cards = [...friendsUI.forYou(3), ...momentsUI.forYou(3), ...answers].slice(0, 3);
+  const cards = [...friendsUI.forYou(3), ...pactsUI.forYou(3), ...momentsUI.forYou(3), ...answers].slice(0, 3); // together: asks and notes from pact partners
   return cards.length ? h('section', { class: 'set-group' },
     h('h3', { class: 'set-head' }, T('Waiting for you')), h('ul', { class: 'set-stack friend-list foryou-list' }, cards)) : null;
 }
@@ -10593,6 +10644,8 @@ function notificationSettings() {
       toggle(p.pushIdea !== false, (v) => saveMe({ pushIdea: v }), T('Notify about answers to your ideas'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Friends'), T('When someone asks to be your friend, or says yes.'), // friends
       toggle(p.pushFriend !== false, (v) => saveMe({ pushFriend: v }), T('Notify about friend requests'))));
+    if (!state.me?.restricted) out.push(settingsRow(T('Watching with a friend'), T('When a friend asks to watch a show with you, or is waiting for you to catch up.'), // together
+      toggle(p.pushPact !== false, (v) => saveMe({ pushPact: v }), T('Notify about watching with a friend'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Moments'), T('When a friend sends you a moment from a film or episode.'), // friends
       toggle(p.pushShare !== false, (v) => saveMe({ pushShare: v }), T('Notify about moments friends send'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Profile comments'), T('When someone comments on your profile.'), // profile comments
@@ -13259,6 +13312,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   const token = url.searchParams.get('watch');
   if (token) { await offerWatchRoom(token); return; }
   if (url.searchParams.get('pick')) { pickUi.openPick(url.searchParams.get('pick')); return; } // pick: an invite or a match
+  if (url.searchParams.get('pact')) { pactsUI.openPact(url.searchParams.get('pact')); return; } // together: an ask, or "is waiting for you"
   if (url.searchParams.get('update')) { await openUpdateNote(url.searchParams.get('update')); return; }
   if (url.searchParams.get('signin')) { await offerDeviceSignIn(url.searchParams.get('signin'), url.searchParams.get('on')); return; }
   if (await openLink(url)) return;
@@ -13352,6 +13406,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
     const url = new URL(location.href); url.searchParams.delete('update'); history.replaceState(null, '', url.pathname + url.search + url.hash);
     await openUpdateNote(updateId);
   }
+  pactsUI.load().then(() => pactsUI.fromUrl()); // together: pacts for the gate before Play; ?pact=<id> opens its show
   schedulePoll();
   connectLive();
   pushDevice.registerWorker();

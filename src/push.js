@@ -17,6 +17,7 @@ export const KINDS = { download: 'pushDownload', episode: 'pushEpisode', watch: 
   friend: 'pushFriend', share: 'pushShare', mylist: 'pushMyList', comment: 'pushComment' }; // friends; mylist: My list (watchlist.js)
 const TTL = { download: 86400, mylist: 2 * 86400, episode: 2 * 86400, watch: 600, test: 600, agent: 12 * 3600, update: 3 * 86400, idea: 7 * 86400 }; // an invite is stale after a few minutes
 const URGENCY = { watch: 'high', agent: 'high' };
+KINDS.pact = 'pushPact'; TTL.pact = 2 * 86400; // together: a friend asks to watch a show with you, or is waiting for you (pacts.js)
 const MAX_DEVICES = 10; // per person; the oldest goes first
 const RECORD_SIZE = 4096;
 

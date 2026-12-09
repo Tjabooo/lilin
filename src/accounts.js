@@ -45,6 +45,7 @@ const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', 
   spoilers: 'on', recap: true, // spoilers: hide later episodes (spoilers.js); previously: the "Last time" card (previously.js)
   pushDownload: true, pushMyList: true, pushEpisode: true, pushWatch: true, pushAgent: true, pushUpdate: true, pushIdea: true,
   pushFriend: true, pushShare: true, pushComment: true }; // which notifications they get (push.js)
+USER_DEFAULTS.pushPact = true; // together: watch-along pacts (pacts.js)
 // Settings → Downloads. quality is the resolution chosen before profiles existed: it maps to a profile until one is chosen.
 const DOWNLOAD_PROFILES = ['save', 'balanced', 'best'];
 const MAX_SIZES = [0, 1, 2, 4, 8, 15, 30, 60]; // GB per film or episode; 0 = no limit
@@ -455,6 +456,7 @@ export function updateMe(user, patch) {
   for (const k of ['pushDownload', 'pushMyList', 'pushEpisode', 'pushWatch', 'pushAgent', 'pushUpdate', 'pushIdea', 'pushFriend', 'pushShare', 'pushComment']) if (k in patch) s[k] = Boolean(patch[k]);
   // view as (view-as.js): an owner lets the other owners look at Lilin as them, read-only. Off unless switched on.
   if ('allowViewAs' in patch) { if (patch.allowViewAs === true) s.allowViewAs = true; else delete s.allowViewAs; }
+  if ('pushPact' in patch) s.pushPact = Boolean(patch.pushPact); // together: watch-along pacts
   const stored = Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== USER_DEFAULTS[k]));
   if (name !== null) db.prepare('UPDATE users SET name = ?, settings = ? WHERE id = ?').run(name || null, JSON.stringify(stored), user.id);
   else db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify(stored), user.id);

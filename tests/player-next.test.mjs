@@ -116,6 +116,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     lastTime: { intercept: () => false }, // previously: no "Last time" card before playing
     // queue: nothing queued, no shuffle (play-queue.js): Up next is the show's own next episode
     playQueue: { upNext: (session, own) => own(), upNextTitle: () => null, upNextLabel() {}, nextButton: () => null, playing() {}, playerClosed() {}, closeTray() {}, trayOpen: () => false },
+    pactsUI: { gated: () => false }, pactTarget: () => null, pactHost: async (friendIds, key) => { logs.push({ host: friendIds, key }); }, // together: no watch-along pact
     followCarriedAudio() {}, // no language carried over from a Play now stream
     createPlaybackPulse: () => ({ opening() {}, begin() {}, leave() {}, failed() {} }), // pulse: playback health beacons (tests/pulse.test.mjs)
     viewAsUi: { noPlay: () => false, viewing: () => null }, // view as: this page is the person's own
@@ -280,6 +281,39 @@ test('Keep watching and seeking back cancel the countdown; it restarts in full a
   assert.equal(clock.pending(), 0);
   h.video.ended = true; h.run('updateUpNext()'); clock.advance(60000);
   assert.equal(h.context.current.id, 'one'); assert.equal(h.$('#up-next').hidden, true);
+});
+
+// together (public/together.js): a watch-along pact asks before Up next takes you past your partner.
+test('a pact asks before the next episode, never counts down into it, and Watch together now hosts a room on it', async () => {
+  const clock = fakeClock(); const h = playbackHarness({ clock });
+  const asked = [];
+  let answer = false; // Not now
+  h.context.pactTarget = (f) => ({ tmdbId: 123, season: f.season, episode: f.episode });
+  h.context.pactsUI = { gated: (target) => target.episode === 2, gate: async (target, o) => { asked.push([target.episode, o.room]); return answer; } };
+  h.video.currentTime = 800; h.run('updateUpNext()');
+  assert.equal(h.$('#up-next').hidden, false);
+  assert.equal(h.$('#up-next-play').textContent, 'Next episode', 'Up next shows, without the countdown');
+  assert.equal(clock.pending(), 0);
+  await h.run('playNextEpisode()');
+  assert.deepEqual(asked, [[2, true]], 'it asks, and a room can be offered (the next episode is in the library)');
+  assert.equal(h.context.current.id, 'one', 'Not now: nothing changes');
+  assert.equal(h.video.paused, false);
+  assert.equal(h.logs.filter((entry) => entry.path === '/api/me/progress').length, 0, 'and the episode isn’t marked watched by a Next that didn’t happen');
+  assert.ok(!h.context.current.upNextBusy, 'and the Next button isn’t left busy');
+  // Watch anyway
+  answer = { room: null, key: 'tv:123' };
+  await h.run('playNextEpisode()');
+  assert.equal(h.context.current.id, 'two');
+  assert.equal(h.logs.filter((entry) => entry.host).length, 0);
+  // Watch together now: the next episode loads, then a room is hosted on it for the partner
+  const again = playbackHarness();
+  again.context.pactTarget = (f) => ({ tmdbId: 123, season: f.season, episode: f.episode });
+  again.context.pactsUI = { gated: () => true, gate: async () => ({ room: [7], key: 'tv:123' }) };
+  again.video.currentTime = 850;
+  await again.run('playNextEpisode()');
+  assert.equal(again.context.current.id, 'two');
+  assert.deepEqual(again.logs.filter((entry) => entry.host), [{ host: [7], key: 'tv:123' }]);
+  assert.ok(again.logs.findIndex((entry) => entry.play === 'two') < again.logs.findIndex((entry) => entry.host), 'the room starts on the episode that is playing');
 });
 
 test('after a few unattended episodes the card waits for a person', () => {
