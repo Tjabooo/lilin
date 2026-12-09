@@ -1,5 +1,32 @@
 [
 {
+  "id": "2026-12-09-still-watching",
+  "date": "2026-12-09",
+  "title": "Fell asleep? Lilin notices",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Still watching?",
+      "text": "After three episodes in a row play by themselves and you haven't pressed, tapped or moved anything, Lilin asks before the next one. No answer for a minute and it pauses, leaves fullscreen and dims. Change it to 2 or 4 episodes, or never, in You → Watching or the player's cog. It never asks in Watch Together."
+    },
+    {
+      "kind": "new",
+      "title": "Go back to where you dozed off",
+      "text": "When episodes played on while you slept, the show's Continue watching card, its page and the player tell you where you last pressed something, like \"You may have fallen asleep in S01 E05 around 23:40\". Go back puts you just before that moment and marks the episodes after it as not watched, on all your devices. I watched them counts them as watched instead."
+    },
+    {
+      "kind": "improved",
+      "title": "Autoplay switch in Settings",
+      "text": "Autoplay next episode can now be switched on or off in You → Watching too, not only in the player's cog. It is still set per device."
+    },
+    {
+      "kind": "fix",
+      "title": "A tab you left can't finish an episode",
+      "text": "A browser tab that kept playing after you had left it could mark the episode as watched. Nothing it plays counts now until you touch it again."
+    }
+  ]
+},
+{
   "id": "2026-12-09-finish-cards",
   "date": "2026-12-09",
   "title": "A card for every show you finish",

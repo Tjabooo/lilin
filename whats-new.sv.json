@@ -1,4 +1,25 @@
 {
+  "2026-12-09-still-watching": {
+    "title": "Somnade du? Lilin märker det",
+    "items": {
+      "Still watching?": {
+        "title": "Tittar du fortfarande?",
+        "text": "När tre avsnitt i rad har spelats av sig själva utan att du tryckt på eller rört något frågar Lilin innan nästa. Kommer inget svar på en minut pausar den, lämnar helskärm och tonar ner bilden. Ändra till 2 eller 4 avsnitt, eller aldrig, under Du → Uppspelning eller i spelarens kugghjul. Den frågar aldrig i Titta tillsammans."
+      },
+      "Go back to where you dozed off": {
+        "title": "Gå tillbaka dit du slumrade till",
+        "text": "När avsnitt spelades vidare medan du sov visar seriens kort i Fortsätt titta, dess sida och spelaren var du senast tryckte på något, till exempel ”Du kan ha somnat i S01 E05 runt 23:40”. Gå tillbaka tar dig till strax före det ögonblicket och markerar avsnitten efter det som inte sedda, på alla dina enheter. Jag såg dem räknar dem som sedda i stället."
+      },
+      "Autoplay switch in Settings": {
+        "title": "Automatisk uppspelning i inställningarna",
+        "text": "Spela nästa avsnitt automatiskt kan nu slås på eller av under Du → Uppspelning också, inte bara i spelarens kugghjul. Det ställs fortfarande in per enhet."
+      },
+      "A tab you left can't finish an episode": {
+        "title": "En flik du lämnat kan inte se klart ett avsnitt",
+        "text": "En webbläsarflik som fortsatte spela efter att du lämnat den kunde markera avsnittet som sett. Nu räknas inget den spelar förrän du rör den igen."
+      }
+    }
+  },
   "2026-12-09-finish-cards": {
     "title": "Ett kort för varje serie du ser klart",
     "items": {
