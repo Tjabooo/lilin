@@ -208,6 +208,14 @@ export function initAccounts({ dataDir, adminEmails, notesEmails: notes = [], cl
   if (!db.prepare("SELECT 1 FROM pragma_table_info('watch_log') WHERE name = 'finished_at'").get()) {
     db.exec('ALTER TABLE watch_log ADD COLUMN finished_at INTEGER');
   }
+  // queue: Shuffle. A shuffled episode counts as watched but never moves the show's place back (social.js
+  // lastFinished), and one left partway isn't the show's Continue watching card (progress.loose).
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('watch_log') WHERE name = 'shuffled'").get()) {
+    db.exec('ALTER TABLE watch_log ADD COLUMN shuffled INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('progress') WHERE name = 'loose'").get()) {
+    db.exec('ALTER TABLE progress ADD COLUMN loose INTEGER NOT NULL DEFAULT 0');
+  }
 }
 // The open database, for modules that keep their own tables here (social.js).
 export const database = () => db;
@@ -771,7 +779,7 @@ const REF = /^[a-z]:[^\u0000-\u001f]{1,400}$/i; // m:<media key>, d:<torrent has
 export function progressOf(userId) {
   const out = {};
   for (const r of db.prepare('SELECT * FROM progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 500').all(userId)) {
-    out[r.ref] = { time: r.position, duration: r.duration, at: r.updated_at };
+    out[r.ref] = { time: r.position, duration: r.duration, at: r.updated_at, ...(r.loose ? { loose: true } : {}) }; // queue: loose = left partway in a shuffle
   }
   return out;
 }
@@ -855,14 +863,14 @@ export function dropProgressBefore(userId, refs, before) {
   for (const ref of refs) n += Number(del.run(userId, String(ref), before).changes || 0);
   return n;
 }
-export function saveProgress(userId, ref, time, duration) {
+export function saveProgress(userId, ref, time, duration, { loose = false } = {}) { // queue: loose = a shuffled episode
   ref = String(ref || '');
   if (!REF.test(ref)) throw httpError(400, 'Unknown video.');
   if (time == null) { db.prepare('DELETE FROM progress WHERE user_id = ? AND ref = ?').run(userId, ref); return; }
   time = Number(time);
   duration = Number(duration);
   if (!Number.isFinite(time) || !Number.isFinite(duration) || time < 0 || duration <= 0) throw httpError(400, 'Bad position.');
-  db.prepare(`INSERT INTO progress (user_id, ref, position, duration, updated_at) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(user_id, ref) DO UPDATE SET position = excluded.position, duration = excluded.duration, updated_at = excluded.updated_at`)
-    .run(userId, ref, time, duration, Date.now());
+  db.prepare(`INSERT INTO progress (user_id, ref, position, duration, updated_at, loose) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, ref) DO UPDATE SET position = excluded.position, duration = excluded.duration, updated_at = excluded.updated_at, loose = excluded.loose`)
+    .run(userId, ref, time, duration, Date.now(), loose ? 1 : 0);
 }

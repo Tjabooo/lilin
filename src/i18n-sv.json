@@ -905,5 +905,8 @@
  "Medialog answered {0}.": "Medialog svarade {0}.",
  "Medialog: {0}": "Medialog: {0}",
   "That’s a lot of pictures. Try again in an hour.": "Det är många bilder. Försök igen om en timme.",
-  "Use a JPEG, PNG, WebP or GIF picture.": "Använd en JPEG-, PNG-, WebP- eller GIF-bild."
+  "Use a JPEG, PNG, WebP or GIF picture.": "Använd en JPEG-, PNG-, WebP- eller GIF-bild.",
+  "Your queue is full. Play or remove something first.": "Din kö är full. Spela eller ta bort något först.",
+  "That can’t go in your queue.": "Det där går inte att lägga i kön.",
+  "Unknown queue change.": "Okänd ändring av kön."
 }

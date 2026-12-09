@@ -52,6 +52,8 @@ import { createChannelStatic, STATIC_MIN_MS } from './channel-static.js'; // Liv
 import { createPauseScreen } from './pause-screen.js'; // the pause screen: logo + synopsis after a few seconds paused
 import { createStay } from './stinger.js'; // stinger: a scene during or after a film's credits (page, pause, credits card, room)
 import { createFiller } from './filler.js'; // filler: long anime's filler/mixed tags, Skip filler for Up next
+import { createPlayQueue } from './play-queue.js'; // queue: Tonight's queue (Play next / Add to queue) and Shuffle
+import { placeAfter } from './queue-model.js'; // queue: a shuffled episode never moves a show's place back
 import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the folded Episode ratings grid on show pages
 import { createGettingReady } from './getting-ready.js';
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
@@ -148,6 +150,10 @@ const ICONS = {
   palette: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.6-1-2.6 0-.9.7-1.5 1.6-1.5h2.1a4 4 0 0 0 4-4c0-4.1-3.8-7.2-8.5-7.2Z"/><path d="M7.8 11.5h.01M10 7.8h.01M14.2 7.8h.01"/></svg>',
   sparkle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c.6 4.2 2.3 5.9 6.5 6.5-4.2.6-5.9 2.3-6.5 6.5-.6-4.2-2.3-5.9-6.5-6.5 4.2-.6 5.9-2.3 6.5-6.5ZM18.5 15.5c.3 1.8 1 2.5 2.8 2.8-1.8.3-2.5 1-2.8 2.8-.3-1.8-1-2.5-2.8-2.8 1.8-.3 2.5-1 2.8-2.8Z"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M13.2 2.8 5.6 13.1h5.6l-1 8.1 7.7-10.4h-5.6z"/></svg>',
+  // queue: the play queue, Play next and Shuffle
+  queue: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h10M4 11.5h10M4 16.5h6"/><path class="fill" d="M15.5 13.2v6.6l5-3.3z"/></svg>',
+  playNext: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17.5h9M4 12.5h6"/><path class="fill" d="M12.5 4.2v7.6l6.5-3.8z"/><path d="M17 15v5M14.5 17.5h5"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h3.2c2 0 3.2 1 4.3 2.7l2 3.6c1.1 1.7 2.3 2.7 4.3 2.7h3.2M3.5 16.5h3.2c1.2 0 2.1-.4 2.9-1.1M20.5 7.5h-3.2c-1.2 0-2.1.4-2.9 1.1M18 5l2.5 2.5L18 10M18 14l2.5 2.5L18 19"/></svg>',
   magic: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M10 3.5c.5 3.6 2.4 5.5 6 6-3.6.5-5.5 2.4-6 6-.5-3.6-2.4-5.5-6-6 3.6-.5 5.5-2.4 6-6zM18 14c.25 1.8 1.2 2.75 3 3-1.8.25-2.75 1.2-3 3-.25-1.8-1.2-2.75-3-3 1.8-.25 2.75-1.2 3-3z"/></svg>',
 };
 const icon = (name) => { const s = h('span'); s.innerHTML = ICONS[name]; return s.firstChild; };
@@ -570,6 +576,16 @@ function refreshWatchViews() {
   document.querySelectorAll('.watch-box').forEach((box) => box._update?.());
   refreshSavedRow();
   document.querySelectorAll('.cs-save').forEach((b) => b._update?.()); // comingsoon: My list on its cards
+}
+// queue: Discover's "Your queue" row follows the queue (added from a title page over it, edited in its sheet).
+function refreshQueueRow() {
+  const body = $('#discover-body');
+  if (state.view !== 'discover' || instantPage() || disc.list || disc.genre || vibesUi.active() || !body.querySelector('.discover-controls')) return;
+  const old = body.querySelector('.queue-shelf'), fresh = playQueue.homeRow();
+  if (old) old.replaceWith(fresh || '');
+  else if (fresh && disc.home?.tab === disc.type && !state.me?.settings?.home?.[disc.type]?.hidden?.includes('queue')) {
+    (body.querySelector('.discover-content > .continue-shelf') || body.querySelector('.discover-controls')).after(fresh);
+  }
 }
 function refreshSavedRow() {
   const body = $('#discover-body');
@@ -1196,7 +1212,8 @@ const homeType = (f) => (disc.type === 'all' ? true : disc.type === 'anime' ? Bo
 function noteFinished(f, at = Date.now()) {
   const key = f?.season != null && titleKeyOf(f);
   if (!key || !/^tv:/.test(key)) return;
-  state.finished = { ...(state.finished || {}), [key]: { season: f.season, episode: f.episode, at } };
+  // queue: a shuffled episode is watched, but never moves the show's place back (queue-model.js placeAfter)
+  state.finished = { ...(state.finished || {}), [key]: placeAfter(state.finished?.[key], f, { shuffled: Boolean(f.shuffled), at }) };
   const seen = state.seen?.[key] || [];
   state.seen = { ...(state.seen || {}), [key]: [...seen, `${f.season}:${f.episode}`] };
 }
@@ -1205,6 +1222,9 @@ const seenEpisode = (showKey, season, episode) => Boolean(showKey && episode != 
 const watchedMark = () => h('span', { class: 'watched-mark' }, icon('check'), T('Watched'));
 const watchedBadge = () => h('span', { class: 'watched-badge', 'aria-hidden': 'true' }, icon('check'));
 const byEpisodeOrder = (a, b) => (a.season - b.season) || (a.episode - b.episode);
+// queue: a shuffled episode left partway keeps its resume point on its own row, but isn't the show's place in Continue
+// watching while the show has one (the last episode finished in order).
+const shuffledAside = (f, progress) => Boolean(progress?.loose && f.season != null && state.finished?.[titleKeyOf(f)]);
 // The newest of: an episode you're partway through, or the one after the last you finished. Nothing watched
 // yet: the first episode. Returns { f, progress, kind: 'resume' | 'next' | 'start', at } or null (all caught up).
 function nextUp(showId, files = state.library) {
@@ -1212,7 +1232,7 @@ function nextUp(showId, files = state.library) {
     .sort(byEpisodeOrder).map((f) => [`${f.season}:${f.episode}`, f])).values()];
   if (!eps.length) return null;
   const main = eps.some((f) => f.season > 0) ? eps.filter((f) => f.season > 0) : eps; // specials only when that's all there is
-  const partial = eps.map((f) => ({ f, progress: savedProgress(libraryFile(f)) })).filter((x) => partlyWatched(x.progress))
+  const partial = eps.map((f) => ({ f, progress: savedProgress(libraryFile(f)) })).filter((x) => partlyWatched(x.progress) && !shuffledAside(x.f, x.progress)) // queue
     .sort((a, b) => (b.progress.at || 0) - (a.progress.at || 0))[0];
   const fin = state.finished?.[titleKeyOf({ show: showId })];
   const next = fin && main.find((f) => (f.season > fin.season || (f.season === fin.season && f.episode > fin.episode)) && !fillerGuide.skips(f)); // filler: Skip filler
@@ -1282,7 +1302,7 @@ function playNowContinue() {
 function continueItems(files, keep = () => true) {
   moveLegacyHidden(state.library || []);
   const watching = [...files.map((f) => ({ f, progress: savedProgress(libraryFile(f)) }))
-    .filter((x) => partlyWatched(x.progress) && !hiddenFromContinue(x.f, x.progress)).map((x) => ({ ...x, at: x.progress.at || 0 })),
+    .filter((x) => partlyWatched(x.progress) && !hiddenFromContinue(x.f, x.progress) && !shuffledAside(x.f, x.progress)).map((x) => ({ ...x, at: x.progress.at || 0 })), // queue: shuffledAside
   ...upNextItems(files), ...playNowContinue().filter((x) => keep(x.f))]
     .sort((a, b) => b.at - a.at);
   const seen = new Set(), items = [];
@@ -1659,6 +1679,7 @@ async function renderDiscover() {
     const tmdbIds = rawRows.map((r) => r.key);
     const blocks = [
       { id: 'continue', title: T('Continue watching'), el: continueRow() },
+      { id: 'queue', title: T('Your queue'), el: playQueue.homeRow() }, // queue: only while something is queued
       { id: 'my-list', title: T('My list'), el: savedRow() }, // My list: right under Continue watching
       { id: 'new-episodes', title: T('New episodes'), el: rowSlot(newEpisodesRow(signal), signal) },
       { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal) },
@@ -2106,6 +2127,9 @@ function openContinueMenu(f, progress, name, opener) {
     h('span', { class: 'cm-txt' }, h('b', {}, text), h('small', {}, note)),
     h('span', { class: 'cm-go', 'aria-hidden': 'true' }, icon('chevron')));
   const sub = [episodeLabel(f), f.season != null && f.episodeName].filter(Boolean).join(' · ');
+  // queue: this film or episode into the play queue (not one that's still downloading)
+  const queued = !f.playNow && queueItemOf(f, name);
+  const toQueue = (next) => () => { closeTopOverlay(); playQueue.add(queued, { next }); };
   $('#picker-body').replaceChildren(h('div', { class: 'cm' },
     h('p', { class: 'ph-kick cm-kick' }, T('Continue watching')),
     h('h2', { id: 'picker-title', class: 'cm-title', 'aria-label': label }, name),
@@ -2116,7 +2140,9 @@ function openContinueMenu(f, progress, name, opener) {
     h('div', { class: 'cm-list' },
       act('01', 'info', T('Details'), T('Open the title page'), details),
       act('02', 'check', T('Mark as watched'), T('Counts as finished on all your devices'), watched),
-      act('03', 'eyeOff', T('Remove from Continue watching'), T('Hidden on all your devices. Your place is kept.'), hide))));
+      act('03', 'eyeOff', T('Remove from Continue watching'), T('Hidden on all your devices. Your place is kept.'), hide),
+      queued && act('04', 'playNext', T('Play next'), T('First in your queue'), toQueue(true)),
+      queued && act('05', 'queue', T('Add to queue'), T('Last in your queue'), toQueue(false)))));
   pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => opener?.focus({ preventScroll: true })));
 }
 
@@ -2182,8 +2208,9 @@ const gettingReady = createGettingReady({ h, icon, mount: $('#player'),
   onBack: () => closeTopOverlay(),
   onCancel: () => cancelReady(),
   onRetry: () => { if (readyRun?.body) { readyRun.idleSince = 0; runDownloadCommand(readyRun.body); readyTick(); } } });
-function getReady(x, body, opener) {
-  openPlayerShell({ opener, title: x });
+function getReady(x, body, opener, { inShell = false } = {}) {
+  // inShell (queue): the player is already open on something else, and this takes its place
+  if (inShell) { stopReady({ quiet: true }); resetPlayerMedia(); } else openPlayerShell({ opener, title: x });
   const art = bigArt(x.t.backdrop, 1280) || x.t.poster || null;
   gettingReady.show({ title: x.t.title, sub: isEpisodeTarget(x) ? episodeLabel(x) : '', art });
   readyLogo(x.t);
@@ -2452,6 +2479,7 @@ function titleContext(ref) {
     profile: Boolean(state.me?.email && !state.me.restricted), // hide from profile: only people with a profile
     owner: Boolean(state.me?.isOwner), admin: Boolean(state.status.admin), ambiguous: Boolean(film?.movieAmbiguous), anime: true, // Dubbed shows once the server says it's anime
     versions: tv ? 0 : (f0?.versions?.length || 0),
+    shuffle: tv && t.id != null && state.status.search ? playQueue.episodic(t) : false, // queue: sitcoms, cartoons, procedurals
   };
   const model = titleModel(facts);
   const key = JSON.stringify([ref.t ? `${t.type}:${t.id}` : ref.fileId || ref.showId, model.state, model.primary, model.secondary, model.more,
@@ -2501,8 +2529,27 @@ const TITLE_ACTIONS = {
       (o) => openDeleteMany({ files, transfers: leaving, what: T('this show'), label: c.t.title, onDone: closeTopOverlay }, o), 'is-danger'];
   },
   profileHide: (c) => profileHideItem(c.t),
+  // queue (play-queue.js): a film into the play queue; a show's episodes at random
+  queueNext: (c) => (c.queueMenu ||= playQueue.menuItems(filmQueueItem(c)))[0],
+  queueAdd: (c) => (c.queueMenu ||= playQueue.menuItems(filmQueueItem(c)))[1],
+  shuffle: (c) => titleChip('shuffle', false, 'shuffle', T('Shuffle'), (e) => playQueue.shuffle(shuffleRef(c), e.currentTarget)),
+  shuffleMore: (c) => [icon('shuffle'), T('Shuffle episodes'), (o) => playQueue.shuffle(shuffleRef(c), o)],
   details: (c) => [icon('download'), T('Download details'), (o) => openTransferDetails(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title, transfers: c.stateOf().transfers }, o)],
 };
+// queue: a film as a queue item (one Lilin couldn't match goes by its file), and a show for Shuffle: its episodes that
+// play at once (yours and other people's copies here), specials left out.
+const filmQueueItem = (c) => (c.t.id != null ? { type: 'movie', id: c.t.id, title: c.t.title, year: c.t.year, poster: c.t.poster, backdrop: c.t.backdrop }
+  : c.file()?.mediaKey ? { type: 'file', mediaKey: c.file().mediaKey, title: c.t.title, year: c.t.year } : null);
+function shuffleRef(c) {
+  return { t: c.t, showId: c.showId, pool: () => {
+    const s = c.stateOf(), eps = new Map();
+    for (const f of [...s.ready.filter((x) => x.kind === 'lib' && !x.converting), ...(s.onServer || [])]) {
+      if (!(f.season > 0) || f.episode == null || eps.has(`${f.season}:${f.episode}`)) continue;
+      eps.set(`${f.season}:${f.episode}`, { season: f.season, episode: f.episode, episodeEnd: f.episodeEnd ?? null, name: f.episodeName || null, still: f.still || null, mediaKey: f.mediaKey || null });
+    }
+    return [...eps.values()];
+  } };
+}
 // Hide from my profile (src/profile-hidden.js): the ⋯ item says which way it switches once the server answers.
 const profileHidden = new Map(); // title key → hidden (true/false), fetched once per title
 function profileHideItem(t) {
@@ -2847,6 +2894,10 @@ function episodeRow(c, row) {
   const showKey = tvT.id != null ? `tv:${tvT.id}` : null;
   const mark = (file) => showKey && k != null && season != null && !airs && [icon(seen ? 'eyeOff' : 'check'),
     seen ? T('Mark as not watched') : T('Mark as watched'), (o) => markEpisodeSeen(showKey, season, [k], !seen, c.t.title, file ? [file] : [], () => o.closest('li.ep')?.replaceWith(episodeRow(c, row)))];
+  // queue: Play next / Add to queue for an episode that can be played
+  const queueItems = () => (k == null || airs ? [] : playQueue.menuItems(tvT.id != null
+    ? { type: 'tv', id: tvT.id, title: c.t.title, season, episode: k, episodeName: ep.name || f?.episodeName, still: ep.still || f?.still, backdrop: c.t.backdrop, poster: c.t.poster }
+    : f?.mediaKey ? { type: 'file', mediaKey: f.mediaKey, title: c.t.title, season, episode: k, episodeName: ep.name || f.episodeName } : null));
   if (f) {
     const file = libraryFile(f), saved = savedProgress(file);
     const pct = saved?.duration ? Math.min(100, saved.time / saved.duration * 100) : 0;
@@ -2861,6 +2912,7 @@ function episodeRow(c, row) {
         tools && f.versions?.length > 1 && f.versionLabel]),
       rowMenu(T('More for {0}', name), [
         mark(file),
+        ...queueItems(), // queue
         [icon('tv'), T('Play on TV'), (o) => openPicker(file, o)],
         [icon('phone'), T('Download to phone'), (o) => openTravel(file, o)],
         tools && [icon('trash'), T('Delete'), (o) => openDelete(file, o), 'is-danger'],
@@ -2885,9 +2937,10 @@ function episodeRow(c, row) {
     return h('li', { class: `ep ${got ? 'is-here' : 'is-missing'} pending-episode`, 'data-episode': k, 'data-transfer-hash': d.hash, 'data-episode-number': part.episode, 'data-episode-season': part.season },
       press || h('div', { class: 'ep-art' }, art),
       body([got && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), line]),
-      tools && rowMenu(T('More for {0}', name), [
+      (tools || startable) && rowMenu(T('More for {0}', name), [
         mark(null),
-        [icon('download'), T('Download details'), (o) => openTransferDetails({ ...(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title }), transfers: [d] }, o)],
+        ...(startable ? queueItems() : []), // queue
+        tools && [icon('download'), T('Download details'), (o) => openTransferDetails({ ...(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title }), transfers: [d] }, o)],
       ]));
   }
   // Someone else's copy on the server gets the same ⋯ as one of yours: TV, phone and (owner) delete work on any copy.
@@ -2895,8 +2948,9 @@ function episodeRow(c, row) {
   return h('li', { class: `ep ${here ? 'is-here' : 'is-missing'}${seen ? ' is-watched' : ''}`, 'data-episode': k },
     press || h('div', { class: 'ep-art' }, art),
     body([freshEpisode(ep.airDate) && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airs || day, !airs && rowScore()]),
-    (copy || mark()) && rowMenu(T('More for {0}', name), [
+    (copy || mark() || startable) && rowMenu(T('More for {0}', name), [
       mark(),
+      ...(startable ? queueItems() : []), // queue
       copy && [icon('tv'), T('Play on TV'), (o) => openPicker(copy, o)],
       copy && [icon('phone'), T('Download to phone'), (o) => openTravel(copy, o)],
       copy && tools && [icon('trash'), T('Delete'), (o) => openDelete(copy, o), 'is-danger'],
@@ -5856,12 +5910,13 @@ function saveProgress(force = false) {
     noteFinished(current, now); rightNow.played(current); // Right now: no longer "ready"
     // medialog: finished here → progress / Completed there, and the rating popup when that completed it (once per video)
     if (!current.medialogSettled) { current.medialogSettled = true; medialogUI.settle(watchAbout(current), { finished: true }); }
-  } else state.progress[ref] = { time: video.currentTime, duration: video.duration, at: now };
+  } else state.progress[ref] = { time: video.currentTime, duration: video.duration, at: now, ...(current.shuffled ? { loose: true } : {}) }; // queue: loose = shuffled
   invalidateLibraryProgress();
   const watched = Math.round(playedSince * 10) / 10;
   playedSince = 0;
   api('/api/me/progress', { ...jsonPost({ ref, time: done ? null : video.currentTime, duration: video.duration,
     watched, about: watchAbout(current), room: party?.state.token || undefined, auto: auto || undefined,
+    shuffle: current.shuffled || undefined, // queue: watched as usual, but the show's place never moves back
     kind: current.kind, id: mediaId(current), ...(done ? { why, skipped: skippedOf(current) || undefined } : nowFacts()) }), keepalive: true }).catch(() => {}); // why: Activity
 }
 let lastPush = 0;
@@ -7576,6 +7631,60 @@ const momentsUI = createMoments({ h, api, jsonPost, toast, icon, people, me: () 
 // ghost reactions (ghosts.js): the smiley beside the scissors, friends' pop-ups over the picture, marks on the seek bar.
 const ghostsUI = createGhosts({ h, api, jsonPost, toast, icon, people, me: () => state.me, video, playerEl: $('#player'), seekEl: $('#seek'),
   current: () => current, about: (f) => watchAbout(f), fmtTime, closeOthers: () => closePlayerMenus('ghosts'), showUi: () => showPlayerUi() });
+// queue: a library video as a queue item (title: the show's or film's name).
+function queueItemOf(f, title) {
+  const key = titleKeyOf(f.season == null && f.tmdbId ? { tmdbId: f.tmdbId } : f), id = key ? Number(key.split(':')[1]) : null;
+  const show = f.show != null ? state.libraryShows.find((x) => x.id === f.show) : null;
+  if (key?.startsWith('tv:') && f.season != null && f.episode != null) {
+    return { type: 'tv', id, title, season: f.season, episode: f.episode, episodeName: f.episodeName, still: f.still, backdrop: show?.backdrop, poster: show?.poster };
+  }
+  if (key?.startsWith('movie:')) return { type: 'movie', id, title, year: f.year, poster: f.poster, backdrop: f.backdrop };
+  return f.mediaKey ? { type: 'file', mediaKey: f.mediaKey, title, season: f.season, episode: f.episode, episodeName: f.episodeName } : null;
+}
+// queue (play-queue.js): Tonight's queue and Shuffle. An item or a shuffle pick as something to play: your copy, someone
+// else's copy here, or a Play target that gets ready like any Play (fetch: the request that brings it; coming: on its way).
+function queueResolve(item) {
+  if (item.type === 'file') {
+    const f = state.library.find((x) => x.mediaKey === item.mediaKey && !x.converting);
+    return f ? { file: libraryFile(f) } : { gone: true };
+  }
+  const tv = item.type === 'tv';
+  const x = { t: { type: item.type, id: item.id, title: item.title, year: item.year, poster: item.poster, backdrop: item.backdrop }, ...(tv ? { season: item.season, episode: item.episode } : {}) };
+  const mine = targetFile(x);
+  if (mine) return { x, file: libraryFile(mine) };
+  const copy = targetServerCopy(x);
+  if (copy) return { x, copy };
+  const fetch = canGet() ? (tv ? { type: 'tv', tmdbId: item.id, season: item.season, episodes: [item.episode] } : { type: 'movie', tmdbId: item.id }) : null;
+  return { x, fetch, coming: targetTransfers(x).length > 0 };
+}
+// Play it: in the open player it takes over in place, from a page the player opens (the queue's sheet closes first).
+async function playQueued(item, opener) {
+  const r = queueResolve(item);
+  if (r.gone || (!r.file && !r.copy && !r.fetch && !r.coming)) { toast(T('This isn’t on Lilin right now.')); return false; }
+  const inPlayer = !playerEl.hidden;
+  if (inPlayer) stopReady({ quiet: true });
+  else if ($('#picker').classList.contains('open')) await dismissTopOverlay().catch(() => {});
+  try {
+    if (r.file) await (inPlayer ? loadPlayerMedia(r.file) : openPlayer(r.file, { opener }));
+    else if (r.copy) await addAndPlay(r.copy, { inShell: inPlayer });
+    else getReady(r.x, r.fetch, opener, { inShell: inPlayer });
+    return true;
+  } catch (err) { toast(err.message); return false; }
+}
+const playQueue = createPlayQueue({ h, icon, api, jsonPost, toast, playerEl: $('#player'),
+  current: () => current, inRoom: () => Boolean(party), resolve: queueResolve, play: playQueued, episodeLabel: (f) => episodeLabel(f), carousel: (...a) => carousel(...a),
+  about: (f) => { const a = watchAbout(f); return a.titleKey || f.tmdbId == null || f.season == null ? a : { ...a, titleKey: `tv:${f.tmdbId}` }; },
+  // a picture for one item: its own (TMDB), else the copy's here
+  art: (item, big = false) => { const f = item.type === 'file' ? state.library.find((x) => x.mediaKey === item.mediaKey) : null;
+    return wideArt([item.still, f?.still, item.backdrop, f?.backdrop, { src: item.poster || f?.poster, contain: true }], '', big ? CONTINUE_SIZES : null); },
+  stamp: () => [state.library, state.server, state.downloads], seenOf: (key) => state.seen?.[key] || [], canGet: () => canGet(),
+  pageInfo: (type, id) => pageInfo(type, id), showSeasons: (id) => tvSeasons(id),
+  seasonEpisodes: (id, n) => cachedFor(`/api/tv/${id}/season/${n}`, 60 * 60 * 1000).then((d) => d.episodes || []),
+  sheet: (nodes, opener) => { $('#picker-body').replaceChildren(...nodes); pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => opener?.isConnected && opener.focus({ preventScroll: true }))); },
+  homeChanged: () => refreshQueueRow(), onChange: () => updateUpNext(),
+  // The Shuffle verdict can arrive (from the cache) before the title page's sheet has finished opening: look again once it has.
+  titleChanged: () => { updateOpenTitle(); requestAnimationFrame(() => requestAnimationFrame(() => updateOpenTitle())); },
+  closeOthers: () => closePlayerMenus('queue'), showUi: () => showPlayerUi() });
 const playBtns = [$('#pc-play'), $('.pc-big-play')];
 const muteBtn = $('#pc-mute');
 const volInput = $('#pc-vol');
@@ -7686,6 +7795,7 @@ function closePlayerMenus(except) {
   if (except !== 'quality') closeQualityMenu();
   if (except !== 'more') momentsUI.closeMenu();
   if (except !== 'ghosts') ghostsUI.closeTray(); // ghost reactions
+  if (except !== 'queue') playQueue.closeTray(); // queue
   if (except !== 'settings') closeSettingsMenu();
   if (except !== 'fs') closeFsGuide();
   if (except !== 'help') helpEl.hidden = true;
@@ -7694,7 +7804,7 @@ function closePlayerMenus(except) {
 }
 const playerMenuOpen = () => !settingsMenu.hidden || !ccMenu.hidden || !audioMenu.hidden || !nightMenu.hidden || !qualityMenu.hidden || !fsGuide.hidden
   || !helpEl.hidden || streamStats.isOpen();
-const menuOpen = () => fsBtn.getAttribute('aria-expanded') === 'true' || !settingsMenu.hidden || !ccMenu.hidden || !audioMenu.hidden || !nightMenu.hidden || !qualityMenu.hidden || !helpEl.hidden || momentsUI.menuOpen() || ghostsUI.trayOpen(); // friends: Moments, ghost reactions
+const menuOpen = () => fsBtn.getAttribute('aria-expanded') === 'true' || !settingsMenu.hidden || !ccMenu.hidden || !audioMenu.hidden || !nightMenu.hidden || !qualityMenu.hidden || !helpEl.hidden || momentsUI.menuOpen() || ghostsUI.trayOpen() || playQueue.trayOpen(); // friends: Moments, ghost reactions, queue
 let lastPointer = 'mouse';
 let overControls = false;
 let uiTimer = null;
@@ -8504,6 +8614,7 @@ async function loadPlayerMedia(f, opts = {}) {
   stayCredits.load(session, () => updateUpNext()); // stinger: session.stinger for the credits card and Watch Together
   momentsUI.sync(); // friends: the Clip a moment button for library videos
   ghostsUI.sync(); // ghost reactions on this film or episode
+  playQueue.playing(session, { room: Boolean(opts.watchRoom) }); // queue: it leaves the queue; a shuffle goes on or ends
   syncMedialogBtn(); // medialog
   playerEl.classList.toggle('is-clip', plainMedia(f));
   updatePlayState();
@@ -8675,6 +8786,7 @@ function openPlayerShell(opts = {}) {
   (opts.replace ? swapTopOverlay : pushOverlay)(() => {
     stopReady();
     resetPlayerMedia();
+    playQueue.playerClosed(); // queue: a shuffle lasts one sitting
     forgetOpenPlayer(); // closed on purpose: a reload stays out of the player
     clearSleep();
     setTheme(pageThemeColor);
@@ -8819,12 +8931,16 @@ async function loadPlayerCredits(session, tries = 0) {
   }
 }
 
+// queue: the play queue's first item, then a shuffle's pick, go before the show's own next episode (play-queue.js)
+function upNextFor(session) {
+  return playQueue.upNext(session, () => nextLibraryEpisode(session, state.library, state.libraryShows, state.server, fillerGuide.nextOptions(session))); // filler
+}
 function updateUpNext() {
   const session = current;
   // "End of episode" on the sleep timer: pause where Up next would start (the credits, or the end).
   if (sleep?.kind === 'episode' && session?.ready && !party && seeking == null && !video.seeking
     && isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: session.creditsAt })) sleepPause();
-  const next = session && nextLibraryEpisode(session, state.library, state.libraryShows, state.server, fillerGuide.nextOptions(session)); // filler
+  const next = session && upNextFor(session);
   const externalPlayer = nativeSubs || video.webkitDisplayingFullscreen || inPip()
     || video.webkitCurrentPlaybackTargetIsWireless || video.remote?.state === 'connected' || onTvVersion;
   const show = Boolean(session?.ready && next && !party && !session.upNextDismissed && !externalPlayer && seeking == null && !video.seeking
@@ -8838,8 +8954,9 @@ function updateUpNext() {
   if (counting && session.autoLeft == null) startAutoplay(session);
   else if (!counting && session) stopAutoplay(session);
   if (show) {
-    const title = [episodeLabel(next), next.episodeName || next.title].filter(Boolean).join(' · ');
+    const title = playQueue.upNextTitle(next) || [episodeLabel(next), next.episodeName || next.title].filter(Boolean).join(' · ');
     if (upNextTitle.textContent !== title) upNextTitle.textContent = title;
+    playQueue.upNextLabel($('#up-next-label'), next); // queue: "From your queue" / "Shuffle · next: S03 E07"
     const skippedLine = fillerGuide.upNextNote(upNextTitle.parentNode, next); // filler: "Skipping 3 filler episodes"
     const nextKind = fillerGuide.upNextTag($('#up-next-label'), next); // filler: Filler / Mixed beside "Up next"
     if (upNextArt.dataset.for !== next.id) {
@@ -8848,7 +8965,7 @@ function updateUpNext() {
     }
     upNextPlay.disabled = session.upNextBusy;
     const left = session.autoLeft == null ? null : Math.max(1, Math.ceil(session.autoLeft));
-    const label = session.upNextBusy ? T('Starting…') : left ? T('Next episode in {0}', left) : T('Next episode');
+    const label = session.upNextBusy ? T('Starting…') : playQueue.nextButton(next, left) || (left ? T('Next episode in {0}', left) : T('Next episode'));
     if (upNextPlay.textContent !== label) upNextPlay.textContent = label;
     upNextPlay.classList.toggle('counting', left != null);
     upNextPlay.style.setProperty('--auto-progress', left == null ? '0' : String(1 - session.autoLeft / AUTOPLAY_SECONDS));
@@ -8910,7 +9027,7 @@ function stopAutoplay(session) {
 async function playNextEpisode() {
   const session = current;
   if (!session || session.upNextBusy || party || session.upNextDismissed) return;
-  const next = nextLibraryEpisode(session, state.library, state.libraryShows, state.server, fillerGuide.nextOptions(session)); // filler
+  const next = upNextFor(session);
   if (!next) { updateUpNext(); return; }
   session.upNextBusy = true; // synchronous, including a second click before the first await
   session.upNextError = '';
@@ -8921,6 +9038,8 @@ async function playNextEpisode() {
   session.nextAbort = new AbortController();
   const timeout = setTimeout(() => session.nextAbort?.abort(), 15000);
   try {
+    // queue: not here yet. It gets ready in this player like any Play (Getting it ready), and plays by itself.
+    if (next.needsFetch) { getReady(next.target, next.fetch, null, { inShell: true }); return; }
     // Someone else's download: into your library first, like playing it from its title page.
     if (next.fromServer) {
       await api('/api/library/add', jsonPost({ ids: [next.id] }));
@@ -8930,7 +9049,7 @@ async function playNextEpisode() {
     const file = libraryFile(next);
     const prepared = await preparePlayerSource(file, null, session.nextAbort.signal);
     if (current !== session || party || session.upNextDismissed) return;
-    const stillNext = nextLibraryEpisode(session, state.library, state.libraryShows, state.server, fillerGuide.nextOptions(session)); // filler
+    const stillNext = upNextFor(session);
     if (stillNext?.id !== next.id) throw new Error(T('This episode is no longer available. Try again in a moment.'));
     await loadPlayerMedia(file, { prepared });
   } catch (error) {
@@ -12971,6 +13090,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   applyTheme(prefs().theme);
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab
   await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel()]);
+  playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives
   // A reload stays on the page it was on (#library, #you/watching; old addresses like #settings land on their new
   // homes); a fresh visit opens the chosen start view.
   const start = resolve(linkHash, state.me, state.status) || startRoute(prefs().startView, state.me, state.status);

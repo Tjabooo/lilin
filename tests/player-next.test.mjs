@@ -111,6 +111,8 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     leaveWatchRoom: () => { context.party = null; }, resetCasting() {}, clearSubTracks() {}, closeCcMenu() {}, closeAudioMenu() {}, resetAudioSelection() {},
     endSeek: () => { context.seeking = null; }, setSpinner() {}, updatePlayState() {}, updateTime() {}, showPlayerUi() {}, renderParty() {}, seekPreview: { load() {}, show() {} }, momentsUI: { stop() {}, sync() {} }, medialogUI: { settle() {} }, syncMedialogBtn() {}, ghostsUI: { stop() {}, sync() {}, closeTray() {}, trayOpen: () => false }, pauseScreen: { load() {}, wake() {} }, stayCredits: { load() {}, room() {} },
     fillerGuide: { nextOptions: () => ({}), upNextNote: () => '', upNextTag: () => null }, // filler: Skip filler off
+    // queue: nothing queued, no shuffle (play-queue.js): Up next is the show's own next episode
+    playQueue: { upNext: (session, own) => own(), upNextTitle: () => null, upNextLabel() {}, nextButton: () => null, playing() {}, playerClosed() {}, closeTray() {}, trayOpen: () => false },
     followCarriedAudio() {}, // no language carried over from a Play now stream
     rememberOpenPlayer() {}, // page-reload memory (sessionStorage)
     setupPlayerSubs() {}, watchAudio() {}, watchCastTargets() {}, canCastFromBrowser: false, browserVariant: () => 'browser',

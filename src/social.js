@@ -38,17 +38,18 @@ export function rate(userId, key, value, title = '') {
 // rows are deleted when an episode ends, so this is what "play the next one" goes by. Playing an older
 // episode to the end moves it back (a rewatch), but marking one watched by hand (nothing played that day,
 // e.g. clearing an old card off Continue watching) only ever moves it forward: otherwise ticking off S01E08
-// after the finale brings back S02E01 as Up next, and so on down the show.
+// after the finale brings back S02E01 as Up next, and so on down the show. The same goes for a shuffled episode
+// (queue: Shuffle plays them out of order on purpose): watched, but the furthest one in order stays the show's place.
 export function lastFinished(userId) {
   if (userId == null) return {};
-  const rows = db().prepare(`SELECT title_key, season, episode, seconds, COALESCE(finished_at, last_at) AS at FROM watch_log
+  const rows = db().prepare(`SELECT title_key, season, episode, seconds, shuffled, COALESCE(finished_at, last_at) AS at FROM watch_log
     WHERE user_id = ? AND finished = 1 AND season IS NOT NULL AND episode IS NOT NULL AND title_key LIKE 'tv:%'
     ORDER BY at`).all(userId);
   const out = {};
   for (const r of rows) {
     const cur = out[r.title_key];
     const behind = cur && (r.season < cur.season || (r.season === cur.season && r.episode < cur.episode));
-    if (behind && !(r.seconds > 0)) continue;
+    if (behind && (!(r.seconds > 0) || r.shuffled)) continue;
     out[r.title_key] = { season: r.season, episode: r.episode, at: r.at };
   }
   return out;
@@ -139,8 +140,9 @@ const lastLog = new Map(); // `${userId}|${ref}` -> ms of the previous logged sa
 // really played since its last save; that can't be more than about twice the time that passed (2x
 // playback speed), which keeps a stuck or replayed request from inflating anyone's year.
 // about: { titleKey?, title, season?, episode? }. companions: other people's user ids in the same
-// Watch Together room. Returns the seconds logged.
-export function logWatch(userId, { ref, about = {}, watched, finished = false, companions = [], now = Date.now() }) {
+// Watch Together room. shuffled (queue): played by Shuffle; the row keeps that when the finish was a shuffled one.
+// Returns the seconds logged.
+export function logWatch(userId, { ref, about = {}, watched, finished = false, companions = [], shuffled = false, now = Date.now() }) {
   ref = String(ref || '');
   if (!REF.test(ref)) return 0;
   const seconds = Number(watched);
@@ -160,12 +162,15 @@ export function logWatch(userId, { ref, about = {}, watched, finished = false, c
   const day = localDay(now);
   const others = [...new Set(companions.map(Number))].filter((id) => Number.isSafeInteger(id) && id !== userId).slice(0, 12);
   const together = others.length ? credit : 0;
-  db().prepare(`INSERT INTO watch_log (user_id, day, ref, title_key, title, season, episode, seconds, together, finished, first_at, last_at, finished_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  // shuffled describes the play that finished it: a normal finish the same day makes the row a normal one again.
+  db().prepare(`INSERT INTO watch_log (user_id, day, ref, title_key, title, season, episode, seconds, together, finished, first_at, last_at, finished_at, shuffled)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id, day, ref) DO UPDATE SET seconds = seconds + excluded.seconds, together = together + excluded.together,
       finished = MAX(finished, excluded.finished), title = excluded.title, title_key = COALESCE(excluded.title_key, title_key),
-      last_at = excluded.last_at, finished_at = COALESCE(excluded.finished_at, finished_at)`)
-    .run(userId, day, ref, titleKey, title, season, episode, credit, together, finished ? 1 : 0, now, now, finished ? now : null);
+      last_at = excluded.last_at, finished_at = COALESCE(excluded.finished_at, finished_at),
+      shuffled = CASE WHEN excluded.finished = 1 AND finished = 1 THEN MIN(shuffled, excluded.shuffled)
+        WHEN excluded.finished = 1 THEN excluded.shuffled WHEN finished = 1 THEN shuffled ELSE excluded.shuffled END`)
+    .run(userId, day, ref, titleKey, title, season, episode, credit, together, finished ? 1 : 0, now, now, finished ? now : null, shuffled ? 1 : 0);
   const company = db().prepare(`INSERT INTO watch_company (user_id, other_id, day, seconds) VALUES (?, ?, ?, ?)
     ON CONFLICT(user_id, other_id, day) DO UPDATE SET seconds = seconds + excluded.seconds`);
   if (credit > 0) for (const other of others) {
