@@ -1,0 +1,91 @@
+/* spoilers: the spoiler shield (spoilers.js) and "Last time" (previously.js). Theme tokens only, so every preset and
+   the light schemes follow; nothing moves by itself (no animation to switch off for reduced motion). */
+
+/* ---------- a picture, softened ---------- */
+/* The picture's own tiny version blown up and blurred, under a wash of the room's colour: the mood of the frame
+   without what's in it. The box keeps its size, so nothing around it moves. */
+.sp-veiled { position: relative; overflow: hidden; isolation: isolate; }
+.sp-veiled img { filter: blur(9px) saturate(.75); transform: scale(1.22); }
+.sp-veiled::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--velvet) 46%, transparent), color-mix(in srgb, var(--seat) 30%, transparent));
+}
+.sp-veiled .play-glyph, .sp-veiled .continue-frame { display: none; }
+.sp-veil { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }
+.sp-veil > span {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px 4px 7px; border-radius: 999px;
+  font: 650 11.5px/1 var(--body); letter-spacing: .01em; white-space: nowrap;
+  color: var(--on-image); background: rgb(var(--picture-dark) / .5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16);
+}
+.sp-veil svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* a hidden episode that's also not here yet: the list's own dimming would stack with the wash */
+.ep.is-spoiler.is-missing > div .wide-art, .ep.is-spoiler.is-missing .wide-art { opacity: 1; filter: none; }
+.ep.is-spoiler .ep-art { cursor: pointer; }
+.ep.is-spoiler .ep-art:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* ---------- in place of a description ---------- */
+/* Two quiet lines the height of the description they stand in for, so showing one doesn't shift the list. */
+.sp-note {
+  display: inline-grid; gap: 1px; margin: 6px 0 0; padding: 5px 11px 6px; min-height: 40px; max-width: 100%;
+  font: inherit; text-align: left; color: var(--text-2); cursor: pointer;
+  background: color-mix(in srgb, var(--surface-2) 50%, transparent);
+  border: 1px dashed var(--hairline-2); border-radius: var(--r-sm);
+  transition: border-color var(--d-1), background-color var(--d-1);
+}
+.sp-note strong { font-size: 13px; font-weight: 650; line-height: 1.3; color: var(--text); }
+.sp-note small { font-size: 12px; line-height: 1.3; color: var(--text-2); }
+.sp-note:hover { border-color: var(--dust); background: var(--surface-2); }
+.sp-note:focus-visible { outline: none; box-shadow: var(--ring); }
+/* quote search: the line itself, hidden (same rule as the real quote, dashed instead of lit) */
+.ql-quote.sp-quote { border-left: 2px dashed var(--hairline-2); gap: 1px; }
+.ql-quote.sp-quote strong { font-size: 14px; font-weight: 650; color: var(--text); }
+.ql-quote.sp-quote small { font-size: 12.5px; color: var(--text-2); }
+.ql-frame.sp-veiled img.is-art { filter: blur(9px) saturate(.75) brightness(.85); }
+
+/* ---------- "Last time" ---------- */
+.prev { display: grid; gap: 12px; min-width: 0; }
+.prev > * { margin: 0; min-width: 0; }
+.prev-kick { margin: 0; }
+.prev-ago { color: var(--text-2); }
+.prev-ep { display: grid; grid-template-columns: clamp(104px, 28vw, 168px) minmax(0, 1fr); gap: var(--s3); align-items: center; }
+.prev-ep:not(:has(.prev-art)) { grid-template-columns: minmax(0, 1fr); }
+.prev-ep-text:empty { display: none; }
+.prev-art .wide-art { border-radius: var(--r-sm); }
+.prev-ep-text { display: grid; gap: 3px; min-width: 0; }
+.prev-ep-text p { margin: 0; }
+.prev-ep-no { font: 700 11px/1.3 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); }
+.prev-ep-name { font: 750 17px/1.25 var(--display); letter-spacing: -.01em; color: var(--text); overflow-wrap: anywhere; text-wrap: balance; }
+.prev-where { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.prev-overview {
+  font-size: 14.5px; line-height: 1.5; color: var(--text-2);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden;
+}
+.prev-lines { padding: 12px 14px 13px; border-radius: var(--r-md); background: color-mix(in srgb, var(--surface-2) 70%, transparent); box-shadow: inset 0 0 0 1px var(--hairline); }
+.prev-lines figcaption { margin: 0 0 8px; font: 700 10.5px/1.2 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-2); }
+.prev-lines blockquote { margin: 0; padding: 0 0 0 12px; border-left: 2px solid var(--bulb); display: grid; gap: 5px; }
+.prev-lines blockquote p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; }
+.prev-lines blockquote p:last-child { color: var(--text); font-size: 16px; } /* the very last thing said reads strongest */
+.prev-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.prev-actions .chip { min-height: 44px; }
+.prev-actions .prev-go { padding-inline: 20px; font-weight: 700; }
+.prev-actions .prev-go svg { fill: currentColor; stroke: none; }
+/* in the small sheet: the buttons share the width on a phone and stay within thumb reach */
+.prev-sheet { padding-bottom: 4px; }
+.prev-sheet .prev-actions .chip { flex: 1 1 140px; justify-content: center; }
+.prev-sheet .prev-actions .prev-go { flex-grow: 2; }
+/* on a title page, under its buttons */
+.prev-card {
+  padding: 16px; border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent); box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.prev-card.is-loading { min-height: 212px; align-content: start; }
+.prev-skel { display: grid; gap: 10px; }
+.prev-skel i { display: block; height: 12px; border-radius: 6px; background: var(--surface-2); }
+.prev-skel i:nth-child(1) { width: 46%; height: 16px; }
+.prev-skel i:nth-child(2) { width: 92%; }
+.prev-skel i:nth-child(3) { width: 78%; }
+@media (min-width: 720px) {
+  .prev-card { padding: 18px 20px; max-width: 760px; }
+  .prev-overview { -webkit-line-clamp: 4; line-clamp: 4; }
+}
+.prev-card.page-section { margin-top: var(--s5); }

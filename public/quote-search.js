@@ -10,7 +10,8 @@ const CHIPS = 6; // other times it's said, at most
 const norm = (s) => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 const flat = (s) => String(s || '').replace(/\s*\n\s*/g, ' ');
 
-export function createQuoteLines({ h, T, api, play, remember, fmtTime }) {
+// shield(r) → the spoiler shield's view of a result's show (spoilers.js), veil(el) softens a picture: both optional.
+export function createQuoteLines({ h, T, api, play, remember, fmtTime, shield = null, veil = null }) {
   let ctrl = null;
   const stop = () => { ctrl?.abort(); ctrl = null; };
 
@@ -52,7 +53,32 @@ export function createQuoteLines({ h, T, api, play, remember, fmtTime }) {
 
   function go(r, at) { remember(); play(r, Math.max(0.01, at - LEAD)); }
 
+  // spoilers: a line from an episode past your next one. The show and episode number stay; the line, the frame and
+  // the other times wait behind a tap (the first press shows the row, the next one plays it).
+  function hiddenRow(q, r, view, hide) {
+    const name = r.showTitle || r.title;
+    const li = h('li', { class: 'ql-row is-spoiler' });
+    li.showFrame = () => {};
+    const frame = h('span', { class: 'ql-frame', 'aria-hidden': 'true' }, r.art && h('img', { src: r.art, alt: '', decoding: 'async', class: 'is-art', onerror: (e) => e.currentTarget.remove() }));
+    li.append(h('button', { type: 'button', class: 'ql-hit', 'aria-label': T('{0}, {1}: hidden until you get there. Show it anyway', name, T('S{0} E{1}', r.season, r.episode)),
+      onclick: () => {
+        view.reveal(r.season, r.episode);
+        const shown = row(q, r);
+        li.replaceWith(shown);
+        shown.showFrame();
+        shown.querySelector('.ql-hit')?.focus({ preventScroll: true });
+      } },
+    veil ? veil(frame) : frame,
+    h('span', { class: 'ql-title' }, h('span', { class: 'set-label' }, name),
+      h('span', { class: 'set-hint' }, [T('S{0} E{1}', r.season, r.episode), !hide.title && r.episodeName].filter(Boolean).join(' · '))),
+    h('span', { class: 'ql-quote sp-quote' }, h('strong', {}, T('Hidden until you get there')), h('small', {}, T('Tap to show')))));
+    return li;
+  }
+
   function row(q, r) {
+    const view = shield?.(r);
+    const hide = view ? view.hides(r.season, r.episode) : false;
+    if (hide) return hiddenRow(q, r, view, hide);
     const film = r.kind !== 'episode';
     const name = film ? r.title : r.showTitle || r.title;
     const where = [film ? T('Film') : T('S{0} E{1}', r.season, r.episode), !film && r.episodeName,

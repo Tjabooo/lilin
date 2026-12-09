@@ -54,6 +54,8 @@ import { createChannelStatic, STATIC_MIN_MS } from './channel-static.js'; // Liv
 import { createPauseScreen } from './pause-screen.js'; // the pause screen: logo + synopsis after a few seconds paused
 import { createStay } from './stinger.js'; // stinger: a scene during or after a film's credits (page, pause, credits card, room)
 import { createFiller } from './filler.js'; // filler: long anime's filler/mixed tags, Skip filler for Up next
+import { createSpoilers } from './spoilers.js'; // spoilers: later episodes stay hidden until you get there
+import { createPreviously } from './previously.js'; // previously: "Last time" when you come back to a show or film
 import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the folded Episode ratings grid on show pages
 import { createGettingReady } from './getting-ready.js';
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
@@ -263,6 +265,56 @@ const canDownload = () => state.status.downloads && state.me?.canDownload !== fa
 const prefs = () => state.me?.settings || {};
 // filler: Filler / Mixed tags on long anime's episodes and the Skip filler switch (filler.js)
 const fillerGuide = createFiller({ h, cachedFor, prefs, saveMe: (patch) => saveMe(patch), toggle, shows: () => state.libraryShows, library: () => state.library });
+// spoilers: in a show you've started, episodes past your next one keep their picture and description hidden (spoilers.js)
+const spoilers = createSpoilers({ h, icon, prefs, saveMe: (patch) => saveMe(patch), select,
+  facts: (key) => {
+    const id = Number(key.slice(3));
+    const show = state.libraryShows.find((x) => Number(x.tmdbId) === id);
+    const eps = show ? [...state.library, ...(state.server || [])].filter((f) => f.show === show.id && f.season != null && f.episode != null) : [];
+    // A file holding two episodes ("S01E01-E02") is finished under its first number: its last one counts as seen too.
+    const seen = [...(state.seen?.[key] || [])];
+    for (const f of eps) if (f.episodeEnd > f.episode && seen.includes(`${f.season}:${f.episode}`)) seen.push(`${f.season}:${f.episodeEnd}`);
+    return { seen, finished: state.finished?.[key], partial: eps.filter((f) => partlyWatched(savedProgress(libraryFile(f)))),
+      seasons: [...(showSeasons.get(id) || []).map((x) => ({ number: x.number, first: x.first, count: x.episodes })),
+        ...(show?.seasons || []).map((x) => ({ number: x.number, first: x.first, count: x.total }))] };
+  } });
+// spoilers: Up next past your next episode (a gap in what's here): '' nothing hidden, 'art' its picture, 'all' its name too.
+// Filler passed over on purpose (Skip filler) isn't a gap.
+function upNextHidden(playing, next) {
+  if (!next?.show || next.season == null || next.skipped) return '';
+  const hide = spoilers.view(titleKeyOf({ show: next.show }), { current: playing?.season != null && playing.show === next.show
+    ? { season: playing.season, episode: playing.episodeEnd ?? playing.episode } : null }).hides(next.season, next.episode);
+  return hide ? (hide.title ? 'all' : 'art') : '';
+}
+// previously: "Last time" before a show or film you come back to after 10 days or more (previously.js)
+const lastTime = createPreviously({ h, icon, api, prefs, saveMe: (patch) => saveMe(patch), toggle, episodeLabel, art: (src) => wideArt([src]),
+  showSheet: (node) => {
+    const opener = document.activeElement;
+    $('#picker-body').replaceChildren(node);
+    pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => opener?.focus?.({ preventScroll: true })));
+  },
+  closeSheet: () => closeTopOverlay(), target: (f) => lastTimeTarget(f) });
+// What "Last time" would be about for a video Play is about to start: a show left at this episode (its key and when
+// anything of it was last watched), or a film left partway. null = nothing to remind of.
+function lastTimeTarget(f) {
+  if (!f || f.kind !== 'lib' || f.playNow) return null;
+  if (f.show && f.season != null) {
+    const key = titleKeyOf({ show: f.show });
+    const up = key && nextUp(f.show);
+    if (!up || up.kind === 'start' || up.f.season !== f.season || up.f.episode !== f.episode) return null; // only the episode Play would pick
+    const at = Math.max(state.finished?.[key]?.at || 0, ...state.library.filter((x) => x.show === f.show).map((x) => savedProgress(libraryFile(x))?.at || 0));
+    return { id: key, key, at, title: state.libraryShows.find((x) => x.id === f.show)?.title || f.title,
+      next: up.kind === 'next' ? { season: f.season, episode: f.episode } : null };
+  }
+  const p = savedProgress(f);
+  if (!partlyWatched(p)) return null;
+  return { id: progressRef(f), ref: progressRef(f), at: p.at || 0, title: f.filmTitle || f.title, overview: f.overview || '', art: f.backdrop || null };
+}
+// The title page's own "Last time" card (under its buttons): its Continue starts what the page's Play would.
+function lastTimeOnPage(c) {
+  const file = c.tv ? (c.up && !c.up.f.converting ? libraryFile(c.up.f) : null) : c.file();
+  return file && !file.converting ? lastTime.pageCard(lastTimeTarget(file), () => openPlayer(file)) : null;
+}
 
 // Local files (library + finished downloads) that belong to a TMDB title.
 // ---------- versions (src/versions.js) ----------
@@ -2055,6 +2107,10 @@ function continueCard(f, progress) {
   const pct = progress ? progress.time / progress.duration * 100 : 0;
   // No countdown to the automatic delete (play first): one that leaves just gets ready again when it's played.
   const art = f.season != null && !f.playNow ? episodeArt(f.still, show, '', CONTINUE_SIZES) : wideArt([f.backdrop, { src: f.poster, contain: true }]);
+  // spoilers: an Up next card past your next episode (a gap in what's here; filler passed over doesn't count) keeps its picture hidden
+  const hidden = !progress && !f.playNow && f.show && f.season != null && spoilers.view(titleKeyOf({ show: f.show }),
+    { skip: (sn, k) => fillerGuide.skips({ show: f.show, season: sn, episode: k }) }).hides(f.season, f.episode);
+  if (hidden) spoilers.veil(art);
   if (progress) art.append(h('span', { class: 'poster-progress', 'aria-label': T('{0}% watched', Math.round(pct)) }, h('i', { style: `width:${pct}%` })));
   if (progress?.time > 20 && f.id) stoppedFrame(f.id, progress.time, art);
   return h('li', { class: `continue-card${progress ? '' : ' is-up-next'}` },
@@ -2063,7 +2119,7 @@ function continueCard(f, progress) {
       art, h('div', { class: 'name' }, h('span', { class: 'continue-title', title: T('Details'),
         // The name opens the title page instead of playing (the rest of the card still resumes).
         onclick: (e) => { e.stopPropagation(); continueDetails(f, show, e.currentTarget.closest('button')); } }, name)),
-      f.season != null && f.episodeName && h('div', { class: 'sub continue-episode' }, f.episodeName),
+      f.season != null && f.episodeName && !hidden?.title && h('div', { class: 'sub continue-episode' }, f.episodeName),
       h('div', { class: 'sub' }, [episodeLabel(f), left].filter(Boolean).join(' · '))));
 }
 
@@ -2609,6 +2665,7 @@ function renderTitle() {
       titleStateLine(c),
       bar,
       c.watch,
+      lastTimeOnPage(c), // previously: "Last time", back after 10 days or more
       tv && reactions, // shows: up top, not below a long episode list
       c.fa, versions || null,
       tv && state.status.admin && transferSummary(() => c.stateOf().transfers, t.title, { lead: () => false }),
@@ -2624,6 +2681,7 @@ function renderTitle() {
       moreLike(t.type, t.id),
       tv && episodeRatings.section(t.id, { // ratings: watched and on-server marks; a cell shows its episode in the list
         seen: (n, k) => seenEpisode(`tv:${t.id}`, n, k),
+        hidden: (n, k) => Boolean(spoilers.view(`tv:${t.id}`).hides(n, k)?.title), // spoilers: names of later episodes, when names are hidden too
         here: () => { const s = c.stateOf(); return new Set([...s.ready, ...s.onServer].filter((f) => f.episode != null).map((f) => `${f.season}:${f.episode}`)); },
         open: (n) => $('#sheet-body .page-section.episodes')?.showEpisode?.(n) }),
       titleDetails.section(t.type, t.id))); // details
@@ -2760,7 +2818,10 @@ function episodeList(c) {
     const serverOnly = serverOnlyEpisodes(s, n);
     const numbers = new Set([...info.keys(), ...mine.keys(), ...pending.keys(), ...serverOnly.map((f) => f.episode)].filter((x) => x != null));
     if (!info.size && Number.isInteger(se.total) && se.total > 0 && se.total <= 1000) for (let k = se.first || 1; k < (se.first || 1) + se.total; k++) numbers.add(k);
-    const rows = [...numbers].sort((a, b) => a - b).map((k) => episodeRow(c, { k, ep: info.get(k) || se.lib?.[k] || {}, f: mine.get(k), p: pending.get(k), season: n, tvT, guide }));
+    // spoilers: episodes past your next one keep their picture and description behind a tap (spoilers.js)
+    const shield = spoilers.view(t.id != null ? `tv:${t.id}` : null, { seasons: list.map((x) => ({ number: x.number, first: x.first, count: x.total })),
+      skip: c.showId ? (sn, k) => fillerGuide.skips({ show: c.showId, season: sn, episode: k }) : null });
+    const rows = [...numbers].sort((a, b) => a - b).map((k) => episodeRow(c, { k, ep: info.get(k) || se.lib?.[k] || {}, f: mine.get(k), p: pending.get(k), season: n, tvT, guide, shield }));
     for (const f of seasonFiles.filter((x) => x.episode == null)) rows.push(episodeRow(c, { k: null, ep: { name: f.episodeName || f.file }, f, season: n, tvT }));
     const loading = !rows.length && asks.get(n) === null;
     // The season's own line and ⋯ menu.
@@ -2830,10 +2891,23 @@ function episodeList(c) {
 // redraw per row when the scores landed (Detective Conan's 1225-episode season froze the page).
 const redrawEpisodeList = () => $('#sheet-body .page-section.episodes')?.redraw?.();
 function episodeRow(c, row) {
+  // spoilers: past your next episode, the picture and description (and the name, if you chose so) wait behind a tap:
+  // the first press on the picture or the note shows that one episode, the next one plays it.
+  const hide = row.k != null && row.shield ? row.shield.hides(row.season, row.k) : false;
+  const li = episodeRowOf(c, row, hide);
+  return hide ? spoilers.guard(li, '.ep-art, .sp-note', () => {
+    row.shield.reveal(row.season, row.k);
+    const shown = episodeRow(c, row);
+    li.replaceWith(shown);
+    shown.querySelector('button.ep-art')?.focus({ preventScroll: true }); // the keyboard stays on the episode
+  }, T('Episode {0}: hidden until you get there. Show it anyway', row.k)) : li;
+}
+function episodeRowOf(c, row, hide) {
   const { k, ep, f, p, season, tvT } = row;
   const fillerTag = k != null && fillerGuide.tag(row.guide, season, k); // filler: Filler / Mixed
-  const name = k == null ? ep.name : `${k}. ${ep.name || f?.episodeName || T('Episode {0}', k)}`;
+  const name = k == null ? ep.name : `${k}. ${(!hide?.title && (ep.name || f?.episodeName)) || T('Episode {0}', k)}`;
   const art = wideArt([ep.still || f?.still, c.t.backdrop]);
+  if (hide) spoilers.veil(art);
   const date = ep.airDate && new Date(`${ep.airDate}T12:00:00`);
   const airs = airsLabel(ep.airDate);
   const day = date && !airs && date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -2841,16 +2915,17 @@ function episodeRow(c, row) {
   // ratings: TMDB's score after the date (episode-ratings.js); the list redraws when a show's scores first arrive
   const rowScore = () => tvT.id != null && episodeRatings.score(tvT.id, season, k, redrawEpisodeList);
   const body = (meta) => h('div', { class: 'ep-body' },
-    h('p', { class: 'ep-title', title: f?.file || null }, name),
+    h('p', { class: 'ep-title', title: (!hide?.title && f?.file) || null }, name),
     h('p', { class: 'ep-meta' }, meta.filter(Boolean).map((x) => (x instanceof Node ? x : h('span', {}, x)))),
-    ep.overview && h('p', { class: 'ep-overview' }, ep.overview),
-    titleDetails.episodeCredits(ep)); // details: the episode's director, writers and guests, folded
+    hide ? spoilers.note() : ep.overview && h('p', { class: 'ep-overview' }, ep.overview),
+    !hide && titleDetails.episodeCredits(ep)); // details: the episode's director, writers and guests, folded
   const seen = seenEpisode(tvT.id != null ? `tv:${tvT.id}` : titleKeyOf(f), season, k);
   const bolt = () => h('span', { class: 'instant-mark' }, icon('bolt'), h('span', { class: 'sr-only' }, T('Plays instantly')));
   // Watched / not watched by hand, for any episode that has aired (copy or not).
   const showKey = tvT.id != null ? `tv:${tvT.id}` : null;
   const mark = (file) => showKey && k != null && season != null && !airs && [icon(seen ? 'eyeOff' : 'check'),
-    seen ? T('Mark as not watched') : T('Mark as watched'), (o) => markEpisodeSeen(showKey, season, [k], !seen, c.t.title, file ? [file] : [], () => o.closest('li.ep')?.replaceWith(episodeRow(c, row)))];
+    seen ? T('Mark as not watched') : T('Mark as watched'), (o) => markEpisodeSeen(showKey, season, [k], !seen, c.t.title, file ? [file] : [],
+      () => (spoilers.on() ? redrawEpisodeList() : o.closest('li.ep')?.replaceWith(episodeRow(c, row))))]; // spoilers: the line moves with the tick
   if (f) {
     const file = libraryFile(f), saved = savedProgress(file);
     const pct = saved?.duration ? Math.min(100, saved.time / saved.duration * 100) : 0;
@@ -4894,11 +4969,13 @@ function openRemote(session, { replace = false } = {}) {
     if (counting && cue.autoLeft == null && !cue.autoTimer) startTvAutoplay();
     else if (!counting && !(show && st.state === 'paused')) stopTvAutoplay();
     if (!show) return;
-    const title = [episodeLabel(next), next.episodeName || next.title].filter(Boolean).join(' · ');
+    if (r.upNextArt.dataset.for !== next.id) r.upNextArt.dataset.hide = upNextHidden(state.library.find((f) => f.id === session.media?.id), next); // spoilers
+    const title = [episodeLabel(next), r.upNextArt.dataset.hide !== 'all' && (next.episodeName || next.title)].filter(Boolean).join(' · ');
     if (r.upNextTitle.textContent !== title) r.upNextTitle.textContent = title;
     if (r.upNextArt.dataset.for !== next.id) {
       r.upNextArt.dataset.for = next.id;
-      r.upNextArt.replaceChildren(episodeArt(next.still, state.libraryShows.find((s) => s.id === next.show)));
+      const art = episodeArt(next.still, state.libraryShows.find((s) => s.id === next.show));
+      r.upNextArt.replaceChildren(r.upNextArt.dataset.hide ? spoilers.veil(art, { mark: false }) : art);
     }
     const left = cue.autoLeft == null ? null : Math.max(1, Math.ceil(cue.autoLeft));
     r.upNextPlay.disabled = cue.busy;
@@ -8695,7 +8772,10 @@ async function loadPlayerMedia(f, opts = {}) {
   } else video.play().catch(() => { /* autoplay blocked: the controls are there */ });
 }
 
+let lastTimePassed = false; // previously: the card's own Continue is starting the video
 async function openPlayer(f, opts = {}) {
+  // previously: back after 10 days or more, "Last time" shows first; its Continue comes back here
+  if (!lastTimePassed && lastTime.intercept(f, opts, (o) => { lastTimePassed = true; try { return openPlayer(f, o); } finally { lastTimePassed = false; } })) return;
   openPlayerShell(opts);
   nightWanted = nightRemembered(f);
   if (nightWanted !== night.on && nightAvailable()) night.set(nightWanted); // opening the player is a click
@@ -8719,6 +8799,7 @@ function openPlayerShell(opts = {}) {
     document.body.classList.remove('in-player');
     opener?.focus?.({ preventScroll: true });
     if (state.view === 'library') { libraryRenderPending = true; renderUpdatedLibrary(); }
+    redrawEpisodeList(); // spoilers: an episode finished meanwhile moves the line on the page underneath
     if (state.view === 'liklok') setTimeout(() => likLokUI.resume(), 0); // liklok: back to the clip
   });
   playerEl.hidden = false;
@@ -8764,7 +8845,8 @@ async function creditsEpisode(next) {
   if (!show?.tmdbId || next.season == null || next.episode == null || !state.status?.search) return next.overview ? { overview: next.overview } : null;
   const d = await cachedFor(`/api/tv/${show.tmdbId}/season/${next.season}`, 60 * 60 * 1000).catch(() => null);
   const ep = d?.episodes?.find((e) => e.number === next.episode);
-  return ep ? { overview: ep.overview, runtime: ep.runtime, airDate: ep.airDate } : null;
+  // spoilers: past a gap, the next one's description stays hidden like its picture
+  return ep ? { overview: upNextHidden(current, next) ? '' : ep.overview, runtime: ep.runtime, airDate: ep.airDate } : null;
 }
 let autoChain = 0; // episodes started by the countdown since the last key press, click or tap
 
@@ -8872,7 +8954,8 @@ function updateUpNext() {
   if (counting && session.autoLeft == null) startAutoplay(session);
   else if (!counting && session) stopAutoplay(session);
   if (show) {
-    const title = [episodeLabel(next), next.episodeName || next.title].filter(Boolean).join(' · ');
+    if (upNextArt.dataset.for !== next.id) upNextArt.dataset.hide = upNextHidden(session, next); // spoilers
+    const title = [episodeLabel(next), upNextArt.dataset.hide !== 'all' && (next.episodeName || next.title)].filter(Boolean).join(' · ');
     if (upNextTitle.textContent !== title) upNextTitle.textContent = title;
     const skippedLine = fillerGuide.upNextNote(upNextTitle.parentNode, next); // filler: "Skipping 3 filler episodes"
     timePlanUi.upNextNote(upNextTitle.parentNode, next, { rate: video.playbackRate, redraw: () => { updateUpNext(); layoutSubs(); }, // timeplan: after 23:00, "Next one ends at 00:47"
@@ -8880,7 +8963,8 @@ function updateUpNext() {
     const nextKind = fillerGuide.upNextTag($('#up-next-label'), next); // filler: Filler / Mixed beside "Up next"
     if (upNextArt.dataset.for !== next.id) {
       upNextArt.dataset.for = next.id;
-      upNextArt.replaceChildren(episodeArt(next.still, state.libraryShows.find((s) => s.id === next.show)));
+      const art = episodeArt(next.still, state.libraryShows.find((s) => s.id === next.show));
+      upNextArt.replaceChildren(upNextArt.dataset.hide ? spoilers.veil(art, { mark: false }) : art);
     }
     upNextPlay.disabled = session.upNextBusy;
     const left = session.autoLeft == null ? null : Math.max(1, Math.ceil(session.autoLeft));
@@ -9950,6 +10034,8 @@ function watchingPage() {
   out.push(fillerGuide.settings(settingsRow, renderSettings)); // filler: Skip filler
   out.push(settingsRow(T('Ambient glow'), T('A soft glow of the picture’s colours fills the empty space around the video. Also a switch in the player’s settings.'),
     toggle(Boolean(p.ambient), (v) => { ambient.set(v); saveMe({ ambient: v }); }, T('Ambient glow')))); // player-qol
+  out.push(spoilers.settings(settingsRow, renderSettings)); // spoilers: hide later episodes
+  out.push(lastTime.settings(settingsRow, renderSettings)); // previously: the "Last time" card
   out.push(themeMusic.settings(settingsRow, segmented, renderSettings)); // theme
   const start = [liveOn() && 'live', 'you'].includes(p.startView) ? p.startView : 'discover'; // a Library start opens Discover now
   out.push(settingsRow(T('Open Lilin on'), null,
@@ -12748,7 +12834,10 @@ const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'
   icon, openTitle: (t, el) => openDetails(t, el), poster: (t) => t.poster && toneArt(t.poster, posterTone(t.poster)),
   // lines: a quote's film or episode plays from just before the line (added to your library first, like LikLok's
   // Keep watching); the search stays open under the player, so closing it goes back to the results.
-  lines: createQuoteLines({ h, T, api, fmtTime, remember: () => searchUi.remember(), play: async (r, at) => {
+  lines: createQuoteLines({ h, T, api, fmtTime, remember: () => searchUi.remember(),
+    // spoilers: a line from an episode past your next one stays hidden until you tap it
+    shield: (r) => (r.kind === 'episode' && r.titleKey ? spoilers.view(r.titleKey) : null), veil: (el) => spoilers.veil(el),
+    play: async (r, at) => {
     if (!state.library.some((f) => f.mediaKey && f.mediaKey === r.mediaKey)) {
       try { await api('/api/library/add', jsonPost({ ids: [r.id] })); loadLibrary().catch(() => {}); } catch { /* still plays */ }
     }

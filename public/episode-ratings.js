@@ -121,7 +121,8 @@ export function createEpisodeRatings({ h, cachedFor, me, searchOn, seasons }) {
         const seen = Boolean(hooks.seen?.(s.number, e.n)), on = here.has(`${s.number}:${e.n}`);
         anySeen ||= seen; anyHere ||= on;
         const step = stepOf(e.rating);
-        const label = cellLabel(s.number, e, { seen, here: on });
+        // spoilers: a later episode's name stays out of its cell when names are hidden (hooks.hidden); the colour stays
+        const label = cellLabel(s.number, hooks.hidden?.(s.number, e.n) ? { ...e, name: null } : e, { seen, here: on });
         return h('button', {
           type: 'button', tabindex: '-1', 'data-row': ri, 'data-col': ci, 'data-step': step || null, title: label, 'aria-label': label,
           class: `er-cell${step ? '' : e.upcoming ? ' is-upcoming' : ' is-none'}${seen ? ' is-seen' : ''}${on ? ' is-here' : ''}`,
@@ -158,7 +159,8 @@ export function createEpisodeRatings({ h, cachedFor, me, searchOn, seasons }) {
   }
 
   // The fold for a show with a TMDB id. hooks: seen(season, episode) -> watched, here() -> Set of 'season:episode'
-  // on the server, open(season, episode) -> the episode list section after it switched to that season.
+  // on the server, open(season, episode) -> the episode list section after it switched to that season,
+  // hidden(season, episode) -> its name is a spoiler for now (spoilers.js).
   function section(id, hooks = {}) {
     if (id == null || !searchOn()) return null;
     const key = String(id);
