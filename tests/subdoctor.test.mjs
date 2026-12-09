@@ -76,16 +76,41 @@ test('when every upload runs past the end, the video is reported as cut off', as
   assert.equal(Object.values(doctor.state)[0].status, 'video-short');
 });
 
+// What ensureSubtitle does with { download: false } when the video has nothing of its own.
+const limitReached = () => { throw Object.assign(new Error('Today’s subtitle download limit is used up.'), { status: 429, quota: true }); };
+
 test('no downloads when the daily limit is nearly used; tried again later', async () => {
   let now = Date.now();
-  const { doctor, calls } = setup({ 'Film.mp4': 'x' }, { quotaLow: () => true, now: () => now });
+  const { doctor, calls, sidecar } = setup({ 'Film.mp4': 'x' }, { quotaLow: () => true, now: () => now });
+  doctor.deps.ensureSubtitle = async (file, info, lang, opts) => {
+    calls.push(opts?.download === false ? 'own only' : 'ensure');
+    if (opts?.download === false) limitReached();
+    fs.writeFileSync(sidecar, srt(900, 7000));
+    return sidecar;
+  };
   await doctor.round();
-  assert.deepEqual(calls, []);
+  assert.deepEqual(calls, ['own only'], 'only what costs no download is looked for');
   assert.equal(Object.values(doctor.state)[0].status, 'waiting');
   now += 7 * 3600 * 1000;
   doctor.deps.quotaLow = () => false;
   await doctor.round();
-  assert.deepEqual(calls, ['ensure', 'sync']);
+  assert.deepEqual(calls, ['own only', 'ensure', 'sync']);
+});
+
+// The day after the library was rebuilt, 76 videos sat "waiting (missing, download limit)"; several had full
+// subtitles of their own in the file or in the release's Subs folder.
+test('with the limit used up, a video’s own subtitles are still taken', async () => {
+  const { doctor, sidecar } = setup({ 'Film.mp4': 'x' }, { quotaLow: () => true });
+  const asked = [];
+  doctor.deps.ensureSubtitle = async (file, info, lang, opts) => {
+    asked.push(opts);
+    fs.writeFileSync(sidecar, srt(900, 7000)); // the video's own track: no download involved
+    return sidecar;
+  };
+  const tally = await doctor.round();
+  assert.deepEqual(asked, [{ patient: true, download: false }]);
+  assert.equal(tally.fixed, 1);
+  assert.equal(Object.values(doctor.state)[0].status, 'ok');
 });
 
 test('a failed download is retried on a later round', async () => {

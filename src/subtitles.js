@@ -175,6 +175,8 @@ export function localLanguages(file) {
     const code = lower.slice(name.length + 1, -4).split('.')[0];
     if (LANG_NAMES[code]) found.add(code);
   }
+  // The release's own files ("Subs/…/2_English.srt"): taken the first time the language is picked.
+  for (const code of releaseLanguages(file)) if (LANGS.includes(code)) found.add(code);
   return found;
 }
 
@@ -264,8 +266,117 @@ export function findSidecar(file, lang) {
     // Never the forced track (only the lines in another language): that's shown while subtitles are off.
     const hits = fs.readdirSync(path.dirname(file)).filter((e) => e.toLowerCase().startsWith(prefix) && e.toLowerCase().endsWith('.srt') && !e.toLowerCase().endsWith('.forced.srt') && !isTempSidecar(e));
     const hit = hits.find((e) => !isAutoSidecar(e)) || hits[0];
-    return hit ? path.join(path.dirname(file), hit) : null;
+    if (hit) return path.join(path.dirname(file), hit);
   } catch { return null; }
+  return adoptReleaseSubtitle(file, lang);
+}
+
+// ---------- the release's own subtitle files ----------
+// Many releases ship their subtitles as files of their own: RARBG's "Subs/<episode>/2_English.srt" (40 languages
+// an episode), "Subs/English.srt" next to a film, or a bare "English.srt" in the film's folder. Lilin only used
+// them to check timing, and then downloaded other subtitles from OpenSubtitles (seven of a day's twenty downloads
+// for one season of a show whose English files sat right there), or showed none once the limit was used up.
+// The best file for a language is copied to "<video>.<lang>.srt" the first time that language is looked for.
+const RELEASE_CODES = {
+  en: ['eng', 'en'], sv: ['swe', 'sv', 'svenska'], da: ['dan', 'dansk'], no: ['nor', 'nob', 'norsk', 'bokmal'], fi: ['fin', 'suomi'],
+  is: ['ice', 'isl'], de: ['ger', 'deu', 'deutsch'], nl: ['dut', 'nld'], fr: ['fre', 'fra'], es: ['spa'], it: ['ita'], pl: ['pol'],
+  cs: ['cze', 'ces'], sk: ['slo', 'slk'], hu: ['hun'], ro: ['rum', 'ron'], el: ['gre', 'ell'], tr: ['tur'], ru: ['rus'], uk: ['ukr'],
+  bg: ['bul'], hr: ['hrv'], sr: ['srp'], sl: ['slv'], et: ['est'], lv: ['lav'], lt: ['lit'], ar: ['ara'], he: ['heb'], fa: ['per', 'fas'],
+  hi: ['hin'], th: ['tha'], vi: ['vie'], id: ['ind'], ms: ['may', 'msa'], ja: ['jpn'], ko: ['kor'], ka: ['geo', 'kat'], tl: ['tgl', 'fil'],
+};
+const releaseWords = (lang) => (RELEASE_CODES[lang] ? [LANG_NAMES[lang].toLowerCase(), ...RELEASE_CODES[lang]] : []);
+const VIDEO_NAME = /\.(mkv|mp4|m4v|mov|webm|avi)$/i;
+const SUBS_FOLDER = /^(subs?|subtitles?)$/i;
+// Subtitle files a release put beside or under a video's folder, as full paths. Files named for the video itself
+// ("<video>.en.srt", "<video>.srt") are sidecars already and aren't listed.
+function releaseFiles(file) {
+  const dir = path.dirname(file);
+  const stem = path.basename(file, path.extname(file)).toLowerCase();
+  const entries = folderEntries(dir);
+  if (!entries.length) return [];
+  const srtIn = (d) => { try { return fs.readdirSync(d).filter((e) => /\.srt$/i.test(e) && !isTempSidecar(e)).map((e) => path.join(d, e)); } catch { return []; } };
+  // A folder of its own: one video (samples aside). Only then do loose files belong to this video.
+  const alone = entries.filter((e) => e.isFile() && VIDEO_NAME.test(e.name) && !/\bsample\b/i.test(e.name)
+    && path.basename(e.name, path.extname(e.name)).toLowerCase() !== stem).length === 0;
+  const out = [];
+  for (const e of entries) {
+    if (e.isDirectory() && SUBS_FOLDER.test(e.name)) {
+      const sub = path.join(dir, e.name);
+      let own = null;
+      try { own = fs.readdirSync(sub).find((n) => n.toLowerCase() === stem); } catch { /* unreadable */ }
+      if (own) out.push(...srtIn(path.join(sub, own)));
+      else out.push(...srtIn(sub).filter((f) => alone || path.basename(f).toLowerCase().startsWith(stem)));
+    } else if (alone && e.isFile() && /\.srt$/i.test(e.name) && !isTempSidecar(e.name) && !e.name.toLowerCase().startsWith(`${stem}.`)) {
+      out.push(path.join(dir, e.name));
+    }
+  }
+  return out;
+}
+// A folder's entries, read again only when the folder changed (the library asks about every video in it).
+const folders = new Map(); // dir -> { mtime, entries }
+function folderEntries(dir) {
+  try {
+    const mtime = fs.statSync(dir).mtimeMs;
+    const hit = folders.get(dir);
+    if (hit && hit.mtime === mtime) return hit.entries;
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    folders.set(dir, { mtime, entries });
+    if (folders.size > 300) folders.delete(folders.keys().next().value);
+    return entries;
+  } catch { return []; }
+}
+const releaseLangOf = (name, lang) => {
+  const words = new Set(path.basename(name, path.extname(name)).toLowerCase().split(/[^a-z]+/));
+  return releaseWords(lang).some((w) => words.has(w));
+};
+// Languages the release's own files cover (by their names): shown as saved in the subtitle menu.
+export function releaseLanguages(file) {
+  const files = releaseFiles(file).map((f) => path.basename(f));
+  if (!files.length) return [];
+  return Object.keys(RELEASE_CODES).filter((lang) => files.some((f) => !/forced/i.test(f) && releaseLangOf(f, lang)));
+}
+const releaseChecked = new Map(); // "video|lang" -> folder state already looked at
+const sdhShare = (text) => {
+  const lines = text.split('\n').filter((l) => l.trim() && !l.includes('-->') && !/^\d+$/.test(l.trim()));
+  return lines.length ? lines.filter((l) => /\[[^\]]+\]|\([^)]+\)|^[-\s]*[A-Z][A-Z .']+:/.test(l)).length / lines.length : 0;
+};
+export function adoptReleaseSubtitle(file, lang) {
+  if (!RELEASE_CODES[lang]) return null;
+  const dir = path.dirname(file);
+  // Looked at once per state of the folders the files can be in (a download may still be adding them).
+  const mtime = (d) => { try { return fs.statSync(d).mtimeMs; } catch { return 0; } };
+  const stem = path.basename(file, path.extname(file));
+  const subs = folderEntries(dir).filter((e) => e.isDirectory() && SUBS_FOLDER.test(e.name)).map((e) => path.join(dir, e.name));
+  const state = [dir, ...subs, ...subs.map((d) => path.join(d, stem))].map(mtime).join(':');
+  if (state === '0') return null; // no such folder (a Play now video that hasn't arrived)
+  const key = `${file}|${lang}`;
+  if (releaseChecked.get(key) === state) return null;
+  releaseChecked.set(key, state);
+  if (releaseChecked.size > 5000) releaseChecked.delete(releaseChecked.keys().next().value);
+  const candidates = [];
+  for (const f of releaseFiles(file)) {
+    if (/forced/i.test(path.basename(f)) || !releaseLangOf(f, lang)) continue;
+    let text;
+    try { text = decodeText(fs.readFileSync(f), lang); } catch { continue; }
+    const lines = (text.match(/-->/g) || []).length;
+    // Forced-only files and ones in another language than their name says aren't the subtitles.
+    if (lines < 100 || looksEnglish(text) !== (lang === 'en')) continue;
+    candidates.push({ f, lines, sdh: /\b(sdh|hi|cc)\b|hearing/i.test(path.basename(f)) ? 1 : sdhShare(text) });
+  }
+  if (!candidates.length) return null;
+  // The full subtitles without sound descriptions first; a file much shorter than the fullest is a partial one.
+  const most = Math.max(...candidates.map((c) => c.lines));
+  const best = candidates.filter((c) => c.lines >= most * 0.6).sort((a, b) => (a.sdh - b.sdh) || (b.lines - a.lines))[0];
+  const target = sidecarPath(file, lang);
+  try {
+    fs.copyFileSync(best.f, target, fs.constants.COPYFILE_EXCL);
+    console.log(`[subtitles] ${path.basename(target)}: the release's own ${LANG_NAMES[lang]} subtitles (${path.relative(dir, best.f)}, ${best.lines} lines)`);
+    return target;
+  } catch (e) {
+    if (e.code === 'EEXIST') return target;
+    console.log(`[subtitles] ${path.basename(best.f)}: couldn't take the release's subtitles: ${e.message}`);
+    return null;
+  }
 }
 
 // ---------- available languages ----------
@@ -394,7 +505,12 @@ const upgradeChecked = new Map(); // key -> when we last looked for people's sub
 // is only kept until people's own subtitles turn up.
 // pending: the video is still downloading (Play now) and isn't at `file` yet; the subtitles are saved there
 // anyway (folder made if need be), so they're beside the video once it arrives.
-export function ensureSubtitle(file, info, lang, { pending = false } = {}) {
+// patient: nobody is waiting (the subtitle doctor, downloads asked for ahead of time): the video's own track is
+// waited for however long the read takes. A viewer waits OWN_PATIENCE; a read slower than that (a 24 GB film on
+// a busy drive) goes on in the background and takes the download's place when it's done.
+// download: false = only what costs no OpenSubtitles download (the video's own track, the release's files);
+// with nothing of that kind it throws the same "limit used up" error a download would (`quota`).
+export function ensureSubtitle(file, info, lang, { pending = false, patient = false, download: mayDownload = true } = {}) {
   lang = String(lang).toLowerCase();
   if (!validLang(lang)) return Promise.reject(fail(400, 'Unknown language.'));
   // A bad or stale id resolves to a path that isn't there: don't spend an OpenSubtitles download on it.
@@ -405,38 +521,53 @@ export function ensureSubtitle(file, info, lang, { pending = false } = {}) {
   // A video still downloading may not have its own track's lines yet: a failed check is tried again a little later,
   // and the download it fell back on (OpenSubtitles, maybe for another cut) gives way once the track can be read.
   const growing = pending || Boolean(info?.growing || (info?.hashFile && info.hashFile !== file));
-  const checkedAt = ownChecked.get(key);
-  const checked = checkedAt === Infinity || (checkedAt != null && Date.now() - checkedAt < OWN_RETRY);
+  const checked = Date.now() < (ownChecked.get(key) ?? 0);
   const ownFirst = ownTracks && !checked && (!existing || isAutoSidecar(existing) || ownTracks.replaceable(existing, { downloaded: picked.has(existing.toLowerCase()) }));
   if (!ownFirst) {
     if (existing && !isAutoSidecar(existing)) return Promise.resolve(existing);
     if (existing && !inflight.has(key) && Date.now() - (upgradeChecked.get(key) || 0) < SIX_HOURS) return Promise.resolve(existing);
   }
-  if (!inflight.has(key)) {
+  // A look that may not download is its own job: a viewer asking meanwhile must still get a download.
+  const jobKey = mayDownload ? key : `${key}|free`;
+  if (!inflight.has(jobKey)) {
     const job = (async () => {
       if (ownFirst) {
         ownChecked.set(key, Infinity);
-        const own = await ownTracks.use(file, info, lang).catch(() => null);
-        if (!own && growing) ownChecked.set(key, Date.now());
-        if (own) {
+        // A read that failed (the file was busy, the read ran out of time) is tried again later: the track is there.
+        const failed = (e) => { if (e?.retry) ownChecked.set(key, Date.now() + OWN_FAILED_RETRY); return null; };
+        const reading = Promise.resolve().then(() => ownTracks.use(file, info, lang));
+        let slow = null;
+        const own = patient ? await reading.catch(failed)
+          : await Promise.race([reading.catch(failed), new Promise((r) => { slow = setTimeout(() => r(SLOW), OWN_PATIENCE); slow.unref?.(); })]);
+        clearTimeout(slow);
+        if (own === SLOW) console.log(`[subtitles] ${path.basename(file)}: its own ${lang} track is taking a while to read; it replaces what's shown meanwhile once it's ready`);
+        else if (!own && growing && ownChecked.get(key) === Infinity) ownChecked.set(key, Date.now() + OWN_RETRY);
+        if (own && own !== SLOW) {
           if (existing && existing !== own) await fs.promises.rm(existing, { force: true }).catch(() => {});
           return own;
         }
         if (existing && !isAutoSidecar(existing)) return existing;
       }
+      if (!mayDownload) {
+        if (existing) return existing;
+        throw Object.assign(fail(429, 'Today’s subtitle download limit is used up.'), { quota: true });
+      }
       if (existing) upgradeChecked.set(key, Date.now());
       return existing ? download(file, info, lang, { properOnly: true }).catch(() => existing) : download(file, info, lang);
     })();
-    inflight.set(key, job.finally(() => inflight.delete(key)));
+    inflight.set(jobKey, job.finally(() => inflight.delete(jobKey)));
   }
-  return inflight.get(key);
+  return inflight.get(jobKey);
 }
 
 // The video's own subtitle tracks (subsync.js, set by the server):
 // { languages(file, info) → codes, use(file, info, lang) → saved path | null, replaceable(srt) → bool }
 let ownTracks = null;
-const ownChecked = new Map(); // key -> Infinity (done) or when a check on a still-downloading video failed
-const OWN_RETRY = 2 * 60 * 1000;
+const ownChecked = new Map(); // key -> when the video's own track may be looked for again (Infinity: checked, done)
+const OWN_RETRY = 2 * 60 * 1000;          // a video still downloading: its track may not have arrived yet
+const OWN_FAILED_RETRY = 10 * 60 * 1000;  // the read itself failed
+const OWN_PATIENCE = 25 * 1000;           // how long a viewer waits for the read before a download stands in
+const SLOW = Symbol('slow');
 export function setOwnTracks(source) { ownTracks = source; }
 
 // A subtitle file with only a handful of lines over a few minutes: a scrap, not the episode's subtitles.
@@ -649,8 +780,12 @@ export function dropStereoTwins(srt) {
 // the sub", "www.OpenSubtitles.org", "Support us and become VIP member"). Subtitle sites and their ads go
 // wherever they are; "… by someone" and web addresses only in the first three minutes or after the last
 // five, where makers sign their work, so a character saying "it was fixed by Monday" mid-film stays.
-const SUB_SITE = /opensubtitles|addic7ed|subscene|podnapisi|subdl\.|tvsubtitles|osdb\.link|\byts\.(mx|ag|lt|am)\b|\byify\b|become vip member|advertise your (product|brand)|rate this subtitle/i;
-const SUB_SIGNED = /\b(re-?)?(sync(h)?(ed|ronized|ronised)?|resynced|subtitles?|subs|subtitled|captions?|captioned|corrected|fixed|rip|transcribed|translated|translation|encoded|timing|timed|proofread|provided|ocr(ed)?)\b[^\n]{0,40}?\bby\b/i;
+const SUB_SITE = /open ?subtitles|addic7ed|subscene|podnapisi|subdl\.|tvsubtitles|osdb\.link|\byts\.(mx|ag|lt|am)\b|\byify\b|become vip member|advertise your (product|brand)|rate this subtitle/i;
+// "… by <someone>": not "corrected by now" or "a big rip-off by the way" (both were real lines that went missing).
+const SUB_SIGNED = /\b(re-?)?(sync(h)?(ed|ronized|ronised)?|resynced|subtitles?|subs|subtitled|captions?|captioned|captioning|corrected|fixed|rip(ped)?|transcribed|translated|translation|encoded|timing|timed|proofread|provided|ocr(ed)?)\b(?![-’'])[^\n]{0,40}?\bby\b(?!\s+(now|then|the|a|an|my|your|his|her|our|their|its|this|that|these|those|any|all|some|no|far|chance|mistake|accident|hand|me|you|him|them|us|it|itself|myself|yourself|himself|herself|ourselves|themselves|tomorrow|tonight|today|morning|noon|midnight|next|last|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d)\b)/i;
+// The same credit in other languages, as streaming services sign their files: "Undertexter: Anna Svensson",
+// "Översättning: …", "Tekst: …", "Suomennos: …", "Untertitel von …", "Sous-titres : …".
+const SUB_SIGNED_LOCAL = /^[\s\-–‎]*(undertext(er|ning)?|översätt(ning|are)|svensk(a)? text(er|ning)?|tekst(er|ing)?|norske? tekst(er)?|danske? tekst(er)?|overs(æ|e)tt(else|er)|suomennos|tekstitys|untertitel(ung)?|übersetzung|sous-titres|sous-titrage|traduction|subt[ií]tulos|traducci[oó]n|sottotitoli|traduzione|ondertiteling|vertaling|napisy|tłumaczenie)\s*(av|af|von|de|par|por|di|door)?\s*:\s*\S[^\n]{0,60}$/i;
 const SUB_THANKS = /\b(credits?|thanks)\b[^\n]{0,50}\b(subs?|subtitles?|captions?)\b/i;
 const SUB_WEB = /\bwww\.[a-z0-9-]+\.[a-z]{2,}|https?:\/\//i;
 const cueSecs = (t) => { const m = /(\d+):(\d+):(\d+)[,.](\d+)/.exec(t); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / 1000 : 0; };
@@ -669,7 +804,7 @@ export function dropSubtitleCredits(srt) {
     const c = cues[i];
     if (!c || !c.text) return true;
     const edge = c.start < 180 || c.start > last - 300;
-    const credit = SUB_SITE.test(c.text) || (edge && (SUB_SIGNED.test(c.text) || SUB_THANKS.test(c.text) || SUB_WEB.test(c.text)));
+    const credit = SUB_SITE.test(c.text) || (edge && (SUB_SIGNED.test(c.text) || SUB_SIGNED_LOCAL.test(c.text) || SUB_THANKS.test(c.text) || SUB_WEB.test(c.text)));
     if (credit) dropped++;
     return !credit;
   });
@@ -925,7 +1060,7 @@ export async function processWants(finishedFile) {
         let problem = null;
         for (const target of targets) {
           try {
-            await ensureSubtitle(target.file, target.info, lang);
+            await ensureSubtitle(target.file, target.info, lang, { patient: true });
             ready++;
           } catch (e) {
             if (e.quota) return; // retry after the quota resets (episodes already saved are found at once then)

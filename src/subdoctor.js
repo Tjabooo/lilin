@@ -1,6 +1,7 @@
 // Subtitle doctor: walks the whole library in the background and makes sure every video has English subtitles
 // that actually work, without anyone pressing play first. No model involved; each check is a plain rule:
-//   missing    no English subtitle file at all             → the video's own track, else an OpenSubtitles download
+//   missing    no English subtitle file at all             → the video's own track or the release's own file, else an
+//              OpenSubtitles download
 //   unreadable a file with no timed lines (empty, binary)  → set aside, fetched again
 //   forced     the release's forced track under the plain name (subtitles.promoteFullSidecar swaps it)
 //   short      lines stop long before the video ends       → other uploads, the first one that covers the video wins
@@ -148,13 +149,15 @@ export class SubDoctor {
     if (!info?.tmdbId && info?.season == null) return { status: 'nothing', note: 'not matched to a film or episode' };
     if (problem === 'missing' || problem === 'unreadable') {
       if (problem === 'unreadable') this.setAside(srt);
-      if (this.deps.quotaLow?.()) return { status: 'waiting', note: `${problem}, download limit` };
       try {
-        const got = await this.deps.ensureSubtitle(file, info, this.lang);
+        // The video's own track and the release's own files cost no download: looked for even when the day's
+        // downloads are nearly used up (it used to wait for the limit with the subtitles right there in the file).
+        const got = await this.deps.ensureSubtitle(file, info, this.lang, { patient: true, download: !this.deps.quotaLow?.() });
         const again = got && diagnose({ text: decodeSubtitle(fs.readFileSync(got), this.lang), duration, parseCues });
         if (got) this.deps.sync?.(got, file);
         return again ? { status: again, repaired: true, note: 'new file has the same problem' } : { status: 'ok', repaired: true };
       } catch (e) {
+        if (e.quota) return { status: 'waiting', note: `${problem}, download limit` };
         if (e.status === 404) return { status: 'nothing', note: e.message };
         return { status: 'failed', repaired: true, note: e.message };
       }
