@@ -19,17 +19,19 @@ export function samplesOf(source, cap = 400) {
   let i = 0;
   const cross = (a, b) => { const out = []; for (const x of a) for (const y of b) { out.push(x + y); if (out.length >= cap) return out; } return out; };
   const classChar = () => {
-    // inside [...]: the first thing it allows
-    let first = null;
-    if (source[i] === '^') throw new Error(`negated class in ${source}`);
+    // inside [...]: the first thing it allows ([^/] and the like: a letter it doesn't exclude)
+    const negated = source[i] === '^';
+    if (negated) i++;
+    const listed = [];
     while (source[i] !== ']') {
-      let ch;
-      if (source[i] === '\\') { const e = source[i + 1]; i += 2; ch = e === 'd' ? '7' : e === 'w' ? 'a' : e; }
-      else ch = source[i++];
-      first ??= ch;
+      if (source[i] === '\\') { const e = source[i + 1]; i += 2; listed.push(e === 'd' ? '7' : e === 'w' ? 'a' : e); }
+      else listed.push(source[i++]);
     }
     i++; // ]
-    return first;
+    if (!negated) return listed[0];
+    const free = ['a', 'b', 'x', '7'].find((c) => !listed.includes(c));
+    if (!free) throw new Error(`a class too odd to sample in ${source}`);
+    return free;
   };
   const atom = () => {
     const ch = source[i++];
@@ -73,9 +75,13 @@ export function samplesOf(source, cap = 400) {
   const all = [...new Set(alternation())];
   const re = new RegExp(source);
   const good = all.filter((s) => re.test(s));
-  if (!good.length) throw new Error(`no sample path could be made for ${source}`);
+  if (!good.length) throw new Error(`no sample path could be made for ${source}: add one by hand to EXTRA_PATHS in tests/view-as-routes.mjs`);
   return good;
 }
+
+// Paths for route patterns the sample maker can't read (none today). Add one here if a new route's pattern needs it.
+export const EXTRA_PATHS = [];
+const trySamples = (source) => { try { return samplesOf(source); } catch { return []; } };
 
 // Every path the router accepts a POST on: [{ pattern, paths }].
 export function mutatingRoutes(src = serverSource()) {
@@ -84,7 +90,8 @@ export function mutatingRoutes(src = serverSource()) {
   for (const m of text.matchAll(/url\.pathname === '([^']+)'/g)) routes.push({ pattern: m[1], paths: [m[1]] });
   for (const m of text.matchAll(/url\.pathname\.startsWith\('([^']+)'\)/g)) routes.push({ pattern: `${m[1]}*`, paths: [`${m[1]}play`, `${m[1]}some-tv/control`] });
   for (const m of text.matchAll(/\/(\^(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+)\/i?\.test\(url\.pathname\)/g)) {
-    routes.push({ pattern: m[1], paths: samplesOf(m[1]) });
+    const byHand = EXTRA_PATHS.filter((p) => new RegExp(m[1]).test(p));
+    routes.push({ pattern: m[1], paths: byHand.length ? [...new Set([...byHand, ...trySamples(m[1])])] : samplesOf(m[1]) });
   }
   return routes;
 }

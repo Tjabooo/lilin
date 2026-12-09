@@ -13000,9 +13000,9 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   // The preview of a redesign (PREVIEW_DIR on the server): a small way back to the live app.
   if (state.status.preview) document.body.append(h('a', { class: 'preview-pill', href: '/preview/off', title: T('Leave the preview and go back to the live app') },
     h('span', { class: 'preview-pill-bulb', 'aria-hidden': 'true' }), h('strong', {}, T('Preview mode')), h('span', { class: 'preview-pill-sep', 'aria-hidden': 'true' }, '·'), T('Back to live')));
-  syncLanguage();
+  if (!viewAsUi.viewing()) syncLanguage(); // view as: this browser keeps the owner's language
   if (state.me?.needsPassword) { showPasswordGate(); return; }
-  if (state.me?.canSwitchToUsername && !sessionStorage.getItem('lilin-username-later')) { showUsernameGate(); return; }
+  if (state.me?.canSwitchToUsername && !viewAsUi.viewing() && !sessionStorage.getItem('lilin-username-later')) { showUsernameGate(); return; } // (view as: straight to their Lilin)
   state.rules = state.status.rules;
   applyTheme(prefs().theme);
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab

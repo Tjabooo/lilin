@@ -35,7 +35,7 @@ export const canViewAs = (me, person) => Boolean(me?.isOwner && person && person
 const minutesLeft = (until, now) => Math.max(0, Math.ceil((until - now) / 60000));
 
 export function createViewAs({ h, icon, api, jsonPost, toast, me }) {
-  let banner = null, ticker = null, skew = 0, until = 0;
+  let banner = null, skew = 0, until = 0;
 
   async function stop() {
     if (page.leaving) return;
@@ -70,7 +70,7 @@ export function createViewAs({ h, icon, api, jsonPost, toast, me }) {
       stopBtn);
     document.body.append(banner);
     tick();
-    ticker = setInterval(tick, 15000);
+    setInterval(tick, 15000);
     // A phone that slept through the end, or a tab that was in the background: check as soon as it's looked at again.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { tick(); api('/api/view-as').then((r) => { if (!r.viewing || r.viewing.id !== page.id) reloadOnce(); }).catch(() => {}); } });
   }
@@ -96,7 +96,12 @@ export function createViewAs({ h, icon, api, jsonPost, toast, me }) {
 
   // House → People: the button on a person's row (nothing for yourself, or an owner who hasn't allowed it).
   function personButton(person) {
-    if (page.id != null || !canViewAs(me(), person)) return null;
+    if (page.id != null) return null;
+    // Another owner who hasn't switched it on: say why there's no button, so nobody goes looking for it.
+    if (me()?.isOwner && person?.isOwner && person.id !== me().id && !canViewAs(me(), person)) {
+      return h('span', { class: 'set-hint view-as-ask' }, T('View as: {0} is an owner too, and can allow it in You → Account.', person.name));
+    }
+    if (!canViewAs(me(), person)) return null;
     return h('button', { type: 'button', class: 'chip view-as-start', title: T('See Lilin the way {0} sees it. Read-only, for 30 minutes.', person.name),
       onclick: (e) => start(person, e.currentTarget) }, icon('eye'), h('span', {}, T('View as {0}', person.name)));
   }

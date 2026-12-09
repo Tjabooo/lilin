@@ -41,3 +41,4 @@
 /* House → People: View as, under the person's name with their other actions. */
 .view-as-start { margin-top: 6px; }
 .view-as-start svg { width: 16px; height: 16px; }
+.view-as-ask { display: block; margin-top: 6px; }

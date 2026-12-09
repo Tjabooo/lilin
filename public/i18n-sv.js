@@ -3258,6 +3258,7 @@ export default {
   "stopped viewing as {0} (it ended by itself after {1} min)": "slutade se Lilin som {0} (det avslutades av sig självt efter {1} min)",
   "stopped viewing as {0}": "slutade se Lilin som {0}",
   "Let owners view Lilin as me": "Låt ägare se Lilin som mig",
+  "View as: {0} is an owner too, and can allow it in You → Account.": "Visa som: {0} är också ägare och kan tillåta det under Du → Konto.",
   "The other owners can then see Lilin the way you see it, read-only, to help when something looks wrong. They can’t change or play anything, and every look is in Activity.": "De andra ägarna kan då se Lilin så som du ser det, skrivskyddat, för att hjälpa till när något ser fel ut. De kan inte ändra eller spela upp något, och varje titt syns i Aktivitet.",
   // title doctor: the owner's sheet about a title's files (title-doctor.js)
   "Unknown language": "Okänt språk",
