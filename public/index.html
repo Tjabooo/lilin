@@ -73,6 +73,7 @@
   <link rel="stylesheet" href="/together.css"><!-- together: watch-along pacts with a friend -->
   <link rel="stylesheet" href="/doze.css"><!-- doze: Still watching? and the You dozed off offers -->
   <link rel="stylesheet" href="/phase.css"><!-- PHASE LOCK look: after every other stylesheet -->
+  <link rel="stylesheet" href="/ph-select.css"><!-- dropdowns: Lilin's own picker instead of the device menu -->
 </head>
 <body>
   <header class="top" id="top">
@@ -388,6 +389,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script type="module" src="/ph-select.js"></script><!-- every <select> gets the themed picker -->
   <script type="module" src="/app.js"></script>
   <script type="module" src="/phase.js"></script><!-- PHASE LOCK motion layer -->
 </body>

@@ -1532,3 +1532,22 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   #discover-body .shelf-head h3::after { content: none; }
   #discover-body .daypart-shelf .shelf-head h3::before { display: inline-block; margin-right: 10px; vertical-align: .12em; }
 }
+
+/* ================= no rounded corners anywhere (Oliver 12-09) ================= */
+/* The 2h sweep listed selectors by hand, so everything added since (search fields, Live cards and guide, tags, switches,
+   notices, Your taste, title doctor, spoilers, queue, finish cards, doze...) came in round again. Now it's the default:
+   every element is square, the cut-corner pieces keep their clip-paths, and only real circles stay round: faces,
+   status dots, bulbs, rings, spinners and the player's glyphs. A new round thing has to be added to the list below. */
+:root { --r-xs: 0px; --r-sm: 0px; --r-md: 0px; --r-lg: 0px; }
+:where(body *) { border-radius: 0 !important; }
+:where(.face, .face-btn, .me-btn, .profile-face, .profile-face-edit, .face-edit-sample canvas, .room-member-face, .cast-face, .pick-person,
+  .pf-face-mine, .pf-face-cam, .pf-ed-face, .pf-comment-face, .review-face-btn, .together-art,
+  .tab-dot, .activity-dot, .party-live-dot, .live-chat-dot, .live-mark, .live-pill i, .idea-status i, .pf-status-dot, .st-dot, .fc-dot, .sw-dot,
+  .taste-chip-mark, .scout-pulse, .news-bulb, .update-bulb, .bb-bulb, .bb-rank-bulb, .bulb-loader i, .lilin-sign-bulbs i, .preview-pill-bulb,
+  .ph-cells i, .ph-merge .cell, .ph-merge .core, .ph-merge .echo, .ph-you-hero .ph-ring, .ph-boot .b-foot i, .ph-boot .b-target, .you-tile,
+  #you-rows .you-group:not(.you-group-watching) .lrow .you-icon,
+  .ml-spinner, .player-spinner, .seek-thumb, .pc-btn, .player-center .pc-big-play, .player-center .pc-skip, .player-osd.is-icon > span) {
+  border-radius: 50% !important; }
+/* pseudo-elements aren't covered by the rule above */
+.switch span::after, .moment-handle::before, .pf-ed-tabs button:focus-visible::before, .up-next-art::after { border-radius: 0; }
+.switch input:focus-visible + span { outline-offset: 2px; }
