@@ -367,6 +367,13 @@ export function replaceOwnerIdentity(previous, next) {
 
 // The person making this request (created on their first visit).
 export function userFor(req) {
+  // View as (view-as.js): an owner looking at Lilin as this person. Read only: no visit is noted, no account is
+  // made, and the request never carries owner rights (the person may be an owner who allowed it).
+  if (req.viewAs) {
+    const viewed = userById(req.viewAs.targetId);
+    if (!viewed) throw httpError(404, 'No such person.');
+    return { ...viewed, isOwner: false, canSeeNotes: false, canSeeClips: false };
+  }
   const user = ensureUser(emailOf(req));
   if (Date.now() - (lastTouch.get(user.id) || 0) > 60000) {
     lastTouch.set(user.id, Date.now());
@@ -433,6 +440,8 @@ export function updateMe(user, patch) {
   // the newest What's new update this person has seen (whats-new.js)
   if ('seenUpdate' in patch && /^[A-Za-z0-9._-]{1,40}$/.test(String(patch.seenUpdate))) s.seenUpdate = String(patch.seenUpdate);
   for (const k of ['pushDownload', 'pushMyList', 'pushEpisode', 'pushWatch', 'pushAgent', 'pushUpdate', 'pushIdea', 'pushFriend', 'pushShare', 'pushComment']) if (k in patch) s[k] = Boolean(patch[k]);
+  // view as (view-as.js): an owner lets the other owners look at Lilin as them, read-only. Off unless switched on.
+  if ('allowViewAs' in patch) { if (patch.allowViewAs === true) s.allowViewAs = true; else delete s.allowViewAs; }
   const stored = Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== USER_DEFAULTS[k]));
   if (name !== null) db.prepare('UPDATE users SET name = ?, settings = ? WHERE id = ?').run(name || null, JSON.stringify(stored), user.id);
   else db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify(stored), user.id);

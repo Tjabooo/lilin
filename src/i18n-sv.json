@@ -905,5 +905,10 @@
  "Medialog answered {0}.": "Medialog svarade {0}.",
  "Medialog: {0}": "Medialog: {0}",
   "That’s a lot of pictures. Try again in an hour.": "Det är många bilder. Försök igen om en timme.",
-  "Use a JPEG, PNG, WebP or GIF picture.": "Använd en JPEG-, PNG-, WebP- eller GIF-bild."
+  "Use a JPEG, PNG, WebP or GIF picture.": "Använd en JPEG-, PNG-, WebP- eller GIF-bild.",
+  "Only the server’s owner can view Lilin as someone else.": "Bara serverns ägare kan se Lilin som någon annan.",
+  "That’s you already.": "Det där är redan du.",
+  "They’re an owner too. Owners can be viewed only once they allow it themselves, in You → Account.": "De är också ägare. Ägare kan bara visas när de själva har tillåtit det, under Du → Konto.",
+  "You’re viewing Lilin as someone else, so nothing can be changed or played. Press Stop in the banner to go back to your own account.": "Du ser Lilin som någon annan, så inget kan ändras eller spelas upp. Tryck på Stoppa i bannern för att gå tillbaka till ditt eget konto.",
+  "Viewing as someone else has ended. Reload Lilin to carry on as yourself.": "Visningen som någon annan är slut. Ladda om Lilin för att fortsätta som dig själv."
 }

@@ -116,6 +116,7 @@ import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, 
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
 import { createAuth, signInPage, safeNext, clientAddress } from './auth.js';
+import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
 import { checkConfig } from './config-check.js';
 import { raiseServer } from './priority.js';
 import { startPlaybackGuard } from './playback-guard.js';
@@ -225,6 +226,13 @@ accounts.initAccounts({ dataDir: DATA_DIR, adminEmails: activity.adminEmails(), 
   clipsEmails: String(process.env.CLIPS_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean) });
 // Clips: owners only, and only those in CLIPS_EMAILS when it is set.
 const canSeeClips = (req) => activity.isAdmin(req) && Boolean(accounts.userFor(req).canSeeClips);
+// View as (view-as.js): an owner looks at Lilin as someone else, read-only. Starts and ends go in Activity under the owner.
+const viewAs = createViewAs({
+  userById: (id) => accounts.userById(id),
+  userByEmail: (email) => { const id = accounts.idForEmail(email); return id == null ? null : accounts.userById(id); },
+  record: (req, detail, user) => activity.record(req, 'viewas', detail, { user }),
+  readJson: (req) => readJson(req, 4096),
+});
 reviews.initReviews(); // reviews: own table in the accounts database
 lists.initLists(); // lists: own tables in the accounts database
 ghosts.initGhosts(); // ghost reactions: own table in the accounts database
@@ -4654,6 +4662,7 @@ function searchMeta({ found, meta }) {
   return { ...meta, results: lines, mode: 'lines' };
 }
 function noteSearch(req, user, mode, q, meta = {}) {
+  if (req.viewAs) return; // view as: an owner's searches while looking as someone aren't that person's
   const kind = mode === 'lines' ? 'title' : mode;
   const key = `${user?.id ?? clientAddress(req)}|${kind}`;
   const was = pendingSearches.get(key);
@@ -4897,7 +4906,7 @@ async function handleApi(req, res, url) {
   if (!asOwner) activity.seen(req);
   { // video requests often come without the Access email: remember who this visitor's address is
     const email = String(req.headers['cf-access-authenticated-user-email'] || '').trim().toLowerCase();
-    if (email && req.headers['cf-connecting-ip']) load.noteVisitor(req.headers['cf-connecting-ip'], accounts.displayNameFor(email));
+    if (email && req.headers['cf-connecting-ip'] && !req.viewAs) load.noteVisitor(req.headers['cf-connecting-ip'], accounts.displayNameFor(email)); // (view as: the address is the owner's)
   }
   const user = asOwner ? accounts.ownerUser() : accounts.userFor(req);
   // Live updates (live.js): one stream per open page, and every successful change announces itself.
@@ -6155,6 +6164,7 @@ async function handleApi(req, res, url) {
       subLangs: subtitles.subtitleLanguages(),
       whatsNew: whatsNew.statusFor(user, webBuildFor(req)),
       wrapped: social.wrappedSeason(),
+      ...(req.viewAs && { viewAs: viewAs.stateFor(req) }), // view as: the page's read-only banner
       ...(preview.inPreview(req, PREVIEW_DIR) && { preview: true }),
     });
   }
@@ -7343,6 +7353,9 @@ async function handleRequest(req, res) {
     if (needsPassword(req) && url.pathname.startsWith('/api/') && !/^\/api\/(status$|auth\/)/.test(url.pathname)) {
       return sendJson(res, 403, { error: 'Pick a Lilin password first.', setPassword: true });
     }
+    // View as (view-as.js): while an owner looks at Lilin as someone else, reads are served as that person and
+    // everything else is refused, here, before any route runs. It also answers its own /api/view-as routes.
+    if (await viewAs.apply(req, res, url)) return;
     const allowed = req.method === 'GET' || req.method === 'HEAD'
       || (req.method === 'POST' && (url.pathname.startsWith('/api/cast/') || url.pathname === '/api/downloads/add' || url.pathname === '/api/downloads/smart' || url.pathname === '/api/svt/add' || url.pathname === '/api/subs/fetch' || url.pathname === '/api/subs/sync' || url.pathname === '/api/subs/off' || url.pathname === '/api/library/delete' || url.pathname === '/api/library/delete-many' || url.pathname === '/api/library/delete-many-info' || /^\/api\/downloads\/\w+\/(pause|resume|retry|delete|leave)$/.test(url.pathname) || /^\/api\/media\/\w+\/[\w-]+\/sync$/.test(url.pathname)
         || /^\/api\/(house\/(report|boot|power|restore-continue)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename)$/.test(url.pathname)

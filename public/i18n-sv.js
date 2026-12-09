@@ -3247,4 +3247,16 @@ export default {
   "Reset to default": "Återställ",
   "Hide rows you never use and drag the ones you love up. Only you see it, on every device.": "Dölj rader du aldrig använder och dra upp dem du gillar. Bara du ser det, på alla dina enheter.",
   "Wait a moment: Discover is still loading.": "Vänta lite: Upptäck laddar fortfarande.",
+  // view as: the owner's read-only look at Lilin as someone else (view-as.js)
+  "Stop": "Stoppa",
+  "Viewing as": "Visar som",
+  "read-only": "skrivskyddat",
+  "Playback is off while you’re viewing as {0}, so nothing lands in their history.": "Uppspelning är avstängd medan du ser Lilin som {0}, så att inget hamnar i deras historik.",
+  "See Lilin the way {0} sees it. Read-only, for 30 minutes.": "Se Lilin så som {0} ser det. Skrivskyddat, i 30 minuter.",
+  "View as {0}": "Visa som {0}",
+  "started viewing Lilin as {0}, read-only": "började se Lilin som {0}, skrivskyddat",
+  "stopped viewing as {0} (it ended by itself after {1} min)": "slutade se Lilin som {0} (det avslutades av sig självt efter {1} min)",
+  "stopped viewing as {0}": "slutade se Lilin som {0}",
+  "Let owners view Lilin as me": "Låt ägare se Lilin som mig",
+  "The other owners can then see Lilin the way you see it, read-only, to help when something looks wrong. They can’t change or play anything, and every look is in Activity.": "De andra ägarna kan då se Lilin så som du ser det, skrivskyddat, för att hjälpa till när något ser fel ut. De kan inte ändra eller spela upp något, och varje titt syns i Aktivitet.",
 };
