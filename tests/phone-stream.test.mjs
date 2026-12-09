@@ -193,3 +193,42 @@ test('where two ffmpeg runs meet, the picture carries on at the same time and th
     assert.ok(gap <= 0.001 && gap > -0.05, `${what}: sound ${before.audio.to} → ${after.audio.from} (${Math.round(gap * 1000)} ms)`);
   }
 });
+
+test('a GPU that refuses one encode gets the CPU for a while, then is tried again', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-nvenc-'));
+  const encoders = [];
+  const works = fakeFfmpeg([]);
+  let refuse = true;
+  const spawnFn = (cmd, args) => {
+    const encoder = args[args.indexOf('-c:v') + 1];
+    encoders.push(encoder);
+    if (encoder !== 'h264_nvenc' || !refuse) return works(cmd, args);
+    const child = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.pid = 1;
+    child.kill = () => {};
+    setImmediate(() => { child.stderr.emit('data', '[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10): (no details)\n'); child.emit('close', 1); });
+    return child;
+  };
+  const streams = new PhoneStreams({ dir: path.join(dir, 'phone'), spawnFn, caps: { nvenc: true, x264: true, zscale: true } });
+  const warn = console.warn; const warned = [];
+  console.warn = (line) => warned.push(String(line));
+  t.after(() => { console.warn = warn; streams.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const session = {
+    key: 'k', file: 'film.mkv', quality: '1080', label: '', audio: null, dir: path.join(dir, 'phone', 'k'),
+    info: { duration: 120, video: { index: 0 }, audios: [] }, proc: null, start: 0, next: 0, last: Date.now(), want: 0, error: null,
+  };
+  fs.mkdirSync(session.dir, { recursive: true });
+  streams.sessions.set('k', session);
+  assert.equal(path.basename(await streams.segment(session, 0)), 's00000.ts');
+  assert.deepEqual(encoders, ['h264_nvenc', 'libx264'], 'the piece still came, from x264');
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /^\[phone\] GPU encoding failed \(.*OpenEncodeSessionEx failed/);
+  // A seek soon after: still the CPU. Ten minutes later (and the GPU free again): the GPU.
+  await streams.segment(session, 20);
+  assert.equal(encoders.at(-1), 'libx264');
+  refuse = false;
+  streams.nvencRetryAt = Date.now() - 1;
+  await streams.segment(session, 10); // not made yet: a new run
+  assert.equal(encoders.at(-1), 'h264_nvenc');
+});

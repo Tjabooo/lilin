@@ -32,6 +32,10 @@ const STOP_IDLE_MS = 90_000;       // nobody asked for a piece: stop ffmpeg (a p
 const DROP_IDLE_MS = 20 * 60_000;  // ...and forget the session and its pieces
 const WAIT_MS = 45_000;
 const MAX_RUNNING = Math.max(1, Number(process.env.PHONE_STREAMS_MAX) || 3);
+// The GPU refused an encode (out of encoder sessions while conversions and other streams hold them, out of
+// memory): streams use x264 for this long, then try the GPU again. It used to stay on the CPU, silently,
+// until the next restart.
+const NVENC_RETRY_MS = 10 * 60_000;
 
 // kbps. Phones: 1080p is plenty sharp; 720p is the data saver.
 export const QUALITIES = {
@@ -154,7 +158,7 @@ export class PhoneStreams {
     this.spawnFn = spawnFn;
     this.sessions = new Map();
     this.caps = caps; // { nvenc, x264, zscale }; probed on first use
-    this.nvencBroken = false;
+    this.nvencRetryAt = 0; // the GPU refused an encode: x264 until then
     fs.rmSync(dir, { recursive: true, force: true }); // pieces from before a restart are useless
     this.timer = setInterval(() => this.sweep(), 15_000);
     this.timer.unref?.();
@@ -248,7 +252,7 @@ export class PhoneStreams {
     // Too many at once (the GPU has a few encoder sessions): stop the one nobody asked for longest.
     const running = [...this.sessions.values()].filter((x) => x.proc);
     if (running.length >= MAX_RUNNING) this.stop(running.sort((a, b) => a.last - b.last)[0]);
-    const encoder = caps.nvenc && !this.nvencBroken ? 'nvenc' : 'x264';
+    const encoder = caps.nvenc && Date.now() >= this.nvencRetryAt ? 'nvenc' : 'x264';
     const args = streamArgs({ input: s.file, dir: s.dir, video: s.info.video, audio: s.audio, quality: s.quality, start: n, encoder, tonemap: caps.zscale,
       linear: n === 0 && Boolean(s.linear?.()) });
     let child;
@@ -275,7 +279,8 @@ export class PhoneStreams {
       if (code === 0) return;
       // NVENC or NVDEC missing or out of sessions: the rest goes through x264.
       if (encoder === 'nvenc' && s.next === n && /nvenc|cuda|cuvid|hwaccel|Device creation|OpenEncodeSession|No capable devices/i.test(err) && caps.x264) {
-        this.nvencBroken = true;
+        this.nvencRetryAt = Date.now() + NVENC_RETRY_MS;
+        console.warn(`[phone] GPU encoding failed (${err.trim().split(/\r?\n/).pop().slice(0, 160)}); live streams use the CPU for the next ${NVENC_RETRY_MS / 60_000} minutes.`);
         this.restart(s, n).catch(() => {});
         return;
       }
