@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-09-subtitle-menu-one-list",
+  "date": "2026-12-09",
+  "title": "Simpler subtitle menu",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "One language list",
+      "text": "The subtitle menu no longer has a second-language dropdown. Pick your language from the list on the left, like before."
+    }
+  ]
+},
+{
   "id": "2026-12-09-stuck-downloads-replaced",
   "date": "2026-12-09",
   "title": "Stuck downloads get replaced",

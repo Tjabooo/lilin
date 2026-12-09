@@ -11,7 +11,7 @@ import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor } fro
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
-import { SUB_SIZES, SUB_BACKGROUNDS, SUB_POSITIONS, subLook, subRaise, secondChoices, createNightAudio,
+import { SUB_SIZES, SUB_BACKGROUNDS, SUB_POSITIONS, subLook, subRaise, createNightAudio,
   SLEEP_MINUTES, sleepTimer, sleepSecondsLeft, sleepFade, sleepLabel } from './player-comfort.js';
 import { comingUp, watchStatus, listLine, todayIso } from './watchlist.js';
 import { createRightNow } from './right-now.js';
@@ -6177,6 +6177,7 @@ let ccForced = null;
 const isForcedTrack = (t) => /-x-forced$/.test(t.language || '');
 let subtitleGeneration = 0;
 let secondGeneration = 0;
+try { localStorage.removeItem('subs:second'); } catch { /* blocked */ } // the second-language picker is gone
 
 // Subtitles are drawn by the page (#player-subs) rather than the browser, so they stay inside the
 // picture and move up out of the way while the controls are showing. The track runs in 'hidden'
@@ -6337,7 +6338,7 @@ function renderCcMenu(f, session, message) {
   const settings = h('div', { class: 'cc-settings' },
     h('p', { class: 'cc-col-title' }, T('Subtitle settings')),
     ...(ccActive
-      ? [...[secondSubRow(f, session)].filter(Boolean), ...subLookRows(), ...subSyncItems(f, session)]
+      ? [...subLookRows(), ...subSyncItems(f, session)]
       : [h('p', { class: 'cc-message' }, T('Pick a language to change the size, style and timing.'))]),
     ...subReportItems(f));
   ccMenu.classList.add('cc-split');
@@ -6552,11 +6553,6 @@ async function setupPlayerSubs(f, session) {
     || (data.anime && pref == null && !want && ccLangs.find((l) => l.code === 'en' && l.saved));
   if (!saved) return;
   await pickPlayerSub(f, session, saved, { quiet: true });
-  // The second language comes back too, but only when it's already saved here (no download quota).
-  let second = null;
-  try { second = localStorage.getItem('subs:second'); } catch { /* blocked */ }
-  const again = second && current === session && ccActive && secondChoices(ccLangs, ccActive).find((l) => l.code === second && l.saved);
-  if (again) pickSecondSub(f, session, again, { quiet: true });
 }
 
 // remember: a choice made by the viewer (not the automatic one at the start) becomes the account's subtitle
@@ -6570,7 +6566,6 @@ async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet }
     if (!l.code) api('/api/me', jsonPost({ subLang: '' })).catch(() => {}); // a language is kept by /api/subs/fetch
   }
   // Picking the language that was second makes it the first; there's no point showing it twice.
-  if (l.code && l.code === ccSecond) { dropSecondSub(); try { localStorage.setItem('subs:second', ''); } catch { /* blocked */ } }
   dropFirstSub();
   const generation = subtitleGeneration;
   if (!l.code) { dropSecondSub(); renderCcMenu(f, session); return; } // Off means no text at all
@@ -6591,42 +6586,6 @@ async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet }
     renderCcMenu(f, session, err.message);
     if (!quiet) toast(err.message);
   }
-}
-
-// ---- second language ----
-// Two languages at once, for learning one or watching with someone who reads another. The second
-// one is drawn smaller, in a warm tint, just above the first. Its timing follows the first's fixes
-// only where the files already agree; it has no timing controls of its own.
-async function pickSecondSub(f, session, l, { quiet = false } = {}) {
-  if (current !== session) return;
-  if (!quiet) { try { localStorage.setItem('subs:second', l.code || ''); } catch { /* blocked */ } }
-  dropSecondSub();
-  const generation = secondGeneration;
-  if (!l.code || l.code === ccActive) { renderCcMenu(f, session); return; }
-  try {
-    const { url } = await api('/api/subs/fetch', jsonPost({ kind: f.kind, id: mediaId(f), lang: l.code }));
-    if (current !== session || generation !== secondGeneration || l.code === ccActive) return;
-    const track = h('track', { kind: 'subtitles', srclang: l.code, label: l.name, src: url });
-    video.append(track);
-    ccSecond = l.code;
-    applySubModes();
-    track.addEventListener('load', applySubModes);
-    l.saved = true;
-    renderCcMenu(f, session);
-  } catch (err) {
-    if (current !== session || generation !== secondGeneration) return;
-    renderCcMenu(f, session, err.message);
-    if (!quiet) toast(err.message);
-  }
-}
-function secondSubRow(f, session) {
-  const choices = secondChoices(ccLangs, ccActive);
-  if (!choices.length) return null;
-  const pick = h('select', { class: 'cc-select', 'aria-label': T('Second subtitle language'),
-    onchange: () => pickSecondSub(f, session, choices.find((l) => l.code === pick.value) || { code: null, name: T('Off') }) },
-  h('option', { value: '' }, T('Off')), ...choices.map((l) => h('option', { value: l.code }, l.name)));
-  pick.value = ccSecond || '';
-  return h('label', { class: 'cc-row' }, h('span', { class: 'cc-nudge-label' }, T('Second')), pick);
 }
 
 // ---- audio compatibility ----
@@ -8321,12 +8280,10 @@ function subLookRows() {
 
 // C turns subtitles off, or back on in the language used last (with its second language).
 let lastSubLang = null;
-let lastSecondLang = null;
 async function toggleSubs() {
   if (!current || ccBtn.hidden) return;
   if (ccActive) {
     lastSubLang = ccActive;
-    lastSecondLang = ccSecond;
     pickPlayerSub(current, current, { code: null, name: T('Off') }, { quiet: true, remember: true });
     osd(T('Subtitles off'));
     return;
@@ -8337,8 +8294,6 @@ async function toggleSubs() {
   if (!l) return;
   const session = current;
   await pickPlayerSub(session, session, l);
-  const second = lastSecondLang && ccActive && secondChoices(ccLangs, ccActive).find((x) => x.code === lastSecondLang);
-  if (second && current === session) pickSecondSub(session, session, second, { quiet: true });
 }
 
 // ---- keyboard ----

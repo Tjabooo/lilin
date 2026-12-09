@@ -1,4 +1,13 @@
 {
+  "2026-12-09-subtitle-menu-one-list": {
+    "title": "Enklare undertextmeny",
+    "items": {
+      "One language list": {
+        "title": "En språklista",
+        "text": "Undertextmenyn har inte längre någon rullista för ett andra språk. Välj språk i listan till vänster, som förut."
+      }
+    }
+  },
   "2026-12-09-stuck-downloads-replaced": {
     "title": "Fastnade nedladdningar byts ut",
     "items": {
