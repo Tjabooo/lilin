@@ -6266,7 +6266,8 @@ async function handleApi(req, res, url) {
   // without them, which a page can't read. TMDB's host and small sizes only; kept in memory for a day.
   if (p === '/api/art') {
     const want = String(url.searchParams.get('path') || '');
-    if (!/^\/t\/p\/w(92|154|185|300)\/[A-Za-z0-9_-]{4,64}\.(jpg|png)$/.test(want)) throw new HttpError(400, 'Not a TMDB picture.');
+    // w500 and w780: the finish card's share picture (finish-card.js) draws the logo and the backdrop on a canvas
+    if (!/^\/t\/p\/w(92|154|185|300|500|780)\/[A-Za-z0-9_-]{4,64}\.(jpg|png)$/.test(want)) throw new HttpError(400, 'Not a TMDB picture.');
     const hit = artCache.get(want);
     if (hit && Date.now() - hit.at < 24 * 3600 * 1000) return sendArt(res, hit);
     let r;
@@ -6275,7 +6276,7 @@ async function handleApi(req, res, url) {
     const body = Buffer.from(await r.arrayBuffer());
     if (body.length > 400 * 1024) throw new HttpError(413, 'That picture is too big.');
     const art = { at: Date.now(), type: want.endsWith('.png') ? 'image/png' : 'image/jpeg', body };
-    artCache.set(want, art);
+    if (!/^\/t\/p\/w(500|780)\//.test(want)) artCache.set(want, art); // the big ones are rare: the browser keeps them, not this server's memory
     if (artCache.size > 300) artCache.delete(artCache.keys().next().value);
     return sendArt(res, art);
   }
