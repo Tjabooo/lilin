@@ -117,6 +117,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     // queue: nothing queued, no shuffle (play-queue.js): Up next is the show's own next episode
     playQueue: { upNext: (session, own) => own(), upNextTitle: () => null, upNextLabel() {}, nextButton: () => null, playing() {}, playerClosed() {}, closeTray() {}, trayOpen: () => false },
     followCarriedAudio() {}, // no language carried over from a Play now stream
+    createPlaybackPulse: () => ({ opening() {}, begin() {}, leave() {}, failed() {} }), // pulse: playback health beacons (tests/pulse.test.mjs)
     rememberOpenPlayer() {}, // page-reload memory (sessionStorage)
     setupPlayerSubs() {}, watchAudio() {}, watchCastTargets() {}, canCastFromBrowser: false, browserVariant: () => 'browser',
     baseVariant: () => 'browser', wantedQuality: () => 'original', renderQualityMenu() {}, closeQualityMenu() {}, closeFsGuide() {}, qualityBtn: { hidden: true },

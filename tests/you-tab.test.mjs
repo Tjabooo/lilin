@@ -35,7 +35,7 @@ test('You: each role gets exactly its rows, group by group', () => {
   assert.deepEqual(rows('owner'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: [...SETTINGS, 'download-settings'] });
   assert.deepEqual(rows('coOwner'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: [...SETTINGS, 'download-settings'], ideas: ['ideas'] });
   assert.deepEqual(rows('member'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: SETTINGS, ideas: ['ideas'] });
-  assert.deepEqual(rows('memberAct'), { watching: WATCHING, people: ['friends', 'moments', 'activity', 'invite'], settings: SETTINGS, ideas: ['ideas'] });
+  assert.deepEqual(rows('memberAct'), { watching: WATCHING, people: ['friends', 'moments', 'activity', 'pulse', 'invite'], settings: SETTINGS, ideas: ['ideas'] });
   assert.deepEqual(rows('memberInv'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: SETTINGS, ideas: ['ideas'] });
   assert.deepEqual(rows('memberDl'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: [...SETTINGS, 'download-settings'], ideas: ['ideas'] });
   // restricted: no stars to give, no friends; their own moments (link-only sharing) stay

@@ -12,9 +12,12 @@
 //               Incremental: a file is read again only when its size or time changed; a few reads per file.
 //   subdoctor   the subtitle doctor runs inside the server every 30 minutes (subdoctor.js); this only says so when
 //               it has stopped finishing rounds, and how its numbers moved since the last night.
+//   pulse       rough nights (pulse-rules.js): how playback went since the last run, from what the web player
+//               reported. Says who had a rough session and the three worst, so nobody has to complain first.
 import fs from 'node:fs';
 import path from 'node:path';
 import { accessUsers, isSeated, seatsToFree, unseatUsers, seatsConfigured } from './cf-seats.js';
+import { roughNights } from './pulse-rules.js';
 
 const DAY = 86400000;
 const gb = (bytes) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(0, Math.round(bytes / 1e6))} MB`);
@@ -254,5 +257,21 @@ export function subdoctor({ cfg, state, dryRun = false, now = Date.now() }) {
   out.lines.push(`Subtitle doctor: last round ${hours.toFixed(1)} h ago; ${Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b)).map((k) => `${counts[k]} ${k}${delta(k)}`).join(', ')}`);
   if (hours > 3) out.alerts.push(`Subtitle doctor: no round finished for ${Math.floor(hours)} h (it should run every 30 minutes). Is Lilin running?`);
   if (!dryRun) state.subdoctor = { counts, at: now };
+  return out;
+}
+
+// ---------- rough nights (Pulse) ----------
+// sessions(since): the sittings the web player reported that were heard from since then (tools/janitor.mjs reads
+// table playback_health). The window runs from the last night's run: a day when there wasn't one, three at most.
+export function pulse({ state, sessions, dryRun = false, now = Date.now() }) {
+  const out = { lines: [], alerts: [] };
+  const since = Math.max(state.pulse?.at || now - DAY, now - 3 * DAY);
+  let list;
+  try { list = sessions(since); } catch { return out; } // no table yet: the server hasn't run with Pulse
+  if (!Array.isArray(list)) return out;
+  const r = roughNights(list, { since, now });
+  out.lines.push(r.line);
+  if (r.alert) out.alerts.push(r.alert);
+  if (!dryRun) state.pulse = { at: now, sessions: r.sessions, rough: r.rough };
   return out;
 }

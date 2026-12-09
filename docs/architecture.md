@@ -265,6 +265,7 @@ src/
   anime.js, anime-map.js, filler.js   anime numbering, MAL/AniList ids, the filler guide (Anime Filler List)
   notes*.js, note-share.js  Notes, attachments, OCR, shared previews
   house.js, load.js, screentime.js, clips.js, invites.js, activity.js, live.js, network.js
+  pulse.js, pulse-rules.js, disk-forecast.js   playback health (House → Pulse, the janitor's Rough nights); when a drive fills
   social.js, reviews.js thumbs, Popular, Wrapped, watch parties; stars + written reviews
   profiles.js, taste-match.js  profile pages; Taste match on a friend's profile
   time-plan.js       what fits in the time you have, a show's time to finish (sums shared with the page: public/time-plan.js)
@@ -294,6 +295,8 @@ The web client uses a JSON API that can also be scripted. `<kind>` is `lib` for 
 | --- | --- | --- |
 | `GET` | `/api/status` | Enabled features |
 | `GET` | `/api/activity` | Recent activity and people (`ADMIN_EMAILS`, plus people with Can see activity) |
+| `POST` | `/api/pulse/beacon` | The web player's playback health (pulse.js): `{ sessions: [{ sid, seq, age, kind, id, about, start, waited, stalls, stallMs, errors, code, fatal, recovered, src, served, h, played, fit, mbps, … }] }`, one record per sitting on a film or episode, sent with `navigator.sendBeacon` on pause, at the end, when the page is hidden and when the player closes. Kept 30 days in table `playback_health` |
+| `GET` | `/api/pulse` | House → Pulse: the health score for the last 24 hours and 7 days (`day`, `week`: sessions, smooth/bumpy/rough, score, breakdowns by device, by what was sent and by place, the worst mix) and the week's `sessions` with their verdict and `problems`. Same people as `/api/activity`. The rules are in `src/pulse-rules.js` |
 | `POST` | `/api/watch` | Host a library title (`{ id, clientId, position }`), returns a private room token |
 | `GET` | `/api/watch/clock` | Server clock sample for latency compensation |
 | `GET` | `/api/watch/<token>/preview` | Title and host for the join screen (normal sign-in required) |
@@ -411,7 +414,7 @@ The web client uses a JSON API that can also be scripted. `<kind>` is `lib` for 
 | `GET` | `/api/cast/devices`, `/api/cast/sessions` | TVs and what's playing |
 | `GET` | `/api/network` | Whether the request is from the home network, for troubleshooting |
 | `POST` | `/api/cast/play` | Start playback on a TV |
-| `GET` | `/api/house` | Server health and home machines (`ADMIN_EMAILS` only) |
+| `GET` | `/api/house` | Server health and home machines (`ADMIN_EMAILS` only). Each of the server's drives carries `forecast` (disk-forecast.js: hourly readings in table `disk_usage`, a straight line through the last week): `{ state: 'learning' }`, `{ state: 'steady' }` or `{ state: 'filling', days, perDay, spanDays }`; `/api/admin/storage` has the Media drive as `disk` |
 | `POST` | `/api/house/report` | A machine's report (`X-Lilin-Token`, home network only) |
 | `GET` | `/api/house/summary` | Issues, machines at home and the server's uptime, free space and services, for status bars and the MAGI panel (`X-Lilin-Token`, home network only) |
 | `POST` | `/api/house/boot` | A dual-boot machine's boot menu and network card; the reply says whether to restart, and into what (`X-Lilin-Token`, home network only) |

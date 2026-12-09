@@ -95,12 +95,12 @@ test('You pages per role keep today’s rules', () => {
   const watching = ['history', 'ratings', 'liked'];
   assert.deepEqual(pages('home'), [...watching, 'moments', 'account', 'look', 'watching', 'taste', 'devices', 'download-settings', 'ideas']);
   assert.deepEqual(pages('member'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
-  assert.deepEqual(pages('memberAct'), [...watching, 'friends', 'moments', 'activity', 'invite', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
+  assert.deepEqual(pages('memberAct'), [...watching, 'friends', 'moments', 'activity', 'pulse', 'invite', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
   assert.deepEqual(pages('memberInv'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
   assert.deepEqual(pages('restricted'), ['history', 'liked', 'moments', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
   assert.deepEqual(pages('owner'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'taste', 'devices', 'download-settings']);
-  assert.deepEqual(pagesOf('house', ROLES.owner.me, ROLES.owner.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
-  assert.deepEqual(pagesOf('house', ROLES.ownerNotes.me, ROLES.ownerNotes.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'notes', 'clips', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
+  assert.deepEqual(pagesOf('house', ROLES.owner.me, ROLES.owner.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'pulse', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
+  assert.deepEqual(pagesOf('house', ROLES.ownerNotes.me, ROLES.ownerNotes.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'pulse', 'notes', 'clips', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
 });
 
 test('old addresses and notification links land on their new homes, or the start view when not allowed', () => {

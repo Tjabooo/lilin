@@ -1,0 +1,230 @@
+// Pulse: how each sitting on a video went, told to the server so the owners see a bad night before anyone has to
+// complain (House → Pulse; the server side is src/pulse.js, the verdicts src/pulse-rules.js).
+//
+// One small record per sitting on one film or episode: how long the first frame took, how often and how long it
+// stalled, errors, what was sent (the file, a lighter stream, a video still downloading, a TV) and at what size.
+// Everything is counted from the video element's own events: no timer runs while a video plays. A record is sent
+// when something worth knowing changed and the video pauses, ends, the page is hidden or closed, and once more
+// when the player closes (navigator.sendBeacon; fetch when the browser has none or refuses).
+import { knownMbps } from './connection.js';
+
+const URL = '/api/pulse/beacon';
+const TRACKED = ['lib', 'dl', 'part'];   // films and episodes; clips, notes and moments are not what Pulse is about
+const MIN_STALL_MS = 250;                // shorter than this nobody sees
+const MAX_GAP_MS = 2 * 60 * 1000;        // one interruption counts at most this long (someone walked off at the error)
+const SEEK_GRACE_MS = 1000;              // buffering right after a jump is the jump, not a stall
+
+// What was sent: the server turns 'direct' into a converted copy when the file isn't the original.
+export function sourceKind({ kind, quality, cast } = {}) {
+  if (cast) return 'cast';
+  if (kind === 'part') return 'partial';
+  return quality && quality !== 'original' ? 'stream' : 'direct';
+}
+
+// ---- pure: what the video's events add up to (tests/pulse.test.mjs). Times are milliseconds on one clock. ----
+// The start clock runs from the press on Play to the first frame, but not while the video is loaded and simply
+// waits for a tap (autoplay refused): that wait is the person's, not the server's.
+export function createTracker(opened) {
+  const s = {
+    clock: opened, startAcc: 0, startMs: null, metadata: false, resume: false,
+    stalls: 0, stallMs: 0, longest: 0, waitingSince: null, seekAt: -Infinity,
+    errors: 0, code: 0, card: false, brokeAt: null, recovered: 0, swapping: false,
+    played: 0, playingSince: null,
+  };
+  const stopClock = (t) => { if (s.clock != null) { s.startAcc += Math.max(0, t - s.clock); s.clock = null; } };
+  const addStall = (ms) => {
+    if (ms < MIN_STALL_MS) return;
+    const d = Math.min(ms, MAX_GAP_MS);
+    s.stalls++; s.stallMs += d; s.longest = Math.max(s.longest, d);
+  };
+  const endStall = (t) => { if (s.waitingSince != null) { addStall(t - s.waitingSince); s.waitingSince = null; } };
+  const endRun = (t) => { if (s.playingSince != null) { s.played += Math.max(0, t - s.playingSince); s.playingSince = null; } };
+  return {
+    state: s,
+    // a new source on the same video: after an error it's the same interruption; otherwise the person switched something
+    loadstart() { if (s.startMs != null && s.brokeAt == null) s.swapping = true; },
+    metadata(t, paused) { s.metadata = true; if (s.startMs == null && paused) stopClock(t); },
+    play(t) { if (s.startMs == null && s.clock == null) s.clock = t; },
+    pause(t) { if (s.startMs == null && s.metadata) stopClock(t); endStall(t); endRun(t); },
+    playing(t) {
+      if (s.startMs == null) { stopClock(t); s.startMs = Math.round(s.startAcc); }
+      else if (s.brokeAt != null) { addStall(t - s.brokeAt); s.recovered++; } // it broke off and is back
+      endStall(t);
+      s.brokeAt = null; s.card = false; s.swapping = false; s.resume = false;
+      s.playingSince ??= t;
+    },
+    waiting(t, { seeking = false, paused = false } = {}) {
+      if (s.startMs == null || seeking || paused || s.swapping || s.brokeAt != null || s.waitingSince != null || t - s.seekAt < SEEK_GRACE_MS) return;
+      s.waitingSince = t;
+      endRun(t);
+    },
+    seek(t) { s.seekAt = t; endStall(t); },
+    canplay(t, paused) { if (paused) endStall(t); },
+    ended(t) { endStall(t); endRun(t); },
+    // the video element gave up on its source (code: MediaError 1-4)
+    error(t, code = 0) {
+      s.errors++; s.code = code || s.code;
+      endStall(t); endRun(t);
+      if (s.startMs != null) s.brokeAt ??= t;
+    },
+    // the player put up a message: "Reconnecting…" (busy) or an error card the person has to answer
+    failed(t, busy = false) {
+      endStall(t); endRun(t);
+      if (s.startMs != null) s.brokeAt ??= t;
+      if (!busy) s.card = true;
+    },
+    // the same video loads again (Try again, a reconnect, another quality or sound track)
+    carryOn(t) {
+      endStall(t); endRun(t);
+      if (s.brokeAt == null && !s.card) s.swapping = s.startMs != null;
+      s.card = false;
+      if (s.startMs == null) s.clock ??= t;
+    },
+    hidden(t) { endStall(t); if (s.startMs == null && s.clock != null) { stopClock(t); s.resume = true; } },
+    shown(t) { if (s.resume && s.startMs == null) s.clock ??= t; s.resume = false; },
+    left(t) { endStall(t); endRun(t); if (s.startMs == null) stopClock(t); },
+    // the numbers as they stand at t (a stall or a broken connection still going on counts up to now)
+    snapshot(t) {
+      let { stalls, stallMs, longest } = s;
+      const open = s.waitingSince != null ? t - s.waitingSince : s.brokeAt != null && !s.card ? t - s.brokeAt : 0;
+      if (open >= MIN_STALL_MS) { const d = Math.min(open, MAX_GAP_MS); stalls++; stallMs += d; longest = Math.max(longest, d); }
+      return {
+        start: s.startMs,
+        waited: s.startMs == null ? Math.round(s.startAcc + (s.clock != null ? Math.max(0, t - s.clock) : 0)) : 0,
+        stalls, stallMs: Math.round(stallMs), longest: Math.round(longest),
+        errors: s.errors, code: s.code, fatal: s.card, recovered: s.recovered,
+        played: Math.round((s.played + (s.playingSince != null ? Math.max(0, t - s.playingSince) : 0)) / 1000),
+      };
+    },
+  };
+}
+
+// What makes a record worth another beacon: a first frame, a stall, an error, a recovery. Not seconds ticking by.
+export const signature = (snap) => `${snap.start == null ? 'x' : 's'}|${snap.stalls}|${snap.errors}|${snap.recovered}|${snap.fatal ? 1 : 0}`;
+// Opened and closed again before anything could have gone wrong: not worth a request.
+export const worthSending = (snap) => snap.start != null || snap.errors > 0 || snap.fatal || snap.waited >= 3000;
+
+const randomId = () => {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((b) => (b % 36).toString(36)).join('');
+};
+
+function send(body) {
+  const text = JSON.stringify(body);
+  try { if (navigator.sendBeacon?.(URL, text)) return; } catch { /* refused: fetch below */ }
+  try { fetch(URL, { method: 'POST', body: text, keepalive: true, credentials: 'same-origin' }).catch(() => {}); } catch { /* nothing to be done */ }
+}
+
+// ---- the recorder on the player's video element ----
+// facts(session) → { kind, id, about, quality, served, fit, live, room, cast, pressedAt } (app.js knows these;
+// pressedAt: when Play was pressed, when that was earlier than this load, i.e. after the Getting it ready screen).
+// app.js calls opening() when Play is pressed, begin(session, opts) when a video is loaded into the player,
+// leave(session) when it is taken out, and failed(busy) when the player shows an error card.
+export function createPlaybackPulse({ video, facts, post = send, clock = () => performance.now(), wall = () => Date.now() }) {
+  let rec = null;       // the sitting in the player
+  let pressed = null;   // when Play was last pressed
+  const outbox = [];    // closed sittings waiting to go out
+
+  const read = (session) => { try { return facts(session) || {}; } catch { return {}; } };
+  function capture(r) {
+    const f = read(r.session);
+    if (f.kind) r.facts = f;
+    if (f.cast) r.cast = true;
+    if (video.videoHeight > r.height) r.height = video.videoHeight;
+  }
+  function payload(r, done) {
+    const snap = r.snap || r.t.snapshot(clock());
+    const f = r.facts;
+    return {
+      sid: r.sid, seq: ++r.seq, age: Math.max(0, Math.round(wall() - r.openedWall)),
+      kind: f.kind, id: f.id, about: f.about, src: sourceKind({ kind: f.kind, quality: f.quality, cast: r.cast }), served: f.served || undefined,
+      h: r.height || undefined, ...snap, fit: Boolean(f.fit) || undefined, mbps: knownMbps() ?? undefined,
+      room: Boolean(f.room) || undefined, live: Boolean(f.live) || undefined,
+      touch: navigator.maxTouchPoints > 1 || undefined, done: done || undefined,
+    };
+  }
+  // Everything waiting, plus the open sitting when something worth knowing changed since it last went out.
+  function flush(force = false) {
+    const list = outbox.splice(0);
+    if (rec && !rec.left) {
+      const snap = rec.t.snapshot(clock());
+      const sig = signature(snap);
+      if (worthSending(snap) && (sig !== rec.sent || (force && snap.played - rec.sentPlayed >= 60))) {
+        capture(rec);
+        rec.sent = sig; rec.sentPlayed = snap.played;
+        list.push(payload(rec, false));
+      }
+    }
+    if (list.length) post({ sessions: list.slice(-8) });
+  }
+  function finish() {
+    if (!rec) return;
+    const r = rec;
+    rec = null;
+    clearTimeout(r.timer);
+    r.snap = r.snap || r.t.snapshot(clock());
+    if (worthSending(r.snap)) outbox.push(payload(r, true));
+    flush();
+  }
+
+  function opening() { pressed = clock(); }
+  function begin(session, opts = {}) {
+    const f = read(session);
+    const t = clock();
+    if (!TRACKED.includes(f.kind) || !f.id) { finish(); pressed = null; return; }
+    const key = `${f.kind}:${f.id}`;
+    const s = rec?.t.state;
+    // The same video again (Try again, a reconnect, another quality or sound track): the sitting carries on.
+    if (rec && rec.key === key && (opts.startAt > 0 || opts.prepared || s.brokeAt != null || s.card || (s.errors > 0 && s.startMs == null))) {
+      clearTimeout(rec.timer);
+      rec.session = session; rec.left = false; rec.snap = null;
+      rec.t.carryOn(t);
+      pressed = null;
+      return;
+    }
+    finish();
+    let opened = pressed != null && t - pressed < 15000 ? pressed : t; // the press, when this load came from one
+    const waited = f.pressedAt > 0 ? wall() - f.pressedAt : 0;          // Getting it ready: the press was a while ago
+    if (waited > 0 && waited < 30 * 60 * 1000) opened = Math.min(opened, t - waited);
+    pressed = null;
+    rec = { sid: randomId(), seq: 0, key, session, facts: f, t: createTracker(opened), openedWall: wall() - (t - opened),
+      height: 0, cast: Boolean(f.cast), left: false, snap: null, sent: null, sentPlayed: 0, timer: null };
+  }
+  function leave(session) {
+    if (!rec || rec.session !== session || rec.left) return;
+    const t = clock();
+    capture(rec); // while the video is still in the player
+    rec.t.left(t);
+    rec.left = true;
+    rec.snap = rec.t.snapshot(t);
+    // A moment's grace: a reload of the same video (begin) picks the sitting up again instead of closing it.
+    rec.timer = setTimeout(finish, 1200);
+  }
+  function failed(busy = false) { if (rec && !rec.left) rec.t.failed(clock(), busy); }
+
+  // Events only count while a sitting is in the player (not between a video being taken out and the next one).
+  const live = () => (rec && !rec.left ? rec.t : null);
+  const on = (name, fn) => video.addEventListener(name, () => { const t = live(); if (t) fn(t, clock()); });
+  on('loadstart', (t) => t.loadstart());
+  on('loadedmetadata', (t, at) => t.metadata(at, video.paused));
+  on('play', (t, at) => t.play(at));
+  on('playing', (t, at) => { t.playing(at); capture(rec); });
+  on('waiting', (t, at) => t.waiting(at, { seeking: video.seeking, paused: video.paused }));
+  on('seeking', (t, at) => t.seek(at));
+  on('seeked', (t, at) => t.seek(at));
+  on('canplay', (t, at) => t.canplay(at, video.paused));
+  on('resize', () => capture(rec));
+  on('error', (t, at) => t.error(at, video.error?.code || 0));
+  on('pause', (t, at) => { t.pause(at); if (!video.ended) flush(); });
+  on('ended', (t, at) => { t.ended(at); flush(true); });
+  // The page is hidden or going: whatever is known now goes out (an open sitting stays open: the page may come back).
+  const goingAway = () => { if (rec?.left) finish(); else flush(true); };
+  document.addEventListener('visibilitychange', () => {
+    const t = live();
+    if (document.hidden) { t?.hidden(clock()); goingAway(); } else t?.shown(clock());
+  });
+  window.addEventListener('pagehide', goingAway);
+
+  return { opening, begin, leave, failed };
+}

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Lilin's nightly janitor: Cloudflare Access seats, the quarantine folder, broken videos and the subtitle doctor
+// Lilin's nightly janitor: Cloudflare Access seats, the quarantine folder, broken videos, the subtitle doctor and rough nights
 // (what each part does: src/janitor.js). Run it from a nightly scheduled task, e.g. on Windows
 // scripts/windows/install-janitor-task.ps1, or cron: `0 5 * * * cd /opt/lilin && node tools/janitor.mjs`.
 //
 //   node tools/janitor.mjs              do it, write the report, send the summary when something needs attention
 //   node tools/janitor.mjs --dry-run    change nothing (no seats freed, nothing deleted, no state saved, nothing sent)
-//   --only seats,quarantine,sweep,subdoctor    run only these parts
+//   --only seats,quarantine,sweep,subdoctor,pulse    run only these parts
 //   --sweep-max N                       check at most N videos this run (default JANITOR_SWEEP_MAX_FILES, 1500)
 //   --no-notify                         don't send the summary
 //
@@ -21,6 +21,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { DATA_DIR, CACHE_DIR } from '../src/paths.js';
 import * as janitor from '../src/janitor.js';
+import { sessionFromRow } from '../src/pulse-rules.js';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -31,14 +32,26 @@ const wants = (part) => !only || only.includes(part);
 const cfg = janitor.settings(process.env, { dataDir: DATA_DIR, cacheDir: CACHE_DIR });
 const sweepMax = value('--sweep-max') != null ? Number(value('--sweep-max')) : cfg.sweepMaxFiles;
 
-// The identities with a Lilin account, read straight from the database (read-only; the server may be running).
-async function knownEmails() {
+// The database, read-only (the server may be running).
+function openDb() {
   const emitWarning = process.emitWarning;
   process.emitWarning = (w, ...rest) => (/SQLite/.test(String(w?.message || w)) ? undefined : emitWarning.call(process, w, ...rest));
   const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
   process.emitWarning = emitWarning;
-  const db = new DatabaseSync(path.join(DATA_DIR, '.lilin.db'), { readOnly: true });
+  return new DatabaseSync(path.join(DATA_DIR, '.lilin.db'), { readOnly: true });
+}
+// The identities with a Lilin account.
+async function knownEmails() {
+  const db = openDb();
   try { return db.prepare('SELECT email FROM users').all().map((r) => String(r.email).toLowerCase()); } finally { db.close(); }
+}
+// Pulse: the playback sessions the web player reported that were heard from since `since`, with each person's name.
+function pulseSessions(since) {
+  const db = openDb();
+  try {
+    return db.prepare('SELECT p.*, u.name AS person FROM playback_health p LEFT JOIN users u ON u.id = p.user_id WHERE p.updated >= ? ORDER BY p.started').all(since)
+      .map((r) => ({ ...sessionFromRow(r), name: r.person || null }));
+  } finally { db.close(); }
 }
 
 // One run at a time (a slow sweep must not overlap the next night's).
@@ -69,6 +82,7 @@ try {
   await run('seats', () => janitor.seats({ cfg, knownEmails, dryRun }));
   await run('quarantine', () => janitor.quarantine({ cfg, state, dryRun }));
   await run('subdoctor', () => janitor.subdoctor({ cfg, state, dryRun }));
+  await run('pulse', () => janitor.pulse({ state, sessions: pulseSessions, dryRun }));
   await run('sweep', () => janitor.sweep({ cfg, state, dryRun, maxFiles: sweepMax }));
   if (!dryRun) {
     state.lastRun = started;
