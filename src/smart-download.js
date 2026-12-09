@@ -576,18 +576,16 @@ async function runSeason(job, spec, deps) {
   } else {
     // ---- episode by episode: what's still missing ----
     const list = missing || Array.from({ length: MAX_EPISODES }, (_, i) => i + 1);
-    let missesInARow = 0;
-    for (const ep of list) {
-      if (covered.has(ep)) continue;
-      if (!missing && have.has(ep)) continue;
-      job.step = `Looking for episode ${ep}${job.total ? ` of ${job.total}` : ''}…`;
-      const found = await findEpisode(job, season, ep, { ...want, freeBytes }, deps, ctx);
-      if (!found.pick) {
-        job.unavailable.push({ episode: ep, reason: found.why });
-        if (!missing && ++missesInARow >= 2) { job.unavailable.splice(-2); break; } // two misses in a row: past the last episode
-        continue;
-      }
-      missesInARow = 0;
+    // A few chosen episodes (the next ones of a show: Keep ahead, Continue watching brought back): like one episode,
+    // each without a lively release of its own comes from a lively pack, with only the chosen ones switched on.
+    // (2026-12-08: the 100 restored Continue watching rows asked for three episodes each. Old shows and anime got dead
+    // single releases, foreign-language ones or nothing, with 200-seeder packs right there: Dexter S02, Monster, K-ON!.)
+    const chosen = Boolean(only && missing && aired);
+    const packWant = { ...want, freeBytes, type: 'tv', season, episodes: aired?.length || 0, missing: list.length };
+    let packs = null; // looked up once, for the first episode that needs it
+    const viaPack = [];
+    const single = async (ep, found, why = null) => {
+      if (!found.pick) { job.unavailable.push({ episode: ep, reason: why || found.why }); return; }
       try {
         const added = await add(found.pick, 'tv', spec, deps, needOf(found.pick, want, 'episode'));
         deps.inOrder?.(added, season);
@@ -599,6 +597,32 @@ async function runSeason(job, spec, deps) {
         if (e.status === 503) throw e;
         job.unavailable.push({ episode: ep, reason: e.message || String(e) });
       }
+    };
+    let missesInARow = 0;
+    for (const ep of list) {
+      if (covered.has(ep)) continue;
+      if (!missing && have.has(ep)) continue;
+      job.step = `Looking for episode ${ep}${job.total ? ` of ${job.total}` : ''}…`;
+      const found = await findEpisode(job, season, ep, { ...want, freeBytes }, deps, ctx);
+      if (chosen && !(found.pick && found.pick.seeders >= SINGLE_HEALTHY && !foreignSubs(found.pick.name, want.audioLang))) {
+        packs ??= findPack(job, season, list.filter((e) => !covered.has(e)), packWant, deps, ctx)
+          .catch((e) => { if (e.status === 503) throw e; return { pick: null, rest: [] }; });
+        const pack = (await packs).pick;
+        // (An anime batch says which of the episodes it holds; a season pack's file list does, once it's added.)
+        if (pack && (!pack.coveredEpisodes || pack.coveredEpisodes.includes(ep)) && packFirst(found.pick, pack, want.audioLang)) { viaPack.push({ ep, found }); continue; }
+      }
+      if (!found.pick) {
+        job.unavailable.push({ episode: ep, reason: found.why });
+        if (!missing && ++missesInARow >= 2) { job.unavailable.splice(-2); break; } // two misses in a row: past the last episode
+        continue;
+      }
+      missesInARow = 0;
+      await single(ep, found);
+    }
+    if (viaPack.length) {
+      await episodesFromPack(job, spec, deps, { season, pack: (await packs).pick, list: viaPack, aired, packWant, ctx, covered, single });
+      job.added.sort((a, b) => (a.episode ?? a.episodes?.[0] ?? 0) - (b.episode ?? b.episodes?.[0] ?? 0));
+      job.unavailable.sort((a, b) => a.episode - b.episode);
     }
   }
   // Nothing from the torrent sites: what they couldn't find may still be on SVT Play.
@@ -748,7 +772,14 @@ async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, cover
       const spares = [...(found.pick ? [found.pick] : []), ...pack.rest.map(asSpare)].slice(0, 2);
       // Watched now: only its file is switched on once the file list is there (cold-start.js). Otherwise the same here.
       if (!coldStart(added, pack.pick, spares, spec, deps, { kind: 'episode', season, episode: ep, pack: true })) {
-        await deps.trimPack?.(added.link, season, others, ctx, { only: ep });
+        const trim = await deps.trimPack?.(added.link, season, others, ctx, { only: ep });
+        // Its file list has no such episode: nothing was switched off, so it's removed instead of downloading whole,
+        // and the episode's own release (if any) is used after all.
+        if (trim?.covered && !trim.covered.has(ep)) {
+          await deps.removePack?.(added.link);
+          job.added.pop(); covered.delete(ep);
+          throw new Error('The pack didn’t have this episode.');
+        }
       }
       return;
     } catch (e) {
@@ -773,14 +804,47 @@ async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, cover
   }
 }
 
-// The packs holding episode `ep` of this season: { pick, rest } (rest: the next one or two, for spares). Season packs
-// first; without one, sets of several seasons that include it ("S01-S10"), sized per episode across all of them.
+// Chosen episodes (list: [{ ep, found }], found = findEpisode's answer for it) from one pack, with only them switched
+// on. An episode the pack turns out not to hold (its file list says so), or every one when the pack can't be added,
+// goes back to its own release (single(ep, found, why)), however thin.
+async function episodesFromPack(job, spec, deps, { season, pack, list, aired, packWant, ctx, covered, single }) {
+  const eps = list.map((x) => x.ep);
+  let held = [], why = null;
+  try {
+    const added = await add(pack, 'tv', spec, deps, needOf(pack, packWant, 'pack'));
+    deps.inOrder?.(added, season);
+    const others = new Set(aired.filter((e) => !eps.includes(e)));
+    // Someone else's download of the same pack: these episodes are switched on in it, nothing off.
+    const trim = added.existing ? await deps.reopenPack?.(added.link, season, others, ctx) : await deps.trimPack?.(added.link, season, others, ctx, { only: eps });
+    held = trim?.covered ? eps.filter((e) => trim.covered.has(e)) : eps; // no file list yet: the name is all there is to go on
+    if (!held.length) {
+      why = 'The pack didn’t have this episode.';
+      if (!added.existing) await deps.removePack?.(added.link); // never left to download whole
+    } else {
+      held.forEach((e) => covered.add(e));
+      job.added.push({ pack: true, name: pack.name, quality: pack.quality, episodes: held, seeders: pack.seeders, size: pack.size || null, hash: added.hash || null });
+      const alone = list.filter((x) => x.found.pick).map((x) => `E${pad(x.ep)}: ${x.found.pick.seeders}`).join(', ');
+      deps.log?.(`[smart] ${job.title} S${pad(season)} ${episodeList(held)}: from the pack ${pack.name} (${pack.seeders} seeders${alone ? `; alone, ${alone}` : ', no releases of the episodes alone'})`);
+    }
+  } catch (e) {
+    if (e.status === 503) throw e;
+    why = e.message || String(e);
+  }
+  for (const { ep, found } of list) if (!held.includes(ep)) await single(ep, found, why);
+}
+
+// The packs holding episode `ep` of this season (or, given a list, as many of those episodes as any pack does):
+// { pick, rest } (rest: the next one or two, for spares). Season packs first; without one, sets of several seasons
+// that include it ("S01-S10"), sized per episode across all of them.
 async function findPack(job, season, ep, want, deps, ctx) {
+  const eps = [].concat(ep);
   if (ctx) {
-    const good = (r) => !r.cam && r.seeders >= GOOD_SEEDERS && usable(r) && seasonPacks([r], ctx, season, [ep]).length > 0;
+    const good = (r) => !r.cam && r.seeders >= GOOD_SEEDERS && usable(r) && seasonPacks([r], ctx, season, eps).length > 0;
     const lists = await Promise.all(packQueries(ctx, season).slice(0, 3).map((q) => search(q, 'all', deps, patience(job, good))
       .catch((e) => { if (e.status === 503) throw e; return []; })));
-    const packs = seasonPacks(unique(lists.flat()).filter(usable).filter((r) => !r.cam && r.seeders >= 2), ctx, season, [ep]);
+    const all = seasonPacks(unique(lists.flat()).filter(usable).filter((r) => !r.cam && r.seeders >= 2), ctx, season, eps);
+    const most = Math.max(0, ...all.map((p) => p.covers));
+    const packs = all.filter((p) => p.covers === most);
     return withRest(packs, (l) => choose(l, want, 'pack'));
   }
   const titles = showNames(job);

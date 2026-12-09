@@ -311,3 +311,97 @@ test('a film’s better copy is asked for once the quick one plays well; a film 
     assert.deepEqual(w.log.filter(([a]) => a === 'follow'), better ? [['follow', 'movie', 'the remux']] : []);
   }
 });
+
+// ---------- a few chosen episodes (Keep ahead, Continue watching brought back) ----------
+// 2026-12-08: after the library was rebuilt, each Continue watching row asked for its next three episodes. Only a
+// single missing episode ever looked at packs, so old shows got dead or foreign single releases, or nothing:
+// "Dexter S02: 4 episodes on the way" (all four at 0 seeders for 8 hours, next to a 231-seeder season pack),
+// "Monster S01: Couldn't find good copies of E21, E22, E23" (236-seeder batch), an Italian NANA, a raw K-ON!.
+const dexterDeps = (over = {}) => {
+  const log = { added: [], trims: [], removed: [], lines: [] };
+  const pack = results([['Dexter..S02.COMPLETE.1080p.10bit.BluRay.6CH.x265.HEVC-PSA', 231, 5.2 * GB]]);
+  const singles = {
+    1: results([['Dexter.S02E01.PREAIR.DVDRip.XviD-SiTV - CT -', 1, 0.35 * GB]]),
+    2: [],
+    3: results([['Dexter S02E03 An Inconvenient Lie 1080p BluRay x264-LIVELY', 180, 1.5 * GB]]),
+  };
+  const deps = {
+    parseName, seasonEpisodes: async () => ({ episodes: Array.from({ length: 12 }, (_, i) => ({ episode: i + 1, aired: true })) }),
+    haveEpisodes: async () => owned(),
+    searchTorrents: async (q) => ({ results: /S02E0(\d)|2x0(\d)/.test(q) ? singles[Number(/S02E0(\d)|2x0(\d)/.exec(q).slice(1).find(Boolean))] || [] : /S02|Season 2/.test(q) ? pack : [] }),
+    addDownload: async ({ link, name }) => { log.added.push(name); return { existing: false, hash: hashOf(link) }; },
+    trimPack: async (link, season, others, ctx, opts) => { log.trims.push({ season, others: others.size, only: opts?.only }); return { covered: new Set(opts.only) }; },
+    removePack: async (link) => log.removed.push(link),
+    log: (line) => log.lines.push(line),
+    ...over,
+  };
+  return { deps, log };
+};
+
+test('chosen episodes: the ones without a lively release of their own come from the pack, only they switched on', async () => {
+  const { deps, log } = dexterDeps();
+  const job = await wait(startSmartJob({ type: 'tv', title: 'Dexter', season: 2, episodes: [1, 2, 3], requester: 1, background: true, want: {} }, deps));
+  assert.equal(job.outcome, 'started');
+  assert.equal(job.message, '3 episodes on the way');
+  assert.deepEqual(log.added, ['Dexter S02E03 An Inconvenient Lie 1080p BluRay x264-LIVELY', 'Dexter..S02.COMPLETE.1080p.10bit.BluRay.6CH.x265.HEVC-PSA'],
+    'the lively single as it is; the dead single (1 seeder) and the missing one from the pack, added once');
+  assert.deepEqual(log.trims, [{ season: 2, others: 10, only: [1, 2] }]);
+  assert.deepEqual(job.added.map((a) => [a.pack ? a.episodes : a.episode, Boolean(a.pack)]), [[[1, 2], true], [3, false]]);
+  assert.match(log.lines.join('\n'), /Dexter S02 E01, E02: from the pack Dexter\.\.S02\.COMPLETE.*231 seeders; alone, E01: 1\)/);
+});
+
+test('chosen episodes: one the pack turns out not to hold goes back to its own release, or is reported', async () => {
+  // The file list has E01 only: E02 (no release of its own) is reported, nothing else of the pack downloads.
+  const { deps, log } = dexterDeps({ trimPack: async (link, season, others, ctx, opts) => ({ covered: new Set([1]), only: opts.only }) });
+  const job = await wait(startSmartJob({ type: 'tv', title: 'Dexter', season: 2, episodes: [1, 2], requester: 1, background: true, want: {} }, deps));
+  assert.equal(job.outcome, 'partial');
+  assert.deepEqual(job.added.map((a) => a.episodes), [[1]]);
+  assert.deepEqual(job.unavailable, [{ episode: 2, reason: 'Nothing found.' }]);
+  assert.equal(log.removed.length, 0);
+  // The pack holds neither: it's removed (never left to download whole) and E01's own thin release is used after all.
+  const none = dexterDeps({ trimPack: async () => ({ covered: new Set() }) });
+  const job2 = await wait(startSmartJob({ type: 'tv', title: 'Dexter', season: 2, episodes: [1, 2], requester: 2, background: true, want: {} }, none.deps));
+  assert.equal(none.log.removed.length, 1);
+  assert.deepEqual(none.log.added, ['Dexter..S02.COMPLETE.1080p.10bit.BluRay.6CH.x265.HEVC-PSA', 'Dexter.S02E01.PREAIR.DVDRip.XviD-SiTV - CT -']);
+  assert.deepEqual(job2.added.map((a) => [a.episode, Boolean(a.pack)]), [[1, false]]);
+  assert.deepEqual(job2.unavailable, [{ episode: 2, reason: 'The pack didn’t have this episode.' }]);
+});
+
+test('chosen episodes with lively releases of their own never bring a pack; someone else’s pack is joined, not trimmed', async () => {
+  const lively = (e) => results([[`Dexter.S02E0${e}.1080p.WEB.H264-FINE`, 90, 1.5 * GB]]);
+  const { deps, log } = dexterDeps({ searchTorrents: async (q) => { const m = /S02E0(\d)/.exec(q); return { results: m ? lively(m[1]) : [] }; } });
+  await wait(startSmartJob({ type: 'tv', title: 'Dexter', season: 2, episodes: [4, 5], requester: 1, background: true, want: {} }, deps));
+  assert.deepEqual(log.added, ['Dexter.S02E04.1080p.WEB.H264-FINE', 'Dexter.S02E05.1080p.WEB.H264-FINE']);
+  assert.equal(log.trims.length, 0);
+  const reopened = [];
+  const shared = dexterDeps({ addDownload: async ({ link }) => ({ existing: true, hash: hashOf(link) }),
+    reopenPack: async (link, season, others) => { reopened.push([season, others.size]); return { covered: new Set([1, 2]) }; } });
+  const job = await wait(startSmartJob({ type: 'tv', title: 'Dexter', season: 2, episodes: [1, 2], requester: 3, background: true, want: {} }, shared.deps));
+  assert.deepEqual(reopened, [[2, 10]]);
+  assert.equal(shared.log.trims.length, 0);
+  assert.equal(job.message, '2 episodes on the way');
+});
+
+test('anime, chosen episodes: the batch holding them beats dead and foreign single releases (Monster E21-23)', async () => {
+  const ctx = { v: 3, type: 'tv', id: 30981, title: 'Monster', year: 2004, keys: [showKey('Monster')], queryTitles: ['Monster'],
+    seasons: [{ n: 1, count: 74, start: 1, first: 1, year: null }],
+    entries: alignEntries([{ n: 1, count: 74, start: 1, first: 1, year: null }], [{ titles: ['Monster'], keys: [showKey('Monster')], episodes: 74 }]) };
+  const rows = results([
+    ['[Anime Time] Monster (2004 - 2005) Complete [Dual Audio] [DVD][480p][HEVC 10bit x265][AAC][Eng Sub] [Batch]', 236, 11 * GB],
+    ['[Fansub-VOSTFR] Monster - 21 VOSTFR [720p].mkv', 3, 0.3 * GB],
+  ]);
+  const { deps, log } = dexterDeps({ seasonEpisodes: async () => ({ episodes: Array.from({ length: 74 }, (_, i) => ({ episode: i + 1, aired: true })) }),
+    searchTorrents: async () => ({ results: rows }) });
+  const job = await wait(startSmartJob({ type: 'tv', title: 'Monster', season: 1, episodes: [21, 22, 23], requester: 1, background: true, anime: ctx, want: {} }, deps));
+  assert.equal(job.message, '3 episodes on the way');
+  assert.deepEqual(log.added, ['[Anime Time] Monster (2004 - 2005) Complete [Dual Audio] [DVD][480p][HEVC 10bit x265][AAC][Eng Sub] [Batch]']);
+  assert.deepEqual(log.trims, [{ season: 1, others: 71, only: [21, 22, 23] }]);
+});
+
+test('one episode in the background: a pack whose file list lacks it is removed, never left to download whole', async () => {
+  const { deps, log } = dexterDeps({ trimPack: async () => ({ covered: new Set() }) });
+  const job = await wait(startSmartJob({ type: 'tv', title: 'Dexter', season: 2, episodes: [1], requester: 4, background: true, want: {} }, deps));
+  assert.equal(log.removed.length, 1);
+  assert.deepEqual(log.added, ['Dexter..S02.COMPLETE.1080p.10bit.BluRay.6CH.x265.HEVC-PSA', 'Dexter.S02E01.PREAIR.DVDRip.XviD-SiTV - CT -']);
+  assert.deepEqual(job.added.map((a) => [a.episode, Boolean(a.pack)]), [[1, false]]);
+});

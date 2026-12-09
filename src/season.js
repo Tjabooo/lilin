@@ -155,12 +155,13 @@ export function packFileEpisodes(name, seasonNo, ctx = null) {
 // it can be read, it's left whole. keepOthers: leave such files as they are (a pack someone picked by hand).
 export function packPlan(files, seasonNo, owned, { ctx = null, only = null, isVideo = () => true, keepOthers = false } = {}) {
   const covered = new Set(), skip = [], others = [];
+  const wanted = only == null ? null : [].concat(only); // one episode, or a few chosen ones
   files.forEach((f, i) => {
     const index = f.index ?? i;
     const video = isVideo(f.name);
     const eps = video ? packFileEpisodes(f.name, seasonNo, ctx) : [];
-    if (only != null) {
-      if (eps.includes(only)) eps.forEach((e) => covered.add(e));
+    if (wanted) {
+      if (eps.some((e) => wanted.includes(e))) eps.forEach((e) => covered.add(e));
       else if (f.priority !== 0) skip.push(index);
       return;
     }
@@ -174,7 +175,7 @@ export function packPlan(files, seasonNo, owned, { ctx = null, only = null, isVi
     if (eps.every((e) => owned.has(e))) skip.push(index);
     else eps.forEach((e) => covered.add(e));
   });
-  if (only != null) return { covered, skip: covered.size ? skip : [], allOwned: false };
+  if (wanted) return { covered, skip: covered.size ? skip : [], allOwned: false };
   // (Nothing new in it: nothing is switched off, the caller decides what happens to it.)
   return { covered, skip: !covered.size ? [] : keepOthers ? skip : [...skip, ...others], allOwned: !covered.size && skip.length > 0 };
 }

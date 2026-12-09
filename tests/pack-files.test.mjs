@@ -56,6 +56,14 @@ test('one episode to watch from the batch switches on that file only', () => {
   assert.deepEqual(plan.skip, aotPack.map((f) => f.index).filter((i) => i !== 12));
 });
 
+test('a few chosen episodes from the batch switch on those files only (Keep ahead, a restored Continue watching)', () => {
+  const plan = packPlan(aotPack, 1, new Set(), { ctx: aot, isVideo: video, only: [13, 14, 99] });
+  assert.deepEqual([...plan.covered], [13, 14], 'an episode the batch lacks (99) is simply not covered');
+  assert.deepEqual(plan.skip, aotPack.map((f) => f.index).filter((i) => i !== 12 && i !== 13));
+  const none = packPlan(aotPack, 1, new Set(), { ctx: aot, isVideo: video, only: [98, 99] });
+  assert.deepEqual([[...none.covered], none.skip], [[], []], 'none of them in it: nothing switched off, the caller removes it');
+});
+
 test('extras inside a season pack never pass for episodes', () => {
   const R = 'Fringe (2008) Season 1 S01 + Extras (1080p BluRay x265 HEVC 10bit AAC 5.1 Silence)';
   const files = [

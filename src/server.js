@@ -84,6 +84,7 @@ import { createVibes } from './vibes.js'; // vibes: Discover's Moods
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
 import { createTorrentLine, isLocalUrl } from './torrent-line.js';
+import { LateTrims } from './late-trim.js'; // a pack's trim, applied when its file list comes late
 import { SwarmClock, tunnelState, deadFor } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
 import { finishedAction, StuckAtEnd } from './finished-downloads.js';
 import * as versions from './versions.js';
@@ -2675,11 +2676,26 @@ async function reopenPack(link, seasonNo, owned, { timeout = 45000, ctx = null, 
 // only: one episode wanted from the pack (a first watch, smart-download.js): every other file is switched off, other
 // seasons' too (a set of every season). Files that aren't this season's episodes go off too (season.js packPlan),
 // unless keepOthers (a pack someone picked by hand).
+// The file list didn't come in time: the same trim is applied when it does (late-trim.js), so the pack never downloads whole.
+const lateTrims = new LateTrims({
+  exists: async (hash) => Boolean((await qbit(`/api/v2/torrents/info?hashes=${hash}`))[0]),
+  files: (hash) => qbit(`/api/v2/torrents/files?hash=${hash}`),
+  skip: async (hash, indexes) => {
+    await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash, id: indexes.join('|'), priority: '0' }) });
+    torrentFilesCache.delete(hash); torrentInventory.at = 0;
+  },
+  remove: async (hash) => {
+    await qbitRequest('/api/v2/torrents/delete', { method: 'POST', body: new URLSearchParams({ hashes: hash, deleteFiles: 'true' }) });
+    torrentFilesCache.delete(hash); torrentInventory.at = 0;
+  },
+  isVideo: (name) => isVideo(name), log: (line) => console.log(line),
+});
+setInterval(() => { if (QBIT_URL) lateTrims.round().catch(() => {}); }, 15e3).unref();
 async function trimSeasonPack(link, seasonNo, owned, { timeout = 45000, ctx = null, only = null, keepOthers = false } = {}) {
   const hash = accounts.magnetHash(link);
   if (!hash) return null;
   const files = await packFilesOf(hash, timeout);
-  if (!files.length) return null;
+  if (!files.length) { lateTrims.add(hash, { seasonNo, owned, ctx, only, keepOthers }); return null; }
   const { covered, skip, allOwned } = season.packPlan(files, seasonNo, owned, { ctx, only, isVideo, keepOthers });
   if (skip.length) await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash, id: skip.join('|'), priority: '0' }) });
   torrentFilesCache.delete(hash);
