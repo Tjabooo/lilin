@@ -1,0 +1,66 @@
+/* player-qol (player-qol.js): What did they say?, hold for 2×, the episode's map on the seek bar, ambient glow.
+   The player is always dark (it sits over the picture), so these use the player's own bone/accent/support tokens
+   (phase.css: --ph-pb, --ph-pa, --ph-support-pic), which follow every theme and each account's accent. */
+
+/* ---- What did they say? (the speech bubble before the volume) ---- */
+.player.party-guest .said-btn { display: none; } /* only the host can rewind a room */
+/* A phone's row is nearly full when everything shows at once (AirPlay, picture in picture, Medialog, a room): with one
+   more button the buttons give a few px each instead of the row spilling over the edge. */
+@media (max-width: 520px) { .pc-row .pc-btn { flex: 0 1 40px; min-width: 32px; } }
+.pc-row > .said-btn.is-peek { color: var(--ph-pa, var(--bulb)); } /* lit while the borrowed subtitles show */
+
+/* ---- hold for 2× ---- */
+/* A long press on the picture is ours: no text selection or iOS callout under the finger. */
+.player-stage { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.hold-pill {
+  position: absolute; z-index: 3; top: 64px; left: 50%; translate: -50% 0; /* top: set at each hold, just inside the picture */
+  display: flex; align-items: center; gap: 5px; padding: 7px 12px 7px 14px; border-radius: 999px;
+  font: 650 12.5px/1 var(--body); letter-spacing: .12em; font-variant-numeric: tabular-nums;
+  color: var(--ph-pb, #F4EEE8); background: rgb(0 0 0 / .45); box-shadow: inset 0 0 0 1px rgb(244 238 232 / .45);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .12s linear, visibility 0s .12s;
+}
+.hold-pill svg { width: 13px; height: 13px; fill: currentColor; stroke: none; }
+.player.is-hold .hold-pill { opacity: 1; visibility: visible; transition: opacity .12s linear, visibility 0s; }
+
+/* ---- the episode's map on the seek bar ---- */
+/* Stretches of the track in a tint, a little thicker than the hairline, under the played line. Two families, so the
+   map never looks like the played line (the accent): the support colour for what opens an episode (recap in dashes,
+   intro solid), bone for what closes it (credits dim, what comes after them bright). */
+.seek-map { position: absolute; inset: 0; pointer-events: none; }
+.seek-seg { position: absolute; top: -2px; bottom: -2px; min-width: 3px; border-radius: 1px; background: var(--seg); }
+.seek-map .is-recap, .seek-legend .is-recap { --seg: color-mix(in srgb, var(--ph-support-pic, #E9B8A4) 80%, transparent); }
+.seek-map .is-intro, .seek-legend .is-intro { --seg: color-mix(in srgb, var(--ph-support-pic, #E9B8A4) 80%, transparent); }
+.seek-map .is-credits, .seek-legend .is-credits { --seg: rgb(244 238 232 / .42); }
+.seek-map .is-after, .seek-legend .is-after { --seg: var(--ph-pb, #F4EEE8); }
+/* The recap is the intro's colour in dashes: both come before the story, only one of them is the titles. */
+.seek-seg.is-recap, .seek-legend .is-recap > i { background: repeating-linear-gradient(90deg, var(--seg) 0 3px, transparent 3px 6px); }
+/* A scene after the credits whose length nobody knows: a small flag at the very end. */
+.seek-seg.is-mark { left: auto !important; right: 0; width: 3px !important; top: -5px; bottom: -5px; }
+
+/* The legend: what the colours mean, while the bar is hovered, dragged or focused. */
+.seek-legend {
+  position: absolute; left: 0; right: 0; bottom: calc(100% - 4px);
+  display: flex; flex-wrap: wrap; gap: 3px 14px;
+  font: 600 10.5px/1.3 var(--body); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ph-pb, #F4EEE8); text-shadow: 0 1px 3px rgb(0 0 0 / .8);
+  opacity: 0; pointer-events: none; transition: opacity .15s ease;
+}
+.seek-legend > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.seek-legend > span > i { flex: none; width: 14px; height: 5px; border-radius: 1px; background: var(--seg); }
+.seek.is-dragging .seek-legend, .seek:focus-visible .seek-legend { opacity: 1; }
+@media (hover: hover) { .seek:hover .seek-legend { opacity: 1; } }
+/* The time (and the frame) above the pointer sits clear of the legend. */
+.seek.has-map .seek-tip { bottom: calc(100% + 6px + var(--seek-legend-h, 16px)); }
+
+/* ---- ambient glow ---- */
+/* Two layers of plain gradients behind the video; only their opacity moves (player-qol.js swaps them). */
+.ambient { position: absolute; inset: 0; z-index: -1; display: none; overflow: hidden; pointer-events: none; }
+.player.has-ambient:not(.is-credits) .ambient { display: block; }
+.player.has-ambient:not(.is-credits) video { background: transparent; }
+.ambient > i { position: absolute; inset: 0; opacity: 0; background-repeat: no-repeat; transition: opacity var(--amb-fade, 500ms) linear; will-change: opacity; }
+.ambient > i.on { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hold-pill, .player.is-hold .hold-pill, .seek-legend { transition: none; }
+}

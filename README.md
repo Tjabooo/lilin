@@ -36,6 +36,9 @@ Docker, and installs as a web app on your phone's home screen.
   optionally skipped automatically.
 - **Bedtime**: night mode evens out loud scenes and lifts voices; a sleep timer pauses after a set
   time or at the end of the episode.
+- **Player comforts**: *What did they say?* (R) goes back 10 s with subtitles for a moment; hold the picture
+  or Space for 2×; the seek bar shows where the recap, intro and credits are; an optional ambient glow
+  fills the space around the picture.
 - **Casting** to DLNA smart TVs and Apple TV, with a full-screen remote.
 - **TV apps** for Samsung (Tizen) and Android TV / Google TV: browse and play from the sofa, with Skip intro and Up next.
 - **Jellyfin**: the [Lilin plugin](https://github.com/Tjabooo/jellyfin-plugin-lilin) shows your
