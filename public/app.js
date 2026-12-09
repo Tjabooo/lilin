@@ -10,6 +10,8 @@ import { createSeekPreview } from './seek-preview.js';
 import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor } from './connection.js';
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
+import { createPlaybackPulse } from './pulse-beacon.js'; // pulse: how each sitting went, for House → Pulse
+import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drives' fill forecast
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
 import { SUB_SIZES, SUB_BACKGROUNDS, SUB_POSITIONS, subLook, subRaise, createNightAudio,
   SLEEP_MINUTES, sleepTimer, sleepSecondsLeft, sleepFade, sleepLabel } from './player-comfort.js';
@@ -5900,6 +5902,11 @@ function reportPlayerExit(s) {
     medialogUI.settle(watchAbout(s), { time: video.currentTime || 0, duration, closing: true });
   }
 }
+// pulse: how each sitting went (time to the first frame, stalls, errors), reported for House → Pulse (pulse-beacon.js).
+const playbackPulse = createPlaybackPulse({ video, facts: (s) => ({
+  kind: s.kind, id: mediaId(s), about: watchAbout(s), quality: s.quality, served: s.browserName, fit: Boolean(s.speedNote), live: Boolean(s.live), room: Boolean(party),
+  cast: Boolean(onTvVersion || video.webkitCurrentPlaybackTargetIsWireless || video.remote?.state === 'connected'),
+  pressedAt: readyRun?.handed ? readyRun.since : null }) });
 // "Loaded" for Activity: the picture actually started moving once (metadata alone can still hang on buffering).
 video.addEventListener('playing', () => {
   if (current && !current.loadedAt) current.loadedAt = Date.now();
@@ -8389,6 +8396,7 @@ document.addEventListener('keyup', (e) => { if (e.key === ' ' && playerKeyTarget
 // closes and Next episode, which keeps the same overlay, fullscreen element and history entry.
 function resetPlayerMedia() {
   reportPlayerExit(current); // Activity: before the save, which may mark it finished
+  playbackPulse.leave(current); // pulse: this sitting's health record closes
   saveProgress(true);
   momentsUI.stop(); // friends: leave Clip a moment
   ghostsUI.stop(); // ghost reactions
@@ -8485,6 +8493,7 @@ async function fitToConnection(f) {
 }
 
 async function loadPlayerMedia(f, opts = {}) {
+  if (!opts.fitted) playbackPulse.opening(); // pulse: Play was pressed (the connection check below counts as waiting)
   if (f.kind === 'lib' && !opts.fitted && !(opts.startAt > 0) && !opts.watchRoom && !party && !opts.prepared) {
     const token = ++fitToken;
     setSpinner(true);
@@ -8496,6 +8505,7 @@ async function loadPlayerMedia(f, opts = {}) {
   resetPlayerMedia();
   const session = current = { ...f, origin: f.origin || f, ready: false, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
+  playbackPulse.begin(session, opts); // pulse: a sitting begins (or carries on after Try again / a reconnect)
   if (opts.audioLanguage) session.carryAudio = audioLanguage(opts.audioLanguage); // picked on the Play now stream
   rememberOpenPlayer(f, opts); // a reload comes back to this video
   syncSettingsBtn();
@@ -8969,6 +8979,7 @@ let silentRetry = null; // { key, at }: the one quiet retry before "Can’t play
 // the play button and spinner under it are hidden (style.css), so nothing pokes out around it.
 function showPlayerError(text, { title = T('Something went wrong'), retry = retryPlayer, retryLabel = T('Try again'), busy = false } = {}) {
   if (gettingReady.active()) { readyRun = null; gettingReady.hide(true); } // the error card says what happened
+  playbackPulse.failed(busy); // pulse: the sitting hit an error (busy: reconnecting, not over yet)
   const err = $('#player-error');
   const action = (label, cls, onclick) => h('button', { type: 'button', class: cls, onclick: (e) => { e.stopPropagation(); onclick(); } }, label);
   err.replaceChildren(
@@ -9474,6 +9485,7 @@ const YOU_PAGES = {
   look: () => appearanceSection(),
   watching: () => watchingPage(),
   taste: () => tasteUi.page(), // taste: genres and favourites for For you
+  pulse: () => pulseUI.page(), // pulse: playback health, for members who may see Activity
   devices: () => devicesPage(),
   'download-settings': () => downloadPrefsPage(),
   ideas: () => { markIdeaAnswersSeen(); return [ideaBox()]; },
@@ -9615,6 +9627,7 @@ function youRowMeta(sub) {
     }
     case 'together': return T('Friends’ rooms, watch parties and Pick together');
     case 'activity': return T('Who watched what, and when');
+    case 'pulse': return T('How playback went for everyone'); // pulse
     case 'invite': return T('A one-time link for someone new');
     case 'account': return me.signIn || me.email || T('Home network');
     case 'look': {
@@ -9671,7 +9684,7 @@ function renderYouRows() {
   $('#you-rows').replaceChildren(h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean));
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
-const YOU_ICONS = { history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', invite: 'send',
+const YOU_ICONS = { history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
   account: 'lock', look: 'palette', watching: 'play', taste: 'magic', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
 const youIcon = (name) => h('span', { class: 'you-icon', 'aria-hidden': 'true' }, icon(name));
 // One of Your watching's tiles: its icon, how many there are, its name. The number waits for your profile ('·').
@@ -11188,6 +11201,14 @@ function activityDevice(entry) {
   return [T(entry.device), [loc?.city, country].filter(Boolean).join(', ') || T('Location unavailable')].filter(Boolean).join(' · ');
 }
 
+// ---------- pulse: playback health (pulse.js) ----------
+// House → Pulse for owners, You → Pulse for members who may see Activity; also the drives' fill forecast (diskRows).
+const pulseUI = createPulse({ h, api, people, segmented, clock, fmtBytes,
+  openTitle: (t, opener) => openDetails(t, opener),
+  openPerson: (s) => { state.activityPerson = s.user; setView(state.status?.admin ? 'house/activity' : 'you/activity'); },
+  // the page itself, or the House tiles (Pulse's tile says how the last 24 hours went)
+  rerender: () => { if (state.view === 'house' && (state.sub === 'pulse' || !state.sub)) renderHouse(); else if (state.view === 'you' && state.sub === 'pulse') redrawYouPage(); } });
+
 // ---------- house (server owner only) ----------
 // The home server's own health plus the machines that report in (laptop, desktop): house.js.
 async function loadHouse() {
@@ -11195,6 +11216,7 @@ async function loadHouse() {
   if (sub === 'screen-time') { await loadScreenTime(); return; }
   if (sub === 'people') { await loadPeople(); return; }
   if (sub === 'storage') { await loadStorage(); return; }
+  if (sub === 'pulse') { await pulseUI.load(); return; } // pulse
   if (sub === 'ideas') { await loadIdeas(); return; }
   if (sub === 'rules') return;
   const [r, l] = await Promise.allSettled([api('/api/house'), api(`/api/house/load?hours=${state.houseHours || 1}`)]);
@@ -11216,14 +11238,15 @@ function storagePage() {
   const d = storageView.data;
   if (storageView.error) return [h('p', { class: 'muted' }, storageView.error)];
   if (!d) return [h('p', { class: 'muted' }, T('Loading…'))];
-  const out = [h('p', { class: 'set-hint storage-intro' }, T('{0} on disk. Each person’s list is what they downloaded (something two people downloaded is under both). The server’s list is what nobody downloaded: Live TV picks, files copied in by hand and leftovers.', fmtBytes(d.total)))];
+  const out = [d.disk && h('div', { class: 'house-card storage-disk' }, diskRows([d.disk])), // pulse: the drive and when it fills
+    h('p', { class: 'set-hint storage-intro' }, T('{0} on disk. Each person’s list is what they downloaded (something two people downloaded is under both). The server’s list is what nobody downloaded: Live TV picks, files copied in by hand and leftovers.', fmtBytes(d.total)))];
   for (const sec of d.sections) {
     const title = sec.server ? T('The server itself') : sec.name;
     out.push(...foldGroup(`storage:${sec.id}`, 'h3', 'set-head storage-head', `${title} · ${fmtBytes(sec.size)}`, sec.groups.length,
       [h('ul', { class: 'rows storage' }, sec.groups.map((g) => storageRow(sec, g)))], false, true));
   }
   if (!d.sections.length) out.push(h('p', { class: 'muted' }, T('Nothing on the server yet.')));
-  return out;
+  return out.filter(Boolean);
 }
 function storageRow(sec, g) {
   const key = `${sec.id}|${g.title}|${g.year}`;
@@ -11474,7 +11497,8 @@ function diskRows(disks, label = (d) => (d.label ? T(d.label) : d.mount)) {
   return disks.map((d) => h('div', { class: 'house-disk' },
     h('span', { class: 'house-disk-name' }, label(d)),
     meter(d.used, d.size),
-    h('span', { class: 'house-disk-free' }, T('{0} free', fmtBytes(d.size - d.used)))));
+    h('span', { class: 'house-disk-free' }, T('{0} free', fmtBytes(d.size - d.used))),
+    pulseUI.forecastNote(d.forecast))); // pulse: "Full in about 23 days at this week's rate"
 }
 
 // ---------- house (owners) ----------
@@ -11494,6 +11518,7 @@ function renderHouse() {
   if (sub === 'screen-time') { body.replaceChildren(...screenTimeView()); return; }
   if (sub === 'people') { body.replaceChildren(...settingsGroups(peopleSettings(), T('People'))); return; }
   if (sub === 'storage') { body.replaceChildren(...storagePage()); return; }
+  if (sub === 'pulse') { body.replaceChildren(...pulseUI.page()); return; } // pulse: playback health
   if (sub === 'rules') { body.replaceChildren(...settingsGroups(ownerSettings(), T('Server rules'))); return; }
   if (sub === 'ideas') {
     body.replaceChildren(...settingsGroups(ideaInbox(), T('Ideas')));
@@ -11525,7 +11550,7 @@ function renderHouseHub(body) {
   const active = state.downloads.filter((d) => !d.done).length;
   const newIdeas = ideasView.loaded ? (ideasView.all || []).filter((i) => i.status === 'new').length + scoutWaiting(ideasView.scout) : 0;
   const tools = [
-    ...['house/activity', 'house/notes', 'house/clips', 'house/people', 'house/ideas'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
+    ...['house/activity', 'house/pulse', 'house/notes', 'house/clips', 'house/people', 'house/ideas'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
     { route: 'house/downloads', line: stuck ? T('Needs attention') : active ? T('Downloading · {0}', plural(active, 'download')) : T('What’s downloading, and what needs a look'),
       count: stuck, run: () => setView('house/downloads') },
     ...['house/storage'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
@@ -11534,6 +11559,7 @@ function renderHouseHub(body) {
   ];
   const lines = {
     'house/activity': T('Who watched what, and when'),
+    'house/pulse': pulseUI.line() || T('How playback went for everyone'),
     'house/notes': T('Notes to yourself, with files and reminders'),
     'house/clips': state.clips?.clips ? plural(state.clips.clips.length, 'clip') : T('Clips from your desktop, ready to trim and share'),
     'house/people': T('Who uses Lilin and what they may do'),
@@ -11559,6 +11585,7 @@ function renderHouseHub(body) {
 // Line glyphs for the House tiles (24 px grid, drawn with currentColor strokes like the ⋯ menu's).
 const HOUSE_GLYPHS = {
   'house/activity': '<path d="M2 12h4l2.5-6 4 12 3-9 2 3H22"/>',
+  'house/pulse': '<path d="M3 20V10M7.5 20v-6M12 20V4M16.5 20v-9M21 20v-5"/>',
   'house/notes': '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 15h7M9 19h4"/>',
   'house/clips': '<rect x="3" y="5" width="18" height="14"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   'house/people': '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.6 3-5.6 6-5.6s5.4 2 6 5.6"/><path d="M15.5 4.9a3.2 3.2 0 0 1 0 6.2M17.5 14.7c1.9.7 3.1 2.5 3.5 5.3"/>',

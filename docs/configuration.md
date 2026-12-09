@@ -186,7 +186,9 @@ Run it nightly: on Windows `scripts\windows\install-janitor-task.ps1` registers 
 elsewhere use cron. `--dry-run` shows what it would do and changes nothing. It frees Cloudflare Access seats
 when they run low, deletes old folders in the quarantine folder that carry a `MANIFEST.tsv` and a date in
 their name (`broken-downloads-20261205`), lists broken videos in the library (zero-filled downloads; report
-only, nothing is moved) and checks the subtitle doctor still runs. The summary goes to `JANITOR_NOTIFY_CMD`
+only, nothing is moved), checks the subtitle doctor still runs, and reads how playback went since the last
+run (House → Pulse): when someone had a rough session (3 or more stalls, more than 30 s to start, an error) the
+summary gets a "Rough nights" part with the counts and the three worst. The summary goes to `JANITOR_NOTIFY_CMD`
 only when something happened or needs you.
 
 | Setting | Default | Purpose |

@@ -20,6 +20,8 @@ import * as subsync from './subsync.js';
 import { SubDoctor } from './subdoctor.js';
 import * as activity from './activity.js';
 import * as house from './house.js';
+import * as pulse from './pulse.js'; // pulse: playback health (House → Pulse)
+import * as diskForecast from './disk-forecast.js'; // pulse: “Full in about N days” next to the Media drive
 import { createTvPairing } from './tv.js';
 import { createTvProfiles, DEVICE_HEADER as TV_DEVICE_HEADER } from './tv-profiles.js';
 import { tvPlay } from './tv-play.js'; // the TV apps' Play (play first)
@@ -310,6 +312,9 @@ house.initHouse({
   clipsDir: process.env.CLIPS_DIR ? path.resolve(process.env.CLIPS_DIR) : null,
   qbitCheck: QBIT_URL ? async () => (await qbitRequest('/api/v2/app/version')).ok : null,
 });
+// pulse: playback health beacons and the drives' fill forecast (own tables in the accounts database)
+pulse.initPulse({ nameForUser: accounts.displayNameFor, avatarForUser: accounts.avatarForEmail, idForUser: accounts.idForEmail });
+diskForecast.initDiskForecast({ dirs: [{ label: 'Media', dir: MEDIA_DIR }, { label: 'Clips', dir: process.env.CLIPS_DIR ? path.resolve(process.env.CLIPS_DIR) : null }] });
 load.initLoad({
   dataDir: DATA_DIR,
   mediaDir: MEDIA_DIR,
@@ -5176,6 +5181,16 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, { ok: true });
   }
+  // pulse: playback health (pulse.js). Everyone's player reports how each sitting went (start time, stalls, errors);
+  // the page reading them is for owners and whoever may see Activity.
+  if (p === '/api/pulse/beacon' && req.method === 'POST') {
+    await pulse.accept(req, await readJson(req, 16 * 1024), { userId: user.id, titleOf: playedTitle, fileOf: sourceFile });
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/pulse' && req.method === 'GET') {
+    if (!activity.isAdmin(req) && !user?.canSeeActivity) throw new HttpError(403, 'Only the server’s owner can see activity.');
+    return sendJson(res, 200, pulse.report());
+  }
   // Medialog (medialog.js). GET /api/medialog: connected or not, as whom, how syncing goes. /connect sends the browser to
   // Medialog's consent page and /callback brings it back. /sync reads the library again, /unlink disconnects. The player:
   // /settle { about, time, duration, finished, closing } after a video ends or closes (→ { prompt } when the rating popup
@@ -5567,7 +5582,7 @@ async function handleApi(req, res, url) {
         return { id: owner, server: owner === 'server', name: owner === 'server' ? null : u?.name || 'Someone who left', avatar: u?.avatar || null,
           size: list.reduce((n, g) => n + g.size, 0), groups: list };
       }).sort((a, b) => (a.server - b.server) || b.size - a.size);
-      return sendJson(res, 200, { sections: out, total: files.reduce((n, f) => n + f.size, 0) });
+      return sendJson(res, 200, { sections: out, total: files.reduce((n, f) => n + f.size, 0), disk: await diskForecast.mainDisk() }); // pulse: the drive and when it fills
     }
     // The owner can give someone a picture (handy for family who never open Settings).
     if ((m = p.match(/^\/api\/admin\/users\/(\d+)\/avatar$/)) && req.method === 'POST') {
@@ -5598,6 +5613,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/house') {
     if (!activity.isAdmin(req)) throw new HttpError(403, 'Only the server’s owner can see the house.');
     const report = await house.houseReport();
+    if (Array.isArray(report?.server?.disks)) report.server = { ...report.server, disks: diskForecast.withForecasts(report.server.disks) }; // pulse: when each drive fills
     if (Array.isArray(report?.server?.services)) report.server = { ...report.server, services: report.server.services.map((x) => ({ ...x, detail: translate(x.detail) })) };
     // "Server: FlareSolverr: no answer at …" ends in a service's own detail line.
     const speakIssue = (line) => { const whole = translate(line); return whole !== line ? whole : line.replace(/^(.*: )(.*)$/, (m, head, tail) => head + translate(tail)); };
@@ -7349,6 +7365,7 @@ async function handleRequest(req, res) {
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || url.pathname === '/api/me/username' // Account → Switch to a username
         || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)
+        || url.pathname === '/api/pulse/beacon' // pulse: the player's playback health beacons
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
         || /^\/api\/(me|me\/progress|me\/seen|me\/continue\/hide|me\/recent-search|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
