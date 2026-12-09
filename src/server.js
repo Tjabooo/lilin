@@ -83,6 +83,7 @@ import { createDetails, episodeCredits } from './details.js'; // details: More d
 import { createVibes } from './vibes.js'; // vibes: Discover's Moods
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
+import { createTorrentLine, isLocalUrl } from './torrent-line.js';
 import { finishedAction, StuckAtEnd } from './finished-downloads.js';
 import * as versions from './versions.js';
 import { planEpisodeOrder, activeSeasons, holdSeason } from './episode-order.js';
@@ -3131,6 +3132,13 @@ let swarmBusy = false;
 // no data for DEAD_AFTER (from when it was added or last received anything) is removed and its Download runs again
 // without it, like a slow one. Not while someone is watching it.
 const DEAD_AFTER = 10 * 60e3;
+// With the line itself down (the torrent VPN's tunnel, the router, the provider) every download looks dead or slow.
+// torrent-line.js checks that qBittorrent's connection passes traffic; nothing is removed while it doesn't, and
+// waiting times only count from when it last started working (see lineUpSince below).
+const torrentLine = createTorrentLine({
+  prefs: () => qbit('/api/v2/app/preferences'), local: isLocalUrl(QBIT_URL),
+  enabled: !/^(0|off|false|no)$/i.test(process.env.TORRENT_LINE_CHECK || ''),
+});
 // What each pick was downloaded for ({ userId, body: the Download request, at }), saved so a dead pick added before a
 // restart can still be removed and its Download run again (smart-download.js only remembers its origins in memory).
 const PICKS_FILE = path.join(DATA_DIR, '.lilin-pick-requests.json');
@@ -3179,12 +3187,14 @@ async function deadRequestFromName(t, hash) {
   }
   return { type: 'tv', tmdbId, season: id.season, ...(episodes.length ? { episodes } : {}) };
 }
-async function deadSwarm(t, hash) {
+// lineUpSince: since when qBittorrent's connection has been working (Infinity while it is down, torrent-line.js).
+async function deadSwarm(t, hash, lineUpSince = 0) {
   if (!['metaDL', 'stalledDL'].includes(t.state) || t.dlspeed > 0 || t.num_seeds > 0) return false;
   const partial = t.progress > 0;
   if (partial && t.availability >= 1) return false; // the peers it has hold every piece between them: it can finish
   const since = Math.max(t.added_on || 0, t.last_activity || 0) * 1000;
-  const idle = since ? Date.now() - since : 0;
+  // Time without data only counts while the line worked: an outage is not the swarm's fault.
+  const idle = since ? Date.now() - Math.max(since, lineUpSince) : 0;
   if (idle < (partial ? DEAD_PARTIAL_AFTER : DEAD_AFTER)) return false;
   const saved = savedPicks.get(hash);
   const live = smart.deadCandidate(hash);
@@ -3221,11 +3231,12 @@ async function slowSwarmRound() {
     const list = await qbit('/api/v2/torrents/info?filter=downloading');
     const present = new Set();
     let line = null;
+    const lineUpSince = list.length ? await torrentLine.check() : Infinity;
     for (const t of list) {
       const hash = t.hash.toLowerCase();
       present.add(hash);
       if (deletingDownloads.has(hash)) continue;
-      if (await deadSwarm(t, hash)) continue;
+      if (await deadSwarm(t, hash, lineUpSince)) continue;
       if (swarmProbes.get(hash) === 'done') continue;
       const need = smart.swarmNeed(hash);
       if (!need) { swarmProbes.set(hash, 'done'); continue; }
@@ -3234,6 +3245,8 @@ async function slowSwarmRound() {
       if (!probe) { swarmProbes.set(hash, { first: now }); continue; }
       if (probe.at == null) { if (now - probe.first >= SWARM_SETTLE) Object.assign(probe, { at: now, bytes: t.downloaded }); continue; }
       if (now - probe.at < SWARM_WINDOW) continue;
+      // The line was down during the measurement (or is now): that says nothing about the swarm. Measured again.
+      if (lineUpSince > probe.at) { swarmProbes.set(hash, { first: now }); continue; }
       swarmProbes.set(hash, 'done');
       const speed = (t.downloaded - probe.bytes) / ((now - probe.at) / 1000);
       const rate = need.need / PLAY_MARGIN;
