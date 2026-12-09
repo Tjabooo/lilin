@@ -1,0 +1,47 @@
+/* Lilin understands your time (time-plan-ui.js): Discover's "Got 45 minutes?" row with its length chooser, the
+   "6 episodes left · 4 h 12 min" line on a show's page, and Up next's quiet "Next one ends at 00:47" late at night.
+   Everything here is still: no animation beyond the fades the cards already have. */
+
+/* ---------- Discover: what fits ---------- */
+/* The chooser sits beside the question on wide screens and on a line of its own on phones. */
+.fit-shelf .shelf-head { flex-wrap: wrap; row-gap: 6px; }
+.fit-lengths { flex: none; margin-right: 6px; }
+.fit-lengths button { height: 32px; padding: 0 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 699px) {
+  .fit-shelf .carousel-controls { flex: 1 1 100%; min-width: 0; margin-left: 0; }
+  .fit-lengths { max-width: 100%; margin-right: 0; overflow-x: auto; scrollbar-width: none; }
+  .fit-lengths::-webkit-scrollbar { display: none; }
+  .fit-lengths button { flex: none; height: 36px; padding: 0 13px; }
+}
+.fit-note { margin: -2px 0 var(--s3); font-size: 13px; line-height: 1.4; }
+.fit-note[hidden], .fit-shelf .shelf-items[hidden] { display: none; }
+.fit-shelf .shelf-items { transition: opacity var(--d-2) var(--ease-out); }
+.fit-shelf.is-loading .shelf-items { opacity: .45; pointer-events: none; }
+
+/* The card: Continue watching's landscape card. Top right says how long it takes; top left, the bolt when it plays
+   at once (the same mark posters carry). */
+.fit-card .wide-art > .fit-time {
+  position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; height: 22px; padding: 0 8px;
+  font: 700 11.5px/1 var(--body); font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: nowrap;
+  color: #fff; background: rgb(var(--picture-dark) / .8); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+.fit-card .wide-art > .instant-mark {
+  position: absolute; top: 8px; left: 8px; z-index: 2; justify-content: center; width: 24px; height: 24px;
+  color: var(--on-bulb); background: var(--bulb);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+
+/* ---------- a show's page: time to finish ---------- */
+.time-left { margin: calc(-1 * var(--s1, 4px)) 0 var(--s3, 12px); font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.time-left[hidden] { display: none; }
+.time-left svg { width: 15px; height: 15px; margin-right: 7px; vertical-align: -2.5px; color: var(--text-3); }
+.time-left-count { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.time-left-pace { display: block; }
+
+/* ---------- the player: Up next late at night ---------- */
+.up-next-ends { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: #c1b6ae; }
+.up-next-ends[hidden] { display: none; }
+.credits-card .up-next-ends { font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) { .fit-shelf .shelf-items { transition: none; } }
