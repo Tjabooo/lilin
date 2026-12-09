@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { writeStateFile } from './state-file.js';
 
 let file = null;
 let requests = []; // { id, userId, userName, name, why, created, state: 'pending'|'accepted'|'declined', answeredAt, answeredBy, inviteId, token }
@@ -17,7 +18,7 @@ export function initInviteRequests({ dataDir }) {
   try { requests = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { requests = []; }
   if (!Array.isArray(requests)) requests = [];
 }
-const save = () => { if (file) try { fs.writeFileSync(file, JSON.stringify(requests, null, 1)); } catch { /* memory only */ } };
+const save = () => { if (file) try { writeStateFile(file, JSON.stringify(requests, null, 1)); } catch { /* memory only */ } };
 const tidy = () => { requests = requests.filter((r) => r.state === 'pending' || Date.now() - (r.answeredAt || r.created) < KEEP_MS); };
 const clean = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 

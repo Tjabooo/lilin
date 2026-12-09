@@ -133,6 +133,7 @@ import * as preview from './preview.js';
 import { pickBackdrop } from './backdrop.js';
 import { createComingSoon } from './coming-soon.js'; // comingsoon: Discover's Coming soon row and page
 import { createNewEpisodes } from './new-episodes.js'; // New episodes this week: shows that just aired one
+import { writeStateFile } from './state-file.js';
 
 {
   const problem = dataDirProblem();
@@ -2267,7 +2268,7 @@ async function upgradeSource(user, title, seasonNo, tmdbId = null) {
 const UPGRADE_FILE = path.join(DATA_DIR, '.lilin-upgrades.json');
 const upgrades = new Map(Object.entries((() => { try { return JSON.parse(fs.readFileSync(UPGRADE_FILE, 'utf8')); } catch { return {}; } })()));
 for (const u of upgrades.values()) if (!u.total) Object.assign(u, { total: u.old.length, swapped: u.swapped || [] }); // saved before 2026-11-22
-const saveUpgrades = () => { try { fs.writeFileSync(UPGRADE_FILE, JSON.stringify(Object.fromEntries(upgrades))); } catch (e) { console.warn(`[upgrade] ${e.message}`); } };
+const saveUpgrades = () => { try { writeStateFile(UPGRADE_FILE, JSON.stringify(Object.fromEntries(upgrades))); } catch (e) { console.warn(`[upgrade] ${e.message}`); } };
 function registerUpgrade(hash, entry) {
   if (!hash || !entry.old.length) return;
   upgrades.set(hash.toLowerCase(), { ...entry, total: entry.old.length, swapped: [], at: Date.now() });
@@ -3146,7 +3147,7 @@ const PICK_TTL = 3 * 24 * 3600e3;
 const savedPicks = new Map(Object.entries((() => { try { return JSON.parse(fs.readFileSync(PICKS_FILE, 'utf8')); } catch { return {}; } })()));
 function savePicks() {
   for (const [h, v] of savedPicks) if (!(Date.now() - v.at < PICK_TTL)) savedPicks.delete(h);
-  try { fs.writeFileSync(PICKS_FILE, JSON.stringify(Object.fromEntries(savedPicks))); } catch (e) { console.warn(`[swarm] ${e.message}`); }
+  try { writeStateFile(PICKS_FILE, JSON.stringify(Object.fromEntries(savedPicks))); } catch (e) { console.warn(`[swarm] ${e.message}`); }
 }
 function rememberPick(hash, userId, body) {
   const saved = { userId, body: { ...body }, at: Date.now() };
@@ -3526,7 +3527,7 @@ const streamSecret = (() => {
   const file = path.join(DATA_DIR, '.lilin-secret');
   try { return fs.readFileSync(file, 'utf8').trim(); } catch { /* first run */ }
   const secret = crypto.randomBytes(32).toString('hex');
-  try { fs.writeFileSync(file, secret); } catch { /* links then only last until restart */ }
+  try { fs.writeFileSync(file, secret, { mode: 0o600 }); } catch { /* links then only last until restart */ }
   return secret;
 })();
 const signPlay = (kind, id, variant, exp) => crypto.createHmac('sha256', streamSecret)

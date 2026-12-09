@@ -9,6 +9,7 @@ import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf, l
 import { tidySigns } from './subsigns.js';
 import { unrollCaptions, unshout, fillForeignParts, languageGaps } from './subcaptions.js';
 import { decodeSubtitle, normalizeSrt, sidecarLanguage } from './subtitle-text.js';
+import { writeStateFile } from './state-file.js';
 
 const API_KEY = process.env.OPENSUBTITLES_API_KEY || '';
 const USER = process.env.OPENSUBTITLES_USER || '';
@@ -873,7 +874,7 @@ export function initSubtitles({ dataDir, onDownload }) {
   try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(pickedFile, 'utf8')))) picked.set(k, v); } catch { /* none yet */ }
   try { wants = JSON.parse(fs.readFileSync(wantsFile, 'utf8')); } catch { wants = {}; }
 }
-const saveWants = () => { try { fs.writeFileSync(wantsFile, JSON.stringify(wants, null, 2)); } catch { /* best effort */ } };
+const saveWants = () => { try { writeStateFile(wantsFile, JSON.stringify(wants, null, 2)); } catch { /* best effort */ } };
 
 // Info hash from a magnet link, normalized to lower-case hex (magnets may use base32).
 export function infoHashOf(magnet) {

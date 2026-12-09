@@ -22,6 +22,7 @@ export const brandCard = (base) => `${base}/c/lilin.jpg${cardVersion ? `?v=${car
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { writeStateFile } from './state-file.js';
 
 const CLIPS_DIR = process.env.CLIPS_DIR ? path.resolve(process.env.CLIPS_DIR) : null;
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
@@ -52,7 +53,7 @@ export function initClips({ dataDir, cacheDir: cacheRoot = path.join(dataDir, 'c
 }
 
 export const clipsConfigured = () => Boolean(CLIPS_DIR);
-const saveShares = () => { try { fs.writeFileSync(sharesFile, JSON.stringify(shares)); } catch { /* memory only */ } };
+const saveShares = () => { try { writeStateFile(sharesFile, JSON.stringify(shares)); } catch { /* memory only */ } };
 const idOf = (rel) => crypto.createHash('sha1').update(rel.toLowerCase()).digest('base64url').slice(0, 16);
 const tokenFor = (rel) => Object.keys(shares).find((t) => shares[t].rel === rel) || null;
 

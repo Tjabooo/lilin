@@ -10,6 +10,7 @@ import { trackChild } from './load.js';
 import { background, pauseProcess } from './priority.js';
 import { GB, freeBytes, pickEvictions, sameDrive } from './disk-space.js';
 import { diskSlot, diskSlotNow } from './disk-slots.js';
+import { writeStateFile } from './state-file.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -1301,7 +1302,7 @@ const failureKey = (file) => {
 };
 
 function saveFailures() {
-  try { fs.writeFileSync(stateFile, JSON.stringify({ failures, audioChecked, syncShift, syncApplied, pendingDeletes, copyUsed, copyEvicted }, null, 2)); } catch { /* best effort */ }
+  try { writeStateFile(stateFile, JSON.stringify({ failures, audioChecked, syncShift, syncApplied, pendingDeletes, copyUsed, copyEvicted }, null, 2)); } catch { /* best effort */ }
 }
 
 // Removes cached copies whose source file no longer exists or has changed.

@@ -15,6 +15,7 @@ import { database, accountFor, userById, uuidForUser, replaceOwnerIdentity } fro
 import { cleanHandle, profileOf, idForHandle } from './profiles.js';
 import { accountIdFor, isAccountId, newUuid } from './account-ids.js';
 import { replaceAllCi } from './activity.js';
+import { writeStateFile } from './state-file.js';
 
 const db = () => database();
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -122,7 +123,7 @@ function moveEnv(previous, next) {
     const bare = (e) => e.trim().replace(/^["']|["']$/g, '').toLowerCase();
     return m[1] + m[2].split(',').map((e) => (bare(e) === previous ? e.replace(/[^"'\s,]+@[^"'\s,]+/, next) : e)).join(',');
   }).join('');
-  if (out !== text) fs.writeFileSync(deps.envFile, out);
+  if (out !== text) writeStateFile(deps.envFile, out);
 }
 
 // Logs keep growing while Lilin runs (another process may hold them open), so the email is overwritten in

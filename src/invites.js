@@ -23,6 +23,7 @@ import { esc, page, baseUrl, brandCard } from './clips.js';
 import { passwordProblem, passwordPeek, brandMark } from './auth.js';
 import { translateHtml, translate, tr } from './i18n.js';
 import { unseatEmail } from './cf-seats.js';
+import { writeStateFile } from './state-file.js';
 
 const CF_API = (process.env.CF_API_BASE || 'https://api.cloudflare.com/client/v4').replace(/\/+$/, '');
 const CF_TOKEN = process.env.CF_API_TOKEN || '';
@@ -45,7 +46,7 @@ export function initInvites({ dataDir, onEvent, passwordFor = null }) {
   if (passwordFor) hasPassword = passwordFor;
 }
 export const invitesConfigured = () => Boolean(CF_TOKEN && CF_ACCOUNT && CF_LIST);
-const save = () => { try { fs.writeFileSync(file, JSON.stringify(invites, null, 1)); } catch { /* memory only */ } };
+const save = () => { try { writeStateFile(file, JSON.stringify(invites, null, 1)); } catch { /* memory only */ } };
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
 // ---------- Cloudflare Zero Trust email list ----------

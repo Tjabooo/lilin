@@ -16,6 +16,7 @@ import { trackChild } from './load.js';
 import { background } from './priority.js';
 import { decodeSubtitle, sidecarLanguage } from './subtitle-text.js';
 import { looksEnglish } from './subfix.js';
+import { writeStateFile } from './state-file.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -60,7 +61,7 @@ export async function replaceFile(tmp, dest) {
     }
   }
 }
-const save = () => { try { fs.writeFileSync(registryFile, JSON.stringify(registry, null, 2)); } catch { /* best effort */ } };
+const save = () => { try { writeStateFile(registryFile, JSON.stringify(registry, null, 2)); } catch { /* best effort */ } };
 const stamp = (p) => { try { const s = fs.statSync(p); return `${s.size}:${Math.floor(s.mtimeMs)}`; } catch { return null; } };
 
 export const autoSyncEnabled = () => AUTO;
