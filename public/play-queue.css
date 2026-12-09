@@ -1,0 +1,98 @@
+/* Tonight's queue and Shuffle (play-queue.js): the player's queue button and tray, the queue as a sheet, Discover's
+   "Your queue" row and the Shuffle chip. The tray is one of the player's menus (.cc-menu gives it its skin); its
+   lines borrow Customize home's grip rows (.hl-item / .hl-grip). */
+
+/* ---------- the player's button ---------- */
+.queue-btn { position: relative; }
+.queue-btn svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.queue-btn[aria-expanded="true"], .queue-btn.is-shuffle { color: var(--bulb); }
+.queue-btn-count {
+  position: absolute; top: 5px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px;
+  display: grid; place-items: center; border-radius: 999px;
+  font: 800 10px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--on-bulb, #140a14); background: var(--bulb); pointer-events: none;
+}
+.queue-btn-count:empty { display: none; }
+
+/* ---------- the list (tray and sheet) ---------- */
+.pq { position: relative; }
+.pq > .sr-only { top: 0; left: 0; } /* the announcer adds no height (and no scrollbar) to the tray */
+.pq-list { border-top: 0; }
+.pq-item { gap: 2px; min-height: 64px; padding: 6px 0; transition: transform .16s cubic-bezier(.2, .8, .2, 1), opacity .16s; }
+.pq-item.swiping, .pq-item.dragging { transition: none; }
+.pq-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; text-align: left;
+  color: inherit; background: none; border: 0; border-radius: 10px; cursor: pointer; touch-action: pan-y;
+}
+.pq-main:focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
+.pq-art { flex: none; width: 92px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: rgb(127 127 127 / .16); }
+.pq-art .wide-art { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.pq-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pq-art img.is-contained { object-fit: contain; }
+.pq-text { min-width: 0; display: grid; gap: 2px; }
+.pq-text b, .pq-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pq-text b { font-weight: 650; font-size: 15px; line-height: 1.25; }
+.pq-text small { font-size: 13px; color: var(--text-2); }
+.pq-main:hover .pq-text b { color: var(--bulb); }
+.pq-x {
+  display: inline-grid; place-items: center; flex: none; width: 40px; height: 44px;
+  color: var(--text-2); background: none; border: 0; border-radius: 999px; cursor: pointer;
+  transition: background-color var(--d-1), color var(--d-1);
+}
+.pq-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.pq-x:hover { color: var(--text); background: var(--surface-2); }
+.pq-item .hl-grip { width: 40px; }
+.pq-empty { margin: 10px 2px 6px; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.pq-foot { display: flex; justify-content: flex-end; padding-top: 8px; }
+.pq-clear, .pq-stop {
+  min-height: 36px; padding: 0 14px; font: 650 13px/1 var(--body); color: inherit;
+  background: none; border: 1px solid var(--hairline-2); border-radius: 999px; cursor: pointer;
+}
+.pq-clear:hover, .pq-stop:hover { border-color: currentColor; }
+.pq-clear[data-sure] { color: var(--alert); border-color: currentColor; }
+.pq-shuffle { display: flex; align-items: center; gap: 10px; padding: 8px 2px 10px; }
+.pq-shuffle > svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--bulb); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pq-shuffle-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.pq-shuffle-text b, .pq-shuffle-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pq-shuffle-text b { font-size: 14px; font-weight: 650; }
+.pq-shuffle-text small { font-size: 12px; color: var(--text-2); }
+.pq-lead { margin: 0 0 var(--s3, 12px); padding-right: 52px; }
+.pq-sheet .cm-title { margin: 2px 0 var(--s2, 8px); padding-right: 52px; }
+.pq-sheet .pq { padding-bottom: calc(var(--s3, 12px) + env(safe-area-inset-bottom)); }
+.pq-sheet .pq-list { border-top: 1px solid var(--hairline-2); }
+
+/* The tray sits over the picture: always dark, whatever the page theme is. */
+.pq-tray { width: min(400px, calc(100vw - 24px)); padding: 10px 10px 8px; }
+.pq-tray .pq-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 2px 2px 6px; }
+.pq-tray .pq-kick { margin: 0; font: 700 12px/1.3 var(--body); letter-spacing: .1em; text-transform: uppercase; color: rgb(255 255 255 / .6); }
+.pq-tray .pq-count { font-size: 12px; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .5); }
+.pq-tray .hl-item { background: none; border-bottom-color: rgb(255 255 255 / .08); }
+.pq-tray .hl-item:last-child { border-bottom: 0; }
+.pq-tray .hl-item.dragging { background: rgb(52 40 48 / .96); box-shadow: 0 10px 30px -8px rgb(0 0 0 / .7), 0 0 0 1px rgb(255 255 255 / .12); }
+.pq-tray .pq-art { width: 80px; }
+.pq-tray .pq-text small, .pq-tray .pq-shuffle-text small, .pq-tray .pq-empty { color: rgb(255 255 255 / .62); }
+.pq-tray .pq-x, .pq-tray .hl-grip { color: rgb(255 255 255 / .6); }
+.pq-tray .pq-x:hover, .pq-tray .hl-grip:hover { color: #fff; background: rgb(255 255 255 / .1); }
+.pq-tray .pq-clear, .pq-tray .pq-stop { border-color: rgb(255 255 255 / .22); }
+.pq-tray .pq-shuffle { border-bottom: 1px solid rgb(255 255 255 / .08); margin-bottom: 2px; }
+
+/* ---------- ⋯ menus ---------- */
+.pq-menu-icon { display: contents; } /* Add to queue / Remove from queue: the item's icon swaps in place */
+
+/* ---------- Discover's row ---------- */
+.queue-shelf .pq-card { position: relative; min-width: 0; }
+.queue-shelf .pq-card .title-card { width: 100%; text-align: left; }
+.queue-shelf .pq-edit::after { display: none; }
+
+/* ---------- the Up next card ---------- */
+/* "From your queue" and "Shuffle · next: …" are the card's label in the account's colour, so they read as yours. */
+.has-up-next .up-next-label { transition: color var(--d-1); }
+
+@media (max-width: 520px) {
+  .pq-tray { right: 0; }
+  .pq-tray .pq-art { width: 68px; }
+  .pq-art { width: 80px; }
+  .queue-btn-count { top: 3px; right: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pq-item { transition: none; }
+}

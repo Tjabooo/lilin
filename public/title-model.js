@@ -19,6 +19,7 @@
 //   owner       the server's owner (Identify film); admin: owner rights (the download tools); ambiguous: the file
 //               matched several films
 //   anime       the server says it's anime; versions: versions of the film in the library
+//   shuffle     the show's episode order matters little (a sitcom, a cartoon, a procedural: queue-model.js episodicShow)
 //
 // Output: { state, primary, secondary, more, inline }
 //   primary     the only gold button (null: none, e.g. while preparing)
@@ -55,9 +56,16 @@ export function titleModel(x) {
   const chip = (id, when = true) => { if (when && id !== primary && !secondary.includes(id) && secondary.length < 4) secondary.push(id); };
   chip('save', watchable);
   chip('playOnTv', !tv && owned && state !== 'preparing');
+  // queue (play-queue.js): Shuffle beside Play where the order matters little; every show has it in ⋯. A film (or,
+  // on its row, an episode) that Play could start goes into the play queue from ⋯.
+  const playable = state !== 'unreleased' && (owned || x.onServer > 0 || x.transfers > 0 || getMore);
+  chip('shuffle', tv && playable && Boolean(x.shuffle));
 
   const more = [];
   const menu = (id, when = true) => { if (when && id !== primary && !secondary.includes(id) && !more.includes(id)) more.push(id); };
+  menu('queueNext', !tv && playable && state !== 'preparing');
+  menu('queueAdd', !tv && playable && state !== 'preparing');
+  menu('shuffleMore', tv && playable && !secondary.includes('shuffle'));
   if (!tv && owned) {
     menu('toPhone', state !== 'preparing');
     menu('getVersion', tools && getMore);

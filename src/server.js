@@ -59,6 +59,8 @@ import * as scout from './scout.js'; // scout: the idea scout agent's ideas in t
 import * as reviews from './reviews.js'; // reviews: stars + written reviews (reviews.js)
 import * as lists from './lists.js'; // lists: shelves people put together and share (lists.js)
 import * as ghosts from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later (ghosts.js)
+import * as queue from './queue.js'; // queue: Tonight's queue (Play next / Add to queue) and Shuffle's memory
+import { episodicShow } from '../public/queue-model.js'; // queue: which shows get a Shuffle button
 import * as moments from './moments.js'; // friends: Moments (pieces of films/episodes shared with friends or by link)
 import * as liklok from './liklok.js'; // liklok: the clip feed
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
@@ -236,6 +238,7 @@ reviews.initReviews(); // reviews: own table in the accounts database
 lists.initLists(); // lists: own tables in the accounts database
 ghosts.initGhosts(); // ghost reactions: own table in the accounts database
 initPreviously(); // previously: where a video was when it ended (watch_stops), in the accounts database
+queue.initQueue(); // queue: own table in the accounts database
 // Notifications (push.js): a download is ready, a new episode arrived, a Watch Together invite.
 const push = new PushStore(DATA_DIR);
 // A member's invite requests, with the link and how it's doing once an owner said yes (invites.js state).
@@ -1002,6 +1005,9 @@ export function titlePage(type, d) {
     // Films: whether a proper copy can be had yet (watchlist.js filmOut); the page says Coming soon until then.
     release: type === 'movie' ? filmOut(d) : null,
     stinger: titleStinger(type, d), // stinger: 'during' | 'after' | 'both' | null (TMDB keywords, src/stinger.js)
+    // queue: a show whose episode order matters little (sitcom, cartoon, procedural) gets Shuffle beside Play
+    episodic: type === 'tv' ? episodicShow({ genreIds: (d.genres || []).map((g) => g.id), showType: d.type || null, episodes: d.number_of_episodes, seasons: d.number_of_seasons,
+      anime: (d.genres || []).some((g) => g.id === 16) && (d.original_language === 'ja' || (d.origin_country || []).includes('JP')) }) : null,
     cast: (credits?.cast || []).filter((c) => c.name && c.id).slice(0, 50).map((c) => ({
       id: c.id, name: c.name,
       character: c.character || c.roles?.[0]?.character || '',
@@ -1624,11 +1630,11 @@ function dropStaleEpisodeProgress(userId, titleKey) {
 // Stopped this far in counts as finished (long credits, or the last scene skipped), from every app: the TV apps only
 // count the credits or the last 90 s themselves. Same share as Plex and Jellyfin.
 const FINISHED_SHARE = 0.9;
-function saveProgressAllVersions(userId, ref, time, duration) {
-  accounts.saveProgress(userId, ref, time, duration);
+function saveProgressAllVersions(userId, ref, time, duration, opts = {}) { // opts.loose (queue): a shuffled episode
+  accounts.saveProgress(userId, ref, time, duration, opts);
   const key = /^m:(.+)$/.exec(String(ref || ''))?.[1];
   for (const other of versionSiblings.get(key) || []) {
-    if (other !== key) accounts.saveProgress(userId, `m:${other}`, time, duration);
+    if (other !== key) accounts.saveProgress(userId, `m:${other}`, time, duration, opts);
   }
 }
 
@@ -5304,14 +5310,15 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
       // as watch time, but isn't marked finished, so Up next stays on the first episode they slept through.
-      const { ref, time: sentTime, duration, watched, about, room, live: onAir, auto, why: sentWhy, kind, id, paused, rate, closing, skipped } = await readJson(req);
+      const { ref, time: sentTime, duration, watched, about, room, live: onAir, auto, why: sentWhy, kind, id, paused, rate, closing, skipped, shuffle } = await readJson(req);
+      const shuffled = shuffle === true; // queue: played by Shuffle (watched as usual, but the show's place never moves back)
       // 90 % in (FINISHED_SHARE) is a finished save, whichever app sent it. Autoplay nobody touched still isn't.
       const nearEnd = !onAir && !auto && sentTime != null && Number(duration) > 0 && Number(sentTime) / Number(duration) >= FINISHED_SHARE;
       const time = nearEnd ? null : sentTime;
       const why = nearEnd && !sentWhy ? 'most' : sentWhy;
       // Watching a channel counts as watching (Wrapped), but only "Keep watching" makes a resume point.
       if (!onAir && time == null) noteWatchStop(user.id, ref, sentTime, duration); // previously: where they were when it ended
-      if (!onAir) saveProgressAllVersions(user.id, ref, time, duration);
+      if (!onAir) saveProgressAllVersions(user.id, ref, time, duration, { loose: shuffled });
       // Medialog (medialog.js): Watching / progress / Completed there follow what's played here. Not waited for.
       if (!onAir && about && typeof about === 'object') medialog.track(user.id, about, { time: secondsOrNull(time), duration: secondsOrNull(duration), finished: time == null && !auto, closing: Boolean(closing) }).catch(() => {});
       // Activity: reached the credits / the end / pressed Next episode. The website says why; the TV apps don't, so for
@@ -5338,9 +5345,10 @@ async function handleApi(req, res, url) {
       if (about && typeof about === 'object') {
         const companions = /^[A-Za-z0-9_-]{24}$/.test(String(room || '')) ? watchRooms.companions(room, user.id) : [];
         const finished = !onAir && !auto && time == null;
-        social.logWatch(user.id, { ref, about, watched, finished, companions });
+        social.logWatch(user.id, { ref, about, watched, finished, companions, shuffled });
         if (finished && about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
-        if (!onAir && about.season != null && (time == null || Number(time) >= 120)) {
+        if (finished) queue.dropPlayed(user.id, about, /^m:(.+)$/.exec(String(ref || ''))?.[1] || null); // queue: finished = out of the queue
+        if (!onAir && !shuffled && about.season != null && (time == null || Number(time) >= 120)) { // a shuffled episode isn't a reason to fetch the ones after it
           // A two-episode library file ("S01E01-E02"): keep ahead from its second episode.
           const item = kind === 'lib' ? libraryCache.items.find((i) => i.id === id) : null;
           keepAhead(user, { ...about, episodeEnd: item?.season === Number(about.season) && item?.episode === Number(about.episode) ? item.episodeEnd : undefined })
@@ -5368,8 +5376,16 @@ async function handleApi(req, res, url) {
     const at = Date.now();
     list.map(Number).sort((a, b) => a - b).forEach((e, i) => social.markEpisode(user.id, { key: String(key || ''), season, episode: e, seen: Boolean(seen), title, now: at + i }));
     if (seen) dropStaleEpisodeProgress(user.id, String(key || ''));
+    if (seen) for (const e of list) queue.dropPlayed(user.id, { titleKey: String(key || ''), season, episode: e }); // queue
     return sendJson(res, 200, { ok: true, seen: social.finishedEpisodes(user.id), finished: social.lastFinished(user.id) });
   }
+  // queue (queue.js): this person's play queue, on every device. POST { op: add|next|remove|played|order|clear, item | key | keys }.
+  if (p === '/api/me/queue') {
+    if (req.method === 'POST') return sendJson(res, 200, { items: queue.updateQueue(user.id, await readJson(req)) });
+    return sendJson(res, 200, { items: queue.queueOf(user.id) });
+  }
+  // queue: when they last watched each episode of a show, for Shuffle's weighting
+  if (p === '/api/me/shuffle' && req.method === 'GET') return sendJson(res, 200, { last: queue.lastWatched(user.id, url.searchParams.get('key')) });
   // Remove from Continue watching, everywhere this person signs in. at: only for moving an older hide over.
   if (p === '/api/me/continue/hide' && req.method === 'POST') {
     const { key, at } = await readJson(req);
@@ -7442,7 +7458,7 @@ async function handleRequest(req, res) {
         || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
-        || /^\/api\/(me|me\/progress|me\/seen|me\/continue\/hide|me\/recent-search|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
+        || /^\/api\/(me|me\/progress|me\/seen|me\/queue|me\/continue\/hide|me\/recent-search|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
         || /^\/api\/title\/(movie|tv)\/\d+\/dub$/.test(url.pathname) || /^\/api\/media\/(lib|dl|part)\/[A-Za-z0-9_-]+\/audio-language$/.test(url.pathname) || /^\/api\/watchlist(?:\/seen)?$/.test(url.pathname) || /^\/api\/travel(?:\/remove)?$/.test(url.pathname)
         || /^\/api\/admin\/notes(?:\/import|\/\d+(?:\/(?:trash|restore|share|unshare))?)?$/.test(url.pathname)
         || /^\/api\/admin\/notes\/uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?$/.test(url.pathname)

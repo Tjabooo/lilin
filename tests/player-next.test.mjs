@@ -114,6 +114,8 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     timePlanUi: { upNextNote: () => '' }, // timeplan: no "ends at" line in these tests
     upNextHidden: () => '', spoilers: { veil: art => art }, redrawEpisodeList() {}, // spoilers: nothing past a gap here
     lastTime: { intercept: () => false }, // previously: no "Last time" card before playing
+    // queue: nothing queued, no shuffle (play-queue.js): Up next is the show's own next episode
+    playQueue: { upNext: (session, own) => own(), upNextTitle: () => null, upNextLabel() {}, nextButton: () => null, playing() {}, playerClosed() {}, closeTray() {}, trayOpen: () => false },
     followCarriedAudio() {}, // no language carried over from a Play now stream
     rememberOpenPlayer() {}, // page-reload memory (sessionStorage)
     setupPlayerSubs() {}, watchAudio() {}, watchCastTargets() {}, canCastFromBrowser: false, browserVariant: () => 'browser',
