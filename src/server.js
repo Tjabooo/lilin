@@ -3125,6 +3125,23 @@ setInterval(() => sameNameRound(), 5000).unref();
 const SWARM_SETTLE = 60e3, SWARM_WINDOW = 4 * 60e3, LINE_ROOM = 18 * 1024 ** 2;
 const swarmProbes = new Map(); // hash -> { at, bytes } | 'done'
 let swarmBusy = false;
+// A dead swarm never reaches the speed check above (it waits for data that never comes): 2026-12-09 ebi's All of Us
+// Are Dead and Killing Eve singles sat at 0 seeders for hours. Any download Lilin picked that has had no seeder and
+// no data for DEAD_AFTER (from when it was added or last received anything) is removed and its Download runs again
+// without it, like a slow one. Not while someone is watching it.
+const DEAD_AFTER = 10 * 60e3;
+async function deadSwarm(t, hash) {
+  if (!['metaDL', 'stalledDL'].includes(t.state) || t.dlspeed > 0 || t.num_seeds > 0) return false;
+  const since = Math.max(t.added_on || 0, t.last_activity || 0) * 1000;
+  if (!since || Date.now() - since < DEAD_AFTER || !smart.deadCandidate(hash)) return false;
+  if (partialStreams.activeHashes().has(hash)) return false;
+  try { await removeDownloadWithFiles(t); } catch (e) { console.warn(`[swarm] couldn’t remove ${t.name}: ${e.message}`); return true; }
+  const retried = smart.slowFound(hash);
+  console.warn(`[swarm] removed ${t.name}: no seeders for ${Math.round((Date.now() - since) / 60e3)} min${retried ? '; looking for a release that has some' : ''}`);
+  const ownerId = accounts.torrentRow(hash)?.user_id ?? accounts.userFromTags(t.tags);
+  activity.record(SYSTEM, 'slow', `${String(t.name).slice(0, 200)} (no seeders)`, { user: accounts.userById(ownerId)?.email || 'Lilin' });
+  return true;
+}
 async function slowSwarmRound() {
   if (!QBIT_URL || swarmBusy) return;
   swarmBusy = true;
@@ -3135,7 +3152,9 @@ async function slowSwarmRound() {
     for (const t of list) {
       const hash = t.hash.toLowerCase();
       present.add(hash);
-      if (swarmProbes.get(hash) === 'done' || deletingDownloads.has(hash)) continue;
+      if (deletingDownloads.has(hash)) continue;
+      if (await deadSwarm(t, hash)) continue;
+      if (swarmProbes.get(hash) === 'done') continue;
       const need = smart.swarmNeed(hash);
       if (!need) { swarmProbes.set(hash, 'done'); continue; }
       if (t.state !== 'downloading' || !(t.dlspeed > 0)) continue; // metadata, stalled or queued: not yet

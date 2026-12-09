@@ -228,6 +228,13 @@ export function swarmNeed(hash) {
   const o = origins.get(String(hash || '').toLowerCase());
   return o?.need && !o.spec.retry && Date.now() - o.at < ORIGIN_TTL ? { need: o.need, guess: o.guess, seeders: o.seeders, title: o.spec.title } : null;
 }
+// A download Lilin picked that the server may give up on as dead (no seeders, no data for a while), so its Download
+// can run again with another release. null when there's no Download to rerun (added by hand, before a restart, or
+// already the second try).
+export function deadCandidate(hash) {
+  const o = origins.get(String(hash || '').toLowerCase());
+  return o && !o.spec.retry && Date.now() - o.at < ORIGIN_TTL ? { title: o.spec.title } : null;
+}
 // The server removed this download as too slow: never pick it again for a day, and run its Download
 // again (marked as the retry, so a second slow pick stays). Returns the new job's id, or null.
 export function slowFound(hash) {
