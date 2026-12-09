@@ -1,4 +1,13 @@
 {
+  "2026-12-09-comment-box-long-names": {
+    "title": "Kommentarsrutan rymmer långa namn",
+    "items": {
+      "Comment box on phones": {
+        "title": "Kommentarsrutan på mobilen",
+        "text": "På profiler med långa namn hamnar texten i kommentarsrutan inte längre på en andra rad som klipps av. Får namnet inte plats står det bara Skriv en kommentar …"
+      }
+    }
+  },
   "2026-12-08-comment-pictures": {
     "title": "Bilder i profilkommentarer",
     "items": {

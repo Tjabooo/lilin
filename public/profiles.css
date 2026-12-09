@@ -793,7 +793,7 @@ a.pf-anime-tile { text-decoration: none; }
   font: 15px/1.45 var(--body); color: var(--text); background: color-mix(in srgb, var(--pf-accent) 5%, var(--surface-1));
   border: 1px solid var(--hairline); border-radius: var(--r-sm); transition: border-color var(--d-2) var(--ease-out); }
 .pf-comment-field:focus { outline: none; border-color: color-mix(in srgb, var(--pf-accent) 70%, transparent); }
-.pf-comment-field::placeholder { color: var(--text-2); }
+.pf-comment-field::placeholder { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-comment-count { position: absolute; right: 9px; bottom: 5px; font-size: 11px; color: var(--text-2); pointer-events: none; }
 .pf-comment-send { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--on-bulb); background: var(--pf-accent);
   border: 0; border-radius: var(--r-sm); transition: opacity var(--d-2), transform var(--d-2) var(--ease-out); }

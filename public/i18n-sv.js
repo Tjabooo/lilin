@@ -90,6 +90,8 @@ export default {
   "No comments yet.": "Inga kommentarer än.",
   "More comments": "Fler kommentarer",
   "Write on your profile…": "Skriv på din profil …",
+  "Write a comment…": "Skriv en kommentar …",
+  "Write a reply…": "Skriv ett svar …",
   "Write something to {0}…": "Skriv något till {0} …",
   "Open picture": "Öppna bilden",
   "Use a JPEG, PNG or WebP picture.": "Använd en JPEG-, PNG- eller WebP-bild.",

@@ -497,6 +497,19 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const picKey = reply ? 'replyPicture' : 'commentPicture'; // { blob, url } waiting to be posted
     const field = h('textarea', { class: 'pf-comment-field', rows: '1', maxlength: String(MAX_COMMENT), 'aria-label': reply ? T('Reply to {0}', reply.to.author.name) : T('Comment'),
       placeholder: reply ? T('Reply to {0}…', reply.to.author.name) : d.me ? T('Write on your profile…') : T('Write something to {0}…', d.person.name) });
+    // A long name would wrap the hint onto a second line the one-line box cuts off (phones): then use the short hint.
+    const hints = [field.placeholder, reply ? T('Write a reply…') : T('Write a comment…')];
+    const fitHint = () => {
+      const width = field.clientWidth;
+      if (!width) return;
+      const cs = getComputedStyle(field);
+      const room = width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const pen = (fitHint.pen ||= document.createElement('canvas').getContext('2d'));
+      pen.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const hint = hints.find((x) => pen.measureText(x).width <= room) || hints[hints.length - 1];
+      if (field.placeholder !== hint) { field.placeholder = hint; if (!field.value) sync(); }
+    };
+    if ('ResizeObserver' in window) new ResizeObserver(fitHint).observe(field);
     field.value = ctx[key] || '';
     const count = h('span', { class: 'pf-comment-count', 'aria-live': 'polite' });
     const send = h('button', { type: 'submit', class: 'pf-comment-send', 'aria-label': reply ? T('Post reply') : T('Post comment'), title: T('Post') }, icon('send'));
@@ -563,7 +576,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); }
       if (e.key === 'Escape' && reply) { ctx.replyTo = null; paint(ctx); }
     });
-    requestAnimationFrame(() => { sync(); if (reply && ctx.focusReply) { ctx.focusReply = false; field.focus(); field.setSelectionRange(field.value.length, field.value.length); } });
+    requestAnimationFrame(() => { fitHint(); sync(); if (reply && ctx.focusReply) { ctx.focusReply = false; field.focus(); field.setSelectionRange(field.value.length, field.value.length); } });
     return form;
   }
 
