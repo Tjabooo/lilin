@@ -15,6 +15,7 @@ import * as subtitles from './subtitles.js';
 import { initSubfix } from './subfix.js';
 import { createMagicSearch } from './magic-search.js';
 import { createQuoteSearch } from './quote-search.js'; // lines: quote search over the subtitles on the server
+import { createPreviously, initPreviously, noteStop as noteWatchStop } from './previously.js'; // previously: the "Last time" recap card
 import { cleanSubtitle } from './subfix.js'; // lines: OCR'd English is tidied before it's indexed
 import * as subsync from './subsync.js';
 import { SubDoctor } from './subdoctor.js';
@@ -228,6 +229,7 @@ const canSeeClips = (req) => activity.isAdmin(req) && Boolean(accounts.userFor(r
 reviews.initReviews(); // reviews: own table in the accounts database
 lists.initLists(); // lists: own tables in the accounts database
 ghosts.initGhosts(); // ghost reactions: own table in the accounts database
+initPreviously(); // previously: where a video was when it ended (watch_stops), in the accounts database
 // Notifications (push.js): a download is ready, a new episode arrived, a Watch Together invite.
 const push = new PushStore(DATA_DIR);
 // A member's invite requests, with the link and how it's doing once an owner said yes (invites.js state).
@@ -450,6 +452,22 @@ async function quoteItems() {
   if (Date.now() - quoteLibrary.at > 60_000) quoteLibrary = { at: Date.now(), items: await liveLibrary() };
   return quoteLibrary.items;
 }
+// previously: "Last time" for a show or film someone comes back to (previously.js): the last episode they watched and
+// the last lines they heard before they stopped, from the subtitles saved beside the video.
+const previously = createPreviously({
+  items: () => quoteItems(), progressOf: (userId) => accounts.progressOf(userId),
+  subtitle: (id, langs) => {
+    const file = converter.preferConverted(librarySource(id));
+    for (const lang of new Set([...langs, ...subtitles.localLanguages(file)])) {
+      const srt = subtitles.validLang(lang) && subtitles.findSidecar(file, lang);
+      if (srt) return { lang, file: srt };
+    }
+    return null;
+  },
+  tidy: (srt) => subtitles.dropSubtitleCredits(subtitles.dropStereoTwins(srt)),
+  episode: async (id, season, episode) => (tmdbOn() ? seasonEpisodes(await cachedTmdb(`/tv/${id}/season/${season}`, { append_to_response: 'credits' }, 6 * 3600 * 1000))
+    .find((e) => e.number === episode) || null : null),
+});
 // pick: Pick together (match.js): everyone swipes the same posters; a title everyone says yes to is a match.
 const match = createMatch({
   tmdb: (endpoint, params, lang) => (TMDB_LANGUAGES[lang] ? tmdb(endpoint, params, TMDB_LANGUAGES[lang]) : tmdb(endpoint, params)),
@@ -5230,6 +5248,7 @@ async function handleApi(req, res, url) {
       const time = nearEnd ? null : sentTime;
       const why = nearEnd && !sentWhy ? 'most' : sentWhy;
       // Watching a channel counts as watching (Wrapped), but only "Keep watching" makes a resume point.
+      if (!onAir && time == null) noteWatchStop(user.id, ref, sentTime, duration); // previously: where they were when it ended
       if (!onAir) saveProgressAllVersions(user.id, ref, time, duration);
       // Medialog (medialog.js): Watching / progress / Completed there follow what's played here. Not waited for.
       if (!onAir && about && typeof about === 'object') medialog.track(user.id, about, { time: secondsOrNull(time), duration: secondsOrNull(duration), finished: time == null && !auto, closing: Boolean(closing) }).catch(() => {});
@@ -5271,6 +5290,12 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { progress: accounts.progressOf(user.id), finished: social.lastFinished(user.id),
       seen: social.finishedEpisodes(user.id),
       hidden: accounts.continueHiddenOf(user.id) });
+  }
+  // previously: "Last time" for a show ("key=tv:ID") or a film ("ref=m:<media key>") this person comes back to: the
+  // last episode they watched and the last lines they heard before they stopped (their own watch log and resume points).
+  if (p === '/api/me/previously' && req.method === 'GET') {
+    const langs = [...new Set([user?.settings?.subLang, currentLanguage(), 'en'].filter(Boolean))];
+    return sendJson(res, 200, { previously: await previously.lookup(user, { key: url.searchParams.get('key'), ref: url.searchParams.get('ref') }, langs) });
   }
   // Mark episodes watched or not watched by hand (the ⋯ on an episode row or a season), copy or no copy.
   if (p === '/api/me/seen' && req.method === 'POST') {
