@@ -3146,20 +3146,68 @@ function rememberPick(hash, userId, body) {
   savedPicks.set(String(hash).toLowerCase(), saved);
   savePicks();
 }
+// 12-09: ebi's Gilmore Girls S02E16 sat at 98% for hours: its only seeder left, 41 leechers all missing the same
+// pieces, and it had no saved pick (queued before picks were saved), so it was never replaced. Two more cases now:
+// a download that stalled part-way counts as dead when nobody it can reach holds the missing pieces (availability
+// under 1) for DEAD_PARTIAL_AFTER; and a Lilin download with no saved pick is rebuilt from its name (title, season,
+// episodes -> TMDB) when every tracker says it has no seeders at all, after DEAD_REBUILD_AFTER.
+const DEAD_PARTIAL_AFTER = 30 * 60e3;
+const DEAD_REBUILD_AFTER = 60 * 60e3;
+const unrebuildable = new Map(); // hash -> when its name couldn't be turned into a Download (retried after 6 h)
+// The Download a dead download was for, from its name, or null. Packs only ask again for the episodes still wanted.
+async function deadRequestFromName(t, hash) {
+  const at = unrebuildable.get(hash);
+  if (at && Date.now() - at < 6 * 3600e3) return null;
+  const fail = () => { unrebuildable.set(hash, Date.now()); return null; };
+  const id = torrentIdentity(t.name);
+  if (!id?.title) return fail();
+  const series = id.season != null;
+  if (!series && id.episode != null) return fail();
+  const tmdbId = await svtIdentity({ title: id.title, year: id.year, kind: series ? 'series' : 'movie' });
+  if (!tmdbId) return fail();
+  if (!series) return { type: 'movie', tmdbId };
+  let episodes = id.episode != null ? [id.episode] : [];
+  if (id.episode != null && id.episodeEnd > id.episode) for (let e = id.episode + 1; e <= id.episodeEnd && e - id.episode < 40; e++) episodes.push(e);
+  if (!episodes.length) {
+    const files = await qbit(`/api/v2/torrents/files?hash=${hash}`).catch(() => []);
+    for (const f of files) {
+      if (!f.priority || f.progress >= 1) continue;
+      const p = parseName(path.basename(f.name), { allowEmpty: true });
+      if (p.episode != null && (p.season == null || p.season === id.season) && !episodes.includes(p.episode)) episodes.push(p.episode);
+    }
+    episodes.sort((a, b) => a - b);
+  }
+  return { type: 'tv', tmdbId, season: id.season, ...(episodes.length ? { episodes } : {}) };
+}
 async function deadSwarm(t, hash) {
   if (!['metaDL', 'stalledDL'].includes(t.state) || t.dlspeed > 0 || t.num_seeds > 0) return false;
+  const partial = t.progress > 0;
+  if (partial && t.availability >= 1) return false; // the peers it has hold every piece between them: it can finish
   const since = Math.max(t.added_on || 0, t.last_activity || 0) * 1000;
+  const idle = since ? Date.now() - since : 0;
+  if (idle < (partial ? DEAD_PARTIAL_AFTER : DEAD_AFTER)) return false;
   const saved = savedPicks.get(hash);
   const live = smart.deadCandidate(hash);
   const fromDisk = !live && saved && !saved.body?.retry && Date.now() - saved.at < PICK_TTL ? saved : null;
-  if (!since || Date.now() - since < DEAD_AFTER || (!live && !fromDisk)) return false;
+  let fromName = null;
+  if (!live && !fromDisk) {
+    // Only Lilin's own downloads (tagged for someone), only when no tracker knows a seeder, and only after a longer wait.
+    const ownerId = accounts.userFromTags(t.tags) ?? accounts.torrentRow(hash)?.user_id;
+    if (saved || ownerId == null || t.num_complete > 0 || idle < DEAD_REBUILD_AFTER) return false;
+    const person = accounts.userById(ownerId);
+    const ownerRow = accounts.listUsers().find((u) => u.isOwner);
+    const user = person && mayAutoDownload(person) ? person : ownerRow ? accounts.userById(ownerRow.id) : null;
+    const body = user && await deadRequestFromName(t, hash).catch(() => null);
+    if (!body) return false;
+    fromName = { user, body };
+  }
   if (partialStreams.activeHashes().has(hash)) return false;
   try { await removeDownloadWithFiles(t); } catch (e) { console.warn(`[swarm] couldn’t remove ${t.name}: ${e.message}`); return true; }
   if (saved) { savedPicks.delete(hash); savePicks(); }
   let retried = smart.slowFound(hash); // never picked again for a day; reruns the Download when it's in memory
-  if (fromDisk && fromDisk.body?.rerun !== false) {
-    const user = accounts.userById(fromDisk.userId);
-    retried = user ? await startSmartFor(user, { ...fromDisk.body, retry: true }, { background: true }).then(() => true, (e) => { console.warn(`[swarm] ${t.name}: ${e.message}`); return false; }) : false;
+  const rerun = fromName || (fromDisk && fromDisk.body?.rerun !== false ? { user: accounts.userById(fromDisk.userId), body: fromDisk.body } : null);
+  if (rerun) {
+    retried = rerun.user ? await startSmartFor(rerun.user, { ...rerun.body, retry: true }, { background: true }).then(() => true, (e) => { console.warn(`[swarm] ${t.name}: ${e.message}`); return false; }) : false;
   }
   console.warn(`[swarm] removed ${t.name}: no seeders for ${Math.round((Date.now() - since) / 60e3)} min${retried ? '; looking for a release that has some' : ''}`);
   const ownerId = accounts.torrentRow(hash)?.user_id ?? accounts.userFromTags(t.tags);

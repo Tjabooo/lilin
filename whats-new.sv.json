@@ -1,4 +1,13 @@
 {
+  "2026-12-09-stuck-downloads-replaced": {
+    "title": "Fastnade nedladdningar byts ut",
+    "items": {
+      "Downloads that stop near the end": {
+        "title": "Nedladdningar som stannar nära slutet",
+        "text": "En nedladdning som stannar halvvägs för att ingen har resten av filen byts nu själv mot en annan kopia, även när den nästan var klar. Förut kunde den stå still på 98 % i flera timmar."
+      }
+    }
+  },
   "2026-12-09-comment-box-long-names": {
     "title": "Kommentarsrutan rymmer långa namn",
     "items": {

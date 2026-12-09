@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-09-stuck-downloads-replaced",
+  "date": "2026-12-09",
+  "title": "Stuck downloads get replaced",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Downloads that stop near the end",
+      "text": "A download that stops part-way because nobody has the rest of the file is now swapped for another copy on its own, even when it was almost done. Before, it could sit at 98% for hours."
+    }
+  ]
+},
+{
   "id": "2026-12-09-comment-box-long-names",
   "date": "2026-12-09",
   "title": "Comment box fits long names",
