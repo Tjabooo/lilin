@@ -70,6 +70,7 @@ test('the reads a view is served, and only those', () => {
     '^\\/api\\/profiles\\/\\d{1,9}\\/comments$',
     '^\\/api\\/watch\\/(?:parties|open)$', '^\\/api\\/activity$',
     '^\\/api\\/events$',
+    '^\\/api\\/me\\/(?:fits|time-left|previously|queue|shuffle)$', '^\\/api\\/wraps\\/\\d{1,9}$',
   ]);
   // every pattern is anchored at both ends: no prefix or suffix slips past
   for (const r of READS) assert.ok(r.source.startsWith('^') && r.source.endsWith('$') && !r.flags, String(r));

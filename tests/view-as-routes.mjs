@@ -136,5 +136,5 @@ export const READ_SAMPLES = [
   '/api/profiles/3', '/api/profiles/@ebi', '/api/profiles/3/diary', '/api/profiles/3/reviews', '/api/profiles/3/liked', '/api/profiles/3/banner',
   '/api/profiles/3/anime/mal', '/api/profiles/3/anime/anilist', '/api/profiles/3/comments',
   '/api/watch/parties', '/api/watch/open', '/api/activity', '/api/events',
-  '/api/me/fits', '/api/me/time-left', '/api/me/previously', '/api/me/queue', '/api/me/shuffle', '/api/me/wrap', '/api/wraps/7', // the 12-09 sweep's reads
+  '/api/me/fits', '/api/me/time-left', '/api/me/previously', '/api/me/queue', '/api/me/shuffle', '/api/wraps/7', // the 12-09 sweep's reads
 ];
