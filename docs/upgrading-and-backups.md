@@ -12,7 +12,8 @@ Everything Lilin needs to remember is in `DATA_DIR` (the Lilin folder unless you
 | `.lilin-*.json`, `.lilin-activity.jsonl` | Show/episode caches, invites, shares, subtitle and conversion registries, activity log | Yes |
 | `.lilin-notes-files/` or `NOTES_FILES_DIR` | Notes attachments | Yes |
 | `.lilin-notes-imports/` | Files from Discord imports | Yes |
-| `.lilin-avatars/` | Profile pictures (256 px squares) | Yes |
+| `.lilin-avatars/`, `.lilin-banners/`, `.lilin-comment-images/` | Profile pictures, profile banners, pictures in profile comments | Yes |
+| `.lilin-push.json`, `.lilin-oidc-key.pem` | Notification subscriptions and their keys; the key that signs Lilin's sign-ins for Cloudflare Access | Yes, privately |
 | `cache/` | Audio-fixed and browser copies, previews, clip shares | No: rebuilt on demand (it can be large) |
 | `logs/` | Windows launcher log | No |
 | `MEDIA_DIR`, `CLIPS_DIR` | Your media | Your usual media backup |
@@ -26,8 +27,9 @@ node setup.js backup --to /mnt/backup/lilin-2026-11-05
 
 The database is copied with SQLite's `VACUUM INTO`, which gives a consistent copy while Lilin is
 running; copying `.lilin.db` by hand while it runs can produce a copy that doesn't match its
-`-wal` file. The JSON state files and Notes attachments are copied alongside. `.env` is not included
-because it holds secrets; copy it separately to somewhere private.
+`-wal` file. Every other state file and folder (anything named `.lilin-…` in `DATA_DIR`) and the Notes
+attachments are copied alongside. `.env` is not included because it holds secrets; copy it separately
+to somewhere private.
 
 Docker: `docker compose exec lilin node setup.js backup --to /data/backups/now`, then copy
 `./data/backups/now` off the host.

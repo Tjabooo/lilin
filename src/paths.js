@@ -22,6 +22,19 @@ export const STATE_FILES = [
 ];
 export const STATE_DIRS = ['.lilin-notes-files', '.lilin-notes-imports', '.lilin-avatars'];
 
+// Everything an installation keeps in `dataDir`: the names above plus whatever else sits there under a ".lilin"
+// name, so a newer feature's file (push subscriptions, profile banners, comment pictures, the sign-in key, ...) is
+// never left out of a backup or left behind by a move just because nobody added it to a list.
+// Not state: temp files, copies set aside by hand (".lilin.db.pre-x", "*.bak*") and the Windows launcher's flag.
+const NOT_STATE = /\.(tmp|part)$|\.bak|\.pre-|^\.lilin-stopped$|^\.lilin-tmp/;
+export function stateEntries(dataDir = DATA_DIR) {
+  const found = new Set([...STATE_FILES, ...STATE_DIRS, 'dub-graft.json'].filter((n) => fs.existsSync(path.join(dataDir, n))));
+  let names = [];
+  try { names = fs.readdirSync(dataDir); } catch { /* no folder yet */ }
+  for (const n of names) if (/^\.lilin[-.]/.test(n) && !NOT_STATE.test(n)) found.add(n);
+  return [...found].sort();
+}
+
 // Refuses to start with an empty DATA_DIR while the application folder still holds a database:
 // that would quietly start a second, empty installation and strand everyone's accounts.
 export function dataDirProblem(dataDir = DATA_DIR, appDir = APP_DIR) {

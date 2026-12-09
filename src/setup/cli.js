@@ -20,7 +20,7 @@ import { wizardCommand, WIZARD_ACTIONS } from './wizard.js';
 import { oidcValues, oidcConfigured, loginMethod, loginMethodLines, OIDC_KEYS } from './oidc.js';
 import { openAuthStore } from '../auth.js';
 import { checkConfig } from '../config-check.js';
-import { dataDirProblem, STATE_FILES } from '../paths.js';
+import { dataDirProblem, stateEntries } from '../paths.js';
 
 export const HELP = `Lilin setup
 
@@ -484,7 +484,7 @@ async function doctor(opts) {
   if (problem) report('error', problem);
   try { fs.accessSync(dataDir, fs.constants.W_OK); report('ok', `Data folder ${dataDir} is writable`); } catch (e) { report('error', `Data folder ${dataDir}: ${e.code}`, 'Create it and give the Lilin account write access.'); }
   const db = path.join(dataDir, '.lilin.db');
-  if (fs.existsSync(db)) report('ok', `Database ${(fs.statSync(db).size / 1048576).toFixed(1)} MB, ${STATE_FILES.filter((f) => fs.existsSync(path.join(dataDir, f))).length} state files`);
+  if (fs.existsSync(db)) report('ok', `Database ${(fs.statSync(db).size / 1048576).toFixed(1)} MB, ${stateEntries(dataDir).length} state files and folders`);
   else report('info', 'No database yet (created on first start)');
   for (const [label, dir] of [['data', dataDir], ['media', env.MEDIA_DIR]]) {
     if (!dir) continue;

@@ -3,7 +3,7 @@
 // -wal file taken at different moments can disagree.
 import fs from 'node:fs';
 import path from 'node:path';
-import { STATE_FILES, STATE_DIRS } from '../paths.js';
+import { stateEntries } from '../paths.js';
 
 const stamp = (d = new Date()) => d.toISOString().replace(/[:T]/g, '-').replace(/\..+$/, '');
 
@@ -22,11 +22,14 @@ export async function backup({ dataDir, dest, notesDir = null, log = () => {} })
   const files = [];
   const db = path.join(dataDir, '.lilin.db');
   if (fs.existsSync(db)) { await sqliteCopy(db, path.join(out, '.lilin.db')); files.push('.lilin.db'); log('database copied with VACUUM INTO'); }
-  for (const name of STATE_FILES.filter((f) => !f.startsWith('.lilin.db'))) {
+  // Every state file and folder that's there (paths.js stateEntries), not a fixed list. The folders of conversions
+  // in progress are left out: they describe processes, which a restore can't bring back.
+  const dirs = [];
+  for (const name of stateEntries(dataDir).filter((f) => !f.startsWith('.lilin.db') && f !== '.lilin-convert-runs')) {
     const src = path.join(dataDir, name);
-    if (fs.existsSync(src)) { fs.copyFileSync(src, path.join(out, name)); files.push(name); }
+    if (fs.statSync(src).isDirectory()) dirs.push([name, src]);
+    else { fs.copyFileSync(src, path.join(out, name)); files.push(name); }
   }
-  const dirs = [...STATE_DIRS.map((d) => [d, path.join(dataDir, d)])];
   if (notesDir && path.resolve(notesDir) !== path.join(dataDir, '.lilin-notes-files')) dirs.push(['notes-files', path.resolve(notesDir)]);
   for (const [name, src] of dirs) {
     if (fs.existsSync(src)) { fs.cpSync(src, path.join(out, name), { recursive: true }); files.push(`${name}/`); }
@@ -41,7 +44,7 @@ export async function migrateData({ from, to, dryRun = false, log = console.log 
   const src = path.resolve(from), dest = path.resolve(to);
   if (src === dest) throw new Error('DATA_DIR is already the application folder; nothing to move.');
   if (fs.existsSync(path.join(dest, '.lilin.db'))) throw new Error(`${dest} already has a database. Move it away first, or point DATA_DIR at an empty folder.`);
-  const items = [...STATE_FILES, ...STATE_DIRS, 'cache'].filter((n) => fs.existsSync(path.join(src, n)));
+  const items = [...stateEntries(src), 'cache'].filter((n) => fs.existsSync(path.join(src, n)));
   if (!items.length) throw new Error(`No Lilin state found in ${src}.`);
   log(`Moving ${items.length} item(s) from ${src} to ${dest}:`);
   for (const n of items) log(`  ${n}`);

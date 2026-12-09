@@ -206,6 +206,34 @@ test('backup makes a consistent database copy plus state files', async (t) => {
   await assert.rejects(backup({ dataDir: dir, dest: path.join(dir, 'b') }), /isn't empty/);
 });
 
+test('backup and migrate-data take every state file, not only the ones on a list', async (t) => {
+  const app = tmp(t, 'allstate');
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(app, '.lilin.db'));
+  db.exec('CREATE TABLE t (v)');
+  db.close();
+  // State that newer features added: none of it was on the old fixed list.
+  for (const f of ['.lilin-push.json', '.lilin-tv-picks.json', '.lilin-oidc-key.pem', 'dub-graft.json']) fs.writeFileSync(path.join(app, f), f);
+  fs.mkdirSync(path.join(app, '.lilin-banners')); fs.writeFileSync(path.join(app, '.lilin-banners', '7.webp'), 'banner');
+  fs.mkdirSync(path.join(app, '.lilin-convert-runs', 'run-1'), { recursive: true });
+  // Not state: copies set aside by hand, temp files, and everything that isn't Lilin's.
+  for (const f of ['.lilin.db.pre-upgrade', '.lilin-activity.jsonl.bak-old', '.lilin-shows.json.tmp', '.env', 'package.json']) fs.writeFileSync(path.join(app, f), 'x');
+
+  const b = await backup({ dataDir: app, dest: path.join(app, 'b') });
+  assert.deepEqual(b.files.sort(), ['.lilin-banners/', '.lilin-oidc-key.pem', '.lilin-push.json', '.lilin-tv-picks.json', '.lilin.db', 'dub-graft.json']);
+  assert.equal(fs.readFileSync(path.join(app, 'b', '.lilin-banners', '7.webp'), 'utf8'), 'banner');
+
+  const data = path.join(app, 'state');
+  const r = await migrateData({ from: app, to: data, log: () => {} });
+  for (const f of ['.lilin.db', '.lilin-push.json', '.lilin-tv-picks.json', '.lilin-oidc-key.pem', 'dub-graft.json', '.lilin-banners/7.webp', '.lilin-convert-runs/run-1']) {
+    assert.ok(fs.existsSync(path.join(data, f)), `${f} moved along`);
+  }
+  assert.ok(!fs.existsSync(path.join(app, '.lilin-push.json')) && fs.existsSync(path.join(r.aside, '.lilin-push.json')), 'originals set aside');
+  for (const f of ['.lilin.db.pre-upgrade', '.lilin-shows.json.tmp', '.env', 'package.json']) {
+    assert.ok(fs.existsSync(path.join(app, f)) && !fs.existsSync(path.join(data, f)), `${f} left where it was`);
+  }
+});
+
 test('config checks catch common mistakes without blocking', (t) => {
   const dir = tmp(t, 'cfg');
   const keys = (env) => checkConfig(env, { tools: false }).filter((c) => c.level !== 'info').map((c) => c.key);
