@@ -26,13 +26,21 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       # ffmpeg/Tesseract-dependent tests skip themselves elsewhere; Linux runs them.
-      # ffmpeg 9.0 like the production server: Ubuntu's apt ffmpeg (6.1) shifts extracted
-      # subtitle timestamps (+128 ms) and lines audio up differently, which breaks the sync tests.
+      # A current ffmpeg release like the production server (9.1 on 2026-12-09): Ubuntu's apt ffmpeg (6.1)
+      # shifts extracted subtitle timestamps (+128 ms) and lines audio up differently, which breaks the
+      # sync tests. BtbN only keeps builds of the newest release branches, so a fixed "n9.0" link 404s the
+      # day the next branch lands (it did on 2026-12-09): take the newest release-branch build they list.
       - name: Install ffmpeg and Tesseract (Linux)
         if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr
-          curl -fsSL -o /tmp/ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-linux64-gpl-9.0.tar.xz
+          asset=$(gh api repos/BtbN/FFmpeg-Builds/releases/tags/latest --jq '.assets[].name' \
+            | grep -E '^ffmpeg-n[0-9.]+-latest-linux64-gpl-[0-9.]+\.tar\.xz$' | sort -V | tail -1)
+          test -n "$asset" || { echo "no ffmpeg release build listed at BtbN/FFmpeg-Builds"; exit 1; }
+          echo "ffmpeg build: $asset"
+          curl -fsSL --retry 3 -o /tmp/ffmpeg.tar.xz "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$asset"
           mkdir -p /opt/ffmpeg && tar -xJf /tmp/ffmpeg.tar.xz -C /opt/ffmpeg --strip-components=1
           echo /opt/ffmpeg/bin >> "$GITHUB_PATH"
           /opt/ffmpeg/bin/ffmpeg -version | head -1
@@ -40,8 +48,9 @@ jobs:
         if: runner.os != 'Windows'
         timeout-minutes: 10
       # Windows runners have 4 vCPUs and most API tests spawn their own server: 8 test files
-      # at once starve each other into random timeouts (red on and off 11-24..11-27).
-      - run: node --test --test-concurrency=4 "tests/*.test.mjs"
+      # at once starve each other into random timeouts (red on and off 11-24..11-27), and 4 still
+      # timed out a different API test in about one run in three (12-08..12-09). 2 takes ~6 min.
+      - run: node --test --test-concurrency=2 "tests/*.test.mjs"
         if: runner.os == 'Windows'
         timeout-minutes: 15
       - name: Setup, start, health check and clean stop

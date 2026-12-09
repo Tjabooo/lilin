@@ -46,18 +46,15 @@ test('the newest subtitle language wins regardless of response order', async () 
   assert.deepEqual(h.tracks.map(track => track.srclang), ['sv']);
 });
 
-test('Off also hides the second language, and picking the second as the first moves it', async () => {
+// The second-language picker is gone (2026-12-09), so nothing sets ccSecond any more; Off must still
+// clear a track left over from it rather than leave text nobody can turn off.
+test('Off removes every subtitle track, a leftover second language included', async () => {
   const h = subtitles();
   const english = h.pick('en'); h.requests[0].resolve({ url: '/example.en.vtt' }); await english;
   h.tracks.push({ srclang: 'sv', getAttribute(k) { return this[k]; }, remove() { h.tracks.splice(h.tracks.indexOf(this), 1); } });
   h.context.ccSecond = 'sv';
-  const swedish = h.pick('sv'); h.requests[1].resolve({ url: '/example.sv.vtt' }); await swedish;
-  assert.equal(h.context.ccActive, 'sv');
-  assert.equal(h.context.ccSecond, null);
-  assert.deepEqual(h.tracks.map(track => track.srclang), ['sv']);
-  h.tracks.push({ srclang: 'en', getAttribute(k) { return this[k]; }, remove() { h.tracks.splice(h.tracks.indexOf(this), 1); } });
-  h.context.ccSecond = 'en';
   await h.pick(null);
+  assert.equal(h.context.ccActive, null);
   assert.equal(h.context.ccSecond, null);
   assert.equal(h.tracks.length, 0);
 });

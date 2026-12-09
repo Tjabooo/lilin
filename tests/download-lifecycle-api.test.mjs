@@ -19,7 +19,9 @@ async function fixture(t, { authenticated = false, missingMedia = false, inspect
     const url = new URL(req.url, 'http://localhost');
     if (state.down) { res.writeHead(503); res.end('Unavailable'); return; }
     if (url.pathname === '/api/v2/auth/login') {
-      state.logins++; await new Promise((r) => setTimeout(r, 15));
+      // Slow on purpose: a request that left without the cookie must get its 403 back while the first
+      // sign-in is still running, or the server signs in a second time (15 ms lost that race on macOS CI).
+      state.logins++; await new Promise((r) => setTimeout(r, 250));
       res.setHeader('Set-Cookie', 'SID=test'); res.end('Ok.'); return;
     }
     if (authenticated && req.headers.cookie !== 'SID=test') { res.writeHead(403); res.end(); return; }
