@@ -43,6 +43,7 @@ export function offerLine(offer, { episodeLabel, fmtTime }) {
 }
 export const askChoiceLabel = (n) => (Number(n) === 0 ? T('Never') : T('After {0} episodes', n));
 
+const EYE = '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>';
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A7.5 7.5 0 0 1 9.4 4.5a7.5 7.5 0 1 0 10.1 10.1z"/></svg>';
 
 // deps: h, api, jsonPost, toast, video, playerEl, prefs(), saveMe(patch), fmtTime(s), episodeLabel({ season, episode }),
@@ -59,6 +60,8 @@ export function createDoze(d) {
   let leftAt = 0;         // the page said goodbye at (pagehide)
   let left = null;        // the session Go back is leaving: nothing more of it is saved
   let lastXY = null;
+  let openedId = null;    // the episode the player last opened
+  let landing = false;    // Go back is opening the episode it goes back to
   let ask = null;         // the Still watching? card: { session, key, phase: 'asking' | 'paused' | 'stopped', timer, el }
   let prompt = null;      // the player's own offer: { key, el, timer }
   let offers = {};        // the server's: "tv:ID" → { season, episode, time, episodes, by, at }
@@ -90,21 +93,29 @@ export function createDoze(d) {
   function read() {
     if (!sample) return;
     const s = d.current();
-    if (!s?.ready || video.seeking || !Number.isFinite(video.currentTime)) return;
+    if (!s?.ready || s === left || video.seeking || !Number.isFinite(video.currentTime)) return;
     sample = false;
     touchPos = video.currentTime;
   }
   for (const event of ['timeupdate', 'pause', 'seeked']) video.addEventListener(event, read);
 
-  // A new video in the player. auto: the countdown started it and nobody has touched anything since.
-  function opened(session, auto) {
+  // A new video in the player. auto: the countdown started it and nobody has touched anything since; room: it
+  // opens in a Watch Together room (nothing is offered there).
+  function opened(session, auto, room = false) {
     closeAsk();
     closePrompt();
+    // The same episode again (another version of it, or the finished file taking over from Play now): where the
+    // last input was hasn't changed.
+    const id = [d.keyOf(session) || session.id || session.key, session.season, session.episode].join('|');
+    const again = id === openedId && !landing && Date.now() - touchWall > 3000; // (picked by hand just now: read where they are)
+    openedId = id;
+    landing = false;
+    if (again) return;
     touchPos = null;
     sample = !auto;
     if (!auto) {
       if (!touchWall) touchWall = Date.now();
-      offerAtStart(session);
+      if (!room) offerAtStart(session);
     }
   }
   // The player closed (or is moving on): nothing of ours stays over it.
@@ -136,7 +147,7 @@ export function createDoze(d) {
     return true;
   }
   function openAsk(session, chain) {
-    const card = h('div', { class: 'doze-card' });
+    const card = h('div', { class: 'doze-card', tabindex: '-1' });
     const el = h('div', { class: 'doze-ask', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'doze-title', 'aria-describedby': 'doze-text' }, card);
     ask = { session, key: keyOf(session), phase: 'asking', chain, el, card, timer: setTimeout(unanswered, ASK_SECONDS * 1000), focusWas: document.activeElement };
     playerEl.append(el);
@@ -196,7 +207,6 @@ export function createDoze(d) {
       text = T('Your place is saved.');
       actions = back ? [back, btn('up-next-dismiss', T('I watched them'), watchedThem)] : [btn('up-next-play', T('OK'), () => closeAsk())];
     }
-    const had = card.contains(document.activeElement) || phase === 'asking';
     card.replaceChildren(
       h('p', { class: 'up-next-label doze-kicker' }, svg(MOON, 'doze-moon'), kicker),
       h('h2', { id: 'doze-title' }, title),
@@ -206,7 +216,9 @@ export function createDoze(d) {
       foot);
     ask.el.classList.toggle('is-paused', phase !== 'asking');
     playerEl.classList.toggle('is-dozing', phase !== 'asking');
-    if (had) card.querySelector('button')?.focus({ preventScroll: true });
+    // Someone who is there answers with one key (Keep watching has the focus). Once it has paused, the first key of
+    // whoever comes back does nothing by itself: the focus is on the card, Tab reaches its buttons.
+    (phase === 'asking' ? card.querySelector('button') : card).focus({ preventScroll: true });
   }
   // A minute with no answer: pause, leave fullscreen, dim. What's saved from here on says nobody answered.
   function unanswered() {
@@ -243,6 +255,7 @@ export function createDoze(d) {
     clearTimeout(ask.timer);
     ask.phase = 'stopped';
     if (video.paused || video.ended) d.save(); else video.pause(); // the pause saves by itself
+    if (!ask.key) { closeAsk(); return; } // a show the server can't tell apart: nothing to offer
     renderAsk();
     askForOffer();
   }
@@ -291,7 +304,7 @@ export function createDoze(d) {
     if (!r) return false;
     closePrompt();
     if (!r.resume) return true; // answered on another device meanwhile: the page shows how things stand now
-    if (file) d.play(file);
+    if (file) { landing = true; d.play(file); } // they are there now: the next video reads its own spot
     else toast(T('Went back to {0}. Press Play to carry on from there.', epLabel(r.resume)));
     return true;
   }
@@ -360,10 +373,10 @@ export function createDoze(d) {
     const on = d.autoplayOn();
     const after = Number(d.prefs().stillWatching ?? 3);
     return [
-      settingsRow(T('Autoplay next episode'), on ? T('The next episode starts by itself after a short countdown. Set on each device.') : T('The next episode waits for you to press play. Set on each device.'),
+      settingsRow(T('Autoplay next episode'), on ? T('The next episode starts by itself after a short countdown. Only on this device.') : T('The next episode waits for you to press play. Only on this device.'),
         toggle(on, (v) => { d.setAutoplay(v); rerender(); }, T('Autoplay next episode'))),
       settingsRow(T('Ask if I’m still watching'), after === 0 ? T('Episodes keep playing on their own until the show runs out.')
-        : T('After this many episodes in a row with nobody pressing anything, Lilin asks before the next one, and pauses if nobody answers.'),
+        : T('In case you fall asleep: after this many episodes in a row with nobody pressing anything, Lilin asks before the next one and pauses if nobody answers.'),
       select(ASK_AFTER.map((n) => [n, askChoiceLabel(n)]), ASK_AFTER.includes(after) ? after : 3, (v) => d.saveMe({ stillWatching: Number(v) }).then(rerender, rerender), T('Ask if I’m still watching'))),
     ];
   }
@@ -371,14 +384,17 @@ export function createDoze(d) {
   function cogRow(rerender) {
     const after = Number(d.prefs().stillWatching ?? 3);
     const now = ASK_AFTER.includes(after) ? after : 3;
-    return h('button', { type: 'button', role: 'menuitem', class: 'cc-item settings-item doze-cog',
+    const art = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    art.setAttribute('viewBox', '0 0 24 24'); art.setAttribute('aria-hidden', 'true');
+    art.innerHTML = EYE;
+    return h('button', { type: 'button', role: 'menuitem', class: 'cc-item settings-item doze-cog', 'aria-label': `${T('Ask if I’m still watching')}: ${askChoiceLabel(now)}`,
       onclick: async (e) => {
         e.stopPropagation();
         await d.saveMe({ stillWatching: ASK_AFTER[(ASK_AFTER.indexOf(now) + 1) % ASK_AFTER.length] });
         rerender();
         d.changed();
       } },
-    svg(MOON, 'doze-cog-icon'), h('span', { class: 'settings-label' }, T('Ask if I’m still watching')), h('span', { class: 'settings-value' }, askChoiceLabel(now)));
+    art, h('span', { class: 'settings-label' }, T('Still watching?')), h('span', { class: 'settings-value' }, askChoiceLabel(now)));
   }
 
   return { touched, moved, opened, closed, facts, rest, isResting, leftPage, ghost, holds, limit, load, offerFor, note, banner, settings, cogRow,

@@ -5294,6 +5294,8 @@ async function handleApi(req, res, url) {
       activity.record(req, 'rewind', `${done.title} S${pad(done.resume.season)} E${pad(done.resume.episode)}`,
         { meta: { time: done.resume.time, episodes: done.episodes.length } });
     }
+    // their other devices read the progress again (live.js): the offer goes there too
+    if (done) live.publish('progress', { audience: 'user', userId: user.id, exceptTab: String(req.headers['x-lilin-tab'] || '') });
     return sendJson(res, 200, { ok: true, answered: done?.answer || null, resume: done?.resume || null,
       progress: accounts.progressOf(user.id), finished: social.lastFinished(user.id), seen: social.finishedEpisodes(user.id), doze: doze.offersOf(user.id) });
   }

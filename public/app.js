@@ -8523,7 +8523,7 @@ async function loadPlayerMedia(f, opts = {}) {
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
   if (opts.audioLanguage) session.carryAudio = audioLanguage(opts.audioLanguage); // picked on the Play now stream
   rememberOpenPlayer(f, opts); // a reload comes back to this video
-  dozeUI.opened(session, autoChain > 0); // doze: started by a person, or by the countdown with nobody touching anything
+  dozeUI.opened(session, autoChain > 0, Boolean(opts.watchRoom || party)); // doze: started by a person, or by the countdown with nobody touching anything
   syncSettingsBtn();
   setPlayerTitle(f);
   pauseScreen.load(f.live || !['lib', 'part'].includes(f.kind) ? null : session); // the pause screen's title
