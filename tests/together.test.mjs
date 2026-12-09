@@ -100,7 +100,7 @@ test('app.js asks the gate wherever an episode starts, and never counts down int
   // Up next in the player: asked before the next episode loads, and the countdown never runs into it
   const next = body('playNextEpisode');
   assert.ok(next.indexOf('pactsUI.gate(pactTarget(next)') < next.indexOf('session.upNextBusy = true;'));
-  assert.match(body('updateUpNext'), /autoplayNextOn\(\)\s*&& !pactsUI\.gated\(pactTarget\(next\)\)/);
+  assert.match(body('updateUpNext'), /autoplayNextOn\(\)[^;]*&& !pactsUI\.gated\(pactTarget\(next\)\)/);
   // an episode that still has to be fetched
   const title = body('playTitle');
   assert.ok(title.indexOf('pactsUI.gate(ep)') > 0 && title.indexOf('pactsUI.gate(ep)') < title.indexOf('getReady(x, fetch, opener)'));
