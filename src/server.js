@@ -117,6 +117,8 @@ import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
 import { createAuth, signInPage, safeNext, clientAddress } from './auth.js';
 import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
+import { createTitleDoctor } from './title-doctor.js'; // title doctor: everything known about a title's files, for the owner
+import { storedMarkers } from './credits.js'; // title doctor: intro / recap / credits marks and where they came from
 import { checkConfig } from './config-check.js';
 import { raiseServer } from './priority.js';
 import { startPlaybackGuard } from './playback-guard.js';
@@ -232,6 +234,18 @@ const viewAs = createViewAs({
   userByEmail: (email) => { const id = accounts.idForEmail(email); return id == null ? null : accounts.userById(id); },
   record: (req, detail, user) => activity.record(req, 'viewas', detail, { user }),
   readJson: (req) => readJson(req, 4096),
+});
+// Title doctor (title-doctor.js): what Lilin knows about one title's files, gathered from the parts that keep it.
+const titleDoctor = createTitleDoctor({
+  library: (user) => libraryView(user),
+  source: (id) => librarySource(id),
+  converter,
+  timing: (srt) => subsync.stateOf(srt),
+  subDoctor: (file) => subDoctor.state[file] || null,
+  markers: (file) => storedMarkers(file),
+  aniskip: (file) => aniskipTimes(file, { wait: 2500 }),
+  holders: (file) => { const key = accounts.mediaKey(file); return key ? accounts.holders(key).map((id) => accounts.userById(id)?.name).filter(Boolean) : []; },
+  subtitlesOn: () => subtitles.subtitlesConfigured(),
 });
 reviews.initReviews(); // reviews: own table in the accounts database
 lists.initLists(); // lists: own tables in the accounts database
@@ -5600,6 +5614,16 @@ async function handleApi(req, res, url) {
         live.publish('library');
       }
       return sendJson(res, 200, { ok: true });
+    }
+    // Title doctor (title-doctor.js): everything known about one title's files, for the ⋯ on its page. /file: one
+    // copy's streams (an ffprobe) once it's opened on the sheet. Both only read.
+    if (p === '/api/admin/title-doctor' && req.method === 'GET') {
+      const q = url.searchParams;
+      return sendJson(res, 200, await titleDoctor.report({ type: q.get('type'), tmdbId: q.get('tmdbId'), show: q.get('show'), file: q.get('file') }, user));
+    }
+    if (p === '/api/admin/title-doctor/file' && req.method === 'GET') {
+      try { return sendJson(res, 200, await titleDoctor.details(String(url.searchParams.get('id') || ''))); }
+      catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
     }
     throw new HttpError(404, 'Unknown admin route.');
   }

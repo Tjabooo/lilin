@@ -1071,3 +1071,24 @@ export function storedRecap(file) {
   const entry = state.files[file];
   return entry ? entry.recap || entry.recapAt || null : null;
 }
+
+// Title doctor (title-doctor.js): what is stored about one file's opening, recap and credits, and where each came
+// from: a chapter in the file ('chapter'), matching it against its neighbours ('episodes'), the season's theme found
+// in it ('theme'), the picture check on the credits roll ('picture'). The cache alone: nothing is read or decoded,
+// and null means nobody has looked at the file yet.
+export function storedMarkers(file) {
+  const entry = state.files[file];
+  if (!entry) return null;
+  const pair = pairIntro(entry), theme = themeFound(entry);
+  const intro = entry.intro ? { start: entry.intro.start, end: entry.intro.end, from: 'chapter' }
+    : pair ? { start: pair.start, end: pair.end, from: 'episodes' } : theme ? { start: theme.start, end: theme.end, from: 'theme' } : null;
+  const ends = Object.values(entry.vs || {}).filter((v) => v != null);
+  const matched = ends.length ? Math.max(...ends) : null;
+  const rolled = matched != null ? entry.roll?.[matched.toFixed(1)] ?? null : null;
+  const credits = entry.chapter != null ? { at: entry.chapter, from: 'chapter' }
+    : matched != null ? { at: rolled ?? matched, from: rolled != null ? 'picture' : 'episodes' } : null;
+  const known = entry.recap || entry.recapAt || null;
+  const recap = known ? { start: known.start, end: known.end, from: entry.recap ? 'chapter' : 'episodes' } : null;
+  return { duration: entry.duration ?? null, intro, credits, recap,
+    compared: { intro: Object.keys(entry.ivs || {}).length + Object.keys(entry.ifar || {}).length, credits: Object.keys(entry.vs || {}).length } };
+}

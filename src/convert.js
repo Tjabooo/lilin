@@ -587,6 +587,8 @@ export function syncState(file) {
 }
 
 export const jobState = (file) => (isActive(file) ? 'converting' : queue.some((q) => q.file === file && !q.retire) ? 'queued' : null);
+// Title doctor (title-doctor.js): the failure on record for a file ({ error, at, retryAt }), or null. Nothing is retried by asking.
+export const failureOf = (file) => { const f = failedFor(failureKey(file)); return f ? { error: f.error, at: f.at || null, retryAt: f.retryAt || null } : null; };
 
 // `current` (the first running job) is kept for older callers; `active` lists every running lane.
 // Running and waiting jobs with their files, so the server can show each person only their own videos

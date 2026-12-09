@@ -55,6 +55,7 @@ import { createFiller } from './filler.js'; // filler: long anime's filler/mixed
 import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the folded Episode ratings grid on show pages
 import { createGettingReady } from './getting-ready.js';
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
+import { createTitleDoctor } from './title-doctor.js'; // title doctor: the owner's sheet about a title's files (its ⋯ menu)
 import { createViewAs, viewAsHeaders, viewAsAnswer } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
@@ -2584,6 +2585,7 @@ function renderTitle() {
     if (node && !seen.has(node)) { seen.add(node); bar.append(node); }
   }
   const items = model.more.map((id) => TITLE_ACTIONS[id](c)).filter(Boolean);
+  items.push(titleDoctor.menuItem(c)); // title doctor: owners, on every title
   if (items.length) bar.append(rowMenu(T('More for {0}', t.title), items));
   // The hero stays while the same title is redrawn, so a playing trailer (and the picture's fade) carries on.
   const heroKey = `${t.type}:${t.id}:${t.backdrop}`;
@@ -4088,6 +4090,19 @@ function filmUpgrade(session) {
 // ---------- casting: device picker ----------
 const jsonPost = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const viewAsUi = createViewAs({ h, icon: (name) => icon(name), api, jsonPost: (body) => jsonPost(body), toast: (t) => toast(t), me: () => state.me }); // view as
+// title doctor: its sheet is the picker (like Download details); updateSheet swaps what it shows while it's still open
+let doctorOpen = false;
+const titleDoctor = createTitleDoctor({ h, icon: (name) => icon(name), api, jsonPost: (body) => jsonPost(body), toast: (t) => toast(t), fmtBytes, ago: (ms) => ago(ms),
+  isOwner: () => Boolean(state.me?.isOwner) && !viewAsUi.viewing(),
+  openSheet: (nodes, opener) => {
+    $('#picker-body').replaceChildren(h('div', { class: 'title-doctor' }, nodes));
+    doctorOpen = true;
+    pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => { doctorOpen = false; opener?.focus({ preventScroll: true }); }));
+  },
+  updateSheet: (nodes) => { if (doctorOpen) $('#picker-body').replaceChildren(h('div', { class: 'title-doctor' }, nodes)); },
+  closeSheet: () => { if (doctorOpen) closeTopOverlay(); },
+  openDelete: (f, opener) => openDelete(f, opener), upgrade: (body) => runDownloadCommand(body), transferState,
+  openTransfers: (c, opener) => openTransferDetails(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title, transfers: c.stateOf().transfers }, opener) });
 const notices = createNotices({ h, api, jsonPost, toast: (t) => toast(t), ago: (ms) => ago(ms), rerender: () => { if (settingsOpen()) renderSettingsWhenStill(); } });
 const people = createPeople({ h, api, toast, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener) }); // faces and profile pictures (people.js); a face with an id opens its profile
 const social = createSocial({ h, api, jsonPost, toast, icon, people }); // likes, Popular, watch parties, Wrapped (social.js)
