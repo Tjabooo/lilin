@@ -7,7 +7,7 @@
     {
       "kind": "fix",
       "title": "Comment box on phones",
-      "text": "On profiles with a long name, the hint in the comment box no longer spills onto a second line and gets cut off. When the name doesn't fit, it just says Write a comment…"
+      "text": "The hint in the comment box now just says Write a comment… (or Write a reply…), so long names no longer spill onto a second line that gets cut off on phones."
     }
   ]
 },

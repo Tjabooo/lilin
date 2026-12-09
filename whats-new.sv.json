@@ -4,7 +4,7 @@
     "items": {
       "Comment box on phones": {
         "title": "Kommentarsrutan på mobilen",
-        "text": "På profiler med långa namn hamnar texten i kommentarsrutan inte längre på en andra rad som klipps av. Får namnet inte plats står det bara Skriv en kommentar …"
+        "text": "Texten i kommentarsrutan säger nu bara Skriv en kommentar … (eller Skriv ett svar …), så långa namn hamnar inte längre på en andra rad som klipps av på mobilen."
       }
     }
   },
