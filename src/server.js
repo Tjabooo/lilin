@@ -36,6 +36,8 @@ import * as inviteRequests from './invite-requests.js'; // members ask the owner
 import * as ideas from './ideas.js';
 import * as notices from './notices.js'; // owner popups shown once on next open
 import * as friends from './friends.js'; // friends
+import * as pacts from './pacts.js'; // together: watch-along pacts with a friend
+import { createPactApi } from './pacts-api.js'; // together: /api/pacts and its notifications
 import * as profiles from './profiles.js'; // profiles: everyone's own page
 import * as usernames from './usernames.js'; // sign in with @username instead of an email
 import { isAccountId } from './account-ids.js';
@@ -408,6 +410,7 @@ clips.watchClips(() => live.publish('clips', { audience: 'clips' })); // a new c
 ideas.initIdeas({ dataDir: DATA_DIR });
 notices.initNotices({ dataDir: DATA_DIR });
 friends.initFriends(); // friends: friend_links in .lilin.db
+pacts.initPacts(); // together: pacts and pact_notes in .lilin.db
 profiles.initProfiles(); // profiles: profiles in .lilin.db
 profileBanner.initBanners({ dataDir: DATA_DIR }); // profiles: uploaded banners in .lilin-banners
 commentImages.initCommentImages({ dataDir: DATA_DIR }); // profiles: comment pictures in .lilin-comment-images
@@ -4677,6 +4680,18 @@ const pushTestsSent = new Map();
 let agentPushes = []; // times of recent agent notifications (rate limit)
 const announcedEpisodes = new Set(); // media keys already announced as new episodes since startup
 setInterval(() => { for (const [k, at] of watchInvitesSent) if (Date.now() - at > 120000) watchInvitesSent.delete(k); }, 600000).unref();
+// together: watch-along pacts (pacts.js, pacts-api.js). A show's seasons as a pact counts them: TMDB's, with anime's
+// running episode numbers; null without TMDB (pacts then compare episodes without a progress track).
+async function pactShowMap(id) {
+  if (!tmdbOn()) return null;
+  const d = await cachedTmdb(`/tv/${id}`, {}, 6 * 3600 * 1000);
+  const starts = anime.isAnimeDetails(d) ? await anime.seasonStarts(Number(id), (ep) => cachedTmdb(ep, {}, 6 * 3600 * 1000), d).catch(() => []) : [];
+  const map = pacts.showMapFrom(d, starts);
+  return map && { ...map, tab: tabTaste.tabOf(d) };
+}
+const pactApi = createPactApi({ sendJson, readJson, notify, publish: live.publish, showMap: pactShowMap, card: profileCard,
+  rooms: watchRooms, roomInvited: watchInvitesSent, record: (req, action, detail) => activity.record(req, action, detail) });
+setInterval(() => pactApi.tick(), 5 * 60 * 1000).unref(); // "is waiting for you" that fell in the night goes out after 09:00
 const pushTitle = (title) => shows.knownShow(title, null)?.title || title;
 const announcedListFilms = new Set(); // films already announced to the people with them on My list, since startup
 // "New episode" pushes are for episodes that just came out (TMDB air date in the last two weeks), not old
@@ -5259,6 +5274,7 @@ async function handleApi(req, res, url) {
         const finished = !onAir && !auto && time == null;
         social.logWatch(user.id, { ref, about, watched, finished, companions });
         if (finished && about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
+        if (finished && about.season != null) pactApi.finished(user, about); // together: the partner's page, "is waiting for you", done together
         if (!onAir && about.season != null && (time == null || Number(time) >= 120)) {
           // A two-episode library file ("S01E01-E02"): keep ahead from its second episode.
           const item = kind === 'lib' ? libraryCache.items.find((i) => i.id === id) : null;
@@ -5281,6 +5297,7 @@ async function handleApi(req, res, url) {
     const at = Date.now();
     list.map(Number).sort((a, b) => a - b).forEach((e, i) => social.markEpisode(user.id, { key: String(key || ''), season, episode: e, seen: Boolean(seen), title, now: at + i }));
     if (seen) dropStaleEpisodeProgress(user.id, String(key || ''));
+    pactApi.finished(user, { titleKey: String(key || '') }, { quiet: true }); // together: marked by hand moves your place, without a nudge
     return sendJson(res, 200, { ok: true, seen: social.finishedEpisodes(user.id), finished: social.lastFinished(user.id) });
   }
   // Remove from Continue watching, everywhere this person signs in. at: only for moving an older hide over.
@@ -5938,6 +5955,11 @@ async function handleApi(req, res, url) {
     } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
     throw new HttpError(404, 'Not found.');
   }
+  // together: watch-along pacts with a friend (pacts.js; the routes are in pacts-api.js)
+  if (p === '/api/pacts' || p.startsWith('/api/pacts/')) {
+    try { return await pactApi.handle(req, res, url, user); }
+    catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
+  }
   // friends: the friends list (friends.js). Requests need the other person's yes; restricted people have none.
   if (p === '/api/friends' || p.startsWith('/api/friends/')) {
     if (p === '/api/friends' && req.method === 'GET') return sendJson(res, 200, friends.view(user));
@@ -5947,6 +5969,7 @@ async function handleApi(req, res, url) {
       let r;
       try { r = m[1] === 'request' ? friends.request(user, id) : m[1] === 'accept' ? friends.accept(user, id) : friends.remove(user, id); }
       catch (e) { throw new HttpError(e.status || 500, e.message); }
+      if (m[1] === 'remove') pactApi.unfriended(user.id, id); // together: what the two watched together ends with the friendship
       if (r.notify && r.state === 'sent') {
         notify([id], 'friend', { title: `${user.name || 'Someone'} wants to be friends on Lilin`, body: 'Tap to answer.', url: '/?friends=1#settings', tag: `friend-${user.id}` });
       } else if (r.notify && r.state === 'friend') {
@@ -7359,6 +7382,7 @@ async function handleRequest(req, res) {
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/liklok\/(event|unnope)$/.test(url.pathname) // liklok
+        || /^\/api\/pacts(?:\/(?:room|seen|\d{1,12}\/(?:accept|end|ahead)))?$/.test(url.pathname) // together: watch-along pacts
         || /^\/api\/medialog\/(sync|unlink|settle|review|embed|reload)$/.test(url.pathname) // medialog
         || /^\/c\/jf\/v1\/(pair\/start|progress|disconnect)$/.test(url.pathname) || /^\/api\/jellyfin\/(approve|[\w-]+\/remove)$/.test(url.pathname)));
     if (!allowed) throw new HttpError(405, 'Method not allowed.');
