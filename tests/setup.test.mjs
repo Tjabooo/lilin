@@ -212,6 +212,12 @@ test('config checks catch common mistakes without blocking', (t) => {
   assert.deepEqual(keys({ MEDIA_DIR: dir }), []);
   assert.deepEqual(keys({ MEDIA_DIR: path.join(dir, 'missing'), PORT: '99999', QBIT_URL: 'localhost:8081', CF_ACCESS_TEAM_DOMAIN: 'x.cloudflareaccess.com', HOUSE_TOKEN: 'short' }).sort(),
     ['CF_ACCESS_AUD', 'HOUSE_TOKEN', 'MEDIA_DIR', 'PORT', 'QBIT_URL']);
+  // A setting that means nothing on this system is said, not quietly ignored (a Windows .env moved to Linux).
+  const on = (platform, value) => checkConfig({ MEDIA_DIR: dir, BACKGROUND_SERIAL_DRIVES: value }, { tools: false, platform }).filter((c) => c.level !== 'info').map((c) => c.key);
+  assert.deepEqual(on('linux', 'E'), ['BACKGROUND_SERIAL_DRIVES']);
+  assert.deepEqual(on('linux', '/srv/media'), []);
+  assert.deepEqual(on('win32', 'E,F'), []);
+  assert.deepEqual(on('win32', '/srv/media'), ['BACKGROUND_SERIAL_DRIVES']);
 });
 
 test('integration checks only call the configured service and never log in twice', async () => {

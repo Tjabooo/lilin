@@ -23,7 +23,7 @@ function toolWorks(cmd) {
 }
 
 // Returns [{ level: 'error'|'warn'|'info', key, message, fix }].
-export function checkConfig(env = process.env, { tools = true } = {}) {
+export function checkConfig(env = process.env, { tools = true, platform = process.platform } = {}) {
   const out = [];
   const add = (level, key, message, fix) => out.push({ level, key, message, fix });
 
@@ -72,6 +72,14 @@ export function checkConfig(env = process.env, { tools = true } = {}) {
   if (env.CF_API_TOKEN && !(env.CF_ACCOUNT_ID && env.CF_ACCESS_LIST_ID)) add('warn', 'CF_ACCESS_LIST_ID', 'Invites need CF_API_TOKEN, CF_ACCOUNT_ID and CF_ACCESS_LIST_ID together', 'See docs/remote-access.md#invites.');
   for (const key of ['HOUSE_TOKEN', 'SCREENTIME_TOKEN', 'SCOUT_TOKEN' /* scout */]) {
     if (env[key] && env[key].length < 24) add('warn', key, `${key} is shorter than 24 characters`, 'Generate a new one: node setup.js --yes regenerates missing tokens; or openssl rand -hex 24.');
+  }
+  // disk-slots.js: drive letters only mean something on Windows, mount folders only elsewhere; the other kind is
+  // quietly ignored (a Windows .env carried over to Linux kept BACKGROUND_SERIAL_DRIVES=E and conversions stopped taking turns).
+  const serial = String(env.BACKGROUND_SERIAL_DRIVES || '').split(/[,;]+/).map((e) => e.trim()).filter(Boolean);
+  const wrongKind = serial.filter((e) => (platform === 'win32' ? e.startsWith('/') : !e.startsWith('/')));
+  if (wrongKind.length) {
+    add('warn', 'BACKGROUND_SERIAL_DRIVES', `BACKGROUND_SERIAL_DRIVES=${env.BACKGROUND_SERIAL_DRIVES}: ${wrongKind.join(', ')} is ignored on this system, so conversions don't take turns there`,
+      platform === 'win32' ? 'On Windows list drive letters, e.g. E or E,F.' : 'List the folder each hard drive is mounted at, e.g. /mnt/media.');
   }
   if (!env.ADMIN_EMAILS) add('info', 'ADMIN_EMAILS', 'No owner set (ADMIN_EMAILS): Activity, House, Clips and server settings are hidden', 'Only accounts signed in through Cloudflare Access can be owners; see docs/remote-access.md.');
   return out;

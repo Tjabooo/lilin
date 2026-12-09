@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diskSlot, diskSlotNow, driveOf, diskSlotStatus } from '../src/disk-slots.js';
+import { diskSlot, diskSlotNow, driveOf, diskSlotStatus, serialDriveOf } from '../src/disk-slots.js';
 
 test('driveOf reads Windows drive letters only', () => {
   assert.equal(driveOf('E:/Media/a.mkv'), 'E');
@@ -41,4 +41,31 @@ test('without BACKGROUND_SERIAL_DRIVES nothing waits', async () => {
   const a = await diskSlot('E:/a.mkv');
   const b = await diskSlot('E:/b.mkv');
   a(); b();
+});
+
+test('on Linux and macOS a queued drive is the folder it is mounted at', async () => {
+  process.env.BACKGROUND_SERIAL_DRIVES = '/srv/media/, /mnt/old disk; E';
+  process.env.BACKGROUND_READS_PER_DRIVE = '1';
+  assert.equal(serialDriveOf('/srv/media/TV/Show/a.mkv'), '/srv/media');
+  assert.equal(serialDriveOf('/srv/media'), '/srv/media');
+  assert.equal(serialDriveOf('/srv/media2/a.mkv'), null); // a longer name is another folder
+  assert.equal(serialDriveOf('/mnt/old disk/b.mkv'), '/mnt/old disk');
+  assert.equal(serialDriveOf('/srv/cache/c.mp4'), null);
+  assert.equal(serialDriveOf('E:/a.mkv'), 'E'); // letters still work beside folders
+  assert.equal(serialDriveOf('relative/a.mkv'), null);
+  const first = await diskSlot('/srv/media/Movies/a.mkv');
+  let secondGot = false;
+  const second = diskSlot('/srv/media/TV/b.mkv').then((r) => { secondGot = true; return r; });
+  (await diskSlot('/srv/cache/c.mp4'))(); // the SSD is not queued
+  await new Promise((r) => setImmediate(r));
+  assert.equal(secondGot, false);
+  assert.deepEqual(diskSlotStatus().find((l) => l.drive === '/srv/media'), { drive: '/srv/media', running: 1, waiting: 1 });
+  first();
+  (await second)();
+  assert.deepEqual(diskSlotStatus().find((l) => l.drive === '/srv/media'), { drive: '/srv/media', running: 0, waiting: 0 });
+  // A drive mounted inside another queued one has its own turn.
+  process.env.BACKGROUND_SERIAL_DRIVES = '/srv,/srv/media';
+  assert.equal(serialDriveOf('/srv/media/a.mkv'), '/srv/media');
+  assert.equal(serialDriveOf('/srv/other/a.mkv'), '/srv');
+  delete process.env.BACKGROUND_SERIAL_DRIVES;
 });
