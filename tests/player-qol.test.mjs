@@ -6,7 +6,6 @@ import path from 'node:path';
 import * as accounts from '../src/accounts.js';
 import sv from '../public/i18n-sv.js';
 import {
-  SAID_BACK, SAID_SHOW, saidLanguage, saidWindow, saidOver, createSaid,
   HOLD_RATE, HOLD_MS, holdStep, createHoldSpeed,
   episodeMap, mapLabel, segmentAt, legendOf, mapSummary, createSeekMap, MAP_MIN, AFTER_MIN,
   pictureBox, AMBIENT, averageColor, edgeColors, colorsDiffer, ambientBars, ambientBackground, createAmbient,
@@ -50,116 +49,6 @@ test('the picture’s box inside the stage: letterboxed top and bottom, or at th
   assert.deepEqual(pictureBox({ left: 0, top: 0, width: 1920, height: 1080 }, 1440, 1080, { left: 0, top: 0 }), { x: 240, y: 0, w: 1440, h: 1080 });
   assert.equal(pictureBox({ left: 0, top: 0, width: 1920, height: 1080 }, 0, 0, { left: 0, top: 0 }), null, 'before the video knows its size');
   assert.equal(pictureBox({ left: 0, top: 0, width: 0, height: 0 }, 1920, 1080, { left: 0, top: 0 }), null);
-});
-
-// ---------- 1. What did they say? ----------
-test('What did they say?: the account’s language first, then one the server already has, then one to fetch', () => {
-  const langs = [{ code: 'de', name: 'German' }, { code: 'en', name: 'English', saved: true }, { code: 'sv', name: 'Swedish' }, { code: 'fr', name: 'French', saved: true }];
-  assert.equal(saidLanguage(langs, { account: 'sv', last: 'fr', device: 'de', ui: 'en' }).code, 'sv');
-  assert.equal(saidLanguage(langs, { account: '', last: 'fr', device: 'de' }).code, 'fr');
-  assert.equal(saidLanguage(langs, { account: 'ja', device: 'de' }).code, 'de', 'a language this video doesn’t have is passed over');
-  assert.equal(saidLanguage(langs, { ui: 'sv' }).code, 'en', 'saved English beats Swedish that would have to be fetched');
-  assert.equal(saidLanguage(langs, { ui: 'fr' }).code, 'fr');
-  assert.equal(saidLanguage([{ code: 'de' }, { code: 'sv' }], { ui: 'sv' }).code, 'sv');
-  assert.equal(saidLanguage([{ code: 'de' }, { code: 'nl' }], { ui: 'sv' }).code, 'de');
-  assert.equal(saidLanguage([], { account: 'en' }), null);
-  assert.equal(saidLanguage(null), null);
-  assert.equal(saidLanguage([{ code: '' }, { name: 'broken' }]), null);
-});
-
-test('What did they say?: subtitles cover the 10 s gone back and 5 s more, and a second press grows the stretch', () => {
-  assert.deepEqual(saidWindow(100), { from: 90, until: 105 });
-  assert.equal(SAID_SHOW - SAID_BACK, 5);
-  assert.deepEqual(saidWindow(4), { from: 0, until: 15 }, 'near the start it goes back to 0');
-  assert.deepEqual(saidWindow(93, { from: 90, until: 105 }), { from: 83, until: 105 });
-  const w = saidWindow(100);
-  assert.equal(saidOver(w, 90), false);
-  assert.equal(saidOver(w, 104.9), false);
-  assert.equal(saidOver(w, 105), true);
-  assert.equal(saidOver(w, 88), true, 'sought away to before the stretch');
-});
-
-function saidRig({ langs = [{ code: 'en', name: 'English', saved: true }], on = null, guest = false, fails = false } = {}) {
-  const video = fakeVideo({ currentTime: 100 });
-  const calls = [];
-  const state = { active: on, session: { kind: 'lib' }, stamp: 0 };
-  const ui = createSaid({ h, video, before: el('div'), session: () => state.session, canRewind: () => true,
-    rewind: () => { calls.push('rewind'); if (!guest) video.currentTime = Math.max(0, video.currentTime - SAID_BACK); },
-    follows: () => !guest, active: () => state.active, langs: () => langs, prefer: () => ({ ui: 'en' }), stamp: () => state.stamp,
-    show: async (l) => { calls.push(`show ${l.code}`); state.stamp++; if (!fails) state.active = l.code; },
-    hide: () => { calls.push('hide'); state.active = null; },
-    wanted: (s) => s.kind === 'lib' });
-  return { video, calls, state, ui };
-}
-
-test('What did they say?: goes back, borrows subtitles, and puts them away again 15 s later', async () => {
-  const { video, calls, state, ui } = saidRig();
-  video.emit('loadstart');
-  assert.equal(ui.button.hidden, false);
-  assert.match(ui.button.attrs['aria-label'], /What did they say\?/);
-  await ui.press();
-  assert.deepEqual(calls, ['rewind', 'show en']);
-  assert.equal(video.currentTime, 90);
-  assert.equal(ui.showing(), true);
-  assert.equal(ui.button.classList.contains('is-peek'), true);
-  video.currentTime = 104; video.emit('timeupdate');
-  assert.equal(state.active, 'en');
-  video.currentTime = 105.2; video.emit('timeupdate');
-  assert.deepEqual(calls, ['rewind', 'show en', 'hide']);
-  assert.equal(ui.showing(), false);
-  assert.equal(ui.button.classList.contains('is-peek'), false);
-});
-
-test('What did they say?: with subtitles on it only goes back; without any it only goes back', async () => {
-  const on = saidRig({ on: 'sv' });
-  await on.ui.press();
-  assert.deepEqual(on.calls, ['rewind']);
-  on.video.currentTime = 400; on.video.emit('timeupdate');
-  assert.equal(on.state.active, 'sv', 'the viewer’s own subtitles are never turned off');
-
-  const none = saidRig({ langs: [] });
-  await none.ui.press();
-  assert.deepEqual(none.calls, ['rewind']);
-  assert.equal(none.ui.showing(), false);
-
-  const failed = saidRig({ fails: true });
-  await failed.ui.press();
-  assert.equal(failed.ui.showing(), false, 'subtitles that couldn’t be fetched leave nothing behind');
-});
-
-test('What did they say?: a choice made meanwhile stays, a room guest gets no subtitles, clips get no button', async () => {
-  const picked = saidRig();
-  await picked.ui.press();
-  picked.state.active = 'sv'; // the viewer picked Swedish from the menu during the 15 s
-  picked.video.currentTime = 200; picked.video.emit('timeupdate');
-  assert.deepEqual(picked.calls, ['rewind', 'show en'], 'no hide: their choice is theirs');
-  assert.equal(picked.state.active, 'sv');
-
-  const same = saidRig();
-  await same.ui.press();
-  same.state.stamp++; // the viewer picked the very language that was showing: now it's their choice
-  same.video.currentTime = 200; same.video.emit('timeupdate');
-  assert.deepEqual(same.calls, ['rewind', 'show en']);
-  assert.equal(same.state.active, 'en', 'and it stays on');
-
-  const guest = saidRig({ guest: true });
-  await guest.ui.press();
-  assert.deepEqual(guest.calls, ['rewind'], 'rewind() tells them the host controls it; nothing else happens');
-
-  const clip = saidRig();
-  clip.state.session = { kind: 'clip' };
-  clip.video.emit('loadstart');
-  assert.equal(clip.ui.button.hidden, true);
-});
-
-test('What did they say?: a new video drops the borrowed subtitles without touching the new one', async () => {
-  const { video, calls, state, ui } = saidRig();
-  await ui.press();
-  state.session = { kind: 'lib' }; state.active = null; // Next episode: the player cleared the tracks itself
-  video.emit('emptied');
-  assert.equal(ui.showing(), false);
-  video.currentTime = 500; video.emit('timeupdate');
-  assert.deepEqual(calls, ['rewind', 'show en']);
 });
 
 // ---------- 2. Hold for 2× ----------
@@ -643,12 +532,11 @@ test('the account keeps the Ambient glow switch, off unless switched on', () => 
   assert.equal(Boolean(accounts.updateMe(anna, { ambient: 'yes' }).settings.ambient), false, 'only a real true switches it on');
 });
 
-test('the player is wired to all four, with Swedish', () => {
+test('the player is wired to all three, with Swedish', () => {
   const app = read('public/app.js');
-  assert.match(app, /import \{ createSaid, createHoldSpeed, createSeekMap, createAmbient, SAID_BACK \} from '\.\/player-qol\.js'/);
-  assert.match(app, /r: \(\) => saidUI\.press\(\)/);
+  assert.match(app, /import \{ createHoldSpeed, createSeekMap, createAmbient \} from '\.\/player-qol\.js'/);
+  assert.doesNotMatch(app, /saidUI|createSaid/, 'What did they say? is gone (Oliver 12-09)');
   assert.match(app, /if \(store\) try \{ localStorage\.setItem\('subs:lang'/, 'borrowed subtitles are never remembered');
-  assert.match(app, /show: \(l\) => pickPlayerSub\(current, current, l, \{ quiet: true, store: false \}\)/);
   assert.match(app, /if \(holdSpeed\.swallowClick\(\)\) return;/);
   assert.match(app, /if \(!holdSpeed\.busy\(\)\) toggleStats\(\)/);
   assert.match(app, /key === ' ' && holdSpeed\.spaceDown\(e\.repeat\)/);
@@ -660,6 +548,6 @@ test('the player is wired to all four, with Swedish', () => {
   assert.match(app, /settingsRow\(T\('Ambient glow'\)/, 'on the Watching page, so the settings search finds it');
   assert.match(read('public/index.html'), /href="\/player-qol\.css"/);
   assert.match(read('src/server.js'), /creditsGuess: guess, creditsEnd \}/);
-  for (const line of ['What did they say? Back 10 seconds with subtitles (R)', 'Hold Space', 'Play at 2× while held', 'Recap', 'Intro',
+  for (const line of ['Hold Space', 'Play at 2× while held', 'Recap', 'Intro',
     'End credits', 'End credits, with a scene', 'After the credits', 'Ambient glow']) assert.ok(sv[line], line);
 });

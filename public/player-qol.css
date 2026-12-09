@@ -1,13 +1,6 @@
-/* player-qol (player-qol.js): What did they say?, hold for 2×, the episode's map on the seek bar, ambient glow.
+/* player-qol (player-qol.js): hold for 2×, the episode's map on the seek bar, ambient glow.
    The player is always dark (it sits over the picture), so these use the player's own bone/accent/support tokens
    (phase.css: --ph-pb, --ph-pa, --ph-support-pic), which follow every theme and each account's accent. */
-
-/* ---- What did they say? (the speech bubble before the volume) ---- */
-.player.party-guest .said-btn { display: none; } /* only the host can rewind a room */
-/* A phone's row is nearly full when everything shows at once (AirPlay, picture in picture, Medialog, a room): with one
-   more button the buttons give a few px each instead of the row spilling over the edge. */
-@media (max-width: 520px) { .pc-row .pc-btn { flex: 0 1 40px; min-width: 32px; } }
-.pc-row > .said-btn.is-peek { color: var(--ph-pa, var(--bulb)); } /* lit while the borrowed subtitles show */
 
 /* ---- hold for 2× ---- */
 /* A long press on the picture is ours: no text selection or iOS callout under the finger. */

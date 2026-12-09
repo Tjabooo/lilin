@@ -1,5 +1,4 @@
-// Player comforts, four of them, kept apart from app.js so the thinking parts can be tested:
-// 1. What did they say? (R, or the speech bubble): back 10 s, with subtitles for the next 15 s even when they're off.
+// Player comforts, three of them, kept apart from app.js so the thinking parts can be tested:
 // 2. Hold for 2×: press and hold the picture (or hold Space) to play at double speed until you let go.
 // 3. The episode's map: the recap, intro, credits and what comes after them drawn on the seek bar, with a legend.
 // 4. Ambient glow: a soft glow of the picture's edge colours in the empty space around it (a switch in the cog).
@@ -19,79 +18,6 @@ const svg = (h, markup, cls) => {
   s.innerHTML = markup;
   return s.firstChild;
 };
-
-// ---------- 1. What did they say? ----------
-export const SAID_BACK = 10; // seconds it jumps back
-export const SAID_SHOW = 15; // seconds of the video the subtitles stay for, from where it landed
-
-// The language to show: the account's, then the one this viewer had on last, then this browser's; after that one
-// the server already has (the app's language, English, any), and only then one that has to be fetched.
-export function saidLanguage(langs, { account = '', last = '', device = '', ui = '' } = {}) {
-  const list = (langs || []).filter((l) => l?.code);
-  if (!list.length) return null;
-  const by = (code, from = list) => (code ? from.find((l) => l.code === code) : null) || null;
-  const saved = list.filter((l) => l.saved);
-  return by(account) || by(last) || by(device) || by(ui, saved) || by('en', saved) || saved[0] || by(ui) || by('en') || list[0];
-}
-// Where the subtitles show: from 10 s before `time` for 15 s. Pressed again while they show, the stretch grows.
-export function saidWindow(time, showing = null) {
-  const from = Math.max(0, (Number(time) || 0) - SAID_BACK);
-  return { from: showing ? Math.min(showing.from, from) : from, until: Math.max(showing?.until ?? 0, from + SAID_SHOW) };
-}
-// Past the stretch, or sought away to before it: the subtitles go again.
-export const saidOver = (showing, time) => time >= showing.until || time < showing.from - 1;
-
-const SAID_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14A2.5 2.5 0 0 1 21.5 7v8a2.5 2.5 0 0 1-2.5 2.5h-6.2L8 21v-3.5H5A2.5 2.5 0 0 1 2.5 15V7A2.5 2.5 0 0 1 5 4.5z"/><path d="M9.9 9.3a2.1 2.1 0 1 1 3.2 1.8c-.7.4-1.1.8-1.1 1.6"/><path d="M12 14.9v.1"/></svg>';
-
-// deps: before (the control the button goes in front of), session() → what's playing, canRewind(), rewind() (10 s back,
-// the room's way in a room), follows() → false for a room guest (the host seeks), active() → the subtitle language
-// showing, langs() → the languages on offer, prefer() → saidLanguage's hints, show(lang) / hide() → subtitles on and
-// off without remembering the choice, stamp() → a number that changes whenever subtitles are picked or turned off
-// (so a choice the viewer makes meanwhile is never undone), wanted(session) → whether this kind of video gets the button.
-export function createSaid({ h, video, before, session, canRewind, rewind, follows = () => true, active, langs, prefer = () => ({}),
-  show, hide, stamp = () => 0, wanted = () => true, showUi = () => {} }) {
-  let peek = null; // { session, code, from, until, loading, stamp }
-  const label = T('What did they say? Back 10 seconds with subtitles (R)');
-  const btn = h('button', { class: 'pc-btn said-btn', type: 'button', 'aria-label': label, title: label, 'aria-keyshortcuts': 'R', hidden: true });
-  btn.append(svg(h, SAID_ICON));
-  before.before(btn);
-
-  const drop = () => { peek = null; btn.classList.remove('is-peek'); };
-  async function press() {
-    const s = session();
-    if (!s || !canRewind()) return;
-    const at = video.currentTime;
-    rewind();
-    if (!follows()) return; // a room guest: only the host rewinds the room (rewind() has said so)
-    if (peek && peek.session === s) { Object.assign(peek, saidWindow(at, peek)); return; }
-    if (active()) return; // subtitles are on already: going back is all it takes
-    const l = saidLanguage(langs(), prefer());
-    if (!l) return; // nothing to show for this one: it just went back
-    const mine = peek = { session: s, code: l.code, ...saidWindow(at), loading: true };
-    btn.classList.add('is-peek');
-    try { await show(l); } catch { /* shown as not found below */ }
-    mine.loading = false;
-    mine.stamp = stamp();
-    if (peek === mine && (session() !== s || active() !== l.code)) drop(); // couldn't be fetched, or the video changed
-  }
-  function check() {
-    if (!peek || peek.loading) return;
-    // A new video, or the viewer chose subtitles themselves meanwhile (even the same language): theirs stay as chosen.
-    if (session() !== peek.session || active() !== peek.code || stamp() !== peek.stamp) { drop(); return; }
-    if (!saidOver(peek, video.currentTime)) return;
-    drop();
-    hide();
-  }
-  function sync() {
-    const s = session();
-    btn.hidden = !s || !wanted(s);
-    if (peek && peek.session !== s) drop();
-  }
-  btn.addEventListener('click', (e) => { e.stopPropagation(); press(); showUi(); });
-  for (const ev of ['timeupdate', 'seeked']) video.addEventListener(ev, check);
-  for (const ev of ['loadstart', 'loadedmetadata', 'emptied']) video.addEventListener(ev, sync);
-  return { press, sync, showing: () => Boolean(peek), button: btn };
-}
 
 // ---------- 2. Hold for 2× ----------
 export const HOLD_RATE = 2;

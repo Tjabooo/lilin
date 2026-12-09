@@ -129,13 +129,8 @@
 {
   "id": "2026-12-09-player-comforts",
   "date": "2026-12-09",
-  "title": "Four small comforts in the player",
+  "title": "Three small comforts in the player",
   "items": [
-    {
-      "kind": "new",
-      "title": "What did they say?",
-      "text": "Missed a line? Tap the speech bubble in the player (or press R). It goes back 10 seconds and shows subtitles for a moment, even if you keep them off."
-    },
     {
       "kind": "new",
       "title": "Hold for 2×",

@@ -98,12 +98,8 @@
     }
   },
   "2026-12-09-player-comforts": {
-    "title": "Fyra små bekvämligheter i spelaren",
+    "title": "Tre små bekvämligheter i spelaren",
     "items": {
-      "What did they say?": {
-        "title": "Vad sa de?",
-        "text": "Missade du en replik? Tryck på pratbubblan i spelaren (eller R). Den backar 10 sekunder och visar undertexter en stund, även om du brukar ha dem av."
-      },
       "Hold for 2×": {
         "title": "Håll in för 2×",
         "text": "Håll in på bilden, eller håll in mellanslag, för att spela i dubbel fart. Släpp så är det som vanligt igen. Inte i Titta tillsammans."

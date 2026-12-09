@@ -3290,9 +3290,7 @@ export default {
   "Reset to default": "Återställ",
   "Hide rows you never use and drag the ones you love up. Only you see it, on every device.": "Dölj rader du aldrig använder och dra upp dem du gillar. Bara du ser det, på alla dina enheter.",
   "Wait a moment: Discover is still loading.": "Vänta lite: Upptäck laddar fortfarande.",
-  // player-qol (player-qol.js): What did they say?, hold for 2×, the seek bar's map, ambient glow
-  "What did they say? Back 10 seconds with subtitles (R)": "Vad sa de? Backa 10 sekunder med undertexter (R)",
-  "What did they say? Back 10 s with subtitles": "Vad sa de? Bakåt 10 s med undertexter",
+  // player-qol (player-qol.js): hold for 2×, the seek bar's map, ambient glow
   "Hold Space": "Håll in mellanslag",
   "Play at 2× while held": "Spela i 2× så länge du håller in",
   "Recap": "Sammanfattning",

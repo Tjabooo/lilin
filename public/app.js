@@ -10,7 +10,7 @@ import { createSeekPreview } from './seek-preview.js';
 import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor } from './connection.js';
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
-import { createSaid, createHoldSpeed, createSeekMap, createAmbient, SAID_BACK } from './player-qol.js'; // player-qol: What did they say?, hold for 2×, the seek bar's map, ambient glow
+import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js'; // player-qol: hold for 2×, the seek bar's map, ambient glow
 import { createPlaybackPulse } from './pulse-beacon.js'; // pulse: how each sitting went, for House → Pulse
 import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drives' fill forecast
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
@@ -6781,7 +6781,7 @@ async function setupPlayerSubs(f, session) {
 async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet, store = true } = {}) {
   if (current !== session) return;
   if (!quiet) closeCcMenu();
-  // store: false is What did they say? (player-qol.js): shown for a moment, never kept as this browser's language
+  // store: false: shown for a moment, never kept as this browser's language
   if (store) try { localStorage.setItem('subs:lang', l.code || ''); } catch { /* blocked */ }
   if (remember && state.me?.settings && (prefs().subLang || '') !== (l.code || '')) {
     state.me.settings.subLang = l.code || '';
@@ -7877,21 +7877,9 @@ const durEl = $('#pc-duration');
 const osdEl = $('#player-osd');
 const spinner = $('#player-spinner');
 const helpEl = $('#player-help');
-// player-qol (player-qol.js): What did they say? (R + the speech bubble), hold the picture or Space for 2×,
+// player-qol (player-qol.js): hold the picture or Space for 2×,
 // the recap/intro/credits map on the seek bar, and the Ambient glow switch in the cog. They follow the video's own
 // events (a new video, the time moving), so the code that loads a video doesn't have to tell them anything.
-const saidUI = createSaid({ h, video, before: $('#pc-volume'), session: () => current, showUi: () => showPlayerUi(),
-  wanted: (s) => !s.live && !['clip', 'note'].includes(s.kind),
-  canRewind: () => Boolean(current?.ready) && !current.live && isFinite(video.duration) && video.duration > 0,
-  rewind: () => skip(-SAID_BACK), follows: () => !party || party.isHost,
-  active: () => ccActive, langs: () => (ccBtn.hidden ? [] : ccLangs), stamp: () => subtitleGeneration,
-  prefer: () => {
-    let device = '';
-    try { device = localStorage.getItem('subs:lang') || ''; } catch { /* blocked */ }
-    return { account: prefs().subLang, last: lastSubLang, device, ui: lang };
-  },
-  show: (l) => pickPlayerSub(current, current, l, { quiet: true, store: false }),
-  hide: () => pickPlayerSub(current, current, { code: null, name: T('Off') }, { quiet: true, store: false }) });
 // Not in a room (everyone plays in step there), on live TV, or on a Play now stream (2× would outrun the download).
 const holdSpeed = createHoldSpeed({ h, video, stage, host: playerEl, onTap: () => { togglePlay(true); showPlayerUi(); },
   can: () => Boolean(current?.ready) && !current.live && current.kind !== 'part' && !party && !video.paused && !video.ended && video.playbackRate > 0
@@ -8622,7 +8610,6 @@ const SHORTCUTS = [
   [T('Space or K'), T('Play or pause')],
   ['← →', T('Back or forward 5 s')],
   ['J L', T('Back or forward 10 s')],
-  ['R', T('What did they say? Back 10 s with subtitles')],
   [T('Hold Space'), T('Play at 2× while held')],
   ['↑ ↓', T('Volume')],
   ['M', T('Mute')],
@@ -8690,7 +8677,6 @@ const PLAYER_KEYS = {
   ArrowUp: () => nudgeVolume(0.05), ArrowDown: () => nudgeVolume(-0.05),
   m: toggleMute, f: toggleFullscreen, c: toggleSubs, p: togglePip, '?': toggleHelp, i: toggleStats,
   n: () => setNight(!night.on, true), s: () => { if (!skipIntroEl.hidden) skipIntro(); },
-  r: () => saidUI.press(), // player-qol: What did they say?
   Home: () => seekToFraction(0), End: () => seekToFraction(0.999),
 };
 // Keys typed into a menu or a text field are left alone.
