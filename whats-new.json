@@ -1,5 +1,81 @@
 [
 {
+  "id": "2026-12-09-sweep-subtitles",
+  "date": "2026-12-09",
+  "title": "Subtitles found more often, and on time",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Subtitles that come with a download",
+      "text": "Subtitles that come with a download are used now, so more films and episodes have subtitles right away, in more languages."
+    },
+    {
+      "kind": "fix",
+      "title": "Unlabelled subtitles inside a video",
+      "text": "Subtitles inside a video are found even when they're labelled wrong or not at all."
+    },
+    {
+      "kind": "fix",
+      "title": "No more early subtitles",
+      "text": "Subtitles taken from a video's saved subtitle file no longer start several seconds early."
+    },
+    {
+      "kind": "fix",
+      "title": "Timing fixes reach the TV",
+      "text": "On TV, subtitles follow along when their timing is fixed while you watch."
+    },
+    {
+      "kind": "improved",
+      "title": "Translator credits",
+      "text": "Translator credits no longer show over the end of an episode, and a few lines of dialogue that were removed by mistake are back."
+    }
+  ]
+},
+{
+  "id": "2026-12-09-sweep-downloads",
+  "date": "2026-12-09",
+  "title": "Downloads that don't get stuck",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Downloads get their full speed back",
+      "text": "Downloads slow down while someone is watching. Skipping around in a phone-quality or Play now stream could leave Lilin thinking someone was still watching, so downloads stayed slow for hours. Fixed."
+    },
+    {
+      "kind": "fix",
+      "title": "Next episodes from season packs",
+      "text": "The next episodes of older shows and anime now come from a well-seeded season pack when their own downloads are dead, so they stop getting stuck or arriving in the wrong language."
+    },
+    {
+      "kind": "fix",
+      "title": "Downloads restart after a file error",
+      "text": "A download that stops on a file error now restarts by itself instead of waiting for someone to press Resume."
+    }
+  ]
+},
+{
+  "id": "2026-12-09-sweep-playback",
+  "date": "2026-12-09",
+  "title": "Smoother playback",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No tiny sound dropouts",
+      "text": "Every few minutes the sound in phone-quality and Play now streams could skip for a split second. That is gone."
+    },
+    {
+      "kind": "fix",
+      "title": "Play now ends cleanly",
+      "text": "When a video you're watching while it downloads is no longer on the server, the player now says so right away (or carries on in the finished file) instead of showing a spinner for up to eight minutes."
+    },
+    {
+      "kind": "fix",
+      "title": "Swedish genre names",
+      "text": "In Swedish, the genres Music and Kids now show as Musik and Barn in Discover, Your taste and on title pages."
+    }
+  ]
+},
+{
   "id": "2026-12-09-subtitle-menu-one-list",
   "date": "2026-12-09",
   "title": "Simpler subtitle menu",

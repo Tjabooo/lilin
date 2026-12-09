@@ -1,4 +1,63 @@
 {
+  "2026-12-09-sweep-subtitles": {
+    "title": "Fler undertexter, och i rätt tid",
+    "items": {
+      "Subtitles that come with a download": {
+        "title": "Undertexter som följer med en nedladdning",
+        "text": "Undertexter som följer med en nedladdning används nu, så fler filmer och avsnitt har undertexter direkt, på fler språk."
+      },
+      "Unlabelled subtitles inside a video": {
+        "title": "Omärkta undertexter i videon",
+        "text": "Undertexter som ligger i själva videon hittas även när de är felmärkta eller omärkta."
+      },
+      "No more early subtitles": {
+        "title": "Inga för tidiga undertexter",
+        "text": "Undertexter som hämtas från videons sparade undertextfil börjar inte längre flera sekunder för tidigt."
+      },
+      "Timing fixes reach the TV": {
+        "title": "Tajmingen rättas på tv:n också",
+        "text": "På tv:n hänger undertexterna med när tajmingen rättas medan du tittar."
+      },
+      "Translator credits": {
+        "title": "Översättarens namn",
+        "text": "Översättarens namn visas inte längre över slutet av avsnittet, och några repliker som togs bort av misstag är tillbaka."
+      }
+    }
+  },
+  "2026-12-09-sweep-downloads": {
+    "title": "Nedladdningar som inte fastnar",
+    "items": {
+      "Downloads get their full speed back": {
+        "title": "Nedladdningar får tillbaka full fart",
+        "text": "Nedladdningar saktas ner medan någon tittar. Om någon hoppade runt i en ström i mobilkvalitet eller Spela nu kunde Lilin tro att någon fortfarande tittade, och då gick nedladdningarna långsamt i timmar. Det är fixat."
+      },
+      "Next episodes from season packs": {
+        "title": "Nästa avsnitt från säsongspaket",
+        "text": "Nästa avsnitt av äldre serier och anime hämtas nu från ett välseedat säsongspaket när deras egna nedladdningar är döda, så de fastnar inte längre eller kommer på fel språk."
+      },
+      "Downloads restart after a file error": {
+        "title": "Nedladdningar startar om efter ett filfel",
+        "text": "En nedladdning som stannar på ett filfel startar nu om av sig själv i stället för att vänta på att någon trycker på Återuppta."
+      }
+    }
+  },
+  "2026-12-09-sweep-playback": {
+    "title": "Smidigare uppspelning",
+    "items": {
+      "No tiny sound dropouts": {
+        "title": "Inga små ljudhack",
+        "text": "Med några minuters mellanrum kunde ljudet i mobilkvalitet och Spela nu hacka till en kort stund. Det är borta."
+      },
+      "Play now ends cleanly": {
+        "title": "Spela nu slutar snyggt",
+        "text": "Om en video du tittar på medan den laddas ner inte längre finns på servern säger spelaren det direkt (eller fortsätter i den färdiga filen) i stället för att snurra i upp till åtta minuter."
+      },
+      "Swedish genre names": {
+        "title": "Svenska genrenamn",
+        "text": "På svenska visas genrerna Music och Kids nu som Musik och Barn i Upptäck, Din smak och på titelsidor."
+      }
+    }
+  },
   "2026-12-09-subtitle-menu-one-list": {
     "title": "Enklare undertextmeny",
     "items": {
@@ -273,7 +332,7 @@
       }
     }
   },
-"2026-12-06-early-subs-play-now": {
+  "2026-12-06-early-subs-play-now": {
     "title": "Undertexter i takt på helt nya avsnitt",
     "items": {
       "Subtitles no longer come out early on episodes that are still downloading": {
