@@ -6,8 +6,10 @@ const STORE_KEY = 'lilin:lang';
 
 function chooseLanguage() {
   const known = (code) => LANGUAGES.some((l) => l.code === code);
+  // Only in a page: the server loads this file too (notes-import.js), and Node 25+ warns at every start when
+  // its own localStorage is touched without a storage file ("--localstorage-file was not provided").
   try {
-    const saved = globalThis.localStorage?.getItem(STORE_KEY);
+    const saved = globalThis.document ? globalThis.localStorage?.getItem(STORE_KEY) : null;
     if (known(saved)) return saved;
   } catch { /* storage blocked: go by the cookie or the browser */ }
   const cookie = String(globalThis.document?.cookie || '').match(/(?:^|;\s*)lilin_lang=(\w+)/)?.[1];
