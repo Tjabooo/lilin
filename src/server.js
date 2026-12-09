@@ -47,6 +47,7 @@ import * as profileHidden from './profile-hidden.js'; // hide from profile: titl
 import * as letterboxd from './letterboxd.js'; // profiles: a linked Letterboxd account's diary, stars and reviews
 import * as animeMap from './anime-map.js'; // MAL / AniList ids → Lilin titles (anime-list posters open the title page)
 import * as filler from './filler.js'; // filler: Anime Filler List's filler / mixed episodes of long anime
+import * as doze from './doze.js'; // doze: "Still watching?" and "You dozed off": autoplay chains nobody touched, and going back
 import { episodeRatings } from './episode-ratings.js'; // ratings: the Ratings grid on show pages
 import * as imdbRatings from './imdb-ratings.js'; // imdb: IMDb's episode scores where TMDB's are thin (anime)
 import * as animeLists from './anime-lists.js'; // profiles: linked MyAnimeList / AniList accounts (the Anime section)
@@ -5224,7 +5225,7 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
       // as watch time, but isn't marked finished, so Up next stays on the first episode they slept through.
-      const { ref, time: sentTime, duration, watched, about, room, live: onAir, auto, why: sentWhy, kind, id, paused, rate, closing, skipped } = await readJson(req);
+      const { ref, time: sentTime, duration, watched, about, room, live: onAir, auto, why: sentWhy, kind, id, paused, rate, closing, skipped, touch, rest } = await readJson(req);
       // 90 % in (FINISHED_SHARE) is a finished save, whichever app sent it. Autoplay nobody touched still isn't.
       const nearEnd = !onAir && !auto && sentTime != null && Number(duration) > 0 && Number(sentTime) / Number(duration) >= FINISHED_SHARE;
       const time = nearEnd ? null : sentTime;
@@ -5257,7 +5258,11 @@ async function handleApi(req, res, url) {
       if (about && typeof about === 'object') {
         const companions = /^[A-Za-z0-9_-]{24}$/.test(String(room || '')) ? watchRooms.companions(room, user.id) : [];
         const finished = !onAir && !auto && time == null;
-        social.logWatch(user.id, { ref, about, watched, finished, companions });
+        const credit = social.logWatch(user.id, { ref, about, watched, finished, companions });
+        // doze (doze.js): where they last pressed something and what autoplay chained after it. Not in a room (others are awake).
+        if (!onAir && !companions.length && !room) {
+          try { doze.noteSave(user.id, about, { ref, auto, time, duration, credit, watched, touch, rest }); } catch (e) { console.warn(`[doze] ${e.message}`); }
+        }
         if (finished && about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
         if (!onAir && about.season != null && (time == null || Number(time) >= 120)) {
           // A two-episode library file ("S01E01-E02"): keep ahead from its second episode.
@@ -5270,7 +5275,27 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, { progress: accounts.progressOf(user.id), finished: social.lastFinished(user.id),
       seen: social.finishedEpisodes(user.id),
-      hidden: accounts.continueHiddenOf(user.id) });
+      hidden: accounts.continueHiddenOf(user.id),
+      doze: doze.offersOf(user.id) }); // doze: "You dozed off" offers, per show
+  }
+  // doze (doze.js): "You may have fallen asleep in E5 around 23:40". GET: this person's open offers ({ offers, undone }).
+  // POST { key: "tv:ID", answer: 'back' | 'keep' }: Go back (the chained episodes are un-watched again and the show
+  // resumes just before their last input) or I watched them (they count as finished). Answers with the new progress.
+  if (p === '/api/me/doze') {
+    if (req.method === 'GET') return sendJson(res, 200, doze.offersOf(user.id));
+    if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed.');
+    const { key, answer } = await readJson(req, 2048);
+    const done = doze.answer(user.id, key, answer, { saveProgress: saveProgressAllVersions });
+    if (done?.answer === 'keep') {
+      dropStaleEpisodeProgress(user.id, key);
+      for (const [season, episode] of done.finished) medialog.track(user.id, { titleKey: key, title: done.title, season, episode }, { finished: true }).catch(() => {});
+    } else if (done?.answer === 'back') {
+      const pad = (n) => String(n).padStart(2, '0');
+      activity.record(req, 'rewind', `${done.title} S${pad(done.resume.season)} E${pad(done.resume.episode)}`,
+        { meta: { time: done.resume.time, episodes: done.episodes.length } });
+    }
+    return sendJson(res, 200, { ok: true, answered: done?.answer || null, resume: done?.resume || null,
+      progress: accounts.progressOf(user.id), finished: social.lastFinished(user.id), seen: social.finishedEpisodes(user.id), doze: doze.offersOf(user.id) });
   }
   // Mark episodes watched or not watched by hand (the ⋯ on an episode row or a season), copy or no copy.
   if (p === '/api/me/seen' && req.method === 'POST') {
@@ -5281,6 +5306,7 @@ async function handleApi(req, res, url) {
     const at = Date.now();
     list.map(Number).sort((a, b) => a - b).forEach((e, i) => social.markEpisode(user.id, { key: String(key || ''), season, episode: e, seen: Boolean(seen), title, now: at + i }));
     if (seen) dropStaleEpisodeProgress(user.id, String(key || ''));
+    doze.marked(user.id, key, season, list); // doze: ticking them by hand answers a "You dozed off" offer about them
     return sendJson(res, 200, { ok: true, seen: social.finishedEpisodes(user.id), finished: social.lastFinished(user.id) });
   }
   // Remove from Continue watching, everywhere this person signs in. at: only for moving an older hide over.
@@ -7359,6 +7385,7 @@ async function handleRequest(req, res) {
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/liklok\/(event|unnope)$/.test(url.pathname) // liklok
+        || url.pathname === '/api/me/doze' // doze: Go back / I watched them
         || /^\/api\/medialog\/(sync|unlink|settle|review|embed|reload)$/.test(url.pathname) // medialog
         || /^\/c\/jf\/v1\/(pair\/start|progress|disconnect)$/.test(url.pathname) || /^\/api\/jellyfin\/(approve|[\w-]+\/remove)$/.test(url.pathname)));
     if (!allowed) throw new HttpError(405, 'Method not allowed.');

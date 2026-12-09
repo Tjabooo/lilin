@@ -124,6 +124,6 @@ test('the player wires the Bedtime menu, N shortcut and dual subtitles', async (
   assert.match(app, /\['N', T\('Night mode'\)\]/);
   assert.match(app, /n: \(\) => setNight\(!night\.on, true\)/);
   assert.match(app, /sleep\?\.kind === 'episode'[\s\S]{0,200}isNextEpisodeTime/, 'End of episode pauses where Up next would start');
-  assert.match(app, /autoChain = AUTOPLAY_CHAIN; \/\/ no Next episode countdown/);
+  assert.match(app, /dozeUI\.rest\(\); \/\/ no Next episode countdown/); // the sleep timer's pause holds the countdown (doze.js)
   assert.match(app, /const second = !first && Boolean\(ccSecond\)/, 'both languages load as hidden tracks');
 });
