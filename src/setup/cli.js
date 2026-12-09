@@ -20,7 +20,7 @@ import { wizardCommand, WIZARD_ACTIONS } from './wizard.js';
 import { oidcValues, oidcConfigured, loginMethod, loginMethodLines, OIDC_KEYS } from './oidc.js';
 import { openAuthStore } from '../auth.js';
 import { checkConfig } from '../config-check.js';
-import { dataDirProblem, stateEntries } from '../paths.js';
+import { dataDirProblem, stateEntries, SECRET_FILES, readableByOthers } from '../paths.js';
 
 export const HELP = `Lilin setup
 
@@ -568,6 +568,11 @@ function securityChecks({ env, dataDir, report }) {
     for (const f of [APP_DIR, path.join(APP_DIR, 'server.js'), ENV_FILE]) {
       try { if (fs.statSync(f).mode & 0o002) report('warn', `${f} can be changed by every user of this machine`, `chmod o-w '${f}'`); } catch { /* missing */ }
     }
+    // Keys, passwords and the accounts database: files copied over from Windows (or unpacked from a backup) are
+    // often readable by everyone, which hands every other account and service on the machine the keys.
+    // (The server closes its own files when it starts; .env is yours, so it is only pointed out.)
+    const open = readableByOthers([ENV_FILE, ...SECRET_FILES.map((f) => path.join(dataDir, f))]);
+    if (open.length) report('warn', `Other users of this machine can read ${open.map((f) => path.basename(f)).join(', ')} (passwords and keys)`, `chmod 600 ${open.map((f) => `'${f}'`).join(' ')}`);
   }
 }
 

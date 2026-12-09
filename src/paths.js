@@ -51,3 +51,25 @@ export function ensureDataDir(dataDir = DATA_DIR) {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.accessSync(dataDir, fs.constants.R_OK | fs.constants.W_OK);
 }
+
+// Files in the data folder that hold secrets: the key that signs play links and sessions, the sign-in
+// provider's private key, the database (password hashes, sessions, Notes) and the push keys.
+export const SECRET_FILES = ['.lilin-secret', '.lilin-oidc-key.pem', '.lilin.db', '.lilin.db-wal', '.lilin.db-shm', '.lilin-push.json'];
+
+// Which of these files other accounts on the machine can read (POSIX: any "group" or "others" bit).
+export function readableByOthers(files) {
+  return files.filter((f) => { try { return (fs.statSync(f).mode & 0o077) !== 0; } catch { return false; } });
+}
+
+// Makes Lilin's own secret files readable by the account Lilin runs as only. New files get the system's
+// default (readable by everyone), and files copied from a Windows drive or out of a backup arrive wide open:
+// every other account and service on the machine could then read the signing key and the accounts.
+// Returns the files it closed. Nothing to do on Windows (the folder's access list decides there).
+export function closeSecrets(dataDir = DATA_DIR, platform = process.platform) {
+  if (platform === 'win32') return [];
+  const closed = [];
+  for (const f of readableByOthers(SECRET_FILES.map((name) => path.join(dataDir, name)))) {
+    try { fs.chmodSync(f, 0o600); closed.push(f); } catch { /* not ours to change (another owner, a read-only mount) */ }
+  }
+  return closed;
+}

@@ -131,7 +131,7 @@ import { ColdStarts, THROTTLE_BPS } from './cold-start.js';
 import { PlayheadService, playheadBinding, mergeStates } from './playhead.js';
 import { ensurePlayhead } from './setup/playhead.js';
 
-import { APP_DIR, DATA_DIR, CACHE_DIR, PUBLIC_DIR, dataDirProblem, ensureDataDir } from './paths.js';
+import { APP_DIR, DATA_DIR, CACHE_DIR, PUBLIC_DIR, dataDirProblem, ensureDataDir, closeSecrets } from './paths.js';
 import * as preview from './preview.js';
 import { pickBackdrop } from './backdrop.js';
 import { createComingSoon } from './coming-soon.js'; // comingsoon: Discover's Coming soon row and page
@@ -8307,6 +8307,9 @@ server.listen(PORT, HOST, () => {
   svtQueue?.start();
   console.log(`Lilin is running: http://localhost:${PORT} (version ${VERSION})`);
   console.log(`  Data:      ${DATA_DIR}`);
+  // The signing key, the sign-in key and the accounts database are for Lilin's own account only (paths.js).
+  const closed = closeSecrets();
+  if (closed.length) console.log(`  Secrets:   ${closed.map((f) => path.basename(f)).join(', ')} could be read by other users of this machine; now only by the account Lilin runs as`);
   console.log(`  Cache:     ${CACHE_DIR}`);
   console.log(`  Accounts:  ${trust.mode === 'access-jwt' ? 'Cloudflare Access tokens verified' : `identity headers trusted from ${process.env.TRUSTED_PROXIES || '127.0.0.1, ::1'}`}; ${auth.store.count()} Lilin sign-in${auth.store.count() === 1 ? '' : 's'}`);
   console.log(`  Sign-in:   ${auth.mode === 'signin' ? 'required for everyone' : 'home network shares one account; visitors from the internet must sign in'}`);
