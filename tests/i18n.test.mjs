@@ -103,3 +103,18 @@ test('What’s new has Swedish for every update and item', () => {
     for (const item of entry.items) assert.ok(sv.items[item.title]?.text, `${entry.id}: ${item.title}`);
   }
 });
+
+// TMDB's Swedish genre lists leave some names in English (Music, Kids): overlayTmdb falls back on Lilin's catalogue.
+test('genre names TMDB has no Swedish for come from Lilin’s catalogue', async () => {
+  const src = read('src/server.js');
+  const start = src.indexOf('function overlayTmdb(');
+  const code = src.slice(start, src.indexOf('\nasync function tmdbForViewer', start));
+  const overlayTmdb = new Function('tr', 'placeholderEpisode', `${code}; return overlayTmdb;`)(tr, /^(avsnitt|episode) \d+$/i);
+  const base = { genres: [{ id: 10402, name: 'Music' }, { id: 35, name: 'Comedy' }, { id: 10762, name: 'Kids' }, { id: 10764, name: 'Reality' }] };
+  const local = { genres: [{ id: 10402, name: 'Music' }, { id: 35, name: 'Komedi' }, { id: 10762, name: 'Kids' }, { id: 10764, name: 'Reality' }] };
+  await inLanguage('sv', async () => {
+    assert.deepEqual(overlayTmdb(base, local).genres.map((g) => g.name), ['Musik', 'Komedi', 'Barn', 'Reality']);
+    assert.equal(overlayTmdb({ id: 1, title: 'Music', genres: base.genres.slice(0, 1) }, { id: 1, title: 'Music', genres: local.genres.slice(0, 1) }).title, 'Music', 'titles are never translated');
+  });
+  assert.deepEqual(overlayTmdb(base, local).genres.map((g) => g.name), ['Music', 'Komedi', 'Kids', 'Reality'], 'only in the viewer’s language');
+});

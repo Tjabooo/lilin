@@ -764,6 +764,8 @@ function overlayTmdb(base, local) {
     if (!Array.isArray(base[list]) || !Array.isArray(local[list])) continue;
     const byId = new Map(local[list].map((x) => [x.id, x]));
     out[list] = base[list].map((x) => overlayTmdb(x, byId.get(x.id)));
+    // TMDB leaves a few genre names untranslated (its Swedish list says Music and Kids): Lilin's own catalogue fills in.
+    if (list === 'genres') out[list] = out[list].map((g, i) => (g?.name && g.name === base[list][i]?.name ? { ...g, name: tr(g.name) } : g));
   }
   return out;
 }
