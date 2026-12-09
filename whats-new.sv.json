@@ -1,4 +1,102 @@
 {
+  "2026-12-09-finish-cards": {
+    "title": "Ett kort för varje serie du ser klart",
+    "items": {
+      "Your finish card": {
+        "title": "Ditt avslutningskort",
+        "text": "När du ser klart en serie, eller dess senaste säsong när hela har kommit ut, dyker ett kort upp när du stänger spelaren: hur lång tid det tog och under hur många dagar, när du började och blev klar, din största dag, avsnittet du såg om och om igen, vänner som också sett klart den med sina stjärnor, och tre saker att se härnäst. Kortet får seriens egna färger och logga, och du kan ge dina stjärnor direkt där."
+      },
+      "Share it as a picture": {
+        "title": "Dela det som en bild",
+        "text": "Dela på kortet gör en hög bild av det, i format för stories. På mobilen öppnas delningsmenyn; på datorn sparas bilden."
+      },
+      "Finished shows on your profile": {
+        "title": "Avklarade serier på din profil",
+        "text": "Din profil har en ny rad, Avklarade serier: en stämpel för varje serie du sett klart, och var och en öppnar sitt kort igen. De som kan se din profil kan också öppna dem. Serier du döljer från din profil visas inte, och du kan stänga av raden i Redigera profil."
+      }
+    }
+  },
+  "2026-12-09-watch-along": {
+    "title": "Se en serie med en vän",
+    "items": {
+      "Watch a show with a friend": {
+        "title": "Se en serie med en vän",
+        "text": "På en series sida finns Titta med en vän i menyn ⋯. När vännen har sagt ja ser ni båda hur långt den andra har kommit, och Spela frågar först innan någon av er tittar i förväg: titta tillsammans i ett rum, titta ändå eller vänta. Den som ligger efter får högst en påminnelse om dagen, aldrig på natten."
+      },
+      "Watching with friends on Discover": {
+        "title": "Tittar med vänner på Upptäck",
+        "text": "En ny rad visar vems tur det är i serierna du ser med en vän, och vänner som är mitt i något du också har börjat på. Den visar bara det en vän redan delar på sin profil. Flytta eller dölj den med Anpassa startsidan."
+      },
+      "On the same episode as a friend?": {
+        "title": "På samma avsnitt som en vän?",
+        "text": "När en vän har samma nästa avsnitt som du står det på seriens sida, med ett förslag om att se det tillsammans."
+      }
+    }
+  },
+  "2026-12-09-queue-shuffle": {
+    "title": "Din kö och Blanda",
+    "items": {
+      "Line up what to watch next": {
+        "title": "Ställ upp det du vill se härnäst",
+        "text": "Varje avsnitt och film har Spela härnäst och Lägg till i kön i sin ⋯-meny. När det du tittar på tar slut spelas din kö före nästa avsnitt. Öppna köknappen i spelaren för att ändra ordning eller ta bort saker, eller hitta Din kö på Upptäck. Den följer med till alla dina enheter."
+      },
+      "Shuffle a show": {
+        "title": "Blanda en serie",
+        "text": "Komedier, tecknat och andra serier där ordningen inte spelar någon roll har en Blanda-knapp bredvid Spela (alla andra serier har den i ⋯). Den spelar slumpvisa avsnitt efter varandra, helst sådana du inte sett på länge, och du tappar aldrig din plats i serien."
+      }
+    }
+  },
+  "2026-12-09-time-plan": {
+    "title": "Lilin förstår din tid",
+    "items": {
+      "Got 45 minutes?": {
+        "title": "Har du 45 minuter?",
+        "text": "En ny rad på Upptäck visar vad som hinns med på den tid du har. Välj 20 min, 45 min, 1½ h eller 2½ h+ så får du resten av det du är mitt i, dina nästa avsnitt, sådant från Min lista och tips för dig, med hur lång tid varje tar. Sent på kvällen kan den planera fram till när du brukar lägga dig. Du kan flytta eller dölja raden under Anpassa startsidan."
+      },
+      "Time to finish a show": {
+        "title": "Tid kvar på en serie",
+        "text": "En serie du tittar på visar nu hur många avsnitt du har kvar, hur lång tid de tar och ungefär vilken dag du är klar om du håller din takt."
+      },
+      "Late-night Up next": {
+        "title": "Nästa avsnitt sent på kvällen",
+        "text": "Efter 23:00 visar kortet för nästa avsnitt också vilken tid det avsnittet skulle sluta."
+      }
+    }
+  },
+  "2026-12-09-spoilers": {
+    "title": "Inga fler spoilers, och en påminnelse om var du var",
+    "items": {
+      "Later episodes stay hidden": {
+        "title": "Senare avsnitt hålls dolda",
+        "text": "I serier du har börjat på hålls bild och beskrivning nu mjukt dolda för avsnitten efter ditt nästa, tills du kommer dit. Tryck på ett för att visa det. Du kan också dölja avsnittsnamn, eller stänga av det, under Du → Uppspelning."
+      },
+      "Last time": {
+        "title": "Förra gången",
+        "text": "Tillbaka till en serie eller en halvsedd film efter tio dagar eller mer? Innan den spelas påminner ett kort om det senaste avsnittet du såg och de sista replikerna du hörde innan du slutade. Stängs av under Du → Uppspelning."
+      }
+    }
+  },
+  "2026-12-09-player-comforts": {
+    "title": "Fyra små bekvämligheter i spelaren",
+    "items": {
+      "What did they say?": {
+        "title": "Vad sa de?",
+        "text": "Missade du en replik? Tryck på pratbubblan i spelaren (eller R). Den backar 10 sekunder och visar undertexter en stund, även om du brukar ha dem av."
+      },
+      "Hold for 2×": {
+        "title": "Håll in för 2×",
+        "text": "Håll in på bilden, eller håll in mellanslag, för att spela i dubbel fart. Släpp så är det som vanligt igen. Inte i Titta tillsammans."
+      },
+      "See the episode on the seek bar": {
+        "title": "Se avsnittet på tidslinjen",
+        "text": "Tidslinjen visar nu var sammanfattningen, introt och eftertexterna är. Håll muspekaren över den eller dra i den för att se vad färgerna betyder."
+      },
+      "Ambient glow": {
+        "title": "Stämningsljus",
+        "text": "Ett mjukt sken i bildens färger kan fylla tomrummet runt videon. Slå på det i spelarens inställningar (kugghjulet) eller under Du → Uppspelning."
+      }
+    }
+  },
   "2026-12-09-sweep-subtitles": {
     "title": "Fler undertexter, och i rätt tid",
     "items": {

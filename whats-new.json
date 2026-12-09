@@ -1,5 +1,132 @@
 [
 {
+  "id": "2026-12-09-finish-cards",
+  "date": "2026-12-09",
+  "title": "A card for every show you finish",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Your finish card",
+      "text": "When you finish a show, or its newest season once all of it is out, a card comes up as you close the player: how long it took you and across how many days, when you started and finished, your biggest day, the episode you kept going back to, friends who finished it too with their stars, and three things to watch next. It takes on the show's own colours and logo, and you can give your stars right there."
+    },
+    {
+      "kind": "new",
+      "title": "Share it as a picture",
+      "text": "Share on the card makes a tall picture of it, sized for stories. On a phone it opens the share sheet; on a computer it saves the picture."
+    },
+    {
+      "kind": "new",
+      "title": "Finished shows on your profile",
+      "text": "Your profile has a new Finished shows row: a stamp for every show you've finished, and each one opens its card again. People who can see your profile can open them too. Shows you hide from your profile stay out, and you can switch the row off in Edit profile."
+    }
+  ]
+},
+{
+  "id": "2026-12-09-watch-along",
+  "date": "2026-12-09",
+  "title": "Watch a show with a friend",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Watch a show with a friend",
+      "text": "On a show's page, the ⋯ menu has Watch with a friend. Once they say yes you both see how far the other has got, and Play asks first before either of you goes ahead: watch it together in a room, watch anyway, or wait. Whoever is behind gets one nudge a day at most, never at night."
+    },
+    {
+      "kind": "new",
+      "title": "Watching with friends on Discover",
+      "text": "A new row shows whose turn it is in the shows you watch with a friend, and friends who are part-way through something you've started too. It only shows what a friend already shares on their profile. Move or hide it with Customize home."
+    },
+    {
+      "kind": "new",
+      "title": "On the same episode as a friend?",
+      "text": "When a friend is on the same next episode as you, the show's page says so and offers to watch it together."
+    }
+  ]
+},
+{
+  "id": "2026-12-09-queue-shuffle",
+  "date": "2026-12-09",
+  "title": "Your queue and Shuffle",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Line up what to watch next",
+      "text": "Every episode and film has Play next and Add to queue in its ⋯ menu. When what you’re watching ends, your queue plays before the next episode. Open the queue button in the player to reorder or remove things, or find Your queue on Discover. It follows you to all your devices."
+    },
+    {
+      "kind": "new",
+      "title": "Shuffle a show",
+      "text": "Comedies, cartoons and other shows where the order doesn’t matter have a Shuffle button next to Play (every other show has it in ⋯). It plays random episodes one after another, leaning toward ones you haven’t seen lately, and it never loses your place in the show."
+    }
+  ]
+},
+{
+  "id": "2026-12-09-time-plan",
+  "date": "2026-12-09",
+  "title": "Lilin understands your time",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Got 45 minutes?",
+      "text": "A new row on Discover shows what fits in the time you have. Pick 20 min, 45 min, 1½ h or 2½ h+ and it offers the rest of what you're halfway through, your next episodes, things from My list and picks for you, each with how long it takes. Late at night it can plan until your usual bedtime. You can move or hide the row in Customize home."
+    },
+    {
+      "kind": "new",
+      "title": "Time to finish a show",
+      "text": "A show you're watching now says how many episodes you have left, how long they take, and roughly which day you'll finish if you keep your pace."
+    },
+    {
+      "kind": "improved",
+      "title": "Late-night Up next",
+      "text": "After 23:00 the Up next card also tells you what time the next episode would end."
+    }
+  ]
+},
+{
+  "id": "2026-12-09-spoilers",
+  "date": "2026-12-09",
+  "title": "No more spoilers, and a reminder of where you were",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Later episodes stay hidden",
+      "text": "In a show you've started, episodes after your next one now keep their picture and description softly hidden until you get there. Tap one to show it. You can also hide episode names, or turn it off, under You → Watching."
+    },
+    {
+      "kind": "new",
+      "title": "Last time",
+      "text": "Coming back to a show or a half-watched film after ten days or more? Before it plays, a short card reminds you of the last episode you watched and the last lines you heard before you stopped. You → Watching turns it off."
+    }
+  ]
+},
+{
+  "id": "2026-12-09-player-comforts",
+  "date": "2026-12-09",
+  "title": "Four small comforts in the player",
+  "items": [
+    {
+      "kind": "new",
+      "title": "What did they say?",
+      "text": "Missed a line? Tap the speech bubble in the player (or press R). It goes back 10 seconds and shows subtitles for a moment, even if you keep them off."
+    },
+    {
+      "kind": "new",
+      "title": "Hold for 2×",
+      "text": "Press and hold the picture, or hold Space, to play at double speed. Let go and it's back to normal. Not in Watch Together."
+    },
+    {
+      "kind": "new",
+      "title": "See the episode on the seek bar",
+      "text": "The seek bar now shows where the recap, the intro and the credits are. Hover or drag it to see what the colours mean."
+    },
+    {
+      "kind": "new",
+      "title": "Ambient glow",
+      "text": "A soft glow of the picture's colours can fill the empty space around the video. Turn it on in the player's settings (the cog) or under You → Watching."
+    }
+  ]
+},
+{
   "id": "2026-12-09-sweep-subtitles",
   "date": "2026-12-09",
   "title": "Subtitles found more often, and on time",
