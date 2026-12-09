@@ -1128,7 +1128,7 @@ async function finishConvert({ job, slot, file, output, tmp, localTmp, sidecars,
   audioCache.clear();
   videoCache.clear();
   delete failures[key]; // an earlier failure no longer applies
-  syncApplied[key] = shift;
+  if (shift) syncApplied[key] = shift; else delete syncApplied[key]; // no correction is the default: nothing to remember
   saveFailures();
   if (job.deleteOriginal && !job.fix) await retireOriginal(file, slot);
 }
@@ -1301,7 +1301,11 @@ const failureKey = (file) => {
   try { const s = fs.statSync(file); return `${file}|${s.size}|${Math.floor(s.mtimeMs)}`; } catch { return file; }
 };
 
+// Written beside the file and renamed over it: a server killed mid-write (power cut, out of memory) used to
+// leave half a file, which reads as "nothing saved": every recorded failure retried, every copy's audio checked
+// again and people's manual audio corrections gone.
 function saveFailures() {
+  if (!stateFile) return;
   try { writeStateFile(stateFile, JSON.stringify({ failures, audioChecked, syncShift, syncApplied, pendingDeletes, copyUsed, copyEvicted }, null, 2)); } catch { /* best effort */ }
 }
 
@@ -1628,7 +1632,7 @@ export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'c
       failures = saved.failures;
       audioChecked = Object.fromEntries(Object.entries(saved.audioChecked || {}).filter(([k]) => k.startsWith(CHECK_VERSION)));
       syncShift = saved.syncShift || {};
-      syncApplied = saved.syncApplied || {};
+      syncApplied = Object.fromEntries(Object.entries(saved.syncApplied || {}).filter(([, v]) => v)); // zeros say nothing (one per converted file, kept for good before)
       pendingDeletes = saved.pendingDeletes || [];
       copyUsed = saved.copyUsed || {};
       // Kept while the source is in the library (pruned in the scan): a time limit would let the
