@@ -211,6 +211,10 @@ test('a release subtitled only in another language (VOSTFR) is a last resort', (
   assert.equal(foreignSubs('Show S01E01 SUB ITA ENG 1080p'), false, 'English subs named too');
   assert.equal(foreignSubs('[Erai-raws] Show - 01 [1080p][Multiple Subtitle]'), false);
   assert.equal(foreignSubs('Show S01E01 VOSTFR 1080p', 'fr'), false, 'wanted by a French viewer');
+  assert.equal(foreignSubs('[FS]_High_School_DxD_-_01~02_[BD_1920x1080_x264_AAC][Sub_Esp][MP4]'), true, 'Spanish subtitles only, spelled "Sub_Esp"');
+  assert.equal(foreignSubs('Show S01E01 SubEsp 1080p'), true);
+  assert.equal(foreignSubs('Show S01E01 Sub Esp Eng 1080p'), false);
+  assert.equal(foreignSubs('Sub Espresso S01E01 1080p'), false, 'a word that only starts like it');
   // Iseleve E01 (2026-12-08): a VOSTFR single with stale seeders kept the 42-seeder batch out.
   const single = { name: 'Show S01E01 VOSTFR 1080p WEB x264 AAC -Tsundere-Raws (CR)', seeders: 15 };
   const batch = { name: '[EMBER] Show (Season 1) [1080p] (Batch)', seeders: 42 };

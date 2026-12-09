@@ -440,6 +440,17 @@ async function runSeason(job, spec, deps) {
     if (!aired.length) return done(job, 'none', job.upcoming ? 'None of this season’s episodes have aired yet.' : 'TMDB lists no episodes for this season.');
   }
   const wanted = only ? only.filter((e) => !aired || aired.includes(e)) : aired;
+  // Chosen episodes the season doesn't have at all (not merely unaired): said out loud, never passed off as "ready".
+  // (2026-12-08: "Naruto Shippuden S03 E4,5,6" and "Hunter x Hunter S02 E54,55,56" were asked for in the background;
+  // TMDB numbers those seasons 54-71 and 63-136, so both jobs ended "ready to watch" without a word or a download.)
+  if (only && Array.isArray(plan?.episodes)) {
+    const listed = plan.episodes.map((e) => e.episode).filter((e) => Number.isInteger(e) && e > 0);
+    const unknown = only.filter((e) => !listed.includes(e));
+    if (unknown.length && listed.length) {
+      deps.log?.(`[smart] ${job.title} S${pad(season)}: no ${episodeList(unknown)} in this season (TMDB numbers it ${Math.min(...listed)}-${Math.max(...listed)})`);
+      if (unknown.length === only.length) return done(job, 'none', 'This season has no episodes with those numbers.');
+    }
+  }
   job.total = aired ? aired.length : null;
   job.step = 'Checking which episodes you have…';
   const ctx = spec.anime || null;

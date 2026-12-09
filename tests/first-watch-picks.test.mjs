@@ -405,3 +405,19 @@ test('one episode in the background: a pack whose file list lacks it is removed,
   assert.deepEqual(log.added, ['Dexter..S02.COMPLETE.1080p.10bit.BluRay.6CH.x265.HEVC-PSA', 'Dexter.S02E01.PREAIR.DVDRip.XviD-SiTV - CT -']);
   assert.deepEqual(job.added.map((a) => [a.episode, Boolean(a.pack)]), [[1, false]]);
 });
+
+test('chosen episodes the season does not have are said out loud, never "ready to watch" (Naruto Shippuden S03 E4-6: TMDB numbers it 54-71)', async () => {
+  const lines = [];
+  let searched = 0;
+  const { deps } = dexterDeps({ seasonEpisodes: async () => ({ episodes: Array.from({ length: 18 }, (_, i) => ({ episode: 54 + i, aired: i < 16 })) }),
+    searchTorrents: async () => { searched++; return { results: [] }; }, log: (l) => lines.push(l) });
+  const job = await wait(startSmartJob({ type: 'tv', title: 'Naruto Shippuden', season: 3, episodes: [4, 5, 6], requester: 1, background: true, want: {} }, deps));
+  assert.equal(job.outcome, 'none');
+  assert.equal(job.message, 'This season has no episodes with those numbers.');
+  assert.deepEqual(lines, ['[smart] Naruto Shippuden S03: no E04, E05, E06 in this season (TMDB numbers it 54-71)']);
+  assert.equal(searched, 0);
+  // An episode that exists but hasn't aired (Keep ahead at the end of what's out) is still simply not there yet.
+  const next = await wait(startSmartJob({ type: 'tv', title: 'Naruto Shippuden', season: 3, episodes: [70, 71], requester: 2, background: true, want: {} }, deps));
+  assert.equal(next.outcome, 'have');
+  assert.equal(lines.length, 1);
+});
