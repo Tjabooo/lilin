@@ -84,6 +84,7 @@ import { createVibes } from './vibes.js'; // vibes: Discover's Moods
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
 import { createTorrentLine, isLocalUrl } from './torrent-line.js';
+import { SwarmClock, tunnelState, deadFor } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
 import { finishedAction, StuckAtEnd } from './finished-downloads.js';
 import * as versions from './versions.js';
 import { planEpisodeOrder, activeSeasons, holdSeason } from './episode-order.js';
@@ -3190,14 +3191,17 @@ async function deadRequestFromName(t, hash) {
   }
   return { type: 'tv', tmdbId, season: id.season, ...(episodes.length ? { episodes } : {}) };
 }
-// lineUpSince: since when qBittorrent's connection has been working (Infinity while it is down, torrent-line.js).
+// Only time qBittorrent has been online AND its line has passed traffic counts: with the torrent tunnel down, the
+// line out (torrent-line.js, lineUpSince = Infinity while it is down), or qBittorrent just back after being stopped
+// (swarm-health.js), every download looks like a dead swarm and would be removed with the data it has.
+const TORRENT_VPN_STATUS = process.env.TORRENT_VPN_STATUS
+  || (process.platform === 'win32' ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'TorrentVpn-Status', 'status.json') : '');
+const swarmClock = new SwarmClock();
 async function deadSwarm(t, hash, lineUpSince = 0) {
-  if (!['metaDL', 'stalledDL'].includes(t.state) || t.dlspeed > 0 || t.num_seeds > 0) return false;
-  const partial = t.progress > 0;
-  if (partial && t.availability >= 1) return false; // the peers it has hold every piece between them: it can finish
-  const since = Math.max(t.added_on || 0, t.last_activity || 0) * 1000;
-  // Time without data only counts while the line worked: an outage is not the swarm's fault.
-  const idle = since ? Date.now() - Math.max(since, lineUpSince) : 0;
+  const onlineSince = swarmClock.since == null ? null : Math.max(swarmClock.since, lineUpSince);
+  const dead = deadFor(t, { onlineSince });
+  if (!dead) return false;
+  const { partial, since, idle } = dead;
   if (idle < (partial ? DEAD_PARTIAL_AFTER : DEAD_AFTER)) return false;
   const saved = savedPicks.get(hash);
   const live = smart.deadCandidate(hash);
@@ -3231,9 +3235,19 @@ async function slowSwarmRound() {
   if (!QBIT_URL || swarmBusy) return;
   swarmBusy = true;
   try {
-    const list = await qbit('/api/v2/torrents/info?filter=downloading');
+    let list;
+    try { list = await qbit('/api/v2/torrents/info?filter=downloading'); }
+    catch { swarmClock.down(); return; } // qBittorrent down: next round, and the waits start over once it's back
     const present = new Set();
     let line = null;
+    if (list.length) {
+      line = await qbit('/api/v2/transfer/info').catch(() => null);
+      const wasOnline = swarmClock.since != null;
+      const online = swarmClock.see({ info: line, torrents: list, tunnel: await tunnelState(TORRENT_VPN_STATUS) }) != null;
+      if (online !== wasOnline) console.warn(online ? '[swarm] qBittorrent is back online: downloads are judged again from now' : '[swarm] qBittorrent is cut off (the torrent tunnel or the connection is down): no download is judged dead or slow until it’s back');
+      // Cut off: nothing is dead or slow by its own fault, and a speed measured across the outage says nothing.
+      if (!online) { for (const [hash, probe] of swarmProbes) if (probe !== 'done') swarmProbes.delete(hash); return; }
+    }
     const lineUpSince = list.length ? await torrentLine.check() : Infinity;
     for (const t of list) {
       const hash = t.hash.toLowerCase();
