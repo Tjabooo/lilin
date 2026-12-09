@@ -232,3 +232,21 @@ test('a GPU that refuses one encode gets the CPU for a while, then is tried agai
   await streams.segment(session, 10); // not made yet: a new run
   assert.equal(encoders.at(-1), 'h264_nvenc');
 });
+
+test('a piece request the player already dropped starts nothing', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-dropped-'));
+  const starts = [];
+  const streams = new PhoneStreams({ dir: path.join(dir, 'phone'), spawnFn: fakeFfmpeg(starts), caps: { nvenc: true, x264: true, zscale: true } });
+  t.after(() => { streams.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const session = {
+    key: 'k', file: 'film.mkv', quality: '1080', label: '', audio: null, dir: path.join(dir, 'phone', 'k'),
+    info: { duration: 120, video: { index: 0 }, audios: [] }, proc: null, start: 0, next: 0, last: Date.now(), want: 3, error: null,
+  };
+  fs.mkdirSync(session.dir, { recursive: true });
+  streams.sessions.set('k', session);
+  const gone = new AbortController();
+  gone.abort();
+  await assert.rejects(streams.segment(session, 20, { patient: true, signal: gone.signal }), { status: 499 });
+  assert.deepEqual(starts, [], 'no ffmpeg was started for it');
+  assert.equal(session.want, 3, 'and the player is still where it was');
+});

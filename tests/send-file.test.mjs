@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import net from 'node:net';
-import { sendFileBody } from '../src/send-file.js';
+import { sendFileBody, goneSignal } from '../src/send-file.js';
 
 const tmpFile = (t, bytes) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-send-file-'));
@@ -87,4 +87,28 @@ test('a player that stops mid-way (a seek) ends the count too', async (t) => {
   socket.destroy();
   await until(() => c.open === 0);
   assert.equal(c.started, 1);
+});
+
+test('a request dropped before anyone listened still counts as gone; one dropped later aborts then', async (t) => {
+  const signals = [];
+  let second = null;
+  const server = http.createServer((req, res) => {
+    if (req.url === '/early') {
+      // The lines before the wait (probing, qBittorrent) take a while; the player has left by then.
+      res.once('close', () => setImmediate(() => signals.push(goneSignal(res).signal)));
+    } else second = goneSignal(res).signal;
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const ask = (url) => { const s = net.connect(server.address().port, '127.0.0.1'); s.write(`GET ${url} HTTP/1.1\r\nHost: x\r\n\r\n`); return s; };
+  const early = ask('/early');
+  await new Promise((r) => setTimeout(r, 50));
+  early.destroy();
+  await until(() => signals.length === 1);
+  assert.equal(signals[0].aborted, true, 'already gone: aborted at once, not never');
+  const late = ask('/late');
+  await until(() => second);
+  assert.equal(second.aborted, false);
+  late.destroy();
+  await until(() => second.aborted);
 });

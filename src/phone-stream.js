@@ -197,6 +197,8 @@ export class PhoneStreams {
   // arrives when the download reaches it, so wait for as long as the player is still asking (`signal`).
   async segment(s, n, { patient = false, signal = null } = {}) {
     if (!Number.isSafeInteger(n) || n < 0 || n >= this.count(s)) throw Object.assign(new Error('No such piece.'), { status: 404 });
+    // Dropped before it got here (scrubbing sends and drops a request per step): nothing moves for it.
+    if (signal?.aborted) throw Object.assign(new Error('The player stopped asking for this piece.'), { status: 499 });
     s.last = Date.now();
     s.want = n;
     const file = path.join(s.dir, segmentName(n));

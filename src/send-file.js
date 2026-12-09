@@ -22,3 +22,14 @@ export function sendFileBody(res, file, { start, end, highWaterMark, track }) {
   }
   return true;
 }
+
+// Aborts once the player has dropped this request, also when it already had by the time this is asked: the
+// lines before it wait (probing, qBittorrent), and 'close' is not sent a second time. A Play now piece waits
+// for the download for as long as the player asks, so a request dropped in that window waited for ever on a
+// download that never came: its ffmpeg stayed up and the torrent stayed in Play now's download mode.
+export function goneSignal(res) {
+  const stop = new AbortController();
+  if (res.destroyed) stop.abort();
+  else res.once('close', () => stop.abort());
+  return stop;
+}

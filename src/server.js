@@ -26,7 +26,7 @@ import { createCopyCheck } from './copy-check.js'; // only cinema recordings of 
 import { startWeb as startWebSignIn, tvExtras as tvSignInExtras, placeOf as signInPlace, WEB_TTL_MS } from './signin-link.js';
 import { createJellyfin } from './jellyfin.js';
 import * as load from './load.js';
-import { sendFileBody } from './send-file.js';
+import { sendFileBody, goneSignal } from './send-file.js';
 import * as screenTime from './screentime.js';
 import * as clips from './clips.js';
 import { createStaticFiles } from './static-files.js';
@@ -4168,8 +4168,7 @@ async function sendPhonePiece(req, res, url, { kind, id, variant }) {
   const n = segmentIndex(name);
   if (n == null) throw new HttpError(404, 'Not found.');
   // A player that seeks away drops this request: stop waiting for a piece nobody will read.
-  const stop = new AbortController();
-  res.once('close', () => stop.abort());
+  const stop = goneSignal(res);
   let piece;
   try { piece = await phoneStreams.segment(session, n, { signal: stop.signal }); }
   catch (e) { throw new HttpError(e.status || 500, e.message); }
@@ -4206,8 +4205,7 @@ async function sendPartialPiece(req, res, url, { id, variant }) {
   }
   const n = segmentIndex(name);
   if (n == null) throw new HttpError(404, 'Not found.');
-  const stop = new AbortController();
-  res.once('close', () => stop.abort());
+  const stop = goneSignal(res);
   const making = phoneStreams.segment(session, n, { patient: true, signal: stop.signal });
   making.catch(() => {});
   let held = false;
