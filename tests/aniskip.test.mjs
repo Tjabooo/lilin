@@ -11,11 +11,11 @@ const r = (skipType, startTime, endTime, episodeLength) => ({ interval: { startT
 const results = [r('op', 3.221, 93.221, 1559.949), r('op', 116.748, 206.748, 1510.092), r('ed', 1417.135, 1507.135, 1510.102), r('recap', 0, 40, 1510)];
 
 test('only times submitted for a file as long as ours count', () => {
-  assert.deepEqual(pickTimes(results, 1510.5), { intro: { start: 116.7, end: 206.7 }, credits: 1417, recap: { start: 0, end: 40 } });
-  assert.deepEqual(pickTimes(results, 1559), { intro: { start: 3.2, end: 93.2 }, credits: null, recap: null });
-  assert.deepEqual(pickTimes(results, 1510 + LENGTH_SLACK + 1), { intro: null, credits: null, recap: null });
-  assert.deepEqual(pickTimes([r('mixed-op', 60, 150, 1440)], 1440), { intro: { start: 60, end: 150 }, credits: null, recap: null });
-  assert.deepEqual(pickTimes([r('ed', 100, 190, 1440), r('op', 1000, 1090, 1440)], 1440), { intro: null, credits: null, recap: null });
+  assert.deepEqual(pickTimes(results, 1510.5), { intro: { start: 116.7, end: 206.7 }, credits: 1417, creditsEnd: 1507.1, recap: { start: 0, end: 40 } });
+  assert.deepEqual(pickTimes(results, 1559), { intro: { start: 3.2, end: 93.2 }, credits: null, creditsEnd: null, recap: null });
+  assert.deepEqual(pickTimes(results, 1510 + LENGTH_SLACK + 1), { intro: null, credits: null, creditsEnd: null, recap: null });
+  assert.deepEqual(pickTimes([r('mixed-op', 60, 150, 1440)], 1440), { intro: { start: 60, end: 150 }, credits: null, creditsEnd: null, recap: null });
+  assert.deepEqual(pickTimes([r('ed', 100, 190, 1440), r('op', 1000, 1090, 1440)], 1440), { intro: null, credits: null, creditsEnd: null, recap: null });
 });
 
 test('TMDB numbering is placed on the AniList season it belongs to', () => {
@@ -33,7 +33,7 @@ test('answers are cached on disk and the MAL id is asked once', async () => {
   let calls = 0, malCalls = 0;
   const fetch = async (url) => { calls++; assert.match(url, /\/skip-times\/52991\/1\?types=op&.*episodeLength=1510\.500$/); return { status: 200, json: async () => ({ found: true, results }) }; };
   const a = createAniSkip({ dataDir: dir, fetch, malIdOf: async () => { malCalls++; return 52991; } });
-  const want = { intro: { start: 116.7, end: 206.7 }, credits: 1417, recap: { start: 0, end: 40 } };
+  const want = { intro: { start: 116.7, end: 206.7 }, credits: 1417, creditsEnd: 1507.1, recap: { start: 0, end: 40 } };
   assert.deepEqual(await a.timesFor({ anilistId: 154587, episode: 1 }, 1510.5), want);
   assert.deepEqual(await a.timesFor({ anilistId: 154587, episode: 1 }, 1510.5), want);
   assert.equal(calls, 1); assert.equal(malCalls, 1);

@@ -11,10 +11,11 @@ const FOUND_TTL = 14 * 24 * 3600e3;
 const MISSING_TTL = 3 * 24 * 3600e3; // nothing submitted yet: asked again in a few days
 const TYPES = ['op', 'ed', 'recap', 'mixed-op', 'mixed-ed'];
 
-// AniSkip results -> { intro, credits, recap } for an episode `duration` seconds long; each null unless the
-// result was submitted for a file within LENGTH_SLACK of that length.
+// AniSkip results -> { intro, credits, creditsEnd, recap } for an episode `duration` seconds long; each null unless the
+// result was submitted for a file within LENGTH_SLACK of that length. creditsEnd is where the ending stops (the
+// player's seek bar shows what comes after it).
 export function pickTimes(results, duration) {
-  const out = { intro: null, credits: null, recap: null };
+  const out = { intro: null, credits: null, creditsEnd: null, recap: null };
   if (!Array.isArray(results) || !(duration > 0)) return out;
   const fits = (r) => Number.isFinite(r?.episodeLength) && Math.abs(r.episodeLength - duration) <= LENGTH_SLACK
     && Number.isFinite(r.interval?.startTime) && Number.isFinite(r.interval?.endTime) && r.interval.endTime > r.interval.startTime
@@ -23,7 +24,7 @@ export function pickTimes(results, duration) {
   const first = (...types) => types.map((t) => results.find((r) => r.skipType === t && fits(r))).find(Boolean) || null;
   const op = first('op', 'mixed-op'), ed = first('ed', 'mixed-ed'), recap = first('recap');
   if (op && op.interval.startTime < duration / 2) out.intro = span(op);
-  if (ed && ed.interval.startTime > duration / 2) out.credits = Math.floor(ed.interval.startTime);
+  if (ed && ed.interval.startTime > duration / 2) { out.credits = Math.floor(ed.interval.startTime); out.creditsEnd = span(ed).end; }
   if (recap && recap.interval.startTime < duration / 2) out.recap = span(recap);
   return out;
 }
@@ -77,7 +78,7 @@ export function createAniSkip({ dataDir = null, fetch: fetchImpl = globalThis.fe
     });
   }
 
-  // where: { anilistId, episode } (anime.entryEpisode); duration in seconds. { intro, credits, recap } or null.
+  // where: { anilistId, episode } (anime.entryEpisode); duration in seconds. { intro, credits, creditsEnd, recap } or null.
   async function timesFor(where, duration) {
     if (!where?.anilistId || !(duration > 0)) return null;
     try {

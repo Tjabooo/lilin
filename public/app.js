@@ -10,6 +10,7 @@ import { createSeekPreview } from './seek-preview.js';
 import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor } from './connection.js';
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
+import { createSaid, createHoldSpeed, createSeekMap, createAmbient, SAID_BACK } from './player-qol.js'; // player-qol: What did they say?, hold for 2×, the seek bar's map, ambient glow
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
 import { SUB_SIZES, SUB_BACKGROUNDS, SUB_POSITIONS, subLook, subRaise, createNightAudio,
   SLEEP_MINUTES, sleepTimer, sleepSecondsLeft, sleepFade, sleepLabel } from './player-comfort.js';
@@ -6546,10 +6547,11 @@ async function setupPlayerSubs(f, session) {
 
 // remember: a choice made by the viewer (not the automatic one at the start) becomes the account's subtitle
 // language, so every later video, on any device, starts with it, or without subtitles after Off.
-async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet } = {}) {
+async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet, store = true } = {}) {
   if (current !== session) return;
   if (!quiet) closeCcMenu();
-  try { localStorage.setItem('subs:lang', l.code || ''); } catch { /* blocked */ }
+  // store: false is What did they say? (player-qol.js): shown for a moment, never kept as this browser's language
+  if (store) try { localStorage.setItem('subs:lang', l.code || ''); } catch { /* blocked */ }
   if (remember && state.me?.settings && (prefs().subLang || '') !== (l.code || '')) {
     state.me.settings.subLang = l.code || '';
     if (!l.code) api('/api/me', jsonPost({ subLang: '' })).catch(() => {}); // a language is kept by /api/subs/fetch
@@ -7574,6 +7576,33 @@ const durEl = $('#pc-duration');
 const osdEl = $('#player-osd');
 const spinner = $('#player-spinner');
 const helpEl = $('#player-help');
+// player-qol (player-qol.js): What did they say? (R + the speech bubble), hold the picture or Space for 2×,
+// the recap/intro/credits map on the seek bar, and the Ambient glow switch in the cog. They follow the video's own
+// events (a new video, the time moving), so the code that loads a video doesn't have to tell them anything.
+const saidUI = createSaid({ h, video, before: $('#pc-volume'), session: () => current, showUi: () => showPlayerUi(),
+  wanted: (s) => !s.live && !['clip', 'note'].includes(s.kind),
+  canRewind: () => Boolean(current?.ready) && !current.live && isFinite(video.duration) && video.duration > 0,
+  rewind: () => skip(-SAID_BACK), follows: () => !party || party.isHost,
+  active: () => ccActive, langs: () => (ccBtn.hidden ? [] : ccLangs), stamp: () => subtitleGeneration,
+  prefer: () => {
+    let device = '';
+    try { device = localStorage.getItem('subs:lang') || ''; } catch { /* blocked */ }
+    return { account: prefs().subLang, last: lastSubLang, device, ui: lang };
+  },
+  show: (l) => pickPlayerSub(current, current, l, { quiet: true, store: false }),
+  hide: () => pickPlayerSub(current, current, { code: null, name: T('Off') }, { quiet: true, store: false }) });
+// Not in a room (everyone plays in step there), on live TV, or on a Play now stream (2× would outrun the download).
+const holdSpeed = createHoldSpeed({ h, video, stage, host: playerEl, onTap: () => { togglePlay(true); showPlayerUi(); },
+  can: () => Boolean(current?.ready) && !current.live && current.kind !== 'part' && !party && !video.paused && !video.ended && video.playbackRate > 0
+    && seeking == null && !menuOpen() && !inPip() && !audioCasting() && !gettingReady.active() && !playerEl.classList.contains('is-credits') });
+const seekMap = createSeekMap({ h, video, seekEl, fmtTime,
+  data: () => (current && !current.live ? { intro: current.intro, recap: current.recap, creditsAt: current.creditsAt, creditsEnd: current.creditsEnd, stinger: current.stinger } : null) });
+const ambient = createAmbient({ h, video, stage, host: playerEl, wanted: () => Boolean(prefs().ambient), blocked: () => playerEl.classList.contains('is-credits') });
+function setAmbient(on) {
+  ambient.set(on);
+  if (state.me?.settings) state.me.settings.ambient = on;
+  api('/api/me', jsonPost({ ambient: on })).catch(() => {});
+}
 
 // One player menu or panel at a time: opening one closes the others (they stop their clicks from bubbling,
 // so the "click outside" listeners never see the other buttons). Returns whether anything was open.
@@ -7617,6 +7646,7 @@ function closeSettingsMenu() { settingsMenu.hidden = true; settingsBtn.setAttrib
 function renderSettingsMenu() {
   const rows = tuckedMenus().filter((t) => !t.btn.hidden);
   const extra = playingEpisode() ? [autoplayRow()] : [];
+  extra.push(ambient.row(T('Ambient glow'), (on) => { setAmbient(on); renderSettingsMenu(); settingsMenu.querySelector('.ambient-toggle')?.focus(); })); // player-qol
   settingsMenu.replaceChildren(h('p', { class: 'audio-title' }, T('Settings')), ...rows.map((t) => {
     const art = t.btn.querySelector('svg')?.cloneNode(true);
     art?.querySelector('[id]')?.removeAttribute('id'); // the quality badge's id stays unique
@@ -7745,6 +7775,7 @@ async function pauseInfo(s) {
 // controls, and a double tap on the left or right third skips 10 s (more taps keep skipping).
 let lastTap = { at: 0, side: 0, uiWas: false, skipped: false };
 stage.addEventListener('click', (e) => {
+  if (holdSpeed.swallowClick()) return; // player-qol: the release of a hold for 2× isn't a tap
   if (menuOpen()) return; // this click only closes the menu
   if (lastPointer === 'mouse') { togglePlay(true); showPlayerUi(); return; }
   const r = stage.getBoundingClientRect();
@@ -7851,7 +7882,7 @@ function showSeekTip(x) {
   seekTipX = x;
   const r = seekEl.getBoundingClientRect();
   const t = seekTimeAt(x);
-  seekPreview.show(t, fmtTime(t));
+  seekPreview.show(t, seekMap.label(t, fmtTime(t))); // player-qol: "12:40 · Intro"
   seekTip.hidden = false;
   seekPreview.place(x - r.left, r.width);
 }
@@ -8289,6 +8320,8 @@ const SHORTCUTS = [
   [T('Space or K'), T('Play or pause')],
   ['← →', T('Back or forward 5 s')],
   ['J L', T('Back or forward 10 s')],
+  ['R', T('What did they say? Back 10 s with subtitles')],
+  [T('Hold Space'), T('Play at 2× while held')],
   ['↑ ↓', T('Volume')],
   ['M', T('Mute')],
   ['F', T('Fullscreen')],
@@ -8337,7 +8370,7 @@ function toggleStats() {
   if (!streamStats.isOpen()) closePlayerMenus('stats');
   streamStats.toggle();
 }
-stage.addEventListener('contextmenu', (e) => { e.preventDefault(); toggleStats(); });
+stage.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!holdSpeed.busy()) toggleStats(); }); // player-qol: a long-press while it plays is hold for 2×
 
 const seekToFraction = (f) => {
   if (!isFinite(video.duration)) return;
@@ -8355,6 +8388,7 @@ const PLAYER_KEYS = {
   ArrowUp: () => nudgeVolume(0.05), ArrowDown: () => nudgeVolume(-0.05),
   m: toggleMute, f: toggleFullscreen, c: toggleSubs, p: togglePip, '?': toggleHelp, i: toggleStats,
   n: () => setNight(!night.on, true), s: () => { if (!skipIntroEl.hidden) skipIntro(); },
+  r: () => saidUI.press(), // player-qol: What did they say?
   Home: () => seekToFraction(0), End: () => seekToFraction(0.999),
 };
 // Keys typed into a menu or a text field are left alone.
@@ -8365,6 +8399,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') { showPlayerUi(); return; } // hidden controls can't take focus
   const key = e.key === '/' && e.shiftKey ? '?' : e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (current?.live && liveKey(key)) { e.preventDefault(); showPlayerUi(); return; }
+  if (key === ' ' && holdSpeed.spaceDown(e.repeat)) { e.preventDefault(); return; } // player-qol: held = 2×, a tap toggles on release
   const run = PLAYER_KEYS[key] ?? (/^[0-9]$/.test(key) ? () => seekToFraction(Number(key) / 10) : null);
   if (!run) return;
   e.preventDefault(); // also keeps Space from pressing whichever button has focus
@@ -8799,6 +8834,7 @@ async function loadPlayerCredits(session, tries = 0) {
     if (current !== session) return;
     session.creditsAt = Number.isFinite(data.creditsAt) && data.creditsAt > 0 ? data.creditsAt : null;
     session.creditsGuess = Number.isFinite(data.creditsGuess) && data.creditsGuess > 0 ? data.creditsGuess : null;
+    session.creditsEnd = Number.isFinite(data.creditsEnd) && data.creditsEnd > 0 ? data.creditsEnd : null; // player-qol: where the ending stops (the seek bar's map)
     updateUpNext();
   } catch { /* Unknown credits start: Up next waits for the end of the file. */ }
   if (current !== session || session.abort.signal.aborted) return;
@@ -9900,6 +9936,8 @@ function watchingPage() {
   out.push(settingsRow(T('Intros'), p.skipIntro === 'auto' ? T('Opening titles are skipped as they start (not in Watch Together).') : T('A Skip intro button shows during opening titles.'),
     segmented([['button', T('Show a button')], ['auto', T('Skip automatically')]], p.skipIntro || 'button', (v) => saveMe({ skipIntro: v }).then(renderSettings), T('Intros'))));
   out.push(fillerGuide.settings(settingsRow, renderSettings)); // filler: Skip filler
+  out.push(settingsRow(T('Ambient glow'), T('A soft glow of the picture’s colours fills the empty space around the video. Also a switch in the player’s settings.'),
+    toggle(Boolean(p.ambient), (v) => { ambient.set(v); saveMe({ ambient: v }); }, T('Ambient glow')))); // player-qol
   out.push(themeMusic.settings(settingsRow, segmented, renderSettings)); // theme
   const start = [liveOn() && 'live', 'you'].includes(p.startView) ? p.startView : 'discover'; // a Library start opens Discover now
   out.push(settingsRow(T('Open Lilin on'), null,

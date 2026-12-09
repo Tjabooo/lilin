@@ -335,7 +335,7 @@ The web client uses a JSON API that can also be scripted. `<kind>` is `lib` for 
 | `POST` | `/api/auth/password` | `{ current, next }`: change your Lilin password (signs out other sessions) |
 | `GET` | `/api/auth/status` | How this request is identified (`via`: proxy, session, home or null). Public |
 | `GET`, `POST` | `/api/me` | You and your settings (`{ name?, theme?, subLang?, quality?, startView?, librarySort?, seenUpdate?, skipIntro?, skipFiller?, pushDownload?, pushEpisode?, pushWatch? }`); `skipIntro`: `button` or `auto`; `skipFiller`: `play` or `skip` (filler.js) |
-| `GET` | `/api/media/<lib\|dl>/<id>/credits` | When the closing credits start (`{ creditsAt }`, seconds or `null`) |
+| `GET` | `/api/media/<lib\|dl>/<id>/credits` | When the closing credits start (`{ creditsAt }`, seconds or `null`); `creditsEnd` where an anime's ending stops (AniSkip), for the seek bar's map (player-qol.js) |
 | `GET` | `/api/media/<lib\|dl>/<id>/intro` | The opening titles to skip (`{ intro: { start, end } }` in seconds, or `intro: null`) |
 | `GET` | `/api/media/lib/<id>/theme` | A show page's theme music (src/theme-music.js): up to 30 s of the opening Skip intro found in any episode of the show `<id>` belongs to (the earliest season first), as `audio/mp4` (AAC, cached in `CACHE_DIR/theme-music`). Only what's already known is used: `204` when no opening is known yet, and one episode is then looked at in the background while nobody is watching |
 | `GET` | `/api/whats-new` | Every update's notes (`updates`, newest first) and the newest one you've seen (`seen`); `/api/status` carries `whatsNew: { latest, unseen, build }` |

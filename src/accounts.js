@@ -428,6 +428,7 @@ export function updateMe(user, patch) {
   if ('librarySort' in patch && LIBRARY_SORTS.includes(patch.librarySort)) s.librarySort = patch.librarySort;
   if ('skipIntro' in patch && SKIP_INTRO.includes(patch.skipIntro)) s.skipIntro = patch.skipIntro;
   if ('skipFiller' in patch && SKIP_FILLER.includes(patch.skipFiller)) s.skipFiller = patch.skipFiller;
+  if ('ambient' in patch) { if (patch.ambient === true) s.ambient = true; else delete s.ambient; } // player-qol: the player's Ambient glow (off unless switched on)
   if ('taste' in patch) s.taste = cleanTaste(patch.taste); // You → Your taste (public/taste.js): steers For you
   if ('home' in patch) s.home = cleanHome(patch.home); // Customize home (public/home-layout.js): Discover's rows, your way
   // the newest What's new update this person has seen (whats-new.js)

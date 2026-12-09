@@ -6921,7 +6921,10 @@ async function handleApi(req, res, url) {
     const file = converter.originalFor(listed) || listed;
     const peers = m[1] === 'lib' ? await creditPeers(file) : { siblings: [] };
     // The picture check (credits.js checkRoll) holds the answer at most CREDITS_WAIT; it finishes for the next play.
-    const creditsAt = (await creditsFor(file, peers.siblings, { wait: CREDITS_WAIT })) ?? (await aniskipTimes(file))?.credits ?? null;
+    const found = await creditsFor(file, peers.siblings, { wait: CREDITS_WAIT });
+    // AniSkip also says where an anime's ending stops (creditsEnd, for the player's seek bar): asked briefly when Lilin found the start itself.
+    const ani = await aniskipTimes(file, found == null ? {} : { wait: 1500 });
+    const creditsAt = found ?? ani?.credits ?? null;
     if (peers.next) creditPeers(peers.next).then((n) => creditsFor(peers.next, n.siblings)).catch(() => {});
     // No credits start found: where the dialogue ends, for a Next episode button without the countdown.
     const sidecar = creditsAt == null ? englishSidecar(file) : null;
@@ -6929,7 +6932,8 @@ async function handleApi(req, res, url) {
     const sdh = sidecar && `${file.slice(0, file.length - path.extname(file).length)}.en.sdh.srt`;
     const guess = sidecar ? (sdh !== sidecar && fs.existsSync(sdh) ? await creditsGuessFor(file, sdh) : null) ?? await creditsGuessFor(file, sidecar) : null;
     // The guess counts as the credits start (card, 10 s countdown); creditsGuess says it was guessed.
-    return sendJson(res, 200, { creditsAt: creditsAt ?? guess, creditsGuess: guess });
+    const creditsEnd = creditsAt != null && ani?.creditsEnd > creditsAt + 20 ? ani.creditsEnd : null;
+    return sendJson(res, 200, { creditsAt: creditsAt ?? guess, creditsGuess: guess, creditsEnd });
   }
   // The opening titles to offer Skip intro for: an opening chapter, or the theme song this episode
   // shares with its season neighbours (credits.js). The next episode's is found meanwhile.
