@@ -300,6 +300,12 @@ export const SCENES = [
   { name: 'owner-rules', path: '/#house/rules', ready: '#house-body .set-row', full: true, after: 1200 },
   { name: 'owner-machines', path: '/#house/machines', ready: '#house-body', full: true, after: 2000 },
   { name: 'owner-activity', path: '/#activity', ready: '#activity-body', full: true, after: 1500 },
+  // pulse: House → Pulse (playback health); the second picks a rough mark and shows the week
+  { name: 'owner-pulse', path: '/#house/pulse', ready: '#house-body .pulse', full: true, after: 1200 },
+  { name: 'owner-pulse-week', path: '/#house/pulse', ready: '#house-body .pulse', full: true, steps: [
+    "const week = document.querySelectorAll('#house-body .pulse-head .segmented button')[1]; week?.click(); await __sleep(500); document.querySelector('#house-body .pulse-tick.is-rough')?.click(); await __sleep(300);"] },
+  { name: 'owner-storage', path: '/#house/storage', ready: '#house-body .storage-intro', after: 1200 },
+  { name: 'member-pulse', path: '/#you/pulse', ready: '#you-page .pulse', full: true, after: 1200 }, // a member who may see Activity (--as them)
   { name: 'owner-house', path: '/#house', ready: '#house-body', full: true, after: 2000 },
   { name: 'owner-house-needs', path: '/#house', ready: '#house-body .tool-grid', mocks: { '^/api/downloads': () => ({ items: MOCK_DOWNLOADS }) }, patch: DOWNLOADS_ON, full: true, after: 2000,
     probe: "return 'needs ' + document.querySelectorAll('#house-body .house-needs .lrow').length + ', dot ' + !document.querySelector('.tab[data-view=house] .tab-dot').hidden;" },
