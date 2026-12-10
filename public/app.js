@@ -4395,13 +4395,6 @@ const finishCard = createFinishCard({ h, api, jsonPost, icon, people, me: () => 
   washColour: (url) => washColour(url), logoIsDark: (url) => logoIsDark(url), logoIsLight: (url) => logoIsLight(url),
   medialogOpen: () => medialogUI.isOpen(), busy: () => overlayStack.length > 0 });
 const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
-  // view as: owners can start it straight from someone's profile. House → People knows who allowed it; before
-  // that list has loaded the button shows for non-owners only (the server checks again either way).
-  ownerTools: (p) => {
-    if (!state.me?.isOwner || viewAsUi.viewing()) return null;
-    const u = (state.people || []).find((x) => x.id === p.id) || { id: p.id, name: p.name, isOwner: Boolean(p.isOwner) };
-    return canViewAs(state.me, u) ? viewAsUi.personButton(u) : null;
-  },
   openTitle: openTitleFromProfile,
   overlay: { push: pushOverlay, close: closeTopOverlay },
   picker: profilePicker,
@@ -11126,6 +11119,15 @@ const SIGN_IN_TEXT = {
 };
 // An activity sentence with some words picked out in bold (names, titles); activityLine() draws it.
 const bold = (text, ...words) => ({ text, bold: words });
+// Activity → one person: View as next to Profile. House → People knows which owners allowed it; until that list has
+// loaded only non-owners get the button (the server checks again either way).
+function activityViewAs(picked) {
+  if (!state.me?.isOwner || viewAsUi.viewing()) return null;
+  const u = (state.people || []).find((x) => x.id === picked.id) || { id: picked.id, name: personName(picked), isOwner: Boolean(picked.isOwner) };
+  if (!canViewAs(state.me, u)) return null;
+  return h('button', { type: 'button', class: 'chip act-profile-btn act-viewas-btn', title: T('See Lilin the way {0} sees it. Read-only, for 30 minutes.', personName(picked)),
+    onclick: (ev) => viewAsUi.start(u, ev.currentTarget) }, icon('eye'), h('span', {}, T('View as')));
+}
 const personName = (person) => typeof person === 'string' ? person.split('@')[0]
   : person.name || String(person.user || T('Viewer')).split('@')[0];
 const clock = (ms) => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -11709,7 +11711,8 @@ function renderActivity() {
     h('div', { class: 'act-feed-title' },
       h('h3', { class: 'activity-head' }, picked ? T('What {0} did', personName(picked)) : T('What happened')),
       picked?.id && h('button', { type: 'button', class: 'chip act-profile-btn',
-        onclick: (ev) => profiles.open({ id: picked.id, name: personName(picked), avatar: picked.avatar }, ev.currentTarget) }, T('Profile'))),
+        onclick: (ev) => profiles.open({ id: picked.id, name: personName(picked), avatar: picked.avatar }, ev.currentTarget) }, T('Profile')),
+      picked?.id && activityViewAs(picked)),
     segmented(ACTIVITY_FILTERS.map(([k, t]) => [k, T(t)]), filter, (k) => { state.activityFilter = k; renderActivity(); }, T('Show'))));
   if (!events.length) out.push(h('p', { class: 'muted act-empty' }, asking ? T('Looking further back…') : q || filter !== 'all' || picked ? T('Nothing matches.') : T('Nothing has happened yet.')));
   for (const d of days) out.push(...foldGroup(d.key, 'p', 'activity-day', d.label, d.n, [d.list], Boolean(q)));

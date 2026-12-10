@@ -3530,6 +3530,7 @@ export default {
   "Playback is off while you’re viewing as {0}, so nothing lands in their history.": "Uppspelning är avstängd medan du ser Lilin som {0}, så att inget hamnar i deras historik.",
   "See Lilin the way {0} sees it. Read-only, for 30 minutes.": "Se Lilin så som {0} ser det. Skrivskyddat, i 30 minuter.",
   "View as {0}": "Visa som {0}",
+  "View as": "Visa som",
   "viewed Lilin as {0}, read-only": "såg Lilin som {0}, skrivskyddat",
   "How long they looked around as this person": "Hur länge de tittade runt som den här personen",
   "still on": "pågår",
