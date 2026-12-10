@@ -828,6 +828,10 @@ function themeMap() {
     return;
   }
   const id = KEYMAP[key], { light, vars } = paletteVars(PAL[id]);
+  // Already showing exactly this palette: stop. The PATTERN presets (pt-*) use the same bg + accent in app.js and
+  // here, so oldKey still matches after the swap; without this, our own writes re-trigger the observer forever.
+  const same = (k, v) => root.style.getPropertyValue(k).trim().toLowerCase() === String(v).toLowerCase();
+  if (root.dataset.phTheme === id && Object.entries(vars).every(([k, v]) => same(k, v))) return;
   themeBusy = true;
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.style.colorScheme = light ? 'light' : 'dark';
