@@ -80,7 +80,7 @@ import { parseCatalogueSearch, needsExactCatalogueFallback, mergeCatalogueResult
 import { parseName, folderShowTitle } from './release-name.js';
 import * as anime from './anime.js';
 import { createAniSkip } from './aniskip.js';
-import { downloadDestination, downloadFilePath, EXTRAS_FOLDER, unseenFiles } from './download-paths.js';
+import { downloadDestination, downloadFilePath, EXTRAS_FOLDER, promoFiles, unseenFiles } from './download-paths.js';
 import { fetchTorrentFile, TorrentFetchError } from './torrent-fetch.js';
 import { filterMode, filterApplies, firstAdult, adultReason, torrentFileNames, BLOCKED_MESSAGE } from './content-filter.js';
 import * as smart from './smart-download.js';
@@ -3140,7 +3140,7 @@ async function fakeGuardRound() {
       const hash = t.hash.toLowerCase();
       present.add(hash);
       if (deletingDownloads.has(hash)) continue;
-      if (!extrasChecked.has(hash) && t.progress < 1 && shows.filmDownload(hash)) await skipUnseen(t);
+      if (!extrasChecked.has(hash) && t.progress < 1) await skipUnseen(t, Boolean(shows.filmDownload(hash)));
       if (fakeChecked.has(hash)) continue;
       if (coldStarts?.owns(hash)) continue; // a first-time watch checks its pick and spares itself (cold-start.js)
       const ownerId = accounts.torrentRow(hash)?.user_id ?? accounts.userFromTags(t.tags);
@@ -3160,20 +3160,20 @@ async function fakeGuardRound() {
   finally { fakeGuardBusy = false; }
 }
 setInterval(() => fakeGuardRound(), 3000).unref();
-// A film download's extras (download-paths.js unseenFiles): switched off once its file list is here, since the
-// library never shows them.
+// A film download's extras (download-paths.js unseenFiles), and any download's promo clips and samples
+// (promoFiles): switched off once its file list is here, since the library never shows them.
 const extrasChecked = new Set();
-async function skipUnseen(t) {
+async function skipUnseen(t, film = true) {
   const files = await torrentFileMetadata(t, { fresh: true }).catch(() => null);
   if (!files?.length) return; // no metadata yet: next round
   extrasChecked.add(t.hash.toLowerCase());
-  const off = unseenFiles(files, isVideo);
+  const off = [...new Set([...(film ? unseenFiles(files, isVideo) : []), ...promoFiles(files, isVideo)])];
   if (!off.length) return;
   try {
     await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash: t.hash, id: off.join('|'), priority: '0' }) });
     torrentFilesCache.delete(t.hash);
     torrentInventory.at = 0;
-    console.log(`[downloads] "${t.name}": ${off.length} extra(s) switched off, the library doesn't show them`);
+    console.log(`[downloads] "${t.name}": ${off.length} extra(s)/promo clip(s) switched off, the library doesn't show them`);
   } catch (e) { extrasChecked.delete(t.hash.toLowerCase()); console.warn(`[downloads] "${t.name}": ${e.message}`); }
 }
 

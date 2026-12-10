@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { downloadDestination, downloadFilePath, unseenFiles } from '../src/download-paths.js';
+import { downloadDestination, downloadFilePath, promoFiles, unseenFiles } from '../src/download-paths.js';
 
 const root = path.resolve('media-root');
 
@@ -42,4 +42,21 @@ test('a film download\'s extras are the files the library never shows', () => {
   // Nothing but extras (or a torrent without a folder of its own): left alone.
   assert.deepEqual(unseenFiles([{ name: `${R}/Extras/a.mkv`, priority: 1 }, { name: `${R}/Extras/b.mkv`, priority: 1 }], isVideo), []);
   assert.deepEqual(unseenFiles([{ name: 'Film.2020.mkv', priority: 1 }, { name: 'Extras/a.mkv', priority: 1 }], isVideo), []);
+});
+
+test('promo clips and samples beside a real film are switched off', () => {
+  const isVideo = (n) => /\.(mkv|mp4)$/i.test(n);
+  const MB = 1024 ** 2;
+  const files = [
+    { name: 'Clayface 2026 KINGDOM-RG/Clayface 2026 KINGDOM.mp4', size: 6000 * MB },
+    { name: 'Clayface 2026 KINGDOM-RG/KINGDOM  RG.mp4', size: 4.3 * MB },
+    { name: 'Clayface 2026 KINGDOM-RG/Sample/clayface-sample.mkv', size: 80 * MB },
+    { name: 'Clayface 2026 KINGDOM-RG/KINGDOM RG.nfo', size: 0.01 * MB },
+  ];
+  assert.deepEqual(promoFiles(files, isVideo), [1, 2]);
+  // Already off, or no real film beside them: left alone.
+  assert.deepEqual(promoFiles(files.map((f, i) => (i === 1 ? { ...f, priority: 0 } : f)), isVideo), [2]);
+  assert.deepEqual(promoFiles([{ name: 'a.mp4', size: 40 * MB }, { name: 'b.mp4', size: 0.2 * MB }], isVideo), []);
+  // A season pack's episodes are similar sizes: nothing is a clip.
+  assert.deepEqual(promoFiles([{ name: 'S01E01.mkv', size: 900 * MB }, { name: 'S01E02.mkv', size: 1100 * MB }], isVideo), []);
 });

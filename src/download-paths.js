@@ -39,3 +39,17 @@ export function unseenFiles(files, isVideo) {
   });
   return unseen.length < videos.length ? unseen.filter(({ f }) => f.priority !== 0).map(({ index }) => index) : [];
 }
+
+// Indexes of a torrent's videos that are promo clips or samples: an uploader's intro or ad (a 20 s "KINGDOM RG.mp4"
+// beside Clayface, 2026-12-10) or a "sample" file. A clip is under 50 MB next to a video 100× its size (and
+// 300 MB+). The library hides them anyway (server.js dropPromoClips); this keeps them from downloading at all.
+const PROMO_MAX_BYTES = 50 * 1024 ** 2;
+const REAL_MIN_BYTES = 300 * 1024 ** 2;
+export function promoFiles(files, isVideo) {
+  const videos = files.map((f, i) => ({ index: f.index ?? i, f, size: Number(f.size) || 0 })).filter(({ f }) => isVideo(f.name));
+  const biggest = Math.max(0, ...videos.map((v) => v.size));
+  if (biggest < REAL_MIN_BYTES) return [];
+  const sample = (name) => /(^|[^a-z])sample([^a-z]|$)/i.test(String(name).split(/[\\/]/).at(-1));
+  return videos.filter(({ f, size }) => f.priority !== 0 && size < biggest
+    && ((size < PROMO_MAX_BYTES && biggest >= size * 100) || sample(f.name))).map(({ index }) => index);
+}
