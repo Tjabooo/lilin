@@ -187,11 +187,22 @@ function nowOf(user, at = Date.now()) {
   return n;
 }
 
+// recentKeys lives in memory, so a restart forgets it: the log itself says when the same line was last written
+// (a film's credits saving "finished" every 15 s logged it again after each restart).
+function loggedAt(user, action, mode, detail, quietMs) {
+  const since = Date.now() - quietMs;
+  const text = String(detail || '').slice(0, 300);
+  for (let i = events.length - 1; i >= 0 && events[i].at >= since; i--) {
+    const e = events[i];
+    if (e.user === user && e.action === action && e.detail === text && (e.meta?.mode || '') === (mode || '')) return e.at;
+  }
+  return 0;
+}
 export function record(req, action, detail, { quietMs = 0, user: who = null, meta = null } = {}) {
   if (viewing(req)) return;
   const user = who || userOf(req);
   const key = `${user}|${action}|${meta?.mode || ''}|${detail}`; // a MAGIc search isn't a repeat of the same words typed
-  if (quietMs && Date.now() - (recentKeys.get(key) || 0) < quietMs) return;
+  if (quietMs && Date.now() - (recentKeys.get(key) ?? loggedAt(user, action, meta?.mode, detail, quietMs)) < quietMs) return;
   recentKeys.set(key, Date.now());
   if (recentKeys.size > 500) recentKeys.delete(recentKeys.keys().next().value);
   const entry = { at: Date.now(), user, device: deviceOf(req), location: locationOf(req), action, detail: String(detail || '').slice(0, 300) };
