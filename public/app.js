@@ -545,18 +545,6 @@ function applyTheme(theme) {
   try { localStorage.setItem('lilin:theme', JSON.stringify({ vars, scheme: light ? 'light' : 'dark', icon: favicon })); } catch { /* blocked */ }
 }
 
-// iOS Safari keeps some composited layers (the Discover look, the billboard fade) in the old theme's colours after
-// the root colours change, until a reload. Taking the page out of layout for one frame makes it paint everything again.
-function repaintPage() {
-  const b = document.body, x = scrollX, y = scrollY, f = document.activeElement;
-  b.style.display = 'none';
-  void b.offsetHeight;
-  b.style.display = '';
-  void b.offsetHeight;
-  scrollTo(x, y);
-  if (f && f !== b && f.isConnected) f.focus?.({ preventScroll: true });
-}
-
 // ---------- shared UI bits ----------
 function notice(title, text, retry) {
   return h('div', { class: 'notice' },
@@ -9757,7 +9745,6 @@ function appearanceSection() {
   const pick = (key) => {
     const next = key === 'custom' ? { preset: 'custom', colors: customColors() } : { preset: key };
     applyTheme(next);
-    requestAnimationFrame(repaintPage); // after phase.js has mapped the preset too
     saveMe({ theme: next }, null).then(renderSettings);
   };
   // The custom editor starts from whatever is showing now.
