@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-remakes",
+  "date": "2026-12-10",
+  "title": "Remakes stay out of the original",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "The right show when several share a name",
+      "text": "Shows that share their name with a remake, like The Twilight Zone, could get episodes of the other version mixed in. Downloads now skip anything labelled with another year."
+    }
+  ]
+},
+{
   "id": "2026-12-10-download-states",
   "date": "2026-12-10",
   "title": "Downloads say what they're waiting for",

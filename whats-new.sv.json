@@ -1,4 +1,13 @@
 {
+  "2026-12-10-remakes": {
+    "title": "Nyinspelningar håller sig borta från originalet",
+    "items": {
+      "The right show when several share a name": {
+        "title": "Rätt serie när flera har samma namn",
+        "text": "Serier som delar namn med en nyinspelning, som The Twilight Zone, kunde få avsnitt av den andra versionen inblandade. Nedladdningar hoppar nu över allt som är märkt med ett annat år."
+      }
+    }
+  },
   "2026-12-10-download-states": {
     "title": "Nedladdningar säger vad de väntar på",
     "items": {
