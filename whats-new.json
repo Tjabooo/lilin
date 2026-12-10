@@ -8,6 +8,11 @@
       "kind": "new",
       "title": "17 new colour themes",
       "text": "You → Appearance has the whole PATTERN set now: Ember, Neon, Dogma, Pattern Blue, SEELE, Unit-01, Sakura, Matcha, Abyss, Glacier, Tokyo-3, Copper, Coral, Mint Chip, Merlot, Graphite and the light Paper. Pick one and the whole app and its tab icon follow it."
+    },
+    {
+      "kind": "fix",
+      "title": "Switching themes on iPhone",
+      "text": "On iPhone, parts of the page could keep the old theme's colours after you picked a new one, until you reloaded. The whole page now changes at once."
     }
   ]
 },
