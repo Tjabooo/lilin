@@ -1,4 +1,13 @@
 {
+  "2026-12-10-mylist-films-download": {
+    "title": "Filmer i Min lista laddas ner igen",
+    "items": {
+      "Films that are already out download right away": {
+        "title": "Filmer som redan är ute laddas ner direkt",
+        "text": "Lägger du till en film som redan är ute i Min lista börjar Lilin ladda ner den, precis som serier. Filmer du lagt till de senaste dagarna är också på väg."
+      }
+    }
+  },
   "2026-12-10-mylist-new-season": {
     "title": "Min lista väntar på nya säsongen",
     "items": {

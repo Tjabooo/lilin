@@ -687,13 +687,12 @@ async function setWatch(t, flags) {
   refreshWatchViews();
   return item;
 }
-// What adding something to My list sets off: a film that's already out is just bookmarked; the rest downloads by itself
-// (when this person may download).
+// What adding something to My list sets off: it downloads by itself (when this person may download).
 function listToast(item, t) {
   if (!item) return T('Removed from My list');
   if (!watch.autoDownload) return T('Added to My list');
   if (t.type === 'tv') return T('Added to My list. It downloads by itself, and new episodes follow as they air.');
-  return item.state === 'got' || item.state === 'listed' || matchesFor(t).some((f) => f.done) ? T('Added to My list')
+  return item.state === 'got' || matchesFor(t).some((f) => f.done) ? T('Added to My list')
     : T('Added to My list. It downloads by itself once a good copy is out, and you’ll get a notification.');
 }
 const watchlistToast = (text) => toast(text);

@@ -56,7 +56,7 @@ export function watchStatus(item, { today = todayIso(), autoDownload = false, in
     if (!autoDownload) {
       return item.release > today && !inLibrary ? `${RELEASE_WORDS[item.releaseKind] || T('Out')} ${whenPhrase(item.release, today)}.` : '';
     }
-    if (inLibrary || item.state === 'listed') return ''; // already out: a plain bookmark (src/watchlist.js)
+    if (inLibrary) return '';
     if (item.state === 'got') return T('Downloaded from My list when it came out.');
     if (item.state === 'looking') return T('Out now. Looking for a good copy{0}', item.note ? `: ${item.note}` : '.');
     if (item.release > today) return T('Downloads by itself once it’s out {0}.', whenPhrase(item.release, today));

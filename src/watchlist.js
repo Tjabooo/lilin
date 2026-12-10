@@ -1,8 +1,8 @@
 // My list, per person (it was Save for later + Follow until 2026-11-21; both are one list now).
 //
-// What's on someone's list downloads by itself (when they may download; see runRound):
-// - A film that's already out when it's added is just a bookmark (state 'listed', ebi 2026-12-08: it can be played
-//   right away, so My list is a watch-later list for it and nothing downloads).
+// Everything on someone's list downloads by itself (when they may download; see runRound):
+// - A film that's already out downloads right away (ebi 2026-12-10; from 12-08 to 12-10 such films were a plain
+//   bookmark, state 'listed', which the constructor turns back into 'waiting').
 // - A film that isn't out yet waits for its release: once TMDB says it's out (digital or disc; the cinema date when neither is known)
 //   the server looks for a good copy with the normal Download command (smart-download.js, which never takes a
 //   cam; see filmOut) and keeps looking, with growing pauses, until one turns up. The person hears about it when
@@ -117,6 +117,8 @@ export class WatchlistStore {
     // from_season (2026-12-10): the first season My list may fetch by itself for someone who hasn't started the show.
     // Set at a show's first season check: a long show between seasons skips its back catalogue (0 = no floor).
     // Rows that already fetched a season keep the old behaviour; the rest decide at their next check.
+    // Films saved as plain bookmarks (12-08..12-10) download like every other film again.
+    this.db.exec("UPDATE watchlist SET state = 'waiting', check_at = 0 WHERE type = 'movie' AND state = 'listed'");
     if (!this.db.prepare("SELECT 1 FROM pragma_table_info('watchlist') WHERE name = 'from_season'").get()) {
       this.db.exec(`ALTER TABLE watchlist ADD COLUMN from_season INTEGER;
         UPDATE watchlist SET from_season = 0 WHERE seasons IS NOT NULL AND seasons <> '[]';`);
@@ -158,10 +160,10 @@ export class WatchlistStore {
       .run(...keys.map((k) => fields[k]), row.user_id, row.type, row.tmdb_id);
   }
 
-  // Rows whose next check is due: shows, and films still waiting for a copy (not downloaded, not bookmarks).
+  // Rows whose next check is due: shows, and films not yet downloaded.
   due(now = Date.now()) {
     return this.db.prepare(`SELECT * FROM watchlist WHERE check_at <= ?
-      AND (type = 'tv' OR (type = 'movie' AND state NOT IN ('got', 'listed'))) ORDER BY check_at`).all(now);
+      AND (type = 'tv' OR (type = 'movie' AND state != 'got')) ORDER BY check_at`).all(now);
   }
 
   addEpisode(userId, tmdbId, season, episode, airDate) {

@@ -74,14 +74,14 @@ test('a saved film waits for its release, then downloads once, retrying while no
   await runRound(store, deps);
   assert.equal(downloads.length, 2, 'a film is downloaded only once');
 
-  // A film that was already out when it went on the list is a bookmark: never checked, never downloaded.
+  // A film saved as a plain bookmark (12-08..12-10) is queued again when the store opens, and downloads.
   store.set(1, 'movie', 12, meta('Old Film'), { saved: true });
-  store.patch(store.get(1, 'movie', 12), { state: 'listed', release: '1991-08-23', release_kind: 'cinema' });
-  now += 30 * DAY;
-  await runRound(store, deps);
-  assert.equal(downloads.length, 2, 'a bookmarked film never downloads');
-  assert.equal(store.list(1).find((i) => i.id === 12).state, 'listed');
-  assert.equal(watchStatus(store.list(1).find((i) => i.id === 12), { today: '2026-12-08', autoDownload: true }), '');
+  store.patch(store.get(1, 'movie', 12), { state: 'listed', release: '1991-08-23', release_kind: 'cinema', check_at: now + 99 * DAY });
+  deps.film = async () => ({ release_date: '1991-08-23' });
+  const reopened = new WatchlistStore(path.dirname(store.db.location()));
+  assert.equal(reopened.get(1, 'movie', 12).state, 'waiting');
+  await runRound(reopened, deps);
+  assert.equal(downloads.length, 3, 'an old bookmark downloads like any film');
 });
 
 test('a followed show downloads newly aired episodes only, marks them new and gives up on old misses', async () => {

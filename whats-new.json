@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-mylist-films-download",
+  "date": "2026-12-10",
+  "title": "Films on My list download again",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Films that are already out download right away",
+      "text": "Add a film that's already out to My list and Lilin starts downloading it, just like shows. Films you added over the last couple of days are on their way too."
+    }
+  ]
+},
+{
   "id": "2026-12-10-mylist-new-season",
   "date": "2026-12-10",
   "title": "My list waits for the new season",
