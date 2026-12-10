@@ -11098,6 +11098,7 @@ const ACTIVITY_TEXT = {
   // view as (src/view-as.js): an owner looked at Lilin as someone, read-only
   viewas: (d) => {
     let m;
+    if ((m = /^viewed as (.+)$/.exec(d))) return bold(T('viewed Lilin as {0}, read-only', m[1]), m[1]); // folded start+stop (sessionLines)
     if ((m = /^started viewing as (.+)$/.exec(d))) return bold(T('started viewing Lilin as {0}, read-only', m[1]), m[1]);
     if ((m = /^viewing as (.+) ended by itself after (\d+) min$/.exec(d))) return bold(T('stopped viewing as {0} (it ended by itself after {1} min)', m[1], m[2]), m[1]);
     if ((m = /^(?:stopped viewing as (.+)|viewing as (.+) ended \(.*\))$/.exec(d))) return bold(T('stopped viewing as {0}', m[1] || m[2]), m[1] || m[2]);
@@ -11317,6 +11318,15 @@ function episodeRanges(eps) {
   return out.join(', ');
 }
 
+// A view-as log line → { name, start, expired } (src/view-as.js writes these), or null.
+function viewAsStep(d) {
+  let m;
+  if ((m = /^started viewing as (.+)$/.exec(d))) return { name: m[1], start: true };
+  if ((m = /^viewing as (.+) ended by itself after \d+ min$/.exec(d))) return { name: m[1], start: false, expired: true };
+  if ((m = /^(?:stopped viewing as (.+)|viewing as (.+) ended \(.*\))$/.exec(d))) return { name: m[1] || m[2], start: false };
+  return null;
+}
+
 // One card's lines: repeats folded, a run of episodes in one line, subtitles as a tag on what was watched.
 function sessionLines(events) {
   const lines = new Map();
@@ -11332,6 +11342,31 @@ function sessionLines(events) {
     const end = ends.find((e) => !claimed.has(e) && e.at >= p.at && subjectOf(e) === subjectOf(p));
     if (!end) continue;
     claimed.add(end); startedAt.set(end, p.at); ridden.add(p);
+  }
+  // View as: each start and its stop are one visit. One line per person looked at ("viewed Lilin as X ×3", time spent as
+  // a tag) instead of a "started" line and a "stopped" line that each count on their own.
+  // One owner views as one person at a time, so starting on someone else ends the view before it.
+  const steps = [];
+  for (const e of events) {
+    const v = e.action === 'viewas' && viewAsStep(e.detail);
+    if (v) { steps.push({ ...v, at: e.at }); ridden.add(e); }
+  }
+  const views = new Map();
+  const viewOf = (name) => views.get(name) || views.set(name, { visits: 0, ms: 0, timed: 0, from: Infinity, at: 0, last: null, open: false, expired: false }).get(name);
+  let open = null;
+  for (const st of steps.sort((a, b) => a.at - b.at)) {
+    const v = viewOf(st.name);
+    v.from = Math.min(v.from, st.at); v.at = st.at; v.last = st;
+    if (open && (st.start || open.name === st.name)) { // this step ends the open view
+      const o = viewOf(open.name); o.ms += st.at - open.at; o.timed++; o.open = false;
+      if (!st.start) { v.expired = v.expired || st.expired; open = null; continue; }
+    } else if (!st.start) { v.visits++; v.expired = v.expired || st.expired; continue; } // its start is in an older card
+    v.visits++; v.open = true; open = st;
+  }
+  for (const [name, v] of views) {
+    lines.set(`viewas|${name}`, { action: 'viewas', subject: v.timed ? `viewed as ${name}` : v.last.start ? `started viewing as ${name}` : `stopped viewing as ${name}`,
+      ep: null, titles: new Set(), langs: new Set(), at: v.at, from: v.from, n: v.visits,
+      meta: { viewMs: v.timed ? v.ms : null, open: v.open, expired: v.expired }, lag: null, whys: new Set(), started: null });
   }
   for (const e of events) {
     if (ridden.has(e)) continue;
@@ -11446,6 +11481,10 @@ function activityTags(l) {
   return [...started, ...endTags(l, m, tag)];
 }
 function endTags(l, m, tag) {
+  if (l.action === 'viewas') {
+    return [m.viewMs != null && tag(l.n > 1 ? T('{0} in all', lagSpan(m.viewMs)) : lagSpan(m.viewMs), T('How long they looked around as this person')),
+      m.open && l.subject.startsWith('viewed') && tag(T('still on')), m.expired && tag(T('ended by itself'))].filter(Boolean);
+  }
   if (l.action === 'exit') {
     if (l.lag) { // what went wrong says it, not the waiting or the spot (the spot still shows when they had watched some)
       const watched = m.loaded !== false && m.time > 0;
