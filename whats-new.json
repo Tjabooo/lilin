@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-freeze-step-down",
+  "date": "2026-12-10",
+  "title": "Fewer freezes on a shaky connection",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "A lighter version when the video keeps freezing",
+      "text": "If a film or episode freezes again and again because your connection dips, Lilin now switches to a lighter version on its own and carries on from the same spot. The same check runs when you stop AirPlay or casting and keep watching on your own device."
+    }
+  ]
+},
+{
   "id": "2026-12-10-dead-picks",
   "date": "2026-12-10",
   "title": "Dead downloads get replaced in minutes",

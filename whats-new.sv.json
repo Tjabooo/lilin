@@ -1,4 +1,13 @@
 {
+  "2026-12-10-freeze-step-down": {
+    "title": "Färre frysningar på en ostadig uppkoppling",
+    "items": {
+      "A lighter version when the video keeps freezing": {
+        "title": "En lättare version när videon fryser hela tiden",
+        "text": "Om en film eller ett avsnitt fryser om och om igen för att uppkopplingen svajar byter Lilin nu själv till en lättare version och fortsätter från samma ställe. Samma koll görs när du slutar med AirPlay eller casting och tittar vidare på din egen enhet."
+      }
+    }
+  },
   "2026-12-10-dead-picks": {
     "title": "Döda nedladdningar byts ut på några minuter",
     "items": {

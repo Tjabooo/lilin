@@ -7,7 +7,7 @@ import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
 import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
 import { audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio } from './player-audio.js';
 import { createSeekPreview } from './seek-preview.js';
-import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor } from './connection.js';
+import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor, HEADROOM } from './connection.js';
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
 import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js'; // player-qol: hold for 2×, the seek bar's map, ambient glow
@@ -6416,6 +6416,23 @@ function restoreAudioSource(session, snapshot, bridge) {
   attachBridge(session, bridge.url, back).then((ok) => { if (ok && session.bridge) session.bridge.track = bridge.track; });
 }
 
+// AirPlay/Chromecast ended and the video carries on here. The connection is only checked when Play is pressed, so
+// what the TV streamed kept playing on the device even when its connection can't carry it (floreo 12-10: the 4K copy
+// on an iPad at 13 Mbps froze 32 times in five minutes). Test again (the TV no longer shares the line) and, like
+// Play would, move to the version or live stream that fits, at the same second. True when it reloaded.
+async function refitAfterCast(session, generation) {
+  if (session.kind !== 'lib' || party || session.live || session.speedStream || phoneQuality(session)) return false;
+  if (session.versionKey && versionPicks[session.versionKey]) return false; // a version picked by hand stays
+  const stale = () => current !== session || generation !== castGeneration;
+  const mbps = await measureSpeed({ force: true }).catch(() => null);
+  if (!mbps || stale()) return false;
+  const fitted = await fitToConnection(session.origin || session).catch(() => null);
+  if (!fitted || stale() || (fitted.id === session.id && !fitted.speedStream)) return false;
+  const at = video.currentTime || 0;
+  saveProgress(true);
+  await loadPlayerMedia(fitted, { fitted: true, startAt: at });
+  return true;
+}
 async function onWireless(on) {
   const generation = ++castGeneration;
   if (on && party) { leaveWatchRoom(); toast(T('Left Watch Together: casting is not synchronized.')); }
@@ -6431,6 +6448,9 @@ async function onWireless(on) {
   } else if (note.textContent.startsWith(T('Playing on your TV'))) {
     note.hidden = true;
   }
+  // Back on this device: the version the TV played may be too heavy here (refitAfterCast reloads the lighter one).
+  if (!on && await refitAfterCast(session, generation)) { onTvVersion = false; return; }
+  if (current !== session || generation !== castGeneration) return;
   // With AirPlay, switch to the TV version so the TV gets the original surround audio.
   // (Chromecast keeps the current version: changing the source would end the cast.)
   if (!hasAirPlay || on === onTvVersion) return;
@@ -8828,10 +8848,10 @@ function setPlayerTitle(f) {
 // version that fits the connection plays (a version picked by hand stays), and when even the lightest is too heavy,
 // the live 1080p/720p stream of it. Waits at most ~3 s; unknown speed or bitrates = as before.
 let fitToken = 0;
-async function fitToConnection(f) {
+async function fitToConnection(f, { mbps: given = null } = {}) {
   const vers = f.versions?.length > 1 ? f.versions : [f];
   const [mbps, rates] = await Promise.all([
-    speedWithin(3000),
+    given > 0 ? given : speedWithin(3000), // given: what the line really carried (stepDownAfterStalls)
     api(`/api/bitrates?ids=${vers.map((v) => encodeURIComponent(v.id)).join(',')}`).then((r) => r.bitrates || {}).catch(() => ({})),
   ]);
   if (!mbps) return f;
@@ -9353,6 +9373,44 @@ if (hasRemotePlayback) for (const event of ['connect', 'disconnect']) video.remo
 
 video.addEventListener('timeupdate', () => saveProgress());
 for (const event of ['seeking', 'waiting']) video.addEventListener(event, () => { countPlayed(); playTick = null; });
+// Freezes that keep coming mid-film (an unstable line far away, floreo in the Philippines 12-10: 32 freezes in five
+// minutes on a 4K copy): the speed test at Play can't see a line that sags later. After STALL_STEP_N freezes within a
+// minute of real playback (not seeks, not the start), move once to the lighter version or the live stream at the same
+// second. A version or "Original" picked by hand stays; a live stream already playing is left to its own buffering.
+const STALL_STEP_N = 4;
+const STALL_STEP_MS = 60_000;
+let lastSeekAt = 0;
+video.addEventListener('seeking', () => { lastSeekAt = Date.now(); });
+video.addEventListener('waiting', () => {
+  const s = current;
+  const now = Date.now();
+  if (!s || s.stepping || !s.loadedAt || now - s.loadedAt < 10_000 || video.seeking || now - lastSeekAt < 4000) return;
+  s.waits = (s.waits || []).filter((t) => now - t < STALL_STEP_MS);
+  s.waits.push(now);
+  if (s.waits.length >= STALL_STEP_N) stepDownAfterStalls(s);
+});
+const castingNow = () => Boolean(video.webkitCurrentPlaybackTargetIsWireless) || (hasRemotePlayback && video.remote?.state === 'connected');
+async function stepDownAfterStalls(session) {
+  if (session.kind !== 'lib' || party || session.live || session.speedStream || phoneQuality(session) || castingNow()) return;
+  if (qualityPref === 'original' || (session.versionKey && versionPicks[session.versionKey])) return;
+  session.stepping = true; // once per sitting; the reload below starts a new one
+  const stale = () => current !== session;
+  const [measured, rates] = await Promise.all([
+    measureSpeed({ force: true }).catch(() => null),
+    api(`/api/bitrates?ids=${encodeURIComponent(session.id)}`).then((r) => r.bitrates || {}).catch(() => ({})),
+  ]);
+  if (stale()) return;
+  // The line didn't carry this file, whatever a test between dips says: count it as a bit under what the file needs.
+  const kbps = rates[session.id]?.kbps || 0;
+  const mbps = Math.min(...[measured, kbps ? (kbps / 1000 / HEADROOM) * 0.6 : 0].filter((x) => x > 0));
+  if (!Number.isFinite(mbps)) return;
+  const fitted = await fitToConnection(session.origin || session, { mbps }).catch(() => null);
+  if (!fitted || stale() || (fitted.id === session.id && !fitted.speedStream)) return;
+  console.info(`[connection] ${session.waits.length} freezes in a minute: stepping down (${Math.round(mbps * 10) / 10} Mbps)`);
+  const at = video.currentTime || 0;
+  saveProgress(true);
+  loadPlayerMedia(fitted, { fitted: true, startAt: at });
+}
 // Someone is still there: the countdown may chain on again (until Still watching? asks, doze.js).
 for (const event of ['keydown', 'pointerdown']) document.addEventListener(event, () => { autoChain = 0; dozeUI.touched(); }, true);
 playerEl.addEventListener('pointermove', (e) => { if (dozeUI.moved(e)) autoChain = 0; }, { passive: true }); // doze: so is the mouse moving over the player
