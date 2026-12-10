@@ -1,4 +1,17 @@
 {
+  "2026-12-10-keep-ahead": {
+    "title": "Långa maratontittningar ligger före dig",
+    "items": {
+      "More episodes ready ahead of time": {
+        "title": "Fler avsnitt klara i förväg",
+        "text": "När serien du tittar på kom som en hel säsong gör varje avsnitt du tittar på nu de nästa 24 klara, så att ett långt maratontittande inte hinner ikapp nedladdningarna."
+      },
+      "A 4K season stays 4K": {
+        "title": "En säsong i 4K förblir 4K",
+        "text": "Tittar du på en säsong i 4K hämtar Lilin även nästa avsnitt i 4K när det finns en bra kopia, i stället för att gå ner till 1080p."
+      }
+    }
+  },
   "2026-12-10-step-up": {
     "title": "Tillbaka till full kvalitet när uppkopplingen hämtar sig",
     "items": {

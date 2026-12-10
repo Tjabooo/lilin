@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-10-keep-ahead",
+  "date": "2026-12-10",
+  "title": "Long binges stay ahead of you",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "More episodes ready ahead of time",
+      "text": "When the show you're watching came as a whole season download, every episode you watch now readies the next 24 from it, so a long binge no longer catches up with the downloads."
+    },
+    {
+      "kind": "improved",
+      "title": "A 4K season stays 4K",
+      "text": "If you're watching a season in 4K, the next episodes Lilin fetches for you are 4K too when a good copy exists, instead of dropping to 1080p."
+    }
+  ]
+},
+{
   "id": "2026-12-10-step-up",
   "date": "2026-12-10",
   "title": "Back to full quality when your connection recovers",
