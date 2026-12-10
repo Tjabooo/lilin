@@ -1,4 +1,17 @@
 {
+  "2026-12-10-anime-home": {
+    "title": "En lugnare Anime-flik",
+    "items": {
+      "Fewer, clearer anime rows": {
+        "title": "Färre och tydligare animerader",
+        "text": "Upptäck → Anime har nu några få sektioner: Sänds den här veckan, Populärt den här säsongen, Populärast genom tiderna, Högst betyg och Animefilmer. Högst betyg är en numrerad lista med varje series genrer och betyg."
+      },
+      "All anime genres in one place": {
+        "title": "Alla animegenrer på ett ställe",
+        "text": "Shōnen, Seinen, Isekai och resten är nu knappar i ett Genrer-block i stället för en rad var. Genrerna du tittar mest på kommer först och har fortfarande egna rader."
+      }
+    }
+  },
   "2026-12-10-finished-hidden-mark": {
     "title": "Dolda serier märks i Avklarade serier",
     "items": {

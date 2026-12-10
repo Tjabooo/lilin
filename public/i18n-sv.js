@@ -3660,4 +3660,11 @@ export default {
   "Watch parties and Pick together": "Tittarkvällar och Välj tillsammans",
   "When you switch, every record of your email is deleted from Lilin: your account, sign-ins, activity and logs. Your history and settings stay.": "När du byter raderas allt Lilin sparat om din e-post: ditt konto, inloggningar, aktivitet och loggar. Din historik och dina inställningar finns kvar.",
   "From now on you sign in with this username and your password. Your email is deleted from Lilin for good; your history and settings stay.": "Från och med nu loggar du in med det här användarnamnet och ditt lösenord. Din e-post raderas från Lilin för gott; din historik och dina inställningar finns kvar.",
+  // Discover → Anime (anime-home.js)
+  "Airing this week": "Sänds den här veckan",
+  "Popular this season": "Populärt den här säsongen",
+  "All-time popular": "Populärast genom tiderna",
+  "Top rated anime": "Högst betyg",
+  "Anime films": "Animefilmer",
+  "Fits what you watch": "Passar det du tittar på",
 };

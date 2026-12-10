@@ -24,6 +24,7 @@ import { createSocial, titleKeyOf, REACTIONS, countdownText, startLabel, namesTe
 import { createReviews } from './reviews.js'; // reviews: stars + written reviews
 import { rateHooks } from './social.js'; // reviews: the Review button beside the thumbs
 import { createDocumentaries } from './documentaries.js';
+import { createAnimeHome, animeSections, ANIME_TOP } from './anime-home.js'; // Discover → Anime: AniList-style sections + Genres
 import { createVibes, genreForMood } from './vibes.js'; // vibes: Discover's Moods row and pages
 import { createHomeLayout } from './home-layout.js'; // Customize home: hide and move Discover's rows
 import { createTimePlanUi } from './time-plan-ui.js'; // timeplan: Got 45 minutes?, a show's time to finish, Up next's end time
@@ -1217,8 +1218,7 @@ function carousel(title, list, seeAll = null, cls = '') {
 }
 
 function row(r) {
-  return carousel(r.title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': r.title }, r.items.map(titleCard)),
-    h('button', { class: 'see-all', onclick: () => { leaveDiscoverHome(); disc.list = { key: r.key, title: r.title }; window.scrollTo({ top: 0 }); renderDiscover(); } }, T('See all')));
+  return carousel(r.title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': r.title }, r.items.map(titleCard)), seeAllFor(r));
 }
 
 // ---------- shared by the billboard, peek and title pages ----------
@@ -1756,15 +1756,26 @@ async function renderDiscover() {
     // Popular on Lilin arrives separately (it's quick, but shouldn't hold up TMDB's rows).
     const popularSlot = h('div', { class: 'popular-slot' });
     const rawRows = disc.type === 'all' ? mergeHomeRows(data.rows) : tasteOrder(data.rows, ranked?.moods);
-    const rows = rawRows.map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
+    const rows = disc.type === 'anime' ? [] : rawRows.map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
     const [trending, ...rest] = rows;
-    const moods = anime ? vibesUi.tabRow(tabMoods, signal) : pickUi.tile(signal).catch(() => null) // pick: the first Moods tile
+    const moods = disc.type === 'anime' ? null : anime ? vibesUi.tabRow(tabMoods, signal) : pickUi.tile(signal).catch(() => null) // pick: the first Moods tile
       .then((pick) => vibesUi.row(disc.type, signal, { lead: pick })); // vibes: the Moods row
     const fy = forYouSeeds().then((seeds) => (seeds.length || hasTaste(tasteOf(state.me)) ? forYouRows(seeds, signal) : null));
     // One seasonal slot: a holiday row in its week (Christmas, Halloween…), else Good morning / Late night (daypart)
     const moment = !anime && holidayUi.row(disc.type, signal).catch(() => null).then((r) => r || daypartUi.row(disc.type, signal));
     // Every block has an id, so Customize home (home-layout.js) can hide and move it per tab.
     const tmdbIds = rawRows.map((r) => r.key);
+    // Anime (anime-home.js): a few AniList-style sections, your two genres, and every genre in one Genres block.
+    const ani = disc.type === 'anime' ? animeSections(data.rows, ranked?.moods) : null;
+    const aniBlock = (r) => ({ id: r.key, title: r.title, el: r.key === ANIME_TOP ? animeHome.topList(r) : row(r) });
+    const lilinBlock = { id: 'popular-lilin', title: T('Popular on Lilin'), el: popularSlot };
+    const listBlocks = ani
+      ? [...ani.main.slice(0, 2).map(aniBlock), lilinBlock, ...ani.liked.map(aniBlock), ...ani.main.slice(2).map(aniBlock)]
+      : [{ id: tmdbIds[0], title: rawRows[0]?.title, el: trending }, lilinBlock,
+        ...rest.map((el, i) => ({ id: tmdbIds[i + 1], title: rawRows[i + 1].title, el }))];
+    const moodsBlock = ani
+      ? { id: 'moods', title: T('Genres'), el: rowSlot(Promise.resolve(tabMoods).then((m) => animeHome.genreBlock(animeSections(data.rows, m?.moods).genres)), signal) }
+      : { id: 'moods', title: T('Moods'), el: rowSlot(moods, signal) };
     const blocks = [
       { id: 'continue', title: T('Continue watching'), el: continueRow() },
       { id: 'queue', title: T('Your queue'), el: playQueue.homeRow() }, // queue: only while something is queued
@@ -1775,10 +1786,8 @@ async function renderDiscover() {
       { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal) },
       { id: 'because', title: T('Because you watched …'), el: rowSlot(fy.then((x) => x?.because || null), signal) },
       moment && { id: 'moment', title: T('Holidays and time of day'), el: rowSlot(moment, signal) },
-      { id: 'moods', title: T('Moods'), el: rowSlot(moods, signal) },
-      { id: tmdbIds[0], title: rawRows[0]?.title, el: trending },
-      { id: 'popular-lilin', title: T('Popular on Lilin'), el: popularSlot },
-      ...rest.map((el, i) => ({ id: tmdbIds[i + 1], title: rawRows[i + 1].title, el })),
+      moodsBlock,
+      ...listBlocks,
     ].filter((b) => b && b.id);
     disc.home = { tab: disc.type, list: blocks.map(({ id, title }) => ({ id, title })) };
     content.replaceChildren(...[
@@ -4449,6 +4458,12 @@ const vibesUi = createVibes({ h, leaveHome: () => leaveDiscoverHome(), cachedApi
     renderDiscover();
   },
   // Anime / Asian drama Moods: a category tile opens its See all page.
+  openList: (list) => { leaveDiscoverHome(); disc.list = list; window.scrollTo({ top: 0 }); renderDiscover(); } });
+// Discover → Anime (anime-home.js): the Genres block and the ranked Top rated list
+const seeAllFor = (r) => h('button', { class: 'see-all', onclick: () => { leaveDiscoverHome(); disc.list = { key: r.key, title: r.title }; window.scrollTo({ top: 0 }); renderDiscover(); } }, T('See all'));
+const animeHome = createAnimeHome({ h, fmtRating, seeAll: seeAllFor,
+  open: (t, e) => openDetails(t, e.currentTarget),
+  genreNames: (t) => (disc.genres || []).filter((g) => g.movie !== 16 && t.genres?.includes(t.type === 'tv' ? g.tv : g.movie)).map((g) => g.name).slice(0, 3),
   openList: (list) => { leaveDiscoverHome(); disc.list = list; window.scrollTo({ top: 0 }); renderDiscover(); } });
 // Customize home: hide and move Discover's rows, per tab, saved on the account (home-layout.js, accounts.js cleanHome).
 const homeLayout = createHomeLayout({ h, icon, me: () => state.me, rerender: () => renderDiscover(), close: () => closeTopOverlay(),

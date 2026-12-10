@@ -138,6 +138,8 @@ const TAB_LOOKS = {
   'drama-crime': { glyph: 'magnifier', colors: ['#1d1d24', '#a3a3b8'] },
   'drama-fantasy': { glyph: 'planet', colors: ['#10163d', '#7c8cff'] },
 };
+// A category's look for other blocks (anime-home.js Genres chips).
+export const tabLook = (key) => TAB_LOOKS[key] || TAB_LOOK_DEFAULT;
 
 export function createVibes(ui) {
   const { h } = ui;
