@@ -1,4 +1,13 @@
 {
+  "2026-12-10-anime-upcoming": {
+    "title": "Se vilken anime som kommer nästa säsong",
+    "items": {
+      "Upcoming next season": {
+        "title": "Kommer nästa säsong",
+        "text": "Upptäck → Anime har en ny rad med de mest efterlängtade nya serierna som börjar nästa säsong, så att du kan spara dem i Min lista innan de sänds."
+      }
+    }
+  },
   "2026-12-10-anime-home": {
     "title": "En lugnare Anime-flik",
     "items": {

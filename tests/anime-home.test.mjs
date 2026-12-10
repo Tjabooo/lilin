@@ -7,6 +7,7 @@ const rows = [
   { key: 'anime-season', title: 'New this season', items: items(8) },
   { key: 'anime-popular-tv', title: 'Popular anime', items: items(8) },
   { key: 'anime-airing', title: 'New episodes this week', items: items(8) },
+  { key: 'anime-upcoming', title: 'Upcoming next season', items: items(8) },
   { key: 'anime-shounen', title: 'Shōnen', items: items(8) },
   { key: 'anime-seinen', title: 'Seinen', items: items(8) },
   { key: 'anime-romance', title: 'Romance', items: items(3) },
@@ -32,4 +33,11 @@ test('anime home: genres you watch lead and get rows (two at most, enough titles
 test('anime home: empty sections drop out', () => {
   const s = animeSections(rows.filter((r) => r.key !== 'anime-airing'));
   assert.equal(s.main[0].key, 'anime-season');
+});
+
+test('anime home: Upcoming next season follows the season calendar', async () => {
+  const { nextAnimeSeason } = await import('../src/anime-season.js');
+  assert.deepEqual(nextAnimeSeason(new Date('2026-12-10T12:00:00Z')), { 'first_air_date.gte': '2027-01-01', 'first_air_date.lte': '2027-03-31' });
+  assert.deepEqual(nextAnimeSeason(new Date('2026-02-01T12:00:00Z')), { 'first_air_date.gte': '2026-04-01', 'first_air_date.lte': '2026-06-30' });
+  assert.deepEqual(nextAnimeSeason(new Date('2026-08-31T12:00:00Z')), { 'first_air_date.gte': '2026-10-01', 'first_air_date.lte': '2026-12-31' });
 });

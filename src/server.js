@@ -122,6 +122,7 @@ import { liveToken } from './channels.js'; // livechat
 import { createTvPicks, MAX_BYTES as PICK_MAX_BYTES } from './tv-picks.js';
 import * as whatsNew from './whats-new.js';
 import { languageOf, inLanguage, currentLanguage, translate, tr } from './i18n.js';
+import { nextAnimeSeason } from './anime-season.js'; // Discover → Anime: Upcoming next season
 import { WatchlistStore, runRound as watchlistRound, baselineFrom, filmOut } from './watchlist.js';
 import { PushStore, KINDS as PUSH_KINDS } from './push.js';
 import { Previews } from './previews.js';
@@ -913,6 +914,8 @@ const LISTS = {
   // Discover → Anime: Japanese animation (TMDB genre 16 + original language ja), films and series.
   'anime-popular-tv': ['/discover/tv', 'tv', () => ({ ...ANIME, sort_by: 'popularity.desc' })],
   'anime-season': ['/discover/tv', 'tv', () => ({ ...ANIME, sort_by: 'popularity.desc', 'first_air_date.gte': daysFromNow(-120), 'first_air_date.lte': daysFromNow(0) })],
+  // AniList's "Upcoming next season": new series starting in the next anime season (Winter Jan–Mar, Spring, Summer, Fall).
+  'anime-upcoming': ['/discover/tv', 'tv', () => ({ ...ANIME, sort_by: 'popularity.desc', ...nextAnimeSeason() })],
   'anime-airing': ['/discover/tv', 'tv', () => ({ ...ANIME, sort_by: 'popularity.desc', 'air_date.gte': daysFromNow(-7), 'air_date.lte': daysFromNow(0) })],
   'anime-popular-movie': ['/discover/movie', 'movie', () => ({ ...ANIME, sort_by: 'popularity.desc', 'primary_release_date.lte': daysFromNow(0) })],
   'anime-top-tv': ['/discover/tv', 'tv', () => ({ ...ANIME, sort_by: 'vote_average.desc', 'vote_count.gte': '300' })],
@@ -950,7 +953,7 @@ const HOME_ROWS = {
     ['coming-soon-movie', 'Coming soon'], ['top-movie', 'Top rated']],
   tv: [['trending-tv', 'Trending shows'], ['popular-tv', 'Popular'], ['airing-today', 'Airing today'],
     ['on-air', 'New episodes this week'], ['coming-soon-tv', 'Coming soon'], ['top-tv', 'Top rated']],
-  anime: [['anime-season', 'New this season'], ['anime-popular-tv', 'Popular anime'], ['anime-airing', 'New episodes this week'],
+  anime: [['anime-season', 'New this season'], ['anime-popular-tv', 'Popular anime'], ['anime-airing', 'New episodes this week'], ['anime-upcoming', 'Upcoming next season'],
     ['anime-shounen', 'Shōnen'], ['anime-seinen', 'Seinen'], ['anime-shoujo', 'Shōjo'], ['anime-josei', 'Josei'], ['anime-isekai', 'Isekai'],
     ['anime-popular-movie', 'Anime films'], ['anime-dark-fantasy', 'Dark fantasy'], ['anime-slice-of-life', 'Slice of life'], ['anime-romance', 'Romance'], ['anime-sports', 'Sports'],
     ['anime-mecha', 'Mecha'], ['anime-psychological', 'Psychological'], ['anime-supernatural', 'Supernatural'], ['anime-iyashikei', 'Iyashikei: cosy and calm'], ['anime-magical-girl', 'Magical girls'], ['anime-idols', 'Idols'],

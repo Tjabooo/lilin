@@ -3663,6 +3663,7 @@ export default {
   // Discover → Anime (anime-home.js)
   "Airing this week": "Sänds den här veckan",
   "Popular this season": "Populärt den här säsongen",
+  "Upcoming next season": "Kommer nästa säsong",
   "All-time popular": "Populärast genom tiderna",
   "Top rated anime": "Högst betyg",
   "Anime films": "Animefilmer",

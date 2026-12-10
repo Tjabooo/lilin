@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-anime-upcoming",
+  "date": "2026-12-10",
+  "title": "See what anime is coming next season",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Upcoming next season",
+      "text": "Discover → Anime has a new row with the most anticipated new series starting next season, so you can save them to My list before they air."
+    }
+  ]
+},
+{
   "id": "2026-12-10-anime-home",
   "date": "2026-12-10",
   "title": "A calmer Anime tab",

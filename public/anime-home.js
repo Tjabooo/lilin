@@ -8,6 +8,7 @@ import { glyph, tabLook } from './vibes.js';
 export const ANIME_ROWS = [
   ['anime-airing', 'Airing this week'],
   ['anime-season', 'Popular this season'],
+  ['anime-upcoming', 'Upcoming next season'],
   ['anime-popular-tv', 'All-time popular'],
   ['anime-top-tv', 'Top rated anime'],
   ['anime-popular-movie', 'Anime films'],
