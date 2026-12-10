@@ -114,6 +114,13 @@ export class WatchlistStore {
         ALTER TABLE watchlist ADD COLUMN out_told INTEGER NOT NULL DEFAULT 0;
         UPDATE watchlist SET saved = 1, follow = CASE WHEN type = 'tv' THEN 1 ELSE 0 END, auto = 1, check_at = 0, tries = 0;`);
     }
+    // from_season (2026-12-10): the first season My list may fetch by itself for someone who hasn't started the show.
+    // Set at a show's first season check: a long show between seasons skips its back catalogue (0 = no floor).
+    // Rows that already fetched a season keep the old behaviour; the rest decide at their next check.
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('watchlist') WHERE name = 'from_season'").get()) {
+      this.db.exec(`ALTER TABLE watchlist ADD COLUMN from_season INTEGER;
+        UPDATE watchlist SET from_season = 0 WHERE seasons IS NOT NULL AND seasons <> '[]';`);
+    }
   }
 
   get(userId, type, tmdbId) {
@@ -274,6 +281,18 @@ export function startSeasons(details, finished, today) {
   return out;
 }
 
+// A show with two or more aired seasons whose next season hasn't started yet (The Rookie between seasons): the
+// season that is coming, else 0. Adding such a show means "I want the new season", not "download season 1".
+export function comingSeason(details, today) {
+  const lastAired = details?.last_episode_to_air?.season_number || 0;
+  if (lastAired < 2) return 0;
+  const next = details?.next_episode_to_air;
+  if (next?.season_number >= 1) return next.season_number > lastAired ? next.season_number : 0; // mid-season: 0
+  const later = (details?.seasons || []).filter((s) => s.season_number > lastAired && s.air_date && s.air_date > today)
+    .sort((a, b) => a.season_number - b.season_number)[0];
+  return later ? later.season_number : 0;
+}
+
 async function checkShow(store, row, user, deps, now) {
   const today = isoDay(now);
   const details = await deps.show(row.tmdb_id);
@@ -284,7 +303,11 @@ async function checkShow(store, row, user, deps, now) {
   let failed = false;
   if (auto && (row.start_at || 0) <= now) {
     const got = new Set(parse(row.seasons) || []);
-    for (const season of startSeasons(details, deps.finished?.(row.user_id, row.tmdb_id), today).filter((n) => !got.has(n))) {
+    const fin = deps.finished?.(row.user_id, row.tmdb_id) || null;
+    if (row.from_season == null) { row.from_season = fin ? 0 : comingSeason(details, today); fields.from_season = row.from_season; }
+    // Not started and added for the coming season: nothing older; its episodes arrive as they air (after the baseline).
+    const floor = fin ? 0 : row.from_season || 0;
+    for (const season of startSeasons(details, fin, today).filter((n) => !got.has(n) && n >= floor)) {
       let job = null, error = null;
       try { job = await deps.download(user, { type: 'tv', tmdbId: row.tmdb_id, season }); } catch (e) { error = e.message || String(e); }
       const some = ['added', 'have', 'queued'].some((k) => job?.[k]?.length);

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-mylist-new-season",
+  "date": "2026-12-10",
+  "title": "My list waits for the new season",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "No season 1 for shows between seasons",
+      "text": "Add a long-running show to My list while its next season is on the way and Lilin no longer downloads season 1. It waits and gets the new season's episodes as they come out. If you've already started the show, it keeps fetching the season you're on."
+    }
+  ]
+},
+{
   "id": "2026-12-10-time-fits",
   "date": "2026-12-10",
   "title": "Got some time? always has something",

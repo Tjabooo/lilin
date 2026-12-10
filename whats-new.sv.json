@@ -1,4 +1,13 @@
 {
+  "2026-12-10-mylist-new-season": {
+    "title": "Min lista väntar på nya säsongen",
+    "items": {
+      "No season 1 for shows between seasons": {
+        "title": "Ingen säsong 1 för serier mellan säsonger",
+        "text": "Lägger du till en långkörare i Min lista medan nästa säsong är på väg laddar Lilin inte längre ner säsong 1. Den väntar och hämtar den nya säsongens avsnitt när de kommer ut. Har du redan börjat på serien fortsätter den hämta säsongen du är på."
+      }
+    }
+  },
   "2026-12-10-time-fits": {
     "title": "Har du en stund? har alltid något",
     "items": {

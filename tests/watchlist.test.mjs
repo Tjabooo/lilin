@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WatchlistStore, runRound, filmRelease, filmOut, airedAfter, baselineFrom, retryDelay, startSeasons } from '../src/watchlist.js';
+import { WatchlistStore, runRound, filmRelease, filmOut, airedAfter, baselineFrom, retryDelay, startSeasons, comingSeason } from '../src/watchlist.js';
 import { comingUp, newEpisodes, watchStatus, listLine, dayLabel } from '../public/watchlist.js';
 import { topicFor } from '../src/live.js';
 import { killTree } from './kill-tree.mjs';
@@ -305,4 +305,37 @@ test('My list: someone who can’t download hears once that a film is out; old s
   store.patch(store.get(2, 'movie', 40), { check_at: 0 });
   await runRound(store, deps);
   assert.equal(told.length, 1, 'once');
+});
+
+test('My list: a long show between seasons skips its back catalogue and gets the new season as it airs', async () => {
+  const today = '2026-12-10';
+  const seasons = [1, 2, 3].map((n) => ({ season_number: n, episode_count: 10, air_date: `202${n}-01-01` }));
+  const between = { last_episode_to_air: { season_number: 3, episode_number: 10 }, next_episode_to_air: { season_number: 4, episode_number: 1, air_date: '2027-01-06' },
+    seasons: [...seasons, { season_number: 4, episode_count: 10, air_date: '2027-01-06' }] };
+  assert.equal(comingSeason(between, today), 4);
+  assert.equal(comingSeason({ ...between, next_episode_to_air: null }, today), 4, 'a dated season on TMDB counts too');
+  assert.equal(comingSeason({ ...between, next_episode_to_air: { season_number: 3, episode_number: 5 } }, today), 0, 'mid-season');
+  assert.equal(comingSeason({ last_episode_to_air: { season_number: 1, episode_number: 8 }, next_episode_to_air: { season_number: 2, episode_number: 1 } }, today), 0, 'one season: catch up first');
+
+  const store = await tempStore();
+  const user = { id: 1, canDownload: true };
+  store.set(1, 'tv', 40, meta('Long Show'), { saved: true, baseline: { season: 3, episode: 10 } });
+  store.set(1, 'tv', 41, meta('Started Show'), { saved: true, baseline: { season: 3, episode: 10 } });
+  let now = at(today);
+  let details = between;
+  const downloads = [];
+  const deps = {
+    now: () => now, user: () => user, canAuto: () => true, finished: (u, id) => (id === 41 ? { season: 1, episode: 10 } : null),
+    show: async () => details,
+    season: async (id, n) => ({ episodes: n === 4 ? [{ episode_number: 1, air_date: '2027-01-06' }, { episode_number: 2, air_date: '2027-01-13' }] : [] }),
+    download: async (u, spec) => { downloads.push(spec); return { state: 'done', added: spec.episodes ? spec.episodes.map((e) => ({ episode: e })) : [{ episodes: [1] }] }; },
+  };
+  await runRound(store, deps);
+  assert.deepEqual(downloads, [{ type: 'tv', tmdbId: 41, season: 2 }], 'no season 1 for the new viewer; someone mid-show still catches up');
+  // Season 4 starts: still no season 1, its episodes come as they air.
+  now = at('2027-01-07'); downloads.length = 0;
+  details = { ...between, last_episode_to_air: { season_number: 4, episode_number: 1 }, next_episode_to_air: { season_number: 4, episode_number: 2 } };
+  store.patch({ user_id: 1, type: 'tv', tmdb_id: 40 }, { check_at: 0 });
+  await runRound(store, deps);
+  assert.deepEqual(downloads.filter((d) => d.tmdbId === 40), [{ type: 'tv', tmdbId: 40, season: 4, episodes: [1] }]);
 });
