@@ -155,3 +155,5 @@ html.fc-on { overflow: hidden; }
   background: rgb(var(--picture-dark) / .72); transform: rotate(-12deg); pointer-events: none; }
 .fc-mark .fc-stamp-ring { stroke-width: 9; }
 .fc-mark .fc-stamp-check { stroke-width: 11; }
+/* a show hidden from your profile (only on your own shelf): a quiet eye at the end of the line under the poster */
+.fc-shelf .fc-hidden { margin-left: auto; opacity: .75; }
