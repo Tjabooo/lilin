@@ -8107,6 +8107,14 @@ async function skippedLeftovers(t) {
       let st;
       try { st = fs.statSync(p); } catch { continue; }
       if (!st.isFile() || (addedMs && st.mtimeMs < addedMs - 60_000)) continue;
+      // Far more on disk than this download ever wrote: the file came whole from an earlier download of the same
+      // pack (and maybe its MP4 fix since), not from this one. Atlanta S02E06 was deleted that way on 2026-12-10:
+      // the pack was added again for E07 minutes after E06's sound fix rewrote the file.
+      const written = (f.progress || 0) * (f.size || 0);
+      if (Number.isFinite(st.blocks) && st.blocks * 512 > written + Math.max(64 * 1024 * 1024, 0.05 * (f.size || 0))) {
+        console.log(`[downloads] kept ${path.basename(p)}: it's a finished file from before, not this download's leftover`);
+        continue;
+      }
       out.push(p);
       if (isVideo(p)) out.push(...extrasFor(p));
     }
