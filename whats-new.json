@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-download-states",
+  "date": "2026-12-10",
+  "title": "Downloads say what they're waiting for",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Clearer download status",
+      "text": "Instead of \"Almost ready\", a finished download now tells you what's happening: going into the library with how far it's got, or waiting behind another title and about how long that takes."
+    }
+  ]
+},
+{
   "id": "2026-12-10-move-queue",
   "date": "2026-12-10",
   "title": "Finished downloads reach your library sooner",

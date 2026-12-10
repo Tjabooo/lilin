@@ -2081,7 +2081,8 @@ function updateDownloadRow(row, e) {
   const pct = e.progress == null ? null : Math.floor(e.progress * 100);
   row.querySelector('.rn-title').textContent = e.name;
   const sub = row.querySelector('.rn-sub');
-  sub.textContent = [e.state, pct != null && `${pct}%`, e.speed > 0 && `${fmtBytes(e.speed)}/s`, startedBy(e)].filter(Boolean).join(' · ');
+  // Once it's downloaded, "100%" says nothing: the state says what's happening now (with its own percent).
+  sub.textContent = [e.state, pct != null && pct < 100 && `${pct}%`, e.speed > 0 && `${fmtBytes(e.speed)}/s`, startedBy(e)].filter(Boolean).join(' · ');
   row.classList.toggle('is-alert', e.attention);
   row.classList.toggle('is-paused', e.state === T('Paused'));
   row.querySelector('.rn-more').setAttribute('aria-label', T('Download details for {0}', e.name));

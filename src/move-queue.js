@@ -44,3 +44,33 @@ export function queueJumpCandidate({ torrents = [], scratchDir, since = new Map(
     && moving.some((o) => o.hash !== t.hash && started.has(o.hash)));
   return picks.sort((a, b) => Number(a.size) - Number(b.size) || since.get(a.hash) - since.get(b.hash))[0] || null;
 }
+
+// What each finished download in qBittorrent's move queue is doing, for the Downloads list.
+// moving: torrents in state "moving"; started: the ones with files at their save path (being copied now);
+// moved: hash -> bytes already at the save path; rate: bytes/s the copy runs at (0 = unknown);
+// jumping: hash -> { done, total } for copies Lilin is making ahead of the queue; title(t): a readable name.
+// -> hash -> { phase: 'copying' | 'waiting' | 'jumping', progress, ahead, behind, eta (s until in the library) }
+export function moveStatus({ moving = [], started = new Set(), moved = new Map(), rate = 0, jumping = new Map(), title = (t) => t.name }) {
+  const out = new Map();
+  for (const [hash, j] of jumping) {
+    if (moving.some((t) => t.hash === hash)) out.set(hash, { phase: 'jumping', progress: j.total > 0 ? Math.min(1, j.done / j.total) : null });
+  }
+  const rest = moving.filter((t) => !out.has(t.hash));
+  const byFinish = (a, b) => (Number(a.completion_on) || 0) - (Number(b.completion_on) || 0);
+  let active = rest.filter((t) => started.has(t.hash)).sort(byFinish);
+  const line = rest.filter((t) => !started.has(t.hash)).sort(byFinish);
+  if (!active.length && line.length) active = [line.shift()]; // its first file isn't there yet
+  const eta = (bytes) => (rate > 0 ? Math.round(bytes / rate) : null);
+  let ahead = 0; // bytes qBittorrent still has to copy before the next one in line
+  for (const t of active) {
+    const size = Number(t.size) || 0, done = Math.min(size, moved.get(t.hash) || 0);
+    ahead += size - done;
+    out.set(t.hash, { phase: 'copying', progress: size > 0 ? done / size : null, eta: eta(size - done) });
+  }
+  const behind = active[0] ? title(active[0]) : null;
+  line.forEach((t, i) => {
+    ahead += Number(t.size) || 0;
+    out.set(t.hash, { phase: 'waiting', ahead: active.length + i, behind, eta: eta(ahead) });
+  });
+  return out;
+}

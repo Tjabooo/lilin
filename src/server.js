@@ -92,7 +92,7 @@ import { createDetails, episodeCredits } from './details.js'; // details: More d
 import { createVibes } from './vibes.js'; // vibes: Discover's Moods
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
-import { noteMoving, queueJumpCandidate } from './move-queue.js';
+import { noteMoving, queueJumpCandidate, moveStatus } from './move-queue.js';
 import { createTorrentLine, isLocalUrl } from './torrent-line.js';
 import { LateTrims } from './late-trim.js'; // a pack's trim, applied when its file list comes late
 import { SwarmClock, tunnelState, deadFor } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
@@ -3507,6 +3507,7 @@ async function listDownloads(user, all = false) {
   await scanLibrary();
   const library = new Map((libraryCache.items || []).map((i) => [accounts.mediaKey(i.full), i]));
   const mine = accounts.libraryOf(user.id);
+  const moves = await moveQueueStatus(torrents).catch(() => new Map());
   const transfers = await Promise.all(owned.map(async ([t, owner, requested]) => {
     let files = [], filesKnown = false;
     try { files = await torrentFileMetadata(t); filesKnown = true; } catch { /* Keep the download visible while qBittorrent refreshes metadata. */ }
@@ -3590,6 +3591,7 @@ async function listDownloads(user, all = false) {
     state: episodeOrder.get(t.hash.toLowerCase())?.held && /^(paused|stopped)/.test(t.state || '') ? 'queuedDL' : t.state,
     transferComplete: t.progress >= 1,
     done: Boolean(verifiedComplete),
+    move: moves.get(t.hash) || null, // finished, on its way into the library (move-queue.js)
     converting: convertingIn(t),
     convertPercent: convertPercentIn(t),
     subs: subtitles.subtitleWants(t.hash),
@@ -8617,6 +8619,7 @@ async function queueJumpRound() {
     if (!pairs.length || pairs.some((p) => fs.existsSync(p.dest))) { jumpFailed.set(t.hash, Date.now()); return; }
     console.log(`[move queue] "${t.name}" is waiting behind another move in qBittorrent: copying it to the library`);
     const temps = [];
+    jumpCopy = { hash: t.hash, temps, total: pairs.reduce((n, p) => n + (Number(p.f.size) || 0), 0) };
     try {
       for (const p of pairs) {
         await fs.promises.mkdir(path.dirname(p.dest), { recursive: true });
@@ -8651,9 +8654,51 @@ async function queueJumpRound() {
     setTimeout(checkSubtitleWants, 5000).unref();
   } catch (e) {
     if (t) { jumpFailed.set(t.hash, Date.now()); console.warn(`[move queue] couldn't copy "${t.name}" ahead: ${e.message}`); }
-  } finally { jumpBusy = false; }
+  } finally { jumpBusy = false; jumpCopy = null; }
 }
 if (SCRATCH_DIR) setInterval(queueJumpRound, 20_000).unref();
+
+// What the move queue is doing, for the Downloads list: which download qBittorrent is copying and how far it is
+// (libtorrent copies files in order, so everything before the last file at the save path is done), the ones
+// waiting behind it, and how long until each is in the library at the speed the copy has been going.
+let jumpCopy = null; // { hash, temps, total }: Lilin's own copy ahead of the queue
+let moveCache = { at: 0, map: new Map() }, moveRate = 0;
+const moveSamples = new Map(); // hash -> { at, bytes }
+async function moveQueueStatus(torrents) {
+  if (Date.now() - moveCache.at < 4000) return moveCache.map;
+  const moving = torrents.filter((t) => t.state === 'moving');
+  const started = new Set(), moved = new Map();
+  for (const t of moving) {
+    if (jumpCopy?.hash === t.hash) continue;
+    const files = await torrentFileMetadata(t).catch(() => []);
+    for (let k = files.length - 1; k >= 0; k--) {
+      let st = null;
+      try { st = await fs.promises.stat(torrentFilePath(t, files[k])); } catch { continue; }
+      started.add(t.hash);
+      moved.set(t.hash, files.slice(0, k).reduce((n, f) => n + (Number(f.size) || 0), 0) + Math.min(st.size, Number(files[k].size) || 0));
+      break;
+    }
+  }
+  const now = Date.now();
+  for (const [hash, bytes] of moved) {
+    const prev = moveSamples.get(hash);
+    if (!prev || bytes < prev.bytes) { moveSamples.set(hash, { at: now, bytes }); continue; }
+    if (now - prev.at < 10_000) continue;
+    const rate = (bytes - prev.bytes) / ((now - prev.at) / 1000);
+    if (rate > 0) moveRate = moveRate ? moveRate * 0.7 + rate * 0.3 : rate;
+    moveSamples.set(hash, { at: now, bytes });
+  }
+  for (const hash of [...moveSamples.keys()]) if (!moved.has(hash)) moveSamples.delete(hash);
+  const jumping = new Map();
+  if (jumpCopy) {
+    let done = 0;
+    for (const tmp of jumpCopy.temps) { try { done += (await fs.promises.stat(tmp)).size; } catch { /* not started */ } }
+    jumping.set(jumpCopy.hash, { done, total: jumpCopy.total });
+  }
+  const title = (t) => { const p = torrentIdentity(t.name); return p.title ? (p.season != null ? `${p.title} S${String(p.season).padStart(2, '0')}` : p.title) : t.name; };
+  moveCache = { at: now, map: moveStatus({ moving, started, moved, rate: moveRate, jumping, title }) };
+  return moveCache.map;
+}
 
 converter.startConverter({
   dataDir: DATA_DIR,

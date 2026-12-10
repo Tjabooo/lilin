@@ -28,7 +28,7 @@ test('aggregate progress uses selected byte weighting, with unknown sizes remain
   [entry] = libraryUnion([], [], [dl('small'), dl('unknown', { size: 0 })]); assert.equal(entry.progress, null);
 });
 test('validated readiness differs from 100 percent, completed external files remain reachable and paused seeds are complete', () => {
-  const [preparing] = libraryUnion([], [], [dl('waiting', { progress: 1 })]); assert.equal(preparing.ready, false); assert.equal(preparing.state, 'Almost ready');
+  const [preparing] = libraryUnion([], [], [dl('waiting', { progress: 1 })]); assert.equal(preparing.ready, false); assert.equal(preparing.state, 'Downloaded, checking the last pieces');
   const [external] = libraryUnion([], [], [dl('external', { done: true, ready: true, state: 'stoppedUP' })]); assert.equal(external.ready, true); assert.equal(external.active.length, 0); assert.equal(transferState(external.transfers[0]), 'Complete');
   const [unadmitted] = libraryUnion([], [], [dl('complete-but-missing', { done: true, progress: 1 })]); assert.equal(unadmitted.ready, false); assert.equal(unadmitted.active.length, 1);
 });
@@ -173,4 +173,14 @@ test('a pack with episodes switched off says which ones it is getting', () => {
   assert.equal(packScope({ season: 1, episode: null, skippedFiles: 5, packFiles: 10, episodes: eps([1, 3, 5, 7, 9]) }), '5 of 10 episodes');
   assert.equal(packScope({ season: 1, episode: null, skippedFiles: 0, packFiles: 170, episodes: eps([1]) }), null);
   assert.equal(packScope({ season: 1, episode: 4, skippedFiles: 9, packFiles: 10, episodes: eps([4]) }), null);
+});
+
+test('a finished download going into the library says what it is waiting for', async () => {
+  const { transferState } = await import('../public/library-downloads.js');
+  const base = { hash: 'a', state: 'moving', progress: 1, done: true };
+  assert.equal(transferState({ ...base, move: { phase: 'waiting', behind: 'Hajime no Ippo S01', eta: 600 } }),
+    'Downloaded, waiting to go into the library · after Hajime no Ippo S01 · 10 min left');
+  assert.equal(transferState({ ...base, move: { phase: 'copying', progress: 0.46, eta: 30 } }), 'Downloaded, going into the library · 46% · under a minute left');
+  assert.equal(transferState({ ...base, move: { phase: 'jumping', progress: 0.5 } }), 'Downloaded, going into the library ahead of the queue · 50%');
+  assert.equal(transferState(base), 'Downloaded, going into the library');
 });

@@ -17,15 +17,34 @@ export function packScope(d) {
 }
 export const transferPaused = d => /^(paused|stopped)/.test(d.state || '');
 export const transferAttention = d => /^(error|missingFiles)$/.test(d.state || '');
+// How long until a download is in the library, in the words the rest of the Downloads list uses.
+function leftWords(s) {
+  if (!Number.isFinite(s) || s < 0) return null;
+  if (s < 60) return T('under a minute left');
+  if (s < 3600) return T('{0} min left', Math.round(s / 60));
+  return T('{0} h {1} min left', Math.floor(s / 3600), Math.round((s % 3600) / 60));
+}
+// Downloaded, and being put into the library (server: move-queue.js). Big downloads take a while to copy over,
+// and the server copies one at a time, so a small one can wait behind a big one.
+export function moveWords(m) {
+  if (!m) return null;
+  const pct = Number.isFinite(m.progress) ? `${Math.floor(m.progress * 100)}%` : null;
+  if (m.phase === 'waiting') {
+    return [T('Downloaded, waiting to go into the library'), m.behind && T('after {0}', m.behind), leftWords(m.eta)].filter(Boolean).join(' · ');
+  }
+  if (m.phase === 'jumping') return [T('Downloaded, going into the library ahead of the queue'), pct].filter(Boolean).join(' · ');
+  return [T('Downloaded, going into the library'), pct, leftWords(m.eta)].filter(Boolean).join(' · ');
+}
 export function transferState(d) {
   if (d.converting) return T('Preparing playback');
+  if (d.state === 'moving') return d.move ? moveWords(d.move) : T('Downloaded, going into the library');
   if (transferAttention(d)) return d.state === 'missingFiles' ? T('Files missing') : T('Needs attention');
   if (d.done && (d.ready || d.hasVideo === false)) return T('Complete');
   if (transferPaused(d)) return T('Paused');
   if (/checking/.test(d.state || '')) return T('Checking files');
-  if (d.done) return T('Almost ready');
-  if (Number(d.progress) >= 1) return T('Almost ready');
-  return ({ stalledDL: T('Waiting for a source'), metaDL: T('Starting'), forcedMetaDL: T('Starting'), queuedDL: T('In line'), moving: T('Almost ready') })[d.state] || T('On its way');
+  if (d.done) return T('Downloaded, adding it to your library');
+  if (Number(d.progress) >= 1) return T('Downloaded, checking the last pieces');
+  return ({ stalledDL: T('Waiting for a source'), metaDL: T('Starting'), forcedMetaDL: T('Starting'), queuedDL: T('Waiting for other downloads to finish first') })[d.state] || T('On its way');
 }
 const mediaType = x => x.mediaType === 'tv' || x.showId || x.show || x.season != null ? 'tv' : x.mediaType === 'movie' || x.tmdbId ? 'movie' : 'unknown';
 function identity(x, ready = false) {

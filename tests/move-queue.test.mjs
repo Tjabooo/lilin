@@ -50,3 +50,18 @@ test('noteMoving forgets torrents that stopped moving', () => {
   noteMoving(since, [tor('a', 1), tor('b', 1, { state: 'stalledUP' })], 10);
   assert.deepEqual([...since], [['a', 5]]);
 });
+
+test('moveStatus: the running copy, the line behind it, and copies made ahead', async () => {
+  const { moveStatus } = await import('../src/move-queue.js');
+  const ippo = tor('ippo', 200 * GiB, { completion_on: 1 }), vs = tor('vs', 2 * GiB, { completion_on: 3 }), ep = tor('ep', 1 * GiB, { completion_on: 2 });
+  const st = moveStatus({ moving: [vs, ippo, ep], started: new Set(['ippo']), moved: new Map([['ippo', 150 * GiB]]),
+    rate: 100 * 1024 ** 2, title: (t) => t.hash.toUpperCase() });
+  assert.deepEqual(st.get('ippo'), { phase: 'copying', progress: 0.75, eta: 512 });
+  assert.deepEqual(st.get('ep'), { phase: 'waiting', ahead: 1, behind: 'IPPO', eta: 522 });
+  assert.deepEqual(st.get('vs'), { phase: 'waiting', ahead: 2, behind: 'IPPO', eta: 543 });
+  const jumped = moveStatus({ moving: [ippo, vs], started: new Set(['ippo']), jumping: new Map([['vs', { done: 1, total: 2 }]]) });
+  assert.deepEqual(jumped.get('vs'), { phase: 'jumping', progress: 0.5 });
+  assert.equal(jumped.get('ippo').eta, null); // rate unknown
+  // Nothing at its save path yet: the first one is the one being copied.
+  assert.equal(moveStatus({ moving: [vs] }).get('vs').phase, 'copying');
+});

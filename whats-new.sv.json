@@ -1,4 +1,13 @@
 {
+  "2026-12-10-download-states": {
+    "title": "Nedladdningar säger vad de väntar på",
+    "items": {
+      "Clearer download status": {
+        "title": "Tydligare nedladdningsstatus",
+        "text": "I stället för \"Snart klar\" visar en färdig nedladdning nu vad som händer: att den flyttas in i biblioteket och hur långt den kommit, eller att den väntar efter en annan titel och ungefär hur länge."
+      }
+    }
+  },
   "2026-12-10-move-queue": {
     "title": "Färdiga nedladdningar hamnar i ditt bibliotek snabbare",
     "items": {

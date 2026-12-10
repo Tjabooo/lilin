@@ -3684,4 +3684,12 @@ export default {
   "Top rated anime": "Högst betyg",
   "Anime films": "Animefilmer",
   "Fits what you watch": "Passar det du tittar på",
+  // Downloads list: a finished download on its way into the library (library-downloads.js)
+  "Downloaded, waiting to go into the library": "Nedladdad, väntar på att flyttas in i biblioteket",
+  "after {0}": "efter {0}",
+  "Downloaded, going into the library ahead of the queue": "Nedladdad, flyttas in i biblioteket före kön",
+  "Downloaded, going into the library": "Nedladdad, flyttas in i biblioteket",
+  "Downloaded, adding it to your library": "Nedladdad, läggs till i ditt bibliotek",
+  "Downloaded, checking the last pieces": "Nedladdad, kontrollerar de sista delarna",
+  "Waiting for other downloads to finish first": "Väntar på att andra nedladdningar blir klara först",
 };
