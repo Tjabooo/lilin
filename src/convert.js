@@ -559,6 +559,13 @@ export function queueBrowserAudio(file) {
   return true;
 }
 
+// An MKV (or another non-MP4) opened in a browser that can't play it at all (Safari) before its MP4 copy exists:
+// the copy goes to the front of the queue. Returns true when it was moved up or is being made.
+export function requestMp4Copy(file) {
+  if (!status.enabled || !needsConversion(file) || fs.existsSync(twinPath(file)) || failedFor(failureKey(file))) return false;
+  return Boolean(runFirst({ file }).fixable);
+}
+
 export function requestBrowserAudio(file) {
   if (!status.enabled) return { fixable: false, error: status.reason };
   const job = browserJob(file);

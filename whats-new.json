@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-safari-mkv",
+  "date": "2026-12-10",
+  "title": "Just-downloaded films play on iPhone and iPad",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more \"can't play here\" in Safari",
+      "text": "A film or episode that just finished downloading sometimes couldn't play in Safari on iPhone, iPad or Mac until Lilin had made a version for it. It now starts right away from a live stream, and the full version is made first in line."
+    }
+  ]
+},
+{
   "id": "2026-12-10-anime-upcoming",
   "date": "2026-12-10",
   "title": "See what anime is coming next season",

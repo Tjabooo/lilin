@@ -7008,7 +7008,19 @@ async function handleApi(req, res, url) {
   if (p === '/api/play-link') {
     const q = url.searchParams;
     const tizen = /tizen/i.test(req.headers['user-agent'] || '') && q.get('variant') === 'browser-hevc' && q.get('audio') === null && !q.get('quality');
-    const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', q.get('quality'), q.get('bridge') === '1');
+    let quality = q.get('quality');
+    // Safari (and every iPhone/iPad browser) can't open MKV at all. A fresh MKV whose MP4 copy isn't made yet plays
+    // through the live 1080p stream instead, and its MP4 copy moves to the front of the queue so the next play is the file.
+    if (!tizen && q.get('nomkv') === '1' && q.get('audio') === null && ['lib', 'dl'].includes(q.get('kind')) && !['abr', '1080', '720'].includes(quality)) {
+      try {
+        const source = await sourceFile(q.get('kind'), q.get('id') || '');
+        if (converter.needsConversion(converter.preferConverted(source, { browser: true, hevc: q.get('variant') === 'browser-hevc' }))) {
+          if (q.get('kind') === 'lib' && converter.requestMp4Copy(source)) console.log(`[convert] ${path.basename(source)}: opened in a browser that can't play MKV, its MP4 copy moved up`);
+          quality = '1080';
+        }
+      } catch { /* unknown file: the normal link says why */ }
+    }
+    const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1');
     // Named from the library/download file: browsers often stream a cached copy named by a hash.
     if (link.url && q.get('audio') === null) activity.record(req, 'play', titleOf(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
     // Nobody picked a track: the one to start on when a dub comes first (audio-pref.js). The adaptive stream

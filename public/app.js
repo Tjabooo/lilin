@@ -7609,6 +7609,9 @@ const QUALITY_PREFS = ['auto', 'original', '1080', '720'];
 let qualityPref = 'auto';
 try { const saved = localStorage.getItem('player:quality'); if (QUALITY_PREFS.includes(saved)) qualityPref = saved; } catch { /* blocked */ }
 const playsHls = () => Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
+// Apple's WebKit (Safari, every iPhone/iPad browser) can't open MKV: the server streams one live until its MP4 copy exists.
+const noMkv = () => !video.canPlayType('video/x-matroska') && /AppleWebKit/.test(navigator.userAgent)
+  && !/(Chrome|Chromium|Edg|Firefox|OPR)\//.test(navigator.userAgent);
 const touchScreen = () => matchMedia('(pointer: coarse)').matches;
 const phoneScreen = () => touchScreen() && Math.min(screen.width, screen.height) <= 600;
 // What to ask the server for when playback starts: "auto" only means something on a phone.
@@ -8791,7 +8794,7 @@ function resetPlayerMedia() {
 }
 
 async function preparePlayerSource(f, watchSession, signal) {
-  const ask = `variant=${baseVariant()}&quality=${wantedQuality(f)}`;
+  const ask = `variant=${baseVariant()}&quality=${wantedQuality(f)}${noMkv() ? '&nomkv=1' : ''}`;
   const link = await api(watchSession ? `${watchSession.base}/play-link?clientId=${encodeURIComponent(watchClient)}&${ask}`
     : `/api/play-link?kind=${f.kind}&id=${encodeURIComponent(mediaId(f))}&${ask}`, { signal });
   const response = await fetch(link.url, { headers: { Range: 'bytes=0-0' }, signal });

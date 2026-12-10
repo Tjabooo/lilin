@@ -1,4 +1,13 @@
 {
+  "2026-12-10-safari-mkv": {
+    "title": "Nyss nedladdade filmer spelas på iPhone och iPad",
+    "items": {
+      "No more \"can't play here\" in Safari": {
+        "title": "Inget mer \"kan inte spelas här\" i Safari",
+        "text": "En film eller ett avsnitt som precis laddats ner kunde ibland inte spelas i Safari på iPhone, iPad eller Mac förrän Lilin hade gjort en version för den. Nu startar den direkt från en livestream, och den fullständiga versionen görs först i kön."
+      }
+    }
+  },
   "2026-12-10-anime-upcoming": {
     "title": "Se vilken anime som kommer nästa säsong",
     "items": {
