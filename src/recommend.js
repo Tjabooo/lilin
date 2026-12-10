@@ -421,7 +421,8 @@ export function choose(found, want, kind, minAlive = ALIVE) {
   const target = SAVE_TARGET[kind === 'movie' ? 'movie' : 'episode'];
   const small = (r) => !r.size || perItemSize(r, want, kind) <= target;
   // Episodes: 4K comes after 720p in Balanced and Save Space (a 4K episode is rarely worth it).
-  const lower = kind === 'movie' || profile === 'best' ? [] : ['2160p'];
+  // (A 4K season keeps going in 4K: want.prefer '2160p', keep-ahead in server.js.)
+  const lower = kind === 'movie' || profile === 'best' || want.prefer === '2160p' ? [] : ['2160p'];
   const high = top.filter((q) => !lower.includes(q));
   const steps = profile === 'save' ? [
     [['1080p', '720p'], HEALTHY, small], [['1080p', '720p', null], minAlive, small],

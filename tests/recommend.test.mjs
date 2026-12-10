@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickBest, foreignSubs } from '../src/recommend.js';
+import { pickBest, foreignSubs, choose } from '../src/recommend.js';
 import { packFirst } from '../src/smart-download.js';
 import { parseTpb } from '../src/torrents.js';
 import { startSmartJob, smartJob } from '../src/smart-download.js';
@@ -233,4 +233,13 @@ test('the unlabelled twin of a ".HC." release counts as hardsubbed too', () => {
     ['Clayface.2026.1080p.REPACK.WEB-DL.AAC5.1.H.264-DUDU', 2686, 4 * GB],
     ['Clayface.2026.1080p.WEB-DL.DDP5.1.H.264-FO', 608, 10 * GB],
   ], clay), 'Clayface.2026.1080p.REPACK.WEB-DL.AAC5.1.H.264-DUDU', 'no labelled twin: no penalty');
+});
+
+test('an episode stays 1080p unless the season is 4K (keep-ahead prefer), then a healthy 4K comes first', () => {
+  const ep = (rows, want = {}) => choose(results(rows), { profile: 'balanced', ...want }, 'episode').pick?.name ?? null;
+  const rows = [['Severance.S02E03.1080p.WEB.H264', 300], ['Severance.S02E03.2160p.WEB.H265', 80, 8 * GB]];
+  assert.equal(ep(rows), rows[0][0], 'Balanced episodes: 1080p');
+  assert.equal(ep(rows, { prefer: '2160p' }), rows[1][0], 'a 4K season: 4K');
+  assert.equal(ep([rows[0], ['Severance.S02E03.2160p.WEB.H265', 3, 8 * GB]], { prefer: '2160p' }), rows[0][0],
+    'a thin 4K loses to a healthy 1080p');
 });

@@ -2595,20 +2595,53 @@ async function keepAhead(user, about) {
   keptAhead.set(key, now);
   for (const [k, at] of keptAhead) if (now - at > KEEP_AHEAD_AGAIN_MS) keptAhead.delete(k);
   const details = await cachedTmdb(`/tv/${show[1]}`, {}, 6 * 3600 * 1000);
+  const tmdbId = Number(show[1]);
+  const ctx = anime.contextFor('tv', tmdbId);
   const counts = Object.fromEntries((details.seasons || []).map((x) => [x.season_number, x.episode_count]));
   const wanted = new Map(); // season -> episodes
-  const next = season.episodesAfter({ season: seasonNo, episode, episodeEnd: about.episodeEnd, n: KEEP_AHEAD, counts, ctx: anime.contextFor('tv', Number(show[1])) });
+  const next = season.episodesAfter({ season: seasonNo, episode, episodeEnd: about.episodeEnd, n: KEEP_AHEAD, counts, ctx });
   for (const x of next) {
     if (!wanted.has(x.season)) wanted.set(x.season, []);
     wanted.get(x.season).push(x.episode);
   }
+  const last = Math.max(episode, Number.isInteger(about.episodeEnd) ? about.episodeEnd : 0);
+  await packsAhead(user, details, tmdbId, ctx, seasonNo, last, [...wanted.keys()]).catch((e) => console.warn(`[keep-ahead] ${details.name}: packs: ${e.message}`));
   const dub = wantsDub(user, details.name);
+  const prefer = await seasonQuality(user, details.name, tmdbId, seasonNo, episode).catch(() => null);
   for (const [n, episodes] of wanted) {
-    const body = { type: 'tv', tmdbId: Number(show[1]), season: n, episodes, ...(dub ? { dub: true, dubCompanion: true } : {}) };
+    const body = { type: 'tv', tmdbId, season: n, episodes, ...(prefer ? { prefer } : {}), ...(dub ? { dub: true, dubCompanion: true } : {}) };
     await startSmartFor(user, body, { background: true })
       .then(() => console.log(`[keep-ahead] ${details.name} S${String(n).padStart(2, '0')} E${episodes.join(',')} for ${user.name || user.id}${dub ? ' (dub)' : ''}`))
       .catch((err) => console.warn(`[keep-ahead] ${details.name} S${n}: ${err.message}`));
   }
+}
+// Packs of this show already on the server (Lilin's downloads of it): the next FOLLOW_EPISODES episodes in them are
+// switched on, no search, one release throughout. A binge from a pack keeps 24 episodes ahead instead of running down
+// to keep-ahead's two once the first watch's follow-up (followPack) is used up. later: next seasons keep-ahead reached
+// into (from their episode 1). Two packs holding the same episodes: only the first one gets them.
+async function packsAhead(user, details, tmdbId, ctx, seasonNo, last, later = []) {
+  const mine = (await qbit('/api/v2/torrents/info')).filter((t) => Number(shows.showDownload(t.hash)?.id) === tmdbId);
+  if (!mine.length) return;
+  const key = shows.showKey(details.name || '');
+  const windows = [[seasonNo, last], ...later.filter((n) => n !== seasonNo).map((n) => [n, 0])];
+  for (const [n, from] of windows) {
+    const have = await haveEpisodes(key, n, user, ctx, { tmdbId });
+    const skip = { has: (e) => have.has(e) || e <= from || e > from + FOLLOW_EPISODES };
+    for (const t of mine) {
+      const r = await reopenPack(`magnet:?xt=urn:btih:${t.hash}`, n, skip, { timeout: 5000, ctx, key }).catch(() => null);
+      r?.covered?.forEach((e) => have.add(e));
+      if (r?.reopened) console.log(`[keep-ahead] ${details.name} S${String(n).padStart(2, '0')}: ${r.reopened} more episode(s) of ${t.name} switched on`);
+    }
+  }
+}
+// The season's picture: 4K when the episode being watched (else the season's latest one here) is 2160p, so keep-ahead
+// carries on in 4K (a healthy 4K release first, else the usual 1080p) instead of dropping a 4K season to 1080p.
+async function seasonQuality(user, title, tmdbId, seasonNo, episode) {
+  const key = shows.showKey(title || '');
+  const items = ((await libraryVisibleItems(await scanLibrary(), user)) || [])
+    .filter((i) => i.season === seasonNo && i.episode != null && ofShowItem(i, key, tmdbId));
+  const item = items.find((i) => i.episode === episode) || items.toSorted((a, b) => b.episode - a.episode)[0];
+  return item?.quality === '2160p' ? '2160p' : null;
 }
 // Restore Continue watching (restore-continue.js): download what everyone's row held, one job per film or show
 // season, credited to the person (the owner when they can't download). POST /api/house/restore-continue (?dry=1).
@@ -2946,7 +2979,7 @@ function downloadWant(user, body = {}, { background = false } = {}) {
   return {
     profile: body.type !== 'tv' && screen === 'uhd' ? 'best' : 'balanced',
     screen,
-    prefer: null,
+    prefer: EXACT_QUALITIES.includes(body.prefer) ? body.prefer : null, // keep-ahead: the season's 4K (soft, unlike quality)
     quality: EXACT_QUALITIES.includes(body.quality) ? body.quality : null,
     maxBytes: Number(s.maxSize) > 0 ? Number(s.maxSize) * 1024 ** 3 : 0,
     audioLang: s.audioLang || '',
