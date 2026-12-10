@@ -7,7 +7,7 @@
 //   them right after: a few hundred KB each). A pick whose file list doesn't come, that turns out to be a fake, or
 //   whose swarm can't keep up with its own picture while a spare's might, is replaced by that spare. The rest go.
 //   Someone already watching the pick (playback started) is never switched.
-// - Priority: while one is starting, background downloads (Live TV picks, upgrades, later episodes) are held back.
+// - Priority: while one is starting, background downloads (Live TV picks, upgrades, later episodes, My list) are held back.
 // - Next episodes: a single episode, once it plays smoothly, brings the episodes after it (server.js decides how).
 // - One episode from a pack (pack: true): only that episode's file is switched on before anything else happens; a pack
 //   that turns out not to hold the episode is stopped and replaced by a spare, or removed so the Download can run again.

@@ -2637,8 +2637,13 @@ async function restoreContinueRun(plan) {
   }
   console.log(`[restore-continue] done: ${plan.length} downloads asked for`);
 }
+// My list downloads are tagged LIST_TAG so they yield to first-time watches (cold-start.js priority), even after a restart.
+const LIST_TAG = 'lilin-list';
+const hasTag = (t, tag) => String(t.tags || '').split(',').some((x) => x.trim() === tag);
 async function finishedSmartJob(user, body) {
-  const { id } = await startSmartFor(user, body, { background: true });
+  const onAdded = (hash) => qbitRequest('/api/v2/torrents/addTags', { method: 'POST', body: new URLSearchParams({ hashes: hash, tags: LIST_TAG }) })
+    .catch((e) => console.warn(`[watchlist] couldn’t tag ${hash}: ${e.message}`));
+  const { id } = await startSmartFor(user, body, { background: true, onAdded });
   for (const end = Date.now() + 20 * 60 * 1000; Date.now() < end;) {
     const job = smart.smartJob(id);
     if (!job || job.state !== 'running') return job;
@@ -3860,7 +3865,7 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
   background: async () => {
     for (const [h, at] of followUps) if (Date.now() - at > 24 * 3600e3) followUps.delete(h);
     const list = await qbit('/api/v2/torrents/info?filter=downloading');
-    return list.filter((t) => isPickTorrent(t) || upgrades.has(t.hash.toLowerCase()) || followUps.has(t.hash.toLowerCase())).map((t) => t.hash);
+    return list.filter((t) => isPickTorrent(t) || hasTag(t, LIST_TAG) || upgrades.has(t.hash.toLowerCase()) || followUps.has(t.hash.toLowerCase())).map((t) => t.hash);
   },
   // Someone is watching a download that has fallen behind: background downloads wait for it too.
   behind: () => [...partialStreams.entries.values()].some((e) => {
