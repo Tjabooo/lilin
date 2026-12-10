@@ -95,8 +95,9 @@ test('trackersSayDead: every answering tracker knows no seeder and the peers lac
   assert.equal(trackersSayDead(t, [dht, trk(-1, 4)], { now }), false, 'no tracker answered');
   assert.equal(trackersSayDead({ ...t, availability: 1.4 }, [trk(0)], { now }), false, 'the peers have it all between them');
   assert.equal(trackersSayDead({ ...t, num_seeds: 1 }, [trk(0)], { now }), false, 'a seeder is connected');
-  assert.equal(trackersSayDead({ ...t, added_on: (now - 60e3) / 1000 }, [trk(0)], { now }), false, 'too soon');
-  assert.equal(trackersSayDead(t, [trk(0)], { now, onlineSince: now - 60e3 }), false, 'online too briefly');
+  assert.equal(trackersSayDead({ ...t, added_on: (now - 40e3) / 1000 }, [trk(0)], { now }), false, 'too soon');
+  assert.equal(trackersSayDead({ ...t, added_on: (now - 70e3) / 1000 }, [trk(0)], { now }), true, 'a minute is enough');
+  assert.equal(trackersSayDead(t, [trk(0)], { now, onlineSince: now - 30e3 }), false, 'online too briefly');
   assert.equal(trackersSayDead(t, [trk(0)], { now, onlineSince: null }), false, 'offline');
   assert.equal(trackersSayDead({ ...t, added_on: (now - 40 * 60e3) / 1000 }, [trk(0)], { now }), false, 'not a fresh pick');
 });
