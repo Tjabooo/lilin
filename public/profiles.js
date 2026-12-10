@@ -178,7 +178,6 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     if (top === ctx.page) history.replaceState(history.state, '', `${location.pathname}${location.search}#@${ctx.data.person.handle}`);
     paint(ctx);
     if (ctx.data.me) { own.data = ctx.data; own.at = Date.now(); }
-    if (ctx.editOnLoad !== undefined && ctx.data?.solo) delete ctx.editOnLoad; // solo (Restrict): no editor
     if (ctx.editOnLoad !== undefined) { const opener = ctx.editOnLoad; delete ctx.editOnLoad; openEditor(ctx, opener); }
   }
 
@@ -301,7 +300,8 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   }
 
   function actions(ctx, d) {
-    if (d.solo) return null; // friends: Restrict. Their own page, only for them: no Edit, no Visible to
+    // friends: Restrict. Their own page, only for them: Edit, but no "Visible to"
+    if (d.solo) return h('div', { class: 'pf-actions' }, h('button', { type: 'button', class: 'chip pf-edit', onclick: (e) => openEditor(ctx, e.currentTarget) }, icon('pencil'), T('Edit profile')));
     if (d.me) {
       const vis = VISIBILITY.find(([k]) => k === d.visibility)?.[1] || '';
       return h('div', { class: 'pf-actions' },
@@ -397,12 +397,12 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   const SECTION = {
     favorites(ctx, d) {
       const favs = d.favorites || [];
-      if (!favs.length && (!d.me || d.solo)) return null;
+      if (!favs.length && !d.me) return null;
       const slots = [];
       for (let i = 0; i < 4; i++) {
         const f = favs[i];
         if (f) slots.push(h('li', {}, posterButton(ctx, f, f)));
-        else if (d.me && !d.solo) slots.push(h('li', {}, h('button', { type: 'button', class: 'pf-poster pf-slot', 'aria-label': T('Pick a favourite'), onclick: (e) => openEditor(ctx, e.currentTarget, 'favorites') }, icon('plus'))));
+        else if (d.me) slots.push(h('li', {}, h('button', { type: 'button', class: 'pf-poster pf-slot', 'aria-label': T('Pick a favourite'), onclick: (e) => openEditor(ctx, e.currentTarget, 'favorites') }, icon('plus'))));
       }
       return sectionBox('favorites', T('Favourites'), null, h('ul', { class: 'pf-grid4' }, slots));
     },
@@ -1376,13 +1376,14 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
           hint(T('Tap your picture on your profile to change it.'),
             avatar && removePicture && h('button', { type: 'button', class: 'pf-pic-remove',
               onclick: async (e) => { e.currentTarget.disabled = true; await removePicture(); ctx.data.person.avatar = null; repaint(); redraw(); } }, T('Remove picture'))),
-          titled(T('Letterboxd'), letterboxdEditor(ctx, { repaint, redraw })),
-          titled(T('Anime lists'), animeEditor(ctx, { repaint, redraw })),
+          // friends: Restrict (solo): no linked accounts
+          !ctx.data.solo && titled(T('Letterboxd'), letterboxdEditor(ctx, { repaint, redraw })),
+          !ctx.data.solo && titled(T('Anime lists'), animeEditor(ctx, { repaint, redraw })),
           // medialog: Connect / Sync now / Disconnect (medialog.js), when the server has Medialog set up
-          medialog?.available() && titled(T('Medialog'), medialog.settingsBlock()),
+          !ctx.data.solo && medialog?.available() && titled(T('Medialog'), medialog.settingsBlock()),
         ];
       },
-      favorites: () => [favoritesEditor(ctx, draft, { repaint, redraw }), titled(T('Pinned review'), pinnedEditor(ctx, draft, { repaint, redraw }))],
+      favorites: () => [favoritesEditor(ctx, draft, { repaint, redraw }), !ctx.data.solo && titled(T('Pinned review'), pinnedEditor(ctx, draft, { repaint, redraw }))],
       look: () => [
         block(T('Accent'), h('div', { class: 'pf-swatches' },
           h('button', { type: 'button', class: 'pf-swatch pf-swatch-auto', 'aria-pressed': String(!look.accent), 'aria-label': T('From your picture colour'), title: T('Automatic'), style: `--c:${tintOf(me()?.name)}`, onclick: () => setLook({ accent: null }) }, 'A'),
@@ -1422,20 +1423,20 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
         block(T('Layout'), segmented([['center', T('Centred')], ['left', T('Left')]], look.align, (v) => setLook({ align: v }))),
       ],
       page: () => [
-        titled(T('Who can see it'),
+        !ctx.data.solo && titled(T('Who can see it'),
           h('div', { class: 'pf-ed-vis', role: 'radiogroup', 'aria-label': T('Who can see it') }, VISIBILITY.map(([k, label]) => h('button', {
             type: 'button', role: 'radio', class: 'pf-ed-vis-opt', 'aria-checked': String(draft.visibility === k), onclick: () => { draft.visibility = k; repaint(); redraw(); } },
           icon(k === 'public' ? 'globe' : k === 'friends' ? 'friends' : 'lock'),
           h('span', { class: 'pf-ed-vis-text' }, h('strong', {}, label), h('span', {}, VISIBILITY_HINTS[k])))))),
         titled(T('Sections'),
-          hint(T('Choose what shows and in which order: drag a section by its handle. Empty sections stay hidden from others.')),
+          hint(ctx.data.solo ? T('Choose what shows and in which order: drag a section by its handle.') : T('Choose what shows and in which order: drag a section by its handle. Empty sections stay hidden from others.')),
           dragSort(h('ol', { class: 'pf-order pf-order-drag' }, draft.sections.map((s, i) => h('li', { class: s.on ? '' : 'off' },
             h('span', { class: 'pf-grip', title: T('Drag to move'), 'aria-hidden': 'true' }),
             h('button', { type: 'button', role: 'switch', class: 'pf-switch', 'aria-checked': String(s.on), 'aria-label': SECTION_NAMES[s.id], onclick: () => { s.on = !s.on; repaint(); redraw(); } }, h('span', {})),
             h('span', { class: 'pf-order-name' }, SECTION_NAMES[s.id]),
             h('button', { type: 'button', class: 'pf-move', 'aria-label': T('Move {0} up', SECTION_NAMES[s.id]), disabled: i === 0, onclick: () => { move(draft.sections, i, -1); repaint(); redraw(); } }, icon('up')),
             h('button', { type: 'button', class: 'pf-move', 'aria-label': T('Move {0} down', SECTION_NAMES[s.id]), disabled: i === draft.sections.length - 1, onclick: () => { move(draft.sections, i, 1); repaint(); redraw(); } }, icon('down'))))), draft.sections, () => { repaint(); redraw(); })),
-        titled(T('Numbers'),
+        !ctx.data.solo && titled(T('Numbers'),
           hint(T('Pick up to four to show under your name.')),
           h('div', { class: 'pf-stat-picks', role: 'group', 'aria-label': T('Numbers') }, STAT_KEYS.map((k) => {
             const picked = draft.stats.includes(k);

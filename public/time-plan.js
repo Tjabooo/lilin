@@ -35,8 +35,8 @@ export function episodesThatFit(runtimes, budget, { max = 6 } = {}) {
 // at (when you last watched it), score (how sure the suggestion is) }.
 // What you're already in comes first (finish, then next episodes), then My list, then For you. Inside each: what
 // plays at once first; for new things, what fills the time best. One card per title.
-const KIND_ORDER = ['finish', 'next', 'list', 'pick'];
-const KIND_MAX = { finish: 6, next: 6, list: 6, pick: 6 };
+const KIND_ORDER = ['finish', 'next', 'list', 'pick', 'here']; // here: plays on the server (fills the row for light accounts)
+const KIND_MAX = { finish: 6, next: 6, list: 6, pick: 6, here: 6 };
 export function rankFits(candidates, { minutes, open = false, limit = 16 } = {}) {
   const budget = open ? OPEN_LENGTH : minutes;
   const fill = (m) => { // 0 = uses the time well, 2 = barely dents it
@@ -55,7 +55,7 @@ export function rankFits(candidates, { minutes, open = false, limit = 16 } = {})
   }
   const order = (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)
     || Number(Boolean(b.instant)) - Number(Boolean(a.instant))
-    || (a.kind === 'list' || a.kind === 'pick' ? fill(a.minutes) - fill(b.minutes) || (b.score || 0) - (a.score || 0) || b.minutes - a.minutes : 0)
+    || (a.kind === 'list' || a.kind === 'pick' || a.kind === 'here' ? fill(a.minutes) - fill(b.minutes) || (b.score || 0) - (a.score || 0) || b.minutes - a.minutes : 0)
     || (b.at || 0) - (a.at || 0);
   const out = [], seen = new Set(), per = {};
   for (const c of sized.sort(order)) {

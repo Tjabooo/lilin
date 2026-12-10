@@ -430,3 +430,11 @@ test('Up next: a quiet "ends at" line after 23:00 only, once the running time is
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(quiet.upNextNote(box, { id: 'e9' }, { ...opts(0, 30), runtime: async () => null }), '');
 });
+
+test('fits: a light account still gets short things that play on the server, from their first episode', async () => {
+  const w = world({ library: [{ titleKey: 'tv:20', season: 1, episode: 1 }, { titleKey: 'tv:21', season: 1, episode: 2 }, { titleKey: 'movie:14' }] });
+  const short = await w.tp.fits(1, { min: '20', tz: TZ });
+  assert.deepEqual(short.items.map((x) => [x.kind, x.title, x.season, x.episode, x.minutes]), [['here', 'Sitcom', 1, 1, 22]]); // New Show's S1E1 isn't here
+  const long = await w.tp.fits(1, { min: '90', tz: TZ });
+  assert.deepEqual(long.items.map((x) => x.title).sort(), ['Pick Film', 'Sitcom']);
+});

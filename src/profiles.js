@@ -262,6 +262,16 @@ export function access(viewer, target) {
 export async function save(user, body = {}, { resolve, now = Date.now() } = {}) {
   if (!social(user)) throw fail(403, 'Profiles need a signed-in account.');
   const old = profileOf(user);
+  // friends: Restrict. A restricted person edits their own page (only they see it), but not who sees it, the pinned
+  // review or the numbers (their editor doesn't show those), and the social sections keep their place and switch.
+  if (isRestricted(user)) {
+    body = { ...body };
+    delete body.visibility; delete body.pinned; delete body.stats;
+    if ('sections' in body) {
+      const mine = cleanSections(body.sections).filter((x) => !SOLO_HIDDEN.has(x.id));
+      body.sections = old.sections.map((x) => (SOLO_HIDDEN.has(x.id) ? x : mine.shift() || x));
+    }
+  }
   const next = { handle: old.handle, pronouns: old.pronouns, bio: old.bio, visibility: old.visibility, favorites: old.favorites, look: old.look, sections: old.sections };
   if ('handle' in body && String(body.handle ?? '').replace(/^@+/, '').trim().toLowerCase() !== old.handle) {
     const h = cleanHandle(body.handle);

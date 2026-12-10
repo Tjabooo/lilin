@@ -9916,9 +9916,9 @@ function youIdentity({ numbers = false } = {}) {
       h('span', { class: 'you-id-text set-hint' }, d?.person?.handle && h('span', {}, `@${d.person.handle}`),
         sharesSocial() && vis && h('span', { class: 'pf-vis' }, icon(d.visibility === 'public' ? 'globe' : 'lock'), T('Visible to: {0}', vis)),
         me.isOwner && h('span', { class: 'tag' }, T('Owner')), !me.canDownload && h('span', { class: 'tag' }, T('Can’t download')))),
-    // friends: Restrict. Their page is only for them: no editing, and nothing "public" about it.
+    // friends: Restrict. Their page is only for them: nothing "public" about it.
     h('div', { class: 'you-id-text you-id-actions' },
-      sharesSocial() && h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget, { edit: true }) }, icon('pencil'), T('Edit profile')),
+      h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget, { edit: true }) }, icon('pencil'), T('Edit profile')),
       h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget) }, sharesSocial() ? T('View public page') : T('View your profile'), icon('chevron'))),
     stats);
 }

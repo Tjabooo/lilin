@@ -19,7 +19,7 @@ export const headingFor = (choice) => ({
 export const fmtMinutes = (m) => (m < 60 ? T('{0} min', m) : m % 60 ? T('{0} h {1} min', Math.floor(m / 60), m % 60) : T('{0} h', m / 60));
 // Why a card is in the row.
 export const whyOf = (item) => ({
-  finish: T('Finish this'), next: item.episodes > 1 ? T('Next {0} episodes', item.episodes) : T('Next episode'), list: T('From My list'), pick: T('For you'),
+  finish: T('Finish this'), next: item.episodes > 1 ? T('Next {0} episodes', item.episodes) : T('Next episode'), list: T('From My list'), pick: T('For you'), here: T('On the server'),
 }[item.kind] || '');
 
 // deps: h, icon, api, carousel, wideArt, episodeLabel(f), clock(ms) → "00:47", locale,

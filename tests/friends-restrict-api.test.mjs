@@ -55,7 +55,11 @@ test('the owner restricts people; restricted likes and sight stay out of social 
     await request(`/api/profiles/${owner.id}/comments`, { text: 'again' }, 'mum@r.test', 403);
     await request(`/api/profiles/${mum.id}/comments`, undefined, 'mum@r.test', 403);
     assert.equal((await request('/api/profiles/me', undefined, 'mum@r.test')).comments ?? null, null);
-    await request('/api/profiles/me', { bio: 'hi' }, 'mum@r.test', 403);
+    // She edits her own page (only she sees it), but can't open it to anyone or touch the social sections.
+    const edited = await request('/api/profiles/me', { bio: 'hi', visibility: 'public', sections: [{ id: 'favorites', on: false }, { id: 'comments', on: false }] }, 'mum@r.test');
+    assert.equal(edited.person.bio, 'hi');
+    assert.notEqual(edited.visibility, 'public');
+    assert.equal(edited.sections.find((x) => x.id === 'favorites').on, false);
     // Her own page stays, as a private one: nothing on it about other people.
     const solo = await request('/api/profiles/me', undefined, 'mum@r.test');
     assert.equal(solo.solo, true);

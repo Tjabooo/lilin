@@ -83,13 +83,13 @@ export function createTimePlan({ tmdb, library, watchlist, seeds, similar, lastF
   const title = (type, id) => keep(`${type}:${id}`, type === 'tv' ? 6 * HOUR : DAY, async () => titleInfo(type, await tmdb(`/${type}/${id}`), today())).catch(() => null);
   const season = (id, n) => keep(`tv:${id}/${n}`, 6 * HOUR, async () => seasonInfo(await tmdb(`/tv/${id}/season/${n}`))).catch(() => []);
 
-  let lib = { at: 0, keys: new Set() }; // what plays at once, looked at once a minute
+  let lib = { at: 0, keys: new Set(), titles: new Set() }; // what plays at once, looked at once a minute
   async function instantKeys() {
     if (now() - lib.at < 60_000) return lib.keys;
     try {
-      const keys = new Set();
-      for (const i of await library()) if (i.titleKey) keys.add(i.season != null ? `${i.titleKey}:${i.season}:${i.episode}` : i.titleKey);
-      lib = { at: now(), keys };
+      const keys = new Set(), titles = new Set();
+      for (const i of await library()) if (i.titleKey) { keys.add(i.season != null ? `${i.titleKey}:${i.season}:${i.episode}` : i.titleKey); titles.add(i.titleKey); }
+      lib = { at: now(), keys, titles };
     } catch { /* the library is busy: go by the last look */ }
     return lib.keys;
   }
@@ -235,6 +235,28 @@ export function createTimePlan({ tmdb, library, watchlist, seeds, similar, lastF
       }
       return null;
     })());
+    // On the server: films and shows that play here at once, so a light account (or one whose own things are all long)
+    // still gets something for 20 minutes. Last in line (rankFits), a different handful each day.
+    add((async () => {
+      await instantKeys();
+      const no = disliked(userId);
+      const day = Math.floor(at / DAY);
+      const mix = (key) => { let x = day; for (const ch of key) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return x; };
+      const pool = [...lib.titles].filter((key) => !used.has(key) && !no.has(key) && !isHidden(key, 0) && !watched.get(key)?.finished && !(watched.get(key)?.seconds >= 600))
+        .sort((a, b) => mix(a) - mix(b));
+      const films = pool.filter((k) => k.startsWith('movie:')).slice(0, 8), series = pool.filter((k) => k.startsWith('tv:')).slice(0, 16);
+      for (const key of [...series, ...films]) {
+        const type = key.startsWith('tv:') ? 'tv' : 'movie'; // not marked used: a pick of the same title wins in rankFits
+        add(title(type, idOf(key)).then((info) => {
+          if (!info || !onTab(info, tab) || !(info.runtime > 0)) return null;
+          if (type === 'movie') return { kind: 'here', key, score: 0, ...card(info), minutes: info.runtime, instant: true };
+          const first = info.seasons[0];
+          // From the very start, and only when that episode is here.
+          return first && instant.has(`${key}:${first.n}:1`) ? { kind: 'here', key, score: 0, ...card(info), season: first.n, episode: 1, runtimes: [info.runtime], instant: true } : null;
+        }));
+      }
+      return null;
+    })());
     // Never holds Discover up: what TMDB hasn't answered in time is ready the next time (it's kept).
     const settle = async () => { for (let n = -1; n !== jobs.length;) { n = jobs.length; await Promise.all(jobs); } };
     let timer;
@@ -253,7 +275,7 @@ export function createTimePlan({ tmdb, library, watchlist, seeds, similar, lastF
       kind: c.kind, type: c.type, id: c.id, title: c.title, year: c.year, poster: c.poster, backdrop: c.backdrop, rating: c.rating,
       season: c.season ?? null, episode: c.episode ?? null, episodes: c.episodes, episodeName: c.episodes > 1 ? null : c.episodeName || null,
       still: c.still || null, minutes: c.minutes, instant: Boolean(c.instant), percent: c.percent ?? null }));
-    return { budget, total: all.length, items };
+    return { budget, total: new Set(all.map((c) => c.key)).size, items }; // a title offered two ways counts once
   }
 
   // ---- a show's page: time to finish ----

@@ -6002,7 +6002,8 @@ async function handleApi(req, res, url) {
   if (p === '/api/profiles' || p.startsWith('/api/profiles/')) {
     try {
       if (p === '/api/profiles/me' && req.method === 'POST') {
-        if (!profiles.canHaveProfile(user)) throw new HttpError(403, 'Profiles aren’t available on this account.'); // friends: Restrict
+        // friends: Restrict. Restricted people edit their own page too: only they ever see it (profiles.save)
+        if (!profiles.canHaveProfile(user) && !accounts.isRestricted(user)) throw new HttpError(403, 'Profiles aren’t available on this account.');
         await profiles.save(user, await readJson(req, 64 * 1024), { resolve: profileCard });
         return sendJson(res, 200, await profileView(user, user));
       }
@@ -6010,7 +6011,7 @@ async function handleApi(req, res, url) {
       // An uploaded banner (profile-banner.js): POST the picture's bytes to set it, an empty POST removes it. Re-encoded
       // here (no metadata survives), at most UPLOADS_PER_HOUR a person.
       if (p === '/api/profiles/me/banner' && req.method === 'POST') {
-        if (!profiles.canHaveProfile(user)) throw new HttpError(403, 'Profiles aren’t available on this account.');
+        if (!profiles.canHaveProfile(user) && !accounts.isRestricted(user)) throw new HttpError(403, 'Profiles aren’t available on this account.');
         const body = await readRaw(req, profileBanner.BANNER_MAX, 'That picture is too large. Keep it under 8 MB.');
         if (!body.length) {
           profileBanner.removeBanner(user.id);
