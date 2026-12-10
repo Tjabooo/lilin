@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-move-queue",
+  "date": "2026-12-10",
+  "title": "Finished downloads reach your library sooner",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more waiting at \"Almost ready\"",
+      "text": "A film that finished right after a very big download could sit at \"Almost ready\" for an hour while the big one was put away first. Smaller downloads now skip ahead and land in your library within a couple of minutes."
+    }
+  ]
+},
+{
   "id": "2026-12-10-safari-mkv",
   "date": "2026-12-10",
   "title": "Just-downloaded films play on iPhone and iPad",

@@ -1,4 +1,13 @@
 {
+  "2026-12-10-move-queue": {
+    "title": "Färdiga nedladdningar hamnar i ditt bibliotek snabbare",
+    "items": {
+      "No more waiting at \"Almost ready\"": {
+        "title": "Ingen mer väntan på \"Snart klar\"",
+        "text": "En film som blev klar precis efter en väldigt stor nedladdning kunde stå på \"Snart klar\" i en timme medan den stora lades på plats först. Mindre nedladdningar går nu före och hamnar i ditt bibliotek inom ett par minuter."
+      }
+    }
+  },
   "2026-12-10-safari-mkv": {
     "title": "Nyss nedladdade filmer spelas på iPhone och iPad",
     "items": {
