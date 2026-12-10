@@ -1083,15 +1083,22 @@ function withoutDisliked(user, data) {
 function titlePageData(type, id) {
   const lang = TMDB_LANG.split('-')[0];
   return cachedTmdb(`/${type}/${id}`, {
-    append_to_response: type === 'tv' ? 'images,aggregate_credits,recommendations,content_ratings' : 'images,credits,recommendations,release_dates,keywords', // keywords: stinger
+    append_to_response: type === 'tv' ? 'images,aggregate_credits,recommendations,content_ratings,keywords' : 'images,credits,recommendations,release_dates,keywords', // keywords: stinger, billboard ecchi skip
     include_image_language: [...new Set(['en', lang, 'null'])].join(','),
   }, 12 * 3600 * 1000);
 }
 // A billboard title with our own banner pick (src/backdrop.js) in place of TMDB's default. Never holds
 // Discover up: a slow or failed lookup keeps the default.
+// Fan-service titles never take the billboard (they still show in the rows): TMDB's ecchi keywords, plus
+// titles TMDB hasn't tagged yet.
+const BILLBOARD_SKIP_KEYWORDS = new Set([195669, 285672]); // ecchi, etchi
+const BILLBOARD_SKIP = new Set(['tv:334504']); // The Lonely Snow Widow and the Cursed Ring (untagged)
 async function bannerArt(t) {
   if (!['movie', 'tv'].includes(t.type) || !Number.isSafeInteger(t.id)) return t;
+  if (BILLBOARD_SKIP.has(`${t.type}:${t.id}`)) return null;
   const d = await Promise.race([titlePageData(t.type, t.id), new Promise((r) => setTimeout(r, 2500, null).unref())]).catch(() => null);
+  const kw = d?.keywords?.results || d?.keywords?.keywords || [];
+  if (kw.some((k) => BILLBOARD_SKIP_KEYWORDS.has(k.id))) return null;
   const file = pickBackdrop(d?.images?.backdrops);
   return file ? { ...t, backdrop: `${TMDB_IMG}w780${file}` } : t;
 }
@@ -1100,7 +1107,8 @@ async function discoverHome(type) {
   const rows = HOME_ROWS[type] || HOME_ROWS.all;
   const lists = await Promise.all(rows.map(([key]) => (comingSoon.handles(key) ? comingSoon.list(key, 1, { wait: 2500 }) // comingsoon: skipped until built
     : newEpisodes.handles(key) ? newEpisodes.list(key, 1, { wait: 2500 }) : discoverList(key)).catch(() => null)));
-  const featured = await Promise.all((lists[0]?.results || []).filter((t) => t.backdrop && t.overview).slice(0, 6).map(bannerArt));
+  const featured = (await Promise.all((lists[0]?.results || []).filter((t) => t.backdrop && t.overview).slice(0, 8).map(bannerArt)))
+    .filter(Boolean).slice(0, 6);
   return {
     featured,
     rows: rows.map(([key, title], i) => ({ key, title: translate(title), items: lists[i]?.results || [] })).filter((r) => r.items.length),

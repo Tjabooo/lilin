@@ -37,8 +37,8 @@ test('stinger: the title page asks for a film\'s keywords and says stinger', () 
   assert.match(server, /import \{ titleStinger \} from '\.\/stinger\.js'/);
   assert.match(server, /'images,credits,recommendations,release_dates,keywords'/);
   assert.match(server, /stinger: titleStinger\(type, d\)/);
-  // Shows' call is unchanged (their keywords aren't used)
-  assert.match(server, /'images,aggregate_credits,recommendations,content_ratings' :/);
+  // Shows ask for keywords too (billboard ecchi skip); the stinger stays films only
+  assert.match(server, /'images,aggregate_credits,recommendations,content_ratings,keywords' :/);
 });
 
 test('stinger: the lines, in English and Swedish', () => {
