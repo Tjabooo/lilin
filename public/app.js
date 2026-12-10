@@ -11438,6 +11438,36 @@ function lagTag(lag, tag) {
   return tag(lag.n === 1 ? T('froze once, {0}', lagSpan(lag.ms || 0)) : T('froze {0} times, {1}', lag.n, lagSpan(lag.ms || 0)), hint, ' is-warn');
 }
 
+// Titles in Activity lines open their title page. The log keeps names, not ids ("Dune (2021)", "Severance S02 E03"),
+// so a tap looks the name up in search and opens the result with that name (and year, when the line has one).
+const ACTIVITY_TITLE_ACTIONS = new Set(['play', 'exit', 'finished', 'rewind', 'list', 'add', 'remove', 'expire', 'cleanup', 'extend', 'upgrade', 'subtitles', 'download', 'travel']);
+const RELEASE_NAME = /\b(?:\d{3,4}p|x26[45]|h\.?26[45]|hevc|web-?dl|webrip|bluray|remux)\b|\w\.\w+\.\w/i;
+function activityTitleRef(l) {
+  if (!ACTIVITY_TITLE_ACTIONS.has(l.action)) return null;
+  const label = String(l.label || '').trim();
+  if (!label || RELEASE_NAME.test(label) || /^\d+ (?:videos|episodes)$|^a (?:torrent|\.torrent|video)|\(SVT Play\)$|^TMDB /.test(label)) return null;
+  const ep = l.ep || /^(.*?) S\d+ E\d+/.exec(label);
+  if (ep) return { title: l.ep ? l.ep.show : ep[1], year: null, type: 'tv' };
+  const m = /^(.*) \((\d{4})\)$/.exec(label);
+  return m ? { title: m[1], year: Number(m[2]), type: null } : { title: label, year: null, type: null };
+}
+const activityTitleFound = new Map();
+async function openActivityTitle(ref, opener) {
+  const key = `${ref.type}|${ref.title}|${ref.year}`;
+  let t = activityTitleFound.get(key);
+  if (!t) {
+    try {
+      const d = await api(`/api/search?q=${encodeURIComponent(ref.title)}`);
+      const named = (d.results || []).filter((r) => (r.type === 'movie' || r.type === 'tv') && (!ref.type || r.type === ref.type)
+        && norm(r.title) === norm(ref.title));
+      t = named.find((r) => ref.year && Number(r.year) === ref.year) || (ref.year ? named.find((r) => Math.abs(Number(r.year) - ref.year) <= 1) : named[0]);
+    } catch { t = null; }
+    if (!t) { toast(T('Couldn’t find {0}', ref.title)); return; }
+    activityTitleFound.set(key, t);
+  }
+  openDetails(t, opener);
+}
+
 // One line of a card: icon, the sentence with its title picked out, and a count or subtitle tag.
 function activityLine(l) {
   const [kind, ico] = kindOf(l.action);
@@ -11449,7 +11479,10 @@ function activityLine(l) {
   for (const word of typeof said === 'string' ? [l.label] : said.bold) {
     const at = word ? rest.indexOf(word) : -1;
     if (at < 0) continue;
-    text.push(rest.slice(0, at), h('strong', { title: word }, word));
+    const link = word === l.label && activityTitleRef(l);
+    text.push(rest.slice(0, at), link
+      ? h('strong', {}, h('button', { type: 'button', class: 'act-title', title: T('Open {0}', link.title), onclick: (ev) => openActivityTitle(link, ev.currentTarget) }, word))
+      : h('strong', { title: word }, word));
     rest = rest.slice(at + word.length);
   }
   text.push(rest);

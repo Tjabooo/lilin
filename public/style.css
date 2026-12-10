@@ -2360,6 +2360,9 @@ body.has-nowbar .preview-pill { bottom: calc(var(--tabs-h) + var(--safe-bottom) 
 .act-text { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
 .act-text::first-letter { text-transform: uppercase; }
 .act-text strong { font-weight: 600; color: var(--text); }
+.act-title { all: unset; cursor: pointer; border-radius: 3px; } /* Activity: a title that opens its page */
+.act-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.act-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .act-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 11.5px; font-weight: 600; vertical-align: 1px; white-space: nowrap; }
 .act-tag.is-warn { color: var(--alert); background: color-mix(in srgb, var(--alert) 14%, transparent); } /* Activity: never loaded, no results */
 .act-time { flex: none; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }

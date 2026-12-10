@@ -1,6 +1,9 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
   // Your taste (taste.js): genres and favourites that steer For you
+  // Activity: titles open their page
+  "Open {0}": "Öppna {0}",
+  "Couldn’t find {0}": "Hittade inte {0}",
   "Your taste": "Din smak",
   "Optional · tune For you": "Valfritt · finjustera För dig",
   "1 genre": "1 genre",
