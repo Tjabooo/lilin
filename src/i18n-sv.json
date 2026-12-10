@@ -149,6 +149,7 @@
  "No media folder is set up. Add MEDIA_DIR to .env and restart.": "Ingen mediemapp är inställd. Lägg till MEDIA_DIR i .env och starta om.",
  "No one can sign in yet. On the server, run <code>node setup.js user add you@example.com</code> to create an account.": "Ingen kan logga in än. Kör <code>node setup.js user add du@example.com</code> på servern för att skapa ett konto.",
  "No picture.": "Ingen bild.",
+ "No picture for this clip.": "Ingen bild för klippet.",
  "No place to save the fixed copy.": "Ingen plats att spara den fixade kopian.",
  "No release clearly matches this title.": "Ingen utgåva stämmer tydligt med den här titeln.",
  "No such invite.": "Inbjudan finns inte.",

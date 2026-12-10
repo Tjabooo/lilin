@@ -125,7 +125,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     viewAsUi: { noPlay: () => false, viewing: () => null }, // view as: this page is the person's own
     rememberOpenPlayer() {}, // page-reload memory (sessionStorage)
     setupPlayerSubs() {}, watchAudio() {}, watchCastTargets() {}, canCastFromBrowser: false, browserVariant: () => 'browser',
-    baseVariant: () => 'browser', wantedQuality: () => 'original', renderQualityMenu() {}, closeQualityMenu() {}, closeFsGuide() {}, qualityBtn: { hidden: true },
+    baseVariant: () => 'browser', wantedQuality: () => 'original', noMkv: () => false, renderQualityMenu() {}, closeQualityMenu() {}, closeFsGuide() {}, qualityBtn: { hidden: true },
     fsElement: () => false, inPip: () => false, exitPip() {}, setTheme() {}, pageThemeColor: '#000', renderLibrary() {},
     pushOverlay: () => logs.push({ overlay: 'push' }), swapTopOverlay: () => logs.push({ overlay: 'swap' }),
     sleep: null, closeNightMenu() {}, renderNightMenu() {}, clearSleep() {}, sleepPause() {}, nightWanted: false, nightAvailable: () => false, night: { on: false, set() {} },

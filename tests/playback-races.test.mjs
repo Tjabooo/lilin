@@ -111,6 +111,7 @@ function casting() {
     $: () => ({ textContent: '', hidden: false }), airplayBtn: button,
     api: () => { const request = deferred(); requests.push(request); return request.promise; },
     swapSource: url => swaps.push(url),
+    refitAfterCast: async () => false,
   });
   vm.runInContext(between('function resetCasting(', '// Only the current source'), context);
   vm.runInContext(between('async function onWireless(', '\nconst ccBtn ='), context);
