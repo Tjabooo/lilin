@@ -92,6 +92,7 @@ import { createDetails, episodeCredits } from './details.js'; // details: More d
 import { createVibes } from './vibes.js'; // vibes: Discover's Moods
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
+import { noteMoving, queueJumpCandidate } from './move-queue.js';
 import { createTorrentLine, isLocalUrl } from './torrent-line.js';
 import { LateTrims } from './late-trim.js'; // a pack's trim, applied when its file list comes late
 import { SwarmClock, tunnelState, deadFor } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
@@ -8159,7 +8160,8 @@ async function checkSubtitleWants() {
   if (!QBIT_URL) return;
   await subtitles.processWants(async (hash) => {
     const [t] = await qbit(`/api/v2/torrents/info?hashes=${hash}`);
-    if (!t || t.progress < 1) return null;
+    if (!t) return jumpedMoves.get(hash)?.subtitleTargets || null; // copied out of qBittorrent's move queue by Lilin
+    if (t.progress < 1) return null;
     // Still on the scratch drive or being moved off it: subtitles saved now would stay behind there.
     if (BUSY_STATES.test(t.state || '') || (liveRoot(t) && t.save_path && !samePath(liveRoot(t), t.save_path))) return null;
     return subtitleTargets(t, await downloadSource(hash));
@@ -8578,6 +8580,80 @@ if (SCRATCH_DIR) {
   setInterval(scratchRound, 15000).unref();
   setTimeout(scratchRound, 5000).unref();
 }
+
+// ---------- finished downloads stuck in qBittorrent's move queue (move-queue.js) ----------
+// qBittorrent moves finished downloads off the scratch drive one at a time. A small one stuck in line behind a big
+// move is copied to its save path by Lilin, put in its people's libraries, then removed from qBittorrent with its
+// scratch copy. hash -> { subtitleTargets, at }: subtitles asked for with it still find their videos afterwards.
+const jumpedMoves = new Map();
+const movingSince = new Map(), jumpFailed = new Map();
+let jumpBusy = false;
+async function devOf(p) { try { return (await fs.promises.stat(p)).dev; } catch { return null; } }
+async function queueJumpRound() {
+  if (!SCRATCH_DIR || !QBIT_URL || !MEDIA_DIR || jumpBusy) return;
+  jumpBusy = true;
+  let t = null;
+  try {
+    for (const [hash, j] of jumpedMoves) if (Date.now() - j.at > 6 * 3600_000) jumpedMoves.delete(hash);
+    for (const [hash, at] of jumpFailed) if (Date.now() - at > 30 * 60_000) jumpFailed.delete(hash);
+    const torrents = await qbit('/api/v2/torrents/info');
+    noteMoving(movingSince, torrents);
+    const moving = torrents.filter((x) => x.state === 'moving');
+    if (moving.length < 2) return;
+    // Which move qBittorrent is working on: its files are turning up at the save path.
+    const started = new Set();
+    for (const m of moving) {
+      const files = await torrentFileMetadata(m, { fresh: true }).catch(() => []);
+      if (files.some((f) => { try { return fs.existsSync(torrentFilePath(m, f)); } catch { return false; } })) started.add(m.hash);
+    }
+    t = queueJumpCandidate({ torrents, scratchDir: SCRATCH_DIR, since: movingSince, started,
+      skip: new Set([...jumpFailed.keys(), ...[...upgrades.keys()], ...[...deletingDownloads]]) });
+    if (!t) return;
+    // Same drive: qBittorrent's move is a rename, nothing to gain.
+    const [from, to] = await Promise.all([devOf(t.download_path), devOf(t.save_path)]);
+    if (from == null || to == null || from === to) { jumpFailed.set(t.hash, Date.now()); return; }
+    const files = (await torrentFileMetadata(t, { fresh: true })).filter((f) => f.priority !== 0 && f.progress >= 1);
+    const pairs = files.map((f) => ({ f, src: torrentLivePath(t, f), dest: torrentFilePath(t, f) })).filter((p) => fileExists(p.src));
+    if (!pairs.length || pairs.some((p) => fs.existsSync(p.dest))) { jumpFailed.set(t.hash, Date.now()); return; }
+    console.log(`[move queue] "${t.name}" is waiting behind another move in qBittorrent: copying it to the library`);
+    const temps = [];
+    try {
+      for (const p of pairs) {
+        await fs.promises.mkdir(path.dirname(p.dest), { recursive: true });
+        const tmp = path.join(path.dirname(p.dest), `.${path.basename(p.dest)}.lilin-move`);
+        temps.push(tmp);
+        await fs.promises.copyFile(p.src, tmp);
+        if ((await fs.promises.stat(tmp)).size !== (await fs.promises.stat(p.src)).size) throw new Error(`${p.f.name}: copy came out the wrong size`);
+      }
+      // qBittorrent got to it after all while Lilin was copying: leave it to finish its own move.
+      const [now] = await qbit(`/api/v2/torrents/info?hashes=${t.hash}`);
+      if (!now || now.state !== 'moving' || pairs.some((p) => fs.existsSync(p.dest))) throw new Error('qBittorrent started moving it itself');
+      for (let i = 0; i < pairs.length; i++) await fs.promises.rename(temps[i], pairs[i].dest);
+    } catch (e) {
+      for (const tmp of temps) await fs.promises.rm(tmp, { force: true }).catch(() => {});
+      throw e;
+    }
+    // As if qBittorrent had moved it: finished, at its save path.
+    const moved = { ...t, state: 'stoppedUP', download_path: '', content_path: path.join(t.save_path, path.relative(t.download_path, t.content_path)) };
+    torrentFilesCache.delete(t.hash);
+    await claimCompletedTorrents([moved]);
+    const main = pairs.map((p) => p.dest).filter((d) => isVideo(d)).sort((a, b) => fs.statSync(b).size - fs.statSync(a).size)[0];
+    const subtitleTargetsFor = main ? await subtitleTargets(moved, main).catch(() => null) : null;
+    jumpedMoves.set(t.hash, { subtitleTargets: subtitleTargetsFor, at: Date.now() });
+    await deleteDownload(t, false);
+    // Its scratch copy: qBittorrent's queued move finds nothing left to move and drops the torrent.
+    for (const p of pairs) await fs.promises.rm(p.src, { force: true }).catch(() => {});
+    if (t.content_path && isInside(t.content_path, SCRATCH_DIR) && !samePath(t.content_path, SCRATCH_DIR)) {
+      await fs.promises.rm(t.content_path, { recursive: true, force: true }).catch(() => {});
+    }
+    invalidateLibrary();
+    console.log(`[move queue] "${t.name}" is in the library (copied ahead of qBittorrent's queue)`);
+    setTimeout(checkSubtitleWants, 5000).unref();
+  } catch (e) {
+    if (t) { jumpFailed.set(t.hash, Date.now()); console.warn(`[move queue] couldn't copy "${t.name}" ahead: ${e.message}`); }
+  } finally { jumpBusy = false; }
+}
+if (SCRATCH_DIR) setInterval(queueJumpRound, 20_000).unref();
 
 converter.startConverter({
   dataDir: DATA_DIR,
