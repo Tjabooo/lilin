@@ -469,6 +469,24 @@ const THEMES = {
   noir: { name: T('Noir'), bg: '#111111', surface: '#1B1B1B', raised: '#262626', line: '#333333', text: '#F2F2F2', muted: '#A0A0A0', accent: '#E8E8E8', alert: '#FF8A8A' },
   paper: { name: T('Paper'), bg: '#F7F2EA', surface: '#FFFDF9', raised: '#EFE7DB', line: '#DDD2C2', text: '#241A14', muted: '#6E6157', accent: '#C2410C', alert: '#B42318' },
   daylight: { name: T('Daylight'), bg: '#F2F5FA', surface: '#FFFFFF', raised: '#E5EBF4', line: '#D2DAE7', text: '#141B2B', muted: '#5A6478', accent: '#2563EB', alert: '#C0262D' },
+  // PATTERN's colour schemes (github.com/Tjabooo/pattern, the desktop theme switcher), same hex as its themes/*.toml
+  'pt-ember': { name: T('Ember'), bg: '#120D0A', surface: '#1B1410', raised: '#231A14', line: '#3A2C22', text: '#D8CBBF', muted: '#B2A397', accent: '#FF8C1A', alert: '#E5484D' },
+  'pt-neon': { name: T('Neon'), bg: '#0F0F1E', surface: '#1A1A2F', raised: '#1F1F36', line: '#2A2A45', text: '#E0E0F0', muted: '#9D9DBF', accent: '#9B5DE5', alert: '#FF5252' },
+  'pt-dogma': { name: T('Dogma'), bg: '#0B0F0E', surface: '#111816', raised: '#16201D', line: '#22332E', text: '#D3E2DC', muted: '#9DB3AA', accent: '#3FE08C', alert: '#E5484D' },
+  'pt-pattern-blue': { name: T('Pattern Blue'), bg: '#070B14', surface: '#0D1422', raised: '#121B2C', line: '#1C2A45', text: '#D6E2F5', muted: '#9FB1CF', accent: '#2F7BFF', alert: '#FF3B4E' },
+  'pt-seele': { name: T('SEELE'), bg: '#060606', surface: '#0E0E0E', raised: '#151515', line: '#272524', text: '#E8E2DA', muted: '#AAA39B', accent: '#E3132C', alert: '#FF4A3D' },
+  'pt-unit': { name: T('Unit-01'), bg: '#0D0A14', surface: '#161123', raised: '#1C162C', line: '#2B2342', text: '#E4DDF0', muted: '#AA9FC3', accent: '#93E43A', alert: '#FF5577' },
+  'pt-sakura': { name: T('Sakura'), bg: '#140D12', surface: '#1E141B', raised: '#261A22', line: '#3A2833', text: '#F2DFE7', muted: '#C6A9B6', accent: '#FF8FB4', alert: '#FF5A5F' },
+  'pt-matcha': { name: T('Matcha'), bg: '#0F120D', surface: '#171B14', raised: '#1E2219', line: '#2D3426', text: '#E5E7D6', muted: '#B5B9A3', accent: '#A9CA6A', alert: '#E2645A' },
+  'pt-abyss': { name: T('Abyss'), bg: '#030C13', surface: '#07151F', raised: '#0B1C28', line: '#132E3E', text: '#CFE8F0', muted: '#8FB5C3', accent: '#22D3EE', alert: '#FF5D73' },
+  'pt-glacier': { name: T('Glacier'), bg: '#0D1218', surface: '#141B23', raised: '#19222C', line: '#263240', text: '#DDE6EE', muted: '#A6B4C2', accent: '#8DC9EE', alert: '#EC6A76' },
+  'pt-tokyo': { name: T('Tokyo-3'), bg: '#0A0C12', surface: '#12151E', raised: '#181B26', line: '#252A38', text: '#E8E4D8', muted: '#ACA99B', accent: '#FFD034', alert: '#FF4D5E' },
+  'pt-copper': { name: T('Copper'), bg: '#0D1110', surface: '#141A18', raised: '#1A221F', line: '#28332F', text: '#DDE3DC', muted: '#A9B4AD', accent: '#4FC0A9', alert: '#E0605A' },
+  'pt-coral': { name: T('Coral'), bg: '#0B111C', surface: '#121A28', raised: '#172132', line: '#22304A', text: '#E3E9F2', muted: '#A9B5C9', accent: '#FF7466', alert: '#FF4D6A' },
+  'pt-mint-chip': { name: T('Mint Chip'), bg: '#120E0C', surface: '#1B1512', raised: '#231B17', line: '#362A24', text: '#EFE4DB', muted: '#C0B1A5', accent: '#7FE4B6', alert: '#EF5F67' },
+  'pt-merlot': { name: T('Merlot'), bg: '#120A0D', surface: '#1C1015', raised: '#25151B', line: '#3B2129', text: '#F1E0E3', muted: '#C4A8AE', accent: '#E0567A', alert: '#FF4F4F' },
+  'pt-graphite': { name: T('Graphite'), bg: '#0E0E0F', surface: '#161617', raised: '#1D1D1E', line: '#2D2D30', text: '#E6E6E6', muted: '#ABABAD', accent: '#F0F0F0', alert: '#FF5F57' },
+  'pt-paper': { name: T('Paper'), bg: '#F2EDE3', surface: '#E8E1D4', raised: '#DED6C7', line: '#C8BEA9', text: '#26221C', muted: '#4F4840', accent: '#D2452F', alert: '#B42318' },
 };
 const THEME_FIELDS = [['bg', T('Background')], ['surface', T('Panels')], ['text', T('Text')], ['accent', T('Accent')]];
 
