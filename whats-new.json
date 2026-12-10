@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-finished-hidden-mark",
+  "date": "2026-12-10",
+  "title": "Hidden shows are marked on your Finished shelf",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "See which finished shows only you can see",
+      "text": "Shows you hide from your profile were already left out of your Finished shows for everyone else. On your own profile they now carry the eye mark too, so you can tell at a glance."
+    }
+  ]
+},
+{
   "id": "2026-12-10-shelf-titles-narrow",
   "date": "2026-12-10",
   "title": "Row titles fit on smaller phones",

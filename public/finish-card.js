@@ -507,11 +507,16 @@ export function createFinishCard({ h, api, jsonPost, icon, people, me, playerEl,
     if (!items.length) return d.me ? ui.sectionBox('finished', T('Finished shows'), null, h('p', { class: 'pf-empty' }, T('Shows you finish get a stamp here.'))) : null;
     const more = ctx.finishedAll ? ctx.finishedMore : first.more;
     const of = d.me ? null : d.person;
+    // On your own shelf, shows you hide from your profile (profile-hidden.js) get the same eye mark as elsewhere:
+    // the server already leaves them out for everyone else.
+    const hiddenKeys = new Set(d.me ? d.hiddenKeys || [] : []);
     const item = (x) => {
       const title = x.card?.title || x.title;
-      const label = [title, x.ended ? T('Finished') : T('Season {0} finished', x.season), x.stars && starsWord(x.stars)].filter(Boolean).join(', ');
-      const btn = h('button', { type: 'button', class: 'pf-poster fc-stamped', 'aria-label': label, title },
+      const hid = hiddenKeys.has(x.key);
+      const label = [title, x.ended ? T('Finished') : T('Season {0} finished', x.season), x.stars && starsWord(x.stars), hid && T('Hidden from your profile. Only you see it here.')].filter(Boolean).join(', ');
+      const btn = h('button', { type: 'button', class: `pf-poster fc-stamped${hid ? ' is-hidden-title' : ''}`, 'aria-label': label, title },
         x.card?.poster ? h('img', { src: small(x.card.poster, 'w185'), alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'pf-poster-title' }, title),
+        hid && h('span', { class: 'pf-hidden-badge', 'aria-hidden': 'true' }, icon('eye-off')),
         h('span', { class: 'fc-mark', 'aria-hidden': 'true' }, stamp('', [], { plain: true })));
       btn.addEventListener('click', async () => {
         btn.disabled = true;
