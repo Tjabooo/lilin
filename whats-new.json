@@ -8,6 +8,11 @@
       "kind": "new",
       "title": "17 new colour themes",
       "text": "You → Appearance has the whole PATTERN set now: Ember, Neon, Dogma, Pattern Blue, SEELE, Unit-01, Sakura, Matcha, Abyss, Glacier, Tokyo-3, Copper, Coral, Mint Chip, Merlot, Graphite and the light Paper. Pick one and the whole app and its tab icon follow it."
+    },
+    {
+      "kind": "fix",
+      "title": "Morning glow in your theme's colour",
+      "text": "Before 11:00, Discover warms up with a soft glow. It was always orange and stopped short of the screen edges, so on blue themes it looked like a brown box. Now it glows in your theme's own accent colour, edge to edge."
     }
   ]
 },
