@@ -60,3 +60,21 @@ export function deadFor(t, { now = Date.now(), onlineSince = 0 } = {}) {
   const idle = onlineSince == null ? 0 : Math.max(0, now - Math.max(since, onlineSince));
   return { partial, since, idle };
 }
+
+// The torrent sites' seeder counts are often stale: 2026-12-10 The Twilight Zone (1959) singles were listed with 14-16
+// seeders, yet every tracker reported none and the few peers each lacked the same 8 % (E22 crawled to 92 % and stayed).
+// Two minutes after a pick starts, the trackers' own numbers decide: when every tracker that answers knows no seeder,
+// no seeder is connected and the peers it has can't make a whole copy between them, the pick is dead now.
+// trackers: /api/v2/torrents/trackers (DHT, PeX and LSD rows are skipped). onlineSince: as in deadFor.
+export const QUICK_SETTLE_MS = 2 * 60e3;
+export const QUICK_WITHIN_MS = 30 * 60e3; // only fresh picks: an older download has its other checks
+export function trackersSayDead(t, trackers = [], { now = Date.now(), onlineSince = 0 } = {}) {
+  if (!t || !(Number(t.progress) < 1) || t.num_seeds > 0) return false;
+  if (!['downloading', 'stalledDL', 'metaDL', 'forcedMetaDL', 'forcedDL'].includes(t.state)) return false;
+  if (Number(t.availability) >= 1) return false;
+  if (onlineSince == null) return false;
+  const added = (Number(t.added_on) || 0) * 1000;
+  if (!added || now - added > QUICK_WITHIN_MS || now - Math.max(added, onlineSince) < QUICK_SETTLE_MS) return false;
+  const answered = trackers.filter((r) => !/^\*\*/.test(String(r.url)) && r.status === 2 && Number(r.num_seeds) >= 0);
+  return answered.length > 0 && answered.every((r) => Number(r.num_seeds) === 0);
+}

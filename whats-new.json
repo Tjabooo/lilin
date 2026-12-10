@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-dead-picks",
+  "date": "2026-12-10",
+  "title": "Dead downloads get replaced in minutes",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "No more waiting on downloads nobody shares",
+      "text": "Torrent sites sometimes list seeders that are long gone. Lilin now checks with the trackers two minutes after a download starts, and if nobody has a full copy it switches to another release right away instead of waiting up to half an hour."
+    }
+  ]
+},
+{
   "id": "2026-12-10-remakes",
   "date": "2026-12-10",
   "title": "Remakes stay out of the original",

@@ -95,7 +95,7 @@ import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
 import { noteMoving, queueJumpCandidate, moveStatus } from './move-queue.js';
 import { createTorrentLine, isLocalUrl } from './torrent-line.js';
 import { LateTrims } from './late-trim.js'; // a pack's trim, applied when its file list comes late
-import { SwarmClock, tunnelState, deadFor } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
+import { SwarmClock, tunnelState, deadFor, trackersSayDead } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
 import { finishedAction, StuckAtEnd } from './finished-downloads.js';
 import { ErroredDownloads } from './errored-downloads.js'; // stopped on a file error: checked and started again
 import * as versions from './versions.js';
@@ -3357,10 +3357,18 @@ const TORRENT_VPN_STATUS = process.env.TORRENT_VPN_STATUS
 const swarmClock = new SwarmClock();
 async function deadSwarm(t, hash, lineUpSince = 0) {
   const onlineSince = swarmClock.since == null ? null : Math.max(swarmClock.since, lineUpSince);
-  const dead = deadFor(t, { onlineSince });
+  let dead = deadFor(t, { onlineSince });
+  if (dead && dead.idle < (dead.partial ? DEAD_PARTIAL_AFTER : DEAD_AFTER)) dead = null;
+  // A fresh pick the trackers say has no seeder at all (swarm-health.js trackersSayDead): dead now, not in 10-30 min.
+  let quick = false;
+  if (!dead && onlineSince != null && t.num_seeds === 0 && !(t.availability >= 1) && Date.now() - (t.added_on || 0) * 1000 < 31 * 60e3
+    && (smart.deadCandidate(hash) || savedPicks.has(hash))) {
+    const trackers = await qbit(`/api/v2/torrents/trackers?hash=${hash}`).catch(() => []);
+    quick = trackersSayDead(t, trackers, { onlineSince });
+    if (quick) dead = { partial: t.progress > 0, since: (t.added_on || 0) * 1000, idle: 0 };
+  }
   if (!dead) return false;
-  const { partial, since, idle } = dead;
-  if (idle < (partial ? DEAD_PARTIAL_AFTER : DEAD_AFTER)) return false;
+  const { since, idle } = dead;
   const saved = savedPicks.get(hash);
   const live = smart.deadCandidate(hash);
   const fromDisk = !live && saved && !saved.body?.retry && Date.now() - saved.at < PICK_TTL ? saved : null;
@@ -3384,7 +3392,8 @@ async function deadSwarm(t, hash, lineUpSince = 0) {
   if (rerun) {
     retried = rerun.user ? await startSmartFor(rerun.user, { ...rerun.body, retry: true }, { background: true }).then(() => true, (e) => { console.warn(`[swarm] ${t.name}: ${e.message}`); return false; }) : false;
   }
-  console.warn(`[swarm] removed ${t.name}: no seeders for ${Math.round((Date.now() - since) / 60e3)} min${retried ? '; looking for a release that has some' : ''}`);
+  const why = quick ? 'no tracker knows a seeder and its peers don’t have it all' : `no seeders for ${Math.round((Date.now() - since) / 60e3)} min`;
+  console.warn(`[swarm] removed ${t.name}: ${why}${retried ? '; looking for a release that has some' : ''}`);
   const ownerId = accounts.torrentRow(hash)?.user_id ?? accounts.userFromTags(t.tags);
   activity.record(SYSTEM, 'slow', `${String(t.name).slice(0, 200)} (no seeders)`, { user: accounts.userById(ownerId)?.email || 'Lilin' });
   return true;

@@ -83,3 +83,20 @@ test('the tunnel state comes from the watchdog’s status file; a stale or missi
     assert.equal(await tunnelState(file, T0), null);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('trackersSayDead: every answering tracker knows no seeder and the peers lack pieces', async () => {
+  const { trackersSayDead } = await import('../src/swarm-health.js');
+  const now = 10_000_000;
+  const t = { state: 'downloading', progress: 0.67, num_seeds: 0, availability: 0.922, added_on: (now - 5 * 60e3) / 1000 };
+  const trk = (seeds, status = 2) => ({ url: 'udp://tracker.example:1337/announce', status, num_seeds: seeds });
+  const dht = { url: '** [DHT] **', status: 2, num_seeds: 0 };
+  assert.equal(trackersSayDead(t, [dht, trk(0), trk(0), trk(-1, 4)], { now }), true);
+  assert.equal(trackersSayDead(t, [trk(0), trk(3)], { now }), false, 'one tracker knows a seeder');
+  assert.equal(trackersSayDead(t, [dht, trk(-1, 4)], { now }), false, 'no tracker answered');
+  assert.equal(trackersSayDead({ ...t, availability: 1.4 }, [trk(0)], { now }), false, 'the peers have it all between them');
+  assert.equal(trackersSayDead({ ...t, num_seeds: 1 }, [trk(0)], { now }), false, 'a seeder is connected');
+  assert.equal(trackersSayDead({ ...t, added_on: (now - 60e3) / 1000 }, [trk(0)], { now }), false, 'too soon');
+  assert.equal(trackersSayDead(t, [trk(0)], { now, onlineSince: now - 60e3 }), false, 'online too briefly');
+  assert.equal(trackersSayDead(t, [trk(0)], { now, onlineSince: null }), false, 'offline');
+  assert.equal(trackersSayDead({ ...t, added_on: (now - 40 * 60e3) / 1000 }, [trk(0)], { now }), false, 'not a fresh pick');
+});

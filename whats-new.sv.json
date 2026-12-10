@@ -1,4 +1,13 @@
 {
+  "2026-12-10-dead-picks": {
+    "title": "Döda nedladdningar byts ut på några minuter",
+    "items": {
+      "No more waiting on downloads nobody shares": {
+        "title": "Ingen mer väntan på nedladdningar som ingen delar",
+        "text": "Torrentsidor visar ibland seedare som sedan länge är borta. Lilin frågar nu trackerna två minuter efter att en nedladdning startat, och om ingen har en hel kopia byter den direkt till en annan release i stället för att vänta upp till en halvtimme."
+      }
+    }
+  },
   "2026-12-10-remakes": {
     "title": "Nyinspelningar håller sig borta från originalet",
     "items": {
