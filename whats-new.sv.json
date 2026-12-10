@@ -1,4 +1,13 @@
 {
+  "2026-12-11-keep-place": {
+    "title": "Du blir kvar där du var",
+    "items": {
+      "Sharper copy keeps your spot": {
+        "title": "Skarpare kopia behåller din plats",
+        "text": "När en film bytte till sin skarpare kopia mitt i kunde den börja om från början. Nu fortsätter den där du var, och spelaren försöker igen om en video inte tar hänsyn till var du slutade."
+      }
+    }
+  },
   "2026-12-10-keep-ahead": {
     "title": "Långa maratontittningar ligger före dig",
     "items": {

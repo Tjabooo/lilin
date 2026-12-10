@@ -6201,11 +6201,31 @@ function countPlayed() {
 }
 // Activity: how much of the video they jumped past this sitting. The position moved further than the video played
 // (media seconds, so 2x speed isn't a skip); rewinds count against it. Whole seconds, 0 when nothing was skipped.
+// Getting back to the resume point (by hand, when the start there didn't take) isn't a skip: the count starts at the
+// furthest of where the video began and where they had already got to.
 function skippedOf(s) {
   if (!s || s.startPos == null || party || !isFinite(video.currentTime)) return 0; // a watch party follows the host
   countPlayed();
-  return Math.max(0, Math.round(video.currentTime - s.startPos - (s.playedMedia || 0)));
+  return Math.max(0, Math.round(video.currentTime - Math.max(s.startPos, s.resumeTarget || 0) - (s.playedMedia || 0)));
 }
+// The resume point / a version switch's spot. Some sources ignore a seek this early (Chrome on a big MKV that
+// just arrived, a stream still starting): if the video starts playing near the beginning anyway, it's sent
+// there again, twice at most, unless they moved the playhead themselves meanwhile.
+function resumeAt(session, target) {
+  if (!(target > 0) || current !== session) return;
+  session.resumeTarget = target;
+  session.resumeTries = 0;
+  try { video.currentTime = target; } catch { /* not seekable yet: the checks below try again */ }
+}
+function checkResume() {
+  const s = current;
+  if (!s?.resumeTarget || party || s.resumeTries >= 2 || s.resumeSettled) return;
+  if (Math.abs(video.currentTime - s.resumeTarget) < 15) { s.resumeSettled = true; return; }
+  if (video.currentTime > 60) { s.resumeSettled = true; return; } // somewhere else on purpose
+  s.resumeTries++;
+  try { video.currentTime = s.resumeTarget; } catch { /* next event */ }
+}
+for (const ev of ['playing', 'canplay']) video.addEventListener(ev, checkResume);
 const watchAbout = (f) => ({ titleKey: titleKeyOf(f.season == null && f.tmdbId ? { tmdbId: f.tmdbId } : f) || undefined,
   title: f.filmTitle || f.canonicalTitle || f.title || f.name || '', season: f.season ?? null, episode: f.episode ?? null });
 
@@ -9028,11 +9048,10 @@ async function loadPlayerMedia(f, opts = {}) {
   renderQualityMenu();
   const onMeta = () => {
     if (party) { party.sync(); return; }
-    if (opts.startAt > 0) { video.currentTime = Math.min(opts.startAt, Math.max(0, video.duration - 1)); return; } // a version switch
+    const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 1) : Infinity;
+    if (opts.startAt > 0) { resumeAt(session, Math.min(opts.startAt, end)); return; } // a version switch
     const saved = savedProgress(session);
-    if (saved && saved.time > 30 && saved.time < video.duration - 90) {
-      video.currentTime = saved.time;
-    }
+    if (saved && saved.time > 30 && (!Number.isFinite(video.duration) || saved.time < video.duration - 90)) resumeAt(session, saved.time);
   };
   if (link.ext === 'm3u8' && !playsHls()) attachStream(session, link.url, onMeta, f);
   else setPlayerSource(link.url, session, onMeta);

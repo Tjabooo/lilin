@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-11-keep-place",
+  "date": "2026-12-11",
+  "title": "Your place stays put",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Sharper copy keeps your spot",
+      "text": "When a film switched to its sharper copy partway through, it could start over from the beginning. It now carries on where you were, and the player tries again if a video ignores your resume point."
+    }
+  ]
+},
+{
   "id": "2026-12-10-keep-ahead",
   "date": "2026-12-10",
   "title": "Long binges stay ahead of you",
