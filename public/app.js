@@ -4469,6 +4469,10 @@ const tasteUi = createTaste({ h, icon, toast, api, cachedApi, getTaste: () => ta
   saveTaste: async (taste) => { try { state.me = (await api('/api/me', jsonPost({ taste }))).me; if (state.view === 'you') renderYouRows(); } catch (err) { toast(err.message); } } });
 const holidayUi = createHoliday({ h, cachedApi, carousel, titleCard, owned: (t) => isInstant(t), openVibe: (v, type) => vibesUi.open(v, type) });
 const daypartUi = createDaypart({ h, cachedApi, carousel, titleCard, owned: (t) => isInstant(t), openVibe: (v, type) => vibesUi.open(v, type) });
+// The look follows the clock on its own, not only when Discover draws the daypart row: a holiday week's row takes
+// that slot, so the glow used to show up only after a redraw (a theme pick) and vanish on reload (2026-12-10).
+daypartUi.apply();
+setInterval(() => daypartUi.apply(), 5 * 60 * 1000);
 
 // The subtitles the phone player would turn on by itself (see its subtitle setup), so a TV starts with
 // them too: the last used language when it's already saved for this video, else the one from Settings.
