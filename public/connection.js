@@ -3,8 +3,8 @@
 // bitrate needs more than about 70 % of that would stall, so playback picks a lighter version of the title,
 // or the live 1080p/720p stream of the file when every version is too heavy. Someone far away (another
 // continent, through Cloudflare) gets something that plays; someone at home still gets the 4K.
-// The result is fresh for 15 minutes. The last result is also kept across visits: when a new test can't finish in
-// time (a far, laggy line is exactly where it can't), that last result counts. A slow line doesn't become fast by waiting.
+// The result is fresh for 15 minutes and also kept across visits. A test that can't finish in time counts as what it
+// measured so far (a slow line is exactly where it can't finish): speedWithin.
 
 const KEY = 'lilin:speed';
 const FRESH_MS = 15 * 60_000;
@@ -54,15 +54,25 @@ export function noteSlowLine(mbps) {
   if (mbps > 0 && !(have > 0 && have <= mbps)) remember(mbps);
 }
 
-// The speed when it's known within `wait` ms. A test that takes longer means a slow or laggy line (floreo 12-10, the
-// Philippines: no answer in 3 s, so the 4K copy played and froze 79 times): then the last result from an earlier
-// visit counts, and with none at all Play waits for this test to end (a few seconds, once) rather than guess.
+// The speed when it's known within `wait` ms. A test still running by then IS the answer (Oliver 12-10): 8 MB that
+// don't arrive in 3 s mean a line under ~20 Mbps, too slow for 4K anyway. So Play never waits longer: it takes the
+// rate measured so far; with no bytes at all, the last result from an earlier visit; with none of that, a slow line
+// (floreo 12-10, the Philippines: no answer in 3 s used to mean "unknown", the 4K copy played and froze 79 times).
+const SLOW_GUESS_MBPS = 3;
 export function speedWithin(wait = 3000) {
   const have = knownMbps();
   if (have) return Promise.resolve(have);
-  const test = measureSpeed();
-  return Promise.race([test, new Promise((r) => setTimeout(() => r(undefined), wait))])
-    .then((mbps) => mbps || cached({ stale: true })?.mbps || (mbps === undefined ? test : null));
+  return Promise.race([measureSpeed(), new Promise((r) => setTimeout(() => r(undefined), wait))])
+    .then((mbps) => mbps || partialMbps() || cached({ stale: true })?.mbps || SLOW_GUESS_MBPS);
+}
+
+// The running test's rate so far (null before it has two pieces of data to time).
+let progress = null;
+function partialMbps() {
+  const p = progress;
+  if (!p?.start || !p.bytes) return null;
+  const secs = (performance.now() - p.start) / 1000;
+  return secs > 0.05 ? Math.round((p.bytes * 8) / secs / 1e4) / 100 : null;
 }
 
 async function runTest() {
@@ -74,12 +84,13 @@ async function runTest() {
     const reader = r.body.getReader();
     // Timed from the first bytes, so the round trip to the server doesn't count as slowness.
     let start = 0, bytes = 0, first = 0;
+    const p = progress = { start: 0, bytes: 0 };
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       const t = performance.now();
-      if (!start) { start = t; first = value.length; continue; }
-      bytes += value.length;
+      if (!start) { start = p.start = t; first = value.length; continue; }
+      bytes = p.bytes += value.length;
       if (t - start > TEST_MS) { reader.cancel().catch(() => {}); break; }
     }
     const secs = (performance.now() - start) / 1000;
@@ -87,7 +98,7 @@ async function runTest() {
     if (!bytes) return first ? FAST_MBPS * 2 : null;
     if (secs < 0.05) return FAST_MBPS * 2;
     return Math.round((bytes * 8) / secs / 1e4) / 100;
-  } finally { clearTimeout(stop); }
+  } finally { clearTimeout(stop); progress = null; }
 }
 
 // True when this connection can't carry a 4K file (so 4K isn't fetched or switched to for this viewer).

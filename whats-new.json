@@ -7,7 +7,7 @@
     {
       "kind": "improved",
       "title": "Picks what your connection can carry",
-      "text": "Lilin checks your connection before a video starts and plays the version that won't freeze. On a slow or far-away connection, where that check takes longer, it now waits a moment or uses your last result instead of guessing and starting the biggest file."
+      "text": "Lilin checks your connection before a video starts and plays the version that won't freeze. If that check can't finish within a few seconds, Lilin now takes it as a slow connection and starts a lighter version, instead of guessing and starting the biggest file."
     },
     {
       "kind": "improved",

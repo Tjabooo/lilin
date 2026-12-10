@@ -4,7 +4,7 @@
     "items": {
       "Picks what your connection can carry": {
         "title": "Väljer det din uppkoppling klarar",
-        "text": "Lilin testar din uppkoppling innan en video startar och spelar den version som inte fryser. På en långsam eller avlägsen uppkoppling, där testet tar längre tid, väntar den nu ett ögonblick eller använder ditt senaste resultat i stället för att gissa och starta den största filen."
+        "text": "Lilin testar din uppkoppling innan en video startar och spelar den version som inte fryser. Hinner testet inte bli klart på några sekunder tolkar Lilin det nu som en långsam uppkoppling och startar en lättare version, i stället för att gissa och starta den största filen."
       },
       "Keeps stepping down until it's smooth": {
         "title": "Går ner tills det flyter",
