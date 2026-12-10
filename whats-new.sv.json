@@ -1,4 +1,13 @@
 {
+  "2026-12-11-offline-page": {
+    "title": "En riktig sida när Lilin är borta",
+    "items": {
+      "No more error screens when Lilin is down": {
+        "title": "Inga fler felsidor när Lilin ligger nere",
+        "text": "Om du öppnar Lilin när du är offline, medan den startar om eller under underhåll får du nu en Lilin-sida som säger vad det är (med en kommentar och en tid vid planerat underhåll) i stället för ett fel från webbläsaren eller Cloudflare. Den laddas om av sig själv så fort Lilin är tillbaka. Fungerar när du har öppnat Lilin en gång efter den här uppdateringen."
+      }
+    }
+  },
   "2026-12-11-keep-place": {
     "title": "Du blir kvar där du var",
     "items": {

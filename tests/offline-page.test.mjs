@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { createServer, parseUntil, parseArgs } from '../maintenance.js';
+
+// ---------- sw.js: page loads fall back to the stored offline page ----------
+
+function loadWorker({ network }) {
+  const handlers = {};
+  const store = new Map();
+  const cache = {
+    match: async (url) => store.get(url)?.clone(),
+    put: async (url, res) => { store.set(url, res); },
+  };
+  const self = {
+    location: { origin: 'https://lilin.test' },
+    addEventListener: (type, fn) => { handlers[type] = fn; },
+    registration: { navigationPreload: { enable: async () => {} } },
+    clients: { claim: async () => {} },
+    skipWaiting: () => {},
+  };
+  const ctx = {
+    self, URL, Response, console,
+    caches: { open: async () => cache, keys: async () => [], delete: async () => true, match: async (url) => store.get(url)?.clone() },
+    fetch: async (req) => network(typeof req === 'string' ? req : req.url),
+    atob, Uint8Array,
+  };
+  vm.runInNewContext(fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), ctx);
+  return { handlers, store };
+}
+
+async function install(worker) {
+  let done;
+  worker.handlers.install({ waitUntil: (p) => { done = p; } });
+  await done;
+}
+
+async function navigate(worker, url = 'https://lilin.test/title/1') {
+  let response;
+  const waits = [];
+  worker.handlers.fetch({
+    request: { method: 'GET', mode: 'navigate', url },
+    preloadResponse: Promise.resolve(undefined),
+    respondWith: (p) => { response = p; },
+    waitUntil: (p) => waits.push(p),
+  });
+  const res = await response;
+  await Promise.all(waits);
+  return res;
+}
+
+test('sw.js stores the offline page and shows it when Lilin is down or unreachable', async () => {
+  let mode = 'up';
+  const worker = loadWorker({ network: async (url) => {
+    if (mode === 'offline') throw new TypeError('Failed to fetch');
+    if (mode === 'down' && !url.includes('offline')) return new Response('cloudflare 502', { status: 502 });
+    return new Response(url.endsWith('/offline.html') ? 'OFFLINE PAGE' : 'app', { status: 200 });
+  } });
+  await install(worker);
+  assert.ok(worker.store.has('/offline.html'));
+
+  assert.equal(await (await navigate(worker)).text(), 'app');
+  mode = 'down';
+  assert.equal(await (await navigate(worker)).text(), 'OFFLINE PAGE');
+  mode = 'offline';
+  assert.equal(await (await navigate(worker)).text(), 'OFFLINE PAGE');
+});
+
+test('sw.js passes normal errors through and fills the page in later if install could not', async () => {
+  let failOffline = true;
+  const worker = loadWorker({ network: async (url) => {
+    if (url.endsWith('/offline.html') && failOffline) throw new TypeError('signed out');
+    return new Response(url.includes('missing') ? 'not found' : 'app', { status: url.includes('missing') ? 404 : 200 });
+  } });
+  await install(worker); // must not throw: push has to keep working
+  assert.ok(!worker.store.has('/offline.html'));
+  assert.equal((await navigate(worker, 'https://lilin.test/missing')).status, 404);
+  failOffline = false;
+  await navigate(worker);
+  assert.ok(worker.store.has('/offline.html'));
+});
+
+test('sw.js leaves API calls and other sites alone', () => {
+  const worker = loadWorker({ network: async () => new Response('x') });
+  for (const request of [
+    { method: 'GET', mode: 'cors', url: 'https://lilin.test/api/library' },
+    { method: 'POST', mode: 'navigate', url: 'https://lilin.test/login' },
+    { method: 'GET', mode: 'navigate', url: 'https://elsewhere.test/' },
+  ]) {
+    let called = false;
+    worker.handlers.fetch({ request, respondWith: () => { called = true; }, waitUntil: () => {} });
+    assert.equal(called, false, request.url);
+  }
+});
+
+// ---------- maintenance.js ----------
+
+test('parseUntil reads clock times, durations and dates', () => {
+  const now = new Date(2026, 11, 11, 12, 0);
+  assert.equal(parseUntil('18:30', now).getHours(), 18);
+  assert.equal(parseUntil('18:30', now).getDate(), 11);
+  assert.equal(parseUntil('09:00', now).getDate(), 12); // already passed today: tomorrow
+  assert.equal(parseUntil('2h', now) - now, 2 * 3600e3);
+  assert.equal(parseUntil('45m', now) - now, 45 * 60e3);
+  assert.equal(parseUntil('', now), null);
+  assert.throws(() => parseUntil('soonish', now));
+  assert.deepEqual(parseArgs(['on', '--note', 'New disk']).note, 'New disk');
+});
+
+test('the maintenance stand-in answers pages with offline.html and the API with maintenance JSON', async () => {
+  const until = new Date(Date.now() + 3600e3);
+  const server = createServer({ note: 'Swapping a disk', until });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const health = await fetch(`${base}/api/health`);
+    assert.equal(health.status, 503);
+    const data = await health.json();
+    assert.equal(data.status, 'maintenance');
+    assert.equal(data.note, 'Swapping a disk');
+    assert.equal(data.until, until.toISOString());
+    assert.ok(Number(health.headers.get('retry-after')) >= 30);
+
+    const page = await fetch(`${base}/title/5`);
+    assert.equal(page.status, 503);
+    assert.match(await page.text(), /lilin:offline-reload/);
+
+    const font = await fetch(`${base}/fonts/bricolage-grotesque-latin.woff2`);
+    assert.equal(font.status, 200);
+    assert.equal(font.headers.get('content-type'), 'font/woff2');
+  } finally {
+    server.close();
+  }
+});

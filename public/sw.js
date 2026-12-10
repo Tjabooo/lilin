@@ -1,7 +1,66 @@
 // Lilin's service worker: shows notifications (push.js on the server) and opens Lilin when one
-// is tapped. It caches nothing and doesn't touch page loads, so updates still arrive right away.
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+// is tapped. It also keeps one page for bad moments: when a page load can't reach Lilin (no internet,
+// or Cloudflare answers 502/52x because the server is restarting or down for maintenance), it shows
+// offline.html instead of a browser or Cloudflare error. That page works out which of those it is and
+// reloads once Lilin answers. Page loads always go to the network first and nothing else is cached,
+// so updates still arrive right away.
+// Bump OFFLINE_CACHE when offline.html changes: a changed sw.js makes browsers fetch the new copy.
+const OFFLINE_CACHE = 'lilin-offline-v1';
+const OFFLINE_URL = '/offline.html';
+const OFFLINE_ASSETS = [OFFLINE_URL, '/fonts/bricolage-grotesque-latin.woff2'];
+// What a page load gets when the server is unreachable or stopped: gateway errors and Cloudflare's 52x/530.
+const DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
+
+// Stores the offline page. Never fails the install over it (push must keep working): a page load later fills it in.
+async function keepOfflineCopy({ force = false } = {}) {
+  try {
+    const cache = await caches.open(OFFLINE_CACHE);
+    await Promise.all(OFFLINE_ASSETS.map(async (url) => {
+      if (!force && await cache.match(url)) return;
+      const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
+      if (res.ok && !res.redirected) await cache.put(url, res); // never a sign-in page
+    }));
+  } catch { /* signed out or offline right now: try again on a later page load */ }
+}
+
+self.addEventListener('install', (event) => event.waitUntil(keepOfflineCopy({ force: true }).then(() => self.skipWaiting())));
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  for (const name of await caches.keys()) if (name.startsWith('lilin-offline-') && name !== OFFLINE_CACHE) await caches.delete(name);
+  // Starts the page request while the worker boots, so passing page loads through costs no time.
+  await self.registration.navigationPreload?.enable().catch(() => {});
+  await self.clients.claim();
+})()));
+
+async function offlinePage() {
+  return caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE });
+}
+
+async function pageLoad(event) {
+  try {
+    const res = (await event.preloadResponse) || await fetch(event.request);
+    if (!DOWN.has(res.status)) {
+      event.waitUntil(keepOfflineCopy());
+      return res;
+    }
+    return (await offlinePage()) || res;
+  } catch {
+    return (await offlinePage()) || Response.error();
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (req.mode === 'navigate') {
+    event.respondWith(pageLoad(event));
+  } else if (OFFLINE_ASSETS.includes(url.pathname) && url.pathname !== OFFLINE_URL) {
+    // The offline page's font: from the network as usual, from the stored copy when the server is gone.
+    event.respondWith(fetch(req).then((res) => (DOWN.has(res.status) ? Promise.reject(res) : res))
+      .catch(async (res) => (await caches.match(url.pathname, { cacheName: OFFLINE_CACHE })) || (res instanceof Response ? res : Response.error())));
+  }
+});
 
 self.addEventListener('push', (event) => {
   let data = {};

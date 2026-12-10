@@ -120,6 +120,18 @@ Settings live in `.env` (or the container environment). The ones most people set
 
 Every setting: [docs/configuration.md](docs/configuration.md).
 
+### Maintenance and downtime
+
+Browsers that have opened Lilin keep a small offline page: if Lilin can't be reached (no internet, a
+restart, a gateway error), they show it instead of a browser error, with what's wrong, and reload once
+Lilin is back. For planned downtime, put up a maintenance notice on Lilin's port:
+
+```sh
+node maintenance.js on --note "Swapping a disk" --until 18:30   # stops Lilin (systemd user service)
+node maintenance.js off                                          # stand-in off, Lilin back on
+node maintenance.js serve --note "..."                           # any other setup: stop Lilin yourself first
+```
+
 ## Platforms
 
 Windows 10/11, Debian/Ubuntu, Fedora, Arch, macOS (Intel and Apple silicon), Raspberry Pi 4/5 (64-bit),

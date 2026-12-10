@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-11-offline-page",
+  "date": "2026-12-11",
+  "title": "A proper page when Lilin is away",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "No more error screens when Lilin is down",
+      "text": "If you open Lilin while you're offline, while it's restarting or during maintenance, you now get a Lilin page that says which one it is (with a note and a time for planned maintenance) instead of a browser or Cloudflare error. It reloads by itself as soon as Lilin is back. Works once you've opened Lilin once after this update."
+    }
+  ]
+},
+{
   "id": "2026-12-11-keep-place",
   "date": "2026-12-11",
   "title": "Your place stays put",

@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+// Maintenance mode: while Lilin is stopped on purpose, a tiny stand-in answers on Lilin's port so visitors see
+// "Scheduled maintenance" (public/offline.html, with your note and when it's back) instead of a gateway error.
+//
+//   node maintenance.js on [--note TEXT] [--until 18:30|2h|45m|ISO]   stop Lilin, start the stand-in (systemd user service)
+//   node maintenance.js off                                            stop the stand-in, start Lilin again
+//   node maintenance.js serve [--note TEXT] [--until ...]              run the stand-in in this terminal (any setup)
+//
+// The stand-in answers /api/health and every other /api/* with 503 {"status":"maintenance", ...}; offline.html
+// reads that, and the apps' service worker shows its stored copy of the same page. No dependencies.
+import './src/env.js';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { APP_DIR } from './src/env.js';
+
+const UNIT = 'lilin.service';
+const STAND_IN = 'lilin-maintenance';
+const PUBLIC = path.join(APP_DIR, 'public');
+// Files the maintenance page itself needs. Everything else gets the page (or JSON under /api/).
+const FILES = {
+  '/offline.html': 'text/html; charset=utf-8',
+  '/fonts/bricolage-grotesque-latin.woff2': 'font/woff2',
+  '/favicon.svg': 'image/svg+xml',
+  '/icon-192.png': 'image/png',
+  '/apple-touch-icon.png': 'image/png',
+};
+
+// "18:30" = the next 18:30, "2h"/"45m" = from now, anything else is handed to Date.
+export function parseUntil(text, now = new Date()) {
+  const s = String(text || '').trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (m) {
+    const d = new Date(now);
+    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    if (d <= now) d.setDate(d.getDate() + 1);
+    return d;
+  }
+  m = s.match(/^(\d+(?:\.\d+)?)\s*(m|min|h|hr|d)$/i);
+  if (m) {
+    const unit = { m: 60e3, min: 60e3, h: 3600e3, hr: 3600e3, d: 86400e3 }[m[2].toLowerCase()];
+    return new Date(now.getTime() + Number(m[1]) * unit);
+  }
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) throw new Error(`--until: can't read "${s}" (use 18:30, 2h, 45m or a date)`);
+  return d;
+}
+
+export function parseArgs(argv) {
+  const out = { command: argv[0] || 'help', note: '', until: null };
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--note') out.note = argv[++i] ?? '';
+    else if (a === '--until') out.until = parseUntil(argv[++i]);
+    else throw new Error(`Unknown option ${a}`);
+  }
+  return out;
+}
+
+// The stand-in server. Returns the http.Server (tests listen on port 0).
+export function createServer({ note = '', until = null, since = new Date(), publicDir = PUBLIC } = {}) {
+  const body = JSON.stringify({ status: 'maintenance', note, until: until ? until.toISOString() : null, since: since.toISOString() });
+  const retryAfter = () => String(until ? Math.max(30, Math.min(3600, Math.round((until - Date.now()) / 1000))) : 300);
+  return http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const head = { 'Cache-Control': 'no-store', 'Retry-After': retryAfter(), 'X-Lilin-Maintenance': '1' };
+    if (url.pathname in FILES && url.pathname !== '/offline.html') {
+      fs.readFile(path.join(publicDir, url.pathname), (err, data) => {
+        if (err) { res.writeHead(404, head); res.end(); return; }
+        res.writeHead(200, { 'Content-Type': FILES[url.pathname], 'Cache-Control': 'no-cache' });
+        res.end(req.method === 'HEAD' ? undefined : data);
+      });
+      return;
+    }
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/c/')) {
+      res.writeHead(503, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(req.method === 'HEAD' ? undefined : body);
+      return;
+    }
+    fs.readFile(path.join(publicDir, 'offline.html'), (err, data) => {
+      res.writeHead(503, { ...head, 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(req.method === 'HEAD' ? undefined : (err ? 'Lilin is down for maintenance.' : data));
+    });
+  });
+}
+
+function serve({ note, until }) {
+  const port = process.env.PORT?.trim() === '0' ? 0 : Number(process.env.PORT) || 8080;
+  const host = process.env.HOST || '0.0.0.0';
+  const server = createServer({ note, until });
+  server.on('error', (e) => {
+    console.error(e.code === 'EADDRINUSE' ? `Port ${port} is taken: stop Lilin first.` : e.message);
+    process.exit(1);
+  });
+  server.listen(port, host, () => {
+    console.log(`Maintenance page on http://${host}:${server.address().port}${until ? ` (back around ${until.toLocaleString()})` : ''}`);
+  });
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));
+}
+
+const run = (cmd, { quiet = false } = {}) => {
+  const r = spawnSync(cmd[0], cmd.slice(1), { stdio: quiet ? 'ignore' : 'inherit' });
+  return r.status === 0;
+};
+const userUnit = () => process.platform === 'linux' && run(['systemctl', '--user', 'cat', UNIT], { quiet: true });
+
+function on({ note, until }) {
+  const args = ['serve', ...(note ? ['--note', note] : []), ...(until ? ['--until', until.toISOString()] : [])];
+  if (!userUnit()) {
+    console.log('Lilin isn\'t a systemd user service here. Stop Lilin your usual way, then run:');
+    console.log(`  node maintenance.js ${args.map((a) => JSON.stringify(a)).join(' ')}`);
+    return 1;
+  }
+  run(['systemctl', '--user', 'reset-failed', `${STAND_IN}.service`], { quiet: true });
+  if (!run(['systemctl', '--user', 'stop', UNIT])) return 1;
+  const ok = run(['systemd-run', '--user', `--unit=${STAND_IN}`, `--working-directory=${APP_DIR}`, '--collect', '--quiet',
+    process.execPath, path.join(APP_DIR, 'maintenance.js'), ...args]);
+  if (!ok) { run(['systemctl', '--user', 'start', UNIT]); console.error('The maintenance page did not start: Lilin is back on.'); return 1; }
+  console.log(`Lilin is stopped and the maintenance page is up. End it with: node maintenance.js off`);
+  return 0;
+}
+
+function off() {
+  if (!userUnit()) { console.log('Stop the maintenance page (Ctrl+C where it runs), then start Lilin your usual way.'); return 1; }
+  run(['systemctl', '--user', 'stop', `${STAND_IN}.service`], { quiet: true });
+  if (!run(['systemctl', '--user', 'start', UNIT])) return 1;
+  console.log('Maintenance page stopped, Lilin started.');
+  return 0;
+}
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('maintenance.js')) {
+  try {
+    const opts = parseArgs(process.argv.slice(2));
+    if (opts.command === 'serve') serve(opts);
+    else if (opts.command === 'on') process.exitCode = on(opts);
+    else if (opts.command === 'off') process.exitCode = off();
+    else { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 8).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); }
+  } catch (e) {
+    console.error(e.message);
+    process.exitCode = 2;
+  }
+}

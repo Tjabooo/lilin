@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#140A14">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <title>Lilin</title>
+  <!-- Shown when Lilin can't be reached: sw.js keeps a copy for when the server (or the internet) is gone, and
+       maintenance.js serves it while Lilin is stopped on purpose. Self-contained apart from the cached font.
+       It works out why (no internet, server down, maintenance), says so, and reloads once Lilin answers again. -->
+  <style>
+    @font-face {
+      font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 200 800; font-stretch: 75% 100%; font-display: swap;
+      src: url(/fonts/bricolage-grotesque-latin.woff2) format("woff2");
+    }
+    :root {
+      --velvet: #140A14; --curtain: #1D121C; --seat: #2A1C28; --line: #3A2A36;
+      --paper: #EFE8E1; --dust: #B8AAB2; --bulb: #FB2C16; --on-bulb: #140A14; --ok: #6fcf8f;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--velvet); color: var(--paper);
+      font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+      display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+      -webkit-font-smoothing: antialiased;
+    }
+    main { width: 100%; max-width: 440px; }
+    .mark { display: flex; align-items: center; gap: 12px; margin-bottom: 40px; color: var(--dust); }
+    .mark svg { width: 34px; height: 34px; display: block; }
+    .mark span { font-weight: 750; font-stretch: 80%; font-size: 20px; letter-spacing: .02em; color: var(--paper); }
+    .kicker {
+      display: inline-flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 700; letter-spacing: .14em;
+      text-transform: uppercase; color: var(--dust); margin: 0 0 14px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bulb); box-shadow: 0 0 0 0 var(--bulb); animation: pulse 2s ease-out infinite; }
+    [data-state="maintenance"] .dot { background: var(--dust); animation: none; }
+    [data-state="checking"] .dot { background: var(--dust); }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bulb) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 10px transparent; } }
+    @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+    h1 { font-size: clamp(30px, 8vw, 40px); line-height: 1.05; font-weight: 750; font-stretch: 85%; margin: 0 0 14px; letter-spacing: -.01em; }
+    p { margin: 0; color: var(--dust); font-size: 16px; line-height: 1.5; }
+    .note {
+      margin-top: 20px; padding: 14px 16px; border-radius: 12px; background: var(--curtain); border: 1px solid var(--line);
+      color: var(--paper); white-space: pre-line; overflow-wrap: anywhere;
+    }
+    .note:empty, .until:empty { display: none; }
+    .until { margin-top: 12px; color: var(--paper); font-weight: 600; }
+    .row { display: flex; align-items: center; gap: 16px; margin-top: 32px; flex-wrap: wrap; }
+    button {
+      font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 999px; padding: 12px 22px; cursor: pointer;
+      background: var(--bulb); color: var(--on-bulb-bold, #fff);
+    }
+    button:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+    button[disabled] { opacity: .6; cursor: default; }
+    .status { font-size: 14px; color: var(--dust); font-variant-numeric: tabular-nums; }
+    [hidden] { display: none !important; }
+  </style>
+  <script>
+    // The theme picked in Settings (the same copy index.html applies), so this page matches the app.
+    try {
+      const t = JSON.parse(localStorage.getItem('lilin:theme'));
+      if (t && t.vars) {
+        for (const k in t.vars) document.documentElement.style.setProperty(k, t.vars[k]);
+        document.documentElement.style.colorScheme = t.scheme;
+        document.querySelector('meta[name="theme-color"]').content = t.vars['--velvet'];
+      }
+    } catch { /* storage blocked: default colours */ }
+  </script>
+</head>
+<body>
+  <main id="page" data-state="checking" aria-live="polite">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 1024 1024"><path fill="currentColor" opacity=".18" d="M160 0H1024V864L864 1024H0V160Z"/><path fill="var(--paper)" d="M168 176H292V788H168Z M128 176H332V206H128Z M291 758L418 758L488 648L488 788L291 788Z M488 176H518V788H488Z M488 176L632 176L848 852L704 852Z M818 176H848V852H818Z M788 176H878V206H788Z M458 176H498V206H458Z"/><rect x="128" y="836" width="300" height="52" fill="var(--bulb)"/><rect x="452" y="836" width="52" height="52" fill="var(--bulb)"/></svg>
+      <span>Lilin</span>
+    </div>
+    <p class="kicker"><span class="dot"></span><span id="kicker"></span></p>
+    <h1 id="title"></h1>
+    <p id="body"></p>
+    <p class="until" id="until"></p>
+    <p class="note" id="note"></p>
+    <div class="row">
+      <button id="retry" type="button"></button>
+      <span class="status" id="status"></span>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const lang = (() => {
+        try {
+          return localStorage.getItem('lilin:lang') || (document.cookie.match(/(?:^|;\s*)lilin_lang=(\w+)/) || [])[1]
+            || (/^sv\b/i.test(navigator.language) ? 'sv' : 'en');
+        } catch { return /^sv\b/i.test(navigator.language) ? 'sv' : 'en'; }
+      })() === 'sv' ? 'sv' : 'en';
+      document.documentElement.lang = lang;
+
+      const TEXT = {
+        en: {
+          checking: ['Checking', 'Reaching Lilin…', 'One moment.'],
+          offline: ['No connection', "You're offline", "Lilin can't be reached without internet. This page reloads by itself once you're connected again."],
+          down: ['Back soon', 'Lilin is down for a moment', "The server isn't answering. Usually that's a restart that takes under a minute. This page reloads by itself when it's back."],
+          maintenance: ['Scheduled maintenance', 'Lilin is getting some work done', 'Your lists, progress and downloads are safe. This page reloads by itself when Lilin is back.'],
+          error: ['Something went wrong', 'Lilin answered with an error', 'The server is up but this page failed to load. Try again in a moment.'],
+          retry: 'Try now', retrying: 'Checking…',
+          next: (s) => `Checking again in ${s} s`,
+          waitOnline: 'Waiting for a connection',
+          until: (t) => `Back around ${t}`,
+        },
+        sv: {
+          checking: ['Kollar', 'Ansluter till Lilin…', 'Ett ögonblick.'],
+          offline: ['Ingen anslutning', 'Du är offline', 'Lilin går inte att nå utan internet. Sidan laddas om av sig själv när du är uppkopplad igen.'],
+          down: ['Strax tillbaka', 'Lilin ligger nere en stund', 'Servern svarar inte. Oftast är det en omstart som tar under en minut. Sidan laddas om av sig själv när den är tillbaka.'],
+          maintenance: ['Planerat underhåll', 'Lilin får lite underhåll', 'Dina listor, var du är i serier och dina nedladdningar är kvar. Sidan laddas om av sig själv när Lilin är tillbaka.'],
+          error: ['Något gick fel', 'Lilin svarade med ett fel', 'Servern är uppe men sidan gick inte att ladda. Försök igen om en stund.'],
+          retry: 'Försök nu', retrying: 'Kollar…',
+          next: (s) => `Kollar igen om ${s} s`,
+          waitOnline: 'Väntar på anslutning',
+          until: (t) => `Tillbaka runt ${t}`,
+        },
+      }[lang];
+
+      const $ = (id) => document.getElementById(id);
+      const page = $('page');
+      const retry = $('retry');
+      retry.textContent = TEXT.retry;
+
+      function show(state, info = {}) {
+        page.dataset.state = state;
+        const [kicker, title, body] = TEXT[state];
+        $('kicker').textContent = kicker;
+        $('title').textContent = title;
+        $('body').textContent = body;
+        $('note').textContent = state === 'maintenance' ? String(info.note || '') : '';
+        let until = '';
+        if (state === 'maintenance' && info.until) {
+          const d = new Date(info.until);
+          if (!Number.isNaN(d.getTime()) && d > Date.now()) {
+            const sameDay = d.toDateString() === new Date().toDateString();
+            until = TEXT.until(d.toLocaleString(lang === 'sv' ? 'sv-SE' : undefined, sameDay
+              ? { hour: '2-digit', minute: '2-digit' }
+              : { weekday: 'short', hour: '2-digit', minute: '2-digit' }));
+          }
+        }
+        $('until').textContent = until;
+        document.title = `Lilin · ${title}`;
+      }
+
+      // Landing here again within seconds of a reload that the health check said would work means the page
+      // itself keeps failing (not the server): stop reloading in a loop and leave it to the button.
+      const LOOP_KEY = 'lilin:offline-reload';
+      const reloadedRecently = () => { try { return Date.now() - Number(sessionStorage.getItem(LOOP_KEY) || 0) < 20000; } catch { return false; } };
+      function back() {
+        if (reloadedRecently()) { show('error'); stopTimer(); $('status').textContent = ''; return true; }
+        try { sessionStorage.setItem(LOOP_KEY, String(Date.now())); } catch { /* fine */ }
+        location.reload();
+        return true;
+      }
+
+      // What's wrong right now. /api/health answers 200 when Lilin runs and 503 + {status:"maintenance"} from
+      // maintenance.js. A redirect (the sign-in in front of Lilin wants you again) also means the server is reachable.
+      // A fetch that fails outright never reached Cloudflare or the server: that's this device's connection.
+      async function probe() {
+        if (navigator.onLine === false) return { state: 'offline' };
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        try {
+          const r = await fetch(`/api/health?t=${Date.now()}`, { cache: 'no-store', redirect: 'manual', credentials: 'same-origin', signal: ctrl.signal });
+          if (r.type === 'opaqueredirect' || r.ok || r.status === 401 || r.status === 403) return { state: 'up' };
+          if (r.status === 503) {
+            const data = await r.json().catch(() => null);
+            if (data && data.status === 'maintenance') return { state: 'maintenance', info: data, retryAfter: Number(r.headers.get('Retry-After')) || 0 };
+          }
+          return { state: 'down' };
+        } catch {
+          return { state: ctrl.signal.aborted ? 'down' : 'offline' };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      let tick = null;
+      let attempt = 0;
+      const stopTimer = () => { clearInterval(tick); tick = null; };
+      function wait(seconds) {
+        stopTimer();
+        let left = seconds;
+        const draw = () => { $('status').textContent = TEXT.next(left); };
+        draw();
+        tick = setInterval(() => { left -= 1; if (left <= 0) { stopTimer(); check(); } else draw(); }, 1000);
+      }
+
+      let busy = false;
+      async function check() {
+        if (busy) return;
+        busy = true; stopTimer();
+        retry.disabled = true; $('status').textContent = TEXT.retrying;
+        const r = await probe();
+        busy = false; retry.disabled = false;
+        if (r.state === 'up') { back(); return; }
+        show(r.state, r.info);
+        attempt += 1;
+        if (r.state === 'offline') {
+          $('status').textContent = TEXT.waitOnline;
+          wait(15);
+        } else if (r.state === 'maintenance') {
+          wait(Math.min(Math.max(r.retryAfter || 60, 30), 300));
+        } else {
+          wait(Math.min(5 * attempt, 30)); // restarts are short: check often at first, then back off
+        }
+      }
+
+      retry.addEventListener('click', () => { try { sessionStorage.removeItem(LOOP_KEY); } catch { /* fine */ } attempt = 0; check(); });
+      addEventListener('online', () => { attempt = 0; check(); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && page.dataset.state !== 'error') check(); });
+      show(navigator.onLine === false ? 'offline' : 'checking');
+      check();
+    })();
+  </script>
+</body>
+</html>
