@@ -194,6 +194,7 @@ export default {
   "No settings match “{0}”.": "Inga inställningar matchar ”{0}”.",
   // connection: the player picks what fits the viewer's connection
   "Your connection is slow for this video: playing a lighter {0}p stream.": "Din anslutning är för långsam för den här videon: spelar en lättare ström i {0}p.",
+  "Your connection got faster: switching to better quality.": "Din anslutning blev snabbare: byter till bättre kvalitet.",
   "Playing the {0} version: it suits your connection.": "Spelar {0}-versionen: den passar din anslutning.",
   "lighter": "lättare",
   // activity: owners open profiles from Activity

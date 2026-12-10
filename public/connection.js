@@ -36,16 +36,19 @@ function remember(mbps) {
 export const knownMbps = () => cached()?.mbps ?? null;
 
 // Measures (once per 15 minutes; callers share a test that's running). Resolves Mbps or null.
-export function measureSpeed({ force = false } = {}) {
+// save: false for a check that only counts once it's confirmed (playback's step-up calls rememberSpeed itself).
+export function measureSpeed({ force = false, save = true } = {}) {
   const have = !force && cached();
   if (have) return Promise.resolve(have.mbps);
   if (pending) return pending;
   pending = runTest().then((mbps) => {
-    if (mbps > 0) remember(mbps);
+    if (mbps > 0 && save) remember(mbps);
     return mbps > 0 ? mbps : null;
   }).catch(() => null).finally(() => { pending = null; });
   return pending;
 }
+
+export const rememberSpeed = (mbps) => { if (mbps > 0) remember(mbps); };
 
 // The line froze on something it should carry by the test (playback.stepDownAfterStalls): what it really carried
 // counts until the next test, so the next Play in this window doesn't pick the heavy copy again.

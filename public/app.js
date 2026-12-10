@@ -7,7 +7,7 @@ import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
 import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
 import { audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio } from './player-audio.js';
 import { createSeekPreview } from './seek-preview.js';
-import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor, fits, noteSlowLine, HEADROOM, STREAM_KBPS } from './connection.js';
+import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor, fits, noteSlowLine, rememberSpeed, HEADROOM, STREAM_KBPS } from './connection.js';
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
 import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js'; // player-qol: hold for 2×, the seek bar's map, ambient glow
@@ -6429,7 +6429,7 @@ async function refitAfterCast(session, generation) {
   if (!fitted || stale() || (fitted.id === session.id && !fitted.speedStream)) return false;
   const at = video.currentTime || 0;
   saveProgress(true);
-  await loadPlayerMedia(fitted, { fitted: true, startAt: at });
+  await loadPlayerMedia({ ...fitted, wanted: session.wanted || session.origin || session }, { fitted: true, startAt: at });
   return true;
 }
 async function onWireless(on) {
@@ -8877,7 +8877,8 @@ async function loadPlayerMedia(f, opts = {}) {
     setSpinner(true);
     const fitted = await fitToConnection(f).catch(() => f);
     if (token !== fitToken) return;
-    return loadPlayerMedia(fitted, { ...opts, fitted: true });
+    // wanted: what plays on a fast line, the ceiling for stepping back up (stepUpCheck)
+    return loadPlayerMedia({ ...fitted, wanted: f.wanted || f }, { ...opts, fitted: true });
   }
   fitToken++;
   resetPlayerMedia();
@@ -9413,10 +9414,69 @@ async function stepDownAfterStalls(session) {
   const fitted = await fitToConnection(session.origin || session, { mbps }).catch(() => null);
   if (!fitted || stale() || (fitted.id === session.id && (fitted.speedStream || null) === (session.speedStream || null))) return;
   console.info(`[connection] ${session.waits.length} freezes in a minute: stepping down (${Math.round(mbps * 10) / 10} Mbps)`);
+  // No stepping back up for a while, and never again for this title after an upgrade that froze.
+  stepUpQuiet.set(stepUpKey(session), session.steppedUp ? Infinity : Date.now() + STEP_UP_QUIET_MS);
   const at = video.currentTime || 0;
   saveProgress(true);
-  loadPlayerMedia(fitted, { fitted: true, startAt: at });
+  loadPlayerMedia({ ...fitted, wanted: session.wanted || session.origin || session }, { fitted: true, startAt: at });
 }
+
+// Stepping back up (Oliver 12-10): something lighter picked for a slow line (a lighter version or a live stream) keeps
+// testing the line while it plays. When two tests in a row show it clearly carries something better (with a margin on
+// top of the usual headroom), playback moves up at the same second, never above what Play would pick on a fast line.
+// Tests only run with a healthy buffer (or paused), so they can't cause the freeze they look for. Not in the last
+// minutes, not in Watch Together, while casting or on a version or quality picked in this sitting.
+const STEP_UP_FIRST_MS = 60_000;      // after a load, the first test
+const STEP_UP_EVERY_MS = 120_000;     // then one every two minutes
+const STEP_UP_QUIET_MS = 10 * 60_000; // after a step-down
+const STEP_UP_MARGIN = 1.3;           // the better pick must fit 1/1.3 of the measured speed
+const stepUpQuiet = new Map();        // title → no step-up before (ms)
+const stepUpKey = (s) => s.versionKey || s.mediaKey || s.id;
+function bufferedAhead() {
+  const b = video.buffered, t = video.currentTime;
+  for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) return b.end(i) - t;
+  return 0;
+}
+// The wanted file with only the versions no better than it: the step-up never goes above what Play would pick.
+function stepUpCeiling(w) {
+  const vers = w.versions?.length > 1 ? w.versions : [w];
+  const at = vers.findIndex((v) => v.id === w.id);
+  return at > 0 ? { ...w, versions: vers.slice(at) } : w;
+}
+async function stepUpCheck() {
+  const s = current;
+  if (!s || s.stepUpBusy || s.kind !== 'lib' || !s.wanted || !s.speedNote || s.manual || party || s.live || !s.loadedAt) return;
+  if (s.id === s.wanted.id && !s.speedStream) return; // already at the top
+  if (castingNow() || video.seeking || (!video.paused && bufferedAhead() < 15)) return;
+  const now = Date.now();
+  if (now - s.loadedAt < STEP_UP_FIRST_MS || now - (s.stepUpAt || 0) < STEP_UP_EVERY_MS) return;
+  if ((stepUpQuiet.get(stepUpKey(s)) || 0) > now) return;
+  if (video.duration > 0 && video.duration - video.currentTime < 300) return;
+  s.stepUpBusy = true;
+  s.stepUpAt = now;
+  try {
+    const measured = await measureSpeed({ force: true, save: false }).catch(() => null);
+    if (current !== s || !(measured > 0)) { s.stepUpPasses = 0; return; }
+    const ceiling = stepUpCeiling(s.wanted);
+    const target = await fitToConnection(ceiling, { mbps: measured / STEP_UP_MARGIN }).catch(() => null);
+    if (current !== s || !target) return;
+    const ids = [...new Set([s.id, target.id])];
+    const rates = await api(`/api/bitrates?ids=${ids.map(encodeURIComponent).join(',')}`).then((r) => r.bitrates || {}).catch(() => ({}));
+    const weight = (f) => (f.speedStream ? STREAM_KBPS[f.speedStream] : rates[f.id]?.kbps || 0);
+    const now0 = weight({ id: s.id, speedStream: s.speedStream }), next = weight(target);
+    if (current !== s || !(next > now0 * 1.2)) { s.stepUpPasses = 0; return; }
+    s.stepUpPasses = (s.stepUpPasses || 0) + 1;
+    if (s.stepUpPasses < 2) { s.stepUpAt = now - STEP_UP_EVERY_MS + 30_000; return; } // confirm in 30 s
+    rememberSpeed(measured);
+    console.info(`[connection] ${measured} Mbps twice: stepping up to ${target.versionLabel || target.id}${target.speedStream ? ` (live ${target.speedStream}p)` : ''}`);
+    const at = video.currentTime || 0;
+    saveProgress(true);
+    const versions = s.wanted.versions || target.versions;
+    loadPlayerMedia({ ...target, versions, wanted: s.wanted, steppedUp: true,
+      speedNote: T('Your connection got faster: switching to better quality.') }, { fitted: true, startAt: at });
+  } finally { s.stepUpBusy = false; }
+}
+setInterval(() => { stepUpCheck().catch(() => {}); }, 10_000);
 // Someone is still there: the countdown may chain on again (until Still watching? asks, doze.js).
 for (const event of ['keydown', 'pointerdown']) document.addEventListener(event, () => { autoChain = 0; dozeUI.touched(); }, true);
 playerEl.addEventListener('pointermove', (e) => { if (dozeUI.moved(e)) autoChain = 0; }, { passive: true }); // doze: so is the mouse moving over the player

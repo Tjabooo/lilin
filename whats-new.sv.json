@@ -1,4 +1,13 @@
 {
+  "2026-12-10-step-up": {
+    "title": "Tillbaka till full kvalitet när uppkopplingen hämtar sig",
+    "items": {
+      "Quality goes back up on its own": {
+        "title": "Kvaliteten går upp av sig själv",
+        "text": "När Lilin spelar en lättare version för att uppkopplingen var långsam fortsätter den att kolla medan du tittar. När uppkopplingen klart klarar bättre kvalitet byter den upp på samma ställe. Det blir en kort paus, och den går aldrig högre än vad en snabb uppkoppling skulle få."
+      }
+    }
+  },
   "2026-12-10-smooth-first": {
     "title": "Jämn uppspelning går först",
     "items": {

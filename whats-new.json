@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-step-up",
+  "date": "2026-12-10",
+  "title": "Back to full quality when your connection recovers",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Quality goes back up on its own",
+      "text": "When Lilin plays a lighter version because your connection was slow, it keeps checking while you watch. Once your connection can clearly handle better quality, it switches up at the same spot. That causes a short pause, and it never goes higher than what a fast connection would get."
+    }
+  ]
+},
+{
   "id": "2026-12-10-smooth-first",
   "date": "2026-12-10",
   "title": "Smooth playback comes first",
