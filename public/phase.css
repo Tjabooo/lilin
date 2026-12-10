@@ -1531,6 +1531,12 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
     display: block; text-wrap: balance; }
   #discover-body .shelf-head h3::after { content: none; }
   #discover-body .daypart-shelf .shelf-head h3::before { display: inline-block; margin-right: 10px; vertical-align: .12em; }
+  /* narrow Androids (~360px): tighter gaps and SEE ALL tracking give the title ~20px back, so two-word titles like
+     "Snowed-in Christmas" stay on one line (ebi 12-10) */
+  #discover-body .shelf-head { gap: 8px; }
+  #discover-body .shelf-head .ph-cell { margin-right: 0; }
+  #discover-body .shelf-head .see-all { letter-spacing: .12em; }
+  #discover-body .carousel-controls .see-all { margin-right: 0; }
 }
 
 /* ================= no rounded corners anywhere (Oliver 12-09) ================= */

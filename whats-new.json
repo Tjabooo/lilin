@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-shelf-titles-narrow",
+  "date": "2026-12-10",
+  "title": "Row titles fit on smaller phones",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Row titles stay on one line on narrow phones",
+      "text": "On phones with narrower screens, row titles like Snowed-in Christmas no longer break onto two lines next to See all."
+    }
+  ]
+},
+{
   "id": "2026-12-10-mylist-films-download",
   "date": "2026-12-10",
   "title": "Films on My list download again",

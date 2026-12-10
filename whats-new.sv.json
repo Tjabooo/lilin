@@ -1,4 +1,13 @@
 {
+  "2026-12-10-shelf-titles-narrow": {
+    "title": "Radrubriker får plats på mindre telefoner",
+    "items": {
+      "Row titles stay on one line on narrow phones": {
+        "title": "Radrubriker håller sig på en rad på smala telefoner",
+        "text": "På telefoner med smalare skärm bryts inte längre radrubriker som Snowed-in Christmas till två rader bredvid Se alla."
+      }
+    }
+  },
   "2026-12-10-mylist-films-download": {
     "title": "Filmer i Min lista laddas ner igen",
     "items": {
