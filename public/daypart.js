@@ -23,11 +23,23 @@ export function createDaypart(ui) {
   const { h } = ui;
   let part = null;
 
+  // The glow's colour sits on the Discover view itself. Safari (and every iPhone browser) kept the old accent in the
+  // glow layer after a theme change until a reload (ebi 2026-12-10): it doesn't redo that layer when the colour on
+  // <html> changes. Copying the accent onto the view whenever the theme changes makes the browser redo it.
+  const html = document.documentElement;
+  const syncGlow = () => {
+    const view = document.getElementById('view-discover');
+    const accent = getComputedStyle(html).getPropertyValue('--bulb').trim();
+    if (view && accent && view.style.getPropertyValue('--dp-glow') !== accent) view.style.setProperty('--dp-glow', accent);
+  };
+  new MutationObserver(syncGlow).observe(html, { attributes: true, attributeFilter: ['style', 'data-scheme', 'data-daypart'] });
+
   // The page's look follows the clock: <html data-daypart="morning|late">, read by the Discover styles.
   function apply(now = new Date()) {
     part = daypartAt(now);
     if (part) document.documentElement.dataset.daypart = part;
     else delete document.documentElement.dataset.daypart;
+    syncGlow();
     return part;
   }
 

@@ -4502,9 +4502,9 @@ html.wrapped-on { overflow: hidden; }
   left: calc(-1 * max(var(--gutter), env(safe-area-inset-left, 0px))); right: calc(-1 * max(var(--gutter), env(safe-area-inset-right, 0px)));
   height: min(170vh, 1800px); }
 :root[data-daypart="morning"] #view-discover::before {
-  background: radial-gradient(90% 40% at 75% 22%, color-mix(in srgb, var(--bulb) 18%, transparent), transparent 70%),
-    radial-gradient(70% 45% at 5% 45%, color-mix(in srgb, var(--bulb) 11%, transparent), transparent 75%),
-    linear-gradient(to bottom, color-mix(in srgb, var(--bulb) 6%, transparent), transparent 80%); }
+  background: radial-gradient(90% 40% at 75% 22%, color-mix(in srgb, var(--dp-glow, var(--bulb)) 18%, transparent), transparent 70%),
+    radial-gradient(70% 45% at 5% 45%, color-mix(in srgb, var(--dp-glow, var(--bulb)) 11%, transparent), transparent 75%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--dp-glow, var(--bulb)) 6%, transparent), transparent 80%); }
 :root[data-daypart="late"] #view-discover::before {
   background: radial-gradient(100% 60% at 50% 0%, rgb(70 40 140 / .26), transparent 72%),
     linear-gradient(to bottom, rgb(4 2 14 / .45), rgb(4 2 14 / .25) 60%, transparent); }
