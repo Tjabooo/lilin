@@ -222,3 +222,16 @@ test('a note dated in the future waits for its day, and "push": false is never s
   const list = parseEntries([{ ...entry('quiet', '2026-12-01'), push: false }, entry('loud', '2026-12-01')]);
   assert.deepEqual(updatesToPush([], { now, list }).map((e) => e.id), ['loud']);
 });
+
+test('restricted people get no notes about the social side', () => {
+  const list = parseEntries([{ id: 's1', date: '2026-04-01', items: [
+    { kind: 'new', title: 'Add friends', text: 'Send moments.' },
+    { kind: 'new', title: 'Quiet one', text: 'Marked by hand.', audience: 'social' },
+    { kind: 'fix', title: 'Faster seeking', text: 'Skips land sooner.' },
+  ] }]);
+  const restricted = { restricted: true, createdAt: 0, settings: {} };
+  const seen = unseenFor(restricted, list).flatMap((e) => e.items.map((i) => i.title));
+  assert.deepEqual(seen, ['Faster seeking']);
+  assert.equal(unseenFor({ createdAt: 0, settings: {} }, list)[0].items.length, 3);
+  assert.equal(unseenFor({ restricted: true, isOwner: true, createdAt: 0, settings: {} }, list)[0].items.length, 3, 'owners are never restricted');
+});

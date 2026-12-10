@@ -6024,13 +6024,13 @@ async function handleApi(req, res, url) {
       }
       // Edit dates in the diary (History): move a day's watches of one title to another day (profiles.moveWatch).
       if (p === '/api/profiles/me/diary/move' && req.method === 'POST') {
-        if (!profiles.canHaveProfile(user)) throw new HttpError(403, 'Profiles aren’t available on this account.');
+        if (!profiles.canHaveProfile(user) && !accounts.isRestricted(user)) throw new HttpError(403, 'Profiles aren’t available on this account.');
         const { key, day, to, time, episodes } = await readJson(req, 16 * 1024);
         return sendJson(res, 200, { ok: true, moved: profiles.moveWatch(user.id, { key: String(key || ''), day: String(day || ''), to: String(to || ''), time, episodes }) });
       }
       // Delete from history (the diary's Edit): those watches go for good, and with them their resume points.
       if (p === '/api/profiles/me/diary/delete' && req.method === 'POST') {
-        if (!profiles.canHaveProfile(user)) throw new HttpError(403, 'Profiles aren’t available on this account.');
+        if (!profiles.canHaveProfile(user) && !accounts.isRestricted(user)) throw new HttpError(403, 'Profiles aren’t available on this account.');
         const { key, day, episodes } = await readJson(req, 16 * 1024);
         const refs = profiles.deleteWatch(user.id, { key: String(key || ''), day: String(day || ''), episodes });
         for (const ref of refs) { try { saveProgressAllVersions(user.id, ref, null, 0); } catch { /* not a video ref (x: marks) */ } }

@@ -4,7 +4,7 @@
 //
 //   [{ "id": "2026-11-05", "date": "2026-11-05", "title": "…",
 //      "items": [{ "kind": "new" | "improved" | "fix", "title": "…", "text": "…",
-//                  "audience": "owner" (optional: only the owner sees it) }] }]
+//                  "audience": "owner" (optional: only the owner sees it) or "social" (not for restricted people) }] }]
 //
 // "kind" sorts each note under a tab in the What's new sheet (New features, Improvements, Bug fixes);
 // a missing or unknown kind counts as "improved".
@@ -43,7 +43,7 @@ export function parseEntries(raw) {
   for (const e of raw) {
     if (!e || !ID.test(String(e.id)) || !DATE.test(String(e.date)) || seen.has(e.id)) continue;
     const items = (Array.isArray(e.items) ? e.items : [])
-      .map((i) => ({ kind: KINDS.includes(i?.kind) ? i.kind : 'improved', title: text(i?.title, 120), text: text(i?.text, 600), audience: i?.audience === 'owner' ? 'owner' : 'all' }))
+      .map((i) => ({ kind: KINDS.includes(i?.kind) ? i.kind : 'improved', title: text(i?.title, 120), text: text(i?.text, 600), audience: ['owner', 'social'].includes(i?.audience) ? i.audience : 'all' }))
       .filter((i) => i.title || i.text);
     if (!items.length) continue;
     seen.add(e.id);
@@ -81,9 +81,16 @@ function inViewersLanguage(entry) {
   return { ...entry, title: sv.title || entry.title, items: entry.items.map((item) => ({ ...item, ...sv.items?.[item.title] })) };
 }
 
+// friends: Restrict. Restricted people shouldn't learn the social side exists, so notes about it skip them: an item
+// marked "audience": "social", and any whose English words are about friends, profiles, comments, reviews and so on.
+const SOCIAL_WORDS = /\bfriend|\bprofile|\bcomment|\breview|reaction|taste match|\bpacts?\b|liked by|\bfollow|guestbook|\bLetterboxd|\bstar ratings?\b|\bhalf stars?\b|\brate\b/i;
+export const isSocialNote = (i) => i.audience === 'social' || SOCIAL_WORDS.test(`${i.title} ${i.text}`);
+const restricted = (user) => Boolean(user?.restricted && !user?.isOwner);
+
 function visible(list, user) {
+  const blind = restricted(user);
   return list
-    .map(({ announce, push, ...e }) => ({ ...e, items: e.items.filter((i) => i.audience === 'all' || user?.isOwner).map(({ kind, title, text }) => ({ kind, title, text })) }))
+    .map(({ announce, push, ...e }) => ({ ...e, items: e.items.filter((i) => (i.audience !== 'owner' || user?.isOwner) && !(blind && isSocialNote(i))).map(({ kind, title, text }) => ({ kind, title, text })) }))
     .filter((e) => e.items.length)
     .map(inViewersLanguage);
 }

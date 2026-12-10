@@ -56,6 +56,15 @@ test('the owner restricts people; restricted likes and sight stay out of social 
     await request(`/api/profiles/${mum.id}/comments`, undefined, 'mum@r.test', 403);
     assert.equal((await request('/api/profiles/me', undefined, 'mum@r.test')).comments ?? null, null);
     await request('/api/profiles/me', { bio: 'hi' }, 'mum@r.test', 403);
+    // Her own page stays, as a private one: nothing on it about other people.
+    const solo = await request('/api/profiles/me', undefined, 'mum@r.test');
+    assert.equal(solo.solo, true);
+    assert.equal(solo.locked, false);
+    for (const id of ['friends', 'comments', 'match', 'lists', 'reviews', 'ratings']) assert.ok(!solo.sections.some((x) => x.id === id), `no ${id} section`);
+    assert.equal(solo.ratings, null);
+    assert.ok(!solo.statKeys.includes('reviews'));
+    assert.equal((await request('/api/profiles/me')).solo, false);
+    assert.equal((await request(`/api/profiles/${mum.id}`)).locked, true, 'still locked to everyone else');
 
     // Everyone likes the same film.
     for (const who of ['owner@r.test', 'mum@r.test', 'pal@r.test']) await request('/api/social/rate', { key: 'movie:603', value: 1 }, who);

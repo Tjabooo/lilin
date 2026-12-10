@@ -178,6 +178,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     if (top === ctx.page) history.replaceState(history.state, '', `${location.pathname}${location.search}#@${ctx.data.person.handle}`);
     paint(ctx);
     if (ctx.data.me) { own.data = ctx.data; own.at = Date.now(); }
+    if (ctx.editOnLoad !== undefined && ctx.data?.solo) delete ctx.editOnLoad; // solo (Restrict): no editor
     if (ctx.editOnLoad !== undefined) { const opener = ctx.editOnLoad; delete ctx.editOnLoad; openEditor(ctx, opener); }
   }
 
@@ -261,7 +262,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   function topBar(ctx, d) {
     const back = h('button', { type: 'button', class: 'icon-btn pf-back', 'aria-label': T('Back'), onclick: () => overlay.close() }, icon('back'));
     const right = [];
-    if (d && !d.locked && d.person.handle) {
+    if (d && !d.locked && !d.solo && d.person.handle) { // solo (Restrict): a private page, nothing to share
       right.push(h('button', { type: 'button', class: 'icon-btn', 'aria-label': T('Share profile'), title: T('Share profile'), onclick: () => share(d) }, icon('share')));
     }
     const bar = h('div', { class: 'pf-bar' }, back, h('span', { class: 'pf-bar-title' }, d ? `@${d.person.handle}` : ''), h('div', { class: 'pf-bar-actions' }, ...right));
@@ -300,6 +301,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   }
 
   function actions(ctx, d) {
+    if (d.solo) return null; // friends: Restrict. Their own page, only for them: no Edit, no Visible to
     if (d.me) {
       const vis = VISIBILITY.find(([k]) => k === d.visibility)?.[1] || '';
       return h('div', { class: 'pf-actions' },
@@ -395,12 +397,12 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   const SECTION = {
     favorites(ctx, d) {
       const favs = d.favorites || [];
-      if (!favs.length && !d.me) return null;
+      if (!favs.length && (!d.me || d.solo)) return null;
       const slots = [];
       for (let i = 0; i < 4; i++) {
         const f = favs[i];
         if (f) slots.push(h('li', {}, posterButton(ctx, f, f)));
-        else if (d.me) slots.push(h('li', {}, h('button', { type: 'button', class: 'pf-poster pf-slot', 'aria-label': T('Pick a favourite'), onclick: (e) => openEditor(ctx, e.currentTarget, 'favorites') }, icon('plus'))));
+        else if (d.me && !d.solo) slots.push(h('li', {}, h('button', { type: 'button', class: 'pf-poster pf-slot', 'aria-label': T('Pick a favourite'), onclick: (e) => openEditor(ctx, e.currentTarget, 'favorites') }, icon('plus'))));
       }
       return sectionBox('favorites', T('Favourites'), null, h('ul', { class: 'pf-grid4' }, slots));
     },
@@ -435,7 +437,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     // anime (anime-lists.js): a linked MyAnimeList / AniList, mirrored: numbers, watching now, finished lately.
     anime(ctx, d) {
       const lists = (d.anime || []).filter((a) => a.stats);
-      if (!lists.length) return d.me ? sectionBox('anime', T('Anime'), null, h('p', { class: 'pf-empty' }, T('Link your MyAnimeList or AniList in Edit profile and what you watch there shows up here.'))) : null;
+      if (!lists.length) return d.me && !d.solo ? sectionBox('anime', T('Anime'), null, h('p', { class: 'pf-empty' }, T('Link your MyAnimeList or AniList in Edit profile and what you watch there shows up here.'))) : null;
       return sectionBox('anime', T('Anime'), null, ...lists.map((a) => animeList(a, lists.length > 1, ctx)));
     },
     reviews(ctx, d) {

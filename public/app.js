@@ -5464,7 +5464,7 @@ function renderParty() {
   $('#watch-hint').textContent = party.isHost ? T('You have the remote: everyone follows your play, pause and seeking.')
     : T('{0} has the remote: play, pause and seeking follow them.', host);
   // Who can find this room on Live (friends of the host): the host's switch; link only when it's off.
-  $('#watch-listed-row').hidden = !party.isHost || Boolean(room.live);
+  $('#watch-listed-row').hidden = !party.isHost || Boolean(room.live) || !sharesSocial(); // friends: Restrict: link only
   { const sw = $('#watch-listed'); if (!sw.dataset.busy) sw.checked = room.listed !== false; }
   playerEl.classList.toggle('party-guest', !party.isHost);
   airplayBtn.hidden = true;
@@ -9916,9 +9916,10 @@ function youIdentity({ numbers = false } = {}) {
       h('span', { class: 'you-id-text set-hint' }, d?.person?.handle && h('span', {}, `@${d.person.handle}`),
         sharesSocial() && vis && h('span', { class: 'pf-vis' }, icon(d.visibility === 'public' ? 'globe' : 'lock'), T('Visible to: {0}', vis)),
         me.isOwner && h('span', { class: 'tag' }, T('Owner')), !me.canDownload && h('span', { class: 'tag' }, T('Can’t download')))),
+    // friends: Restrict. Their page is only for them: no editing, and nothing "public" about it.
     h('div', { class: 'you-id-text you-id-actions' },
-      h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget, { edit: true }) }, icon('pencil'), T('Edit profile')),
-      h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget) }, T('View public page'), icon('chevron'))),
+      sharesSocial() && h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget, { edit: true }) }, icon('pencil'), T('Edit profile')),
+      h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget) }, sharesSocial() ? T('View public page') : T('View your profile'), icon('chevron'))),
     stats);
 }
 function renderYouIdentity() { $('#you-id').replaceChildren(h('div', { class: 'set-stack you-hero' }, youIdentity({ numbers: true }))); }
@@ -9985,7 +9986,7 @@ function youRowMeta(sub) {
       const all = m.mine + m.shared;
       return all ? n1(all, T('1 moment'), T('{0} moments', all)) : T('Clip one from the player’s ⋯ menu');
     }
-    case 'together': return T('Friends’ rooms, watch parties and Pick together');
+    case 'together': return sharesSocial() ? T('Friends’ rooms, watch parties and Pick together') : T('Watch parties and Pick together'); // friends: Restrict
     case 'activity': return T('Who watched what, and when');
     case 'pulse': return T('How playback went for everyone'); // pulse
     case 'invite': return T('A one-time link for someone new');
@@ -10673,7 +10674,7 @@ function notificationSettings() {
       toggle(p.pushMyList !== false, (v) => saveMe({ pushMyList: v }), T('Notify about My list'))));
     out.push(settingsRow(T('New episodes'), T('When a new episode of a show you watch or have on your list arrives on Lilin.'),
       toggle(p.pushEpisode !== false, (v) => saveMe({ pushEpisode: v }), T('Notify about new episodes'))));
-    out.push(settingsRow(T('Watch Together invites'), T('When someone asks you to join their room. Off: nobody can invite you this way.'),
+    if (!state.me?.restricted) out.push(settingsRow(T('Watch Together invites'), // friends: Restrict: nobody can invite them T('When someone asks you to join their room. Off: nobody can invite you this way.'),
       toggle(p.pushWatch !== false, (v) => saveMe({ pushWatch: v }), T('Notify about Watch Together invites'))));
     out.push(settingsRow(T('Lilin updates'), T('When Lilin gets something new.'),
       toggle(p.pushUpdate !== false, (v) => saveMe({ pushUpdate: v }), T('Notify about Lilin updates'))));
@@ -10795,7 +10796,7 @@ function showUsernameGate() {
         h('label', { class: 'ug-label', for: 'ug-name' }, T('Username')),
         h('span', { class: 'ug-field' }, h('span', { class: 'ug-at', 'aria-hidden': 'true' }, '@'), name))),
     h('p', { class: 'ug-rule', id: 'ug-rule' }, T('3–20 characters · letters, numbers, dots and underscores')),
-    h('p', { class: 'ug-gone' }, T('When you switch, every record of your email is deleted from Lilin: your account, sign-ins, activity and logs. Your history, friends and settings stay.')),
+    h('p', { class: 'ug-gone' }, (sharesSocial() ? T('When you switch, every record of your email is deleted from Lilin: your account, sign-ins, activity and logs. Your history, friends and settings stay.') : T('When you switch, every record of your email is deleted from Lilin: your account, sign-ins, activity and logs. Your history and settings stay.'))),
     msg, save, later);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -10853,7 +10854,7 @@ function usernameSwitchRow() {
   const save = h('button', { class: 'chip', type: 'submit' }, T('Switch to this username'));
   const msg = h('div', { class: 'set-hint', role: 'status' });
   const form = h('form', { class: 'set-card account-password' },
-    h('p', { class: 'set-hint' }, T('From now on you sign in with this username and your password. Your email is deleted from Lilin for good; your history, friends and settings stay.')),
+    h('p', { class: 'set-hint' }, (sharesSocial() ? T('From now on you sign in with this username and your password. Your email is deleted from Lilin for good; your history, friends and settings stay.') : T('From now on you sign in with this username and your password. Your email is deleted from Lilin for good; your history and settings stay.'))),
     h('div', { class: 'username-field' }, h('span', { 'aria-hidden': 'true' }, '@'), name),
     h('p', { class: 'set-hint' }, T('3 to 20 letters, numbers, dots or underscores.')), save, msg);
   form.addEventListener('submit', async (e) => {

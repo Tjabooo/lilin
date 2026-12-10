@@ -606,6 +606,7 @@ export function friendsOf(userId) {
 }
 
 // What the viewer sees on target's profile, apart from title cards (the server adds those from TMDB).
+const SOLO_HIDDEN = new Set(['friends', 'comments', 'match', 'lists', 'reviews', 'ratings']);
 export function view(viewer, target) {
   const sight = access(viewer, target);
   const p = profileOf(target);
@@ -614,18 +615,22 @@ export function view(viewer, target) {
   const friend = self ? null : isRestricted(viewer) || isRestricted(target) ? 'unavailable' : stateBetween(viewer.id, target.id);
   // Locked: colours and fonts only. No uploaded banner (the picture is theirs to share), no status.
   if (sight === 'locked') return { person, me: false, locked: true, visibility: p.visibility, friend, look: { ...p.look, upload: null, banner: p.look.banner === 'upload' ? 'gradient' : p.look.banner }, sections: [] };
-  const on = (id) => self || p.sections.some((s) => s.id === id && s.on);
+  // friends: Restrict. A restricted person still sees their own page, as a private one: nothing on it hints at other
+  // people (no friends, comments, taste match, lists, reviews or stars, no Edit or Share). solo tells the page.
+  const solo = self && isRestricted(target);
+  const on = (id) => (solo ? !SOLO_HIDDEN.has(id) : self || p.sections.some((s) => s.id === id && s.on));
   const lb = letterboxd.status(target.id);
   const hide = self ? null : hiddenKeys(target.id); // what they keep off their profile
   return {
+    solo,
     person: { ...person, pronouns: p.pronouns, bio: p.bio, since: target.createdAt, status: liveStatus(p.extras.status) },
-    statKeys: p.extras.stats || STATS_DEFAULT,
-    pinned: pinnedReview(target.id, p.extras.pinned),
+    statKeys: solo ? STATS_DEFAULT : p.extras.stats || STATS_DEFAULT, // solo: never the Reviews count
+    pinned: solo ? null : pinnedReview(target.id, p.extras.pinned),
     // the editor needs the saved status as typed (and when it clears); others only see a live one
     extras: self ? p.extras : undefined,
     me: self, locked: false, visibility: p.visibility, friend,
     // an owner looking at a page that isn't shared with them (private, or friends-only and not friends)
-    ownerPeek: !self && Boolean(viewer?.isOwner) && p.visibility !== 'public' && !(p.visibility === 'friends' && areFriends(viewer.id, target.id)), look: p.look, sections: p.sections,
+    ownerPeek: !self && Boolean(viewer?.isOwner) && p.visibility !== 'public' && !(p.visibility === 'friends' && areFriends(viewer.id, target.id)), look: p.look, sections: solo ? p.sections.filter((x) => !SOLO_HIDDEN.has(x.id)) : p.sections,
     favorites: on('favorites') ? p.favorites : [],
     recent: on('recent') ? recent(target.id, 8, hide) : [],
     stats: on('stats') ? stats(target.id) : null,
@@ -635,7 +640,7 @@ export function view(viewer, target) {
     friends: on('friends') ? friendsOf(target.id) : [],
     lists: on('lists') ? listsOf(target.id, { self }) : [],
     // Only on their own view: what they keep off the profile (marked on their posters, and its own shelf).
-    hidden: self ? hiddenList(target.id) : [],
+    hidden: self && !solo ? hiddenList(target.id) : [],
     // Their Letterboxd link for everyone who can see the page; how syncing goes only for themselves.
     letterboxd: !lb.linked ? (self ? { linked: false } : null) : self ? lb : { linked: true, username: lb.username, url: lb.url },
     // Linked anime lists (anime-lists.js): the header links always, what's on the lists only while Anime is on.

@@ -3651,4 +3651,9 @@ export default {
   "went back to {0} after dozing off": "gick tillbaka till {0} efter att ha slumrat till",
   "1 episode un-watched": "1 avsnitt inte längre sett",
   "{0} episodes un-watched": "{0} avsnitt inte längre sedda",
+  // friends: Restrict (a restricted person never sees friends mentioned)
+  "View your profile": "Visa din profil",
+  "Watch parties and Pick together": "Tittarkvällar och Välj tillsammans",
+  "When you switch, every record of your email is deleted from Lilin: your account, sign-ins, activity and logs. Your history and settings stay.": "När du byter raderas allt Lilin sparat om din e-post: ditt konto, inloggningar, aktivitet och loggar. Din historik och dina inställningar finns kvar.",
+  "From now on you sign in with this username and your password. Your email is deleted from Lilin for good; your history and settings stay.": "Från och med nu loggar du in med det här användarnamnet och ditt lösenord. Din e-post raderas från Lilin för gott; din historik och dina inställningar finns kvar.",
 };
