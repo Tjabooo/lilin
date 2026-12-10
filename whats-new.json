@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-time-fits",
+  "date": "2026-12-10",
+  "title": "Got some time? always has something",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Short picks for 20 and 45 minutes",
+      "text": "Got some time? on Discover could say nothing fits when you picked 20 or 45 minutes. It now fills up with films and shows that play right away on the server, starting from the first episode."
+    }
+  ]
+},
+{
   "id": "2026-12-10-pattern-colours",
   "date": "2026-12-10",
   "title": "More colours to pick from",
