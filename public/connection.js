@@ -3,7 +3,8 @@
 // bitrate needs more than about 70 % of that would stall, so playback picks a lighter version of the title,
 // or the live 1080p/720p stream of the file when every version is too heavy. Someone far away (another
 // continent, through Cloudflare) gets something that plays; someone at home still gets the 4K.
-// The result is kept for this tab for 15 minutes; a failed test means "unknown" and nothing changes.
+// The result is fresh for 15 minutes. The last result is also kept across visits: when a new test can't finish in
+// time (a far, laggy line is exactly where it can't), that last result counts. A slow line doesn't become fast by waiting.
 
 const KEY = 'lilin:speed';
 const FRESH_MS = 15 * 60_000;
@@ -18,11 +19,17 @@ const FAST_MBPS = 60;
 let pending = null;
 
 function cached({ stale = false } = {}) {
-  try {
-    const s = JSON.parse(sessionStorage.getItem(KEY));
-    if (s && (stale || Date.now() - s.at < FRESH_MS) && s.mbps > 0) return s;
-  } catch { /* blocked or empty */ }
+  for (const store of [() => sessionStorage, () => localStorage]) {
+    try {
+      const s = JSON.parse(store().getItem(KEY));
+      if (s && (stale || Date.now() - s.at < FRESH_MS) && s.mbps > 0) return s;
+    } catch { /* blocked or empty */ }
+  }
   return null;
+}
+function remember(mbps) {
+  const s = JSON.stringify({ mbps, at: Date.now() });
+  for (const store of [() => sessionStorage, () => localStorage]) { try { store().setItem(KEY, s); } catch { /* blocked */ } }
 }
 
 // The last measurement (Mbps), or null when there isn't a fresh one.
@@ -34,17 +41,28 @@ export function measureSpeed({ force = false } = {}) {
   if (have) return Promise.resolve(have.mbps);
   if (pending) return pending;
   pending = runTest().then((mbps) => {
-    if (mbps > 0) { try { sessionStorage.setItem(KEY, JSON.stringify({ mbps, at: Date.now() })); } catch { /* blocked */ } }
+    if (mbps > 0) remember(mbps);
     return mbps > 0 ? mbps : null;
   }).catch(() => null).finally(() => { pending = null; });
   return pending;
 }
 
-// The speed when it's known within `wait` ms, else null (playback never waits longer for it).
+// The line froze on something it should carry by the test (playback.stepDownAfterStalls): what it really carried
+// counts until the next test, so the next Play in this window doesn't pick the heavy copy again.
+export function noteSlowLine(mbps) {
+  const have = cached()?.mbps;
+  if (mbps > 0 && !(have > 0 && have <= mbps)) remember(mbps);
+}
+
+// The speed when it's known within `wait` ms. A test that takes longer means a slow or laggy line (floreo 12-10, the
+// Philippines: no answer in 3 s, so the 4K copy played and froze 79 times): then the last result from an earlier
+// visit counts, and with none at all Play waits for this test to end (a few seconds, once) rather than guess.
 export function speedWithin(wait = 3000) {
   const have = knownMbps();
   if (have) return Promise.resolve(have);
-  return Promise.race([measureSpeed(), new Promise((r) => setTimeout(() => r(null), wait))]);
+  const test = measureSpeed();
+  return Promise.race([test, new Promise((r) => setTimeout(() => r(undefined), wait))])
+    .then((mbps) => mbps || cached({ stale: true })?.mbps || (mbps === undefined ? test : null));
 }
 
 async function runTest() {

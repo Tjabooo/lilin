@@ -7,7 +7,7 @@ import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
 import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
 import { audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio } from './player-audio.js';
 import { createSeekPreview } from './seek-preview.js';
-import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor, HEADROOM } from './connection.js';
+import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor, fits, noteSlowLine, HEADROOM, STREAM_KBPS } from './connection.js';
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
 import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js'; // player-qol: hold for 2×, the seek bar's map, ambient glow
@@ -6421,8 +6421,7 @@ function restoreAudioSource(session, snapshot, bridge) {
 // on an iPad at 13 Mbps froze 32 times in five minutes). Test again (the TV no longer shares the line) and, like
 // Play would, move to the version or live stream that fits, at the same second. True when it reloaded.
 async function refitAfterCast(session, generation) {
-  if (session.kind !== 'lib' || party || session.live || session.speedStream || phoneQuality(session)) return false;
-  if (session.versionKey && versionPicks[session.versionKey]) return false; // a version picked by hand stays
+  if (session.kind !== 'lib' || party || session.live || session.speedStream || phoneQuality(session) || session.manual) return false;
   const stale = () => current !== session || generation !== castGeneration;
   const mbps = await measureSpeed({ force: true }).catch(() => null);
   if (!mbps || stale()) return false;
@@ -7638,8 +7637,8 @@ const phoneScreen = () => touchScreen() && Math.min(screen.width, screen.height)
 // What to ask the server for when playback starts: "auto" only means something on a phone.
 function wantedQuality(f = current) {
   // A connection too slow for this file (connection.js): the live stream that fits, on any browser that plays HLS
-  // itself or through hls.js. "Original" picked by hand still wins.
-  if (f?.speedStream && qualityPref !== 'original' && (playsHls() || 'MediaSource' in window || 'ManagedMediaSource' in window)) return f.speedStream;
+  // itself or through hls.js. Only a quality picked in this sitting wins over it (a saved "Original" doesn't).
+  if (f?.speedStream && !f.manual && (playsHls() || 'MediaSource' in window || 'ManagedMediaSource' in window)) return f.speedStream;
   if (!playsHls()) return 'original';
   if (qualityPref === 'auto') return phoneScreen() ? 'auto' : 'original';
   return qualityPref;
@@ -7719,7 +7718,7 @@ async function switchVersion(v) {
   const at = video.currentTime || 0;
   setVersionPick(session, v);
   saveProgress(true);
-  await loadPlayerMedia(libraryFile({ ...v, versions: session.versions }), { startAt: at });
+  await loadPlayerMedia(libraryFile({ ...v, versions: session.versions }), { startAt: at, manual: true });
   osd(v.versionLabel.replace(/ · [\d.]+ [GM]B$/, ''));
 }
 
@@ -7756,6 +7755,7 @@ async function setQuality(pref) {
   qualityPref = pref;
   try { localStorage.setItem('player:quality', pref); } catch { /* blocked */ }
   const session = current;
+  if (session) session.manual = true; // picked while watching: no automatic step-down overrides it
   if (!session || !qualityAvailable(session)) { renderQualityMenu(); return; }
   session.qualityBusy = true;
   renderQualityMenu();
@@ -8856,9 +8856,11 @@ async function fitToConnection(f, { mbps: given = null } = {}) {
   ]);
   if (!mbps) return f;
   const rated = vers.map((v) => ({ ...v, kbps: rates[v.id]?.kbps || 0, height: rates[v.id]?.height || 0 }));
-  const key = f.versionKey;
-  const handPicked = key && versionPicks[key];
-  const pick = (vers.length > 1 && !handPicked && versionForSpeed(rated, mbps)) || rated.find((v) => v.id === f.id) || rated[0];
+  // Smooth beats sharp (Oliver 12-10): a version picked by hand earlier stays only while the line carries it.
+  // A pick made in this sitting (session.manual) never reaches here: those reloads skip the fit.
+  const own = rated.find((v) => v.id === f.id) || rated[0];
+  const handPicked = f.versionKey && versionPicks[f.versionKey] && fits(own.kbps, mbps);
+  const pick = (vers.length > 1 && !handPicked && versionForSpeed(rated, mbps)) || own;
   const chosen = pick.id === f.id ? f : libraryFile({ ...vers.find((v) => v.id === pick.id), versions: f.versions });
   const stream = streamFor(pick.kbps, mbps, pick.height);
   if (pick.id !== f.id || stream) console.info(`[connection] ${mbps} Mbps: ${pick.versionLabel || pick.name || pick.id} (${pick.kbps} kbps)${stream ? `, live ${stream}p stream` : ''}`);
@@ -8881,6 +8883,7 @@ async function loadPlayerMedia(f, opts = {}) {
   resetPlayerMedia();
   const session = current = { ...f, origin: f.origin || f, ready: false, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
+  if (opts.manual) session.manual = true; // a version picked while watching: step-downs leave it alone
   playbackPulse.begin(session, opts); // pulse: a sitting begins (or carries on after Try again / a reconnect)
   if (opts.audioLanguage) session.carryAudio = audioLanguage(opts.audioLanguage); // picked on the Play now stream
   rememberOpenPlayer(f, opts); // a reload comes back to this video
@@ -9375,8 +9378,9 @@ video.addEventListener('timeupdate', () => saveProgress());
 for (const event of ['seeking', 'waiting']) video.addEventListener(event, () => { countPlayed(); playTick = null; });
 // Freezes that keep coming mid-film (an unstable line far away, floreo in the Philippines 12-10: 32 freezes in five
 // minutes on a 4K copy): the speed test at Play can't see a line that sags later. After STALL_STEP_N freezes within a
-// minute of real playback (not seeks, not the start), move once to the lighter version or the live stream at the same
-// second. A version or "Original" picked by hand stays; a live stream already playing is left to its own buffering.
+// minute of real playback (not seeks, not the start), move to the lighter version or the live stream at the same
+// second; still freezing there, a step further (1080p stream → 720p). Smooth beats sharp (Oliver 12-10): saved picks
+// and a saved "Original" don't stop it, only a version or quality picked in this sitting does.
 const STALL_STEP_N = 4;
 const STALL_STEP_MS = 60_000;
 let lastSeekAt = 0;
@@ -9391,9 +9395,9 @@ video.addEventListener('waiting', () => {
 });
 const castingNow = () => Boolean(video.webkitCurrentPlaybackTargetIsWireless) || (hasRemotePlayback && video.remote?.state === 'connected');
 async function stepDownAfterStalls(session) {
-  if (session.kind !== 'lib' || party || session.live || session.speedStream || phoneQuality(session) || castingNow()) return;
-  if (qualityPref === 'original' || (session.versionKey && versionPicks[session.versionKey])) return;
-  session.stepping = true; // once per sitting; the reload below starts a new one
+  if (session.kind !== 'lib' || party || session.live || session.manual || castingNow()) return;
+  if (phoneQuality(session) === '720' || (phoneQuality(session) && !session.speedStream)) return; // lightest, or a phone pick
+  session.stepping = true; // once per load; the reload below starts a new one, which may step again
   const stale = () => current !== session;
   const [measured, rates] = await Promise.all([
     measureSpeed({ force: true }).catch(() => null),
@@ -9401,11 +9405,13 @@ async function stepDownAfterStalls(session) {
   ]);
   if (stale()) return;
   // The line didn't carry this file, whatever a test between dips says: count it as a bit under what the file needs.
-  const kbps = rates[session.id]?.kbps || 0;
+  // On a live stream that is what it carries (STREAM_KBPS), not the file's bitrate.
+  const kbps = session.speedStream ? STREAM_KBPS[session.speedStream] : rates[session.id]?.kbps || 0;
   const mbps = Math.min(...[measured, kbps ? (kbps / 1000 / HEADROOM) * 0.6 : 0].filter((x) => x > 0));
   if (!Number.isFinite(mbps)) return;
+  noteSlowLine(mbps);
   const fitted = await fitToConnection(session.origin || session, { mbps }).catch(() => null);
-  if (!fitted || stale() || (fitted.id === session.id && !fitted.speedStream)) return;
+  if (!fitted || stale() || (fitted.id === session.id && (fitted.speedStream || null) === (session.speedStream || null))) return;
   console.info(`[connection] ${session.waits.length} freezes in a minute: stepping down (${Math.round(mbps * 10) / 10} Mbps)`);
   const at = video.currentTime || 0;
   saveProgress(true);

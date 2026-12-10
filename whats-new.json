@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-10-smooth-first",
+  "date": "2026-12-10",
+  "title": "Smooth playback comes first",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Picks what your connection can carry",
+      "text": "Lilin checks your connection before a video starts and plays the version that won't freeze. On a slow or far-away connection, where that check takes longer, it now waits a moment or uses your last result instead of guessing and starting the biggest file."
+    },
+    {
+      "kind": "improved",
+      "title": "Keeps stepping down until it's smooth",
+      "text": "If a video keeps freezing, Lilin moves to a lighter version, and if that still freezes, a lighter one again. A version or quality you picked on an earlier visit no longer holds it back. One you pick while watching stays as you chose."
+    }
+  ]
+},
+{
   "id": "2026-12-10-freeze-step-down",
   "date": "2026-12-10",
   "title": "Fewer freezes on a shaky connection",
