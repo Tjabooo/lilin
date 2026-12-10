@@ -68,7 +68,7 @@ import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the fol
 import { createGettingReady } from './getting-ready.js';
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: the owner's sheet about a title's files (its ⋯ menu)
-import { createViewAs, viewAsHeaders, viewAsAnswer } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
+import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -4395,6 +4395,13 @@ const finishCard = createFinishCard({ h, api, jsonPost, icon, people, me: () => 
   washColour: (url) => washColour(url), logoIsDark: (url) => logoIsDark(url), logoIsLight: (url) => logoIsLight(url),
   medialogOpen: () => medialogUI.isOpen(), busy: () => overlayStack.length > 0 });
 const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
+  // view as: owners can start it straight from someone's profile. House → People knows who allowed it; before
+  // that list has loaded the button shows for non-owners only (the server checks again either way).
+  ownerTools: (p) => {
+    if (!state.me?.isOwner || viewAsUi.viewing()) return null;
+    const u = (state.people || []).find((x) => x.id === p.id) || { id: p.id, name: p.name, isOwner: Boolean(p.isOwner) };
+    return canViewAs(state.me, u) ? viewAsUi.personButton(u) : null;
+  },
   openTitle: openTitleFromProfile,
   overlay: { push: pushOverlay, close: closeTopOverlay },
   picker: profilePicker,

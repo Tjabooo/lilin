@@ -114,7 +114,7 @@ export function dragSort(ol, list, done) {
 }
 
 export function createProfiles({ h, api, jsonPost, toast, icon, people, me, openTitle, overlay, picker, copyText, friendsChanged = () => {},
-  changePicture, removePicture, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null, finish = () => null }) {
+  changePicture, removePicture, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null, finish = () => null, ownerTools = () => null }) {
   const locale = () => appLocale;
   const nestedNow = () => ['#sheet', '#picker'].some((s) => document.querySelector(s)?.classList.contains('open'))
     || Boolean(document.querySelector('.pf.pf-nested.open'));
@@ -293,7 +293,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       h('div', { class: 'pf-sub' }, ...sub.flatMap((x, i) => (i ? [h('span', { class: 'pf-dot', 'aria-hidden': 'true' }, '·'), x] : [x]))),
       !d.locked && p.status?.text && h('p', { class: 'pf-status' }, h('span', { class: 'pf-status-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only' }, `${T('Status')}: `), p.status.text),
       !d.locked && p.bio && h('p', { class: 'pf-bio' }, p.bio),
-      actions(ctx, d),
+      withOwnerTools(actions(ctx, d), d), // view as: owners get the button on someone else's page
       d.ownerPeek && h('p', { class: 'pf-vis pf-owner-peek', title: T('Owners can see every profile.') }, icon('lock'),
         d.visibility === 'friends' ? T('Friends only · you see it as an owner') : T('Private · you see it as an owner')),
       !d.locked && on(d, 'stats') && d.stats && statsRow(d.stats, d.statKeys));
@@ -317,6 +317,16 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     if (f === 'received') return h('div', { class: 'pf-actions' }, h('button', { type: 'button', class: 'chip pf-friend pf-friend-yes', onclick: (e) => befriend(ctx, 'accept', e.currentTarget) }, icon('check'), T('Accept friend request')));
     if (f === 'sent') return h('div', { class: 'pf-actions' }, h('span', { class: 'pf-vis' }, icon('clock'), T('Friend request sent')));
     return h('div', { class: 'pf-actions' }, h('span', { class: 'pf-vis pf-is-friend' }, icon('check'), T('Friends')));
+  }
+
+  // Owners on someone else's page: app.js's extras (View as) join the friend button in the same row.
+  function withOwnerTools(row, d) {
+    if (d.me || d.solo || !d.person) return row;
+    const extra = ownerTools(d.person);
+    if (!extra) return row;
+    if (!row) return h('div', { class: 'pf-actions' }, extra);
+    row.append(extra);
+    return row;
   }
 
   async function befriend(ctx, action, btn) {
