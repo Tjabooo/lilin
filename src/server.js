@@ -1460,17 +1460,33 @@ function removeOrphanExtras(dir, deleted = []) {
 
 // Release-group promo clips ("KINGDOM  RG.mp4", 20 s, 4 MB) sit beside the real film and showed up as a
 // film of their own. A tiny video next to one at least 100× its size in the same folder is not a title.
+// A small file that isn't an episode and runs under 3 minutes is never a film either (intros, ads,
+// trailers on their own); its length is probed once per file version.
 const PROMO_MAX_BYTES = 50 * 1024 ** 2;
-function dropPromoClips(items) {
+const SHORT_PROBE_BYTES = 150 * 1024 ** 2;
+const PROMO_MAX_SECONDS = 180;
+const promoLength = new Map(); // full -> { tag, seconds }
+async function dropPromoClips(items) {
   const biggest = new Map();
   for (const i of items) {
     const dir = path.dirname(i.full);
     biggest.set(dir, Math.max(biggest.get(dir) || 0, i.size));
   }
-  for (let n = items.length - 1; n >= 0; n--) {
-    const i = items[n];
-    if (i.size < PROMO_MAX_BYTES && biggest.get(path.dirname(i.full)) >= i.size * 100) items.splice(n, 1);
+  const promo = new Set();
+  const probes = [];
+  for (const i of items) {
+    if (i.size < PROMO_MAX_BYTES && biggest.get(path.dirname(i.full)) >= Math.max(i.size * 100, 300 * 1024 ** 2)) { promo.add(i); continue; }
+    if (i.size >= SHORT_PROBE_BYTES || i.season != null || i.episode != null) continue;
+    const tag = `${i.size}|${i.added}`;
+    const known = promoLength.get(i.full);
+    if (known?.tag === tag) { if (known.seconds && known.seconds < PROMO_MAX_SECONDS) promo.add(i); continue; }
+    probes.push(converter.probeDuration(i.full).catch(() => null).then((seconds) => {
+      promoLength.set(i.full, { tag, seconds });
+      if (seconds && seconds < PROMO_MAX_SECONDS) promo.add(i);
+    }));
   }
+  await Promise.all(probes);
+  for (let n = items.length - 1; n >= 0; n--) if (promo.has(items[n])) items.splice(n, 1);
 }
 
 async function scanLibraryNow() {
@@ -1504,7 +1520,7 @@ async function scanLibraryNow() {
     }
   }
   await walk(MEDIA_DIR, 0);
-  dropPromoClips(items);
+  await dropPromoClips(items);
   // Once converted, only the MP4 copy is listed.
   const fulls = new Set(items.map((i) => i.full));
   const visible = items.filter((i) => !(converter.needsConversion(i.full) && fulls.has(converter.twinPath(i.full))));

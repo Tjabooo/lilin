@@ -342,6 +342,10 @@ const VERSION_PICKS = 'lilin:versions';
 let versionPicks = {};
 try { versionPicks = JSON.parse(localStorage.getItem(VERSION_PICKS)) || {}; } catch { /* blocked */ }
 const versionSeasonKey = (f) => (/^ep:/.test(f?.versionKey || '') ? f.versionKey.replace(/^ep:/, 'season:').replace(/:\d+$/, '') : null);
+// Best first, like the server's versions: resolution, then size.
+const COPY_QUALITY = { '2160p': 5, '1440p': 4, '1080p': 3, '720p': 2, SD: 1 };
+const rankCopies = (list) => [...list].sort((a, b) => (COPY_QUALITY[b.versionQuality] || 0) - (COPY_QUALITY[a.versionQuality] || 0)
+  || (b.size || 0) - (a.size || 0));
 function chooseVersion(all) {
   const picked = all.find((v) => v.mediaKey === versionPicks[all[0].versionKey]);
   if (picked) return picked;
@@ -2249,8 +2253,10 @@ function targetFile(x) {
   return files.find((f) => (isEpisodeTarget(x) ? sameEpisode(x, f) : f.season == null) && !f.converting) || null;
 }
 function targetServerCopy(x, { dub = false } = {}) {
-  const copies = serverMatchesFor(x.t).filter((f) => (isEpisodeTarget(x) ? sameEpisode(x, f) : f.season == null));
-  return (dub ? copies.find(isDubbedCopy) : copies[0]) || null;
+  const copies = rankCopies(serverMatchesFor(x.t).filter((f) => (isEpisodeTarget(x) ? sameEpisode(x, f) : f.season == null)));
+  if (dub) return copies.find(isDubbedCopy) || null;
+  // The copy this device would pick among versions, never simply the newest file (a 20 s intro clip once won that).
+  return copies.length > 1 ? chooseVersion(copies) : copies[0] || null;
 }
 // This person's transfers that bring the target (a film's, or the ones carrying that episode).
 function targetTransfers(x) {
