@@ -6395,7 +6395,8 @@ async function handleApi(req, res, url) {
     if (!canSeeClips(req)) throw new HttpError(403, 'Only the server’s owner can see clips.');
     if (p === '/api/clips') return sendJson(res, 200, await clips.listClips());
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/thumb\.jpg$/))) {
-      const data = await fs.promises.readFile(await clips.thumbnail(m[1]));
+      let data;
+      try { data = await fs.promises.readFile(await clips.thumbnail(m[1])); } catch { throw new HttpError(404, 'No picture for this clip.'); }
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
       return res.end(data);
     }

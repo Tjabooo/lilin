@@ -243,14 +243,24 @@ async function probe(file) {
   return { v, audio, duration: Number(info.format?.duration) || null, start: Number(info.format?.start_time) || 0, tags: info.format?.tags || {} };
 }
 
+// Files with no picture to take (an audio-only file, a broken leftover): tried once per version of the file, not
+// on every visit to Clips (each try ran ffmpeg twice and logged an error).
+const noThumb = new Map(); // clip id -> the file's mtime when it failed
 export async function thumbnail(id) {
   const c = await byId(id);
   const out = path.join(cacheDir, 'thumbs', `${id}.jpg`);
   if (!fs.existsSync(out)) {
     const src = fullPath(c.rel);
+    const mtime = fs.statSync(src).mtimeMs;
+    if (noThumb.get(id) === mtime) throw Object.assign(new Error('This clip has no picture.'), { status: 404 });
     // a frame 1 s in (clips start mid-action; frame 0 is sometimes black)
-    await run(FFMPEG, ['-hide_banner', '-nostdin', '-y', '-ss', '1', '-i', src, '-frames:v', '1',
-      '-vf', 'scale=1280:-2', '-q:v', '4', out]).catch(() => run(FFMPEG, ['-hide_banner', '-nostdin', '-y', '-i', src, '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '4', out]));
+    try {
+      await run(FFMPEG, ['-hide_banner', '-nostdin', '-y', '-ss', '1', '-i', src, '-frames:v', '1',
+        '-vf', 'scale=1280:-2', '-q:v', '4', out]).catch(() => run(FFMPEG, ['-hide_banner', '-nostdin', '-y', '-i', src, '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '4', out]));
+    } catch {
+      noThumb.set(id, mtime);
+      throw Object.assign(new Error('This clip has no picture.'), { status: 404 });
+    }
   }
   return out;
 }
