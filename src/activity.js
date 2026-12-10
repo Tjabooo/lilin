@@ -25,11 +25,14 @@ const nowPlaying = new Map();        // user -> what they're watching right now 
 let resolveName = null;
 let resolveAvatar = null;
 let resolveId = null;
+let resolveEndings = null;           // pulse: [{ user, title, at }] -> how the sitting each exit ended went (see report)
+const EXIT_TWIN_MS = 15000;          // a second exit for the same video this soon is the same leaving (player sent two)
 
-export function initActivity({ dataDir, nameForUser = null, avatarForUser = null, idForUser = null }) {
+export function initActivity({ dataDir, nameForUser = null, avatarForUser = null, idForUser = null, endingsFor = null }) {
   resolveName = nameForUser;
   resolveAvatar = avatarForUser;
   resolveId = idForUser;
+  resolveEndings = endingsFor;
   file = path.join(dataDir, '.lilin-activity.jsonl');
   try {
     events = kept(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => {
@@ -166,6 +169,9 @@ export function lostPlayers(at = Date.now()) {
     nowPlaying.delete(user);
     nowDirty = true;
     if (n.live) continue; // live TV has no spot to report
+    // Its own exit or finish line already landed (a save still in flight as the player closed put it back on
+    // "Watching now"): one end per leaving.
+    if (endedSince(user, n.title, (n.since ?? n.at) - EXIT_TWIN_MS)) continue;
     addEntry({ at: n.closedAt || n.at, user, device: n.device, location: n.location || null, action: 'exit', detail: n.title,
       meta: cleanMeta({ time: n.time ?? 0, duration: n.duration ?? undefined, lost: true }) });
   }
@@ -198,9 +204,19 @@ function loggedAt(user, action, mode, detail, quietMs) {
   }
   return 0;
 }
+// An exit or finish line for this person and video at or after `since`.
+function endedSince(user, detail, since) {
+  const text = String(detail || '').slice(0, 300);
+  for (let i = events.length - 1; i >= 0 && events[i].at >= since; i--) {
+    const e = events[i];
+    if (e.user === user && (e.action === 'exit' || e.action === 'finished') && e.detail === text) return true;
+  }
+  return false;
+}
 export function record(req, action, detail, { quietMs = 0, user: who = null, meta = null } = {}) {
   if (viewing(req)) return;
   const user = who || userOf(req);
+  if (action === 'exit' && endedSince(user, detail, Date.now() - EXIT_TWIN_MS)) return;
   const key = `${user}|${action}|${meta?.mode || ''}|${detail}`; // a MAGIc search isn't a repeat of the same words typed
   if (quietMs && Date.now() - (recentKeys.get(key) ?? loggedAt(user, action, meta?.mode, detail, quietMs)) < quietMs) return;
   recentKeys.set(key, Date.now());
@@ -283,7 +299,12 @@ export function report(opts = {}) {
       if (out.length >= n && !(from && e.at >= from && out.length < PAGE_MAX)) { more = true; break; }
       out.push(e);
     }
+    const exits = out.filter((e) => e.action === 'exit');
+    let endings = [];
+    try { endings = exits.length && resolveEndings ? resolveEndings(exits.map((e) => ({ user: e.user, title: e.detail, at: e.at }))) : []; } catch { endings = []; }
+    const lagOf = new Map(exits.map((e, i) => [e, endings[i] || null]));
     return { more, events: out.map((e) => ({ ...e, id: idOf(e.user), name: nameOf(e.user), avatar: avatarOf(e.user),
+      ...(lagOf.get(e) ? { lag: lagOf.get(e) } : {}),
       ...(e.action === 'revoke' ? { subjectName: nameOf(e.detail) } : {}) })) };
   }
 }

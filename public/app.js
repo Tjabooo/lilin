@@ -11045,9 +11045,12 @@ const ACTIVITY_TEXT = {
   cast: (d) => { const [what, tv] = d.split(' → '); return tv ? T('put {0} on {1}', what, tv) : T('put {0} on a TV', d); },
   stop: (d) => T('stopped {0}', d),
   // exit / finished / search carry small facts in meta (src/activity.js cleanMeta), shown as tags by activityTags
-  exit: (d, meta) => (meta?.loaded === false
-    ? (meta.why === 'ready' ? T('closed {0} before pressing play', d) : T('closed {0} before it loaded', d))
-    : T('stopped watching {0}', d)),
+  // lag (from House → Pulse, src/pulse.js endingsFor): the sitting this exit ended was rough, so it says it lagged
+  // instead of looking like any other close; a long watch with a bad patch keeps "stopped watching" plus a tag.
+  exit: (d, meta, lag) => (leftForLag(lag) ? LAG_TEXT[lag.kind](d)
+    : meta?.loaded === false
+      ? (meta.why === 'ready' ? T('closed {0} before pressing play', d) : T('closed {0} before it loaded', d))
+      : T('stopped watching {0}', d)),
   finished: (d) => T('finished {0}', d),
   rewind: (d) => T('went back to {0} after dozing off', d), // doze: Go back (meta: where to, how many episodes it un-watched)
   list: (d, meta) => (meta?.list ? T('added {0} to the list {1}', d, meta.list) : T('added {0} to My list', d)),
@@ -11293,6 +11296,7 @@ const ACTIVITY_KIND = {
 const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['search', 'Searches'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
 const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settings' ? 'rules' : action === 'wake' || action === 'restart' ? 'server' : action === 'share' || action === 'trim' ? 'share' : 'me'];
 const SESSION_GAP = 60 * 60000; // events further apart than this start a new card
+const EXIT_TWIN_MS = 2 * 60000; // the same video closed twice this close together reads as one leaving
 const SYSTEM_USER = 'Lilin';    // clean-ups and other things the server does by itself
 
 // "House S04 E08" → { show: 'House', season: 4, ep: 8 }
@@ -11339,11 +11343,22 @@ function sessionLines(events) {
     // Each time someone left or finished a video is its own line (each has its own spot); starts are one line per episode;
     // searches stay apart per kind.
     const own = action === 'exit' || action === 'finished';
+    // The same video closed twice within two minutes (the player sent its exit twice, or a lost-player end landed
+    // next to the real one) is one leaving: one line, the better facts.
+    const twin = action === 'exit' && [...lines.values()].find((l) => l.action === 'exit' && l.subject === subject && Math.abs(l.at - e.at) <= EXIT_TWIN_MS);
+    if (twin) {
+      const m = e.meta || {}, t = twin.meta || {};
+      if (t.lost && !m.lost) twin.meta = e.meta;
+      else if (t.loaded === false && m.loaded === false && (m.waited || 0) > (t.waited || 0)) twin.meta = e.meta;
+      twin.lag = twin.lag || e.lag || null;
+      if (startedAt.has(e)) twin.started = Math.min(twin.started ?? Infinity, startedAt.get(e));
+      continue;
+    }
     const ep = own || action === 'play' ? null : episodeOf(subject);
     const key = own ? `${action}|${e.at}|${subject}` : action === 'search' ? `search|${e.meta?.mode || ''}|${subject}`
       : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
     const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,
-      meta: e.meta || null, whys: new Set(), started: startedAt.get(e) ?? null };
+      meta: e.meta || null, lag: e.lag || null, whys: new Set(), started: startedAt.get(e) ?? null };
     if (ep) line.ep.eps.push(ep.ep);
     if (action === 'finished') line.whys.add(e.meta?.auto ? 'auto' : e.meta?.why || '');
     line.titles.add(subject);
@@ -11370,10 +11385,28 @@ function sessionLines(events) {
   });
 }
 
+const LAG_TEXT = {
+  failed: (d) => T('left {0} after it failed to play', d),
+  never: (d) => T('gave up on {0} after it never started', d),
+  slow: (d) => T('left {0} after it took ages to start', d),
+  stalls: (d) => T('left {0} after it lagged', d),
+};
+const LAG_LONG_WATCH = 20 * 60; // seconds of picture after which a rough patch isn't called the reason they left
+const leftForLag = (lag) => Boolean(lag && LAG_TEXT[lag.kind] && (lag.kind === 'failed' || lag.kind === 'never' || !(lag.played >= LAG_LONG_WATCH)));
+const lagSpan = (ms) => (ms >= 60000 ? `${Math.round(ms / 60000)} min` : `${Math.max(1, Math.round(ms / 1000))} s`);
+function lagTag(lag, tag) {
+  if (!lag) return null;
+  const hint = T('From House → Pulse: how this sitting went');
+  if (lag.kind === 'failed') return tag(T('playback error'), hint, ' is-warn');
+  if (lag.kind === 'never') return tag(T('waited {0}', lagSpan(lag.ms || 0)), hint, ' is-warn');
+  if (lag.kind === 'slow') return tag(T('took {0} to start', lagSpan(lag.ms || 0)), hint, ' is-warn');
+  return tag(lag.n === 1 ? T('froze once, {0}', lagSpan(lag.ms || 0)) : T('froze {0} times, {1}', lag.n, lagSpan(lag.ms || 0)), hint, ' is-warn');
+}
+
 // One line of a card: icon, the sentence with its title picked out, and a count or subtitle tag.
 function activityLine(l) {
   const [kind, ico] = kindOf(l.action);
-  const said = (ACTIVITY_TEXT[l.action] || ((d) => d))(l.detail, l.meta);
+  const said = (ACTIVITY_TEXT[l.action] || ((d) => d))(l.detail, l.meta, l.lag);
   const sentence = typeof said === 'string' ? said : said.text;
   // Pick out the title (or the names the sentence says are the point) in bold, wherever they landed.
   const text = [];
@@ -11414,8 +11447,13 @@ function activityTags(l) {
 }
 function endTags(l, m, tag) {
   if (l.action === 'exit') {
+    if (l.lag) { // what went wrong says it, not the waiting or the spot (the spot still shows when they had watched some)
+      const watched = m.loaded !== false && m.time > 0;
+      return [lagTag(l.lag, tag), watched && tag(m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)}` : fmtTime(m.time || 0))].filter(Boolean);
+    }
     if (m.loaded === false) {
-      return Number.isFinite(m.waited) ? [tag(T('waited {0}', m.waited >= 60 ? `${Math.round(m.waited / 60)} min` : `${Math.round(m.waited)} s`), null, ' is-warn')] : [];
+      // a few seconds' look before closing is not trouble: only a long wait is marked
+      return Number.isFinite(m.waited) ? [tag(T('waited {0}', m.waited >= 60 ? `${Math.round(m.waited / 60)} min` : `${Math.round(m.waited)} s`), null, m.waited >= 30 ? ' is-warn' : '')] : [];
     }
     const pct = m.duration > 0 ? Math.min(100, Math.round(((m.time || 0) / m.duration) * 100)) : null;
     return [tag(m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)}` : fmtTime(m.time || 0)), pct != null && tag(`${pct} %`),
