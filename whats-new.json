@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-10-promo-clips-hidden",
+  "date": "2026-12-10",
+  "title": "No more 20-second mystery films",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Ad clips no longer show up as films",
+      "text": "Some downloads come with a short ad clip from the uploader next to the real film. Those showed up as films of their own (like KINGDOM RG next to Clayface). They're hidden now."
+    }
+  ]
+},
+{
   "id": "2026-12-10-shelf-titles-narrow",
   "date": "2026-12-10",
   "title": "Row titles fit on smaller phones",

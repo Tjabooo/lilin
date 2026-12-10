@@ -1,4 +1,13 @@
 {
+  "2026-12-10-promo-clips-hidden": {
+    "title": "Inga fler 20-sekundersfilmer",
+    "items": {
+      "Ad clips no longer show up as films": {
+        "title": "Reklamklipp syns inte längre som filmer",
+        "text": "Vissa nedladdningar har ett kort reklamklipp från uppladdaren bredvid den riktiga filmen. De dök upp som egna filmer (som KINGDOM RG bredvid Clayface). Nu är de dolda."
+      }
+    }
+  },
   "2026-12-10-shelf-titles-narrow": {
     "title": "Radrubriker får plats på mindre telefoner",
     "items": {

@@ -1458,6 +1458,21 @@ function removeOrphanExtras(dir, deleted = []) {
   }
 }
 
+// Release-group promo clips ("KINGDOM  RG.mp4", 20 s, 4 MB) sit beside the real film and showed up as a
+// film of their own. A tiny video next to one at least 100× its size in the same folder is not a title.
+const PROMO_MAX_BYTES = 50 * 1024 ** 2;
+function dropPromoClips(items) {
+  const biggest = new Map();
+  for (const i of items) {
+    const dir = path.dirname(i.full);
+    biggest.set(dir, Math.max(biggest.get(dir) || 0, i.size));
+  }
+  for (let n = items.length - 1; n >= 0; n--) {
+    const i = items[n];
+    if (i.size < PROMO_MAX_BYTES && biggest.get(path.dirname(i.full)) >= i.size * 100) items.splice(n, 1);
+  }
+}
+
 async function scanLibraryNow() {
   const items = [];
   async function walk(dir, depth) {
@@ -1489,6 +1504,7 @@ async function scanLibraryNow() {
     }
   }
   await walk(MEDIA_DIR, 0);
+  dropPromoClips(items);
   // Once converted, only the MP4 copy is listed.
   const fulls = new Set(items.map((i) => i.full));
   const visible = items.filter((i) => !(converter.needsConversion(i.full) && fulls.has(converter.twinPath(i.full))));
