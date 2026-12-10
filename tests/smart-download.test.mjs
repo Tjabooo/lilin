@@ -455,3 +455,17 @@ test('a show sharing its English name with another (Ondskan = "Evil") is searche
   job = await wait(startSmartJob(evil, deps(async () => false)));
   assert.equal(added.length, 1);
 });
+
+test('same-name remakes: The Twilight Zone (1959) never gets the 2019 or 1985 show', async () => {
+  const added = [];
+  const tz = { type: 'tv', title: 'The Twilight Zone', year: 1959, season: 1, want: {} };
+  const deps = (names) => seasonDeps({
+    titleTwin: async () => true, seasonEpisodes: aired(6),
+    searchTorrents: async (q) => ({ results: /E\d|x\d/.test(q) ? [] : results(names.map((n) => [n, 300, 20 * GB])) }),
+    addDownload: async (d) => { added.push(d.name); return { existing: false }; },
+  });
+  await wait(startSmartJob(tz, deps(['The Twilight Zone (2019) - Season 1 - Mp4 x264 AC3 1080p', 'The.Twilight.Zone.2019.S01.1080p.WEB.H264'])));
+  assert.deepEqual(added, [], 'the 2019 show is never taken for it');
+  await wait(startSmartJob(tz, deps(['The Twilight Zone 2019 S01 1080p', 'The Twilight Zone S01 1080p BluRay x265'])));
+  assert.deepEqual(added, ['The Twilight Zone S01 1080p BluRay x265'], 'a release without a year still counts');
+});

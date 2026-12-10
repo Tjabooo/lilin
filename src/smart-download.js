@@ -71,10 +71,10 @@ export function startSmartJob(spec, deps) {
     ...(spec.dub ? { dub: true } : {}),
   };
   jobs.set(job.id, job);
-  if (spec.type === 'tv' && spec.originalTitle) {
-    Object.defineProperty(job, 'originalTitle', { value: spec.originalTitle, writable: true });
-    if (deps.titleTwin && !deps.isTwin) deps = twinGuarded(deps, spec);
-  }
+  if (spec.type === 'tv' && spec.originalTitle) Object.defineProperty(job, 'originalTitle', { value: spec.originalTitle, writable: true });
+  // Remakes under the same name too (The Twilight Zone 1959, 1985, 2002 and 2019: 2026-12-10 a 1959 season got
+  // the 2019 show's first episode and season and a 1985 pack): a release naming another year is someone else's.
+  if (spec.type === 'tv' && deps.titleTwin && !deps.isTwin) deps = twinGuarded(deps, spec);
   if (spec.dub) deps = dubbedOnly(deps);
   (spec.type === 'tv' ? (spec.upgrade ? runUpgrade : runSeason)(job, { ...spec, only }, deps) : runFilm(job, spec, deps)).catch((e) => {
     job.state = 'failed';
@@ -97,7 +97,7 @@ function dubbedOnly(deps) {
 
 // A show whose English name another show also has ("Evil": Swedish Ondskan 2023 and the American Evil 2019): its
 // releases go by its own name ("Ondskan S01E01"), and a release under the English name counts only with the right
-// year in it. Nothing else under that name can be told apart (2026-11-21: Ondskan got the American Evil's episodes).
+// year in it. Same-name remakes (The Twilight Zone): a release with another show's year in its name never counts. Nothing else under that name can be told apart (2026-11-21: Ondskan got the American Evil's episodes).
 // deps.titleTwin(): another TMDB show carries the English name (asked once, on the first search).
 function twinGuarded(deps, spec) {
   let twin = null;
@@ -114,7 +114,9 @@ export function twinFits(name, { title, originalTitle, year }, parseName) {
   const p = parseName(head || name, { file: false });
   const near = Boolean(p.year && year && Math.abs(p.year - year) <= 1);
   if (p.year && year && !near) return false;
-  if (sameShow(p.title, title) && !sameShow(p.title, originalTitle)) return near;
+  // A show with its own name: under the shared English name only with its year. Same-name remakes have nothing
+  // else to tell them apart by, so a release without a year counts.
+  if (originalTitle && sameShow(p.title, title) && !sameShow(p.title, originalTitle)) return near;
   return true;
 }
 // Every name the show's releases go by, the likeliest first: its own name before the English one when the English
