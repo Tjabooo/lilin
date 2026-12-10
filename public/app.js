@@ -9915,6 +9915,7 @@ function youIdentity({ numbers = false } = {}) {
       h('strong', { class: 'you-id-name' }, me.name),
       h('span', { class: 'you-id-text set-hint' }, d?.person?.handle && h('span', {}, `@${d.person.handle}`),
         sharesSocial() && vis && h('span', { class: 'pf-vis' }, icon(d.visibility === 'public' ? 'globe' : 'lock'), T('Visible to: {0}', vis)),
+        state.me.restricted && h('span', { class: 'pf-vis' }, icon('lock'), T('Private: only you can see it')), // friends: Restrict
         me.isOwner && h('span', { class: 'tag' }, T('Owner')), !me.canDownload && h('span', { class: 'tag' }, T('Can’t download')))),
     // friends: Restrict. Their page is only for them: nothing "public" about it.
     h('div', { class: 'you-id-text you-id-actions' },

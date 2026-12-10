@@ -301,7 +301,8 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
 
   function actions(ctx, d) {
     // friends: Restrict. Their own page, only for them: Edit, but no "Visible to"
-    if (d.solo) return h('div', { class: 'pf-actions' }, h('button', { type: 'button', class: 'chip pf-edit', onclick: (e) => openEditor(ctx, e.currentTarget) }, icon('pencil'), T('Edit profile')));
+    if (d.solo) return h('div', { class: 'pf-actions' }, h('button', { type: 'button', class: 'chip pf-edit', onclick: (e) => openEditor(ctx, e.currentTarget) }, icon('pencil'), T('Edit profile')),
+      h('span', { class: 'pf-vis', title: T('Nobody else can open it, whatever you change.') }, icon('lock'), T('Private: only you can see it')));
     if (d.me) {
       const vis = VISIBILITY.find(([k]) => k === d.visibility)?.[1] || '';
       return h('div', { class: 'pf-actions' },
@@ -1470,6 +1471,8 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
 
     return [
       h('h2', { id: 'picker-title', class: 'pf-ed-heading' }, T('Edit profile')),
+      // friends: Restrict (solo): what they change stays theirs
+      ctx.data.solo && h('p', { class: 'pf-vis pf-ed-private' }, icon('lock'), T('Your profile is private. Make it yours: nobody else can open it.')),
       card,
       anchor,
       tabs,

@@ -3653,6 +3653,9 @@ export default {
   "{0} episodes un-watched": "{0} avsnitt inte längre sedda",
   // friends: Restrict (a restricted person never sees friends mentioned)
   "View your profile": "Visa din profil",
+  "Private: only you can see it": "Privat: bara du kan se den",
+  "Nobody else can open it, whatever you change.": "Ingen annan kan öppna den, vad du än ändrar.",
+  "Your profile is private. Make it yours: nobody else can open it.": "Din profil är privat. Gör den till din: ingen annan kan öppna den.",
   "Choose what shows and in which order: drag a section by its handle.": "Välj vad som visas och i vilken ordning: dra en sektion i handtaget.",
   "Watch parties and Pick together": "Tittarkvällar och Välj tillsammans",
   "When you switch, every record of your email is deleted from Lilin: your account, sign-ins, activity and logs. Your history and settings stay.": "När du byter raderas allt Lilin sparat om din e-post: ditt konto, inloggningar, aktivitet och loggar. Din historik och dina inställningar finns kvar.",
