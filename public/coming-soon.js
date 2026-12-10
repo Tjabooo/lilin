@@ -164,5 +164,5 @@ export function createComingSoon(ui) {
     }
   }
 
-  return { handles: (key) => Boolean(comingSoonKind(key)), row, page };
+  return { handles: (key) => Boolean(comingSoonKind(key)), row, page, card }; // card: Anime's Upcoming next season too
 }

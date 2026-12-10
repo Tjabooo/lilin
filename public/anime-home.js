@@ -14,6 +14,7 @@ export const ANIME_ROWS = [
   ['anime-popular-movie', 'Anime films'],
 ];
 export const ANIME_TOP = 'anime-top-tv';
+export const ANIME_UPCOMING = 'anime-upcoming';
 const NOT_GENRES = new Set([...ANIME_ROWS.map(([k]) => k), 'anime-top-movie']);
 const TOP_SHOWN = 10;
 

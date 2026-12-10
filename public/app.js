@@ -24,7 +24,7 @@ import { createSocial, titleKeyOf, REACTIONS, countdownText, startLabel, namesTe
 import { createReviews } from './reviews.js'; // reviews: stars + written reviews
 import { rateHooks } from './social.js'; // reviews: the Review button beside the thumbs
 import { createDocumentaries } from './documentaries.js';
-import { createAnimeHome, animeSections, ANIME_TOP } from './anime-home.js'; // Discover → Anime: AniList-style sections + Genres
+import { createAnimeHome, animeSections, ANIME_TOP, ANIME_UPCOMING } from './anime-home.js'; // Discover → Anime: AniList-style sections + Genres
 import { createVibes, genreForMood } from './vibes.js'; // vibes: Discover's Moods row and pages
 import { createHomeLayout } from './home-layout.js'; // Customize home: hide and move Discover's rows
 import { createTimePlanUi } from './time-plan-ui.js'; // timeplan: Got 45 minutes?, a show's time to finish, Up next's end time
@@ -1645,7 +1645,7 @@ function homeSkeleton() {
 }
 
 // Paged grid for a genre or a "See all" list, with a Load more button.
-async function pagedGrid(content, urlFor, signal, gridClass = 'grid') {
+async function pagedGrid(content, urlFor, signal, gridClass = 'grid', cardOf = titleCard) {
   const seen = new Set();
   const grid = h('ul', { class: gridClass });
   const more = h('button', { class: 'load-more', hidden: true }, T('Load more'));
@@ -1662,7 +1662,7 @@ async function pagedGrid(content, urlFor, signal, gridClass = 'grid') {
       page = data.page;
       const fresh = data.results.filter((t) => !seen.has(`${t.type}:${t.id}`)); // pages can overlap
       fresh.forEach((t) => seen.add(`${t.type}:${t.id}`));
-      grid.append(...fresh.map(titleCard));
+      grid.append(...fresh.map(cardOf));
       more.hidden = page >= data.totalPages;
     } catch (err) {
       if (err.name === 'AbortError') return;
@@ -1733,6 +1733,7 @@ async function renderDiscover() {
       h('button', { class: 'back-link', onclick: () => { disc.list = null; renderDiscover(); } }, T('‹ Discover')),
       h('h3', {}, disc.list.title),
       keys && segmented([[keys[0], T('Films')], [keys[1], T('Shows')]], disc.list.key, (key) => { disc.list = { ...disc.list, key }; renderDiscover(); }, T('Show'))));
+    if (disc.list.key === ANIME_UPCOMING) return pagedGrid(content, (page) => `/api/discover/list?key=${disc.list.key}&page=${page}`, signal, 'grid cs-grid', upcomingCard);
     return pagedGrid(content, (page) => `/api/discover/list?key=${disc.list.key}&page=${page}`, signal);
   }
 
@@ -1767,7 +1768,8 @@ async function renderDiscover() {
     const tmdbIds = rawRows.map((r) => r.key);
     // Anime (anime-home.js): a few AniList-style sections, your two genres, and every genre in one Genres block.
     const ani = disc.type === 'anime' ? animeSections(data.rows, ranked?.moods) : null;
-    const aniBlock = (r) => ({ id: r.key, title: r.title, el: r.key === ANIME_TOP ? animeHome.topList(r) : row(r) });
+    const aniBlock = (r) => ({ id: r.key, title: r.title, el: r.key === ANIME_TOP ? animeHome.topList(r)
+      : r.key === ANIME_UPCOMING ? carousel(r.title, h('ul', { class: 'shelf-items cs-items', tabindex: '0', 'aria-label': r.title }, r.items.map(upcomingCard)), seeAllFor(r)) : row(r) });
     const lilinBlock = { id: 'popular-lilin', title: T('Popular on Lilin'), el: popularSlot };
     const listBlocks = ani
       ? [...ani.main.slice(0, 2).map(aniBlock), lilinBlock, ...ani.liked.map(aniBlock), ...ani.main.slice(2).map(aniBlock)]
@@ -4460,6 +4462,8 @@ const vibesUi = createVibes({ h, leaveHome: () => leaveDiscoverHome(), cachedApi
   // Anime / Asian drama Moods: a category tile opens its See all page.
   openList: (list) => { leaveDiscoverHome(); disc.list = list; window.scrollTo({ top: 0 }); renderDiscover(); } });
 // Discover → Anime (anime-home.js): the Genres block and the ranked Top rated list
+// Upcoming next season: Coming soon's poster card, its premiere date on the art (titles already out keep the plain card).
+const upcomingCard = (t) => (/^\d{4}-\d{2}-\d{2}$/.test(t.date || '') && t.date > isoToday() ? comingSoon.card({ ...t, soon: { date: t.date, kind: 'premiere' } }) : titleCard(t));
 const seeAllFor = (r) => h('button', { class: 'see-all', onclick: () => { leaveDiscoverHome(); disc.list = { key: r.key, title: r.title }; window.scrollTo({ top: 0 }); renderDiscover(); } }, T('See all'));
 const animeHome = createAnimeHome({ h, fmtRating, seeAll: seeAllFor,
   open: (t, e) => openDetails(t, e.currentTarget),
