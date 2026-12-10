@@ -11454,7 +11454,7 @@ function activityLine(l) {
   }
   text.push(rest);
   const repeats = l.ep ? 0 : l.n;
-  return h('li', { class: `act-line act-${kind}` },
+  return h('li', { class: `act-line is-${kind}` },
     h('span', { class: 'act-icon', 'aria-hidden': 'true' }, icon(ICONS[ico] ? ico : 'info')),
     h('span', { class: 'act-text' }, ...text,
       repeats > 1 && h('span', { class: 'act-tag' }, `×${repeats}`),

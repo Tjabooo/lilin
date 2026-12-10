@@ -2354,9 +2354,9 @@ body.has-nowbar .preview-pill { bottom: calc(var(--tabs-h) + var(--safe-bottom) 
 .act-line:first-child { border-top: 0; }
 .act-icon { --c: var(--dust); flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
 .act-icon svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.act-watch .act-icon { --c: var(--bulb); }
-.act-download .act-icon { --c: var(--info); }
-.act-library .act-icon { --c: var(--ok); }
+.act-line.is-watch .act-icon { --c: var(--bulb); }
+.act-line.is-download .act-icon { --c: var(--info); }
+.act-line.is-library .act-icon { --c: var(--ok); }
 .act-text { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
 .act-text::first-letter { text-transform: uppercase; }
 .act-text strong { font-weight: 600; color: var(--text); }
