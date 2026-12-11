@@ -1,7 +1,7 @@
 // What happens to a download once it's done (finished-downloads.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { finishedAction, StuckAtEnd, STUCK_AFTER, RECHECK_AGAIN } from '../src/finished-downloads.js';
+import { finishedAction, StuckAtEnd, STUCK_AFTER, RECHECK_AGAIN, priorityGap, LostPriorities } from '../src/finished-downloads.js';
 
 const NOW = Date.UTC(2026, 11, 5);
 const done = (extra = {}) => ({ hash: 'a'.repeat(40), name: 'Show.S02.2160p', progress: 1, state: 'stalledUP', tags: 'lilin-u1', completion_on: NOW / 1000 - 600, ...extra });
@@ -55,4 +55,26 @@ test('downloads that are still going, waiting or done are never checked', () => 
   watch.see([t], NOW);
   watch.see([{ ...t, state: 'uploading' }], NOW + 1000);
   assert.deepEqual(watch.see([t], NOW + STUCK_AFTER), []);
+});
+
+test('episodes switched on that qBittorrent dropped are set again (Hunter x Hunter, 2026-12-11)', () => {
+  const GB = 1e9;
+  const files = [
+    { index: 0, priority: 7, progress: 1, size: 1.8 * GB },
+    { index: 1, priority: 1, progress: 1, size: 1.6 * GB },
+    { index: 2, priority: 1, progress: 0.002, size: 1.7 * GB },
+    { index: 3, priority: 1, progress: 0, size: 2 * GB },
+    { index: 4, priority: 0, progress: 0, size: 2 * GB },
+  ];
+  const t = done({ size: 3.4 * GB, total_size: 9.1 * GB });
+  assert.deepEqual(priorityGap(t, files), [{ id: 2, priority: 1 }, { id: 3, priority: 1 }]);
+  assert.deepEqual(priorityGap({ ...t, size: 7.1 * GB }, files), [], 'qBittorrent wants them: nothing to do');
+  const lost = new LostPriorities();
+  const first = lost.see(t, files);
+  assert.equal(first.gap.length, 2, 'held back already');
+  assert.deepEqual(first.fix, [], 'first sighting: maybe still taking the switch-on in');
+  assert.equal(lost.see(t, files).fix.length, 2, 'second in a row: set again');
+  assert.deepEqual(lost.see(t, files).fix, [], 'counts from zero after a fix');
+  lost.see({ ...t, size: 7.1 * GB }, files);
+  assert.deepEqual(lost.see(t, files).fix, [], 'a good round in between resets it');
 });

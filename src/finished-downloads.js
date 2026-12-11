@@ -49,3 +49,33 @@ export class StuckAtEnd {
     return out;
   }
 }
+
+// Episodes switched on in the file list that qBittorrent doesn't actually download: its "size" (what it means to
+// fetch) leaves them out, so it calls the download finished and seeds. 2026-12-11: Hunter x Hunter S01 got episodes
+// 3-25 switched on at 05:42 just as a "partfile_write ... file too short" error stopped it. After the automatic
+// check-and-resume (errored-downloads.js) the file list still said "download" for all 23, but qBittorrent kept
+// only E01-E02 and showed 100 % for five hours. Setting the priorities again (to another value and back, because
+// setting the same one does nothing) makes it fetch them. It has to be seen twice in a row first, so a switch-on
+// qBittorrent is still taking in isn't mistaken for one.
+const SLACK = 1 << 20; // bytes
+export function priorityGap(t, files) {
+  if (!t || !Array.isArray(files)) return [];
+  const on = files.filter((f) => Number(f.priority) > 0);
+  const wanted = on.reduce((sum, f) => sum + Number(f.size || 0), 0);
+  if (!(wanted > Number(t.size || 0) + SLACK)) return [];
+  return on.filter((f) => Number(f.progress) < 1).map((f) => ({ id: f.index, priority: Number(f.priority) }));
+}
+export class LostPriorities {
+  constructor() { this.seen = new Map(); } // hash -> rounds seen in a row
+  // gap: files qBittorrent dropped (hold the download back); fix: set these again now. Once per round per torrent.
+  see(t, files) {
+    const hash = String(t?.hash || '').toLowerCase();
+    const gap = priorityGap(t, files);
+    if (!gap.length) { this.seen.delete(hash); return { gap, fix: [] }; }
+    const n = (this.seen.get(hash) || 0) + 1;
+    this.seen.set(hash, n);
+    if (n < 2) return { gap, fix: [] };
+    this.seen.delete(hash);
+    return { gap, fix: gap };
+  }
+}

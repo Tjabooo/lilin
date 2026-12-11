@@ -96,7 +96,7 @@ import { noteMoving, queueJumpCandidate, moveStatus } from './move-queue.js';
 import { createTorrentLine, isLocalUrl } from './torrent-line.js';
 import { LateTrims } from './late-trim.js'; // a pack's trim, applied when its file list comes late
 import { SwarmClock, tunnelState, deadFor, trackersSayDead } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
-import { finishedAction, StuckAtEnd } from './finished-downloads.js';
+import { finishedAction, StuckAtEnd, LostPriorities } from './finished-downloads.js';
 import { ErroredDownloads } from './errored-downloads.js'; // stopped on a file error: checked and started again
 import * as versions from './versions.js';
 import { planEpisodeOrder, activeSeasons, holdSeason } from './episode-order.js';
@@ -8252,11 +8252,33 @@ setInterval(subDoctorRound, 30 * 60_000).unref();
 // swapping old episodes for is only stopped until that's done (finished-downloads.js).
 const REMOVE_FINISHED = (process.env.QBIT_REMOVE_FINISHED || 'on').toLowerCase() !== 'off';
 let stoppingSeeds = false;
+// A part of a pack qBittorrent calls finished while episodes switched on in it never came (finished-downloads.js
+// LostPriorities): left alone (never removed or paused), and from the second round on its priorities are set again.
+const lostPriorities = new LostPriorities();
+async function heldForLostPriorities(t) {
+  if (!(Number(t.total_size) > Number(t.size))) return false;
+  let files;
+  try { files = await fetchTorrentFiles(t.hash); } catch { return false; }
+  const { gap, fix } = lostPriorities.see(t, files);
+  if (!fix.length) return gap.length > 0;
+  for (const [priority, ids] of Map.groupBy(fix, (f) => f.priority)) {
+    const id = ids.map((f) => f.id).join('|');
+    for (const p of [priority === 6 ? 1 : 6, priority]) {
+      await qbitRequest('/api/v2/torrents/filePrio', { method: 'POST', body: new URLSearchParams({ hash: t.hash, id, priority: String(p) }) });
+    }
+  }
+  if (/^(pausedUP|stoppedUP)$/.test(t.state || '')) await setPaused(t.hash, false);
+  torrentFilesCache.delete(t.hash);
+  torrentInventory.at = 0;
+  console.warn(`[downloads] "${t.name}" showed finished with ${fix.length} switched-on file(s) never fetched: set them again`);
+  return true;
+}
 async function stopSeeding() {
   if (!QBIT_URL || !REMOVE_FINISHED || stoppingSeeds) return;
   stoppingSeeds = true;
   try {
     for (const t of await qbit('/api/v2/torrents/info?filter=completed')) {
+      if (await heldForLostPriorities(t)) continue;
       const content = t.content_path || path.join(t.save_path || '', t.name);
       const inLibrary = Boolean(MEDIA_DIR) && isInside(content, MEDIA_DIR);
       const waitingSubs = (subtitles.subtitleWants(t.hash) || []).some((w) => w.state === 'waiting');
