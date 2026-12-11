@@ -152,6 +152,7 @@ import { pickBackdrop } from './backdrop.js';
 import { createComingSoon } from './coming-soon.js'; // comingsoon: Discover's Coming soon row and page
 import { createNewEpisodes } from './new-episodes.js'; // New episodes this week: shows that just aired one
 import { writeStateFile } from './state-file.js';
+import * as nightfall from './nightfall.js'; // nightfall: a one-off scene in one account's player
 
 {
   const problem = dataDirProblem();
@@ -639,6 +640,7 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm',
   '.mp4': 'video/mp4',
@@ -5342,6 +5344,8 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, { me: meOut(user, req) });
   }
+  // nightfall (src/nightfall.js): the page says the scene started, so it never plays again.
+  if (p === '/api/me/fx' && req.method === 'POST') return sendJson(res, 200, { ok: nightfall.played(user.id) });
   // Account → Switch to a username: the email is replaced by the account's id everywhere and deleted.
   if (p === '/api/me/username' && req.method === 'POST') {
     if (USERNAMES_PAUSED) throw new HttpError(503, 'Switching to a username is paused for now.');
@@ -7613,6 +7617,7 @@ function meOut(user, req) {
   const out = { ...accounts.publicUser(user), via: req.auth.via };
   if (out.email) Object.assign(out, { handle: profiles.profileOf(user).handle, signIn: usernames.signInName(out.email), usernameSignIn: isAccountId(out.email), canSwitchToUsername: !USERNAMES_PAUSED && Boolean(oidc.configured) && !isAccountId(out.email) && auth.hasPassword(out.email) });
   // Medialog (medialog.js): the player's Medialog button and the rating popup need to know it's connected.
+  if (!req.viewAs && nightfall.armedFor(user.id)) out.fx = { nightfall: true }; // nightfall (src/nightfall.js)
   if (medialog.configured() && profiles.canHaveProfile(user)) out.medialog = { linked: medialog.isLinked(user.id), origin: medialog.origin() };
   return out;
 }
@@ -7722,6 +7727,7 @@ async function handleRequest(req, res) {
         || /^\/api\/(house\/(report|boot|power|restore-continue)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename)$/.test(url.pathname)
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || url.pathname === '/api/me/username' // Account → Switch to a username
+        || url.pathname === '/api/me/fx' // nightfall (src/nightfall.js)
         || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)
         || url.pathname === '/api/pulse/beacon' // pulse: the player's playback health beacons
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)

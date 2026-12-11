@@ -56,6 +56,7 @@ import { createCreditsCard } from './credits-card.js'; // the credits card: pict
 import { createDaypart } from './daypart.js'; // Discover by time of day: morning + late-night rows and look
 import { createHoliday, tiltForYou } from './holiday.js'; // holidays: a row near the top + For you leans toward it
 import { createChannelStatic, STATIC_MIN_MS } from './channel-static.js'; // Live TV: grain + corner number on a channel switch
+import { createNightfall } from './nightfall.js'; // nightfall: a one-off scene for one account, armed on the server
 import { createPauseScreen } from './pause-screen.js'; // the pause screen: logo + synopsis after a few seconds paused
 import { createStay } from './stinger.js'; // stinger: a scene during or after a film's credits (page, pause, credits card, room)
 import { createFiller } from './filler.js'; // filler: long anime's filler/mixed tags, Skip filler for Up next
@@ -8122,8 +8123,13 @@ video.addEventListener('pause', showPlayerUi);
 // stinger: films with a scene during or after the credits (stinger.js); Watch Together's line and banner too.
 const stayCredits = createStay({ h, video, stage, pageInfo, current: () => current, inParty: () => Boolean(party && !party.state.live),
   searchOn: () => Boolean(state.status?.search) });
+const nightfall = createNightfall({ h, host: playerEl, video, // nightfall (src/nightfall.js)
+  armed: () => Boolean(state.me?.fx?.nightfall) && !viewAsUi.viewing(),
+  can: () => Boolean(current?.ready) && !current.live && !party && !menuOpen() && seeking == null && !gettingReady.active()
+    && !playerEl.hidden && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
+  played: () => { if (state.me) state.me.fx = null; api('/api/me/fx', jsonPost({ played: 'nightfall' })).catch(() => {}); } });
 const pauseScreen = createPauseScreen({ h, playerEl, stage, video,
-  canRest: () => Boolean(current?.ready) && !menuOpen() && seeking == null && !gettingReady.active() && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
+  canRest: () => Boolean(current?.ready) && !nightfall.active() && !menuOpen() && seeking == null && !gettingReady.active() && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
   info: pauseInfo,
   onRest: (on) => { if (on) { clearTimeout(uiTimer); setUi(false); } else showPlayerUi(); } });
 async function pauseInfo(s) {
