@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileLayout, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
+import { fileLayout, tailIgnored, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
 import { BufferNotice, RebufferHold, pastDownloaded, progressLine, startLine, fmtEta, networkVerdict, hlsErrorVerdict, NETWORK_ROUNDS } from '../public/player-partial.js';
 import { PhoneStreams } from '../src/phone-stream.js';
 import { killTree } from './kill-tree.mjs';
@@ -164,6 +164,32 @@ test('playing turns on in-order downloading and restores it when nobody watches 
   assert.equal(streams.entries.size, 0);
   assert.equal(r.torrent.seq_dl, false, 'back to how it was');
   assert.equal(r.torrent.f_l_piece_prio, true, 'left as it was');
+});
+
+test('an MP4 whose end qBittorrent stopped fetching early gets first/last asked for again (index at the end)', async (t) => {
+  const layout = { first: 0, last: 7 };
+  assert.equal(tailIgnored(layout, [2, 2, 1, 0, 0, 0, 0, 0]), true);
+  assert.equal(tailIgnored(layout, [2, 2, 1, 0, 0, 0, 0, 1]), false, 'the end is on its way');
+  assert.equal(tailIgnored(layout, [2, 0, 0, 0, 0, 0, 0, 0]), false, 'barely started');
+  const r = rig(t, { size: 8 * PIECE, firstLast: true });
+  const streams = await r.make('/nowhere.mp4', { probe: () => new Promise(() => {}) });
+  const id = `${'a'.repeat(40)}-0`;
+  await streams.open(id);
+  const e = streams.entries.get(id);
+  r.setStates([2, 2, 2, 1, 0, 0, 0, 0]);
+  await streams.refresh(e, { force: true });
+  const toggles = () => r.calls.filter(([name]) => name === 'toggleFirstLastPiecePrio').length;
+  assert.equal(toggles(), 0, 'not straight away');
+  e.boostedAt -= 10_000;
+  await streams.refresh(e, { force: true });
+  assert.equal(toggles(), 2, 'off and on again');
+  assert.equal(r.torrent.f_l_piece_prio, true);
+  await streams.refresh(e, { force: true });
+  assert.equal(toggles(), 2, 'not again right away');
+  r.setStates([2, 2, 2, 1, 0, 0, 0, 2]);
+  e.tailAt -= 10_000;
+  await streams.refresh(e, { force: true });
+  assert.equal(toggles(), 2, 'the end came');
 });
 
 test('a stopped download starts, a queued one is forced, and pack episodes go first', async (t) => {

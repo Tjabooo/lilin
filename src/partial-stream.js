@@ -58,6 +58,12 @@ const FAST_MARGIN = 2;
 // A first-time watch (prewarm): Play now's download mode from the moment the file list is known, kept this long
 // unless someone starts watching (then the usual idle rule applies).
 export const PREWARM_MS = 10 * 60_000;
+// qBittorrent forgets "first and last pieces first" for a file whose priority changed after it was turned on (a pack cut
+// down to one episode). An MP4 with its index at the end then can't be read until the in-order download reaches the end
+// (Forecasting Love and Weather 2026-12-11: a 1.1 GB episode, 224 s of waiting, never started). Turning it off and on
+// again applies it to the files as they are now (tested: the end came within 8 s).
+const TAIL_WAIT_MS = 6_000;      // how long the end may stay untouched while the start comes in
+const TAIL_FIXES = 3;
 
 export const partialId = (hash, index) => `${String(hash).toLowerCase()}-${index}`;
 export function parsePartialId(id) {
@@ -79,6 +85,15 @@ export function fileLayout(files, index, pieceSize) {
     offset += f.size;
   }
   return null;
+}
+
+// The file's last piece hasn't even started while pieces before it have come in: qBittorrent isn't fetching the end early.
+export function tailIgnored(layout, states) {
+  if (!layout || !Array.isArray(states) || !(layout.last > layout.first)) return false;
+  if (states[layout.last] !== 0) return false;
+  let have = 0;
+  for (let i = layout.first; i < layout.last; i++) if (states[i] === HAVE && ++have >= 2) return true;
+  return false;
 }
 
 // How many bytes can be read in a row from `from` in this file.
@@ -243,6 +258,7 @@ export class PartialStreams {
         // Finished downloads move from the scratch drive to their save path (scratch.js).
         try { e.file = this.filePath(t, { name: e.name }) || e.file; } catch { /* keep the last known path */ }
         if (Array.isArray(states) && states.length) e.states = states;
+        await this.keepTail(e);
         if (e.assist) await this.syncAssist(e);
         else this.startAssist(e);
       } catch (error) { this.log.warn?.(`[play now] ${error.message}`); } finally { e.statesAt = Date.now(); e.refreshing = null; }
@@ -463,6 +479,7 @@ export class PartialStreams {
   async boost(e) {
     if (e.boosted) return;
     e.boosted = true;
+    e.boostedAt ??= Date.now();
     try {
       const t = await this.torrent(e.hash);
       if (!t) throw failure(404, 'That download no longer exists.');
@@ -478,6 +495,21 @@ export class PartialStreams {
       else if (/^queued/.test(t.state || '') && !t.force_start) await this.post('/api/v2/torrents/setForceStart', new URLSearchParams({ hashes: e.hash, value: 'true' }));
       if (e.multiFile) await this.orderPack(e);
     } catch (error) { e.boosted = false; throw error; }
+  }
+
+  // Until the probe has read the file (its end included), its end must come early: see TAIL_WAIT_MS.
+  async keepTail(e, now = Date.now()) {
+    if (e.info || !e.boostedAt || (e.tailFixes || 0) >= TAIL_FIXES || now - Math.max(e.boostedAt, e.tailAt || 0) < TAIL_WAIT_MS) return;
+    if (!tailIgnored(e.layout, e.states)) return;
+    e.tailFixes = (e.tailFixes || 0) + 1;
+    e.tailAt = now;
+    const hashes = () => new URLSearchParams({ hashes: e.hash });
+    try {
+      if (e.torrent?.f_l_piece_prio) await this.post('/api/v2/torrents/toggleFirstLastPiecePrio', hashes());
+      await this.post('/api/v2/torrents/toggleFirstLastPiecePrio', hashes());
+      if (e.torrent) e.torrent.f_l_piece_prio = true;
+      this.log.info?.(`[play now] ${e.name}: the end of the file wasn't coming early; asked qBittorrent again`);
+    } catch (error) { this.log.warn?.(`[play now] ${e.name}: ${error.message}`); }
   }
 
   // Someone already watching this pack keeps the order set for them.

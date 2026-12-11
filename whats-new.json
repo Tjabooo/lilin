@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-11-play-now-mp4",
+  "date": "2026-12-11",
+  "title": "First watches start sooner",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more endless wait on some new episodes",
+      "text": "Some episodes that weren't on the server yet could sit on the loading screen for minutes and never start, even though the download itself was fast. Lilin now fetches the part of the file the player needs first, so they start like any other."
+    }
+  ]
+},
+{
   "id": "2026-12-11-offline-page",
   "date": "2026-12-11",
   "title": "A proper page when Lilin is away",

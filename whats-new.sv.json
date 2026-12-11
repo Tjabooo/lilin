@@ -1,4 +1,13 @@
 {
+  "2026-12-11-play-now-mp4": {
+    "title": "Första tittningar startar snabbare",
+    "items": {
+      "No more endless wait on some new episodes": {
+        "title": "Ingen evig väntan på vissa nya avsnitt",
+        "text": "Vissa avsnitt som inte fanns på servern än kunde stå kvar på laddningsskärmen i flera minuter och aldrig starta, trots att själva nedladdningen gick snabbt. Nu hämtar Lilin först den del av filen som spelaren behöver, så de startar som alla andra."
+      }
+    }
+  },
   "2026-12-11-offline-page": {
     "title": "En riktig sida när Lilin är borta",
     "items": {
