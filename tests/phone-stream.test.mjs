@@ -250,3 +250,13 @@ test('a piece request the player already dropped starts nothing', async (t) => {
   assert.deepEqual(starts, [], 'no ffmpeg was started for it');
   assert.equal(session.want, 3, 'and the player is still where it was');
 });
+
+test('a run stopped on purpose is killed outright, so its unfinished piece is never saved cut short', () => {
+  const signals = [];
+  const streams = new PhoneStreams({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'phone-stop-')), spawnFn: () => null, caps: { nvenc: true } });
+  const session = { proc: { kill: (sig) => signals.push(sig) } };
+  streams.stop(session);
+  streams.close();
+  assert.deepEqual(signals, ['SIGKILL']);
+  assert.equal(session.proc, null);
+});

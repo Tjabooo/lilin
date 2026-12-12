@@ -1,4 +1,13 @@
 {
+  "2026-12-12-stream-holes": {
+    "title": "Jämnare lättare strömmar",
+    "items": {
+      "No more skips in the lighter stream": {
+        "title": "Inga fler hack i den lättare strömmen",
+        "text": "När Lilin spelade en lättare ström (vald för långsammare anslutningar) kunde videon frysa i några sekunder eller visa ett fel med några minuters mellanrum och sedan fortsätta. De glappen är borta."
+      }
+    }
+  },
   "2026-12-11-play-now-mp4": {
     "title": "Första tittningar startar snabbare",
     "items": {

@@ -243,7 +243,11 @@ export class PhoneStreams {
     if (!s.proc) return;
     const p = s.proc;
     s.proc = null;
-    try { p.kill(); } catch { /* already gone */ }
+    // SIGKILL, not SIGTERM: on SIGTERM ffmpeg finishes the piece it is writing and saves it under its real name, cut
+    // short (0.5 s of a 4 s piece). The next run starts after it, so every pause (far enough ahead, a paused player)
+    // left a hole of up to 4 s in the stream: a stall and a Chrome media error (larry 12-12, The Body at 720p).
+    // Killed, the unfinished piece stays a .tmp and the next run makes it whole.
+    try { p.kill('SIGKILL'); } catch { /* already gone */ }
   }
 
   async restart(s, n) {

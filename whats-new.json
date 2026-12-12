@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-12-stream-holes",
+  "date": "2026-12-12",
+  "title": "Smoother lighter streams",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more skips in the lighter stream",
+      "text": "When Lilin played a lighter stream (picked for slower connections), the video could freeze for a few seconds or show an error every few minutes, then carry on. Those gaps are gone."
+    }
+  ]
+},
+{
   "id": "2026-12-11-play-now-mp4",
   "date": "2026-12-11",
   "title": "First watches start sooner",
