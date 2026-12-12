@@ -1,4 +1,13 @@
 {
+  "2026-12-13-part-reload": {
+    "title": "Tillbaka in efter en omladdning",
+    "items": {
+      "A finished download opens again after a reload": {
+        "title": "En färdig nedladdning öppnas igen efter en omladdning",
+        "text": "Om man tittade på något medan det fortfarande laddades ner kunde en omladdning av sidan (mobiler gör det när man byter app) hamna på ”Den nedladdningen finns inte längre” när nedladdningen väl var klar. Nu öppnas den färdiga kopian på samma ställe."
+      }
+    }
+  },
   "2026-12-12-player-no-scroll": {
     "title": "Spelaren står still på mobilen",
     "items": {

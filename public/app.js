@@ -9110,8 +9110,23 @@ async function loadPlayerMedia(f, opts = {}) {
 }
 
 let lastTimePassed = false; // previously: the card's own Continue is starting the video
+// A Play now video whose download has finished and moved into the library plays the library copy: a reload of the
+// player, or a download card still on screen, would otherwise ask for a download that's gone ("That download no
+// longer exists" on an iPhone that reloaded the tab mid-film).
+function finishedCopyOf(f) {
+  if (f?.kind !== 'part' || !f.mediaKey) return null;
+  for (const x of state.libraryItems || state.library || []) {
+    if (x.converting) continue;
+    if (x.mediaKey === f.mediaKey) return x;
+    const v = x.versions?.find((c) => c.mediaKey === f.mediaKey && !c.converting);
+    if (v) return v;
+  }
+  return null;
+}
 async function openPlayer(f, opts = {}) {
   if (viewAsUi.noPlay()) return; // view as: read-only, nothing plays
+  const finished = opts.watchRoom ? null : finishedCopyOf(f);
+  if (finished) f = libraryFile(finished);
   // together: a watch-along pact asks first before Play takes you past your partner (together.js gate)
   const pact = !opts.watchRoom && !opts.pactOk && pactsUI.gated(pactTarget(f)) ? await pactsUI.gate(pactTarget(f), { room: true }) : null;
   if (pact === false) return;

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-part-reload",
+  "date": "2026-12-13",
+  "title": "Back in after a reload",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "A finished download opens again after a reload",
+      "text": "Watching something while it was still downloading, a reload of the page (phones do this when you switch apps) could land on “That download no longer exists” once the download had finished. It now opens the finished copy at the same spot."
+    }
+  ]
+},
+{
   "id": "2026-12-12-player-no-scroll",
   "date": "2026-12-12",
   "title": "Player stays put on phones",
