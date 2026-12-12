@@ -8154,7 +8154,7 @@ video.addEventListener('pause', showPlayerUi);
 const stayCredits = createStay({ h, video, stage, pageInfo, current: () => current, inParty: () => Boolean(party && !party.state.live),
   searchOn: () => Boolean(state.status?.search) });
 const nightfall = createNightfall({ h, host: playerEl, video, // nightfall (src/nightfall.js)
-  armed: () => Boolean(state.me?.fx?.nightfall) && !viewAsUi.viewing(),
+  armed: () => Boolean(state.me?.fx?.nightfall) && !viewAsUi.viewing(), who: () => state.me?.id ?? null,
   can: () => Boolean(current?.ready) && !current.live && !party && !menuOpen() && seeking == null && !gettingReady.active()
     && !playerEl.hidden && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
   played: () => { if (state.me) state.me.fx = null; api('/api/me/fx', jsonPost({ played: 'nightfall' })).catch(() => {}); } });

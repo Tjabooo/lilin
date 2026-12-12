@@ -37,7 +37,7 @@ function style(doc = globalThis.document) {
 
 // deps: host (the player, gets .is-nightfall), video, armed() → the server armed it for this person, can() → nothing
 // else owns the player right now (ready, not live, no room, no menu…), played() → tell the server it started.
-export function createNightfall({ h, host, video, armed, can, played, assets = '/fx/',
+export function createNightfall({ h, host, video, armed, can, played, who = () => null, assets = '/fx/',
   win = globalThis.window, doc = globalThis.document }) {
   const target = WATCH_MIN_S + Math.random() * (WATCH_MAX_S - WATCH_MIN_S);
   let watched = 0, lastT = null, running = false, done = false, stopped = false;
@@ -49,10 +49,17 @@ export function createNightfall({ h, host, video, armed, can, played, assets = '
     chuckle = new Audio();
     line = new Audio();
     // Fetched whole and played from memory: Safari won't play sound from a server that answers without byte ranges.
-    for (const [a, name] of [[chuckle, 'chuckle'], [line, 'line']]) {
+    // The line can name the person: fx/line-<userId>.mp3 when there is one, else the shared fx/line.mp3.
+    const id = who();
+    for (const [a, names] of [[chuckle, ['chuckle']], [line, [id != null && `line-${id}`, 'line'].filter(Boolean)]]) {
       a.preload = 'auto';
-      a.src = `${assets}${name}.mp3`;
-      fetch(a.src).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b && a.paused) a.src = URL.createObjectURL(b); }).catch(() => {});
+      a.src = `${assets}${names[names.length - 1]}.mp3`;
+      const tryNext = (i) => {
+        if (i >= names.length) return;
+        fetch(`${assets}${names[i]}.mp3`).then((r) => (r.ok ? r.blob() : null))
+          .then((b) => { if (b) { if (a.paused) a.src = URL.createObjectURL(b); } else tryNext(i + 1); }).catch(() => tryNext(i + 1));
+      };
+      tryNext(0);
     }
     face = new Image();
     face.src = `${assets}peek.webp`;
