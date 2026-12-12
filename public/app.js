@@ -9462,8 +9462,20 @@ video.addEventListener('waiting', () => {
   if (!s || s.stepping || !s.loadedAt || now - s.loadedAt < 10_000 || video.seeking || now - lastSeekAt < 4000) return;
   s.waits = (s.waits || []).filter((t) => now - t < STALL_STEP_MS);
   s.waits.push(now);
-  if (s.waits.length >= STALL_STEP_N) stepDownAfterStalls(s);
+  if (s.waits.length >= STALL_STEP_N) { stepDownAfterStalls(s); return; }
+  // A line just under what the file needs (ebi 12-13: a 29 Mbps 4K copy on a 25 Mbps line) doesn't freeze often,
+  // it freezes long: 3 freezes in ten minutes, one of 15 s. One freeze that lasts LONG_STALL_MS counts as enough.
+  clearTimeout(longStallTimer);
+  const at = video.currentTime;
+  longStallTimer = setTimeout(() => {
+    if (current !== s || s.stepping || video.paused || video.seeking || video.ended) return;
+    if (Math.abs(video.currentTime - at) > 0.5 || video.readyState >= 3) return; // it got going again
+    stepDownAfterStalls(s);
+  }, LONG_STALL_MS);
 });
+const LONG_STALL_MS = 6000;
+let longStallTimer = null;
+for (const event of ['playing', 'seeking', 'pause', 'emptied']) video.addEventListener(event, () => clearTimeout(longStallTimer));
 const castingNow = () => Boolean(video.webkitCurrentPlaybackTargetIsWireless) || (hasRemotePlayback && video.remote?.state === 'connected');
 async function stepDownAfterStalls(session) {
   if (session.kind !== 'lib' || party || session.live || session.manual || castingNow()) return;

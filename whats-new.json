@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-long-freeze",
+  "date": "2026-12-13",
+  "title": "Fewer long freezes",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "A long freeze switches to a lighter version",
+      "text": "When your connection is only just too slow for a video, it doesn't freeze often, it freezes for a long time. One freeze of more than a few seconds now moves you to a lighter version at the same spot, the same way several short freezes already did."
+    }
+  ]
+},
+{
   "id": "2026-12-13-part-reload",
   "date": "2026-12-13",
   "title": "Back in after a reload",

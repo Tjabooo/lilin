@@ -1,4 +1,13 @@
 {
+  "2026-12-13-long-freeze": {
+    "title": "Färre långa frysningar",
+    "items": {
+      "A long freeze switches to a lighter version": {
+        "title": "En lång frysning byter till en lättare version",
+        "text": "När din uppkoppling är precis för långsam för en video fryser den inte ofta, den fryser länge. En frysning på mer än några sekunder byter nu till en lättare version på samma ställe, precis som flera korta frysningar redan gjorde."
+      }
+    }
+  },
   "2026-12-13-part-reload": {
     "title": "Tillbaka in efter en omladdning",
     "items": {
