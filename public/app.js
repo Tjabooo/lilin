@@ -2320,7 +2320,25 @@ let readyRun = null;
 const gettingReady = createGettingReady({ h, icon, mount: $('#player'),
   onBack: () => closeTopOverlay(),
   onCancel: () => cancelReady(),
-  onRetry: () => { if (readyRun?.body) { readyRun.idleSince = 0; runDownloadCommand(readyRun.body); readyTick(); } } });
+  onRetry: () => { if (readyRun?.body) { readyRun.idleSince = 0; runDownloadCommand(readyRun.body); readyTick(); } },
+  onReport: (what) => reportFailedPlay(readyRun?.x, what) });
+// Report on a failed Getting it ready: what was asked for and why it failed go to the owner's Bugs list (House → Ideas).
+async function reportFailedPlay(x, { message = '', title = '', sub = '' } = {}) {
+  const t = x?.t;
+  const ep = x && isEpisodeTarget(x) ? `S${String(x.season).padStart(2, '0')} E${String(x.episode).padStart(2, '0')}` : '';
+  const shown = [t?.title || title, ep || sub].filter(Boolean).join(' · ');
+  const id = t?.id != null ? [t.type || (ep ? 'tv' : 'movie'), t.id, ep ? `s${x.season}e${x.episode}` : null].filter(Boolean).join(':') : '';
+  try {
+    await api('/api/ideas', jsonPost({ kind: 'play', text: '', about: { title: shown || T('Something'), id, why: message } }));
+    ideasView.loaded = false;
+    toast(T('Reported. Thanks, it’s on the list.'));
+    return true;
+  } catch (err) {
+    if (/already reported/i.test(err.message || '')) { toast(T('Already reported. It’s on the list.')); return true; }
+    toast(err.message || T('Couldn’t send that. Try again.'));
+    return false;
+  }
+}
 function getReady(x, body, opener, { inShell = false } = {}) {
   // inShell (queue): the player is already open on something else, and this takes its place
   if (inShell) { stopReady({ quiet: true }); resetPlayerMedia(); } else openPlayerShell({ opener, title: x });
@@ -10676,7 +10694,7 @@ function ideaBox() {
     finally { ideasView.sending = false; renderSettings(); }
   });
   const mine = ideasView.mine;
-  const kindNames = { ...Object.fromEntries(IDEA_KINDS()), subs: T('Subtitles') };
+  const kindNames = { ...Object.fromEntries(IDEA_KINDS()), subs: T('Subtitles'), play: T('Couldn’t play') };
   return h('section', { class: 'idea-box', id: 'idea-box', 'aria-labelledby': 'idea-box-title' },
     h('div', { class: 'idea-head' },
       h('span', { class: 'idea-bulb' }, icon('bulb')),
@@ -10691,6 +10709,7 @@ function ideaBox() {
           i.kind !== 'feature' && h('span', {}, kindNames[i.kind] || i.kind), h('span', {}, fmtAgo(i.created)),
           i.status === 'new' && !i.reply && h('button', { type: 'button', class: 'idea-link', onclick: () => takeBackIdea(i) }, T('Take back'))),
         i.kind === 'subs' && subReportCard(i),
+      i.kind === 'play' && playReportCard(i),
         i.text && h('p', { class: 'idea-body' }, i.text),
         i.reply && ideaReply(i.reply))))));
 }
@@ -10711,7 +10730,7 @@ function ideaInbox() {
   out.push(h('h4', { class: 'idea-section', 'data-anchor': 'idea-bugs' }, icon('flag'), T('Bugs'),
     h('span', { class: 'idea-n' }, String(bugs.filter((i) => i.status === 'new').length))));
   const bugsShown = ideasView.bugsAll ? bugs : bugs.filter((i) => i.status === 'new');
-  if (!bugsShown.length) out.push(h('p', { class: 'idea-empty' }, bugs.length ? T('No open bugs.') : T('No bugs reported. Subtitle reports from the player land here.')));
+  if (!bugsShown.length) out.push(h('p', { class: 'idea-empty' }, bugs.length ? T('No open bugs.') : T('No bugs reported. Reports from the player land here.')));
   else out.push(ideaInboxList(bugsShown));
   if (bugs.length > bugsShown.length || ideasView.bugsAll) {
     out.push(h('button', { type: 'button', class: 'idea-link idea-bugs-toggle', onclick: () => { ideasView.bugsAll = !ideasView.bugsAll; renderSettings(); } },
@@ -10736,7 +10755,15 @@ function ideaInbox() {
   out.push(ideaInboxList(shown));
   return out;
 }
-const isBugReport = (i) => i.kind === 'subs' || i.kind === 'fix';
+const isBugReport = (i) => i.kind === 'subs' || i.kind === 'fix' || i.kind === 'play';
+// A failed Play's report: what was asked for and the reason Lilin gave.
+function playReportCard(i) {
+  const a = i.about || {};
+  return h('div', { class: 'idea-subs' },
+    h('strong', { class: 'idea-subs-issue' }, T('Couldn’t play')),
+    a.title && h('span', { class: 'idea-subs-title' }, a.title),
+    a.why && h('span', { class: 'idea-subs-meta' }, a.why));
+}
 const fmtClock = (sec) => { const t = Math.max(0, Math.round(sec)); const hh = Math.floor(t / 3600), mm = Math.floor(t / 60) % 60, ss = t % 60;
   return `${hh ? `${hh}:${String(mm).padStart(2, '0')}` : mm}:${String(ss).padStart(2, '0')}`; };
 // A subtitle report's what-was-playing card: title, language, the moment and the timing state.
@@ -10750,7 +10777,7 @@ function subReportCard(i) {
 }
 function ideaInboxList(shown) {
   const labels = IDEA_STATUS();
-  const kinds = { ...Object.fromEntries(IDEA_KINDS()), subs: T('Subtitles') };
+  const kinds = { ...Object.fromEntries(IDEA_KINDS()), subs: T('Subtitles'), play: T('Couldn’t play') };
   return h('ul', { class: 'idea-list idea-inbox' }, shown.map((i) => {
     const who = i.name || T('Someone');
     const answering = ideasView.answering === i.id;
@@ -10778,6 +10805,7 @@ function ideaInboxList(shown) {
         ideaStatusPill(i.status, isBugReport(i)),
         h('button', { type: 'button', class: 'idea-delete', 'aria-label': T('Delete'), title: T('Delete'), onclick: () => deleteIdea(i) }, icon('trash'))),
       i.kind === 'subs' && subReportCard(i),
+      i.kind === 'play' && playReportCard(i),
       i.text && h('p', { class: 'idea-body' }, i.text),
       !answering && i.reply && ideaReply(i.reply),
       answer,

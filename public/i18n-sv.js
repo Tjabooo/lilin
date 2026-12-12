@@ -120,9 +120,16 @@ export default {
   "Thanks! The owner will take a look.": "Tack! Ägaren tittar på det.",
   "Bugs": "Buggar",
   "No open bugs.": "Inga öppna buggar.",
-  "No bugs reported. Subtitle reports from the player land here.": "Inga buggar rapporterade. Rapporter om undertexter från spelaren hamnar här.",
+  "No bugs reported. Reports from the player land here.": "Inga buggar rapporterade. Rapporter från spelaren hamnar här.",
   "Only open bugs": "Bara öppna buggar",
   "Show all {0} bugs": "Visa alla {0} buggar",
+  // Report on a failed Play (Getting it ready → House → Ideas → Bugs)
+  "Reporting…": "Rapporterar…",
+  "Reported. Thanks, it’s on the list.": "Rapporterat. Tack, det ligger på listan.",
+  "Already reported. It’s on the list.": "Redan rapporterat. Det ligger på listan.",
+  "Couldn’t send that. Try again.": "Kunde inte skicka det. Försök igen.",
+  "Couldn’t play": "Gick inte att spela",
+  "Something": "Något",
   "at {0}": "vid {0}",
   "Fixed": "Fixat",
   // Profile customisation (profiles.js: banner upload, page colours, status, numbers, pinned review)

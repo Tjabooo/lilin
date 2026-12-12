@@ -39,7 +39,8 @@ export function readyWords({ phase, elapsed = 0, phaseElapsed = elapsed, startPr
   return { line: T('Starting…'), hint: '', progress: 0.97 };
 }
 
-// ui: { h, icon, mount (the player element), onBack(), onCancel(), onRetry() }
+// ui: { h, icon, mount (the player element), onBack(), onCancel(), onRetry(), onReport({ message, title, sub }) → Promise }
+// Report (failed only): sends what failed to the owner's Bugs list (House → Ideas); once per run.
 export function createGettingReady(ui) {
   const { h, icon } = ui;
   let root = null, parts = null, run = null, timer = 0, runs = 0;
@@ -62,6 +63,7 @@ export function createGettingReady(ui) {
       hint: h('p', { class: 'gr-hint' }),
       cancel: h('button', { type: 'button', class: 'gr-cancel', onclick: () => ui.onCancel() }, T('Cancel')),
       retry: h('button', { type: 'button', class: 'play-btn gr-retry', hidden: true, onclick: () => ui.onRetry() }, T('Try again')),
+      report: h('button', { type: 'button', class: 'gr-report', hidden: true, onclick: () => report() }, icon('flag'), h('span', {}, T('Report'))),
     };
     parts.track = h('div', { class: 'gr-track', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-labelledby': 'gr-title' }, parts.bar);
     root = h('section', { class: 'getting-ready', id: 'getting-ready', 'aria-labelledby': 'gr-title', hidden: true },
@@ -70,8 +72,20 @@ export function createGettingReady(ui) {
       h('div', { class: 'gr-copy' },
         h('p', { class: 'gr-kicker' }, T('Getting it ready')),
         parts.title, parts.sub, parts.track, parts.line, parts.hint,
-        h('div', { class: 'gr-actions' }, parts.retry, parts.cancel)));
+        h('div', { class: 'gr-actions' }, parts.retry, parts.cancel), parts.report));
     ui.mount.append(root);
+  }
+
+  async function report() {
+    if (!run || run.reported || !ui.onReport) return;
+    const id = run.id;
+    run.reported = 'sending';
+    paint();
+    let ok = false;
+    try { ok = (await ui.onReport({ message: run.words.message || '', title: run.title, sub: run.sub })) !== false; } catch { ok = false; }
+    if (!run || run.id !== id) return;
+    run.reported = ok ? 'sent' : null;
+    paint();
   }
 
   function paint() {
@@ -90,13 +104,18 @@ export function createGettingReady(ui) {
     root.classList.toggle('is-failed', failed);
     parts.retry.hidden = !failed || !run.canRetry;
     parts.cancel.textContent = failed ? T('Close') : T('Cancel');
+    parts.report.hidden = !failed || !ui.onReport;
+    parts.report.disabled = Boolean(run.reported);
+    parts.report.classList.toggle('is-sent', run.reported === 'sent');
+    const label = run.reported === 'sent' ? T('Reported') : run.reported === 'sending' ? T('Reporting…') : T('Report');
+    if (parts.report.lastChild.textContent !== label) parts.report.lastChild.textContent = label;
   }
 
   return {
     // { title, sub, art }: shows the screen over the player, starting at "Finding the best copy…".
     show({ title, sub = '', art = null }) {
       if (!root) build();
-      run = { id: ++runs, since: Date.now(), phaseSince: Date.now(), words: { phase: 'finding' }, progress: 0, canRetry: false };
+      run = { id: ++runs, since: Date.now(), phaseSince: Date.now(), words: { phase: 'finding' }, progress: 0, canRetry: false, title: title || '', sub };
       parts.title.textContent = title || '';
       root.classList.remove('has-logo');
       root.style.setProperty('--gr-p', '0%');

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-12-report-failed-play",
+  "date": "2026-12-12",
+  "title": "Report a title that won't play",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Report when Lilin can't find a copy",
+      "text": "When Play ends on \"Couldn't find a good copy\", there's now a Report button under Try again. One tap sends the title, episode and what went wrong to the owner, so it gets looked at."
+    }
+  ]
+},
+{
   "id": "2026-12-12-anime-later-seasons",
   "date": "2026-12-12",
   "title": "Newer Bleach episodes",

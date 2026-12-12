@@ -72,6 +72,15 @@ test('the idea box: send, list, answer and take back ideas', { timeout: 20000 },
     await request(`/api/ideas/${report.idea.id}/delete`, {}, 'owner@ideas.test');
     await request(`/api/ideas/${odd.idea.id}/delete`, {}, 'owner@ideas.test');
 
+    // Report on a failed Play (Getting it ready): no words, what was asked for and why it failed; once while open.
+    const failed = await request('/api/ideas', { kind: 'play', text: '', about: { title: 'Bleach · S02 E45', id: 'tv:1:s2e45', why: 'Couldn’t find a good copy of episode 45.' } }, 'b@ideas.test');
+    assert.equal(failed.idea.kind, 'play');
+    assert.equal(failed.idea.about.id, 'tv:1:s2e45');
+    assert.equal(failed.idea.about.why, 'Couldn’t find a good copy of episode 45.');
+    await request('/api/ideas', { kind: 'play', text: '', about: { title: 'Bleach · S02 E45', id: 'tv:1:s2e45' } }, 'b@ideas.test', 400);
+    await request('/api/ideas', { kind: 'play', text: '' }, 'b@ideas.test', 400); // nothing to report
+    await request(`/api/ideas/${failed.idea.id}/delete`, {}, 'owner@ideas.test');
+
     // Answered ideas stay; unanswered ones can be taken back, but only by whoever sent them.
     await request(`/api/ideas/${sent.idea.id}/delete`, {}, 'a@ideas.test', 403);
     await request(`/api/ideas/${other.idea.id}/delete`, {}, 'a@ideas.test', 403);

@@ -5998,12 +5998,14 @@ async function handleApi(req, res, url) {
     if (p === '/api/ideas' && req.method === 'POST') {
       const idea = ideas.add(user, await readJson(req));
       const subsReport = idea.kind === 'subs'; // a subtitle report from the player (lands under Bugs)
+      const playReport = idea.kind === 'play'; // Report on Getting it ready's "Couldn't find a good copy" (Bugs too)
       const SUB_ISSUE_TEXT = { sync: 'Out of sync', wrong: 'Wrong or bad lines', missing: 'Lines missing', language: 'Wrong language', other: 'Other problem' };
-      const reportLine = subsReport ? [SUB_ISSUE_TEXT[idea.issue], idea.about?.title, idea.text].filter(Boolean).join(' · ') : idea.text;
+      const reportLine = subsReport ? [SUB_ISSUE_TEXT[idea.issue], idea.about?.title, idea.text].filter(Boolean).join(' · ')
+        : playReport ? [idea.about?.title, idea.about?.why, idea.text].filter(Boolean).join(' · ') : idea.text;
       activity.record(req, 'idea', reportLine.slice(0, 80));
       const owner = accounts.ownerUser();
       if (owner && owner.id !== user.id) {
-        notify([owner.id], 'idea', { title: subsReport ? `${idea.name || 'Someone'} reported a subtitle problem` : `${idea.name || 'Someone'} has an idea for Lilin`, body: reportLine.slice(0, 160), url: '/?ideas=1#settings', tag: `idea-${idea.id}` });
+        notify([owner.id], 'idea', { title: subsReport ? `${idea.name || 'Someone'} reported a subtitle problem` : playReport ? `${idea.name || 'Someone'} couldn’t play ${idea.about?.title || 'something'}` : `${idea.name || 'Someone'} has an idea for Lilin`, body: reportLine.slice(0, 160), url: '/?ideas=1#settings', tag: `idea-${idea.id}` });
       }
       return sendJson(res, 200, { idea, mine: ideas.mine(user.id) });
     }

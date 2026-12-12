@@ -4422,6 +4422,12 @@ html.wrapped-on { overflow: hidden; }
 .gr-line { margin: 0; font-weight: 650; }
 .gr-actions { display: flex; justify-content: center; gap: 12px; margin-top: var(--s5); }
 .gr-cancel { min-height: 44px; padding: 0 20px; font: 700 15px/1 var(--body); color: #fff; background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .22); border-radius: 999px; }
+/* Report (failed only): a quiet link under the buttons; it goes to the owner's Bugs list. */
+.gr-report { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-top: var(--s2); padding: 0 14px; font: 650 14px/1 var(--body); color: rgb(255 255 255 / .62); background: none; border: 0; border-radius: 999px; }
+.gr-report svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.gr-report:hover:not(:disabled) { color: #fff; background: rgb(255 255 255 / .08); }
+.gr-report:disabled { cursor: default; }
+.gr-report.is-sent { color: rgb(255 255 255 / .82); }
 .is-failed :is(.gr-track, .gr-logo-fill, .gr-logo-edge) { visibility: hidden; }
 .is-failed .gr-line { color: var(--alert); }
 /* The logo: three copies in one grid cell, so they size alike. */

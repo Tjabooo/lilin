@@ -1,4 +1,13 @@
 {
+  "2026-12-12-report-failed-play": {
+    "title": "Rapportera en titel som inte spelas",
+    "items": {
+      "Report when Lilin can't find a copy": {
+        "title": "Rapportera när Lilin inte hittar en kopia",
+        "text": "När Spela slutar med \"Hittade ingen bra kopia\" finns nu en Rapportera-knapp under Försök igen. Ett tryck skickar titeln, avsnittet och vad som gick fel till ägaren, så att någon tittar på det."
+      }
+    }
+  },
   "2026-12-12-anime-later-seasons": {
     "title": "Nyare Bleach-avsnitt",
     "items": {
