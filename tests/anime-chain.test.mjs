@@ -56,3 +56,27 @@ test('without AniList an arc name from TMDB is never the show itself', { timeout
     assert.deepEqual(place('[SubsPlease] Kuroshitsuji - 05 (1080p) [E2D3E223].mkv', ctx), [{ season: 1, episode: 5 }]);
   } finally { restore(); }
 });
+
+// Bleach (2004): TMDB's alternative titles are mostly romaji of Sennen Kessen-hen (2022). AniList's search for those finds
+// only the 2022 show, which the year rules out; the show's own name has to be tried too (2026-12-12: S02E45 not found).
+test('romaji of a later season among the alternative titles still finds the show', { timeout: 60_000 }, async () => {
+  anime.initAnime({});
+  const BLEACH = media(269, 'BLEACH', 'Bleach', 2004, 366);
+  const TYBW = media(116674, 'BLEACH: Sennen Kessen-hen', 'Bleach: Thousand-Year Blood War', 2022, 13);
+  const real = globalThis.fetch;
+  globalThis.fetch = async (_url, { body }) => {
+    const { query, variables } = JSON.parse(body);
+    const data = query.includes('Page(') ? { Page: { media: /sennen/i.test(variables.s) ? [TYBW] : [BLEACH, TYBW] } }
+      : { Media: { relations: { edges: variables.id === 269 ? [{ relationType: 'SEQUEL', node: { ...TYBW, relations: { edges: [] } } }] : [] } } };
+    return new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const bleach = { name: 'Bleach', original_name: 'BLEACH', first_air_date: '2004-10-05', status: 'Returning Series', seasons: [S(1, 366, 2004), S(2, 13, 2022)] };
+  const romaji = ['Bleach Sennen Kessen Hen', 'Bleach Sennen Kessen-hen', 'Bleach - Sennen Kessen hen'];
+  const tmdbB = async (p) => (p.endsWith('/alternative_titles') ? { results: romaji.map((title) => ({ title, iso_3166_1: 'JP', type: 'Romaji' })) }
+    : p.includes('/season/') ? { episodes: [{ episode_number: 1 }] } : bleach);
+  try {
+    const ctx = await anime.buildContext('tv', 30984, tmdbB);
+    assert.deepEqual(ctx.entries.map((e) => e.from), [1, 367]);
+    assert.deepEqual(place('[Erai-raws] Bleach: Sennen Kessen-hen - 05 [1080p].mkv', ctx), [{ season: 2, episode: 5 }]);
+  } finally { globalThis.fetch = real; }
+});

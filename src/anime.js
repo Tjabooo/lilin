@@ -399,7 +399,10 @@ export async function buildContext(type, id, tmdb, { details = null } = {}) {
     const year = date ? Number(date.slice(0, 4)) : null;
     const baseTitles = [name, original, ...alts].filter((t) => t && LATIN.test(t));
     let chain = [], anilistOk = true;
-    try { chain = await anilistChain([...new Set([...romaji, name, original].filter((t) => t && LATIN.test(t)))], year, keysOf(baseTitles), type); }
+    // One romanised name, then TMDB's own: a long show's alternative titles can be all romaji of a later season
+    // (Bleach: three spellings of "Sennen Kessen-hen", 2022), and with only those tried the 2004 show was never found.
+    const tries = [...new Map([romaji[0], name, original, ...romaji.slice(1)].filter((t) => t && LATIN.test(t)).map((t) => [showKey(t), t])).values()];
+    try { chain = await anilistChain(tries, year, keysOf(baseTitles), type); }
     catch { anilistOk = false; }
     const seasons = type === 'tv' ? tmdbSeasons(full) : [];
     await numberOnAcross(id, tmdb, seasons);

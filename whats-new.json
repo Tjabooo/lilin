@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-12-anime-later-seasons",
+  "date": "2026-12-12",
+  "title": "Newer Bleach episodes",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Thousand-Year Blood War episodes are found again",
+      "text": "Lilin said it couldn't find a good copy of the newer Bleach episodes (Thousand-Year Blood War), even though plenty were out there. It now knows how those episodes are named, so they download like any other."
+    }
+  ]
+},
+{
   "id": "2026-12-12-stream-holes",
   "date": "2026-12-12",
   "title": "Smoother lighter streams",
