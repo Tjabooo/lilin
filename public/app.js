@@ -7845,6 +7845,18 @@ commandViews.add(qualityMenu);
 // the keyboard, and the subtitles know where they are. They show on mouse movement or a tap and
 // fade out 3 s into playback; they stay up while paused, while a menu is open or under the mouse.
 const playerEl = $('#player');
+// iOS Safari pans the page under a fixed overlay when a drag finds nothing to scroll: drags on the
+// player only go through inside a panel that can actually scroll (room chat, menus, lists).
+playerEl.addEventListener('touchmove', (e) => {
+  if (!e.cancelable || e.touches.length > 1) return;
+  for (let el = e.target; el && el !== playerEl; el = el.parentElement) {
+    if (el.matches?.('input[type="range"]')) return;
+    const cs = getComputedStyle(el);
+    if ((/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1)
+      || (/(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1)) return;
+  }
+  e.preventDefault();
+}, { passive: false });
 // Getting it ready (play first): the first frame ends that screen; an error card replaces it (showPlayerError).
 video.addEventListener('playing', () => { if (gettingReady.active() && readyRun?.handed) { readyRun = null; gettingReady.hide(); } });
 const stage = $('#player-stage');

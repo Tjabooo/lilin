@@ -1315,7 +1315,10 @@ html.has-vt .view { animation: none; }
   overflow: hidden;
   background: #000;
   --pad-x: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  overscroll-behavior: none;
 }
+/* iOS scrolls the root, not body: lock both so a drag on the player never moves the page underneath. */
+html:has(> body.in-player), body.in-player { overflow: hidden; overscroll-behavior: none; }
 .player:not(.ui-visible) { cursor: none; }
 .player.has-up-next { cursor: auto; }
 .player-stage { position: absolute; top: var(--safe-top); bottom: var(--safe-bottom); left: 0; right: 0; touch-action: manipulation; }

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-12-player-no-scroll",
+  "date": "2026-12-12",
+  "title": "Player stays put on phones",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "The page no longer scrolls under the player",
+      "text": "Watching on a phone held upright, a swipe could scroll the page behind the player into view. The player now stays fixed; only things inside it, like the room chat, scroll."
+    }
+  ]
+},
+{
   "id": "2026-12-12-report-failed-play",
   "date": "2026-12-12",
   "title": "Report a title that won't play",

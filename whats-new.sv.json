@@ -1,4 +1,13 @@
 {
+  "2026-12-12-player-no-scroll": {
+    "title": "Spelaren står still på mobilen",
+    "items": {
+      "The page no longer scrolls under the player": {
+        "title": "Sidan skrollar inte längre bakom spelaren",
+        "text": "När man tittade med mobilen på höjden kunde ett svep skrolla fram sidan bakom spelaren. Nu står spelaren still; bara saker i den, som chatten i ett rum, skrollar."
+      }
+    }
+  },
   "2026-12-12-report-failed-play": {
     "title": "Rapportera en titel som inte spelas",
     "items": {
