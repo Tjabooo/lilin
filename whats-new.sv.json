@@ -1,4 +1,13 @@
 {
+  "2026-12-13-place-live": {
+    "title": "Där du är, direkt",
+    "items": {
+      "Closing the player shows where you stopped": {
+        "title": "Stänger du spelaren syns var du slutade",
+        "text": "När du stänger en serie eller film visar Fortsätt titta och Återuppta-knappen på titelsidan direkt var du slutade. Ingen omladdning behövs."
+      }
+    }
+  },
   "2026-12-13-long-freeze": {
     "title": "Färre långa frysningar",
     "items": {

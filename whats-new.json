@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-place-live",
+  "date": "2026-12-13",
+  "title": "Your place, right away",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Closing the player shows where you stopped",
+      "text": "When you close a show or film, Continue watching and the title page's Resume button now show where you stopped straight away. No reload needed."
+    }
+  ]
+},
+{
   "id": "2026-12-13-long-freeze",
   "date": "2026-12-13",
   "title": "Fewer long freezes",

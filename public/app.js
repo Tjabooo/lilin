@@ -7981,10 +7981,7 @@ const dozeUI = createDoze({ h, api, jsonPost, toast, video, playerEl: $('#player
   applied: (r, undone) => {
     state.progress = r.progress || {}; state.finished = r.finished || {}; state.seen = r.seen || {}; dozeUndone = new Set(undone);
     invalidateLibraryProgress(); libraryRenderPending = true; renderUpdatedLibrary();
-    // Discover's Continue watching row and an open show page follow at once.
-    const old = state.view === 'discover' && $('#discover-body .discover-content > .continue-shelf');
-    if (old) old.replaceWith(continueRow() || '');
-    if (titleView.ref && $('#sheet').classList.contains('open') && !sheetBusy()) { const top = $('#sheet').scrollTop; renderTitle(); $('#sheet').scrollTop = top; }
+    redrawPlaceViews();
   },
   leaveFullscreen: () => { if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); },
   autoplayOn: () => autoplayNextOn(), setAutoplay: (on) => { try { localStorage.setItem(AUTOPLAY_KEY, on ? '1' : '0'); } catch { /* private mode */ } updateUpNext(); } });
@@ -9138,6 +9135,16 @@ async function openPlayer(f, opts = {}) {
   if (pact?.room) return loadPlayerMedia(f, opts).then(() => pactHost(pact.room, pact.key)); // together: Watch together now
   return loadPlayerMedia(f, opts);
 }
+// Discover's Continue watching row and an open title page (Resume · X min left) follow a new watch position
+// at once: after closing the player (ebi 12-13: it took a reload) and after a doze undo.
+function redrawPlaceViews() {
+  const old = state.view === 'discover' && $('#discover-body .discover-content > .continue-shelf');
+  if (old) {
+    const fresh = continueRow(), x = old.querySelector('.shelf-items')?.scrollLeft || 0;
+    if (fresh) { old.replaceWith(fresh); const list = fresh.querySelector('.shelf-items'); if (list) list.scrollLeft = x; } else old.remove();
+  }
+  if (titleView.ref && $('#sheet').classList.contains('open') && !sheetBusy()) { const top = $('#sheet').scrollTop; renderTitle(); $('#sheet').scrollTop = top; }
+}
 // The player over everything, with nothing loaded yet: openPlayer loads a video into it, Getting it ready waits in it.
 function openPlayerShell(opts = {}) {
   const opener = opts.opener || document.activeElement;
@@ -9158,6 +9165,7 @@ function openPlayerShell(opts = {}) {
     opener?.focus?.({ preventScroll: true });
     if (state.view === 'library') { libraryRenderPending = true; renderUpdatedLibrary(); }
     redrawEpisodeList(); // spoilers: an episode finished meanwhile moves the line on the page underneath
+    redrawPlaceViews(); // Continue watching + the title page's Resume show where you stopped, no reload
     if (state.view === 'liklok') setTimeout(() => likLokUI.resume(), 0); // liklok: back to the clip
   });
   playerEl.hidden = false;
