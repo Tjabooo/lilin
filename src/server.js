@@ -212,6 +212,16 @@ function watchArtwork(media) {
   return image ? { image } : null;
 }
 setInterval(() => watchRooms.cleanup(), 3000).unref();
+// How many Watch Together rooms have people in them, for ops scripts that restart Lilin only when nobody would
+// be thrown out (a restart ends every room). Rewritten every 15 s; readers treat an old `at` as unknown.
+const ROOMS_FILE = path.join(DATA_DIR, '.lilin-rooms.json');
+function writeRoomsFile() {
+  const occupied = [...watchRooms.rooms.values()].filter((r) => r.members.size);
+  const body = JSON.stringify({ at: Date.now(), occupied: occupied.length, people: occupied.reduce((n, r) => n + r.members.size, 0),
+    live: occupied.filter((r) => r.live).length });
+  fs.writeFile(`${ROOMS_FILE}.tmp`, body, (e) => { if (!e) fs.rename(`${ROOMS_FILE}.tmp`, ROOMS_FILE, () => {}); });
+}
+setInterval(writeRoomsFile, 15000).unref();
 // Live TV (live-tv.js, channels.js): always-on channels from the library, played in Watch Together rooms.
 // Parked with LIVE_TV=off: no Live tab, channels or API, and the picks stop downloading (docs/live-tv.md).
 const LIVE_TV = !/^(off|0|false|no)$/i.test(String(process.env.LIVE_TV || '').trim());
