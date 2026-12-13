@@ -212,6 +212,10 @@ test('a release subtitled only in another language (VOSTFR) is a last resort', (
   assert.equal(foreignSubs('[Erai-raws] Show - 01 [1080p][Multiple Subtitle]'), false);
   assert.equal(foreignSubs('Show S01E01 VOSTFR 1080p', 'fr'), false, 'wanted by a French viewer');
   assert.equal(foreignSubs('[FS]_High_School_DxD_-_01~02_[BD_1920x1080_x264_AAC][Sub_Esp][MP4]'), true, 'Spanish subtitles only, spelled "Sub_Esp"');
+  assert.equal(foreignSubs('[Mo7tas] Ore dake Level Up na Ken [BD 1080p] [Multi Arabic Subs] [Full Series Batch]'), true, '"Multi Arabic Subs" is Arabic only');
+  assert.equal(foreignSubs('[Mo7tas] Ore dake Level Up na Ken - S01E03 [BD 1080p] [Mugi - Crunchyroll - ReineR]'), true, 'an Arabic-only group');
+  assert.equal(foreignSubs('[Mo7tas] Show [Multi Arabic Subs]', 'ar'), false, 'wanted by an Arabic viewer');
+  assert.equal(foreignSubs('[ToonsHub] Solo Leveling S02 1080p CR WEB-DL MULTi AAC2.0 H.264 (Multi-Audio, Multi-Subs) [BATCH]'), false);
   assert.equal(foreignSubs('Show S01E01 SubEsp 1080p'), true);
   assert.equal(foreignSubs('Show S01E01 Sub Esp Eng 1080p'), false);
   assert.equal(foreignSubs('Sub Espresso S01E01 1080p'), false, 'a word that only starts like it');

@@ -1,4 +1,13 @@
 {
+  "2026-12-13-arabic-subs": {
+    "title": "Bättre animekopior",
+    "items": {
+      "No more anime with only Arabic subtitles": {
+        "title": "Ingen mer anime med bara arabiska undertexter",
+        "text": "En animeutgåva märkt \"Multi Arabic Subs\" kunde väljas som om den hade engelska undertexter. Den hade bara arabiska och ett bildformat som många telefoner inte kan spela, så avsnitten laddade långsamt. Sådana kopior hoppas nu över, och Solo Leveling byts mot en vanlig kopia med engelska undertexter."
+      }
+    }
+  },
   "2026-12-13-finished-switch": {
     "title": "Ingen väntan när nedladdningen är klar",
     "items": {

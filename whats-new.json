@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-arabic-subs",
+  "date": "2026-12-13",
+  "title": "Better anime copies",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more anime with only Arabic subtitles",
+      "text": "An anime release labelled \"Multi Arabic Subs\" could be picked as if it had English subtitles. It only had Arabic ones and a picture format many phones can't play, so episodes loaded slowly. Those copies are now skipped, and Solo Leveling is being replaced with a normal English-subtitled copy."
+    }
+  ]
+},
+{
   "id": "2026-12-13-finished-switch",
   "date": "2026-12-13",
   "title": "No more waiting once the download is done",
