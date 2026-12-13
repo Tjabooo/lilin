@@ -1355,6 +1355,7 @@ export default {
   "started downloading {0}": "började ladda ner {0}",
   "deleted {0}": "raderade {0}",
   "saved {0}": "sparade {0}",
+  "downloaded {0} to watch offline": "laddade ner {0} för att titta offline",
   "paused the download of {0}": "pausade nedladdningen av {0}",
   "resumed the download of {0}": "återupptog nedladdningen av {0}",
   "watched {0}": "såg {0}",

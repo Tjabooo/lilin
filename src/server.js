@@ -7477,6 +7477,10 @@ async function handleApi(req, res, url) {
   // The file as it is (the MP4 copy when there is one), for keeping at full quality.
   if ((m = p.match(/^\/api\/media\/(lib|dl)\/([A-Za-z0-9_-]+)\/original(?:\/[^/]*)?$/))) {
     const served = converter.preferConverted(await sourceFile(m[1], m[2]));
+    // Logged once per download (the first request, not every range after it), like phone copies below.
+    if (req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || ''))) {
+      activity.record(req, 'offline', titleOf(served), { quietMs: 10 * 60000, meta: { size: 'Full quality' } });
+    }
     return sendVideo(req, res, served, { headers: { 'Content-Disposition': attachment(path.basename(served)) }, label: `Download · ${path.basename(served)}` });
   }
   if (p === '/api/travel') {
@@ -7502,7 +7506,10 @@ async function handleApi(req, res, url) {
     const row = travel.rowByKey(user.id, m[1]);
     if (!row || !travel.ready(m[1])) throw new HttpError(404, 'That phone copy isn’t ready, or has been cleared away. Ask for it again.');
     // Counted once per download, not per range request.
-    if (req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || ''))) travel.markDownloaded(user.id, m[1]);
+    if (req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || ''))) {
+      travel.markDownloaded(user.id, m[1]);
+      activity.record(req, 'offline', row.title, { quietMs: 10 * 60000, meta: { size: TRAVEL_QUALITIES[row.quality]?.label || row.quality } });
+    }
     const name = travelName(row.title, row.quality);
     return sendVideo(req, res, travel.filePath(m[1]), { headers: { 'Content-Type': 'video/mp4', 'Content-Disposition': attachment(name) }, label: `Phone copy · ${row.title}` });
   }

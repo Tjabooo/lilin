@@ -11284,6 +11284,7 @@ const ACTIVITY_TEXT = {
   download: (d) => T('started downloading {0}', d),
   delete: (d) => T('deleted {0}', d),
   travel: (d) => T('saved {0}', d),
+  offline: (d) => T('downloaded {0} to watch offline', d), // the file reached their device (phone copy or full quality)
   pause: (d) => T('paused the download of {0}', d),
   resume: (d) => T('resumed the download of {0}', d),
   play: (d) => T('started watching {0}', d),
@@ -11543,7 +11544,7 @@ const ACTIVITY_KIND = {
   play: ['watch', 'play'], cast: ['watch', 'tv'], stop: ['watch', 'pause'], watch: ['watch', 'party'], subtitles: ['watch', 'info'],
   exit: ['watch', 'pause'], finished: ['watch', 'check'], rewind: ['watch', 'undo'], search: ['search', 'search'], // rewind: doze, Go back
   download: ['download', 'download'], pause: ['download', 'pause'], resume: ['download', 'download'], upgrade: ['download', 'upgrade'],
-  blocked: ['download', 'close'], slow: ['download', 'convert'], travel: ['download', 'phone'],
+  blocked: ['download', 'close'], slow: ['download', 'convert'], travel: ['download', 'phone'], offline: ['download', 'phone'],
   add: ['library', 'plus'], list: ['library', 'bookmark'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
   invite: ['people', 'send'], joined: ['people', 'friends'], revoke: ['people', 'close'], signin: ['people', 'lock'], permission: ['people', 'rules'],
   viewas: ['people', 'eye'], // view as
@@ -11704,7 +11705,7 @@ function lagTag(lag, tag) {
 
 // Titles in Activity lines open their title page. The log keeps names, not ids ("Dune (2021)", "Severance S02 E03"),
 // so a tap looks the name up in search and opens the result with that name (and year, when the line has one).
-const ACTIVITY_TITLE_ACTIONS = new Set(['play', 'exit', 'finished', 'rewind', 'list', 'add', 'remove', 'expire', 'cleanup', 'extend', 'upgrade', 'subtitles', 'download', 'travel']);
+const ACTIVITY_TITLE_ACTIONS = new Set(['play', 'exit', 'finished', 'rewind', 'list', 'add', 'remove', 'expire', 'cleanup', 'extend', 'upgrade', 'subtitles', 'download', 'travel', 'offline']);
 const RELEASE_NAME = /\b(?:\d{3,4}p|x26[45]|h\.?26[45]|hevc|web-?dl|webrip|bluray|remux)\b|\w\.\w+\.\w/i;
 function activityTitleRef(l) {
   if (!ACTIVITY_TITLE_ACTIONS.has(l.action)) return null;
@@ -11797,6 +11798,7 @@ function endTags(l, m, tag) {
       .filter(Boolean);
   }
   if (l.action === 'finished') return [...[...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w]))), skippedTag(m, tag)].filter(Boolean);
+  if (l.action === 'offline') return m.size ? [tag(T(m.size))] : []; // Small / Standard / Full quality
   if (l.action === 'rewind') return [tag(fmtTime(m.time || 0)), m.episodes > 0 && tag(m.episodes === 1 ? T('1 episode un-watched') : T('{0} episodes un-watched', m.episodes))].filter(Boolean); // doze
   if (l.action === 'search' && Number.isFinite(m.results)) {
     return [m.results ? tag(m.results === 1 ? T('1 result') : T('{0} results', m.results)) : tag(T('no results'), null, ' is-warn')];
