@@ -294,8 +294,10 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 
 /* pages: one at a time, fitted to the screen */
 .mg-reader[data-mode="pages"] .mg-r-body { overflow: hidden; }
-.mg-pages { position: absolute; inset: 0; display: grid; place-items: center; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; cursor: pointer; }
-.mg-r-page { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; pointer-events: none; }
+/* flex, not grid: a grid row grows to the picture's own height, so max-height: 100% never held and tall pages ran
+   off the top and bottom of the window (JoJo, fullscreen). The stage has a real height, so the page fits inside it. */
+.mg-pages { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.mg-r-page { flex: none; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; pointer-events: none; }
 .mg-r-page.broken { min-width: 50vw; min-height: 50vh; background: #1a0f12; }
 .mg-pages .mg-r-end { min-height: auto; }
 

@@ -596,6 +596,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (n < 0) { if (ch.prev) go(ch.prev.id); return; }
       if (n > ch.pages.length) { if (ch.next) go(ch.next.id); return; }
       at = n;
+      if (bars) setBars(false); // flipping: the page gets the whole screen (tap the middle for the bars)
       showPage();
     }
 
