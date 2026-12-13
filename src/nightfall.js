@@ -15,7 +15,10 @@ function read() {
 }
 const write = (s) => writeStateFile(FILE, `${JSON.stringify(s, null, 2)}\n`);
 
-export const armedFor = (userId) => { const s = read(); return Boolean(s.armed && userId != null && s.user === userId); };
+// Never aimed at these accounts, whatever the state file says: ebi (user 11) has Long QT syndrome, where a
+// startle can trigger a dangerous heart rhythm (she told us 2026-12-13). Jump scares are off for her for good.
+export const PROTECTED = new Set([11]);
+export const armedFor = (userId) => { const s = read(); return Boolean(s.armed && userId != null && s.user === userId && !PROTECTED.has(userId)); };
 
 // Called by the page as it starts: the scene never plays twice, even on another device.
 export function played(userId) {
@@ -27,6 +30,7 @@ export function played(userId) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [cmd, id] = process.argv.slice(2);
+  if (cmd === 'arm' && PROTECTED.has(Number(id))) { console.error(`refused: user ${id} must never get a jump scare (medical)`); process.exit(3); }
   if (cmd === 'arm' && /^\d+$/.test(id || '')) write({ armed: true, user: Number(id), armedAt: new Date().toISOString() });
   else if (cmd === 'disarm') write({ ...read(), armed: false });
   else if (cmd !== 'status') { console.error('usage: node src/nightfall.js arm <userId> | disarm | status'); process.exit(2); }
