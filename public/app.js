@@ -799,7 +799,17 @@ function travelOverlay(opener, draw) {
     pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => { travelView.open = null; opener?.focus({ preventScroll: true }); }));
   }
 }
-const travelLink = (url, label = T('Download')) => h('a', { class: 'chip travel-get', href: url, download: '' }, icon('download'), label);
+// The iPhone home-screen app can't download anything and isn't signed in in Safari (ebi 2026-12-14): it opens the
+// signed link (saveUrl, src/server.js handleSave) in Safari, which downloads it to Files. Copy link in case it doesn't.
+function travelLink(url, label = T('Download'), saveUrl = null) {
+  if (!iosHomeScreen() || !saveUrl) return h('a', { class: 'chip travel-get', href: url, download: '' }, icon('download'), label);
+  const full = new URL(saveUrl, location.origin).href;
+  return h('span', { class: 'travel-safari' },
+    h('a', { class: 'chip travel-get', href: `x-safari-${full}` }, icon('download'), T('Download in Safari')),
+    h('button', { type: 'button', class: 'chip', onclick: async () => {
+      try { await navigator.clipboard.writeText(full); toast(T('Link copied. Paste it in Safari to download.')); } catch { toast(full); }
+    } }, T('Copy link')));
+}
 async function askTravel(items, quality, btn) {
   if (btn) btn.disabled = true;
   try {
@@ -827,7 +837,7 @@ function openTravel(file, opener) {
       : [...data.qualities.map((q) => {
         const mine = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === q.quality);
         const item = { ...q, ...(mine || {}) };
-        const action = item.state === 'ready' && mine?.url ? travelLink(mine.url)
+        const action = item.state === 'ready' && mine?.url ? travelLink(mine.url, undefined, mine.saveUrl)
           : item.state === 'making' || item.state === 'queued' ? null
             : h('button', { type: 'button', class: 'chip', onclick: async (e) => {
               if (await askTravel([{ kind: f.kind, id, title }], q.quality, e.currentTarget)) fetchOptions();
@@ -843,7 +853,7 @@ function openTravel(file, opener) {
         h('div', { class: 'row-text' },
           h('div', { class: 'row-title' }, T('Full quality')),
           h('div', { class: 'row-meta' }, [data.original.size && fmtBytes(data.original.size), T('The file as it is, ready now')].filter(Boolean).map((t) => h('span', {}, t)))),
-        h('div', { class: 'row-actions' }, travelLink(data.original.url)))];
+        h('div', { class: 'row-actions' }, travelLink(data.original.url, undefined, data.original.saveUrl)))];
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),
       h('p', { class: 'muted picker-sub' }, title),
@@ -910,7 +920,7 @@ function travelRows(items, redraw) {
       travelProgress(item)),
     h('div', { class: 'row-actions' },
       item.state === 'failed' && h('button', { type: 'button', class: 'chip', onclick: (e) => askTravel([{ kind: item.kind, id: item.id, title: item.title }], item.quality, e.currentTarget).then(redraw) }, T('Try again')),
-      item.url && travelLink(item.url),
+      item.url && travelLink(item.url, undefined, item.saveUrl),
       h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove'), 'aria-label': T('Remove {0} ({1}) from your phone list', item.title, item.label), onclick: async (e) => {
         e.currentTarget.disabled = true;
         try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; } catch (err) { toast(err.message); }

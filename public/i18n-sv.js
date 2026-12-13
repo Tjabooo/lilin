@@ -2099,6 +2099,8 @@ export default {
   "Making it… {0}%": "Skapas… {0} %",
   "Making it…": "Skapas…",
   "Waiting its turn": "Väntar på sin tur",
+  "Download in Safari": "Ladda ner i Safari",
+  "Link copied. Paste it in Safari to download.": "Länken är kopierad. Klistra in den i Safari för att ladda ner.",
   "Starts when the download finishes": "Börjar när nedladdningen är klar",
   "Make it when ready": "Skapa när den är klar",
   "This episode is still downloading. Pick a size and the server makes your phone copy as soon as it’s here (with notifications on, you’ll hear when it’s ready). Full quality can be downloaded once it’s finished.": "Avsnittet laddas fortfarande ner. Välj en storlek så skapar servern din telefonkopia så fort den är här (med aviseringar på får du veta när den är klar). Full kvalitet kan laddas ner när den är klar.",

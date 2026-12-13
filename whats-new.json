@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-phone-app-downloads",
+  "date": "2026-12-14",
+  "title": "Downloads from the iPhone app",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Download to phone in the home-screen app",
+      "text": "On iPhone, the Lilin app on your home screen couldn't download anything. Download to phone now opens the file in Safari, which saves it to your Files app. Copy link is there too if Safari doesn't open."
+    }
+  ]
+},
+{
   "id": "2026-12-14-phone-while-downloading",
   "date": "2026-12-14",
   "title": "Phone copies of episodes still downloading",

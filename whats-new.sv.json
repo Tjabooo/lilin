@@ -1,4 +1,13 @@
 {
+  "2026-12-14-phone-app-downloads": {
+    "title": "Nedladdningar från iPhone-appen",
+    "items": {
+      "Download to phone in the home-screen app": {
+        "title": "Ladda ner till telefonen i hemskärmsappen",
+        "text": "På iPhone kunde Lilin-appen på hemskärmen inte ladda ner något. Ladda ner till telefonen öppnar nu filen i Safari, som sparar den i appen Filer. Kopiera länk finns också om Safari inte öppnas."
+      }
+    }
+  },
   "2026-12-14-phone-while-downloading": {
     "title": "Telefonkopior av avsnitt som laddas ner",
     "items": {

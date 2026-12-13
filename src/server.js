@@ -3784,7 +3784,8 @@ function travelItem(row) {
   const copy = travel.copyState(row.copy_key);
   return { kind: row.kind, id: row.media_id, quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
     title: row.title, requestedAt: row.requested_at, downloadedAt: row.downloaded_at ?? null, duration: row.duration ?? null,
-    estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null };
+    estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null,
+    saveUrl: copy.state === 'ready' ? saveLink(row.user_id, `t-${row.copy_key}`, travelName(row.title, row.quality)) : null };
 }
 const attachment = (name) => `attachment; filename="${String(name).replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 
@@ -4340,7 +4341,46 @@ function verifiedPlayPath(pathname) {
   return { kind, id, variant, exp: Number(exp) };
 }
 
+// Signed download links (ebi 2026-12-14): an iPhone home-screen app has no downloads and no Safari sign-in, so the
+// page opens these in Safari instead. One person's phone copy (t-<key>) or a file at full quality (lib-/dl-<id>).
+const SAVE_LINK = /^\/play\/save\/(\d{1,9})\/(t-[a-f0-9]{24}|(?:lib|dl)-[A-Za-z0-9_-]{1,1000})\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/;
+function saveLink(userId, target, name) {
+  const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;
+  return `/play/save/${userId}/${target}/${exp}/${signPlay('save', `${userId}:${target}`, 'save', exp)}/${encodeURIComponent(name)}`;
+}
+function verifiedSaveLink(pathname) {
+  const m = SAVE_LINK.exec(pathname);
+  if (!m) return null;
+  const [, uid, target, exp, sig] = m;
+  const expected = signPlay('save', `${uid}:${target}`, 'save', exp);
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  return { userId: Number(uid), target, exp: Number(exp) };
+}
+async function handleSave(req, res, url) {
+  const link = verifiedSaveLink(url.pathname);
+  if (!link) throw new HttpError(403, 'Invalid link.');
+  if (link.exp < Date.now() / 1000) throw new HttpError(410, 'This link has expired. Open Download to phone in Lilin again.');
+  const user = accounts.userById(link.userId);
+  if (!user) throw new HttpError(403, 'Invalid link.');
+  const first = req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || '')); // once per download
+  if (link.target.startsWith('t-')) {
+    const key = link.target.slice(2), row = travel.rowByKey(user.id, key);
+    if (!row || !travel.ready(key)) throw new HttpError(404, 'That phone copy isn’t ready, or has been cleared away. Ask for it again.');
+    if (first) {
+      travel.markDownloaded(user.id, key);
+      activity.record(req, 'offline', row.title, { user: user.email, quietMs: 10 * 60000, meta: { size: TRAVEL_QUALITIES[row.quality]?.label || row.quality } });
+    }
+    const name = travelName(row.title, row.quality);
+    return sendVideo(req, res, travel.filePath(key), { headers: { 'Content-Type': 'video/mp4', 'Content-Disposition': attachment(name) }, label: `Phone copy · ${row.title}` });
+  }
+  const [, kind, id] = /^(lib|dl)-(.+)$/.exec(link.target);
+  const served = converter.preferConverted(await sourceFile(kind, id));
+  if (first) activity.record(req, 'offline', titleOf(served), { user: user.email, quietMs: 10 * 60000, meta: { size: 'Full quality' } });
+  return sendVideo(req, res, served, { headers: { 'Content-Disposition': attachment(path.basename(served)) }, label: `Download · ${path.basename(served)}` });
+}
+
 async function handlePlay(req, res, url) {
+  if (url.pathname.startsWith('/play/save/')) return handleSave(req, res, url);
   const { kind, id, variant, exp } = verifiedPlayPath(url.pathname);
   if (exp < Date.now() / 1000) throw new HttpError(410, 'This link has expired. Start playback again.');
   const abr = /^abr(?:-a(\d{1,5}))?$/.exec(variant);
@@ -7564,7 +7604,8 @@ async function handleApi(req, res, url) {
         const row = travel.row(user.id, m[1], m[2], q.quality);
         return { ...q, mine: Boolean(row), url: row && q.state === 'ready' ? travelUrl(row) : null };
       }),
-      original: { size, name: path.basename(served), url: `/api/media/${m[1]}/${m[2]}/original/${encodeURIComponent(path.basename(served))}` },
+      original: { size, name: path.basename(served), url: `/api/media/${m[1]}/${m[2]}/original/${encodeURIComponent(path.basename(served))}`,
+        saveUrl: saveLink(user.id, `${m[1]}-${m[2]}`, path.basename(served)) },
     });
   }
   // The file as it is (the MP4 copy when there is one), for keeping at full quality.
@@ -7862,6 +7903,8 @@ async function handleRequest(req, res) {
     if (ownersOnly.active()) {
       let owner = false;
       try { owner = Boolean(req.auth.via && accounts.userFor(req).isOwner); } catch { owner = false; }
+      // An owner's signed download link opened in Safari (no sign-in there): theirs, so it's let through.
+      if (!owner && url.pathname.startsWith('/play/save/')) owner = Boolean(accounts.userById(verifiedSaveLink(url.pathname)?.userId ?? -1)?.isOwner);
       if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
       if (!owner && !ownersOnlyOpen(url.pathname) && ownersOnly.refuse(req, res, url)) return;
     }
