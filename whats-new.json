@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-finished-switch",
+  "date": "2026-12-13",
+  "title": "No more waiting once the download is done",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Switches to the finished file instead of buffering",
+      "text": "When something you started while it downloaded stops to buffer after the download has finished, the player now moves to the finished file at the same spot on its own, instead of waiting behind the \"Full quality is ready\" message."
+    }
+  ]
+},
+{
   "id": "2026-12-13-season-names",
   "date": "2026-12-13",
   "title": "Seasons by their real names",

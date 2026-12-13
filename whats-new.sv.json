@@ -1,4 +1,13 @@
 {
+  "2026-12-13-finished-switch": {
+    "title": "Ingen väntan när nedladdningen är klar",
+    "items": {
+      "Switches to the finished file instead of buffering": {
+        "title": "Byter till den färdiga filen i stället för att buffra",
+        "text": "När något du startade medan det laddades ner stannar för att buffra efter att nedladdningen är klar, byter spelaren nu själv till den färdiga filen på samma ställe, i stället för att vänta bakom meddelandet \"Full kvalitet är klar\"."
+      }
+    }
+  },
   "2026-12-13-season-names": {
     "title": "Säsonger med sina riktiga namn",
     "items": {

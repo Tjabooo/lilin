@@ -135,6 +135,7 @@ export async function playPartial(session, ctx) {
   let holdTimer = null, holdRate = 1;
   let popupKind = null, bufferTimer = null, buffering = false, statusTimer = null, fullOffered = false;
   let finishedId = null; // the finished file in this person's library, once the download is done
+  let fullReady = null; // ...once it also plays here as it is (offered in the popup)
   session.part = null;
 
   const hidePopup = () => {
@@ -236,6 +237,16 @@ export async function playPartial(session, ctx) {
     bufferTimer = setTimeout(() => { if (buffering && stalled() && notice.allowed() && !session.part?.done) showBufferPopup(); }, hold.holding ? HOLD_POPUP_MS : notice.wait());
   };
   const onWaiting = () => {
+    // The download has finished and its file plays here: a stall on the live stream switches to that file at the same
+    // spot instead of holding. steake 12-13 (Samsung TV): 30 s frozen behind the "Full quality is ready" popup until
+    // she pressed Switch now; the finished file then played without a stall.
+    if (fullReady && !room() && notice.started && ctx.isCurrent(session) && !signal.aborted) {
+      const item = fullReady;
+      fullReady = null;
+      hidePopup();
+      ctx.switchToFull(item);
+      return;
+    }
     if (bufferedAhead() < 1) beginHold();
     onStalled();
   };
@@ -263,7 +274,7 @@ export async function playPartial(session, ctx) {
         // Not before the file plays here as it is: a sound track this browser can't play (Dolby Digital Plus) gets a
         // stereo copy first, and switching before that only trades a playing stream for a wait.
         if (item && (!ctx.fullPlays || await ctx.fullPlays(status.libraryId)) && ctx.isCurrent(session) && !signal.aborted) {
-          fullOffered = true; showFullPopup(item);
+          fullOffered = true; fullReady = item; showFullPopup(item);
         }
       }
     } catch { /* the next round asks again */ }
