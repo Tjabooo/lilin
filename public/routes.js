@@ -22,7 +22,7 @@ export const ROUTES = {
   // live: parked when the server has LIVE_TV=off (docs/live-tv.md); Watch with someone then lives in You.
   live: { view: 'live', tab: 'live', label: 'Live', allowed: liveOn },
   // read: manga, manhwa and manhua; on when the server has a manga source (MANGA_URL, docs/manga.md).
-  read: { view: 'read', tab: 'read', label: 'Read', allowed: (me, s) => Boolean(s?.manga) },
+  read: { view: 'read', tab: 'read', label: 'Comics', allowed: (me, s) => Boolean(s?.manga) },
   // books: the Books tab (library, Discover, reader); on unless BOOKS=off (docs/books.md).
   books: { view: 'books', tab: 'books', label: 'Books', allowed: (me, s) => Boolean(s?.books) },
 

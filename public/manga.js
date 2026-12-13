@@ -217,7 +217,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       type: 'button', class: 'icon-btn mg-cog', 'aria-label': T('Reading settings'), 'aria-expanded': String(prefsOpen),
       onclick: () => { prefsOpen = !prefsOpen; render(); },
     }, svg('cog'));
-    const kids = [h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Read')), form, cog), chips];
+    const kids = [h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Comics')), form, cog), chips];
     if (prefsOpen) {
       const style = readingStyle(), labels = STYLE_LABELS();
       kids.push(h('div', { class: 'mg-prefs' },
@@ -397,7 +397,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const L = list;
     listIO?.disconnect();
     const head = h('div', { class: 'mg-list-head' },
-      h('button', { type: 'button', class: 'back-link mg-back', onclick: () => closeTopOverlay() }, T('Read')),
+      h('button', { type: 'button', class: 'back-link mg-back', onclick: () => closeTopOverlay() }, T('Comics')),
       h('h2', { class: 'mg-list-title' }, L.genre && kind ? `${L.title} · ${kind}` : L.title),
       L.genre ? h('div', { class: 'mg-chips', role: 'group', 'aria-label': T('Sort') },
         [['popular', T('Most popular')], ['trending', T('Trending')], ['rated', T('Top rated')]].map(([v, label]) => h('button', {

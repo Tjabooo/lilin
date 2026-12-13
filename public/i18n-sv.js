@@ -3177,6 +3177,7 @@ export default {
   "MAGIc search didn’t work": "MAGIsk sökning fungerade inte",
   // read: manga, manhwa and manhua (manga.js)
   "Read": "Läs",
+  "Comics": "Manga",
   "started reading {0}": "började läsa {0}",
   "No sources yet": "Inga källor än",
   "The server owner adds manga sources in Suwayomi (see docs/manga.md).": "Serverns ägare lägger till mangakällor i Suwayomi (se docs/manga.md).",

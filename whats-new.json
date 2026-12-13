@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-tab",
+  "date": "2026-12-14",
+  "title": "Read is now Comics",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Read tab renamed",
+      "text": "The Read tab is now called Comics. Same manga, manhwa and manhua, same place in every series."
+    }
+  ]
+},
+{
   "id": "2026-12-13-liklok-gone",
   "date": "2026-12-13",
   "title": "LikLok is gone",

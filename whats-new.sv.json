@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-tab": {
+    "title": "Läs heter nu Manga",
+    "items": {
+      "Read tab renamed": {
+        "title": "Fliken Läs har bytt namn",
+        "text": "Fliken Läs heter nu Manga. Samma manga, manhwa och manhua, och du är kvar där du var i varje serie."
+      }
+    }
+  },
   "2026-12-13-liklok-gone": {
     "title": "LikLok är borta",
     "items": {
