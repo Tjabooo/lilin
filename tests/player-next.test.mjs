@@ -123,6 +123,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     followCarriedAudio() {}, // no language carried over from a Play now stream
     createPlaybackPulse: () => ({ opening() {}, begin() {}, leave() {}, failed() {} }), // pulse: playback health beacons (tests/pulse.test.mjs)
     viewAsUi: { noPlay: () => false, viewing: () => null }, // view as: this page is the person's own
+    pictureZoom: { forTitle() {} }, nightKey: () => null, // player-zoom: picture size per show / film (tests/player-zoom.test.mjs)
     rememberOpenPlayer() {}, // page-reload memory (sessionStorage)
     setupPlayerSubs() {}, watchAudio() {}, watchCastTargets() {}, canCastFromBrowser: false, browserVariant: () => 'browser',
     baseVariant: () => 'browser', wantedQuality: () => 'original', noMkv: () => false, renderQualityMenu() {}, closeQualityMenu() {}, closeFsGuide() {}, qualityBtn: { hidden: true },

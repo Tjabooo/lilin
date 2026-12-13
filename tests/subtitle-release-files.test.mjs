@@ -88,6 +88,7 @@ test('with the download limit used up, the release’s file is still found and n
   setOwnTracks(null);
   await assert.rejects(ensureSubtitle(video, { title: 'Film' }, 'en', { download: false }), (e) => e.quota === true && e.status === 429);
   fs.writeFileSync(path.join(dir, 'English.srt'), english(900));
+  const later = new Date(Date.now() + 5000); fs.utimesSync(dir, later, later); // coarse folder times (Windows CI) must not keep the cached listing
   assert.equal(await ensureSubtitle(video, { title: 'Film' }, 'en', { download: false }), path.join(dir, 'Film.en.srt'));
 });
 
