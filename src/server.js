@@ -68,7 +68,6 @@ import * as ghosts from './ghosts.js'; // ghost reactions: emoji left at a momen
 import * as queue from './queue.js'; // queue: Tonight's queue (Play next / Add to queue) and Shuffle's memory
 import { episodicShow } from '../public/queue-model.js'; // queue: which shows get a Shuffle button
 import * as moments from './moments.js'; // friends: Moments (pieces of films/episodes shared with friends or by link)
-import * as liklok from './liklok.js'; // liklok: the clip feed
 import * as manga from './manga.js'; // read: manga, manhwa and manhua (Suwayomi behind it)
 import * as mangaDiscover from './manga-discover.js'; // read: the front page (Asura + AniList charts)
 import * as books from './books.js'; // books: the Books tab (watched folder, uploads, Discover, the reader)
@@ -492,10 +491,8 @@ moments.initMoments({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, encoder: () => con
   } });
 manga.initManga({ cacheDir: CACHE_DIR }); // read: shrunk covers in CACHE_DIR/manga-covers
 books.initBooks({ cacheDir: CACHE_DIR }); // books: scans and watches BOOKS_DIR; covers in CACHE_DIR/book-covers
-// liklok: clips from the first episodes of every show, built in the background while anyone may see it.
-liklok.initLikLok({ cacheDir: CACHE_DIR, encoder: () => converter.converterStatus().encoder, library: () => liveLibrary(),
-  subtitleFor: (file) => subtitles.findSidecar(file, 'en') || subtitles.findSidecar(file, 'sv'),
-  timesFor: (file) => ({ intro: storedIntro(file), recap: storedRecap(file) }) });
+// LikLok (the clip feed) was removed 2026-12-13: its tables go with it.
+accounts.database().exec('DROP TABLE IF EXISTS liklok_clips; DROP TABLE IF EXISTS liklok_scanned; DROP TABLE IF EXISTS liklok_events; DROP TABLE IF EXISTS liklok_nope; DROP TABLE IF EXISTS liklok_meta;');
 // lines: quote search (quote-search.js). Every subtitle line beside the videos in an FTS5 index of its own
 // (CACHE_DIR/lines.db), in English, Swedish and everyone's subtitle and app language. QUOTE_SEARCH=off hides it.
 const quoteSearchOn = () => process.env.QUOTE_SEARCH !== 'off' && Boolean(MEDIA_DIR);
@@ -6099,32 +6096,6 @@ async function handleApi(req, res, url) {
     } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
     throw new HttpError(404, 'Not found.');
   }
-  // liklok: the clip feed (liklok.js). Off (LIKLOK=off) or not for this person (LIKLOK_EMAILS): it isn't there.
-  if (p.startsWith('/api/liklok/')) {
-    if (!liklok.enabled() || !liklok.allowed(user)) throw new HttpError(404, 'Not found.');
-    try {
-      if (p === '/api/liklok/feed' && req.method === 'GET') {
-        const skip = String(url.searchParams.get('skip') || '').split(',').filter((s) => /^[a-f0-9]{12}$/.test(s)).slice(0, 400);
-        const n = Math.max(1, Math.min(20, Number(url.searchParams.get('n')) || 8));
-        const clips = liklok.feed(user, { items: await liveLibrary(), progress: accounts.progressOf(user.id), skip, n });
-        const cards = new Map(await Promise.all([...new Set(clips.map((c) => c.titleKey).filter(Boolean))].map(async (k) => [k, await profileCard(k)])));
-        for (const c of clips) c.card = (c.titleKey && cards.get(c.titleKey)) || null; // the show's page and My list
-        return sendJson(res, 200, { clips, status: liklok.summary() });
-      }
-      if (p === '/api/liklok/status' && req.method === 'GET') return sendJson(res, 200, liklok.summary());
-      if (p === '/api/liklok/event' && req.method === 'POST') return sendJson(res, 200, liklok.record(user, await readJson(req)));
-      if (p === '/api/liklok/unnope' && req.method === 'POST') return sendJson(res, 200, liklok.undoNope(user, (await readJson(req)).id));
-      if ((m = p.match(/^\/api\/liklok\/v\/([a-f0-9]{12}\.(?:mp4|jpg|vtt))$/)) && req.method === 'GET') {
-        const file = liklok.fileFor(m[1]);
-        if (!file) throw new HttpError(404, 'That clip is gone.');
-        if (file.endsWith('.mp4')) return sendVideo(req, res, file);
-        const type = file.endsWith('.jpg') ? 'image/jpeg' : 'text/vtt; charset=utf-8';
-        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' });
-        return fs.createReadStream(file).pipe(res);
-      }
-    } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
-    throw new HttpError(404, 'Not found.');
-  }
   // read: manga, manhwa and manhua (manga.js, Suwayomi behind it). Off (no MANGA_URL, MANGA=off) or not for this
   // person (MANGA_EMAILS): it isn't there.
   if (p.startsWith('/api/manga/')) {
@@ -6623,7 +6594,6 @@ async function handleApi(req, res, url) {
       casting: await castAllowed(req),
       admin: activity.isAdmin(req),
       notes: activity.isAdmin(req) && Boolean(user?.canSeeNotes),
-      liklok: liklok.enabled() && liklok.allowed(user), // liklok
       manga: manga.enabled() && manga.allowed(user), // read: the Read tab
       books: books.enabled() && books.allowed(user), // books: the Books tab
       clips: canSeeClips(req) && clips.clipsConfigured(),
@@ -7872,7 +7842,6 @@ async function handleRequest(req, res) {
         || /^\/api\/live\/(?:channels|[\w-]{1,40}\/(?:tune|chat\/delete))$/.test(url.pathname)
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
-        || /^\/api\/liklok\/(event|unnope)$/.test(url.pathname) // liklok
         || /^\/api\/manga\/(progress|mark|follow|import)$/.test(url.pathname) // read: the Read tab
         || /^\/api\/books\/(upload|scan|discover\/add|\d{1,9}\/(?:progress|delete))$/.test(url.pathname) // books: the Books tab
         || url.pathname === '/api/me/wrap/seen' // finish cards (wrap.js)

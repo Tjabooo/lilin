@@ -35,7 +35,6 @@ import { createTogether } from './together.js'; // together: watch-along pacts w
 import { createProfiles } from './profiles.js'; // profiles: everyone's own page
 import { createLists } from './lists.js'; // lists: shelves on profiles, with their own links
 import { createMoments } from './moments.js'; // friends: Moments
-import { createLikLok } from './liklok.js'; // liklok: the clip feed
 import { createManga } from './manga.js'; // read: manga, manhwa and manhua
 import { createBooks } from './books.js'; // books: the Books tab
 import { createGhosts } from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later
@@ -7893,23 +7892,6 @@ const mangaUI = createManga({ h, api, jsonPost, toast, root: $('#read-body'), pu
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay() });
-// liklok: the clip feed. Keep watching / From episode 1 play the library file (added to your library first, like
-// leaving Live does), My list and the show's page go through the usual title code.
-const likLokUI = createLikLok({ h, api, jsonPost, toast, root: $('#liklok-body'), playerOpen: () => !$('#player').hidden,
-  isSaved: (card) => Boolean(watchItem(card.type, card.id)?.saved),
-  toggleSave: async (card) => {
-    const item = await setWatch(card, { saved: !watchItem(card.type, card.id)?.saved });
-    toast(listToast(item, card));
-    return Boolean(item?.saved);
-  },
-  openShow: (card, opener) => openDetails(card, opener),
-  play: async (p, at) => {
-    if (!state.library.some((f) => f.mediaKey && f.mediaKey === p.mediaKey)) {
-      try { await api('/api/library/add', jsonPost({ ids: [p.libId] })); loadLibrary().catch(() => {}); } catch { /* still plays */ }
-    }
-    await openPlayer({ kind: 'lib', id: p.libId, key: p.libId, mediaKey: p.mediaKey, title: p.title, season: p.season, episode: p.episode,
-      episodeName: p.episodeName, done: true }, at > 0 ? { startAt: at } : {});
-  } });
 // medialog: the Medialog button at the right end of the control bar opens Medialog's entry editor for what's playing
 // (a film, or the season of an episode). It pauses the video while it's open, unless in a Watch Together room.
 const medialogBtn = $('#medialog-btn');
@@ -9198,7 +9180,6 @@ function openPlayerShell(opts = {}) {
     if (state.view === 'library') { libraryRenderPending = true; renderUpdatedLibrary(); }
     redrawEpisodeList(); // spoilers: an episode finished meanwhile moves the line on the page underneath
     redrawPlaceViews(); // Continue watching + the title page's Resume show where you stopped, no reload
-    if (state.view === 'liklok') setTimeout(() => likLokUI.resume(), 0); // liklok: back to the clip
   });
   playerEl.hidden = false;
   document.body.style.overflow = 'hidden';
@@ -13537,8 +13518,8 @@ const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'
   onLilin: (q) => instantMatches(q).map(searchInstantRow),
   openPlace: (p) => openPlace(p), titleGrid, titleCard, carousel, skeletonGrid, emptyState, notice,
   icon, openTitle: (t, el) => openDetails(t, el), poster: (t) => t.poster && toneArt(t.poster, posterTone(t.poster)),
-  // lines: a quote's film or episode plays from just before the line (added to your library first, like LikLok's
-  // Keep watching); the search stays open under the player, so closing it goes back to the results.
+  // lines: a quote's film or episode plays from just before the line (added to your library first, like
+  // leaving Live does); the search stays open under the player, so closing it goes back to the results.
   lines: createQuoteLines({ h, T, api, fmtTime, remember: () => searchUi.remember(),
     // spoilers: a line from an episode past your next one stays hidden until you tap it
     shield: (r) => (r.kind === 'episode' && r.titleKey ? spoilers.view(r.titleKey) : null), veil: (el) => spoilers.veil(el),
@@ -13709,7 +13690,6 @@ async function setView(target, { address = true } = {}) {
   const fromRoot = state.route === r.tab;
   if (address) rememberView(id, Boolean(r.sub) && fromRoot);
   state.route = id; state.sub = r.sub || null; state.view = r.view;
-  likLokUI.setActive(r.view === 'liklok'); // liklok: plays only while its tab shows
   mangaUI.setActive(r.view === 'read'); // read: loads when its tab shows
   booksUI.setActive(r.view === 'books'); // books: loads when its tab shows
   tabStack[r.tab] = id;

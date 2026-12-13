@@ -107,7 +107,7 @@ export const SIDE_EFFECT_GETS = [
   '/api/subs/langs', '/api/subs/sync', '/api/subs/file/lib/abc/en.vtt',
   '/api/travel/file/0123456789abcdef01234567', '/api/library/delete-info', '/api/library/identify',
   '/api/downloads/smart/0123456789ab', '/api/torrents/search', '/api/torrents/magnet', '/api/title/movie/5/copies', '/api/title/movie/5/song',
-  '/api/magic-search', '/api/match', '/api/match/aaaaaaaaaaaaaaaaaaaaaa', '/api/liklok/feed', '/api/liklok/status', '/api/liklok/v/0123456789ab.mp4',
+  '/api/magic-search', '/api/match', '/api/match/aaaaaaaaaaaaaaaaaaaaaa',
   '/api/medialog/connect', '/api/medialog/callback', '/api/jellyfin', '/api/notices', '/api/ghosts',
   '/api/live', '/api/live/channels', '/api/watch/clock',
   '/api/watch/aaaaaaaaaaaaaaaaaaaaaaaa/preview', '/api/watch/aaaaaaaaaaaaaaaaaaaaaaaa/events', '/api/watch/aaaaaaaaaaaaaaaaaaaaaaaa/play-link',

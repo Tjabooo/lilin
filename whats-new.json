@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-liklok-gone",
+  "date": "2026-12-13",
+  "title": "LikLok is gone",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "No more LikLok tab",
+      "text": "The LikLok clip feed has been removed, tab and clips both. Everything else works as before."
+    }
+  ]
+},
+{
   "id": "2026-12-13-read-speed",
   "date": "2026-12-13",
   "title": "Read: chapters load quickly again",

@@ -7,7 +7,7 @@
 // timer and downloads them, and Lilin asks it to download a few chapters ahead of where followers are, so a
 // followed series reads from disk (and survives the source taking it down). Everything else reads live.
 //
-// Off: no MANGA_URL, or MANGA=off. MANGA_EMAILS limits it to some people (like LIKLOK_EMAILS).
+// Off: no MANGA_URL, or MANGA=off. MANGA_EMAILS limits it to some people.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';

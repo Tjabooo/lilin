@@ -660,10 +660,10 @@ function watchSheet() {
 }
 
 /* ================= tabs: burn-in (A2) + the trace over the page swap (E4 lite) ================= */
-const TAB_VIEWS = ['discover', 'live', 'you', 'house', 'liklok'];
+const TAB_VIEWS = ['discover', 'live', 'you', 'house'];
 let trace = null;
 function burnWord(view, name) {
-  if (name === 'discover' || name === 'liklok' || name === 'you') return null; // no ghost word on You (ebi 11-23)
+  if (name === 'discover' || name === 'you') return null; // no ghost word on You (ebi 11-23)
   let b = $(':scope > .ph-burn', view);
   const word = $(`.tabs .tab[data-view="${name}"] > span`)?.textContent.trim() || name;
   if (!b) { b = deco('div', 'ph-burn', '<span></span>'); view.prepend(b); }

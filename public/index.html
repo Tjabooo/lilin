@@ -63,7 +63,6 @@
   <link rel="stylesheet" href="/notices.css"><!-- owner popups -->
   <link rel="stylesheet" href="/view-as.css"><!-- view as: the owner's read-only banner -->
   <link rel="stylesheet" href="/title-doctor.css"><!-- title doctor: the owner's sheet about a title's files -->
-  <link rel="stylesheet" href="/liklok.css"><!-- liklok: the clip feed -->
   <link rel="stylesheet" href="/manga.css"><!-- read: manga, manhwa and manhua -->
   <link rel="stylesheet" href="/books.css"><!-- books: the Books tab -->
   <link rel="stylesheet" href="/quote-search.css"><!-- lines: quote search in the search layer -->
@@ -93,11 +92,6 @@
         <button class="tab" data-view="live" hidden><!-- app.js shows it unless LIVE_TV=off -->
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12.5" rx="2"/><path d="m8 3 4 4 4-4"/><circle cx="17.5" cy="10.5" r="1" fill="currentColor" stroke="none"/></svg>
           <span>Live</span>
-        </button>
-        <!-- liklok: the clip feed (shown when /api/status says liklok) -->
-        <button class="tab" data-view="liklok" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 9.2v5.6l4.4-2.8z"/></svg>
-          <span>LikLok</span>
         </button>
         <!-- read: manga, manhwa and manhua (shown when /api/status says manga) -->
         <button class="tab" data-view="read" hidden>
@@ -150,11 +144,6 @@
       <div id="discover-body"></div>
     </section>
 
-    <!-- liklok: the clip feed (liklok.js draws it all) -->
-    <section id="view-liklok" class="view" aria-labelledby="liklok-heading" hidden>
-      <h2 class="sr-only" id="liklok-heading">LikLok</h2>
-      <div id="liklok-body"></div>
-    </section>
 
     <!-- read: manga, manhwa and manhua (manga.js draws it all) -->
     <section id="view-read" class="view" aria-labelledby="read-heading" hidden>

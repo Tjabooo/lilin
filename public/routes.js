@@ -13,7 +13,7 @@ const social = (me) => Boolean(me?.email && !me.restricted);
 
 // Tab order in the bar. House only shows for owners (and members with owner rights). There is no Library: Play is
 // the only action (think of something, find it, press Play), so what's here is a filter on Discover (Instant).
-export const TABS = ['discover', 'live', 'liklok', 'read', 'books', 'house', 'you'];
+export const TABS = ['discover', 'live', 'read', 'books', 'house', 'you'];
 
 export const ROUTES = {
   discover: { view: 'discover', tab: 'discover', label: 'Discover' },
@@ -21,8 +21,6 @@ export const ROUTES = {
   'discover/instant': { view: 'discover', tab: 'discover', sub: 'instant', label: 'Plays instantly' },
   // live: parked when the server has LIVE_TV=off (docs/live-tv.md); Watch with someone then lives in You.
   live: { view: 'live', tab: 'live', label: 'Live', allowed: liveOn },
-  // liklok: the clip feed; the server says in /api/status whether it's on (LIKLOK, LIKLOK_EMAILS).
-  liklok: { view: 'liklok', tab: 'liklok', label: 'LikLok', allowed: (me, s) => Boolean(s?.liklok) },
   // read: manga, manhwa and manhua; on when the server has a manga source (MANGA_URL, docs/manga.md).
   read: { view: 'read', tab: 'read', label: 'Read', allowed: (me, s) => Boolean(s?.manga) },
   // books: the Books tab (library, Discover, reader); on unless BOOKS=off (docs/books.md).

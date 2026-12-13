@@ -1,4 +1,13 @@
 {
+  "2026-12-13-liklok-gone": {
+    "title": "LikLok är borta",
+    "items": {
+      "No more LikLok tab": {
+        "title": "Ingen LikLok-flik längre",
+        "text": "Klippflödet LikLok har tagits bort, både fliken och klippen. Allt annat fungerar som förut."
+      }
+    }
+  },
   "2026-12-13-read-speed": {
     "title": "Läs: kapitlen laddar snabbt igen",
     "items": {

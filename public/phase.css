@@ -442,9 +442,6 @@ html.ph-hidden .live-mark { animation-play-state: paused; }
 .player-center { gap: 28px; }
 .player-center .pc-big-play { width: 56px; height: 56px; border-radius: 50%; background: rgb(0 0 0 / .4); box-shadow: inset 0 0 0 1px rgb(244 238 232 / .45); color: var(--ph-pb); }
 .player-center .pc-big-play svg { width: 20px; height: 20px; }
-/* LikLok's paused mark wears the same ring and outline glyph as the player */
-.lk-paused-mark .lk-ico { width: 56px; height: 56px; padding: 18px 17px 18px 19px; border-radius: 50%; background: rgb(0 0 0 / .4); box-shadow: inset 0 0 0 1px rgb(244 238 232 / .45); color: #F4EEE8; }
-.lk-paused-mark svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .player-center .pc-skip { width: 44px; height: 44px; border-radius: 50%; color: var(--ph-pb); background: rgb(0 0 0 / .28); }
 .player-center .pc-skip svg { width: 22px; height: 22px; }
 /* the tap/Space flash (play/pause glyph) sits exactly where the centre button is: skip it whenever that button shows,
@@ -945,7 +942,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
   .up-next-actions button, .stats-btn, .cast-btn, .skip-btn, .toggle-btn, .stop-btn, .cc-choices button, .toast-action, .preview-pill,
   .cc-nudge-buttons button, .edit-chip, .continue-more, .st-pill, .wr-chip, .watch-start, .room-pill, .reaction-btn, .live-more, .live-pill,
   .hs-nudge-actions button, .note-action, .note-reminder-toggle, .note-reminder-chip, .note-more, .note-viewer-close, .moment-close,
-  .compose-star, .md-service-btn, .pf-gradbtn, .pf-choice, .theme-btn, .lk-rail-btn .lk-ico, .lk-sound-chip, .quality-rail button,
+  .compose-star, .md-service-btn, .pf-gradbtn, .pf-choice, .theme-btn, .quality-rail button,
   .skel-btn, .swatch, .review-link, .bb-sound) {
   --c: 8px; --bl: var(--hairline-2); --hl: color-mix(in srgb, var(--text) 70%, transparent);
   border-radius: 0 !important; border-color: transparent !important;
@@ -973,13 +970,13 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 .skip-btn.skip-btn { --c: 14px; }
 .swatch.swatch { --c: 12px; }
 .swatch[aria-pressed="true"] { --bl: var(--bulb); --hl: var(--bulb); box-shadow: inset 0 0 0 2px var(--bulb) !important; }
-.continue-more.continue-more, .lk-rail-btn .lk-ico.lk-ico, .note-viewer-close.note-viewer-close, .moment-close.moment-close, .search-clear.search-clear, .theme-btn.theme-btn, .bb-sound.bb-sound { --bl: rgb(255 255 255 / .3); --hl: rgb(255 255 255 / .8); }
+.continue-more.continue-more, .note-viewer-close.note-viewer-close, .moment-close.moment-close, .search-clear.search-clear, .theme-btn.theme-btn, .bb-sound.bb-sound { --bl: rgb(255 255 255 / .3); --hl: rgb(255 255 255 / .8); }
 :is(.thumb, .rate-review, .load-more, .news-btn, .trailer-btn, .stats-btn, .cast-btn, .skip-btn, .stop-btn, .cc-choices button, .toast-action,
   .edit-chip, .watch-start, .room-pill, .reaction-btn, .live-more, .note-action, .note-reminder-toggle, .note-more, .compose-star,
-  .md-service-btn, .pf-gradbtn, .pf-choice, .swatch, .lk-sound-chip, .quality-rail button, .continue-more, .theme-btn, .bb-sound):active { --bl: var(--ph-you); --hl: var(--ph-you); }
+  .md-service-btn, .pf-gradbtn, .pf-choice, .swatch, .quality-rail button, .continue-more, .theme-btn, .bb-sound):active { --bl: var(--ph-you); --hl: var(--ph-you); }
 :is(.thumb, .rate-review, .load-more, .news-btn, .trailer-btn, .stats-btn, .cast-btn, .skip-btn, .toggle-btn, .stop-btn, .cc-choices button,
   .toast-action, .edit-chip, .watch-start, .room-pill, .reaction-btn, .live-more, .note-action, .note-reminder-toggle, .note-more,
-  .compose-star, .md-service-btn, .pf-gradbtn, .pf-choice, .swatch, .lk-sound-chip, .quality-rail button, .continue-more, .theme-btn,
+  .compose-star, .md-service-btn, .pf-gradbtn, .pf-choice, .swatch, .quality-rail button, .continue-more, .theme-btn,
   .search-clear, .review-link, .bb-sound):focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text) !important; }
 /* containers that framed the old pills */
 .segmented, .set-control > .segmented { border-radius: 0; }
