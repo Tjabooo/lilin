@@ -1,14 +1,32 @@
 # Read: manga, manhwa and manhua
 
-The Read tab is a reader for comics: Japanese manga, Korean manhwa and Chinese manhua. It shows Latest updates
-from every source (each series with its newest chapters), Popular per source, your Continue reading and
-Following shelves, and searches every source at once. A series page has its details, Follow and every chapter;
+The Read tab is a reader for comics: Japanese manga, Korean manhwa and Chinese manhua. Its front page, per type
+(All, Manga, Manhwa, Manhua), has a Top 10, your Continue reading and Following shelves, genre chips (Isekai,
+Romance, Murim & cultivation, Regression, Villainess, …) and rows: what's trending, all-time favourites, top
+rated, finished series, a row per genre and New chapters from your sources. Search looks through every source at once. A series page has its details, Follow and every chapter;
 the reader shows webtoons as one long strip and manga as pages, right to left. Both can be changed per series
 (the cog in the reader). Everyone has their own place in every chapter, and Activity shows who started reading what.
 
 Lilin doesn't fetch anything itself. [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) does: it runs
 the same source extensions as Mihon/Tachiyomi, so whatever sources it has are what the Read tab shows. Lilin talks
 to its API, passes page images through, and keeps who read what and who follows what in its own database.
+
+## Where the charts come from
+
+The rankings aren't your sources' own lists (those are mostly "recently updated"):
+
+- **Manhwa**: [Asura Scans](https://asurascans.com)' public API: its popularity rank, rating, bookmarks and genres.
+  No sign-in. `MANGA_ASURA_API` points elsewhere if it moves.
+- **Manga and manhua** (and the cross-type rows): [AniList](https://anilist.co): trending, popularity and score by
+  country of origin, with its genres and tags (a tag counts at 60 % or more). One request builds a whole page,
+  kept an hour; it shares the anime pages' spaced queue, so it stays inside AniList's rate limit.
+
+A chart entry isn't something to read yet. Opening one finds it on your sources: Asura's own series on its Asura
+source by slug, everything else by title (English, romaji and synonyms) on the sources best for that type, Asura
+and Flame first for manhwa, Weeb Central and MangaFire first for manga. A match with no chapters (MangaDex often
+has licensed manga without them) is only used when nothing else has it. The answer is kept in `manga_link`; the
+first few of every row are looked up in the background so most taps open at once. Not found is asked again after
+a day. Covers and banners from Asura's and AniList's CDNs go through Lilin (`/api/manga/art`), shrunk and kept a week.
 
 ## Following and downloads
 

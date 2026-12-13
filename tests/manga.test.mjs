@@ -121,3 +121,37 @@ test('the Send to Lilin bookmark is valid JavaScript with the server in it', () 
   assert.match(src, /api\/me\/bookmarks/);
   assert.match(src, /#mangaimport=/);
 });
+
+test('Read front page: row ids, genre rows per type, and chart cards from Asura and AniList', async () => {
+  const d = await import('../src/manga-discover.js');
+  assert.deepEqual(d.parseRow('asura:popular'), { src: 'asura', sort: 'popular' });
+  assert.equal(d.parseRow('asura:genre:murim').genre.asura, 'murim');
+  assert.equal(d.parseRow('asura:genre:villainess'), null); // Asura has no such genre
+  assert.equal(d.parseRow('al:trending:JP:isekai').country, 'JP');
+  assert.equal(d.parseRow('al:trending:any').country, null);
+  for (const bad of ['al:trending:FR', 'al:hot:JP', 'al:trending:JP:nope', 'asura:genre', 'x', '']) assert.equal(d.parseRow(bad), null, bad);
+  assert.equal(d.rowTitle(d.parseRow('al:trending:KR')), 'Trending manhwa');
+  assert.equal(d.rowTitle(d.parseRow('asura:genre:murim')), 'Murim & cultivation');
+  assert.equal(d.genreRow('Manhwa', 'murim'), 'asura:genre:murim');
+  assert.equal(d.genreRow('Manhwa', 'villainess'), 'al:popular:KR:villainess');
+  assert.equal(d.genreRow('Manga', 'isekai', 'trending'), 'al:trending:JP:isekai');
+  assert.equal(d.genreRow('', 'romance', 'rated'), 'al:rated:any:romance');
+  assert.equal(d.genreRow('Manga', 'nope'), null);
+  const a = d.asuraCard({ slug: 'damn-reincarnation', title: 'Damn Reincarnation', type: 'manhwa', rating: 9.5801, popularity_rank: 1, bookmark_count: 97069,
+    cover: 'https://cdn.asurascans.com/c.webp', genres: [{ name: 'Action' }], alt_titles: ['빌어먹을 환생', 'Cursed Reincarnation'], description: '<p>A &amp; B</p>',
+    latest_chapters: [{ number: 104, published_at: '2026-12-12T14:47:25Z' }] });
+  assert.equal(a.key, 'asura:damn-reincarnation');
+  assert.equal(a.score, 9.6);
+  assert.equal(a.kind, 'Manhwa');
+  assert.equal(a.desc, 'A & B');
+  assert.deepEqual(a.titles, ['Damn Reincarnation', 'Cursed Reincarnation']);
+  assert.match(a.cover, /^\/api\/manga\/art\?u=https%3A%2F%2Fcdn\.asurascans\.com/);
+  const m = d.alCard({ id: 30013, title: { english: null, romaji: 'One Piece' }, synonyms: ['ワンピース', 'OP'], countryOfOrigin: 'JP', averageScore: 92, status: 'RELEASING', genres: ['Action'] });
+  assert.equal(m.key, 'al:30013');
+  assert.equal(m.title, 'One Piece');
+  assert.equal(m.kind, 'Manga');
+  assert.equal(m.score, 9.2);
+  assert.equal(m.status, 'ongoing');
+  assert.deepEqual(m.titles, ['One Piece', 'OP']);
+  assert.equal(d.alCard({ id: 1, title: { english: 'X' }, countryOfOrigin: 'TW' }).kind, 'Manhua');
+});

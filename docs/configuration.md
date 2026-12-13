@@ -276,6 +276,7 @@ A Read tab with Latest updates from every source, Popular, Continue reading, Fol
 | `MANGA_EMAILS` | | Limits the Read tab to these people, comma-separated. Blank = everyone signed in. |
 | `MANGA_SOURCES` | | Sources to show, in this order, by name (`Asura Scans,MangaDex`). Blank = every installed source in `MANGA_LANGS`, by name. |
 | `MANGA_LANGS` | `en` | Source languages to show, comma-separated (`en,all`). |
+| `MANGA_ASURA_API` | `https://api.asurascans.com/api` | Asura Scans' public API, for the manhwa chart on the Read front page (popularity, rating, genres). AniList's charts need nothing. |
 | `MANGA_AHEAD` | `3` | Chapters downloaded ahead of each follower's place in a series they follow. `0` = only Suwayomi's own new-chapter downloads. |
 | `MANGA_USER` | | Suwayomi's basic-auth user, if it has one. |
 | `MANGA_PASSWORD` | | Suwayomi's basic-auth password. |

@@ -353,3 +353,47 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all;
   color: var(--text-2); background: var(--surface-2); border-radius: var(--r-sm);
 }
+
+/* ---------- the front page (charts, genres, rows) ---------- */
+.mg-cog { margin-left: calc(var(--s3) * -1); }
+.mg-cog .mg-ico, .mg-cog svg { display: grid; width: 22px; height: 22px; }
+.mg-cog[aria-expanded="true"] { color: var(--bulb); }
+.mg-prefs {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3);
+  padding: var(--s3) var(--s4); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-md);
+}
+.mg-hero-bg.wide { transform: none; filter: saturate(1.1) brightness(.6); object-position: center 30%; }
+.mg-hero-desc {
+  margin: 0; max-width: 62ch; font-size: 14.5px; line-height: 1.5; color: color-mix(in srgb, var(--on-image) 80%, transparent);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+@media (max-width: 699px) { .mg-hero-desc { -webkit-line-clamp: 2; font-size: 13.5px; } }
+
+.mg-genres-nav { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s5) 0 var(--s6); }
+.mg-gchip {
+  min-height: 34px; padding: 0 14px; font-size: 13.5px; font-weight: 650; color: var(--text-2);
+  background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; cursor: pointer;
+  transition: color var(--d-1), border-color var(--d-1), background-color var(--d-1);
+}
+.mg-gchip:hover { color: var(--text); border-color: var(--hairline-2); background: var(--surface-2); }
+.mg-gchip.more { color: var(--bulb); background: none; border-style: dashed; }
+
+.mg-carousel { margin: 0 0 var(--s6); }
+.mg-rail .mg-poster { width: 100%; }
+.mg-rail .mg-poster-sub { font-variant-numeric: tabular-nums; }
+/* Top 10: big outlined numbers beside the covers, their foot level with the cover's foot */
+.mg-top { grid-auto-columns: calc(var(--row-poster) + 46px); }
+.mg-top li { display: grid; grid-template-columns: 46px minmax(0, 1fr); align-items: start; }
+.mg-rank-big {
+  padding-top: calc(var(--row-poster) * 1.5 - 0.74em); margin-right: -8px; text-align: right;
+  font: 900 clamp(64px, 6vw, 84px)/.8 var(--display); letter-spacing: -0.06em; font-variant-numeric: tabular-nums;
+  color: transparent; -webkit-text-stroke: 2px color-mix(in srgb, var(--text) 38%, transparent); user-select: none; pointer-events: none;
+}
+.mg-top li:nth-child(-n+3) .mg-rank-big { -webkit-text-stroke-color: var(--bulb); }
+
+/* See all / a genre */
+.mg-list-head { display: grid; gap: var(--s3); justify-items: start; margin: 0 0 var(--s5); }
+.mg-back { padding: 0; background: none; border: 0; cursor: pointer; }
+.mg-back::before { content: ""; width: 7px; height: 7px; margin-right: 6px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); display: inline-block; }
+.mg-list-title { margin: 0; font: 800 var(--t-h1)/1.05 var(--display); letter-spacing: -0.025em; }
+.mg-list-head .mg-chips { margin-top: var(--s1); }

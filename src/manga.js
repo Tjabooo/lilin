@@ -158,7 +158,7 @@ function card(m, source) {
 const chapterOut = (c) => ({ id: c.id, name: c.name, number: c.chapterNumber >= 0 ? c.chapterNumber : null, date: Number(c.uploadDate) || null });
 
 // A page of a source's Latest, Popular or search results. Old answers are served while a fresh one loads.
-async function listing(sourceId, type, page = 1, query = '') {
+export async function listing(sourceId, type, page = 1, query = '') {
   const key = `${sourceId}|${type}|${page}|${query}`;
   const hit = lists.get(key);
   const ttl = type === 'SEARCH' ? SEARCH_TTL : LIST_TTL;
@@ -187,7 +187,7 @@ const kindMap = () => {
   if (!kinds) { kinds = new Map(); for (const r of db().prepare('SELECT manga_id, kind FROM manga_kind').all()) kinds.set(r.manga_id, r.kind); }
   return kinds;
 };
-function rememberKind(id, kind) {
+export function rememberKind(id, kind) {
   if (kindMap().get(id) === (kind || '')) return;
   kinds.set(id, kind || '');
   db().prepare('INSERT INTO manga_kind (manga_id, kind, at) VALUES (?, ?, ?) ON CONFLICT (manga_id) DO UPDATE SET kind = excluded.kind, at = excluded.at').run(id, kind || '', Date.now());
@@ -227,7 +227,7 @@ function warm(ids, { chapters = true } = {}) {
 }
 
 // Fetches a series from its source (details and/or chapters), notes its type and its newest chapters.
-async function refreshSeries(id, { details = true, chapters = true } = {}) {
+export async function refreshSeries(id, { details = true, chapters = true } = {}) {
   const d = await gql(`mutation($id: Int!, $m: Boolean!, $c: Boolean!) {
     fetchMangaAndChapters(input: { id: $id, fetchManga: $m, fetchChapters: $c }) { manga { id genre source { displayName } } chapters { ${CHAPTER} } } }`,
   { id, m: details, c: chapters }, { timeout: 40000 });
@@ -481,10 +481,11 @@ export async function page(res, chapterId, n) {
 let coverDir = null;
 const COVER_DAYS = 7;
 const coverJobs = new Map();
+export const cacheDirOf = () => coverDir && path.dirname(coverDir);
 export function initManga({ cacheDir } = {}) { if (cacheDir) coverDir = path.join(cacheDir, 'manga-covers'); }
-function shrink(buf) {
+export function shrink(buf, width = 360) {
   return new Promise((resolve) => {
-    const ff = spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', 'scale=360:-2:flags=lanczos', '-q:v', '4', '-f', 'mjpeg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const ff = spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', `scale='min(${width},iw)':-2:flags=lanczos`, '-q:v', '4', '-f', 'mjpeg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
     const out = [];
     const timer = setTimeout(() => ff.kill('SIGKILL'), 15000);
     ff.stdout.on('data', (d) => out.push(d));
@@ -648,7 +649,7 @@ export function startImport(user, body) {
   return job;
 }
 
-async function findOnAsura(asura, entry) {
+export async function findOnAsura(asura, entry) {
   const tries = [entry.title, slugTitle(entry.slug)].filter((t, i, a) => t && a.indexOf(t) === i);
   for (const q of tries) {
     const d = await listing(asura.id, 'SEARCH', 1, q.slice(0, 80)).catch(() => null);

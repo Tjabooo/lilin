@@ -7887,7 +7887,8 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
   enterRoom: async (room) => { await openPlayer({ ...room.media, key: room.media.id, done: true }, { watchRoom: room }); setWatchPanel(true); } });
 // friends: Moments (moments.js): player scissors button (next to the cog) → Clip a moment, and Settings → Moments.
 // read: manga, manhwa and manhua (manga.js). The series sheet and the reader are overlays, so Back closes them.
-const mangaUI = createManga({ h, api, jsonPost, toast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay() });
+const mangaUI = createManga({ h, api, jsonPost, toast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
 // liklok: the clip feed. Keep watching / From episode 1 play the library file (added to your library first, like
 // leaving Live does), My list and the show's page go through the usual title code.
 const likLokUI = createLikLok({ h, api, jsonPost, toast, root: $('#liklok-body'), playerOpen: () => !$('#player').hidden,

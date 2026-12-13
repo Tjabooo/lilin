@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-13-read-front-page",
+  "date": "2026-12-13",
+  "title": "A new front page for Read",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Real charts",
+      "text": "The Read tab now leads with what people actually read: Asura Scans' most popular manhwa, and AniList's trending and all-time favourite manga and manhua. Pick a type at the top and the whole page follows it, with its own Top 10."
+    },
+    {
+      "kind": "new",
+      "title": "Browse by genre",
+      "text": "Isekai, Romance, Regression, Murim & cultivation, Villainess, Dungeons & hunters and more: tap a genre for everything in it, sorted by most popular, trending or top rated."
+    },
+    {
+      "kind": "improved",
+      "title": "Tidier rows",
+      "text": "Rows scroll with arrows, the reading style and the Asura import moved behind the cog, and new chapters from your sources have a row of their own. Tap anything on the page and Lilin finds it on a source to read from."
+    }
+  ]
+},
+{
   "id": "2026-12-13-read-place",
   "date": "2026-12-13",
   "title": "Read: back to the exact panel",

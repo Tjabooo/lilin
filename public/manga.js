@@ -93,7 +93,7 @@ export function asuraScript(origin) {
     + `const u=L+'/#mangaimport='+encodeURIComponent(JSON.stringify(out));if(w)w.location.href=u;else location.href=u})()`;
 }
 
-export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay }) {
+export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null }) {
   let active = false;
   let data = null;          // /api/manga/home
   let loadedAt = 0;
@@ -105,6 +105,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let query = '';
   let results = null;       // /api/manga/search
   const shelfOpen = new Set(); // shelves showing everything (Show all)
+  const disc = new Map();       // type ('' = all) → { data, at, error, pending }: /api/manga/discover
+  let discGone = false;         // a server from before the front page (until it restarts): the old page
+  let list = null;              // See all, or a genre: { title, id | genre | latest, sort, items, page, more, busy, error }
+  let listIO = null;
+  let genresOpen = false;
+  let prefsOpen = false;
   let searching = false;
   let latestPage = 1;
   let moreLatest = [];
@@ -139,6 +145,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!force) fills = 0;
     loading = (async () => {
       try {
+        loadDiscover();
         data = mixed(await api('/api/manga/home'));
         error = null; loadedAt = Date.now(); latestPage = 1; moreLatest = [];
       } catch (e) { error = e.message; }
@@ -154,13 +161,32 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function setKind(k) {
     kind = k;
     if (k) localStorage.setItem('lilin:manga:kind', k); else localStorage.removeItem('lilin:manga:kind');
+    // A genre follows the type; any other list belongs to the page it came from.
+    if (list?.genre) { Object.assign(list, { items: [], page: 0, more: true, error: null }); loadList(); }
+    else if (list) closeTopOverlay();
+    loadDiscover(k);
     render();
+  }
+
+  // The front page for a type: Asura's and AniList's charts, a genre list, rows. Kept 10 minutes in the tab.
+  function loadDiscover(k = kind, force = false) {
+    if (discGone) return null;
+    const e = disc.get(k) || { data: null, at: 0, error: null, pending: null };
+    if (e.pending) return e.pending;
+    if (!force && e.data && Date.now() - e.at < 600000) return null;
+    disc.set(k, e);
+    e.pending = api(`/api/manga/discover?kind=${encodeURIComponent(k)}`)
+      .then((d) => { e.data = d; e.at = Date.now(); e.error = null; })
+      .catch((err) => { if (err.status === 404 || /^not found\.?$/i.test(err.message)) discGone = true; e.error = err.message; })
+      .finally(() => { e.pending = null; if (active && !query && !list && kind === k) render(); });
+    return e.pending;
   }
 
   function render() {
     if (!root) return;
     const kids = [head()];
     if (query) kids.push(searchBody());
+    else if (list) kids.push(...listBody());
     else if (error && !data) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, error), h('button', { type: 'button', class: 'chip', onclick: () => { error = null; render(); load(true); } }, T('Try again'))));
     else if (!data) kids.push(skeleton());
     else if (!data.sources.length) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('No sources yet')), h('p', {}, T('The server owner adds manga sources in Suwayomi (see docs/manga.md).'))));
@@ -182,23 +208,29 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     });
     const form = h('form', { class: 'mg-search', role: 'search', onsubmit: (e) => { e.preventDefault(); clearTimeout(timer); if (input.value.trim()) runSearch(input.value.trim()); input.blur(); } },
       svg('search'), input);
-    const chips = h('div', { class: 'mg-chips', role: 'tablist', 'aria-label': T('Type') },
+    const chips = h('div', { class: 'mg-chips mg-types', role: 'tablist', 'aria-label': T('Type') },
       ['', ...KINDS].map((k) => h('button', {
         type: 'button', role: 'tab', class: `mg-chip${k ? ` mg-chip-${k.toLowerCase()}` : ''}`, 'aria-selected': String(kind === k),
         onclick: () => { if (kind !== k) setKind(k); },
       }, k || T('All'))));
-    const style = readingStyle(), labels = STYLE_LABELS();
-    const styles = h('div', { class: 'mg-style', role: 'group', 'aria-label': T('Reading style') },
-      h('span', { class: 'mg-style-label' }, T('Reading style')),
-      STYLES.map((v) => h('button', {
-        type: 'button', class: 'mg-chip small', 'aria-pressed': String(style === v),
-        title: v === 'auto' ? T('Manga flips like a book; manhwa and manhua scroll.') : null,
-        onclick: () => { setReadingStyle(v); render(); },
-      }, labels[v])));
-    const importBtn = h('button', { type: 'button', class: 'mg-chip small mg-import-btn', onclick: () => openImport() }, T('Import from Asura'));
-    return h('header', { class: 'mg-head' },
-      h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Read')), form, importBtn),
-      h('div', { class: 'mg-head-row mg-filters' }, chips, styles));
+    const cog = h('button', {
+      type: 'button', class: 'icon-btn mg-cog', 'aria-label': T('Reading settings'), 'aria-expanded': String(prefsOpen),
+      onclick: () => { prefsOpen = !prefsOpen; render(); },
+    }, svg('cog'));
+    const kids = [h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Read')), form, cog), chips];
+    if (prefsOpen) {
+      const style = readingStyle(), labels = STYLE_LABELS();
+      kids.push(h('div', { class: 'mg-prefs' },
+        h('div', { class: 'mg-style', role: 'group', 'aria-label': T('Reading style') },
+          h('span', { class: 'mg-style-label' }, T('Reading style')),
+          STYLES.map((v) => h('button', {
+            type: 'button', class: 'mg-chip small', 'aria-pressed': String(style === v),
+            title: v === 'auto' ? T('Manga flips like a book; manhwa and manhua scroll.') : null,
+            onclick: () => { setReadingStyle(v); render(); },
+          }, labels[v]))),
+        h('button', { type: 'button', class: 'mg-chip small', onclick: () => openImport() }, T('Import from Asura'))));
+    }
+    return h('header', { class: 'mg-head' }, kids);
   }
 
   async function runSearch(q, again = 0) {
@@ -234,7 +266,165 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return h('div', { class: 'mg-skel' }, h('div', { class: 'mg-skel-hero' }), h('div', { class: 'mg-skel-grid' }, Array.from({ length: 8 }, () => h('div', { class: 'mg-skel-card' }))));
   }
 
+  // ---------- the front page ----------
+
   function homeBody() {
+    if (discGone) return oldHomeBody();
+    const e = disc.get(kind);
+    const dd = e?.data;
+    const shelf = data.shelf || { reading: [], following: [] };
+    const out = [];
+    if (dd?.hero?.length) out.push(chartHero(dd.hero, dd.topTitle));
+    else if (!dd && !e?.error) out.push(h('div', { class: 'mg-skel-hero' }));
+    if (shelf.reading.length) out.push(shelfGrid('reading', T('Continue reading'), shelf.reading, (m) => continueCard(m)));
+    if (shelf.following.length) out.push(rail(T('Following'), shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null))));
+    if (!dd) {
+      if (e?.error) out.push(h('p', { class: 'mg-note' }, e.error));
+      else out.push(skeleton());
+      const l = latestRail(); if (l) out.push(l);
+      return out;
+    }
+    if (dd.genres?.length) out.push(genreStrip(dd.genres));
+    if (dd.top.length) {
+      const ul = h('ul', { class: 'shelf-items mg-rail mg-top', tabindex: '0', 'aria-label': T('Top 10') },
+        dd.top.map((c, i) => h('li', {}, h('span', { class: 'mg-rank-big', 'aria-hidden': 'true' }, String(i + 1)), chartCard(c))));
+      out.push(railOf(`${T('Top 10')} · ${T(dd.topTitle)}`, ul, () => openList({ id: dd.topId, title: T(dd.topTitle) })));
+    }
+    dd.rows.forEach((r, i) => {
+      out.push(rail(T(r.title), r.items.map((c) => chartCard(c)), () => openList({ id: r.id, title: T(r.title) })));
+      if (i === 0) { const l = latestRail(); if (l) out.push(l); }
+    });
+    if (!dd.rows.length) { const l = latestRail(); if (l) out.push(l); }
+    return out;
+  }
+
+  // A sideways row with arrows (app.js's carousel; a plain scrolling row without it).
+  function railOf(title, ul, onAll = null) {
+    const all = onAll ? h('button', { type: 'button', class: 'see-all', onclick: onAll }, T('See all')) : null;
+    if (carousel) return carousel(title, ul, all);
+    return h('section', { class: 'mg-row' }, h('h3', { class: 'mg-h3' }, title, all), ul);
+  }
+  const rail = (title, cards, onAll = null) => railOf(title, h('ul', { class: 'shelf-items mg-rail', tabindex: '0', 'aria-label': title }, cards.map((c) => h('li', {}, c))), onAll);
+
+  // New chapters from the sources (what used to be Latest updates), newest first.
+  function latestRail() {
+    const items = ofKind(data.latest || []).slice(0, 24);
+    if (!items.length) return null;
+    const fresh = (c) => c?.date && Date.now() - c.date < DAY;
+    return rail(T('New chapters'), items.map((m) => h('button', { type: 'button', class: 'mg-poster', title: m.title, onclick: () => openSeries(m) },
+      cover(m),
+      fresh(m.recent[0]) ? h('b', { class: 'mg-badge' }, T('New')) : null,
+      h('span', { class: 'mg-poster-title' }, m.title),
+      h('span', { class: 'mg-poster-sub' }, m.recent[0] ? [shortName(m.recent[0].name), when(m.recent[0].date)].filter(Boolean).join(' · ') : m.source))),
+    () => openList({ latest: true, title: T('New chapters') }));
+  }
+
+  function genreStrip(genres) {
+    const shown = genresOpen ? genres : genres.slice(0, 10);
+    return h('nav', { class: 'mg-genres-nav', 'aria-label': T('Genres') },
+      shown.map((g) => h('button', { type: 'button', class: 'mg-gchip', onclick: () => openList({ genre: g.id, title: T(g.name) }) }, T(g.name))),
+      genres.length > 10 ? h('button', { type: 'button', class: 'mg-gchip more', 'aria-expanded': String(genresOpen), onclick: () => { genresOpen = !genresOpen; render(); } },
+        genresOpen ? T('Fewer') : T('More genres')) : null);
+  }
+
+  // What's on your shelf, for the badge on a chart card.
+  function shelfMark(id) {
+    if (!id || !data?.shelf) return null;
+    if (data.shelf.reading.some((m) => m.id === id)) return T('Reading');
+    if (data.shelf.following.some((m) => m.id === id)) return T('Following');
+    return null;
+  }
+  const score = (c) => (c.score ? `★ ${c.score.toFixed(1)}` : null);
+  function chartCard(c) {
+    const mark = shelfMark(c.id);
+    const sub = [score(c), c.genres?.[0] ? T(c.genres[0]) : null].filter(Boolean).join(' · ');
+    return h('button', { type: 'button', class: 'mg-poster', title: c.title, onclick: () => openSeries(c) },
+      cover(c),
+      mark ? h('b', { class: 'mg-badge' }, mark) : null,
+      h('span', { class: 'mg-poster-title' }, c.title),
+      h('span', { class: 'mg-poster-sub' }, sub || c.src || ''));
+  }
+
+  function chartHero(items, title) {
+    const track = h('div', { class: 'mg-hero-track' }, items.map((m, i) => h('article', { class: 'mg-hero-slide', 'aria-label': m.title },
+      h('img', { class: `mg-hero-bg${m.banner ? ' wide' : ''}`, src: m.banner || m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' }),
+      h('div', { class: 'mg-hero-inner' },
+        h('button', { type: 'button', class: 'mg-hero-cover', onclick: () => openSeries(m), 'aria-label': m.title }, cover(m, 'mg-cover mg-cover-lg')),
+        h('div', { class: 'mg-hero-text' },
+          h('p', { class: 'mg-kicker' }, [`#${i + 1} · ${T(title)}`, m.kind, score(m)].filter(Boolean).join(' · ')),
+          h('h3', { class: 'mg-hero-title' }, m.title),
+          m.genres?.length ? h('p', { class: 'mg-hero-latest' }, m.genres.slice(0, 3).map((g) => T(g)).join(' · ')) : null,
+          m.desc ? h('p', { class: 'mg-hero-desc' }, m.desc) : null,
+          h('div', { class: 'mg-actions' },
+            h('button', { type: 'button', class: 'btn-primary stroke-icon', onclick: () => openSeries(m) }, svg('book'), T('Read'))))))));
+    const step = (d) => track.scrollBy({ left: d * track.clientWidth, behavior: 'smooth' });
+    return h('section', { class: 'mg-hero', 'aria-label': T(title) }, track,
+      h('button', { type: 'button', class: 'mg-hero-nav prev', 'aria-label': T('Previous'), onclick: () => step(-1) }, svg('prev')),
+      h('button', { type: 'button', class: 'mg-hero-nav next', 'aria-label': T('Next'), onclick: () => step(1) }, svg('next')));
+  }
+
+  // ---------- See all / a genre ----------
+
+  function openList(spec) {
+    const y = window.scrollY;
+    const L = { ...spec, sort: spec.sort || 'popular', items: [], page: 0, more: !spec.latest, busy: false, error: null };
+    list = L;
+    pushOverlay(() => { if (list === L) { list = null; listIO?.disconnect(); render(); requestAnimationFrame(() => window.scrollTo({ top: y })); } });
+    render();
+    window.scrollTo({ top: 0 });
+    if (!L.latest) loadList();
+  }
+  async function loadList() {
+    const L = list;
+    if (!L || L.busy || !L.more || L.latest) return;
+    L.busy = true;
+    render();
+    const page = L.page + 1;
+    const q = L.genre ? `genre=${encodeURIComponent(L.genre)}&kind=${encodeURIComponent(kind)}&sort=${L.sort}` : `id=${encodeURIComponent(L.id)}`;
+    const sort = L.sort, k = kind;
+    try {
+      const r = await api(`/api/manga/row?${q}&page=${page}`);
+      if (list !== L || L.sort !== sort || (L.genre && kind !== k)) return;
+      const seen = new Set(L.items.map((c) => c.key));
+      L.items.push(...r.items.filter((c) => !seen.has(c.key)));
+      L.page = page;
+      L.more = Boolean(r.more && r.items.length);
+      L.error = null;
+    } catch (e) { if (list === L) L.error = e.message; }
+    finally { L.busy = false; if (list === L && active && !query) render(); }
+  }
+  function listBody() {
+    const L = list;
+    listIO?.disconnect();
+    const head = h('div', { class: 'mg-list-head' },
+      h('button', { type: 'button', class: 'back-link mg-back', onclick: () => closeTopOverlay() }, T('Read')),
+      h('h2', { class: 'mg-list-title' }, L.genre && kind ? `${L.title} · ${kind}` : L.title),
+      L.genre ? h('div', { class: 'mg-chips', role: 'group', 'aria-label': T('Sort') },
+        [['popular', T('Most popular')], ['trending', T('Trending')], ['rated', T('Top rated')]].map(([v, label]) => h('button', {
+          type: 'button', class: 'mg-chip small', 'aria-pressed': String(L.sort === v),
+          onclick: () => { if (L.sort === v) return; Object.assign(L, { sort: v, items: [], page: 0, more: true, error: null, busy: false }); loadList(); },
+        }, label))) : null);
+    if (L.latest) {
+      const latest = ofKind([...data.latest, ...moreLatest]);
+      return [head, h('div', { class: 'mg-up-grid' }, latest.map((m) => updateCard(m))),
+        h('button', { type: 'button', class: 'chip mg-more', disabled: moreBusy, onclick: loadMoreLatest }, moreBusy ? T('Loading…') : T('Show more'))];
+    }
+    const kids = [head];
+    if (L.items.length) kids.push(h('div', { class: 'mg-grid' }, L.items.map((c) => chartCard(c))));
+    if (L.error) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, L.error), h('button', { type: 'button', class: 'chip', onclick: () => { L.error = null; loadList(); } }, T('Try again'))));
+    else if (L.busy) kids.push(h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Loading…')));
+    else if (!L.items.length) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, T('Nothing here yet.'))));
+    else if (L.more) {
+      const more = h('button', { type: 'button', class: 'chip mg-more', onclick: () => loadList() }, T('Show more'));
+      listIO = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { listIO.disconnect(); loadList(); } }, { rootMargin: '600px 0px' });
+      requestAnimationFrame(() => { if (more.isConnected) listIO.observe(more); });
+      kids.push(more);
+    }
+    return kids;
+  }
+
+  // The page as it was before the charts (a server that hasn't restarted onto them yet).
+  function oldHomeBody() {
     const out = [];
     const shelf = data.shelf || { reading: [], following: [] };
     const featured = ofKind(data.popular).slice(0, 6);
@@ -461,6 +651,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!reader) document.documentElement.classList.remove('mg-lock');
   }
   async function loadSheet(s) {
+    if (!s.id && s.hint?.key) {
+      // A card from the charts: which source has it is looked up on the server (once; remembered after that).
+      try { s.id = (await api(`/api/manga/open?key=${encodeURIComponent(s.hint.key)}`)).id; s.hint.id = s.id; }
+      catch (e) { s.error = e.message; if (sheet === s) s.render(); return; }
+    }
     try { s.data = await api(`/api/manga/series/${s.id}`); s.error = null; }
     catch (e) { s.error = e.message; }
     if (sheet === s) s.render();
@@ -482,7 +677,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           d ? actions(s) : null)));
     const kids = [top];
     if (s.error && !d) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, s.error), h('button', { type: 'button', class: 'chip', onclick: () => { s.error = null; s.render(); loadSheet(s); } }, T('Try again'))));
-    else if (!d) kids.push(h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Loading the series…')));
+    else if (!d) kids.push(h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), s.id ? T('Loading the series…') : T('Finding it on your sources…')));
+    if (!d && s.hint?.desc) {
+      if (s.hint.genres?.length) kids.push(h('ul', { class: 'mg-genres' }, s.hint.genres.map((g) => h('li', {}, T(g)))));
+      kids.push(h('div', { class: 'mg-desc-wrap' }, h('p', { class: 'mg-desc' }, s.hint.desc)));
+    }
     else {
       if (d.series.genres.length) kids.push(h('ul', { class: 'mg-genres' }, d.series.genres.slice(0, 12).map((g) => h('li', {}, g))));
       if (d.series.description) {
@@ -864,9 +1063,10 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   return {
     setActive(on) {
       active = on;
-      if (!on) return;
+      if (!on) { if (list) { list = null; listIO?.disconnect(); } return; }
       render();
       load();
+      loadDiscover();
       if (pendingImport && !imp) openImport(); // opened by the Send to Lilin bookmark
       else reopen();
     },

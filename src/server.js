@@ -70,6 +70,7 @@ import { episodicShow } from '../public/queue-model.js'; // queue: which shows g
 import * as moments from './moments.js'; // friends: Moments (pieces of films/episodes shared with friends or by link)
 import * as liklok from './liklok.js'; // liklok: the clip feed
 import * as manga from './manga.js'; // read: manga, manhwa and manhua (Suwayomi behind it)
+import * as mangaDiscover from './manga-discover.js'; // read: the front page (Asura + AniList charts)
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
 import { innerPath as tvGatewayPath, gatewayAllows as tvGatewayAllows, createPairLimit } from './tv-gateway.js';
 import { createOidc } from './oidc.js';
@@ -6133,6 +6134,10 @@ async function handleApi(req, res, url) {
       if ((m = p.match(/^\/api\/manga\/chapter\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.chapter(user, Number(m[1])));
       if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]));
       if ((m = p.match(/^\/api\/manga\/cover\/(\d{1,9})$/)) && req.method === 'GET') return await manga.cover(res, Number(m[1]));
+      if (p === '/api/manga/discover' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.discover(sp.get('kind') || ''));
+      if (p === '/api/manga/row' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.row(sp.get('id') || mangaDiscover.genreRow(sp.get('kind') || '', sp.get('genre'), sp.get('sort') || 'popular'), sp.get('page')));
+      if (p === '/api/manga/open' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.open(sp.get('key')));
+      if (p === '/api/manga/art' && req.method === 'GET') return await mangaDiscover.artImage(res, sp.get('u'), sp.get('w'));
       if (p === '/api/manga/progress' && req.method === 'POST') {
         const r = await manga.progress(user, await readJson(req));
         if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000 });

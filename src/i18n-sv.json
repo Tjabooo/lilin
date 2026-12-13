@@ -935,5 +935,15 @@
   "That’s you already.": "Det där är redan du.",
   "They’re an owner too. Owners can be viewed only once they allow it themselves, in You → Account.": "De är också ägare. Ägare kan bara visas när de själva har tillåtit det, under Du → Konto.",
   "You’re viewing Lilin as someone else, so nothing can be changed or played. Press Stop in the banner to go back to your own account.": "Du ser Lilin som någon annan, så inget kan ändras eller spelas upp. Tryck på Stoppa i bannern för att gå tillbaka till ditt eget konto.",
-  "Viewing as someone else has ended. Reload Lilin to carry on as yourself.": "Visningen som någon annan är slut. Ladda om Lilin för att fortsätta som dig själv."
+  "Viewing as someone else has ended. Reload Lilin to carry on as yourself.": "Visningen som någon annan är slut. Ladda om Lilin för att fortsätta som dig själv.",
+  "Asura Scans isn’t answering.": "Asura Scans svarar inte.",
+  "Neither Asura Scans nor AniList is answering right now.": "Varken Asura Scans eller AniList svarar just nu.",
+  "No such list.": "Den listan finns inte.",
+  "Couldn’t find that series any more.": "Hittade inte den serien längre.",
+  "Which series?": "Vilken serie?",
+  "None of the sources has this one yet.": "Ingen av källorna har den här än.",
+  "Which picture?": "Vilken bild?",
+  "Not a picture Lilin loads.": "Inte en bild som Lilin laddar.",
+  "Couldn’t load that image.": "Kunde inte ladda bilden.",
+  "The manga server isn’t answering.": "Mangaservern svarar inte."
 }

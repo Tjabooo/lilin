@@ -1,4 +1,21 @@
 {
+  "2026-12-13-read-front-page": {
+    "title": "En ny förstasida för Läs",
+    "items": {
+      "Real charts": {
+        "title": "Riktiga topplistor",
+        "text": "Läs-fliken börjar nu med det folk faktiskt läser: Asura Scans populäraste manhwa, och AniLists trendande och mest älskade manga och manhua. Välj en typ högst upp så följer hela sidan med, med sin egen topp 10."
+      },
+      "Browse by genre": {
+        "title": "Bläddra per genre",
+        "text": "Isekai, romantik, regression, murim och kultivering, skurkinna, dungeons och jägare med mera: tryck på en genre för allt i den, sorterat på populärast, trendar eller högst betyg."
+      },
+      "Tidier rows": {
+        "title": "Snyggare rader",
+        "text": "Raderna scrollar med pilar, läsläget och Asura-importen ligger bakom kugghjulet, och nya kapitel från dina källor har en egen rad. Tryck på vad som helst på sidan så letar Lilin upp det hos en källa att läsa från."
+      }
+    }
+  },
   "2026-12-13-read-place": {
     "title": "Läs: tillbaka till exakt rätt ruta",
     "items": {
