@@ -6140,6 +6140,13 @@ async function handleApi(req, res, url) {
       }
       if (p === '/api/manga/mark' && req.method === 'POST') return sendJson(res, 200, await manga.mark(user, await readJson(req)));
       if (p === '/api/manga/follow' && req.method === 'POST') return sendJson(res, 200, await manga.follow(user, await readJson(req)));
+      // Import from Asura Scans: started here, then polled (it looks every series up, which takes a while).
+      if (p === '/api/manga/import' && req.method === 'POST') {
+        const job = manga.startImport(user, await readJson(req, 3_000_000));
+        activity.record(req, 'read', `${job.total} series from Asura Scans`, { quietMs: 60000 });
+        return sendJson(res, 200, job);
+      }
+      if (p === '/api/manga/import' && req.method === 'GET') return sendJson(res, 200, { job: manga.importStatus(user) });
     } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
     throw new HttpError(404, 'Not found.');
   }
@@ -7805,7 +7812,7 @@ async function handleRequest(req, res) {
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/liklok\/(event|unnope)$/.test(url.pathname) // liklok
-        || /^\/api\/manga\/(progress|mark|follow)$/.test(url.pathname) // read: the Read tab
+        || /^\/api\/manga\/(progress|mark|follow|import)$/.test(url.pathname) // read: the Read tab
         || url.pathname === '/api/me/wrap/seen' // finish cards (wrap.js)
         || /^\/api\/pacts(?:\/(?:room|seen|\d{1,12}\/(?:accept|end|ahead)))?$/.test(url.pathname) // together: watch-along pacts
         || url.pathname === '/api/me/doze' // doze: Go back / I watched them

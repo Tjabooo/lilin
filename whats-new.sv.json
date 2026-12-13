@@ -1,4 +1,13 @@
 {
+  "2026-12-13-asura-import": {
+    "title": "Ta med din läsning från Asura Scans",
+    "items": {
+      "Import from Asura": {
+        "title": "Importera från Asura",
+        "text": "Läser du på Asura Scans? Importera från Asura på Läs-fliken tar med dina bokmärken och var du är i varje serie. Du lägger till bokmärket Skicka till Lilin, klickar på det på asurascans.com, och Lilin fortsätter från ditt senaste kapitel. Ditt Asura-lösenord kommer aldrig till Lilin."
+      }
+    }
+  },
   "2026-12-13-read-types": {
     "title": "Läs: efter typ, på ditt sätt",
     "items": {

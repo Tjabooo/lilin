@@ -76,6 +76,23 @@ function viewFor(series) {
 }
 const STYLE_LABELS = () => ({ auto: T('Automatic'), pages: T('Flip pages'), strip: T('Scroll') });
 
+// Import from Asura Scans: a bookmark ("Send to Lilin") that runs on asurascans.com, where the person is signed in.
+// It reads their bookmarks and reading history from Asura's own API (with Asura's sign-in, which never leaves that
+// page) and opens Lilin at #mangaimport=<json>; Lilin asks before importing anything (src/manga.js does the rest).
+export function asuraScript(origin) {
+  return `(async()=>{const L=${JSON.stringify(origin)},A='https://api.asurascans.com';`
+    + `if(!/asura/.test(location.hostname)){alert('Open asurascans.com (signed in), then click Send to Lilin again.');return}`
+    + `const w=window.open('about:blank','_blank');const t=localStorage.getItem('access_token');const H=t?{Authorization:'Bearer '+t}:{};`
+    + `const bm=[];let rc={},un=[],out401=false;`
+    + `try{if(t){for(let o=0;o<5000;){const r=await fetch(A+'/api/me/bookmarks?limit=50&offset='+o,{headers:H});if(r.status===401){out401=true;break}if(!r.ok)break;`
+    + `const j=await r.json(),d=j.data||[];bm.push(...d);o+=d.length;if(!d.length||(j.meta&&j.meta.total!=null?bm.length>=j.meta.total:d.length<50))break}`
+    + `const r=await fetch(A+'/api/me/read-chapters',{headers:H});if(r.ok){const j=await r.json();rc=j.data||{};un=j.unfinished||[]}}}catch(e){}`
+    + `try{const l=JSON.parse(localStorage.getItem('read_chapters_local')||'{}');for(const k in l)if(!(k in rc))rc[k]=l[k]}catch(e){}`
+    + `if(out401&&!Object.keys(rc).length){if(w)w.close();alert('Asura has signed you out in the background. Reload this page, then click Send to Lilin again.');return}`
+    + `const s=b=>b.series||b;const out={v:1,from:'asura',bookmarks:bm.map(b=>({title:s(b).title,slug:s(b).slug,last:b.last_read_chapter,status:b.status,at:b.last_read_at||b.updated_at||b.created_at||null})),read:rc,unfinished:un};`
+    + `const u=L+'/#mangaimport='+encodeURIComponent(JSON.stringify(out));if(w)w.location.href=u;else location.href=u})()`;
+}
+
 export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay }) {
   let active = false;
   let data = null;          // /api/manga/home
@@ -92,6 +109,14 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let moreLatest = [];
   let moreBusy = false;
   let sheet = null;         // the open series sheet: { id, el, data, render }
+  // Import from Asura: Lilin opened by the Send to Lilin bookmark (#mangaimport=…). The address becomes #read at once
+  // (app.js reads it after this), so the Read tab opens and the data doesn't stay in the history.
+  let pendingImport = null;
+  if (location.hash.startsWith('#mangaimport=')) {
+    const raw = location.hash.slice('#mangaimport='.length);
+    try { pendingImport = JSON.parse(decodeURIComponent(raw)); } catch { try { pendingImport = JSON.parse(raw); } catch { /* not ours */ } }
+    history.replaceState(history.state, '', `${location.pathname}${location.search}#read`);
+  }
   let reader = null;        // the open reader
 
   const cover = (m, cls = 'mg-cover') => h('span', { class: cls },
@@ -166,8 +191,9 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         title: v === 'auto' ? T('Manga flips like a book; manhwa and manhua scroll.') : null,
         onclick: () => { setReadingStyle(v); render(); },
       }, labels[v])));
+    const importBtn = h('button', { type: 'button', class: 'mg-chip small mg-import-btn', onclick: () => openImport() }, T('Import from Asura'));
     return h('header', { class: 'mg-head' },
-      h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Read')), form),
+      h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Read')), form, importBtn),
       h('div', { class: 'mg-head-row mg-filters' }, chips, styles));
   }
 
@@ -310,6 +336,91 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           cover(m, 'mg-cover mg-cover-sm'),
           h('span', { class: 'mg-rank-text' }, h('span', { class: 'mg-rank-title' }, m.title),
             h('span', { class: 'mg-poster-sub' }, [kind ? null : m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · '))))))));
+  }
+
+  // ---------- import from Asura Scans ----------
+  // One sheet, four steps: how (the bookmark), confirm (data handed over), running (polled), done.
+  let imp = null;
+  function openImport() {
+    if (imp) return;
+    const el = h('div', { class: 'mg-sheet mg-import', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('Import from Asura Scans') });
+    const me = { el, follow: true, job: null, timer: null };
+    imp = me;
+    document.body.append(el);
+    document.documentElement.classList.add('mg-lock');
+    pushOverlay(() => {
+      clearTimeout(me.timer); el.remove();
+      if (imp === me) imp = null;
+      if (!sheet && !reader) document.documentElement.classList.remove('mg-lock');
+      loadedAt = 0; if (active && !query) load(true);
+    });
+    drawImport();
+    api('/api/manga/import').then((r) => { if (imp === me && r.job?.state === 'running') { me.job = r.job; drawImport(); poll(); } }).catch(() => {});
+  }
+  function poll() {
+    const me = imp;
+    if (!me) return;
+    clearTimeout(me.timer);
+    me.timer = setTimeout(async () => {
+      try { const r = await api('/api/manga/import'); if (imp !== me) return; me.job = r.job; drawImport(); if (r.job?.state === 'running') poll(); }
+      catch { if (imp === me) poll(); }
+    }, 1500);
+  }
+  async function startImport() {
+    const me = imp;
+    try {
+      me.job = await api('/api/manga/import', jsonPost({ data: pendingImport, follow: me.follow }));
+      pendingImport = null;
+      drawImport(); poll();
+    } catch (e) { toast(e.message); }
+  }
+  function drawImport() {
+    const me = imp;
+    if (!me) return;
+    const close = h('button', { type: 'button', class: 'mg-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back'));
+    const kids = [h('h2', { class: 'mg-s-title' }, T('Import from Asura Scans'))];
+    const job = me.job;
+    if (job) {
+      const pct = job.total ? Math.round((job.done / job.total) * 100) : 0;
+      if (job.state === 'running') {
+        kids.push(h('p', { class: 'mg-imp-text' }, T('Finding your series on Asura and marking what you’ve read: {0} of {1}…', job.done, job.total)),
+          h('span', { class: 'mg-bar mg-imp-bar' }, h('i', { style: `width:${pct}%` })),
+          h('p', { class: 'mg-note' }, T('You can close this; it carries on on the server.')));
+      } else {
+        kids.push(h('p', { class: 'mg-imp-text' }, job.state === 'failed' ? job.error || T('The import stopped.')
+          : T('Done: {0} series are in Lilin with your place, {1} of them followed.', job.matched.length, job.followed)));
+        if (job.missing.length) kids.push(h('p', { class: 'mg-note' }, T('Not found on Asura in Lilin: {0}', job.missing.slice(0, 40).join(', ') + (job.missing.length > 40 ? '…' : ''))));
+        kids.push(h('div', { class: 'mg-actions' }, h('button', { type: 'button', class: 'btn-primary', onclick: () => closeTopOverlay() }, T('Done'))));
+      }
+    } else if (pendingImport) {
+      const bm = Array.isArray(pendingImport.bookmarks) ? pendingImport.bookmarks.length : 0;
+      const hist = pendingImport.read && typeof pendingImport.read === 'object' ? Object.keys(pendingImport.read).length : 0;
+      const follow = h('input', { type: 'checkbox', checked: me.follow, onchange: (e) => { me.follow = e.target.checked; } });
+      kids.push(
+        h('p', { class: 'mg-imp-text' }, T('From Asura: {0} bookmarks and {1} series in your reading history.', bm, hist)),
+        h('p', { class: 'mg-note' }, T('Lilin finds each one, marks the chapters you’ve read and puts you where you left off. Your own place in Lilin is kept where it’s further.')),
+        bm ? h('label', { class: 'mg-imp-check' }, follow, T('Follow my bookmarks (new chapters download by themselves)')) : null,
+        h('div', { class: 'mg-actions' },
+          h('button', { type: 'button', class: 'btn-primary', disabled: !bm && !hist, onclick: startImport }, T('Import')),
+          h('button', { type: 'button', class: 'chip', onclick: () => { pendingImport = null; closeTopOverlay(); } }, T('Cancel'))));
+    } else {
+      const script = asuraScript(location.origin);
+      const mark = h('a', { class: 'btn-primary mg-bookmarklet', href: `javascript:${encodeURIComponent(script)}`, onclick: (e) => { e.preventDefault(); toast(T('Drag it to your bookmarks bar, then click it on asurascans.com.')); } }, svg('book'), T('Send to Lilin'));
+      const code = h('pre', { class: 'mg-code' }, script);
+      kids.push(
+        h('p', { class: 'mg-imp-text' }, T('Bring over everything you read on Asura Scans: your bookmarks and where you are in each series.')),
+        h('ol', { class: 'mg-steps' },
+          h('li', {}, T('Drag this button to your browser’s bookmarks bar:'), h('div', {}, mark)),
+          h('li', {}, T('Open asurascans.com, signed in, and click Send to Lilin in your bookmarks.')),
+          h('li', {}, T('Lilin opens with your list; check it and press Import.'))),
+        h('details', { class: 'mg-alt' },
+          h('summary', {}, T('No bookmarks bar? Use the console instead')),
+          h('p', { class: 'mg-note' }, T('On asurascans.com, press F12, open Console, paste this and press Enter:')),
+          code,
+          h('button', { type: 'button', class: 'chip mg-small', onclick: () => navigator.clipboard?.writeText(script).then(() => toast(T('Copied'))).catch(() => toast(T('Couldn’t copy; select the text instead.'))) }, T('Copy'))),
+        h('p', { class: 'mg-note' }, T('Your Asura sign-in stays on Asura’s page: only the list of series and chapters comes to Lilin.')));
+    }
+    me.el.replaceChildren(h('div', { class: 'mg-sheet-inner mg-imp-inner' }, close, kids));
   }
 
   // ---------- the series sheet ----------
@@ -694,6 +805,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (!on) return;
       render();
       load();
+      if (pendingImport && !imp) openImport(); // opened by the Send to Lilin bookmark
     },
     // Search's Go to / a link from elsewhere: the series sheet for a Suwayomi id.
     openSeries: (id) => openSeries({ id, title: '', cover: `/api/manga/cover/${id}`, recent: [] }),

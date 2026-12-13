@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-asura-import",
+  "date": "2026-12-13",
+  "title": "Bring your Asura Scans reading",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Import from Asura",
+      "text": "Read on Asura Scans? Import from Asura on the Read tab brings over your bookmarks and where you are in every series. You add a Send to Lilin bookmark, click it on asurascans.com, and Lilin picks up from your last chapter. Your Asura password never comes to Lilin."
+    }
+  ]
+},
+{
   "id": "2026-12-13-read-types",
   "date": "2026-12-13",
   "title": "Read: by type, in your style",

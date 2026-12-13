@@ -121,7 +121,7 @@ async function gql(query, variables = {}, { timeout = 25000 } = {}) {
   return body.data;
 }
 
-const CARD = 'id title thumbnailUrl genre status inLibrary sourceId latestUploadedChapter { id name chapterNumber uploadDate }';
+const CARD = 'id title url thumbnailUrl genre status inLibrary sourceId latestUploadedChapter { id name chapterNumber uploadDate }';
 const CHAPTER = 'id name chapterNumber uploadDate scanlator sourceOrder isDownloaded pageCount mangaId';
 
 // ---------- caches ----------
@@ -572,4 +572,127 @@ export async function follow(user, { mangaId, on }) {
 
 export function summary() {
   return { enabled: enabled(), url: Boolean(baseUrl()), cached: { lists: lists.size, series: recent.size, chapters: pagesOf.size } };
+}
+
+// ---------- importing from Asura Scans ----------
+// The Read tab's "Import from Asura" bookmark runs on asurascans.com (where the person is signed in), reads their
+// bookmarks (/api/me/bookmarks: series, last chapter read, status) and reading history (/api/me/read-chapters, or
+// read_chapters_local when signed out: series slug → last chapter number, or every chapter number read) and hands
+// it to Lilin, which asks before importing. Here each series is found on the Asura source in Suwayomi, its chapters
+// up to the last one read are marked read (Continue reading then picks up after it), and bookmarks are followed.
+
+// "damn-reincarnation-c3ec229b" and "/series/damn-reincarnation" → "damn-reincarnation"
+export const slugBase = (s) => String(s || '').toLowerCase().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop().replace(/-[0-9a-f]{6,10}$/, '');
+const slugTitle = (slug) => slugBase(slug).replace(/-/g, ' ').trim();
+
+// The handed-over data as a list of series: { slug, title, last, read (exact chapter numbers or null), partial,
+// bookmarked, follow, at }. Bookmarks first (they have titles), then history-only series.
+export function importEntries(data) {
+  const out = new Map();
+  const num = (x) => { const n = parseFloat(String(x)); return Number.isFinite(n) && n >= 0 ? n : null; };
+  const unfinished = new Set((Array.isArray(data?.unfinished) ? data.unfinished : []).map(slugBase));
+  for (const b of Array.isArray(data?.bookmarks) ? data.bookmarks.slice(0, 3000) : []) {
+    const key = slugBase(b?.slug || '');
+    if (!key && !b?.title) continue;
+    const at = Date.parse(b.at || '') || null;
+    out.set(key || titleKey(b.title), { slug: key, title: String(b.title || slugTitle(key)).slice(0, 200), last: num(b.last), read: null,
+      partial: unfinished.has(key), bookmarked: true, follow: !/drop|complet/i.test(String(b.status || '')), at });
+  }
+  const read = data?.read && typeof data.read === 'object' ? Object.entries(data.read).slice(0, 5000) : [];
+  for (const [slug, v] of read) {
+    const key = slugBase(slug);
+    if (!key) continue;
+    const list = Array.isArray(v) ? v.map(num).filter((n) => n != null).slice(0, 5000) : null;
+    const last = list ? (list.length ? Math.max(...list) : null) : num(v);
+    if (last == null) continue;
+    const e = out.get(key) || { slug: key, title: slugTitle(key), last: null, read: null, partial: unfinished.has(key), bookmarked: false, follow: false, at: null };
+    e.last = Math.max(e.last ?? -1, last);
+    if (list) e.read = list;
+    out.set(key, e);
+  }
+  return [...out.values()];
+}
+
+// Which of a series' chapters count as read: the exact ones when known, otherwise everything up to the last one
+// (the last one itself not, when Asura says it was left half-read). Returns { done: [ids], place: id | null }.
+export function readChapters(chapters, entry) {
+  if (entry.last == null) return { done: [], place: null };
+  const exact = entry.read ? new Set(entry.read.map(Number)) : null;
+  const done = [];
+  let place = null;
+  for (const c of chapters) {
+    const n = c.chapterNumber;
+    if (!(n >= 0)) continue;
+    if (exact ? exact.has(n) : n < entry.last || (n === entry.last && !entry.partial)) done.push(c.id);
+    else if (n === entry.last && entry.partial) place = c.id;
+  }
+  return { done, place };
+}
+
+const importJobs = new Map(); // user id → { state, total, done, matched, missing, startedAt }
+export const importStatus = (user) => importJobs.get(user.id) || null;
+
+export function startImport(user, body) {
+  const running = importJobs.get(user.id);
+  if (running?.state === 'running') throw fail(409, 'An import is already running.');
+  const entries = importEntries(body?.data);
+  if (!entries.length) throw fail(400, 'There was nothing to import: no bookmarks and no reading history.');
+  const job = { state: 'running', total: entries.length, done: 0, matched: [], missing: [], followed: 0, startedAt: Date.now() };
+  importJobs.set(user.id, job);
+  runImport(user, entries, job, { follow: body?.follow !== false })
+    .catch((e) => { job.state = 'failed'; job.error = e.message; })
+    .finally(() => { if (job.state === 'running') job.state = 'done'; job.finishedAt = Date.now(); });
+  return job;
+}
+
+async function findOnAsura(asura, entry) {
+  const tries = [entry.title, slugTitle(entry.slug)].filter((t, i, a) => t && a.indexOf(t) === i);
+  for (const q of tries) {
+    const d = await listing(asura.id, 'SEARCH', 1, q.slice(0, 80)).catch(() => null);
+    const items = d?.items || [];
+    const hit = (entry.slug && items.find((m) => slugBase(m.url) === entry.slug))
+      || items.find((m) => titleKey(m.title) === titleKey(entry.title))
+      || items.find((m) => titleKey(m.title) === titleKey(slugTitle(entry.slug)));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+async function runImport(user, entries, job, { follow }) {
+  const asura = (await sources()).find((s) => /asura/i.test(s.name))
+    || (await gql('{ sources { nodes { id displayName } } }')).sources.nodes.map((s) => ({ id: s.id, name: sourceName(s.displayName) })).find((s) => /asura/i.test(s.name));
+  if (!asura) throw fail(400, 'The Asura Scans source isn’t installed on this server.');
+  const now = Date.now();
+  // The order Asura gave (most recent first, as far as it says) becomes the order on Continue reading.
+  entries.forEach((e, i) => { e.stamp = e.at || now - (i + 1) * 60000; });
+  const put = db().prepare(`INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, at) VALUES (?, ?, ?, 0, 0, ?, ?)
+    ON CONFLICT (user_id, chapter_id) DO UPDATE SET done = MAX(done, excluded.done)`);
+  let next = 0;
+  const worker = async () => {
+    while (next < entries.length) {
+      const e = entries[next++];
+      try {
+        const m = await findOnAsura(asura, e);
+        if (!m) { job.missing.push(e.title); continue; }
+        let chapters = await chaptersOf(m.id);
+        if (!chapters.length) chapters = await refreshSeries(m.id, { details: true, chapters: true });
+        const { done, place } = readChapters(chapters, e);
+        // Already further along in Lilin: that place stays (only Follow comes over).
+        const reads = readsOf(user.id, m.id);
+        const lilinAt = Math.max(-1, ...chapters.map((c, i) => (reads[c.id] ? i : -1)));
+        const asuraAt = Math.max(-1, ...chapters.map((c, i) => (done.includes(c.id) || c.id === place ? i : -1)));
+        if (lilinAt >= asuraAt) { done.length = 0; }
+        else done.forEach((id, k) => put.run(user.id, m.id, id, 1, e.stamp - (done.length - k)));
+        if (place && done.length) put.run(user.id, m.id, place, 0, e.stamp);
+        if (follow && e.bookmarked && e.follow) {
+          db().prepare('INSERT OR IGNORE INTO manga_follow (user_id, manga_id, at) VALUES (?, ?, ?)').run(user.id, m.id, e.stamp);
+          await syncLibrary(m.id).catch(() => {});
+          job.followed++;
+        }
+        job.matched.push({ id: m.id, title: m.title, read: done.length });
+      } catch { job.missing.push(e.title); }
+      finally { job.done++; }
+    }
+  };
+  await Promise.all([worker(), worker()]);
 }

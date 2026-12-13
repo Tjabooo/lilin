@@ -18,6 +18,16 @@ place (`MANGA_AHEAD`, 3 by default), so a followed series reads from disk and st
 down. Series nobody follows are read live from the source. When the last follower unfollows, the series leaves
 Suwayomi's library (downloaded chapters stay until you delete them in Suwayomi).
 
+## Importing from Asura Scans
+
+Import from Asura on the Read tab brings over someone's Asura bookmarks and reading history. It gives them a
+bookmark, *Send to Lilin* (or the same code to paste in the browser console), to click on asurascans.com while
+signed in. That code reads their bookmarks (`/api/me/bookmarks`) and history (`/api/me/read-chapters`, or the
+signed-out `read_chapters_local`) from Asura's own API, using Asura's sign-in in that page (it never reaches Lilin),
+and opens Lilin with the list. Lilin asks before importing, then finds each series on the Asura source, marks the
+chapters up to the last one read, and (if they tick it) follows their bookmarks. Where someone is already further in
+Lilin, that place stays. It needs the Asura Scans source installed in Suwayomi.
+
 ## Setting it up
 
 ### Docker Compose

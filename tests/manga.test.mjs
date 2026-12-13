@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceName, kindOf, roundRobin, titleKey, resumeOf, unreadAfter, enabled, allowed } from '../src/manga.js';
-import { shortName, defaultView, when } from '../public/manga.js';
+import { sourceName, kindOf, roundRobin, titleKey, resumeOf, unreadAfter, enabled, allowed, slugBase, importEntries, readChapters } from '../src/manga.js';
+import { shortName, defaultView, when, asuraScript } from '../public/manga.js';
 
 test('source names lose their language tag', () => {
   assert.equal(sourceName('Asura Scans (EN)'), 'Asura Scans');
@@ -83,4 +83,41 @@ test('reader: short chapter names, the default layout per type, ages', () => {
   const now = Date.UTC(2026, 11, 13, 12);
   assert.equal(when(now - 3 * 3600000, now), '3 h ago');
   assert.equal(when(0, now), '');
+});
+
+test('Asura import: slugs, bookmarks and history become one list', () => {
+  assert.equal(slugBase('damn-reincarnation-c3ec229b'), 'damn-reincarnation');
+  assert.equal(slugBase('/series/damn-reincarnation'), 'damn-reincarnation');
+  assert.equal(slugBase('https://asurascans.com/comics/damn-reincarnation-c3ec229b/'), 'damn-reincarnation');
+  const list = importEntries({
+    bookmarks: [{ title: 'Damn Reincarnation', slug: 'damn-reincarnation-c3ec229b', last: 50, status: 'reading' },
+      { title: 'Old One', slug: 'old-one-1a2b3c4d', last: '12', status: 'dropped' }],
+    read: { 'damn-reincarnation-c3ec229b': 61, 'only-history-aaaa1111': [1, 2, 3], junk: 'x' },
+    unfinished: ['only-history-aaaa1111'],
+  });
+  const by = Object.fromEntries(list.map((e) => [e.slug, e]));
+  assert.equal(list.length, 3);
+  assert.equal(by['damn-reincarnation'].last, 61); // history further than the bookmark
+  assert.equal(by['damn-reincarnation'].follow, true);
+  assert.equal(by['old-one'].follow, false); // dropped: not followed
+  assert.equal(by['only-history'].title, 'only history');
+  assert.deepEqual(by['only-history'].read, [1, 2, 3]);
+  assert.equal(by['only-history'].bookmarked, false);
+  assert.deepEqual(importEntries({}), []);
+});
+
+test('Asura import: which chapters count as read', () => {
+  const ch = [0, 1, 2, 3, 4].map((n) => ({ id: 100 + n, chapterNumber: n }));
+  assert.deepEqual(readChapters(ch, { last: 2, partial: false, read: null }), { done: [100, 101, 102], place: null });
+  assert.deepEqual(readChapters(ch, { last: 2, partial: true, read: null }), { done: [100, 101], place: 102 });
+  assert.deepEqual(readChapters(ch, { last: 3, partial: false, read: [1, 3] }), { done: [101, 103], place: null });
+  assert.deepEqual(readChapters(ch, { last: null }), { done: [], place: null });
+});
+
+test('the Send to Lilin bookmark is valid JavaScript with the server in it', () => {
+  const src = asuraScript('https://lilin.example');
+  assert.doesNotThrow(() => new Function(src));
+  assert.match(src, /https:\/\/lilin\.example/);
+  assert.match(src, /api\/me\/bookmarks/);
+  assert.match(src, /#mangaimport=/);
 });
