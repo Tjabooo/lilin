@@ -1,10 +1,19 @@
 // Picture size: Fit (the whole frame, bars and all), Zoom (halfway) or Fill (the picture covers the screen, its
 // sides cropped). A film's own black bars, baked into the frame (a 2.76:1 film in a 1920×1080 file), are found
-// by sampling frames, so Fill fills with picture and not with bars. Per device, a row in the player's cog and Z.
+// by sampling frames, so Fill fills with picture and not with bars. Remembered per show / film (a new title opens at Fit), a row in the player's cog and Z.
 import { T } from './i18n.js';
 
 export const ZOOM_MODES = ['fit', 'zoom', 'fill'];
-export const ZOOM_KEY = 'lilin:pictureZoom';
+export const ZOOM_KEY = 'lilin:pictureZoom'; // old per-device setting (ebi 12-13: it followed her into the next film); cleared
+export const ZOOM_TITLES = 'lilin:pictureZoom:titles'; // { titleKey: 'zoom' | 'fill' }: per show / film, Fit isn't stored
+// Per title: a show's zoom carries to its next episodes, a film keeps its own; anything else opens at Fit.
+export function zoomFor(map, key) { return key && map && typeof map === 'object' ? validZoom(map[key]) : 'fit'; }
+export function rememberZoom(map, key, mode, max = 200) {
+  const out = {};
+  if (key && mode !== 'fit') out[key] = mode;
+  for (const [k, v] of Object.entries(map && typeof map === 'object' ? map : {})) if (k !== key && Object.keys(out).length < max) out[k] = v;
+  return out;
+}
 export const ZOOM_MAX = 3; // never blown up past this, whatever the shapes
 export const BARS = { w: 64, h: 144, lit: 28, every: 2500, samples: 12 };
 export const zoomLabel = (mode) => (mode === 'fill' ? T('Fill') : mode === 'zoom' ? T('Zoom') : T('Fit'));
@@ -58,8 +67,9 @@ const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" widt
 // picture is somewhere else right now (the credits card), onChange() → the picture moved (subtitles follow it).
 export function createPictureZoom({ h, video, stage, host, blocked = () => false, onChange = () => {}, doc = globalThis.document,
   win = globalThis.window, store = globalThis.localStorage }) {
-  let mode = 'fit';
-  try { mode = validZoom(store?.getItem(ZOOM_KEY)); } catch { /* private mode */ }
+  let mode = 'fit', title = null;
+  try { store?.removeItem(ZOOM_KEY); } catch { /* private mode */ }
+  const titles = () => { try { return JSON.parse(store?.getItem(ZOOM_TITLES)) || {}; } catch { return {}; } };
   let box = null, ctx = null, unreadable = false, samples = 0, timer = null;
 
   function apply() {
@@ -96,7 +106,7 @@ export function createPictureZoom({ h, video, stage, host, blocked = () => false
 
   function set(next, save = true) {
     mode = validZoom(next);
-    if (save) { try { store?.setItem(ZOOM_KEY, mode); } catch { /* private mode */ } }
+    if (save && title) { try { store?.setItem(ZOOM_TITLES, JSON.stringify(rememberZoom(titles(), title, mode))); } catch { /* private mode */ } }
     if (mode !== 'fit') sample();
     apply();
     wake();
@@ -119,5 +129,8 @@ export function createPictureZoom({ h, video, stage, host, blocked = () => false
     item.append(s.firstChild, h('span', { class: 'settings-label' }, T('Picture size')), h('span', { class: 'settings-value' }, zoomLabel(mode)));
     return item;
   }
-  return { set, apply, row, cycle: () => { set(nextZoom(mode)); return mode; }, get mode() { return mode; }, get box() { return box; } };
+  // A new title in the player: its own size (Fit unless picked for this show / film before).
+  function forTitle(key) { title = key || null; set(zoomFor(titles(), title), false); }
+
+  return { set, forTitle, apply, row, cycle: () => { set(nextZoom(mode)); return mode; }, get mode() { return mode; }, get box() { return box; } };
 }

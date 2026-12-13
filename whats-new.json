@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-zoom-per-title",
+  "date": "2026-12-13",
+  "title": "Picture size per film",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Picture size stays with its film",
+      "text": "Zoom or Fill in the player is now remembered for that film or show only. Anything else you start opens at Fit, so a zoomed film no longer zooms the next thing you watch."
+    }
+  ]
+},
+{
   "id": "2026-12-13-mislabelled-subs",
   "date": "2026-12-13",
   "title": "Right subtitles from the start",

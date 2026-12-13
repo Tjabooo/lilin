@@ -1,4 +1,13 @@
 {
+  "2026-12-13-zoom-per-title": {
+    "title": "Bildstorlek per film",
+    "items": {
+      "Picture size stays with its film": {
+        "title": "Bildstorleken stannar hos sin film",
+        "text": "Zooma eller Fyll i spelaren kommer nu bara ihåg för den filmen eller serien. Allt annat du startar öppnas i Anpassa, så en zoomad film zoomar inte längre nästa sak du tittar på."
+      }
+    }
+  },
   "2026-12-13-mislabelled-subs": {
     "title": "Rätt undertexter från början",
     "items": {

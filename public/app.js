@@ -8011,7 +8011,7 @@ function setAmbient(on) {
   if (state.me?.settings) state.me.settings.ambient = on;
   api('/api/me', jsonPost({ ambient: on })).catch(() => {});
 }
-// player-zoom: the picture bigger, past a film's black bars (per device).
+// player-zoom: the picture bigger, past a film's black bars (remembered per show / film).
 const pictureZoom = createPictureZoom({ h, video, stage, host: playerEl, blocked: () => playerEl.classList.contains('is-credits'),
   onChange: () => { layoutSubs(); ambient.measure(); } });
 function cycleZoom() { pictureZoom.cycle(); osd(T('Picture size: {0}', zoomLabel(pictureZoom.mode))); }
@@ -8935,6 +8935,7 @@ async function fitToConnection(f, { mbps: given = null } = {}) {
 
 async function loadPlayerMedia(f, opts = {}) {
   if (viewAsUi.noPlay()) return; // view as: read-only, nothing plays (rooms and channels included)
+  pictureZoom.forTitle(nightKey(f)); // player-zoom: per show / film, not carried over from the last thing watched
   if (!opts.fitted) playbackPulse.opening(); // pulse: Play was pressed (the connection check below counts as waiting)
   if (f.kind === 'lib' && !opts.fitted && !(opts.startAt > 0) && !opts.watchRoom && !party && !opts.prepared) {
     const token = ++fitToken;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { litBox, mergeBox, zoomTransform, nextZoom, validZoom, ZOOM_MAX } from '../public/player-zoom.js';
+import { litBox, mergeBox, zoomTransform, nextZoom, validZoom, ZOOM_MAX, zoomFor, rememberZoom } from '../public/player-zoom.js';
 
 // A w × h RGBA frame, black except rows y0..y1 (lit grey).
 function frame(w, h, y0, y1, x0 = 0, x1 = w - 1, v = 60) {
@@ -45,4 +45,13 @@ test('modes cycle fit → zoom → fill and unknown values fall back to fit', ()
   assert.equal(nextZoom('fit'), 'zoom');
   assert.equal(nextZoom('fill'), 'fit');
   assert.equal(validZoom('huge'), 'fit');
+});
+
+test('picture size is remembered per title, never carried into the next one', () => {
+  const map = rememberZoom({}, 'film:clayface', 'zoom');
+  assert.equal(zoomFor(map, 'film:clayface'), 'zoom');
+  assert.equal(zoomFor(map, 'show:initial d'), 'fit');
+  assert.equal(zoomFor(map, null), 'fit');
+  assert.deepEqual(rememberZoom(map, 'film:clayface', 'fit'), {});
+  assert.equal(Object.keys(rememberZoom({ a: 'zoom', b: 'fill' }, 'c', 'zoom', 2)).length, 2);
 });
