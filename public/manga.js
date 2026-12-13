@@ -117,6 +117,9 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const raw = location.hash.slice('#mangaimport='.length);
     try { pendingImport = JSON.parse(decodeURIComponent(raw)); } catch { try { pendingImport = JSON.parse(raw); } catch { /* not ours */ } }
     history.replaceState(history.state, '', `${location.pathname}${location.search}#read`);
+  } else if (!location.hash || location.hash === '#') {
+    // Refreshed with a chapter open: start on the Read tab so the reader comes back (see reopen).
+    try { if (sessionStorage.getItem('lilin:manga:open')) history.replaceState(history.state, '', `${location.pathname}${location.search}#read`); } catch {}
   }
   let reader = null;        // the open reader
 
@@ -584,8 +587,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const el = h('div', { class: 'mg-reader', role: 'dialog', 'aria-modal': 'true', 'aria-label': series?.title || T('Reader') });
     document.body.append(el);
     document.documentElement.classList.add('mg-lock');
-    const r = createReader({ el, series, onStyle: () => { if (active && !query) render(); }, onClose: () => {
-      el.remove(); reader = null;
+    const r = createReader({ el, series, onOpen: (id, s) => rememberOpen({ chapterId: id, series: s }), onStyle: () => { if (active && !query) render(); }, onClose: () => {
+      el.remove(); reader = null; rememberOpen(null);
       if (!sheet) document.documentElement.classList.remove('mg-lock');
       loadedAt = 0;
       if (sheet) loadSheet(sheet);
@@ -596,11 +599,21 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     r.go(chapterId);
   }
 
-  function createReader({ el, series: hint, onClose, onStyle = () => {} }) {
+  // The chapter open in this tab, so a refresh (or the phone dropping the page) comes back to it.
+  const OPEN_KEY = 'lilin:manga:open';
+  function rememberOpen(v) { try { if (v) sessionStorage.setItem(OPEN_KEY, JSON.stringify(v)); else sessionStorage.removeItem(OPEN_KEY); } catch {} }
+  function reopen() {
+    let v = null;
+    try { v = JSON.parse(sessionStorage.getItem(OPEN_KEY) || 'null'); } catch {}
+    if (v?.chapterId && !reader) openReader(v.chapterId, v.series || null);
+  }
+
+  function createReader({ el, series: hint, onClose, onOpen = () => {}, onStyle = () => {} }) {
     let ch = null;            // /api/manga/chapter/:id
     let view = null;
     let at = 0;               // current page
-    let saved = { page: -1, at: 0 };
+    let saved = { page: -1, pos: 0, at: 0 };
+    let pin = null;           // { page, pos } to hold the strip at while the pages above it load in
     let saveTimer = null;
     let observers = [];
     let bars = true;
@@ -645,8 +658,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (mine !== token) return;
       ch = c;
       view = viewFor({ ...c.series, kind: c.series.kind || hint?.kind });
-      saved = { page: c.read?.page ?? -1, at: 0 };
-      at = c.read && !c.read.done ? Math.min(c.read.page, c.pages.length - 1) : 0;
+      const back = c.read && !c.read.done;
+      saved = { page: c.read?.page ?? -1, pos: c.read?.pos || 0, at: 0 };
+      at = back ? Math.min(c.read.page, c.pages.length - 1) : 0;
+      pin = back && (at > 0 || c.read.pos > 0) ? { page: at, pos: c.read.pos || 0 } : null;
+      onOpen(c.chapter.id, { id: c.series.id, title: c.series.title, kind: c.series.kind || hint?.kind });
       el.setAttribute('aria-label', `${c.series.title} · ${c.chapter.name}`);
       draw();
       setBars(true);
@@ -658,6 +674,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       observers = [];
       el.dataset.mode = view.mode;
       el.dataset.width = view.width;
+      if (view.mode !== 'strip') pin = null; // flipping lands on the page itself
       if (view.mode === 'pages') drawPages(); else drawStrip();
       drawBar(); drawFoot();
     }
@@ -676,13 +693,32 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       imgs.forEach((img) => { ahead.observe(img); where.observe(img); });
       end.observe(body.querySelector('.mg-r-end'));
       observers.push(ahead, where, end);
-      if (at > 0) {
-        for (let i = Math.max(0, at - 1); i <= Math.min(imgs.length - 1, at + 2); i++) loadImg(imgs[i]);
-        const target = imgs[at];
-        requestAnimationFrame(() => { body.scrollTop = target.offsetTop - 8; });
-        target.addEventListener('load', () => { if (Math.abs(body.scrollTop - target.offsetTop) > 4 && at === Number(target.dataset.i)) body.scrollTop = target.offsetTop - 8; }, { once: true });
+      if (pin) {
+        for (let i = Math.max(0, pin.page - 1); i <= Math.min(imgs.length - 1, pin.page + 2); i++) loadImg(imgs[i]);
+        // Back to the same spot on the page (strip pages can be many screens tall), held there while pages
+        // above it load in and change their height, until the reader scrolls by hand.
+        const hold = () => { if (pin && imgs[pin.page]) body.scrollTop = Math.max(0, posTop(imgs[pin.page], pin.pos)); };
+        requestAnimationFrame(hold);
+        imgs.forEach((img) => img.addEventListener('load', () => requestAnimationFrame(hold), { once: true }));
       }
     }
+    // Where on the strip a spot sits: pos 0 = the page's top at the top of the screen.
+    const posTop = (img, pos) => img.offsetTop + pos * img.offsetHeight - 8;
+    // The page at the top of the screen and how far down it is.
+    function stripSpot() {
+      const y = body.scrollTop + 8;
+      const imgs = body.querySelectorAll('.mg-r-img');
+      for (const img of imgs) {
+        if (img.offsetTop + img.offsetHeight > y) {
+          const pos = img.offsetHeight ? Math.max(0, Math.min(1, (y - img.offsetTop) / img.offsetHeight)) : 0;
+          return { page: Number(img.dataset.i), pos: Math.round(pos * 1000) / 1000 };
+        }
+      }
+      return { page: ch.pages.length - 1, pos: 0 };
+    }
+    const unpin = () => { pin = null; };
+    for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) body.addEventListener(ev, unpin, { passive: true });
+    el.addEventListener('keydown', unpin, true);
 
     // Pages: one at a time, tap the sides (or swipe, or the arrow keys) to turn.
     function drawPages() {
@@ -792,26 +828,36 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       clearTimeout(saveTimer);
       if (now) flush(); else saveTimer = setTimeout(flush, 1500);
     }
-    function flush() {
+    // In the strip, the place is the page at the top of the screen and how far down it (so a long manhwa page
+    // comes back to the same panel); flipping pages, it's the page. keepalive lets the last save finish when the
+    // tab is closed or refreshed.
+    function flush(leaving = false) {
       clearTimeout(saveTimer);
-      if (!ch) return;
-      const page = Math.min(at, ch.pages.length - 1);
-      if (page === saved.page) return;
-      saved = { page, at: Date.now() };
-      api('/api/manga/progress', jsonPost({ chapterId: ch.chapter.id, page, pages: ch.pages.length })).catch(() => { saved.page = -1; });
+      if (!ch || pin) return; // still settling on the saved spot: nothing moved yet
+      const ending = at >= ch.pages.length - 1;
+      const spot = view.mode === 'strip' && !ending ? stripSpot() : { page: Math.min(at, ch.pages.length - 1), pos: 0 };
+      if (spot.page === saved.page && Math.abs(spot.pos - saved.pos) < 0.02) return;
+      saved = { ...spot, at: Date.now() };
+      api('/api/manga/progress', { ...jsonPost({ chapterId: ch.chapter.id, page: spot.page, pages: ch.pages.length, pos: spot.pos }), keepalive: leaving })
+        .catch(() => { saved.page = -1; });
     }
+    const leave = () => { if (document.visibilityState === 'hidden') flush(true); };
+    const gone = () => flush(true);
+    document.addEventListener('visibilitychange', leave);
+    window.addEventListener('pagehide', gone);
 
     // Bars hide while reading down the strip and come back when scrolling up or tapping.
     body.addEventListener('scroll', () => {
       if (view?.mode !== 'strip') return;
       const y = body.scrollTop;
       if (Math.abs(y - lastY) > 24) { if (y > lastY && y > 80) setBars(false); else if (y < lastY) setBars(true); lastY = y; }
+      if (!pin && ch) queueSave();
     }, { passive: true });
     body.addEventListener('click', (e) => { if (view?.mode === 'strip' && !e.target.closest('button, a, select')) setBars(!bars); });
 
     return {
       go,
-      close() { flush(); document.removeEventListener('keydown', keys, true); for (const o of observers) o.disconnect(); onClose(); },
+      close() { pin = null; flush(); document.removeEventListener('keydown', keys, true); document.removeEventListener('visibilitychange', leave); window.removeEventListener('pagehide', gone); for (const o of observers) o.disconnect(); onClose(); },
     };
   }
 
@@ -822,6 +868,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       render();
       load();
       if (pendingImport && !imp) openImport(); // opened by the Send to Lilin bookmark
+      else reopen();
     },
     // Search's Go to / a link from elsewhere: the series sheet for a Suwayomi id.
     openSeries: (id) => openSeries({ id, title: '', cover: `/api/manga/cover/${id}`, recent: [] }),

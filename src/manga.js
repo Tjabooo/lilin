@@ -252,14 +252,16 @@ const db = () => {
         PRIMARY KEY (user_id, chapter_id));
       CREATE INDEX IF NOT EXISTS manga_read_recent ON manga_read (user_id, at);
       CREATE TABLE IF NOT EXISTS manga_kind (manga_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL);`);
+    // pos: how far down the page someone was (0-1), for long strip pages that are screens tall.
+    if (!d.prepare('PRAGMA table_info(manga_read)').all().some((c) => c.name === 'pos')) d.exec('ALTER TABLE manga_read ADD COLUMN pos REAL NOT NULL DEFAULT 0');
     ready = true;
   }
   return d;
 };
 function readsOf(userId, mangaId) {
   const out = {};
-  for (const r of db().prepare('SELECT chapter_id, page, pages, done, at FROM manga_read WHERE user_id = ? AND manga_id = ?').all(userId, mangaId)) {
-    out[r.chapter_id] = { page: r.page, pages: r.pages, done: Boolean(r.done), at: r.at };
+  for (const r of db().prepare('SELECT chapter_id, page, pages, done, pos, at FROM manga_read WHERE user_id = ? AND manga_id = ?').all(userId, mangaId)) {
+    out[r.chapter_id] = { page: r.page, pages: r.pages, done: Boolean(r.done), pos: r.pos || 0, at: r.at };
   }
   return out;
 }
@@ -522,7 +524,7 @@ export async function cover(res, mangaId) {
 }
 
 // The reader's place: the page someone is on in a chapter (done at the last page). Returns what to log, if anything.
-export async function progress(user, { chapterId, page: at, pages }) {
+export async function progress(user, { chapterId, page: at, pages, pos }) {
   const id = Number(chapterId);
   if (!Number.isInteger(id) || id <= 0) throw fail(400, 'Which chapter?');
   let info = chapterInfo.get(id);
@@ -535,12 +537,13 @@ export async function progress(user, { chapterId, page: at, pages }) {
   const total = Math.max(0, Math.min(5000, Number(pages) || 0));
   const p = Math.max(0, Math.min(total ? total - 1 : 5000, Number(at) || 0));
   const done = total > 0 && p >= total - 1;
+  const within = Math.max(0, Math.min(1, Number(pos) || 0));
   const before = db().prepare('SELECT done FROM manga_read WHERE user_id = ? AND chapter_id = ?').get(user.id, id);
   // Activity gets one line per sitting with a series (the first chapter opened after 6 quiet hours), not one per chapter.
   const sitting = !before && !db().prepare('SELECT 1 FROM manga_read WHERE user_id = ? AND manga_id = ? AND at > ?').get(user.id, info.mangaId, Date.now() - 6 * HOUR);
-  db().prepare(`INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, at) VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, chapter_id) DO UPDATE SET page = excluded.page, pages = excluded.pages, done = MAX(done, excluded.done), at = excluded.at`)
-    .run(user.id, info.mangaId, id, p, total, done ? 1 : 0, Date.now());
+  db().prepare(`INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, pos, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (user_id, chapter_id) DO UPDATE SET page = excluded.page, pages = excluded.pages, done = MAX(done, excluded.done), pos = excluded.pos, at = excluded.at`)
+    .run(user.id, info.mangaId, id, p, total, done ? 1 : 0, within, Date.now());
   if (done && !before?.done) downloadAhead(info.mangaId, user.id).catch(() => {});
   return { ok: true, done, log: sitting ? `${info.title} · ${info.name}` : null };
 }

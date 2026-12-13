@@ -1,4 +1,13 @@
 {
+  "2026-12-13-read-place": {
+    "title": "Läs: tillbaka till exakt rätt ruta",
+    "items": {
+      "Your exact spot": {
+        "title": "Exakt där du var",
+        "text": "Lämna ett kapitel halvvägs ner på en lång manhwa-sida så tar Lilin dig tillbaka till samma ruta, inte bara sidans topp, på vilken enhet som helst. Laddar du om eller stänger fliken mitt i ett kapitel öppnas kapitlet igen precis där du var."
+      }
+    }
+  },
   "2026-12-13-read-shelves": {
     "title": "Din läsning som en affischvägg",
     "items": {

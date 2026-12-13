@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-read-place",
+  "date": "2026-12-13",
+  "title": "Read: back to the exact panel",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Your exact spot",
+      "text": "Leave a chapter halfway down a long manhwa page and Lilin brings you back to the same panel, not just the top of the page, on any device. Refresh or close the tab mid-chapter and the chapter opens again right where you were."
+    }
+  ]
+},
+{
   "id": "2026-12-13-read-shelves",
   "date": "2026-12-13",
   "title": "Your reading, as a poster wall",
