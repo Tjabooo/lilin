@@ -376,6 +376,15 @@ export class PartialStreams {
   // A video being watched whose download has finished and left qBittorrent.
   finished(id) { const e = this.entries.get(id); return Boolean(e?.gone && this.complete(e)); }
 
+  // qBittorrent no longer has this torrent: true when it left finished while someone had it open (it is only marked
+  // gone on the next look, and nothing looks while the stream reads a complete file, so look now).
+  async leftFinished(id) {
+    const e = this.entries.get(id);
+    if (!e) return false;
+    if (!e.gone) await this.refresh(e, { force: true });
+    return this.finished(id);
+  }
+
   // Waits until something can be read at `from` from qBittorrent's own file; resolves with how many bytes in a row.
   // Pieces only playhead has are not in that file (it would read holes), so they never count here. Resolves 0 when
   // playhead has come up meanwhile: the caller reads through it instead.

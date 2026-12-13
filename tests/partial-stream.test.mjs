@@ -287,6 +287,19 @@ test('a finished download leaving qBittorrent does not stop the person watching 
   assert.equal(await streams.waitReadable(entry, 0), 8192);
 });
 
+test('a download that left qBittorrent finished is noticed when asked, not only on the next read', async (t) => {
+  const r = rig(t);
+  r.setStates(new Array(8).fill(2));
+  const streams = await r.make('/x.mkv');
+  const id = `${'a'.repeat(40)}-0`;
+  await streams.open(id);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  r.torrent.gone = true;
+  assert.equal(streams.finished(id), false); // nothing has looked since it left
+  assert.equal(await streams.leftFinished(id), true);
+  assert.equal(await streams.leftFinished(`${'b'.repeat(40)}-0`), false);
+});
+
 test('a patient piece wait outlasts the idle limits and ends when the player leaves', { timeout: 8000 }, async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-partial-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));

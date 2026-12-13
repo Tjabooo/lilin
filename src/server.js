@@ -3997,6 +3997,9 @@ async function partialAccess(user, id) {
   if (!parsed) throw new HttpError(400, 'Invalid video.');
   if (partialStreams.finished(id)) return null; // watched to the end of its download; the torrent has gone
   const [t] = await qbit(`/api/v2/torrents/info?hashes=${parsed.hash}`);
+  // Finished and removed since the stream last looked (wimbygrimby 12-13: every status poll got this 404, so the
+  // player never heard the download was done and never offered or switched to the finished file).
+  if (!t && await partialStreams.leftFinished(id)) return null;
   if (!t) throw new HttpError(404, 'That download no longer exists.');
   const mates = accounts.libraryMates(user.id);
   if (!user.isOwner && !mates.includes(torrentOwner(t)) && !accounts.torrentRequesters(t.hash).some((who) => mates.includes(who))) {
