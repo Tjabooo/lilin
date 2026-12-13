@@ -52,15 +52,17 @@ export const shortName = (name) => String(name || '').replace(/\s*[-–:|]\s+.*$
 // chapter like a book, 'strip' scrolls it as one long strip, 'auto' does what each type is made for (manga flips,
 // manhwa and manhua scroll). Flipping goes right to left for manga and left to right otherwise; that direction can
 // be changed per series. The strip's width is one setting too.
-const STYLE_KEY = 'lilin:manga:style';
+// v2: Scroll became everyone's style on 12-13 (choices saved before then are dropped; new ones stick).
+const STYLE_KEY = 'lilin:manga:style2';
 const WIDTH_KEY = 'lilin:manga:width';
 const DIR_KEY = (id) => `lilin:manga:dir:${id}`;
-export const STYLES = ['auto', 'pages', 'strip'];
+export const STYLES = ['strip', 'pages', 'auto']; // Scroll first: it's the default
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
-export const readingStyle = () => (STYLES.includes(store.get(STYLE_KEY)) ? store.get(STYLE_KEY) : 'auto');
+// Scroll unless someone picked otherwise (Oliver, 12-13: scrolling is how most people read, manga included).
+export const readingStyle = () => (STYLES.includes(store.get(STYLE_KEY)) ? store.get(STYLE_KEY) : 'strip');
 const setReadingStyle = (v) => store.set(STYLE_KEY, v);
 export function defaultView(kind, style = 'auto') {
   return { mode: style === 'auto' ? (kind === 'Manga' ? 'pages' : 'strip') : style, dir: kind === 'Manga' ? 'rtl' : 'ltr', width: 'fit' };
