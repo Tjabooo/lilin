@@ -7410,10 +7410,13 @@ async function handleApi(req, res, url) {
     const vtt = m[5] === 'vtt';
     // Only TVs ask for .srt (browsers get .vtt): shows whether a TV really picked the subtitles up.
     if (!vtt && req.method === 'GET') console.log(`[cast] TV fetched ${m[3]} subtitles for ${path.basename(file)} (${String(req.headers['user-agent'] || 'no user agent').slice(0, 60)})`);
+    // ?save=<name>: a download (Download to phone's .srt for players that can't read the copy's own track, ebi 2026-12-14).
+    const save = new URL(req.url, 'http://lilin').searchParams.get('save');
     res.writeHead(200, {
       'Content-Type': vtt ? 'text/vtt; charset=utf-8' : 'text/srt; charset=utf-8',
       'Cache-Control': 'no-cache',
       'Access-Control-Allow-Origin': '*',
+      ...(save ? { 'Content-Disposition': attachment(path.basename(save).slice(0, 200)) } : {}),
     });
     return res.end(req.method === 'HEAD' ? undefined : vtt ? subtitles.srtToVtt(text) : text);
   }
@@ -7605,6 +7608,7 @@ async function handleApi(req, res, url) {
   if ((m = p.match(/^\/api\/media\/(lib|dl)\/([A-Za-z0-9_-]+)\/travel$/))) {
     const served = converter.preferConverted(await sourceFile(m[1], m[2]));
     const opts = await travel.options(m[1], m[2]);
+    const subLangs = [...new Set(((await travelSource(m[1], m[2]).catch(() => null))?.subs || []).map((x) => x.lang))];
     let size = null;
     try { size = (await fs.promises.stat(served)).size; } catch { /* gone */ }
     return sendJson(res, 200, {
@@ -7614,8 +7618,10 @@ async function handleApi(req, res, url) {
         return { ...q, mine: Boolean(row), url: row && q.state === 'ready' ? travelUrl(row) : null };
       }),
       // The file itself has no subtitles inside when they're saved beside it (anime MP4 copies): the sheet says so.
-      original: { size, name: path.basename(served), subsOutside: (await travelSource(m[1], m[2]).catch(() => ({ subs: [] }))).subs.length > 0 && !(await hasTextSubs(served)), url: `/api/media/${m[1]}/${m[2]}/original/${encodeURIComponent(path.basename(served))}`,
+      original: { size, name: path.basename(served), subsOutside: subLangs.length > 0 && !(await hasTextSubs(served)), url: `/api/media/${m[1]}/${m[2]}/original/${encodeURIComponent(path.basename(served))}`,
         saveUrl: saveLink(user.id, `${m[1]}-${m[2]}`, path.basename(served)) },
+      // The subtitles as .srt files, for a player that can't show the copy's own track (Windows Media Player).
+      subs: subLangs.map((lang) => ({ lang, url: `/api/subs/file/${m[1]}/${m[2]}/${lang}.srt?save=${encodeURIComponent(`${path.basename(served, path.extname(served))}.${lang}.srt`)}` })),
     });
   }
   // The file as it is (the MP4 copy when there is one), for keeping at full quality.

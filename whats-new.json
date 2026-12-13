@@ -13,6 +13,11 @@
       "kind": "improved",
       "title": "Subtitles on in phone copies",
       "text": "Phone copies of something in another language (like Japanese anime) now start with English subtitles on. Full quality says when its subtitles aren't inside the file, so you know to pick Small or Standard."
+    },
+    {
+      "kind": "new",
+      "title": "Subtitles as a file",
+      "text": "Download to phone also offers the subtitles as an .srt file, for players that don't show the ones inside the copy (like Windows Media Player: Import subtitle file)."
     }
   ]
 },

@@ -9,6 +9,10 @@
       "Subtitles on in phone copies": {
         "title": "Undertexter på i telefonkopior",
         "text": "Telefonkopior av något på ett annat språk (som japansk anime) startar nu med engelska undertexter på. Full kvalitet säger till när undertexterna inte finns i filen, så att du vet att du ska välja Liten eller Standard."
+      },
+      "Subtitles as a file": {
+        "title": "Undertexter som fil",
+        "text": "Ladda ner till telefonen erbjuder nu också undertexterna som en .srt-fil, för spelare som inte visar dem som finns i kopian (som Windows Mediaspelare: Importera undertextfil)."
       }
     }
   },

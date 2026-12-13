@@ -2099,6 +2099,7 @@ export default {
   "Making it… {0}%": "Skapas… {0} %",
   "Making it…": "Skapas…",
   "Waiting its turn": "Väntar på sin tur",
+  "An .srt file, for a player that doesn’t show them (Import subtitle file)": "En .srt-fil, för en spelare som inte visar dem (Importera undertextfil)",
   "No subtitles inside: pick Small or Standard for them": "Inga undertexter i filen: välj Liten eller Standard för dem",
   "Download in Safari": "Ladda ner i Safari",
   "Link copied. Paste it in Safari to download.": "Länken är kopierad. Klistra in den i Safari för att ladda ner.",

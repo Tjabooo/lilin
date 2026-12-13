@@ -823,6 +823,10 @@ function travelProgress(item) {
     h('i', { style: `width:${item.percent ?? 0}%` }));
 }
 
+// "English" for "en", in the page's language.
+function subLanguage(code) {
+  try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) || code; } catch { return code; }
+}
 function openTravel(file, opener) {
   const f = { ...file, kind: file.kind || 'lib' };
   const id = mediaId(f), title = travelTitle(f);
@@ -854,7 +858,13 @@ function openTravel(file, opener) {
           h('div', { class: 'row-title' }, T('Full quality')),
           h('div', { class: 'row-meta' }, [data.original.size && fmtBytes(data.original.size), T('The file as it is, ready now'),
             data.original.subsOutside && T('No subtitles inside: pick Small or Standard for them')].filter(Boolean).map((t) => h('span', {}, t)))),
-        h('div', { class: 'row-actions' }, travelLink(data.original.url, undefined, data.original.saveUrl)))];
+        h('div', { class: 'row-actions' }, travelLink(data.original.url, undefined, data.original.saveUrl))),
+      // The subtitles on their own: for players that can't show the copy's own track (Windows Media Player, ebi 2026-12-14).
+      data.subs?.length > 0 ? h('li', { class: 'row travel-row' },
+        h('div', { class: 'row-text' },
+          h('div', { class: 'row-title' }, T('Subtitles')),
+          h('div', { class: 'row-meta' }, h('span', {}, T('An .srt file, for a player that doesn’t show them (Import subtitle file)')))),
+        h('div', { class: 'row-actions' }, data.subs.map((sub) => h('a', { class: 'chip travel-get', href: sub.url, download: '' }, icon('download'), subLanguage(sub.lang))))) : ''];
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),
       h('p', { class: 'muted picker-sub' }, title),
