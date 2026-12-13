@@ -8,6 +8,11 @@
       "kind": "fix",
       "title": "Switches to the finished file instead of buffering",
       "text": "When something you started while it downloaded stops to buffer after the download has finished, the player now moves to the finished file at the same spot on its own, instead of waiting behind the \"Full quality is ready\" message."
+    },
+    {
+      "kind": "fix",
+      "title": "No freeze when the download finishes mid-film",
+      "text": "Something you started while it downloaded could freeze a few minutes after the download finished, because the server tidied up the original file while you were still watching it. It now waits until you're done."
     }
   ]
 },

@@ -631,6 +631,9 @@ export class PartialStreams {
       ...this.startStatus(e, speed) };
   }
 
+  // A Play now stream still reading this file (its download may have finished and left qBittorrent).
+  usesFile(file) { return [...this.entries.values()].some((e) => e.file === file || e.finalFile === file); }
+
   activeHashes() { return new Set([...this.entries.values()].map((e) => e.hash)); }
 
   // Nobody has asked for a while: the download carries on the way it was before.

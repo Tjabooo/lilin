@@ -1259,7 +1259,28 @@ async function retireOriginal(file, slot = {}) {
 // (playback, antivirus, Explorer previews), so a locked file is retried on later scans instead of
 // counting as a failed conversion.
 let pendingDeletes = [];
+// Linux deletes a file someone is still reading without complaint, and the next read of it fails: a Play now stream
+// whose download finished mid-watch, a live stream or a direct play of the original. wimbygrimby 12-13 (Tanya Kach,
+// Chrome away): the MKV went at 17:52 while Play now still read it; the stream ran dry 7 min later and froze 120 s.
+// So an original being watched waits in pendingDeletes (retried every scan) until nobody has read it for a while.
+const SERVED_RECENTLY_MS = 5 * 60_000;
+const servedAt = new Map(); // file -> when it was last served straight to a player
+let inUseHook = null;
+export function originalInUse(file, now = Date.now()) {
+  const at = servedAt.get(file);
+  if (at && now - at < SERVED_RECENTLY_MS) return true;
+  if (at) servedAt.delete(file);
+  try { return Boolean(inUseHook?.(file)); } catch { return false; }
+}
 function removeOriginal(file) {
+  if (originalInUse(file)) {
+    if (!pendingDeletes.includes(file)) {
+      pendingDeletes.push(file);
+      console.log(`[convert] ${path.basename(file)} is being watched; it will be deleted once nobody is.`);
+      saveFailures();
+    }
+    return;
+  }
   try {
     fs.rmSync(file, { force: true });
     pendingDeletes = pendingDeletes.filter((f) => f !== file);
@@ -1334,6 +1355,7 @@ function cleanFixDir(keep) {
 // Records that a cached copy was streamed, so making room deletes copies nobody watches first.
 // Saved at most every ten minutes per copy (a film streams as hundreds of range requests).
 export function noteServed(file) {
+  if (file) servedAt.set(file, Date.now());
   if (!fixDir || !file || !samePathCI(path.dirname(file), fixDir)) return;
   const name = path.basename(file);
   const now = Date.now();
@@ -1611,8 +1633,9 @@ export function convertSoon() {
 
 // listCandidates(): Promise<[{ file, deleteOriginal }] | null>
 // null means the inventory is temporarily unavailable; skip the whole scan, including destructive cache cleanup.
-export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'cache'), listCandidates, onConverted, onSidecar, replaceable = null, retire = null, scratchDir: scratch = null, scratchRoom = null }) {
+export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'cache'), listCandidates, onConverted, onSidecar, replaceable = null, retire = null, scratchDir: scratch = null, scratchRoom = null, inUse = null }) {
   onSidecarHook = onSidecar || null;
+  inUseHook = inUse;
   replaceableHook = replaceable;
   retireHook = retire;
   scratchDir = scratch && scratchRoom ? path.resolve(scratch) : null;

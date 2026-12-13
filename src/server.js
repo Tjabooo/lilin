@@ -8817,6 +8817,8 @@ converter.startConverter({
   retire: (srt) => subsync.retire(srt),
   listCandidates: conversionCandidates,
   onConverted: () => { invalidateLibrary(); },
+  // Originals someone is watching are deleted later (see removeOriginal).
+  inUse: (file) => partialStreams.usesFile(file) || phoneStreams.usesFile(file),
 });
 
 server.on('error', (err) => {

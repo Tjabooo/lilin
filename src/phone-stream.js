@@ -191,6 +191,9 @@ export class PhoneStreams {
 
   playlist(s) { return playlist(s.info.duration); }
 
+  // A live stream made from this file is open.
+  usesFile(file) { return [...this.sessions.values()].some((s) => s.file === file); }
+
   count(s) { return pieceCount(s.info.duration); }
 
   // The path of finished piece n, made now if needed. `patient`: for a file still downloading, the piece
