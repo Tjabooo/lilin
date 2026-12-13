@@ -1,4 +1,17 @@
 {
+  "2026-12-13-read-types": {
+    "title": "Läs: efter typ, på ditt sätt",
+    "items": {
+      "Manga, manhwa or manhua": {
+        "title": "Manga, manhwa eller manhua",
+        "text": "Läs-fliken sorterar nu efter typ i stället för efter sajt: välj Manga, Manhwa eller Manhua högst upp så visar Senast uppdaterat, Populärt och sökningen bara det. Samma serie från två sajter visas en gång."
+      },
+      "Pick your reading style": {
+        "title": "Välj din lässtil",
+        "text": "Välj hur du läser på Läs-fliken eller med kugghjulet i läsaren: Bläddra sidor som i en bok, Scrolla nedåt i en lång remsa, eller Automatiskt (manga bläddras, manhwa och manhua scrollas). Långa webtoon-sidor fyller skärmens bredd och scrollas innan du bläddrar."
+      }
+    }
+  },
   "2026-12-13-read-tab": {
     "title": "Läs manga, manhwa och manhua",
     "items": {

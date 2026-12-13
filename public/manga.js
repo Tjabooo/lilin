@@ -1,5 +1,5 @@
-// Read: manga, manhwa and manhua. The Read tab (Latest updates from every source, Popular, your Continue reading and
-// Following shelves, search), a series sheet (details, Follow, every chapter) and the reader: a long strip for
+// Read: manga, manhwa and manhua. The Read tab (Latest updates and Popular from every source mixed, filtered by type;
+// your Continue reading and Following shelves; search), a series sheet (details, Follow, every chapter) and the reader: a long strip for
 // webtoons (manhwa, manhua) and one page at a time, right to left, for manga. Each can be switched per series.
 // Server side: src/manga.js (/api/manga/*), with Suwayomi doing the fetching. docs/manga.md.
 //
@@ -27,6 +27,13 @@ const statusLabel = (s) => ({
   ongoing: T('Ongoing'), completed: T('Complete'), publishing_finished: T('Complete'), hiatus: T('On hiatus'), cancelled: T('Cancelled'), licensed: T('Licensed'),
 })[s] || null;
 const DAY = 86400000;
+export const KINDS = ['Manga', 'Manhwa', 'Manhua'];
+function roundRobin(lists) {
+  const out = [], seen = new Set();
+  for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) { const x = l[i]; if (x && !seen.has(x.id) && !seen.has(titleKey(x.title))) { seen.add(x.id); seen.add(titleKey(x.title)); out.push(x); } }
+  return out;
+}
+const titleKey = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/^\s*(?:the|an?)\s+/, '').replace(/[^a-z0-9]+/g, '');
 
 // "3 h ago"; dates further back than a month as a date.
 export function when(ms, now = Date.now()) {
@@ -41,14 +48,31 @@ export function when(ms, now = Date.now()) {
 // "Chapter 104 - The Return" → "Chapter 104" for the small chapter pills (the full name stays in title=).
 export const shortName = (name) => String(name || '').replace(/\s*[-–:|]\s+.*$/, '').trim() || String(name || '');
 
-// The reader's way of showing a series: a long strip (webtoons) or pages (manga, right to left). Saved per series.
-const VIEW_KEY = (id) => `lilin:manga:view:${id}`;
-export function defaultView(kind) { return kind === 'Manga' ? { mode: 'pages', dir: 'rtl', width: 'fit' } : { mode: 'strip', dir: 'rtl', width: 'fit' }; }
-function viewFor(series) {
-  try { const v = JSON.parse(localStorage.getItem(VIEW_KEY(series.id))); if (v?.mode) return { ...defaultView(series.kind), ...v }; } catch { /* none saved */ }
-  return defaultView(series.kind);
+// Reading style, one setting for everything (on the Read tab and in the reader's cog): 'pages' flips through a
+// chapter like a book, 'strip' scrolls it as one long strip, 'auto' does what each type is made for (manga flips,
+// manhwa and manhua scroll). Flipping goes right to left for manga and left to right otherwise; that direction can
+// be changed per series. The strip's width is one setting too.
+const STYLE_KEY = 'lilin:manga:style';
+const WIDTH_KEY = 'lilin:manga:width';
+const DIR_KEY = (id) => `lilin:manga:dir:${id}`;
+export const STYLES = ['auto', 'pages', 'strip'];
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+export const readingStyle = () => (STYLES.includes(store.get(STYLE_KEY)) ? store.get(STYLE_KEY) : 'auto');
+const setReadingStyle = (v) => store.set(STYLE_KEY, v);
+export function defaultView(kind, style = 'auto') {
+  return { mode: style === 'auto' ? (kind === 'Manga' ? 'pages' : 'strip') : style, dir: kind === 'Manga' ? 'rtl' : 'ltr', width: 'fit' };
 }
-const saveView = (id, v) => { try { localStorage.setItem(VIEW_KEY(id), JSON.stringify(v)); } catch { /* private mode */ } };
+function viewFor(series) {
+  const v = defaultView(series.kind, readingStyle());
+  const dir = store.get(DIR_KEY(series.id)), width = store.get(WIDTH_KEY);
+  if (dir === 'rtl' || dir === 'ltr') v.dir = dir;
+  if (['fit', 'narrow', 'full'].includes(width)) v.width = width;
+  return v;
+}
+const STYLE_LABELS = () => ({ auto: T('Automatic'), pages: T('Flip pages'), strip: T('Scroll') });
 
 export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay }) {
   let active = false;
@@ -56,8 +80,9 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let loadedAt = 0;
   let loading = null;
   let error = null;
-  let source = localStorage.getItem('lilin:manga:source') || '';
-  let popSource = '';
+  // The type filter: '' (all), 'Manga', 'Manhwa' or 'Manhua'. Everything is filtered here; the server mixes the sources.
+  let kind = KINDS.includes(localStorage.getItem('lilin:manga:kind')) ? localStorage.getItem('lilin:manga:kind') : '';
+  let fills = 0;            // follow-up loads while the server works out types and chapters
   let query = '';
   let results = null;       // /api/manga/search
   let searching = false;
@@ -72,28 +97,32 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     m.kind && h('b', { class: `mg-kind mg-kind-${m.kind.toLowerCase()}` }, m.kind));
 
   // ---------- the Read tab ----------
+  // A server from before the type filter (until it restarts) still sends Popular per source: mixed here instead.
+  const mixed = (d) => (d.popular?.[0]?.items ? { ...d, popular: roundRobin(d.popular.map((p) => p.items)), down: d.popular.filter((p) => p.error).map((p) => p.source) } : d);
+  const ofKind = (items) => (kind ? items.filter((m) => m.kind === kind) : items);
+  const unsure = (items) => items.filter((m) => !m.kind).length;
+
   async function load(force = false) {
     if (loading) return loading;
     if (!force && data && Date.now() - loadedAt < 120000) return null;
+    if (!force) fills = 0;
     loading = (async () => {
       try {
-        data = await api(`/api/manga/home${source ? `?source=${encodeURIComponent(source)}` : ''}`);
+        data = mixed(await api('/api/manga/home'));
         error = null; loadedAt = Date.now(); latestPage = 1; moreLatest = [];
-        if (source && !data.sources.some((s) => s.id === source)) { source = ''; localStorage.removeItem('lilin:manga:source'); }
       } catch (e) { error = e.message; }
       finally { loading = null; }
       if (active && !query) render();
-      // Latest updates' chapter lists fill in on the server a moment after the first answer.
-      if (active && data && data.latest.some((m) => m.recent.length < 2) && !force) setTimeout(() => { if (active && !query) load(true); }, 6000);
+      // Chapters and types fill in on the server over the first minute or so: look again a few times meanwhile.
+      const pending = data && (data.latest.some((m) => m.recent.length < 2) || unsure(data.latest) + unsure(data.popular) > 0);
+      if (active && pending && fills < 12) { fills++; setTimeout(() => { if (active && !query) load(true); }, 8000); }
     })();
     return loading;
   }
 
-  function setSource(id) {
-    source = id;
-    if (id) localStorage.setItem('lilin:manga:source', id); else localStorage.removeItem('lilin:manga:source');
-    data = data && { ...data, latest: [] };
-    load(true); // sets `loading` at once, so the render below shows the skeleton
+  function setKind(k) {
+    kind = k;
+    if (k) localStorage.setItem('lilin:manga:kind', k); else localStorage.removeItem('lilin:manga:kind');
     render();
   }
 
@@ -122,38 +151,51 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     });
     const form = h('form', { class: 'mg-search', role: 'search', onsubmit: (e) => { e.preventDefault(); clearTimeout(timer); if (input.value.trim()) runSearch(input.value.trim()); input.blur(); } },
       svg('search'), input);
-    const chips = data?.sources?.length > 1 && h('div', { class: 'mg-chips', role: 'tablist', 'aria-label': T('Sources') },
-      [{ id: '', name: T('All sources') }, ...data.sources].map((s) => h('button', {
-        type: 'button', role: 'tab', class: 'mg-chip', 'aria-selected': String(source === s.id),
-        onclick: () => { if (source !== s.id) setSource(s.id); },
-      }, s.name)));
+    const chips = h('div', { class: 'mg-chips', role: 'tablist', 'aria-label': T('Type') },
+      ['', ...KINDS].map((k) => h('button', {
+        type: 'button', role: 'tab', class: `mg-chip${k ? ` mg-chip-${k.toLowerCase()}` : ''}`, 'aria-selected': String(kind === k),
+        onclick: () => { if (kind !== k) setKind(k); },
+      }, k || T('All'))));
+    const style = readingStyle(), labels = STYLE_LABELS();
+    const styles = h('div', { class: 'mg-style', role: 'group', 'aria-label': T('Reading style') },
+      h('span', { class: 'mg-style-label' }, T('Reading style')),
+      STYLES.map((v) => h('button', {
+        type: 'button', class: 'mg-chip small', 'aria-pressed': String(style === v),
+        title: v === 'auto' ? T('Manga flips like a book; manhwa and manhua scroll.') : null,
+        onclick: () => { setReadingStyle(v); render(); },
+      }, labels[v])));
     return h('header', { class: 'mg-head' },
       h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Read')), form),
-      chips);
+      h('div', { class: 'mg-head-row mg-filters' }, chips, styles));
   }
 
-  async function runSearch(q) {
-    if (q === query && (results || searching)) return;
-    query = q; results = null; searching = true;
-    render();
+  async function runSearch(q, again = 0) {
+    if (!again && q === query && (results || searching)) return;
+    if (!again) { query = q; results = null; searching = true; render(); }
     const input = root.querySelector('.mg-search-input');
     if (input && document.activeElement !== input) { input.focus(); input.setSelectionRange(q.length, q.length); }
     try {
       const r = await api(`/api/manga/search?q=${encodeURIComponent(q)}`);
-      if (query === q) results = r;
-    } catch (e) { if (query === q) results = { query: q, results: [], error: e.message }; }
+      if (query === q) results = r.results ? { query: r.query, items: roundRobin(r.results.map((g) => g.items)), down: r.results.filter((g) => g.error).map((g) => g.source) } : r;
+    } catch (e) { if (query === q && !again) results = { query: q, items: [], down: [], error: e.message }; }
     finally { if (query === q) searching = false; }
+    // Types of series nobody has opened yet are worked out on the server just after: look again for them.
+    if (query === q && results?.items && unsure(results.items) && again < 3) setTimeout(() => { if (query === q && active) runSearch(q, again + 1); }, 5000);
     if (query === q && active) { const focused = document.activeElement?.classList.contains('mg-search-input'); render(); if (focused) { const i = root.querySelector('.mg-search-input'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); } }
   }
 
   function searchBody() {
     if (searching && !results) return h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Looking through every source…'));
     if (results?.error) return h('div', { class: 'mg-empty' }, h('p', {}, results.error));
-    const groups = (results?.results || []).filter((g) => g.items.length || g.error);
-    if (!groups.some((g) => g.items.length)) return h('div', { class: 'mg-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('No source has anything called “{0}”.', query)));
-    return h('div', { class: 'mg-results' }, groups.map((g) => h('section', { class: 'mg-row' },
-      h('h3', { class: 'mg-h3' }, g.source, h('span', { class: 'mg-count' }, g.error ? g.error : String(g.items.length))),
-      g.items.length ? h('div', { class: 'mg-shelf-track' }, g.items.map((m) => posterCard(m))) : null)));
+    const all = results?.items || [];
+    const items = ofKind(all);
+    const down = results?.down?.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', results.down.join(', '))) : null;
+    if (!all.length) return h('div', { class: 'mg-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('No source has anything called “{0}”.', query)), down);
+    if (!items.length) return h('div', { class: 'mg-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('No {0} called “{1}”.', kind, query)), h('button', { type: 'button', class: 'chip', onclick: () => setKind('') }, T('Show all types')));
+    return h('section', { class: 'mg-results' },
+      h('h3', { class: 'mg-h3' }, T('Results'), h('span', { class: 'mg-count' }, String(items.length))),
+      down,
+      h('div', { class: 'mg-grid' }, items.map((m) => posterCard(m))));
   }
 
   function skeleton() {
@@ -163,7 +205,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function homeBody() {
     const out = [];
     const shelf = data.shelf || { reading: [], following: [] };
-    const featured = (data.popular.find((p) => p.items.length)?.items || []).slice(0, 6);
+    const featured = ofKind(data.popular).slice(0, 6);
     if (featured.length) out.push(hero(featured));
     if (shelf.reading.length) {
       out.push(h('section', { class: 'mg-row' }, h('h3', { class: 'mg-h3' }, T('Continue reading')),
@@ -173,14 +215,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       out.push(h('section', { class: 'mg-row' }, h('h3', { class: 'mg-h3' }, T('Following'), h('span', { class: 'mg-count' }, String(shelf.following.length))),
         h('div', { class: 'mg-shelf-track' }, shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null)))));
     }
-    const latest = [...data.latest, ...moreLatest.filter((m) => !data.latest.some((x) => x.id === m.id))];
-    const failed = data.popular.filter((p) => p.error);
+    const everything = [...data.latest, ...moreLatest];
+    const latest = ofKind(everything);
+    const sorting = kind ? unsure(everything) : 0;
     out.push(h('div', { class: 'mg-main' },
       h('section', { class: 'mg-latest' },
         h('h3', { class: 'mg-h3' }, T('Latest updates')),
-        failed.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', failed.map((p) => p.source).join(', '))) : null,
+        data.down?.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', data.down.join(', '))) : null,
+        sorting ? h('p', { class: 'mg-note' }, T('Still working out the type of {0} series…', sorting)) : null,
         latest.length ? h('div', { class: 'mg-up-grid' }, latest.map((m) => updateCard(m))) : (loading ? skeleton() : h('p', { class: 'mg-note' }, T('Nothing new right now.'))),
-        latest.length ? h('button', { type: 'button', class: 'chip mg-more', disabled: moreBusy, onclick: loadMoreLatest }, moreBusy ? T('Loading…') : T('Show more')) : null),
+        everything.length ? h('button', { type: 'button', class: 'chip mg-more', disabled: moreBusy, onclick: loadMoreLatest }, moreBusy ? T('Loading…') : T('Show more')) : null),
       popularPanel()));
     return out;
   }
@@ -189,13 +233,15 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (moreBusy) return;
     moreBusy = true; render();
     const next = latestPage + 1;
-    const ids = source ? [source] : data.sources.filter((s) => s.latest).map((s) => s.id);
+    const ids = data.sources.filter((s) => s.latest).map((s) => s.id);
     const pages = await Promise.all(ids.map((id) => api(`/api/manga/browse?source=${encodeURIComponent(id)}&type=latest&page=${next}`).catch(() => null)));
     const lists = pages.filter(Boolean).map((p) => p.items);
     const merged = [];
     for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (l[i]) merged.push(l[i]);
-    const seen = new Set([...data.latest, ...moreLatest].map((m) => m.id));
-    moreLatest.push(...merged.filter((m) => !seen.has(m.id) && seen.add(m.id)));
+    const seen = new Set([...data.latest, ...moreLatest].flatMap((m) => [m.id, titleKey(m.title)]));
+    const fresh = merged.filter((m) => !seen.has(m.id) && !seen.has(titleKey(m.title)) && seen.add(m.id) && seen.add(titleKey(m.title)));
+    moreLatest.push(...fresh);
+    if (kind && fresh.length && !ofKind(fresh).length) toast(T('No more {0} on that page. Try Show more again.', kind));
     latestPage = next; moreBusy = false;
     if (!merged.length) toast(T('That’s everything for now.'));
     render();
@@ -207,7 +253,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       h('div', { class: 'mg-hero-inner' },
         h('button', { type: 'button', class: 'mg-hero-cover', onclick: () => openSeries(m), 'aria-label': m.title }, cover(m, 'mg-cover mg-cover-lg')),
         h('div', { class: 'mg-hero-text' },
-          h('p', { class: 'mg-kicker' }, [T('#{0} on {1}', i + 1, m.source), m.kind, statusLabel(m.status)].filter(Boolean).join(' · ')),
+          h('p', { class: 'mg-kicker' }, [T('Popular'), m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
           h('h3', { class: 'mg-hero-title' }, m.title),
           m.recent[0] ? h('p', { class: 'mg-hero-latest' }, T('Latest: {0}', shortName(m.recent[0].name)), m.recent[0].date ? h('span', {}, ` · ${when(m.recent[0].date)}`) : null) : null,
           h('div', { class: 'mg-actions' },
@@ -252,20 +298,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
 
   function popularPanel() {
-    const lists = data.popular.filter((p) => p.items.length);
-    if (!lists.length) return null;
-    const pick = lists.find((p) => p.sourceId === popSource) || lists[0];
+    const items = ofKind(data.popular).slice(0, 10);
+    if (!items.length) return null;
     return h('aside', { class: 'mg-pop' },
-      h('h3', { class: 'mg-h3' }, T('Popular')),
-      lists.length > 1 ? h('div', { class: 'mg-pop-tabs' }, lists.map((p) => h('button', {
-        type: 'button', class: 'mg-chip small', 'aria-pressed': String(p === pick), onclick: () => { popSource = p.sourceId; render(); },
-      }, p.source))) : null,
-      h('ol', { class: 'mg-rank' }, pick.items.slice(0, 10).map((m, i) => h('li', {},
+      h('h3', { class: 'mg-h3' }, kind ? T('Popular {0}', kind) : T('Popular')),
+      h('ol', { class: 'mg-rank' }, items.map((m, i) => h('li', {},
         h('button', { type: 'button', class: 'mg-rank-row', onclick: () => openSeries(m) },
           h('b', { class: 'mg-rank-n' }, String(i + 1)),
           cover(m, 'mg-cover mg-cover-sm'),
           h('span', { class: 'mg-rank-text' }, h('span', { class: 'mg-rank-title' }, m.title),
-            h('span', { class: 'mg-poster-sub' }, [m.kind, statusLabel(m.status)].filter(Boolean).join(' · ') || m.source)))))));
+            h('span', { class: 'mg-poster-sub' }, [kind ? null : m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · '))))))));
   }
 
   // ---------- the series sheet ----------
@@ -413,7 +455,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const el = h('div', { class: 'mg-reader', role: 'dialog', 'aria-modal': 'true', 'aria-label': series?.title || T('Reader') });
     document.body.append(el);
     document.documentElement.classList.add('mg-lock');
-    const r = createReader({ el, series, onClose: () => {
+    const r = createReader({ el, series, onStyle: () => { if (active && !query) render(); }, onClose: () => {
       el.remove(); reader = null;
       if (!sheet) document.documentElement.classList.remove('mg-lock');
       loadedAt = 0;
@@ -425,7 +467,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     r.go(chapterId);
   }
 
-  function createReader({ el, series: hint, onClose }) {
+  function createReader({ el, series: hint, onClose, onStyle = () => {} }) {
     let ch = null;            // /api/manga/chapter/:id
     let view = null;
     let at = 0;               // current page
@@ -538,6 +580,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (at >= ch.pages.length) { stage.replaceChildren(endCard()); drawFoot(); queueSave(true); return; }
       const img = h('img', { class: 'mg-r-page', src: ch.pages[at], alt: T('Page {0}', at + 1), decoding: 'async', draggable: 'false' });
       img.addEventListener('error', () => img.classList.add('broken'), { once: true });
+      // Webtoon pages are long slices: fitted to the screen they'd be unreadable, so a tall page fills the width and
+      // scrolls down before the next flip.
+      const fit = () => stage.classList.toggle('tall', img.naturalHeight > img.naturalWidth * 1.9);
+      if (img.complete && img.naturalWidth) fit(); else img.addEventListener('load', fit, { once: true });
+      stage.classList.remove('tall');
+      stage.scrollTop = 0;
       stage.replaceChildren(img);
       for (let i = at + 1; i <= at + 3 && i < ch.pages.length; i++) { const pre = new Image(); pre.decoding = 'async'; pre.src = ch.pages[i]; }
       drawFoot(); queueSave(at === ch.pages.length - 1);
@@ -581,14 +629,21 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
     function settingsMenu() {
       const opt = (label, on, fn) => h('button', { type: 'button', class: 'mg-opt', 'aria-pressed': String(on), onclick: fn }, label);
-      const set = (patch) => { view = { ...view, ...patch }; saveView(ch.series.id, view); draw(); };
+      const kind = ch.series.kind || hint?.kind;
+      const style = readingStyle();
+      // Reading style: for every series (the same setting as on the Read tab). The place in the chapter stays.
+      const setStyle = (v) => { setReadingStyle(v); onStyle(); view = viewFor({ ...ch.series, kind }); draw(); };
+      const setDir = (d) => { store.set(DIR_KEY(ch.series.id), d); view = { ...view, dir: d }; draw(); };
+      const setWidth = (w) => { store.set(WIDTH_KEY, w); view = { ...view, width: w }; draw(); };
+      const labels = STYLE_LABELS();
       return h('div', { class: 'mg-r-menu', role: 'group', 'aria-label': T('Reading settings') },
-        h('p', { class: 'mg-kicker' }, T('Layout')),
-        h('div', { class: 'mg-opts' }, opt(T('Long strip'), view.mode === 'strip', () => set({ mode: 'strip' })), opt(T('Pages'), view.mode === 'pages', () => set({ mode: 'pages' }))),
+        h('p', { class: 'mg-kicker' }, T('Reading style')),
+        h('div', { class: 'mg-opts' }, STYLES.map((v) => opt(labels[v], style === v, () => setStyle(v)))),
+        style === 'auto' ? h('p', { class: 'mg-r-hint' }, T('Manga flips like a book; manhwa and manhua scroll.')) : null,
         view.mode === 'pages' ? h('p', { class: 'mg-kicker' }, T('Direction')) : h('p', { class: 'mg-kicker' }, T('Width')),
         view.mode === 'pages'
-          ? h('div', { class: 'mg-opts' }, opt(T('Right to left'), view.dir === 'rtl', () => set({ dir: 'rtl' })), opt(T('Left to right'), view.dir === 'ltr', () => set({ dir: 'ltr' })))
-          : h('div', { class: 'mg-opts' }, opt(T('Fit'), view.width === 'fit', () => set({ width: 'fit' })), opt(T('Narrow'), view.width === 'narrow', () => set({ width: 'narrow' })), opt(T('Full'), view.width === 'full', () => set({ width: 'full' }))));
+          ? h('div', { class: 'mg-opts' }, opt(T('Right to left'), view.dir === 'rtl', () => setDir('rtl')), opt(T('Left to right'), view.dir === 'ltr', () => setDir('ltr')))
+          : h('div', { class: 'mg-opts' }, opt(T('Fit'), view.width === 'fit', () => setWidth('fit')), opt(T('Narrow'), view.width === 'narrow', () => setWidth('narrow')), opt(T('Full'), view.width === 'full', () => setWidth('full'))));
     }
 
     function drawFoot() {

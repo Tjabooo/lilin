@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceName, kindOf, roundRobin, resumeOf, unreadAfter, enabled, allowed } from '../src/manga.js';
+import { sourceName, kindOf, roundRobin, titleKey, resumeOf, unreadAfter, enabled, allowed } from '../src/manga.js';
 import { shortName, defaultView, when } from '../public/manga.js';
 
 test('source names lose their language tag', () => {
@@ -24,6 +24,14 @@ test('sources are mixed one at a time, without repeats', () => {
   assert.deepEqual(roundRobin([a, b]).map((x) => x.id), [1, 10, 2, 3]);
   assert.deepEqual(roundRobin([a, b], 2).map((x) => x.id), [1, 10]);
   assert.deepEqual(roundRobin([]), []);
+});
+
+test('the same series from two sources shows once, from the first source', () => {
+  assert.equal(titleKey('Solo Leveling: Ragnarok!'), titleKey('solo leveling ragnarok'));
+  assert.equal(titleKey('A Sip of Poison'), titleKey('Sip of Poison'));
+  const flame = [{ id: 1, title: "Omniscient Reader's Viewpoint" }, { id: 2, title: 'Blue Lock' }];
+  const fire = [{ id: 7, title: 'Omniscient Readers Viewpoint' }, { id: 8, title: 'Vagabond' }];
+  assert.deepEqual(roundRobin([flame, fire]).map((x) => x.id), [1, 2, 8]);
 });
 
 test('the place: a half-read chapter at its page, a finished one moves on', () => {
@@ -68,6 +76,10 @@ test('reader: short chapter names, the default layout per type, ages', () => {
   assert.equal(defaultView('Manga').dir, 'rtl');
   assert.equal(defaultView('Manhwa').mode, 'strip');
   assert.equal(defaultView(null).mode, 'strip');
+  // the reading style setting wins over the type; flipping goes left to right for anything but manga
+  assert.equal(defaultView('Manhwa', 'pages').mode, 'pages');
+  assert.equal(defaultView('Manhwa', 'pages').dir, 'ltr');
+  assert.equal(defaultView('Manga', 'strip').mode, 'strip');
   const now = Date.UTC(2026, 11, 13, 12);
   assert.equal(when(now - 3 * 3600000, now), '3 h ago');
   assert.equal(when(0, now), '');

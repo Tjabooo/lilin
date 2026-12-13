@@ -22,7 +22,7 @@ const SEARCH_TTL = 10 * MIN;
 const DETAILS_TTL = 12 * HOUR;   // a series' description, genres, status
 const CHAPTERS_TTL = 30 * MIN;   // its chapter list (Suwayomi's own updater also refreshes followed ones)
 const PAGES_TTL = 6 * HOUR;
-const WARM_AT_ONCE = 2;          // chapter lists fetched in the background at the same time
+const WARM_AT_ONCE = 3;          // series fetched in the background at the same time (chapters, or the type)
 
 export const baseUrl = () => String(process.env.MANGA_URL || '').trim().replace(/\/+$/, '');
 export const enabled = () => Boolean(baseUrl()) && !/^(off|0|false|no)$/i.test(String(process.env.MANGA || '').trim());
@@ -53,13 +53,22 @@ export function kindOf(genres, source = '') {
   return null;
 }
 
-// Several sources' lists as one: first of each, then second of each, … without repeats.
+// "Solo Leveling: Ragnarok!" → "sololevelingragnarok": the same series from two sources counts once.
+export const titleKey = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/^\s*(?:the|an?)\s+/, '').replace(/[^a-z0-9]+/g, '');
+
+// Several sources' lists as one: first of each, then second of each, … The same series (by id or by title) once,
+// from the source listed first.
 export function roundRobin(lists, cap = Infinity) {
   const out = [], seen = new Set();
   for (let i = 0; out.length < cap && lists.some((l) => i < l.length); i++) {
     for (const l of lists) {
       const x = l[i];
-      if (x && !seen.has(x.id)) { seen.add(x.id); out.push(x); if (out.length >= cap) break; }
+      if (!x) continue;
+      const key = x.title ? titleKey(x.title) : null;
+      if (seen.has(x.id) || (key && seen.has(key))) continue;
+      seen.add(x.id); if (key) seen.add(key);
+      out.push(x);
+      if (out.length >= cap) break;
     }
   }
   return out;
@@ -141,7 +150,7 @@ function card(m, source) {
   const name = source?.name || '';
   return {
     id: m.id, title: m.title, source: name, sourceId: String(m.sourceId || source?.id || ''),
-    kind: kindOf(m.genre, name), status: m.status && m.status !== 'UNKNOWN' ? m.status.toLowerCase() : null,
+    kind: kindFor(m, name), status: m.status && m.status !== 'UNKNOWN' ? m.status.toLowerCase() : null,
     cover: `/api/manga/cover/${m.id}`,
     recent: recent.get(m.id)?.chapters || (m.latestUploadedChapter ? [chapterOut(m.latestUploadedChapter)] : []),
   };
@@ -170,29 +179,60 @@ async function listing(sourceId, type, page = 1, query = '') {
   try { return await entry.pending; } catch (e) { lists.delete(key); throw e; } finally { entry.pending = null; }
 }
 
-// Chapter lists for the cards on screen, fetched a few at a time in the background, so Latest updates can show
-// each series' newest chapters (the sources' lists only say which series updated).
-const warmQueue = [];
+// Manga, manhwa or manhua per series. Sources' lists rarely say (only Asura-like webtoon sites are obvious), but a
+// series' full details carry it ("Japanese", "Manhua", "Manhwa"), so each series is looked up once in the background
+// and its type kept in the database: '' = looked, no telling.
+let kinds = null;
+const kindMap = () => {
+  if (!kinds) { kinds = new Map(); for (const r of db().prepare('SELECT manga_id, kind FROM manga_kind').all()) kinds.set(r.manga_id, r.kind); }
+  return kinds;
+};
+function rememberKind(id, kind) {
+  if (kindMap().get(id) === (kind || '')) return;
+  kinds.set(id, kind || '');
+  db().prepare('INSERT INTO manga_kind (manga_id, kind, at) VALUES (?, ?, ?) ON CONFLICT (manga_id) DO UPDATE SET kind = excluded.kind, at = excluded.at').run(id, kind || '', Date.now());
+}
+function kindFor(m, source) {
+  const k = kindOf(m.genre, source);
+  if (k) { if (kindMap().get(m.id) !== k) rememberKind(m.id, k); return k; }
+  return kindMap().get(m.id) || null;
+}
+const kindKnown = (id) => kindMap().has(id);
+
+// The cards on screen, fetched a few at a time in the background: Latest updates' newest chapters (the sources'
+// lists only say which series updated) and every card's type.
+const warmQueue = new Map(); // id → wants chapters
 let warming = 0;
-function warm(ids) {
+function warm(ids, { chapters = true } = {}) {
   for (const id of ids) {
     const r = recent.get(id);
-    if ((r && Date.now() - r.at < CHAPTERS_TTL) || warmQueue.includes(id)) continue;
-    warmQueue.push(id);
+    const wantChapters = chapters && !(r && Date.now() - r.at < CHAPTERS_TTL);
+    if (!wantChapters && kindKnown(id)) continue;
+    if (warmQueue.size >= 600 && !warmQueue.has(id)) break;
+    warmQueue.set(id, Boolean(warmQueue.get(id)) || wantChapters);
   }
-  while (warming < WARM_AT_ONCE && warmQueue.length) {
-    const id = warmQueue.shift();
+  while (warming < WARM_AT_ONCE && warmQueue.size) {
+    const [id, wantChapters] = warmQueue.entries().next().value;
+    warmQueue.delete(id);
+    const details = !kindKnown(id);
+    if (!details && !wantChapters) continue;
     warming++;
-    refreshSeries(id, { details: false }).catch(() => recent.set(id, { at: Date.now(), chapters: recent.get(id)?.chapters || [] }))
+    refreshSeries(id, { details, chapters: wantChapters })
+      .catch(() => {
+        if (wantChapters) recent.set(id, { at: Date.now(), chapters: recent.get(id)?.chapters || [] });
+        if (details) rememberKind(id, ''); // a source that won't answer: don't ask again on every visit
+      })
       .finally(() => { warming--; warm([]); });
   }
 }
 
-// Fetches a series from its source (details and/or chapters) and notes its newest chapters.
+// Fetches a series from its source (details and/or chapters), notes its type and its newest chapters.
 async function refreshSeries(id, { details = true, chapters = true } = {}) {
   const d = await gql(`mutation($id: Int!, $m: Boolean!, $c: Boolean!) {
-    fetchMangaAndChapters(input: { id: $id, fetchManga: $m, fetchChapters: $c }) { chapters { ${CHAPTER} } } }`,
+    fetchMangaAndChapters(input: { id: $id, fetchManga: $m, fetchChapters: $c }) { manga { id genre source { displayName } } chapters { ${CHAPTER} } } }`,
   { id, m: details, c: chapters }, { timeout: 40000 });
+  const m = d.fetchMangaAndChapters.manga;
+  if (details && m) rememberKind(id, kindOf(m.genre, sourceName(m.source?.displayName)));
   const list = (d.fetchMangaAndChapters.chapters || []).slice().sort((a, b) => a.sourceOrder - b.sourceOrder);
   if (chapters) recent.set(id, { at: Date.now(), chapters: list.slice(-3).reverse().map(chapterOut) });
   if (recent.size > 3000) recent.delete(recent.keys().next().value);
@@ -210,7 +250,8 @@ const db = () => {
       CREATE TABLE IF NOT EXISTS manga_read (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, chapter_id INTEGER NOT NULL,
         page INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
         PRIMARY KEY (user_id, chapter_id));
-      CREATE INDEX IF NOT EXISTS manga_read_recent ON manga_read (user_id, at);`);
+      CREATE INDEX IF NOT EXISTS manga_read_recent ON manga_read (user_id, at);
+      CREATE TABLE IF NOT EXISTS manga_kind (manga_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL);`);
     ready = true;
   }
   return d;
@@ -271,26 +312,25 @@ async function cardsFor(ids) {
 
 // ---------- what the routes call ----------
 
-// The Read tab: sources, Latest updates (all sources mixed, or one), Popular per source, and the person's shelf.
+// The Read tab: Latest updates and Popular from every source mixed into one list each (the same series once), each
+// card with its type (the tab filters by manga / manhwa / manhua), and the person's shelf. `down`: sources that
+// didn't answer.
 export async function home(user, sourceId = null) {
   const all = await sources();
-  if (!all.length) return { sources: [], latest: [], popular: [], shelf: await shelf(user), empty: true };
+  if (!all.length) return { sources: [], latest: [], popular: [], down: [], shelf: await shelf(user), empty: true };
   const picked = sourceId ? all.filter((s) => s.id === String(sourceId)) : all;
   const results = await Promise.all(picked.map(async (s) => {
     const [latest, popular] = await Promise.all([
       s.latest ? listing(s.id, 'LATEST').catch((e) => ({ items: [], error: e.message })) : { items: [] },
       listing(s.id, 'POPULAR').catch((e) => ({ items: [], error: e.message })),
     ]);
-    return { s, latest: latest.items.map((m) => card(m, s)), popular: popular.items.map((m) => card(m, s)), error: latest.error && popular.error ? popular.error : null };
+    return { s, latest: latest.items.map((m) => card(m, s)), popular: popular.items.map((m) => card(m, s)), down: Boolean(latest.error && popular.error) };
   }));
-  const latest = roundRobin(results.map((r) => r.latest), sourceId ? 48 : 36);
-  warm(latest.slice(0, 24).map((m) => m.id));
-  return {
-    sources: all,
-    latest,
-    popular: results.map((r) => ({ source: r.s.name, sourceId: r.s.id, items: r.popular.slice(0, 20), error: r.error })),
-    shelf: await shelf(user),
-  };
+  const latest = roundRobin(results.map((r) => r.latest), 72);
+  const popular = roundRobin(results.map((r) => r.popular), 100);
+  warm(latest.map((m) => m.id));
+  warm(popular.map((m) => m.id), { chapters: false });
+  return { sources: all, latest, popular, down: results.filter((r) => r.down).map((r) => r.s.name), shelf: await shelf(user) };
 }
 
 // Continue reading + Following, for the top of the Read tab.
@@ -326,23 +366,26 @@ export async function browse(sourceId, type, page) {
   const t = type === 'latest' && s.latest ? 'LATEST' : 'POPULAR';
   const d = await listing(s.id, t, Math.max(1, Math.min(200, Number(page) || 1)));
   const items = d.items.map((m) => card(m, s));
-  if (t === 'LATEST') warm(items.slice(0, 24).map((m) => m.id));
+  warm(items.map((m) => m.id), { chapters: t === 'LATEST' });
   return { source: s, type: t.toLowerCase(), items, hasNext: d.hasNext };
 }
 
-// Every source at once; each answers on its own (a slow or blocked one doesn't hold up the rest).
+// Every source at once; each answers on its own (a slow or blocked one doesn't hold up the rest). One list, the
+// same series once; types fill in on a second look a few seconds later.
 export async function search(q, sourceId = null) {
   const query = String(q || '').trim().slice(0, 120);
-  if (!query) return { query, results: [] };
+  if (!query) return { query, items: [], down: [] };
   const all = await sources();
   const picked = sourceId ? all.filter((s) => s.id === String(sourceId)) : all;
   const results = await Promise.all(picked.map(async (s) => {
     try {
       const d = await Promise.race([listing(s.id, 'SEARCH', 1, query), new Promise((_, no) => setTimeout(() => no(fail(504, 'Too slow to answer.')), 15000))]);
-      return { source: s.name, sourceId: s.id, items: d.items.slice(0, 30).map((m) => card(m, s)) };
-    } catch (e) { return { source: s.name, sourceId: s.id, items: [], error: e.message }; }
+      return { s, items: d.items.slice(0, 30).map((m) => card(m, s)) };
+    } catch { return { s, items: [], down: true }; }
   }));
-  return { query, results };
+  const items = roundRobin(results.map((r) => r.items), 120);
+  warm(items.map((m) => m.id), { chapters: false });
+  return { query, items, down: results.filter((r) => r.down).map((r) => r.s.name) };
 }
 
 // A series page: details, every chapter (newest first for the list), the person's place and Follow.

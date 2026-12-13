@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-13-read-types",
+  "date": "2026-12-13",
+  "title": "Read: by type, in your style",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Manga, manhwa or manhua",
+      "text": "The Read tab now sorts by type instead of by site: pick Manga, Manhwa or Manhua at the top and Latest updates, Popular and search show only that. The same series from two sites shows up once."
+    },
+    {
+      "kind": "new",
+      "title": "Pick your reading style",
+      "text": "Choose how you read on the Read tab or with the cog in the reader: Flip pages like a book, Scroll down one long strip, or Automatic (manga flips, manhwa and manhua scroll). Long webtoon pages fill the screen's width and scroll before you flip."
+    }
+  ]
+},
+{
   "id": "2026-12-13-read-tab",
   "date": "2026-12-13",
   "title": "Read manga, manhwa and manhua",
