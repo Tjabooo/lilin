@@ -1430,7 +1430,7 @@ async function svtLockedAdd(user, title, seasons, episodes) {
 let libraryCache = { at: 0, items: [] };
 let libraryScan = null;
 let libraryRevision = 0;
-function invalidateLibrary() { libraryCache.at = 0; libraryRevision++; live.publish('library'); }
+function invalidateLibrary() { libraryCache.at = 0; libraryRevision++; live.publish('library'); kickTravelWaits(); }
 let libraryIds = null; // what the last scan found, so files added or removed outside Lilin show up live
 
 // stale: the page's library (libraryView) takes the last finished scan while a new one runs. Busy times
@@ -3742,6 +3742,43 @@ async function travelSource(kind, id) {
   const subs = langs.map((lang) => ({ lang, read: () => subtitles.readSubtitle(subtitles.findSidecar(source, lang) ? source : served, lang) }));
   return { source, subs };
 }
+// Phone copies asked for while the episode was still downloading (travel.js travel_wait): once the episode is in the
+// person's library and finished (not a file qBittorrent is still writing), the real copy is asked for and the wait goes.
+var travelWaitTimer = null, travelWaitRunning = false; // var: invalidateLibrary can run before this line
+function kickTravelWaits(delay = 15_000) {
+  if (travelWaitTimer) return;
+  travelWaitTimer = setTimeout(() => { travelWaitTimer = null; resolveTravelWaits().catch((err) => console.warn(`[travel] waits: ${err.message}`)); }, delay);
+  travelWaitTimer.unref?.();
+}
+async function resolveTravelWaits() {
+  if (travelWaitRunning) return;
+  const waits = travel.allWaits();
+  if (!waits.length) return;
+  travelWaitRunning = true;
+  try {
+    const items = await scanLibrary();
+    const touched = new Set();
+    for (const w of waits) {
+      const user = accounts.userById(w.user_id);
+      if (!user) { travel.dropWait(w); continue; }
+      const have = await haveEpisodes(w.show, w.season, user, null, { tmdbId: w.tmdb_id });
+      if (!have.has(w.episode) || have.queued.has(w.episode)) continue;
+      const file = ((await libraryVisibleItems(items, user)) || [])
+        .find((i) => i.season === w.season && i.episode === w.episode && ofShowItem(i, w.show, w.tmdb_id));
+      if (!file) continue;
+      try {
+        await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title }], w.quality);
+        travel.dropWait(w);
+        touched.add(w.user_id);
+      } catch (err) { console.warn(`[travel] wait for ${w.title}: ${err.message}`); }
+    }
+    for (const userId of touched) live.publish('travel', { audience: 'user', userId });
+  } finally { travelWaitRunning = false; }
+}
+setInterval(() => kickTravelWaits(0), 3 * 60_000).unref();
+const travelWaitItem = (row) => ({ kind: 'wait', id: TravelStore.waitId(row), quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
+  title: row.title, requestedAt: row.requested_at, downloadedAt: null, duration: null, estimate: null, state: 'waiting', url: null });
+const travelItems = (userId) => [...travel.waitsFor(userId).map(travelWaitItem), ...travel.rowsFor(userId).map(travelItem)];
 const travelUrl = (row) => `/api/travel/file/${row.copy_key}/${encodeURIComponent(travelName(row.title, row.quality))}`;
 function travelItem(row) {
   const copy = travel.copyState(row.copy_key);
@@ -7551,12 +7588,25 @@ async function handleApi(req, res, url) {
       try { await travel.request(user.id, items, quality); } catch (e) { throw e instanceof HttpError ? e : new HttpError(e.status || 500, e.message); }
       activity.record(req, 'travel', `${items.length === 1 ? items[0].title || 'a video' : `${items.length} videos`} for a phone (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
     }
-    return sendJson(res, 200, { items: travel.rowsFor(user.id).map(travelItem) });
+    return sendJson(res, 200, { items: travelItems(user.id) });
+  }
+  // A phone copy of an episode that's still downloading: made as soon as it lands.
+  if (p === '/api/travel/wait' && req.method === 'POST') {
+    const body = await readJson(req);
+    const quality = String(body.quality || '');
+    const seasonNo = Number(body.season), episode = Number(body.episode), tmdbId = Number(body.tmdbId) || null;
+    const show = shows.showKey(String(body.show || ''));
+    if (!show || !Number.isInteger(seasonNo) || seasonNo < 0 || !Number.isInteger(episode) || episode < 0) throw new HttpError(400, 'Invalid episode.');
+    try { travel.wait(user.id, { tmdbId, show, season: seasonNo, episode, title: String(body.title || '').slice(0, 160) }, quality); }
+    catch (e) { throw new HttpError(e.status || 500, e.message); }
+    activity.record(req, 'travel', `${body.title || 'an episode'} for a phone when it’s downloaded (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
+    kickTravelWaits(2000); // already there: no need to wait for the next check
+    return sendJson(res, 200, { items: travelItems(user.id) });
   }
   if (p === '/api/travel/remove' && req.method === 'POST') {
     const body = await readJson(req);
     travel.remove(user.id, String(body.kind || ''), String(body.id || ''), String(body.quality || ''));
-    return sendJson(res, 200, { items: travel.rowsFor(user.id).map(travelItem) });
+    return sendJson(res, 200, { items: travelItems(user.id) });
   }
   if ((m = p.match(/^\/api\/travel\/file\/([a-f0-9]{24})(?:\/[^/]*)?$/))) {
     const row = travel.rowByKey(user.id, m[1]);

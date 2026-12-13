@@ -877,6 +877,29 @@ function openTravelSeason(files, label, opener) {
   travelOverlay(opener, draw);
 }
 
+// An episode that's still downloading: pick a size now, the server makes the copy as soon as it lands (ebi 2026-12-14).
+function openTravelWait({ show, tmdbId, season, episode, title }, opener) {
+  const sizes = [['small', T('Small · 480p'), T('About 230 MB per half hour')], ['standard', T('Standard · 720p'), T('About 520 MB per half hour')]];
+  function draw() {
+    const waiting = (q) => travelView.items.find((i) => i.kind === 'wait' && i.title === title && i.quality === q);
+    $('#picker-body').replaceChildren(
+      h('h2', { id: 'picker-title' }, T('Download to phone')),
+      h('p', { class: 'muted picker-sub' }, title),
+      h('ul', { class: 'rows travel-list' }, sizes.map(([quality, label, note]) => h('li', { class: 'row travel-row' },
+        h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, label),
+          h('div', { class: 'row-meta' }, [note, waiting(quality) && T('Starts when the download finishes')].filter(Boolean).map((t) => h('span', {}, t)))),
+        h('div', { class: 'row-actions' }, waiting(quality) ? null : h('button', { type: 'button', class: 'chip', onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { travelView.items = (await api('/api/travel/wait', jsonPost({ show, tmdbId, season, episode, title, quality }))).items; travelView.loaded = true; } catch (err) { toast(err.message); }
+          draw();
+        } }, T('Make it when ready')))))),
+      h('p', { class: 'muted travel-note' }, T('This episode is still downloading. Pick a size and the server makes your phone copy as soon as it’s here (with notifications on, you’ll hear when it’s ready). Full quality can be downloaded once it’s finished.')),
+      travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry', onclick: () => openTravelList() }, T('All phone copies')) : '');
+  }
+  travelOverlay(opener, draw);
+  if (!travelView.loaded) loadTravel();
+}
+
 // Phone copies as rows, with Download buttons as copies finish: in the For your phone sheet and House › Downloads.
 function travelRows(items, redraw) {
   return items.map((item) => h('li', { class: 'row travel-row' },
@@ -3103,9 +3126,11 @@ function episodeRowOf(c, row, hide) {
     return h('li', { class: `ep ${got ? 'is-here' : 'is-missing'} pending-episode`, 'data-episode': k, 'data-transfer-hash': d.hash, 'data-episode-number': part.episode, 'data-episode-season': part.season },
       press || h('div', { class: 'ep-art' }, art),
       body([got && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), line]),
-      (tools || startable) && rowMenu(T('More for {0}', name), [
+      (tools || startable || (k != null && season != null)) && rowMenu(T('More for {0}', name), [
         mark(null),
         ...(startable ? queueItems() : []), // queue
+        k != null && season != null && [icon('phone'), T('Download to phone'), (o) => openTravelWait({ show: c.t.title, tmdbId: tvT.id ?? null, season, episode: k,
+          title: travelTitle({ title: c.t.title, season, episode: k }) }, o)],
         tools && [icon('download'), T('Download details'), (o) => openTransferDetails({ ...(c.entryNow() || { key: `title:${c.t.title}`, name: c.t.title }), transfers: [d] }, o)],
       ]));
   }

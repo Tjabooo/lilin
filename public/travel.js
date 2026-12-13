@@ -22,6 +22,7 @@ export function stateWords(item) {
     case 'ready': return T('Ready to download');
     case 'making': return item.percent != null ? T('Making it… {0}%', item.percent) : T('Making it…');
     case 'queued': return T('Waiting its turn');
+    case 'waiting': return T('Starts when the download finishes');
     case 'failed': return T('Couldn’t make it{0}', item.error ? `: ${item.error}` : '');
     default: return T('Not made yet');
   }
@@ -31,7 +32,7 @@ export function stateWords(item) {
 export function travelSummary(items, count) {
   if (!items?.length) return '';
   const ready = items.filter((i) => i.state === 'ready').length;
-  const busy = items.filter((i) => i.state === 'making' || i.state === 'queued').length;
+  const busy = items.filter((i) => i.state === 'making' || i.state === 'queued' || i.state === 'waiting').length;
   const failed = items.filter((i) => i.state === 'failed').length;
   return [count || T('{0} for your phone', items.length), ready && T('{0} ready', ready), busy && T('{0} being made', busy), failed && T('{0} failed', failed)]
     .filter(Boolean).join(' · ');
@@ -39,6 +40,6 @@ export function travelSummary(items, count) {
 
 // Newest request first, but what can be downloaded now on top.
 export function travelOrder(items) {
-  const rank = { ready: 0, making: 1, queued: 2, failed: 3, none: 4 };
-  return [...items].sort((a, b) => (rank[a.state] ?? 5) - (rank[b.state] ?? 5) || (b.requestedAt || 0) - (a.requestedAt || 0));
+  const rank = { ready: 0, making: 1, queued: 2, waiting: 3, failed: 4, none: 5 };
+  return [...items].sort((a, b) => (rank[a.state] ?? 6) - (rank[b.state] ?? 6) || (b.requestedAt || 0) - (a.requestedAt || 0));
 }

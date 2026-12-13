@@ -1,4 +1,13 @@
 {
+  "2026-12-14-phone-while-downloading": {
+    "title": "Telefonkopior av avsnitt som laddas ner",
+    "items": {
+      "Download to phone before it's here": {
+        "title": "Ladda ner till telefonen innan det är här",
+        "text": "Ett avsnitt som fortfarande laddas ner har nu Ladda ner till telefonen i sin ⋯-meny. Välj Liten eller Standard så skapas telefonkopian så fort avsnittet kommer, och du får en avisering när den är klar."
+      }
+    }
+  },
   "2026-12-14-comics-tab": {
     "title": "Läs heter nu Manga",
     "items": {

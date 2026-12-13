@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-phone-while-downloading",
+  "date": "2026-12-14",
+  "title": "Phone copies of episodes still downloading",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Download to phone before it's here",
+      "text": "An episode that's still downloading now has Download to phone in its ⋯ menu. Pick Small or Standard and your phone copy is made as soon as the episode arrives; you get a notification when it's ready."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-tab",
   "date": "2026-12-14",
   "title": "Read is now Comics",

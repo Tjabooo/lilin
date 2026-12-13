@@ -175,7 +175,11 @@ export class TravelStore {
         user_id INTEGER NOT NULL, kind TEXT NOT NULL, media_id TEXT NOT NULL, quality TEXT NOT NULL,
         title TEXT NOT NULL, copy_key TEXT NOT NULL, duration REAL, audio INTEGER NOT NULL DEFAULT 1,
         requested_at INTEGER NOT NULL, downloaded_at INTEGER,
-        PRIMARY KEY (user_id, kind, media_id, quality));`);
+        PRIMARY KEY (user_id, kind, media_id, quality));
+      CREATE TABLE IF NOT EXISTS travel_wait (
+        user_id INTEGER NOT NULL, tmdb_id INTEGER, show TEXT NOT NULL, season INTEGER NOT NULL, episode INTEGER NOT NULL,
+        quality TEXT NOT NULL, title TEXT NOT NULL, requested_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, show, season, episode, quality));`);
     fs.mkdirSync(dir, { recursive: true });
     this.cleanTemps();
   }
@@ -248,7 +252,34 @@ export class TravelStore {
     return out;
   }
 
+  // ---- Waiting copies: an episode still downloading (ebi 2026-12-14). The server makes the copy once the file lands
+  // (server.js resolveTravelWaits); until then it shows in the phone list as "Waiting for the download".
+  static waitId(row) { return `${row.season}x${row.episode}-${Buffer.from(row.show).toString('base64url')}`; }
+  waitsFor(userId) {
+    return this.db.prepare('SELECT * FROM travel_wait WHERE user_id = ? ORDER BY requested_at DESC').all(userId);
+  }
+  allWaits() { return this.db.prepare('SELECT * FROM travel_wait ORDER BY requested_at').all(); }
+  wait(userId, { tmdbId = null, show, season, episode, title }, quality) {
+    if (!validQuality(quality)) throw Object.assign(new Error('Choose Small or Standard.'), { status: 400 });
+    const have = this.db.prepare('SELECT (SELECT COUNT(*) FROM travel WHERE user_id = ?) + (SELECT COUNT(*) FROM travel_wait WHERE user_id = ?) AS n').get(userId, userId).n;
+    if (have >= MAX_PER_PERSON) {
+      throw Object.assign(new Error(`You can keep ${MAX_PER_PERSON} phone copies at a time. Remove some you’ve finished with first.`), { status: 409 });
+    }
+    const name = String(title || show).replace(/\s+/g, ' ').trim().slice(0, 160);
+    this.db.prepare(`INSERT INTO travel_wait (user_id, tmdb_id, show, season, episode, quality, title, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, show, season, episode, quality) DO UPDATE SET title = excluded.title, tmdb_id = excluded.tmdb_id, requested_at = excluded.requested_at`)
+      .run(userId, tmdbId, show, season, episode, quality, name, this.now());
+  }
+  dropWait(row) {
+    this.db.prepare('DELETE FROM travel_wait WHERE user_id = ? AND show = ? AND season = ? AND episode = ? AND quality = ?')
+      .run(row.user_id, row.show, row.season, row.episode, row.quality);
+  }
+
   remove(userId, kind, id, quality) {
+    if (kind === 'wait') {
+      for (const row of this.waitsFor(userId)) if (TravelStore.waitId(row) === id && row.quality === quality) this.dropWait(row);
+      return;
+    }
     this.db.prepare('DELETE FROM travel WHERE user_id = ? AND kind = ? AND media_id = ? AND quality = ?').run(userId, kind, id, quality);
     this.sweep();
   }
@@ -276,6 +307,8 @@ export class TravelStore {
   sweep() {
     const cutoff = this.now() - this.keepDays * DAY;
     this.db.prepare('DELETE FROM travel WHERE MAX(requested_at, COALESCE(downloaded_at, 0)) < ?').run(cutoff);
+    // A download that never finishes: the wait goes after twice the keep time.
+    this.db.prepare('DELETE FROM travel_wait WHERE requested_at < ?').run(this.now() - 2 * this.keepDays * DAY);
     const wanted = new Set(this.db.prepare('SELECT DISTINCT copy_key FROM travel').all().map((r) => r.copy_key));
     let files = [];
     try { files = fs.readdirSync(this.dir); } catch { return; }
