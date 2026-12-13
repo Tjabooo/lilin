@@ -71,6 +71,7 @@ import { createGettingReady } from './getting-ready.js';
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: the owner's sheet about a title's files (its ⋯ menu)
 import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
+import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -254,7 +255,14 @@ function fmtAgo(ms) {
   return (yrs > 1 ? T('{0} years ago', yrs) : T('{0} year ago', yrs));
 }
 const pad2 = (n) => String(n).padStart(2, '0');
-const episodeLabel = (f) => (f.season != null ? f.episode != null ? T('S{0} E{1}', pad2(f.season), pad2(f.episode)) : T('Season {0}', f.season) : null);
+// A library episode of a show whose season has its own TMDB name reads "Fourth Stage E08" (Initial D: TMDB's season 3).
+const showSeasonTitle = (f) => (f.show ? seasonTitle(state.libraryShows.find((x) => x.id === f.show)?.seasons?.find((x) => x.number === f.season)?.name) : null);
+const episodeLabel = (f) => {
+  if (f.season == null) return null;
+  const named = showSeasonTitle(f);
+  if (f.episode == null) return named || T('Season {0}', f.season);
+  return named ? `${named} ${T('E{0}', pad2(f.episode))}` : T('S{0} E{1}', pad2(f.season), pad2(f.episode));
+};
 const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
 
@@ -11546,12 +11554,22 @@ const SESSION_GAP = 60 * 60000; // events further apart than this start a new ca
 const EXIT_TWIN_MS = 2 * 60000; // the same video closed twice this close together reads as one leaving
 const SYSTEM_USER = 'Lilin';    // clean-ups and other things the server does by itself
 
-// "House S04 E08" → { show: 'House', season: 4, ep: 8 }
+// "House S04 E08" (or a download's "House season 4, episode 8") → { show: 'House', season: 4, ep: 8 }
 function episodeOf(title) {
-  const m = /^(.*) S(\d+) E(\d+)$/.exec(title);
+  const m = /^(.*) S(\d+) E(\d+)$/.exec(title) || /^(.*) season (\d+), episode (\d+)$/.exec(title);
   return m ? { show: m[1], season: Number(m[2]), ep: Number(m[3]) } : null;
 }
 // [8, 9, 10, 12] → "E08–E10, E12"
+// "Initial D S03" or, when TMDB names the season, "Initial D · Fourth Stage" (the server sends the names with the feed).
+function activitySeason(show, season) {
+  const named = state.activity?.seasonNames?.[show]?.[season];
+  return named ? `${show} · ${named}` : `${show} S${pad2(season)}`;
+}
+// A "Show S03 E08" title (Watching now) with the season's name when it has one.
+function activityTitle(title) {
+  const ep = episodeOf(String(title || ''));
+  return ep ? `${activitySeason(ep.show, ep.season)} E${pad2(ep.ep)}` : title;
+}
 function episodeRanges(eps) {
   const list = [...new Set(eps)].sort((a, b) => a - b);
   const out = [];
@@ -11661,7 +11679,7 @@ function sessionLines(events) {
     lines.set(key, line);
   }
   return [...lines.values()].sort((a, b) => b.at - a.at).map((l) => {
-    const label = l.ep ? `${l.ep.show} S${pad2(l.ep.season)} ${episodeRanges(l.ep.eps)}` : l.subject;
+    const label = l.ep ? `${activitySeason(l.ep.show, l.ep.season)} ${episodeRanges(l.ep.eps)}` : l.subject;
     return { ...l, label, detail: l.action === 'subtitles' && l.lang ? `${l.lang} subtitles for ${label}` : label };
   });
 }
@@ -11692,7 +11710,7 @@ function activityTitleRef(l) {
   if (!ACTIVITY_TITLE_ACTIONS.has(l.action)) return null;
   const label = String(l.label || '').trim();
   if (!label || RELEASE_NAME.test(label) || /^\d+ (?:videos|episodes)$|^a (?:torrent|\.torrent|video)|\(SVT Play\)$|^TMDB /.test(label)) return null;
-  const ep = l.ep || /^(.*?) S\d+ E\d+/.exec(label);
+  const ep = l.ep || /^(.*?) S\d+ E\d+/.exec(label) || /^(.*?) season \d+(?:,|$)/.exec(label); // downloads: "Show season 3" / "…, episode 8"
   if (ep) return { title: l.ep ? l.ep.show : ep[1], year: null, type: 'tv' };
   const m = /^(.*) \((\d{4})\)$/.exec(label);
   return m ? { title: m[1], year: Number(m[2]), type: null } : { title: label, year: null, type: null };
@@ -11703,7 +11721,7 @@ async function openActivityTitle(ref, opener) {
   let t = activityTitleFound.get(key);
   if (!t) {
     try {
-      const d = await api(`/api/search?q=${encodeURIComponent(ref.title)}`);
+      const d = await api(`/api/search?q=${encodeURIComponent(ref.title)}&from=activity`); // from: not logged as their search
       const named = (d.results || []).filter((r) => (r.type === 'movie' || r.type === 'tv') && (!ref.type || r.type === ref.type)
         && norm(r.title) === norm(ref.title));
       t = named.find((r) => ref.year && Number(r.year) === ref.year) || (ref.year ? named.find((r) => Math.abs(Number(r.year) - ref.year) <= 1) : named[0]);
@@ -11842,7 +11860,7 @@ function activitySummary(events) {
       h('span', { class: 'activity-face' }, people.face(p, { size: 44 }),
         h('span', { class: `activity-dot${Date.now() - p.at < 3 * 60000 ? ' is-on' : ''}`, 'aria-hidden': 'true' })),
       h('span', { class: 'act-person-name' }, personName(p)),
-      p.now ? h('span', { class: `act-person-seen is-watching${nowState(p.now).kind === 'paused' ? ' is-paused' : ''}`, title: p.now.title }, icon(nowState(p.now).kind === 'paused' ? 'pause' : 'play'), p.now.title)
+      p.now ? h('span', { class: `act-person-seen is-watching${nowState(p.now).kind === 'paused' ? ' is-paused' : ''}`, title: activityTitle(p.now.title) }, icon(nowState(p.now).kind === 'paused' ? 'pause' : 'play'), activityTitle(p.now.title))
         : h('span', { class: 'act-person-seen' }, lastSeenText(p.at))))),
     watchingNow(peopleList),
   ].filter(Boolean);
@@ -11883,7 +11901,7 @@ function watchingNow(peopleList) {
           h('span', { class: 'act-now-state' }),
           n.live && h('span', { class: 'act-tag' }, T('Live')),
           n.rate && n.rate !== 1 && h('span', { class: 'act-tag' }, `×${n.rate}`)),
-        h('span', { class: 'act-now-title' }, n.title),
+        h('span', { class: 'act-now-title' }, activityTitle(n.title)),
         !n.live && n.duration > 0 && h('span', { class: 'act-now-bar', 'aria-hidden': 'true' }, h('i', {})),
         h('span', { class: 'act-now-foot' },
           h('span', { class: 'act-now-time' }),

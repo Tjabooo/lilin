@@ -1,4 +1,13 @@
 {
+  "2026-12-13-season-names": {
+    "title": "Säsonger med sina riktiga namn",
+    "items": {
+      "Named seasons in episode labels": {
+        "title": "Säsongsnamn på avsnitten",
+        "text": "När en serie har namn på sina säsonger står det på avsnitten: Initial D:s Fourth Stage heter nu \"Fourth Stage A08\" i stället för \"S03 A08\", som var lätt att ta för Third Stage."
+      }
+    }
+  },
   "2026-12-13-zoom-per-title": {
     "title": "Bildstorlek per film",
     "items": {

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-season-names",
+  "date": "2026-12-13",
+  "title": "Seasons by their real names",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Named seasons in episode labels",
+      "text": "When a show names its seasons, episodes say so: Initial D's Fourth Stage now reads \"Fourth Stage E08\" instead of \"S03 E08\", which was easy to mistake for Third Stage."
+    }
+  ]
+},
+{
   "id": "2026-12-13-zoom-per-title",
   "date": "2026-12-13",
   "title": "Picture size per film",

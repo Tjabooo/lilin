@@ -73,6 +73,7 @@ import { createAndroidTv, isAndroidPath } from './android-tv.js';
 import { innerPath as tvGatewayPath, gatewayAllows as tvGatewayAllows, createPairLimit } from './tv-gateway.js';
 import { createOidc } from './oidc.js';
 import * as shows from './shows.js';
+import { seasonTitle } from '../public/season-names.js'; // TMDB season names worth showing ("Fourth Stage")
 import * as season from './season.js';
 import * as restoreContinue from './restore-continue.js'; // rebuild everyone's Continue watching as downloads after the files are gone
 import { matchesRelease, exactFirst } from './release-match.js';
@@ -4880,6 +4881,20 @@ function searchMeta({ found, meta }) {
   if (title > 0 || (title != null && !(lines > 0))) return { ...meta, results: title };
   return { ...meta, results: lines, mode: 'lines' };
 }
+// Activity's episode lines name the season by TMDB's name when it has a real one ("Initial D · Fourth Stage E08"):
+// { show: { season: name } } for the shows in these lines, from the cached show details (no TMDB calls).
+function activitySeasonNames(lines) {
+  const out = {};
+  for (const line of lines) {
+    const m = /^(?:.* subtitles for )?(.+?) (?:S(\d+) E\d+(?:[–,-].*)?|season (\d+)(?:, .*)?)$/.exec(String(line || ''));
+    if (!m || out[m[1]]) continue;
+    const seasons = shows.knownShow(m[1])?.seasons || {};
+    const named = Object.fromEntries(Object.entries(seasons).map(([n, x]) => [n, seasonTitle(x?.name)]).filter(([, x]) => x));
+    if (Object.keys(named).length) out[m[1]] = named;
+  }
+  return out;
+}
+
 function noteSearch(req, user, mode, q, meta = {}) {
   if (req.viewAs) return; // view as: an owner's searches while looking as someone aren't that person's
   const kind = mode === 'lines' ? 'title' : mode;
@@ -6497,7 +6512,8 @@ async function handleApi(req, res, url) {
   if (p === '/api/activity') {
     if (!asOwner && !activity.isAdmin(req) && !user?.canSeeActivity) throw new HttpError(403, 'Only the server’s owner can see activity.');
     const sp = url.searchParams;
-    return sendJson(res, 200, activity.report({ limit: sp.get('limit'), user: sp.get('user') || null, q: sp.get('q') || '', since: sp.get('since') }));
+    const out = activity.report({ limit: sp.get('limit'), user: sp.get('user') || null, q: sp.get('q') || '', since: sp.get('since') });
+    return sendJson(res, 200, { ...out, seasonNames: activitySeasonNames([...out.events.map((e) => e.detail), ...out.people.map((x) => x.now?.title)]) });
   }
 
   if (p === '/api/status') {
@@ -6748,7 +6764,8 @@ async function handleApi(req, res, url) {
     const svtHits = await svtHitsPromise;
     const results = mergeCatalogueResults(search, answers.map((data) => data.results || []));
     const shown = results.filter(onlyScreen);
-    noteSearch(req, user, 'title', q, { results: shown.length + svtHits.length });
+    // from=activity: Activity opening a title it names, not someone searching
+    if (url.searchParams.get('from') !== 'activity') noteSearch(req, user, 'title', q, { results: shown.length + svtHits.length });
     return sendJson(res, 200, { results: shown.map((x) => mapTitle(x)), svt: svtHits });
   }
   // MAGIc search: titles from a description (magic-search.js, Wikipedia + TMDB); a few seconds
