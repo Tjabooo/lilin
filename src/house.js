@@ -151,6 +151,8 @@ const httpErr = (status, message) => Object.assign(new Error(message), { status 
 const WINDOWS_ENTRY = 'Windows Boot Manager';
 function inWindows(prevEntries) {
   const list = (prevEntries || []).map((e) => ({ ...e, current: false }));
+  // GRUB entries with a custom id reach Lilin as "other": name the Linux one by its title
+  if (!list.some((e) => e.os === 'linux')) for (const e of list) if (e.os === 'other' && /linux/i.test(e.title)) e.os = 'linux';
   const win = list.find((e) => e.os === 'windows');
   if (win) win.current = true;
   else list.push({ title: WINDOWS_ENTRY, os: 'windows', current: true });
@@ -196,7 +198,7 @@ export function bootPoll(req, body) {
         todo = { reboot: true, entry: other };
         // Windows restarts into GRUB's default (Linux): to end up in Windows again, Linux hands over
         const final = m.entries.find((e) => e.title === (p.entry || current?.title));
-        if (windows && final?.os !== 'linux') pending.set(host, { action: 'wake', entry: final?.title || current?.title, at: Date.now() });
+        if (windows && final?.os === 'windows') pending.set(host, { action: 'wake', entry: final?.title || current?.title, at: Date.now() });
       }
     } else if (Date.now() - p.at > WAKE_MS) {
       pending.delete(host);

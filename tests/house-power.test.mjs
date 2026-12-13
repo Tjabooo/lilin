@@ -43,6 +43,16 @@ test('restart from Windows comes back to Windows: Linux hands over after the reb
   assert.deepEqual(windowsPoll(10), { ok: true });
 });
 
+test('a Linux entry GRUB reported as "other" is still Linux, and restarting into it stays there', async () => {
+  bootPoll(req, { host: 'odd', uptime: 600, entries: [{ title: 'Arch Linux', os: 'other' }, { title: 'Windows', os: 'windows' }] });
+  bootPoll(req, { host: 'odd', running: 'windows', uptime: 600 });
+  const pw = (await houseReport()).power.find((p) => p.host === 'odd');
+  assert.deepEqual(pw.entries.map((e) => [e.label, e.os, e.current]), [['Arch Linux', 'linux', false], ['Windows', 'windows', true]]);
+  await powerAction('odd', 'restart', 'Arch Linux');
+  assert.deepEqual(bootPoll(req, { host: 'odd', running: 'windows', uptime: 600 }), { ok: true, reboot: true, entry: 'Arch Linux' });
+  assert.deepEqual(bootPoll(req, { host: 'odd', uptime: 20, entries: [{ title: 'Arch Linux', os: 'other' }, { title: 'Windows', os: 'windows' }] }), { ok: true });
+});
+
 test('Windows polling before Linux ever did gets a stand-in entry', async () => {
   bootPoll(req, { host: 'fresh', running: 'windows', uptime: 50 });
   const pw = (await houseReport()).power.find((p) => p.host === 'fresh');
