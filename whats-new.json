@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-480p",
+  "date": "2026-12-13",
+  "title": "Smoother on slow connections",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "A 480p stream for slow lines",
+      "text": "On a really slow connection (around 2 Mbps, like mobile data far from home) videos used to freeze even on the lighter 720p stream. Lilin now drops to a 480p stream there by itself, so the episode keeps playing. You can also pick 480p by hand in the quality menu."
+    }
+  ]
+},
+{
   "id": "2026-12-13-books",
   "date": "2026-12-13",
   "title": "Books",

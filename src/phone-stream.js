@@ -1,4 +1,4 @@
-// Lighter quality for phones: a live HLS stream of a big video at 1080p or 720p. The original file is
+// Lighter quality for phones: a live HLS stream of a big video at 1080p, 720p or 480p. The original file is
 // never touched or copied. ffmpeg turns the part being watched into 4-second H.264 + stereo AAC pieces
 // in a temporary folder, a few minutes ahead of the player at most, and they are deleted again soon.
 //
@@ -37,10 +37,12 @@ const MAX_RUNNING = Math.max(1, Number(process.env.PHONE_STREAMS_MAX) || 3);
 // until the next restart.
 const NVENC_RETRY_MS = 10 * 60_000;
 
-// kbps. Phones: 1080p is plenty sharp; 720p is the data saver.
+// kbps. Phones: 1080p is plenty sharp; 720p is the data saver; 480p is for lines under ~4 Mbps (dave 12-13: 1.8 Mbps
+// from abroad froze on 720p, the lowest there was).
 export const QUALITIES = {
   1080: { height: 1080, cq: 23, video: 6000, max: 10000, audio: 160 },
   720: { height: 720, cq: 25, video: 2500, max: 4000, audio: 128 },
+  480: { height: 480, cq: 27, video: 950, max: 1500, audio: 96 },
 };
 export const validQuality = (q) => Object.hasOwn(QUALITIES, String(q));
 

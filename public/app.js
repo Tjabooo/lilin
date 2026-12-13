@@ -6939,7 +6939,7 @@ const playsHevc = () => !/\bFirefox\//.test(navigator.userAgent) && Boolean(vide
 // Browsers that play HEVC get the original HEVC video; the rest get the H.264 browser copy when there is one.
 const baseVariant = () => (playsHevc() ? 'browser-hevc' : 'browser');
 // While the phone-quality stream plays, follow-up links (audio choice, back from AirPlay) stay on it.
-const phoneQuality = (session = current) => (session?.quality === '1080' || session?.quality === '720' ? session.quality : null);
+const phoneQuality = (session = current) => (['1080', '720', '480'].includes(session?.quality) ? session.quality : null);
 function browserVariant() { const q = phoneQuality(); return q ? `phone${q}` : baseVariant(); }
 const extraPlayable = () => [...Object.keys(CODEC_MIME).filter(browserPlays), playsHevc() && 'hevc', phoneQuality() && 'phone'].filter(Boolean).join(',');
 
@@ -7679,7 +7679,7 @@ document.addEventListener('click', (e) => { if (!nightMenu.hidden && !nightMenu.
 // (Safari, Chrome on Android); elsewhere the menu isn't shown and the file plays as before.
 const qualityBtn = $('#quality-btn');
 const qualityMenu = $('#quality-menu');
-const QUALITY_PREFS = ['auto', 'original', '1080', '720'];
+const QUALITY_PREFS = ['auto', 'original', '1080', '720', '480'];
 let qualityPref = 'auto';
 try { const saved = localStorage.getItem('player:quality'); if (QUALITY_PREFS.includes(saved)) qualityPref = saved; } catch { /* blocked */ }
 const playsHls = () => Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
@@ -7724,6 +7724,7 @@ function renderQualityMenu() {
     ['original', T('Original'), T('Full quality, the file as it is')],
     ['1080', '1080p', T('Smooth on phones and mobile data')],
     ['720', '720p', T('Data saver')],
+    ['480', '480p', T('For very slow connections')],
   ];
   const focused = qualityMenu.contains(document.activeElement) ? document.activeElement?.dataset?.choice : null;
   const versionItems = vers ? [
@@ -9518,7 +9519,7 @@ for (const event of ['playing', 'seeking', 'pause', 'emptied']) video.addEventLi
 const castingNow = () => Boolean(video.webkitCurrentPlaybackTargetIsWireless) || (hasRemotePlayback && video.remote?.state === 'connected');
 async function stepDownAfterStalls(session) {
   if (session.kind !== 'lib' || party || session.live || session.manual || castingNow()) return;
-  if (phoneQuality(session) === '720' || (phoneQuality(session) && !session.speedStream)) return; // lightest, or a phone pick
+  if (phoneQuality(session) === '480' || (phoneQuality(session) && !session.speedStream)) return; // lightest, or a phone pick
   session.stepping = true; // once per load; the reload below starts a new one, which may step again
   const stale = () => current !== session;
   const [measured, rates] = await Promise.all([

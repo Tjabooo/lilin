@@ -1069,6 +1069,7 @@ export default {
   "Full quality, the file as it is": "Full kvalitet, filen som den är",
   "Smooth on phones and mobile data": "Flyter bra på telefoner och mobildata",
   "Data saver": "Datasparläge",
+  "For very slow connections": "För mycket långsamma anslutningar",
   "Version": "Version",
   "Stream": "Ström",
   "Playing: {0}": "Spelar: {0}",

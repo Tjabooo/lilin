@@ -1,4 +1,13 @@
 {
+  "2026-12-13-480p": {
+    "title": "Jämnare på långsamma anslutningar",
+    "items": {
+      "A 480p stream for slow lines": {
+        "title": "En 480p-ström för långsamma linjer",
+        "text": "På en riktigt långsam anslutning (runt 2 Mbit/s, som mobildata långt hemifrån) kunde videor frysa även på den lättare 720p-strömmen. Nu byter Lilin själv till en 480p-ström där, så avsnittet fortsätter spelas. Du kan också välja 480p själv i kvalitetsmenyn."
+      }
+    }
+  },
   "2026-12-13-books": {
     "title": "Böcker",
     "items": {

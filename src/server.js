@@ -3773,9 +3773,9 @@ const signPlay = (kind, id, variant, exp) => crypto.createHmac('sha256', streamS
 // copy exists); "browser-hevc" = the same for a browser that plays HEVC, which keeps the HEVC file;
 // "tv" = original audio for TVs.
 const BROWSER_VARIANTS = ['browser', 'browser-hevc'];
-// "phone1080" / "phone720" (+ "-a<stream>" for a chosen audio track): a live, lighter HLS stream made from
+// "phone1080" / "phone720" / "phone480" (+ "-a<stream>" for a chosen audio track): a live, lighter HLS stream made from
 // the best file there is (phone-stream.js). The file itself is never changed.
-const PHONE_VARIANT = /^phone(1080|720)(?:-a(\d{1,5}))?$/;
+const PHONE_VARIANT = /^phone(1080|720|480)(?:-a(\d{1,5}))?$/;
 const phoneStreams = new PhoneStreams({ dir: path.join(CACHE_DIR, 'phone') });
 // Play now: the same live stream, from a video qBittorrent is still downloading (partial-stream.js).
 const PARTIAL_ENABLED = !/^(0|off|false|no)$/i.test(process.env.PARTIAL_STREAMS || '') && Boolean(QBIT_URL);
@@ -4147,9 +4147,9 @@ async function streamFile(kind, id, variant) {
 }
 
 // quality (phones): "auto" = the phone stream when the video is too heavy for a phone (above 1080p or a very
-// high bitrate) or its picture won't play in this browser; "1080" / "720" = always; else the file as is.
+// high bitrate) or its picture won't play in this browser; "1080" / "720" / "480" = always; else the file as is.
 async function phoneChoice(kind, id, variant, quality) {
-  if (!BROWSER_VARIANTS.includes(variant) || !['auto', '1080', '720'].includes(quality)) return variant;
+  if (!BROWSER_VARIANTS.includes(variant) || !['auto', '1080', '720', '480'].includes(quality)) return variant;
   if (quality !== 'auto') return `phone${quality}`;
   try {
     const info = await probePhone(await streamFile(kind, id, 'browser-hevc'));
@@ -4295,7 +4295,7 @@ async function convertStatusFor(user, plays) {
 
 // The file a signed /play/ path names, once its signature checks out (expiry is the caller's business).
 function verifiedPlayPath(pathname) {
-  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tv|abr(?:-a\d{1,5})?|phone(?:1080|720)(?:-a\d{1,5})?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
+  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tv|abr(?:-a\d{1,5})?|phone(?:1080|720|480)(?:-a\d{1,5})?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
   if (!m) throw new HttpError(404, 'Not found.');
   const [, kind, id, variant, exp, sig] = m;
   const expected = signPlay(kind, id, variant, exp);
@@ -4342,6 +4342,7 @@ async function linkedPlayFile(kind, id, name) {
 export const ADAPTIVE_RUNGS = [
   { quality: '1080', bandwidth: 8_000_000, average: 6_200_000, codecs: 'avc1.640028,mp4a.40.2' },
   { quality: '720', bandwidth: 3_200_000, average: 2_600_000, codecs: 'avc1.64001f,mp4a.40.2' },
+  { quality: '480', bandwidth: 1_300_000, average: 1_050_000, codecs: 'avc1.64001e,mp4a.40.2' },
 ];
 export function adaptiveMaster(rungUrl, audio = null) {
   const lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-INDEPENDENT-SEGMENTS'];
@@ -5324,7 +5325,7 @@ async function handleApi(req, res, url) {
     }
     if (action === 'play-link') {
       const asked = String(url.searchParams.get('variant') || '');
-      const variant = asked === 'browser-hevc' || /^phone(1080|720)$/.test(asked) ? asked : 'browser';
+      const variant = asked === 'browser-hevc' || /^phone(1080|720|480)$/.test(asked) ? asked : 'browser';
       return sendJson(res, 200, await playLink(room.media.kind, room.media.id, variant, null, null, false, url.searchParams.get('quality')));
     }
     if (action === 'events' && req.method === 'GET') {
@@ -7177,7 +7178,7 @@ async function handleApi(req, res, url) {
     let quality = q.get('quality');
     // Safari (and every iPhone/iPad browser) can't open MKV at all. A fresh MKV whose MP4 copy isn't made yet plays
     // through the live 1080p stream instead, and its MP4 copy moves to the front of the queue so the next play is the file.
-    if (!tizen && q.get('nomkv') === '1' && q.get('audio') === null && ['lib', 'dl'].includes(q.get('kind')) && !['abr', '1080', '720'].includes(quality)) {
+    if (!tizen && q.get('nomkv') === '1' && q.get('audio') === null && ['lib', 'dl'].includes(q.get('kind')) && !['abr', '1080', '720', '480'].includes(quality)) {
       try {
         const source = await sourceFile(q.get('kind'), q.get('id') || '');
         if (converter.needsConversion(converter.preferConverted(source, { browser: true, hevc: q.get('variant') === 'browser-hevc' }))) {

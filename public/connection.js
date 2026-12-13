@@ -1,7 +1,7 @@
 // How fast this viewer's connection to the server is, and what that means for what plays.
 // A quick download test (/api/speedtest, random bytes, a few seconds at most) measures Mbps; a file whose
 // bitrate needs more than about 70 % of that would stall, so playback picks a lighter version of the title,
-// or the live 1080p/720p stream of the file when every version is too heavy. Someone far away (another
+// or the live 1080p/720p/480p stream of the file when every version is too heavy. Someone far away (another
 // continent, through Cloudflare) gets something that plays; someone at home still gets the 4K.
 // The result is fresh for 15 minutes and also kept across visits. A test that can't finish in time counts as what it
 // measured so far (a slow line is exactly where it can't finish): speedWithin.
@@ -12,7 +12,7 @@ const TEST_KB = 8192;        // at most 8 MB: done in under a second on a fast l
 const TEST_MS = 2500;        // ...and never longer than this on a slow one
 export const HEADROOM = 0.7; // share of the measured speed a video may use
 // The live streams (phone-stream.js QUALITIES): average video + audio, kbps.
-export const STREAM_KBPS = { 1080: 6200, 720: 2700 };
+export const STREAM_KBPS = { 1080: 6200, 720: 2700, 480: 1050 };
 // Above this a connection counts as fast enough for any 4K file.
 const FAST_MBPS = 60;
 
@@ -122,12 +122,13 @@ export function versionForSpeed(versions, mbps) {
   return [...known].sort((a, b) => a.kbps - b.kbps)[0];
 }
 
-// For a file of `kbps` that doesn't fit: the live stream that does ('1080' or '720'), or null when the file fits
+// For a file of `kbps` that doesn't fit: the live stream that does ('1080', '720' or '480'), or null when the file fits
 // (or nothing is known). height: the file's picture height (a 1080p file isn't "lightened" to 1080p but to 720p
 // unless the 1080p stream is clearly lighter than the file).
 export function streamFor(kbps, mbps, height = 0) {
   if (!(kbps > 0) || !(mbps > 0) || fits(kbps, mbps)) return null;
   const lighter1080 = height > 1100 || kbps > STREAM_KBPS[1080] * 1.4;
   if (lighter1080 && fits(STREAM_KBPS[1080], mbps)) return '1080';
-  return '720';
+  // Under ~3.9 Mbps even 720p freezes (dave 12-13, 1.8 Mbps from abroad): 480p.
+  return fits(STREAM_KBPS[720], mbps) ? '720' : '480';
 }
