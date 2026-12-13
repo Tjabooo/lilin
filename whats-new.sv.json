@@ -1,4 +1,21 @@
 {
+  "2026-12-13-read-tab": {
+    "title": "Läs manga, manhwa och manhua",
+    "items": {
+      "A Read tab": {
+        "title": "En Läs-flik",
+        "text": "Lilin har serier nu: japansk manga, koreansk manhwa och kinesisk manhua. Den nya fliken Läs visar de senaste kapitlen från flera källor, vad som är populärt på varje, och en sökning som letar i alla på en gång."
+      },
+      "A reader for each kind": {
+        "title": "En läsare för varje sort",
+        "text": "Manhwa och manhua läses som en lång remsa du scrollar nedåt; manga bläddras sida för sida, från höger till vänster. Kugghjulet i läsaren växlar mellan dem, och Lilin kommer ihåg ditt val för varje serie."
+      },
+      "Follow a series": {
+        "title": "Följ en serie",
+        "text": "Följ lägger serien på din Läs-flik med antalet nya kapitel, och nya kapitel laddas ner till servern av sig själva så att de öppnas direkt. Lilin kommer ihåg vilken sida du var på i varje kapitel."
+      }
+    }
+  },
   "2026-12-13-firefox-hevc": {
     "title": "Firefox spelar alla avsnitt",
     "items": {

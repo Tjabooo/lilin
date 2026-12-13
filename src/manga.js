@@ -1,0 +1,532 @@
+// Read: manga, manhwa and manhua (the Read tab, public/manga.js). Lilin draws everything and keeps who read what;
+// Suwayomi-Server (https://github.com/Suwayomi/Suwayomi-Server, the Mihon/Tachiyomi extensions as a server) does
+// the fetching: sources, series, chapters, page images and downloads. MANGA_URL points at it (docs/manga.md).
+//
+// Each person's place (page per chapter, finished chapters) and Follow list live in Lilin's database, so everyone
+// has their own. Suwayomi's library is only "series someone follows": it checks those for new chapters on its own
+// timer and downloads them, and Lilin asks it to download a few chapters ahead of where followers are, so a
+// followed series reads from disk (and survives the source taking it down). Everything else reads live.
+//
+// Off: no MANGA_URL, or MANGA=off. MANGA_EMAILS limits it to some people (like LIKLOK_EMAILS).
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { Readable } from 'node:stream';
+import { database } from './accounts.js';
+
+const MIN = 60000;
+const DAY_MS = 86400000;
+const HOUR = 60 * MIN;
+const LIST_TTL = 20 * MIN;       // a source's Latest/Popular page
+const SEARCH_TTL = 10 * MIN;
+const DETAILS_TTL = 12 * HOUR;   // a series' description, genres, status
+const CHAPTERS_TTL = 30 * MIN;   // its chapter list (Suwayomi's own updater also refreshes followed ones)
+const PAGES_TTL = 6 * HOUR;
+const WARM_AT_ONCE = 2;          // chapter lists fetched in the background at the same time
+
+export const baseUrl = () => String(process.env.MANGA_URL || '').trim().replace(/\/+$/, '');
+export const enabled = () => Boolean(baseUrl()) && !/^(off|0|false|no)$/i.test(String(process.env.MANGA || '').trim());
+const emails = () => String(process.env.MANGA_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+// May this person read? Everyone signed in, unless MANGA_EMAILS names who.
+export const allowed = (user) => Boolean(user?.id) && (!emails().length || Boolean(user.email && emails().includes(String(user.email).toLowerCase())));
+// Chapters downloaded ahead of each follower's place.
+const ahead = () => Math.max(0, Math.min(20, Number(process.env.MANGA_AHEAD ?? 3) || 0));
+const langs = () => String(process.env.MANGA_LANGS || 'en').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+const sourceOrder = () => String(process.env.MANGA_SOURCES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+// ---------- pure helpers (tests/manga.test.mjs) ----------
+
+// "Asura Scans (EN)" → "Asura Scans"
+export const sourceName = (displayName) => String(displayName || '').replace(/\s*\((?:[A-Z]{2,3}(?:-[A-Z]{2})?|ALL)\)\s*$/i, '').trim();
+
+// Manhwa (Korean, read top to bottom), Manhua (Chinese) or Manga (Japanese, right to left), from the genres the
+// source gives; sources that only carry webtoons count as manhwa. null when there's no telling.
+export function kindOf(genres, source = '') {
+  const g = (genres || []).map((x) => String(x).toLowerCase());
+  const has = (...words) => g.some((x) => words.some((w) => x === w || x.includes(w)));
+  if (has('manhwa', 'webtoon', 'korean')) return 'Manhwa';
+  if (has('manhua', 'chinese')) return 'Manhua';
+  if (has('manga', 'japanese')) return 'Manga';
+  if (/asura|flame|reaper|vortex|webtoon/i.test(source)) return 'Manhwa';
+  return null;
+}
+
+// Several sources' lists as one: first of each, then second of each, … without repeats.
+export function roundRobin(lists, cap = Infinity) {
+  const out = [], seen = new Set();
+  for (let i = 0; out.length < cap && lists.some((l) => i < l.length); i++) {
+    for (const l of lists) {
+      const x = l[i];
+      if (x && !seen.has(x.id)) { seen.add(x.id); out.push(x); if (out.length >= cap) break; }
+    }
+  }
+  return out;
+}
+
+// Where someone carries on in a series. chapters: in reading order [{ id, order }]; reads: { [chapterId]: { page,
+// pages, done, at } }. Half-read latest chapter → that one at its page; finished → the next one; nothing → null.
+export function resumeOf(chapters, reads) {
+  let last = null;
+  for (const c of chapters) { const r = reads[c.id]; if (r && (!last || r.at > last.r.at)) last = { c, r }; }
+  if (!last) return null;
+  if (!last.r.done) return { chapterId: last.c.id, page: last.r.page, fresh: false };
+  const i = chapters.findIndex((c) => c.id === last.c.id);
+  const next = chapters[i + 1];
+  return next ? { chapterId: next.id, page: 0, fresh: true } : null;
+}
+
+// Chapters after the furthest one someone finished (what a Follow badge counts).
+export function unreadAfter(chapters, reads) {
+  let furthest = -1;
+  chapters.forEach((c, i) => { if (reads[c.id]?.done) furthest = i; });
+  return furthest < 0 ? 0 : chapters.length - 1 - furthest;
+}
+
+// ---------- Suwayomi ----------
+
+function headers(extra = {}) {
+  const h = { ...extra };
+  const user = process.env.MANGA_USER, pass = process.env.MANGA_PASSWORD;
+  if (user && pass) h.Authorization = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
+  return h;
+}
+
+async function gql(query, variables = {}, { timeout = 25000 } = {}) {
+  let r;
+  try {
+    r = await fetch(`${baseUrl()}/api/graphql`, {
+      method: 'POST', headers: headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(timeout),
+    });
+  } catch (e) {
+    throw fail(502, e.name === 'TimeoutError' ? 'The manga source took too long to answer.' : 'The manga server isn’t answering.');
+  }
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || body.errors?.length) {
+    const msg = String(body.errors?.[0]?.message || `HTTP ${r.status}`);
+    console.warn(`[manga] ${msg.slice(0, 300)}`);
+    throw fail(502, /cloudflare|403|captcha/i.test(msg) ? 'The source is blocking requests right now. Try another source.' : 'The manga source couldn’t be reached.');
+  }
+  return body.data;
+}
+
+const CARD = 'id title thumbnailUrl genre status inLibrary sourceId latestUploadedChapter { id name chapterNumber uploadDate }';
+const CHAPTER = 'id name chapterNumber uploadDate scanlator sourceOrder isDownloaded pageCount mangaId';
+
+// ---------- caches ----------
+
+const lists = new Map();    // `${source}|${type}|${page}|${query}` → { at, data, pending }
+const recent = new Map();   // mangaId → { at, chapters: [3 newest] }
+const pagesOf = new Map();  // chapterId → { at, urls }
+const chapterInfo = new Map(); // chapterId → { mangaId, name, number, order, title }
+let sourcesCache = null;
+
+export async function sources() {
+  if (sourcesCache && Date.now() - sourcesCache.at < 10 * MIN) return sourcesCache.list;
+  const d = await gql('{ sources { nodes { id displayName lang supportsLatest } } }');
+  const order = sourceOrder();
+  const rank = (s) => { const i = order.indexOf(s.name.toLowerCase()); return i < 0 ? order.length : i; };
+  let list = d.sources.nodes.filter((s) => s.id !== '0' && langs().includes(String(s.lang).toLowerCase()))
+    .map((s) => ({ id: s.id, name: sourceName(s.displayName), latest: s.supportsLatest !== false }));
+  if (order.length) list = list.filter((s) => rank(s) < order.length);
+  list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  sourcesCache = { at: Date.now(), list };
+  return list;
+}
+const sourceById = async (id) => (await sources()).find((s) => s.id === String(id)) || null;
+
+function card(m, source) {
+  const name = source?.name || '';
+  return {
+    id: m.id, title: m.title, source: name, sourceId: String(m.sourceId || source?.id || ''),
+    kind: kindOf(m.genre, name), status: m.status && m.status !== 'UNKNOWN' ? m.status.toLowerCase() : null,
+    cover: `/api/manga/cover/${m.id}`,
+    recent: recent.get(m.id)?.chapters || (m.latestUploadedChapter ? [chapterOut(m.latestUploadedChapter)] : []),
+  };
+}
+const chapterOut = (c) => ({ id: c.id, name: c.name, number: c.chapterNumber >= 0 ? c.chapterNumber : null, date: Number(c.uploadDate) || null });
+
+// A page of a source's Latest, Popular or search results. Old answers are served while a fresh one loads.
+async function listing(sourceId, type, page = 1, query = '') {
+  const key = `${sourceId}|${type}|${page}|${query}`;
+  const hit = lists.get(key);
+  const ttl = type === 'SEARCH' ? SEARCH_TTL : LIST_TTL;
+  const load = async () => {
+    const d = await gql(`mutation($s: LongString!, $t: FetchSourceMangaType!, $p: Int!, $q: String) {
+      fetchSourceManga(input: { source: $s, type: $t, page: $p, query: $q }) { hasNextPage mangas { ${CARD} } } }`,
+    { s: String(sourceId), t: type, p: page, q: query || null });
+    const data = { items: d.fetchSourceManga.mangas, hasNext: d.fetchSourceManga.hasNextPage };
+    lists.set(key, { at: Date.now(), data });
+    if (lists.size > 400) lists.delete(lists.keys().next().value);
+    return data;
+  };
+  if (hit?.data && Date.now() - hit.at < ttl) return hit.data;
+  if (hit?.data) { if (!hit.pending) hit.pending = load().catch(() => null).finally(() => { hit.pending = null; }); return hit.data; }
+  if (hit?.pending) return hit.pending;
+  const entry = { at: 0, data: null, pending: load() };
+  lists.set(key, entry);
+  try { return await entry.pending; } catch (e) { lists.delete(key); throw e; } finally { entry.pending = null; }
+}
+
+// Chapter lists for the cards on screen, fetched a few at a time in the background, so Latest updates can show
+// each series' newest chapters (the sources' lists only say which series updated).
+const warmQueue = [];
+let warming = 0;
+function warm(ids) {
+  for (const id of ids) {
+    const r = recent.get(id);
+    if ((r && Date.now() - r.at < CHAPTERS_TTL) || warmQueue.includes(id)) continue;
+    warmQueue.push(id);
+  }
+  while (warming < WARM_AT_ONCE && warmQueue.length) {
+    const id = warmQueue.shift();
+    warming++;
+    refreshSeries(id, { details: false }).catch(() => recent.set(id, { at: Date.now(), chapters: recent.get(id)?.chapters || [] }))
+      .finally(() => { warming--; warm([]); });
+  }
+}
+
+// Fetches a series from its source (details and/or chapters) and notes its newest chapters.
+async function refreshSeries(id, { details = true, chapters = true } = {}) {
+  const d = await gql(`mutation($id: Int!, $m: Boolean!, $c: Boolean!) {
+    fetchMangaAndChapters(input: { id: $id, fetchManga: $m, fetchChapters: $c }) { chapters { ${CHAPTER} } } }`,
+  { id, m: details, c: chapters }, { timeout: 40000 });
+  const list = (d.fetchMangaAndChapters.chapters || []).slice().sort((a, b) => a.sourceOrder - b.sourceOrder);
+  if (chapters) recent.set(id, { at: Date.now(), chapters: list.slice(-3).reverse().map(chapterOut) });
+  if (recent.size > 3000) recent.delete(recent.keys().next().value);
+  return list;
+}
+
+// ---------- the database: follows and reading places ----------
+
+let ready = false;
+const db = () => {
+  const d = database();
+  if (!ready) {
+    d.exec(`
+      CREATE TABLE IF NOT EXISTS manga_follow (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
+      CREATE TABLE IF NOT EXISTS manga_read (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, chapter_id INTEGER NOT NULL,
+        page INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, chapter_id));
+      CREATE INDEX IF NOT EXISTS manga_read_recent ON manga_read (user_id, at);`);
+    ready = true;
+  }
+  return d;
+};
+function readsOf(userId, mangaId) {
+  const out = {};
+  for (const r of db().prepare('SELECT chapter_id, page, pages, done, at FROM manga_read WHERE user_id = ? AND manga_id = ?').all(userId, mangaId)) {
+    out[r.chapter_id] = { page: r.page, pages: r.pages, done: Boolean(r.done), at: r.at };
+  }
+  return out;
+}
+const follows = (userId, mangaId) => Boolean(db().prepare('SELECT 1 FROM manga_follow WHERE user_id = ? AND manga_id = ?').get(userId, mangaId));
+const followers = (mangaId) => db().prepare('SELECT user_id FROM manga_follow WHERE manga_id = ?').all(mangaId).map((r) => r.user_id);
+
+async function chaptersOf(mangaId) {
+  const d = await gql(`query($id: Int!) { chapters(condition: { mangaId: $id }, orderBy: SOURCE_ORDER, orderByType: ASC) { nodes { ${CHAPTER} } } }`, { id: mangaId });
+  return d.chapters.nodes;
+}
+async function seriesRow(id) {
+  const d = await gql(`query($id: Int!) { manga(id: $id) { id title description genre status author artist realUrl initialized
+    lastFetchedAt chaptersLastFetchedAt inLibrary sourceId source { id displayName } } }`, { id });
+  if (!d.manga) throw fail(404, 'That series isn’t here any more.');
+  return d.manga;
+}
+
+// Downloads the next few chapters after someone's place, for a series they follow.
+async function downloadAhead(mangaId, userId, chapters = null) {
+  const n = ahead();
+  if (!n || !follows(userId, mangaId)) return;
+  chapters ||= await chaptersOf(mangaId);
+  const reads = readsOf(userId, mangaId);
+  const at = resumeOf(chapters, reads);
+  const from = at ? Math.max(0, chapters.findIndex((c) => c.id === at.chapterId)) : 0;
+  const ids = chapters.slice(from, from + n + 1).filter((c) => !c.isDownloaded).map((c) => c.id);
+  if (ids.length) await gql('mutation($ids: [Int!]!) { enqueueChapterDownloads(input: { ids: $ids }) { clientMutationId } }', { ids });
+}
+
+// Suwayomi's library = what anyone follows (it checks those for new chapters and downloads them).
+async function syncLibrary(mangaId) {
+  const want = followers(mangaId).length > 0;
+  await gql('mutation($id: Int!, $on: Boolean!) { updateManga(input: { id: $id, patch: { inLibrary: $on } }) { manga { id } } }', { id: mangaId, on: want });
+}
+
+// Cards for series by id (Continue reading, Following), straight from Suwayomi's database: no source requests.
+async function cardsFor(ids) {
+  if (!ids.length) return new Map();
+  const d = await gql(`query($ids: [Int!]) { mangas(filter: { id: { in: $ids } }) { nodes { ${CARD} chapters { nodes { id sourceOrder name chapterNumber } } } } }`, { ids });
+  const srcs = await sources().catch(() => []);
+  const out = new Map();
+  for (const m of d.mangas.nodes) {
+    const src = srcs.find((s) => s.id === String(m.sourceId));
+    const c = card(m, src);
+    c.chapters = m.chapters.nodes.slice().sort((a, b) => a.sourceOrder - b.sourceOrder);
+    out.set(m.id, c);
+  }
+  return out;
+}
+
+// ---------- what the routes call ----------
+
+// The Read tab: sources, Latest updates (all sources mixed, or one), Popular per source, and the person's shelf.
+export async function home(user, sourceId = null) {
+  const all = await sources();
+  if (!all.length) return { sources: [], latest: [], popular: [], shelf: await shelf(user), empty: true };
+  const picked = sourceId ? all.filter((s) => s.id === String(sourceId)) : all;
+  const results = await Promise.all(picked.map(async (s) => {
+    const [latest, popular] = await Promise.all([
+      s.latest ? listing(s.id, 'LATEST').catch((e) => ({ items: [], error: e.message })) : { items: [] },
+      listing(s.id, 'POPULAR').catch((e) => ({ items: [], error: e.message })),
+    ]);
+    return { s, latest: latest.items.map((m) => card(m, s)), popular: popular.items.map((m) => card(m, s)), error: latest.error && popular.error ? popular.error : null };
+  }));
+  const latest = roundRobin(results.map((r) => r.latest), sourceId ? 48 : 36);
+  warm(latest.slice(0, 24).map((m) => m.id));
+  return {
+    sources: all,
+    latest,
+    popular: results.map((r) => ({ source: r.s.name, sourceId: r.s.id, items: r.popular.slice(0, 20), error: r.error })),
+    shelf: await shelf(user),
+  };
+}
+
+// Continue reading + Following, for the top of the Read tab.
+async function shelf(user) {
+  const recentRows = db().prepare(`SELECT manga_id, MAX(at) AS at FROM manga_read WHERE user_id = ? GROUP BY manga_id ORDER BY at DESC LIMIT 24`).all(user.id);
+  const followRows = db().prepare('SELECT manga_id, at FROM manga_follow WHERE user_id = ? ORDER BY at DESC').all(user.id);
+  const ids = [...new Set([...recentRows.map((r) => r.manga_id), ...followRows.map((r) => r.manga_id)])];
+  const cards = await cardsFor(ids).catch(() => new Map());
+  const reading = [], following = [];
+  for (const r of recentRows) {
+    const c = cards.get(r.manga_id);
+    if (!c) continue;
+    const reads = readsOf(user.id, r.manga_id);
+    const at = resumeOf(c.chapters, reads);
+    if (!at) continue; // read to the end: off the Continue row
+    const ch = c.chapters.find((x) => x.id === at.chapterId);
+    const r0 = reads[at.chapterId];
+    reading.push({ ...slim(c), resume: { chapterId: at.chapterId, name: ch?.name || '', page: at.page, pages: r0?.pages || 0, fresh: at.fresh } });
+  }
+  for (const f of followRows) {
+    const c = cards.get(f.manga_id);
+    if (!c) continue;
+    following.push({ ...slim(c), unread: unreadAfter(c.chapters, readsOf(user.id, f.manga_id)), total: c.chapters.length });
+  }
+  following.sort((a, b) => (b.recent[0]?.date || 0) - (a.recent[0]?.date || 0));
+  return { reading: reading.slice(0, 16), following };
+}
+const slim = ({ chapters, ...c }) => c;
+
+export async function browse(sourceId, type, page) {
+  const s = await sourceById(sourceId);
+  if (!s) throw fail(404, 'No such source.');
+  const t = type === 'latest' && s.latest ? 'LATEST' : 'POPULAR';
+  const d = await listing(s.id, t, Math.max(1, Math.min(200, Number(page) || 1)));
+  const items = d.items.map((m) => card(m, s));
+  if (t === 'LATEST') warm(items.slice(0, 24).map((m) => m.id));
+  return { source: s, type: t.toLowerCase(), items, hasNext: d.hasNext };
+}
+
+// Every source at once; each answers on its own (a slow or blocked one doesn't hold up the rest).
+export async function search(q, sourceId = null) {
+  const query = String(q || '').trim().slice(0, 120);
+  if (!query) return { query, results: [] };
+  const all = await sources();
+  const picked = sourceId ? all.filter((s) => s.id === String(sourceId)) : all;
+  const results = await Promise.all(picked.map(async (s) => {
+    try {
+      const d = await Promise.race([listing(s.id, 'SEARCH', 1, query), new Promise((_, no) => setTimeout(() => no(fail(504, 'Too slow to answer.')), 15000))]);
+      return { source: s.name, sourceId: s.id, items: d.items.slice(0, 30).map((m) => card(m, s)) };
+    } catch (e) { return { source: s.name, sourceId: s.id, items: [], error: e.message }; }
+  }));
+  return { query, results };
+}
+
+// A series page: details, every chapter (newest first for the list), the person's place and Follow.
+export async function series(user, id) {
+  let m = await seriesRow(id);
+  const now = Date.now() / 1000;
+  const detailsStale = !m.initialized || now - Number(m.lastFetchedAt || 0) > DETAILS_TTL / 1000;
+  const chaptersStale = now - Number(m.chaptersLastFetchedAt || 0) > CHAPTERS_TTL / 1000;
+  let chapters = await chaptersOf(id);
+  if (!m.initialized || !chapters.length) {
+    chapters = await refreshSeries(id, { details: true, chapters: true });
+    m = await seriesRow(id);
+  } else if (detailsStale || chaptersStale) {
+    refreshSeries(id, { details: detailsStale, chapters: true }).catch(() => {});
+  }
+  const reads = readsOf(user.id, id);
+  const src = m.source ? sourceName(m.source.displayName) : '';
+  const resume = resumeOf(chapters, reads);
+  return {
+    series: {
+      id: m.id, title: m.title, cover: `/api/manga/cover/${m.id}`, description: m.description || '',
+      genres: (m.genre || []).filter((g) => !/^(manhwa|manhua|manga|webtoons?)$/i.test(g)),
+      kind: kindOf(m.genre, src), status: m.status && m.status !== 'UNKNOWN' ? m.status.toLowerCase() : null,
+      author: m.author || null, artist: m.artist && m.artist !== m.author ? m.artist : null, source: src, url: m.realUrl || null,
+    },
+    chapters: chapters.map((c) => ({ ...chapterOut(c), scanlator: c.scanlator || null, downloaded: c.isDownloaded, read: reads[c.id] || null })).reverse(),
+    following: follows(user.id, id),
+    followers: followers(id).length,
+    resume: resume && { ...resume, name: chapters.find((c) => c.id === resume.chapterId)?.name || '' },
+    first: chapters[0] ? { chapterId: chapters[0].id, name: chapters[0].name } : null,
+  };
+}
+
+// A chapter to read: its page images (through Lilin), the chapters either side and where the person was.
+export async function chapter(user, id) {
+  const d = await gql(`query($id: Int!) { chapter(id: $id) { ${CHAPTER} manga { id title genre source { displayName } } } }`, { id });
+  const c = d.chapter;
+  if (!c) throw fail(404, 'That chapter isn’t here any more.');
+  const urls = await pageUrls(id);
+  const list = await chaptersOf(c.mangaId);
+  const i = list.findIndex((x) => x.id === id);
+  const side = (x) => (x ? { id: x.id, name: x.name } : null);
+  const src = sourceName(c.manga.source?.displayName);
+  chapterInfo.set(id, { mangaId: c.mangaId, name: c.name, title: c.manga.title });
+  if (chapterInfo.size > 2000) chapterInfo.delete(chapterInfo.keys().next().value);
+  downloadAhead(c.mangaId, user.id, list).catch(() => {});
+  const read = readsOf(user.id, c.mangaId)[id] || null;
+  return {
+    chapter: { id, name: c.name, number: c.chapterNumber >= 0 ? c.chapterNumber : null, index: i + 1, of: list.length },
+    series: { id: c.mangaId, title: c.manga.title, kind: kindOf(c.manga.genre, src), source: src },
+    pages: urls.map((_, n) => `/api/manga/page/${id}/${n}`),
+    prev: side(list[i - 1]), next: side(list[i + 1]),
+    read,
+  };
+}
+
+async function pageUrls(chapterId) {
+  const hit = pagesOf.get(chapterId);
+  if (hit && Date.now() - hit.at < PAGES_TTL) return hit.urls;
+  const d = await gql('mutation($id: Int!) { fetchChapterPages(input: { chapterId: $id }) { pages } }', { id: chapterId }, { timeout: 45000 });
+  const urls = d.fetchChapterPages.pages || [];
+  if (!urls.length) throw fail(502, 'The source didn’t give any pages for this chapter.');
+  pagesOf.set(chapterId, { at: Date.now(), urls });
+  if (pagesOf.size > 500) pagesOf.delete(pagesOf.keys().next().value);
+  return urls;
+}
+
+// Page images and covers, passed through from Suwayomi (which caches them, or reads them from its downloads).
+async function pipe(res, path, cache) {
+  let r;
+  try { r = await fetch(`${baseUrl()}${path}`, { headers: headers(), signal: AbortSignal.timeout(60000) }); }
+  catch { throw fail(502, 'The manga server isn’t answering.'); }
+  if (!r.ok || !r.body) throw fail(r.status === 404 ? 404 : 502, 'Couldn’t load that image.');
+  const type = r.headers.get('content-type') || 'image/jpeg';
+  if (!/^image\//.test(type)) throw fail(502, 'Couldn’t load that image.');
+  const h = { 'Content-Type': type, 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' };
+  const len = r.headers.get('content-length');
+  if (len) h['Content-Length'] = len;
+  res.writeHead(200, h);
+  Readable.fromWeb(r.body).on('error', () => res.destroy()).pipe(res);
+}
+export async function page(res, chapterId, n) {
+  let urls = await pageUrls(chapterId);
+  if (n < 0 || n >= urls.length) { pagesOf.delete(chapterId); urls = await pageUrls(chapterId); }
+  if (n < 0 || n >= urls.length) throw fail(404, 'No such page.');
+  return pipe(res, urls[n], 'private, max-age=2592000, immutable');
+}
+
+// Covers: sources hand out anything up to multi-megabyte PNGs, and the Read tab shows dozens at once, so each is
+// shrunk once to a 360 px wide JPEG and kept in CACHE_DIR/manga-covers for a week.
+let coverDir = null;
+const COVER_DAYS = 7;
+const coverJobs = new Map();
+export function initManga({ cacheDir } = {}) { if (cacheDir) coverDir = path.join(cacheDir, 'manga-covers'); }
+function shrink(buf) {
+  return new Promise((resolve) => {
+    const ff = spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', 'scale=360:-2:flags=lanczos', '-q:v', '4', '-f', 'mjpeg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const out = [];
+    const timer = setTimeout(() => ff.kill('SIGKILL'), 15000);
+    ff.stdout.on('data', (d) => out.push(d));
+    ff.on('error', () => { clearTimeout(timer); resolve(null); });
+    ff.on('close', (code) => { clearTimeout(timer); const b = Buffer.concat(out); resolve(code === 0 && b.length ? b : null); });
+    ff.stdin.on('error', () => {});
+    ff.stdin.end(buf);
+  });
+}
+async function coverFile(mangaId) {
+  const file = path.join(coverDir, `${mangaId}.jpg`);
+  try { if (Date.now() - fs.statSync(file).mtimeMs < COVER_DAYS * DAY_MS) return { file }; } catch { /* not yet */ }
+  let r;
+  try { r = await fetch(`${baseUrl()}/api/v1/manga/${mangaId}/thumbnail`, { headers: headers(), signal: AbortSignal.timeout(30000) }); }
+  catch { throw fail(502, 'The manga server isn’t answering.'); }
+  const type = r.headers.get('content-type') || '';
+  if (!r.ok || !/^image\//.test(type)) throw fail(r.status === 404 ? 404 : 502, 'Couldn’t load that image.');
+  const buf = Buffer.from(await r.arrayBuffer());
+  const small = await shrink(buf);
+  if (!small) return { buf, type }; // no ffmpeg, or a format it can't read: the original
+  try { fs.mkdirSync(coverDir, { recursive: true }); fs.writeFileSync(`${file}.tmp`, small); fs.renameSync(`${file}.tmp`, file); return { file }; }
+  catch { return { buf: small, type: 'image/jpeg' }; }
+}
+export async function cover(res, mangaId) {
+  if (!coverDir) return pipe(res, `/api/v1/manga/${mangaId}/thumbnail`, 'private, max-age=86400');
+  let job = coverJobs.get(mangaId);
+  if (!job) { job = coverFile(mangaId).finally(() => coverJobs.delete(mangaId)); coverJobs.set(mangaId, job); }
+  const got = await job;
+  const h = { 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' };
+  if (got.file) {
+    const size = fs.statSync(got.file).size;
+    res.writeHead(200, { ...h, 'Content-Type': 'image/jpeg', 'Content-Length': size });
+    return fs.createReadStream(got.file).pipe(res);
+  }
+  res.writeHead(200, { ...h, 'Content-Type': got.type, 'Content-Length': got.buf.length });
+  res.end(got.buf);
+}
+
+// The reader's place: the page someone is on in a chapter (done at the last page). Returns what to log, if anything.
+export async function progress(user, { chapterId, page: at, pages }) {
+  const id = Number(chapterId);
+  if (!Number.isInteger(id) || id <= 0) throw fail(400, 'Which chapter?');
+  let info = chapterInfo.get(id);
+  if (!info) {
+    const d = await gql('query($id: Int!) { chapter(id: $id) { mangaId name manga { title } } }', { id });
+    if (!d.chapter) throw fail(404, 'That chapter isn’t here any more.');
+    info = { mangaId: d.chapter.mangaId, name: d.chapter.name, title: d.chapter.manga.title };
+    chapterInfo.set(id, info);
+  }
+  const total = Math.max(0, Math.min(5000, Number(pages) || 0));
+  const p = Math.max(0, Math.min(total ? total - 1 : 5000, Number(at) || 0));
+  const done = total > 0 && p >= total - 1;
+  const before = db().prepare('SELECT done FROM manga_read WHERE user_id = ? AND chapter_id = ?').get(user.id, id);
+  // Activity gets one line per sitting with a series (the first chapter opened after 6 quiet hours), not one per chapter.
+  const sitting = !before && !db().prepare('SELECT 1 FROM manga_read WHERE user_id = ? AND manga_id = ? AND at > ?').get(user.id, info.mangaId, Date.now() - 6 * HOUR);
+  db().prepare(`INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (user_id, chapter_id) DO UPDATE SET page = excluded.page, pages = excluded.pages, done = MAX(done, excluded.done), at = excluded.at`)
+    .run(user.id, info.mangaId, id, p, total, done ? 1 : 0, Date.now());
+  if (done && !before?.done) downloadAhead(info.mangaId, user.id).catch(() => {});
+  return { ok: true, done, log: sitting ? `${info.title} · ${info.name}` : null };
+}
+
+// Marks chapters read or unread by hand (a series read elsewhere, "everything up to here").
+export async function mark(user, { mangaId, chapterIds, done }) {
+  const m = Number(mangaId);
+  const ids = (Array.isArray(chapterIds) ? chapterIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5000);
+  if (!Number.isInteger(m) || !ids.length) throw fail(400, 'Which chapters?');
+  const known = new Set((await chaptersOf(m)).map((c) => c.id));
+  const now = Date.now();
+  const put = db().prepare(`INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, at) VALUES (?, ?, ?, 0, 0, 1, ?)
+    ON CONFLICT (user_id, chapter_id) DO UPDATE SET done = 1`);
+  const del = db().prepare('DELETE FROM manga_read WHERE user_id = ? AND chapter_id = ?');
+  // Marked by hand: stamped a little in the past, so the newest chapter marked is the place (and real reading wins).
+  ids.forEach((id, k) => { if (!known.has(id)) return; if (done) put.run(user.id, m, id, now - (ids.length - k)); else del.run(user.id, id); });
+  return { ok: true };
+}
+
+export async function follow(user, { mangaId, on }) {
+  const id = Number(mangaId);
+  if (!Number.isInteger(id) || id <= 0) throw fail(400, 'Which series?');
+  if (on) db().prepare('INSERT OR IGNORE INTO manga_follow (user_id, manga_id, at) VALUES (?, ?, ?)').run(user.id, id, Date.now());
+  else db().prepare('DELETE FROM manga_follow WHERE user_id = ? AND manga_id = ?').run(user.id, id);
+  await syncLibrary(id);
+  if (on) downloadAhead(id, user.id).catch(() => {});
+  return { following: Boolean(on), followers: followers(id).length };
+}
+
+export function summary() {
+  return { enabled: enabled(), url: Boolean(baseUrl()), cached: { lists: lists.size, series: recent.size, chapters: pagesOf.size } };
+}

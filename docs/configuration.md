@@ -266,6 +266,20 @@ LikLok is a tab with a swipeable feed of short clips (22-70 s) from the first ep
 | `LIKLOK_DIR` | `liklok` in `CACHE_DIR` | Folder for the clips (H.264 MP4s, a thumbnail and subtitles each). |
 | `LIKLOK_DELAY_MS` | `90000` | How long after start-up the clip cutting begins. |
 
+## Read (manga, manhwa and manhua)
+A Read tab with Latest updates from every source, Popular, Continue reading, Following and search, a series page with every chapter, and a reader (a long strip for webtoons, pages right to left for manga). The fetching is done by [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server); see [manga.md](manga.md) for setting it up.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `MANGA_URL` | | Address of Suwayomi-Server, e.g. `http://127.0.0.1:4567`. Blank = no Read tab. |
+| `MANGA` | `on` | `off` hides the Read tab for everyone, even with `MANGA_URL` set. |
+| `MANGA_EMAILS` | | Limits the Read tab to these people, comma-separated. Blank = everyone signed in. |
+| `MANGA_SOURCES` | | Sources to show, in this order, by name (`Asura Scans,MangaDex`). Blank = every installed source in `MANGA_LANGS`, by name. |
+| `MANGA_LANGS` | `en` | Source languages to show, comma-separated (`en,all`). |
+| `MANGA_AHEAD` | `3` | Chapters downloaded ahead of each follower's place in a series they follow. `0` = only Suwayomi's own new-chapter downloads. |
+| `MANGA_USER` | | Suwayomi's basic-auth user, if it has one. |
+| `MANGA_PASSWORD` | | Suwayomi's basic-auth password. |
+
 ## Invites
 
 Invites add people to the email list your Cloudflare Access policy allows. See

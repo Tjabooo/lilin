@@ -69,6 +69,7 @@ import * as queue from './queue.js'; // queue: Tonight's queue (Play next / Add 
 import { episodicShow } from '../public/queue-model.js'; // queue: which shows get a Shuffle button
 import * as moments from './moments.js'; // friends: Moments (pieces of films/episodes shared with friends or by link)
 import * as liklok from './liklok.js'; // liklok: the clip feed
+import * as manga from './manga.js'; // read: manga, manhwa and manhua (Suwayomi behind it)
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
 import { innerPath as tvGatewayPath, gatewayAllows as tvGatewayAllows, createPairLimit } from './tv-gateway.js';
 import { createOidc } from './oidc.js';
@@ -486,6 +487,7 @@ moments.initMoments({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, encoder: () => con
     notify(ids, 'share', { title: `${from} sent you a moment`, body: m.note || [m.title, m.label].filter(Boolean).join(' · '), url: `/?moment=${m.id}`, tag: `moment-${m.id}` });
     for (const id of ids) live.publish('moments', { audience: 'user', userId: id });
   } });
+manga.initManga({ cacheDir: CACHE_DIR }); // read: shrunk covers in CACHE_DIR/manga-covers
 // liklok: clips from the first episodes of every show, built in the background while anyone may see it.
 liklok.initLikLok({ cacheDir: CACHE_DIR, encoder: () => converter.converterStatus().encoder, library: () => liveLibrary(),
   subtitleFor: (file) => subtitles.findSidecar(file, 'en') || subtitles.findSidecar(file, 'sv'),
@@ -6118,6 +6120,29 @@ async function handleApi(req, res, url) {
     } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
     throw new HttpError(404, 'Not found.');
   }
+  // read: manga, manhwa and manhua (manga.js, Suwayomi behind it). Off (no MANGA_URL, MANGA=off) or not for this
+  // person (MANGA_EMAILS): it isn't there.
+  if (p.startsWith('/api/manga/')) {
+    if (!manga.enabled() || !manga.allowed(user)) throw new HttpError(404, 'Not found.');
+    try {
+      const sp = url.searchParams;
+      if (p === '/api/manga/home' && req.method === 'GET') return sendJson(res, 200, await manga.home(user, sp.get('source') || null));
+      if (p === '/api/manga/browse' && req.method === 'GET') return sendJson(res, 200, await manga.browse(sp.get('source'), sp.get('type'), sp.get('page')));
+      if (p === '/api/manga/search' && req.method === 'GET') return sendJson(res, 200, await manga.search(sp.get('q'), sp.get('source') || null));
+      if ((m = p.match(/^\/api\/manga\/series\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.series(user, Number(m[1])));
+      if ((m = p.match(/^\/api\/manga\/chapter\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.chapter(user, Number(m[1])));
+      if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]));
+      if ((m = p.match(/^\/api\/manga\/cover\/(\d{1,9})$/)) && req.method === 'GET') return await manga.cover(res, Number(m[1]));
+      if (p === '/api/manga/progress' && req.method === 'POST') {
+        const r = await manga.progress(user, await readJson(req));
+        if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000 });
+        return sendJson(res, 200, { ok: true, done: r.done });
+      }
+      if (p === '/api/manga/mark' && req.method === 'POST') return sendJson(res, 200, await manga.mark(user, await readJson(req)));
+      if (p === '/api/manga/follow' && req.method === 'POST') return sendJson(res, 200, await manga.follow(user, await readJson(req)));
+    } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
+    throw new HttpError(404, 'Not found.');
+  }
   // profiles: everyone's own page (profiles.js). Who sees what is decided there; this adds the title cards.
   if (p === '/api/profiles' || p.startsWith('/api/profiles/')) {
     try {
@@ -6540,6 +6565,7 @@ async function handleApi(req, res, url) {
       admin: activity.isAdmin(req),
       notes: activity.isAdmin(req) && Boolean(user?.canSeeNotes),
       liklok: liklok.enabled() && liklok.allowed(user), // liklok
+      manga: manga.enabled() && manga.allowed(user), // read: the Read tab
       clips: canSeeClips(req) && clips.clipsConfigured(),
       me: { ...meOut(user, req), hasPassword: auth.hasPassword(req.auth.email), needsPassword: needsPassword(req) },
       rules: accounts.serverSettings(),
@@ -7779,6 +7805,7 @@ async function handleRequest(req, res) {
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/liklok\/(event|unnope)$/.test(url.pathname) // liklok
+        || /^\/api\/manga\/(progress|mark|follow)$/.test(url.pathname) // read: the Read tab
         || url.pathname === '/api/me/wrap/seen' // finish cards (wrap.js)
         || /^\/api\/pacts(?:\/(?:room|seen|\d{1,12}\/(?:accept|end|ahead)))?$/.test(url.pathname) // together: watch-along pacts
         || url.pathname === '/api/me/doze' // doze: Go back / I watched them

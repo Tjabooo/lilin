@@ -36,6 +36,7 @@ import { createProfiles } from './profiles.js'; // profiles: everyone's own page
 import { createLists } from './lists.js'; // lists: shelves on profiles, with their own links
 import { createMoments } from './moments.js'; // friends: Moments
 import { createLikLok } from './liklok.js'; // liklok: the clip feed
+import { createManga } from './manga.js'; // read: manga, manhwa and manhua
 import { createGhosts } from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { createInvite } from './invite.js'; // one Invite sheet: Lilin, Friend, Room, Pick, Moment
@@ -117,6 +118,7 @@ const ICONS = {
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 4h4M6.5 7l.9 12.1a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7M10 11v6M14 11v6"/></svg>',
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>',
   bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>',
+  book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>', // read
   bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4M12 2V1"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
@@ -7884,6 +7886,8 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
   openTitle: (t) => openDetails(t, null), offerRoom: (token) => offerWatchRoom(token), watchClient, canDownload: () => canDownload(), invite,
   enterRoom: async (room) => { await openPlayer({ ...room.media, key: room.media.id, done: true }, { watchRoom: room }); setWatchPanel(true); } });
 // friends: Moments (moments.js): player scissors button (next to the cog) → Clip a moment, and Settings → Moments.
+// read: manga, manhwa and manhua (manga.js). The series sheet and the reader are overlays, so Back closes them.
+const mangaUI = createManga({ h, api, jsonPost, toast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay() });
 // liklok: the clip feed. Keep watching / From episode 1 play the library file (added to your library first, like
 // leaving Live does), My list and the show's page go through the usual title code.
 const likLokUI = createLikLok({ h, api, jsonPost, toast, root: $('#liklok-body'), playerOpen: () => !$('#player').hidden,
@@ -11301,6 +11305,7 @@ const ACTIVITY_TEXT = {
       ? (meta.why === 'ready' ? T('closed {0} before pressing play', d) : T('closed {0} before it loaded', d))
       : T('stopped watching {0}', d)),
   finished: (d) => T('finished {0}', d),
+  read: (d) => T('started reading {0}', d), // read: the Read tab (first page of a chapter)
   rewind: (d) => T('went back to {0} after dozing off', d), // doze: Go back (meta: where to, how many episodes it un-watched)
   list: (d, meta) => (meta?.list ? T('added {0} to the list {1}', d, meta.list) : T('added {0} to My list', d)),
   search: (d, meta) => (meta?.mode === 'magic' ? T('described {0} to MAGIc search', d)
@@ -11551,6 +11556,7 @@ const ACTIVITY_KIND = {
   add: ['library', 'plus'], list: ['library', 'bookmark'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
   invite: ['people', 'send'], joined: ['people', 'friends'], revoke: ['people', 'close'], signin: ['people', 'lock'], permission: ['people', 'rules'],
   viewas: ['people', 'eye'], // view as
+  read: ['watch', 'book'], // read: the Read tab
 };
 const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['search', 'Searches'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
 const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settings' ? 'rules' : action === 'wake' || action === 'restart' ? 'server' : action === 'share' || action === 'trim' ? 'share' : 'me'];
@@ -13699,6 +13705,7 @@ async function setView(target, { address = true } = {}) {
   if (address) rememberView(id, Boolean(r.sub) && fromRoot);
   state.route = id; state.sub = r.sub || null; state.view = r.view;
   likLokUI.setActive(r.view === 'liklok'); // liklok: plays only while its tab shows
+  mangaUI.setActive(r.view === 'read'); // read: loads when its tab shows
   tabStack[r.tab] = id;
   try { sessionStorage.setItem('lilin:stack', JSON.stringify(tabStack)); } catch { /* private mode: no stacks */ }
   document.querySelectorAll('.tab').forEach((t) => { if (t.dataset.view === r.tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });

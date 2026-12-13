@@ -40,6 +40,9 @@ Docker, and installs as a web app on your phone's home screen.
   or Space for 2×; the seek bar shows where the recap, intro and credits are; an optional ambient glow
   fills the space around the picture.
 - **Casting** to DLNA smart TVs and Apple TV, with a full-screen remote.
+- **Read**: manga, manhwa and manhua from the sources you add to [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server):
+  latest updates, popular, search, Follow (new chapters download by themselves) and a reader with a long strip
+  for webtoons and right-to-left pages for manga. Everyone keeps their own place. See [docs/manga.md](docs/manga.md).
 - **TV apps** for Samsung (Tizen) and Android TV / Google TV: browse and play from the sofa, with Skip intro and Up next.
 - **Jellyfin**: the [Lilin plugin](https://github.com/Tjabooo/jellyfin-plugin-lilin) shows your
   library in your own Jellyfin, in every Jellyfin app, with progress kept in sync.

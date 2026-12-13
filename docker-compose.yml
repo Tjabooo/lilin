@@ -7,6 +7,7 @@
 #   qbittorrent  qBittorrent next to Lilin (Web UI on port 8081)
 #   vpn          qBittorrent whose traffic can only leave through a VPN (Gluetun); see docs/install/docker.md
 #   flaresolverr FlareSolverr for 1337x behind Cloudflare checks
+#   manga        Suwayomi-Server for the Read tab (manga, manhwa, manhua); see docs/manga.md
 # NVIDIA GPU encoding: docker compose -f docker-compose.yml -f docker/compose.nvidia.yml up -d
 name: lilin
 
@@ -87,6 +88,22 @@ services:
     volumes:
       - ./qbittorrent:/config
       - *media
+
+  # The Read tab (manga, manhwa, manhua): set MANGA_URL=http://suwayomi:4567 in lilin.env. docs/manga.md
+  suwayomi:
+    profiles: [manga]
+    image: ghcr.io/suwayomi/suwayomi-server:stable
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      WEB_UI_ENABLED: "false"
+      AUTO_DOWNLOAD_CHAPTERS: "true"
+      AUTO_DOWNLOAD_EXCLUDE_UNREAD: "false"
+      UPDATE_INTERVAL: "6"
+      EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"]'
+    volumes:
+      - ./suwayomi:/home/suwayomi/.local/share/Tachidesk
+      - ${MANGA_PATH:-./manga}:/home/suwayomi/.local/share/Tachidesk/downloads
 
   flaresolverr:
     profiles: [flaresolverr]

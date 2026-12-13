@@ -1,0 +1,643 @@
+// Read: manga, manhwa and manhua. The Read tab (Latest updates from every source, Popular, your Continue reading and
+// Following shelves, search), a series sheet (details, Follow, every chapter) and the reader: a long strip for
+// webtoons (manhwa, manhua) and one page at a time, right to left, for manga. Each can be switched per series.
+// Server side: src/manga.js (/api/manga/*), with Suwayomi doing the fetching. docs/manga.md.
+//
+// app.js passes in its helpers; this file owns its own DOM and state. The series sheet and the reader are overlays
+// (pushOverlay), so Back closes them like any other sheet.
+import { T, locale } from './i18n.js';
+
+const SVG = {
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
+  book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>',
+  bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  disk: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>',
+  cog: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
+  sort: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>',
+  out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+};
+const svg = (name, cls = 'mg-ico') => { const s = document.createElement('span'); s.className = cls; s.innerHTML = SVG[name]; return s; };
+
+const statusLabel = (s) => ({
+  ongoing: T('Ongoing'), completed: T('Complete'), publishing_finished: T('Complete'), hiatus: T('On hiatus'), cancelled: T('Cancelled'), licensed: T('Licensed'),
+})[s] || null;
+const DAY = 86400000;
+
+// "3 h ago"; dates further back than a month as a date.
+export function when(ms, now = Date.now()) {
+  if (!ms) return '';
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 90) return T('just now');
+  if (s < 5400) return T('{0} min ago', Math.round(s / 60));
+  if (s < 129600) return T('{0} h ago', Math.round(s / 3600));
+  if (s < 30 * 86400) return T('{0} days ago', Math.round(s / 86400));
+  return new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: new Date(ms).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' });
+}
+// "Chapter 104 - The Return" → "Chapter 104" for the small chapter pills (the full name stays in title=).
+export const shortName = (name) => String(name || '').replace(/\s*[-–:|]\s+.*$/, '').trim() || String(name || '');
+
+// The reader's way of showing a series: a long strip (webtoons) or pages (manga, right to left). Saved per series.
+const VIEW_KEY = (id) => `lilin:manga:view:${id}`;
+export function defaultView(kind) { return kind === 'Manga' ? { mode: 'pages', dir: 'rtl', width: 'fit' } : { mode: 'strip', dir: 'rtl', width: 'fit' }; }
+function viewFor(series) {
+  try { const v = JSON.parse(localStorage.getItem(VIEW_KEY(series.id))); if (v?.mode) return { ...defaultView(series.kind), ...v }; } catch { /* none saved */ }
+  return defaultView(series.kind);
+}
+const saveView = (id, v) => { try { localStorage.setItem(VIEW_KEY(id), JSON.stringify(v)); } catch { /* private mode */ } };
+
+export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay }) {
+  let active = false;
+  let data = null;          // /api/manga/home
+  let loadedAt = 0;
+  let loading = null;
+  let error = null;
+  let source = localStorage.getItem('lilin:manga:source') || '';
+  let popSource = '';
+  let query = '';
+  let results = null;       // /api/manga/search
+  let searching = false;
+  let latestPage = 1;
+  let moreLatest = [];
+  let moreBusy = false;
+  let sheet = null;         // the open series sheet: { id, el, data, render }
+  let reader = null;        // the open reader
+
+  const cover = (m, cls = 'mg-cover') => h('span', { class: cls },
+    h('img', { src: m.cover, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.remove(); } }),
+    m.kind && h('b', { class: `mg-kind mg-kind-${m.kind.toLowerCase()}` }, m.kind));
+
+  // ---------- the Read tab ----------
+  async function load(force = false) {
+    if (loading) return loading;
+    if (!force && data && Date.now() - loadedAt < 120000) return null;
+    loading = (async () => {
+      try {
+        data = await api(`/api/manga/home${source ? `?source=${encodeURIComponent(source)}` : ''}`);
+        error = null; loadedAt = Date.now(); latestPage = 1; moreLatest = [];
+        if (source && !data.sources.some((s) => s.id === source)) { source = ''; localStorage.removeItem('lilin:manga:source'); }
+      } catch (e) { error = e.message; }
+      finally { loading = null; }
+      if (active && !query) render();
+      // Latest updates' chapter lists fill in on the server a moment after the first answer.
+      if (active && data && data.latest.some((m) => m.recent.length < 2) && !force) setTimeout(() => { if (active && !query) load(true); }, 6000);
+    })();
+    return loading;
+  }
+
+  function setSource(id) {
+    source = id;
+    if (id) localStorage.setItem('lilin:manga:source', id); else localStorage.removeItem('lilin:manga:source');
+    data = data && { ...data, latest: [] };
+    load(true); // sets `loading` at once, so the render below shows the skeleton
+    render();
+  }
+
+  function render() {
+    if (!root) return;
+    const kids = [head()];
+    if (query) kids.push(searchBody());
+    else if (error && !data) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, error), h('button', { type: 'button', class: 'chip', onclick: () => { error = null; render(); load(true); } }, T('Try again'))));
+    else if (!data) kids.push(skeleton());
+    else if (!data.sources.length) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('No sources yet')), h('p', {}, T('The server owner adds manga sources in Suwayomi (see docs/manga.md).'))));
+    else kids.push(...homeBody());
+    root.replaceChildren(h('div', { class: 'mg' }, kids));
+  }
+
+  function head() {
+    const input = h('input', {
+      type: 'search', class: 'mg-search-input', placeholder: T('Search manga, manhwa, manhua'), value: query, enterkeyhint: 'search', autocomplete: 'off',
+      'aria-label': T('Search manga, manhwa, manhua'),
+    });
+    let timer = null;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const v = input.value.trim();
+      if (!v) { query = ''; results = null; render(); root.querySelector('.mg-search-input')?.focus(); return; }
+      timer = setTimeout(() => runSearch(v), 550);
+    });
+    const form = h('form', { class: 'mg-search', role: 'search', onsubmit: (e) => { e.preventDefault(); clearTimeout(timer); if (input.value.trim()) runSearch(input.value.trim()); input.blur(); } },
+      svg('search'), input);
+    const chips = data?.sources?.length > 1 && h('div', { class: 'mg-chips', role: 'tablist', 'aria-label': T('Sources') },
+      [{ id: '', name: T('All sources') }, ...data.sources].map((s) => h('button', {
+        type: 'button', role: 'tab', class: 'mg-chip', 'aria-selected': String(source === s.id),
+        onclick: () => { if (source !== s.id) setSource(s.id); },
+      }, s.name)));
+    return h('header', { class: 'mg-head' },
+      h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Read')), form),
+      chips);
+  }
+
+  async function runSearch(q) {
+    if (q === query && (results || searching)) return;
+    query = q; results = null; searching = true;
+    render();
+    const input = root.querySelector('.mg-search-input');
+    if (input && document.activeElement !== input) { input.focus(); input.setSelectionRange(q.length, q.length); }
+    try {
+      const r = await api(`/api/manga/search?q=${encodeURIComponent(q)}`);
+      if (query === q) results = r;
+    } catch (e) { if (query === q) results = { query: q, results: [], error: e.message }; }
+    finally { if (query === q) searching = false; }
+    if (query === q && active) { const focused = document.activeElement?.classList.contains('mg-search-input'); render(); if (focused) { const i = root.querySelector('.mg-search-input'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); } }
+  }
+
+  function searchBody() {
+    if (searching && !results) return h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Looking through every source…'));
+    if (results?.error) return h('div', { class: 'mg-empty' }, h('p', {}, results.error));
+    const groups = (results?.results || []).filter((g) => g.items.length || g.error);
+    if (!groups.some((g) => g.items.length)) return h('div', { class: 'mg-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('No source has anything called “{0}”.', query)));
+    return h('div', { class: 'mg-results' }, groups.map((g) => h('section', { class: 'mg-row' },
+      h('h3', { class: 'mg-h3' }, g.source, h('span', { class: 'mg-count' }, g.error ? g.error : String(g.items.length))),
+      g.items.length ? h('div', { class: 'mg-shelf-track' }, g.items.map((m) => posterCard(m))) : null)));
+  }
+
+  function skeleton() {
+    return h('div', { class: 'mg-skel' }, h('div', { class: 'mg-skel-hero' }), h('div', { class: 'mg-skel-grid' }, Array.from({ length: 8 }, () => h('div', { class: 'mg-skel-card' }))));
+  }
+
+  function homeBody() {
+    const out = [];
+    const shelf = data.shelf || { reading: [], following: [] };
+    const featured = (data.popular.find((p) => p.items.length)?.items || []).slice(0, 6);
+    if (featured.length) out.push(hero(featured));
+    if (shelf.reading.length) {
+      out.push(h('section', { class: 'mg-row' }, h('h3', { class: 'mg-h3' }, T('Continue reading')),
+        h('div', { class: 'mg-shelf-track' }, shelf.reading.map((m) => continueCard(m)))));
+    }
+    if (shelf.following.length) {
+      out.push(h('section', { class: 'mg-row' }, h('h3', { class: 'mg-h3' }, T('Following'), h('span', { class: 'mg-count' }, String(shelf.following.length))),
+        h('div', { class: 'mg-shelf-track' }, shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null)))));
+    }
+    const latest = [...data.latest, ...moreLatest.filter((m) => !data.latest.some((x) => x.id === m.id))];
+    const failed = data.popular.filter((p) => p.error);
+    out.push(h('div', { class: 'mg-main' },
+      h('section', { class: 'mg-latest' },
+        h('h3', { class: 'mg-h3' }, T('Latest updates')),
+        failed.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', failed.map((p) => p.source).join(', '))) : null,
+        latest.length ? h('div', { class: 'mg-up-grid' }, latest.map((m) => updateCard(m))) : (loading ? skeleton() : h('p', { class: 'mg-note' }, T('Nothing new right now.'))),
+        latest.length ? h('button', { type: 'button', class: 'chip mg-more', disabled: moreBusy, onclick: loadMoreLatest }, moreBusy ? T('Loading…') : T('Show more')) : null),
+      popularPanel()));
+    return out;
+  }
+
+  async function loadMoreLatest() {
+    if (moreBusy) return;
+    moreBusy = true; render();
+    const next = latestPage + 1;
+    const ids = source ? [source] : data.sources.filter((s) => s.latest).map((s) => s.id);
+    const pages = await Promise.all(ids.map((id) => api(`/api/manga/browse?source=${encodeURIComponent(id)}&type=latest&page=${next}`).catch(() => null)));
+    const lists = pages.filter(Boolean).map((p) => p.items);
+    const merged = [];
+    for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (l[i]) merged.push(l[i]);
+    const seen = new Set([...data.latest, ...moreLatest].map((m) => m.id));
+    moreLatest.push(...merged.filter((m) => !seen.has(m.id) && seen.add(m.id)));
+    latestPage = next; moreBusy = false;
+    if (!merged.length) toast(T('That’s everything for now.'));
+    render();
+  }
+
+  function hero(items) {
+    const track = h('div', { class: 'mg-hero-track' }, items.map((m, i) => h('article', { class: 'mg-hero-slide', 'aria-label': m.title },
+      h('img', { class: 'mg-hero-bg', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' }),
+      h('div', { class: 'mg-hero-inner' },
+        h('button', { type: 'button', class: 'mg-hero-cover', onclick: () => openSeries(m), 'aria-label': m.title }, cover(m, 'mg-cover mg-cover-lg')),
+        h('div', { class: 'mg-hero-text' },
+          h('p', { class: 'mg-kicker' }, [T('#{0} on {1}', i + 1, m.source), m.kind, statusLabel(m.status)].filter(Boolean).join(' · ')),
+          h('h3', { class: 'mg-hero-title' }, m.title),
+          m.recent[0] ? h('p', { class: 'mg-hero-latest' }, T('Latest: {0}', shortName(m.recent[0].name)), m.recent[0].date ? h('span', {}, ` · ${when(m.recent[0].date)}`) : null) : null,
+          h('div', { class: 'mg-actions' },
+            h('button', { type: 'button', class: 'btn-primary stroke-icon', onclick: () => openSeries(m) }, svg('book'), T('Read')))))))) ;
+    const step = (d) => track.scrollBy({ left: d * track.clientWidth, behavior: 'smooth' });
+    return h('section', { class: 'mg-hero', 'aria-label': T('Popular') }, track,
+      h('button', { type: 'button', class: 'mg-hero-nav prev', 'aria-label': T('Previous'), onclick: () => step(-1) }, svg('prev')),
+      h('button', { type: 'button', class: 'mg-hero-nav next', 'aria-label': T('Next'), onclick: () => step(1) }, svg('next')));
+  }
+
+  function updateCard(m) {
+    const fresh = (c) => c.date && Date.now() - c.date < DAY;
+    return h('article', { class: 'mg-up' },
+      h('button', { type: 'button', class: 'mg-up-cover', onclick: () => openSeries(m), 'aria-label': m.title }, cover(m)),
+      h('div', { class: 'mg-up-body' },
+        h('button', { type: 'button', class: 'mg-up-title', onclick: () => openSeries(m) }, m.title),
+        h('span', { class: 'mg-src' }, m.source),
+        m.recent.length ? h('ul', { class: 'mg-up-ch' }, m.recent.slice(0, 3).map((c) => h('li', {},
+          h('button', { type: 'button', class: 'mg-pill', title: c.name, onclick: () => openReader(c.id, { id: m.id, title: m.title, kind: m.kind }) }, shortName(c.name)),
+          fresh(c) ? h('b', { class: 'mg-new' }, T('New')) : null,
+          h('time', {}, when(c.date)))))
+          : h('p', { class: 'mg-up-wait' }, T('Checking chapters…'))));
+  }
+
+  function posterCard(m, badge = null) {
+    return h('button', { type: 'button', class: 'mg-poster', onclick: () => openSeries(m) },
+      cover(m),
+      badge ? h('b', { class: 'mg-badge' }, badge) : null,
+      h('span', { class: 'mg-poster-title' }, m.title),
+      h('span', { class: 'mg-poster-sub' }, m.recent?.[0] ? shortName(m.recent[0].name) : m.source));
+  }
+
+  function continueCard(m) {
+    const r = m.resume;
+    const pct = r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
+    return h('button', { type: 'button', class: 'mg-cont', onclick: () => openReader(r.chapterId, { id: m.id, title: m.title, kind: m.kind }) },
+      cover(m),
+      h('span', { class: 'mg-cont-text' },
+        h('span', { class: 'mg-poster-title' }, m.title),
+        h('span', { class: 'mg-poster-sub' }, r.fresh ? T('Up next: {0}', shortName(r.name)) : r.pages ? T('{0} · page {1} of {2}', shortName(r.name), r.page + 1, r.pages) : shortName(r.name)),
+        h('span', { class: 'mg-bar' }, h('i', { style: `width:${r.fresh ? 0 : pct}%` }))));
+  }
+
+  function popularPanel() {
+    const lists = data.popular.filter((p) => p.items.length);
+    if (!lists.length) return null;
+    const pick = lists.find((p) => p.sourceId === popSource) || lists[0];
+    return h('aside', { class: 'mg-pop' },
+      h('h3', { class: 'mg-h3' }, T('Popular')),
+      lists.length > 1 ? h('div', { class: 'mg-pop-tabs' }, lists.map((p) => h('button', {
+        type: 'button', class: 'mg-chip small', 'aria-pressed': String(p === pick), onclick: () => { popSource = p.sourceId; render(); },
+      }, p.source))) : null,
+      h('ol', { class: 'mg-rank' }, pick.items.slice(0, 10).map((m, i) => h('li', {},
+        h('button', { type: 'button', class: 'mg-rank-row', onclick: () => openSeries(m) },
+          h('b', { class: 'mg-rank-n' }, String(i + 1)),
+          cover(m, 'mg-cover mg-cover-sm'),
+          h('span', { class: 'mg-rank-text' }, h('span', { class: 'mg-rank-title' }, m.title),
+            h('span', { class: 'mg-poster-sub' }, [m.kind, statusLabel(m.status)].filter(Boolean).join(' · ') || m.source)))))));
+  }
+
+  // ---------- the series sheet ----------
+  function openSeries(m) {
+    if (sheet) closeSheetNow();
+    const el = h('div', { class: 'mg-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': m.title || T('Series') });
+    const s = { id: m.id, el, data: null, error: null, sortNew: true, filter: '', showAll: false, ask: null, busy: false, hint: m };
+    sheet = s;
+    document.body.append(el);
+    document.documentElement.classList.add('mg-lock');
+    pushOverlay(() => { if (sheet === s) closeSheetNow(); });
+    s.render = () => renderSheet(s);
+    s.render();
+    loadSheet(s);
+  }
+  function closeSheetNow() {
+    sheet?.el.remove();
+    sheet = null;
+    if (!reader) document.documentElement.classList.remove('mg-lock');
+  }
+  async function loadSheet(s) {
+    try { s.data = await api(`/api/manga/series/${s.id}`); s.error = null; }
+    catch (e) { s.error = e.message; }
+    if (sheet === s) s.render();
+  }
+
+  function renderSheet(s) {
+    const d = s.data;
+    const m = d?.series || s.hint;
+    const close = h('button', { type: 'button', class: 'mg-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back'));
+    const top = h('div', { class: 'mg-s-top' },
+      h('img', { class: 'mg-s-bg', src: m.cover, alt: '', decoding: 'async' }),
+      close,
+      h('div', { class: 'mg-s-hero' },
+        cover(m, 'mg-cover mg-cover-lg'),
+        h('div', { class: 'mg-s-info' },
+          h('p', { class: 'mg-kicker' }, [m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
+          h('h2', { class: 'mg-s-title' }, m.title),
+          d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, [d.series.author, d.series.artist].filter(Boolean).join(' · ')) : null,
+          d ? actions(s) : null)));
+    const kids = [top];
+    if (s.error && !d) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, s.error), h('button', { type: 'button', class: 'chip', onclick: () => { s.error = null; s.render(); loadSheet(s); } }, T('Try again'))));
+    else if (!d) kids.push(h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Loading the series…')));
+    else {
+      if (d.series.genres.length) kids.push(h('ul', { class: 'mg-genres' }, d.series.genres.slice(0, 12).map((g) => h('li', {}, g))));
+      if (d.series.description) {
+        const p = h('p', { class: 'mg-desc clamp' }, d.series.description);
+        const more = h('button', { type: 'button', class: 'mg-link', onclick: () => { p.classList.toggle('clamp'); more.textContent = p.classList.contains('clamp') ? T('More') : T('Less'); } }, T('More'));
+        kids.push(h('div', { class: 'mg-desc-wrap' }, p, d.series.description.length > 240 ? more : null));
+      }
+      kids.push(chapterList(s));
+    }
+    s.el.replaceChildren(h('div', { class: 'mg-sheet-inner' }, kids));
+  }
+
+  function actions(s) {
+    const d = s.data;
+    const start = d.resume || (d.first && { chapterId: d.first.chapterId, name: d.first.name, page: 0, fresh: true });
+    const newest = d.chapters[0];
+    const readBtn = start && h('button', { type: 'button', class: 'btn-primary stroke-icon', onclick: () => openReader(start.chapterId, d.series) }, svg('book'),
+      d.resume ? (d.resume.fresh ? T('Read {0}', shortName(d.resume.name)) : T('Continue {0}', shortName(d.resume.name))) : T('Start reading'));
+    const follow = h('button', {
+      type: 'button', class: 'chip mg-follow', 'aria-pressed': String(d.following), disabled: s.busy,
+      title: T('New chapters download to the server by themselves'),
+      onclick: async () => {
+        s.busy = true; s.render();
+        try {
+          const r = await api('/api/manga/follow', jsonPost({ mangaId: d.series.id, on: !d.following }));
+          d.following = r.following; d.followers = r.followers;
+          toast(r.following ? T('Following {0}. New chapters download by themselves.', d.series.title) : T('Stopped following {0}.', d.series.title));
+          data && (loadedAt = 0);
+        } catch (e) { toast(e.message); }
+        s.busy = false; if (sheet === s) s.render();
+      },
+    }, svg('bookmark'), d.following ? T('Following') : T('Follow'));
+    const latestBtn = newest && (!start || newest.id !== start.chapterId) && h('button', { type: 'button', class: 'chip', onclick: () => openReader(newest.id, d.series) }, T('Newest: {0}', shortName(newest.name)));
+    const link = d.series.url && h('a', { class: 'icon-btn', href: d.series.url, target: '_blank', rel: 'noopener noreferrer', title: T('Open on {0}', d.series.source), 'aria-label': T('Open on {0}', d.series.source) }, svg('out'));
+    return h('div', { class: 'mg-actions' }, readBtn, follow, latestBtn, link);
+  }
+
+  function chapterList(s) {
+    const d = s.data;
+    const q = s.filter.trim().toLowerCase();
+    let list = s.sortNew ? d.chapters : d.chapters.slice().reverse();
+    if (q) list = list.filter((c) => c.name.toLowerCase().includes(q) || (c.number != null && String(c.number) === q));
+    const LIMIT = 120;
+    const shown = s.showAll || q ? list : list.slice(0, LIMIT);
+    const filter = h('input', { type: 'search', class: 'mg-ch-filter', placeholder: T('Find a chapter'), value: s.filter, 'aria-label': T('Find a chapter'), inputmode: 'search' });
+    filter.addEventListener('input', () => { s.filter = filter.value; const pos = filter.selectionStart; s.render(); const f = s.el.querySelector('.mg-ch-filter'); f?.focus(); f?.setSelectionRange(pos, pos); });
+    const ask = s.ask && h('div', { class: 'mg-ask', role: 'status' },
+      h('span', {}, T('Also mark the {0} chapters before it as read?', s.ask.ids.length)),
+      h('button', { type: 'button', class: 'btn-primary mg-small', onclick: () => { const ids = s.ask.ids; s.ask = null; markRead(s, ids, true); } }, T('Mark them')),
+      h('button', { type: 'button', class: 'chip mg-small', onclick: () => { s.ask = null; s.render(); } }, T('No')));
+    return h('section', { class: 'mg-chapters' },
+      h('div', { class: 'mg-ch-head' },
+        h('h3', { class: 'mg-h3' }, T('Chapters'), h('span', { class: 'mg-count' }, String(d.chapters.length))),
+        filter,
+        h('button', { type: 'button', class: 'icon-btn', title: s.sortNew ? T('Newest first') : T('Oldest first'), 'aria-label': s.sortNew ? T('Newest first') : T('Oldest first'), onclick: () => { s.sortNew = !s.sortNew; s.render(); } }, svg('sort'))),
+      ask,
+      d.chapters.length ? h('ol', { class: 'mg-ch-list' }, shown.map((c) => chapterRow(s, c))) : h('p', { class: 'mg-note' }, T('This source has no chapters for it yet.')),
+      !s.showAll && !q && list.length > LIMIT ? h('button', { type: 'button', class: 'chip mg-more', onclick: () => { s.showAll = true; s.render(); } }, T('Show all {0} chapters', list.length)) : null);
+  }
+
+  function chapterRow(s, c) {
+    const r = c.read;
+    const state = r?.done ? 'done' : r ? 'part' : '';
+    const here = s.data.resume?.chapterId === c.id;
+    return h('li', { class: `mg-ch ${state}${here ? ' here' : ''}` },
+      h('button', { type: 'button', class: 'mg-ch-open', onclick: () => openReader(c.id, s.data.series) },
+        h('span', { class: 'mg-ch-name' }, c.name),
+        h('span', { class: 'mg-ch-meta' },
+          c.date ? h('time', {}, when(c.date)) : null,
+          c.scanlator ? h('span', {}, c.scanlator) : null,
+          c.downloaded ? h('span', { class: 'mg-dl', title: T('On the server') }, svg('disk')) : null,
+          r && !r.done && r.pages ? h('span', { class: 'mg-ch-pg' }, T('page {0} of {1}', r.page + 1, r.pages)) : null)),
+      h('button', {
+        type: 'button', class: 'mg-ch-mark', 'aria-pressed': String(Boolean(r?.done)),
+        title: r?.done ? T('Mark as unread') : T('Mark as read'), 'aria-label': r?.done ? T('Mark as unread') : T('Mark as read'),
+        onclick: () => {
+          const done = !r?.done;
+          s.ask = null;
+          if (done) {
+            const oldest = s.data.chapters.slice().reverse();
+            const i = oldest.findIndex((x) => x.id === c.id);
+            const before = oldest.slice(0, i).filter((x) => !x.read?.done).map((x) => x.id);
+            if (before.length) s.ask = { ids: before };
+          }
+          markRead(s, [c.id], done);
+        },
+      }, svg('check')));
+  }
+
+  async function markRead(s, ids, done) {
+    const d = s.data;
+    const now = Date.now();
+    for (const c of d.chapters) if (ids.includes(c.id)) c.read = done ? { ...(c.read || { page: 0, pages: 0 }), done: true, at: now } : null;
+    s.render();
+    try { await api('/api/manga/mark', jsonPost({ mangaId: d.series.id, chapterIds: ids, done })); loadedAt = 0; await loadSheet(s); }
+    catch (e) { toast(e.message); loadSheet(s); }
+  }
+
+  // ---------- the reader ----------
+  function openReader(chapterId, series) {
+    if (reader) { reader.go(chapterId); return; }
+    const el = h('div', { class: 'mg-reader', role: 'dialog', 'aria-modal': 'true', 'aria-label': series?.title || T('Reader') });
+    document.body.append(el);
+    document.documentElement.classList.add('mg-lock');
+    const r = createReader({ el, series, onClose: () => {
+      el.remove(); reader = null;
+      if (!sheet) document.documentElement.classList.remove('mg-lock');
+      loadedAt = 0;
+      if (sheet) loadSheet(sheet);
+      if (active && !query) load(true);
+    } });
+    reader = r;
+    pushOverlay(() => { if (reader === r) r.close(); });
+    r.go(chapterId);
+  }
+
+  function createReader({ el, series: hint, onClose }) {
+    let ch = null;            // /api/manga/chapter/:id
+    let view = null;
+    let at = 0;               // current page
+    let saved = { page: -1, at: 0 };
+    let saveTimer = null;
+    let observers = [];
+    let bars = true;
+    let lastY = 0;
+    let token = 0;
+    let menu = false;
+
+    const bar = h('div', { class: 'mg-r-bar' });
+    const body = h('div', { class: 'mg-r-body' });
+    const foot = h('div', { class: 'mg-r-foot' });
+    el.append(body, bar, foot);
+
+    const keys = (e) => {
+      if (!ch || e.target.closest?.('input, select, textarea')) return;
+      const k = e.key;
+      if (view.mode === 'pages') {
+        const fwd = view.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight', bwd = view.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+        if (k === fwd || k === ' ' || k === 'PageDown') { e.preventDefault(); e.stopPropagation(); turn(1); }
+        else if (k === bwd || k === 'PageUp') { e.preventDefault(); e.stopPropagation(); turn(-1); }
+      } else if (k === 'ArrowRight' && ch.next) { e.preventDefault(); e.stopPropagation(); go(ch.next.id); }
+      else if (k === 'ArrowLeft' && ch.prev) { e.preventDefault(); e.stopPropagation(); go(ch.prev.id); }
+    };
+    document.addEventListener('keydown', keys, true);
+
+    function setBars(on) { bars = on; el.classList.toggle('bars-hidden', !on); if (!on) { menu = false; drawBar(); } }
+
+    async function go(id) {
+      flush();
+      const mine = ++token;
+      ch = null; at = 0;
+      for (const o of observers) o.disconnect();
+      observers = [];
+      body.replaceChildren(h('div', { class: 'mg-r-wait' }, h('span', { class: 'mg-spin' }), T('Loading the chapter…')));
+      drawBar(); drawFoot();
+      let c;
+      try { c = await api(`/api/manga/chapter/${id}`); }
+      catch (e) {
+        if (mine !== token) return;
+        body.replaceChildren(h('div', { class: 'mg-r-wait' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => go(id) }, T('Try again'))));
+        return;
+      }
+      if (mine !== token) return;
+      ch = c;
+      view = viewFor({ ...c.series, kind: c.series.kind || hint?.kind });
+      saved = { page: c.read?.page ?? -1, at: 0 };
+      at = c.read && !c.read.done ? Math.min(c.read.page, c.pages.length - 1) : 0;
+      el.setAttribute('aria-label', `${c.series.title} · ${c.chapter.name}`);
+      draw();
+      setBars(true);
+      loadPicker(c);
+    }
+
+    function draw() {
+      for (const o of observers) o.disconnect();
+      observers = [];
+      el.dataset.mode = view.mode;
+      el.dataset.width = view.width;
+      if (view.mode === 'pages') drawPages(); else drawStrip();
+      drawBar(); drawFoot();
+    }
+
+    // Long strip: every page under the next, loaded a few screens ahead.
+    function drawStrip() {
+      const imgs = ch.pages.map((src, i) => h('img', { class: 'mg-r-img', 'data-src': src, 'data-i': String(i), alt: T('Page {0}', i + 1), decoding: 'async' }));
+      const loadImg = (img) => { if (!img.src && img.dataset.src) { img.src = img.dataset.src; img.addEventListener('load', () => img.classList.add('loaded'), { once: true }); img.addEventListener('error', () => img.classList.add('broken'), { once: true }); } };
+      body.replaceChildren(h('div', { class: 'mg-strip' }, imgs, endCard()));
+      body.scrollTop = 0;
+      const ahead = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { loadImg(e.target); ahead.unobserve(e.target); } }, { root: body, rootMargin: '150% 0px 300% 0px' });
+      const where = new IntersectionObserver((es) => {
+        for (const e of es) if (e.isIntersecting) { at = Number(e.target.dataset.i); drawFoot(); queueSave(); }
+      }, { root: body, rootMargin: '-45% 0px -45% 0px' });
+      const end = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { at = ch.pages.length - 1; drawFoot(); queueSave(true); } }, { root: body, threshold: 0.4 });
+      imgs.forEach((img) => { ahead.observe(img); where.observe(img); });
+      end.observe(body.querySelector('.mg-r-end'));
+      observers.push(ahead, where, end);
+      if (at > 0) {
+        for (let i = Math.max(0, at - 1); i <= Math.min(imgs.length - 1, at + 2); i++) loadImg(imgs[i]);
+        const target = imgs[at];
+        requestAnimationFrame(() => { body.scrollTop = target.offsetTop - 8; });
+        target.addEventListener('load', () => { if (Math.abs(body.scrollTop - target.offsetTop) > 4 && at === Number(target.dataset.i)) body.scrollTop = target.offsetTop - 8; }, { once: true });
+      }
+    }
+
+    // Pages: one at a time, tap the sides (or swipe, or the arrow keys) to turn.
+    function drawPages() {
+      const stage = h('div', { class: 'mg-pages' });
+      body.replaceChildren(stage);
+      showPage(stage);
+      let x0 = null, y0 = 0, t0 = 0;
+      stage.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); });
+      stage.addEventListener('pointerup', (e) => {
+        if (x0 == null) return;
+        const dx = e.clientX - x0, dy = e.clientY - y0, quick = Date.now() - t0 < 600;
+        x0 = null;
+        if (e.target.closest('button, a')) return;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) && quick) { turn((dx < 0) === (view.dir === 'ltr') ? 1 : -1); return; }
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
+        const third = stage.clientWidth / 3, x = e.clientX - stage.getBoundingClientRect().left;
+        if (x > third && x < third * 2) { setBars(!bars); return; }
+        const right = x >= third * 2;
+        turn(right === (view.dir === 'ltr') ? 1 : -1);
+      });
+    }
+    function showPage(stage = body.querySelector('.mg-pages')) {
+      if (!stage) return;
+      if (at >= ch.pages.length) { stage.replaceChildren(endCard()); drawFoot(); queueSave(true); return; }
+      const img = h('img', { class: 'mg-r-page', src: ch.pages[at], alt: T('Page {0}', at + 1), decoding: 'async', draggable: 'false' });
+      img.addEventListener('error', () => img.classList.add('broken'), { once: true });
+      stage.replaceChildren(img);
+      for (let i = at + 1; i <= at + 3 && i < ch.pages.length; i++) { const pre = new Image(); pre.decoding = 'async'; pre.src = ch.pages[i]; }
+      drawFoot(); queueSave(at === ch.pages.length - 1);
+    }
+    function turn(d) {
+      if (!ch) return;
+      const n = at + d;
+      if (n < 0) { if (ch.prev) go(ch.prev.id); return; }
+      if (n > ch.pages.length) { if (ch.next) go(ch.next.id); return; }
+      at = n;
+      showPage();
+    }
+
+    function endCard() {
+      return h('div', { class: 'mg-r-end' },
+        h('p', { class: 'mg-kicker' }, T('End of {0}', ch.chapter.name)),
+        ch.next ? h('button', { type: 'button', class: 'btn-primary stroke-icon mg-big', onclick: () => go(ch.next.id) }, T('Next: {0}', ch.next.name), svg('next'))
+          : h('p', { class: 'mg-r-caught' }, T('No newer chapters yet.')),
+        h('button', { type: 'button', class: 'chip', onclick: () => closeTopOverlay() }, T('Back to {0}', ch.series.title)));
+    }
+
+    function drawBar() {
+      const title = ch ? ch.series.title : hint?.title || '';
+      const pick = ch && h('select', { class: 'mg-r-pick', 'aria-label': T('Chapter') },
+        picker?.series.id === ch.series.id
+          ? picker.chapters.map((c) => h('option', { value: String(c.id), selected: c.id === ch.chapter.id }, c.name))
+          : h('option', { value: String(ch.chapter.id) }, ch.chapter.name));
+      pick?.addEventListener('change', () => { if (Number(pick.value) !== ch.chapter.id) go(Number(pick.value)); });
+      bar.replaceChildren(
+        h('button', { type: 'button', class: 'mg-r-btn', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
+        h('div', { class: 'mg-r-title' }, h('span', { class: 'mg-r-series' }, title), pick || h('span', { class: 'mg-r-ch' }, T('Loading…'))),
+        ch && h('button', { type: 'button', class: 'mg-r-btn', 'aria-label': T('Reading settings'), 'aria-expanded': String(menu), onclick: () => { menu = !menu; drawBar(); } }, svg('cog')),
+        menu && ch ? settingsMenu() : null);
+    }
+    // Every chapter for the picker in the top bar, loaded once per series while the first chapter shows.
+    let picker = null;
+    function loadPicker(c) {
+      if (picker?.series.id === c.series.id) return;
+      api(`/api/manga/series/${c.series.id}`).then((p) => { picker = p; if (ch === c) drawBar(); }).catch(() => {});
+    }
+
+    function settingsMenu() {
+      const opt = (label, on, fn) => h('button', { type: 'button', class: 'mg-opt', 'aria-pressed': String(on), onclick: fn }, label);
+      const set = (patch) => { view = { ...view, ...patch }; saveView(ch.series.id, view); draw(); };
+      return h('div', { class: 'mg-r-menu', role: 'group', 'aria-label': T('Reading settings') },
+        h('p', { class: 'mg-kicker' }, T('Layout')),
+        h('div', { class: 'mg-opts' }, opt(T('Long strip'), view.mode === 'strip', () => set({ mode: 'strip' })), opt(T('Pages'), view.mode === 'pages', () => set({ mode: 'pages' }))),
+        view.mode === 'pages' ? h('p', { class: 'mg-kicker' }, T('Direction')) : h('p', { class: 'mg-kicker' }, T('Width')),
+        view.mode === 'pages'
+          ? h('div', { class: 'mg-opts' }, opt(T('Right to left'), view.dir === 'rtl', () => set({ dir: 'rtl' })), opt(T('Left to right'), view.dir === 'ltr', () => set({ dir: 'ltr' })))
+          : h('div', { class: 'mg-opts' }, opt(T('Fit'), view.width === 'fit', () => set({ width: 'fit' })), opt(T('Narrow'), view.width === 'narrow', () => set({ width: 'narrow' })), opt(T('Full'), view.width === 'full', () => set({ width: 'full' }))));
+    }
+
+    function drawFoot() {
+      if (!ch) { foot.replaceChildren(); return; }
+      const n = ch.pages.length;
+      const shown = Math.min(at + 1, n);
+      const rtl = view.mode === 'pages' && view.dir === 'rtl';
+      const prev = h('button', { type: 'button', class: 'mg-r-btn', disabled: !ch.prev, 'aria-label': ch.prev ? T('Previous: {0}', ch.prev.name) : T('Previous'), onclick: () => ch.prev && go(ch.prev.id) }, svg(rtl ? 'next' : 'prev'));
+      const next = h('button', { type: 'button', class: 'mg-r-btn', disabled: !ch.next, 'aria-label': ch.next ? T('Next: {0}', ch.next.name) : T('Next'), onclick: () => ch.next && go(ch.next.id) }, svg(rtl ? 'prev' : 'next'));
+      const track = h('span', { class: `mg-r-track${rtl ? ' rtl' : ''}` }, h('i', { style: `width:${Math.round((shown / n) * 100)}%` }));
+      foot.replaceChildren(rtl ? next : prev, h('span', { class: 'mg-r-pos' }, h('span', {}, T('{0} / {1}', shown, n)), track), rtl ? prev : next);
+    }
+
+    // Saved a moment after the page changes, at once when the chapter ends, and on the way out.
+    function queueSave(now = false) {
+      clearTimeout(saveTimer);
+      if (now) flush(); else saveTimer = setTimeout(flush, 1500);
+    }
+    function flush() {
+      clearTimeout(saveTimer);
+      if (!ch) return;
+      const page = Math.min(at, ch.pages.length - 1);
+      if (page === saved.page) return;
+      saved = { page, at: Date.now() };
+      api('/api/manga/progress', jsonPost({ chapterId: ch.chapter.id, page, pages: ch.pages.length })).catch(() => { saved.page = -1; });
+    }
+
+    // Bars hide while reading down the strip and come back when scrolling up or tapping.
+    body.addEventListener('scroll', () => {
+      if (view?.mode !== 'strip') return;
+      const y = body.scrollTop;
+      if (Math.abs(y - lastY) > 24) { if (y > lastY && y > 80) setBars(false); else if (y < lastY) setBars(true); lastY = y; }
+    }, { passive: true });
+    body.addEventListener('click', (e) => { if (view?.mode === 'strip' && !e.target.closest('button, a, select')) setBars(!bars); });
+
+    return {
+      go,
+      close() { flush(); document.removeEventListener('keydown', keys, true); for (const o of observers) o.disconnect(); onClose(); },
+    };
+  }
+
+  return {
+    setActive(on) {
+      active = on;
+      if (!on) return;
+      render();
+      load();
+    },
+    // Search's Go to / a link from elsewhere: the series sheet for a Suwayomi id.
+    openSeries: (id) => openSeries({ id, title: '', cover: `/api/manga/cover/${id}`, recent: [] }),
+  };
+}

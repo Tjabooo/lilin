@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-13-read-tab",
+  "date": "2026-12-13",
+  "title": "Read manga, manhwa and manhua",
+  "items": [
+    {
+      "kind": "new",
+      "title": "A Read tab",
+      "text": "Lilin has comics now: Japanese manga, Korean manhwa and Chinese manhua. The new Read tab shows the latest chapters from several sources, what's popular on each, and a search that looks through all of them at once."
+    },
+    {
+      "kind": "new",
+      "title": "A reader for each kind",
+      "text": "Manhwa and manhua read as one long strip you scroll down; manga turns page by page, right to left. The cog in the reader switches between them, and Lilin remembers your choice for each series."
+    },
+    {
+      "kind": "new",
+      "title": "Follow a series",
+      "text": "Follow puts a series on your Read tab with a count of new chapters, and new chapters download to the server by themselves so they open straight away. Lilin remembers the page you were on in every chapter."
+    }
+  ]
+},
+{
   "id": "2026-12-13-firefox-hevc",
   "date": "2026-12-13",
   "title": "Firefox plays every episode",

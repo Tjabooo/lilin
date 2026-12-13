@@ -64,6 +64,7 @@
   <link rel="stylesheet" href="/view-as.css"><!-- view as: the owner's read-only banner -->
   <link rel="stylesheet" href="/title-doctor.css"><!-- title doctor: the owner's sheet about a title's files -->
   <link rel="stylesheet" href="/liklok.css"><!-- liklok: the clip feed -->
+  <link rel="stylesheet" href="/manga.css"><!-- read: manga, manhwa and manhua -->
   <link rel="stylesheet" href="/quote-search.css"><!-- lines: quote search in the search layer -->
   <link rel="stylesheet" href="/medialog.css"><!-- medialog: the rating popup and Medialog's entry editor -->
   <link rel="stylesheet" href="/taste.css"><!-- taste: You → Your taste -->
@@ -96,6 +97,11 @@
         <button class="tab" data-view="liklok" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 9.2v5.6l4.4-2.8z"/></svg>
           <span>LikLok</span>
+        </button>
+        <!-- read: manga, manhwa and manhua (shown when /api/status says manga) -->
+        <button class="tab" data-view="read" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>
+          <span>Read</span>
         </button>
         <button class="tab" data-view="house" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>
@@ -142,6 +148,12 @@
     <section id="view-liklok" class="view" aria-labelledby="liklok-heading" hidden>
       <h2 class="sr-only" id="liklok-heading">LikLok</h2>
       <div id="liklok-body"></div>
+    </section>
+
+    <!-- read: manga, manhwa and manhua (manga.js draws it all) -->
+    <section id="view-read" class="view" aria-labelledby="read-heading" hidden>
+      <h2 class="sr-only" id="read-heading">Read</h2>
+      <div id="read-body"></div>
     </section>
 
     <!-- Owners: House › Downloads (it was the Library tab's view; there is no Library now, Play is the only action) -->

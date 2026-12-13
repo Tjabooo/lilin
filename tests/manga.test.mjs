@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sourceName, kindOf, roundRobin, resumeOf, unreadAfter, enabled, allowed } from '../src/manga.js';
+import { shortName, defaultView, when } from '../public/manga.js';
+
+test('source names lose their language tag', () => {
+  assert.equal(sourceName('Asura Scans (EN)'), 'Asura Scans');
+  assert.equal(sourceName('MangaDex (PT-BR)'), 'MangaDex');
+  assert.equal(sourceName('Weeb Central'), 'Weeb Central');
+});
+
+test('manhwa, manhua or manga from the genres, then the source', () => {
+  assert.equal(kindOf(['Manhwa', 'Action']), 'Manhwa');
+  assert.equal(kindOf(['Webtoon']), 'Manhwa');
+  assert.equal(kindOf(['Manhua', 'Cultivation']), 'Manhua');
+  assert.equal(kindOf(['Shounen', 'Manga']), 'Manga');
+  assert.equal(kindOf(['Action'], 'Asura Scans'), 'Manhwa');
+  assert.equal(kindOf(['Action'], 'MangaDex'), null);
+  assert.equal(kindOf(null), null);
+});
+
+test('sources are mixed one at a time, without repeats', () => {
+  const a = [{ id: 1 }, { id: 2 }, { id: 3 }], b = [{ id: 10 }, { id: 2 }];
+  assert.deepEqual(roundRobin([a, b]).map((x) => x.id), [1, 10, 2, 3]);
+  assert.deepEqual(roundRobin([a, b], 2).map((x) => x.id), [1, 10]);
+  assert.deepEqual(roundRobin([]), []);
+});
+
+test('the place: a half-read chapter at its page, a finished one moves on', () => {
+  const chapters = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  assert.equal(resumeOf(chapters, {}), null);
+  assert.deepEqual(resumeOf(chapters, { 2: { page: 7, pages: 20, done: false, at: 5 } }), { chapterId: 2, page: 7, fresh: false });
+  assert.deepEqual(resumeOf(chapters, { 1: { page: 9, pages: 10, done: true, at: 5 } }), { chapterId: 2, page: 0, fresh: true });
+  // the most recently read one counts, not the furthest
+  assert.deepEqual(resumeOf(chapters, { 3: { done: true, at: 1 }, 1: { page: 2, done: false, at: 9 } }), { chapterId: 1, page: 2, fresh: false });
+  // read to the end: nothing to carry on with
+  assert.equal(resumeOf(chapters, { 3: { done: true, at: 1 } }), null);
+});
+
+test('unread counts start after the furthest finished chapter', () => {
+  const chapters = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
+  assert.equal(unreadAfter(chapters, {}), 0); // never started: no badge
+  assert.equal(unreadAfter(chapters, { 2: { done: true } }), 2);
+  assert.equal(unreadAfter(chapters, { 4: { done: true } }), 0);
+});
+
+test('on with MANGA_URL, off with MANGA=off; MANGA_EMAILS limits who', () => {
+  const keep = { ...process.env };
+  try {
+    delete process.env.MANGA_URL; delete process.env.MANGA; delete process.env.MANGA_EMAILS;
+    assert.equal(enabled(), false);
+    process.env.MANGA_URL = 'http://127.0.0.1:4567/';
+    assert.equal(enabled(), true);
+    process.env.MANGA = 'off';
+    assert.equal(enabled(), false);
+    assert.equal(allowed({ id: 1, email: 'a@x' }), true);
+    assert.equal(allowed(null), false);
+    process.env.MANGA_EMAILS = 'b@x';
+    assert.equal(allowed({ id: 1, email: 'a@x' }), false);
+    assert.equal(allowed({ id: 2, email: 'B@x' }), true);
+  } finally { process.env = keep; }
+});
+
+test('reader: short chapter names, the default layout per type, ages', () => {
+  assert.equal(shortName('Chapter 319 - Demon King of Salvation (Part 1)'), 'Chapter 319');
+  assert.equal(shortName('Chapter 12'), 'Chapter 12');
+  assert.equal(defaultView('Manga').mode, 'pages');
+  assert.equal(defaultView('Manga').dir, 'rtl');
+  assert.equal(defaultView('Manhwa').mode, 'strip');
+  assert.equal(defaultView(null).mode, 'strip');
+  const now = Date.UTC(2026, 11, 13, 12);
+  assert.equal(when(now - 3 * 3600000, now), '3 h ago');
+  assert.equal(when(0, now), '');
+});
