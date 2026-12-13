@@ -3410,7 +3410,11 @@ html.wrapped-on { overflow: hidden; }
 
 /* ---------- Download to phone ---------- */
 .travel-list { margin-bottom: 14px; }
-.travel-row { align-items: center; }
+.travel-row { align-items: center; flex-wrap: wrap; row-gap: 10px; }
+/* Text keeps at least ~180px; when the buttons don't fit beside it (Download in Safari + Copy link on a phone),
+   they drop under the text instead of squashing it to one word per line. */
+.travel-row .row-text { flex: 1 1 180px; }
+.travel-row .row-actions { margin-left: auto; }
 .travel-row .row-meta.is-error { color: var(--alert); }
 .travel-track { max-width: 260px; }
 .travel-track i { background: var(--bulb); transition: width .4s ease; }
