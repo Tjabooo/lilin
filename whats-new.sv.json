@@ -1,4 +1,13 @@
 {
+  "2026-12-13-picture-size": {
+    "title": "Större bild för breda filmer",
+    "items": {
+      "Zoom past the black bars": {
+        "title": "Zooma förbi de svarta kanterna",
+        "text": "Väldigt breda filmer lämnar mycket svart ovanför och under bilden. Kugghjulet i spelaren har nu Bildstorlek: Anpassa visar hela bilden, Zooma gör den större och Fyll täcker skärmen och skär bort lite på sidorna. Z på tangentbordet växlar mellan dem. Valet sparas på den här enheten."
+      }
+    }
+  },
   "2026-12-13-place-live": {
     "title": "Där du är, direkt",
     "items": {

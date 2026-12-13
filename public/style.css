@@ -1323,6 +1323,10 @@ html:has(> body.in-player), body.in-player { overflow: hidden; overscroll-behavi
 .player.has-up-next { cursor: auto; }
 .player-stage { position: absolute; top: var(--safe-top); bottom: var(--safe-bottom); left: 0; right: 0; touch-action: manipulation; }
 .player video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* player-zoom: Zoom / Fill scale the picture past the stage, which crops it (the credits card has its own transform). */
+.player.is-zoomed .player-stage { overflow: hidden; }
+.player video { transform-origin: 50% 50%; transition: transform 0.25s ease; }
+@media (prefers-reduced-motion: reduce) { .player video { transition: none; } }
 
 .player-bar, .player-controls, .player-center { z-index: 2; transition: opacity 0.25s ease, visibility 0s; }
 .player:not(.ui-visible) :is(.player-bar, .player-controls, .player-center) {

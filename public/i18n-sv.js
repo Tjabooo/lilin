@@ -3701,4 +3701,9 @@ export default {
   "Downloaded, adding it to your library": "Nedladdad, läggs till i ditt bibliotek",
   "Downloaded, checking the last pieces": "Nedladdad, kontrollerar de sista delarna",
   "Waiting for other downloads to finish first": "Väntar på att andra nedladdningar blir klara först",
+  "Fit": "Anpassa",
+  "Fill": "Fyll",
+  "Picture size": "Bildstorlek",
+  "Picture size: {0}": "Bildstorlek: {0}",
+  "Picture size: fit, zoom or fill": "Bildstorlek: anpassa, zooma eller fyll",
 };

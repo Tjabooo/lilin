@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-picture-size",
+  "date": "2026-12-13",
+  "title": "Bigger picture for wide films",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Zoom past the black bars",
+      "text": "Very wide films leave a lot of black above and below the picture. The cog in the player now has Picture size: Fit shows the whole frame, Zoom makes it bigger and Fill covers the screen, cutting a bit off the sides. Z on a keyboard steps through them. Your choice stays on this device."
+    }
+  ]
+},
+{
   "id": "2026-12-13-place-live",
   "date": "2026-12-13",
   "title": "Your place, right away",

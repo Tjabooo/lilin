@@ -10,7 +10,8 @@ import { createSeekPreview } from './seek-preview.js';
 import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor, fits, noteSlowLine, rememberSpeed, HEADROOM, STREAM_KBPS } from './connection.js';
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
-import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js'; // player-qol: hold for 2×, the seek bar's map, ambient glow
+import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js';
+import { createPictureZoom, zoomLabel } from './player-zoom.js'; // player-zoom: Fit / Zoom / Fill (cog + Z) // player-qol: hold for 2×, the seek bar's map, ambient glow
 import { createPlaybackPulse } from './pulse-beacon.js'; // pulse: how each sitting went, for House → Pulse
 import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drives' fill forecast
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
@@ -8010,6 +8011,10 @@ function setAmbient(on) {
   if (state.me?.settings) state.me.settings.ambient = on;
   api('/api/me', jsonPost({ ambient: on })).catch(() => {});
 }
+// player-zoom: the picture bigger, past a film's black bars (per device).
+const pictureZoom = createPictureZoom({ h, video, stage, host: playerEl, blocked: () => playerEl.classList.contains('is-credits'),
+  onChange: () => { layoutSubs(); ambient.measure(); } });
+function cycleZoom() { pictureZoom.cycle(); osd(T('Picture size: {0}', zoomLabel(pictureZoom.mode))); }
 
 // One player menu or panel at a time: opening one closes the others (they stop their clicks from bubbling,
 // so the "click outside" listeners never see the other buttons). Returns whether anything was open.
@@ -8053,6 +8058,7 @@ function closeSettingsMenu() { settingsMenu.hidden = true; settingsBtn.setAttrib
 function renderSettingsMenu() {
   const rows = tuckedMenus().filter((t) => !t.btn.hidden);
   const extra = playingEpisode() ? [autoplayRow(), dozeUI.cogRow(() => { renderSettingsMenu(); settingsMenu.querySelector('.doze-cog')?.focus(); })] : []; // doze
+  extra.push(pictureZoom.row((m) => { pictureZoom.set(m); renderSettingsMenu(); settingsMenu.querySelector('.zoom-row')?.focus(); })); // player-zoom
   extra.push(ambient.row(T('Ambient glow'), (on) => { setAmbient(on); renderSettingsMenu(); settingsMenu.querySelector('.ambient-toggle')?.focus(); })); // player-qol
   settingsMenu.replaceChildren(h('p', { class: 'audio-title' }, T('Settings')), ...rows.map((t) => {
     const art = t.btn.querySelector('svg')?.cloneNode(true);
@@ -8657,6 +8663,10 @@ function layoutSubs() {
     left += (vr.width - width) / 2;
     top += (vr.height - height) / 2;
   }
+  if (playerEl.classList.contains('is-zoomed')) { // player-zoom: the picture runs past the stage; subtitles stay on the part you see
+    const r = Math.min(left + width, box.right), b = Math.min(top + height, box.bottom);
+    left = Math.max(left, box.left); top = Math.max(top, box.top); width = r - left; height = b - top;
+  }
   // A phone held upright shows a short strip of picture with empty black above and below: when
   // three lines fit between the picture and the controls, the dialogue goes there instead of over
   // the picture. (The controls take up their space even while faded, so this doesn't jump around.)
@@ -8741,6 +8751,7 @@ const SHORTCUTS = [
   ['N', T('Night mode')],
   ['S', T('Skip intro or recap (while it shows)')],
   ['P', T('Picture in picture')],
+  ['Z', T('Picture size: fit, zoom or fill')],
   [T('I or right-click'), T('Stats for nerds')],
   ['0 – 9', T('Jump to 0% – 90%')],
   ['?', T('These shortcuts')],
@@ -8799,7 +8810,7 @@ const PLAYER_KEYS = {
   ArrowLeft: () => skip(-5), ArrowRight: () => skip(5), j: () => skip(-10), l: () => skip(10),
   ArrowUp: () => nudgeVolume(0.05), ArrowDown: () => nudgeVolume(-0.05),
   m: toggleMute, f: toggleFullscreen, c: toggleSubs, p: togglePip, '?': toggleHelp, i: toggleStats,
-  n: () => setNight(!night.on, true), s: () => { if (!skipIntroEl.hidden) skipIntro(); },
+  n: () => setNight(!night.on, true), z: cycleZoom, s: () => { if (!skipIntroEl.hidden) skipIntro(); },
   Home: () => seekToFraction(0), End: () => seekToFraction(0.999),
 };
 // Keys typed into a menu or a text field are left alone.
