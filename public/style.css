@@ -3417,6 +3417,13 @@ html.wrapped-on { overflow: hidden; }
 .travel-row .row-actions { margin-left: auto; }
 .travel-row .row-meta.is-error { color: var(--alert); }
 .travel-track { max-width: 260px; }
+/* Download in Safari + Copy link (iPhone home-screen app only, so always a phone): their own full-width line under the
+   text, same height, Download takes the room. */
+.travel-row .row-actions:has(.travel-safari) { flex: 1 1 100%; margin-left: 0; }
+.travel-safari { display: flex; align-items: stretch; gap: 8px; width: 100%; }
+.travel-safari > .chip { min-height: 44px; height: auto; margin: 0; justify-content: center; }
+.travel-safari > .chip.travel-get { flex: 1 1 auto; }
+.travel-safari > .chip:not(.travel-get) { flex: none; display: inline-flex; align-items: center; }
 .travel-track i { background: var(--bulb); transition: width .4s ease; }
 .chip.travel-get { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; height: auto; text-decoration: none;
   color: var(--on-bulb); background: var(--bulb); border-color: var(--bulb); }
