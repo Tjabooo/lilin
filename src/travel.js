@@ -117,7 +117,11 @@ export function travelArgs({ input, output, info, quality, encoder = 'x264', ton
     args.push(`-c:a:${i}`, 'aac', `-b:a:${i}`, `${q.audio}k`, `-ac:a:${i}`, '2', `-metadata:s:a:${i}`, `language=${a.tags?.language || 'und'}`,
       `-disposition:a:${i}`, i === 0 ? 'default' : '0');
   });
-  keptSubs.forEach((s, i) => args.push(`-c:s:${i}`, 'mov_text', `-metadata:s:s:${i}`, `language=${lang3(s.lang)}`, `-disposition:s:${i}`, '0'));
+  // Audio in another language (Japanese anime): the English track is on from the start (ebi 2026-12-14), so a phone
+  // player that doesn't pick subtitles itself still shows them. English audio: all off.
+  const mainAudio = lang3(audios[0]?.tags?.language);
+  const onSub = mainAudio !== 'eng' && mainAudio !== 'und' ? keptSubs.findIndex((s) => lang3(s.lang) === 'eng') : -1;
+  keptSubs.forEach((s, i) => args.push(`-c:s:${i}`, 'mov_text', `-metadata:s:s:${i}`, `language=${lang3(s.lang)}`, `-disposition:s:${i}`, i === onSub ? 'default' : '0'));
   if (title) args.push('-metadata', `title=${title}`);
   args.push('-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', '-f', 'mp4', output);
   return args;

@@ -8,6 +8,11 @@
       "kind": "fix",
       "title": "Download to phone in the home-screen app",
       "text": "On iPhone, the Lilin app on your home screen couldn't download anything. Download to phone now opens the file in Safari, which saves it to your Files app. Copy link is there too if Safari doesn't open."
+    },
+    {
+      "kind": "improved",
+      "title": "Subtitles on in phone copies",
+      "text": "Phone copies of something in another language (like Japanese anime) now start with English subtitles on. Full quality says when its subtitles aren't inside the file, so you know to pick Small or Standard."
     }
   ]
 },

@@ -2099,6 +2099,7 @@ export default {
   "Making it… {0}%": "Skapas… {0} %",
   "Making it…": "Skapas…",
   "Waiting its turn": "Väntar på sin tur",
+  "No subtitles inside: pick Small or Standard for them": "Inga undertexter i filen: välj Liten eller Standard för dem",
   "Download in Safari": "Ladda ner i Safari",
   "Link copied. Paste it in Safari to download.": "Länken är kopierad. Klistra in den i Safari för att ladda ner.",
   "Starts when the download finishes": "Börjar när nedladdningen är klar",

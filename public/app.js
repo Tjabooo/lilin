@@ -852,7 +852,8 @@ function openTravel(file, opener) {
       h('li', { class: 'row travel-row' },
         h('div', { class: 'row-text' },
           h('div', { class: 'row-title' }, T('Full quality')),
-          h('div', { class: 'row-meta' }, [data.original.size && fmtBytes(data.original.size), T('The file as it is, ready now')].filter(Boolean).map((t) => h('span', {}, t)))),
+          h('div', { class: 'row-meta' }, [data.original.size && fmtBytes(data.original.size), T('The file as it is, ready now'),
+            data.original.subsOutside && T('No subtitles inside: pick Small or Standard for them')].filter(Boolean).map((t) => h('span', {}, t)))),
         h('div', { class: 'row-actions' }, travelLink(data.original.url, undefined, data.original.saveUrl)))];
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),

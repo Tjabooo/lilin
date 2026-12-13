@@ -4,6 +4,7 @@ import './env.js'; // must be the first import so .env is loaded before other mo
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -3732,6 +3733,14 @@ async function subsTarget(user, kind, id) {
   }
   const file = converter.preferConverted(await sourceFile(kind, id));
   return { file, info: infoFor(file), partial: false };
+}
+// Whether a video carries its own text subtitle track (what a phone player could show).
+async function hasTextSubs(file) {
+  try {
+    const out = await new Promise((resolve, reject) => execFile(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-select_streams', 's',
+      '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', file], { timeout: 15000 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
+    return /\b(mov_text|subrip|ass|ssa|webvtt)\b/.test(out);
+  } catch { return false; }
 }
 // What a travel copy is made from: the original (all audio tracks), with the subtitles saved beside it
 // or beside its MP4 copy.
@@ -7604,7 +7613,8 @@ async function handleApi(req, res, url) {
         const row = travel.row(user.id, m[1], m[2], q.quality);
         return { ...q, mine: Boolean(row), url: row && q.state === 'ready' ? travelUrl(row) : null };
       }),
-      original: { size, name: path.basename(served), url: `/api/media/${m[1]}/${m[2]}/original/${encodeURIComponent(path.basename(served))}`,
+      // The file itself has no subtitles inside when they're saved beside it (anime MP4 copies): the sheet says so.
+      original: { size, name: path.basename(served), subsOutside: (await travelSource(m[1], m[2]).catch(() => ({ subs: [] }))).subs.length > 0 && !(await hasTextSubs(served)), url: `/api/media/${m[1]}/${m[2]}/original/${encodeURIComponent(path.basename(served))}`,
         saveUrl: saveLink(user.id, `${m[1]}-${m[2]}`, path.basename(served)) },
     });
   }
