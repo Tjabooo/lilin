@@ -521,21 +521,35 @@ async function extractTo(src, out, { min = 1, before = null, copyts = false, not
 // of the same file that is at least twice as long and reads as English.
 const SHORT_TRACK = 150;
 const plainText = (srt) => srt.replace(/<[^>]*>|\{[^}]*\}/g, ' ');
-async function trackText(file, index) {
-  return decode(await run(FFMPEG, ['-v', 'error', ...timeArgs(file), '-i', file, '-map', `0:${index}`, '-f', 'srt', 'pipe:1'], { timeoutMs: readTimeout(file) }));
-}
-async function englishInDisguise(src) {
+// Also while a Play now video is still arriving (Leon watched 4th Stage E08 that way and got only the signs):
+// both tracks are read in one pass over the part that's there, and a choice that's settled is kept.
+const disguiseChoice = new Map(); // file -> index of the English dialogue track
+async function englishInDisguise(src, { growing = false } = {}) {
+  const settled = disguiseChoice.get(src.file);
+  if (settled != null) return { file: src.file, index: settled };
   try {
-    const count = parseCues(await trackText(src.file, src.index)).length;
-    if (count >= SHORT_TRACK) return src;
-    for (const t of await textTracks(src.file)) {
-      if (t.index === src.index || sameLang(t.tags?.language, 'en')) continue;
-      const text = await trackText(src.file, t.index);
-      if (parseCues(text).length >= Math.max(2 * count, FORCED_LIKE) && looksEnglish(plainText(text))) {
-        console.log(`[subsync] ${path.basename(src.file)}: track ${t.index} (tagged ${t.tags?.language || 'none'}) is the English dialogue, not the ${count}-line English track`);
+    const others = (await textTracks(src.file)).filter((t) => t.index !== src.index && !sameLang(t.tags?.language, 'en')).slice(0, DISGUISE_MAX);
+    if (!others.length) return src;
+    const texts = await tracksText(src.file, [src.index, ...others.map((t) => t.index)]);
+    const count = parseCues(texts[0]).length;
+    const keep = (index) => {
+      disguiseChoice.set(src.file, index);
+      if (disguiseChoice.size > 500) disguiseChoice.delete(disguiseChoice.keys().next().value);
+    };
+    if (count >= SHORT_TRACK) { keep(src.index); return src; }
+    // Early in a download both tracks hold only the first minutes: a smaller floor, and nothing is settled yet.
+    const floor = growing ? 20 : FORCED_LIKE;
+    for (let i = 0; i < others.length; i++) {
+      const text = texts[i + 1];
+      const lines = parseCues(text).length;
+      if (lines >= Math.max(2 * count, floor) && looksEnglish(plainText(text))) {
+        const t = others[i];
+        console.log(`[subsync] ${path.basename(src.file)}: track ${t.index} (tagged ${t.tags?.language || 'none'}) is the English dialogue, not the ${count}-line English track${growing ? ' (still downloading)' : ''}`);
+        if (!growing || lines >= SHORT_TRACK) keep(t.index);
         return { file: src.file, index: t.index };
       }
     }
+    if (!growing) keep(src.index);
   } catch (e) { console.warn(`[subsync] checking ${path.basename(src.file)}'s tracks: ${e.message}`); }
   return src;
 }
@@ -546,7 +560,7 @@ async function englishInDisguise(src) {
 export async function useOwnTrack(source, out, lang, { growing = false } = {}) {
   let src = await ownTrack(growing ? [source] : sourcesOf(source), lang, { disguised: !growing });
   if (!src) return null;
-  if (!growing && lang === 'en' && !src.disguised) src = await englishInDisguise(src);
+  if (lang === 'en' && !src.disguised) src = await englishInDisguise(src, { growing });
   const count = await extractTo(src, out, { min: growing ? 1 : FORCED_LIKE, copyts: growing, notEnglish: lang !== 'en', before: () => { if (fs.existsSync(out)) retire(out); } }).catch((e) => {
     console.warn(`[subsync] reading ${lang} from ${path.basename(src.file)}: ${e.message}`);
     throw Object.assign(new Error(`Couldn’t read the video’s own ${lang} subtitles: ${e.message}`), { retry: true });

@@ -1,4 +1,13 @@
 {
+  "2026-12-13-mislabelled-subs": {
+    "title": "Rätt undertexter från början",
+    "items": {
+      "Subtitles while an episode is still arriving": {
+        "title": "Undertexter medan ett avsnitt fortfarande laddas ner",
+        "text": "Vissa animereleaser märker sina undertextspår fel, så att det engelska bara har skyltar och sånger. Lilin upptäckte redan det när nedladdningen var klar. Nu upptäcks det även när du trycker Spela innan avsnittet är helt nedladdat, så du får hela den engelska undertexten direkt."
+      }
+    }
+  },
   "2026-12-13-picture-size": {
     "title": "Större bild för breda filmer",
     "items": {

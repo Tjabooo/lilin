@@ -231,3 +231,24 @@ test('a downloading file missing its first pieces still gives lines at their own
   assert.ok(got.length > 0);
   for (const c of got) assert.ok(want.has(c.start.toFixed(3)), `line at ${c.start} isn't one of the track's own times`);
 });
+
+// [a-S] Initial D: the English dialogue is tagged "jpn", the dub's signs "eng". Leon pressed Play now on 4th Stage
+// E08 and got only the signs: the swap was only checked once the file was complete.
+test('English dialogue tagged as another language is found while the video is still downloading', { skip: !hasFfmpeg }, async () => {
+  const dir = setup();
+  const signs = srt(300, 0, { word: 'SIGN' }).split('\n\n').slice(0, 8).join('\n\n');
+  const said = ['I think we should go now', 'Where are you going tonight', 'That was the best race of my life', 'He is driving down the mountain again'];
+  const dialogue = srt(300).replace(/Line (\d+)/g, (_, n) => `${said[n % said.length]}, and that is all ${n}`);
+  fs.writeFileSync(path.join(dir, 'signs.srt'), signs);
+  fs.writeFileSync(path.join(dir, 'dialogue.srt'), dialogue);
+  const video = path.join(dir, 'partial.mkv');
+  const r = spawnSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=64x36:r=5:d=300',
+    '-i', path.join(dir, 'signs.srt'), '-i', path.join(dir, 'dialogue.srt'), '-t', '300', '-map', '0:v', '-map', '1:s', '-map', '2:s',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-c:s', 'srt', '-metadata:s:s:0', 'language=eng', '-metadata:s:s:1', 'language=jpn', '-y', video]);
+  assert.equal(r.status, 0, String(r.stderr));
+  const side = path.join(dir, 'Initial D.en.srt');
+  assert.equal(await subsync.useOwnTrack(video, side, 'en', { growing: true }), side);
+  const text = fs.readFileSync(side, 'utf8');
+  assert.match(text, /best race of my life/);
+  assert.doesNotMatch(text, /SIGN/);
+});

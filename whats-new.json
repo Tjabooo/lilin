@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-mislabelled-subs",
+  "date": "2026-12-13",
+  "title": "Right subtitles from the start",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Subtitles while an episode is still arriving",
+      "text": "Some anime releases label their subtitle tracks wrong, so the English one only has the signs and songs. Lilin already caught this once a download finished. It now also catches it when you press Play before the episode is fully downloaded, so you get the full English subtitles right away."
+    }
+  ]
+},
+{
   "id": "2026-12-13-picture-size",
   "date": "2026-12-13",
   "title": "Bigger picture for wide films",
