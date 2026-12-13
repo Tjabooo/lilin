@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-firefox-hevc",
+  "date": "2026-12-13",
+  "title": "Firefox plays every episode",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Episodes that never loaded in Firefox now play",
+      "text": "Some anime copies use a picture format Firefox says it can play but can't. The episode then sat loading forever or stopped after a few seconds. Firefox now gets a copy it can play, the same way other browsers without that format do."
+    }
+  ]
+},
+{
   "id": "2026-12-13-arabic-subs",
   "date": "2026-12-13",
   "title": "Better anime copies",

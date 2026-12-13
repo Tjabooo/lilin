@@ -1,4 +1,13 @@
 {
+  "2026-12-13-firefox-hevc": {
+    "title": "Firefox spelar alla avsnitt",
+    "items": {
+      "Episodes that never loaded in Firefox now play": {
+        "title": "Avsnitt som aldrig laddade i Firefox spelas nu",
+        "text": "Vissa animekopior använder ett bildformat som Firefox säger att den kan spela men inte kan. Avsnittet laddade då i all evighet eller stannade efter några sekunder. Firefox får nu en kopia den kan spela, precis som andra webbläsare utan det formatet."
+      }
+    }
+  },
   "2026-12-13-arabic-subs": {
     "title": "Bättre animekopior",
     "items": {

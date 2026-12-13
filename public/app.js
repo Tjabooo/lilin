@@ -6929,7 +6929,10 @@ const CODEC_MIME = { ac3: 'ac-3', eac3: 'ec-3', opus: 'opus', flac: 'flac', vorb
 const browserPlays = (codec) => Boolean(CODEC_MIME[codec] && video.canPlayType(`audio/mp4; codecs="${CODEC_MIME[codec]}"`));
 
 // Extra codecs this browser can decode, reported to the server.
-const playsHevc = () => Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'));
+// Firefox (and Zen) on Windows answers yes for HEVC through the system decoder, then can't decode 10-bit
+// HEVC (Main 10, most anime BD and x265 packs): it errors a few seconds in or never loads at all
+// (FMA:B S01E28/29, 2026-12-13). It gets the H.264 copy like any browser without HEVC.
+const playsHevc = () => !/\bFirefox\//.test(navigator.userAgent) && Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'));
 // Browsers that play HEVC get the original HEVC video; the rest get the H.264 browser copy when there is one.
 const baseVariant = () => (playsHevc() ? 'browser-hevc' : 'browser');
 // While the phone-quality stream plays, follow-up links (audio choice, back from AirPlay) stay on it.
