@@ -58,3 +58,4 @@ __pycache__/
 
 # books: the default watched Books folder (BOOKS_DIR)
 /Books/
+owners-only.json

@@ -108,6 +108,7 @@ import { fakeRelease } from './fake-release.js';
 import { mainVideo, otherFilm } from './same-name-film.js';
 import { isDualAudio, PLAY_MARGIN } from './recommend.js';
 import * as accounts from './accounts.js';
+import { createOwnersOnly, openPath as ownersOnlyOpen } from './owners-only.js'; // owners-only: maintenance for everyone but the owners
 import * as cleanup from './cleanup.js';
 import * as live from './live.js';
 import { NotesStore } from './notes.js';
@@ -7813,6 +7814,7 @@ async function handleAuth(req, res, p) {
   throw new HttpError(404, 'Not found.');
 }
 
+const ownersOnly = createOwnersOnly({ file: path.join(DATA_DIR, 'owners-only.json'), publicDir: PUBLIC_DIR });
 const server = http.createServer((req, res) => inLanguage(languageOf(req), () => handleRequest(req, res)));
 // Behind a reverse proxy (Cloudflare Tunnel keeps idle origin connections for 90 s), Node's default 5 s keep-alive
 // closes connections the proxy still means to reuse: a request sent on one as it closes comes back as a 502.
@@ -7832,10 +7834,17 @@ async function handleRequest(req, res) {
       delete req.headers.cookie; // only the TV's own session counts here
     }
     // Liveness for Docker, service managers and setup.js doctor. Says nothing about the library.
-    if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
+    if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD') && !ownersOnly.active()) return sendJson(res, 200, { status: 'ok', version: VERSION });
     await trust.sanitize(req, { open: Boolean(req.tvGateway) }); // through the gateway only the TV's own session says who it is
     auth.guard(req, res);       // DNS rebinding, cross-site requests, security headers (auth.js)
     auth.identify(req);         // proxy identity, Lilin sign-in, or the shared home account
+    // Owners-only mode (owners-only.js): everyone but the owners gets the maintenance page; signing in stays open.
+    if (ownersOnly.active()) {
+      let owner = false;
+      try { owner = Boolean(req.auth.via && accounts.userFor(req).isOwner); } catch { owner = false; }
+      if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
+      if (!owner && !ownersOnlyOpen(url.pathname) && ownersOnly.refuse(req, res, url)) return;
+    }
     if (url.pathname === '/signin' || url.pathname.startsWith('/c/')) preview.previewPageStyles(req, res, PREVIEW_DIR);
     if (url.pathname === '/signin' && (req.method === 'GET' || req.method === 'HEAD')) return sendSignIn(req, res, url);
     if (!req.auth.via && !publicPath(req, url)) return refuseSignedOut(req, res, url);

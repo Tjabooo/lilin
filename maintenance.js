@@ -3,7 +3,8 @@
 // "Scheduled maintenance" (public/offline.html, with your note and when it's back) instead of a gateway error.
 //
 //   node maintenance.js on [--note TEXT] [--until 18:30|2h|45m|ISO]   stop Lilin, start the stand-in (systemd user service)
-//   node maintenance.js off                                            stop the stand-in, start Lilin again
+//   node maintenance.js owners [--note TEXT] [--until ...]             Lilin runs, but only owners get in (src/owners-only.js)
+//   node maintenance.js off                                            end either mode: Lilin back on for everyone
 //   node maintenance.js serve [--note TEXT] [--until ...]              run the stand-in in this terminal (any setup)
 //
 // The stand-in answers /api/health and every other /api/* with 503 {"status":"maintenance", ...}; offline.html
@@ -14,9 +15,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { APP_DIR } from './src/env.js';
+import { DATA_DIR } from './src/paths.js';
 
 const UNIT = 'lilin.service';
 const STAND_IN = 'lilin-maintenance';
+const OWNERS_ONLY = path.join(DATA_DIR, 'owners-only.json');
 const PUBLIC = path.join(APP_DIR, 'public');
 // Files the maintenance page itself needs. Everything else gets the page (or JSON under /api/).
 const FILES = {
@@ -122,11 +125,23 @@ function on({ note, until }) {
   return 0;
 }
 
+// Owners only: the flag file is read by Lilin on every request, so a running Lilin switches without a restart.
+function owners({ note, until }) {
+  fs.writeFileSync(OWNERS_ONLY, JSON.stringify({ note, until: until ? until.toISOString() : null, since: new Date().toISOString() }, null, 2) + '\n');
+  if (!userUnit()) { console.log('Owners-only is on. Start Lilin your usual way if it isn\'t running.'); return 0; }
+  run(['systemctl', '--user', 'stop', `${STAND_IN}.service`], { quiet: true });
+  if (!run(['systemctl', '--user', 'is-active', '--quiet', UNIT], { quiet: true }) && !run(['systemctl', '--user', 'start', UNIT])) return 1;
+  console.log('Lilin is on for its owners only; everyone else sees the maintenance page. End it with: node maintenance.js off');
+  return 0;
+}
+
 function off() {
+  const wasOwnersOnly = fs.existsSync(OWNERS_ONLY);
+  fs.rmSync(OWNERS_ONLY, { force: true });
   if (!userUnit()) { console.log('Stop the maintenance page (Ctrl+C where it runs), then start Lilin your usual way.'); return 1; }
   run(['systemctl', '--user', 'stop', `${STAND_IN}.service`], { quiet: true });
-  if (!run(['systemctl', '--user', 'start', UNIT])) return 1;
-  console.log('Maintenance page stopped, Lilin started.');
+  if (!run(['systemctl', '--user', 'is-active', '--quiet', UNIT], { quiet: true }) && !run(['systemctl', '--user', 'start', UNIT])) return 1;
+  console.log(wasOwnersOnly ? 'Owners-only ended: Lilin is open to everyone again.' : 'Maintenance page stopped, Lilin started.');
   return 0;
 }
 
@@ -135,8 +150,9 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     const opts = parseArgs(process.argv.slice(2));
     if (opts.command === 'serve') serve(opts);
     else if (opts.command === 'on') process.exitCode = on(opts);
+    else if (opts.command === 'owners') process.exitCode = owners(opts);
     else if (opts.command === 'off') process.exitCode = off();
-    else { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 8).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); }
+    else { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 9).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); }
   } catch (e) {
     console.error(e.message);
     process.exitCode = 2;
