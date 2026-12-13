@@ -104,6 +104,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let fills = 0;            // follow-up loads while the server works out types and chapters
   let query = '';
   let results = null;       // /api/manga/search
+  const shelfOpen = new Set(); // shelves showing everything (Show all)
   let searching = false;
   let latestPage = 1;
   let moreLatest = [];
@@ -235,13 +236,9 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const shelf = data.shelf || { reading: [], following: [] };
     const featured = ofKind(data.popular).slice(0, 6);
     if (featured.length) out.push(hero(featured));
-    if (shelf.reading.length) {
-      out.push(h('section', { class: 'mg-row' }, h('h3', { class: 'mg-h3' }, T('Continue reading')),
-        h('div', { class: 'mg-shelf-track' }, shelf.reading.map((m) => continueCard(m)))));
-    }
+    if (shelf.reading.length) out.push(shelfGrid('reading', T('Continue reading'), shelf.reading, (m) => continueCard(m)));
     if (shelf.following.length) {
-      out.push(h('section', { class: 'mg-row' }, h('h3', { class: 'mg-h3' }, T('Following'), h('span', { class: 'mg-count' }, String(shelf.following.length))),
-        h('div', { class: 'mg-shelf-track' }, shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null)))));
+      out.push(shelfGrid('following', T('Following'), shelf.following, (m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null)));
     }
     const everything = [...data.latest, ...moreLatest];
     const latest = ofKind(everything);
@@ -306,6 +303,24 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           : h('p', { class: 'mg-up-wait' }, T('Checking chapters…'))));
   }
 
+  // Your shelves are poster grids (a sideways row can't be scrolled with a mouse wheel): two rows' worth, the rest
+  // behind Show all.
+  function shelfGrid(key, title, items, card) {
+    const CAP = 12;
+    const grid = h('div', { class: 'mg-grid mg-shelf-grid' });
+    const more = h('button', { type: 'button', class: 'chip mg-more' });
+    const draw = () => {
+      const all = shelfOpen.has(key);
+      grid.replaceChildren(...(all ? items : items.slice(0, CAP)).map(card));
+      more.textContent = all ? T('Show less') : T('Show all {0}', items.length);
+      more.hidden = items.length <= CAP;
+    };
+    more.onclick = () => { shelfOpen.has(key) ? shelfOpen.delete(key) : shelfOpen.add(key); draw(); };
+    draw();
+    return h('section', { class: 'mg-row' },
+      h('h3', { class: 'mg-h3' }, title, h('span', { class: 'mg-count' }, String(items.length))), grid, more);
+  }
+
   function posterCard(m, badge = null) {
     return h('button', { type: 'button', class: 'mg-poster', onclick: () => openSeries(m) },
       cover(m),
@@ -316,13 +331,14 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   function continueCard(m) {
     const r = m.resume;
-    const pct = r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
-    return h('button', { type: 'button', class: 'mg-cont', onclick: () => openReader(r.chapterId, { id: m.id, title: m.title, kind: m.kind }) },
+    const pct = r.fresh ? 0 : r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
+    return h('button', { type: 'button', class: 'mg-poster mg-cont', title: r.name, onclick: () => openReader(r.chapterId, { id: m.id, title: m.title, kind: m.kind }) },
       cover(m),
-      h('span', { class: 'mg-cont-text' },
-        h('span', { class: 'mg-poster-title' }, m.title),
-        h('span', { class: 'mg-poster-sub' }, r.fresh ? T('Up next: {0}', shortName(r.name)) : r.pages ? T('{0} · page {1} of {2}', shortName(r.name), r.page + 1, r.pages) : shortName(r.name)),
-        h('span', { class: 'mg-bar' }, h('i', { style: `width:${r.fresh ? 0 : pct}%` }))));
+      h('span', { class: 'mg-poster-title' }, m.title),
+      h('span', { class: 'mg-cont-meta' },
+        h('span', { class: 'mg-poster-sub' }, r.fresh ? T('Up next: {0}', shortName(r.name)) : shortName(r.name)),
+        !r.fresh && r.pages ? h('span', { class: 'mg-cont-page' }, `${r.page + 1}/${r.pages}`) : null),
+      h('span', { class: 'mg-bar' }, h('i', { style: `width:${pct}%` })));
   }
 
   function popularPanel() {

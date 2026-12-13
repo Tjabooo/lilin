@@ -1,4 +1,13 @@
 {
+  "2026-12-13-read-shelves": {
+    "title": "Din läsning som en affischvägg",
+    "items": {
+      "Continue reading grid": {
+        "title": "Fortsätt läsa som rutnät",
+        "text": "Fortsätt läsa och Följer på Läs-fliken är nu rutnät av omslag, med kapitlet du är på, din sida och en förloppsstapel under varje. Inget mer sidledes scrollande för att hitta en serie."
+      }
+    }
+  },
   "2026-12-13-asura-import": {
     "title": "Ta med din läsning från Asura Scans",
     "items": {

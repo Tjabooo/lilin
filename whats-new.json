@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-read-shelves",
+  "date": "2026-12-13",
+  "title": "Your reading, as a poster wall",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Continue reading grid",
+      "text": "Continue reading and Following on the Read tab are now grids of covers, with the chapter you're on, your page and a progress bar under each one. No more sideways scrolling to find a series."
+    }
+  ]
+},
+{
   "id": "2026-12-13-asura-import",
   "date": "2026-12-13",
   "title": "Bring your Asura Scans reading",

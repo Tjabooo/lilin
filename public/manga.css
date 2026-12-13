@@ -114,15 +114,12 @@
   font-size: 11.5px; font-weight: 800; color: var(--on-bulb-bold); background: var(--bulb); border-radius: 999px;
   box-shadow: 0 4px 14px -4px var(--glow-color);
 }
-.mg-cont {
-  flex: 0 0 var(--row-wide); scroll-snap-align: start;
-  display: grid; grid-template-columns: 64px 1fr; gap: var(--s3); align-items: center;
-  padding: var(--s2); text-align: left; color: var(--text);
-  background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-md);
-  transition: background-color var(--d-1), border-color var(--d-1);
-}
-.mg-cont:hover { background: var(--surface-2); border-color: var(--hairline-2); }
-.mg-cont-text { min-width: 0; display: grid; gap: 5px; }
+.mg-shelf-grid { margin-top: var(--s1); }
+.mg-cont-meta { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; }
+.mg-cont-meta .mg-poster-sub { flex: 1; min-width: 0; }
+.mg-cont-page { flex: none; font-size: 12px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.mg-cont .mg-bar { margin-top: 1px; }
+.mg-more { margin-top: var(--s3); }
 .mg-bar { height: 3px; border-radius: 2px; background: var(--hairline-2); overflow: hidden; }
 .mg-bar i { display: block; height: 100%; background: var(--bulb); border-radius: inherit; }
 
