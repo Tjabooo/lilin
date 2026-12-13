@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-13-read-speed",
+  "date": "2026-12-13",
+  "title": "Read: chapters load quickly again",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Slow chapters",
+      "text": "Chapters could take ages to open (or never did) since the new Read front page: it was looking series up on every source in the background at the same time as you were reading. It now looks up a few at a time and waits while anyone reads, and search shows the copy that actually has the chapters (One Piece from Weeb Central, not MangaDex's empty one)."
+    }
+  ]
+},
+{
   "id": "2026-12-13-480p",
   "date": "2026-12-13",
   "title": "Smoother on slow connections",

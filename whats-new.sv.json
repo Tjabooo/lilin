@@ -1,4 +1,13 @@
 {
+  "2026-12-13-read-speed": {
+    "title": "Läs: kapitlen laddar snabbt igen",
+    "items": {
+      "Slow chapters": {
+        "title": "Långsamma kapitel",
+        "text": "Kapitel kunde ta en evighet att öppna (eller aldrig öppnas) sedan Läs fick sin nya förstasida: den letade upp serier hos alla källor i bakgrunden samtidigt som du läste. Nu letar den upp några i taget och väntar medan någon läser, och sökningen visar kopian som faktiskt har kapitlen (One Piece från Weeb Central, inte MangaDex tomma)."
+      }
+    }
+  },
   "2026-12-13-480p": {
     "title": "Jämnare på långsamma anslutningar",
     "items": {

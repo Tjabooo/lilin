@@ -385,13 +385,28 @@ export async function search(q, sourceId = null) {
       return { s, items: d.items.slice(0, 30).map((m) => card(m, s)) };
     } catch { return { s, items: [], down: true }; }
   }));
-  const items = roundRobin(results.map((r) => r.items), 120);
+  // The same title on two sources counts once: the copy someone here reads, follows or opened from the charts wins
+  // (it's known to have chapters; MangaDex often lists licensed manga with none), otherwise the source order.
+  const known = knownIds();
+  const lists = results.map((r) => r.items);
+  const keep = new Set(lists.flat().filter((m) => known.has(m.id)).map((m) => titleKey(m.title)));
+  const items = roundRobin(lists.map((l) => l.filter((m) => known.has(m.id) || !keep.has(titleKey(m.title)))), 120);
   warm(items.map((m) => m.id), { chapters: false });
   return { query, items, down: results.filter((r) => r.down).map((r) => r.s.name) };
 }
 
+function knownIds() {
+  const ids = new Set();
+  try {
+    for (const r of db().prepare('SELECT DISTINCT manga_id FROM manga_read UNION SELECT manga_id FROM manga_follow').all()) ids.add(r.manga_id);
+    for (const r of db().prepare('SELECT manga_id FROM manga_link WHERE manga_id > 0').all()) ids.add(r.manga_id);
+  } catch { /* no chart links yet */ }
+  return ids;
+}
+
 // A series page: details, every chapter (newest first for the list), the person's place and Follow.
 export async function series(user, id) {
+  readAt = Date.now();
   let m = await seriesRow(id);
   const now = Date.now() / 1000;
   const detailsStale = !m.initialized || now - Number(m.lastFetchedAt || 0) > DETAILS_TTL / 1000;
@@ -422,7 +437,11 @@ export async function series(user, id) {
 }
 
 // A chapter to read: its page images (through Lilin), the chapters either side and where the person was.
+// Someone opened a chapter or a series in the last two minutes: background lookups wait (src/manga-discover.js).
+let readAt = 0;
+export const readerBusy = () => Date.now() - readAt < 2 * MIN;
 export async function chapter(user, id) {
+  readAt = Date.now();
   const d = await gql(`query($id: Int!) { chapter(id: $id) { ${CHAPTER} manga { id title genre source { displayName } } } }`, { id });
   const c = d.chapter;
   if (!c) throw fail(404, 'That chapter isn’t here any more.');

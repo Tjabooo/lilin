@@ -10,7 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { database } from './accounts.js';
 import { anilistQuery } from './anime.js';
-import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, cacheDirOf } from './manga.js';
+import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, cacheDirOf, readerBusy } from './manga.js';
 
 const MIN = 60000;
 const HOUR = 60 * MIN;
@@ -248,7 +248,7 @@ export async function discover(kind = '') {
   const k = PLAN[kind] ? kind : '';
   const d = await cached(`page|${k}`, ROW_TTL, () => loadPage(k));
   const links = linkMap();
-  warmLinks([...d.top, ...d.rows.flatMap((r) => r.items.slice(0, 6))]);
+  warmLinks([...d.hero, ...d.top]);
   return {
     kind: k, genres: d.genres, topId: d.topId, topTitle: d.topTitle,
     hero: d.hero.map((c) => out(c, links)), top: d.top.map((c) => out(c, links)),
@@ -326,14 +326,16 @@ async function findIt(key) {
     const hit = asura && await findOnAsura(asura, { title: m.title, slug: key.slice(6) }).catch(() => null);
     if (hit && await tryId(hit.id)) return hit.id;
   }
-  for (const q of m.titles.slice(0, 3)) {
-    const found = await Promise.all(picked.map((s) => Promise.race([
-      listing(s.id, 'SEARCH', 1, q.slice(0, 80)).catch(() => null),
-      new Promise((ok) => setTimeout(() => ok(null), 20000)),
-    ])));
-    for (const d of found) {
+  // One source at a time, best first, stopping at the first copy with chapters: a lookup is a search or two, not
+  // a search on every source (those are rate-limited sites, and the same sites people are reading from).
+  for (const s of picked) {
+    for (const q of m.titles.slice(0, 2)) {
+      const d = await Promise.race([
+        listing(s.id, 'SEARCH', 1, q.slice(0, 80)).catch(() => null),
+        new Promise((ok) => setTimeout(() => ok(null), 20000)),
+      ]);
       const hit = d?.items?.find((x) => keys.has(titleKey(x.title)));
-      if (hit && await tryId(hit.id)) return hit.id;
+      if (hit) { if (await tryId(hit.id)) return hit.id; break; }
     }
   }
   return fallback;
@@ -361,20 +363,22 @@ export async function open(key) {
   return { id };
 }
 
-// The first cards of every row are looked up in the background, one at a time, so most taps open at once.
+// The hero and the Top 10 are looked up in the background, one at a time and slowly, so the first taps open at
+// once; never while someone is reading (the lookups use the same sources). Everything else is found on the tap.
 const warmQueue = [];
 let warming = false;
 function warmLinks(cards) {
   for (const c of cards) if (!linkMap().has(c.key) && !warmQueue.includes(c.key) && !finding.has(c.key)) warmQueue.push(c.key);
-  if (warmQueue.length > 400) warmQueue.length = 400;
+  if (warmQueue.length > 60) warmQueue.length = 60;
   if (warming) return;
   warming = true;
   (async () => {
     while (warmQueue.length) {
+      while (readerBusy()) await new Promise((ok) => setTimeout(ok, 30000));
       const k = warmQueue.shift();
       if (linkMap().has(k) || missedRecently(k)) continue;
       await open(k).catch(() => {});
-      await new Promise((ok) => setTimeout(ok, 1500));
+      await new Promise((ok) => setTimeout(ok, 10000));
     }
   })().finally(() => { warming = false; });
 }
