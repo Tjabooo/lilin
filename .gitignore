@@ -55,3 +55,6 @@ tv/rust/target/
 
 # Python bytecode (tools/*.py)
 __pycache__/
+
+# books: the default watched Books folder (BOOKS_DIR)
+/Books/

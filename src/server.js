@@ -71,6 +71,7 @@ import * as moments from './moments.js'; // friends: Moments (pieces of films/ep
 import * as liklok from './liklok.js'; // liklok: the clip feed
 import * as manga from './manga.js'; // read: manga, manhwa and manhua (Suwayomi behind it)
 import * as mangaDiscover from './manga-discover.js'; // read: the front page (Asura + AniList charts)
+import * as books from './books.js'; // books: the Books tab (watched folder, uploads, Discover, the reader)
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
 import { innerPath as tvGatewayPath, gatewayAllows as tvGatewayAllows, createPairLimit } from './tv-gateway.js';
 import { createOidc } from './oidc.js';
@@ -489,6 +490,7 @@ moments.initMoments({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, encoder: () => con
     for (const id of ids) live.publish('moments', { audience: 'user', userId: id });
   } });
 manga.initManga({ cacheDir: CACHE_DIR }); // read: shrunk covers in CACHE_DIR/manga-covers
+books.initBooks({ cacheDir: CACHE_DIR }); // books: scans and watches BOOKS_DIR; covers in CACHE_DIR/book-covers
 // liklok: clips from the first episodes of every show, built in the background while anyone may see it.
 liklok.initLikLok({ cacheDir: CACHE_DIR, encoder: () => converter.converterStatus().encoder, library: () => liveLibrary(),
   subtitleFor: (file) => subtitles.findSidecar(file, 'en') || subtitles.findSidecar(file, 'sv'),
@@ -6155,6 +6157,49 @@ async function handleApi(req, res, url) {
     } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
     throw new HttpError(404, 'Not found.');
   }
+  // books: the Books tab (books.js; sources in book-sources.js). Off (BOOKS=off) or not for this person
+  // (BOOKS_EMAILS): it isn't there.
+  if (p.startsWith('/api/books/')) {
+    if (!books.enabled() || !books.allowed(user)) throw new HttpError(404, 'Not found.');
+    try {
+      const sp = url.searchParams;
+      if (req.method === 'GET') {
+        if (p === '/api/books/library') return sendJson(res, 200, books.library(user));
+        if (p === '/api/books/discover') return sendJson(res, 200, await books.discover(sp.get('q'), sp.get('page')));
+        if (p === '/api/books/discover/book') return sendJson(res, 200, await books.discoverDetails(sp.get('id')));
+        if (p === '/api/books/art') return await books.art(res, sp.get('u') || '');
+        if ((m = p.match(/^\/api\/books\/cover\/(\d{1,9})$/))) return books.cover(res, Number(m[1]));
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, await books.details(user, Number(m[1])));
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/chapter\/(\d{1,5})$/))) return sendJson(res, 200, await books.chapter(user, Number(m[1]), Number(m[2])));
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/res$/))) return await books.resource(res, Number(m[1]), sp.get('p') || '');
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/file$/))) return books.file(req, res, Number(m[1]), { download: sp.has('download') });
+      }
+      if (req.method === 'POST') {
+        if (p === '/api/books/upload') {
+          const book = await books.upload(req, user, sp.get('name'));
+          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000 });
+          return sendJson(res, 201, { book });
+        }
+        if (p === '/api/books/discover/add') {
+          const book = await books.addFromSource(user, (await readJson(req)).id);
+          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000 });
+          return sendJson(res, 200, { book });
+        }
+        if (p === '/api/books/scan' && user.isOwner) return sendJson(res, 200, await books.scan());
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/progress$/))) {
+          const r = books.progress(user, Number(m[1]), await readJson(req));
+          if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000 });
+          return sendJson(res, 200, { ok: true, done: r.done });
+        }
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/delete$/))) {
+          const r = books.remove(user, Number(m[1]));
+          activity.record(req, 'delete', `${r.title} (book)`);
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+    } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
+    throw new HttpError(404, 'Not found.');
+  }
   // profiles: everyone's own page (profiles.js). Who sees what is decided there; this adds the title cards.
   if (p === '/api/profiles' || p.startsWith('/api/profiles/')) {
     try {
@@ -6578,6 +6623,7 @@ async function handleApi(req, res, url) {
       notes: activity.isAdmin(req) && Boolean(user?.canSeeNotes),
       liklok: liklok.enabled() && liklok.allowed(user), // liklok
       manga: manga.enabled() && manga.allowed(user), // read: the Read tab
+      books: books.enabled() && books.allowed(user), // books: the Books tab
       clips: canSeeClips(req) && clips.clipsConfigured(),
       me: { ...meOut(user, req), hasPassword: auth.hasPassword(req.auth.email), needsPassword: needsPassword(req) },
       rules: accounts.serverSettings(),
@@ -7818,6 +7864,7 @@ async function handleRequest(req, res) {
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/liklok\/(event|unnope)$/.test(url.pathname) // liklok
         || /^\/api\/manga\/(progress|mark|follow|import)$/.test(url.pathname) // read: the Read tab
+        || /^\/api\/books\/(upload|scan|discover\/add|\d{1,9}\/(?:progress|delete))$/.test(url.pathname) // books: the Books tab
         || url.pathname === '/api/me/wrap/seen' // finish cards (wrap.js)
         || /^\/api\/pacts(?:\/(?:room|seen|\d{1,12}\/(?:accept|end|ahead)))?$/.test(url.pathname) // together: watch-along pacts
         || url.pathname === '/api/me/doze' // doze: Go back / I watched them

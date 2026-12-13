@@ -1,0 +1,332 @@
+// Books → Discover: where books come from. The rest of Lilin only ever talks to an IBookSourceAdapter and only ever
+// sees the standard book record below, so a source can be swapped (BOOK_PROVIDER) without touching anything else.
+//
+//   { id, title, authors[], description, cover_url, download_url, format }
+//
+// Built in, all legal and free:
+//   GutendexProvider     Project Gutenberg's catalogue through Gutendex (https://gutendex.com): public-domain EPUB/TXT
+//   OpenLibraryProvider  Open Library (https://openlibrary.org): metadata and covers for anything, and downloads only
+//                        for public-domain scans the Internet Archive hands out to everyone (never lending copies)
+//   CustomProvider       your own catalogue that answers in the standard record (docs/books.md has the contract)
+//
+// Every base URL comes from books-config.js (env), so a mirror or a self-hosted Gutendex works the same.
+import { booksConfig } from './books-config.js';
+
+const UA = 'Lilin (self-hosted media server; books)';
+const FORMATS = ['epub', 'pdf', 'txt'];
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+// ---------- the standard record ----------
+
+const httpUrl = (v, base = undefined) => {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  try {
+    const u = new URL(v.trim(), base);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null;
+  } catch { return null; }
+};
+// "application/epub+zip", "EPUB", ".epub" → "epub"; anything Lilin can't read → null.
+export function formatOf(v) {
+  const s = String(v ?? '').toLowerCase().trim().replace(/^\./, '');
+  if (!s) return null;
+  if (s === 'epub' || s.includes('epub')) return 'epub';
+  if (s === 'pdf' || s.includes('pdf')) return 'pdf';
+  if (s === 'txt' || s === 'text' || s.startsWith('text/plain')) return 'txt';
+  return null;
+}
+const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+// Anything a provider hands back, checked and trimmed into the standard record. null when there's no id or title.
+export function toBookRecord(raw, base = undefined) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = raw.id == null ? '' : clean(raw.id, 200);
+  const title = clean(raw.title, 500);
+  if (!id || !title) return null;
+  const authors = (Array.isArray(raw.authors) ? raw.authors : raw.authors ? [raw.authors] : [])
+    .map((a) => clean(typeof a === 'object' && a ? a.name : a, 200)).filter(Boolean).slice(0, 12);
+  const format = formatOf(raw.format);
+  const download = httpUrl(raw.download_url, base);
+  return {
+    id,
+    title,
+    authors,
+    description: String(raw.description ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 6000),
+    cover_url: httpUrl(raw.cover_url, base),
+    download_url: download && format ? download : null, // a file Lilin can't read isn't offered
+    format: download && format ? format : null,
+  };
+}
+
+// "Austen, Jane" → "Jane Austen" (Gutenberg lists authors surname first).
+export const personName = (s) => {
+  const m = String(s || '').match(/^([^,]+),\s*([^,]+)$/);
+  return (m ? `${m[2]} ${m[1]}` : String(s || '')).trim();
+};
+
+// ---------- the interface ----------
+
+/**
+ * Every book source implements this. Results are always standard records (toBookRecord).
+ * @typedef {{ id: string, title: string, authors: string[], description: string, cover_url: string|null,
+ *             download_url: string|null, format: 'epub'|'pdf'|'txt'|null }} BookRecord
+ * @typedef {{ results: BookRecord[], next: number|null }} BookPage
+ * @typedef {{ book: BookRecord, format: string, filename: string, body: Buffer }} BookFile
+ */
+export class IBookSourceAdapter {
+  /** @param {string} name short id ('gutendex') @param {string} label what people see ('Project Gutenberg') */
+  constructor(name, label) {
+    if (new.target === IBookSourceAdapter) throw new TypeError('IBookSourceAdapter is an interface: use a provider.');
+    this.name = name;
+    this.label = label;
+  }
+  /** Search, or with an empty query: what the source would put on its front page. @returns {Promise<BookPage>} */
+  // eslint-disable-next-line no-unused-vars
+  async search(query, { page = 1 } = {}) { throw fail(501, `${this.name}: search isn’t implemented.`); }
+  /** One book, in full. @returns {Promise<BookRecord>} */
+  // eslint-disable-next-line no-unused-vars
+  async getBookDetails(id) { throw fail(501, `${this.name}: getBookDetails isn’t implemented.`); }
+  /** The book's file, checked (format by its first bytes, size capped). @returns {Promise<BookFile>} */
+  // eslint-disable-next-line no-unused-vars
+  async downloadBook(id, { maxBytes } = {}) { throw fail(501, `${this.name}: downloadBook isn’t implemented.`); }
+}
+export const ADAPTER_METHODS = ['search', 'getBookDetails', 'downloadBook'];
+export const isBookSource = (x) => Boolean(x) && ADAPTER_METHODS.every((m) => typeof x[m] === 'function');
+
+// ---------- shared plumbing ----------
+
+async function getJson(url, { headers = {}, timeout = 45000 } = {}) { // Gutendex can take half a minute
+  let r;
+  try { r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(timeout) }); }
+  catch { throw fail(502, 'The book source isn’t answering. Try again in a bit.'); }
+  if (r.status === 404) throw fail(404, 'The book source doesn’t have that book.');
+  if (!r.ok) throw fail(502, `The book source answered ${r.status}.`);
+  try { return await r.json(); } catch { throw fail(502, 'The book source sent something that isn’t a book list.'); }
+}
+
+// What a file is, from its first bytes: EPUB (a zip with the epub mimetype), PDF, plain text, or null.
+export function sniffFormat(buf) {
+  if (!buf || buf.length < 4) return null;
+  if (buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04) return buf.subarray(0, 200).includes('application/epub+zip') ? 'epub' : 'zip';
+  if (buf.subarray(0, 1024).includes('%PDF-')) return 'pdf';
+  const head = buf.subarray(0, 8192);
+  if (head.includes(0)) return null; // binary
+  return 'txt';
+}
+
+// Downloads a book's file with a size cap; the format comes from the bytes, not the URL.
+export async function fetchBookFile(book, { maxBytes = 100 * 1024 * 1024, headers = {} } = {}) {
+  if (!book?.download_url) throw fail(404, 'That book has no file Lilin can download.');
+  let r;
+  try { r = await fetch(book.download_url, { headers: { 'User-Agent': UA, ...headers }, redirect: 'follow', signal: AbortSignal.timeout(180000) }); }
+  catch { throw fail(502, 'The book’s file didn’t download. Try again in a bit.'); }
+  if (!r.ok || !r.body) throw fail(502, `The book’s file didn’t download (${r.status}).`);
+  if (Number(r.headers.get('content-length')) > maxBytes) throw fail(413, 'That book is larger than this server allows (BOOKS_MAX_MB).');
+  const chunks = [];
+  let size = 0;
+  for await (const c of r.body) {
+    size += c.length;
+    if (size > maxBytes) throw fail(413, 'That book is larger than this server allows (BOOKS_MAX_MB).');
+    chunks.push(c);
+  }
+  const body = Buffer.concat(chunks);
+  const format = sniffFormat(body);
+  if (!FORMATS.includes(format)) throw fail(502, 'The book source sent a file that isn’t an EPUB, PDF or text.');
+  const base = [book.authors[0], book.title].filter(Boolean).join(' - ');
+  return { book, format, filename: `${base || 'Book'}.${format}`, body };
+}
+
+// ---------- Gutendex (Project Gutenberg) ----------
+
+export class GutendexProvider extends IBookSourceAdapter {
+  constructor({ baseUrl = 'https://gutendex.com', langs = ['en'] } = {}) {
+    super('gutendex', 'Project Gutenberg');
+    this.base = baseUrl;
+    this.langs = langs;
+  }
+  // A Gutendex book → the standard record. Only books Gutenberg marks out of copyright get a file.
+  static toRecord(b) {
+    const f = b?.formats || {};
+    const pick = (...types) => types.map((t) => Object.entries(f).find(([k, v]) => k.toLowerCase().startsWith(t) && typeof v === 'string' && !/\.zip$/i.test(v))).find(Boolean);
+    const file = b?.copyright === true ? null : pick('application/epub+zip', 'text/plain; charset=utf-8', 'text/plain; charset=us-ascii', 'text/plain');
+    const subjects = (b?.subjects || []).slice(0, 4).join(' · ');
+    return toBookRecord({
+      id: b?.id,
+      title: b?.title,
+      authors: (b?.authors || []).map((a) => personName(a?.name)),
+      description: (b?.summaries || [])[0] || subjects,
+      cover_url: f['image/jpeg'] || null,
+      download_url: file?.[1] || null,
+      format: file?.[0] || null,
+    });
+  }
+  async search(query, { page = 1 } = {}) {
+    const u = new URL(`${this.base}/books/`);
+    const q = String(query || '').trim().slice(0, 200);
+    if (q) u.searchParams.set('search', q); // no query: Gutendex lists by popularity
+    if (this.langs.length) u.searchParams.set('languages', this.langs.join(','));
+    if (page > 1) u.searchParams.set('page', String(page));
+    const d = await getJson(u.href, { timeout: 90000 });
+    return { results: (d.results || []).map(GutendexProvider.toRecord).filter(Boolean), next: d.next ? page + 1 : null };
+  }
+  async getBookDetails(id) {
+    if (!/^\d{1,9}$/.test(String(id))) throw fail(400, 'That isn’t a Project Gutenberg book.');
+    const rec = GutendexProvider.toRecord(await getJson(`${this.base}/books/${id}/`, { timeout: 90000 }));
+    if (!rec) throw fail(404, 'The book source doesn’t have that book.');
+    return rec;
+  }
+  async downloadBook(id, { maxBytes } = {}) {
+    return fetchBookFile(await this.getBookDetails(id), { maxBytes });
+  }
+}
+
+// ---------- Open Library ----------
+
+const OL_FIELDS = 'key,title,author_name,cover_i,first_sentence,ebook_access,ia,first_publish_year';
+// Open Library's first sentences come from every edition, in any language: the first one in plain English letters.
+export const plainSentence = (list) => (Array.isArray(list) ? list : list ? [list] : []).find((s) => typeof s === 'string' && /^[\x20-\x7e‘’“”—–…\s]+$/.test(s)) || '';
+export class OpenLibraryProvider extends IBookSourceAdapter {
+  constructor({ baseUrl = 'https://openlibrary.org', coversUrl = 'https://covers.openlibrary.org', archiveUrl = 'https://archive.org' } = {}) {
+    super('openlibrary', 'Open Library');
+    this.base = baseUrl;
+    this.covers = coversUrl;
+    this.archive = archiveUrl;
+  }
+  coverUrl(coverId, size = 'L') { return coverId ? `${this.covers}/b/id/${coverId}-${size}.jpg` : null; }
+  // A search hit → the standard record. A public-domain scan gets a tentative PDF link; getBookDetails finds the
+  // exact file (EPUB first) on a copy the Internet Archive gives to everyone.
+  toRecord(d) {
+    const ia = d?.ebook_access === 'public' && Array.isArray(d.ia) && d.ia.find((x) => /^[\w.-]{1,100}$/.test(x));
+    return toBookRecord({
+      id: String(d?.key || '').replace(/^\/works\//, ''),
+      title: d?.title,
+      authors: d?.author_name || [],
+      description: plainSentence(d?.first_sentence),
+      cover_url: this.coverUrl(d?.cover_i),
+      download_url: ia ? `${this.archive}/download/${ia}/${ia}.pdf` : null,
+      format: ia ? 'pdf' : null,
+    });
+  }
+  async searchDocs(q, { page = 1, limit = 24 } = {}) {
+    const u = new URL(`${this.base}/search.json`);
+    u.searchParams.set('q', q);
+    u.searchParams.set('fields', OL_FIELDS);
+    u.searchParams.set('limit', String(limit));
+    if (page > 1) u.searchParams.set('page', String(page));
+    return getJson(u.href);
+  }
+  async search(query, { page = 1 } = {}) {
+    const q = String(query || '').trim().slice(0, 200);
+    // No query: the most-read books anyone may download.
+    const d = await this.searchDocs(q || 'ebook_access:public', { page });
+    const results = (d.docs || []).map((x) => this.toRecord(x)).filter(Boolean);
+    return { results, next: (d.numFound || 0) > page * 24 ? page + 1 : null };
+  }
+  // A public scan's best file: EPUB, else a text PDF, on a copy that isn't lending-only (or encrypted).
+  async freeFile(iaIds) {
+    for (const ia of iaIds.slice(0, 6)) {
+      if (!/^[\w.-]{1,100}$/.test(ia)) continue;
+      const m = await getJson(`${this.archive}/metadata/${ia}`, { timeout: 20000 }).catch(() => null);
+      if (!m || String(m.metadata?.['access-restricted-item']) === 'true') continue;
+      const files = (m.files || []).filter((f) => !/_(?:lcp|encrypted)\./i.test(f.name || '') && !/encrypted/i.test(f.format || ''));
+      const pick = files.find((f) => f.format === 'EPUB' || /\.epub$/i.test(f.name)) || files.find((f) => f.format === 'Text PDF' || /\.pdf$/i.test(f.name));
+      if (pick) return { url: `${this.archive}/download/${encodeURIComponent(ia)}/${pick.name.split('/').map(encodeURIComponent).join('/')}`, format: formatOf(pick.name) };
+    }
+    return null;
+  }
+  async getBookDetails(id) {
+    const key = String(id || '');
+    if (!/^OL\d{1,12}W$/.test(key)) throw fail(400, 'That isn’t an Open Library book.');
+    const [work, hit] = await Promise.all([
+      getJson(`${this.base}/works/${key}.json`),
+      this.searchDocs(`key:/works/${key}`, { limit: 1 }).then((d) => d.docs?.[0] || null).catch(() => null),
+    ]);
+    let authors = hit?.author_name || [];
+    if (!authors.length && Array.isArray(work.authors)) {
+      const keys = work.authors.map((a) => a?.author?.key).filter((k) => /^\/authors\/OL\d+A$/.test(k)).slice(0, 3);
+      authors = (await Promise.all(keys.map((k) => getJson(`${this.base}${k}.json`).then((a) => a.name).catch(() => null)))).filter(Boolean);
+    }
+    const description = typeof work.description === 'string' ? work.description : work.description?.value || plainSentence(hit?.first_sentence);
+    const file = hit?.ebook_access === 'public' && Array.isArray(hit.ia) ? await this.freeFile(hit.ia) : null;
+    const rec = toBookRecord({
+      id: key, title: work.title || hit?.title, authors,
+      description: description.replace(/\(\[source\]\[\d+\]\)|\[\d+\]: \S+/g, '').trim(),
+      cover_url: this.coverUrl((work.covers || []).find((c) => c > 0) || hit?.cover_i),
+      download_url: file?.url || null, format: file?.format || null,
+    });
+    if (!rec) throw fail(404, 'The book source doesn’t have that book.');
+    return rec;
+  }
+  async downloadBook(id, { maxBytes } = {}) {
+    return fetchBookFile(await this.getBookDetails(id), { maxBytes });
+  }
+  // Not part of the interface: a cover and a blurb for a file in the library that came without them.
+  async lookup(title, author = '') {
+    const q = [`title:(${String(title).replace(/[():"]/g, ' ').trim()})`, author && `author:(${String(author).replace(/[():"]/g, ' ').trim()})`].filter(Boolean).join(' ');
+    const d = await this.searchDocs(q, { limit: 1 });
+    const hit = d.docs?.[0];
+    if (!hit) return null;
+    const id = String(hit.key || '').replace(/^\/works\//, '');
+    const work = /^OL\d{1,12}W$/.test(id) ? await getJson(`${this.base}/works/${id}.json`, { timeout: 20000 }).catch(() => null) : null;
+    const blurb = typeof work?.description === 'string' ? work.description : work?.description?.value || '';
+    return { cover_url: this.coverUrl(hit.cover_i), description: blurb.replace(/\(\[source\]\[\d+\]\)|\[\d+\]: \S+/g, '').trim(), id };
+  }
+}
+
+// ---------- your own catalogue ----------
+// GET {base}/search?q=…&page=N    → [record…] or { results: [record…], next }
+// GET {base}/books/{id}           → record
+// GET record.download_url         → the file (relative URLs are taken from {base})
+// CUSTOM_PROVIDER_API_KEY goes along as a Bearer token, but only to {base}'s own origin.
+export class CustomProvider extends IBookSourceAdapter {
+  constructor({ baseUrl, apiKey = null, label = 'Your catalogue' } = {}) {
+    super('custom', label);
+    if (!baseUrl) throw new Error('CustomProvider needs CUSTOM_PROVIDER_BASE_URL.');
+    this.base = baseUrl;
+    this.key = apiKey;
+  }
+  auth(url) {
+    if (!this.key) return {};
+    try { return new URL(url).origin === new URL(this.base).origin ? { Authorization: `Bearer ${this.key}` } : {}; } catch { return {}; }
+  }
+  async search(query, { page = 1 } = {}) {
+    const u = new URL(`${this.base}/search`);
+    u.searchParams.set('q', String(query || '').trim().slice(0, 200));
+    if (page > 1) u.searchParams.set('page', String(page));
+    const d = await getJson(u.href, { headers: this.auth(u.href) });
+    const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
+    const next = Array.isArray(d) ? null : d?.next ? page + 1 : null;
+    return { results: list.map((x) => toBookRecord(x, `${this.base}/`)).filter(Boolean), next };
+  }
+  async getBookDetails(id) {
+    const url = `${this.base}/books/${encodeURIComponent(String(id))}`;
+    const rec = toBookRecord(await getJson(url, { headers: this.auth(url) }), `${this.base}/`);
+    if (!rec) throw fail(502, 'The book source sent a book without an id or title.');
+    return rec;
+  }
+  async downloadBook(id, { maxBytes } = {}) {
+    const book = await this.getBookDetails(id);
+    return fetchBookFile(book, { maxBytes, headers: book.download_url ? this.auth(book.download_url) : {} });
+  }
+}
+
+// ---------- picking one ----------
+
+export function createBookSource(name, cfg = booksConfig()) {
+  if (name === 'openlibrary') return new OpenLibraryProvider({ baseUrl: cfg.urls.openlibrary, coversUrl: cfg.urls.covers, archiveUrl: cfg.urls.archive });
+  if (name === 'custom' && cfg.urls.custom) return new CustomProvider({ baseUrl: cfg.urls.custom, apiKey: cfg.customKey });
+  return new GutendexProvider({ baseUrl: cfg.urls.gutendex, langs: cfg.langs });
+}
+// The source Discover uses (BOOK_PROVIDER), rebuilt when the settings change.
+let active = null;
+let activeKey = '';
+export function activeSource(cfg = booksConfig()) {
+  const key = JSON.stringify([cfg.provider, cfg.urls, cfg.customKey, cfg.langs]);
+  if (!active || key !== activeKey) {
+    const src = createBookSource(cfg.provider, cfg);
+    if (!isBookSource(src)) throw new Error(`${cfg.provider} isn’t a book source.`);
+    active = src; activeKey = key;
+  }
+  return active;
+}
+// Open Library for covers and blurbs of files that came without them, whatever Discover uses.
+export const metadataSource = (cfg = booksConfig()) => new OpenLibraryProvider({ baseUrl: cfg.urls.openlibrary, coversUrl: cfg.urls.covers, archiveUrl: cfg.urls.archive });

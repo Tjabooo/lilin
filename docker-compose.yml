@@ -34,6 +34,8 @@ services:
     volumes:
       - ${LILIN_DATA:-./data}:/data
       - *media
+      # The Books tab's watched folder is /data/Books by default. To keep books elsewhere:
+      # - ${BOOKS_PATH:-./books}:/data/Books
     stop_grace_period: 20s
 
   qbittorrent:

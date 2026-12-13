@@ -13,7 +13,7 @@ const social = (me) => Boolean(me?.email && !me.restricted);
 
 // Tab order in the bar. House only shows for owners (and members with owner rights). There is no Library: Play is
 // the only action (think of something, find it, press Play), so what's here is a filter on Discover (Instant).
-export const TABS = ['discover', 'live', 'liklok', 'read', 'house', 'you'];
+export const TABS = ['discover', 'live', 'liklok', 'read', 'books', 'house', 'you'];
 
 export const ROUTES = {
   discover: { view: 'discover', tab: 'discover', label: 'Discover' },
@@ -25,6 +25,8 @@ export const ROUTES = {
   liklok: { view: 'liklok', tab: 'liklok', label: 'LikLok', allowed: (me, s) => Boolean(s?.liklok) },
   // read: manga, manhwa and manhua; on when the server has a manga source (MANGA_URL, docs/manga.md).
   read: { view: 'read', tab: 'read', label: 'Read', allowed: (me, s) => Boolean(s?.manga) },
+  // books: the Books tab (library, Discover, reader); on unless BOOKS=off (docs/books.md).
+  books: { view: 'books', tab: 'books', label: 'Books', allowed: (me, s) => Boolean(s?.books) },
 
   // You: the person's own hub (replaces Settings). The root list is the phone's index; each row opens a page.
   // Your watching is private (always your own view, also for the home network's shared account).

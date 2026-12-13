@@ -6,6 +6,16 @@ All notable changes to Lilin. Versions follow [Semantic Versioning](https://semv
 
 ### Added
 
+- **Books.** A Books tab: a watched folder (`BOOKS_DIR`, `./Books`) of EPUB, PDF and TXT files scanned at start, on
+  change (`fs.watch`) and every 15 minutes, with metadata and covers read from the files (zip/OPF/NCX/nav parsing
+  in plain Node) and missing ones from Open Library; uploads from the page (streamed, size-capped, checked by their
+  bytes); Discover through a pluggable book source (`IBookSourceAdapter`: `GutendexProvider` by default,
+  `OpenLibraryProvider` for public-domain Internet Archive scans only, `CustomProvider` for your own catalogue in the
+  standard `{ id, title, authors[], description, cover_url, download_url, format }` record; `BOOK_PROVIDER`, every base
+  URL configurable); and a reader with chapters, contents, font size, serif/sans-serif, dark/sepia/light paper and
+  per-person progress synced on the server. Chapter HTML is stripped on the server and rebuilt from an allowlist in
+  the page (`src/books.js`, `src/book-sources.js`, `src/book-files.js`, `src/books-config.js`, `public/books.js`,
+  `/api/books/*`, docs/books.md).
 - **Medialog.** Connect a [Medialog](https://github.com/dinkelspiel/medialog) account (Edit profile → Medialog; Medialog's
   OAuth2 sign-in with PKCE). Its library is read on connect and every 3 hours: completed films count as watched and
   season progress ticks off episodes (`x:ml:` watch rows, taken out again on Disconnect). Playing here updates Medialog

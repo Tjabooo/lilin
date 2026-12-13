@@ -1,0 +1,126 @@
+# Books
+
+The **Books** tab is an ebook library and reader. It's on by default; `BOOKS=off` hides it.
+
+- **Library**: every EPUB, PDF and TXT file in the watched Books folder, with covers, authors and blurbs.
+- **Upload**: add a book from your phone or laptop (the Upload button, or drop files on the page).
+- **Discover**: search a book source (Project Gutenberg by default) and add a book with one tap.
+- **Reader**: EPUB and TXT books open in Lilin's reader, one chapter at a time, with contents, font size,
+  serif or sans-serif, and dark, sepia or light paper. Your place is saved on the server, so you can carry on
+  from any device. PDFs open in the browser's own PDF viewer.
+
+## The watched folder
+
+`BOOKS_DIR` (default `./Books` next to Lilin's data) is the library. Lilin reads every `.epub`, `.pdf` and
+`.txt` in it, at any depth, and keeps up with it:
+
+- it scans when it starts, whenever something in the folder changes, and every 15 minutes;
+- a file that's still being copied in waits for the next scan;
+- a moved or renamed file keeps its place in the library (and everyone's reading position);
+- a deleted file leaves the library.
+
+Hidden files and folders (starting with `.`) are skipped. Uploads land in `BOOKS_DIR/Uploads`, books added
+from Discover in `BOOKS_DIR/<source name>` (e.g. `Project Gutenberg`).
+
+Titles, authors, blurbs and covers come from the file itself (EPUB metadata, a PDF's Info dictionary, a
+Gutenberg text's header, else the file name: `Author - Title.epub` works). Files without a cover or blurb get
+one from [Open Library](https://openlibrary.org) once (`BOOKS_LOOKUP=off` turns that off). Covers are shrunk to
+360 px JPEGs in `CACHE_DIR/book-covers`.
+
+## Book sources
+
+Discover talks to one **book source** at a time, picked with `BOOK_PROVIDER`. Every source implements the same
+interface (`IBookSourceAdapter` in `src/book-sources.js`) and returns the same record, so the rest of Lilin
+never knows which one it is:
+
+```js
+class IBookSourceAdapter {
+  search(query, { page })        // → { results: BookRecord[], next: number | null }  (empty query: front page)
+  getBookDetails(id)             // → BookRecord
+  downloadBook(id, { maxBytes }) // → { book, format, filename, body }  (format checked from the bytes)
+}
+```
+
+```json
+{ "id": "1342", "title": "Pride and Prejudice", "authors": ["Jane Austen"], "description": "…",
+  "cover_url": "https://…/cover.jpg", "download_url": "https://…/1342.epub", "format": "epub" }
+```
+
+`format` is `epub`, `pdf` or `txt`. A record without both `download_url` and a known `format` is shown as
+"Details only".
+
+| `BOOK_PROVIDER` | What it is |
+| --- | --- |
+| `gutendex` (default) | [Project Gutenberg](https://www.gutenberg.org) through [Gutendex](https://gutendex.com): over 70 000 public-domain books as EPUB (or plain text). Only books Gutenberg marks out of copyright are offered for download. |
+| `openlibrary` | [Open Library](https://openlibrary.org): metadata and covers for millions of books. Downloads only for public-domain scans the Internet Archive gives to everyone (never lending-library copies or encrypted files). |
+| `custom` | Your own catalogue, see below. |
+
+Gutendex can be slow (up to a minute for a search). Lilin keeps results for an hour, has the front page ready
+shortly after it starts, and the page says "still asking" instead of giving up.
+
+### A custom catalogue
+
+Point `CUSTOM_PROVIDER_BASE_URL` at any service that answers in the standard record. It's meant for catalogues
+you have the rights to: your own collection, a school or library catalogue, a publisher's free titles.
+
+| Request | Answer |
+| --- | --- |
+| `GET {base}/search?q=…&page=N` | `[record, …]` or `{ "results": [record, …], "next": true }` |
+| `GET {base}/books/{id}` | `record` |
+| `GET {record.download_url}` | the file (EPUB, PDF or TXT) |
+
+Relative `cover_url` and `download_url` are read from `{base}/`. With `CUSTOM_PROVIDER_API_KEY` set, Lilin
+sends `Authorization: Bearer <key>`, but only to `{base}`'s own origin, never to other hosts a record links to.
+
+## Settings
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `BOOKS` | `on` | `off` hides the Books tab for everyone. |
+| `BOOKS_EMAILS` | | Limits the Books tab to these people, comma-separated. Blank = everyone signed in. |
+| `BOOKS_DIR` | `./Books` | The watched folder (relative paths are from `DATA_DIR`). |
+| `BOOKS_UPLOAD` | `everyone` | Who may upload and add from Discover: `everyone` (not restricted people), `owners` or `off`. |
+| `BOOKS_MAX_MB` | `100` | Largest upload or download, in MB. Cloudflare Tunnel allows 100 MB per request. |
+| `BOOKS_LOOKUP` | `on` | Look up missing covers and blurbs on Open Library. |
+| `BOOKS_LANGS` | `en` | Languages Discover asks Gutendex for, comma-separated (`en,sv`). |
+| `BOOK_PROVIDER` | `gutendex` | `gutendex`, `openlibrary` or `custom`. With only `CUSTOM_PROVIDER_BASE_URL` set, `custom`. |
+| `GUTENDEX_URL` | `https://gutendex.com` | A Gutendex mirror or your own (it's open source). |
+| `OPENLIBRARY_URL` | `https://openlibrary.org` | |
+| `OPENLIBRARY_COVERS_URL` | `https://covers.openlibrary.org` | |
+| `ARCHIVE_URL` | `https://archive.org` | Where Open Library's public-domain scans download from. |
+| `CUSTOM_PROVIDER_BASE_URL` | | Your catalogue (also read as `CUSTOM_BOOK_PROVIDER_URL`). |
+| `CUSTOM_PROVIDER_API_KEY` | | Optional Bearer token for it. |
+
+## Who can do what
+
+Everyone with the Books tab sees the whole library and has their own reading places. Uploading and adding from
+Discover follow `BOOKS_UPLOAD`. Deleting a book removes its file from the server, so only owners and whoever
+added the book can do it.
+
+## Safety
+
+Book chapters are HTML from files anyone may have made. Lilin strips scripts, styles, frames, forms and event
+handlers on the server, and the page then rebuilds each chapter from an allowlist of plain book tags (no
+classes, styles or inline handlers; ids are prefixed). Pictures inside an EPUB are served only as images, SVGs
+with a sandboxing Content-Security-Policy. Uploads are streamed to disk, capped at `BOOKS_MAX_MB`, and checked by
+their first bytes. EPUB parts unpack to at most 40 MB each.
+
+## API
+
+All under `/api/books/` (signed in, Books tab allowed):
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `library` | every book, your Continue reading, whether you may upload, the active source |
+| GET | `{id}` | details, chapters, contents, your place |
+| GET | `{id}/chapter/{n}` | one chapter's HTML |
+| GET | `{id}/res?p=` | a picture inside an EPUB |
+| GET | `{id}/file` | the file (`?download=1` as an attachment; ranges supported) |
+| GET | `cover/{id}` | the cover |
+| POST | `{id}/progress` | `{ chapter, pos, percent }` |
+| POST | `{id}/delete` | owners, or whoever added it |
+| POST | `upload?name=` | the raw file as the body |
+| GET | `discover?q=&page=` | the source's results (`pending: true` while a slow source is still answering) |
+| GET | `discover/book?id=` | one result in full |
+| POST | `discover/add` | `{ id }`: download it into the library |
+| POST | `scan` | owners: scan the folder now |

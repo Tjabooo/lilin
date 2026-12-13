@@ -43,6 +43,9 @@ Docker, and installs as a web app on your phone's home screen.
 - **Read**: manga, manhwa and manhua from the sources you add to [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server):
   latest updates, popular, search, Follow (new chapters download by themselves) and a reader with a long strip
   for webtoons and right-to-left pages for manga. Everyone keeps their own place. See [docs/manga.md](docs/manga.md).
+- **Books**: a watched Books folder of EPUB, PDF and TXT files, uploads from the page, Discover for free
+  public-domain books (Project Gutenberg by default; Open Library or your own catalogue), and a reader with chapters,
+  font size, serif or sans and dark, sepia or light paper. Everyone keeps their own place. See [docs/books.md](docs/books.md).
 - **TV apps** for Samsung (Tizen) and Android TV / Google TV: browse and play from the sofa, with Skip intro and Up next.
 - **Jellyfin**: the [Lilin plugin](https://github.com/Tjabooo/jellyfin-plugin-lilin) shows your
   library in your own Jellyfin, in every Jellyfin app, with progress kept in sync.

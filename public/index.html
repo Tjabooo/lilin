@@ -65,6 +65,7 @@
   <link rel="stylesheet" href="/title-doctor.css"><!-- title doctor: the owner's sheet about a title's files -->
   <link rel="stylesheet" href="/liklok.css"><!-- liklok: the clip feed -->
   <link rel="stylesheet" href="/manga.css"><!-- read: manga, manhwa and manhua -->
+  <link rel="stylesheet" href="/books.css"><!-- books: the Books tab -->
   <link rel="stylesheet" href="/quote-search.css"><!-- lines: quote search in the search layer -->
   <link rel="stylesheet" href="/medialog.css"><!-- medialog: the rating popup and Medialog's entry editor -->
   <link rel="stylesheet" href="/taste.css"><!-- taste: You → Your taste -->
@@ -102,6 +103,11 @@
         <button class="tab" data-view="read" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>
           <span>Read</span>
+        </button>
+        <!-- books: the Books tab (shown when /api/status says books) -->
+        <button class="tab" data-view="books" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h4.5v15H5zM9.5 6.5H14v13H9.5z"/><path d="m15.2 7.3 3.9-1 3 12.6-3.9 1z"/></svg>
+          <span>Books</span>
         </button>
         <button class="tab" data-view="house" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>
@@ -154,6 +160,12 @@
     <section id="view-read" class="view" aria-labelledby="read-heading" hidden>
       <h2 class="sr-only" id="read-heading">Read</h2>
       <div id="read-body"></div>
+    </section>
+
+    <!-- books: the Books tab (books.js draws it all) -->
+    <section id="view-books" class="view" aria-labelledby="books-heading" hidden>
+      <h2 class="sr-only" id="books-heading">Books</h2>
+      <div id="books-body"></div>
     </section>
 
     <!-- Owners: House › Downloads (it was the Library tab's view; there is no Library now, Play is the only action) -->

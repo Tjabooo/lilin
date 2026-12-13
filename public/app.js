@@ -37,6 +37,7 @@ import { createLists } from './lists.js'; // lists: shelves on profiles, with th
 import { createMoments } from './moments.js'; // friends: Moments
 import { createLikLok } from './liklok.js'; // liklok: the clip feed
 import { createManga } from './manga.js'; // read: manga, manhwa and manhua
+import { createBooks } from './books.js'; // books: the Books tab
 import { createGhosts } from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { createInvite } from './invite.js'; // one Invite sheet: Lilin, Friend, Room, Pick, Moment
@@ -7889,6 +7890,8 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
 // read: manga, manhwa and manhua (manga.js). The series sheet and the reader are overlays, so Back closes them.
 const mangaUI = createManga({ h, api, jsonPost, toast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
+// books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
+const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay() });
 // liklok: the clip feed. Keep watching / From episode 1 play the library file (added to your library first, like
 // leaving Live does), My list and the show's page go through the usual title code.
 const likLokUI = createLikLok({ h, api, jsonPost, toast, root: $('#liklok-body'), playerOpen: () => !$('#player').hidden,
@@ -13707,6 +13710,7 @@ async function setView(target, { address = true } = {}) {
   state.route = id; state.sub = r.sub || null; state.view = r.view;
   likLokUI.setActive(r.view === 'liklok'); // liklok: plays only while its tab shows
   mangaUI.setActive(r.view === 'read'); // read: loads when its tab shows
+  booksUI.setActive(r.view === 'books'); // books: loads when its tab shows
   tabStack[r.tab] = id;
   try { sessionStorage.setItem('lilin:stack', JSON.stringify(tabStack)); } catch { /* private mode: no stacks */ }
   document.querySelectorAll('.tab').forEach((t) => { if (t.dataset.view === r.tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });

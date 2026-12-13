@@ -1,0 +1,285 @@
+// Books: reading the files themselves, with nothing but Node. EPUB is a zip of XHTML chapters plus an OPF file that
+// lists them (metadata, reading order, table of contents, cover); PDF only gets its title and author read (the
+// browser shows it); plain text (Project Gutenberg's .txt) is cut into chapters at its "CHAPTER …" lines.
+import zlib from 'node:zlib';
+import path from 'node:path';
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const MAX_ENTRY = 40 * 1024 * 1024; // one file inside an EPUB, unpacked (a zip bomb stops here)
+
+// ---------- zip ----------
+
+export function openZip(buf) {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw fail(422, 'That file isn’t a readable EPUB.');
+  let count = buf.readUInt16LE(eocd + 10);
+  let cdOff = buf.readUInt32LE(eocd + 16);
+  if ((cdOff === 0xffffffff || count === 0xffff) && eocd >= 20 && buf.readUInt32LE(eocd - 20) === 0x07064b50) { // zip64
+    const z = Number(buf.readBigUInt64LE(eocd - 12));
+    if (buf.readUInt32LE(z) === 0x06064b50) { count = Number(buf.readBigUInt64LE(z + 32)); cdOff = Number(buf.readBigUInt64LE(z + 48)); }
+  }
+  const entries = new Map();
+  let p = cdOff;
+  for (let i = 0; i < count && p + 46 <= buf.length; i++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(p + 10);
+    let comp = buf.readUInt32LE(p + 20), size = buf.readUInt32LE(p + 24);
+    const nameLen = buf.readUInt16LE(p + 28), extraLen = buf.readUInt16LE(p + 30), commentLen = buf.readUInt16LE(p + 32);
+    let local = buf.readUInt32LE(p + 42);
+    const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
+    // zip64 sizes and offset live in the extra field, in this order, only for the ones that overflowed
+    let x = p + 46 + nameLen;
+    const xEnd = x + extraLen;
+    while (x + 4 <= xEnd) {
+      const id = buf.readUInt16LE(x), len = buf.readUInt16LE(x + 2);
+      if (id === 0x0001) {
+        let q = x + 4;
+        if (size === 0xffffffff) { size = Number(buf.readBigUInt64LE(q)); q += 8; }
+        if (comp === 0xffffffff) { comp = Number(buf.readBigUInt64LE(q)); q += 8; }
+        if (local === 0xffffffff) { local = Number(buf.readBigUInt64LE(q)); }
+      }
+      x += 4 + len;
+    }
+    if (!name.endsWith('/')) entries.set(name, { method, comp, size, local });
+    p = xEnd + commentLen;
+  }
+  const find = (name) => entries.get(name) || entries.get(decodeURIComponent(name)) || [...entries].find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1] || null;
+  const read = (name) => {
+    const e = find(name);
+    if (!e) return null;
+    if (e.size > MAX_ENTRY) throw fail(413, 'A part of that EPUB is too large to open.');
+    const lo = e.local;
+    if (buf.readUInt32LE(lo) !== 0x04034b50) return null;
+    const start = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28);
+    const raw = buf.subarray(start, start + e.comp);
+    if (e.method === 0) return raw;
+    if (e.method === 8) return zlib.inflateRawSync(raw, { maxOutputLength: MAX_ENTRY });
+    return null;
+  };
+  return { names: () => [...entries.keys()], has: (n) => Boolean(find(n)), size: (n) => find(n)?.size ?? 0, read, text: (n) => { const b = read(n); return b ? b.toString('utf8') : null; } };
+}
+
+// ---------- small XML helpers (OPF, NCX and nav files are simple and regular) ----------
+
+export function decodeEntities(s) {
+  return String(s || '').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (all, e) => {
+    const k = e.toLowerCase();
+    if (k[0] === '#') { const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10); try { return String.fromCodePoint(n); } catch { return ''; } }
+    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[k];
+  });
+}
+const attr = (tag, name) => {
+  const m = String(tag).match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'));
+  return m ? decodeEntities(m[1] ?? m[2]) : null;
+};
+const stripTags = (s) => decodeEntities(String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '')).replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+// Text of every <dc:NAME> (any namespace prefix).
+const dcAll = (xml, name) => [...String(xml).matchAll(new RegExp(`<(?:[\\w-]+:)?${name}\\b[^>]*>([\\s\\S]*?)</(?:[\\w-]+:)?${name}>`, 'gi'))].map((m) => { const t = stripTags(m[1]); return /<\/?[a-z]/i.test(t) ? stripTags(t) : t; }).filter(Boolean);
+// (a description is often HTML written as escaped text: &lt;p&gt;…, so it's stripped twice)
+// "OEBPS/Text/../Images/a.jpg" → "OEBPS/Images/a.jpg"; null when it climbs out of the book.
+export function joinPath(dir, href) {
+  const clean = decodeURIComponentSafe(String(href || '').split('#')[0]);
+  if (!clean || /^[a-z][a-z0-9+.-]*:/i.test(clean)) return null;
+  const joined = path.posix.normalize(path.posix.join(dir || '', clean));
+  return joined.startsWith('../') || joined === '..' ? null : joined.replace(/^\.\//, '').replace(/^\//, '');
+}
+function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch { return s; } }
+
+// ---------- EPUB ----------
+
+// The whole book's outline: metadata, chapters in reading order (spine), table of contents and the cover's path.
+export function parseEpub(buf) {
+  const zip = openZip(buf);
+  const container = zip.text('META-INF/container.xml');
+  const rootTag = container && container.match(/<rootfile\b[^>]*>/i)?.[0];
+  const opfPath = (rootTag && attr(rootTag, 'full-path')) || zip.names().find((n) => n.toLowerCase().endsWith('.opf'));
+  const opf = opfPath && zip.text(opfPath);
+  if (!opf) throw fail(422, 'That file isn’t a readable EPUB.');
+  const opfDir = path.posix.dirname(opfPath) === '.' ? '' : path.posix.dirname(opfPath);
+
+  const manifest = new Map();
+  for (const m of opf.matchAll(/<(?:[\w-]+:)?item\b[^>]*>/gi)) {
+    const id = attr(m[0], 'id'), href = attr(m[0], 'href');
+    if (!id || !href) continue;
+    manifest.set(id, { id, path: joinPath(opfDir, href), type: (attr(m[0], 'media-type') || '').toLowerCase(), props: (attr(m[0], 'properties') || '').toLowerCase() });
+  }
+  const spineTag = opf.match(/<(?:[\w-]+:)?spine\b[^>]*>/i)?.[0] || '';
+  const spine = [...opf.matchAll(/<(?:[\w-]+:)?itemref\b[^>]*>/gi)]
+    .map((m) => manifest.get(attr(m[0], 'idref')))
+    .filter((it) => it?.path && /x?html|xml/.test(it.type) && zip.has(it.path));
+
+  // The table of contents: EPUB 3's nav document, else EPUB 2's NCX.
+  const toc = [];
+  const nav = [...manifest.values()].find((it) => it.props.split(/\s+/).includes('nav'));
+  const navXml = nav?.path && zip.text(nav.path);
+  if (navXml) {
+    const block = navXml.match(/<nav\b[^>]*epub:type\s*=\s*["'][^"']*\btoc\b[^"']*["'][^>]*>([\s\S]*?)<\/nav>/i)?.[1] || navXml.match(/<nav\b[^>]*>([\s\S]*?)<\/nav>/i)?.[1] || '';
+    const dir = path.posix.dirname(nav.path) === '.' ? '' : path.posix.dirname(nav.path);
+    for (const a of block.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const href = attr(a[0], 'href');
+      const label = stripTags(a[2]).replace(/\s+/g, ' ');
+      if (href && label) toc.push({ label, path: joinPath(dir, href), frag: href.includes('#') ? href.split('#')[1] : null });
+    }
+  }
+  if (!toc.length) {
+    const ncx = manifest.get(attr(spineTag, 'toc')) || [...manifest.values()].find((it) => it.type === 'application/x-dtbncx+xml');
+    const ncxXml = ncx?.path && zip.text(ncx.path);
+    if (ncxXml) {
+      const dir = path.posix.dirname(ncx.path) === '.' ? '' : path.posix.dirname(ncx.path);
+      for (const np of ncxXml.matchAll(/<navLabel>\s*<text>([\s\S]*?)<\/text>\s*<\/navLabel>\s*<content\b([^>]*)\/?>/gi)) {
+        const href = attr(np[2], 'src');
+        const label = stripTags(np[1]).replace(/\s+/g, ' ');
+        if (href && label) toc.push({ label, path: joinPath(dir, href), frag: href.includes('#') ? href.split('#')[1] : null });
+      }
+    }
+  }
+  const indexOf = new Map(spine.map((it, i) => [it.path, i]));
+  const contents = toc.map((t) => ({ label: t.label.slice(0, 200), chapter: indexOf.get(t.path), frag: t.frag })).filter((t) => t.chapter != null).slice(0, 2000);
+  const chapters = spine.map((it, i) => ({ path: it.path, title: contents.find((t) => t.chapter === i)?.label || null, size: zip.size(it.path) }));
+
+  // The cover: EPUB 3 marks it, EPUB 2 points at it from a <meta name="cover">, some only name it "cover".
+  const images = [...manifest.values()].filter((it) => it.type.startsWith('image/') && it.path && zip.has(it.path));
+  const coverMeta = opf.match(/<meta\b[^>]*name\s*=\s*["']cover["'][^>]*>/i)?.[0];
+  const cover = images.find((it) => it.props.split(/\s+/).includes('cover-image'))
+    || (coverMeta && manifest.get(attr(coverMeta, 'content')))
+    || images.find((it) => /cover/i.test(it.id) || /cover/i.test(it.path)) || null;
+
+  return {
+    title: dcAll(opf, 'title')[0] || null,
+    authors: dcAll(opf, 'creator').slice(0, 8),
+    description: dcAll(opf, 'description')[0] || '',
+    language: dcAll(opf, 'language')[0] || null,
+    cover: cover?.path && zip.has(cover.path) ? cover.path : null,
+    chapters,
+    contents,
+    zip,
+  };
+}
+
+// One chapter's body, made safe to hand to the page: no scripts, styles, frames, forms or event handlers. The web
+// app builds its own DOM from it with an allowlist on top (public/books.js); this is the first line.
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+export function chapterHtml(xhtml) {
+  let body = String(xhtml || '').match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? String(xhtml || '');
+  body = body
+    // XHTML's <a id="x"/> read as HTML would open a link that swallows the rest of the paragraph: close it.
+    .replace(/<([a-zA-Z][\w:-]*)(\s[^<>]*?)?\s*\/>/g, (all, tag, attrs = '') => (VOID.has(tag.toLowerCase()) ? all : `<${tag}${attrs}></${tag}>`))
+    .replace(/<(script|style|iframe|object|embed|form|template|noscript|svg:script)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(script|style|iframe|object|embed|link|meta|base|form|input|button)\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src|xlink:href)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+  return body.trim();
+}
+
+// ---------- plain text ----------
+
+// Bytes → text: UTF-8 unless that leaves replacement characters all over, then Latin-1 (old Gutenberg files).
+export function decodeText(buf) {
+  const utf = buf.toString('utf8').replace(/^﻿/, '');
+  const bad = (utf.match(/�/g) || []).length;
+  return bad > 3 && bad > utf.length / 2000 ? buf.toString('latin1') : utf;
+}
+const HEADING = /^[ \t]*((?:chapter|book|part|volume|letter|act|canto|stave|section)[ \t]+(?:[0-9]+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|the\s+\w+|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last)\b[^\n]{0,90})$/gim;
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// A .txt book: its Gutenberg header read for title and author, the licence boilerplate cut off, chapters found.
+export function parseText(buf) {
+  let text = decodeText(buf).replace(/\r\n?/g, '\n');
+  const head = text.slice(0, 6000);
+  const title = head.match(/^Title:[ \t]*(.+)$/m)?.[1]?.trim() || null;
+  const author = head.match(/^Author:[ \t]*(.+)$/m)?.[1]?.trim() || null;
+  const start = text.match(/^\*{3}\s*START OF (?:THE|THIS) PROJECT GUTENBERG E[- ]?BOOK[^\n]*\*{3}[^\n]*$/im);
+  if (start) text = text.slice(start.index + start[0].length);
+  const end = text.match(/^\*{3}\s*END OF (?:THE|THIS) PROJECT GUTENBERG E[- ]?BOOK/im);
+  if (end) text = text.slice(0, end.index);
+  text = text.trim();
+
+  // Cut at heading lines that stand alone (a blank line before them); then fold tiny pieces (a contents list of
+  // "CHAPTER I." lines) into the next one.
+  const cuts = [0];
+  for (const m of text.matchAll(HEADING)) {
+    if (m.index > 0 && /\n[ \t]*\n[ \t]*$/.test(text.slice(Math.max(0, m.index - 8), m.index)) && m.index > cuts.at(-1)) cuts.push(m.index);
+  }
+  let parts = cuts.map((c, i) => text.slice(c, cuts[i + 1] ?? text.length)).filter((s) => s.trim());
+  const folded = [];
+  for (const p of parts) {
+    if (folded.length && folded.at(-1).length < 600) folded[folded.length - 1] += p;
+    else folded.push(p);
+  }
+  parts = folded;
+  if (parts.length < 2) { // no headings: pieces of about 40 000 characters, cut at paragraphs
+    parts = [];
+    let rest = text;
+    while (rest.length > 50000) {
+      const at = rest.indexOf('\n\n', 40000);
+      if (at < 0) break;
+      parts.push(rest.slice(0, at)); rest = rest.slice(at);
+    }
+    parts.push(rest);
+  }
+  const chapters = parts.map((p, i) => {
+    const firstLine = p.trim().split('\n')[0].trim();
+    const heading = new RegExp(HEADING.source, 'im').test(firstLine) ? firstLine.replace(/[\s.:\])]+$/, '') : null; // "Chapter I.]" (end of a picture caption) → "Chapter I"
+    return { title: heading, size: p.length, text: p, n: i };
+  });
+  return { title, authors: author ? author.split(/\s+and\s+|;\s*/).map((s) => s.trim()).filter(Boolean) : [], chapters };
+}
+
+// A text chapter as HTML: the heading as <h2>, paragraphs (blank-line separated) as <p>, hard wraps joined.
+export function textChapterHtml(raw) {
+  const paras = String(raw || '').trim().split(/\n[ \t]*\n+/);
+  return paras.map((p, i) => {
+    const lines = p.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    if (i === 0 && lines.length <= 3 && new RegExp(HEADING.source, 'im').test(lines[0])) return `<h2>${lines.map(esc).join('<br>')}</h2>`;
+    // Verse and letters keep their lines (short lines throughout); prose is re-flowed.
+    const verse = lines.length > 1 && lines.every((l) => l.length < 50);
+    return `<p>${verse ? lines.map(esc).join('<br>') : esc(lines.join(' '))}</p>`;
+  }).join('\n');
+}
+
+// ---------- PDF ----------
+
+// "(Pride and Prejudice)" or "<FEFF0050…>" → text.
+export function pdfString(raw) {
+  if (!raw) return null;
+  let bytes;
+  if (raw[0] === '<') {
+    const hex = raw.slice(1, -1).replace(/\s+/g, '');
+    bytes = Buffer.from(hex.length % 2 ? `${hex}0` : hex, 'hex');
+  } else {
+    const s = raw.slice(1, -1).replace(/\\(\d{1,3}|.)/gs, (all, e) => {
+      if (/^\d/.test(e)) return String.fromCharCode(parseInt(e, 8) & 255);
+      return { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '\n': '' }[e] ?? e;
+    });
+    bytes = Buffer.from(s, 'latin1');
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) { // UTF-16BE
+    const le = Buffer.alloc(bytes.length - 2);
+    for (let i = 2; i + 1 < bytes.length; i += 2) { le[i - 2] = bytes[i + 1]; le[i - 1] = bytes[i]; }
+    return le.toString('utf16le').replace(/\u0000/g, '').trim() || null;
+  }
+  return bytes.toString('latin1').replace(/\u0000/g, '').trim() || null;
+}
+// Title, author and roughly the page count from a PDF's uncompressed Info dictionary (when it has one).
+export function parsePdf(buf) {
+  const look = buf.length > 400000 ? Buffer.concat([buf.subarray(0, 200000), buf.subarray(buf.length - 200000)]).toString('latin1') : buf.toString('latin1');
+  const field = (name) => {
+    const m = look.match(new RegExp(`/${name}\\s*(\\((?:\\\\.|[^\\\\)])*\\)|<[0-9A-Fa-f\\s]*>)`));
+    return m ? pdfString(m[1]) : null;
+  };
+  const counts = [...look.matchAll(/\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)/g)].map((m) => Number(m[1]));
+  return { title: field('Title'), authors: field('Author') ? [field('Author')] : [], pages: counts.length ? Math.max(...counts) : null };
+}
+
+// ---------- names ----------
+
+// "Jane Austen - Pride and Prejudice (1813).epub" → { title: 'Pride and Prejudice', author: 'Jane Austen' }.
+export function nameFromFile(file) {
+  const base = path.basename(String(file || '')).replace(/\.(epub|pdf|txt)$/i, '').replace(/[_]+/g, ' ').replace(/\s*\((?:19|20|1[5-8])\d{2}\)\s*$/, '').trim();
+  const m = base.match(/^(.{2,80}?)\s+-\s+(.{2,})$/);
+  return m ? { title: m[2].trim(), author: m[1].trim() } : { title: base || 'Untitled', author: null };
+}
+// A metadata title that's only a file name or junk ("Microsoft Word - draft.doc", "untitled") isn't a title.
+export const usableTitle = (t) => Boolean(t && t.trim().length > 1 && !/^(untitled|unknown|microsoft word|document\d*|\d+)\b|\.(docx?|pdf|indd|tex)$/i.test(t.trim()));

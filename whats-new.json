@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-13-books",
+  "date": "2026-12-13",
+  "title": "Books",
+  "items": [
+    {
+      "kind": "new",
+      "title": "A Books tab",
+      "text": "Lilin has a library for ebooks now. Every EPUB, PDF and text file on the server shows up with its cover, author and blurb, and you can upload your own from your phone or laptop with Upload books."
+    },
+    {
+      "kind": "new",
+      "title": "Discover free classics",
+      "text": "Search Project Gutenberg's 70,000 public-domain books from the Books tab and tap Read now: the book lands in the library and opens straight away."
+    },
+    {
+      "kind": "new",
+      "title": "A reader made for long reads",
+      "text": "Chapters, a contents list, bigger or smaller text, serif or sans-serif, and dark, sepia or light paper. Lilin keeps your place, so you can pick up on another device right where you stopped."
+    }
+  ]
+},
+{
   "id": "2026-12-13-read-front-page",
   "date": "2026-12-13",
   "title": "A new front page for Read",

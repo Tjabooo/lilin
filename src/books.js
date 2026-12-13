@@ -1,0 +1,548 @@
+// Books: the Books tab's library, reader data and Discover (public/books.js draws it; docs/books.md explains it).
+//
+// The library is a watched folder (BOOKS_DIR, ./Books by default): every EPUB, PDF and TXT file in it, at any depth,
+// is a book. It's scanned at start, whenever the folder changes (fs.watch) and every 15 minutes; a file's title,
+// authors, blurb, chapters and cover are read from the file itself, and Open Library fills in a cover and a blurb
+// for files without (BOOKS_LOOKUP). People add books by dropping files in the folder, by uploading them from the
+// page (they land in BOOKS_DIR/Uploads) or from Discover, which asks the active book source (book-sources.js, an
+// IBookSourceAdapter picked by BOOK_PROVIDER) and saves the file in BOOKS_DIR/<source name>.
+//
+// Everyone's place in every book (chapter, how far down it, percent) lives in Lilin's database, per person.
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { database } from './accounts.js';
+import { booksConfig } from './books-config.js';
+import { activeSource, metadataSource, sniffFormat } from './book-sources.js';
+import { parseEpub, parseText, parsePdf, chapterHtml, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
+import { shrink } from './manga.js';
+
+const MIN = 60000;
+const HOUR = 60 * MIN;
+const EXTS = new Set(['.epub', '.pdf', '.txt']);
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+export const enabled = () => booksConfig().enabled;
+// May this person use the Books tab? Everyone signed in, unless BOOKS_EMAILS names who.
+export const allowed = (user) => {
+  const { emails } = booksConfig();
+  return Boolean(user?.id) && (!emails.length || Boolean(user.email && emails.includes(String(user.email).toLowerCase())));
+};
+export const canUpload = (user) => {
+  const { upload } = booksConfig();
+  return upload !== 'off' && Boolean(user?.id) && !user.restricted && (upload === 'everyone' || Boolean(user.isOwner));
+};
+const canDelete = (user, row) => Boolean(user?.isOwner) || (Boolean(row.added_by) && row.added_by === user?.id);
+
+// ---------- database ----------
+
+let ready = false;
+const db = () => {
+  const d = database();
+  if (!ready) {
+    d.exec(`
+      CREATE TABLE IF NOT EXISTS books (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL,
+        mtime INTEGER NOT NULL, format TEXT NOT NULL, title TEXT NOT NULL, authors TEXT NOT NULL DEFAULT '[]',
+        description TEXT NOT NULL DEFAULT '', language TEXT, parts INTEGER NOT NULL DEFAULT 0,
+        has_cover INTEGER NOT NULL DEFAULT 0, cover_url TEXT, looked INTEGER NOT NULL DEFAULT 0,
+        source TEXT, source_id TEXT, added_by INTEGER, added_at INTEGER NOT NULL, broken INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS books_source ON books (source, source_id);
+      CREATE TABLE IF NOT EXISTS book_progress (user_id INTEGER NOT NULL, book_id INTEGER NOT NULL, chapter INTEGER NOT NULL DEFAULT 0,
+        pos REAL NOT NULL DEFAULT 0, percent REAL NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, book_id));
+      CREATE INDEX IF NOT EXISTS book_progress_recent ON book_progress (user_id, at);`);
+    ready = true;
+  }
+  return d;
+};
+const rowById = (id) => db().prepare('SELECT * FROM books WHERE id = ?').get(id);
+const authorsOf = (row) => { try { return JSON.parse(row.authors); } catch { return []; } };
+
+// ---------- the watched folder ----------
+
+let coverDir = null;
+let artDir = null;
+let watcher = null;
+let scanTimer = null;
+let scanning = null;
+let rescan = false;
+let lastScan = { at: 0, books: 0, added: 0, removed: 0, error: null };
+const tmpDir = () => path.join(booksConfig().dir, '.incoming');
+const abs = (rel) => path.join(booksConfig().dir, rel);
+
+export function initBooks({ cacheDir } = {}) {
+  if (cacheDir) { coverDir = path.join(cacheDir, 'book-covers'); artDir = path.join(cacheDir, 'book-art'); }
+  if (!enabled()) return;
+  db(); // the tables, now: not in the middle of someone's first read (or an owner's View as)
+  const { dir } = booksConfig();
+  try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { lastScan.error = e.message; return; }
+  scanSoon(1000);
+  try {
+    watcher = fs.watch(dir, { recursive: true }, (event, name) => {
+      if (name && String(name).split(path.sep).some((part) => part.startsWith('.'))) return; // .incoming, hidden files
+      scanSoon(4000);
+    });
+    watcher.on('error', () => { watcher = null; });
+  } catch { watcher = null; /* no recursive watch here: the 15-minute scan still finds everything */ }
+  setInterval(() => scanSoon(0), 15 * MIN).unref();
+  setTimeout(() => discover('', 1).catch(() => {}), 20000).unref(); // Gutendex can take half a minute: have the front page ready
+}
+function scanSoon(ms) {
+  clearTimeout(scanTimer);
+  scanTimer = setTimeout(() => { scan().catch((e) => { lastScan.error = e.message; }); }, ms);
+  scanTimer.unref?.();
+}
+
+async function walk(dir, rel = '', out = [], depth = 0) {
+  if (depth > 8 || out.length > 20000) return out;
+  let list;
+  try { list = await fsp.readdir(path.join(dir, rel), { withFileTypes: true }); } catch { return out; }
+  for (const e of list) {
+    if (e.name.startsWith('.')) continue;
+    const r = rel ? path.join(rel, e.name) : e.name;
+    if (e.isDirectory()) await walk(dir, r, out, depth + 1);
+    else if (e.isFile() && EXTS.has(path.extname(e.name).toLowerCase())) out.push(r);
+  }
+  return out;
+}
+
+// Finds new, changed, moved and removed files. A file that's still being copied in (changed in the last few
+// seconds) waits for the next scan. Returns { books, added, removed }.
+export function scan() {
+  if (scanning) { rescan = true; return scanning; }
+  scanning = (async () => {
+    const { dir } = booksConfig();
+    const files = await walk(dir);
+    const rows = new Map(db().prepare('SELECT id, path, size, mtime, title, format FROM books').all().map((r) => [r.path, r]));
+    const fresh = [];
+    let busy = false;
+    for (const rel of files) {
+      let st;
+      try { st = await fsp.stat(abs(rel)); } catch { continue; }
+      if (Date.now() - st.mtimeMs < 5000) { busy = true; rows.delete(rel); continue; }
+      const row = rows.get(rel);
+      rows.delete(rel);
+      if (row && row.size === st.size && row.mtime === Math.round(st.mtimeMs)) continue;
+      fresh.push({ rel, st, row });
+    }
+    // What's left in `rows` is gone from disk; one that reappears elsewhere with the same size is a move (keeps
+    // its id, so nobody's place is lost).
+    const gone = [...rows.values()];
+    let added = 0;
+    for (const f of fresh) {
+      const moved = !f.row && gone.find((g) => g.size === f.st.size && g.format === formatFromExt(f.rel));
+      if (moved) {
+        gone.splice(gone.indexOf(moved), 1);
+        db().prepare('UPDATE books SET path = ?, mtime = ? WHERE id = ?').run(f.rel, Math.round(f.st.mtimeMs), moved.id);
+        continue;
+      }
+      await addFile(f.rel, {}, f.st).catch(() => {});
+      if (!f.row) added++;
+    }
+    for (const g of gone) forget(g.id);
+    const books = db().prepare('SELECT COUNT(*) AS n FROM books').get().n;
+    lastScan = { at: Date.now(), books, added, removed: gone.length, error: null };
+    queueCovers();
+    if (busy) scanSoon(8000);
+    return lastScan;
+  })().finally(() => { scanning = null; if (rescan) { rescan = false; scanSoon(1000); } });
+  return scanning;
+}
+const formatFromExt = (rel) => path.extname(rel).slice(1).toLowerCase();
+
+function forget(id) {
+  db().prepare('DELETE FROM books WHERE id = ?').run(id);
+  db().prepare('DELETE FROM book_progress WHERE book_id = ?').run(id);
+  parsed.delete(id);
+  if (coverDir) fs.rm(path.join(coverDir, `${id}.jpg`), { force: true }, () => {});
+}
+
+// Reads a file's metadata and puts it in the library (or refreshes it). extra: what Discover or an upload knows.
+export async function addFile(rel, extra = {}, st = null) {
+  const file = abs(rel);
+  st = st || await fsp.stat(file);
+  const format = formatFromExt(rel);
+  let meta = { title: null, authors: [], description: '', language: null, parts: 0 };
+  let broken = 0;
+  try {
+    if (format === 'epub') {
+      const e = parseEpub(await fsp.readFile(file));
+      meta = { title: e.title, authors: e.authors, description: e.description, language: e.language, parts: e.chapters.length };
+    } else if (format === 'txt') {
+      const t = parseText(await fsp.readFile(file));
+      meta = { title: t.title, authors: t.authors, description: '', language: null, parts: t.chapters.length };
+    } else {
+      const fd = await fsp.open(file, 'r');
+      try {
+        const head = Buffer.alloc(Math.min(st.size, 200000));
+        await fd.read(head, 0, head.length, 0);
+        const tailLen = Math.min(st.size, 200000);
+        const tail = Buffer.alloc(tailLen);
+        await fd.read(tail, 0, tailLen, Math.max(0, st.size - tailLen));
+        const p = parsePdf(Buffer.concat([head, tail]));
+        meta = { title: p.title, authors: p.authors, description: '', language: null, parts: p.pages || 0 };
+      } finally { await fd.close(); }
+    }
+  } catch { broken = 1; }
+  const fromName = nameFromFile(rel);
+  const title = String((usableTitle(extra.title) && extra.title) || (usableTitle(meta.title) && meta.title) || fromName.title).slice(0, 500);
+  const authors = (extra.authors?.length ? extra.authors : meta.authors.length ? meta.authors : fromName.author ? [fromName.author] : []).slice(0, 8);
+  const description = String(extra.description || meta.description || '').slice(0, 6000);
+  const old = db().prepare('SELECT id FROM books WHERE path = ?').get(rel);
+  db().prepare(`INSERT INTO books (path, size, mtime, format, title, authors, description, language, parts, cover_url, source, source_id, added_by, added_at, broken, has_cover, looked)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+    ON CONFLICT (path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, format = excluded.format, title = excluded.title,
+      authors = excluded.authors, description = CASE WHEN excluded.description <> '' THEN excluded.description ELSE books.description END,
+      language = excluded.language, parts = excluded.parts, broken = excluded.broken, has_cover = 0,
+      cover_url = COALESCE(excluded.cover_url, books.cover_url), source = COALESCE(excluded.source, books.source),
+      source_id = COALESCE(excluded.source_id, books.source_id)`)
+    .run(rel, st.size, Math.round(st.mtimeMs), format, title, JSON.stringify(authors), description, meta.language, meta.parts,
+      extra.cover_url || null, extra.source || null, extra.source_id || null, extra.added_by || null, Date.now(), broken);
+  const row = db().prepare('SELECT * FROM books WHERE path = ?').get(rel);
+  if (old) parsed.delete(old.id);
+  queueCovers();
+  return row;
+}
+
+// ---------- covers ----------
+// From the EPUB itself, else the source's cover, else Open Library (once per book). Shrunk to 360 px JPEGs in
+// CACHE_DIR/book-covers. has_cover: 0 not tried yet, 1 there, -1 none to be found.
+let coverBusy = false;
+function queueCovers() {
+  if (coverBusy || !coverDir) return;
+  coverBusy = true;
+  (async () => {
+    for (;;) {
+      const row = db().prepare('SELECT * FROM books WHERE has_cover = 0 ORDER BY added_at DESC LIMIT 1').get();
+      if (!row) break;
+      let got = null;
+      try { got = await makeCover(row); } catch { got = null; }
+      db().prepare('UPDATE books SET has_cover = ? WHERE id = ?').run(got ? Date.now() % 1e9 || 1 : -1, row.id);
+    }
+  })().finally(() => { coverBusy = false; });
+}
+async function fetchImage(url) {
+  try {
+    const r = await fetch(url, { headers: { 'User-Agent': 'Lilin (self-hosted media server; books)' }, signal: AbortSignal.timeout(25000) });
+    if (!r.ok || !/^image\//.test(r.headers.get('content-type') || '')) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    return buf.length > 200 && buf.length < 15 * 1024 * 1024 ? buf : null;
+  } catch { return null; }
+}
+async function makeCover(row) {
+  let img = null;
+  if (row.format === 'epub' && !row.broken) {
+    try { const e = await epubOf(row); if (e.cover) img = e.zip.read(e.cover); } catch { /* no cover inside */ }
+  }
+  if (!img && row.cover_url) img = await fetchImage(row.cover_url);
+  const cfg = booksConfig();
+  if (!img && cfg.lookup && !row.looked) {
+    db().prepare('UPDATE books SET looked = 1 WHERE id = ?').run(row.id);
+    const hit = await metadataSource(cfg).lookup(row.title, authorsOf(row)[0] || '').catch(() => null);
+    if (hit) {
+      if (hit.description && !row.description) db().prepare('UPDATE books SET description = ? WHERE id = ?').run(hit.description.slice(0, 6000), row.id);
+      if (hit.cover_url) {
+        db().prepare('UPDATE books SET cover_url = ? WHERE id = ?').run(hit.cover_url, row.id);
+        img = await fetchImage(hit.cover_url);
+      }
+    }
+    await new Promise((r) => setTimeout(r, 1200)); // gently: Open Library asks for no more than about one a second
+  }
+  if (!img) return false;
+  const small = (await shrink(img)) || null;
+  if (!small) return false;
+  fs.mkdirSync(coverDir, { recursive: true });
+  fs.writeFileSync(path.join(coverDir, `${row.id}.tmp`), small);
+  fs.renameSync(path.join(coverDir, `${row.id}.tmp`), path.join(coverDir, `${row.id}.jpg`));
+  return true;
+}
+export function cover(res, id) {
+  const file = coverDir && path.join(coverDir, `${id}.jpg`);
+  let size;
+  try { size = fs.statSync(file).size; } catch { throw fail(404, 'No cover.'); }
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': size, 'Cache-Control': 'private, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff' });
+  fs.createReadStream(file).pipe(res);
+}
+
+// ---------- reading ----------
+
+// The last few books opened, parsed (an EPUB's zip stays in memory while someone reads it).
+const parsed = new Map();
+async function load(row) {
+  const hit = parsed.get(row.id);
+  if (hit && hit.mtime === row.mtime) { parsed.delete(row.id); parsed.set(row.id, hit); return hit.book; }
+  const buf = await fsp.readFile(abs(row.path)).catch(() => { throw fail(404, 'That book’s file isn’t in the Books folder any more.'); });
+  const book = row.format === 'epub' ? parseEpub(buf) : row.format === 'txt' ? parseText(buf) : null;
+  if (!book) throw fail(400, 'PDFs open in the PDF viewer.');
+  parsed.set(row.id, { mtime: row.mtime, book });
+  while (parsed.size > 4) parsed.delete(parsed.keys().next().value);
+  return book;
+}
+const epubOf = (row) => load(row);
+function mustGet(id) {
+  const row = rowById(id);
+  if (!row) throw fail(404, 'That book isn’t in the library any more.');
+  return row;
+}
+const coverUrl = (row) => (row.has_cover > 0 ? `/api/books/cover/${row.id}?v=${row.has_cover}` : null);
+const progressOf = (userId, bookId) => db().prepare('SELECT chapter, pos, percent, done, at FROM book_progress WHERE user_id = ? AND book_id = ?').get(userId, bookId) || null;
+const card = (row, user, prog = undefined) => ({
+  id: row.id, title: row.title, authors: authorsOf(row), format: row.format, cover: coverUrl(row), size: row.size, added: row.added_at,
+  parts: row.parts, broken: Boolean(row.broken), source: row.source || null,
+  progress: prog === undefined ? progressOf(user.id, row.id) : prog,
+});
+
+export function library(user) {
+  const rows = db().prepare('SELECT * FROM books ORDER BY added_at DESC, id DESC').all();
+  const prog = new Map(db().prepare('SELECT book_id, chapter, pos, percent, done, at FROM book_progress WHERE user_id = ?').all(user.id).map((p) => [p.book_id, p]));
+  const books = rows.map((r) => card(r, user, prog.get(r.id) || null));
+  const reading = books.filter((b) => b.progress && !b.progress.done && b.format !== 'pdf').sort((a, b) => b.progress.at - a.progress.at).slice(0, 12);
+  const src = activeSource();
+  return { books, reading, canUpload: canUpload(user), maxBytes: booksConfig().maxBytes, source: { name: src.name, label: src.label }, scan: { at: lastScan.at, error: lastScan.error ? 'The Books folder couldn’t be read.' : null } };
+}
+
+export async function details(user, id) {
+  const row = mustGet(id);
+  const out = { ...card(row, user), description: row.description, language: row.language, canDelete: canDelete(user, row), chapters: [], contents: [] };
+  if (row.format === 'pdf' || row.broken) return out;
+  const book = await load(row);
+  out.chapters = book.chapters.map((c, i) => ({ title: c.title || null, size: c.size || 0, path: c.path || `#${i}` }));
+  out.contents = row.format === 'epub' ? book.contents : book.chapters.map((c, i) => ({ label: c.title, chapter: i, frag: null })).filter((c) => c.label);
+  if (row.parts !== book.chapters.length) db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id);
+  return out;
+}
+
+export async function chapter(user, id, n) {
+  const row = mustGet(id);
+  const book = await load(row);
+  if (!Number.isInteger(n) || n < 0 || n >= book.chapters.length) throw fail(404, 'That book has no such chapter.');
+  const c = book.chapters[n];
+  if (row.format === 'txt') return { n, total: book.chapters.length, title: c.title, base: '', html: textChapterHtml(c.text) };
+  const xhtml = book.zip.text(c.path);
+  return { n, total: book.chapters.length, title: c.title, base: c.path, html: chapterHtml(xhtml || '') };
+}
+
+// Pictures inside an EPUB (chapter images), by their path in the book.
+const IMAGE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml' };
+export async function resource(res, id, p) {
+  const row = mustGet(id);
+  if (row.format !== 'epub') throw fail(404, 'Not found.');
+  const clean = joinPath('', p);
+  const type = clean && IMAGE_TYPES[path.extname(clean).slice(1).toLowerCase()];
+  if (!type) throw fail(404, 'Not found.');
+  const book = await load(row);
+  const buf = book.zip.read(clean);
+  if (!buf) throw fail(404, 'Not found.');
+  // An SVG opened on its own runs as a page of this site: never with scripts.
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox" });
+  res.end(buf);
+}
+
+// The file itself: PDFs open in the browser's viewer (with ranges, so big ones start fast), the rest download.
+const FILE_TYPES = { epub: 'application/epub+zip', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8' };
+export function file(req, res, id, { download = false } = {}) {
+  const row = mustGet(id);
+  const f = abs(row.path);
+  let size;
+  try { size = fs.statSync(f).size; } catch { throw fail(404, 'That book’s file isn’t in the Books folder any more.'); }
+  const name = path.basename(row.path);
+  const inline = row.format === 'pdf' && !download;
+  const h = {
+    'Content-Type': FILE_TYPES[row.format] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+  };
+  const m = String(req.headers.range || '').match(/^bytes=(\d*)-(\d*)$/);
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    let end = m[1] && m[2] ? Math.min(size - 1, Number(m[2])) : size - 1;
+    if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+    res.writeHead(206, { ...h, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+    if (req.method === 'HEAD') return res.end();
+    return fs.createReadStream(f, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { ...h, 'Content-Length': size });
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(f).pipe(res);
+}
+
+// Someone's place: chapter, how far down it (0-1) and the whole book's percent. Returns what to log, if anything.
+export function progress(user, id, { chapter: ch, pos, percent }) {
+  const row = mustGet(id);
+  const c = Math.max(0, Math.min(Math.max(0, (row.parts || 1) - 1), Math.floor(Number(ch) || 0)));
+  const p = Math.max(0, Math.min(1, Number(pos) || 0));
+  const pct = Math.max(0, Math.min(100, Number(percent) || 0));
+  const done = pct >= 99.5 ? 1 : 0;
+  const before = progressOf(user.id, row.id);
+  db().prepare(`INSERT INTO book_progress (user_id, book_id, chapter, pos, percent, done, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (user_id, book_id) DO UPDATE SET chapter = excluded.chapter, pos = excluded.pos, percent = excluded.percent,
+      done = MAX(done, excluded.done), at = excluded.at`).run(user.id, row.id, c, p, pct, done, Date.now());
+  // Activity: one line per sitting (the first save after 6 quiet hours).
+  const sitting = !before || Date.now() - before.at > 6 * HOUR;
+  return { ok: true, done: Boolean(done), log: sitting ? row.title : null };
+}
+
+export function remove(user, id) {
+  const row = mustGet(id);
+  if (!canDelete(user, row)) throw fail(403, 'Only an owner, or whoever added it, can delete a book.');
+  try { fs.unlinkSync(abs(row.path)); } catch (e) { if (e.code !== 'ENOENT') throw fail(500, 'Couldn’t delete that file.'); }
+  forget(row.id);
+  return { ok: true, title: row.title };
+}
+
+// ---------- adding books ----------
+
+// "Pride & Prejudice: A Novel?.epub" → "Pride & Prejudice - A Novel.epub": safe on every disk, never a path.
+export function safeName(name, format) {
+  const base = String(name || '').normalize('NFC').replace(/\.(epub|pdf|txt)$/i, '')
+    .replace(/[\u0000-\u001f<>:"/\\|?*]+/g, ' - ').replace(/(\s*-\s*){2,}/g, ' - ').replace(/\s+/g, ' ')
+    .replace(/^[\s.-]+|[\s.-]+$/g, '').slice(0, 150) || 'Book';
+  return `${base}.${format}`;
+}
+async function freeName(folder, name) {
+  await fsp.mkdir(abs(folder), { recursive: true });
+  const ext = path.extname(name), stem = name.slice(0, -ext.length);
+  for (let i = 1; i < 1000; i++) {
+    const candidate = path.join(folder, i === 1 ? name : `${stem} (${i})${ext}`);
+    try { await fsp.access(abs(candidate)); } catch { return candidate; }
+  }
+  throw fail(409, 'There are too many files with that name already.');
+}
+
+// An upload from the page: the raw file in the request body, its name in ?name=. Streamed to disk (never all in
+// memory), checked by its first bytes, then moved into BOOKS_DIR/Uploads.
+export async function upload(req, user, name) {
+  if (!canUpload(user)) throw fail(403, 'Uploading books is turned off for you on this server.');
+  const { maxBytes } = booksConfig();
+  if (Number(req.headers['content-length']) > maxBytes) throw fail(413, 'That file is larger than this server allows (BOOKS_MAX_MB).');
+  const ext = path.extname(String(name || '')).toLowerCase();
+  if (!EXTS.has(ext)) throw fail(415, 'Books can be EPUB, PDF or TXT files.');
+  await fsp.mkdir(tmpDir(), { recursive: true });
+  const tmp = path.join(tmpDir(), `${crypto.randomBytes(8).toString('hex')}.part`);
+  const out = fs.createWriteStream(tmp);
+  let size = 0;
+  try {
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > maxBytes) throw fail(413, 'That file is larger than this server allows (BOOKS_MAX_MB).');
+      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+    }
+    await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
+    if (!size) throw fail(400, 'That file is empty.');
+    const head = Buffer.alloc(Math.min(size, 8192));
+    const fd = await fsp.open(tmp, 'r');
+    try { await fd.read(head, 0, head.length, 0); } finally { await fd.close(); }
+    const format = sniffFormat(head);
+    if (format !== ext.slice(1)) throw fail(415, (format === 'epub' || format === 'pdf') ? `That file is really a ${format.toUpperCase()}: rename it and try again.` : 'That file isn’t an EPUB, PDF or text file.');
+    const rel = await freeName('Uploads', safeName(path.basename(String(name)), format));
+    await fsp.rename(tmp, abs(rel));
+    const row = await addFile(rel, { added_by: user.id });
+    return card(row, user, null);
+  } catch (e) {
+    out.destroy();
+    fs.rm(tmp, { force: true }, () => {});
+    throw e;
+  }
+}
+
+// ---------- Discover ----------
+
+const DISCOVER_WAIT_MS = 25000;
+const found = new Map(); // `${source}|${q}|${page}` → { at, data } (Gutendex is slow, people page back and forth)
+const artOk = new Set(); // cover URLs Discover handed out: the only ones /api/books/art fetches
+const artUrl = (u) => {
+  if (!u) return null;
+  artOk.add(u);
+  if (artOk.size > 6000) artOk.delete(artOk.values().next().value);
+  return `/api/books/art?u=${encodeURIComponent(u)}`;
+};
+function libraryIds(source) {
+  return new Map(db().prepare('SELECT source_id, id FROM books WHERE source = ?').all(source).map((r) => [r.source_id, r.id]));
+}
+const withLibrary = (src, list) => {
+  const have = libraryIds(src.name);
+  return list.map((b) => ({ ...b, cover: artUrl(b.cover_url), inLibrary: have.get(b.id) || null }));
+};
+
+export async function discover(q, page = 1) {
+  const src = activeSource();
+  const query = String(q || '').trim().slice(0, 200);
+  const pg = Math.max(1, Math.min(50, Number(page) || 1));
+  const key = `${src.name}|${query.toLowerCase()}|${pg}`;
+  const hit = found.get(key);
+  const ttl = query ? HOUR : 6 * HOUR;
+  let data;
+  if (hit && Date.now() - hit.at < ttl) data = hit.data;
+  else {
+    let pending = hit?.pending;
+    if (!pending) {
+      pending = src.search(query, { page: pg }).then(
+        (d) => { found.set(key, { at: Date.now(), data: d }); return d; },
+        (e) => { if (hit?.data) found.set(key, { at: hit.at, data: hit.data }); else found.delete(key); throw e; });
+      pending.catch(() => {});
+      found.set(key, { at: hit?.at || 0, data: hit?.data, pending });
+      while (found.size > 300) found.delete(found.keys().next().value);
+    }
+    // Gutendex can take over a minute: past 25 s the page gets "still looking" and asks again; the search carries on.
+    const slow = new Promise((r) => { const t = setTimeout(() => r(null), DISCOVER_WAIT_MS); t.unref?.(); });
+    data = await Promise.race([pending, slow]);
+    if (!data && hit?.data) data = hit.data;
+    if (!data) return { source: { name: src.name, label: src.label }, query, page: pg, next: null, results: [], pending: true };
+  }
+  return { source: { name: src.name, label: src.label }, query, page: pg, next: data.next, results: withLibrary(src, data.results) };
+}
+
+export async function discoverDetails(id) {
+  const src = activeSource();
+  const book = await src.getBookDetails(String(id || '').slice(0, 200));
+  return { source: { name: src.name, label: src.label }, book: withLibrary(src, [book])[0] };
+}
+
+// Discover → Add to library: the source's file, saved in BOOKS_DIR/<source name>.
+const adding = new Map();
+export function addFromSource(user, id) {
+  if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
+  const src = activeSource();
+  const sid = String(id || '').slice(0, 200);
+  if (!sid) throw fail(400, 'Which book?');
+  const have = db().prepare('SELECT * FROM books WHERE source = ? AND source_id = ?').get(src.name, sid);
+  if (have) return Promise.resolve(card(have, user));
+  const key = `${src.name}|${sid}`;
+  if (!adding.has(key)) {
+    adding.set(key, (async () => {
+      const got = await src.downloadBook(sid, { maxBytes: booksConfig().maxBytes });
+      const rel = await freeName(safeName(src.label, 'x').replace(/\.x$/, ''), safeName(got.filename, got.format));
+      const tmp = path.join(tmpDir(), `${crypto.randomBytes(8).toString('hex')}.part`);
+      await fsp.mkdir(tmpDir(), { recursive: true });
+      await fsp.writeFile(tmp, got.body);
+      await fsp.rename(tmp, abs(rel));
+      return addFile(rel, { title: got.book.title, authors: got.book.authors, description: got.book.description, cover_url: got.book.cover_url, source: src.name, source_id: sid, added_by: user.id });
+    })().finally(() => adding.delete(key)));
+  }
+  return adding.get(key).then((row) => card(row, user, null));
+}
+
+// Discover's covers, fetched here (the page only talks to Lilin) and shrunk once into CACHE_DIR/book-art.
+export async function art(res, u) {
+  if (!artOk.has(u)) throw fail(404, 'Not found.');
+  const name = crypto.createHash('sha1').update(u).digest('hex');
+  const f = artDir && path.join(artDir, `${name}.jpg`);
+  let buf = null;
+  try { buf = f && fs.readFileSync(f); } catch { /* not yet */ }
+  if (!buf) {
+    const img = await fetchImage(u);
+    if (!img) throw fail(404, 'No cover.');
+    buf = (await shrink(img)) || null;
+    if (!buf) throw fail(404, 'No cover.');
+    if (f) { try { fs.mkdirSync(artDir, { recursive: true }); fs.writeFileSync(f, buf); } catch { /* serve it anyway */ } }
+  }
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=604800', 'X-Content-Type-Options': 'nosniff' });
+  res.end(buf);
+}
+
+export function summary() {
+  const { dir, provider } = booksConfig();
+  return { dir, provider, ...lastScan, watching: Boolean(watcher) };
+}

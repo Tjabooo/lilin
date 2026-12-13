@@ -281,6 +281,27 @@ A Read tab with Latest updates from every source, Popular, Continue reading, Fol
 | `MANGA_USER` | | Suwayomi's basic-auth user, if it has one. |
 | `MANGA_PASSWORD` | | Suwayomi's basic-auth password. |
 
+
+## Books
+The Books tab: a watched folder of EPUB, PDF and TXT files, uploads, Discover (a book source) and a reader. On by default. More in [books.md](books.md).
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `BOOKS` | `on` | `off` hides the Books tab for everyone. |
+| `BOOKS_EMAILS` | | Limits the Books tab to these people, comma-separated. Blank = everyone signed in. |
+| `BOOKS_DIR` | `./Books` | The watched folder; relative paths are from `DATA_DIR`. |
+| `BOOKS_UPLOAD` | `everyone` | Who may upload and add from Discover: `everyone`, `owners` or `off`. Restricted people never can. |
+| `BOOKS_MAX_MB` | `100` | Largest upload or download, in MB. |
+| `BOOKS_LOOKUP` | `on` | Find missing covers and blurbs on Open Library. |
+| `BOOKS_LANGS` | `en` | Languages Discover asks Gutendex for, comma-separated. |
+| `BOOK_PROVIDER` | `gutendex` | Discover's source: `gutendex`, `openlibrary` or `custom`. |
+| `GUTENDEX_URL` | `https://gutendex.com` | Gutendex (Project Gutenberg's catalogue API) or a mirror. |
+| `OPENLIBRARY_URL` | `https://openlibrary.org` | Open Library. |
+| `OPENLIBRARY_COVERS_URL` | `https://covers.openlibrary.org` | Open Library's covers. |
+| `ARCHIVE_URL` | `https://archive.org` | Where Open Library's public-domain scans download from. |
+| `CUSTOM_PROVIDER_BASE_URL` | | Your own catalogue that answers in the standard book JSON (also `CUSTOM_BOOK_PROVIDER_URL`). |
+| `CUSTOM_PROVIDER_API_KEY` | | Optional Bearer token, sent only to that catalogue. |
+
 ## Invites
 
 Invites add people to the email list your Cloudflare Access policy allows. See

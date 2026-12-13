@@ -1,4 +1,21 @@
 {
+  "2026-12-13-books": {
+    "title": "Böcker",
+    "items": {
+      "A Books tab": {
+        "title": "En Böcker-flik",
+        "text": "Lilin har ett bibliotek för e-böcker nu. Alla EPUB-, PDF- och textfiler på servern dyker upp med omslag, författare och beskrivning, och du kan ladda upp dina egna från mobilen eller datorn med Ladda upp böcker."
+      },
+      "Discover free classics": {
+        "title": "Upptäck gratis klassiker",
+        "text": "Sök bland Project Gutenbergs 70 000 upphovsrättsfria böcker från Böcker-fliken och tryck på Läs nu: boken hamnar i biblioteket och öppnas direkt."
+      },
+      "A reader made for long reads": {
+        "title": "En läsare för långa stunder",
+        "text": "Kapitel, innehållsförteckning, större eller mindre text, serif eller sans-serif och mörkt, sepia eller ljust papper. Lilin kommer ihåg var du är, så du kan fortsätta på en annan enhet precis där du slutade."
+      }
+    }
+  },
   "2026-12-13-read-front-page": {
     "title": "En ny förstasida för Läs",
     "items": {
