@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-front-phone",
+  "date": "2026-12-14",
+  "title": "Comics front page on phones",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "A tidier Comics front page on phones",
+      "text": "On phones, the big comic at the top of Comics now takes up about half the screen, so you can see the next row underneath. It shows the real cover next to the title instead of a blurry close-up. Short bars along the top show which comic you're on; swipe to see the next one. Search and reading settings share one row, and All, Manga, Manhwa and Manhua fit on one line."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-page-phone",
   "date": "2026-12-14",
   "title": "Comic pages, tidied",

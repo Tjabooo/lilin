@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-front-phone": {
+    "title": "Mangas startsida på mobilen",
+    "items": {
+      "A tidier Comics front page on phones": {
+        "title": "Snyggare startsida för Manga på mobilen",
+        "text": "På mobilen tar den stora serien högst upp i Manga nu ungefär halva skärmen, så att du ser nästa rad under. Den visar det riktiga omslaget bredvid titeln i stället för en suddig närbild. Korta streck längst upp visar vilken serie du är på; svep för att se nästa. Sök och läsinställningar delar en rad, och Alla, Manga, Manhwa och Manhua får plats på en rad."
+      }
+    }
+  },
   "2026-12-14-comics-page-phone": {
     "title": "Snyggare seriesidor",
     "items": {

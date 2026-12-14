@@ -196,7 +196,7 @@ export function asuraScript(origin) {
     + `const u=L+'/#mangaimport='+encodeURIComponent(JSON.stringify(out));if(w)w.location.href=u;else location.href=u})()`;
 }
 
-export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null }) {
+export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null }) {
   let active = false;
   let data = null;          // /api/manga/home
   let loadedAt = 0;
@@ -455,15 +455,18 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function osHero(items) {
     items = items.slice(0, 6);
     if (osHeroAt >= items.length) osHeroAt = 0;
-    const slides = items.map((m, i) => h('article', { class: 'os-slide', 'aria-hidden': String(i !== osHeroAt), 'aria-label': m.title },
+    // The sharp cover is always there: wide screens hide it when a banner fills the slide, phones always show it
+    // (a banner blown up to a phone-shaped box is just blurry pixels; ebi 12-14).
+    const slides = items.map((m, i) => h('article', { class: `os-slide${m.banner ? ' has-banner' : ''}`, 'aria-hidden': String(i !== osHeroAt), 'aria-label': m.title },
       h('span', { class: 'os-slide-art' },
         m.banner ? h('img', { class: 'os-slide-bg', src: m.banner, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' })
-          : [h('img', { class: 'os-slide-bg blur', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' }),
-            h('img', { class: 'os-slide-cover', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' })]),
+          : h('img', { class: 'os-slide-bg blur', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' }),
+        h('img', { class: 'os-slide-cover', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' })),
       h('div', { class: 'os-slide-body' },
-        h('p', { class: 'os-slide-meta' }, badge(m.kind),
-          [STATUS()[m.status], m.chapters ? T('{0} chapters', m.chapters) : null, m.score ? `★ ${m.score.toFixed(1)}` : null].filter(Boolean).map((x) => h('span', {}, x))),
-        h('h2', { class: 'os-slide-title' }, m.title),
+        h('div', { class: 'os-slide-head' },
+          h('p', { class: 'os-slide-meta' }, badge(m.kind),
+            [STATUS()[m.status], m.chapters ? T('{0} chapters', m.chapters) : null, m.score ? `★ ${m.score.toFixed(1)}` : null].filter(Boolean).map((x) => h('span', {}, x))),
+          h('h2', { class: 'os-slide-title' }, m.title)),
         m.desc ? h('p', { class: 'os-slide-desc' }, plainDesc(m.desc)) : (m.genres?.length ? h('p', { class: 'os-slide-desc' }, m.genres.map((g) => T(g)).join(' · ')) : null),
         h('div', { class: 'os-slide-actions' },
           h('button', { type: 'button', class: 'os-btn os-btn-accent', tabindex: i === osHeroAt ? null : '-1', onclick: () => openSeries(m, { read: true }) },
@@ -1100,7 +1103,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           h('p', { class: 'mg-kicker' }, [m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
           h('h2', { class: 'mg-s-title' }, m.title),
           d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, [...new Set([d.series.author, d.series.artist].filter(Boolean).map(personName))].join(' · ')) : null),
-        d ? h('div', { class: 'mg-s-do' }, actions(s), thumbs(s)) : null));
+        d ? h('div', { class: 'mg-s-do' }, actions(s), thumbs(s), readersRow(s)) : null));
+    coverTint(s, m.cover);
     const kids = [top];
     const alts = d?.alts?.length ? d.alts : null;
     if (alts) kids.push(h('div', { class: 'mg-alts' },
@@ -1144,6 +1148,133 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const w = String(n).trim().split(/\s+/);
     if (w.length < 2 || !/^\p{Lu}[\p{Lu}'-]+$/u.test(w[0]) || w.slice(1).every((x) => x === x.toUpperCase())) return String(n).trim();
     return [...w.slice(1), w[0][0] + w[0].slice(1).toLowerCase()].join(' ');
+  }
+
+  // The page takes its colour from the cover: the strongest hue on it (lightened so it reads on the dark page), or
+  // black and white when the cover has none (Goodnight Punpun). Continue stays Lilin red either way.
+  function coverTint(s, src) {
+    if (!src || s.tintFor === src) return;
+    s.tintFor = src;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (s.tintFor !== src) return;
+      let tint = null;
+      try {
+        const N = 24, c = document.createElement('canvas');
+        c.width = c.height = N;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0, N, N);
+        const px = g.getImageData(0, 0, N, N).data;
+        const bins = Array.from({ length: 18 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+        let total = 0;
+        for (let i = 0; i < px.length; i += 4) {
+          const [r, gg, b] = [px[i] / 255, px[i + 1] / 255, px[i + 2] / 255];
+          const max = Math.max(r, gg, b), min = Math.min(r, gg, b), l = (max + min) / 2, d = max - min;
+          if (d < 0.08 || l < 0.1 || l > 0.94) continue;
+          const sat = d / (1 - Math.abs(2 * l - 1));
+          let hue = max === r ? ((gg - b) / d) % 6 : max === gg ? (b - r) / d + 2 : (r - gg) / d + 4;
+          hue = (hue * 60 + 360) % 360;
+          const w = sat * sat * (1 - Math.abs(l - 0.5));
+          const bin = bins[Math.floor(hue / 20) % 18];
+          bin.w += w; bin.r += px[i] * w; bin.g += px[i + 1] * w; bin.b += px[i + 2] * w;
+          total += w;
+        }
+        const best = bins.reduce((a, b) => (b.w > a.w ? b : a));
+        if (total / (N * N) > 0.045 && best.w > 0) tint = lift([best.r / best.w, best.g / best.w, best.b / best.w]);
+      } catch { /* a cover from elsewhere without CORS: no tint */ }
+      s.el.classList.toggle('mg-tinted', Boolean(tint));
+      s.el.classList.toggle('mg-mono', !tint);
+      if (tint) s.el.style.setProperty('--mg-tint', tint.join(' '));
+      else s.el.style.removeProperty('--mg-tint');
+    };
+    img.src = src;
+  }
+  // Same hue, saturation 45-85 %, lightness 64 %: bright enough on the dark sheet, never neon.
+  function lift([r, g, b]) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let hue = d === 0 ? 0 : max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    hue = (hue * 60 + 360) % 360;
+    const l0 = (max + min) / 2;
+    const sat = Math.min(0.85, Math.max(0.45, d === 0 ? 0 : d / (1 - Math.abs(2 * l0 - 1))));
+    const l = 0.64, c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs(((hue / 60) % 2) - 1)), m = l - c / 2;
+    const [a, bb, cc] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
+    return [a, bb, cc].map((v) => Math.round((v + m) * 255));
+  }
+
+  // Who else on Lilin reads this, and where they are. Tap to see everyone.
+  function readersRow(s) {
+    const d = s.data;
+    const list = d.readers || [];
+    if (!list.length) return null;
+    const where = (r) => { const c = d.chapters.find((x) => x.id === r.chapterId); return c ? shortName(c.name) : null; };
+    const first = list[0];
+    const line = list.length === 1
+      ? (where(first) ? T('{0} is on {1}', first.name, where(first)) : T('{0} reads this too', first.name))
+      : where(first) ? T('{0} is on {1}, and {2} more read this', first.name, where(first), list.length - 1) : T('{0} and {1} more read this', first.name, list.length - 1);
+    const faces = people ? people.faces(list.map((r) => ({ id: r.id, name: r.name, avatar: r.avatar })), { size: 26, max: 4 }) : null;
+    const open = Boolean(s.readersOpen);
+    return h('div', { class: 'mg-readers' },
+      h('button', { type: 'button', class: 'mg-readers-head', 'aria-expanded': String(open), onclick: () => { s.readersOpen = !open; s.render(); } }, faces, h('span', {}, line)),
+      open ? h('ul', { class: 'mg-readers-list' }, list.map((r) => h('li', {},
+        people ? people.faceButton({ id: r.id, name: r.name, avatar: r.avatar }, { size: 28 }) : null,
+        h('b', {}, r.name),
+        h('span', {}, [where(r) && (r.done ? T('read {0}', where(r)) : T('on {0}', where(r))), shortWhen(r.at)].filter(Boolean).join(' · '))))) : null);
+  }
+
+  // A strip with one tick per chapter, oldest to newest: what you've read, what's on this device, where you are and
+  // where everyone else is. Drag along it to find a chapter; let go to jump the list there.
+  function chapterStrip(s) {
+    const d = s.data;
+    const list = d.chapters.slice().reverse();
+    const n = list.length;
+    if (n < 4) return null;
+    const kept = new Set(Object.keys(keptComics()).map(Number));
+    const B = Math.min(n, 180);
+    const ticks = [];
+    for (let b = 0; b < B; b++) {
+      const part = list.slice(Math.floor(b * n / B), Math.floor((b + 1) * n / B));
+      const done = part.filter((c) => c.read?.done).length;
+      const cls = done === part.length ? ' done' : done || part.some((c) => c.read) ? ' part' : '';
+      ticks.push(h('i', { class: `mg-st-t${cls}${part.some((c) => kept.has(c.id)) ? ' kept' : ''}` }));
+    }
+    const at = (id) => { const i = list.findIndex((c) => c.id === id); return i < 0 ? null : ((i + 0.5) / n) * 100; };
+    const marks = [];
+    for (const r of (d.readers || []).slice().reverse()) {
+      const x = at(r.chapterId);
+      if (x != null) marks.push(h('span', { class: 'mg-st-who', style: `left:${x}%`, title: r.name }, people ? people.face({ id: r.id, name: r.name, avatar: r.avatar }, { size: 18 }) : r.name[0]));
+    }
+    const me = d.resume && at(d.resume.chapterId);
+    if (me != null) marks.push(h('span', { class: 'mg-st-me', style: `left:${me}%`, title: T('You') }));
+    const tip = h('span', { class: 'mg-st-tip', hidden: true });
+    const bar = h('div', { class: 'mg-st-bar' }, ticks);
+    const pick = (e) => {
+      const r = bar.getBoundingClientRect();
+      const i = Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n)));
+      tip.hidden = false;
+      tip.textContent = shortName(list[i].name);
+      tip.style.left = `${Math.min(88, Math.max(12, ((i + 0.5) / n) * 100))}%`;
+      return list[i];
+    };
+    let dragging = false;
+    const el = h('div', {
+      class: 'mg-strip', role: 'slider', tabindex: '0', 'aria-label': T('Jump to a chapter'),
+      'aria-valuemin': '1', 'aria-valuemax': String(n), 'aria-valuenow': String(Math.max(1, list.findIndex((c) => c.id === d.resume?.chapterId) + 1)),
+      onpointerdown: (e) => { dragging = true; el.setPointerCapture?.(e.pointerId); pick(e); },
+      onpointermove: (e) => { if (dragging) pick(e); },
+      onpointerup: (e) => { if (!dragging) return; dragging = false; tip.hidden = true; jumpTo(s, pick(e).id); tip.hidden = true; },
+      onpointercancel: () => { dragging = false; tip.hidden = true; },
+    }, marks, bar, tip);
+    return el;
+  }
+  function jumpTo(s, id) {
+    s.filter = ''; s.showAll = true; s.render();
+    const row = s.el.querySelector(`.mg-ch[data-ch="${id}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    row.classList.add('mg-flash');
+    setTimeout(() => row.classList.remove('mg-flash'), 1600);
   }
 
   // Thumbs up/down and who liked it, as on a film or show (social.js). Made once per series: the sheet re-renders
@@ -1272,6 +1403,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         filter,
         h('button', { type: 'button', class: 'icon-btn', title: s.sortNew ? T('Newest first') : T('Oldest first'), 'aria-label': s.sortNew ? T('Newest first') : T('Oldest first'), onclick: () => { s.sortNew = !s.sortNew; s.render(); } }, svg('sort')),
         d.chapters.length ? h('button', { type: 'button', class: 'icon-btn mg-epub-btn', 'aria-pressed': String(Boolean(s.epub)), title: T('Download for an e-reader (EPUB)'), 'aria-label': T('Download for an e-reader (EPUB)'), onclick: () => { s.epub = s.epub ? null : epubDefaults(s); s.render(); } }, svg('ereader')) : null),
+      chapterStrip(s),
       s.epub ? epubPanel(s) : null,
       ask,
       d.chapters.length ? h('ol', { class: 'mg-ch-list' }, shown.map((c) => chapterRow(s, c))) : h('p', { class: 'mg-note' }, T('This source has no chapters for it yet.')),
@@ -1331,7 +1463,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const r = c.read;
     const state = r?.done ? 'done' : r ? 'part' : '';
     const here = s.data.resume?.chapterId === c.id;
-    return h('li', { class: `mg-ch ${state}${here ? ' here' : ''}` },
+    return h('li', { class: `mg-ch ${state}${here ? ' here' : ''}`, 'data-ch': String(c.id) },
       h('button', { type: 'button', class: 'mg-ch-open', onclick: () => openReader(c.id, s.data.series) },
         h('span', { class: 'mg-ch-name' }, c.name),
         h('span', { class: 'mg-ch-meta' },

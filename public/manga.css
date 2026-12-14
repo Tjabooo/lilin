@@ -565,6 +565,8 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-slide-cover { position: absolute; right: 7%; top: 50%; height: 84%; aspect-ratio: 2 / 3; object-fit: cover; transform: translateY(-50%) rotate(2deg); border-radius: 8px; box-shadow: 0 30px 60px -20px rgb(0 0 0 / .8); }
 .os-slide-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(9 10 12 / .92) 0%, rgb(9 10 12 / .74) 34%, rgb(9 10 12 / .1) 68%, transparent), linear-gradient(0deg, rgb(9 10 12 / .55), transparent 40%); }
 .os-slide-body { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 14px; max-width: min(620px, 56%); padding: 0 clamp(24px, 3.5vw, 48px); color: #fff; }
+.os-slide-head { display: flex; flex-direction: column; gap: 14px; }
+.os-slide.has-banner .os-slide-cover { display: none; }
 .os-slide-meta { display: flex; flex-wrap: wrap; align-items: center; margin: 0; font: 600 13px/1 var(--font, inherit); color: rgb(255 255 255 / .82); }
 .os-slide-meta .os-badge { margin-right: 10px; background: rgb(0 0 0 / .7); }
 .os-slide-meta span:not(:last-child)::after { content: "·"; margin: 0 .5em; color: rgb(255 255 255 / .5); }
@@ -753,10 +755,18 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 @media (max-width: 1099px) { .os-formats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .os-format:nth-child(2) { border-right: 0; } .os-format:nth-child(-n+2) { border-bottom: 1px solid var(--os-line); } }
 @media (max-width: 899px) { .os-genres { grid-template-columns: minmax(0, 1fr); } .os-join { grid-template-columns: minmax(0, 1fr); } .os-rcard { max-width: 520px; } }
 @media (max-width: 699px) {
-  .mg-head-row { flex-wrap: wrap; }
-  .mg-head-row .mg-search { order: 3; flex-basis: 100%; width: 100%; margin: 0; }
-  .mg-cog { order: 2; }
-  .mg-head-row .mg-title { margin-right: auto; }
+  /* one header row on phones: search + cog; the tab bar already says Comics, so the heading is for screen readers only (ebi 12-14) */
+  .mg-head { margin: var(--s2) 0 var(--s4); }
+  .mg-head-row { flex-wrap: nowrap; gap: var(--s2); }
+  .mg-head-row .mg-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .mg-head-row .mg-search { order: 1; flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
+  .mg-cog { order: 2; margin-left: 0; flex: none; width: 42px; height: 42px; }
+  /* types: four equal cells in one row, the picked one filled */
+  .mg-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; overflow: visible; margin: 0; padding: 0 0 var(--s2); }
+  .mg-types .mg-chip { justify-content: center; min-height: 36px; padding: 0 6px; font-size: 14px; white-space: nowrap; }
+  .mg-types .mg-chip::before { margin-right: 6px; }
+  .mg-types .mg-chip[aria-selected="true"] { background: color-mix(in srgb, var(--paper, #fff) 10%, transparent); }
+  .mg-types .mg-chip::after { left: 10px; right: 10px; }
   /* dateline under the hero: smaller and tighter on phones (ebi 12-14) */
   .os-dateline-top { margin-top: 14px; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--os-line); }
   .os-cover-line { flex-direction: column; align-items: flex-start; row-gap: 1px; font-size: 12.5px; line-height: 1.35; }
@@ -768,16 +778,28 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-h2 { font-size: 1.3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .os-stamped { min-width: 0; }
   .os-sec-text { min-width: 0; }
-  .os-hero { height: auto; min-height: 520px; }
-  .os-slide-art::after { background: linear-gradient(0deg, rgb(9 10 12 / .96) 0%, rgb(9 10 12 / .8) 42%, rgb(9 10 12 / .1) 75%, transparent); }
-  .os-slide-cover { right: 50%; top: 22px; height: 50%; transform: translateX(50%) rotate(2deg); }
-  .os-slide-body { justify-content: flex-end; max-width: none; gap: 12px; padding: 0 18px 84px; }
-  .os-slide-desc { font-size: 14.5px; -webkit-line-clamp: 2; }
-  .os-slide-actions { flex-wrap: nowrap; }
-  .os-slide-actions .os-btn { flex: 1; justify-content: center; height: 46px; padding: 0 12px; }
+  /* cover story on phones (ebi 12-14): about half a screen so the next row peeks out. Sharp cover on the left with the
+     title beside it, the blurb and buttons under, the art itself blurred behind; story-style bars on top, swipe to turn. */
+  .os-hero { height: 340px; min-height: 0; }
+  .os-hero .os-slide-bg { filter: blur(26px) saturate(1.25) brightness(.55); transform: scale(1.2); object-position: center; }
+  .os-slide-art::after { background: linear-gradient(0deg, rgb(9 10 12 / .94) 0%, rgb(9 10 12 / .72) 45%, rgb(9 10 12 / .35) 100%); }
+  .os-hero .os-slide-cover, .os-hero .os-slide.has-banner .os-slide-cover { display: block; left: 16px; right: auto; top: 30px; width: 102px; height: auto;
+    transform: none; border-radius: 4px; box-shadow: 0 14px 30px -10px rgb(0 0 0 / .85), 0 0 0 1px rgb(255 255 255 / .1); }
+  .os-slide-body { justify-content: flex-start; max-width: none; gap: 12px; padding: 30px 16px 16px; }
+  .os-slide-head { min-height: 153px; padding-left: 116px; justify-content: flex-end; gap: 8px; }
+  .os-slide-meta { font-size: 12px; row-gap: 6px; }
+  .os-slide-meta .os-badge { margin-right: 8px; }
+  .os-slide-title { font-size: clamp(1.15rem, .8rem + 2vw, 1.5rem); line-height: 1.1; -webkit-line-clamp: 3; }
+  .os-slide-desc { font-size: 13.5px; line-height: 1.45; -webkit-line-clamp: 2; }
+  .os-slide-actions { flex-wrap: nowrap; margin-top: auto; gap: 8px; }
+  .os-slide-actions .os-btn { flex: 1; justify-content: center; height: 42px; padding: 0 12px; font-size: 14px; }
   .os-btn-hint { display: none; }
-  .os-dock { left: 18px; right: 18px; bottom: 18px; justify-content: center; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; padding: 0; }
-  .os-thumbs { display: none; }
+  .os-dock { left: 16px; right: 16px; top: 14px; bottom: auto; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+  .os-dock-btn, .os-dock-no { display: none; }
+  .os-thumbs { flex: 1; gap: 4px; margin: 0; }
+  .os-thumb { flex: 1; width: auto; height: 10px; padding: 0; display: flex; align-items: center; }
+  .os-thumb img { display: none; }
+  .os-thumb-bar { position: relative; flex: 1; height: 3px; }
   /* date + "Updated" on one line, Everything | Following as a full-width two-way switch under it (ebi 12-14) */
   .os-dateline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; margin: 0 0 20px; padding: 10px 0 0; border-bottom: 0; font-size: 12px; }
   .os-dateline > b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -826,3 +848,46 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 }
 .mg-epub-pick option { color: #000; background: #fff; }
 @media (max-width: 520px) { .mg-epub-label { flex-basis: 100%; } }
+
+/* ---- series sheet: colour from the cover (manga.js coverTint) ---- */
+.mg-sheet { --mg-accent: var(--bulb); }
+.mg-sheet.mg-tinted { --mg-accent: rgb(var(--mg-tint)); }
+.mg-sheet.mg-mono { --mg-accent: var(--text); }
+.mg-tinted .mg-s-top::after {
+  background: radial-gradient(120% 90% at 15% 0%, rgb(var(--mg-tint) / .26), transparent 62%),
+    linear-gradient(to bottom, rgb(var(--picture-dark) / .2), var(--velvet) 96%);
+}
+.mg-mono .mg-s-bg { filter: blur(34px) grayscale(1) brightness(.42); }
+.mg-s-top::after { transition: background var(--d-3, .3s); }
+.mg-sheet .mg-s-info .mg-kicker { color: color-mix(in srgb, var(--mg-accent) 70%, var(--text-2)); }
+.mg-sheet .mg-prog-bar i { background: var(--mg-accent); }
+.mg-sheet .mg-genres li { border-color: color-mix(in srgb, var(--mg-accent) 28%, var(--hairline)); }
+.mg-sheet .mg-s-actions .chip.on { color: var(--mg-accent); border-color: color-mix(in srgb, var(--mg-accent) 55%, transparent); }
+
+/* ---- who else reads it ---- */
+.mg-readers { display: grid; gap: var(--s2); }
+.mg-readers-head { display: flex; align-items: center; gap: 10px; padding: 0; min-height: 32px; text-align: left; font-size: 13.5px; color: var(--text-2); background: none; border: 0; }
+.mg-readers-head span:last-child { min-width: 0; }
+.mg-readers-head:hover span:last-child { color: var(--text); }
+.mg-readers-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mg-readers-list li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; font-size: 13.5px; }
+.mg-readers-list li > span { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- chapter strip: one tick per chapter ---- */
+.mg-strip { position: relative; padding: 26px 0 10px; margin-bottom: var(--s3); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.mg-strip:focus-visible { outline: 2px solid var(--mg-accent); outline-offset: 4px; }
+.mg-st-bar { display: flex; gap: 1px; height: 14px; align-items: stretch; }
+.mg-st-t { flex: 1; min-width: 0; background: rgb(255 255 255 / .1); border-radius: 1px; position: relative; }
+.mg-st-t.part { background: color-mix(in srgb, var(--mg-accent) 45%, transparent); }
+.mg-st-t.done { background: var(--mg-accent); }
+.mg-st-t.kept::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--text-2); }
+.mg-st-me { position: absolute; top: 14px; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-top: 7px solid var(--text); pointer-events: none; }
+.mg-st-who { position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; line-height: 0; }
+.mg-st-who .face { box-shadow: 0 0 0 2px var(--velvet); }
+.mg-st-tip {
+  position: absolute; bottom: 30px; transform: translateX(-50%); padding: 4px 9px; white-space: nowrap; pointer-events: none;
+  font-size: 12px; font-weight: 700; color: var(--velvet); background: var(--text); border-radius: 6px; z-index: 2;
+}
+.mg-st-tip[hidden] { display: none; }
+.mg-ch.mg-flash { animation: mg-flash 1.6s var(--ease-out); }
+@keyframes mg-flash { 0%, 40% { background: color-mix(in srgb, var(--mg-accent) 22%, var(--surface-1)); border-color: var(--mg-accent); } }
