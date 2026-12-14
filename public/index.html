@@ -19,6 +19,11 @@
   <script>
     // Firefox stutters on frosted glass (backdrop-filter) even on fast PCs: it gets plain tinted panels (style.css .no-glass)
     if (/\bFirefox\//.test(navigator.userAgent)) document.documentElement.classList.add('no-glass');
+    // iPhone/iPad Safari zooms the page in when a text box under 16px gets focus and leaves it zoomed after.
+    // maximum-scale=1 stops only that auto-zoom there (iOS still lets people pinch-zoom); other browsers keep the plain viewport.
+    if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+      document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover');
+    }
     try {
       const t = JSON.parse(localStorage.getItem('lilin:theme'));
       if (t && t.vars) {
