@@ -644,7 +644,7 @@ export async function findCopy(id, lang) {
   const src = activeSource();
   const wid = String(id || '');
   const l = catalogue.cleanLang(lang);
-  const two = catalogue.LANGS[l] || null; // what the book source is asked for ('sv'); nothing for any language
+  const two = l === 'any' ? 'any' : catalogue.LANGS[l] || null; // what the book source is asked for: 'sv', or 'any'
   if (!/^OL\d{1,12}W$/.test(wid)) throw fail(400, 'That isn’t a book from Discover.');
   const label = { name: src.name, label: src.label };
   const hit = copies.get(`${src.name}|${wid}|${l}`);

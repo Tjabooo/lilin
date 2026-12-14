@@ -165,8 +165,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let openSeriesKey = null;  // a series opened from the library grid
   const uploads = [];        // { name, pct, error } (files dropped on the tab)
   // Discover: Open Library's catalogue (src/book-catalogue.js). Nothing is searched until someone types.
-  const cat = { home: null, err: null, busy: false, at: 0 };
-  let query = '', results = null, searching = false, searchErr = null, searchTimer = null;
+  const cat = { home: null, err: null, busy: false, at: 0, since: 0 };
+  let query = '', results = null, searching = false, searchErr = null, searchTimer = null, searchSince = 0;
   let list = null;           // a genre's See all: { genre, title, sort, items, page, more, busy, error }
   let listIO = null;
   let genresOpen = false;
@@ -180,6 +180,44 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   const stars = (b) => (b.rating ? `★ ${b.rating.toFixed(1)}` : null);
   const count = (n) => new Intl.NumberFormat(locale, { notation: n >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(n);
   const sourceLabel = (s) => T(s?.label || lib?.source?.label || 'the book source');
+
+  // Long waits: a line that moves on as the seconds pass (and a clock after a while), so a slow source looks busy,
+  // not broken. lines: [[from second, text], …]; since: when the wait began (redraws carry on where they were).
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  function patience(lines, since, cls = 'bk-patience') {
+    const el = h('span', { class: cls, role: 'status', 'aria-live': 'polite' });
+    const text = h('span', { class: 'bk-patience-text' });
+    const clock = h('i', { class: 'bk-patience-clock' });
+    el.append(text, clock);
+    let seen = false, shown = null;
+    const tick = () => {
+      if (el.isConnected) seen = true;
+      else if (seen || Date.now() - since > 600000) { clearInterval(timer); return; }
+      const sec = Math.max(0, (Date.now() - since) / 1000);
+      const line = cap((lines.filter(([at]) => sec >= at).at(-1) || lines[0])[1]);
+      if (line !== shown) {
+        shown = line;
+        text.textContent = line;
+        text.classList.remove('is-new'); void text.offsetWidth; text.classList.add('is-new');
+      }
+      const n = Math.floor(sec);
+      clock.textContent = n >= 10 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : '';
+    };
+    const timer = setInterval(tick, 1000);
+    tick();
+    return el;
+  }
+  const WAIT = {
+    home: () => [[0, T('Finding what people read…')], [4, T('Counting who’s reading what this week…')], [10, T('Dusting off the classics…')],
+      [18, T('Open Library is taking its time. Still loading…')], [35, T('Still here, still loading. Open Library is slow today.')]],
+    search: () => [[0, T('Searching…')], [4, T('Flipping through the card catalogue…')], [10, T('Still searching. Open Library is a bit slow right now.')],
+      [25, T('Taking longer than usual, but it’s still working.')]],
+    copy: (label) => [[0, T('Looking in {0}…', label)], [5, T('Checking every shelf in {0}…', label)], [12, T('Comparing editions to find the right one…')],
+      [22, T('{0} is slow right now, but it’s still looking.', label)], [40, T('Still going. Nothing’s wrong, big catalogues take a while.')],
+      [65, T('Over a minute and counting. Hang in there.')], [90, T('This is taking unusually long. You can close this and try again later.')]],
+    fetch: () => [[0, T('Getting the book…')], [4, T('Downloading the file…')], [12, T('Still downloading. Bigger books take longer.')],
+      [25, T('Making sure it’s a real book and not a dud…')], [40, T('Putting it on your shelf…')], [70, T('The source is slow, but the download is still running.')]],
+  };
 
   // A cover, or a made-up one (title and author on a coloured board) for books without.
   function cover(b, cls = 'bk-cover') {
@@ -206,7 +244,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
   async function loadHome(force = false) {
     if (cat.busy || (!force && cat.home && Date.now() - cat.at < 30 * 60000)) return;
-    cat.busy = true; cat.err = null;
+    cat.busy = true; cat.err = null; cat.since = Date.now();
     if (active) render();
     const want = readLang;
     try { const d = await api(`/api/books/catalogue?${lq()}`); if (want === readLang) { cat.home = d; cat.at = Date.now(); } }
@@ -218,7 +256,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (q === query && (results || searching)) return;
     query = q; results = null; searchErr = null;
     if (!q) { searching = false; render(); return; }
-    searching = true; render();
+    searching = true; searchSince = Date.now(); render();
     try { const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(q)}&${lq()}`); if (query === q) results = r; }
     catch (e) { if (query === q) searchErr = e.message; }
     finally { if (query === q) { searching = false; if (active) render(); } }
@@ -472,7 +510,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!d) {
       if (cat.err) return [h('div', { class: 'bk-empty' }, h('p', {}, cat.err), h('button', { type: 'button', class: 'chip', onclick: () => loadHome(true) }, T('Try again')))];
       if (!cat.busy) loadHome();
-      return [h('div', { class: 'mg-skel-hero' }), h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Finding what people read…'))];
+      return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.home(), cat.since || Date.now())), h('div', { class: 'mg-skel-hero' })];
     }
     const out = [];
     if (d.hero.length) out.push(heroOf(d.hero));
@@ -490,7 +528,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   function searchBody() {
     if (searchErr) return [h('div', { class: 'bk-empty' }, h('p', {}, searchErr), h('button', { type: 'button', class: 'chip', onclick: () => { const q = query; query = ''; runSearch(q); } }, T('Try again')))];
-    if (!results) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Searching…'))];
+    if (!results) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.search(), searchSince || Date.now()))];
     if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query)))];
     return [h('section', { class: 'bk-section' },
       h('h3', { class: 'bk-h3' }, T('Results for “{0}”', query)),
@@ -664,8 +702,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function openWork(c) {
     let d = null, err = null, busy = false;
     let copy, copyErr = null, source = null; // copy: undefined while looking, null when there's none
+    const lookSince = Date.now();
+    let busySince = 0;
     const add = async (thenRead) => {
-      busy = true; s.render();
+      busy = true; busySince = Date.now(); s.render();
       try {
         const r = await api('/api/books/catalogue/add', jsonPost({ id: c.id, lang: readLang }));
         c.inLibrary = r.book.id; if (d) d.inLibrary = r.book.id;
@@ -681,7 +721,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const kicker = [book.year, book.pages ? T('{0} pages', book.pages) : null, book.readers ? T('{0} readers', count(book.readers)) : null].filter(Boolean).join(' · ');
       let actions;
       if (book.inLibrary) actions = h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => { closeTopOverlay(); setTimeout(() => openReader({ id: book.inLibrary, title: book.title, authors: book.authors, format: 'epub' }), 50); } }, T('Read')), h('span', { class: 'bk-note' }, svg('check'), T('In your library')));
-      else if (copy === undefined) actions = h('p', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), T('Looking in {0}…', sourceLabel(source)));
+      else if (copy === undefined) actions = h('p', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.copy(sourceLabel(source)), lookSince));
       else if (copy && lib?.canUpload) actions = h('div', { class: 'bk-row' },
         h('button', { type: 'button', class: 'chip primary', disabled: busy, onclick: () => add(true) }, busy ? T('Getting the book…') : T('Read now')),
         h('button', { type: 'button', class: 'chip', disabled: busy, onclick: () => add(false) }, svg('plus'), T('Add to library')),
@@ -689,7 +729,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       else if (copy) actions = h('p', { class: 'bk-note' }, T('Ask an owner to add it to the library.'));
       else actions = h('p', { class: 'bk-note' }, copyErr || T('No copy of this book in {0} right now.', sourceLabel(source)));
       const kids = [sheetTop(book, kicker, actions)];
-      if (busy) kids.push(h('p', { class: 'bk-note bk-pad' }, T('Fetching the file can take a minute.')));
+      if (busy) kids.push(h('p', { class: 'bk-note bk-pad bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), busySince)));
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {

@@ -31,6 +31,11 @@
     },
     {
       "kind": "improved",
+      "title": "Waiting that tells you what is happening",
+      "text": "Finding or downloading a book can take a while. Lilin now tells you what it's doing and how long it's been, so a slow wait doesn't look like it got stuck. Books in other languages are found much faster too."
+    },
+    {
+      "kind": "improved",
       "title": "Deleting a book",
       "text": "Deleting a book now asks in a Lilin box instead of the browser's own pop-up."
     },

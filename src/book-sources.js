@@ -294,7 +294,7 @@ export class CustomProvider extends IBookSourceAdapter {
     const u = new URL(`${this.base}/search`);
     u.searchParams.set('q', String(query || '').trim().slice(0, 200));
     if (page > 1) u.searchParams.set('page', String(page));
-    if (lang && /^[a-z]{2}$/.test(lang)) u.searchParams.set('lang', lang);
+    if (lang && (lang === 'any' || /^[a-z]{2}$/.test(lang))) u.searchParams.set('lang', lang);
     const d = await getJson(u.href, { headers: this.auth(u.href), timeout: 90000 }); // scraping catalogues can be slow
     const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
     const next = Array.isArray(d) ? null : d?.next ? page + 1 : null;

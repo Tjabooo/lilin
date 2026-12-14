@@ -316,3 +316,11 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 @keyframes bk-ask-fade { from { opacity: 0; } }
 @keyframes bk-ask-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .bk-ask-wrap, .bk-ask { animation: none; } }
+
+/* long waits: the line fades in as it changes; a quiet clock after ten seconds */
+.bk-patience { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.bk-patience-text.is-new { animation: bk-patience-in .35s var(--ease-out, ease-out); }
+.bk-patience-clock { font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-3); }
+.bk-patience-clock:empty { display: none; }
+@keyframes bk-patience-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .bk-patience-text.is-new { animation: none; } }

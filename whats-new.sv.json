@@ -22,6 +22,10 @@
         "title": "Läs på ditt språk",
         "text": "Välj lässpråk bredvid sökrutan. Upptäck visar då bara böcker som finns på det språket, med sin titel på det språket."
       },
+      "Waiting that tells you what is happening": {
+        "title": "Väntan som säger vad som händer",
+        "text": "Att hitta eller ladda ner en bok kan ta en stund. Lilin berättar nu vad den gör och hur länge det har tagit, så att en lång väntan inte ser ut som att något har fastnat. Böcker på andra språk hittas också mycket snabbare."
+      },
       "Deleting a book": {
         "title": "Radera en bok",
         "text": "När du raderar en bok frågar Lilin nu i en egen ruta i stället för webbläsarens popup."
