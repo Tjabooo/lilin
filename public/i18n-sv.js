@@ -455,6 +455,8 @@ export default {
   "Full quality": "Full kvalitet",
   "The file as it is, ready now": "Filen som den är, klar nu",
   "Small and Standard are made on the server first, so you can close this and come back (with notifications on, you’ll hear when one is ready). They play in your phone’s own video player, subtitles included, and stay here for a week after your last download.": "Liten och Standard skapas först på servern, så du kan stänga det här och komma tillbaka (med aviseringar på får du veta när en är klar). De spelas i telefonens egen videospelare, med undertexter, och ligger kvar här i en vecka efter din senaste nedladdning.",
+  "Copies are made on the server first, so you can close this and come back (with notifications on, you’ll hear when one is ready). They play in your phone’s own video player, subtitles included, and stay here for a week after your last download.": "Kopiorna skapas först på servern, så du kan stänga det här och komma tillbaka (med aviseringar på får du veta när en är klar). De spelas i telefonens egen videospelare, med undertexter, och ligger kvar här i en vecka efter din senaste nedladdning.",
+  "Original file and subtitles (for VLC and the like)": "Originalfilen och undertexter (för VLC och liknande)",
   "All phone copies": "Alla telefonkopior",
   "Season to phone": "Säsong till telefonen",
   "{0} · {1} episode": "{0} · {1} avsnitt",

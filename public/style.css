@@ -3430,6 +3430,9 @@ html.wrapped-on { overflow: hidden; }
 .chip.travel-get svg { width: 18px; height: 18px; }
 .travel-row .row-actions .chip:not(.travel-get) { min-height: 44px; height: auto; }
 .travel-note { font-size: 13px; line-height: 1.45; margin: 0 0 14px; }
+.travel-more { margin: -4px 0 14px; }
+.travel-more > summary { cursor: pointer; font-size: 13px; padding: 6px 0; min-height: 32px; }
+.travel-more[open] > summary { margin-bottom: 8px; }
 
 /* ---------- Faces: profile pictures, or an initial on the person's own colour (people.js) ---------- */
 .face {

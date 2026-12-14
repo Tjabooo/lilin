@@ -853,7 +853,11 @@ function openTravel(file, opener) {
             travelProgress(item)),
           action && h('div', { class: 'row-actions' }, action));
       }),
-      h('li', { class: 'row travel-row' },
+      ...(data.original.subsOutside ? [] : extraRows())];
+    // When the subtitles sit beside the file (anime), the plain file and the .srt are no use in a phone's own player
+    // (ebi 2026-12-14): they fold away under one line instead of sitting between the copies.
+    function extraRows() {
+      return [h('li', { class: 'row travel-row' },
         h('div', { class: 'row-text' },
           h('div', { class: 'row-title' }, data.original.subsOutside ? T('Original file') : T('Full quality')),
           h('div', { class: 'row-meta' }, [data.original.size && fmtBytes(data.original.size), T('The file as it is, ready now'),
@@ -865,11 +869,16 @@ function openTravel(file, opener) {
           h('div', { class: 'row-title' }, T('Subtitles')),
           h('div', { class: 'row-meta' }, h('span', {}, T('An .srt file, for a player that doesn’t show them (Import subtitle file)')))),
         h('div', { class: 'row-actions' }, data.subs.map((sub) => h('a', { class: 'chip travel-get', href: sub.url, download: '' }, icon('download'), subLanguage(sub.lang))))) : ''];
+    }
+    const more = data?.original.subsOutside
+      ? h('details', { class: 'travel-more' }, h('summary', { class: 'muted' }, T('Original file and subtitles (for VLC and the like)')), h('ul', { class: 'rows travel-list' }, extraRows()))
+      : '';
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),
       h('p', { class: 'muted picker-sub' }, title),
       h('ul', { class: 'rows travel-list' }, rows),
-      h('p', { class: 'muted travel-note' }, T('Small and Standard are made on the server first, so you can close this and come back (with notifications on, you’ll hear when one is ready). They play in your phone’s own video player, subtitles included, and stay here for a week after your last download.')),
+      more,
+      h('p', { class: 'muted travel-note' }, T('Copies are made on the server first, so you can close this and come back (with notifications on, you’ll hear when one is ready). They play in your phone’s own video player, subtitles included, and stay here for a week after your last download.')),
       // (replaceChildren would print a bare `false`)
       travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }
