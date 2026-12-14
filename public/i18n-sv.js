@@ -1,5 +1,14 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // Owners: Download from a card's peek (app.js cardDownload / openQuickDownload)
+  "Looking for {0}…": "Letar efter {0} …",
+  "Looking up the seasons…": "Hämtar säsongerna …",
+  "Looking up the episodes…": "Hämtar avsnitten …",
+  "Couldn’t load this season’s episodes.": "Kunde inte hämta avsnitten i den här säsongen.",
+  "Nothing from this season is out yet.": "Inget från den här säsongen har kommit ut än.",
+  "Every episode of this season is already here.": "Alla avsnitt i den här säsongen finns redan här.",
+  "Whole season": "Hela säsongen",
+  "Tick episodes for just those, or take the whole season. What’s already here is skipped, and several missing episodes come as one season pack.": "Välj avsnitt för att bara ta dem, eller ta hela säsongen. Det som redan finns här hoppas över, och flera saknade avsnitt kommer som ett säsongspaket.",
   // Comics: Popular on Lilin row (manga.js popularOnLilin)
   "What people here like and read": "Det folk här gillar och läser",
   "Liked by {0}": "Gillad av {0}",

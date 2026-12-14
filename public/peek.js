@@ -7,7 +7,7 @@ import { T } from './i18n.js';
 const HOVER_MS = 550;
 const PRESS_MS = 480;
 
-export function createPeek({ h, icon, pageInfo, openDetails, quickAction, ownershipBadge, metaFor, bigArt }) {
+export function createPeek({ h, icon, pageInfo, openDetails, quickAction, ownershipBadge, metaFor, bigArt, ownerDownload = () => null }) {
   const panel = h('div', { class: 'peek', role: 'dialog', 'aria-modal': 'false', hidden: true });
   const shade = h('div', { class: 'peek-shade', hidden: true });
   document.body.append(shade, panel);
@@ -47,6 +47,9 @@ export function createPeek({ h, icon, pageInfo, openDetails, quickAction, owners
     const quick = quickAction(t);
     const quickBtn = quick && h('button', { type: 'button', class: quick.icon === 'plus' ? 'play-btn stroke-icon' : 'play-btn', onclick: (e) => { const b = e.currentTarget; hide(); quick.run(b); } }, icon(quick.icon), h('span', {}, quick.label));
     quick?.stale?.().then((gone) => { if (gone) quickBtn.remove(); });
+    // Owners: Download without opening the title (app.js cardDownload).
+    const dl = ownerDownload(t);
+    const dlBtn = dl && h('button', { type: 'button', class: 'chip', onclick: () => { const opener = card; hide(); dl.run(opener); } }, icon('download'), dl.label);
     const title = h('h3', { class: 'peek-title', id: 'peek-title' }, t.title);
     const art = t.backdrop || t.wide || t.poster;
     const body = [
@@ -57,6 +60,7 @@ export function createPeek({ h, icon, pageInfo, openDetails, quickAction, owners
         t.overview && h('p', { class: 'peek-overview' }, t.overview),
         h('div', { class: 'peek-actions' },
           quickBtn,
+          dlBtn,
           h('button', { type: 'button', class: 'chip', onclick: () => { const opener = card; hide(); openDetails(t, opener); } }, icon('info'), T('More info')))),
     ];
     panel.replaceChildren(...body);

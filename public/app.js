@@ -1344,9 +1344,90 @@ function quickAction(t) {
     run: (b) => playTitle({ t }, b) };
 }
 
+// Owners: Download straight from a card's peek (hover, or long press on a phone) without opening the title
+// (ebi 2026-12-14). A film starts at once, the same smart download as the title page's ⋯ Download without playing;
+// a show opens a small sheet: pick the season, then the whole season or just the episodes you tick.
+const ownerDownloads = () => Boolean(state.me?.isOwner) && !viewAsUi.viewing() && canGet();
+function cardDownload(t) {
+  if (!t?.id || !['movie', 'tv'].includes(t.type) || !ownerDownloads() || cardUnreleased(t)) return null;
+  if (t.type === 'movie') return { label: T('Download'), run: () => quickDownload({ type: 'movie', tmdbId: t.id }, t.title) };
+  return { label: T('Download'), run: (opener) => openQuickDownload(t, opener) };
+}
+async function quickDownload(body, name) {
+  toast(T('Looking for {0}…', name));
+  const r = commandResult(await runDownloadCommand(body)); // started / partial: runDownloadCommand says so itself
+  if (r?.text && !r.partial) toast(`${name}: ${r.text}`);
+}
+const quickDl = { open: null };
+function openQuickDownload(t, opener) {
+  const today = isoToday();
+  const s = titleState(t);
+  const have = [...s.files, ...s.onServer].filter((f) => f.season != null && f.episode != null);
+  const here = (n, e) => have.some((f) => f.season === n && f.episode === e);
+  let seasons = null, season = null, error = null;
+  const episodes = new Map(); // season -> [{ number, name, airDate }] | 'loading' | 'failed'
+  const picked = new Set();
+  const aired = (e) => Boolean(e.airDate) && e.airDate <= today;
+  const redraw = () => { if (quickDl.open === draw) draw(); };
+  function pickSeason(n) {
+    season = n; picked.clear();
+    if (!episodes.has(n)) {
+      episodes.set(n, 'loading');
+      cachedFor(`/api/tv/${t.id}/season/${n}`, 60 * 60 * 1000)
+        .then((d) => episodes.set(n, d.episodes || []), () => episodes.set(n, 'failed')).then(redraw);
+    }
+    redraw();
+  }
+  function go(body) {
+    closeTopOverlay();
+    quickDownload(body, body.episodes?.length === 1 ? `${t.title} S${body.season}E${body.episodes[0]}` : `${t.title} · ${T('Season {0}', body.season)}`);
+  }
+  function draw() {
+    const eps = episodes.get(season);
+    const list = Array.isArray(eps) ? eps : [];
+    const missing = list.filter((e) => aired(e) && !here(season, e.number));
+    const chosen = [...picked].sort((a, b) => a - b);
+    const body = season == null ? null : chosen.length
+      ? { type: 'tv', tmdbId: t.id, season, episodes: chosen, range: chosen.length > 1 && chosen.at(-1) - chosen[0] === chosen.length - 1 }
+      : { type: 'tv', tmdbId: t.id, season };
+    const status = error || (!seasons ? T('Looking up the seasons…')
+      : eps === 'loading' ? T('Looking up the episodes…') : eps === 'failed' ? T('Couldn’t load this season’s episodes.')
+      : Array.isArray(eps) && !list.some(aired) ? T('Nothing from this season is out yet.')
+      : Array.isArray(eps) && !missing.length ? T('Every episode of this season is already here.') : null);
+    $('#picker-body').replaceChildren(
+      h('h2', { id: 'picker-title' }, T('Download')),
+      h('p', { class: 'muted picker-sub' }, t.title),
+      seasons?.length > 1 && h('div', { class: 'qd-seasons', role: 'group', 'aria-label': T('Season') }, seasons.map((x) =>
+        h('button', { type: 'button', class: 'chip', 'aria-pressed': String(x.number === season), onclick: () => pickSeason(x.number) }, T('Season {0}', x.number)))),
+      Array.isArray(eps) && list.length ? h('ul', { class: 'qd-eps', 'aria-label': T('Episodes') }, list.map((e) => {
+        const got = here(season, e.number), out = aired(e);
+        return h('li', {}, h('button', { type: 'button', class: `qd-ep${got ? ' is-here' : ''}`, disabled: got || !out, 'aria-pressed': String(picked.has(e.number)),
+          title: [T('Episode {0}', e.number), e.name, got ? T('On the server') : !out ? (e.airDate ? T('Airs {0}', e.airDate) : T('Not out yet')) : null].filter(Boolean).join(' · '),
+          onclick: () => { if (!picked.delete(e.number)) picked.add(e.number); draw(); } }, got ? icon('check') : String(e.number)));
+      })) : null,
+      status && h('p', { class: 'muted', role: 'status' }, status),
+      h('div', { class: 'qd-actions' },
+        h('button', { type: 'button', class: 'play-btn', disabled: !body || !missing.length, onclick: () => go(body) }, icon('download'),
+          h('span', {}, !chosen.length ? T('Whole season') : chosen.length === 1 ? T('Episode {0}', chosen[0]) : T('{0} episodes', chosen.length))),
+        chosen.length > 0 && h('button', { type: 'button', class: 'chip', onclick: () => { picked.clear(); draw(); } }, T('Clear'))),
+      h('p', { class: 'muted travel-note' }, T('Tick episodes for just those, or take the whole season. What’s already here is skipped, and several missing episodes come as one season pack.')));
+  }
+  quickDl.open = draw;
+  draw();
+  if ($('#picker').hidden || !$('#picker').classList.contains('open')) {
+    pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => { if (quickDl.open === draw) quickDl.open = null; opener?.focus({ preventScroll: true }); }));
+  }
+  tvSeasons(t.id).then((list) => {
+    seasons = (list || []).filter((x) => !x.upcoming || have.some((f) => f.season === x.number));
+    if (!seasons.length) seasons = list || [];
+    const mine = Math.max(0, ...have.map((f) => f.season));
+    pickSeason(seasons.find((x) => x.number === mine)?.number ?? seasons[0]?.number ?? 1);
+  }, (err) => { error = err.message; redraw(); });
+}
+
 const wordedBadge = (t) => ownershipBadge(t, { words: true });
 const billboard = createBillboard({ h, icon, cachedFor, pageInfo, openDetails, quickAction, ownershipBadge: wordedBadge, metaFor, bigArt });
-const peek = createPeek({ h, icon, pageInfo, openDetails, quickAction, ownershipBadge, metaFor, bigArt });
+const peek = createPeek({ h, icon, pageInfo, openDetails, quickAction, ownershipBadge, metaFor, bigArt, ownerDownload: cardDownload });
 // The header sits over the billboard while there is one (style.css: body.has-billboard).
 new MutationObserver(() => document.body.classList.toggle('has-billboard', state.view === 'discover' && Boolean($('#discover-body .billboard'))))
   .observe($('#discover-body'), { childList: true, subtree: true });
