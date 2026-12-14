@@ -176,14 +176,15 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 /* contents: a quiet panel of numbered rows; the chapter you're in carries the accent */
 .bk-s-contents { min-width: 0; }
 .bk-s-toc { padding: 4px; background: color-mix(in srgb, var(--paper) 3%, transparent); border: 1px solid var(--hairline); border-radius: var(--r-md); }
-.bk-toc.bk-s-toc button { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border: 0; border-radius: calc(var(--r-md) - 5px); }
+.bk-toc.bk-s-toc button { display: flex; align-items: baseline; gap: 14px; padding: 10px 12px; border: 0; border-radius: calc(var(--r-md) - 5px); }
 .bk-toc-n { flex: none; min-width: 2ch; font: 600 12px/1 ui-monospace, "Cascadia Mono", Menlo, monospace; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.bk-toc-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-toc-t { flex: 1 1 auto; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; text-wrap: pretty; }
 .bk-toc-here { flex: none; font: 700 10.5px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--bulb); }
 .bk-toc.bk-s-toc button:hover { color: var(--text); background: color-mix(in srgb, var(--paper) 6%, transparent); }
 .bk-toc.bk-s-toc button.is-here { font-weight: 650; color: var(--text); background: color-mix(in srgb, var(--bulb) 13%, transparent); }
 .bk-toc.bk-s-toc button.is-here .bk-toc-n { color: var(--bulb); }
-.bk-toc { list-style: none; margin: 0; padding: 0; display: grid; }
+.bk-toc { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.bk-toc li { min-width: 0; }
 .bk-toc button {
   width: 100%; padding: 12px 4px; text-align: left; font: inherit; font-size: 15px; color: var(--text); background: none; border: 0;
   border-bottom: 1px solid var(--hairline); transition: color var(--d-1);
