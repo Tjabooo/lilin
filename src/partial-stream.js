@@ -22,6 +22,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { probeInput } from './phone-stream.js';
 import { mergeStates } from './playhead.js';
+import { handler } from './lifecycle.js';
 
 const HAVE = 2;                  // qBittorrent's piece state for "downloaded and verified"
 const READ_BYTES = 4 * 1024 * 1024;
@@ -207,7 +208,10 @@ export class PartialStreams {
   async listen() {
     if (this.port) return this.port;
     this.listening ||= new Promise((resolve, reject) => {
-      const server = http.createServer((req, res) => this.serve(req, res).catch(() => res.destroy()));
+      // Through lifecycle.handler like the main server: a read waiting for pieces sleeps on timers, and a worker stepping
+      // back for a live update holds every timer no request owns. nona 12-15 (The Hunt, reload at 00:34): the live
+      // encoder the old worker had just started read from here, its piece wait never woke, the player sat 120 s.
+      const server = http.createServer(handler((req, res) => this.serve(req, res).catch(() => res.destroy())));
       server.once('error', reject);
       server.listen({ port: 0, host: '127.0.0.1', exclusive: true }, () => { this.server = server; this.port = server.address().port; server.unref(); resolve(this.port); });
     });

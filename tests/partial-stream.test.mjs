@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { fileLayout, tailIgnored, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
 import { BufferNotice, RebufferHold, pastDownloaded, progressLine, startLine, fmtEta, networkVerdict, hlsErrorVerdict, NETWORK_ROUNDS } from '../public/player-partial.js';
 import { PhoneStreams } from '../src/phone-stream.js';
@@ -111,6 +112,32 @@ test('the loopback server holds a read until those pieces are verified, and neve
   assert.equal((await fetch(url.replace(streams.token, 'x'.repeat(48)))).status, 404);
   // Out of range.
   assert.equal((await fetch(url, { headers: { Range: 'bytes=9000-' } })).status, 416);
+});
+
+test('a piece wait still wakes in a worker stepping back for a live update', { timeout: 15000 }, async (t) => {
+  const lifecycle = await import('../src/lifecycle.js');
+  const realTimeout = setTimeout;
+  const unpatch = lifecycle.patchTimers();
+  t.after(() => { unpatch(); lifecycle.reset(); });
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-partial-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'Film.mkv');
+  await fs.writeFile(file, Buffer.alloc(8192, 0xab));
+  const r = rig(t);
+  r.setStates([2, 2, 0, 0, 0, 0, 0, 0]);
+  const streams = await r.make(file);
+  const { entry } = await streams.open(`${'a'.repeat(40)}-0`);
+  const url = await streams.inputUrl(entry);
+  lifecycle.pause(); // background timers hold from here, as in a worker that's handing over
+  // node:http, not fetch: undici's own timers would be held too, in the test process
+  const read = new Promise((resolve) => http.get(url, { headers: { Range: 'bytes=4096-5119' } }, (res) => {
+    const parts = [];
+    res.on('data', (c) => parts.push(c)).on('end', () => resolve(Buffer.concat(parts)));
+  }).on('error', () => resolve(null)));
+  realTimeout(() => r.setStates(new Array(8).fill(2)), 300);
+  const body = await Promise.race([read, new Promise((resolve) => realTimeout(() => resolve(null), 8000))]);
+  assert.ok(body, 'the read finished once the pieces came');
+  assert.equal(body.length, 1024);
 });
 
 test('a reader that leaves while the loopback server waits for room ends the read and closes the file', { timeout: 10000 }, async (t) => {
