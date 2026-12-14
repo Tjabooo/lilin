@@ -252,3 +252,31 @@ test('English dialogue tagged as another language is found while the video is st
   assert.match(text, /best race of my life/);
   assert.doesNotMatch(text, /SIGN/);
 });
+
+// Leon's 4th Stage E07: Play now read the file so early that the dialogue track held too few lines to tell, and the
+// reads every two minutes after that kept taking the 8-line "eng" signs track until the episode was done.
+test('a later read of a downloading video still finds English dialogue tagged as another language', { skip: !hasFfmpeg }, async () => {
+  const dir = setup();
+  const said = ['I think we should go now', 'Where are you going tonight', 'That was the best race of my life', 'He is driving down the mountain again'];
+  const make = (name, dialogueLines) => {
+    const signs = srt(300, 0, { word: 'SIGN' }).split('\n\n').slice(0, 8).join('\n\n');
+    const dialogue = srt(300).replace(/Line (\d+)/g, (_, n) => `${said[n % said.length]}, and that is all ${n}`).split('\n\n').slice(0, dialogueLines).join('\n\n');
+    fs.writeFileSync(path.join(dir, `${name}.signs.srt`), signs);
+    fs.writeFileSync(path.join(dir, `${name}.dialogue.srt`), dialogue);
+    const video = path.join(dir, `${name}.mkv`);
+    const r = spawnSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=64x36:r=5:d=300',
+      '-i', path.join(dir, `${name}.signs.srt`), '-i', path.join(dir, `${name}.dialogue.srt`), '-t', '300', '-map', '0:v', '-map', '1:s', '-map', '2:s',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-c:s', 'srt', '-metadata:s:s:0', 'language=eng', '-metadata:s:s:1', 'language=jpn', '-y', video]);
+    assert.equal(r.status, 0, String(r.stderr));
+    return video;
+  };
+  const early = make('early', 10); // too few dialogue lines yet to tell
+  const side = path.join(dir, 'Initial D E07.en.srt');
+  assert.equal(await subsync.useOwnTrack(early, side, 'en', { growing: true }), side);
+  assert.match(fs.readFileSync(side, 'utf8'), /SIGN/);
+  const done = make('done', 300);
+  assert.equal(await subsync.refreshOwnTrack(side, done, false), true);
+  const text = fs.readFileSync(side, 'utf8');
+  assert.match(text, /best race of my life/);
+  assert.doesNotMatch(text, /SIGN/);
+});

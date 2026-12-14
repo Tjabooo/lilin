@@ -581,7 +581,10 @@ export function refreshOwnTrack(srt, source, partial) {
   if (growJobs.has(k)) return growJobs.get(k);
   if (partial && Date.now() - (e.growing.at || 0) < 120 * 1000) return Promise.resolve(false);
   const job = (async () => {
-    const src = await ownTrack(partial ? [source] : sourcesOf(source), e.growing.lang, { disguised: !partial });
+    let src = await ownTrack(partial ? [source] : sourcesOf(source), e.growing.lang, { disguised: !partial });
+    // The first read may have come too early to tell a mislabelled release (Leon's Initial D 4th Stage E07 kept
+    // the 44-line signs track all the way through): every later read checks again.
+    if (src && e.growing.lang === 'en' && !src.disguised) src = await englishInDisguise(src, { growing: partial });
     const count = src ? await extractTo(src, srt, { min: partial ? 1 : FORCED_LIKE, copyts: partial }).catch(() => 0) : 0;
     registry[k] = partial ? { ...e, stamp: stamp(srt), growing: { ...e.growing, at: Date.now() } }
       : { path: srt, trusted: true, stamp: stamp(srt) }; // complete now (or the track wasn't found: the copy stays)
