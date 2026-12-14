@@ -1,14 +1,10 @@
 {
   "2026-12-14-comics-tiles": {
-    "title": "Kapitelrutor och en remsa som följer med",
+    "title": "Kapitelrutor",
     "items": {
       "Chapters as tiles": {
         "title": "Kapitel som rutor",
         "text": "När en series kapitel bara är nummer visas de som ett rutnät med små numrerade rutor i stället för en lång lista, så att en hel serie får plats på en skärm. Lästa kapitel är ifyllda, en tunn linje visar hur långt in i ett kapitel du är, och ditt nästa kapitel har en ring runt sig. Knappen bredvid sorteringen växlar mellan rutor och lista."
-      },
-      "The chapter strip follows you": {
-        "title": "Kapitelremsan följer med",
-        "text": "Remsan med kapitel stannar högst upp på skärmen medan du scrollar genom kapitlen, med en ruta som markerar vilka du tittar på, som en karta över serien."
       },
       "Tidier top of a comic's page": {
         "title": "Snyggare överdel på en series sida",

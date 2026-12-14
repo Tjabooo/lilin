@@ -1156,7 +1156,6 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     s.el.replaceChildren(h('div', { class: 'mg-sheet-inner' }, kids));
     s.io?.disconnect();
     const main = dockBtn && s.el.querySelector('.mg-s-do .btn-primary');
-    if (d) { trackStrip(s); paintView(s); }
     if (main && 'IntersectionObserver' in window) {
       s.io = new IntersectionObserver(([e]) => s.el.classList.toggle('mg-docked', !e.isIntersecting && e.boundingClientRect.top < 0), { root: s.el });
       s.io.observe(main);
@@ -1256,14 +1255,23 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const n = list.length;
     if (n < 4) return null;
     const kept = new Set(Object.keys(keptComics()).map(Number));
-    const B = Math.min(n, 180);
-    const ticks = [];
-    for (let b = 0; b < B; b++) {
-      const part = list.slice(Math.floor(b * n / B), Math.floor((b + 1) * n / B));
-      const done = part.filter((c) => c.read?.done).length;
-      const cls = done === part.length ? ' done' : done || part.some((c) => c.read) ? ' part' : '';
-      ticks.push(h('i', { class: `mg-st-t${cls}${part.some((c) => kept.has(c.id)) ? ' kept' : ''}` }));
-    }
+    // Runs of chapters in the same state become one smooth piece of the bar (147 thin ticks read as a barcode);
+    // short series get notches between chapters instead.
+    const runs = (stateOf, cls) => {
+      const out = [];
+      for (let i = 0; i < n;) {
+        const st = stateOf(list[i]);
+        let j = i + 1;
+        while (j < n && stateOf(list[j]) === st) j++;
+        if (st) out.push(h('i', { class: `${cls} ${st}`, style: `left:${(i / n) * 100}%;width:${((j - i) / n) * 100}%` }));
+        i = j;
+      }
+      return out;
+    };
+    const ticks = [
+      ...runs((c) => (c.read?.done ? 'done' : c.read ? 'part' : ''), 'mg-st-run'),
+      ...runs((c) => (kept.has(c.id) ? 'kept' : ''), 'mg-st-kept'),
+    ];
     const at = (id) => { const i = list.findIndex((c) => c.id === id); return i < 0 ? null : ((i + 0.5) / n) * 100; };
     const marks = [];
     for (const r of (d.readers || []).slice().reverse()) {
@@ -1273,9 +1281,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const me = d.resume && at(d.resume.chapterId);
     if (me != null) marks.push(h('span', { class: 'mg-st-me', style: `left:${me}%`, title: T('You') }));
     const tip = h('span', { class: 'mg-st-tip', hidden: true });
-    s.order = new Map(list.map((c, i) => [c.id, i]));
-    const view = h('span', { class: 'mg-st-view', hidden: true });
-    const bar = h('div', { class: 'mg-st-bar' }, ticks, view);
+    const bar = h('div', { class: `mg-st-bar${n <= 60 ? ' notched' : ''}`, style: `--n:${n}` }, ticks);
     const pick = (e) => {
       const r = bar.getBoundingClientRect();
       const i = Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n)));
@@ -1294,33 +1300,6 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       onpointercancel: () => { dragging = false; tip.hidden = true; },
     }, marks, bar, tip);
     return el;
-  }
-  // While the list scrolls under it, the strip marks which chapters are on screen.
-  function trackStrip(s) {
-    if (s.tracking) return;
-    s.tracking = true;
-    let raf = 0;
-    s.el.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paintView(s); }); }, { passive: true });
-  }
-  function paintView(s) {
-    const strip = s.el.querySelector('.mg-chstrip');
-    const view = strip?.querySelector('.mg-st-view');
-    if (!view || !s.order) return;
-    const top = strip.getBoundingClientRect().bottom;
-    const dock = s.el.classList.contains('mg-docked') ? s.el.querySelector('.mg-dock')?.getBoundingClientRect().top : null;
-    const bottom = dock || innerHeight;
-    let lo = Infinity, hi = -1;
-    for (const row of s.el.querySelectorAll('.mg-chapters [data-ch]')) {
-      const b = row.getBoundingClientRect();
-      if (b.bottom <= top || b.top >= bottom) continue;
-      const i = s.order.get(Number(row.dataset.ch));
-      if (i != null) { lo = Math.min(lo, i); hi = Math.max(hi, i); }
-    }
-    const n = s.order.size;
-    if (hi < 0 || top > innerHeight * 0.6 || (lo === 0 && hi === n - 1)) { view.hidden = true; return; }
-    view.hidden = false;
-    view.style.left = `${(lo / n) * 100}%`;
-    view.style.width = `${((hi - lo + 1) / n) * 100}%`;
   }
   function jumpTo(s, id) {
     s.filter = ''; s.showAll = true; s.render();

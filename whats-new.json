@@ -2,17 +2,12 @@
 {
   "id": "2026-12-14-comics-tiles",
   "date": "2026-12-14",
-  "title": "Chapter tiles and a strip that follows you",
+  "title": "Chapter tiles",
   "items": [
     {
       "kind": "new",
       "title": "Chapters as tiles",
       "text": "When a comic's chapters are only numbers, they show as a grid of small numbered tiles instead of a long list, so a whole series fits on one screen. Read chapters are filled in, a thin line shows how far into a chapter you are, and your next chapter has a ring around it. The button next to sort switches between tiles and the list."
-    },
-    {
-      "kind": "improved",
-      "title": "The chapter strip follows you",
-      "text": "The strip of chapters stays at the top of the screen while you scroll through the chapters, with a box marking which ones you're looking at, like a map of the series."
     },
     {
       "kind": "improved",
