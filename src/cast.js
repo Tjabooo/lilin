@@ -50,7 +50,7 @@ async function ssdpSearch(timeoutMs) {
       if (m) locations.add(m[1].trim());
     });
     const bindAddr = LAN_IP === '127.0.0.1' ? undefined : LAN_IP;
-    sock.bind(0, bindAddr, () => {
+    sock.bind({ port: 0, address: bindAddr, exclusive: true }, () => { // exclusive: a worker's own socket (supervisor.js)
       try { if (bindAddr) sock.setMulticastInterface(bindAddr); } catch { /* not supported */ }
       const search = (st) => sock.send(Buffer.from(
         `M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ${st}\r\n\r\n`,

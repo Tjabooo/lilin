@@ -58,7 +58,7 @@ export function mergeStates(states, own) {
 const freePort = () => new Promise((resolve, reject) => {
   const s = net.createServer();
   s.once('error', reject);
-  s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+  s.listen({ port: 0, host: '127.0.0.1', exclusive: true }, () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
 
 export class PlayheadService {

@@ -31,7 +31,7 @@ Usage:
   node setup.js doctor           Check an installation without changing it
   node setup.js backup [--to DIR]        Consistent copy of the database and state
   node setup.js migrate-data --to DIR    Move state to a new DATA_DIR (Lilin stopped)
-  node setup.js service install|status|restart|uninstall [--scope user|system]
+  node setup.js service install|status|update|restart|uninstall [--scope user|system]
   node setup.js user add EMAIL [--owner]   Create a Lilin sign-in (or reset its password)
   node setup.js user passwd|remove|signout EMAIL, user list
   node setup.js gui              Windows: the graphical setup wizard (also LilinSetup.exe)
@@ -99,7 +99,7 @@ export function parseArgs(argv) {
     if (!['setup', 'doctor', 'backup', 'migrate-data', 'service', 'clipper', 'user', 'wizard', 'gui', 'oidc'].includes(opts.command)) throw new Error(`Unknown command ${opts.command}. Run node setup.js --help.`);
     if (opts.command === 'service') {
       opts.action = positional[1];
-      if (!['install', 'status', 'restart', 'uninstall'].includes(opts.action)) throw new Error('Use: node setup.js service install|status|restart|uninstall');
+      if (!['install', 'status', 'update', 'restart', 'uninstall'].includes(opts.action)) throw new Error('Use: node setup.js service install|status|update|restart|uninstall');
     }
     if (opts.command === 'wizard') {
       opts.action = positional[1];

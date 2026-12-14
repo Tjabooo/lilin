@@ -58,6 +58,24 @@ upgrading between minor versions.
 
 After upgrading, `node setup.js` is safe to run again: it keeps your settings and only adds new ones.
 
+### Live updates
+
+A restart ends every stream that's playing. With the systemd service from `node setup.js service install`,
+Lilin runs under `supervisor.js`, and `node setup.js service update` (or `systemctl reload lilin`) applies
+an update without that:
+
+1. A new server process starts on the updated code next to the running one. Meanwhile the old one keeps
+   answering, but its background work (download rounds, scans, clean-ups) pauses so the two never do the
+   same job at once.
+2. Once the new process answers, it takes every new connection. The old one finishes what it's serving: a
+   film keeps streaming until it ends, live updates reconnect by themselves, and phone-quality streams carry
+   on from the new process at their next piece. Then it exits (after `LILIN_DRAIN_MAX_MINUTES` at most).
+3. If the new process fails to start, the update is called off and the old one carries on as before.
+
+Watch Together rooms live in the server's memory, so a room that's open during an update ends. Wait until
+nobody is in one. An older service file that runs `server.js` directly needs `node setup.js service install`
+once (one ordinary restart) before updates work this way.
+
 ### Upgrading from 1.1 to 1.2 (sign-in)
 
 - **Windows:** run `node setup.js service install` (or `scripts\windows\install-service.ps1`) once

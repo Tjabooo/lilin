@@ -1,6 +1,7 @@
 // Lilin: self-hosted media server for phones, browsers and TVs.
 // No dependencies. Requires Node.js 22.13+ (node:sqlite without a flag).
 import './env.js'; // must be the first import so .env is loaded before other modules read it
+import * as lifecycle from './lifecycle.js'; // next: under supervisor.js it watches timers the other modules start
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -3841,7 +3842,20 @@ const BROWSER_VARIANTS = ['browser', 'browser-hevc'];
 // "-s<lang>" draws that language's subtitles into the picture: casting (AirPlay, Chromecast) can't carry the page's own
 // subtitle tracks, so a TV gets them burned in (castBurnLink).
 const PHONE_VARIANT = /^phone(1080|720|480)(?:-a(\d{1,5}))?(?:-s([a-z]{2,3}(?:-[a-z]{2})?))?$/;
-const phoneStreams = new PhoneStreams({ dir: path.join(CACHE_DIR, 'phone') });
+// Each server process has its own folder: during a live update (supervisor.js) the old process may still be
+// making pieces for the same play links. Folders of processes that are gone (and the old flat layout) go.
+const PHONE_ROOT = path.join(CACHE_DIR, 'phone');
+try {
+  for (const name of fs.readdirSync(PHONE_ROOT)) {
+    let live = false;
+    if (/^\d+$/.test(name) && Number(name) !== process.pid) { try { process.kill(Number(name), 0); live = true; } catch { /* gone */ } }
+    if (!live) fs.rmSync(path.join(PHONE_ROOT, name), { recursive: true, force: true });
+  }
+} catch { /* no folder yet */ }
+const phoneStreams = new PhoneStreams({ dir: path.join(PHONE_ROOT, String(process.pid)) });
+// Stepping back for a new server process: live streams (and Play now's engine) move to the new one when the
+// player asks for its next piece there. Pieces already being waited for get a moment to arrive first.
+lifecycle.onDrain(() => phoneStreams.close(), { afterMs: 20_000 });
 // Play now: the same live stream, from a video qBittorrent is still downloading (partial-stream.js).
 const PARTIAL_ENABLED = !/^(0|off|false|no)$/i.test(process.env.PARTIAL_STREAMS || '') && Boolean(QBIT_URL);
 // playhead next to qBittorrent for Play now (src/playhead.js): PLAY_NOW_ENGINE=qbit turns it off.
@@ -3857,6 +3871,7 @@ const playhead = PARTIAL_ENABLED && PLAY_NOW_ENGINE !== 'qbit'
   })
   : null;
 if (playhead) process.on('exit', () => playhead.stop());
+if (playhead) lifecycle.onDrain(() => playhead.stop(), { afterMs: 20_000 });
 const partialStreams = new PartialStreams({
   assist: playhead,
   exportTorrent: async (hash) => Buffer.from(await (await qbitRequest(`/api/v2/torrents/export?hash=${hash}`)).arrayBuffer()),
@@ -8040,7 +8055,8 @@ async function handleAuth(req, res, p) {
 }
 
 const ownersOnly = createOwnersOnly({ file: path.join(DATA_DIR, 'owners-only.json'), publicDir: PUBLIC_DIR });
-const server = http.createServer((req, res) => inLanguage(languageOf(req), () => handleRequest(req, res)));
+const server = http.createServer(lifecycle.handler((req, res) => inLanguage(languageOf(req), () => handleRequest(req, res))));
+lifecycle.attach(server);
 // Behind a reverse proxy (Cloudflare Tunnel keeps idle origin connections for 90 s), Node's default 5 s keep-alive
 // closes connections the proxy still means to reuse: a request sent on one as it closes comes back as a 502.
 // Idle connections are kept longer than the proxy keeps them instead.

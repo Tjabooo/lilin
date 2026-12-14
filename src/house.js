@@ -241,7 +241,7 @@ async function sendWake(mac, ip) {
   const sock = dgram.createSocket('udp4');
   let sent = 0;
   try {
-    await new Promise((resolve, reject) => { sock.once('error', reject); sock.bind(0, () => { sock.off('error', reject); resolve(); }); });
+    await new Promise((resolve, reject) => { sock.once('error', reject); sock.bind({ port: 0, exclusive: true }, () => { sock.off('error', reject); resolve(); }); });
     sock.on('error', () => { /* a failed send is counted below */ });
     sock.setBroadcast(true);
     const targets = wakeTargets(ip);

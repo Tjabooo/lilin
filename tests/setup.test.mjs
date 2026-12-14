@@ -127,7 +127,8 @@ test('service plans: systemd waits for mounts, system scope needs root, user sco
   const unit = systemdUnit({ appDir: '/opt/lilin', node: '/usr/bin/node', user: 'lilin', mediaDir: '/mnt/nas/media' });
   assert.match(unit, /RequiresMountsFor=\/mnt\/nas\/media/);
   assert.match(unit, /After=network-online.target/);
-  assert.match(unit, /ExecStart=\/usr\/bin\/node \/opt\/lilin\/server.js/);
+  assert.match(unit, /ExecStart=\/usr\/bin\/node \/opt\/lilin\/supervisor.js/);
+  assert.match(unit, /ExecReload=\/bin\/kill -USR2 \$MAINPID/);
   assert.match(unit, /User=lilin/);
   assert.match(unit, /WantedBy=multi-user.target/);
   const sys = servicePlan('install', { manager: 'systemd', appDir: '/opt/lilin', node: '/usr/bin/node', scope: 'system', user: 'lilin' });
@@ -138,6 +139,8 @@ test('service plans: systemd waits for mounts, system scope needs root, user sco
   assert.match(usr[0].write.content, /WantedBy=default.target/);
   assert.ok(!usr.some((s) => s.privileged));
   assert.deepEqual(usr.at(-1).cmd, ['loginctl', 'enable-linger', 'me']);
+  assert.deepEqual(servicePlan('update', { manager: 'systemd', appDir: '/opt/lilin', scope: 'user', user: 'me', home: '/home/me' })[0].cmd, ['systemctl', '--user', 'reload', 'lilin.service']);
+  assert.match(servicePlan('update', { manager: 'launchd', appDir: '/opt/lilin', home: '/home/me' })[0].description, /Restart/, 'no live update outside systemd: restarts');
   // Re-running writes the same file at the same path: no duplicate units.
   assert.deepEqual(servicePlan('install', { manager: 'systemd', appDir: '/opt/lilin', node: '/usr/bin/node', scope: 'user', user: 'me', home: '/home/me' }), usr);
   assert.equal(describeStep(sys[1], { sudo: true }), 'sudo systemctl daemon-reload');

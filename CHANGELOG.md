@@ -6,6 +6,11 @@ All notable changes to Lilin. Versions follow [Semantic Versioning](https://semv
 
 ### Added
 
+- **Live updates.** `supervisor.js` holds the port and runs the server in a worker process; `node setup.js service
+  update` (`systemctl reload`, SIGUSR2) starts the updated code next to the running one, pauses the old one's
+  background timers while the new one starts (`src/lifecycle.js`), then drains it: no new connections, live-update
+  streams closed, `Connection: close` on what still arrives, exit once open streams finish. No moment offline, no
+  cut streams; a new worker that fails to start leaves the old one running. The systemd unit from setup uses it.
 - **Books.** A Books tab: a watched folder (`BOOKS_DIR`, `./Books`) of EPUB, PDF and TXT files scanned at start, on
   change (`fs.watch`) and every 15 minutes, with metadata and covers read from the files (zip/OPF/NCX/nav parsing
   in plain Node) and missing ones from Open Library; uploads from the page (streamed, size-capped, checked by their

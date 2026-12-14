@@ -209,7 +209,7 @@ export class PartialStreams {
     this.listening ||= new Promise((resolve, reject) => {
       const server = http.createServer((req, res) => this.serve(req, res).catch(() => res.destroy()));
       server.once('error', reject);
-      server.listen(0, '127.0.0.1', () => { this.server = server; this.port = server.address().port; server.unref(); resolve(this.port); });
+      server.listen({ port: 0, host: '127.0.0.1', exclusive: true }, () => { this.server = server; this.port = server.address().port; server.unref(); resolve(this.port); });
     });
     return this.listening;
   }

@@ -24,7 +24,10 @@ After=network-online.target${mounts ? `\nRequiresMountsFor=${mounts}` : ''}
 [Service]
 Type=simple
 ${user ? `User=${user}\n` : ''}WorkingDirectory=${q(appDir)}
-ExecStart=${q(node)} ${q(path.join(appDir, 'server.js'))}
+# supervisor.js runs the server in a worker process: systemctl reload (node setup.js service update) hands
+# over to updated code without a moment offline and without cutting anyone's stream.
+ExecStart=${q(node)} ${q(path.join(appDir, 'supervisor.js'))}
+ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
 RestartSec=5
 # Lilin stops cleanly on SIGTERM; ffmpeg helpers in the same cgroup are stopped with it.
@@ -84,6 +87,8 @@ export function servicePlan(action, {
 }) {
   const steps = [];
   const step = (description, extra) => steps.push({ description, privileged: false, ...extra });
+  // A live update needs systemd's reload (supervisor.js); elsewhere it is a restart.
+  if (action === 'update' && manager !== 'systemd') action = 'restart';
 
   if (manager === 'task-scheduler') {
     const script = nodePath.win32.join(appDir, 'scripts', 'windows', action === 'restart' ? 'restart-lilin.ps1' : 'install-service.ps1');
@@ -108,6 +113,8 @@ export function servicePlan(action, {
       step('Show service status', { cmd: [...ctl, 'status', '--no-pager', '--lines=5', 'lilin.service'], allowFail: true });
     } else if (action === 'restart') {
       step('Restart lilin.service', { cmd: [...ctl, 'restart', 'lilin.service'], privileged: priv });
+    } else if (action === 'update') {
+      step('Hand over to the updated code (nobody is interrupted)', { cmd: [...ctl, 'reload', 'lilin.service'], privileged: priv });
     } else if (action === 'uninstall') {
       step('Stop and disable lilin.service', { cmd: [...ctl, 'disable', '--now', 'lilin.service'], privileged: priv, allowFail: true });
       step(`Remove ${unitPath}`, { remove: unitPath, privileged: priv });
