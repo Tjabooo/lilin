@@ -19,7 +19,7 @@ import { database } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { keyOf } from './anime-map.js'; // the Lilin title of an entry, so its poster opens the title page here
 import { validTitleKey } from './social.js'; // a favourite there is a thumbs up here (the ratings table)
-import { takeMangaList, dropMangaList } from './manga-lists.js'; // their manga list into Comics
+import { takeMangaList, dropMangaList, comicIdsOf } from './manga-lists.js'; // their manga list into Comics
 export { importedReading } from './manga-lists.js'; // profiles.js: the reading numbers their manga lists add
 
 export const SERVICES = ['anilist', 'mal'];
@@ -321,7 +321,9 @@ export function fullListOf(userId, service, type = 'anime') {
   const r = db().prepare('SELECT username, show_full, full, manga_full FROM anime_links WHERE user_id = ? AND service = ?').get(userId, service);
   const raw = type === 'manga' ? r?.manga_full : r?.full;
   if (!r || !r.show_full || !raw) return null;
-  return { service, type, name: NAMES[service], username: r.username, url: urlOf(service, r.username, type), entries: (parse(raw) || []).map(type === 'manga' ? (e) => e : withKey('u')) };
+  const comics = type === 'manga' ? comicIdsOf(userId) : null; // a manga found in Comics opens there
+  return { service, type, name: NAMES[service], username: r.username, url: urlOf(service, r.username, type),
+    entries: (parse(raw) || []).map(comics ? (e) => (comics.get(e.u) ? { ...e, comic: comics.get(e.u) } : e) : withKey('u')) };
 }
 
 // Show my full list on or off. On reads the list now (so it's there right away); off forgets the copy.
@@ -343,6 +345,7 @@ const withKey = (field) => (e) => { const key = keyOf(e[field]); return key ? { 
 export function viewOf(userId, { self = false } = {}) {
   const hidden = hiddenOf(userId);
   const off = (part) => !self && hidden.includes(part);
+  const comics = comicIdsOf(userId);
   return linksOf(userId).filter((l) => self || l.stats).map((l) => ({
     service: l.service, name: NAMES[l.service], username: l.username, url: l.url, hidden,
     stats: l.stats ? (off('stats') ? {} : l.stats) : null,
@@ -350,18 +353,20 @@ export function viewOf(userId, { self = false } = {}) {
     watching: off('watching') ? [] : (l.watching || []).map(withKey('url')),
     finished: off('finished') ? [] : (l.finished || []).map(withKey('url')),
     fullCount: l.fullCount,
-    manga: mangaView(l, off),
+    manga: mangaView(l, off, comics),
     ...(self ? { syncedAt: l.syncedAt, error: l.error, showFull: l.showFull } : {}),
   }));
 }
 
 // The Manga part of a linked list: the same parts as the anime (switched off the same way), and the manga list's
 // page on the site. null when they have no manga there (or it was never read).
-function mangaView(l, off) {
+// comics: list entry → Comics series (manga-lists.js), so a poster opens the series here.
+function mangaView(l, off, comics = new Map()) {
   const m = l.manga;
   if (!m?.stats?.count) return null;
-  return { url: urlOf(l.service, l.username, 'manga'), stats: off('stats') ? {} : m.stats, favorites: off('favorites') ? [] : m.favorites || [],
-    reading: off('watching') ? [] : m.reading || [], finished: off('finished') ? [] : m.finished || [], fullCount: l.mangaFullCount };
+  const withComic = (e) => (comics.get(e.url) ? { ...e, comic: comics.get(e.url) } : e);
+  return { url: urlOf(l.service, l.username, 'manga'), stats: off('stats') ? {} : m.stats, favorites: off('favorites') ? [] : (m.favorites || []).map(withComic),
+    reading: off('watching') ? [] : (m.reading || []).map(withComic), finished: off('finished') ? [] : (m.finished || []).map(withComic), fullCount: l.mangaFullCount };
 }
 
 // Links (or relinks under a new name) and reads the list right away; a name that doesn't work isn't kept.

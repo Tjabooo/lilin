@@ -763,7 +763,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const m = a.manga;
     const mangaFacts = !m || off('stats') || !m.stats?.count ? [] : [[T('Completed'), m.stats.completed], [T('Chapters'), m.stats.chapters], m.stats.mean ? [T('Mean score'), m.stats.mean, 1] : null].filter(Boolean);
     const tile = (e, manga = false) => h('li', {}, h('a', { class: 'pf-poster pf-anime-tile', href: e.url || a.url, target: '_blank', rel: 'noopener noreferrer', title: e.title, 'aria-label': e.title,
-      onclick: e.key ? (ev) => openAnimeTitle(ctx, e.key, ev) : null },
+      onclick: e.key ? (ev) => openAnimeTitle(ctx, e.key, ev) : e.comic ? (ev) => openListComic(e.comic, ev) : null },
       e.cover ? h('img', { src: e.cover, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }) : h('span', { class: 'pf-poster-title' }, e.title),
       (e.progress || e.score) && h('span', { class: 'pf-anime-badge' },
         e.progress && h('span', {}, e.episodes ? `${e.progress}/${e.episodes}` : manga ? T('Ch {0}', e.progress) : T('Ep {0}', e.progress)),
@@ -786,6 +786,13 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
         shelf(T('Finished lately'), m.finished, 'finished', true),
         m.fullCount > 0 && h('button', { type: 'button', class: 'chip pf-anime-all', onclick: (e) => openAnimeList(ctx, a, e.currentTarget, 'manga') },
           T('See the full manga list ({0})', Number(m.fullCount).toLocaleString(locale())))));
+  }
+
+  // A manga-list entry found in Comics (manga-lists.js) opens its series sheet here; a modifier click still goes to the site.
+  function openListComic(id, ev) {
+    if (!openComic || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button > 0) return;
+    ev.preventDefault();
+    openComic(id);
   }
 
   // An anime-list entry Lilin has (anime-map.js gave it a title key) opens its title page here, not the anime site;
@@ -828,7 +835,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const more = h('div', { class: 'pf-al-more' });
     const row = (e) => {
       const pct = e.e && e.p ? Math.min(100, Math.round((e.p / e.e) * 100)) : 0;
-      return h('li', {}, h('a', { class: 'pf-al-row', href: e.u || list.url, target: '_blank', rel: 'noopener noreferrer', onclick: e.key ? (ev) => openAnimeTitle(ctx, e.key, ev, true) : null },
+      return h('li', {}, h('a', { class: 'pf-al-row', href: e.u || list.url, target: '_blank', rel: 'noopener noreferrer', onclick: e.key ? (ev) => openAnimeTitle(ctx, e.key, ev, true) : e.comic ? (ev) => openListComic(e.comic, ev) : null },
         e.c ? h('img', { class: 'pf-al-cover', src: e.c, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }) : h('span', { class: 'pf-al-cover', 'aria-hidden': 'true' }),
         h('span', { class: 'pf-al-text' },
           h('span', { class: 'pf-al-title' }, e.t),

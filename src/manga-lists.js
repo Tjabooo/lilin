@@ -188,6 +188,12 @@ export async function findSeries(e) {
   return null;
 }
 
+// The Comics series each of their list entries turned out to be (site url → series id): the profile's manga posters
+// open those here instead of on the anime site.
+export function comicIdsOf(userId) {
+  return new Map(db().prepare('SELECT site, manga_id FROM manga_list_import WHERE user_id = ? AND manga_id IS NOT NULL').all(userId).map((r) => [r.site, r.manga_id]));
+}
+
 // ---------- the profile's reading numbers ----------
 // What their lists count beyond Comics here: chapters (a series found in Comics adds only past what's read here; the
 // same series on both lists counts once, the higher count), and manga, manhwa and manhua they've read from that
