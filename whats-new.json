@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-14-phone-download-sheet",
+  "date": "2026-12-14",
+  "title": "A new Download to phone",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Pick a size, press one button",
+      "text": "Download to phone is redesigned: tap the size you want (Standard is recommended), then one big button makes your copy, shows how far along it is with the time left, and turns into Download when it's done. Each size shows whether your copy is ready, being made or waiting in line."
+    },
+    {
+      "kind": "new",
+      "title": "Cancel a copy",
+      "text": "Changed your mind? A copy being made or waiting in line now has Cancel."
+    },
+    {
+      "kind": "fix",
+      "title": "Right words for dubbed copies",
+      "text": "The 1080p size no longer says subtitles are drawn in when you've picked Dub, and a size waiting in line keeps showing how big it will be."
+    }
+  ]
+},
+{
   "id": "2026-12-14-phone-downloads-smoother",
   "date": "2026-12-14",
   "title": "Download to phone, smoother",

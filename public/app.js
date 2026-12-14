@@ -19,7 +19,7 @@ import { SUB_SIZES, SUB_BACKGROUNDS, SUB_POSITIONS, subLook, subRaise, createNig
   SLEEP_MINUTES, sleepTimer, sleepSecondsLeft, sleepFade, sleepLabel } from './player-comfort.js';
 import { comingUp, watchStatus, listLine, todayIso } from './watchlist.js';
 import { createRightNow } from './right-now.js';
-import { travelTitle, sizeWords, stateWords, travelSummary, travelOrder } from './travel.js';
+import { travelTitle, sizeWords, stateWords, travelSummary, travelOrder, timeLeft } from './travel.js';
 import { libraryUnion, transferState, transferAttention, transferPaused, packScope } from './library-downloads.js';
 import { createSocial, titleKeyOf, REACTIONS, countdownText, startLabel, namesText, fmtHours } from './social.js';
 import { createReviews } from './reviews.js'; // reviews: stars + written reviews
@@ -802,11 +802,11 @@ function travelOverlay(opener, draw) {
 }
 // The iPhone home-screen app can't download anything and isn't signed in in Safari (ebi 2026-12-14): it opens the
 // signed link (saveUrl, src/server.js handleSave) in Safari, which downloads it to Files. Copy link in case it doesn't.
-function travelLink(url, label = T('Download'), saveUrl = null) {
-  if (!iosHomeScreen() || !saveUrl) return h('a', { class: 'chip travel-get', href: url, download: '', onclick: () => savedWhere() }, icon('download'), label);
+function travelLink(url, label = T('Download'), saveUrl = null, cls = 'chip travel-get') {
+  if (!iosHomeScreen() || !saveUrl) return h('a', { class: cls, href: url, download: '', onclick: () => savedWhere() }, icon('download'), label);
   const full = new URL(saveUrl, location.origin).href;
   return h('span', { class: 'travel-safari' },
-    h('a', { class: 'chip travel-get', href: `x-safari-${full}` }, icon('download'), T('Download in Safari')),
+    h('a', { class: cls, href: `x-safari-${full}` }, icon('download'), T('Download in Safari')),
     h('button', { type: 'button', class: 'chip', onclick: async () => {
       try { await navigator.clipboard.writeText(full); toast(T('Link copied. Paste it in Safari to download.')); } catch { toast(full); }
     } }, T('Copy link')));
@@ -859,36 +859,83 @@ function travelProgress(item) {
 function subLanguage(code) {
   try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) || code; } catch { return code; }
 }
+// ---- The Download to phone sheets (ebi 2026-12-14: "premium, used every day"): pick a size on a card, one big button
+// does the rest and turns into the progress of your copy. Shared by one video, a season and a still-downloading episode.
+const TRAVEL_NOTES = { small: 'For a phone screen', standard: 'Sharp on a tablet or laptop', full: 'Full picture, subtitles drawn in' };
+function travelSizeNote(quality, choice) {
+  if (quality === 'full' && choice === 'dub') return T('Full picture, English audio');
+  return TRAVEL_NOTES[quality] ? T(TRAVEL_NOTES[quality]) : '';
+}
+function travelBadge(state, item) {
+  const words = { ready: T('Ready'), making: item?.percent != null ? `${item.percent}%` : T('Making'), queued: T('In line'), waiting: T('Waiting'), failed: T('Failed') }[state];
+  return words ? h('span', { class: `travel-badge is-${state}` }, words) : '';
+}
+// One size: a radio card.
+function travelSizeCard({ quality, label, height, meta, badge, selected, onPick }) {
+  return h('button', { type: 'button', role: 'radio', class: 'travel-size', 'aria-checked': String(selected), onclick: onPick },
+    h('span', { class: 'travel-size-head' },
+      h('b', {}, T(label)),
+      quality === 'standard' ? h('span', { class: 'travel-size-rec' }, T('Recommended')) : '',
+      h('span', { class: 'travel-size-res' }, `${height}p`)),
+    h('span', { class: 'travel-size-meta' }, meta.filter(Boolean).join(' · ')),
+    badge || '');
+}
+// The big button under the cards, for the picked size's state. `act` has make() and cancel().
+function travelAction(item, act) {
+  const cancel = () => h('button', { type: 'button', class: 'travel-cancel', onclick: (e) => { e.currentTarget.disabled = true; act.cancel(); } }, T('Cancel'));
+  const hint = (text) => h('p', { class: 'travel-hint' }, text);
+  switch (item.state) {
+    case 'ready': return h('div', { class: 'travel-action' },
+      travelLink(item.url, item.size ? T('Download · {0}', fmtBytes(item.size)) : T('Download'), item.saveUrl, 'btn-primary stroke-icon travel-primary'),
+      travelQrButton(item, act.back) || '',
+      hint(T('It plays offline in your phone’s own video player.')));
+    case 'making': return h('div', { class: 'travel-action' },
+      h('div', { class: 'travel-progress', role: 'progressbar', 'aria-valuenow': item.percent ?? 0, 'aria-valuemin': 0, 'aria-valuemax': 100 },
+        h('i', { style: `width:${Math.max(2, item.percent ?? 0)}%` }),
+        h('span', {}, [item.percent != null ? T('Making your copy… {0}%', item.percent) : T('Making your copy…'), item.eta ? timeLeft(item.eta) : ''].filter(Boolean).join(' · '))),
+      cancel(), hint(T('You can close this. With notifications on, you’ll hear when it’s ready.')));
+    case 'queued': case 'waiting': return h('div', { class: 'travel-action' },
+      h('div', { class: 'travel-progress is-waiting', role: 'status' }, h('span', {}, stateWords(item))),
+      cancel(), hint(T('You can close this. With notifications on, you’ll hear when it’s ready.')));
+    case 'failed': return h('div', { class: 'travel-action' },
+      h('p', { class: 'travel-error', role: 'alert' }, item.error || T('Couldn’t make it')),
+      h('button', { type: 'button', class: 'btn-primary stroke-icon travel-primary', onclick: (e) => { e.currentTarget.disabled = true; act.make(); } }, T('Try again')));
+    default: return h('div', { class: 'travel-action' },
+      h('button', { type: 'button', class: 'btn-primary stroke-icon travel-primary', onclick: (e) => { e.currentTarget.disabled = true; act.make(); } },
+        icon('download'), item.readyNow ? T('Get it now') : act.makeLabel || T('Make my copy')),
+      hint(item.readyNow ? T('Already made, so it’s ready straight away.') : act.hint || T('Made on the server in a few minutes. You can close this meanwhile.')));
+  }
+}
+const travelMinutes = (secs) => secs ? T('{0} min', Math.max(1, Math.round(secs / 60))) : '';
+
 function openTravel(file, opener) {
   const f = { ...file, kind: file.kind || 'lib' };
   const id = mediaId(f), title = travelTitle(f);
-  let data = null, error = null, audio = null;
+  let data = null, error = null, audio = null, picked = null;
   const base = `/api/media/${f.kind}/${encodeURIComponent(id)}/travel`;
   const fetchOptions = async () => {
     try { data = await api(audio ? `${base}?audio=${audio}` : base); error = null; } catch (err) { error = err.message; }
     if (travelView.open === draw) draw();
   };
+  const remove = async (quality) => {
+    try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: f.kind, id, quality }))).items; } catch (err) { toast(err.message); }
+    fetchOptions();
+  };
   function draw() {
     const choice = data?.audio?.available ? data.audio.choice : null;
-    const rows = !data ? [h('li', { class: 'searching', role: 'status' }, error || T('Working out the sizes…'))]
-      : [...data.qualities.map((q) => {
-        const mine = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === q.quality && (!choice || Boolean(i.dub) === (choice === 'dub')));
-        const item = { ...q, ...(mine || {}) };
-        const action = item.state === 'ready' && mine?.url ? [travelLink(mine.url, undefined, mine.saveUrl), travelQrButton(mine, () => travelOverlay(opener, draw))]
-          : item.state === 'making' || item.state === 'queued' ? null
-            : h('button', { type: 'button', class: 'chip', onclick: async (e) => {
-              if (await askTravel([{ kind: f.kind, id, title }], q.quality, e.currentTarget, choice)) fetchOptions();
-            } }, item.state === 'ready' ? T('Get it') : item.state === 'failed' ? T('Try again') : T('Make it'));
-        return h('li', { class: 'row travel-row' },
-          h('div', { class: 'row-text' },
-            h('div', { class: 'row-title' }, `${T(q.label)} · ${q.height}p`),
-            h('div', { class: 'row-meta' }, [sizeWords(item, fmtBytes), q.note && T(q.note), mine || item.state === 'ready' ? stateWords(item) : null].filter(Boolean).map((t) => h('span', {}, t))),
-            travelProgress(item)),
-          action && h('div', { class: 'row-actions' }, action));
-      }),
-      ...(data.original.subsOutside ? [] : extraRows())];
-    // When the subtitles sit beside the file (anime), the plain file and the .srt are no use in a phone's own player
-    // (ebi 2026-12-14): they fold away under one line instead of sitting between the copies.
+    // Your copy of each size (Dub and Sub are separate copies); the sheet's own numbers where your list has none yet.
+    const items = (data?.qualities || []).map((q) => {
+      const mine = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === q.quality && (!choice || Boolean(i.dub) === (choice === 'dub')));
+      return mine ? { ...q, ...mine, estimate: mine.estimate || q.estimate } : { ...q, state: 'none', readyNow: q.state === 'ready' };
+    });
+    const rank = { ready: 0, making: 1, queued: 2, failed: 3 };
+    const mineFirst = items.filter((i) => i.state in rank).sort((a, b) => rank[a.state] - rank[b.state])[0];
+    if (!items.some((i) => i.quality === picked)) picked = (mineFirst || items.find((i) => i.quality === 'standard') || items[0])?.quality || null;
+    const item = items.find((i) => i.quality === picked);
+    const more = data && h('details', { class: 'travel-more' },
+      h('summary', { class: 'muted' }, data.original.subsOutside ? T('Original file and subtitles (for VLC and the like)')
+        : [T('The original file, ready now'), data.original.size && fmtBytes(data.original.size)].filter(Boolean).join(' · ')),
+      h('ul', { class: 'rows travel-list' }, extraRows()));
     function extraRows() {
       return [h('li', { class: 'row travel-row' },
         h('div', { class: 'row-text' },
@@ -903,29 +950,36 @@ function openTravel(file, opener) {
           h('div', { class: 'row-meta' }, h('span', {}, T('An .srt file, for a player that doesn’t show them (Import subtitle file)')))),
         h('div', { class: 'row-actions' }, data.subs.map((sub) => h('a', { class: 'chip travel-get', href: sub.url, download: '' }, icon('download'), subLanguage(sub.lang))))) : ''];
     }
-    const more = data?.original.subsOutside
-      ? h('details', { class: 'travel-more' }, h('summary', { class: 'muted' }, T('Original file and subtitles (for VLC and the like)')), h('ul', { class: 'rows travel-list' }, extraRows()))
-      : '';
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),
-      h('p', { class: 'muted picker-sub' }, title),
+      h('p', { class: 'muted picker-sub' }, [title, travelMinutes(data?.duration)].filter(Boolean).join(' · ')),
       choice ? travelAudioPick(choice, (key) => { audio = key; data = { ...data, audio: { ...data.audio, choice: key } }; draw(); fetchOptions(); }) : '',
-      h('ul', { class: 'rows travel-list' }, rows),
-      more,
-      h('p', { class: 'muted travel-note' }, T('Copies are made on the server first, so you can close this and come back (with notifications on, you’ll hear when one is ready). They play in your phone’s own video player, subtitles included, and stay here for a week after your last download.')),
-      // (replaceChildren would print a bare `false`)
-      travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry', onclick: () => openTravelList() }, T('All phone copies')) : '');
+      !data ? h('p', { class: 'searching', role: 'status' }, error || T('Working out the sizes…'))
+        : h('div', { class: 'travel-sizes', role: 'radiogroup', 'aria-label': T('Size') }, items.map((i) => travelSizeCard({
+          quality: i.quality, label: i.label, height: i.height, selected: i.quality === picked, onPick: () => { picked = i.quality; draw(); },
+          meta: [sizeWords(i, fmtBytes), travelSizeNote(i.quality, choice)],
+          badge: travelBadge(i.state, i) || (i.readyNow ? travelBadge('ready', i) : '') }))),
+      item ? travelAction(item, {
+        make: async () => { if (await askTravel([{ kind: f.kind, id, title }], item.quality, null, choice)) fetchOptions(); else draw(); },
+        cancel: () => remove(item.quality),
+        back: () => travelOverlay(opener, draw),
+      }) : '',
+      more || '',
+      travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }
   travelOverlay(opener, draw);
   if (!travelView.loaded) loadTravel();
   fetchOptions();
 }
 
+// Small and Standard for sheets without a file to measure yet (a season, a still-downloading episode).
+const TRAVEL_SIZES = [{ quality: 'small', label: 'Small', height: 480, per: 'About 230 MB per half hour' }, { quality: 'standard', label: 'Standard', height: 720, per: 'About 520 MB per half hour' }];
+
 // A whole season in one go: pick a size, then the list shows each episode as it's made.
 function openTravelSeason(files, label, opener) {
   const items = files.map((f) => ({ kind: 'lib', id: f.id, title: travelTitle(f) }));
   // Dub or sub, read from one dubbed episode (the server falls back to the plain copy where an episode has no dub).
-  let choice = null;
+  let choice = null, picked = 'standard';
   const dubbed = files.find((f) => isDubbedCopy(f));
   if (dubbed) {
     api(`/api/media/lib/${encodeURIComponent(dubbed.id)}/travel`).then((d) => {
@@ -933,41 +987,48 @@ function openTravelSeason(files, label, opener) {
     }).catch(() => {});
   }
   function draw() {
+    const n = items.length;
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Season to phone')),
-      h('p', { class: 'muted picker-sub' }, (items.length === 1 ? T('{0} · {1} episode', label, items.length) : T('{0} · {1} episodes', label, items.length))),
+      h('p', { class: 'muted picker-sub' }, n === 1 ? T('{0} · {1} episode', label, n) : T('{0} · {1} episodes', label, n)),
       choice ? travelAudioPick(choice, (key) => { choice = key; draw(); }) : '',
-      h('ul', { class: 'rows travel-list' }, ['small', 'standard'].map((quality) => {
-        const q = quality === 'small' ? { label: T('Small · 480p'), note: T('About 230 MB per half hour') } : { label: T('Standard · 720p'), note: T('About 520 MB per half hour') };
-        return h('li', { class: 'row travel-row' },
-          h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, T(q.label)), h('div', { class: 'row-meta' }, h('span', {}, q.note ? T(q.note) : ''))),
-          h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'chip', onclick: async (e) => {
-            if (await askTravel(items, quality, e.currentTarget, choice)) openTravelList();
-          } }, T('Make them'))));
-      })),
-      h('p', { class: 'muted travel-note' }, T('Episodes are made one at a time. Each gets its own Download button in the list when it’s ready.')));
+      h('div', { class: 'travel-sizes', role: 'radiogroup', 'aria-label': T('Size') }, TRAVEL_SIZES.map((s) => travelSizeCard({
+        ...s, selected: s.quality === picked, onPick: () => { picked = s.quality; draw(); }, meta: [T(s.per), travelSizeNote(s.quality, choice)] }))),
+      travelAction({ state: 'none' }, {
+        makeLabel: n === 1 ? T('Make 1 episode') : T('Make {0} episodes', n),
+        hint: T('Episodes are made one at a time. Each gets its own Download button in the list when it’s ready.'),
+        make: async () => { if (await askTravel(items, picked, null, choice)) openTravelList(); else draw(); },
+      }));
   }
   travelOverlay(opener, draw);
 }
 
 // An episode that's still downloading: pick a size now, the server makes the copy as soon as it lands (ebi 2026-12-14).
 function openTravelWait({ show, tmdbId, season, episode, title }, opener) {
-  const sizes = [['small', T('Small · 480p'), T('About 230 MB per half hour')], ['standard', T('Standard · 720p'), T('About 520 MB per half hour')]];
+  let picked = null;
   function draw() {
     const waiting = (q) => travelView.items.find((i) => i.kind === 'wait' && i.title === title && i.quality === q);
+    picked ||= TRAVEL_SIZES.find((s) => waiting(s.quality))?.quality || 'standard';
+    const mine = waiting(picked);
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),
       h('p', { class: 'muted picker-sub' }, title),
-      h('ul', { class: 'rows travel-list' }, sizes.map(([quality, label, note]) => h('li', { class: 'row travel-row' },
-        h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, label),
-          h('div', { class: 'row-meta' }, [note, waiting(quality) && T('Starts when the download finishes')].filter(Boolean).map((t) => h('span', {}, t)))),
-        h('div', { class: 'row-actions' }, waiting(quality) ? null : h('button', { type: 'button', class: 'chip', onclick: async (e) => {
-          e.currentTarget.disabled = true;
-          try { travelView.items = (await api('/api/travel/wait', jsonPost({ show, tmdbId, season, episode, title, quality }))).items; travelView.loaded = true; } catch (err) { toast(err.message); }
+      h('div', { class: 'travel-sizes', role: 'radiogroup', 'aria-label': T('Size') }, TRAVEL_SIZES.map((s) => travelSizeCard({
+        ...s, selected: s.quality === picked, onPick: () => { picked = s.quality; draw(); }, meta: [T(s.per), T(TRAVEL_NOTES[s.quality])],
+        badge: waiting(s.quality) ? travelBadge('waiting') : '' }))),
+      travelAction(mine ? { ...mine, state: 'waiting' } : { state: 'none' }, {
+        makeLabel: T('Make it when it’s downloaded'),
+        hint: T('This episode is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).'),
+        make: async () => {
+          try { travelView.items = (await api('/api/travel/wait', jsonPost({ show, tmdbId, season, episode, title, quality: picked }))).items; travelView.loaded = true; } catch (err) { toast(err.message); }
           draw();
-        } }, T('Make it when ready')))))),
-      h('p', { class: 'muted travel-note' }, T('This episode is still downloading. Pick a size and the server makes your phone copy as soon as it’s here (with notifications on, you’ll hear when it’s ready). Full quality can be downloaded once it’s finished.')),
-      travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry', onclick: () => openTravelList() }, T('All phone copies')) : '');
+        },
+        cancel: async () => {
+          try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: 'wait', id: mine.id, quality: mine.quality }))).items; } catch (err) { toast(err.message); }
+          draw();
+        },
+      }),
+      travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }
   travelOverlay(opener, draw);
   if (!travelView.loaded) loadTravel();

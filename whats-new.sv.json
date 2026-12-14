@@ -1,4 +1,21 @@
 {
+  "2026-12-14-phone-download-sheet": {
+    "title": "Ny Ladda ner till telefonen",
+    "items": {
+      "Pick a size, press one button": {
+        "title": "Välj storlek, tryck på en knapp",
+        "text": "Ladda ner till telefonen är omgjord: tryck på storleken du vill ha (Standard rekommenderas), så skapar en stor knapp din kopia, visar hur långt den har kommit och hur lång tid som är kvar, och blir Ladda ner när den är klar. Varje storlek visar om din kopia är klar, skapas eller väntar i kön."
+      },
+      "Cancel a copy": {
+        "title": "Avbryt en kopia",
+        "text": "Ångrat dig? En kopia som skapas eller väntar i kön har nu Avbryt."
+      },
+      "Right words for dubbed copies": {
+        "title": "Rätt ord för dubbade kopior",
+        "text": "Storleken 1080p säger inte längre att undertexter är inbrända när du valt dubb, och en storlek som väntar i kön visar fortfarande hur stor den blir."
+      }
+    }
+  },
   "2026-12-14-phone-downloads-smoother": {
     "title": "Ladda ner till telefonen, smidigare",
     "items": {
