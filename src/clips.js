@@ -348,6 +348,7 @@ export async function listClips() {
   return { configured: clipsConfigured(), clips: (await scan()).map((c) => ({ ...c, rel: undefined, share: shareState(c), editing: editing(c.id) })) };
 }
 export const clipFile = async (id) => fullPath((await byId(id)).rel);
+export async function clipDownload(id) { const c = await byId(id); return { file: fullPath(c.rel), title: c.title || path.basename(c.rel, path.extname(c.rel)) }; }
 export async function camFile(id) {
   const c = await byId(id);
   if (!c.cam) throw Object.assign(new Error('This clip has no camera.'), { status: 404 });

@@ -1955,6 +1955,7 @@ export default {
   "Clip renamed": "Klippet har bytt namn",
   "Play {0}": "Spela {0}",
   "Edit {0}": "Redigera {0}",
+  "Download (original quality)": "Ladda ner (originalkvalitet)",
   "Share": "Dela",
   "Couldn’t prepare it: {0}": "Kunde inte förbereda det: {0}",
   "Preparing for Discord…": "Förbereder för Discord…",

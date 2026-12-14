@@ -13867,6 +13867,7 @@ function clipTitle(c) {
       card?.querySelector('.clip-thumb')?.setAttribute('aria-label', T('Play {0}', c.title));
       card?.querySelector('.clip-delete')?.setAttribute('aria-label', T('Delete {0}', c.title));
       card?.querySelector('.clip-trim')?.setAttribute('aria-label', T('Edit {0}', c.title));
+      card?.querySelector('.clip-download')?.setAttribute('aria-label', T('Download {0}', c.title));
     },
   });
 }
@@ -13899,6 +13900,11 @@ function clipCard(c) {
   });
   // a camera edit renders for a few minutes: say so on the clip, or it looks like nothing happened
   if (c.editing) actions.unshift(h('span', { class: 'muted clip-working clip-editing', role: 'status' }, T('Adding your camera… {0}%', Math.round(c.editing.progress * 100))));
+  // Download (Oliver 2026-12-15): the original file, untouched. The iPhone home-screen app can't download, so it
+  // hands a signed link to Safari (like Download to phone); everywhere else it's a plain download.
+  const dlHref = iosHomeScreen() && c.saveUrl ? `x-safari-${new URL(c.saveUrl, location.origin).href}` : `/api/clips/${c.id}/download`;
+  actions.push(h('a', { class: 'icon-btn clip-download', href: dlHref, ...(dlHref.startsWith('x-safari-') ? {} : { download: '' }),
+    'aria-label': T('Download {0}', c.title), title: T('Download (original quality)'), onclick: () => savedWhere() }));
   actions.push(h('button', { class: 'icon-btn clip-trim', 'aria-label': T('Edit {0}', c.title), title: T('Edit: trim or cut out parts (no quality loss)'), onclick: (e) => openTrim(c, e.currentTarget) }));
   actions.push(del);
   if (s?.ready) thumb.append(h('span', { class: 'clip-badge' }, T('Shared')));
@@ -13910,6 +13916,7 @@ function clipCard(c) {
   const un = $('.clip-unshare', card);
   if (un) un.innerHTML = UNLINK_ICON;
   $('.clip-delete', card).innerHTML = ICONS.trash;
+  $('.clip-download', card).innerHTML = ICONS.download;
   $('.clip-trim', card).innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.5 20 18M8.6 16.5 20 6"/></svg>';
   return card;
 }

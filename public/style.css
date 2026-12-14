@@ -2617,8 +2617,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .clip-actions .retry svg { flex: none; width: 18px; height: 18px; }
 .clip-actions .icon-btn { flex: none; }
 .clip-btn-label { overflow: hidden; text-overflow: ellipsis; }
-/* Narrow card, or "Delete?" taking extra room: Copy link shows just its icon. */
-@container (max-width: 299px) { .clip-copy .clip-btn-label { display: none; } }
+/* Narrow card (four icon buttons since Download), or "Delete?" taking extra room: Copy link shows just its icon. */
+@container (max-width: 349px) { .clip-copy .clip-btn-label { display: none; } }
 .clip-actions:has(.is-sure) .clip-copy .clip-btn-label { display: none; }
 .clip-working { flex: 1; font-size: 14px; }
 .clip-error { flex-basis: 100%; font-size: 14px; }

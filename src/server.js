@@ -4451,7 +4451,7 @@ function verifiedPlayPath(pathname) {
 
 // Signed download links (ebi 2026-12-14): an iPhone home-screen app has no downloads and no Safari sign-in, so the
 // page opens these in Safari instead. One person's phone copy (t-<key>) or a file at full quality (lib-/dl-<id>).
-const SAVE_LINK = /^\/play\/save\/(\d{1,9})\/(t-[a-f0-9]{24}|(?:lib|dl)-[A-Za-z0-9_-]{1,1000})\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/;
+const SAVE_LINK = /^\/play\/save\/(\d{1,9})\/(t-[a-f0-9]{24}|c-[\w-]{16}|(?:lib|dl)-[A-Za-z0-9_-]{1,1000})\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/;
 function saveLink(userId, target, name) {
   const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;
   return `/play/save/${userId}/${target}/${exp}/${signPlay('save', `${userId}:${target}`, 'save', exp)}/${encodeURIComponent(name)}`;
@@ -4463,6 +4463,13 @@ function verifiedSaveLink(pathname) {
   const expected = signPlay('save', `${uid}:${target}`, 'save', exp);
   if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   return { userId: Number(uid), target, exp: Number(exp) };
+}
+// Clip download (Oliver 2026-12-15, to get clips on his phone): the original file as it is, nothing re-encoded.
+// Track 1 is the mix, which is what phones play; AV1 plays on recent iPhones and Androids.
+async function sendClipDownload(req, res, id) {
+  const { file, title } = await clips.clipDownload(id);
+  const name = `${title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 150)}${path.extname(file).toLowerCase() || '.mp4'}`;
+  return sendVideo(req, res, file, { headers: { 'Content-Disposition': attachment(name) }, label: `Clip download · ${title}` });
 }
 async function handleSave(req, res, url) {
   const link = verifiedSaveLink(url.pathname);
@@ -4480,6 +4487,10 @@ async function handleSave(req, res, url) {
     }
     const name = travelName(row.title, row.quality);
     return sendVideo(req, res, travel.filePath(key), { headers: { 'Content-Type': 'video/mp4', 'Content-Disposition': attachment(name) }, label: `Phone copy · ${row.title}` });
+  }
+  if (link.target.startsWith('c-')) { // a clip, untouched (clips are the owner's: still checked per link)
+    if (!user.canSeeClips) throw new HttpError(403, 'Only the server’s owner can see clips.');
+    return sendClipDownload(req, res, link.target.slice(2));
   }
   const [, kind, id] = /^(lib|dl)-(.+)$/.exec(link.target);
   const served = converter.preferConverted(await sourceFile(kind, id));
@@ -6880,7 +6891,11 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/clips' || p.startsWith('/api/clips/')) {
     if (!canSeeClips(req)) throw new HttpError(403, 'Only the server’s owner can see clips.');
-    if (p === '/api/clips') return sendJson(res, 200, await clips.listClips());
+    if (p === '/api/clips') {
+      const list = await clips.listClips(), uid = accounts.userFor(req).id;
+      // signed links for the iPhone home-screen app, which downloads through Safari (see handleSave)
+      return sendJson(res, 200, { ...list, clips: list.clips.map((c) => ({ ...c, saveUrl: saveLink(uid, `c-${c.id}`, `${c.id}.mp4`) })) });
+    }
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/thumb\.jpg$/))) {
       let data;
       try { data = await fs.promises.readFile(await clips.thumbnail(m[1])); } catch { throw new HttpError(404, 'No picture for this clip.'); }
@@ -6888,6 +6903,7 @@ async function handleApi(req, res, url) {
       return res.end(data);
     }
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/video$/))) return sendVideo(req, res, await clips.clipFile(m[1]));
+    if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/download$/))) return sendClipDownload(req, res, m[1]);
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/preview(?:\/(\d{1,4})\.jpg)?$/))) return sendPreview(res, await clips.clipFile(m[1]), m[2]);
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/keyframes$/))) return sendJson(res, 200, await clips.trimInfo(m[1]));
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/cam$/))) return sendVideo(req, res, await clips.camFile(m[1]));
