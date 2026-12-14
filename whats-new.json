@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-14-comics-front-page",
+  "date": "2026-12-14",
+  "title": "Comics has a new front page",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "A front page like a comics magazine",
+      "text": "Comics opens on a big cover story that turns by itself (tap the thumbnails or the arrows to flip), then Latest updates with the last three chapters under each series, Trending this week and Finished series on the side, and a row for everything you follow. Tap Start reading to jump straight into chapter 1."
+    },
+    {
+      "kind": "new",
+      "title": "Browse by type and genre",
+      "text": "At the bottom of Comics: pick manga, manhwa or manhua from their own cards, see the most read series in each big genre, or open any genre from the contents list."
+    },
+    {
+      "kind": "new",
+      "title": "Your reader's card",
+      "text": "A little card at the end of the page shows what you're reading, where you are and how many new chapters are waiting. Latest updates can also show only the series you follow."
+    }
+  ]
+},
+{
   "id": "2026-12-14-reading-revamp",
   "date": "2026-12-14",
   "title": "Books and Comics: a much better way to read",

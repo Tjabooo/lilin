@@ -202,7 +202,6 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let discGone = false;         // a server from before the front page (until it restarts): the old page
   let list = null;              // See all, or a genre: { title, id | genre | latest, sort, items, page, more, busy, error }
   let listIO = null;
-  let genresOpen = false;
   let prefsOpen = false;
   let searching = false;
   let latestPage = 1;
@@ -368,29 +367,336 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const e = disc.get(kind);
     const dd = e?.data;
     const shelf = data.shelf || { reading: [], following: [] };
+    if (dd) return osHome(dd, shelf);
+    // The front page is still on its way (or failed): your shelves and the new chapters meanwhile.
     const out = [];
-    if (dd?.hero?.length) out.push(chartHero(dd.hero, dd.topTitle));
-    else if (!dd && !e?.error) out.push(h('div', { class: 'mg-skel-hero' }));
+    if (!e?.error) out.push(h('div', { class: 'mg-skel-hero' }));
     if (shelf.reading.length) out.push(shelfGrid('reading', T('Continue reading'), shelf.reading, (m) => continueCard(m)));
     if (shelf.following.length) out.push(rail(T('Following'), shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null))));
-    if (!dd) {
-      if (e?.error) out.push(h('p', { class: 'mg-note' }, e.error));
-      else out.push(skeleton());
-      const l = latestRail(); if (l) out.push(l);
-      return out;
-    }
-    if (dd.genres?.length) out.push(genreStrip(dd.genres));
-    if (dd.top.length) {
-      const ul = h('ul', { class: 'shelf-items mg-rail mg-top', tabindex: '0', 'aria-label': T('Top 10') },
-        dd.top.map((c, i) => h('li', {}, h('span', { class: 'mg-rank-big', 'aria-hidden': 'true' }, String(i + 1)), chartCard(c))));
-      out.push(railOf(`${T('Top 10')} · ${T(dd.topTitle)}`, ul, () => openList({ id: dd.topId, title: T(dd.topTitle) })));
-    }
-    dd.rows.forEach((r, i) => {
-      out.push(rail(T(r.title), r.items.map((c) => chartCard(c)), () => openList({ id: r.id, title: T(r.title) })));
-      if (i === 0) { const l = latestRail(); if (l) out.push(l); }
-    });
-    if (!dd.rows.length) { const l = latestRail(); if (l) out.push(l); }
+    if (e?.error) out.push(h('p', { class: 'mg-note' }, e.error));
+    else out.push(skeleton());
+    const l = latestRail(); if (l) out.push(l);
     return out;
+  }
+
+  // ---------- the front page (laid out like a comics magazine: cover story, latest, trending, rows, an index) ----------
+
+  // The little vertical stamp before each heading, as on a Japanese magazine's contents page.
+  const stamp = (txt) => h('span', { class: 'os-stamp', lang: 'ja', 'aria-hidden': 'true' }, txt);
+  function osHead(st, title, { lede = null, actions = [], id = null } = {}) {
+    return h('div', { class: 'os-sec-head' },
+      h('div', { class: 'os-sec-text' },
+        h('div', { class: 'os-stamped' }, stamp(st), h('h2', { class: 'os-h2', id }, title)),
+        lede ? h('p', { class: 'os-lede' }, lede) : null),
+      actions.length ? h('div', { class: 'os-sec-actions' }, actions) : null);
+  }
+  const seeAll = (label, onclick) => h('button', { type: 'button', class: 'os-see-all', onclick }, label || T('See all'), svg('next'));
+  const badge = (k) => (k ? h('b', { class: `os-badge os-badge-${k.toLowerCase()}` }, k) : null);
+  const osCover = (m, cls = '') => h('span', { class: `os-cover ${cls}`.trim() },
+    h('span', { class: 'os-cover-empty', 'aria-hidden': 'true' }, m.title),
+    m.cover ? h('img', { src: m.cover, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.remove(); } }) : null);
+  const ISSUE_ONE = Date.UTC(2026, 11, 13); // the day Comics opened: issue No. 1
+  const ago = (ms) => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? T('just now') : m < 60 ? T('{0} min ago', m) : T('{0} h ago', Math.round(m / 60)); };
+  const chNo = (c) => (c.number != null ? `${T('Ch')} ${c.number}` : shortName(c.name));
+  const shortWhen = (ms) => {
+    if (!ms) return '';
+    const m = Math.round((Date.now() - ms) / 60000);
+    if (m < 60) return `${Math.max(1, m)}m`;
+    if (m < 1440) return `${Math.round(m / 60)}h`;
+    if (m < 7 * 1440) return `${Math.round(m / 1440)}d`;
+    return new Date(ms).toLocaleDateString(locale, { month: 'short', day: 'numeric', ...(Date.now() - ms > 300 * DAY ? { year: 'numeric' } : {}) });
+  };
+  const STATUS = () => ({ ongoing: T('Ongoing'), completed: T('Finished'), hiatus: T('On hiatus'), cancelled: T('Cancelled') });
+  // Everything the page knows about, for the format fans and the finished list.
+  function pool(dd) {
+    const seen = new Set(), out = [];
+    const add = (m) => { const k = titleKey(m.title); if (m.cover && k && !seen.has(k)) { seen.add(k); out.push(m); } };
+    [dd.hero, dd.top, ...dd.rows.map((r) => r.items)].forEach((l) => (l || []).forEach(add));
+    for (const e of disc.values()) if (e.data) [e.data.top, ...e.data.rows.map((r) => r.items)].forEach((l) => (l || []).forEach(add));
+    (data?.latest || []).forEach(add);
+    return out;
+  }
+
+  function osHome(dd, shelf) {
+    const out = [];
+    if (dd.hero?.length) out.push(osHero(dd.hero), osDateline(dd.hero[osHeroAt % dd.hero.length] || dd.hero[0]));
+    if (shelf.reading.length) {
+      const r = osRail(shelf.reading.map((m) => continueCard(m)), T('Continue reading'));
+      out.push(h('section', { class: 'os-sec' }, osHead('続き', T('Continue reading'), { lede: T('Right where you left off'), actions: [r.arrows] }), r.ul));
+    }
+    out.push(h('div', { class: 'os-split' }, osLatest(shelf), h('aside', { class: 'os-side' }, osTrending(dd), osFinished(dd))));
+    if (shelf.following.length) {
+      const r = osRail(shelf.following.map((m) => osPoster(m, { corner: m.unread ? T('{0} new', m.unread) : null, hot: Boolean(m.unread), sub: m.recent?.[0] ? chNo(m.recent[0]) : null })), T('Following'));
+      out.push(h('section', { class: 'os-sec' }, osHead('愛読', T('Following'), { lede: T('New chapters download by themselves'), actions: [r.arrows] }), r.ul));
+    }
+    if (dd.top.length) out.push(osRow({ id: dd.topId, title: dd.topTitle, items: dd.top }, '人気', true));
+    dd.rows.forEach((r) => out.push(osRow(r)));
+    out.push(osBrowse(dd), osCard(shelf));
+    return out;
+  }
+
+  // The cover story: one big slide at a time, a dock of thumbnails in the corner, turning by itself.
+  // Kept across redraws (the page redraws while chapters fill in): a slide stays its full 8 s whatever happens.
+  const HERO_MS = 8000;
+  let osHeroAt = 0, osHeroPaused = false, osHeroTimer = null, osHeroDue = 0;
+  function osHero(items) {
+    items = items.slice(0, 6);
+    if (osHeroAt >= items.length) osHeroAt = 0;
+    const slides = items.map((m, i) => h('article', { class: 'os-slide', 'aria-hidden': String(i !== osHeroAt), 'aria-label': m.title },
+      h('span', { class: 'os-slide-art' },
+        m.banner ? h('img', { class: 'os-slide-bg', src: m.banner, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' })
+          : [h('img', { class: 'os-slide-bg blur', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' }),
+            h('img', { class: 'os-slide-cover', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' })]),
+      h('div', { class: 'os-slide-body' },
+        h('p', { class: 'os-slide-meta' }, badge(m.kind),
+          [STATUS()[m.status], m.chapters ? T('{0} chapters', m.chapters) : null, m.score ? `★ ${m.score.toFixed(1)}` : null].filter(Boolean).map((x) => h('span', {}, x))),
+        h('h2', { class: 'os-slide-title' }, m.title),
+        m.desc ? h('p', { class: 'os-slide-desc' }, m.desc) : (m.genres?.length ? h('p', { class: 'os-slide-desc' }, m.genres.map((g) => T(g)).join(' · ')) : null),
+        h('div', { class: 'os-slide-actions' },
+          h('button', { type: 'button', class: 'os-btn os-btn-accent', tabindex: i === osHeroAt ? null : '-1', onclick: () => openSeries(m, { read: true }) },
+            svg('play'), h('span', {}, T('Start reading')), shelfMark(m.id) ? null : h('span', { class: 'os-btn-hint' }, T('Chapter 1'))),
+          h('button', { type: 'button', class: 'os-btn', tabindex: i === osHeroAt ? null : '-1', onclick: () => openSeries(m) }, T('Details'), svg('next'))))));
+    const thumbs = items.map((m, i) => h('button', {
+      type: 'button', class: 'os-thumb', 'aria-label': m.title, 'aria-current': String(i === osHeroAt), onclick: () => go(i),
+    }, h('img', { src: m.cover, alt: '', loading: 'lazy', decoding: 'async' }), h('i', { class: 'os-thumb-bar' }, h('i', { class: 'os-thumb-fill' }))));
+    const no = h('b', {}, String(osHeroAt + 1));
+    const pause = h('button', { type: 'button', class: 'os-dock-btn', 'aria-label': T('Pause'), onclick: () => { osHeroPaused = !osHeroPaused; sync(true); } });
+    const root = h('section', { class: 'os-hero', 'aria-roledescription': 'carousel', 'aria-label': T('Cover story') },
+      h('div', { class: 'os-slides' }, slides),
+      h('div', { class: 'os-dock' },
+        h('div', { class: 'os-thumbs' }, thumbs),
+        pause,
+        h('button', { type: 'button', class: 'os-dock-btn', 'aria-label': T('Previous'), onclick: () => go(osHeroAt - 1) }, svg('prev')),
+        h('span', { class: 'os-dock-no' }, `${T('No.')} `, no),
+        h('button', { type: 'button', class: 'os-dock-btn', 'aria-label': T('Next'), onclick: () => go(osHeroAt + 1) }, svg('next'))));
+    function sync(restart = false) {
+      slides.forEach((s, i) => { s.setAttribute('aria-hidden', String(i !== osHeroAt)); s.querySelectorAll('button').forEach((b) => { if (i === osHeroAt) b.removeAttribute('tabindex'); else b.tabIndex = -1; }); });
+      thumbs.forEach((t, i) => t.setAttribute('aria-current', String(i === osHeroAt)));
+      no.textContent = String(osHeroAt + 1);
+      pause.replaceChildren(svg(osHeroPaused ? 'play' : 'pause'));
+      pause.setAttribute('aria-label', osHeroPaused ? T('Play') : T('Pause'));
+      root.classList.toggle('paused', osHeroPaused);
+      const line = root.parentNode?.querySelector('.os-cover-line b + span');
+      if (line) line.textContent = items[osHeroAt].title;
+      // The bar under the current thumbnail runs for as long as the slide stays.
+      const now = Date.now();
+      if (restart || osHeroDue < now) osHeroDue = now + HERO_MS;
+      const left = osHeroDue - now;
+      thumbs.forEach((t, i) => { const f = t.querySelector('.os-thumb-fill'); f.style.animation = 'none'; void f.offsetWidth; f.style.animation = i === osHeroAt ? `os-bar ${HERO_MS}ms linear -${HERO_MS - left}ms forwards` : 'none'; });
+      clearTimeout(osHeroTimer);
+      if (!osHeroPaused) osHeroTimer = setTimeout(() => { if (!root.isConnected) return; if (active && !document.hidden) go(osHeroAt + 1); else sync(true); }, left);
+    }
+    function go(i) { osHeroAt = (i + items.length) % items.length; sync(true); }
+    // Swipe on a phone.
+    let x0 = null;
+    root.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    root.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) go(osHeroAt + (dx < 0 ? 1 : -1)); });
+    root.addEventListener('mouseenter', () => { clearTimeout(osHeroTimer); root.classList.add('held'); });
+    root.addEventListener('mouseleave', () => { root.classList.remove('held'); sync(true); });
+    requestAnimationFrame(sync);
+    return root;
+  }
+
+  function osDateline(m) {
+    const now = new Date();
+    const issue = Math.max(1, Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - ISSUE_ONE) / DAY) + 1);
+    const date = now.toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    const n = data.sources.length;
+    return h('div', { class: 'os-dateline-top' },
+      h('p', { class: 'os-cover-line' },
+        h('span', {}, h('b', {}, T('Cover story')), h('span', {}, m.title)),
+        h('span', {}, `${T('Today’s issue')} `, h('b', { class: 'os-accent' }, `${T('No.')} ${issue}`), `, ${date}`)),
+      h('p', { class: 'os-facts' },
+        [n === 1 ? T('1 source') : T('{0} sources', n), T('Manga, manhwa and manhua'), T('Charts from Asura Scans and AniList'),
+          data.shelf?.following?.length ? T('{0} following', data.shelf.following.length) : null].filter(Boolean).map((x) => h('span', {}, x)),
+        h('button', { type: 'button', class: 'os-link', onclick: () => { prefsOpen = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, T('Reading settings'))));
+  }
+
+  // Latest updates: the newest chapter on top as a big card, then a grid with the last three chapters under each.
+  let osScope = 'all';
+  function osLatest(shelf) {
+    const following = new Set(shelf.following.map((m) => m.id));
+    let items = ofKind([...data.latest, ...moreLatest]);
+    if (osScope === 'following') items = items.filter((m) => following.has(m.id));
+    items = items.slice(0, 19);
+    const today = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' });
+    const scope = h('span', { class: 'os-switch', role: 'group', 'aria-label': T('Latest updates') },
+      [['all', T('Everything')], ['following', T('Following')]].map(([v, label]) => h('button', {
+        type: 'button', class: 'os-switch-tab', 'aria-pressed': String(osScope === v), onclick: () => { osScope = v; render(); },
+      }, label)));
+    const body = items.length
+      ? h('ul', { class: 'os-grid', 'aria-label': T('Latest updates') }, items.map((m, i) => (i === 0 ? osLead(m) : osUpdate(m))))
+      : h('p', { class: 'os-none' }, osScope === 'following' ? T('Nothing new from the series you follow right now.') : loading ? T('Loading…') : T('Nothing new right now.'));
+    return h('section', { class: 'os-latest', 'aria-labelledby': 'os-latest-title' },
+      osHead('新着', T('Latest updates'), { id: 'os-latest-title', actions: [seeAll(null, () => openList({ latest: true, title: T('Latest updates') }))] }),
+      h('div', { class: 'os-dateline' },
+        h('b', {}, today),
+        h('span', { class: 'os-live' }, T('Updated {0}', ago(loadedAt || Date.now()))),
+        h('span', { class: 'os-scope' }, kind || T('Every type')),
+        scope),
+      data.down?.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', data.down.join(', '))) : null,
+      body);
+  }
+  const fresh = (c) => c?.date && Date.now() - c.date < DAY;
+  const osUnits = (m, n = 3) => h('ul', { class: 'os-units' }, (m.recent || []).slice(0, n).map((c) => h('li', {},
+    h('button', { type: 'button', class: 'os-unit', title: c.name, onclick: () => openReader(c.id, { id: m.id, title: m.title, kind: m.kind }) },
+      h('span', { class: 'os-unit-label' }, fresh(c) ? h('i', { class: 'os-dot', 'aria-label': T('New') }) : null, h('span', {}, chNo(c))),
+      h('time', {}, shortWhen(c.date))))));
+  function osLead(m) {
+    const c = m.recent?.[0];
+    return h('li', { class: 'os-lead' },
+      h('button', { type: 'button', class: 'os-lead-art', 'aria-label': m.title, onclick: () => openSeries(m) }, osCover(m), h('span', { class: 'os-corner tl' }, badge(m.kind))),
+      h('div', { class: 'os-lead-body' },
+        h('p', { class: 'os-kicker' }, h('b', {}, T('Newest')), c?.date ? ` · ${shortWhen(c.date)}` : ''),
+        h('h3', { class: 'os-lead-title' }, h('button', { type: 'button', onclick: () => openSeries(m) }, m.title)),
+        h('p', { class: 'os-lead-facts' }, [m.kind, STATUS()[m.status], m.source].filter(Boolean).map((x) => h('span', {}, x))),
+        osUnits(m)));
+  }
+  function osUpdate(m) {
+    return h('li', { class: 'os-card' },
+      h('button', { type: 'button', class: 'os-card-link', onclick: () => openSeries(m) },
+        h('span', { class: 'os-art' }, osCover(m), h('span', { class: 'os-corner tl' }, badge(m.kind))),
+        h('span', { class: 'os-title' }, m.title)),
+      m.recent?.length ? osUnits(m) : h('p', { class: 'os-wait' }, T('Checking chapters…')));
+  }
+
+  function osTrending(dd) {
+    const items = dd.top.slice(0, 8);
+    if (!items.length) return null;
+    return h('section', { class: 'os-side-block' },
+      osHead('話題', T('Trending this week'), { actions: [seeAll(T('Top 10'), () => openList({ id: dd.topId, title: T(dd.topTitle) }))] }),
+      h('ol', { class: 'os-trend' }, items.map((m, i) => h('li', {},
+        h('button', { type: 'button', class: 'os-trend-row', onclick: () => openSeries(m) },
+          h('b', { class: `os-rank${i < 3 ? ' os-rank-top' : ''}` }, String(i + 1)),
+          h('span', { class: 'os-trend-title' }, m.title),
+          h('span', { class: 'os-move' }, shelfMark(m.id) || (m.score ? `★ ${m.score.toFixed(1)}` : kind ? '' : m.kind || '')))))));
+  }
+  function osFinished(dd) {
+    const items = pool(dd).filter((m) => m.status === 'completed' && (!kind || m.kind === kind)).slice(0, 6);
+    if (!items.length) return null;
+    return h('section', { class: 'os-side-block' },
+      osHead('完結', T('Finished series'), { lede: T('Start to finish, nothing to wait for') }),
+      h('ul', { class: 'os-texture' }, items.map((m) => h('li', {},
+        h('button', { type: 'button', class: 'os-texture-row', onclick: () => openSeries(m) },
+          h('img', { class: 'os-texture-bg', src: m.banner || m.cover, alt: '', loading: 'lazy', decoding: 'async' }),
+          osCover(m, 'os-texture-thumb'),
+          h('span', { class: 'os-texture-text' },
+            h('span', { class: 'os-texture-title' }, m.title),
+            h('span', { class: 'os-texture-meta' }, badge(m.kind), m.chapters ? T('{0} chapters', m.chapters) : m.score ? `★ ${m.score.toFixed(1)}` : null)))))));
+  }
+
+  // A sideways row with its own arrows (a mouse wheel can't scroll sideways).
+  // Returns the row and its arrows (they sit in the section's heading).
+  function osRail(cards, label) {
+    const ul = h('ul', { class: 'os-rail', tabindex: '0', 'aria-label': label }, cards.map((c) => h('li', {}, c)));
+    const prev = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Previous'), disabled: true, onclick: () => ul.scrollBy({ left: -ul.clientWidth * 0.9, behavior: 'smooth' }) }, svg('prev'));
+    const next = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Next'), onclick: () => ul.scrollBy({ left: ul.clientWidth * 0.9, behavior: 'smooth' }) }, svg('next'));
+    const upd = () => { prev.disabled = ul.scrollLeft < 4; next.disabled = ul.scrollLeft + ul.clientWidth >= ul.scrollWidth - 4; };
+    ul.addEventListener('scroll', upd, { passive: true });
+    requestAnimationFrame(upd);
+    return { ul, arrows: h('span', { class: 'os-arrows' }, prev, next) };
+  }
+  function osPoster(m, { corner = null, hot = false, sub = null } = {}) {
+    const mark = shelfMark(m.id);
+    return h('button', { type: 'button', class: 'os-poster', title: m.title, onclick: () => openSeries(m) },
+      h('span', { class: 'os-art' }, osCover(m),
+        h('span', { class: 'os-corner tl' }, badge(m.kind)),
+        corner || mark || m.chapters ? h('span', { class: `os-corner br${hot ? ' hot' : ''}` }, h('b', { class: 'os-badge plain' }, corner || mark || `${T('Ch')} ${m.chapters}`)) : null),
+      h('span', { class: 'os-title' }, m.title),
+      h('span', { class: 'os-sub' }, sub || [m.score ? `★ ${m.score.toFixed(1)}` : null, m.genres?.[0] ? T(m.genres[0]) : null].filter(Boolean).join(' · ') || m.source || ''));
+  }
+  const ROW_STAMP = (id) => (/rat/.test(id) ? '評価' : /trending/.test(id) ? '注目' : /finished/.test(id) ? '完結' : /genre|:[a-z]+$/.test(id) && !/:(JP|KR|CN|any)$/.test(id) ? '特集' : '人気');
+  const ROW_LEDE = (id) => (id.startsWith('asura:') ? T('From Asura Scans') : id.startsWith('al:') ? T('From AniList readers') : null);
+  function osRow(r, st = null, ranked = false) {
+    const title = T(r.title);
+    const cards = r.items.map((m, i) => (ranked
+      ? h('span', { class: 'os-ranked' }, h('b', { class: 'os-rank-big', 'aria-hidden': 'true' }, String(i + 1)), osPoster(m))
+      : osPoster(m)));
+    const row = osRail(cards, title);
+    return h('section', { class: 'os-sec' },
+      osHead(st || ROW_STAMP(r.id), ranked ? `${T('Top 10')} · ${title}` : title, { lede: ROW_LEDE(r.id), actions: [row.arrows, seeAll(null, () => openList({ id: r.id, title }))] }),
+      row.ul);
+  }
+
+  // Browse by type and genre: a fan of covers per type, a few big genres with their top three, then the index.
+  const FORMAT = () => [
+    { k: 'Manga', word: 'マンガ', lede: T('Comics from Japan') },
+    { k: 'Manhwa', word: '만화', lede: T('Comics and webtoons from Korea') },
+    { k: 'Manhua', word: '漫画', lede: T('Comics from China') },
+    { k: '', word: 'Comics · 漫画', name: T('Everything'), lede: T('All three, mixed') },
+  ];
+  const genreArt = new Map(); // `${kind}|${genre}` → items | 'busy' | 'error'
+  let genreQueue = Promise.resolve();
+  function osBrowse(dd) {
+    const all = pool(dd);
+    const formats = h('div', { class: 'os-formats' }, FORMAT().map((f) => {
+      const covers = (f.k ? all.filter((m) => m.kind === f.k) : all).slice(0, 3);
+      return h('button', { type: 'button', class: 'os-format', 'aria-pressed': String(kind === f.k), onclick: () => { if (kind !== f.k) setKind(f.k); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+        h('span', { class: 'os-format-mark', lang: f.k === 'Manhwa' ? 'ko' : f.k === 'Manhua' ? 'zh' : 'ja', 'aria-hidden': 'true' }, f.word),
+        h('span', { class: 'os-fan', 'aria-hidden': 'true' }, covers.map((m) => osCover(m))),
+        h('span', { class: 'os-format-foot' },
+          h('span', {}, h('b', {}, f.name || f.k), h('small', {}, f.lede)),
+          kind === f.k ? h('span', { class: 'os-format-on' }, T('Showing')) : svg('next')));
+    }));
+    const big = dd.genres.slice(0, 6).map((g) => osGenre(g));
+    const index = h('ol', { class: 'os-index' }, dd.genres.map((g) => h('li', {},
+      h('button', { type: 'button', class: 'os-index-row', onclick: () => openList({ genre: g.id, title: T(g.name) }) },
+        h('span', {}, T(g.name)), h('i', { 'aria-hidden': 'true' }), svg('next')))));
+    return h('section', { class: 'os-sec os-browse' },
+      osHead('探索', T('Browse by type and genre')),
+      h('h3', { class: 'os-part' }, T('Types')), formats,
+      dd.genres.length ? [h('h3', { class: 'os-part' }, T('Genres'), kind ? h('small', {}, kind) : null), h('div', { class: 'os-genres' }, big),
+        h('h3', { class: 'os-part' }, T('Contents'), h('span', { lang: 'ja', class: 'os-part-ja' }, '目次')), index] : null);
+  }
+  function osGenre(g) {
+    const key = `${kind}|${g.id}`, k = kind;
+    const art = h('span', { class: 'os-genre-art' });
+    const fill = () => {
+      const v = genreArt.get(key);
+      const items = Array.isArray(v) ? v.slice(0, 3) : [];
+      art.replaceChildren(...(items.length ? items : [null, null, null]).map((m) => (m
+        ? h('button', { type: 'button', class: 'os-genre-pick', title: m.title, onclick: (e) => { e.stopPropagation(); openSeries(m); } }, osCover(m), h('span', { class: 'os-sub' }, m.title))
+        : h('span', { class: 'os-genre-pick' }, h('span', { class: 'os-cover skel' })))));
+    };
+    fill();
+    const block = h('article', { class: 'os-genre' },
+      h('button', { type: 'button', class: 'os-genre-text', onclick: () => openList({ genre: g.id, title: T(g.name) }) },
+        h('b', {}, T(g.name)), h('small', {}, k ? T('Most read {0}', k.toLowerCase()) : T('Most read right now')), h('span', { class: 'os-see-all' }, T('See all'), svg('next'))),
+      art);
+    // Its top three load once it scrolls into view, one genre at a time (the charts have rate limits).
+    if (!genreArt.has(key)) {
+      const io = new IntersectionObserver((es) => {
+        if (!es.some((x) => x.isIntersecting) || genreArt.has(key)) return;
+        io.disconnect();
+        genreArt.set(key, 'busy');
+        genreQueue = genreQueue.then(() => api(`/api/manga/row?genre=${encodeURIComponent(g.id)}&kind=${encodeURIComponent(k)}&sort=popular&page=1`)
+          .then((r) => { genreArt.set(key, r.items || []); }, () => { genreArt.delete(key); })
+          .then(() => { if (block.isConnected) fill(); }));
+      }, { rootMargin: '300px 0px' });
+      requestAnimationFrame(() => { if (block.isConnected) io.observe(block); });
+    }
+    return block;
+  }
+
+  // Your reader's card: what you're reading, where you are, what's new, on a little index card.
+  function osCard(shelf) {
+    const unread = new Map(shelf.following.map((m) => [m.id, m.unread || 0]));
+    const rows = shelf.reading.slice(0, 4);
+    return h('section', { class: 'os-join' },
+      h('div', { class: 'os-rcard', 'aria-hidden': rows.length ? null : 'true' },
+        h('div', { class: 'os-rcard-head' },
+          h('div', {}, h('b', { class: 'os-rcard-name' }, T('Lilin reader’s card')), h('small', {}, T('Kept on your profile, on every device'))),
+          h('span', { class: 'os-seal', lang: 'ja' }, '読')),
+        h('div', { class: 'os-rcard-cols' }, h('span', {}, T('Series')), h('span', {}, T('Last read')), h('span', {}, T('New'))),
+        (rows.length ? rows : [null, null, null]).map((m, i) => h('button', {
+          type: 'button', class: 'os-rcard-row', disabled: !m, onclick: m ? () => openReader(m.resume.chapterId, { id: m.id, title: m.title, kind: m.kind }) : null,
+        }, h('span', {}, m ? m.title : i === 0 ? T('Your first series goes here') : ''), h('span', {}, m ? shortName(m.resume.name) : ''), h('span', {}, m && unread.get(m.id) ? String(unread.get(m.id)) : '')))),
+      h('div', { class: 'os-join-body' },
+        h('h2', { class: 'os-join-title' }, rows.length ? T('Your card, filled in') : T('Make this card yours')),
+        h('p', {}, T('Everything you read here is kept on your Lilin profile: your place in each chapter, on every device. Follow a series and its new chapters download ahead, ready when you are.')),
+        h('div', { class: 'os-slide-actions' },
+          h('button', { type: 'button', class: 'os-btn os-btn-accent', onclick: () => openImport() }, T('Import from Asura')),
+          h('button', { type: 'button', class: 'os-link', onclick: () => { prefsOpen = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, T('Reading settings')))));
   }
 
   // A sideways row with arrows (app.js's carousel; a plain scrolling row without it).
@@ -414,14 +720,6 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     () => openList({ latest: true, title: T('New chapters') }));
   }
 
-  function genreStrip(genres) {
-    const shown = genresOpen ? genres : genres.slice(0, 10);
-    return h('nav', { class: 'mg-genres-nav', 'aria-label': T('Genres') },
-      shown.map((g) => h('button', { type: 'button', class: 'mg-gchip', onclick: () => openList({ genre: g.id, title: T(g.name) }) }, T(g.name))),
-      genres.length > 10 ? h('button', { type: 'button', class: 'mg-gchip more', 'aria-expanded': String(genresOpen), onclick: () => { genresOpen = !genresOpen; render(); } },
-        genresOpen ? T('Fewer') : T('More genres')) : null);
-  }
-
   // What's on your shelf, for the badge on a chart card.
   function shelfMark(id) {
     if (!id || !data?.shelf) return null;
@@ -438,24 +736,6 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       mark ? h('b', { class: 'mg-badge' }, mark) : null,
       h('span', { class: 'mg-poster-title' }, c.title),
       h('span', { class: 'mg-poster-sub' }, sub || c.src || ''));
-  }
-
-  function chartHero(items, title) {
-    const track = h('div', { class: 'mg-hero-track' }, items.map((m, i) => h('article', { class: 'mg-hero-slide', 'aria-label': m.title },
-      h('img', { class: `mg-hero-bg${m.banner ? ' wide' : ''}`, src: m.banner || m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' }),
-      h('div', { class: 'mg-hero-inner' },
-        h('button', { type: 'button', class: 'mg-hero-cover', onclick: () => openSeries(m), 'aria-label': m.title }, cover(m, 'mg-cover mg-cover-lg')),
-        h('div', { class: 'mg-hero-text' },
-          h('p', { class: 'mg-kicker' }, [`#${i + 1} · ${T(title)}`, m.kind, score(m)].filter(Boolean).join(' · ')),
-          h('h3', { class: 'mg-hero-title' }, m.title),
-          m.genres?.length ? h('p', { class: 'mg-hero-latest' }, m.genres.slice(0, 3).map((g) => T(g)).join(' · ')) : null,
-          m.desc ? h('p', { class: 'mg-hero-desc' }, m.desc) : null,
-          h('div', { class: 'mg-actions' },
-            h('button', { type: 'button', class: 'btn-primary stroke-icon', onclick: () => openSeries(m) }, svg('book'), T('Read'))))))));
-    const step = (d) => track.scrollBy({ left: d * track.clientWidth, behavior: 'smooth' });
-    return h('section', { class: 'mg-hero', 'aria-label': T(title) }, track,
-      h('button', { type: 'button', class: 'mg-hero-nav prev', 'aria-label': T('Previous'), onclick: () => step(-1) }, svg('prev')),
-      h('button', { type: 'button', class: 'mg-hero-nav next', 'aria-label': T('Next'), onclick: () => step(1) }, svg('next')));
   }
 
   // ---------- See all / a genre ----------
@@ -746,10 +1026,10 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
 
   // ---------- the series sheet ----------
-  function openSeries(m) {
+  function openSeries(m, { read = false } = {}) {
     if (sheet) closeSheetNow();
     const el = h('div', { class: 'mg-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': m.title || T('Series') });
-    const s = { id: m.id, el, data: null, error: null, sortNew: true, filter: '', showAll: false, ask: null, busy: false, hint: m };
+    const s = { id: m.id, el, data: null, error: null, sortNew: true, filter: '', showAll: false, ask: null, busy: false, hint: m, read };
     sheet = s;
     document.body.append(el);
     document.documentElement.classList.add('mg-lock');
@@ -772,6 +1052,9 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     try { s.data = await api(`/api/manga/series/${s.id}`); s.error = null; }
     catch (e) { s.error = e.message; }
     if (sheet === s) s.render();
+    // Start reading (the front page's hero): straight into the chapter, with the sheet under it for Back.
+    const start = s.read && s.data && (s.data.resume || s.data.first);
+    if (sheet === s && start?.chapterId) { s.read = false; openReader(start.chapterId, s.data.series); }
   }
 
   function renderSheet(s) {

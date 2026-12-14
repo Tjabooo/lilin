@@ -1,4 +1,21 @@
 {
+  "2026-12-14-comics-front-page": {
+    "title": "Serier har fått en ny förstasida",
+    "items": {
+      "A front page like a comics magazine": {
+        "title": "En förstasida som en serietidning",
+        "text": "Serier öppnar med en stor omslagsserie som byter av sig själv (tryck på miniatyrerna eller pilarna för att bläddra), sedan Senaste uppdateringar med de tre senaste kapitlen under varje serie, Trendar den här veckan och Avslutade serier vid sidan, och en rad för allt du följer. Tryck på Börja läsa för att hoppa rakt in i kapitel 1."
+      },
+      "Browse by type and genre": {
+        "title": "Bläddra efter typ och genre",
+        "text": "Längst ner i Serier: välj manga, manhwa eller manhua från deras egna kort, se de mest lästa serierna i varje stor genre, eller öppna vilken genre som helst från innehållslistan."
+      },
+      "Your reader's card": {
+        "title": "Ditt läskort",
+        "text": "Ett litet kort i slutet av sidan visar vad du läser, var du är och hur många nya kapitel som väntar. Senaste uppdateringar kan också visa bara serierna du följer."
+      }
+    }
+  },
   "2026-12-14-reading-revamp": {
     "title": "Böcker och Serier: ett mycket bättre sätt att läsa",
     "items": {
