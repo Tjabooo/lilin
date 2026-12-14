@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-experiences",
+  "date": "2026-12-14",
+  "title": "Six designs to choose from",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Pick your own Lilin design",
+      "text": "Lilin now comes in six designs, and you choose which one you see: PHASE LOCK (the look you know), Classic (calm and minimal, like Lilin used to be), Cinema (a dark theatre with big posters), Video store (shelves, rental cases and stickers), Magazine (big headlines and feature pages) and Compact (more on screen, every fact in sight). Everything works the same in all of them, and your colour theme comes along. Find them in You → Language and look → Experience. Your pick follows you to every device you sign in on."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-front-page",
   "date": "2026-12-14",
   "title": "A new front page for Books",

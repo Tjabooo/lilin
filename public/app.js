@@ -3657,6 +3657,7 @@ async function applyLive() {
         state.status = await api('/api/status');
         state.me = state.status.me; state.rules = state.status.rules;
         applyTheme(prefs().theme);
+        syncSkin();
         renderTabs(); // e.g. the owner just let them see Activity
       } catch { return; }
       maybeShowWhatsNew(); // e.g. the server came back from an update
@@ -10199,12 +10200,12 @@ function appearanceSection() {
     h('p', { class: 'set-hint' }, T('Only changes how Lilin looks for you, on every device you use.')),
     grid,
     editor,
-    ...(state.me?.isOwner ? experienceSection() : []),
+    ...experienceSection(),
   ];
 }
 
-// Lilin experiences (skins): the same app in another look. Owner preview for now; the choice lives on this device only
-// (localStorage lilin:skin, read by index.html's boot script) and needs a reload, since a skin's motion layer can't unload.
+// Lilin experiences (skins): the same app in another look. Saved on the account (settings.skin) and copied to this device
+// (localStorage lilin:skin, read by index.html's boot script before paint); a change reloads, a skin's motion can't unload.
 const SKINS = [
   ['phase', 'PHASE LOCK', 'Signals, readouts and hard cuts'],
   ['classic', 'Classic', 'Calm and minimal, like it used to be'],
@@ -10215,20 +10216,46 @@ const SKINS = [
 ];
 function experienceSection() {
   const now = document.documentElement.dataset.skin || 'phase';
-  const pick = (key) => {
-    if (key === now) return;
-    try { localStorage.setItem('lilin:skin', key); } catch { /* blocked */ }
+  const pick = async (key) => {
+    if (viewAsUi.viewing()) return; // view as: their look is theirs
+    await saveMe({ skin: key, skinTip: true }, null);
+    renderSkinTip();
+    if (key === now) { renderSettings(); return; }
+    try { localStorage.setItem('lilin:skin', key); sessionStorage.setItem('lilin:skin-synced', key); } catch { /* blocked */ }
     location.reload();
   };
   return [
-    h('h3', { class: 'set-head' }, T('Experience'), ' ', h('span', { class: 'chip' }, T('In preview'))),
-    h('p', { class: 'set-hint' }, T('Only owners see this for now. Switches the look on this device; the page reloads.')),
+    h('h3', { class: 'set-head' }, T('Experience')),
+    h('p', { class: 'set-hint' }, T('The same Lilin in another design. Your colours come along; the page reloads.')),
     h('div', { class: 'skin-picks', role: 'radiogroup', 'aria-label': T('Experience') },
       SKINS.map(([key, name, line]) => h('button', {
         type: 'button', class: 'skin-pick', role: 'radio', 'aria-checked': String(key === now), 'data-skin-pick': key,
         onclick: () => pick(key),
       }, h('strong', {}, key === 'phase' ? name : T(name)), h('span', {}, T(line))))),
   ];
+}
+// The look saved on the account wins over this device's copy: a new device reloads once into it.
+function syncSkin() {
+  if (viewAsUi.viewing()) return;
+  const want = prefs().skin;
+  if (want && want !== (document.documentElement.dataset.skin || 'phase') && SKINS.some(([k]) => k === want)) {
+    try {
+      localStorage.setItem('lilin:skin', want);
+      if (sessionStorage.getItem('lilin:skin-synced') !== want) { sessionStorage.setItem('lilin:skin-synced', want); location.reload(); return; }
+    } catch { /* storage blocked: this device keeps the default */ }
+  }
+  renderSkinTip();
+}
+// The banner under the top bar about the designs: stays until they pick one (any, PHASE LOCK too) or close it.
+function renderSkinTip() {
+  const old = document.getElementById('skin-tip');
+  if (!state.me || viewAsUi.viewing() || prefs().skin || prefs().skinTip) { old?.remove(); return; }
+  if (old || !$('#top')) return;
+  const tip = h('div', { class: 'skin-tip', id: 'skin-tip', role: 'region', 'aria-label': T('Lilin designs') },
+    h('p', { class: 'skin-tip-text' }, h('strong', {}, T('New:')), ' ', T('Lilin comes in six designs now. Pick yours in You → Language and look.')),
+    h('button', { type: 'button', class: 'skin-tip-go', onclick: () => setView('you/look') }, T('Choose a design')),
+    h('button', { type: 'button', class: 'skin-tip-x', 'aria-label': T('Close'), title: T('Close'), onclick: () => { tip.remove(); saveMe({ skinTip: true }, null); } }, '×'));
+  $('#top').append(tip);
 }
 
 const MAX_SIZE_OPTIONS = [[0, T('No limit')], [1, T('1 GB')], [2, T('2 GB')], [4, T('4 GB')], [8, T('8 GB')], [15, T('15 GB')], [30, T('30 GB')], [60, T('60 GB')]];
@@ -13957,6 +13984,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   if (state.me?.canSwitchToUsername && !viewAsUi.viewing() && !sessionStorage.getItem('lilin-username-later')) { showUsernameGate(); return; } // (view as: straight to their Lilin)
   state.rules = state.status.rules;
   applyTheme(prefs().theme);
+  syncSkin();
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab
   await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel()]);
   playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives

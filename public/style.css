@@ -4767,3 +4767,17 @@ html.wrapped-on { overflow: hidden; }
   background: var(--curtain); color: var(--paper); border: 1px solid color-mix(in srgb, var(--paper) 14%, transparent); cursor: pointer; }
 .skin-pick span { font-size: .85em; color: var(--dust); }
 .skin-pick[aria-checked="true"] { border-color: var(--bulb); box-shadow: 0 0 0 1px var(--bulb); }
+
+/* The banner about Lilin's designs, under the top bar: stays until they pick a design or close it (app.js renderSkinTip) */
+.skin-tip { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 6px auto 8px; width: min(100% - 24px, 880px); padding: 8px 8px 8px 16px; border-radius: var(--r-md, 14px);
+  background: var(--curtain); color: var(--paper); border: 1px solid color-mix(in srgb, var(--bulb) 45%, transparent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .28); pointer-events: auto; font-size: .92rem; line-height: 1.35; }
+.skin-tip-text { flex: 1 1 240px; margin: 0; }
+.skin-tip-text strong { color: var(--bulb); }
+.skin-tip-go { flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--bulb); color: var(--velvet); font: inherit; font-weight: 600; }
+.skin-tip-x { flex: none; width: 40px; height: 40px; border-radius: 999px; border: 0; cursor: pointer; background: transparent;
+  color: var(--dust); font-size: 1.5rem; line-height: 1; }
+.skin-tip-x:hover, .skin-tip-x:focus-visible { color: var(--paper); background: color-mix(in srgb, var(--paper) 10%, transparent); }
+.skin-tip-go:focus-visible, .skin-tip-x:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }

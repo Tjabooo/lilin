@@ -1,4 +1,13 @@
 {
+  "2026-12-14-experiences": {
+    "title": "Sex designer att välja mellan",
+    "items": {
+      "Pick your own Lilin design": {
+        "title": "Välj din egen Lilin-design",
+        "text": "Lilin finns nu i sex designer, och du väljer vilken du ser: PHASE LOCK (looken du känner igen), Klassisk (lugn och minimal, som Lilin var förr), Bio (en mörk salong med stora affischer), Videobutiken (hyllor, hyrfodral och prislappar), Tidningen (stora rubriker och reportagesidor) och Kompakt (mer på skärmen, alla fakta synliga). Allt fungerar likadant i alla, och ditt färgtema följer med. Du hittar dem under Du → Språk och utseende → Upplevelse. Ditt val följer med till alla enheter du loggar in på."
+      }
+    }
+  },
   "2026-12-14-books-front-page": {
     "title": "En ny förstasida för Böcker",
     "items": {

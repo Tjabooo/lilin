@@ -41,7 +41,10 @@ const SERVER_DEFAULTS = {
 };
 
 // Per-person preferences (Settings tab).
+// Lilin experiences: same app, another look (public/skins/KEY.css + .js; 'phase' = PHASE LOCK, the default)
+export const SKINS = ['phase', 'classic', 'cinema', 'videostore', 'magazine', 'compact'];
 const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button', skipFiller: 'play', stillWatching: 3, taste: null, home: null,
+  skin: '', skinTip: false, // experiences: the look they picked (public/skins), and whether the banner about it is done
   spoilers: 'on', recap: true, // spoilers: hide later episodes (spoilers.js); previously: the "Last time" card (previously.js)
   pushDownload: true, pushMyList: true, pushEpisode: true, pushWatch: true, pushAgent: true, pushUpdate: true, pushIdea: true,
   pushFriend: true, pushShare: true, pushComment: true, pushChapter: true }; // which notifications they get (push.js)
@@ -432,6 +435,8 @@ export function updateMe(user, patch) {
     name = String(patch.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   }
   if ('theme' in patch) s.theme = cleanTheme(patch.theme);
+  if ('skin' in patch) s.skin = SKINS.includes(patch.skin) ? patch.skin : '';
+  if ('skinTip' in patch) s.skinTip = Boolean(patch.skinTip);
   if ('language' in patch) s.language = ['en', 'sv'].includes(patch.language) ? patch.language : '';
   if ('subLang' in patch) s.subLang = /^[a-z]{2,3}(-[a-z]{2})?$/.test(String(patch.subLang)) ? String(patch.subLang) : '';
   if ('quality' in patch && QUALITIES.includes(patch.quality)) s.quality = patch.quality;
