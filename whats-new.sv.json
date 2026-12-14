@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-right-copy": {
+    "title": "Böcker: rätt bok från Upptäck",
+    "items": {
+      "Discover gets the book you picked": {
+        "title": "Upptäck hämtar boken du valde",
+        "text": "När du hämtade en bok från Upptäck kunde du få en annan bok med liknande titel och nästan samma författarnamn, till exempel en spin-off i stället för klassikern. Nu kontrolleras författaren ordentligt, och studieguider, kommenterade utgåvor och spin-offs väljs bort."
+      }
+    }
+  },
   "2026-12-14-books-page": {
     "title": "Böcker: en snyggare boksida",
     "items": {

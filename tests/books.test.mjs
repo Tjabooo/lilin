@@ -353,3 +353,18 @@ test('reading language: the edition in that language names the book, and either 
   assert.equal(pickCopy([r('en', "Harry Potter and the Philosopher's Stone")], c).id, 'en');
   assert.equal(pickCopy([{ ...r('ru', 'Гарри Поттер и философский камень'), authors: ['Роулинг'] }], { title: 'Гарри Поттер и философский камень', authors: ['Дж. К. Роулинг'] }).id, 'ru', 'other scripts match too');
 });
+
+test('a copy by someone else with the same surname, or a spin-off, is not the book', () => {
+  const book = { title: 'Frankenstein', authors: ['Mary Shelley'] };
+  const r = (id, title, authors, format = 'epub') => ({ id, title, authors, format, download_url: `http://x/${id}` });
+  assert.equal(pickCopy([r('remade', 'Frankenstein Remade', ['Marly Shelley'])], book), null, 'Marly is not Mary');
+  assert.equal(pickCopy([r('koontz', 'Frankenstein: Lost Souls: A Novel', ['Frankenstein, Victor;Koontz, Dean Ray'])], book), null);
+  assert.equal(pickCopy([r('percy', 'Frankenstein', ['Percy Bysshe Shelley'])], book), null);
+  assert.equal(pickCopy([
+    r('annot', 'Frankenstein: Annotated for Scientists, Engineers, and Creators of All Kinds', ['Mary Shelley & David H. Guston']),
+    r('guide', 'FRANKENSTEIN by Mary Shelley Grammar & Style Teaching Unit', ['MARY SHELLEY'], 'pdf'),
+    r('real', 'Frankenstein: or, The Modern Prometheus', ['Mrs. Shelley,(Author); Shelley, Mary Wollstonecraft(Author)']),
+  ], book).id, 'real');
+  assert.equal(pickCopy([r('mrs', 'Frankenstein', ['Mrs. Shelley'])], book).id, 'mrs', 'surname only still counts');
+  assert.equal(pickCopy([r('long', 'Frankenstein or The Modern Prometheus', ['Shelley, M. W.'])], book).id, 'long');
+});

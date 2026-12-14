@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-right-copy",
+  "date": "2026-12-14",
+  "title": "Books: the right book from Discover",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Discover gets the book you picked",
+      "text": "Getting a book from Discover could fetch a different book with a similar title and a near-identical author name, like a spin-off instead of the classic. It now checks the author properly and passes over study guides, annotated editions and spin-offs."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-page",
   "date": "2026-12-14",
   "title": "Books: a tidier book page",

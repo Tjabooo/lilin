@@ -684,14 +684,20 @@ export async function findCopy(id, lang) {
       const rec = await src.getBookDetails(wid).catch(() => null);
       if (rec?.download_url) copy = { id: wid, format: rec.format };
     } else {
-      const surname = (book.authors[0] || '').split(/\s+/).pop() || '';
-      // The title in the reading language first ("Harry Potter och de vises sten"), then the original one.
-      const tries = [...new Set([`${book.title} ${surname}`.trim(), book.title, book.workTitle && `${book.workTitle} ${surname}`.trim()].filter(Boolean))];
+      const author = (book.authors[0] || '').trim();
+      const surname = author.split(/\s+/).pop() || '';
+      // The title in the reading language first ("Harry Potter och de vises sten"), then the original one. Every
+      // search's hits are pooled: stop at a clean EPUB of the book itself, else take the best of them all.
+      const tries = [...new Set([`${book.title} ${surname}`.trim(), `${book.title} ${author}`.trim(), book.title,
+        book.workTitle && `${book.workTitle} ${surname}`.trim(), book.workTitle && `${book.workTitle} ${author}`.trim()].filter(Boolean))];
+      const pool = new Map();
       for (const q of tries) {
         const r = await src.search(q, { page: 1, lang: two }).catch(() => null);
-        const pick = r && catalogue.pickCopy(r.results, book);
-        if (pick) { copy = { id: pick.id, format: pick.format, about: String(pick.description || '').slice(0, 200) }; break; }
+        for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
+        if (catalogue.rankCopies([...pool.values()], book)[0]?.k < 10) break;
       }
+      const pick = catalogue.pickCopy([...pool.values()], book);
+      if (pick) copy = { id: pick.id, format: pick.format, about: String(pick.description || '').slice(0, 200) };
     }
     copies.set(`${src.name}|${wid}|${l}`, { at: Date.now(), copy });
     while (copies.size > 500) copies.delete(copies.keys().next().value);

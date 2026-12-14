@@ -222,23 +222,54 @@ export async function lookup(title, author = '') {
 
 // "The Fellowship of the Ring: Being the First Part…" → "fellowship of the ring"
 export const coreTitle = (s) => norm(String(s || '').split(/[:([\]]|\s[-–—]\s/)[0]).replace(/^(the|a|an) /, '');
-// The best of a book source's search results for a catalogue book: same title (subtitles aside), an author in
-// common when both list one, EPUB before PDF before text. null when nothing fits.
-export function pickCopy(results, book) {
-  const wants = [book.title, book.workTitle].map(coreTitle).filter(Boolean);
-  if (!wants.length) return null;
-  const surnames = (book.authors || []).map((a) => norm(a).split(' ').pop()).filter((s) => s.length > 1);
-  const fits = (r) => {
-    const got = coreTitle(r.title);
-    if (!got || !wants.some((want) => got === want || (want.length >= 5 && (got.startsWith(`${want} `) || got === `${want}s`)))) return false;
-    const by = norm((r.authors || []).join(' '));
-    return !surnames.length || !by || surnames.some((s) => by.split(' ').includes(s));
-  };
-  const rank = { epub: 0, pdf: 1, txt: 2 };
-  return (results || []).filter((r) => r?.download_url && fits(r))
-    .map((r, i) => ({ r, k: (rank[r.format] ?? 3) * 100 + i }))
-    .sort((a, b) => a.k - b.k)[0]?.r || null;
+// Words in a copy's title (beyond the book's own) that mark something other than the book itself.
+const NOT_THE_BOOK = /\b(summary|study|guide|analysis|sparknotes|cliffsnotes|workbook|teaching|unit|puzzle|abridged|adapted|retold|graphic|parody|annotated|companion|critical|essays?|notes|reader|journal|plays?|remade|remake|sequel|review|lessons?|quiz|unofficial)\b/;
+const ROLE_WORDS = new Set(['author', 'ed', 'eds', 'editor', 'by', 'mrs', 'mr', 'ms', 'dr', 'sir', 'trans', 'translator', 'review', 'illustrator']);
+// How well a copy's author list names one of the book's authors: 0 same person (surname plus a matching given name
+// or initial), 1 surname only ("Mrs. Shelley"), 2 nothing listed, -1 someone else ("Marly Shelley" for Mary Shelley).
+function authorFit(copyAuthors, bookAuthors) {
+  const people = (bookAuthors || []).map((a) => norm(a).split(' ').filter(Boolean)).filter((t) => t.length && t[t.length - 1].length > 1)
+    .map((t) => ({ surname: t[t.length - 1], given: t.slice(0, -1) }));
+  const pieces = (copyAuthors || []).flatMap((a) => String(a || '').split(/;|&|\band\b/)).map((p) => norm(p).split(' ').filter(Boolean)).filter((t) => t.length);
+  if (!people.length || !pieces.length) return 2;
+  let best = -1;
+  for (const toks of pieces) {
+    for (const { surname, given } of people) {
+      if (!toks.includes(surname)) continue;
+      const other = toks.filter((t) => t !== surname && !ROLE_WORDS.has(t));
+      if (!other.length || !given.length) { best = Math.max(best, 1); continue; }
+      const same = other.some((t) => given.some((g) => g === t || (t.length === 1 && g[0] === t) || (g.length === 1 && t[0] === g)));
+      if (same) return 0;
+    }
+  }
+  return best;
 }
+// A book source's search results for a catalogue book, best first: same title (subtitles aside), the same author
+// (not just a shared surname), not a study guide or spin-off, EPUB before PDF before text. k: lower is better;
+// under 10 is a clean EPUB of the book itself.
+export function rankCopies(results, book) {
+  const wants = [book.title, book.workTitle].map(coreTitle).filter(Boolean);
+  if (!wants.length) return [];
+  const own = new Set(norm(`${book.title || ''} ${book.workTitle || ''}`).split(' '));
+  const rank = { epub: 0, pdf: 1, txt: 2 };
+  const out = [];
+  (results || []).forEach((r, i) => {
+    if (!r?.download_url) return;
+    const got = coreTitle(r.title);
+    if (!got) return;
+    const exact = wants.includes(got);
+    if (!exact && !wants.some((want) => want.length >= 5 && (got.startsWith(`${want} `) || got === `${want}s`))) return;
+    const by = authorFit(r.authors, book.authors);
+    if (by < 0) return; // a different writer with the same surname
+    if (by === 2 && (book.authors || []).length && !exact) return; // no author to check: only the exact title will do
+    if (!exact && by !== 0) return; // a longer title ("Frankenstein Remade") needs the right author for sure
+    const extra = norm(r.title).split(' ').filter((t) => !own.has(t)).join(' ');
+    const off = NOT_THE_BOOK.test(extra) ? 1 : 0;
+    out.push({ r, k: off * 10000 + (by === 1 ? 1000 : by === 2 ? 2000 : 0) + (exact ? 0 : 100) + (rank[r.format] ?? 3) * 10 + Math.min(i, 9) / 10 });
+  });
+  return out.sort((a, b) => a.k - b.k);
+}
+export const pickCopy = (results, book) => rankCopies(results, book)[0]?.r || null;
 
 // Start fetching the front page a little after start, so the first visitor doesn't wait for it.
 export function warm() { home('eng').catch(() => {}); }
