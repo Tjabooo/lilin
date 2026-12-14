@@ -38,6 +38,10 @@ let shares = {};          // token -> { rel, at }
 let titlesFile = null;
 let titles = {};          // stable clip id -> display name; files and public links stay put
 let scanned = { at: 0, list: [] };
+let favFile = null;
+let favorites = {};       // clip id -> when it was starred (ms); the Favorites poster on the Clips tab
+let postersFile = null;
+let posters = {};         // game folder -> { name, file, type, source, at } or { none: true, at } (game-poster lookups)
 const jobs = new Map();   // clip id -> Promise (share copy being made)
 const failed = new Map(); // clip id -> error message
 
@@ -49,7 +53,13 @@ export function initClips({ dataDir, cacheDir: cacheRoot = path.join(dataDir, 'c
   try { titles = JSON.parse(fs.readFileSync(titlesFile, 'utf8')); } catch { titles = {}; }
   if (!titles || typeof titles !== 'object' || Array.isArray(titles)) titles = {};
   scanned = { at: 0, list: [] };
-  for (const d of ['thumbs', 'share']) fs.mkdirSync(path.join(cacheDir, d), { recursive: true });
+  for (const d of ['thumbs', 'share', 'posters']) fs.mkdirSync(path.join(cacheDir, d), { recursive: true });
+  favFile = path.join(dataDir, '.lilin-clip-favorites.json');
+  try { favorites = JSON.parse(fs.readFileSync(favFile, 'utf8')); } catch { favorites = {}; }
+  if (!favorites || typeof favorites !== 'object' || Array.isArray(favorites)) favorites = {};
+  postersFile = path.join(cacheDir, 'posters', 'index.json');
+  try { posters = JSON.parse(fs.readFileSync(postersFile, 'utf8')); } catch { posters = {}; }
+  if (!posters || typeof posters !== 'object' || Array.isArray(posters)) posters = {};
 }
 
 export const clipsConfigured = () => Boolean(CLIPS_DIR);
@@ -345,7 +355,115 @@ export async function listClips() {
     const r = rendering.get(id)?.state;
     return r?.state === 'working' ? { progress: Math.round(r.progress * 100) / 100 } : null;
   };
-  return { configured: clipsConfigured(), clips: (await scan()).map((c) => ({ ...c, rel: undefined, share: shareState(c), editing: editing(c.id) })) };
+  const list = await scan();
+  const games = {};
+  for (const c of list) {
+    if (games[c.game]) continue;
+    const p = posters[c.game];
+    // poster: null = known to have no art (the page draws one from the newest clip); otherwise a URL that looks it up
+    games[c.game] = { name: p?.name || cleanGameName(c.game), poster: p?.none && !posterRetry(p) ? null : `/api/clips/poster?game=${encodeURIComponent(c.game)}${p?.at ? `&v=${p.at}` : ''}` };
+  }
+  return { configured: clipsConfigured(), games, clips: list.map((c) => ({ ...c, rel: undefined, share: shareState(c), editing: editing(c.id),
+    ...(favorites[c.id] && { favorite: favorites[c.id] }) })) };
+}
+
+// ---------- favorites ----------
+export async function setFavorite(id, on) {
+  const c = await byId(id);
+  const next = { ...favorites };
+  if (on) next[c.id] = favorites[c.id] || Date.now(); else delete next[c.id];
+  writeStateFile(favFile, JSON.stringify(next));
+  favorites = next;
+  return { id: c.id, favorite: next[c.id] || null };
+}
+// An edit of a starred clip stays starred (it's the better cut of the same moment).
+function carryFavorite(fromId, toFile) {
+  if (!favorites[fromId] || !CLIPS_DIR) return;
+  const rel = path.relative(CLIPS_DIR, toFile).split(path.sep).join('/');
+  favorites = { ...favorites, [idOf(rel)]: Date.now() };
+  try { writeStateFile(favFile, JSON.stringify(favorites)); } catch { /* memory only */ }
+}
+
+// ---------- game posters ----------
+// Each game folder gets portrait box art on the Clips tab. In order: a poster.jpg/.png/.webp the owner put in the
+// game's folder (Kept/<game>/ or Trimmed Clips/<game>/), Steam's library art for a store game of that name, or the
+// game's Wikipedia cover when the article is about a video game and the picture is upright. Nothing found: the page
+// draws a poster from the newest clip. Lookups are cached; misses are tried again after a few days.
+// Folder names come from window titles: "Counter-Strike-2", "Americas-VIctory-0-fps-3504-1-ms-frame".
+export const cleanGameName = (g) => String(g).replace(/[-_]+/g, ' ').replace(/\s+\d+\s*fps\b.*$/i, '').replace(/\s+/g, ' ').trim() || String(g);
+const POSTER_MISS_MS = 3 * 86400000;
+const posterRetry = (p) => p?.none && Date.now() - (p.at || 0) > POSTER_MISS_MS;
+const POSTER_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+const nameWords = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[™®©'’.:]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+const EDITION_WORDS = new Set(['enhanced', 'legacy', 'remastered', 'definitive', 'edition', 'goty', 'complete', 'deluxe', 'directors', 'cut', 'ultimate']);
+// "Counter Strike 2" = "Counter-Strike 2"; "Grand Theft Auto V" also takes "Grand Theft Auto V Enhanced", never "... VI".
+export function sameGame(name, candidate) {
+  const a = nameWords(name), b = nameWords(candidate);
+  if (!a.length || b.length < a.length || a.some((w, i) => b[i] !== w)) return false;
+  return b.slice(a.length).every((w) => EDITION_WORDS.has(w)) ? (b.length === a.length ? 2 : 1) : 0;
+}
+const posterInflight = new Map();
+async function getBytes(url, { max = 4 * 1024 * 1024, json = false } = {}) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Lilin/1.0 (self-hosted media server; clip posters)' } });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (json) return r.json();
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > max || buf.length < 2048) throw new Error('odd size');
+  return { buf, type: (r.headers.get('content-type') || 'image/jpeg').split(';')[0] };
+}
+async function steamPoster(name) {
+  const d = await getBytes(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(name)}&l=english&cc=US`, { json: true });
+  const hits = (d?.items || []).map((i) => ({ id: i.id, name: i.name, score: sameGame(name, i.name) })).filter((i) => i.score && /^\d+$/.test(String(i.id)));
+  hits.sort((x, y) => y.score - x.score);
+  for (const hit of hits.slice(0, 2)) {
+    for (const file of ['library_600x900_2x.jpg', 'library_600x900.jpg']) {
+      try { return { ...(await getBytes(`https://shared.steamstatic.com/store_item_assets/steam/apps/${hit.id}/${file}`)), name: hit.score === 2 ? hit.name : name, source: `steam:${hit.id}` }; } catch { /* next */ }
+    }
+  }
+  return null;
+}
+async function wikiPoster(name) {
+  const d = await getBytes(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.replace(/ /g, '_'))}`, { json: true });
+  const img = d?.originalimage;
+  if (d?.type !== 'standard' || !/video game/i.test(d.description || '') || !img?.source || !(img.height > img.width * 1.1)) return null;
+  return { ...(await getBytes(img.source)), name: d.title || name, source: 'wikipedia' };
+}
+async function ownPoster(game) {
+  for (const top of ['Kept', 'Trimmed Clips']) {
+    for (const [ext, type] of Object.entries(POSTER_TYPES)) {
+      const f = path.join(CLIPS_DIR, top, game, `poster${ext}`);
+      try { if ((await fs.promises.stat(f)).isFile()) return { file: f, type }; } catch { /* none */ }
+    }
+  }
+  return null;
+}
+// { file, type } for the game's poster, or null.
+export async function gamePoster(game) {
+  if (!CLIPS_DIR || typeof game !== 'string' || !(await scan()).some((c) => c.game === game)) return null;
+  const own = await ownPoster(game);
+  if (own) return own;
+  const known = posters[game];
+  if (known?.file && fs.existsSync(path.join(cacheDir, 'posters', known.file))) return { file: path.join(cacheDir, 'posters', known.file), type: known.type };
+  if (known?.none && !posterRetry(known)) return null;
+  if (!posterInflight.has(game)) {
+    posterInflight.set(game, (async () => {
+      const name = cleanGameName(game);
+      let art = null;
+      for (const look of [steamPoster, wikiPoster]) { try { art = await look(name); } catch { art = null; } if (art) break; }
+      const at = Date.now();
+      if (!art) { posters = { ...posters, [game]: { none: true, at } }; }
+      else {
+        const ext = { 'image/png': '.png', 'image/webp': '.webp' }[art.type] || '.jpg';
+        const file = `${crypto.createHash('sha1').update(game).digest('hex').slice(0, 16)}${ext}`;
+        await fs.promises.writeFile(path.join(cacheDir, 'posters', file), art.buf);
+        posters = { ...posters, [game]: { name: art.name, file, type: POSTER_TYPES[ext], source: art.source, at } };
+      }
+      try { writeStateFile(postersFile, JSON.stringify(posters)); } catch { /* memory only */ }
+    })().finally(() => posterInflight.delete(game)));
+  }
+  await posterInflight.get(game);
+  const p = posters[game];
+  return p?.file ? { file: path.join(cacheDir, 'posters', p.file), type: p.type } : null;
 }
 export const clipFile = async (id) => fullPath((await byId(id)).rel);
 export async function clipDownload(id) { const c = await byId(id); return { file: fullPath(c.rel), title: c.title || path.basename(c.rel, path.extname(c.rel)) }; }
@@ -854,6 +972,7 @@ export async function trim(id, segments, { deleteOriginal = false, removeTracks 
     }
     signal?.throwIfAborted();
     await fs.promises.rename(tmp, dest);
+    carryFavorite(c.id, dest);
     await writeEvents(dest, shiftEvents(await readEvents(src, info.duration), parts));
   } finally {
     await fs.promises.rm(tmp, { force: true });

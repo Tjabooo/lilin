@@ -6896,6 +6896,19 @@ async function handleApi(req, res, url) {
       // signed links for the iPhone home-screen app, which downloads through Safari (see handleSave)
       return sendJson(res, 200, { ...list, clips: list.clips.map((c) => ({ ...c, saveUrl: saveLink(uid, `c-${c.id}`, `${c.id}.mp4`) })) });
     }
+    // the game's box art for its poster on the Clips tab (clips.js gamePoster)
+    if (p === '/api/clips/poster') {
+      const art = await clips.gamePoster(url.searchParams.get('game'));
+      if (!art) throw new HttpError(404, 'No poster for this game.');
+      let data;
+      try { data = await fs.promises.readFile(art.file); } catch { throw new HttpError(404, 'No poster for this game.'); }
+      res.writeHead(200, { 'Content-Type': art.type, 'Cache-Control': 'private, max-age=604800' });
+      return res.end(data);
+    }
+    if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/favorite$/)) && req.method === 'POST') {
+      const body = await readJson(req, 1024);
+      return sendJson(res, 200, await clips.setFavorite(m[1], Boolean(body?.on)));
+    }
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/thumb\.jpg$/))) {
       let data;
       try { data = await fs.promises.readFile(await clips.thumbnail(m[1])); } catch { throw new HttpError(404, 'No picture for this clip.'); }
@@ -8252,7 +8265,7 @@ async function handleRequest(req, res) {
     if (await viewAs.apply(req, res, url)) return;
     const allowed = req.method === 'GET' || req.method === 'HEAD'
       || (req.method === 'POST' && (url.pathname.startsWith('/api/cast/') || url.pathname === '/api/downloads/add' || url.pathname === '/api/downloads/smart' || url.pathname === '/api/svt/add' || url.pathname === '/api/subs/fetch' || url.pathname === '/api/subs/sync' || url.pathname === '/api/subs/off' || url.pathname === '/api/library/delete' || url.pathname === '/api/library/delete-many' || url.pathname === '/api/library/delete-many-info' || /^\/api\/downloads\/\w+\/(pause|resume|retry|delete|leave)$/.test(url.pathname) || /^\/api\/media\/\w+\/[\w-]+\/sync$/.test(url.pathname)
-        || /^\/api\/(house\/(report|boot|power|restore-continue)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename)$/.test(url.pathname)
+        || /^\/api\/(house\/(report|boot|power|restore-continue)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename|favorite)$/.test(url.pathname)
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || url.pathname === '/api/me/username' // Account → Switch to a username
         || url.pathname === '/api/me/fx' // nightfall (src/nightfall.js)

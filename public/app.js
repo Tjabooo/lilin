@@ -13908,10 +13908,14 @@ function clipCard(c) {
   actions.push(h('button', { class: 'icon-btn clip-trim', 'aria-label': T('Edit {0}', c.title), title: T('Edit: trim or cut out parts (no quality loss)'), onclick: (e) => openTrim(c, e.currentTarget) }));
   actions.push(del);
   if (s?.ready) thumb.append(h('span', { class: 'clip-badge' }, T('Shared')));
-  const card = h('li', { class: 'clip' }, thumb,
+  // Favorites (Oliver 2026-12-15): the star sits on the picture's corner, outside the play button
+  const fav = h('button', { type: 'button', class: `clip-fav${c.favorite ? ' is-on' : ''}`, 'data-id': c.id, 'aria-pressed': String(Boolean(c.favorite)),
+    'aria-label': T('Favorite {0}', c.title), title: T('Favorite'), onclick: (e) => toggleFavorite(c, e.currentTarget) });
+  fav.innerHTML = ICONS.star;
+  const card = h('li', { class: 'clip' }, thumb, fav,
     h('div', { class: 'clip-text' },
       clipTitle(c),
-      h('div', { class: 'row-meta' }, h('span', {}, c.game), h('span', {}, when), h('span', {}, fmtBytes(c.size)), s?.ready && h('span', { class: 'clip-shared' }, T('shared')))),
+      h('div', { class: 'row-meta' }, h('span', {}, clipGameName(c.game)), h('span', {}, when), h('span', {}, fmtBytes(c.size)), s?.ready && h('span', { class: 'clip-shared' }, T('shared')))),
     h('div', { class: 'clip-actions' }, actions));
   const un = $('.clip-unshare', card);
   if (un) un.innerHTML = UNLINK_ICON;
@@ -13919,6 +13923,67 @@ function clipCard(c) {
   $('.clip-download', card).innerHTML = ICONS.download;
   $('.clip-trim', card).innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.5 20 18M8.6 16.5 20 6"/></svg>';
   return card;
+}
+
+// Game posters (Oliver 2026-12-15): the tab opens on a shelf of posters, Favorites first, then one per game (the
+// game with the newest clip first); a poster opens that game's clips. Back (the button, the phone's back gesture or
+// Escape) returns to the shelf. The art comes from the server (clips.js gamePoster); games without any get a poster
+// drawn from their newest clip. The filter searches the open page: every clip on the shelf, one game inside it.
+const FAV_SHELF = '★';
+let clipsShelf = null; // null: the shelf; FAV_SHELF: Favorites; otherwise a game folder
+let clipsShelfBack = false; // the open game holds a history entry (pushOverlay)
+const clipGameName = (g) => state.clips?.games?.[g]?.name || g.replace(/[-_]+/g, ' ');
+function openClipShelf(key) {
+  if (clipsShelfBack) return; // posters only show on the shelf
+  clipsShelf = key; clipsShelfBack = true;
+  pushOverlay(() => { clipsShelfBack = false; if (clipsShelf === key) { clipsShelf = null; if (state.view === 'clips') { renderClips(); window.scrollTo(0, 0); } } });
+  renderClips(); window.scrollTo(0, 0);
+}
+function closeClipShelf() {
+  if (clipsShelfBack) { closeTopOverlay(); return; }
+  clipsShelf = null; renderClips(); window.scrollTo(0, 0);
+}
+async function toggleFavorite(c, btn) {
+  const on = !c.favorite, was = c.favorite;
+  const set = (v) => {
+    c.favorite = v || undefined;
+    const item = state.clips?.clips.find((x) => x.id === c.id); if (item) item.favorite = v || undefined;
+    document.querySelectorAll(`#clips-body .clip-fav[data-id="${c.id}"]`).forEach((b) => { b.classList.toggle('is-on', Boolean(v)); b.setAttribute('aria-pressed', String(Boolean(v))); });
+    const shelfFav = $('#clips-body .clip-poster-fav');
+    if (shelfFav) shelfFav.replaceWith(favPoster());
+  };
+  set(on ? Date.now() : null);
+  btn.disabled = true;
+  try { await api(`/api/clips/${c.id}/favorite`, jsonPost({ on })); toast(on ? T('Added to Favorites') : T('Removed from Favorites')); }
+  catch (err) { set(was); toast(err.message); }
+  btn.disabled = false;
+}
+const favClips = () => (state.clips?.clips || []).filter((c) => c.favorite).sort((a, b) => b.favorite - a.favorite);
+function favPoster() {
+  const favs = favClips();
+  const art = h('div', { class: 'clip-poster-art clip-fav-art' });
+  if (favs[0]) art.append(h('img', { class: 'clip-fav-bg', src: `/api/clips/${favs[0].id}/thumb.jpg`, alt: '', loading: 'lazy' }));
+  const mark = h('span', { class: 'clip-fav-mark' }); mark.innerHTML = ICONS.star;
+  art.append(mark, h('span', { class: 'clip-poster-made-name' }, T('Favorites')));
+  if (favs.length) art.append(h('span', { class: 'clip-poster-count' }, String(favs.length)));
+  return h('li', { class: 'clip-poster-fav' + (favs.length ? '' : ' is-empty') },
+    h('button', { class: 'clip-poster', type: 'button', 'aria-label': T('Favorites: {0}', plural(favs.length, 'clip')), onclick: () => openClipShelf(FAV_SHELF) },
+      art, h('span', { class: 'clip-poster-name' }, T('Favorites')),
+      h('span', { class: 'clip-poster-meta' }, favs.length ? plural(favs.length, 'clip') : T('Star a clip to keep it here'))));
+}
+function gamePosterCard(game, clips) {
+  const name = clipGameName(game), info = state.clips.games?.[game] || {};
+  const art = h('div', { class: 'clip-poster-art' });
+  const count = h('span', { class: 'clip-poster-count' }, String(clips.length));
+  // no box art: the newest clip's picture with the name set on it
+  const made = () => { art.classList.add('is-made'); art.replaceChildren(h('img', { src: `/api/clips/${clips[0].id}/thumb.jpg`, alt: '', loading: 'lazy' }), h('span', { class: 'clip-poster-made-name' }, name), count); };
+  if (info.poster) {
+    const img = h('img', { src: info.poster, alt: '', loading: 'lazy', decoding: 'async' });
+    img.addEventListener('error', made, { once: true });
+    art.append(img, count);
+  } else made();
+  return h('li', {}, h('button', { class: 'clip-poster', type: 'button', 'aria-label': `${name}: ${plural(clips.length, 'clip')}`, onclick: () => openClipShelf(game) },
+    art, h('span', { class: 'clip-poster-name' }, name), h('span', { class: 'clip-poster-meta' }, `${plural(clips.length, 'clip')} · ${ago(clips[0].mtime)}`)));
 }
 
 function renderClips() {
@@ -13929,26 +13994,44 @@ function renderClips() {
   if (!state.clips.configured) { body.replaceChildren(notice(T('No clips folder'), T('Set CLIPS_DIR in .env to the folder your desktop syncs clips to.'))); return; }
   const q = norm(pageFilters.clips);
   const all = state.clips.clips;
-  const list = all.filter((c) => !q || norm(`${c.title} ${c.game}`).includes(q));
-  if (!list.length) {
-    body.replaceChildren(q ? notice(T('Nothing matches.'), T('Try a game or part of a clip’s name.'))
-      : emptyState(T('No clips yet.'), T('Clips your desktop saves to the clips folder show up here, ready to trim and share.')));
+  const match = (c) => !q || norm(`${c.title} ${c.game} ${clipGameName(c.game)}`).includes(q);
+  if (!all.length) { body.replaceChildren(emptyState(T('No clips yet.'), T('Clips your desktop saves to the clips folder show up here, ready to trim and share.'))); return; }
+  // One game's clips (or Favorites), newest first
+  if (clipsShelf !== null && clipsShelf !== FAV_SHELF && !all.some((c) => c.game === clipsShelf)) clipsShelf = null; // its last clip went
+  if (clipsShelf !== null) {
+    const fav = clipsShelf === FAV_SHELF;
+    const mine = fav ? favClips() : all.filter((c) => c.game === clipsShelf).sort((a, b) => b.mtime - a.mtime);
+    const list = mine.filter(match);
+    const back = h('button', { type: 'button', class: 'clips-back', onclick: closeClipShelf }, icon('back'), h('span', {}, T('All games')));
+    const head = h('div', { class: 'clips-game-head' }, back,
+      h('h3', { class: 'clips-head' }, fav ? T('Favorites') : clipGameName(clipsShelf), h('span', { class: 'clips-count' }, String(mine.length))));
+    const out = [head];
+    if (!mine.length) out.push(emptyState(T('No favorites yet.'), T('Tap the star on a clip to keep it here.')));
+    else if (!list.length) out.push(notice(T('Nothing matches.'), T('Try part of a clip’s name.')));
+    else out.push(h('ul', { class: 'clip-grid' }, list.map(clipCard)));
+    body.replaceChildren(...out);
     return;
   }
-  // A line of what's here, then the newest clips across games, then one gallery per game (newest first).
+  const list = all.filter(match);
+  if (q) {
+    // filtering the shelf: matching clips from every game, one gallery per game
+    if (!list.length) { body.replaceChildren(notice(T('Nothing matches.'), T('Try a game or part of a clip’s name.'))); return; }
+    const games = new Map();
+    for (const c of [...list].sort((a, b) => b.mtime - a.mtime)) { if (!games.has(c.game)) games.set(c.game, []); games.get(c.game).push(c); }
+    body.replaceChildren(...[...games].map(([game, clips]) => h('section', { class: 'clips-section' },
+      h('h3', { class: 'clips-head' }, clipGameName(game), h('span', { class: 'clips-count' }, String(clips.length))),
+      h('ul', { class: 'clip-grid' }, clips.map(clipCard)))));
+    return;
+  }
+  // The shelf: a line of what's here, the posters (Favorites, then games by their newest clip), then the newest clips.
   const shared = all.filter((c) => c.share?.ready).length;
   const out = [h('p', { class: 'clips-summary muted' }, [plural(all.length, 'clip'), fmtBytes(all.reduce((n, c) => n + (c.size || 0), 0)),
     shared ? T('{0} shared', shared) : null].filter(Boolean).join(' · '))];
-  const newest = !q && all.length > 6 ? [...all].sort((a, b) => b.mtime - a.mtime).slice(0, 8) : [];
-  if (newest.length) out.push(h('section', { class: 'clips-section' }, h('h3', { class: 'clips-head' }, T('Latest')), h('ul', { class: 'clip-grid clip-latest' }, newest.map(clipCard))));
   const games = new Map();
-  for (const c of [...list].sort((a, b) => a.game.localeCompare(b.game) || b.mtime - a.mtime)) {
-    if (!games.has(c.game)) games.set(c.game, []);
-    games.get(c.game).push(c);
-  }
-  for (const [game, clips] of games) out.push(h('section', { class: 'clips-section' },
-    h('h3', { class: 'clips-head' }, game, h('span', { class: 'clips-count' }, String(clips.length))),
-    h('ul', { class: 'clip-grid' }, clips.map(clipCard))));
+  for (const c of [...all].sort((a, b) => b.mtime - a.mtime)) { if (!games.has(c.game)) games.set(c.game, []); games.get(c.game).push(c); }
+  out.push(h('section', { class: 'clips-section' }, h('ul', { class: 'clip-shelf' }, favPoster(), [...games].map(([game, clips]) => gamePosterCard(game, clips)))));
+  const newest = [...all].sort((a, b) => b.mtime - a.mtime).slice(0, 8);
+  out.push(h('section', { class: 'clips-section' }, h('h3', { class: 'clips-head' }, T('Latest')), h('ul', { class: 'clip-grid clip-latest' }, newest.map(clipCard))));
   body.replaceChildren(...out);
 }
 
