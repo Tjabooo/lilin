@@ -49,8 +49,12 @@ export function initActivity({ dataDir, nameForUser = null, avatarForUser = null
   clearInterval(sweeper);
   sweeper = setInterval(() => { lostPlayers(); saveNow(); }, 30000);
   sweeper.unref?.();
-  for (const e of events) lastSeen.set(e.user, { at: e.at, device: e.device, location: e.location || null });
+  for (const e of events) if (!byLilin(e)) lastSeen.set(e.user, { at: e.at, device: e.device, location: e.location || null });
 }
+// A line Lilin wrote by itself under someone's name (a blocked or slow download from their list): not them being
+// there. Older lines have no mark; Lilin's own lines read "Unknown device" (2026-12-14: uwu "seen 60 min ago" after
+// a reload, from a list download blocked while they'd been away for nine days).
+export const byLilin = (e) => Boolean(e?.auto) || ((e?.action === 'blocked' || e?.action === 'slow') && e?.device === 'Unknown device');
 
 export const adminsConfigured = () => ADMINS.length > 0;
 
@@ -253,6 +257,7 @@ export function record(req, action, detail, { quietMs = 0, user: who = null, met
   recentKeys.set(key, Date.now());
   if (recentKeys.size > 500) recentKeys.delete(recentKeys.keys().next().value);
   const entry = { at: Date.now(), user, device: deviceOf(req), location: locationOf(req), action, detail: String(detail || '').slice(0, 300) };
+  if (!req?.socket) entry.auto = 1; // made by Lilin itself (server.js SYSTEM), not a request
   const extra = cleanMeta(meta);
   if (extra) entry.meta = extra;
   addEntry(entry);
