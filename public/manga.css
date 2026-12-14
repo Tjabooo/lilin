@@ -750,7 +750,9 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-genre-text { flex-direction: row; flex-wrap: wrap; align-items: baseline; }
   .os-index { columns: 1; }
   .os-arrows { display: none; }
-  .os-sec { margin-top: var(--s7); }
+  /* section gaps on phones: 64px read as a hole under the Continue reading rail (ebi 12-14) */
+  .os-sec, .os-split { margin-top: var(--s6); }
+  .os-rail { padding-bottom: 4px; }
   .os-rcard { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .os-slide, .os-thumb-fill, .os-fan .os-cover, .os-art { transition: none !important; animation: none !important; } }
