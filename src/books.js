@@ -23,6 +23,7 @@ import { activeSource, classicsSource, metadataSource, sniffFormat } from './boo
 import * as catalogue from './book-catalogue.js';
 import { parseEpub, parseText, parsePdf, chapterHtml, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { shrink } from './manga.js';
+import { markDone } from './reading.js';
 
 const MIN = 60000;
 const HOUR = 60 * MIN;
@@ -65,6 +66,10 @@ const db = () => {
       if (!have.has(col)) d.exec(`ALTER TABLE books ADD COLUMN ${col} ${type}`);
     }
     d.exec('CREATE INDEX IF NOT EXISTS books_ol ON books (ol_id)');
+    // The furthest chapter someone has opened (friends' shared notes show up to there: reading.js).
+    if (!d.prepare('PRAGMA table_info(book_progress)').all().some((c) => c.name === 'furthest')) {
+      d.exec('ALTER TABLE book_progress ADD COLUMN furthest INTEGER NOT NULL DEFAULT 0; UPDATE book_progress SET furthest = chapter');
+    }
     // Whose library each book is in. New on 2026-12-14: before that everyone saw every book, so the first start
     // shelves each book for whoever added it and whoever has read some of it.
     const fresh = !d.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'book_shelf'").get();
@@ -210,7 +215,17 @@ function forget(id) {
 export async function addFile(rel, extra = {}, st = null) {
   const file = abs(rel);
   st = st || await fsp.stat(file);
-  const format = formatFromExt(rel);
+  // The bytes decide, not the name: a PDF saved as .epub (or .txt) must still open in the PDF viewer.
+  let format = formatFromExt(rel);
+  try {
+    const fd = await fsp.open(file, 'r');
+    try {
+      const head = Buffer.alloc(Math.min(st.size, 8192));
+      await fd.read(head, 0, head.length, 0);
+      const real = sniffFormat(head);
+      if (real === 'epub' || real === 'pdf') format = real;
+    } finally { await fd.close(); }
+  } catch { /* unreadable: the parse below marks it broken */ }
   let meta = { title: null, authors: [], description: '', language: null, parts: 0, series: null, seriesIndex: null };
   let broken = 0;
   try {
@@ -386,7 +401,7 @@ function mustGet(id) {
   return row;
 }
 const coverUrl = (row) => (row.has_cover > 0 ? `/api/books/cover/${row.id}?v=${row.has_cover}` : null);
-const progressOf = (userId, bookId) => db().prepare('SELECT chapter, pos, percent, done, at FROM book_progress WHERE user_id = ? AND book_id = ?').get(userId, bookId) || null;
+const progressOf = (userId, bookId) => db().prepare('SELECT chapter, pos, percent, done, at, furthest FROM book_progress WHERE user_id = ? AND book_id = ?').get(userId, bookId) || null;
 const card = (row, user, prog = undefined) => ({
   id: row.id, title: row.title, authors: authorsOf(row), format: row.format, cover: coverUrl(row), size: row.size, added: row.added_at,
   parts: row.parts, broken: Boolean(row.broken), source: row.source || null,
@@ -477,12 +492,55 @@ export function progress(user, id, { chapter: ch, pos, percent }) {
   const pct = Math.max(0, Math.min(100, Number(percent) || 0));
   const done = pct >= 99.5 ? 1 : 0;
   const before = progressOf(user.id, row.id);
-  db().prepare(`INSERT INTO book_progress (user_id, book_id, chapter, pos, percent, done, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+  db().prepare(`INSERT INTO book_progress (user_id, book_id, chapter, pos, percent, done, at, furthest) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, book_id) DO UPDATE SET chapter = excluded.chapter, pos = excluded.pos, percent = excluded.percent,
-      done = MAX(done, excluded.done), at = excluded.at`).run(user.id, row.id, c, p, pct, done, Date.now());
-  // Activity: one line per sitting (the first save after 6 quiet hours).
+      done = MAX(done, excluded.done), at = excluded.at, furthest = MAX(furthest, excluded.furthest)`).run(user.id, row.id, c, p, pct, done, Date.now(), c);
+  // Activity: one line per sitting (the first save after 6 quiet hours), and one when the book is finished.
   const sitting = !before || Date.now() - before.at > 6 * HOUR;
-  return { ok: true, done: Boolean(done), log: sitting ? row.title : null };
+  const finished = Boolean(done) && !before?.done;
+  if (finished) markDone(user, 'book', row.id, row.title);
+  return { ok: true, done: Boolean(done), log: sitting ? row.title : null, finished: finished ? row.title : null };
+}
+
+// ---------- reading together (reading.js) ----------
+
+// Everyone else with this book on their shelf and a place in it (reading.js keeps the friends among them).
+export function readersOf(user, id) {
+  return db().prepare(`SELECT p.user_id AS userId, p.chapter, p.percent, p.at FROM book_progress p
+    JOIN book_shelf s ON s.user_id = p.user_id AND s.book_id = p.book_id WHERE p.book_id = ? AND p.user_id != ?`).all(id, user.id);
+}
+// The furthest chapter this person has opened.
+export const furthestOf = (user, id) => progressOf(user.id, id)?.furthest ?? 0;
+// A book's title and cover for lists (highlights, the year in books); null when it's gone.
+export function titleOf(id) {
+  const row = rowById(id);
+  return row ? { title: row.title, cover: coverUrl(row), authors: authorsOf(row) } : null;
+}
+// Is this book on this person's shelf?
+export const onShelf = (user, id) => shelfIds(user).has(Number(id));
+// Puts a book on someone else's shelf (Read with…). Returns the book's title.
+export function shareTo(user, id, otherId) {
+  const row = mustGet(id);
+  if (!shelfIds(user).has(row.id)) throw fail(403, 'That book isn’t in your library.');
+  const had = db().prepare('SELECT 1 FROM book_shelf WHERE user_id = ? AND book_id = ?').get(otherId, row.id);
+  shelve(otherId, row.id);
+  return { title: row.title, had: Boolean(had) };
+}
+// The plain text of chapters 0..upto (Who's this?): tags out, entities in, the same words the reader shows.
+const plain = (html) => String(html || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|h\d|li|blockquote|tr)>/gi, '\n')
+  .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, '\'')
+  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, '&');
+const textCache = new Map(); // book id → { mtime, texts }
+export async function textsOf(id, upto) {
+  const row = mustGet(id);
+  if (row.format === 'pdf') throw fail(400, 'PDFs open in the PDF viewer.');
+  const hit = textCache.get(row.id);
+  if (hit && hit.mtime === row.mtime) return hit.texts.slice(0, upto + 1);
+  const book = await load(row);
+  const texts = book.chapters.map((c) => (row.format === 'txt' ? String(c.text || '') : plain(chapterHtml(book.zip.text(c.path) || ''))));
+  textCache.set(row.id, { mtime: row.mtime, texts });
+  while (textCache.size > 6) textCache.delete(textCache.keys().next().value);
+  return texts.slice(0, upto + 1);
 }
 
 // Takes the book out of this person's library; the file is deleted once no one else has it in theirs.

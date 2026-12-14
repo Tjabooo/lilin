@@ -290,6 +290,12 @@ test('the library: scans the watched folder, reads chapters, saves each personâ€
     assert.equal(books.library(user).books.length, 2);
     books.remove(user, pp.id);
     assert.ok(!fs.existsSync(path.join(dir, 'Books', 'pp-moved.epub')));
+    // the bytes decide the format, not the name: a PDF called .epub still opens as a PDF
+    put('Disguised.epub', '%PDF-1.4\n<< /Title (Disguised) >>');
+    await books.scan();
+    const disguised = books.library(user).books.find((b) => b.title === 'Disguised');
+    assert.equal(disguised.format, 'pdf');
+    assert.equal(disguised.broken, false);
   } finally { process.env = keep; }
 });
 

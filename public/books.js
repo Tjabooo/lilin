@@ -967,6 +967,16 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       try { d = await api(`/api/books/${book.id}`); }
       catch (e) { page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, e.message))); return; }
       if (closed) return;
+      // Whoever opened this guessed wrong and it's a PDF: hand over to the PDF viewer, never "couldn't read".
+      if (d.format === 'pdf') {
+        document.removeEventListener('keydown', keys, true);
+        document.removeEventListener('visibilitychange', leave);
+        window.removeEventListener('pagehide', leave);
+        el.className = 'bk-reader';
+        el.replaceChildren();
+        pdfReader(el, d);
+        return;
+      }
       titleEl.firstChild.textContent = d.title;
       if (!d.chapters.length) { page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, T('Lilin couldn’t read this file. Download it to open it elsewhere.')))); return; }
       const p = d.progress;
@@ -993,7 +1003,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function reopen() {
     let o = null;
     try { o = JSON.parse(sessionStorage.getItem('lilin:books:open')); } catch {}
-    if (o?.id && !reader) openReader({ id: o.id, title: '', authors: [], format: 'epub' }, { chapter: o.chapter, pos: o.pos });
+    if (o?.id && !reader) openReader({ id: o.id, title: '', authors: [] }, { chapter: o.chapter, pos: o.pos });
   }
 
   return {
