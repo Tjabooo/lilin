@@ -682,7 +682,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (s.hint.genres?.length) kids.push(h('ul', { class: 'mg-genres' }, s.hint.genres.map((g) => h('li', {}, T(g)))));
       kids.push(h('div', { class: 'mg-desc-wrap' }, h('p', { class: 'mg-desc' }, s.hint.desc)));
     }
-    else {
+    else if (d) {
       if (d.series.genres.length) kids.push(h('ul', { class: 'mg-genres' }, d.series.genres.slice(0, 12).map((g) => h('li', {}, g))));
       if (d.series.description) {
         const p = h('p', { class: 'mg-desc clamp' }, d.series.description);
