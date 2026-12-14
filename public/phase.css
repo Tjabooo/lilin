@@ -2019,6 +2019,15 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 55%, transparent); }
 /* framed words need room inside the frame: the plain look had no side padding (Oliver 12-14) */
 .os-switch-tab { padding: 8px 14px; }
+/* the frame + notch already mark the pick: the plain look's full-width accent underline made it three markers */
+:root .os-switch-tab[aria-pressed="true"]::after { content: none; }
+/* phones: Everything | Following is just two words on the ticked line, the pick bright with the accent notch;
+   no frame box and no heavy rule over the date right under the heading's ruler (ebi 12-14: "cluttered") */
+@media (max-width: 699px) {
+  :root .os-switch-tab { clip-path: none; }
+  :root .os-switch-tab[aria-pressed="true"] { box-shadow: none; background-size: 28px 3px; }
+  :root .os-dateline { border-top: 0; padding-top: 0; }
+}
 /* framed chapter rows: words off the frame, a little air between rows instead of shared rules (ebi 12-14) */
 .os-units { gap: 4px; border-top: 0; margin-top: 2px; }
 .os-unit { padding: 0 10px 0 12px; border-bottom: 0; min-height: 34px; }
