@@ -619,6 +619,33 @@ export async function page(res, chapterId, n) {
   return pipe(res, urls[n], 'private, max-age=2592000, immutable');
 }
 
+// For the EPUB download (manga-epub.js): a run of chapters of one series, oldest first, and their page images.
+export async function chapterRun(fromId, toId) {
+  readAt = Date.now();
+  const d = await gql('query($id: Int!) { chapter(id: $id) { id mangaId } }', { id: fromId });
+  if (!d.chapter) throw fail(404, 'That chapter isn’t here any more.');
+  const m = await seriesRow(d.chapter.mangaId);
+  const list = await chaptersOf(m.id);
+  let i = list.findIndex((c) => c.id === fromId), j = list.findIndex((c) => c.id === toId);
+  if (i < 0) throw fail(404, 'That chapter isn’t here any more.');
+  if (j < 0) j = i;
+  if (j < i) [i, j] = [j, i];
+  const src = sourceName(m.source?.displayName);
+  return {
+    series: { id: m.id, title: m.title, author: m.author || m.artist || '', kind: kindFor(m, src), source: src },
+    chapters: list.slice(i, j + 1).map((c) => ({ id: c.id, name: c.name })),
+  };
+}
+export const pageCount = async (chapterId) => (await pageUrls(chapterId)).length;
+export async function pageBytes(chapterId, n) {
+  readAt = Date.now();
+  const urls = await pageUrls(chapterId);
+  if (n < 0 || n >= urls.length) throw fail(404, 'No such page.');
+  const r = await fetch(`${baseUrl()}${urls[n]}`, { headers: headers(), signal: AbortSignal.timeout(90000) });
+  if (!r.ok) throw fail(502, 'Couldn’t load that image.');
+  return Buffer.from(await r.arrayBuffer());
+}
+
 // Covers: sources hand out anything up to multi-megabyte PNGs, and the Read tab shows dozens at once, so each is
 // shrunk once to a 360 px wide JPEG and kept in CACHE_DIR/manga-covers for a week.
 let coverDir = null;

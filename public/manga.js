@@ -18,6 +18,7 @@ const SVG = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   disk: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>',
   cog: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
+  ereader: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M9.5 18h5"/></svg>',
   sort: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>',
   out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5v14l11-7z" fill="currentColor" stroke="none"/></svg>',
@@ -1212,10 +1213,49 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       h('div', { class: 'mg-ch-head' },
         h('h3', { class: 'mg-h3' }, T('Chapters'), h('span', { class: 'mg-count' }, String(d.chapters.length))),
         filter,
-        h('button', { type: 'button', class: 'icon-btn', title: s.sortNew ? T('Newest first') : T('Oldest first'), 'aria-label': s.sortNew ? T('Newest first') : T('Oldest first'), onclick: () => { s.sortNew = !s.sortNew; s.render(); } }, svg('sort'))),
+        h('button', { type: 'button', class: 'icon-btn', title: s.sortNew ? T('Newest first') : T('Oldest first'), 'aria-label': s.sortNew ? T('Newest first') : T('Oldest first'), onclick: () => { s.sortNew = !s.sortNew; s.render(); } }, svg('sort')),
+        d.chapters.length ? h('button', { type: 'button', class: 'icon-btn mg-epub-btn', 'aria-pressed': String(Boolean(s.epub)), title: T('Download for an e-reader (EPUB)'), 'aria-label': T('Download for an e-reader (EPUB)'), onclick: () => { s.epub = s.epub ? null : epubDefaults(s); s.render(); } }, svg('ereader')) : null),
+      s.epub ? epubPanel(s) : null,
       ask,
       d.chapters.length ? h('ol', { class: 'mg-ch-list' }, shown.map((c) => chapterRow(s, c))) : h('p', { class: 'mg-note' }, T('This source has no chapters for it yet.')),
       !s.showAll && !q && list.length > LIMIT ? h('button', { type: 'button', class: 'chip mg-more', onclick: () => { s.showAll = true; s.render(); } }, T('Show all {0} chapters', list.length)) : null);
+  }
+
+  // Download for an e-reader: a run of chapters as one EPUB, made by the server while it downloads (src/manga-epub.js).
+  const EPUB_MAX = 30;
+  function epubDefaults(s) {
+    const list = s.data.chapters.slice().reverse();
+    const at = Math.max(0, list.findIndex((c) => c.id === (s.data.resume?.chapterId ?? s.data.first?.chapterId)));
+    return { from: list[at].id, to: list[Math.min(list.length - 1, at + 9)].id };
+  }
+  function epubPanel(s) {
+    const list = s.data.chapters.slice().reverse();
+    const e = s.epub;
+    const idx = (id) => Math.max(0, list.findIndex((c) => c.id === id));
+    let i = idx(e.from), j = idx(e.to);
+    if (j < i) j = i;
+    if (j - i >= EPUB_MAX) j = i + EPUB_MAX - 1;
+    e.from = list[i].id; e.to = list[j].id;
+    const pick = (value, lo, hi, set) => h('select', { class: 'mg-epub-pick', onchange: (ev) => { set(Number(ev.target.value)); s.render(); } },
+      list.slice(lo, hi + 1).map((c) => h('option', { value: String(c.id), selected: c.id === value }, shortName(c.name))));
+    const n = j - i + 1;
+    return h('div', { class: 'mg-epub', role: 'group', 'aria-label': T('Download for an e-reader (EPUB)') },
+      h('span', { class: 'mg-epub-label' }, T('EPUB for an e-reader')),
+      h('label', { class: 'mg-epub-range' }, T('From'), pick(e.from, 0, list.length - 1, (v) => { e.from = v; const k = idx(v); if (idx(e.to) < k) e.to = v; else if (idx(e.to) - k >= EPUB_MAX) e.to = list[k + EPUB_MAX - 1].id; })),
+      h('label', { class: 'mg-epub-range' }, T('to'), pick(e.to, i, Math.min(list.length - 1, i + EPUB_MAX - 1), (v) => { e.to = v; })),
+      h('button', {
+        type: 'button', class: 'btn-primary mg-small', disabled: Boolean(e.busy),
+        onclick: async () => {
+          const url = `/api/manga/epub?from=${e.from}&to=${e.to}`;
+          e.busy = true; s.render();
+          try {
+            await api(`${url}&check=1`);
+            h('a', { href: url, download: '' }).click();
+            toast(n === 1 ? T('Making the EPUB. It downloads as it’s made.') : T('Making the EPUB ({0} chapters). It downloads as it’s made, this takes a minute.', n));
+          } catch (err) { toast(err.message); }
+          e.busy = false; if (sheet === s) s.render();
+        },
+      }, e.busy ? T('Checking…') : n === 1 ? T('Download') : T('Download {0} chapters', n)));
   }
 
   function chapterRow(s, c) {

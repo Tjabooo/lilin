@@ -749,3 +749,19 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-grid > li:nth-child(n+10) { display: none; }
   .os-format-on { display: none; }
 }
+
+/* Download for an e-reader: a quiet icon by the chapter sort, opening a one-line range picker. */
+.mg-epub-btn[aria-pressed="true"] { color: var(--bulb); }
+.mg-epub {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3);
+  padding: var(--s3); margin-bottom: var(--s3); border-radius: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent); background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.mg-epub-label { font-weight: 600; margin-right: auto; }
+.mg-epub-range { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; opacity: .85; }
+.mg-epub-pick {
+  height: 36px; max-width: 9.5em; padding: 0 8px; border-radius: 8px; font: inherit; color: inherit;
+  background: transparent; border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+.mg-epub-pick option { color: #000; background: #fff; }
+@media (max-width: 520px) { .mg-epub-label { flex-basis: 100%; } }

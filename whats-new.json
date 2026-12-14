@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-epub",
+  "date": "2026-12-14",
+  "title": "Comics on your e-reader",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Download chapters as an EPUB",
+      "text": "On a series page, the small e-reader icon next to the chapter sort lets you pick a run of chapters (up to 30) and download them as one EPUB for a Kobo, PocketBook or similar. Manhwa and manhua strips are cut into screen-sized pages at the gaps between panels. On a Kindle, send it with Send to Kindle."
+    }
+  ]
+},
+{
   "id": "2026-12-14-reading-numbers",
   "date": "2026-12-14",
   "title": "Reading on your profile",

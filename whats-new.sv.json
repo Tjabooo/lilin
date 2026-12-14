@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-epub": {
+    "title": "Serier på din läsplatta",
+    "items": {
+      "Download chapters as an EPUB": {
+        "title": "Ladda ner kapitel som EPUB",
+        "text": "På en series sida finns en liten läsplatte-ikon bredvid kapitelsorteringen. Där väljer du en rad kapitel (upp till 30) och laddar ner dem som en EPUB till en Kobo, PocketBook eller liknande. Manhwa och manhua delas upp i sidor som passar skärmen, vid glappen mellan rutorna. På en Kindle skickar du den med Send to Kindle."
+      }
+    }
+  },
   "2026-12-14-reading-numbers": {
     "title": "Läsning på din profil",
     "items": {

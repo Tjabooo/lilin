@@ -990,5 +990,9 @@
   "Pick one word to look up.": "Välj ett ord att slå upp.",
   "Slow down a little: too many lookups in a minute.": "Ta det lugnt: för många uppslag på en minut.",
   "Pick a name.": "Välj ett namn.",
-  "That book isn’t in your library.": "Den boken finns inte i ditt bibliotek."
+  "That book isn’t in your library.": "Den boken finns inte i ditt bibliotek.",
+  "Pick the chapters first.": "Välj kapitlen först.",
+  "Your last EPUB is still being made. Try again when it has downloaded.": "Din förra EPUB görs fortfarande. Försök igen när den har laddats ner.",
+  "Two EPUBs are being made right now. Try again in a minute.": "Två EPUB-filer görs just nu. Försök igen om en minut.",
+  "At most {0} chapters in one EPUB.": "Högst {0} kapitel i en EPUB."
 }

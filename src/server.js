@@ -72,6 +72,7 @@ import * as moments from './moments.js'; // friends: Moments (pieces of films/ep
 import * as manga from './manga.js'; // read: manga, manhwa and manhua (Suwayomi behind it)
 import * as reading from './reading.js'; // reading: highlights, word lookup, reading together, streaks, chapter alerts
 import * as mangaDiscover from './manga-discover.js'; // read: the front page (Asura + AniList charts)
+import * as mangaEpub from './manga-epub.js'; // read: chapters as an EPUB for an e-reader
 import * as books from './books.js'; // books: the Books tab (watched folder, uploads, Discover, the reader)
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
 import { innerPath as tvGatewayPath, gatewayAllows as tvGatewayAllows, createPairLimit } from './tv-gateway.js';
@@ -5198,6 +5199,40 @@ const OWNER_AGENT_CALLS = [
 ];
 const ownerAgentCall = (method, p) => OWNER_AGENT_CALLS.some(([m, re]) => m === method && re.test(p));
 
+// Comics → EPUB: one at a time per person and two in the whole house (every page goes through ffmpeg).
+const epubJobs = new Set();
+async function mangaEpubDownload(req, res, user, from, to, check = false) {
+  if (!Number.isInteger(from) || from <= 0) throw new HttpError(400, 'Pick the chapters first.');
+  if (epubJobs.has(user.id)) throw new HttpError(429, 'Your last EPUB is still being made. Try again when it has downloaded.');
+  if (epubJobs.size >= 2) throw new HttpError(503, 'Two EPUBs are being made right now. Try again in a minute.');
+  epubJobs.add(user.id);
+  try {
+    const run = await manga.chapterRun(from, Number.isInteger(to) && to > 0 ? to : from);
+    if (run.chapters.length > mangaEpub.MAX_CHAPTERS) throw new HttpError(400, `At most ${mangaEpub.MAX_CHAPTERS} chapters in one EPUB.`);
+    await manga.pageCount(run.chapters[0].id); // the source answers before the download starts (a clear error if not)
+    const name = mangaEpub.fileName(run.series, run.chapters);
+    if (check) return sendJson(res, 200, { ok: true, name, chapters: run.chapters.length }); // the page asks first, so a no comes back as words
+    res.writeHead(200, {
+      'Content-Type': 'application/epub+zip',
+      'Content-Disposition': `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+    });
+    let gone = false;
+    res.on('close', () => { if (!res.writableFinished) gone = true; });
+    const write = (b) => new Promise((resolve) => { if (gone || res.write(b)) resolve(); else res.once('drain', resolve); res.once('close', resolve); });
+    activity.record(req, 'read', `EPUB: ${run.series.title}, ${run.chapters.length === 1 ? run.chapters[0].name : `${run.chapters[0].name} – ${run.chapters.at(-1).name}`}`, { quietMs: 60000 });
+    const ok = await mangaEpub.writeEpub({
+      series: run.series, chapters: run.chapters, write, stopped: () => gone,
+      images: async (id) => mangaEpub.fetchAll(await manga.pageCount(id).catch(() => 0), (n) => manga.pageBytes(id, n)),
+    });
+    if (ok) res.end(); else res.destroy();
+  } catch (e) {
+    if (res.headersSent) { res.destroy(); return; }
+    if (e instanceof HttpError || !e.status) throw e;
+    throw new HttpError(e.status, e.message);
+  } finally { epubJobs.delete(user.id); }
+}
+
 async function handleApi(req, res, url) {
   const p = url.pathname;
   let m;
@@ -6246,6 +6281,8 @@ async function handleApi(req, res, url) {
       if ((m = p.match(/^\/api\/manga\/chapter\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.chapter(user, Number(m[1])));
       if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]));
       if ((m = p.match(/^\/api\/manga\/cover\/(\d{1,9})$/)) && req.method === 'GET') return await manga.cover(res, Number(m[1]));
+      // A run of chapters as one EPUB for an e-reader (manga-epub.js), made while it downloads.
+      if (p === '/api/manga/epub' && req.method === 'GET') return await mangaEpubDownload(req, res, user, Number(sp.get('from')), Number(sp.get('to')), sp.get('check') === '1');
       if (p === '/api/manga/discover' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.discover(sp.get('kind') || ''));
       if (p === '/api/manga/row' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.row(sp.get('id') || mangaDiscover.genreRow(sp.get('kind') || '', sp.get('genre'), sp.get('sort') || 'popular'), sp.get('page')));
       if (p === '/api/manga/open' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.open(sp.get('key')));
