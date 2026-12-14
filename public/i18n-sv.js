@@ -675,7 +675,7 @@ export default {
   "Beta": "Beta",
   "Dub": "Dubb",
   "Sub": "Text",
-  "English audio, no subtitles on the picture. The original audio comes along as a second track.": "Engelskt tal, ingen text i bilden. Originalljudet följer med som ett andra spår.",
+  "English audio, no subtitles at all. The original audio comes along as a second track.": "Engelskt tal, ingen text alls. Originalljudet följer med som ett andra spår.",
   "Original audio with English subtitles burned into the picture.": "Originalljud med engelsk text inbränd i bilden.",
   "Get it": "Hämta",
   "Make it": "Skapa",

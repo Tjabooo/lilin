@@ -224,5 +224,7 @@ test('a dub fan gets English first and no subtitles drawn over it', () => {
   assert.ok(plain.join(' ').includes('subtitles='));
   assert.deepEqual(dub.filter((x) => /^0:[12]$/.test(x)), ['0:2', '0:1']);
   assert.ok(!dub.join(' ').includes('subtitles='));
+  assert.ok(!dub.includes('mov_text'));
+  assert.ok(plain.length > 0);
   assert.equal(pickAudio(info.streams, { dub: true })[0].index, 2);
 });
