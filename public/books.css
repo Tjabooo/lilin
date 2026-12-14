@@ -589,7 +589,9 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 .bk-q-book .bk-q { border-color: var(--hairline); }
 
 /* the book sheet: reading with friends, the offline copy */
-.bk-s-with { display: grid; gap: var(--s2); margin-top: var(--s4); }
+.bk-s-with { display: grid; gap: var(--s2); }
+/* sits right under the header: the sheet gap + the header padding were stacking into a hole */
+.bk-s-top + .bk-s-with { margin-top: calc(-1 * var(--s4)); }
 .bk-s-with .chip { justify-self: start; }
 .bk-with { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
 .bk-with li { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; font-size: 13.5px; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
