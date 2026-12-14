@@ -30,6 +30,7 @@ export default {
   "No.": "Nr",
   "Nothing new from the series you follow right now.": "Inget nytt från serierna du följer just nu.",
   "Right where you left off": "Precis där du slutade",
+  "{0}: details": "{0}: detaljer",
   "Start to finish, nothing to wait for": "Från början till slut, inget att vänta på",
   "Today’s issue": "Dagens nummer",
   "Types": "Typer",

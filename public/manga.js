@@ -21,6 +21,7 @@ const SVG = {
   sort: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>',
   out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5v14l11-7z" fill="currentColor" stroke="none"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none"/></svg>',
 };
 const svg = (name, cls = 'mg-ico') => { const s = document.createElement('span'); s.className = cls; s.innerHTML = SVG[name]; return s; };
@@ -926,13 +927,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function continueCard(m) {
     const r = m.resume;
     const pct = r.fresh ? 0 : r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
-    return h('button', { type: 'button', class: 'mg-poster mg-cont', title: r.name, onclick: () => openReader(r.chapterId, { id: m.id, title: m.title, kind: m.kind }) },
+    // The card itself picks up reading; the ⋯ in the corner opens the series page (a sibling, buttons can't nest).
+    return h('div', { class: 'mg-cont-wrap' },
+      h('button', { type: 'button', class: 'mg-poster mg-cont', title: r.name, onclick: () => openReader(r.chapterId, { id: m.id, title: m.title, kind: m.kind }) },
       cover(m),
       h('span', { class: 'mg-poster-title' }, m.title),
       h('span', { class: 'mg-cont-meta' },
         h('span', { class: 'mg-poster-sub' }, r.fresh ? T('Up next: {0}', shortName(r.name)) : shortName(r.name)),
         !r.fresh && r.pages ? h('span', { class: 'mg-cont-page' }, `${r.page + 1}/${r.pages}`) : null),
-      h('span', { class: 'mg-bar' }, h('i', { style: `width:${pct}%` })));
+      h('span', { class: 'mg-bar' }, h('i', { style: `width:${pct}%` }))),
+      h('button', { type: 'button', class: 'mg-cont-more', title: T('Details'), 'aria-label': T('{0}: details', m.title), onclick: () => openSeries(m) }, svg('dots')));
   }
 
   function popularPanel() {
