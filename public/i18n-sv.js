@@ -3483,6 +3483,7 @@ export default {
   "+{0} sources": "+{0} källor",
   "Sources": "Källor",
   "Reading from {0}": "Läser från {0}",
+  "Called {0} on {1}": "Heter {0} på {1}",
   "{0} on {1}, {2} chapters": "{0} på {1}, {2} kapitel",
   "Oldest first": "Äldsta först",
   "This source has no chapters for it yet.": "Den här källan har inga kapitel för den än.",

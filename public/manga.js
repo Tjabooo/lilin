@@ -1113,6 +1113,14 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (sheet === s && start?.chapterId) { s.read = false; openReader(start.chapterId, s.data.series); }
   }
 
+  // A chart card keeps the name it was tapped under: the source often has the same series under another title
+  // (Asura's "Childhood Friend of the Zenith" is AniList's "Shadow of the Supreme"), which looked like the wrong manga.
+  function chartName(s, d) {
+    const t = s.hint?.key && s.hint.title;
+    if (!t || !d?.series?.title) return '';
+    const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '');
+    return norm(t) === norm(d.series.title) ? '' : t;
+  }
   function renderSheet(s) {
     const d = s.data;
     const m = d?.series || s.hint;
@@ -1125,7 +1133,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         cover(m, 'mg-cover mg-cover-lg'),
         h('div', { class: 'mg-s-info' },
           h('p', { class: 'mg-kicker' }, [m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
-          h('h2', { class: 'mg-s-title' }, m.title),
+          h('h2', { class: 'mg-s-title' }, chartName(s, d) || m.title),
+          chartName(s, d) ? h('p', { class: 'mg-s-aka' }, T('Called {0} on {1}', d.series.title, d.series.source)) : null,
           d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, samePeople([d.series.author, d.series.artist].filter(Boolean).map(personName)).join(' · ')) : null,
           meta && (meta.score || meta.year) ? h('p', { class: 'mg-s-meta' },
             meta.score ? h('span', { class: 'mg-s-score', title: meta.votes ? T('{0} from {1} ratings', meta.score, meta.votes) : null }, '★ ', meta.score) : null,

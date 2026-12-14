@@ -231,6 +231,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-dock { display: none; }
 .mg-s-title { margin: 0; font: 800 var(--t-h1)/1.05 var(--display); letter-spacing: -0.025em; }
 .mg-s-by { margin: 0; color: var(--text-2); font-weight: 600; }
+.mg-s-aka { margin: 0; color: var(--text-3, var(--text-2)); font-size: .82em; font-style: italic; }
 .mg-follow[aria-pressed="true"] svg { fill: currentColor; }
 @media (max-width: 599px) {
   .mg-s-hero { grid-template-areas: "art info" "do do"; column-gap: var(--s4); row-gap: var(--s4); }
