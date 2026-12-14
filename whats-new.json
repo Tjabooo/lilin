@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-cover-mix",
+  "date": "2026-12-14",
+  "title": "Comics cover story mixes all three types",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Cover story takes turns on All",
+      "text": "On the Comics front page with All picked, the big cover story at the top now takes turns between manga, manhwa and manhua instead of showing only manhwa."
+    }
+  ]
+},
+{
   "id": "2026-12-14-dub-after-upgrade",
   "date": "2026-12-14",
   "title": "Anime keeps its English dub after a better copy arrives",

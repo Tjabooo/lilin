@@ -493,13 +493,21 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // The cover story leaves the top 10 to Trending this week right under it (ebi 12-14: Doom Breaker was the cover
   // and #2 a screen later): banners from the other rows first, the chart's own when there aren't enough.
+  // On All the six take turns by type (ebi 12-14: every slide was manhwa because the Asura rows come first).
   function coverStories(dd, topKeys) {
-    const seen = new Set(), out = [];
+    const seen = new Set(), found = [];
     for (const r of dd.rows) for (const m of r.items) {
       const k = titleKey(m.title);
-      if (out.length < 6 && m.banner && k && !topKeys.has(k) && !seen.has(k)) { seen.add(k); out.push(m); }
+      if (m.banner && k && !topKeys.has(k) && !seen.has(k)) { seen.add(k); found.push(m); }
     }
-    return out.length >= 3 ? out : dd.hero;
+    const mix = (list) => {
+      if (kind) return list;
+      const by = new Map();
+      for (const m of list) { const t = m.kind || '?'; if (!by.has(t)) by.set(t, []); by.get(t).push(m); }
+      return roundRobin(['Manga', 'Manhwa', 'Manhua', '?'].map((t) => by.get(t) || []));
+    };
+    const out = mix(found).slice(0, 6);
+    return out.length >= 3 ? out : mix(dd.hero || []);
   }
   function osHome(dd, shelf) {
     const out = [];
