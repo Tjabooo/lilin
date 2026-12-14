@@ -4,7 +4,7 @@
     "items": {
       "Comics keep the name you tapped": {
         "title": "Manga behåller namnet du tryckte på",
-        "text": "Vissa serier heter något annat på sidan vi läser dem från (Shadow of the Supreme heter Childhood Friend of the Zenith där). Öppnar du en från listorna behåller den nu namnet du tryckte på, med det andra namnet i liten text under, så det ser inte längre ut som att fel serie öppnades."
+        "text": "Vissa serier heter något annat på sidan vi läser dem från (Shadow of the Supreme heter Childhood Friend of the Zenith där). Öppnar du en från listorna behåller den nu namnet, omslaget och beskrivningen du tryckte på, med det andra namnet i liten text under, och sidan hoppar inte längre medan den laddar, så det ser inte längre ut som att fel serie öppnades."
       }
     }
   },

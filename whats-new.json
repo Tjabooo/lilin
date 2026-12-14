@@ -7,7 +7,7 @@
     {
       "kind": "fix",
       "title": "Comics keep the name you tapped",
-      "text": "Some series go by a different name on the site we read them from (Shadow of the Supreme is Childhood Friend of the Zenith there). Opening one from the charts now keeps the name you tapped, with the other name in small text under it, so it no longer looks like the wrong series opened."
+      "text": "Some series go by a different name on the site we read them from (Shadow of the Supreme is Childhood Friend of the Zenith there). Opening one from the charts now keeps the name, cover and description you tapped, with the other name in small text under it, and the page no longer jumps while it loads, so it no longer looks like the wrong series opened."
     }
   ]
 },
