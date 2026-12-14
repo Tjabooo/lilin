@@ -17,14 +17,23 @@ export function sizeWords(item, fmtBytes) {
   return item.estimate ? T('About {0}', fmtBytes(item.estimate)) : '';
 }
 
+// "about 4 min left" while a copy is being made.
+export function timeLeft(secs) {
+  if (secs < 60) return T('under a minute left');
+  return T('about {0} min left', Math.round(secs / 60));
+}
+
 export function stateWords(item) {
   switch (item.state) {
     case 'ready': return T('Ready to download');
-    case 'making': return item.percent != null ? T('Making it… {0}%', item.percent) : T('Making it…');
-    case 'queued': return T('Waiting its turn');
+    case 'making': {
+      const made = item.percent != null ? T('Making it… {0}%', item.percent) : T('Making it…');
+      return item.eta ? `${made} · ${timeLeft(item.eta)}` : made;
+    }
+    case 'queued': return item.ahead > 0 ? (item.ahead === 1 ? T('Next in line') : T('Waiting its turn · {0} before it', item.ahead)) : T('Waiting its turn');
     case 'waiting': return T('Starts when the download finishes');
     case 'failed': return T('Couldn’t make it{0}', item.error ? `: ${item.error}` : '');
-    default: return T('Not made yet');
+    default: return T('Not on the server right now');
   }
 }
 

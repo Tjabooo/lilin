@@ -171,6 +171,17 @@ const lastError = (s) => {
   return lines.reverse().find((l) => /error|invalid|cannot|could not|not supported|no such|denied|failed/i.test(l)) || lines[0] || 'ffmpeg failed';
 };
 
+const FRESH_MS = 60_000; // a half-made copy written to this recently is still being made by someone
+
+// What a person sees when a copy fails: plain words for the usual causes, ffmpeg's own line otherwise.
+export function friendlyError(e) {
+  const msg = String(e?.message || e || '');
+  if (/No space left/i.test(msg)) return 'The server’s disk is full. Try again later.';
+  if (/ENOENT|No such file or directory/i.test(msg)) return 'The video isn’t on the server any more (it may have been replaced by a better copy). Open it again and choose Download to phone.';
+  if (/Invalid data|moov atom|corrupt|Error while decoding/i.test(msg)) return 'The video file looks damaged, so it can’t be copied. Report it from the player and it’ll be replaced.';
+  return msg;
+}
+
 export class TravelStore {
   // resolve(kind, id) → { source, subs: [{ lang, read() → SRT text }] } for the file to copy; throws if it's gone.
   constructor({ dataDir, dir, resolve, keepDays = 7, maxBytes = 50 * 1024 ** 3, onChange = () => {}, onReady = () => {}, now = () => Date.now() }) {
@@ -187,6 +198,11 @@ export class TravelStore {
     this.running = false;
     this.caps = null;
     this.child = null;
+    this.current = null;       // the job being made
+    this.served = new Map();   // userId -> turn number of their last copy (the queue takes turns between people)
+    this.turn = 0;
+    this.order = null;         // the queue in the order it will be made (cached until the queue changes)
+    this.closed = false;       // handed over to a new server (live update): no more encodes here
     this.db = new DatabaseSync(path.join(dataDir, '.lilin.db'));
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS travel (
@@ -208,7 +224,10 @@ export class TravelStore {
 
   // One key per source version and size: a replaced file (new download, new MP4 copy) gets a new copy.
   static keyFor(source, quality, dub = false) {
-    const st = fs.statSync(source);
+    let st;
+    try { st = fs.statSync(source); } catch (e) {
+      throw Object.assign(new Error(friendlyError(e)), { status: e.code === 'ENOENT' ? 404 : 500 });
+    }
     return crypto.createHash('sha1').update(`${VERSION}|${source}|${st.size}|${Math.round(st.mtimeMs)}|${quality}${dub ? '|dub' : ''}`).digest('hex').slice(0, 24);
   }
 
@@ -216,12 +235,18 @@ export class TravelStore {
     try { const st = fs.statSync(this.filePath(key)); return st.size > 0 ? st.size : 0; } catch { return 0; }
   }
 
-  // ready | making | queued | failed | none, with percent and size.
+  // ready | making | queued | failed | none, with percent and size; `ahead` = copies made before a queued one,
+  // `eta` = seconds left on the one being made.
   copyState(key) {
     const size = this.ready(key);
     if (size) return { state: 'ready', size };
     const job = this.jobs.get(key);
-    if (job) return { state: job.state, percent: job.percent ?? null };
+    if (job?.state === 'making') {
+      const elapsed = (this.now() - (job.startedAt || this.now())) / 1000;
+      const eta = job.percent >= 3 && job.percent < 100 && elapsed > 10 ? Math.round((elapsed * (100 - job.percent)) / job.percent) : null;
+      return { state: 'making', percent: job.percent ?? null, eta };
+    }
+    if (job) return { state: job.state, percent: null, ahead: this.ahead(key) };
     if (this.failed.has(key)) return { state: 'failed', error: this.failed.get(key) };
     return { state: 'none' };
   }
@@ -274,6 +299,7 @@ export class TravelStore {
       if (!this.ready(key)) this.enqueue({ key, kind: it.kind, id: it.id, quality, title, dub });
       out.push(this.row(userId, it.kind, it.id, quality));
     }
+    this.order = null;
     this.drain();
     return out;
   }
@@ -327,6 +353,45 @@ export class TravelStore {
     if (this.jobs.has(job.key)) return;
     this.jobs.set(job.key, { state: 'queued', percent: null });
     this.queue.push(job);
+    this.order = null;
+  }
+
+  // Next job: people take turns (one person's whole season doesn't hold up someone else's one episode),
+  // the earliest asked first among equals. `served` is who had a copy made most recently.
+  pickIndex(queue, served, usersOf = (key) => this.usersOf(key)) {
+    let best = -1, bestTurn = Infinity;
+    queue.forEach((job, i) => {
+      const users = usersOf(job.key);
+      const turn = users.length ? Math.min(...users.map((u) => served.get(u) ?? -1)) : -1;
+      if (turn < bestTurn) { best = i; bestTurn = turn; }
+    });
+    return best;
+  }
+  nextJob() {
+    const i = this.pickIndex(this.queue, this.served);
+    if (i < 0) return null;
+    const [job] = this.queue.splice(i, 1);
+    this.turn += 1;
+    for (const u of this.usersOf(job.key)) this.served.set(u, this.turn);
+    this.order = null;
+    return job;
+  }
+  // How many copies are made before this queued one.
+  ahead(key) {
+    if (!this.order) {
+      const queue = [...this.queue], served = new Map(this.served);
+      const users = new Map(queue.map((j) => [j.key, this.usersOf(j.key)]));
+      const usersOf = (key) => users.get(key) || [];
+      let turn = this.turn;
+      this.order = new Map();
+      while (queue.length) {
+        const [job] = queue.splice(this.pickIndex(queue, served, usersOf), 1);
+        turn += 1;
+        for (const u of usersOf(job.key)) served.set(u, turn);
+        this.order.set(job.key, this.order.size);
+      }
+    }
+    return (this.order.get(key) ?? 0) + (this.current ? 1 : 0);
   }
 
   // Requests nobody has touched in keepDays go, then copies nobody's list points at.
@@ -342,8 +407,10 @@ export class TravelStore {
       const m = f.match(/^([a-f0-9]{24})\.mp4$/);
       if (m && !wanted.has(m[1]) && !this.jobs.has(m[1])) fs.rm(path.join(this.dir, f), { force: true }, () => {});
     }
-    // A request removed while its copy waits in the queue: drop the job too.
+    // A request removed while its copy waits in the queue: drop the job too, and stop making one nobody wants.
     this.queue = this.queue.filter((j) => wanted.has(j.key) || (this.jobs.delete(j.key), false));
+    this.order = null;
+    if (this.current && !wanted.has(this.current.key)) { this.current.cancelled = true; this.stop(); }
   }
 
   // Frees space for `need` bytes under maxBytes: copies everyone already downloaded, oldest first.
@@ -366,8 +433,25 @@ export class TravelStore {
     return used + need <= this.maxBytes;
   }
 
+  // Half-made copies from a server that stopped. Not fresh ones: during a live update the old server may still be
+  // finishing one (make() waits for it).
   cleanTemps() {
-    try { for (const f of fs.readdirSync(this.dir)) if (/\.part\.(mp4|srt)$/.test(f)) fs.rmSync(path.join(this.dir, f), { force: true }); } catch { /* none */ }
+    try {
+      for (const f of fs.readdirSync(this.dir)) {
+        if (/\.part\.(mp4|srt)$/.test(f) && !this.fresh(path.join(this.dir, f))) fs.rmSync(path.join(this.dir, f), { force: true });
+      }
+    } catch { /* none */ }
+  }
+  fresh(file, ms = FRESH_MS) {
+    try { return this.now() - fs.statSync(file).mtimeMs < ms; } catch { return false; }
+  }
+
+  // Live update (supervisor.js): the new server takes over the queue (resume()), this one stops making copies.
+  handOver() {
+    this.closed = true;
+    for (const job of this.queue) this.jobs.delete(job.key);
+    this.queue = [];
+    if (this.current) { this.current.cancelled = true; this.stop(); }
   }
 
   async drain() {
@@ -375,10 +459,11 @@ export class TravelStore {
     this.running = true;
     try {
       this.caps ||= await capabilities();
-      while (this.queue.length) {
-        const job = this.queue.shift();
+      while (this.queue.length && !this.closed) {
+        const job = this.nextJob();
         const users = this.usersOf(job.key);
         if (!users.length) { this.jobs.delete(job.key); continue; }
+        this.current = job;
         try {
           await this.make(job, users);
           this.jobs.delete(job.key);
@@ -387,10 +472,13 @@ export class TravelStore {
           if (rows.length) this.onReady(rows.map((r) => r.user_id), rows[0]);
         } catch (e) {
           this.jobs.delete(job.key);
-          this.failed.set(job.key, e.message || String(e));
-          console.warn(`[travel] ${job.title}: ${e.message || e}`);
-          this.onChange(users);
-        }
+          // Removed while being made, or handed over to a new server: not a failure.
+          if (!job.cancelled) {
+            this.failed.set(job.key, friendlyError(e));
+            console.warn(`[travel] ${job.title}: ${e.message || e}`);
+          }
+          this.onChange(this.usersOf(job.key));
+        } finally { this.current = null; this.order = null; }
       }
     } finally { this.running = false; }
   }
@@ -399,7 +487,14 @@ export class TravelStore {
     const state = this.jobs.get(job.key);
     state.state = 'making';
     state.percent = 0;
+    state.startedAt = this.now();
     this.onChange(users);
+    const tmp = path.join(this.dir, `${job.key}.part.mp4`);
+    const out = this.filePath(job.key);
+    // Another server (the old one during a live update) is still writing this copy: wait for it to finish or stop.
+    while (this.fresh(tmp) && !this.ready(job.key) && !job.cancelled) await new Promise((r) => setTimeout(r, 5000).unref?.());
+    if (this.ready(job.key)) return;
+    if (job.cancelled) throw new Error('cancelled');
     const { source, subs: found = [] } = await this.resolve(job.kind, job.id);
     const info = await probe(source);
     // Subtitles are rewritten as UTF-8 (saved files come in all sorts of encodings).
@@ -419,8 +514,6 @@ export class TravelStore {
       throw new Error(`Phone copies are full (${Math.round(this.maxBytes / 1024 ** 3)} GB). Remove some, or the server’s owner can raise TRAVEL_MAX_GB.`);
     }
     if (!this.caps.ffmpeg) throw new Error('ffmpeg isn’t installed on the server.');
-    const tmp = path.join(this.dir, `${job.key}.part.mp4`);
-    const out = this.filePath(job.key);
     // Fastest first; a GPU or decoder hiccup falls back to plain software.
     const attempts = [];
     if (this.caps.nvenc) attempts.push({ encoder: 'nvenc', hwaccel: true }, { encoder: 'nvenc', hwaccel: false });
@@ -428,6 +521,7 @@ export class TravelStore {
     let last = null;
     try {
       for (const a of attempts) {
+        if (job.cancelled) break;
         const args = travelArgs({ input: source, output: tmp, info, quality: job.quality, subs, title: job.title, dub: Boolean(job.dub), tonemap: this.caps.zscale, ...a });
         try {
           await this.run(args, duration, (pct) => {
@@ -438,6 +532,8 @@ export class TravelStore {
         } catch (e) {
           last = e;
           await fsp.rm(tmp, { force: true }).catch(() => {});
+          // ffmpeg ran out of disk or the source can't be read: another encoder won't help.
+          if (/No space left|No such file|Permission denied/i.test(e.message)) break;
         }
       }
     } finally {
@@ -469,12 +565,19 @@ export class TravelStore {
 
   stop() { try { this.child?.kill(); } catch { /* gone */ } }
 
-  // Startup: copies that were waiting when the server stopped are queued again.
+  // Startup: copies that were waiting when the server stopped are queued again (dub copies stay dub copies).
   resume() {
     this.sweep();
     for (const r of this.db.prepare('SELECT * FROM travel ORDER BY requested_at').all()) {
-      if (!this.ready(r.copy_key)) this.enqueue({ key: r.copy_key, kind: r.kind, id: r.media_id, quality: r.quality, title: r.title });
+      if (!this.ready(r.copy_key)) this.enqueue({ key: r.copy_key, kind: r.kind, id: r.media_id, quality: r.quality, title: r.title, dub: Boolean(r.dub) });
     }
     this.drain();
+  }
+
+  // Make one of your copies again (it failed, or was cleared away to make room): same size, same Dub/Sub.
+  async again(userId, kind, id, quality) {
+    const row = this.row(userId, kind, id, quality);
+    if (!row) throw Object.assign(new Error('That copy isn’t in your list any more.'), { status: 404 });
+    return this.request(userId, [{ kind, id, title: row.title, dub: Boolean(row.dub) }], quality);
   }
 }

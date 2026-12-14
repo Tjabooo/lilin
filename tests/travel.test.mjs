@@ -226,3 +226,53 @@ test('a dub fan gets English first and no subtitles drawn over it', () => {
   assert.ok(!dub.join(' ').includes('subtitles='));
   assert.equal(pickAudio(info.streams, { dub: true })[0].index, 2);
 });
+
+test('the queue takes turns between people, keeps dub copies after a restart, and stops what nobody wants', async () => {
+  const dir = tmp();
+  const files = {};
+  for (const id of ['s1', 's2', 's3', 'x']) { files[id] = path.join(dir, `${id}.mkv`); fs.writeFileSync(files[id], id); }
+  const store = new TravelStore({ dataDir: dir, dir: path.join(dir, 'travel'), resolve: async (kind, id) => ({ source: files[id], subs: [] }) });
+  store.drain = async () => {}; // no encoding here
+  // Person 1 asks for a season, person 2 for one episode a moment later: theirs is made second, not fourth.
+  await store.request(1, ['s1', 's2', 's3'].map((id) => ({ kind: 'lib', id, title: id })), 'small');
+  await store.request(2, [{ kind: 'lib', id: 'x', title: 'x' }], 'small');
+  const key = (id) => TravelStore.keyFor(files[id], 'small');
+  assert.equal(store.copyState(key('s1')).ahead, 0);
+  assert.equal(store.copyState(key('x')).ahead, 1, 'second in line');
+  assert.equal(store.copyState(key('s3')).ahead, 3);
+  assert.equal(store.nextJob().id, 's1');
+  assert.equal(store.nextJob().id, 'x');
+  assert.equal(store.nextJob().id, 's2');
+  // Restart: the dub flag comes back with the job.
+  store.db.prepare('UPDATE travel SET dub = 1 WHERE media_id = ?').run('s3');
+  store.jobs.clear(); store.queue = [];
+  store.resume();
+  assert.equal(store.queue.find((j) => j.id === 's3').dub, true);
+  // Removing the copy being made stops ffmpeg and isn't a failure.
+  let stopped = false;
+  store.stop = () => { stopped = true; };
+  store.current = store.queue.find((j) => j.id === 's2');
+  store.remove(1, 'lib', 's2', 'small');
+  assert.ok(stopped && store.current.cancelled);
+  // A live update hands the queue to the new server.
+  store.handOver();
+  assert.equal(store.queue.length, 0);
+  assert.ok(store.closed);
+});
+
+test('make again keeps the size and Dub/Sub; a missing file says so in words', async () => {
+  const dir = tmp();
+  const src = path.join(dir, 'a.mkv');
+  fs.writeFileSync(src, 'x');
+  const store = new TravelStore({ dataDir: dir, dir: path.join(dir, 'travel'), resolve: async () => ({ source: src, subs: [] }) });
+  store.drain = async () => {};
+  await store.request(1, [{ kind: 'lib', id: 'a', title: 'A' }], 'standard');
+  store.db.prepare('UPDATE travel SET dub = 1').run();
+  store.jobs.clear(); store.queue = [];
+  assert.equal(store.copyState(store.row(1, 'lib', 'a', 'standard').copy_key).state, 'none');
+  await store.again(1, 'lib', 'a', 'standard');
+  assert.equal(store.queue.length, 1);
+  await assert.rejects(store.again(1, 'lib', 'b', 'standard'), /isn’t in your list/);
+  fs.rmSync(src);
+  await assert.rejects(store.request(1, [{ kind: 'lib', id: 'a', title: 'A' }], 'small'), (e) => e.status === 404 && /isn’t on the server any more/.test(e.message) && !e.message.includes(dir));
+});

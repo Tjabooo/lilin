@@ -135,6 +135,7 @@ import { nextAnimeSeason } from './anime-season.js'; // Discover → Anime: Upco
 import { WatchlistStore, runRound as watchlistRound, baselineFrom, filmOut } from './watchlist.js';
 import { PushStore, KINDS as PUSH_KINDS } from './push.js';
 import { Previews } from './previews.js';
+import { svg as qrSvg } from './qr.js';
 import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, validQuality } from './travel.js';
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
@@ -362,6 +363,8 @@ const travel = new TravelStore({
     body: `${row.title} (${TRAVEL_QUALITIES[row.quality]?.label || row.quality}) can be downloaded now.`, url: '/?travel=1#library', tag: `travel-${row.copy_key}` }),
 });
 setTimeout(() => travel.resume(), 20_000).unref();
+// Live update: the new server picks the queue up (resume above), so this one stops encoding at once.
+lifecycle.onDrain(() => travel.handOver());
 setInterval(() => travel.sweep(), 6 * 3600 * 1000).unref();
 const notesUploads = new NotesUploads(notes, { onFile: () => notesOcr.kick() });
 setTimeout(() => notesOcr.kick(), 30000).unref();
@@ -3830,7 +3833,7 @@ function travelItem(row) {
   const copy = travel.copyState(row.copy_key);
   return { kind: row.kind, id: row.media_id, quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
     title: row.title, requestedAt: row.requested_at, downloadedAt: row.downloaded_at ?? null, duration: row.duration ?? null, dub: Boolean(row.dub),
-    estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null,
+    key: row.copy_key, estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null,
     saveUrl: copy.state === 'ready' ? saveLink(row.user_id, `t-${row.copy_key}`, travelName(row.title, row.quality)) : null };
 }
 const attachment = (name) => `attachment; filename="${String(name).replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
@@ -7888,6 +7891,21 @@ async function handleApi(req, res, url) {
     kickTravelWaits(2000); // already there: no need to wait for the next check
     return sendJson(res, 200, { items: travelItems(user.id) });
   }
+  // Make a copy again: it failed, or was cleared away to make room (same size, same Dub/Sub).
+  if (p === '/api/travel/again' && req.method === 'POST') {
+    const body = await readJson(req);
+    try { await travel.again(user.id, String(body.kind || ''), String(body.id || ''), String(body.quality || '')); }
+    catch (e) { throw e instanceof HttpError ? e : new HttpError(e.status || 500, e.message); }
+    return sendJson(res, 200, { items: travelItems(user.id) });
+  }
+  // Asked for on a computer, downloaded on the phone: a QR code of the copy's signed link (no sign-in needed there).
+  if ((m = p.match(/^\/api\/travel\/qr\/([a-f0-9]{24})$/))) {
+    const row = travel.rowByKey(user.id, m[1]);
+    if (!row || !travel.ready(m[1])) throw new HttpError(404, 'That phone copy isn’t ready, or has been cleared away. Ask for it again.');
+    // Without the file name at the end: shorter, so the code stays easy to scan (the download is still named).
+    const link = clips.baseUrl(req) + saveLink(user.id, `t-${m[1]}`, '').replace(/\/$/, '');
+    return sendJson(res, 200, { link, svg: qrSvg(link, { ecc: 'M', label: 'QR code to download on your phone' }), hours: PLAY_LINK_HOURS });
+  }
   if (p === '/api/travel/remove' && req.method === 'POST') {
     const body = await readJson(req);
     travel.remove(user.id, String(body.kind || ''), String(body.id || ''), String(body.quality || ''));
@@ -8174,7 +8192,7 @@ async function handleRequest(req, res) {
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
         || /^\/api\/(me|me\/progress|me\/seen|me\/history-cleanup|me\/fits\/forget|me\/queue|me\/continue\/hide|me\/recent-search|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
-        || /^\/api\/title\/(movie|tv)\/\d+\/dub$/.test(url.pathname) || /^\/api\/media\/(lib|dl|part)\/[A-Za-z0-9_-]+\/audio-language$/.test(url.pathname) || /^\/api\/watchlist(?:\/seen)?$/.test(url.pathname) || /^\/api\/travel(?:\/remove|\/wait)?$/.test(url.pathname)
+        || /^\/api\/title\/(movie|tv)\/\d+\/dub$/.test(url.pathname) || /^\/api\/media\/(lib|dl|part)\/[A-Za-z0-9_-]+\/audio-language$/.test(url.pathname) || /^\/api\/watchlist(?:\/seen)?$/.test(url.pathname) || /^\/api\/travel(?:\/remove|\/wait|\/again)?$/.test(url.pathname)
         || /^\/api\/admin\/notes(?:\/import|\/\d+(?:\/(?:trash|restore|share|unshare))?)?$/.test(url.pathname)
         || /^\/api\/admin\/notes\/uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?$/.test(url.pathname)
         || /^\/api\/live\/(?:channels|[\w-]{1,40}\/(?:tune|chat\/delete))$/.test(url.pathname)

@@ -595,14 +595,14 @@ function placeToast(t) {
   const below = note && !note.hidden ? note.getBoundingClientRect().bottom : 0;
   t.style.top = below > 0 ? `${Math.round(below + 10)}px` : '';
 }
-function toast(msg) {
+function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
   placeToast(t);
   t.classList.remove('has-action');
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // A toast with one button (Undo). It stays a little longer than a plain one.
@@ -803,7 +803,7 @@ function travelOverlay(opener, draw) {
 // The iPhone home-screen app can't download anything and isn't signed in in Safari (ebi 2026-12-14): it opens the
 // signed link (saveUrl, src/server.js handleSave) in Safari, which downloads it to Files. Copy link in case it doesn't.
 function travelLink(url, label = T('Download'), saveUrl = null) {
-  if (!iosHomeScreen() || !saveUrl) return h('a', { class: 'chip travel-get', href: url, download: '' }, icon('download'), label);
+  if (!iosHomeScreen() || !saveUrl) return h('a', { class: 'chip travel-get', href: url, download: '', onclick: () => savedWhere() }, icon('download'), label);
   const full = new URL(saveUrl, location.origin).href;
   return h('span', { class: 'travel-safari' },
     h('a', { class: 'chip travel-get', href: `x-safari-${full}` }, icon('download'), T('Download in Safari')),
@@ -811,6 +811,28 @@ function travelLink(url, label = T('Download'), saveUrl = null) {
       try { await navigator.clipboard.writeText(full); toast(T('Link copied. Paste it in Safari to download.')); } catch { toast(full); }
     } }, T('Copy link')));
 }
+// Where the file ends up (people downloaded a copy and couldn't find it, or couldn't play it from Files).
+function savedWhere() {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+  if (ios) toast(T('Downloading to Files › Downloads. Open it there to watch, or Share › Save Video to keep it in Photos.'), 7000);
+  else if (/Android/.test(ua)) toast(T('Downloading. When it’s done, open it from the notification or Files › Downloads.'), 7000);
+}
+// Asked for on a computer: a code the phone's camera scans to download the copy there, no sign-in needed.
+async function travelQr(item, back) {
+  let data = null, error = null;
+  const code = () => { const box = h('div', { class: 'travel-qr' }); box.innerHTML = data.svg; return box; }; // our own SVG
+  const draw = () => $('#picker-body').replaceChildren(
+    h('h2', { id: 'picker-title' }, T('Download on your phone')),
+    h('p', { class: 'muted picker-sub' }, item.title),
+    data ? code() : h('p', { class: 'searching', role: 'status' }, error || T('Making the code…')),
+    h('p', { class: 'muted travel-note' }, T('Point your phone’s camera at the code and open the link: the copy downloads straight to the phone. The code works for {0} hours.', data?.hours || 12)),
+    h('button', { type: 'button', class: 'retry', onclick: back }, T('Back')));
+  travelOverlay(null, draw);
+  try { data = await api(`/api/travel/qr/${encodeURIComponent(item.key)}`); } catch (err) { error = err.message; }
+  if (travelView.open === draw) draw();
+}
+const travelQrButton = (item, back) => !touchDevice() && item.key && h('button', { type: 'button', class: 'chip', title: T('Show a code to scan with your phone'), onclick: () => travelQr(item, back) }, icon('phone'), T('To my phone'));
 // Anime with an English dub: a phone copy is either the dub, or the original audio with the subtitles drawn into the
 // picture (ebi 2026-12-14: say which one you're getting). The pick is remembered for the anime, like the player's.
 function travelAudioPick(choice, onPick) {
@@ -852,7 +874,7 @@ function openTravel(file, opener) {
       : [...data.qualities.map((q) => {
         const mine = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === q.quality && (!choice || Boolean(i.dub) === (choice === 'dub')));
         const item = { ...q, ...(mine || {}) };
-        const action = item.state === 'ready' && mine?.url ? travelLink(mine.url, undefined, mine.saveUrl)
+        const action = item.state === 'ready' && mine?.url ? [travelLink(mine.url, undefined, mine.saveUrl), travelQrButton(mine, () => travelOverlay(opener, draw))]
           : item.state === 'making' || item.state === 'queued' ? null
             : h('button', { type: 'button', class: 'chip', onclick: async (e) => {
               if (await askTravel([{ kind: f.kind, id, title }], q.quality, e.currentTarget, choice)) fetchOptions();
@@ -960,8 +982,13 @@ function travelRows(items, redraw) {
         item.downloadedAt && T('Downloaded')].filter(Boolean).map((t) => h('span', {}, t))),
       travelProgress(item)),
     h('div', { class: 'row-actions' },
-      item.state === 'failed' && h('button', { type: 'button', class: 'chip', onclick: (e) => askTravel([{ kind: item.kind, id: item.id, title: item.title }], item.quality, e.currentTarget).then(redraw) }, T('Try again')),
+      (item.state === 'failed' || item.state === 'none') && item.kind !== 'wait' && h('button', { type: 'button', class: 'chip', onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try { travelView.items = (await api('/api/travel/again', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; } catch (err) { toast(err.message); }
+        redraw();
+      } }, item.state === 'failed' ? T('Try again') : T('Make again')),
       item.url && travelLink(item.url, undefined, item.saveUrl),
+      item.url && travelQrButton(item, () => openTravelList()),
       h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove'), 'aria-label': T('Remove {0} ({1}) from your phone list', item.title, item.label), onclick: async (e) => {
         e.currentTarget.disabled = true;
         try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; } catch (err) { toast(err.message); }

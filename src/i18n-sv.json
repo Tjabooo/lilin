@@ -1,4 +1,8 @@
 {
+  "That copy isn’t in your list any more.": "Den kopian finns inte i din lista längre.",
+  "The server’s disk is full. Try again later.": "Serverns disk är full. Försök igen senare.",
+  "The video isn’t on the server any more (it may have been replaced by a better copy). Open it again and choose Download to phone.": "Videon finns inte på servern längre (den kan ha bytts mot en bättre kopia). Öppna den igen och välj Ladda ner till telefonen.",
+  "The video file looks damaged, so it can’t be copied. Report it from the player and it’ll be replaced.": "Videofilen verkar skadad, så den kan inte kopieras. Rapportera den från spelaren så byts den ut.",
   "Comics aren’t on for your account.": "Manga är inte påslaget för ditt konto.",
   "This list isn’t shown.": "Den här listan visas inte.",
   "AniList didn’t send the full list. Try again in a bit.": "AniList skickade inte hela listan. Försök igen om en stund.",

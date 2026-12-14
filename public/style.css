@@ -3498,6 +3498,11 @@ html.wrapped-on { overflow: hidden; }
 .travel-audio .segmented { display: flex; }
 .travel-audio .segmented button { flex: 1; }
 .travel-audio-note { font-size: 13px; line-height: 1.45; margin: 6px 0 0; }
+/* Scan to download on the phone (computers only): the code on white, big enough for any camera. */
+.travel-qr { width: min(240px, 70vw); margin: 8px auto 16px; padding: 10px; background: #fff; border-radius: 12px; }
+.travel-qr svg { display: block; width: 100%; height: auto; }
+.travel-row .row-actions .chip:not(.travel-get) svg { width: 18px; height: 18px; }
+.travel-row .row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .travel-more > summary { cursor: pointer; font-size: 13px; padding: 6px 0; min-height: 32px; }
 .travel-more[open] > summary { margin-bottom: 8px; }
 

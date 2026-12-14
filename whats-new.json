@@ -1,5 +1,37 @@
 [
 {
+  "id": "2026-12-14-phone-downloads-smoother",
+  "date": "2026-12-14",
+  "title": "Download to phone, smoother",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "See where you are in line",
+      "text": "Phone copies waiting to be made now say how many are before them, and the one being made shows about how many minutes are left. When several people ask at once, Lilin takes turns between them, so one person's whole season no longer holds up someone else's single episode."
+    },
+    {
+      "kind": "new",
+      "title": "Ask on a computer, download on your phone",
+      "text": "On a computer, a ready phone copy has a To my phone button. It shows a code: point your phone's camera at it and the copy downloads straight to the phone, no signing in there."
+    },
+    {
+      "kind": "improved",
+      "title": "Find your download",
+      "text": "After you tap Download, Lilin tells you where the file goes on your phone (Files on an iPhone, Downloads on Android) and how to open it."
+    },
+    {
+      "kind": "fix",
+      "title": "Copies that went missing can be made again",
+      "text": "A copy that failed, or was cleared off the server to make room, now has a Make again button that keeps your size and Dub/Sub choice. Failures say what went wrong in plain words."
+    },
+    {
+      "kind": "fix",
+      "title": "Dub copies stay dubbed",
+      "text": "A dubbed phone copy that was still being made when Lilin updated could come out in the original language. It now stays dubbed, and updates no longer interrupt or double up copies being made."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-cover-mix",
   "date": "2026-12-14",
   "title": "Comics cover story mixes all three types",

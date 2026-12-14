@@ -1,4 +1,29 @@
 {
+  "2026-12-14-phone-downloads-smoother": {
+    "title": "Ladda ner till telefonen, smidigare",
+    "items": {
+      "See where you are in line": {
+        "title": "Se var du är i kön",
+        "text": "Telefonkopior som väntar på att skapas visar nu hur många som är före, och den som skapas visar ungefär hur många minuter som är kvar. När flera ber om kopior samtidigt turas Lilin om mellan dem, så en persons hela säsong håller inte längre upp någon annans enda avsnitt."
+      },
+      "Ask on a computer, download on your phone": {
+        "title": "Be om den på datorn, ladda ner på telefonen",
+        "text": "På en dator har en klar telefonkopia knappen Till min telefon. Den visar en kod: rikta telefonens kamera mot den så laddas kopian ner direkt till telefonen, utan att logga in där."
+      },
+      "Find your download": {
+        "title": "Hitta din nedladdning",
+        "text": "När du trycker på Ladda ner berättar Lilin var filen hamnar på telefonen (Filer på iPhone, Nedladdningar på Android) och hur du öppnar den."
+      },
+      "Copies that went missing can be made again": {
+        "title": "Kopior som försvann kan skapas igen",
+        "text": "En kopia som misslyckades, eller rensades från servern för att ge plats, har nu knappen Skapa igen som behåller din storlek och ditt val av dubb/text. Fel förklaras med vanliga ord."
+      },
+      "Dub copies stay dubbed": {
+        "title": "Dubbade kopior förblir dubbade",
+        "text": "En dubbad telefonkopia som höll på att skapas när Lilin uppdaterades kunde bli på originalspråket. Nu förblir den dubbad, och uppdateringar avbryter eller dubblerar inte längre kopior som skapas."
+      }
+    }
+  },
   "2026-12-14-comics-cover-mix": {
     "title": "Omslagsberättelsen i Manga blandar alla tre sorter",
     "items": {
