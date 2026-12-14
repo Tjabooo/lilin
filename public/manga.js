@@ -736,8 +736,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function osRow(r, st = null, ranked = false) {
     const title = T(r.title);
     const cards = r.items.map((m, i) => (ranked
-      ? h('span', { class: 'os-ranked' }, h('b', { class: 'os-rank-big', 'aria-hidden': 'true' }, String(i + 1)), osPoster(m))
-      : osPoster(m)));
+      ? h('span', { class: 'os-ranked' }, h('b', { class: 'os-rank-big', 'aria-hidden': 'true' }, String(i + 1)), osPoster(m, { sub: mineLine(m) }))
+      : osPoster(m, { sub: mineLine(m) })));
     const row = osRail(cards, title);
     return h('section', { class: 'os-sec' },
       osHead(st || ROW_STAMP(r.id), ranked ? `${T('Top 10')} · ${title}` : title, { lede: ROW_LEDE(r.id), actions: [row.arrows, seeAll(null, () => openList({ id: r.id, title }))] }),
