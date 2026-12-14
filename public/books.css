@@ -693,7 +693,8 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 .bk-list-meta { font-size: 11.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* the library: what you're reading beside your reading card */
-.bk-lib-top { display: grid; gap: var(--s4); margin: 0 0 var(--s6); }
+.bk-lib-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin: 0 0 var(--s6); }
+.bk-lib-top > * { min-width: 0; }
 .bk-lib-top > .bk-section { margin: 0; }
 @media (min-width: 1000px) {
   .bk-lib-top { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); align-items: start; }

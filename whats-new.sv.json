@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-phone-zoom": {
+    "title": "Böcker passar telefonen igen",
+    "items": {
+      "Books page fits your phone": {
+        "title": "Böcker-sidan passar telefonen",
+        "text": "På telefoner öppnas Böcker-sidan inte längre utzoomad. Raden Fortsätt läsa var bredare än skärmen; nu får den plats och du sveper i sidled i stället."
+      }
+    }
+  },
   "2026-12-14-anime-episodes": {
     "title": "Din animelista räknas på profilen",
     "items": {

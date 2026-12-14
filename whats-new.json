@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-phone-zoom",
+  "date": "2026-12-14",
+  "title": "Books fits your phone again",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Books page fits your phone",
+      "text": "On phones, the Books page no longer opens zoomed out. The Continue reading row was wider than the screen; it now fits and you swipe it sideways instead."
+    }
+  ]
+},
+{
   "id": "2026-12-14-anime-episodes",
   "date": "2026-12-14",
   "title": "Your anime list counts on your profile",
