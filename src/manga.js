@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { Readable } from 'node:stream';
-import { database } from './accounts.js';
+import { database, userById, restrictedIds, isRestricted } from './accounts.js';
 
 const MIN = 60000;
 const DAY_MS = 86400000;
@@ -401,7 +401,8 @@ export async function home(user, sourceId = null) {
 async function shelf(user) {
   const recentRows = db().prepare(`SELECT manga_id, MAX(at) AS at FROM manga_read WHERE user_id = ? GROUP BY manga_id ORDER BY at DESC LIMIT 24`).all(user.id);
   const followRows = db().prepare('SELECT manga_id, at FROM manga_follow WHERE user_id = ? ORDER BY at DESC').all(user.id);
-  const ids = [...new Set([...recentRows.map((r) => r.manga_id), ...followRows.map((r) => r.manga_id)])];
+  const likedRows = houseLikedRows(user);
+  const ids = [...new Set([...recentRows.map((r) => r.manga_id), ...followRows.map((r) => r.manga_id), ...likedRows.map((r) => r.id)])];
   const cards = await cardsFor(ids).catch(() => new Map());
   const reading = [], following = [];
   for (const r of recentRows) {
@@ -420,7 +421,13 @@ async function shelf(user) {
     following.push({ ...slim(c), unread: unreadAfter(c.chapters, readsOf(user.id, f.manga_id)), total: c.chapters.length });
   }
   following.sort((a, b) => (b.recent[0]?.date || 0) - (a.recent[0]?.date || 0));
-  return { reading: reading.slice(0, 16), following };
+  const liked = likedRows.map((r) => {
+    const c = cards.get(r.id);
+    const names = r.people.map((id) => (id === user.id ? null : userById(id)?.name)).filter(Boolean);
+    return { ...(c ? slim(c) : { id: r.id, title: r.title, cover: `/api/manga/cover/${r.id}`, kind: kindMap().get(r.id) || null, recent: [] }),
+      likes: r.people.length, likedBy: names, youLiked: r.people.includes(user.id) };
+  }).filter((m) => m.title);
+  return { reading: reading.slice(0, 16), following, liked };
 }
 const slim = ({ chapters, ...c }) => c;
 
@@ -773,6 +780,26 @@ export function ratingFor(userId, key, nameOf, avatarOf = () => null, sight = {}
   const likedBy = others.map((r) => nameOf(r.user_id));
   const people = others.slice(0, 40).map((r, i) => ({ id: r.user_id, name: likedBy[i], avatar: avatarOf(r.user_id) }));
   return { key: `manga:${id}`, mine, likedBy, people, likes: rows.filter((r) => r.value === 1).length };
+}
+// Series one person liked, newest first: the Comics half of their profile's Liked section.
+export function likedSeries(userId, limit = 24) {
+  const kinds = kindMap();
+  return db().prepare('SELECT manga_id, title FROM manga_rating WHERE user_id = ? AND value = 1 ORDER BY at DESC LIMIT ?').all(userId, limit)
+    .map((r) => ({ id: r.manga_id, title: r.title || '', cover: `/api/manga/cover/${r.manga_id}`, kind: kinds.get(r.manga_id) || null }));
+}
+// Liked on Lilin (the Comics front page): what the house gave a thumbs up, most liked first, then the latest like. The
+// viewer's own thumbs down stay off, and restricted people neither count nor see anyone (friends: Restrict).
+function houseLikedRows(user) {
+  if (isRestricted(user)) return [];
+  const hide = restrictedIds();
+  const gone = dislikedIds(user.id);
+  const by = new Map();
+  for (const r of db().prepare('SELECT manga_id, user_id, title, at FROM manga_rating WHERE value = 1 ORDER BY at DESC').all()) {
+    if (hide.has(r.user_id) || gone.has(r.manga_id)) continue;
+    const o = by.get(r.manga_id) || by.set(r.manga_id, { id: r.manga_id, title: r.title || '', at: r.at, people: [] }).get(r.manga_id);
+    o.people.push(r.user_id);
+  }
+  return [...by.values()].sort((a, b) => b.people.length - a.people.length || b.at - a.at).slice(0, 24);
 }
 const dislikedIds = (userId) => new Set(db().prepare('SELECT manga_id FROM manga_rating WHERE user_id = ? AND value = -1').all(userId).map((r) => r.manga_id));
 

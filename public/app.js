@@ -4482,6 +4482,7 @@ const finishCard = createFinishCard({ h, api, jsonPost, icon, people, me: () => 
   medialogOpen: () => medialogUI.isOpen(), busy: () => overlayStack.length > 0 });
 const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
   openTitle: openTitleFromProfile,
+  openComic: (id) => mangaUI.openSeries(id), // Liked: a comic opens its series sheet over the profile
   overlay: { push: pushOverlay, close: closeTopOverlay },
   picker: profilePicker,
   friendsChanged: () => { friendsUI.invalidate(); if (settingsOpen()) renderSettingsWhenStill(); },

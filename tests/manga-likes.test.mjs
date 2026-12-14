@@ -24,6 +24,9 @@ test('manga thumbs: likes are shared, thumbs down stay private, 0 clears', () =>
   r = manga.ratingFor(3, 'manga:42', name);
   assert.equal(r.likes, 1);
   assert.deepEqual(r.likedBy, []);
+  manga.rate(1, 'manga:7', 1, 'Goodnight Punpun');
+  assert.deepEqual(manga.likedSeries(1).map((m) => [m.id, m.title, m.cover]), [[7, 'Goodnight Punpun', '/api/manga/cover/7']]);
+  assert.deepEqual(manga.likedSeries(2), []); // a thumbs down is not a like
   assert.throws(() => manga.rate(1, 'movie:603', 1), /series/);
   assert.throws(() => manga.rate(1, 'manga:42', 5), /thumbs/);
 });

@@ -5,6 +5,10 @@
       "Thumbs up on comics": {
         "title": "Tummen upp på serier",
         "text": "Serier får samma tummar som filmer och tv-serier. Öppna en serie och ge den tummen upp, så ser du vilka andra i huset som gillat den, med deras ansikten bredvid. Tummen ner ser bara du, och den håller serien borta från din Comics-startsida."
+      },
+      "Liked comics on profiles and the Comics page": {
+        "title": "Gillade serier på profiler och Comics-sidan",
+        "text": "Serier du gillar syns nu under Gillat på din profil, under dina filmer och tv-serier, och trycker du på en öppnas den. Comics-startsidan har en ny rad, Gillat på Lilin, med det alla i huset gett tummen upp, mest gillat först."
       }
     }
   },

@@ -1,5 +1,9 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // Comics likes: Liked on Lilin row (manga.js likedOnLilin)
+  "Liked on Lilin": "Gillat på Lilin",
+  "What the house gave a thumbs up": "Det huset gett tummen upp",
+  "1 like": "1 gillning",
   // Books front page, blocks side by side (books.js homeBody)
   "Best rated this week": "Högst betyg den här veckan",
   "Most read this week": "Mest läst den här veckan",

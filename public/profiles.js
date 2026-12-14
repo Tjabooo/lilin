@@ -114,7 +114,7 @@ export function dragSort(ol, list, done) {
   return ol;
 }
 
-export function createProfiles({ h, api, jsonPost, toast, icon, people, me, openTitle, overlay, picker, copyText, friendsChanged = () => {},
+export function createProfiles({ h, api, jsonPost, toast, icon, people, me, openTitle, openComic = null, overlay, picker, copyText, friendsChanged = () => {},
   changePicture, removePicture, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null, finish = () => null }) {
   const locale = () => appLocale;
   const nestedNow = () => ['#sheet', '#picker'].some((s) => document.querySelector(s)?.classList.contains('open'))
@@ -397,6 +397,15 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     return btn;
   }
 
+  // A liked comic: its cover, opening the series sheet (Comics, manga.js) over the profile.
+  function comicPoster(m) {
+    const btn = h('button', { type: 'button', class: 'pf-poster pf-poster-comic', 'aria-label': m.title, title: m.title },
+      h('img', { src: m.cover, alt: '', loading: 'lazy', decoding: 'async' }));
+    if (openComic) btn.addEventListener('click', () => openComic(m.id));
+    else btn.disabled = true;
+    return btn;
+  }
+
   const taste = createTasteMatch({ h, icon, people, me, posterButton, sectionBox, stars }); // taste
   // Look → Pattern: the texture layer behind the page (and the editor's card)
   function patternLayer(look) { const p = patternOf(look); return p ? h('div', { class: `pf-pattern pf-pat-${p}`, 'aria-hidden': 'true' }) : null; }
@@ -467,7 +476,10 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       const first = d.liked || [];
       const all = ctx.likedAll; // See all: every like, 24 at a time, as a wrapping grid
       const list = all?.liked.length ? all.liked : first;
-      if (!list.length) return null;
+      const comics = d.likedComics || []; // Comics thumbs up (manga.js): their own strip under the films and shows
+      if (!list.length && !comics.length) return null;
+      const comicStrip = comics.length ? [list.length ? h('p', { class: 'pf-liked-sub' }, T('Comics')) : null,
+        h('ul', { class: 'pf-strip pf-strip-comics' }, comics.map((m) => h('li', {}, comicPoster(m))))] : [];
       const total = d.stats?.likes;
       const hasMore = total ? total > first.length : first.length >= 12;
       const tail = all
@@ -475,7 +487,8 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
           h('button', { type: 'button', class: 'pf-more pf-less', onclick: () => { ctx.likedAll = null; paint(ctx); ctx.page.querySelector('.pf-sec-liked')?.scrollIntoView({ block: 'nearest' }); } }, h('span', {}, T('Show less')), icon('chevron'))]
         : [hasMore && h('button', { type: 'button', class: 'pf-more', onclick: (e) => loadLiked(ctx, e.currentTarget) }, h('span', {}, total ? T('See all {0} likes', total) : T('See all')), icon('chevron'))];
       return sectionBox('liked', T('Liked'), h('span', { class: 'pf-sec-note' }, total > list.length ? T('{0} in all', total) : null),
-        h('ul', { class: `pf-strip${all ? ' pf-strip-all' : ''}` }, list.map((l) => h('li', {}, posterButton(ctx, l.card, l, { size: 'w185', hid: true })))), ...tail);
+        list.length ? h('ul', { class: `pf-strip${all ? ' pf-strip-all' : ''}` }, list.map((l) => h('li', {}, posterButton(ctx, l.card, l, { size: 'w185', hid: true })))) : null,
+        ...(list.length ? tail : []), ...comicStrip);
     },
     // lists (lists.js): their shelves, each a fan of posters; yours end with New list.
     lists(ctx, d) {

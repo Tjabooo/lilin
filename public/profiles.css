@@ -834,3 +834,5 @@ span.pf-comment-like { pointer-events: none; }
 .pf-quote-note { margin: 0; font-size: var(--t-small); color: var(--text-2); white-space: pre-wrap; }
 .pf-quote-src { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-3); }
 .pf-quote-src img { width: 22px; height: 32px; object-fit: cover; border-radius: 3px; }
+/* Liked: the Comics strip under the films and shows (profiles.js comicPoster) */
+.pf-liked-sub { margin: var(--s4, 16px) 0 var(--s2, 8px); font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }

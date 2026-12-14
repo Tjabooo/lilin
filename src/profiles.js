@@ -27,7 +27,7 @@ import { areFriends, friendIds, stateBetween } from './friends.js';
 import { validTitleKey, localDay } from './social.js';
 import * as letterboxd from './letterboxd.js';
 import { booksFinished } from './reading.js'; // Books and Comics: the reading numbers
-import { readTotals } from './manga.js';
+import { readTotals, likedSeries } from './manga.js';
 import * as animeLists from './anime-lists.js'; // linked MyAnimeList / AniList accounts: the Anime section
 import { listsOf } from './lists.js';
 import { hiddenKeys, hiddenList, NOT_HIDDEN, ensureTable as ensureHidden } from './profile-hidden.js'; // hide from profile
@@ -619,6 +619,8 @@ export function likedBy(userId, limit = 12, offset = 0, others = false) {
     .all(...(others ? [userId, userId] : [userId]), limit, Math.max(0, Number(offset) || 0));
 }
 
+const likedComics = (userId) => { try { return likedSeries(userId, 24); } catch { return []; } }; // Comics off: none
+
 // Their friends (faces on the profile), never restricted people.
 export function friendsOf(userId) {
   return friendIds(userId).map((id) => userById(id)).filter(Boolean).map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }))
@@ -657,6 +659,7 @@ export function view(viewer, target) {
     ratings: on('ratings') ? ratings(target.id) : null,
     reviews: on('reviews') ? reviewsBy(target.id, { others: !self }) : { reviews: [], more: false },
     liked: on('liked') ? likedBy(target.id, 12, 0, !self) : [],
+    likedComics: on('liked') ? likedComics(target.id) : [], // Comics thumbs up (manga.js), under the films and shows
     friends: on('friends') ? friendsOf(target.id) : [],
     lists: on('lists') ? listsOf(target.id, { self }) : [],
     // Only on their own view: what they keep off the profile (marked on their posters, and its own shelf).

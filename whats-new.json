@@ -8,6 +8,11 @@
       "kind": "new",
       "title": "Thumbs up on comics",
       "text": "Comics get the same thumbs as films and shows. Open a series and give it a thumbs up, and you'll see who else in the house liked it, with their faces next to it. A thumbs down only you can see, and it keeps that series off your Comics front page."
+    },
+    {
+      "kind": "new",
+      "title": "Liked comics on profiles and the Comics page",
+      "text": "Comics you like now show up in the Liked section of your profile, under your films and shows, and tapping one opens it. The Comics front page has a new Liked on Lilin row with what everyone in the house gave a thumbs up, most liked first."
     }
   ]
 },
