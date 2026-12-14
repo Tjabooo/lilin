@@ -2291,6 +2291,11 @@ async function dubRound() {
           const r = await dubGraft.graft(target.full, d.full, { beforeSwap: () => converter.forget(target.full) });
           if (!r.ok) continue;
         }
+        // Its captions for the dub, when the English copy has none yet (dub grafted before captions were kept, 2026-12-14).
+        if (done || spare) {
+          const english = done || target;
+          if (!dubGraft.hasCaptions(english.full)) { const c = await dubGraft.addCaptions(english.full, d.full); if (c.busy) continue; }
+        }
         // Whoever had the dual-audio copy has the episode with the dub instead.
         const tKey = accounts.mediaKey(target.full);
         for (const id of accounts.holders(accounts.mediaKey(d.full))) accounts.addEntry(id, tKey, 'added');

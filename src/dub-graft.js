@@ -289,6 +289,22 @@ async function keepCaptions(target, source, sPlan, shift) {
   return true;
 }
 
+// Only the dub captions of source, for a target that already has the English dub (grafted before captions were
+// kept, or its own English track): lined up by the Japanese audio like a graft. { ok } | { error } | { busy }.
+export const hasCaptions = (target) => fs.existsSync(captionsPath(target));
+export async function addCaptions(target, source) {
+  if (hasCaptions(target)) return { error: 'it already has dub captions' };
+  let tPlan, sPlan;
+  try { [tPlan, sPlan] = await Promise.all([audioPlan(target), audioPlan(source)]); } catch (e) { return { busy: true, error: e.message }; }
+  if (!tPlan.japanese || !sPlan.japanese) return { error: 'no Japanese track to line them up by' };
+  const lined = await findShift(target, source, tPlan, sPlan).catch((e) => ({ error: e.message }));
+  if (lined.error) return lined;
+  const kept = await keepCaptions(target, source, sPlan, lined.shift).catch((e) => { console.warn(`[dub] captions of ${path.basename(source)}: ${e.message}`); return false; });
+  if (!kept) return { error: 'no dub captions in it' };
+  console.log(`[dub] took the dub captions of ${path.basename(source)} for ${path.basename(target)} (shift ${lined.shift} s)`);
+  return { ok: true, shift: lined.shift };
+}
+
 // Grafts source's English dub into target. { ok } | { error } (remembered: that pair isn't tried again)
 // | { busy } (try again later). beforeSwap(): drop cached copies of the old target.
 export async function graft(target, source, { beforeSwap = () => {} } = {}) {
