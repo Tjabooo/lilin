@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-14-comics-sources",
+  "date": "2026-12-14",
+  "title": "Comics: one copy per series, cleaner chapter lists",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "One result per series",
+      "text": "When several sites carry the same series, search shows it once, from the site that has the most of it, even when the sites spell the title a little differently. The card says how many chapters there are, and the series page lists the other sites so you can switch."
+    },
+    {
+      "kind": "fix",
+      "title": "No more doubled or stray chapters",
+      "text": "Chapters that a site lists twice (two translations of the same chapter) show once, and odd uploads numbered far past the real last chapter no longer show up as the newest one."
+    },
+    {
+      "kind": "improved",
+      "title": "Manga pages line up when scrolling",
+      "text": "Scanned book pages have their margin on alternating sides, which made panels jump left and right in the scroll view. Those margins are now trimmed, so every page lines up."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-discover",
   "date": "2026-12-14",
   "title": "A new Discover for books",

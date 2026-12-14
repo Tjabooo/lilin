@@ -56,6 +56,50 @@ export function kindOf(genres, source = '') {
 // "Solo Leveling: Ragnarok!" → "sololevelingragnarok": the same series from two sources counts once.
 export const titleKey = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/^\s*(?:the|an?)\s+/, '').replace(/[^a-z0-9]+/g, '');
 
+// Looser, for "is this the same series on another source": sources spell titles slightly differently ("Flower of
+// Allure" / "Flowers of Allure", "The Boxer" / "Boxer"), so small words go and plurals count as singular.
+const SMALL = new Set(['the', 'a', 'an', 'of', 'and', 'to', 'in', 'on', 'at', 'for', 'with']);
+export function matchKey(t) {
+  const words = String(t || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ'’]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+  const key = words.filter((w) => !SMALL.has(w)).map((w) => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w)).join('');
+  return key || titleKey(t);
+}
+
+// A source's chapter list (in source order) as readers want it: each chapter once, and no strays.
+// - The same number twice (an official and a fan translation, two scanlation groups): one copy, from the group that
+//   carries most of the series, so the reading doesn't hop between translations. Chapters in `keep` (someone has
+//   read them) always stay, so nobody's place disappears.
+// - Strays: a couple of numbers miles past the rest (MangaFire's "Flower of Allure" runs 0-56, then "Ch. 435" and
+//   "Ch. 475", two-page junk uploads) would show as the newest chapter and as "next" after the real last one.
+export function cleanChapters(list, keep = new Set()) {
+  const num = (c) => (Number.isFinite(c.chapterNumber) && c.chapterNumber >= 0 ? c.chapterNumber : null);
+  const nums = [...new Set(list.map(num).filter((n) => n != null))].sort((a, b) => a - b);
+  let cut = Infinity;
+  for (let i = 5; i < nums.length; i++) {
+    const tail = nums.length - i;
+    if (nums[i] - nums[i - 1] > Math.max(30, nums[i - 1]) && tail <= Math.max(2, Math.floor(i / 10))) { cut = nums[i]; break; }
+  }
+  const groups = new Map();
+  for (const c of list) if (num(c) != null) groups.set(c.scanlator || '', (groups.get(c.scanlator || '') || 0) + 1);
+  const size = (c) => groups.get(c.scanlator || '') || 0;
+  const better = (a, b) => (keep.has(a.id) !== keep.has(b.id) ? keep.has(a.id)
+    : Boolean(a.isDownloaded) !== Boolean(b.isDownloaded) ? Boolean(a.isDownloaded)
+      : size(a) !== size(b) ? size(a) > size(b)
+        : a.sourceOrder > b.sourceOrder);
+  const pick = new Map();
+  for (const c of list) {
+    const n = num(c);
+    if (n == null) continue;
+    const had = pick.get(n);
+    if (!had || better(c, had)) pick.set(n, c);
+  }
+  return list.filter((c) => {
+    const n = num(c);
+    if (n == null || keep.has(c.id)) return true;
+    return n < cut && pick.get(n) === c;
+  });
+}
+
 // Several sources' lists as one: first of each, then second of each, … The same series (by id or by title) once,
 // from the source listed first.
 export function roundRobin(lists, cap = Infinity) {
@@ -64,7 +108,7 @@ export function roundRobin(lists, cap = Infinity) {
     for (const l of lists) {
       const x = l[i];
       if (!x) continue;
-      const key = x.title ? titleKey(x.title) : null;
+      const key = x.title ? matchKey(x.title) : null;
       if (seen.has(x.id) || (key && seen.has(key))) continue;
       seen.add(x.id); if (key) seen.add(key);
       out.push(x);
@@ -129,6 +173,7 @@ const CHAPTER = 'id name chapterNumber uploadDate scanlator sourceOrder isDownlo
 const lists = new Map();    // `${source}|${type}|${page}|${query}` → { at, data, pending }
 const recent = new Map();   // mangaId → { at, chapters: [3 newest] }
 const pagesOf = new Map();  // chapterId → { at, urls }
+const counts = new Map();   // mangaId → { at, n, top }: chapters after cleanChapters (how many, furthest number)
 const chapterInfo = new Map(); // chapterId → { mangaId, name, number, order, title }
 let sourcesCache = null;
 
@@ -233,7 +278,8 @@ export async function refreshSeries(id, { details = true, chapters = true } = {}
   { id, m: details, c: chapters }, { timeout: 40000 });
   const m = d.fetchMangaAndChapters.manga;
   if (details && m) rememberKind(id, kindOf(m.genre, sourceName(m.source?.displayName)));
-  const list = (d.fetchMangaAndChapters.chapters || []).slice().sort((a, b) => a.sourceOrder - b.sourceOrder);
+  const list = cleanChapters((d.fetchMangaAndChapters.chapters || []).slice().sort((a, b) => a.sourceOrder - b.sourceOrder), readIds(id));
+  if (chapters) { counts.set(id, { at: Date.now(), ...reach(list) }); if (counts.size > 3000) counts.delete(counts.keys().next().value); }
   if (chapters) recent.set(id, { at: Date.now(), chapters: list.slice(-3).reverse().map(chapterOut) });
   if (recent.size > 3000) recent.delete(recent.keys().next().value);
   return list;
@@ -268,9 +314,21 @@ function readsOf(userId, mangaId) {
 const follows = (userId, mangaId) => Boolean(db().prepare('SELECT 1 FROM manga_follow WHERE user_id = ? AND manga_id = ?').get(userId, mangaId));
 const followers = (mangaId) => db().prepare('SELECT user_id FROM manga_follow WHERE manga_id = ?').all(mangaId).map((r) => r.user_id);
 
+// How far a copy goes: its number of chapters and the furthest chapter number (a site that splits chapters into
+// parts has more entries without going further).
+function reach(list) {
+  const top = Math.max(-1, ...list.map((c) => (Number.isFinite(c.chapterNumber) ? c.chapterNumber : -1)));
+  return { n: list.length, top: top >= 0 ? top : list.length };
+}
+
+// Every chapter anyone here has opened in a series: cleanChapters never hides those.
+function readIds(mangaId) {
+  try { return new Set(db().prepare('SELECT DISTINCT chapter_id FROM manga_read WHERE manga_id = ?').all(mangaId).map((r) => r.chapter_id)); }
+  catch { return new Set(); }
+}
 async function chaptersOf(mangaId) {
   const d = await gql(`query($id: Int!) { chapters(condition: { mangaId: $id }, orderBy: SOURCE_ORDER, orderByType: ASC) { nodes { ${CHAPTER} } } }`, { id: mangaId });
-  return d.chapters.nodes;
+  return cleanChapters(d.chapters.nodes, readIds(mangaId));
 }
 async function seriesRow(id) {
   const d = await gql(`query($id: Int!) { manga(id: $id) { id title description genre status author artist realUrl initialized
@@ -300,13 +358,13 @@ async function syncLibrary(mangaId) {
 // Cards for series by id (Continue reading, Following), straight from Suwayomi's database: no source requests.
 async function cardsFor(ids) {
   if (!ids.length) return new Map();
-  const d = await gql(`query($ids: [Int!]) { mangas(filter: { id: { in: $ids } }) { nodes { ${CARD} chapters { nodes { id sourceOrder name chapterNumber } } } } }`, { ids });
+  const d = await gql(`query($ids: [Int!]) { mangas(filter: { id: { in: $ids } }) { nodes { ${CARD} chapters { nodes { id sourceOrder name chapterNumber scanlator isDownloaded } } } } }`, { ids });
   const srcs = await sources().catch(() => []);
   const out = new Map();
   for (const m of d.mangas.nodes) {
     const src = srcs.find((s) => s.id === String(m.sourceId));
     const c = card(m, src);
-    c.chapters = m.chapters.nodes.slice().sort((a, b) => a.sourceOrder - b.sourceOrder);
+    c.chapters = cleanChapters(m.chapters.nodes.slice().sort((a, b) => a.sourceOrder - b.sourceOrder), readIds(m.id));
     out.set(m.id, c);
   }
   return out;
@@ -373,7 +431,9 @@ export async function browse(sourceId, type, page) {
 }
 
 // Every source at once; each answers on its own (a slow or blocked one doesn't hold up the rest). One list, the
-// same series once; types fill in on a second look a few seconds later.
+// same series once (matchKey: "Flower of Allure" on one site is "Flowers of Allure" on another); when two sources
+// have it, the card is the copy with the most chapters, the others ride along as `alts` for the series sheet.
+// Closest titles first. Types fill in on a second look a few seconds later.
 export async function search(q, sourceId = null) {
   const query = String(q || '').trim().slice(0, 120);
   if (!query) return { query, items: [], down: [] };
@@ -385,14 +445,75 @@ export async function search(q, sourceId = null) {
       return { s, items: d.items.slice(0, 30).map((m) => card(m, s)) };
     } catch { return { s, items: [], down: true }; }
   }));
-  // The same title on two sources counts once: the copy someone here reads, follows or opened from the charts wins
-  // (it's known to have chapters; MangaDex often lists licensed manga with none), otherwise the source order.
-  const known = knownIds();
   const lists = results.map((r) => r.items);
-  const keep = new Set(lists.flat().filter((m) => known.has(m.id)).map((m) => titleKey(m.title)));
-  const items = roundRobin(lists.map((l) => l.filter((m) => known.has(m.id) || !keep.has(titleKey(m.title)))), 120);
+  const groups = new Map();
+  for (const m of lists.flat()) {
+    const k = matchKey(m.title);
+    if (!groups.has(k)) groups.set(k, []);
+    if (!groups.get(k).some((x) => x.id === m.id)) groups.get(k).push(m);
+  }
+  const winners = new Set();
+  const known = knownIds();
+  const want = matchKey(query);
+  const rank = (m) => { const k = matchKey(m.title); return k === want ? 0 : k.startsWith(want) ? 1 : k.includes(want) ? 2 : 3; };
+  // Chapter lists are only fetched for the closest few titles that are on several sources (each is a request to a
+  // rate-limited site); the rest go by what's known, else the source order.
+  const shared = [...groups.values()].filter((g) => g.length > 1).sort((a, b) => rank(a[0]) - rank(b[0]));
+  const look = new Set(shared.slice(0, 3));
+  for (const g of groups.values()) if (g.length < 2) winners.add(g[0].id);
+  await Promise.all(shared.map(async (g) => {
+    const best = await bestCopy(g, known, look.has(g));
+    winners.add(best.id);
+    best.alts = g.filter((m) => m !== best).map((m) => ({ id: m.id, title: m.title, source: m.source, chapters: m.reach?.n ?? null }));
+  }));
+  const mixed = roundRobin(lists.map((l) => l.filter((m) => winners.has(m.id))), 120);
+  const items = mixed.map((m, i) => ({ m, i, r: rank(m) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.m);
   warm(items.map((m) => m.id), { chapters: false });
   return { query, items, down: results.filter((r) => r.down).map((r) => r.s.name) };
+}
+
+// Which of a few copies of one series to show: the one that goes furthest (a site that only carries the first
+// handful loses to the one that has it all). Copies within a few chapters of the furthest, with at least half as
+// many chapters as the biggest, count as level; of those a copy someone here already reads or follows wins, else
+// the source order (MANGA_SOURCES, best first). Chapter lists not seen in the last half hour are fetched, 5 s at most (the fetch carries on for next time).
+async function bestCopy(group, known, fetch = true) {
+  await Promise.all(group.map(async (m) => { m.reach = await chapterCount(m.id, fetch); m.chapters = m.reach?.n ?? null; }));
+  const top = (m) => m.reach?.top ?? -1;
+  const most = Math.max(...group.map(top));
+  if (most < 0) return group.find((m) => known.has(m.id)) || group[0];
+  const many = Math.max(...group.map((m) => m.reach?.n ?? 0));
+  // Level: reaches about as far AND carries the run (MangaDex often has only the newest official chapter).
+  const level = group.filter((m) => top(m) >= most - Math.max(3, most * 0.05) && (m.reach?.n ?? 0) >= many * 0.5);
+  return level.find((m) => known.has(m.id)) || level[0];
+}
+async function chapterCount(id, fetch = true) {
+  const hit = counts.get(id);
+  if (hit && (!fetch || Date.now() - hit.at < CHAPTERS_TTL)) return hit;
+  if (!fetch) return null;
+  try {
+    const list = await Promise.race([refreshSeries(id, { details: false, chapters: true }), new Promise((ok) => setTimeout(() => ok(null), 5000))]);
+    if (list) return counts.get(id) || reach(list);
+  } catch { /* the source didn't answer */ }
+  return hit || null;
+}
+
+// The same series on the other sources Lilin has already seen it on (search, charts): for "Also on" in the sheet.
+// Straight from Suwayomi's database, no source requests; chapter counts from what's stored.
+async function otherCopies(m) {
+  const key = matchKey(m.title);
+  const word = String(m.title || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^A-Za-z0-9]+/)
+    .filter((w) => w.length >= 3 && !SMALL.has(w.toLowerCase())).sort((a, b) => b.length - a.length)[0]?.replace(/([^sS])[sS]$/, '$1'); // "Flowers" finds "Flower" too
+  if (!word) return [];
+  const srcs = await sources().catch(() => []);
+  const d = await gql(`query($w: String!) { mangas(filter: { title: { includesInsensitive: $w } }, first: 200) { nodes { id title sourceId
+    chaptersLastFetchedAt chapters { nodes { id chapterNumber scanlator sourceOrder isDownloaded } } } } }`, { w: word });
+  return d.mangas.nodes
+    .filter((x) => x.id !== m.id && matchKey(x.title) === key && srcs.some((s) => s.id === String(x.sourceId)))
+    .map((x) => {
+      const n = counts.get(x.id)?.n ?? (Number(x.chaptersLastFetchedAt) || x.chapters.nodes.length ? cleanChapters(x.chapters.nodes, readIds(x.id)).length : null);
+      return { id: x.id, title: x.title, source: srcs.find((s) => s.id === String(x.sourceId)).name, chapters: n };
+    })
+    .sort((a, b) => (b.chapters ?? -1) - (a.chapters ?? -1));
 }
 
 function knownIds() {
@@ -421,6 +542,8 @@ export async function series(user, id) {
   const reads = readsOf(user.id, id);
   const src = m.source ? sourceName(m.source.displayName) : '';
   const resume = resumeOf(chapters, reads);
+  counts.set(id, { at: Date.now(), ...reach(chapters) });
+  const alts = await otherCopies(m).catch(() => []);
   return {
     series: {
       id: m.id, title: m.title, cover: `/api/manga/cover/${m.id}`, description: m.description || '',
@@ -433,6 +556,7 @@ export async function series(user, id) {
     followers: followers(id).length,
     resume: resume && { ...resume, name: chapters.find((c) => c.id === resume.chapterId)?.name || '' },
     first: chapters[0] ? { chapterId: chapters[0].id, name: chapters[0].name } : null,
+    alts,
   };
 }
 

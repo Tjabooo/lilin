@@ -45,6 +45,46 @@ export function when(ms, now = Date.now()) {
   if (s < 30 * 86400) return T('{0} days ago', Math.round(s / 86400));
   return new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: new Date(ms).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' });
 }
+// Print margins on a scanned book page. Left and right pages of a book have their gutter on opposite sides, so in
+// the long strip the panels jump left and right from page to page (One Piece's black gutters vanish into the
+// reader's black and the art looks shifted). Returns the share of the width that's plain margin on each side:
+// columns where almost every pixel is the edge's own colour, near white or near black (a page number in the
+// margin doesn't count as content). lum: grey values row by row, w × h. At most 12 % a side; under 1.5 % is 0.
+export function pageMargins(lum, w, h) {
+  const side = (x0, step) => {
+    const bg = lum[Math.floor(h / 2) * w + x0];
+    if (bg > 55 && bg < 200) return 0;
+    let x = x0, n = 0;
+    for (; n < w * 0.12; x += step, n++) {
+      let off = 0;
+      for (let y = 0; y < h; y++) if (Math.abs(lum[y * w + x] - bg) > 40) off++;
+      if (off > h * 0.02) break;
+    }
+    return n / w < 0.015 ? 0 : n / w;
+  };
+  return { left: side(0, 1), right: side(w - 1, -1) };
+}
+// Crops a loaded strip page to its art (object-fit: cover in a box of the art's shape), so every page's frames fill
+// the column the same way. Only book-shaped pages: webtoon slices are left exactly as they are.
+function trimSides(img) {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  if (!W || H < W * 1.2 || H > W * 1.9) return;
+  try {
+    const w = 120, h = Math.round((H / W) * w);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h);
+    for (let i = 0; i < lum.length; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000;
+    const { left, right } = pageMargins(lum, w, h);
+    if (!left && !right) return;
+    const keep = 1 - left - right;
+    img.style.aspectRatio = `${(W * keep).toFixed(1)} / ${H}`;
+    img.style.objectFit = 'cover';
+    img.style.objectPosition = `${((left / (left + right)) * 100).toFixed(1)}% 50%`;
+  } catch { /* can't read the picture: shown as it is */ }
+}
+
 // "Chapter 104 - The Return" → "Chapter 104" for the small chapter pills (the full name stays in title=).
 export const shortName = (name) => String(name || '').replace(/\s*[-–:|]\s+.*$/, '').trim() || String(name || '');
 
@@ -259,7 +299,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return h('section', { class: 'mg-results' },
       h('h3', { class: 'mg-h3' }, T('Results'), h('span', { class: 'mg-count' }, String(items.length))),
       down,
-      h('div', { class: 'mg-grid' }, items.map((m) => posterCard(m))));
+      h('div', { class: 'mg-grid' }, items.map((m) => posterCard(m, null, resultSub(m)))));
   }
 
   function skeleton() {
@@ -514,13 +554,19 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       h('h3', { class: 'mg-h3' }, title, h('span', { class: 'mg-count' }, String(items.length))), grid, more);
   }
 
-  function posterCard(m, badge = null) {
+  function posterCard(m, badge = null, sub = null) {
     return h('button', { type: 'button', class: 'mg-poster', onclick: () => openSeries(m) },
       cover(m),
       badge ? h('b', { class: 'mg-badge' }, badge) : null,
       h('span', { class: 'mg-poster-title' }, m.title),
-      h('span', { class: 'mg-poster-sub' }, m.recent?.[0] ? shortName(m.recent[0].name) : m.source));
+      h('span', { class: 'mg-poster-sub' }, sub || (m.recent?.[0] ? shortName(m.recent[0].name) : m.source)));
   }
+  // A search result: where it's from and how much of it there is ("MangaFire · 70 chapters · +1 source").
+  const resultSub = (m) => [
+    m.source,
+    m.chapters != null ? T('{0} chapters', m.chapters) : m.recent?.[0] ? shortName(m.recent[0].name) : null,
+    m.alts?.length ? (m.alts.length === 1 ? T('+1 source') : T('+{0} sources', m.alts.length)) : null,
+  ].filter(Boolean).join(' · ');
 
   function continueCard(m) {
     const r = m.resume;
@@ -676,6 +722,15 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, [d.series.author, d.series.artist].filter(Boolean).join(' · ')) : null,
           d ? actions(s) : null)));
     const kids = [top];
+    const alts = d?.alts?.length ? d.alts : null;
+    if (alts) kids.push(h('div', { class: 'mg-alts' },
+      h('span', { class: 'mg-alts-label' }, T('Sources')),
+      h('button', { type: 'button', class: 'mg-chip small', 'aria-pressed': 'true', title: T('Reading from {0}', d.series.source) }, [d.series.source, T('{0} chapters', d.chapters.length)].join(' · ')),
+      alts.map((a) => h('button', {
+        type: 'button', class: 'mg-chip small',
+        title: a.chapters != null ? T('{0} on {1}, {2} chapters', a.title, a.source, a.chapters) : T('{0} on {1}', a.title, a.source),
+        onclick: () => switchCopy(s, a),
+      }, a.chapters != null ? [a.source, T('{0} chapters', a.chapters)].join(' · ') : a.source))));
     if (s.error && !d) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, s.error), h('button', { type: 'button', class: 'chip', onclick: () => { s.error = null; s.render(); loadSheet(s); } }, T('Try again'))));
     else if (!d) kids.push(h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), s.id ? T('Loading the series…') : T('Finding it on your sources…')));
     if (!d && s.hint?.desc) {
@@ -692,6 +747,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       kids.push(chapterList(s));
     }
     s.el.replaceChildren(h('div', { class: 'mg-sheet-inner' }, kids));
+  }
+
+  // The same series from another source, in the same sheet (Back still closes it).
+  function switchCopy(s, a) {
+    const was = s.data?.series;
+    s.id = a.id; s.data = null; s.error = null; s.filter = ''; s.showAll = false; s.ask = null;
+    s.hint = { id: a.id, title: a.title, source: a.source, cover: `/api/manga/cover/${a.id}`, kind: was?.kind || null };
+    s.render();
+    s.el.scrollTo?.({ top: 0 });
+    loadSheet(s);
   }
 
   function actions(s) {
@@ -881,7 +946,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // Long strip: every page under the next, loaded a few screens ahead.
     function drawStrip() {
       const imgs = ch.pages.map((src, i) => h('img', { class: 'mg-r-img', 'data-src': src, 'data-i': String(i), alt: T('Page {0}', i + 1), decoding: 'async' }));
-      const loadImg = (img) => { if (!img.src && img.dataset.src) { img.src = img.dataset.src; img.addEventListener('load', () => img.classList.add('loaded'), { once: true }); img.addEventListener('error', () => img.classList.add('broken'), { once: true }); } };
+      const trim = ch.series.kind === 'Manga';
+      const loadImg = (img) => { if (!img.src && img.dataset.src) { img.src = img.dataset.src; img.addEventListener('load', () => { if (trim) trimSides(img); img.classList.add('loaded'); }, { once: true }); img.addEventListener('error', () => img.classList.add('broken'), { once: true }); } };
       body.replaceChildren(h('div', { class: 'mg-strip' }, imgs, endCard()));
       body.scrollTop = 0;
       const ahead = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { loadImg(e.target); ahead.unobserve(e.target); } }, { root: body, rootMargin: '150% 0px 300% 0px' });

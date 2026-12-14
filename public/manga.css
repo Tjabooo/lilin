@@ -199,6 +199,8 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-s-hero { flex-direction: column; align-items: flex-start; }
   .mg-s-hero .mg-cover-lg { width: 128px; }
 }
+.mg-alts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 var(--gutter) var(--s4); }
+.mg-alts-label { margin-right: 4px; font-size: var(--t-kicker); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
 .mg-genres { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 var(--gutter); }
 .mg-genres li { padding: 5px 11px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
 .mg-desc-wrap { padding: var(--s4) var(--gutter) 0; max-width: 80ch; }

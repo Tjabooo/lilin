@@ -1,4 +1,21 @@
 {
+  "2026-12-14-comics-sources": {
+    "title": "Manga: en kopia per serie, renare kapitellistor",
+    "items": {
+      "One result per series": {
+        "title": "Ett resultat per serie",
+        "text": "När flera sajter har samma serie visar sökningen den en gång, från sajten som har mest av den, även när sajterna stavar titeln lite olika. Kortet visar hur många kapitel det finns, och seriesidan listar de andra sajterna så att du kan byta."
+      },
+      "No more doubled or stray chapters": {
+        "title": "Inga dubbla eller vilsna kapitel",
+        "text": "Kapitel som en sajt listar två gånger (två översättningar av samma kapitel) visas en gång, och udda uppladdningar numrerade långt efter det riktiga sista kapitlet syns inte längre som det senaste."
+      },
+      "Manga pages line up when scrolling": {
+        "title": "Mangasidor ligger rakt när du scrollar",
+        "text": "Inskannade boksidor har marginalen på varannan sida, så rutorna hoppade åt vänster och höger när du scrollade. Nu klipps de marginalerna bort så att alla sidor ligger i linje."
+      }
+    }
+  },
   "2026-12-14-books-discover": {
     "title": "Ett nytt Upptäck för böcker",
     "items": {

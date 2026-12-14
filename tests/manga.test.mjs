@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceName, kindOf, roundRobin, titleKey, resumeOf, unreadAfter, enabled, allowed, slugBase, importEntries, readChapters } from '../src/manga.js';
-import { shortName, defaultView, when, asuraScript } from '../public/manga.js';
+import { sourceName, kindOf, roundRobin, titleKey, matchKey, cleanChapters, resumeOf, unreadAfter, enabled, allowed, slugBase, importEntries, readChapters } from '../src/manga.js';
+import { shortName, defaultView, when, asuraScript, pageMargins } from '../public/manga.js';
 
 test('source names lose their language tag', () => {
   assert.equal(sourceName('Asura Scans (EN)'), 'Asura Scans');
@@ -154,4 +154,47 @@ test('Read front page: row ids, genre rows per type, and chart cards from Asura 
   assert.equal(m.status, 'ongoing');
   assert.deepEqual(m.titles, ['One Piece', 'OP']);
   assert.equal(d.alCard({ id: 1, title: { english: 'X' }, countryOfOrigin: 'TW' }).kind, 'Manhua');
+});
+
+test('the same series under slightly different titles is one series', () => {
+  assert.equal(matchKey('Flower of Allure'), matchKey('Flowers of Allure'));
+  assert.equal(matchKey('The Boxer'), matchKey('Boxer'));
+  assert.equal(matchKey("Omniscient Reader's Viewpoint"), matchKey('Omniscient Readers Viewpoint'));
+  assert.notEqual(matchKey('Flowers of Fog'), matchKey('Flowers of Allure'));
+  assert.equal(matchKey('Boss'), 'boss');
+  assert.deepEqual(roundRobin([[{ id: 1, title: 'Flowers of Allure' }], [{ id: 2, title: 'Flower of Allure' }]]).map((x) => x.id), [1]);
+});
+
+test('chapter lists: each number once, from the group that carries the series, and no strays', () => {
+  const ch = (id, n, scanlator, sourceOrder = id) => ({ id, chapterNumber: n, scanlator, sourceOrder });
+  const list = [];
+  let id = 1;
+  for (let n = 1; n <= 56; n++) { list.push(ch(id++, n, 'unofficial')); if (n > 40) list.push(ch(id++, n, 'official')); }
+  list.push(ch(id++, 435, 'unofficial'), ch(id++, 475, 'unofficial'));
+  const clean = cleanChapters(list);
+  assert.equal(clean.length, 56);
+  assert.ok(clean.every((c) => c.scanlator === 'unofficial'));
+  assert.equal(Math.max(...clean.map((c) => c.chapterNumber)), 56);
+  // someone's place stays, even on a duplicate or a stray
+  const official41 = list.find((c) => c.chapterNumber === 41 && c.scanlator === 'official');
+  const kept = cleanChapters(list, new Set([official41.id, list.at(-1).id]));
+  assert.ok(kept.includes(official41) && kept.includes(list.at(-1)));
+  // a real big jump with lots after it is not a stray; no numbers at all is left alone
+  const jump = [...Array.from({ length: 10 }, (_, i) => ch(i + 1, i + 1)), ...Array.from({ length: 20 }, (_, i) => ch(100 + i, 200 + i))];
+  assert.equal(cleanChapters(jump).length, 30);
+  assert.equal(cleanChapters([{ id: 1, chapterNumber: -1 }, { id: 2, chapterNumber: -1 }]).length, 2);
+});
+
+test('book pages: the print margin on each side is found, art to the edge is not', () => {
+  const w = 100, h = 140;
+  const page = (left, right, bg) => {
+    const lum = new Uint8Array(w * h).fill(bg);
+    for (let y = 0; y < h; y++) for (let x = left; x < w - right; x++) lum[y * w + x] = (x * 7 + y * 13) % 256;
+    return lum;
+  };
+  assert.deepEqual(pageMargins(page(6, 0, 0), w, h), { left: 0.06, right: 0 });
+  assert.deepEqual(pageMargins(page(0, 5, 255), w, h), { left: 0, right: 0.05 });
+  assert.deepEqual(pageMargins(page(0, 0, 0), w, h), { left: 0, right: 0 });
+  assert.deepEqual(pageMargins(page(1, 1, 255), w, h), { left: 0, right: 0 }); // under 1.5 %: left alone
+  assert.deepEqual(pageMargins(page(40, 0, 255), w, h).left, 0.12); // never more than 12 %
 });
