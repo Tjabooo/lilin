@@ -3403,7 +3403,6 @@ export default {
   "Flip pages": "Bläddra",
   "Scroll": "Scrolla",
   "Manga flips like a book; manhwa and manhua scroll.": "Manga bläddras som en bok; manhwa och manhua scrollas.",
-  "This one always scrolls: its pages are one long strip. The style is for manga.": "Den här scrollas alltid: sidorna är en lång remsa. Stilen gäller manga.",
   "Type": "Typ",
   "No {0} called “{1}”.": "Ingen {0} som heter ”{1}”.",
   "Show all types": "Visa alla typer",

@@ -1760,10 +1760,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const labels = STYLE_LABELS();
       const pages = view.mode === 'pages';
       return h('div', { class: 'mg-r-menu', role: 'group', 'aria-label': T('Reading settings') },
-        h('p', { class: 'mg-kicker' }, T('Reading style')),
-        h('div', { class: 'mg-opts' }, STYLES.map((v) => opt(labels[v], style === v, () => setStyle(v)))),
-        isWebtoon(kind) || stripShaped.has(String(ch.series.id)) ? h('p', { class: 'mg-r-hint' }, T('This one always scrolls: its pages are one long strip. The style is for manga.'))
-          : style === 'auto' ? h('p', { class: 'mg-r-hint' }, T('Manga flips like a book; manhwa and manhua scroll.')) : null,
+        // Manhwa and manhua (and strip-shaped series) always scroll, so they get no style picker at all (Oliver, 12-14).
+        ...(isWebtoon(kind) || stripShaped.has(String(ch.series.id)) ? [] : [
+          h('p', { class: 'mg-kicker' }, T('Reading style')),
+          h('div', { class: 'mg-opts' }, STYLES.map((v) => opt(labels[v], style === v, () => setStyle(v)))),
+          style === 'auto' ? h('p', { class: 'mg-r-hint' }, T('Manga flips like a book; manhwa and manhua scroll.')) : null]),
         pages ? h('p', { class: 'mg-kicker' }, T('Direction')) : h('p', { class: 'mg-kicker' }, T('Width')),
         pages
           ? h('div', { class: 'mg-opts' }, opt(T('Right to left'), view.dir === 'rtl', () => setDir('rtl')), opt(T('Left to right'), view.dir === 'ltr', () => setDir('ltr')))
