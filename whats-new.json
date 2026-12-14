@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-reader-settings-fit",
+  "date": "2026-12-14",
+  "title": "Reader settings fit on phones",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Reading settings stay on screen",
+      "text": "The cog menu in the comics reader no longer runs off the right edge on phones: every button (Automatic, Faster and the rest) fits, and the menu is solid so the page behind doesn't show through."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-score-year",
   "date": "2026-12-14",
   "title": "Every series shows its score and year",

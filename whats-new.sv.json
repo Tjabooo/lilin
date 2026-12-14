@@ -1,4 +1,13 @@
 {
+  "2026-12-14-reader-settings-fit": {
+    "title": "Läsarens inställningar får plats på mobilen",
+    "items": {
+      "Reading settings stay on screen": {
+        "title": "Läsinställningarna stannar på skärmen",
+        "text": "Kugghjulsmenyn i serieläsaren går inte längre utanför högerkanten på mobilen: alla knappar (Automatiskt, Snabbare och resten) får plats, och menyn är helt täckande så sidan bakom inte syns igenom."
+      }
+    }
+  },
   "2026-12-14-comics-score-year": {
     "title": "Alla serier visar betyg och år",
     "items": {

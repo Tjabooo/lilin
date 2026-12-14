@@ -332,13 +332,16 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 }
 .mg-r-pick option { color: #000; background: #fff; }
 .mg-r-menu {
-  position: absolute; top: calc(100% + 8px); right: max(10px, env(safe-area-inset-right, 0px)); width: min(300px, calc(100vw - 20px));
-  display: grid; gap: var(--s2); padding: var(--s4);
-  background: rgb(24 16 22 / .96); border: 1px solid rgb(255 255 255 / .12); border-radius: var(--r-md); box-shadow: 0 24px 60px -12px rgb(0 0 0 / .8);
+  position: absolute; z-index: 5; top: calc(100% + 8px); right: max(10px, env(safe-area-inset-right, 0px)); width: min(340px, calc(100vw - 20px));
+  max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s4);
+  background: rgb(24 16 22); isolation: isolate; border: 1px solid rgb(255 255 255 / .12); border-radius: var(--r-md); box-shadow: 0 24px 60px -12px rgb(0 0 0 / .8);
 }
 .mg-r-menu .mg-kicker { color: rgb(255 255 255 / .55); margin-top: 4px; }
-.mg-opts { display: flex; gap: 4px; padding: 3px; background: rgb(255 255 255 / .07); border-radius: 999px; }
-.mg-opt { flex: 1; height: 36px; padding: 0 10px; font-size: 13.5px; font-weight: 700; color: rgb(255 255 255 / .75); background: none; border: 0; border-radius: 999px; white-space: nowrap; }
+/* Rows never get wider than the menu (iPhone Safari sized every button like the widest one, 12-14): buttons share the
+   row by their own width and shrink, a long word ends in an ellipsis instead of spilling off the screen. */
+.mg-opts { display: flex; gap: 4px; min-width: 0; padding: 3px; background: rgb(255 255 255 / .07); border-radius: 999px; }
+.mg-opt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; height: 36px; padding: 0 8px; font-size: 13.5px; font-weight: 700; color: rgb(255 255 255 / .75); background: none; border: 0; border-radius: 999px; white-space: nowrap; }
 .mg-opt[aria-pressed="true"] { color: var(--on-bulb-bold); background: var(--bulb); }
 .mg-r-pos { flex: 1; display: flex; align-items: center; gap: var(--s3); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .8); }
 .mg-r-track { flex: 1; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .15); overflow: hidden; display: flex; }
