@@ -601,3 +601,105 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 .bk-busy { gap: 8px; }
 .bk-busy .bk-spin { width: 14px; height: 14px; border-width: 2px; }
 @media (prefers-reduced-motion: reduce) { .bk-pop, .bk-recap { animation: none; } .bk-reader::after { transition: none; } }
+
+/* ---------- Discover's front page: blocks side by side (books.js homeBody) ---------- */
+.bk-cover-xs { width: 46px; flex: none; }
+.bk-cover-xs .bk-cover-fake b { font-size: 7px; -webkit-line-clamp: 4; }
+.bk-cover-xs .bk-cover-fake i, .bk-cover-xs .bk-format { display: none; }
+.bk-block-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); margin: 0 0 var(--s3); }
+.bk-block-head .bk-kicker { margin-bottom: 4px; }
+.bk-block-title { margin: 0; font: 800 clamp(1.15rem, 1rem + .5vw, 1.4rem)/1.15 var(--display); letter-spacing: -.015em; }
+
+/* cover books + the all-time chart */
+.bk-front { display: grid; gap: var(--s4); margin: 0 0 var(--s6); }
+.bk-front > .bk-hero { margin: 0; }
+@media (min-width: 1000px) {
+  .bk-front { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); align-items: stretch; }
+  .bk-front > :only-child { grid-column: 1 / -1; }
+  .bk-front > .bk-hero { display: flex; flex-direction: column; }
+  .bk-front > .bk-hero .mg-hero-track { flex: 1; }
+}
+.bk-chart { padding: var(--s4); background: var(--surface-1); border: 1px solid var(--hairline); }
+.bk-chart-list, .bk-list ol, .bk-gmenu ul { margin: 0; padding: 0; list-style: none; }
+.bk-chart-row, .bk-list-row {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 7px 4px; text-align: left; font: inherit; color: inherit;
+  background: none; border: 0; border-top: 1px solid var(--hairline); cursor: pointer;
+}
+.bk-chart-list li:first-child .bk-chart-row, .bk-list li:first-child .bk-list-row { border-top: 0; }
+.bk-chart-row:hover .bk-chart-title, .bk-list-row:hover .bk-chart-title { color: var(--bulb); }
+.bk-rank { flex: none; width: 26px; text-align: right; font: 300 22px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--text-3); }
+.bk-chart-row.is-top .bk-rank { font-size: 30px; color: var(--text); }
+.bk-chart-text { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.bk-chart-title { font-weight: 700; font-size: 14px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; transition: color var(--d-1); }
+.bk-chart-by { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-have { flex: none; color: var(--ok, var(--bulb)); }
+.bk-have svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+
+/* trending (a lead book and a grid) + the genre menu */
+.bk-split { display: grid; gap: var(--s5); margin: 0 0 var(--s7); }
+@media (min-width: 1000px) { .bk-split { grid-template-columns: minmax(0, 1fr) 230px; align-items: start; } }
+.bk-lead { display: flex; gap: clamp(16px, 2.4vw, 32px); align-items: flex-start; margin: 0 0 var(--s5); padding: clamp(14px, 2vw, 24px);
+  background: linear-gradient(120deg, hsl(var(--bk-hue) 30% 22% / .55), transparent 70%), var(--surface-1); border: 1px solid var(--hairline); }
+.bk-lead-art { padding: 0; border: 0; background: none; cursor: pointer; transition: transform var(--d-2) var(--ease-out); }
+.bk-lead-art:hover { transform: translateY(-3px); }
+.bk-lead-body { min-width: 0; display: grid; gap: 8px; align-content: start; }
+.bk-lead-title { margin: 0; font: 800 clamp(1.4rem, 1rem + 1.6vw, 2.2rem)/1.08 var(--display); letter-spacing: -.02em; text-wrap: balance; }
+.bk-lead-by { margin: 0; font-weight: 600; color: var(--text-2); }
+.bk-lead-rating { margin: 0; font-size: 13px; font-weight: 700; color: var(--ph-warn, var(--text-2)); }
+.bk-lead-desc { margin: 0; max-width: 62ch; color: var(--text-2); line-height: 1.55; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.bk-lead-desc:empty { display: none; }
+.bk-lead-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.bk-lead-facts span { padding: 3px 8px; font-size: 12px; font-weight: 700; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--hairline-2); }
+.bk-lead .bk-row { margin-top: 6px; }
+.bk-trend-grid { grid-template-columns: repeat(auto-fill, minmax(min(var(--poster-w), 150px), 1fr)); }
+.bk-gmenu { padding: var(--s4); background: var(--surface-1); border: 1px solid var(--hairline); }
+@media (min-width: 1000px) { .bk-gmenu { position: sticky; top: calc(var(--header-h, 64px) + 12px); } }
+.bk-gmenu-item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px; font: inherit; font-size: 14px; font-weight: 650;
+  color: var(--text-2); background: none; border: 0; border-top: 1px solid var(--hairline); cursor: pointer; transition: color var(--d-1), padding var(--d-1); }
+.bk-gmenu li:first-child .bk-gmenu-item { border-top: 0; }
+.bk-gmenu-item:hover { color: var(--text); padding-left: 10px; }
+.bk-gmenu-item .bk-ico svg { width: 14px; height: 14px; opacity: .5; }
+@media (max-width: 999px) {
+  .bk-gmenu ul { display: flex; flex-wrap: wrap; gap: 6px; }
+  .bk-gmenu-item { width: auto; padding: 6px 10px; border: 0; box-shadow: inset 0 0 0 1px var(--hairline-2); }
+  .bk-gmenu-item .bk-ico { display: none; }
+  .bk-gmenu-item:hover { padding-left: 10px; }
+}
+
+/* the genre shelf: tabs down the side, ten books beside them */
+.bk-shelf { display: grid; gap: var(--s4); margin: 0 0 var(--s7); }
+@media (min-width: 760px) { .bk-shelf { grid-template-columns: 210px minmax(0, 1fr); } }
+.bk-shelf-tabs { display: grid; gap: 4px; align-content: start; }
+.bk-shelf-tabs .bk-kicker { margin: 0 0 6px; }
+.bk-shelf-tab { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 0 0 14px;
+  font: inherit; font-size: 15px; font-weight: 750; text-align: left; color: var(--text-2); background: var(--surface-1); border: 0; cursor: pointer; transition: color var(--d-1), background-color var(--d-1); }
+.bk-shelf-tab img { width: 40px; height: 52px; object-fit: cover; opacity: .35; filter: grayscale(1); transition: opacity var(--d-1), filter var(--d-1); }
+.bk-shelf-tab:hover { color: var(--text); }
+.bk-shelf-tab[aria-selected="true"] { color: var(--text); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--bulb); }
+.bk-shelf-tab[aria-selected="true"] img { opacity: 1; filter: none; }
+@media (max-width: 759px) {
+  .bk-shelf-tabs { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); }
+  .bk-shelf-tabs .bk-kicker { display: none; }
+  .bk-shelf-tab { flex: none; min-height: 40px; padding: 0 14px; }
+  .bk-shelf-tab img { display: none; }
+  .bk-shelf-tab[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--bulb); }
+}
+.bk-shelf-grid { grid-template-columns: repeat(auto-fill, minmax(min(var(--poster-w), 140px), 1fr)); }
+@media (min-width: 1200px) { .bk-shelf-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+/* three short lists side by side */
+.bk-lists { display: grid; gap: var(--s4); margin: 0 0 var(--s6); grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.bk-list { padding: var(--s4); background: var(--surface-1); border: 1px solid var(--hairline); }
+.bk-list-meta { font-size: 11.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the library: what you're reading beside your reading card */
+.bk-lib-top { display: grid; gap: var(--s4); margin: 0 0 var(--s6); }
+.bk-lib-top > .bk-section { margin: 0; }
+@media (min-width: 1000px) {
+  .bk-lib-top { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); align-items: start; }
+  .bk-lib-top > :only-child { grid-column: 1 / -1; }
+  .bk-lib-top .bk-cont { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); overflow: visible; margin: 0; padding: 0; }
+}
+@media (min-width: 1000px) { .bk-trend-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 999px) { .bk-chart-list li:nth-child(n+6) { display: none; } }
+@media (max-width: 599px) { .bk-lead .bk-cover-lg { width: 96px; } .bk-lead-desc { -webkit-line-clamp: 3; } }

@@ -330,9 +330,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => setTab('discover') }, T('Discover')))));
       return kids;
     }
-    if (!filter) kids.push(readingCard());
+    // What you're reading and your reading card side by side (stacked on a phone).
+    const top = [];
     if (lib.reading.length && !filter) {
-      kids.push(h('section', { class: 'bk-section' },
+      top.push(h('section', { class: 'bk-section' },
         h('h3', { class: 'bk-h3' }, T('Continue reading')),
         h('div', { class: 'bk-cont' }, lib.reading.map((b) => h('button', { type: 'button', class: 'bk-cont-card', onclick: () => openReader(b) },
           cover(b, 'bk-cover bk-cover-sm'),
@@ -341,6 +342,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
             h('span', { class: 'bk-card-by' }, authorLine(b)),
             h('span', { class: 'bk-cont-pct' }, bar(b.progress.percent), T('{0} %', Math.round(b.progress.percent)))))))));
     }
+    if (!filter) { const rc = readingCard(); if (rc) top.push(rc); }
+    if (top.length) kids.push(h('div', { class: 'bk-lib-top' }, top));
     const q = filter.trim().toLowerCase();
     let list = lib.books.filter((b) => !q || b.title.toLowerCase().includes(q) || authorLine(b).toLowerCase().includes(q) || (b.series || '').toLowerCase().includes(q));
     const titleOf = (x) => (x.books ? x.name : x.title);
@@ -566,6 +569,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         genresOpen ? T('Fewer') : T('More genres')) : null);
   }
 
+  // The front page: blocks side by side, each its own shape, not one row under the other. The week's cover books
+  // with the all-time chart beside them; trending as a lead book and a grid with the genre menu beside it; a genre
+  // shelf with its tabs down the side; and three short lists (series to start, quick reads, older books).
   function homeBody() {
     const d = cat.home;
     if (!d) {
@@ -574,17 +580,113 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.home(), cat.since || Date.now())), h('div', { class: 'mg-skel-hero' })];
     }
     const out = [];
-    if (d.hero.length) out.push(heroOf(d.hero));
-    out.push(genreStrip(d.genres));
-    if (d.top.length) {
-      const ul = h('ul', { class: 'shelf-items mg-rail mg-top', tabindex: '0', 'aria-label': T('Top 10') },
-        d.top.map((c, i) => h('li', {}, h('span', { class: 'mg-rank-big', 'aria-hidden': 'true' }, String(i + 1)), poster(c))));
-      out.push(railOf(`${T('Top 10')} · ${T('Most read of all time')}`, ul));
-    }
-    if (d.trending.length) out.push(rail(T('Trending this week'), d.trending));
-    for (const r of d.rows) out.push(rail(T(r.title), r.items, () => openList({ genre: r.id, title: r.title })));
+    if (d.hero.length || d.top.length) out.push(h('div', { class: 'bk-front' }, d.hero.length ? heroOf(d.hero) : null, d.top.length ? chartOf(d.top) : null));
+    const shown = new Set(d.hero.map((c) => c.id));
+    const trend = d.trending.filter((c) => !shown.has(c.id));
+    if (trend.length >= 3) out.push(h('div', { class: 'bk-split' }, trendingOf(trend), genreMenu(d.genres)));
+    else out.push(genreStrip(d.genres));
+    if (d.rows.length) out.push(genreShelf(d.rows));
+    const lists = quickLists(d);
+    if (lists) out.push(lists);
     out.push(h('p', { class: 'bk-note bk-credit' }, T('Covers, ratings and charts from Open Library.')));
     return out;
+  }
+
+  const blockHead = (kicker, title, extra = null) => h('div', { class: 'bk-block-head' },
+    h('div', {}, kicker ? h('p', { class: 'bk-kicker' }, kicker) : null, h('h3', { class: 'bk-block-title' }, title)), extra);
+  const ratingLine = (c) => (c.rating ? [`★ ${c.rating.toFixed(1)}`, c.ratings >= 5 ? T('{0} ratings', count(c.ratings)) : null].filter(Boolean).join(' · ') : null);
+
+  // Top 10 of all time as a ranked list beside the cover books (the first three with their covers).
+  function chartOf(items) {
+    return h('aside', { class: 'bk-chart', 'aria-label': T('Most read of all time') },
+      blockHead(T('Top 10'), T('Most read of all time')),
+      h('ol', { class: 'bk-chart-list' }, items.slice(0, 10).map((c, i) => h('li', {},
+        h('button', { type: 'button', class: `bk-chart-row${i < 3 ? ' is-top' : ''}`, onclick: () => openWork(c) },
+          h('b', { class: 'bk-rank' }, String(i + 1)),
+          i < 3 ? cover(c, 'bk-cover bk-cover-xs') : null,
+          h('span', { class: 'bk-chart-text' },
+            h('span', { class: 'bk-chart-title' }, c.title),
+            h('span', { class: 'bk-chart-by' }, [c.authors?.[0], i < 3 && c.readers ? T('{0} readers', count(c.readers)) : null].filter(Boolean).join(' · ') || ' ')),
+          c.inLibrary ? h('span', { class: 'bk-have', title: T('In library'), 'aria-label': T('In library') }, svg('check')) : null)))));
+  }
+
+  // Trending: the best rated of the week as a big card (its blurb fills in when it comes), the rest as a grid.
+  const blurbs = new Map();
+  function trendingOf(items) {
+    const rated = items.filter((c) => c.rating && c.ratings >= 10).sort((a, b) => b.rating - a.rating)[0];
+    const lead = rated || items[0];
+    const rest = items.filter((c) => c !== lead).slice(0, 8);
+    const desc = h('p', { class: 'bk-lead-desc' }, blurbs.get(lead.id) || '');
+    if (!blurbs.has(lead.id)) {
+      blurbs.set(lead.id, '');
+      api(`/api/books/catalogue/book?id=${encodeURIComponent(lead.id)}&${lq()}`).then((x) => {
+        const t = String(x.book?.description || '').replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').replace(/[*_]{1,2}([^*_\n]+)[*_]{1,2}/g, '$1').trim();
+        blurbs.set(lead.id, t);
+        document.querySelectorAll(`.bk-lead[data-id="${CSS.escape(lead.id)}"] .bk-lead-desc`).forEach((p) => { p.textContent = t; });
+      }).catch(() => {});
+    }
+    const facts = [lead.year, lead.pages ? T('{0} pages', lead.pages) : null, lead.series].filter(Boolean);
+    return h('section', { class: 'bk-trend', 'aria-label': T('Trending this week') },
+      blockHead(T('This week'), T('Trending this week')),
+      h('article', { class: 'bk-lead', 'data-id': lead.id, style: `--bk-hue:${hueOf(lead.title)}` },
+        h('button', { type: 'button', class: 'bk-lead-art', onclick: () => openWork(lead), 'aria-label': lead.title }, cover(lead, 'bk-cover bk-cover-lg')),
+        h('div', { class: 'bk-lead-body' },
+          h('p', { class: 'bk-kicker' }, rated ? T('Best rated this week') : T('Most read this week')),
+          h('h3', { class: 'bk-lead-title' }, lead.title),
+          lead.authors?.length ? h('p', { class: 'bk-lead-by' }, authorLine(lead)) : null,
+          ratingLine(lead) ? h('p', { class: 'bk-lead-rating' }, ratingLine(lead)) : null,
+          desc,
+          facts.length ? h('p', { class: 'bk-lead-facts' }, facts.map((x) => h('span', {}, String(x)))) : null,
+          h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'btn-primary', onclick: () => openWork(lead) }, lead.inLibrary ? T('Read') : T('View'))))),
+      h('div', { class: 'mg-grid bk-trend-grid' }, rest.map(poster)));
+  }
+
+  // Every genre, as a menu down the side (chips on a phone).
+  function genreMenu(genres) {
+    return h('aside', { class: 'bk-gmenu', 'aria-label': T('Genres') },
+      blockHead(null, T('Genres')),
+      h('ul', {}, genres.map((g) => h('li', {}, h('button', { type: 'button', class: 'bk-gmenu-item', onclick: () => openList({ genre: g.id, title: g.name }) },
+        h('span', {}, T(g.name)), svg('next'))))));
+  }
+
+  // The front page's genres as one shelf with tabs down the side; a tab swaps the books in place.
+  let shelfGenre = null;
+  function genreShelf(rows) {
+    const r = rows.find((x) => x.id === shelfGenre) || rows[0];
+    const el = h('section', { class: 'bk-shelf', 'aria-label': T('Shelves by genre') },
+      h('div', { class: 'bk-shelf-tabs', role: 'tablist', 'aria-label': T('Shelves by genre') },
+        h('p', { class: 'bk-kicker' }, T('Shelves by genre')),
+        rows.map((x) => h('button', {
+          type: 'button', role: 'tab', class: 'bk-shelf-tab', 'aria-selected': String(x === r),
+          onclick: () => { if (x === r) return; shelfGenre = x.id; el.replaceWith(genreShelf(rows)); },
+        }, h('span', {}, T(x.title)), h('img', { src: x.items.find((c) => c.cover)?.cover || '', alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.remove() })))),
+      h('div', { class: 'bk-shelf-body', role: 'tabpanel' },
+        h('div', { class: 'bk-block-head' },
+          h('h3', { class: 'bk-block-title' }, T('Most read in {0}', T(r.title).toLowerCase())),
+          h('button', { type: 'button', class: 'see-all', onclick: () => openList({ genre: r.id, title: r.title }) }, T('See all'))),
+        h('div', { class: 'mg-grid bk-shelf-grid' }, r.items.slice(0, 10).map(poster))));
+    return el;
+  }
+
+  // Three short lists picked out of everything on the page.
+  function quickLists(d) {
+    const seen = new Set(), pool = [];
+    for (const c of [...d.trending, ...d.top, ...d.rows.flatMap((r) => r.items)]) if (!seen.has(c.id)) { seen.add(c.id); pool.push(c); }
+    const best = (a, b) => (b.rating || 0) - (a.rating || 0);
+    const lists = [
+      [T('Series to start'), T('Book one, more waiting'), pool.filter((c) => c.series && c.seriesPos === 1).sort(best), (c) => c.series],
+      [T('Quick reads'), T('Under 250 pages'), pool.filter((c) => c.pages && c.pages < 250).sort(best), (c) => T('{0} pages', c.pages)],
+      [T('Stood the test of time'), T('Written before 1960'), pool.filter((c) => c.year && c.year < 1960).sort(best), (c) => String(c.year)],
+    ].filter(([, , items]) => items.length >= 3);
+    if (!lists.length) return null;
+    return h('div', { class: 'bk-lists' }, lists.map(([title, kicker, items, meta]) => h('section', { class: 'bk-list', 'aria-label': title },
+      blockHead(kicker, title),
+      h('ol', {}, items.slice(0, 5).map((c) => h('li', {}, h('button', { type: 'button', class: 'bk-list-row', onclick: () => openWork(c) },
+        cover(c, 'bk-cover bk-cover-xs'),
+        h('span', { class: 'bk-chart-text' },
+          h('span', { class: 'bk-chart-title' }, c.title),
+          h('span', { class: 'bk-chart-by' }, c.authors?.[0] || ' '),
+          h('span', { class: 'bk-list-meta' }, [meta(c), c.rating ? `★ ${c.rating.toFixed(1)}` : null].filter(Boolean).join(' · '))))))))));
   }
 
   function searchBody() {

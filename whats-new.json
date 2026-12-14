@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-14-books-front-page",
+  "date": "2026-12-14",
+  "title": "A new front page for Books",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Books, laid out side by side",
+      "text": "Discover in Books isn't one row under another any more. The week's top books sit next to the Top 10 of all time, Trending has a featured book with its blurb and a genre menu beside it, the big genres share one shelf with tabs down the side, and three short lists pick out series to start, quick reads and older books. In your Library, what you're reading sits next to your reading streak."
+    },
+    {
+      "kind": "improved",
+      "title": "Books and Comics match the rest of Lilin",
+      "text": "Books and Comics now look like the rest of the app: numbered headings, cut-corner covers and buttons, and the same panels and progress meters."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-epub",
   "date": "2026-12-14",
   "title": "Comics on your e-reader",

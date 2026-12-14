@@ -1,5 +1,16 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // Books front page, blocks side by side (books.js homeBody)
+  "Best rated this week": "Högst betyg den här veckan",
+  "Most read this week": "Mest läst den här veckan",
+  "Shelves by genre": "Hyllor efter genre",
+  "Most read in {0}": "Mest läst inom {0}",
+  "Series to start": "Serier att börja på",
+  "Book one, more waiting": "Första boken, fler väntar",
+  "Quick reads": "Snabbläst",
+  "Under 250 pages": "Under 250 sidor",
+  "Stood the test of time": "Har stått sig",
+  "Written before 1960": "Skrivna före 1960",
   // Comics front page, magazine layout (manga.js os-*)
   "{0} following": "{0} följs",
   "{0} sources": "{0} källor",

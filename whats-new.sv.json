@@ -1,4 +1,17 @@
 {
+  "2026-12-14-books-front-page": {
+    "title": "En ny förstasida för Böcker",
+    "items": {
+      "Books, laid out side by side": {
+        "title": "Böcker, sida vid sida",
+        "text": "Upptäck i Böcker är inte längre bara rader under varandra. Veckans toppböcker står bredvid Topp 10 genom tiderna, Trendar har en utvald bok med baksidestext och en genremeny bredvid, de stora genrerna delar en hylla med flikar längs sidan, och tre korta listor plockar fram serier att börja på, snabbläst och äldre böcker. I ditt Bibliotek står det du läser bredvid din lässvit."
+      },
+      "Books and Comics match the rest of Lilin": {
+        "title": "Böcker och Serier ser ut som resten av Lilin",
+        "text": "Böcker och Serier ser nu ut som resten av appen: numrerade rubriker, omslag och knappar med avskurna hörn, och samma paneler och förloppsmätare."
+      }
+    }
+  },
   "2026-12-14-comics-epub": {
     "title": "Serier på din läsplatta",
     "items": {
