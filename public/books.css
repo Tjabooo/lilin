@@ -238,3 +238,81 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 /* PDFs: the browser's viewer under the bar */
 .bk-r-pdf .bk-r-frame { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--safe-top) + 57px); width: 100%; height: calc(100% - var(--safe-top) - 57px); border: 0; background: #fff; }
 @media (prefers-reduced-motion: reduce) { .bk-sheet, .bk-r-panel { animation: none; } .bk-r-bar { transition: none; } }
+
+/* ---------- Discover: the catalogue (Comics' hero, genres, Top 10 and rows, with book covers) ---------- */
+.bk-poster .bk-cover { transition: transform var(--d-2) var(--ease-out), box-shadow var(--d-2); }
+.bk-poster:hover .bk-cover { transform: translateY(-3px); box-shadow: var(--e2); }
+.bk-poster:focus-visible { outline: none; }
+.bk-poster:focus-visible .bk-cover { outline: 2px solid var(--bulb); outline-offset: 3px; }
+.mg-hero-cover .bk-cover-lg { display: block; }
+@media (max-width: 599px) { .mg-hero-cover .bk-cover-lg { width: 112px; } }
+.bk-disc-form { margin-bottom: var(--s5); }
+.bk-credit { display: flex; justify-content: center; margin: var(--s4) 0 var(--s6); }
+
+/* the book sheet: rating, series, genres, the rest of the series */
+.bk-s-meta { margin: calc(var(--s2) * -1) 0 var(--s2); display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; font-weight: 650; color: var(--text-2); }
+.bk-stars { color: var(--warn, #f5b942); font-variant-numeric: tabular-nums; }
+.bk-stars i { font-style: normal; font-weight: 500; color: var(--text-3); }
+.bk-looking { margin: 0; }
+.bk-spin-sm { width: 14px; height: 14px; border-width: 2px; }
+.bk-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s5); }
+.bk-tag { padding: 4px 10px; font-size: 12.5px; font-weight: 600; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
+.bk-s-series { margin: 0 0 var(--s6); }
+.bk-s-row { display: grid; grid-auto-flow: column; grid-auto-columns: 112px; gap: var(--s3); overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 2px var(--gutter) 6px; }
+.bk-s-row::-webkit-scrollbar { display: none; }
+.bk-s-row .is-here { opacity: .55; cursor: default; }
+.bk-s-row .is-here .bk-cover { outline: 2px solid var(--bulb); outline-offset: 2px; transform: none; }
+
+/* a book's place in its series, on the cover */
+.bk-card-art { position: relative; display: block; }
+.bk-pos {
+  position: absolute; left: 6px; top: 6px; padding: 2px 7px; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums;
+  color: var(--on-image, #fff); background: rgb(0 0 0 / .6); border-radius: 6px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+
+/* a series in the library: its first covers stacked, book one on top */
+.bk-stack { position: relative; display: block; aspect-ratio: 2 / 3; margin-right: 14px; }
+.bk-stack > .bk-cover { position: absolute; inset: 0; transition: transform var(--d-2) var(--ease-out), box-shadow var(--d-2); }
+.bk-stack > .bk-cover:nth-last-of-type(2) { transform: translate(7px, -5px) scale(.96); filter: brightness(.72); }
+.bk-stack > .bk-cover:nth-last-of-type(3) { transform: translate(14px, -10px) scale(.92); filter: brightness(.5); }
+.bk-stack > .bk-cover:last-of-type { box-shadow: var(--e2); }
+.bk-series-card:hover .bk-stack > .bk-cover:last-of-type { transform: translateY(-3px); }
+.bk-series-card:hover .bk-stack > .bk-cover:nth-last-of-type(2) { transform: translate(10px, -8px) scale(.96); }
+.bk-series-card:hover .bk-stack > .bk-cover:nth-last-of-type(3) { transform: translate(20px, -14px) scale(.92); }
+.bk-stack-n {
+  position: absolute; left: 6px; bottom: 6px; z-index: 1; padding: 3px 8px; font-size: 11.5px; font-weight: 800;
+  color: var(--on-bulb-bold, #fff); background: var(--bulb); border-radius: 999px; box-shadow: 0 4px 14px -4px var(--glow-color, transparent);
+}
+.bk-series-card:focus-visible .bk-stack > .bk-cover:last-of-type { outline: 2px solid var(--bulb); outline-offset: 3px; }
+
+/* Discover's search row: the search box and the reading language */
+.bk-disc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s5); }
+.bk-disc-bar .bk-disc-form { flex: 1 1 260px; margin: 0; }
+.bk-lang { position: relative; display: inline-flex; align-items: center; color: var(--text-2); }
+.bk-lang .bk-ico { position: absolute; left: 13px; pointer-events: none; }
+.bk-lang select {
+  height: 44px; padding: 0 34px 0 40px; font: inherit; font-size: 14px; font-weight: 650; color: var(--text);
+  background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: 999px; appearance: none; -webkit-appearance: none; cursor: pointer;
+}
+.bk-lang::after { content: ""; position: absolute; right: 15px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); pointer-events: none; }
+.bk-lang select:focus-visible { outline: none; border-color: color-mix(in srgb, var(--bulb) 60%, transparent); }
+
+/* Lilin's own confirm box (instead of the browser's) */
+.bk-ask-wrap {
+  position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: var(--s4);
+  background: rgb(0 0 0 / .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  animation: bk-ask-fade var(--d-2, .18s) var(--ease-out, ease-out);
+}
+.bk-ask {
+  width: min(400px, 100%); display: grid; gap: var(--s3); padding: var(--s5);
+  color: var(--text); background: var(--surface-2, #1c1c1c); border: 1px solid var(--hairline-2); border-radius: var(--r-lg, 18px); box-shadow: var(--e3, 0 24px 60px rgb(0 0 0 / .5));
+  animation: bk-ask-pop var(--d-2, .18s) var(--ease-out, ease-out);
+}
+.bk-ask-title { margin: 0; font: 800 var(--t-h3, 20px)/1.2 var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.bk-ask-text { margin: 0; color: var(--text-2); line-height: 1.5; }
+.bk-ask-btns { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); }
+.bk-ask-danger { background: var(--bad, #e5484d) !important; border-color: var(--bad, #e5484d) !important; color: #fff !important; gap: 6px; }
+.bk-ask-wrap.is-closing { opacity: 0; transition: opacity .15s; }
+@keyframes bk-ask-fade { from { opacity: 0; } }
+@keyframes bk-ask-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .bk-ask-wrap, .bk-ask { animation: none; } }

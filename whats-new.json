@@ -1,5 +1,47 @@
 [
 {
+  "id": "2026-12-14-books-discover",
+  "date": "2026-12-14",
+  "title": "A new Discover for books",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Popular books and genres",
+      "text": "Discover in Books now opens on what people are reading: this week's trending books, the Top 10 of all time and rows for Fantasy, Science fiction, Thrillers, Romance and Mystery. Tap a genre for its full list, sorted by most popular, trending or top rated."
+    },
+    {
+      "kind": "new",
+      "title": "Ratings and real covers",
+      "text": "Books show their real cover and how Open Library readers rate them, in Discover and in your library."
+    },
+    {
+      "kind": "improved",
+      "title": "Search finds the book you mean",
+      "text": "Searching Discover puts the well-known books first. Opening the tab no longer runs an empty search."
+    },
+    {
+      "kind": "new",
+      "title": "Series fold into one stack",
+      "text": "Books from the same series, like The Lord of the Rings, become one stack in your library. Open it to see them in order and continue with the next one."
+    },
+    {
+      "kind": "new",
+      "title": "Read in your language",
+      "text": "Pick a reading language next to the search box. Discover then only shows books that exist in that language, under their title in it."
+    },
+    {
+      "kind": "improved",
+      "title": "Deleting a book",
+      "text": "Deleting a book now asks in a Lilin box instead of the browser's own pop-up."
+    },
+    {
+      "kind": "improved",
+      "title": "No more Upload button",
+      "text": "Books come from Discover or the server's Books folder, so the Upload books button is gone."
+    }
+  ]
+},
+{
   "id": "2026-12-14-phone-app-downloads",
   "date": "2026-12-14",
   "title": "Downloads from the iPhone app",

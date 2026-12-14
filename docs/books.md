@@ -2,9 +2,13 @@
 
 The **Books** tab is an ebook library and reader. It's on by default; `BOOKS=off` hides it.
 
-- **Library**: every EPUB, PDF and TXT file in the watched Books folder, with covers, authors and blurbs.
-- **Upload**: add a book from your phone or laptop (the Upload button, or drop files on the page).
-- **Discover**: search a book source (Project Gutenberg by default) and add a book with one tap.
+- **Library**: every EPUB, PDF and TXT file in the watched Books folder, with covers, authors, blurbs and ratings.
+  Books of one series (two or more) fold into one stack that opens to the series in order.
+- **Drop files**: files dropped on the Books tab are added too (for whoever `BOOKS_UPLOAD` allows).
+- **Discover**: browse Open Library's catalogue (trending this week, Top 10 of all time, genres sorted by most
+  popular, trending or top rated, search with well-known books first), with real covers, ratings and series, in a
+  reading language of your choice. Opening a book asks the book source (Project Gutenberg by default) for a copy;
+  Read now or Add to library saves it.
 - **Reader**: EPUB and TXT books open in Lilin's reader, one chapter at a time, with contents, font size,
   serif or sans-serif, and dark, sepia or light paper. Your place is saved on the server, so you can carry on
   from any device. PDFs open in the browser's own PDF viewer.
@@ -72,6 +76,15 @@ you have the rights to: your own collection, a school or library catalogue, a pu
 Relative `cover_url` and `download_url` are read from `{base}/`. With `CUSTOM_PROVIDER_API_KEY` set, Lilin
 sends `Authorization: Bearer <key>`, but only to `{base}`'s own origin, never to other hosts a record links to.
 
+### Discover and the book source
+
+Discover browses Open Library (`OPENLIBRARY_URL`), cached for hours on the server. When someone opens a book,
+Lilin searches the book source for its title and author (in the reading language first, then the original title)
+and picks the best match: same title (subtitles aside), an author in common, EPUB before PDF before TXT. A custom
+catalogue gets the reading language as `?lang=sv` on `/search`; it may ignore it. Copies of a series and ratings
+for files in the folder come from the EPUB's own series metadata (calibre or EPUB 3), a "(Series, #2)" title, or
+Open Library (`BOOKS_LOOKUP`).
+
 ## Settings
 
 | Variable | Default | What it does |
@@ -120,7 +133,13 @@ All under `/api/books/` (signed in, Books tab allowed):
 | POST | `{id}/progress` | `{ chapter, pos, percent }` |
 | POST | `{id}/delete` | owners, or whoever added it |
 | POST | `upload?name=` | the raw file as the body |
-| GET | `discover?q=&page=` | the source's results (`pending: true` while a slow source is still answering) |
+| GET | `catalogue?lang=` | Discover's front page: hero, genres, Top 10, trending, genre rows |
+| GET | `catalogue/genre?id=&sort=&page=&lang=` | a genre (`sort`: `popular`, `trending`, `rated`) |
+| GET | `catalogue/search?q=&page=&lang=` | search |
+| GET | `catalogue/book?id=&lang=` | one book: blurb, genres, its series |
+| GET | `catalogue/copy?id=&lang=` | the book source's copy of it, or `copy: null` |
+| POST | `catalogue/add` | `{ id, lang }`: download that copy into the library |
+| GET | `discover?q=&page=` | the source's own results (`pending: true` while a slow source is still answering) |
 | GET | `discover/book?id=` | one result in full |
 | POST | `discover/add` | `{ id }`: download it into the library |
 | POST | `scan` | owners: scan the folder now |

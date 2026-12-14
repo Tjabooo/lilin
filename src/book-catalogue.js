@@ -1,0 +1,245 @@
+// Books → Discover's catalogue: what people read, by genre, and search, from Open Library (OPENLIBRARY_URL). Every
+// book here is an Open Library work ("OL27513W") with a real cover, its rating and how many people have it on their
+// shelves. Discover only browses here; the file itself comes from the book source (book-sources.js, BOOK_PROVIDER),
+// which books.js asks for a copy when someone opens a book (findCopy).
+//
+// Open Library is free and asks for gentle use: everything is cached (lists for hours, a book for a day) and the
+// front page is fetched once in the background, not per visitor.
+import { booksConfig } from './books-config.js';
+
+const UA = 'Lilin (self-hosted media server; books)';
+const MIN = 60000;
+const HOUR = 60 * MIN;
+const PAGE = 24;
+const FIELDS = 'key,title,author_name,cover_i,first_publish_year,ratings_average,ratings_count,readinglog_count,series_name,series_position,series_key,number_of_pages_median';
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+// The genre chips, Open Library subject keys. The first few are rows on the front page.
+export const GENRES = [
+  ['fantasy', 'Fantasy'], ['science_fiction', 'Science fiction'], ['thrillers', 'Thrillers'], ['romance', 'Romance'],
+  ['mystery', 'Mystery'], ['horror', 'Horror'], ['historical_fiction', 'Historical fiction'], ['young_adult_fiction', 'Young adult'],
+  ['classic_literature', 'Classics'], ['humor', 'Humour'], ['biography', 'Biography'], ['history', 'World history'],
+  ['true_crime', 'True crime'], ['self-help', 'Self-help'], ['psychology', 'Psychology'], ['business', 'Business'],
+  ['science', 'Science'], ['philosophy', 'Philosophy'], ['poetry', 'Poetry'],
+].map(([id, name]) => ({ id, name }));
+// Reading languages: Open Library's codes → the two-letter code its titles (and book sources) use. 'any' = all.
+export const LANGS = { eng: 'en', swe: 'sv', spa: 'es', ger: 'de', fre: 'fr', ita: 'it', por: 'pt', dut: 'nl', nor: 'no', dan: 'da',
+  fin: 'fi', pol: 'pl', rus: 'ru', ukr: 'uk', tur: 'tr', ara: 'ar', jpn: 'ja', chi: 'zh', kor: 'ko' };
+export const cleanLang = (v) => (v === 'any' ? 'any' : LANGS[v] ? v : 'eng');
+const HOME_ROWS = ['fantasy', 'science_fiction', 'thrillers', 'romance', 'mystery'];
+export const SORTS = { popular: 'readinglog', trending: 'trending', rated: 'rating' };
+
+const urls = () => { const { urls: u } = booksConfig(); return { base: u.openlibrary, covers: u.covers }; };
+
+async function getJson(url, timeout = 30000) {
+  let r;
+  try { r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(timeout) }); }
+  catch { throw fail(502, 'Open Library isn’t answering. Try again in a bit.'); }
+  if (r.status === 404) throw fail(404, 'Open Library doesn’t have that book.');
+  if (!r.ok) throw fail(502, `Open Library answered ${r.status}.`);
+  try { return await r.json(); } catch { throw fail(502, 'Open Library sent something that isn’t a book list.'); }
+}
+
+// ---------- cards ----------
+
+export const workId = (key) => { const m = String(key || '').match(/(OL\d{1,12}W)$/); return m ? m[1] : null; };
+const posNum = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
+// An Open Library search hit (or trending entry) → what the page shows. null without an id, title or cover.
+// With a reading language picked, the hit carries its best edition in that language: its title and cover win.
+export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
+  const id = workId(d?.key);
+  const ed = d?.editions?.docs?.[0] || null;
+  const workTitle = String(d?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const title = String(ed?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300) || workTitle;
+  const coverI = ed?.cover_i > 0 ? ed.cover_i : d?.cover_i;
+  if (!id || !title) return null;
+  const rating = Number(d.ratings_average);
+  // A series only counts with a place in it ("1", "2.5"): "1-3" is the box set, not a book in the series.
+  const pos = Array.isArray(d.series_position) ? d.series_position[0] : null;
+  return {
+    id, title, workTitle: workTitle !== title ? workTitle : null,
+    authors: (Array.isArray(d.author_name) ? d.author_name : []).map(String).filter(Boolean).slice(0, 4),
+    year: Number(d.first_publish_year) || null,
+    cover_url: coverI > 0 ? `${coversBase}/b/id/${coverI}-L.jpg` : null,
+    rating: Number.isFinite(rating) && rating > 0 ? Math.round(rating * 10) / 10 : null,
+    ratings: Number(d.ratings_count) || 0,
+    readers: Number(d.readinglog_count) || 0,
+    pages: Number(d.number_of_pages_median) || null,
+    series: Array.isArray(d.series_name) && d.series_name[0] ? String(d.series_name[0]).slice(0, 200) : null,
+    seriesKey: Array.isArray(d.series_key) && /^OL\d+L$/.test(d.series_key[0]) ? d.series_key[0] : null,
+    seriesPos: /^\d+(?:\.\d+)?$/.test(String(pos ?? '').trim()) ? posNum(pos) : null,
+  };
+}
+
+// Words for matching: lower case, no accents or punctuation.
+export const norm = (s) => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+// Search hits in the order people expect: the books they mean (title or author has every word), the ones people
+// actually read before obscure ones, books with a cover before books without. Open Library's own order still counts.
+export function rankHits(docs, q) {
+  const words = norm(q).split(' ').filter(Boolean);
+  const whole = norm(q);
+  return docs.map((d, i) => {
+    const t = norm(d.title), all = `${t} ${norm((d.author_name || []).join(' '))}`;
+    const tier = t === whole ? 0 : words.every((w) => t.includes(w)) ? 1 : words.every((w) => all.includes(w)) ? 1.3 : 2.5;
+    const pop = Math.log10(1 + (Number(d.readinglog_count) || 0) + 2 * (Number(d.ratings_count) || 0));
+    return { d, s: pop - tier * 1.6 - i * 0.06 + (d.cover_i > 0 ? 0.6 : -1.5) };
+  }).sort((a, b) => b.s - a.s).map((x) => x.d);
+}
+
+// ---------- the cache ----------
+
+const cache = new Map(); // key → { at, data, pending }
+function cached(key, ttl, make) {
+  const hit = cache.get(key);
+  if (hit?.data && Date.now() - hit.at < ttl) return Promise.resolve(hit.data);
+  if (hit?.pending) return hit.pending;
+  const pending = make().then(
+    (data) => { cache.set(key, { at: Date.now(), data }); return data; },
+    (e) => { if (hit?.data) { cache.set(key, { at: hit.at, data: hit.data }); return hit.data; } cache.delete(key); throw e; });
+  cache.set(key, { ...hit, pending });
+  while (cache.size > 400) cache.delete(cache.keys().next().value);
+  return pending;
+}
+
+// lang: a reading language (only books with an edition in it, and that edition's title), or 'any'.
+async function searchDocs(params, lang = 'any') {
+  const { base } = urls();
+  const u = new URL(`${base}/search.json`);
+  const l = LANGS[lang] ? lang : null;
+  const all = { fields: l ? `${FIELDS},editions,editions.title,editions.language,editions.cover_i` : FIELDS, lang: l ? LANGS[l] : booksConfig().langs[0] || 'en', ...params };
+  if (l) all.q = `${all.q} language:${l}`;
+  for (const [k, v] of Object.entries(all)) if (v != null) u.searchParams.set(k, String(v));
+  return getJson(u.href, 45000);
+}
+const cards = (docs) => { const { covers } = urls(); return (docs || []).map((d) => toCard(d, covers)).filter(Boolean); };
+const withCovers = (list) => list.filter((c) => c.cover_url);
+
+// ---------- lists ----------
+
+// Trending this week. Open Library's trending list has no ratings: one more search fills them in.
+// In a reading language: only books with an edition in it, under that edition's title.
+export function trending(lang = 'any') {
+  return cached(`trending|${lang}`, 3 * HOUR, async () => {
+    const { base } = urls();
+    const t = await getJson(`${base}/trending/weekly.json?limit=60`);
+    const works = (t.works || []).filter((w) => lang === 'any' || (Array.isArray(w.language) && w.language.includes(lang)));
+    const list = withCovers(cards(works)).slice(0, 40);
+    if (!list.length) return list;
+    const more = await searchDocs({ q: `key:(${list.map((c) => `/works/${c.id}`).join(' OR ')})`, limit: list.length }, lang).catch(() => null);
+    const byId = new Map(cards(more?.docs).map((c) => [c.id, c]));
+    return list.map((c) => { const m = byId.get(c.id); return m ? { ...c, ...m, authors: c.authors.length ? c.authors : m.authors } : c; });
+  });
+}
+// The most read of all time (everyone's "want to read", "reading" and "read" shelves together).
+export const mostRead = (lang = 'any') => cached(`most-read|${lang}`, 24 * HOUR, async () => withCovers(cards((await searchDocs({ q: lang === 'any' ? '*:*' : '', sort: 'readinglog', limit: 30 }, lang)).docs)));
+
+// A genre, by popularity, trending or rating (rating only counts books at least 25 people rated).
+export function genre(id, sort = 'popular', page = 1, lang = 'any') {
+  const g = GENRES.find((x) => x.id === id);
+  if (!g) throw fail(404, 'No such genre.');
+  const s = SORTS[sort] ? sort : 'popular';
+  const pg = Math.max(1, Math.min(40, Number(page) || 1));
+  return cached(`genre|${g.id}|${s}|${pg}|${lang}`, 12 * HOUR, async () => {
+    const d = await searchDocs({ q: `subject_key:${g.id}${s === 'rated' ? ' ratings_count:[25 TO *]' : ''}`, sort: SORTS[s], limit: PAGE, page: pg }, lang);
+    return { id: g.id, title: g.name, sort: s, page: pg, items: withCovers(cards(d.docs)), more: (d.numFound || 0) > pg * PAGE };
+  });
+}
+
+// The front page: a hero of this week's top books (with their blurbs), the genres, Top 10 of all time, trending,
+// and a row per main genre. Parts that fail are left out; the page never waits on all of them failing.
+export function home(lang = 'any') {
+  return cached(`home|${lang}`, 3 * HOUR, async () => {
+    const [tr, top, ...rows] = await Promise.allSettled([trending(lang), mostRead(lang), ...HOME_ROWS.map((g) => genre(g, 'popular', 1, lang))]);
+    const trend = tr.status === 'fulfilled' ? tr.value : [];
+    const hero = await Promise.all(trend.slice(0, 6).map(async (c) => ({ ...c, description: await blurb(c.id).catch(() => '') })));
+    const out = {
+      hero,
+      genres: GENRES, lang,
+      top: top.status === 'fulfilled' ? top.value.slice(0, 10) : [],
+      trending: trend.slice(0, 24),
+      rows: rows.filter((r) => r.status === 'fulfilled' && r.value.items.length).map((r) => ({ id: r.value.id, title: r.value.title, items: r.value.items })),
+    };
+    if (!out.hero.length && !out.top.length && !out.rows.length && [tr, top, ...rows].every((r) => r.status === 'rejected')) throw fail(502, 'Open Library isn’t answering. Try again in a bit.');
+    return out;
+  });
+}
+
+// Search: Open Library's matches, then ranked so the well-known books come first.
+export function search(q, page = 1, lang = 'any') {
+  const query = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!query) return Promise.resolve({ query, page: 1, items: [], more: false });
+  const pg = Math.max(1, Math.min(20, Number(page) || 1));
+  return cached(`search|${query.toLowerCase()}|${pg}|${lang}`, HOUR, async () => {
+    const d = await searchDocs({ q: query, limit: 40, page: pg }, lang);
+    return { query, page: pg, items: cards(rankHits(d.docs || [], query)), more: (d.numFound || 0) > pg * 40 };
+  });
+}
+
+// ---------- one book ----------
+
+const cleanBlurb = (s) => String(s || '').replace(/\(\[source\]\[\d+\]\)|\[\d+\]: \S+/g, '').replace(/-{5,}[\s\S]*$/, '').replace(/\r\n?/g, '\n').trim().slice(0, 6000);
+async function work(id) {
+  if (!/^OL\d{1,12}W$/.test(String(id))) throw fail(400, 'That isn’t an Open Library book.');
+  return cached(`work|${id}`, 24 * HOUR, () => getJson(`${urls().base}/works/${id}.json`));
+}
+const blurb = async (id) => { const w = await work(id); return cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value); };
+
+// A book in full: blurb, genres, and the rest of its series in order.
+// In a reading language: that edition's title and cover (the work's own when it has none in that language).
+export function details(id, lang = 'any') {
+  return cached(`details|${id}|${lang}`, 24 * HOUR, async () => {
+    const [w, hit] = await Promise.all([work(id), searchDocs({ q: `key:/works/${id}`, limit: 1 }, lang).then((d) => cards(d.docs)[0] || null)
+      .then((c) => c || (lang !== 'any' ? searchDocs({ q: `key:/works/${id}`, limit: 1 }).then((d) => cards(d.docs)[0] || null) : null))]);
+    const { covers } = urls();
+    const card = hit || toCard({ key: id, title: w.title, cover_i: (w.covers || []).find((c) => c > 0) }, covers);
+    if (!card) throw fail(404, 'Open Library doesn’t have that book.');
+    const subjects = (Array.isArray(w.subjects) ? w.subjects : []).filter((s) => typeof s === 'string' && s.length < 40 && !/[:=]|^(?:nyt|new york times|fiction, general)/i.test(s)).slice(0, 8);
+    let series = [];
+    if (card.seriesKey) {
+      const d = await searchDocs({ q: `series_key:${card.seriesKey}`, limit: 40 }, lang).catch(() => null);
+      series = withCovers(cards(d?.docs)).filter((c) => c.seriesPos != null).sort((a, b) => a.seriesPos - b.seriesPos);
+      if (series.length < 2 && lang !== 'any') {
+        const e = await searchDocs({ q: `series_key:${card.seriesKey}`, limit: 40 }).catch(() => null);
+        series = withCovers(cards(e?.docs)).filter((c) => c.seriesPos != null).sort((a, b) => a.seriesPos - b.seriesPos);
+      }
+    }
+    return { ...card, description: cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value), subjects, seriesBooks: series };
+  });
+}
+
+// For a file in the library: the Open Library work it most likely is (cover, rating, series). null when unsure.
+export async function lookup(title, author = '') {
+  const t = String(title || '').replace(/[():"[\]]/g, ' ').trim();
+  if (!t) return null;
+  const a = String(author || '').replace(/[():"[\]]/g, ' ').trim();
+  const d = await searchDocs({ q: [`title:(${t})`, a && `author:(${a})`].filter(Boolean).join(' '), limit: 5 });
+  const list = cards(rankHits(d.docs || [], t));
+  return list.find((c) => norm(c.title) === norm(t)) || list.find((c) => norm(c.title).startsWith(norm(t)) || norm(t).startsWith(norm(c.title))) || null;
+}
+
+// ---------- matching a copy from the book source ----------
+
+// "The Fellowship of the Ring: Being the First Part…" → "fellowship of the ring"
+export const coreTitle = (s) => norm(String(s || '').split(/[:([\]]|\s[-–—]\s/)[0]).replace(/^(the|a|an) /, '');
+// The best of a book source's search results for a catalogue book: same title (subtitles aside), an author in
+// common when both list one, EPUB before PDF before text. null when nothing fits.
+export function pickCopy(results, book) {
+  const wants = [book.title, book.workTitle].map(coreTitle).filter(Boolean);
+  if (!wants.length) return null;
+  const surnames = (book.authors || []).map((a) => norm(a).split(' ').pop()).filter((s) => s.length > 1);
+  const fits = (r) => {
+    const got = coreTitle(r.title);
+    if (!got || !wants.some((want) => got === want || (want.length >= 5 && (got.startsWith(`${want} `) || got === `${want}s`)))) return false;
+    const by = norm((r.authors || []).join(' '));
+    return !surnames.length || !by || surnames.some((s) => by.split(' ').includes(s));
+  };
+  const rank = { epub: 0, pdf: 1, txt: 2 };
+  return (results || []).filter((r) => r?.download_url && fits(r))
+    .map((r, i) => ({ r, k: (rank[r.format] ?? 3) * 100 + i }))
+    .sort((a, b) => a.k - b.k)[0]?.r || null;
+}
+
+// Start fetching the front page a little after start, so the first visitor doesn't wait for it.
+export function warm() { home('eng').catch(() => {}); }
+export function clearCache() { cache.clear(); }

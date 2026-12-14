@@ -6227,6 +6227,12 @@ async function handleApi(req, res, url) {
         if (p === '/api/books/discover') return sendJson(res, 200, await books.discover(sp.get('q'), sp.get('page')));
         if (p === '/api/books/discover/book') return sendJson(res, 200, await books.discoverDetails(sp.get('id')));
         if (p === '/api/books/art') return await books.art(res, sp.get('u') || '');
+        // Discover's catalogue (book-catalogue.js): front page, a genre, search, one book, and whether the source has a copy
+        if (p === '/api/books/catalogue') return sendJson(res, 200, await books.catalogueHome(sp.get('lang')));
+        if (p === '/api/books/catalogue/genre') return sendJson(res, 200, await books.catalogueGenre(sp.get('id'), sp.get('sort'), sp.get('page'), sp.get('lang')));
+        if (p === '/api/books/catalogue/search') return sendJson(res, 200, await books.catalogueSearch(sp.get('q'), sp.get('page'), sp.get('lang')));
+        if (p === '/api/books/catalogue/book') return sendJson(res, 200, await books.catalogueBook(sp.get('id'), sp.get('lang')));
+        if (p === '/api/books/catalogue/copy') return sendJson(res, 200, await books.findCopy(sp.get('id'), sp.get('lang')));
         if ((m = p.match(/^\/api\/books\/cover\/(\d{1,9})$/))) return books.cover(res, Number(m[1]));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, await books.details(user, Number(m[1])));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/chapter\/(\d{1,5})$/))) return sendJson(res, 200, await books.chapter(user, Number(m[1]), Number(m[2])));
@@ -6241,6 +6247,12 @@ async function handleApi(req, res, url) {
         }
         if (p === '/api/books/discover/add') {
           const book = await books.addFromSource(user, (await readJson(req)).id);
+          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000 });
+          return sendJson(res, 200, { book });
+        }
+        if (p === '/api/books/catalogue/add') {
+          const body = await readJson(req);
+          const book = await books.addFromCatalogue(user, body.id, body.lang);
           activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000 });
           return sendJson(res, 200, { book });
         }

@@ -145,8 +145,24 @@ export function parseEpub(buf) {
     || (coverMeta && manifest.get(attr(coverMeta, 'content')))
     || images.find((it) => /cover/i.test(it.id) || /cover/i.test(it.path)) || null;
 
+  // The series it belongs to: calibre's <meta name="calibre:series">, or EPUB 3's belongs-to-collection.
+  const metaNamed = (n) => opf.match(new RegExp(`<meta\\b[^>]*name\\s*=\\s*["']${n}["'][^>]*>`, 'i'))?.[0];
+  let series = metaNamed('calibre:series') ? attr(metaNamed('calibre:series'), 'content') : null;
+  let seriesIndex = metaNamed('calibre:series_index') ? Number(attr(metaNamed('calibre:series_index'), 'content')) : null;
+  if (!series) {
+    const coll = opf.match(/<meta\b([^>]*)property\s*=\s*["']belongs-to-collection["']([^>]*)>([\s\S]*?)<\/meta>/i);
+    if (coll) {
+      series = stripTags(coll[3]);
+      const id = attr(` ${coll[1]} ${coll[2]}`, 'id');
+      const pos = id && opf.match(new RegExp(`<meta\\b[^>]*refines\\s*=\\s*["']#${id.replace(/[^\w-]/g, '')}["'][^>]*property\\s*=\\s*["']group-position["'][^>]*>([^<]*)<`, 'i'));
+      seriesIndex = pos ? Number(pos[1]) : null;
+    }
+  }
+
   return {
     title: dcAll(opf, 'title')[0] || null,
+    series: series ? series.trim().slice(0, 200) || null : null,
+    seriesIndex: Number.isFinite(seriesIndex) && seriesIndex > 0 ? seriesIndex : null,
     authors: dcAll(opf, 'creator').slice(0, 8),
     description: dcAll(opf, 'description')[0] || '',
     language: dcAll(opf, 'language')[0] || null,

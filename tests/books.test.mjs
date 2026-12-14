@@ -11,8 +11,9 @@ import {
   toBookRecord, formatOf, personName, sniffFormat,
 } from '../src/book-sources.js';
 import { openZip, parseEpub, chapterHtml, parseText, textChapterHtml, pdfString, parsePdf, nameFromFile, joinPath, usableTitle } from '../src/book-files.js';
-import { safeName } from '../src/books.js';
-import { percentOf, resolveHref, cleanPrefs, bytes, hueOf } from '../public/books.js';
+import { safeName, seriesFromTitle } from '../src/books.js';
+import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES } from '../src/book-catalogue.js';
+import { percentOf, resolveHref, cleanPrefs, bytes, hueOf, groupSeries, seriesKey } from '../public/books.js';
 
 // A zip with stored and deflated entries (enough to stand in for an EPUB).
 function makeZip(files) {
@@ -41,7 +42,7 @@ const EPUB = () => makeZip([
   ['mimetype', 'application/epub+zip', false],
   ['META-INF/container.xml', '<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>', true],
   ['OEBPS/content.opf', `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:title>Pride &amp; Prejudice</dc:title><dc:creator>Jane Austen</dc:creator><dc:description>&lt;p&gt;A novel.&lt;/p&gt;</dc:description><dc:language>en</dc:language></metadata>
+    <dc:title>Pride &amp; Prejudice</dc:title><dc:creator>Jane Austen</dc:creator><dc:description>&lt;p&gt;A novel.&lt;/p&gt;</dc:description><dc:language>en</dc:language><meta name="calibre:series" content="Bennet Family &amp; Co"/><meta name="calibre:series_index" content="2.0"/></metadata>
     <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
       <item id="c1" href="Text/ch1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="Text/ch2.xhtml" media-type="application/xhtml+xml"/>
       <item id="cov" href="Images/cover.jpg" media-type="image/jpeg" properties="cover-image"/></manifest>
@@ -164,6 +165,8 @@ test('EPUB: metadata, chapters in order, contents, cover; chapters lose scripts 
   assert.deepEqual(e.authors, ['Jane Austen']);
   assert.equal(e.description, 'A novel.');
   assert.equal(e.cover, 'OEBPS/Images/cover.jpg');
+  assert.equal(e.series, 'Bennet Family & Co');
+  assert.equal(e.seriesIndex, 2);
   assert.deepEqual(e.chapters.map((c) => [c.path, c.title]), [['OEBPS/Text/ch1.xhtml', 'Chapter 1'], ['OEBPS/Text/ch2.xhtml', 'Chapter 2']]);
   assert.deepEqual(e.contents, [{ label: 'Chapter 1', chapter: 0, frag: null }, { label: 'Chapter 2', chapter: 1, frag: 's2' }]);
   const html = chapterHtml(e.zip.text('OEBPS/Text/ch1.xhtml'));
@@ -264,4 +267,83 @@ test('the library: scans the watched folder, reads chapters, saves each person�
     assert.ok(!fs.existsSync(path.join(dir, 'Books', 'Jane Austen - Emma.txt')));
     assert.equal(books.library(user).books.length, 2);
   } finally { process.env = keep; }
+});
+
+test('EPUB 3 series: belongs-to-collection and its group-position', () => {
+  const zip = makeZip([
+    ['mimetype', 'application/epub+zip', false],
+    ['META-INF/container.xml', '<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>', false],
+    ['c.opf', `<package><metadata><dc:title>The Two Towers</dc:title><meta property="belongs-to-collection" id="c01">The Lord of the Rings</meta>
+      <meta refines="#c01" property="collection-type">series</meta><meta refines="#c01" property="group-position">2</meta></metadata>
+      <manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>`, false],
+    ['a.xhtml', '<html><body><p>Hi</p></body></html>', false],
+  ]);
+  const e = parseEpub(zip);
+  assert.equal(e.series, 'The Lord of the Rings');
+  assert.equal(e.seriesIndex, 2);
+});
+
+test('series from a title, and the library folds a series into one card in reading order', () => {
+  assert.deepEqual(seriesFromTitle('The Two Towers (The Lord of the Rings, #2)'), { series: 'The Lord of the Rings', pos: 2 });
+  assert.deepEqual(seriesFromTitle('Dune [Dune Chronicles Book 1]'), { series: 'Dune Chronicles', pos: 1 });
+  assert.equal(seriesFromTitle('Pride and Prejudice'), null);
+  assert.equal(seriesFromTitle('Catch (22)'), null);
+  assert.equal(seriesKey('The Lord of the Rings'), seriesKey('lord of the rings'));
+  const g = groupSeries([
+    { id: 3, title: 'The Return of the King', series: 'The Lord of the Rings', seriesPos: 3, authors: ['J.R.R. Tolkien'] },
+    { id: 9, title: 'Emma', series: null, authors: ['Jane Austen'] },
+    { id: 1, title: 'The Fellowship of the Ring', series: 'Lord of the Rings', seriesPos: 1, authors: ['J.R.R. Tolkien'] },
+    { id: 2, title: 'The Two Towers', series: 'The Lord of the Rings', seriesPos: 2, authors: ['J. R. R. Tolkien'] },
+    { id: 5, title: 'Lonely', series: 'Only One', seriesPos: 1, authors: [] },
+  ]);
+  assert.equal(g.size, 1, 'a series of one stays a book');
+  const lotr = g.get('lord of the rings');
+  assert.deepEqual(lotr.books.map((b) => b.id), [1, 2, 3]);
+  assert.equal(lotr.name, 'The Lord of the Rings');
+});
+
+test('the catalogue: Open Library hits become cards; search puts the books people read first', () => {
+  const c = toCard({ key: '/works/OL27513W', title: 'The Fellowship of the Ring', author_name: ['J.R.R. Tolkien'], cover_i: 14627060, ratings_average: 4.3493977,
+    ratings_count: 415, readinglog_count: 2643, first_publish_year: 1954, series_name: ['The Lord of the Rings'], series_key: ['OL330052L'], series_position: ['1'] });
+  assert.equal(c.id, 'OL27513W');
+  assert.equal(c.cover_url, 'https://covers.openlibrary.org/b/id/14627060-L.jpg');
+  assert.equal(c.rating, 4.3);
+  assert.deepEqual([c.series, c.seriesKey, c.seriesPos], ['The Lord of the Rings', 'OL330052L', 1]);
+  assert.equal(toCard({ key: '/works/OL27448W', title: 'The Lord of the Rings', series_name: ['The Lord of the Rings'], series_position: ['1-3'] }).seriesPos, null, 'a box set has no place');
+  assert.equal(toCard({ key: '/books/OL1M', title: 'x' }), null);
+  assert.equal(workId('/works/OL45804W'), 'OL45804W');
+  const docs = [
+    { key: '/works/OL1W', title: 'Dune: A Study Guide', readinglog_count: 3, cover_i: 1 },
+    { key: '/works/OL2W', title: 'Dune', readinglog_count: 4699, ratings_count: 300, cover_i: 2 },
+    { key: '/works/OL3W', title: 'Dune Messiah', readinglog_count: 951, cover_i: 3 },
+    { key: '/works/OL4W', title: 'Something else', author_name: ['Dune Fan'], readinglog_count: 0 },
+  ];
+  assert.deepEqual(rankHits(docs, 'dune').map((d) => d.key), ['/works/OL2W', '/works/OL3W', '/works/OL1W', '/works/OL4W']);
+  assert.ok(GENRES.length >= 10 && GENRES.every((g) => g.id && g.name));
+});
+
+test('a copy from the book source: same book and author, EPUB first, nothing when unsure', () => {
+  const book = { title: 'The Fellowship of the Ring', authors: ['J.R.R. Tolkien'] };
+  assert.equal(coreTitle('The Fellowship of the Ring: Being the First Part'), 'fellowship of the ring');
+  const r = (id, title, authors, format) => ({ id, title, authors, format, download_url: `http://x/${id}` });
+  assert.equal(pickCopy([
+    r('a', 'The Fellowship of the Ring (Study Guide)', ['SparkNotes'], 'epub'),
+    r('b', 'Fellowship of the Ring', ['J. R. R. Tolkien'], 'pdf'),
+    r('c', 'The Fellowship of the Ring', ['Tolkien, J.R.R.'], 'epub'),
+  ], book).id, 'c');
+  assert.equal(pickCopy([r('d', 'The Two Towers', ['J.R.R. Tolkien'], 'epub')], book), null);
+  assert.equal(pickCopy([{ ...r('e', 'The Fellowship of the Ring', [], 'epub'), download_url: null }], book), null, 'no file, no copy');
+  assert.equal(pickCopy([r('f', 'The Fellowship of the Ring', [], 'epub')], book).id, 'f', 'no author listed: the title decides');
+});
+
+test('reading language: the edition in that language names the book, and either title finds a copy', () => {
+  const c = toCard({ key: '/works/OL82563W', title: "Harry Potter and the Philosopher's Stone", author_name: ['J. K. Rowling'], cover_i: 10,
+    editions: { docs: [{ title: 'Harry Potter och de vises sten', language: ['swe'], cover_i: 99 }] } });
+  assert.equal(c.title, 'Harry Potter och de vises sten');
+  assert.equal(c.workTitle, "Harry Potter and the Philosopher's Stone");
+  assert.match(c.cover_url, /\/b\/id\/99-L\.jpg$/);
+  const r = (id, title) => ({ id, title, authors: ['Rowling, J.K.'], format: 'epub', download_url: `http://x/${id}` });
+  assert.equal(pickCopy([r('sv', 'Harry Potter och de vises sten')], c).id, 'sv');
+  assert.equal(pickCopy([r('en', "Harry Potter and the Philosopher's Stone")], c).id, 'en');
+  assert.equal(pickCopy([{ ...r('ru', 'Гарри Поттер и философский камень'), authors: ['Роулинг'] }], { title: 'Гарри Поттер и философский камень', authors: ['Дж. К. Роулинг'] }).id, 'ru', 'other scripts match too');
 });

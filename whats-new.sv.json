@@ -1,4 +1,37 @@
 {
+  "2026-12-14-books-discover": {
+    "title": "Ett nytt Upptäck för böcker",
+    "items": {
+      "Popular books and genres": {
+        "title": "Populära böcker och genrer",
+        "text": "Upptäck under Böcker öppnar nu med det folk läser: veckans trendande böcker, topp 10 genom tiderna och rader för fantasy, science fiction, thrillers, romantik och mysterier. Tryck på en genre för hela listan, sorterad efter mest populära, trendande eller högst betyg."
+      },
+      "Ratings and real covers": {
+        "title": "Betyg och riktiga omslag",
+        "text": "Böcker visar sitt riktiga omslag och vilket betyg Open Librarys läsare ger dem, både i Upptäck och i ditt bibliotek."
+      },
+      "Search finds the book you mean": {
+        "title": "Sökningen hittar boken du menar",
+        "text": "Sökningar i Upptäck visar de kända böckerna först. Fliken gör inte längre en tom sökning när du öppnar den."
+      },
+      "Series fold into one stack": {
+        "title": "Serier samlas i en hög",
+        "text": "Böcker i samma serie, som Sagan om ringen, blir en hög i ditt bibliotek. Öppna den för att se dem i ordning och fortsätta med nästa."
+      },
+      "Read in your language": {
+        "title": "Läs på ditt språk",
+        "text": "Välj lässpråk bredvid sökrutan. Upptäck visar då bara böcker som finns på det språket, med sin titel på det språket."
+      },
+      "Deleting a book": {
+        "title": "Radera en bok",
+        "text": "När du raderar en bok frågar Lilin nu i en egen ruta i stället för webbläsarens popup."
+      },
+      "No more Upload button": {
+        "title": "Ingen Ladda upp-knapp längre",
+        "text": "Böcker kommer från Upptäck eller serverns Böcker-mapp, så knappen Ladda upp böcker är borta."
+      }
+    }
+  },
   "2026-12-14-phone-app-downloads": {
     "title": "Nedladdningar från iPhone-appen",
     "items": {

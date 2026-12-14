@@ -159,11 +159,12 @@ export class GutendexProvider extends IBookSourceAdapter {
       format: file?.[0] || null,
     });
   }
-  async search(query, { page = 1 } = {}) {
+  async search(query, { page = 1, lang = null } = {}) {
     const u = new URL(`${this.base}/books/`);
     const q = String(query || '').trim().slice(0, 200);
     if (q) u.searchParams.set('search', q); // no query: Gutendex lists by popularity
-    if (this.langs.length) u.searchParams.set('languages', this.langs.join(','));
+    const langs = lang && /^[a-z]{2}$/.test(lang) ? [lang] : this.langs;
+    if (langs.length) u.searchParams.set('languages', langs.join(','));
     if (page > 1) u.searchParams.set('page', String(page));
     const d = await getJson(u.href, { timeout: 90000 });
     return { results: (d.results || []).map(GutendexProvider.toRecord).filter(Boolean), next: d.next ? page + 1 : null };
@@ -278,7 +279,7 @@ export class OpenLibraryProvider extends IBookSourceAdapter {
 // GET record.download_url         → the file (relative URLs are taken from {base})
 // CUSTOM_PROVIDER_API_KEY goes along as a Bearer token, but only to {base}'s own origin.
 export class CustomProvider extends IBookSourceAdapter {
-  constructor({ baseUrl, apiKey = null, label = 'Your catalogue' } = {}) {
+  constructor({ baseUrl, apiKey = null, label = 'the catalogue' } = {}) {
     super('custom', label);
     if (!baseUrl) throw new Error('CustomProvider needs CUSTOM_PROVIDER_BASE_URL.');
     this.base = baseUrl;
@@ -288,11 +289,13 @@ export class CustomProvider extends IBookSourceAdapter {
     if (!this.key) return {};
     try { return new URL(url).origin === new URL(this.base).origin ? { Authorization: `Bearer ${this.key}` } : {}; } catch { return {}; }
   }
-  async search(query, { page = 1 } = {}) {
+  // lang: the reading language Discover asks for ('sv'), passed on as ?lang= for catalogues that understand it.
+  async search(query, { page = 1, lang = null } = {}) {
     const u = new URL(`${this.base}/search`);
     u.searchParams.set('q', String(query || '').trim().slice(0, 200));
     if (page > 1) u.searchParams.set('page', String(page));
-    const d = await getJson(u.href, { headers: this.auth(u.href) });
+    if (lang && /^[a-z]{2}$/.test(lang)) u.searchParams.set('lang', lang);
+    const d = await getJson(u.href, { headers: this.auth(u.href), timeout: 90000 }); // scraping catalogues can be slow
     const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
     const next = Array.isArray(d) ? null : d?.next ? page + 1 : null;
     return { results: list.map((x) => toBookRecord(x, `${this.base}/`)).filter(Boolean), next };

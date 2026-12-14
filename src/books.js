@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import { database } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, metadataSource, sniffFormat } from './book-sources.js';
+import * as catalogue from './book-catalogue.js';
 import { parseEpub, parseText, parsePdf, chapterHtml, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { shrink } from './manga.js';
 
@@ -52,6 +53,12 @@ const db = () => {
         pos REAL NOT NULL DEFAULT 0, percent REAL NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
         PRIMARY KEY (user_id, book_id));
       CREATE INDEX IF NOT EXISTS book_progress_recent ON book_progress (user_id, at);`);
+    // Added later: the Open Library work it is, its rating, and the series it belongs to (meta_at: looked up when).
+    const have = new Set(d.prepare('PRAGMA table_info(books)').all().map((c) => c.name));
+    for (const [col, type] of [['ol_id', 'TEXT'], ['rating', 'REAL'], ['rating_count', 'INTEGER'], ['series', 'TEXT'], ['series_pos', 'REAL'], ['meta_at', 'INTEGER']]) {
+      if (!have.has(col)) d.exec(`ALTER TABLE books ADD COLUMN ${col} ${type}`);
+    }
+    d.exec('CREATE INDEX IF NOT EXISTS books_ol ON books (ol_id)');
     ready = true;
   }
   return d;
@@ -86,7 +93,8 @@ export function initBooks({ cacheDir } = {}) {
     watcher.on('error', () => { watcher = null; });
   } catch { watcher = null; /* no recursive watch here: the 15-minute scan still finds everything */ }
   setInterval(() => scanSoon(0), 15 * MIN).unref();
-  setTimeout(() => discover('', 1).catch(() => {}), 20000).unref(); // Gutendex can take half a minute: have the front page ready
+  setTimeout(() => catalogue.warm(), 20000).unref(); // Discover's front page, ready before the first visitor
+  setTimeout(() => queueMeta(), 30000).unref();
 }
 function scanSoon(ms) {
   clearTimeout(scanTimer);
@@ -163,12 +171,12 @@ export async function addFile(rel, extra = {}, st = null) {
   const file = abs(rel);
   st = st || await fsp.stat(file);
   const format = formatFromExt(rel);
-  let meta = { title: null, authors: [], description: '', language: null, parts: 0 };
+  let meta = { title: null, authors: [], description: '', language: null, parts: 0, series: null, seriesIndex: null };
   let broken = 0;
   try {
     if (format === 'epub') {
       const e = parseEpub(await fsp.readFile(file));
-      meta = { title: e.title, authors: e.authors, description: e.description, language: e.language, parts: e.chapters.length };
+      meta = { title: e.title, authors: e.authors, description: e.description, language: e.language, parts: e.chapters.length, series: e.series, seriesIndex: e.seriesIndex };
     } else if (format === 'txt') {
       const t = parseText(await fsp.readFile(file));
       meta = { title: t.title, authors: t.authors, description: '', language: null, parts: t.chapters.length };
@@ -189,20 +197,68 @@ export async function addFile(rel, extra = {}, st = null) {
   const title = String((usableTitle(extra.title) && extra.title) || (usableTitle(meta.title) && meta.title) || fromName.title).slice(0, 500);
   const authors = (extra.authors?.length ? extra.authors : meta.authors.length ? meta.authors : fromName.author ? [fromName.author] : []).slice(0, 8);
   const description = String(extra.description || meta.description || '').slice(0, 6000);
+  // The series: what the file says, else "(The Lord of the Rings, #1)" in its title, else what Discover knew.
+  const named = seriesFromTitle(meta.title || fromName.title);
+  const series = meta.series || named?.series || extra.series || null;
+  const seriesPos = meta.series ? meta.seriesIndex : named ? named.pos : extra.series_pos ?? null;
   const old = db().prepare('SELECT id FROM books WHERE path = ?').get(rel);
-  db().prepare(`INSERT INTO books (path, size, mtime, format, title, authors, description, language, parts, cover_url, source, source_id, added_by, added_at, broken, has_cover, looked)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+  db().prepare(`INSERT INTO books (path, size, mtime, format, title, authors, description, language, parts, cover_url, source, source_id, added_by, added_at, broken, series, series_pos, ol_id, rating, rating_count, has_cover, looked)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
     ON CONFLICT (path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, format = excluded.format, title = excluded.title,
       authors = excluded.authors, description = CASE WHEN excluded.description <> '' THEN excluded.description ELSE books.description END,
       language = excluded.language, parts = excluded.parts, broken = excluded.broken, has_cover = 0,
       cover_url = COALESCE(excluded.cover_url, books.cover_url), source = COALESCE(excluded.source, books.source),
-      source_id = COALESCE(excluded.source_id, books.source_id)`)
+      source_id = COALESCE(excluded.source_id, books.source_id), series = COALESCE(excluded.series, books.series),
+      series_pos = CASE WHEN excluded.series IS NOT NULL THEN excluded.series_pos ELSE books.series_pos END,
+      ol_id = COALESCE(excluded.ol_id, books.ol_id), rating = COALESCE(excluded.rating, books.rating), rating_count = COALESCE(excluded.rating_count, books.rating_count)`)
     .run(rel, st.size, Math.round(st.mtimeMs), format, title, JSON.stringify(authors), description, meta.language, meta.parts,
-      extra.cover_url || null, extra.source || null, extra.source_id || null, extra.added_by || null, Date.now(), broken);
+      extra.cover_url || null, extra.source || null, extra.source_id || null, extra.added_by || null, Date.now(), broken,
+      series, series ? seriesPos : null, extra.ol_id || null, extra.rating ?? null, extra.rating_count ?? null);
   const row = db().prepare('SELECT * FROM books WHERE path = ?').get(rel);
   if (old) parsed.delete(old.id);
   queueCovers();
+  queueMeta();
   return row;
+}
+
+// "The Two Towers (The Lord of the Rings, #2)", "Dune (Dune Chronicles Book 1)" → { series, pos }; null otherwise.
+export function seriesFromTitle(title) {
+  const m = String(title || '').match(/[([]\s*([^()[\]]{2,80}?)\s*(?:,|:)?\s*(?:#|book|vol\.?|volume|no\.?|part)\s*(\d{1,3}(?:\.\d)?)\s*[)\]]\s*$/i);
+  if (!m) return null;
+  const series = m[1].trim();
+  return series ? { series, pos: Number(m[2]) } : null;
+}
+
+// ---------- Open Library: rating and series for every book (once each) ----------
+// meta_at: 0/null not looked up yet. A book Discover added already knows its work (ol_id).
+let metaBusy = false;
+export function queueMeta() {
+  if (metaBusy || !booksConfig().lookup) return;
+  metaBusy = true;
+  (async () => {
+    for (;;) {
+      const row = db().prepare('SELECT * FROM books WHERE meta_at IS NULL OR meta_at = 0 ORDER BY added_at DESC LIMIT 1').get();
+      if (!row) break;
+      let hit = null;
+      try {
+        if (row.ol_id) { const d = await catalogue.details(row.ol_id); hit = d; }
+        else {
+          const named = seriesFromTitle(row.title);
+          const clean = named ? row.title.replace(/\s*[([][^()[\]]*[)\]]\s*$/, '') : row.title;
+          hit = await catalogue.lookup(clean, authorsOf(row)[0] || '');
+        }
+      } catch { hit = null; }
+      const now = Date.now();
+      if (hit) {
+        db().prepare(`UPDATE books SET ol_id = ?, rating = ?, rating_count = ?, meta_at = ?,
+            series = COALESCE(series, ?), series_pos = CASE WHEN series IS NULL THEN ? ELSE series_pos END WHERE id = ?`)
+          .run(hit.id, hit.rating, hit.ratings || 0, now, hit.series || null, hit.series ? hit.seriesPos : null, row.id);
+        // No cover found earlier, but Open Library has one: try again.
+        if (row.has_cover < 0 && hit.cover_url) db().prepare('UPDATE books SET cover_url = ?, has_cover = 0 WHERE id = ?').run(hit.cover_url, row.id);
+      } else db().prepare('UPDATE books SET meta_at = ? WHERE id = ?').run(now, row.id);
+      await new Promise((r) => setTimeout(r, 1200)); // gently: about one a second
+    }
+  })().catch(() => {}).finally(() => { metaBusy = false; queueCovers(); });
 }
 
 // ---------- covers ----------
@@ -290,6 +346,7 @@ const progressOf = (userId, bookId) => db().prepare('SELECT chapter, pos, percen
 const card = (row, user, prog = undefined) => ({
   id: row.id, title: row.title, authors: authorsOf(row), format: row.format, cover: coverUrl(row), size: row.size, added: row.added_at,
   parts: row.parts, broken: Boolean(row.broken), source: row.source || null,
+  rating: row.rating || null, ratings: row.rating_count || 0, series: row.series || null, seriesPos: row.series_pos ?? null, olId: row.ol_id || null,
   progress: prog === undefined ? progressOf(user.id, row.id) : prog,
 });
 
@@ -504,24 +561,33 @@ export async function discoverDetails(id) {
 const adding = new Map();
 export function addFromSource(user, id) {
   if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
-  const src = activeSource();
   const sid = String(id || '').slice(0, 200);
   if (!sid) throw fail(400, 'Which book?');
+  return addFromSourceRaw(user, sid).then((row) => card(row, user, null));
+}
+// The source's file for its own id, saved in BOOKS_DIR/<source name> (once, however many ask at the same time).
+// extra: what's already known about the book (Discover's catalogue), over what the source says.
+function addFromSourceRaw(user, sid, extra = {}) {
+  const src = activeSource();
   const have = db().prepare('SELECT * FROM books WHERE source = ? AND source_id = ?').get(src.name, sid);
-  if (have) return Promise.resolve(card(have, user));
+  if (have) return Promise.resolve(have);
   const key = `${src.name}|${sid}`;
   if (!adding.has(key)) {
     adding.set(key, (async () => {
       const got = await src.downloadBook(sid, { maxBytes: booksConfig().maxBytes });
-      const rel = await freeName(safeName(src.label, 'x').replace(/\.x$/, ''), safeName(got.filename, got.format));
+      // The folder: "the catalogue" → "Catalogue"
+      const folder = safeName(src.label.replace(/^the\s+/i, '').replace(/^./, (ch) => ch.toUpperCase()), 'x').replace(/\.x$/, '');
+      const name = extra.title ? safeName([extra.authors?.[0], extra.title].filter(Boolean).join(' - '), got.format) : safeName(got.filename, got.format);
+      const rel = await freeName(folder, name);
       const tmp = path.join(tmpDir(), `${crypto.randomBytes(8).toString('hex')}.part`);
       await fsp.mkdir(tmpDir(), { recursive: true });
       await fsp.writeFile(tmp, got.body);
       await fsp.rename(tmp, abs(rel));
-      return addFile(rel, { title: got.book.title, authors: got.book.authors, description: got.book.description, cover_url: got.book.cover_url, source: src.name, source_id: sid, added_by: user.id });
+      return addFile(rel, { title: got.book.title, authors: got.book.authors, description: got.book.description, cover_url: got.book.cover_url,
+        ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v != null && v !== '')), source: src.name, source_id: sid, added_by: user.id });
     })().finally(() => adding.delete(key)));
   }
-  return adding.get(key).then((row) => card(row, user, null));
+  return adding.get(key);
 }
 
 // Discover's covers, fetched here (the page only talks to Lilin) and shrunk once into CACHE_DIR/book-art.
@@ -540,6 +606,90 @@ export async function art(res, u) {
   }
   res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=604800', 'X-Content-Type-Options': 'nosniff' });
   res.end(buf);
+}
+
+// ---------- Discover: the catalogue (book-catalogue.js) ----------
+// Open Library's books with their real covers (through /api/books/art), each marked when it's in the library.
+function inLibraryByWork() {
+  return new Map(db().prepare("SELECT ol_id, id FROM books WHERE ol_id IS NOT NULL AND ol_id <> ''").all().map((r) => [r.ol_id, r.id]));
+}
+const shown = (have) => (c) => ({ ...c, cover: artUrl(c.cover_url), inLibrary: have.get(c.id) || null });
+const showAll = (list) => { const f = shown(inLibraryByWork()); return list.map(f); };
+
+// lang: the reading language picked in Discover (book-catalogue.js LANGS, or 'any'; English when unknown).
+export async function catalogueHome(lang) {
+  const d = await catalogue.home(catalogue.cleanLang(lang));
+  const src = activeSource();
+  return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(d.hero), top: showAll(d.top), trending: showAll(d.trending),
+    rows: d.rows.map((r) => ({ ...r, items: showAll(r.items) })) };
+}
+export async function catalogueGenre(id, sort, page, lang) {
+  const d = await catalogue.genre(String(id || ''), String(sort || 'popular'), page, catalogue.cleanLang(lang));
+  return { ...d, items: showAll(d.items) };
+}
+export async function catalogueSearch(q, page, lang) {
+  const d = await catalogue.search(q, page, catalogue.cleanLang(lang));
+  return { ...d, items: showAll(d.items) };
+}
+export async function catalogueBook(id, lang) {
+  const d = await catalogue.details(String(id || ''), catalogue.cleanLang(lang));
+  const have = inLibraryByWork();
+  return { book: { ...shown(have)(d), seriesBooks: d.seriesBooks.map(shown(have)) } };
+}
+
+// Is there a copy of this catalogue book at the book source? Searches the source for its title and author and
+// picks the best match (book-catalogue.js pickCopy). Remembered for an hour, found or not.
+const copies = new Map(); // work id → { at, copy, pending }
+export async function findCopy(id, lang) {
+  const src = activeSource();
+  const wid = String(id || '');
+  const l = catalogue.cleanLang(lang);
+  const two = catalogue.LANGS[l] || null; // what the book source is asked for ('sv'); nothing for any language
+  if (!/^OL\d{1,12}W$/.test(wid)) throw fail(400, 'That isn’t a book from Discover.');
+  const label = { name: src.name, label: src.label };
+  const hit = copies.get(`${src.name}|${wid}|${l}`);
+  if (hit?.pending) return hit.pending;
+  if (hit && Date.now() - hit.at < (hit.copy ? HOUR : 20 * MIN)) return { source: label, copy: hit.copy };
+  const pending = (async () => {
+    const book = await catalogue.details(wid, l);
+    let copy = null;
+    if (src.name === 'openlibrary') {
+      const rec = await src.getBookDetails(wid).catch(() => null);
+      if (rec?.download_url) copy = { id: wid, format: rec.format };
+    } else {
+      const surname = (book.authors[0] || '').split(/\s+/).pop() || '';
+      // The title in the reading language first ("Harry Potter och de vises sten"), then the original one.
+      const tries = [...new Set([`${book.title} ${surname}`.trim(), book.title, book.workTitle && `${book.workTitle} ${surname}`.trim()].filter(Boolean))];
+      for (const q of tries) {
+        const r = await src.search(q, { page: 1, lang: two }).catch(() => null);
+        const pick = r && catalogue.pickCopy(r.results, book);
+        if (pick) { copy = { id: pick.id, format: pick.format, about: String(pick.description || '').slice(0, 200) }; break; }
+      }
+    }
+    copies.set(`${src.name}|${wid}|${l}`, { at: Date.now(), copy });
+    while (copies.size > 500) copies.delete(copies.keys().next().value);
+    return { source: label, copy };
+  })();
+  copies.set(`${src.name}|${wid}|${l}`, { ...hit, pending });
+  try { return await pending; } catch (e) { copies.delete(`${src.name}|${wid}|${l}`); throw e; }
+}
+
+// Discover → Read now / Add to library for a catalogue book: the source's copy, saved with the catalogue's title,
+// authors, blurb, cover, rating and series.
+export async function addFromCatalogue(user, id, lang) {
+  if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
+  const wid = String(id || '');
+  const have = db().prepare('SELECT * FROM books WHERE ol_id = ?').get(wid);
+  if (have) return card(have, user);
+  const { copy } = await findCopy(wid, lang);
+  if (!copy) throw fail(404, 'No copy of this book was found.');
+  const book = await catalogue.details(wid, catalogue.cleanLang(lang));
+  const row = await addFromSourceRaw(user, copy.id, {
+    title: book.title, authors: book.authors, description: book.description, cover_url: book.cover_url,
+    ol_id: book.id, rating: book.rating, rating_count: book.ratings, series: book.series, series_pos: book.seriesPos,
+  });
+  if (!row.ol_id) db().prepare('UPDATE books SET ol_id = ?, rating = ?, rating_count = ?, meta_at = ? WHERE id = ?').run(book.id, book.rating, book.ratings, Date.now(), row.id);
+  return card(rowById(row.id), user, null);
 }
 
 export function summary() {

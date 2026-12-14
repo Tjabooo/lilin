@@ -7937,7 +7937,8 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
 const mangaUI = createManga({ h, api, jsonPost, toast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
-const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay() });
+const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
 // medialog: the Medialog button at the right end of the control bar opens Medialog's entry editor for what's playing
 // (a film, or the season of an episode). It pauses the video while it's open, unless in a Watch Together room.
 const medialogBtn = $('#medialog-btn');
