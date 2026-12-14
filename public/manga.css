@@ -736,8 +736,14 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-btn-hint { display: none; }
   .os-dock { left: 18px; right: 18px; bottom: 18px; justify-content: center; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; padding: 0; }
   .os-thumbs { display: none; }
-  .os-switch { margin-left: 0; }
-  .os-dateline { gap: 2px 16px; }
+  /* date + "Updated" on one line, Everything | Following as a full-width two-way switch under it (ebi 12-14) */
+  .os-dateline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; margin: 0 0 20px; padding: 10px 0 0; border-bottom: 0; font-size: 12px; }
+  .os-dateline > b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .os-live { justify-self: end; gap: 6px; white-space: nowrap; }
+  .os-live::before { width: 6px; height: 6px; }
+  .os-scope { display: none; }
+  .os-switch { grid-column: 1 / -1; margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; }
+  .os-switch-tab { text-align: center; }
   .os-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 10px; }
   .os-lead { grid-column: 1 / -1; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 12px; padding: 8px; }
   .os-lead-title { font-size: 1.08rem; }
