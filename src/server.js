@@ -7512,7 +7512,8 @@ async function handleApi(req, res, url) {
     const deps = {
       libraryView,
       listDownloads: (u) => listDownloads(u),
-      startSmart: (u, body) => startSmartFor(u, body),
+      // The TV that pressed Play: 4K, within what its line carries (viewerOf; at home no limit).
+      startSmart: async (u, body) => startSmartFor(u, body, { viewer: await viewerOf(req, u) }),
       smartJob: (id, u) => (/^[a-f0-9]{12}$/.test(id) ? smart.smartJob(id, { userId: u.id, owner: u.isOwner }) : null),
       partLink: async (u, id) => { const r = resolvePartId(id); if (!(await partialAccess(u, r))) return null; return partialLink(req, r, { user: u }); },
       addToLibrary: async (u, item) => {
