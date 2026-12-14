@@ -1,4 +1,13 @@
 {
+  "2026-12-14-reader-width-phone": {
+    "title": "Sidbredden fungerar på mobilen",
+    "items": {
+      "Narrow page width on phones": {
+        "title": "Smal sidbredd på mobilen",
+        "text": "I kugghjulsmenyn i serieläsaren lämnar Smal nu verkligen en marginal på båda sidor på mobilen, och när du byter bredd stannar du på sidan du läste i stället för att hoppa tillbaka till början. Full finns bara på större skärmar, eftersom Anpassa redan fyller mobilskärmen."
+      }
+    }
+  },
   "2026-12-14-reader-settings-fit": {
     "title": "Läsarens inställningar får plats på mobilen",
     "items": {

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-reader-width-phone",
+  "date": "2026-12-14",
+  "title": "Page width works on phones",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Narrow page width on phones",
+      "text": "In the comics reader's cog menu, Narrow now really leaves a margin on both sides on a phone, and changing the width keeps you on the page you were reading instead of jumping back to the start. Full is only offered on bigger screens, since Fit already fills a phone."
+    }
+  ]
+},
+{
   "id": "2026-12-14-reader-settings-fit",
   "date": "2026-12-14",
   "title": "Reader settings fit on phones",

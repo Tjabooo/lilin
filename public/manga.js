@@ -2140,7 +2140,21 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       // Reading style: for every series (the same setting as on the Read tab). The place in the chapter stays.
       const setStyle = (v) => { setReadingStyle(v); onStyle(); view = viewFor({ ...ch.series, kind }); draw(); };
       const setDir = (d) => { store.set(DIR_KEY(ch.series.id), d); view = { ...view, dir: d }; draw(); };
-      const setWidth = (w) => { store.set(WIDTH_KEY, w); view = { ...view, width: w }; draw(); };
+      // Width in the strip changes in place: no redraw (that jumped back to page 1, ebi 12-14), the page you're on stays
+      // at the same spot while the pages around it resize.
+      const setWidth = (w) => {
+        store.set(WIDTH_KEY, w); view = { ...view, width: w };
+        if (view.mode !== 'strip') { draw(); return; }
+        const top = body.scrollTop + 8;
+        const cur = segs.flatMap((s) => s.imgs).find((i) => i.offsetTop + i.offsetHeight > top);
+        const pos = cur ? Math.max(0, (top - cur.offsetTop) / (cur.offsetHeight || 1)) : 0;
+        el.dataset.width = w;
+        if (cur) body.scrollTop = Math.max(0, posTop(cur, pos));
+        drawBar();
+      };
+      // On a phone Fit already fills the screen, so Full would do nothing: it isn't offered there.
+      const phone = matchMedia('(max-width: 820px)').matches;
+      const width = phone && view.width === 'full' ? 'fit' : view.width;
       const setPref = (k, v) => { store.set(k, v); draw(); };
       const labels = STYLE_LABELS();
       const pages = view.mode === 'pages';
@@ -2153,7 +2167,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         pages ? h('p', { class: 'mg-kicker' }, T('Direction')) : h('p', { class: 'mg-kicker' }, T('Width')),
         pages
           ? h('div', { class: 'mg-opts' }, opt(T('Right to left'), view.dir === 'rtl', () => setDir('rtl')), opt(T('Left to right'), view.dir === 'ltr', () => setDir('ltr')))
-          : h('div', { class: 'mg-opts' }, opt(T('Fit'), view.width === 'fit', () => setWidth('fit')), opt(T('Narrow'), view.width === 'narrow', () => setWidth('narrow')), opt(T('Full'), view.width === 'full', () => setWidth('full'))),
+          : h('div', { class: 'mg-opts' }, opt(T('Fit'), width === 'fit', () => setWidth('fit')), opt(T('Narrow'), width === 'narrow', () => setWidth('narrow')), phone ? null : opt(T('Full'), width === 'full', () => setWidth('full'))),
         pages ? h('p', { class: 'mg-kicker' }, T('Panel by panel')) : h('p', { class: 'mg-kicker' }, T('Auto-scroll speed')),
         pages
           ? h('div', { class: 'mg-opts' }, opt(T('Off'), !panelMode(), () => setPref(PANEL_KEY, 'off')), opt(T('On'), panelMode(), () => setPref(PANEL_KEY, 'on')))

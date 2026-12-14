@@ -356,7 +356,11 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-r-img.broken { min-height: 30vh; background: #1a0f12; }
 .mg-reader[data-width="narrow"] .mg-r-img { max-width: 620px; }
 .mg-reader[data-width="full"] .mg-r-img { max-width: none; }
-@media (max-width: 820px) { .mg-r-img { max-width: none; } }
+/* phones: Fit fills the screen, Narrow leaves a margin either side (620px is wider than a phone, so it did nothing) */
+@media (max-width: 820px) {
+  .mg-r-img { max-width: none; }
+  .mg-reader[data-width="narrow"] .mg-r-img { max-width: 80%; }
+}
 
 /* pages: one at a time, fitted to the screen */
 .mg-reader[data-mode="pages"] .mg-r-body { overflow: hidden; }
@@ -404,6 +408,10 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-pages.tall .mg-r-page { max-height: none; width: 100%; max-width: 820px; margin: 0 auto; display: block; }
 .mg-reader[data-width="narrow"] .mg-pages.tall .mg-r-page { max-width: 620px; }
 .mg-reader[data-width="full"] .mg-pages.tall .mg-r-page { max-width: none; }
+@media (max-width: 820px) {
+  .mg-pages.tall .mg-r-page { max-width: none; }
+  .mg-reader[data-width="narrow"] .mg-pages.tall .mg-r-page { max-width: 80%; }
+}
 
 /* import from Asura Scans */
 .mg-import-btn { margin-left: auto; }
