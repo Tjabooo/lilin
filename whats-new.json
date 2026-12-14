@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-hide-manga",
+  "date": "2026-12-14",
+  "title": "Hide manga on your profile",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Switch off the Manga part",
+      "text": "Edit profile → Anime lists → Show on your profile now has a Manga switch. Turn it off and the manga numbers, favourites and list leave your profile; the anime part stays."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-blurb-score",
   "date": "2026-12-14",
   "title": "Cleaner blurbs, scores on more series",

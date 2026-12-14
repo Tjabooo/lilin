@@ -778,7 +778,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       shelf(T('Finished lately'), a.finished || [], 'finished'),
       a.fullCount > 0 && h('button', { type: 'button', class: 'chip pf-anime-all', onclick: (e) => openAnimeList(ctx, a, e.currentTarget) },
         T('See the full list ({0})', Number(a.fullCount).toLocaleString(locale()))),
-      m && h('div', { class: 'pf-anime-manga' },
+      m && !off('manga') && h('div', { class: 'pf-anime-manga' },
         h('p', { class: 'pf-anime-from' }, h('span', { class: 'pf-anime-kind' }, T('Manga')), h('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, T('Manga list on {0}', a.name)), icon('chevron')),
         stats(mangaFacts),
         shelf(T('Favourite manga'), m.favorites, 'favorites', true),
@@ -1309,7 +1309,8 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     // Show on your profile: a switch per part of the Anime section (for every linked list at once).
     const hidden = (ctx.data.anime || [])[0]?.hidden || [];
     const parts = [['favorites', T('Favourites'), T('Your favourites there. They also get a thumbs up here, once.')],
-      ['watching', T('Watching now'), null], ['finished', T('Finished lately'), null], ['stats', T('Numbers'), T('Completed, episodes, days and mean score.')]];
+      ['watching', T('Watching now'), null], ['finished', T('Finished lately'), null], ['stats', T('Numbers'), T('Completed, episodes, days and mean score.')],
+      ['manga', T('Manga'), T('The manga part: your numbers, favourites and what you’re reading there.')]];
     const shown = linked.size > 0 && h('div', { class: 'pf-al-parts' },
       h('p', { class: 'pf-ed-label' }, T('Show on your profile')),
       parts.map(([part, label, note]) => {

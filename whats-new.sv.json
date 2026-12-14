@@ -1,4 +1,13 @@
 {
+  "2026-12-14-hide-manga": {
+    "title": "Dölj manga på din profil",
+    "items": {
+      "Switch off the Manga part": {
+        "title": "Stäng av mangadelen",
+        "text": "Redigera profil → Animelistor → Visa på din profil har nu en Manga-knapp. Stäng av den så försvinner mangasiffrorna, favoriterna och listan från din profil; animedelen ligger kvar."
+      }
+    }
+  },
   "2026-12-14-comics-blurb-score": {
     "title": "Renare beskrivningar, betyg på fler serier",
     "items": {

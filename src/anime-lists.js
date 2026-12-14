@@ -34,7 +34,7 @@ const MAL_URL = process.env.MAL_URL || 'https://myanimelist.net';
 const FULL_MAX = 5000;           // entries kept for Show my full list
 export const STATUSES = ['watching', 'completed', 'paused', 'dropped', 'planning'];
 // The parts of the Anime section someone can switch off (Edit profile → Anime lists); the same for every linked list.
-export const PARTS = ['favorites', 'watching', 'finished', 'stats'];
+export const PARTS = ['favorites', 'watching', 'finished', 'stats', 'manga'];
 
 const made = new WeakSet(); // databases that have the table (tests open several)
 const db = () => { const d = database(); if (!made.has(d)) { made.add(d); initAnimeLists(d); } return d; };
@@ -359,11 +359,11 @@ export function viewOf(userId, { self = false } = {}) {
 }
 
 // The Manga part of a linked list: the same parts as the anime (switched off the same way), and the manga list's
-// page on the site. null when they have no manga there (or it was never read).
+// page on the site. null when they have no manga there (or it was never read), or switched the whole Manga part off.
 // comics: list entry → Comics series (manga-lists.js), so a poster opens the series here.
 function mangaView(l, off, comics = new Map()) {
   const m = l.manga;
-  if (!m?.stats?.count) return null;
+  if (!m?.stats?.count || off('manga')) return null;
   const withComic = (e) => (comics.get(e.url) ? { ...e, comic: comics.get(e.url) } : e);
   return { url: urlOf(l.service, l.username, 'manga'), stats: off('stats') ? {} : m.stats, favorites: off('favorites') ? [] : (m.favorites || []).map(withComic),
     reading: off('watching') ? [] : (m.reading || []).map(withComic), finished: off('finished') ? [] : (m.finished || []).map(withComic), fullCount: l.mangaFullCount };
