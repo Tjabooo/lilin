@@ -713,8 +713,13 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-head-row .mg-search { order: 3; flex-basis: 100%; width: 100%; margin: 0; }
   .mg-cog { order: 2; }
   .mg-head-row .mg-title { margin-right: auto; }
-  .os-cover-line { flex-direction: column; align-items: flex-start; }
+  /* dateline under the hero: smaller and tighter on phones (ebi 12-14) */
+  .os-dateline-top { margin-top: 14px; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--os-line); }
+  .os-cover-line { flex-direction: column; align-items: flex-start; row-gap: 1px; font-size: 12.5px; line-height: 1.35; }
   .os-cover-line > span:not(:last-child)::after { display: none; }
+  .os-facts { font-size: 11px; line-height: 1.35; row-gap: 2px; }
+  .os-facts > :not(:last-child)::after { margin: 0 .45em; }
+  .os-facts .os-link { text-underline-offset: 2px; }
   .os-sec-head { flex-wrap: nowrap; align-items: center; }
   .os-h2 { font-size: 1.3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .os-stamped { min-width: 0; }
