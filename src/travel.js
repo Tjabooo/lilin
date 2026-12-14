@@ -68,9 +68,12 @@ export function travelName(title, quality) {
 export const isHdr = (v) => /smpte2084|arib-std-b67/.test(String(v?.color_transfer || ''));
 
 // Audio worth carrying: the default track first, then other languages (no commentaries), at most 3.
-export function pickAudio(streams) {
+// dub: someone who asked for this anime dubbed gets the English track first (ebi 2026-12-14, Dave on Android).
+const isEnglish = (a) => /^(en|eng|english)$/i.test(a?.tags?.language || '');
+export function pickAudio(streams, { dub = false } = {}) {
   const audios = (streams || []).filter((s) => s.codec_type === 'audio');
-  const main = audios.find((a) => a.disposition?.default) || audios[0];
+  const main = (dub && audios.find((a) => isEnglish(a) && !/comment/i.test(a.tags?.title || '') && !a.disposition?.comment))
+    || audios.find((a) => a.disposition?.default) || audios[0];
   if (!main) return [];
   const out = [main];
   const langs = new Set([main.tags?.language || 'und']);
@@ -83,6 +86,7 @@ export function pickAudio(streams) {
   }
   return out;
 }
+export const hasEnglishAudio = (streams) => (streams || []).some((s) => s.codec_type === 'audio' && isEnglish(s));
 
 // The video filter: never upscale, square pixels, even sizes; HDR tone-mapped to SDR BT.709 when the
 // ffmpeg build has zscale (scaled first, so tone mapping works on the small frame).
@@ -100,12 +104,12 @@ const filterQuote = (v) => String(v).replace(/[\\':,;[\]]/g, (c) => `\\${c}`);
 export const burnFilter = (file) => `subtitles=filename=${filterQuote(file)}:force_style=${filterQuote('Fontsize=17,Outline=1.3,Shadow=0.5,MarginV=16')}`;
 
 // ffmpeg arguments for one travel copy. subs: [{ path, lang }] (SRT files beside the video).
-export function travelArgs({ input, output, info, quality, encoder = 'x264', tonemap = true, hwaccel = false, subs = [], title = '' }) {
+export function travelArgs({ input, output, info, quality, encoder = 'x264', tonemap = true, hwaccel = false, subs = [], title = '', dub = false }) {
   const q = QUALITIES[quality];
   const streams = info?.streams || [];
   const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
   if (!video) throw new Error('No video stream found.');
-  const audios = pickAudio(streams);
+  const audios = pickAudio(streams, { dub });
   const keptSubs = subs.slice(0, MAX_SUBS);
   // Audio in another language (Japanese anime): the English subtitles are drawn into the picture (ebi 2026-12-14).
   // A track inside the file only shows in some players (not Files, Photos or Safari on iPhone, nor Windows Media
@@ -201,9 +205,9 @@ export class TravelStore {
   filePath(key) { return path.join(this.dir, `${key}.mp4`); }
 
   // One key per source version and size: a replaced file (new download, new MP4 copy) gets a new copy.
-  static keyFor(source, quality) {
+  static keyFor(source, quality, dub = false) {
     const st = fs.statSync(source);
-    return crypto.createHash('sha1').update(`${VERSION}|${source}|${st.size}|${Math.round(st.mtimeMs)}|${quality}`).digest('hex').slice(0, 24);
+    return crypto.createHash('sha1').update(`${VERSION}|${source}|${st.size}|${Math.round(st.mtimeMs)}|${quality}${dub ? '|dub' : ''}`).digest('hex').slice(0, 24);
   }
 
   ready(key) {
@@ -229,14 +233,15 @@ export class TravelStore {
   }
 
   // What the Download to phone sheet shows for one video.
-  async options(kind, id, { subsOutside = false } = {}) {
+  async options(kind, id, { subsOutside = false, dub = false } = {}) {
     const { source } = await this.resolve(kind, id);
     let info = null;
     try { info = await probe(source); } catch { /* sizes unknown */ }
+    dub = dub && hasEnglishAudio(info?.streams);
     const duration = Number(info?.format?.duration) || null;
     const audio = pickAudio(info?.streams).length || 1;
     const qualities = Object.entries(QUALITIES).filter(([, q]) => subsOutside || !q.onlySubsOutside).map(([quality, q]) => {
-      const key = TravelStore.keyFor(source, quality);
+      const key = TravelStore.keyFor(source, quality, dub);
       return { quality, label: q.label, height: q.height, note: q.note, estimate: estimateBytes(duration, quality, audio), key, ...this.copyState(key) };
     });
     return { duration, qualities };
@@ -253,13 +258,16 @@ export class TravelStore {
     const out = [];
     for (const it of items) {
       const { source } = await this.resolve(it.kind, it.id);
-      const key = TravelStore.keyFor(source, quality);
+      // English first only when there is an English track (else the same copy as everyone's).
+      let dub = false;
+      if (it.dub) { try { dub = hasEnglishAudio((await probe(source)).streams); } catch { /* unreadable: plain copy */ } }
+      const key = TravelStore.keyFor(source, quality, dub);
       const title = String(it.title || path.basename(source, path.extname(source))).replace(/\s+/g, ' ').trim().slice(0, 160);
       this.db.prepare(`INSERT INTO travel (user_id, kind, media_id, quality, title, copy_key, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, kind, media_id, quality) DO UPDATE SET title = excluded.title, copy_key = excluded.copy_key, requested_at = excluded.requested_at`)
         .run(userId, it.kind, it.id, quality, title, key, this.now());
       this.failed.delete(key); // asking again retries
-      if (!this.ready(key)) this.enqueue({ key, kind: it.kind, id: it.id, quality, title });
+      if (!this.ready(key)) this.enqueue({ key, kind: it.kind, id: it.id, quality, title, dub });
       out.push(this.row(userId, it.kind, it.id, quality));
     }
     this.drain();
@@ -400,7 +408,7 @@ export class TravelStore {
       } catch { /* left out */ }
     }
     const duration = Number(info.format?.duration) || null;
-    const audio = pickAudio(info.streams).length || 1;
+    const audio = pickAudio(info.streams, { dub: job.dub }).length || 1;
     this.db.prepare('UPDATE travel SET duration = ?, audio = ? WHERE copy_key = ?').run(duration, audio, job.key);
     const estimate = estimateBytes(duration, job.quality, audio) || 0;
     if (!this.makeRoom(Math.round(estimate * 1.3))) {
@@ -416,7 +424,7 @@ export class TravelStore {
     let last = null;
     try {
       for (const a of attempts) {
-        const args = travelArgs({ input: source, output: tmp, info, quality: job.quality, subs, title: job.title, tonemap: this.caps.zscale, ...a });
+        const args = travelArgs({ input: source, output: tmp, info, quality: job.quality, subs, title: job.title, dub: Boolean(job.dub), tonemap: this.caps.zscale, ...a });
         try {
           await this.run(args, duration, (pct) => {
             if (pct - (state.percent || 0) >= 2 || pct >= 100) { state.percent = pct; this.onChange(users); }

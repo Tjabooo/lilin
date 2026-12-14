@@ -13,6 +13,11 @@
       "kind": "fix",
       "title": "Dubbed copies picked first",
       "text": "If you asked for an anime dubbed and an episode has two copies, Lilin now plays and downloads the one with English audio."
+    },
+    {
+      "kind": "improved",
+      "title": "Phone downloads in English for dub fans",
+      "text": "If you watch an anime dubbed, Download to phone now makes copies that start in English, without subtitles drawn over the picture. Japanese stays in as a second track."
     }
   ]
 },

@@ -3813,7 +3813,7 @@ async function resolveTravelWaits() {
         .find((i) => i.season === w.season && i.episode === w.episode && ofShowItem(i, w.show, w.tmdb_id));
       if (!file) continue;
       try {
-        await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title }], w.quality);
+        await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
         travel.dropWait(w);
         touched.add(w.user_id);
       } catch (err) { console.warn(`[travel] wait for ${w.title}: ${err.message}`); }
@@ -7823,7 +7823,7 @@ async function handleApi(req, res, url) {
     const served = converter.preferConverted(await sourceFile(m[1], m[2]));
     const subLangs = [...new Set(((await travelSource(m[1], m[2]).catch(() => null))?.subs || []).map((x) => x.lang))];
     const subsOutside = subLangs.length > 0 && !(await hasTextSubs(served));
-    const opts = await travel.options(m[1], m[2], { subsOutside });
+    const opts = await travel.options(m[1], m[2], { subsOutside, dub: wantsDub(user, infoFor(served)?.title) });
     let size = null;
     try { size = (await fs.promises.stat(served)).size; } catch { /* gone */ }
     return sendJson(res, 200, {
@@ -7857,6 +7857,8 @@ async function handleApi(req, res, url) {
         kind: String(it?.kind || ''), id: String(it?.id || ''), title: String(it?.title || '').slice(0, 160) }));
       if (!items.length) throw new HttpError(400, 'Nothing to copy.');
       for (const it of items) if (!['lib', 'dl'].includes(it.kind) || !/^[A-Za-z0-9_-]{1,1000}$/.test(it.id)) throw new HttpError(400, 'Invalid video.');
+      // Asked for this anime dubbed: the copy starts on English (travel.js pickAudio).
+      for (const it of items) it.dub = wantsDub(user, infoFor(await sourceFile(it.kind, it.id).catch(() => ''))?.title);
       try { await travel.request(user.id, items, quality); } catch (e) { throw e instanceof HttpError ? e : new HttpError(e.status || 500, e.message); }
       activity.record(req, 'travel', `${items.length === 1 ? items[0].title || 'a video' : `${items.length} videos`} for a phone (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
     }

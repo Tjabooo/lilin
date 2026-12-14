@@ -212,3 +212,17 @@ test('makes a real copy: 480p H.264, AAC, subtitles, HDR tone-mapped', { skip: !
   assert.deepEqual(options.qualities.map((q) => q.quality), ['small', 'standard'], 'Full only when the subtitles sit beside the file');
   assert.deepEqual((await store.options('lib', 'c', { subsOutside: true })).qualities.map((q) => q.quality), ['small', 'standard', 'full']);
 });
+
+test('a dub fan gets English first and no subtitles drawn over it', () => {
+  const info = { streams: [{ index: 0, codec_type: 'video', width: 1920, height: 1080 },
+    { index: 1, codec_type: 'audio', tags: { language: 'jpn' }, disposition: { default: 1 } },
+    { index: 2, codec_type: 'audio', tags: { language: 'eng' }, disposition: { default: 0 } }] };
+  const subs = [{ path: 's.en.srt', lang: 'en' }];
+  const plain = travelArgs({ input: 'i', output: 'o', info, quality: 'small', subs });
+  const dub = travelArgs({ input: 'i', output: 'o', info, quality: 'small', subs, dub: true });
+  assert.deepEqual(plain.filter((x) => /^0:[12]$/.test(x)), ['0:1', '0:2']);
+  assert.ok(plain.join(' ').includes('subtitles='));
+  assert.deepEqual(dub.filter((x) => /^0:[12]$/.test(x)), ['0:2', '0:1']);
+  assert.ok(!dub.join(' ').includes('subtitles='));
+  assert.equal(pickAudio(info.streams, { dub: true })[0].index, 2);
+});
