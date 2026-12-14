@@ -11642,6 +11642,9 @@ function peopleSettings() {
             if (u.isOwner) { input.checked = true; toast(T('The owner can always see activity')); return; }
             await personUpdate(u, { canSeeActivity: on });
           }, T('{0} can see activity', u.name))),
+        // 4K right away: films they start skip the quick 1080p (src/smart-download.js runFilm)
+        h('label', { class: 'person-toggle', title: T('Films they start download the best picture straight away, no quick 1080p first. Takes a minute or two longer to start.') }, T('4K right away'),
+          toggle(u.settings?.bestFirst === true, (on) => personUpdate(u, { bestFirst: on }), T('{0} gets 4K right away', u.name))),
         h('label', { class: 'person-toggle person-library' }, T('Library'), libraryShareSelect(u)))))));
     // On the access list, but no account yet: they haven't signed in.
     const known = new Set(state.people.map((u) => String(u.email || '').toLowerCase()));

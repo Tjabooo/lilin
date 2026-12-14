@@ -2867,6 +2867,9 @@ export default {
   "What {0} did": "Vad {0} gjort",
   "{0} subs": "{0} undertexter",
   "Can see activity": "Kan se aktivitet",
+  "4K right away": "4K direkt",
+  "{0} gets 4K right away": "{0} får 4K direkt",
+  "Films they start download the best picture straight away, no quick 1080p first. Takes a minute or two longer to start.": "Filmer de startar laddar ner bästa bilden direkt, ingen snabb 1080p först. Tar en minut eller två längre att starta.",
   "The owner can always see activity": "Ägaren kan alltid se aktivitet",
   "{0} can see activity": "{0} kan se aktivitet",
   // vibes: Discover's Moods (public/vibes.js)

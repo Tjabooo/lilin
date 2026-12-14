@@ -369,7 +369,8 @@ async function runFilm(job, spec, deps) {
   const freeBytes = await deps.freeBytes?.('movie');
   // Someone is waiting to watch: a release that can start quickly (recommend.js, want.cold); Best Quality's own pick
   // follows once they're watching (BETTER_FOLLOWS).
-  const cold = !lift && watchingNow(spec, deps);
+  // want.bestFirst (owner's "4K right away" for a person, server.js downloadWant): no quick start, the best pick directly.
+  const cold = !lift && !spec.want?.bestFirst && watchingNow(spec, deps);
   const want = { ...spec.want, type: 'movie', title: spec.title, year: spec.year, freeBytes, anime: Boolean(spec.anime), aliases: spec.anime?.keys || [], cold,
     ...(lift ? { profile: 'best', stream: false } : {}) };
   const names = [spec.title, spec.originalTitle, ...(spec.anime?.queryTitles || [])].filter(Boolean);

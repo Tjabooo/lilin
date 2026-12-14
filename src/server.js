@@ -3081,6 +3081,7 @@ function downloadWant(user, body = {}, { background = false } = {}) {
     quality: EXACT_QUALITIES.includes(body.quality) ? body.quality : null,
     maxBytes: Number(s.maxSize) > 0 ? Number(s.maxSize) * 1024 ** 3 : 0,
     audioLang: s.audioLang || '',
+    bestFirst: s.bestFirst === true, // owner's People switch "4K right away": no quick 1080p first
   };
 }
 
@@ -6242,6 +6243,7 @@ async function handleApi(req, res, url) {
       if ('canInvite' in body) activity.record(req, 'permission', `${u.name} ${body.canInvite ? 'can' : 'can’t'} invite people`);
       if ('restricted' in body) activity.record(req, 'permission', `${u.name} ${body.restricted ? 'is restricted' : 'is no longer restricted'}`); // friends
       if ('canSeeActivity' in body) activity.record(req, 'permission', `${u.name} ${body.canSeeActivity ? 'can' : 'can’t'} see activity`);
+      if ('bestFirst' in body) activity.record(req, 'permission', `${u.name} ${body.bestFirst ? 'gets 4K right away' : 'starts on a quick 1080p again'}`);
       if ('libraryWith' in body) {
         const mates = accounts.libraryMates(u.id).filter((id) => id !== u.id).map((id) => accounts.userById(id)?.name).filter(Boolean);
         activity.record(req, 'permission', mates.length ? `${u.name} shares a library with ${mates.join(', ')}` : `${u.name} has their own library again`);

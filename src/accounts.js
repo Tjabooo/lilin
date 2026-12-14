@@ -559,6 +559,13 @@ export function updateUser(id, patch) {
     if (u.isOwner && !patch.canSeeActivity) throw httpError(400, 'The owner can always see activity.');
     db.prepare('UPDATE users SET can_see_activity = ? WHERE id = ?').run(patch.canSeeActivity ? 1 : 0, id);
   }
+  // 4K right away (ebi 2026-12-14, Leon's TV): a film they start skips the quick 1080p and fetches the best picture
+  // first (smart-download.js runFilm). Kept in their settings; updateMe leaves keys it doesn't know alone.
+  if ('bestFirst' in patch) {
+    const s = { ...JSON.parse(db.prepare('SELECT settings FROM users WHERE id = ?').get(id)?.settings || '{}') };
+    if (patch.bestFirst === true) s.bestFirst = true; else delete s.bestFirst;
+    db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify(s), id);
+  }
   if ('libraryWith' in patch) shareLibrary(id, patch.libraryWith == null || patch.libraryWith === '' ? null : Number(patch.libraryWith));
   return userById(id);
 }
