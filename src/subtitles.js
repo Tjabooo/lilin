@@ -201,7 +201,7 @@ export function promoteFullSidecar(file, lang) {
   try {
     siblings = fs.readdirSync(dir).filter((e) => {
       const l = e.toLowerCase();
-      return l.startsWith(prefix) && l.endsWith('.srt') && l !== path.basename(exact).toLowerCase() && !isAutoSidecar(e) && !/\.forced\./i.test(l) && !isTempSidecar(l);
+      return l.startsWith(prefix) && l.endsWith('.srt') && l !== path.basename(exact).toLowerCase() && !isAutoSidecar(e) && !/\.(forced|dub)\./i.test(l) && !isTempSidecar(l);
     });
   } catch { return exact; }
   if (!siblings.length) return exact;
@@ -265,10 +265,24 @@ export function findSidecar(file, lang) {
   try {
     // Never the forced track (only the lines in another language): that's shown while subtitles are off.
     const hits = fs.readdirSync(path.dirname(file)).filter((e) => e.toLowerCase().startsWith(prefix) && e.toLowerCase().endsWith('.srt') && !e.toLowerCase().endsWith('.forced.srt') && !isTempSidecar(e));
-    const hit = hits.find((e) => !isAutoSidecar(e)) || hits[0];
+    // Dub captions (".en.dub.srt") follow the English dub's script: only when nothing else is there.
+    const hit = hits.find((e) => !isAutoSidecar(e) && !isDubSidecar(e)) || hits.find((e) => !isAutoSidecar(e)) || hits[0];
     if (hit) return path.join(path.dirname(file), hit);
   } catch { return null; }
   return adoptReleaseSubtitle(file, lang);
+}
+
+// ---------- dub captions ----------
+// An anime's English dub says other words than the subtitles translated from the Japanese ("Jinwoo, are you still
+// asleep?!" vs "You weren't still asleep, were you?"), so English subtitles over the dub read wrong (ebi 2026-12-14).
+// Captions written for the dub are kept as "<video>.en.dub.srt" (taken from the dual-audio copy when the dub is
+// grafted, src/dub-graft.js, or a "Dubtitles" track at conversion). Crunchyroll's closed captions (".en.sdh.srt",
+// "English [CC]") are the dub's captions too, so those count when the video's own audio isn't English.
+export const isDubSidecar = (name) => /\.dub\.srt$/i.test(String(name || ''));
+export const dubSidecarPath = (file) => `${stem(file)}.en.dub.srt`;
+export function findDubSidecar(file) {
+  for (const p of [dubSidecarPath(file), `${stem(file)}.en.sdh.srt`, `${stem(file)}.en.cc.srt`]) if (fs.existsSync(p)) return p;
+  return null;
 }
 
 // ---------- the release's own subtitle files ----------
@@ -701,9 +715,9 @@ export function forcedSidecar(file, lang) {
   return fs.existsSync(p) ? p : null;
 }
 
-export async function readSubtitle(file, lang, { forced = false } = {}) {
+export async function readSubtitle(file, lang, { forced = false, dub = false } = {}) {
   lang = String(lang).toLowerCase();
-  const p = forced ? forcedSidecar(file, lang) : findSidecar(file, lang);
+  const p = forced ? forcedSidecar(file, lang) : (dub && lang === 'en' && findDubSidecar(file)) || findSidecar(file, lang);
   if (!p) throw fail(404, 'Those subtitles aren’t on the server.');
   const [buf, st, characters] = await Promise.all([fs.promises.readFile(p), fs.promises.stat(p), lang === 'en' ? charactersFor(file) : []]);
   let text = normalizeSrt(decodeText(buf, lang));

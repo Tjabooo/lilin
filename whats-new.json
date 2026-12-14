@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-dub-captions",
+  "date": "2026-12-14",
+  "title": "Dub subtitles",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Subtitles that match the dub",
+      "text": "With an anime's English dub on, English subtitles now follow what the dub actually says instead of the translation of the Japanese, when Lilin has captions made for the dub. Switch back to Japanese and the usual subtitles come back."
+    }
+  ]
+},
+{
   "id": "2026-12-14-phone-download-sheet",
   "date": "2026-12-14",
   "title": "A new Download to phone",

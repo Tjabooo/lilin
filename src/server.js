@@ -7577,21 +7577,24 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const lang = String(body.lang || '').toLowerCase();
     const { file, info, partial } = await subsTarget(user, body.kind, body.id);
-    const srt = await subtitles.ensureSubtitle(file, info, lang, { pending: partial });
+    const plain = await subtitles.ensureSubtitle(file, info, lang, { pending: partial });
+    // Hearing the English dub (body.dub from the player): captions written for the dub when the server has them.
+    const dubSrt = body.dub && lang === 'en' && !partial ? subtitles.findDubSidecar(file) : null;
+    const srt = dubSrt || plain;
     // The file as it is now: the player loads the track again when it has changed since (read again from the
     // finished video, or retimed), instead of keeping the partial read it may have loaded meanwhile.
     const { stamp } = subsync.stateOf(srt);
     // The timing check listens to the video's sound: a download still missing pieces waits until it's watched in full.
-    if (!partial) subsync.ensureSync(srt, file);
+    if (!partial) subsync.ensureSync(plain, file);
     // Read from the video while it downloads: read again (now and then, and once complete).
-    subsync.refreshOwnTrack(srt, partial ? info.hashFile : file, partial).catch(() => {});
+    subsync.refreshOwnTrack(plain, partial ? info.hashFile : file, partial).catch(() => {});
     activity.record(req, 'subtitles', `${subtitles.LANG_NAMES[lang] || lang} subtitles for ${titleOf(file)}`, { quietMs: 24 * 3600 * 1000 });
     // Picked in a player (web, or the TV apps, which don't say): the account's subtitle language from now on, so the
     // next episode starts with them. The web player's automatic pick at the start sends remember: false.
     if (body.remember !== false && user?.id && user.settings?.subLang !== lang) {
       try { accounts.updateMe(user, { subLang: lang }); } catch { /* keep the subtitles anyway */ }
     }
-    return sendJson(res, 200, { url: `/api/subs/file/${body.kind}/${encodeURIComponent(body.id)}/${lang}.vtt`, stamp });
+    return sendJson(res, 200, { url: `/api/subs/file/${body.kind}/${encodeURIComponent(body.id)}/${lang}${dubSrt ? '.dub' : ''}.vtt`, stamp, dub: Boolean(dubSrt) });
   }
   // Subtitles turned Off in a player: the account starts the next episode without them. Its own path (not /api/me)
   // so the TV gateway can allow just this, not every account setting.
@@ -7621,9 +7624,9 @@ async function handleApi(req, res, url) {
     }
     throw new HttpError(400, 'Unknown action.');
   }
-  if ((m = p.match(/^\/api\/subs\/file\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/([a-z]{2,3}(?:-[a-z]{2})?)(\.forced)?\.(vtt|srt)$/))) {
+  if ((m = p.match(/^\/api\/subs\/file\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/([a-z]{2,3}(?:-[a-z]{2})?)(\.forced|\.dub)?\.(vtt|srt)$/))) {
     const { file } = await subsTarget(user, m[1], m[2]);
-    const text = await subtitles.readSubtitle(file, m[3], { forced: Boolean(m[4]) });
+    const text = await subtitles.readSubtitle(file, m[3], { forced: m[4] === '.forced', dub: m[4] === '.dub' });
     const vtt = m[5] === 'vtt';
     // Only TVs ask for .srt (browsers get .vtt): shows whether a TV really picked the subtitles up.
     if (!vtt && req.method === 'GET') console.log(`[cast] TV fetched ${m[3]} subtitles for ${path.basename(file)} (${String(req.headers['user-agent'] || 'no user agent').slice(0, 60)})`);

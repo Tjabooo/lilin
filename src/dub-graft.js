@@ -254,6 +254,41 @@ async function writeGrafted(target, source, tPlan, sPlan, shift) {
   return tmp;
 }
 
+// ---- dub captions ----
+// The dual-audio copy's captions for the dub ("English [CC]", "Dubtitles", Crunchyroll's closed captions) say what
+// the dub says; the target's English subtitles translate the Japanese and read wrong over the dub (ebi 2026-12-14).
+// They're kept beside the target as "<target>.en.dub.srt", shifted like the audio (subtitles.js findDubSidecar).
+const TEXT_SUBS = new Set(['ass', 'ssa', 'subrip', 'srt', 'mov_text', 'webvtt', 'text']);
+const DUB_CAPTIONS = /dub|\bcc\b|closed.?caption|\bsdh\b|hearing/i;
+const stemOf = (file) => path.join(path.dirname(file), path.basename(file, path.extname(file)));
+export const captionsPath = (target) => `${stemOf(target)}.en.dub.srt`;
+// Every time stamp moved back by `shift` seconds (the source at t + shift is the target at t), never below zero.
+export function shiftSrt(text, shift) {
+  const ms = Math.round(shift * 1000);
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  return String(text).replace(/(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})/g, (_, h, m, sec, f) => {
+    const t = Math.max(0, ((+h * 60 + +m) * 60 + +sec) * 1000 + +f - ms);
+    return `${pad(Math.floor(t / 3600000))}:${pad(Math.floor(t / 60000) % 60)}:${pad(Math.floor(t / 1000) % 60)},${pad(t % 1000, 3)}`;
+  });
+}
+export function captionStream(streams) {
+  return (streams || []).find((s) => s.codec_type === 'subtitle' && TEXT_SUBS.has(s.codec_name) && langOf(s) === 'en'
+    && (s.disposition?.hearing_impaired || DUB_CAPTIONS.test(s.tags?.title || '')) && !/signs|songs|forced/i.test(s.tags?.title || '')) || null;
+}
+async function keepCaptions(target, source, sPlan, shift) {
+  const out = captionsPath(target);
+  if (fs.existsSync(out)) return false;
+  let text = null;
+  for (const p of [`${stemOf(source)}.en.dub.srt`, `${stemOf(source)}.en.sdh.srt`, `${stemOf(source)}.en.cc.srt`]) {
+    try { text = fs.readFileSync(p, 'utf8'); break; } catch { /* not there */ }
+  }
+  const stream = text == null ? captionStream(sPlan.streams) : null;
+  if (stream) text = await run(FFMPEG, ['-v', 'error', '-i', source, '-map', `0:${stream.index}`, '-c:s', 'srt', '-f', 'srt', '-']);
+  if (!text || !/-->/.test(text)) return false;
+  fs.writeFileSync(out, shiftSrt(text, shift));
+  return true;
+}
+
 // Grafts source's English dub into target. { ok } | { error } (remembered: that pair isn't tried again)
 // | { busy } (try again later). beforeSwap(): drop cached copies of the old target.
 export async function graft(target, source, { beforeSwap = () => {} } = {}) {
@@ -283,10 +318,11 @@ export async function graft(target, source, { beforeSwap = () => {} } = {}) {
     return fail(e.message);
   }
   try { fs.utimesSync(target, atime, mtime); } catch { /* keeps its place in Recently added either way */ }
-  state.grafted[fileKey(target)] = { from: path.basename(source), shift: lined.shift, at: Date.now() };
+  const captions = await keepCaptions(target, source, sPlan, lined.shift).catch((e) => { console.warn(`[dub] captions of ${path.basename(source)}: ${e.message}`); return false; });
+  state.grafted[fileKey(target)] = { from: path.basename(source), shift: lined.shift, at: Date.now(), captions };
   save();
   console.log(`[dub] added the English dub of ${path.basename(source)} to ${path.basename(target)} (shift ${lined.shift} s, match ${lined.score.toFixed(2)})`);
   return { ok: true, shift: lined.shift };
 }
 
-export const _test = { langOf, findShift };
+export const _test = { langOf, findShift, shiftSrt, captionStream };

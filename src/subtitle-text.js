@@ -26,7 +26,7 @@ const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
 
 // The language a sidecar's name gives ("Movie.pl.srt", "Movie.zh-cn.sdh.srt"), or ''.
 export function sidecarLanguage(file) {
-  return (/\.([a-z]{2,3}(?:-[a-z]{2})?)(?:\.(?:sdh|cc|hi|forced|ai|download|\d+))*\.srt$/i.exec(String(file || ''))?.[1] || '').toLowerCase();
+  return (/\.([a-z]{2,3}(?:-[a-z]{2})?)(?:\.(?:sdh|cc|hi|dub|forced|ai|download|\d+))*\.srt$/i.exec(String(file || ''))?.[1] || '').toLowerCase();
 }
 
 // UTF-16 without a byte-order mark: every other byte of Latin text is zero.

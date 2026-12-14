@@ -67,3 +67,22 @@ test('copies whose starts fall between two 10 ms frames still line up', { skip: 
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// Dub captions (ebi 2026-12-14): the dual-audio copy's CC track rides along, shifted like the audio.
+test('shiftSrt moves every stamp back by the shift and never below zero', () => {
+  const srt = '1\n00:00:01,500 --> 00:00:03,000\nHi\n\n2\n00:01:00,000 --> 00:01:02,250\nThere\n';
+  const out = dubGraft._test.shiftSrt(srt, 2);
+  assert.match(out, /00:00:00,000 --> 00:00:01,000/);
+  assert.match(out, /00:00:58,000 --> 00:01:00,250/);
+  assert.match(dubGraft._test.shiftSrt(srt, -0.5), /00:00:02,000 --> 00:00:03,500/);
+});
+
+test('captionStream picks English dub captions, not the full subs or signs', () => {
+  const sub = (index, title, extra = {}) => ({ index, codec_type: 'subtitle', codec_name: 'ass', tags: { language: 'eng', title }, ...extra });
+  const { captionStream } = dubGraft._test;
+  assert.equal(captionStream([sub(2, 'Full Subtitles'), sub(3, 'Signs & Songs')]), null);
+  assert.equal(captionStream([sub(2, 'Full Subtitles'), sub(3, 'English [CC]')]).index, 3);
+  assert.equal(captionStream([sub(2, 'Full'), sub(4, 'Dubtitles')]).index, 4);
+  assert.equal(captionStream([sub(2, 'Full'), sub(5, '', { disposition: { hearing_impaired: 1 } })]).index, 5);
+  assert.equal(captionStream([{ ...sub(6, 'English [CC]'), codec_name: 'hdmv_pgs_subtitle' }]), null);
+});

@@ -7240,7 +7240,9 @@ async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet, 
   const generation = subtitleGeneration;
   if (!l.code) { renderCcMenu(f, session); followSubsOnTv(session); return; } // Off means no text at all (but the forced track's foreign lines)
   try {
-    const { url, stamp } = await api('/api/subs/fetch', jsonPost({ kind: f.kind, id: mediaId(f), lang: l.code, remember }));
+    const dub = hearsDub(session);
+    session.subDub = { f, dub };
+    const { url, stamp, dub: dubbed } = await api('/api/subs/fetch', jsonPost({ kind: f.kind, id: mediaId(f), lang: l.code, remember, dub }));
     if (current !== session || generation !== subtitleGeneration) return;
     const track = h('track', { kind: 'subtitles', srclang: l.code, label: l.name, src: url, default: true });
     video.append(track);
@@ -7251,12 +7253,28 @@ async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet, 
     l.saved = true;
     renderCcMenu(f, session);
     // Read from a video that has finished downloading since: the full track replaces the partial read in a moment.
-    watchSubSync(f, session, l, false, stamp || null);
+    watchSubSync(f, session, l, false, (!dubbed && stamp) || null); // dub captions: the timing check is the plain track's
   } catch (err) {
     if (current !== session || generation !== subtitleGeneration) return;
     renderCcMenu(f, session, err.message);
     if (!quiet) toast(err.message);
   }
+}
+
+// The English dub of a video whose own audio is another language (anime): its English subtitles follow the dub's
+// script when the server has captions for it, not the translation of the Japanese (ebi 2026-12-14).
+function hearsDub(session = current) {
+  const a = session?.audio;
+  const playing = a?.tracks?.find((t) => t.index === a.actual);
+  const main = a?.tracks?.find((t) => t.index === a.default) || a?.tracks?.[0];
+  return Boolean(playing && main && audioLanguage(playing.language) === 'en' && audioLanguage(main.language) !== 'en');
+}
+// Audio switched between the dub and the original while English subtitles are on: the other English track.
+function followDubSubs(session = current) {
+  const was = session?.subDub;
+  if (!was || ccActive !== 'en' || was.dub === hearsDub(session)) return;
+  const l = ccLangs.find((x) => x.code === 'en');
+  if (l) pickPlayerSub(was.f, session, l, { quiet: true, remember: false, store: false });
 }
 
 // ---- audio compatibility ----
@@ -7293,6 +7311,7 @@ function announceAudio(message) { if (audioStatus.textContent !== message) audio
 function audioLabel(a, index) { return audioChoices(a.tracks).find(t => t.index === index)?.label || T('Audio'); }
 function renderAudioControls() {
   const a = current?.audio;
+  followDubSubs(current);
   audioBtn.hidden = !a || a.tracks.length < 2 || audioSuppressed() || nativeSubs;
   if (audioBtn.hidden) closeAudioMenu();
   audioBtn.setAttribute('aria-label', a?.activeLabel ? T('Audio: {0}', a.activeLabel) : T('Audio'));

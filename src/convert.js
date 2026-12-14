@@ -144,7 +144,9 @@ function plannedSidecars(file, subs) {
     let name = `${stem}.${lang}.srt`;
     if (used.has(name)) {
       const sdh = `${stem}.${lang}.sdh.srt`;
-      if (isSdh(s) && !used.has(sdh)) name = sdh;
+      const dub = `${stem}.${lang}.dub.srt`; // subtitles.js findDubSidecar: shown while the English dub plays
+      if (isDubtitle(s) && !used.has(dub)) name = dub;
+      else if (isSdh(s) && !used.has(sdh)) name = sdh;
       else {
         let n = 2;
         while (used.has(`${stem}.${lang}.${n}.srt`)) n++;
