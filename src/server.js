@@ -3789,11 +3789,11 @@ async function hasTextSubs(file) {
 }
 // What a travel copy is made from: the original (all audio tracks), with the subtitles saved beside it
 // or beside its MP4 copy.
-async function travelSource(kind, id) {
+async function travelSource(kind, id, { dub = false } = {}) {
   const source = await sourceFile(kind, id);
   const served = converter.preferConverted(source);
   const langs = [...new Set([...subtitles.localLanguages(source), ...subtitles.localLanguages(served)])];
-  const subs = langs.map((lang) => ({ lang, read: () => subtitles.readSubtitle(subtitles.findSidecar(source, lang) ? source : served, lang) }));
+  const subs = langs.map((lang) => ({ lang, read: () => subtitles.readSubtitle(subtitles.findSidecar(source, lang) ? source : served, lang, { dub }) }));
   return { source, subs };
 }
 // Phone copies asked for while the episode was still downloading (travel.js travel_wait): once the episode is in the

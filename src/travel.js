@@ -183,7 +183,8 @@ export function friendlyError(e) {
 }
 
 export class TravelStore {
-  // resolve(kind, id) → { source, subs: [{ lang, read() → SRT text }] } for the file to copy; throws if it's gone.
+  // resolve(kind, id, { dub }) → { source, subs: [{ lang, read() → SRT text }] } for the file to copy; throws if it's gone.
+  // dub: a dub copy, whose English track is the dub's captions when there are any (subtitles.js findDubSidecar).
   constructor({ dataDir, dir, resolve, keepDays = 7, maxBytes = 50 * 1024 ** 3, onChange = () => {}, onReady = () => {}, now = () => Date.now() }) {
     this.dir = dir;
     this.resolve = resolve;
@@ -495,7 +496,7 @@ export class TravelStore {
     while (this.fresh(tmp) && !this.ready(job.key) && !job.cancelled) await new Promise((r) => setTimeout(r, 5000).unref?.());
     if (this.ready(job.key)) return;
     if (job.cancelled) throw new Error('cancelled');
-    const { source, subs: found = [] } = await this.resolve(job.kind, job.id);
+    const { source, subs: found = [] } = await this.resolve(job.kind, job.id, { dub: Boolean(job.dub) });
     const info = await probe(source);
     // Subtitles are rewritten as UTF-8 (saved files come in all sorts of encodings).
     const subs = [];
