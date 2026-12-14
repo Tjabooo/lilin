@@ -235,6 +235,7 @@ test('the library: scans the watched folder, reads chapters, saves each personâ€
   try {
     const accounts = await import('../src/accounts.js');
     accounts.initAccounts({ dataDir: dir, adminEmails: ['owner@example.test'], mediaDir: null });
+    accounts.accountFor('owner@example.test'); // the owner gets the books dropped in the folder
     const books = await import('../src/books.js');
     fs.mkdirSync(path.join(dir, 'Books', 'Classics'), { recursive: true });
     const old = Date.now() / 1000 - 60;
@@ -245,7 +246,7 @@ test('the library: scans the watched folder, reads chapters, saves each personâ€
     put('.hidden.epub', EPUB());
     const r = await books.scan();
     assert.equal(r.books, 3);
-    const user = { id: 1, email: 'owner@example.test', isOwner: true };
+    const user = { id: accounts.accountFor('owner@example.test').id, email: 'owner@example.test', isOwner: true };
     const lib = books.library(user);
     const pp = lib.books.find((b) => b.title === 'Pride & Prejudice');
     const emma = lib.books.find((b) => b.title === 'Emma');
@@ -257,12 +258,13 @@ test('the library: scans the watched folder, reads chapters, saves each personâ€
     assert.match(c.html, /Mr\. Bennet/);
     books.progress(user, pp.id, { chapter: 1, pos: 0.5, percent: 75 });
     assert.equal(books.library(user).reading[0].id, pp.id);
-    assert.equal(books.library({ id: 2 }).reading.length, 0, 'places are per person');
+    assert.equal(books.library({ id: user.id + 1 }).reading.length, 0, 'places are per person');
+    assert.equal(books.library({ id: user.id + 1 }).books.length, 0, 'libraries are per person: folder books are the ownerâ€™s');
     // a move keeps the book (and the place); a delete forgets it
     fs.renameSync(path.join(dir, 'Books', 'Classics', 'pp.epub'), path.join(dir, 'Books', 'pp-moved.epub'));
     await books.scan();
     assert.equal(books.library(user).reading[0].id, pp.id);
-    assert.throws(() => books.remove({ id: 5 }, emma.id), /Only an owner/);
+    assert.throws(() => books.remove({ id: 5 }, emma.id), /isnâ€™t in your library/);
     books.remove(user, emma.id);
     assert.ok(!fs.existsSync(path.join(dir, 'Books', 'Jane Austen - Emma.txt')));
     assert.equal(books.library(user).books.length, 2);
@@ -272,6 +274,22 @@ test('the library: scans the watched folder, reads chapters, saves each personâ€
     const again = await books.scan();
     assert.equal(again.duplicates, 1);
     assert.equal(books.library(user).books.length, 2);
+    // someone else uploads the same file: one copy on disk, the book on their shelf too
+    const ebi = { id: accounts.accountFor('ebi@example.test').id, email: 'ebi@example.test' };
+    process.env.BOOKS_UPLOAD = 'everyone';
+    const body = EPUB();
+    const req = { headers: { 'content-length': String(body.length) }, async *[Symbol.asyncIterator]() { yield body; } };
+    const up = await books.upload(req, ebi, 'my copy.epub');
+    assert.equal(up.id, pp.id);
+    assert.ok(!fs.existsSync(path.join(dir, 'Books', 'Uploads')) || !fs.readdirSync(path.join(dir, 'Books', 'Uploads')).length);
+    assert.deepEqual(books.library(ebi).books.map((b) => b.id), [pp.id]);
+    assert.equal(books.library(ebi).reading.length, 0, 'their own place, not the ownerâ€™s');
+    // taking it out of one library keeps the file for the other
+    assert.equal(books.remove(ebi, pp.id).kept, true);
+    assert.equal(books.library(ebi).books.length, 0);
+    assert.equal(books.library(user).books.length, 2);
+    books.remove(user, pp.id);
+    assert.ok(!fs.existsSync(path.join(dir, 'Books', 'pp-moved.epub')));
   } finally { process.env = keep; }
 });
 

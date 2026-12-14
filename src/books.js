@@ -8,11 +8,16 @@
 // IBookSourceAdapter picked by BOOK_PROVIDER) and saves the file in BOOKS_DIR/<source name>.
 //
 // Everyone's place in every book (chapter, how far down it, percent) lives in Lilin's database, per person.
+//
+// Libraries are per person: book_shelf says whose library a book is in. A file is stored once however many people
+// add it (Discover, an upload of the same bytes); each of them gets it on their own shelf. Removing a book takes it
+// off your shelf; the file goes when nobody has it any more. Files dropped straight into the folder (no one added
+// them) go on the owners' shelves.
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { database } from './accounts.js';
+import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, metadataSource, sniffFormat } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
@@ -34,7 +39,8 @@ export const canUpload = (user) => {
   const { upload } = booksConfig();
   return upload !== 'off' && Boolean(user?.id) && !user.restricted && (upload === 'everyone' || Boolean(user.isOwner));
 };
-const canDelete = (user, row) => Boolean(user?.isOwner) || (Boolean(row.added_by) && row.added_by === user?.id);
+// May this person take the book out of their library? Anyone who has it there.
+const canDelete = (user, row) => Boolean(user?.id) && shelfIds(user).has(row.id);
 
 // ---------- database ----------
 
@@ -59,11 +65,28 @@ const db = () => {
       if (!have.has(col)) d.exec(`ALTER TABLE books ADD COLUMN ${col} ${type}`);
     }
     d.exec('CREATE INDEX IF NOT EXISTS books_ol ON books (ol_id)');
+    // Whose library each book is in. New on 2026-12-14: before that everyone saw every book, so the first start
+    // shelves each book for whoever added it and whoever has read some of it.
+    const fresh = !d.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'book_shelf'").get();
+    d.exec(`CREATE TABLE IF NOT EXISTS book_shelf (user_id INTEGER NOT NULL, book_id INTEGER NOT NULL, added_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, book_id));
+      CREATE INDEX IF NOT EXISTS book_shelf_book ON book_shelf (book_id);`);
+    if (fresh) {
+      d.exec(`INSERT OR IGNORE INTO book_shelf (user_id, book_id, added_at) SELECT added_by, id, added_at FROM books WHERE added_by IS NOT NULL;
+        INSERT OR IGNORE INTO book_shelf (user_id, book_id, added_at) SELECT user_id, book_id, at FROM book_progress WHERE book_id IN (SELECT id FROM books);`);
+      const loose = d.prepare('SELECT id, added_at FROM books WHERE added_by IS NULL').all();
+      for (const o of loose.length ? ownerIds() : []) for (const b of loose) d.prepare('INSERT OR IGNORE INTO book_shelf (user_id, book_id, added_at) VALUES (?, ?, ?)').run(o, b.id, b.added_at);
+    }
     ready = true;
   }
   return d;
 };
 const rowById = (id) => db().prepare('SELECT * FROM books WHERE id = ?').get(id);
+const shelve = (userId, bookId) => { if (userId && bookId) db().prepare('INSERT OR IGNORE INTO book_shelf (user_id, book_id, added_at) VALUES (?, ?, ?)').run(userId, bookId, Date.now()); };
+const ownerIds = () => { try { return listUsers().filter((u) => u.isOwner).map((u) => u.id); } catch { return []; } };
+// The books in this person's library (their shelf).
+const SHELF_SQL = 'SELECT * FROM books WHERE id IN (SELECT book_id FROM book_shelf WHERE user_id = ?)';
+const shelfIds = (user) => new Set(user?.id ? db().prepare('SELECT book_id FROM book_shelf WHERE user_id = ?').all(user.id).map((r) => r.book_id) : []);
 const authorsOf = (row) => { try { return JSON.parse(row.authors); } catch { return []; } };
 
 // ---------- the watched folder ----------
@@ -178,6 +201,7 @@ async function sameFile(rel, size, buf = null) {
 function forget(id) {
   db().prepare('DELETE FROM books WHERE id = ?').run(id);
   db().prepare('DELETE FROM book_progress WHERE book_id = ?').run(id);
+  db().prepare('DELETE FROM book_shelf WHERE book_id = ?').run(id);
   parsed.delete(id);
   if (coverDir) fs.rm(path.join(coverDir, `${id}.jpg`), { force: true }, () => {});
 }
@@ -232,6 +256,8 @@ export async function addFile(rel, extra = {}, st = null) {
       series, series ? seriesPos : null, extra.ol_id || null, extra.rating ?? null, extra.rating_count ?? null);
   const row = db().prepare('SELECT * FROM books WHERE path = ?').get(rel);
   if (old) parsed.delete(old.id);
+  if (extra.added_by) shelve(extra.added_by, row.id);
+  else if (!old) for (const o of ownerIds()) shelve(o, row.id); // dropped in the folder by hand: the owners' book
   queueCovers();
   queueMeta();
   return row;
@@ -367,7 +393,7 @@ const card = (row, user, prog = undefined) => ({
 });
 
 export function library(user) {
-  const rows = db().prepare('SELECT * FROM books ORDER BY added_at DESC, id DESC').all();
+  const rows = db().prepare(`${SHELF_SQL} ORDER BY added_at DESC, id DESC`).all(user.id);
   const prog = new Map(db().prepare('SELECT book_id, chapter, pos, percent, done, at FROM book_progress WHERE user_id = ?').all(user.id).map((p) => [p.book_id, p]));
   const books = rows.map((r) => card(r, user, prog.get(r.id) || null));
   const reading = books.filter((b) => b.progress && !b.progress.done && b.format !== 'pdf').sort((a, b) => b.progress.at - a.progress.at).slice(0, 12);
@@ -457,9 +483,14 @@ export function progress(user, id, { chapter: ch, pos, percent }) {
   return { ok: true, done: Boolean(done), log: sitting ? row.title : null };
 }
 
+// Takes the book out of this person's library; the file is deleted once no one else has it in theirs.
 export function remove(user, id) {
   const row = mustGet(id);
-  if (!canDelete(user, row)) throw fail(403, 'Only an owner, or whoever added it, can delete a book.');
+  if (!canDelete(user, row)) throw fail(403, 'That book isn’t in your library.');
+  db().prepare('DELETE FROM book_shelf WHERE user_id = ? AND book_id = ?').run(user.id, row.id);
+  db().prepare('DELETE FROM book_progress WHERE user_id = ? AND book_id = ?').run(user.id, row.id);
+  const kept = db().prepare('SELECT COUNT(*) AS n FROM book_shelf WHERE book_id = ?').get(row.id).n;
+  if (kept) return { ok: true, title: row.title, kept: true };
   try { fs.unlinkSync(abs(row.path)); } catch (e) { if (e.code !== 'ENOENT') throw fail(500, 'Couldn’t delete that file.'); }
   forget(row.id);
   return { ok: true, title: row.title };
@@ -509,6 +540,13 @@ export async function upload(req, user, name) {
     try { await fd.read(head, 0, head.length, 0); } finally { await fd.close(); }
     const format = sniffFormat(head);
     if (format !== ext.slice(1)) throw fail(415, (format === 'epub' || format === 'pdf') ? `That file is really a ${format.toUpperCase()}: rename it and try again.` : 'That file isn’t an EPUB, PDF or text file.');
+    // A file someone already has in their library: the same book on this person's shelf, not a second copy.
+    const twin = await sameFile(path.relative(booksConfig().dir, tmp), size);
+    if (twin) {
+      fs.rm(tmp, { force: true }, () => {});
+      shelve(user.id, twin.id);
+      return card(twin, user);
+    }
     const rel = await freeName('Uploads', safeName(path.basename(String(name)), format));
     await fsp.rename(tmp, abs(rel));
     const row = await addFile(rel, { added_by: user.id });
@@ -531,15 +569,16 @@ const artUrl = (u) => {
   if (artOk.size > 6000) artOk.delete(artOk.values().next().value);
   return `/api/books/art?u=${encodeURIComponent(u)}`;
 };
-function libraryIds(source) {
-  return new Map(db().prepare('SELECT source_id, id FROM books WHERE source = ?').all(source).map((r) => [r.source_id, r.id]));
+function libraryIds(source, user) {
+  const mine = shelfIds(user);
+  return new Map(db().prepare('SELECT source_id, id FROM books WHERE source = ?').all(source).filter((r) => mine.has(r.id)).map((r) => [r.source_id, r.id]));
 }
-const withLibrary = (src, list) => {
-  const have = libraryIds(src.name);
+const withLibrary = (src, list, user) => {
+  const have = libraryIds(src.name, user);
   return list.map((b) => ({ ...b, cover: artUrl(b.cover_url), inLibrary: have.get(b.id) || null }));
 };
 
-export async function discover(q, page = 1) {
+export async function discover(q, page = 1, user = null) {
   const src = activeSource();
   const query = String(q || '').trim().slice(0, 200);
   const pg = Math.max(1, Math.min(50, Number(page) || 1));
@@ -564,13 +603,13 @@ export async function discover(q, page = 1) {
     if (!data && hit?.data) data = hit.data;
     if (!data) return { source: { name: src.name, label: src.label }, query, page: pg, next: null, results: [], pending: true };
   }
-  return { source: { name: src.name, label: src.label }, query, page: pg, next: data.next, results: withLibrary(src, data.results) };
+  return { source: { name: src.name, label: src.label }, query, page: pg, next: data.next, results: withLibrary(src, data.results, user) };
 }
 
-export async function discoverDetails(id) {
+export async function discoverDetails(id, user = null) {
   const src = activeSource();
   const book = await src.getBookDetails(String(id || '').slice(0, 200));
-  return { source: { name: src.name, label: src.label }, book: withLibrary(src, [book])[0] };
+  return { source: { name: src.name, label: src.label }, book: withLibrary(src, [book], user)[0] };
 }
 
 // Discover → Add to library: the source's file, saved in BOOKS_DIR/<source name>.
@@ -579,7 +618,7 @@ export function addFromSource(user, id) {
   if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
   const sid = String(id || '').slice(0, 200);
   if (!sid) throw fail(400, 'Which book?');
-  return addFromSourceRaw(user, sid).then((row) => card(row, user, null));
+  return addFromSourceRaw(user, sid).then((row) => { shelve(user.id, row.id); return card(row, user); });
 }
 // The source's file for its own id, saved in BOOKS_DIR/<source name> (once, however many ask at the same time).
 // extra: what's already known about the book (Discover's catalogue), over what the source says.
@@ -600,6 +639,7 @@ function addFromSourceRaw(user, sid, extra = {}) {
         if (extra.authors?.length) fill.authors = JSON.stringify(extra.authors);
         for (const [k, v] of Object.entries(fill)) db().prepare(`UPDATE books SET ${k} = ? WHERE id = ?`).run(v, twin.id);
         if (fill.cover_url) { db().prepare('UPDATE books SET has_cover = 0 WHERE id = ?').run(twin.id); queueCovers(); }
+        shelve(user.id, twin.id);
         return rowById(twin.id);
       }
       // The folder: "the catalogue" → "Catalogue"
@@ -637,30 +677,32 @@ export async function art(res, u) {
 
 // ---------- Discover: the catalogue (book-catalogue.js) ----------
 // Open Library's books with their real covers (through /api/books/art), each marked when it's in the library.
-function inLibraryByWork() {
-  return new Map(db().prepare("SELECT ol_id, id FROM books WHERE ol_id IS NOT NULL AND ol_id <> ''").all().map((r) => [r.ol_id, r.id]));
+// Marked for this person: in *their* library (someone else having it doesn't count).
+function inLibraryByWork(user) {
+  const mine = shelfIds(user);
+  return new Map(db().prepare("SELECT ol_id, id FROM books WHERE ol_id IS NOT NULL AND ol_id <> ''").all().filter((r) => mine.has(r.id)).map((r) => [r.ol_id, r.id]));
 }
 const shown = (have) => (c) => ({ ...c, cover: artUrl(c.cover_url), inLibrary: have.get(c.id) || null });
-const showAll = (list) => { const f = shown(inLibraryByWork()); return list.map(f); };
+const showAll = (list, user) => { const f = shown(inLibraryByWork(user)); return list.map(f); };
 
 // lang: the reading language picked in Discover (book-catalogue.js LANGS, or 'any'; English when unknown).
-export async function catalogueHome(lang) {
+export async function catalogueHome(lang, user = null) {
   const d = await catalogue.home(catalogue.cleanLang(lang));
   const src = activeSource();
-  return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(d.hero), top: showAll(d.top), trending: showAll(d.trending),
-    rows: d.rows.map((r) => ({ ...r, items: showAll(r.items) })) };
+  return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(d.hero, user), top: showAll(d.top, user), trending: showAll(d.trending, user),
+    rows: d.rows.map((r) => ({ ...r, items: showAll(r.items, user) })) };
 }
-export async function catalogueGenre(id, sort, page, lang) {
+export async function catalogueGenre(id, sort, page, lang, user = null) {
   const d = await catalogue.genre(String(id || ''), String(sort || 'popular'), page, catalogue.cleanLang(lang));
-  return { ...d, items: showAll(d.items) };
+  return { ...d, items: showAll(d.items, user) };
 }
-export async function catalogueSearch(q, page, lang) {
+export async function catalogueSearch(q, page, lang, user = null) {
   const d = await catalogue.search(q, page, catalogue.cleanLang(lang));
-  return { ...d, items: showAll(d.items) };
+  return { ...d, items: showAll(d.items, user) };
 }
-export async function catalogueBook(id, lang) {
+export async function catalogueBook(id, lang, user = null) {
   const d = await catalogue.details(String(id || ''), catalogue.cleanLang(lang));
-  const have = inLibraryByWork();
+  const have = inLibraryByWork(user);
   return { book: { ...shown(have)(d), seriesBooks: d.seriesBooks.map(shown(have)) } };
 }
 
@@ -712,8 +754,9 @@ export async function findCopy(id, lang) {
 export async function addFromCatalogue(user, id, lang) {
   if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
   const wid = String(id || '');
+  // Already on the server (someone else's library, or yours): the same file, now on your shelf too.
   const have = db().prepare('SELECT * FROM books WHERE ol_id = ?').get(wid);
-  if (have) return card(have, user);
+  if (have) { shelve(user.id, have.id); return card(have, user); }
   const { copy } = await findCopy(wid, lang);
   if (!copy) throw fail(404, 'No copy of this book was found.');
   const book = await catalogue.details(wid, catalogue.cleanLang(lang));
@@ -722,7 +765,8 @@ export async function addFromCatalogue(user, id, lang) {
     ol_id: book.id, rating: book.rating, rating_count: book.ratings, series: book.series, series_pos: book.seriesPos,
   });
   if (!row.ol_id) db().prepare('UPDATE books SET ol_id = ?, rating = ?, rating_count = ?, meta_at = ? WHERE id = ?').run(book.id, book.rating, book.ratings, Date.now(), row.id);
-  return card(rowById(row.id), user, null);
+  shelve(user.id, row.id);
+  return card(rowById(row.id), user);
 }
 
 export function summary() {

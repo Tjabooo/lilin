@@ -680,7 +680,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         : h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(book) }, book.format === 'pdf' ? T('Open') : p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'));
       const actions = h('div', { class: 'bk-row' }, read,
         h('a', { class: 'chip', href: `/api/books/${book.id}/file?download=1`, download: '' }, svg('download'), T('Download')),
-        d?.canDelete ? h('button', { type: 'button', class: 'chip bk-danger', onclick: () => del(book) }, svg('trash'), T('Delete')) : null);
+        d?.canDelete ? h('button', { type: 'button', class: 'chip bk-danger', onclick: () => del(book) }, svg('trash'), T('Remove')) : null);
       // Where you are, right under Continue (the header, not a line of its own further down).
       const where = p && p.percent >= 1 ? h('div', { class: 'bk-s-progress' }, bar(p.percent), p.done ? T('Finished') : T('{0} % read', Math.round(p.percent))) : null;
       const kids = [sheetTop(book, kicker, actions, where)];
@@ -705,10 +705,11 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     api(`/api/books/${b.id}`).then((x) => { d = x; }).catch((e) => { err = e.message; }).finally(() => s.render());
   }
   async function del(book) {
-    if (!(await askSure({ title: T('Delete {0}?', book.title), text: T('The file is removed from the server for everyone.'), ok: T('Delete'), danger: true }))) return;
+    // Your library only: the file stays on the server while anyone else has the book in theirs.
+    if (!(await askSure({ title: T('Remove {0} from your library?', book.title), text: T('Your place in it goes too. Nobody else’s library changes.'), ok: T('Remove'), danger: true }))) return;
     try {
       await api(`/api/books/${book.id}/delete`, jsonPost({}));
-      toast(T('Deleted {0} from the library', book.title));
+      toast(T('Removed {0} from your library', book.title));
       closeTopOverlay();
       load(true);
     } catch (e) { toast(e.message); }

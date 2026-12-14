@@ -106,9 +106,11 @@ Open Library (`BOOKS_LOOKUP`).
 
 ## Who can do what
 
-Everyone with the Books tab sees the whole library and has their own reading places. Uploading and adding from
-Discover follow `BOOKS_UPLOAD`. Deleting a book removes its file from the server, so only owners and whoever
-added the book can do it.
+Each person has their own library and their own reading places. A book is in your library when you added it
+(upload or Discover); a file someone else already has is stored once and simply goes on your shelf too. Files
+dropped straight into the folder go in the owners' libraries. Uploading and adding from Discover follow
+`BOOKS_UPLOAD`. Remove takes a book out of your library (and drops your place in it); the file is deleted from the
+server once nobody has it any more.
 
 ## Safety
 
@@ -131,7 +133,7 @@ All under `/api/books/` (signed in, Books tab allowed):
 | GET | `{id}/file` | the file (`?download=1` as an attachment; ranges supported) |
 | GET | `cover/{id}` | the cover |
 | POST | `{id}/progress` | `{ chapter, pos, percent }` |
-| POST | `{id}/delete` | owners, or whoever added it |
+| POST | `{id}/delete` | whoever has it in their library (the file goes when nobody does) |
 | POST | `upload?name=` | the raw file as the body |
 | GET | `catalogue?lang=` | Discover's front page: hero, genres, Top 10, trending, genre rows |
 | GET | `catalogue/genre?id=&sort=&page=&lang=` | a genre (`sort`: `popular`, `trending`, `rated`) |

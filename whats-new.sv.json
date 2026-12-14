@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-own-library": {
+    "title": "Böcker: ett eget bibliotek",
+    "items": {
+      "Your own book library": {
+        "title": "Ditt eget bokbibliotek",
+        "text": "Ditt bibliotek under Böcker har nu bara böckerna du själv lagt till, inte allas. Om någon annan redan har en bok du lägger till dyker den upp i ditt bibliotek direkt. Ta bort tar bara bort boken från ditt bibliotek, så ingen annan blir av med sin."
+      }
+    }
+  },
   "2026-12-14-books-right-copy": {
     "title": "Böcker: rätt bok från Upptäck",
     "items": {

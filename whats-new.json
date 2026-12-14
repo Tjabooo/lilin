@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-own-library",
+  "date": "2026-12-14",
+  "title": "Books: a library of your own",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Your own book library",
+      "text": "Your Books library now only holds the books you added yourself, not everyone’s. If someone else already has a book you add, it shows up in your library straight away. Remove takes a book out of your library only, so nobody else loses theirs."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-right-copy",
   "date": "2026-12-14",
   "title": "Books: the right book from Discover",
