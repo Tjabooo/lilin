@@ -1,4 +1,13 @@
 {
+  "2026-12-15-comics-trending-rows": {
+    "title": "Snyggare Populärt i Manga",
+    "items": {
+      "No lone card in Trending": {
+        "title": "Inget ensamt kort i Populärt",
+        "text": "Populärt den här veckan i Manga slutar nu alltid på en hel rad, hur brett fönstret än är, i stället för att lämna ett kort ensamt på sista raden."
+      }
+    }
+  },
   "2026-12-14-sharper-films": {
     "title": "Skarpare filmer på stora skärmar",
     "items": {

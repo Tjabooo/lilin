@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-comics-trending-rows",
+  "date": "2026-12-15",
+  "title": "Tidier Trending in Comics",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No lone card in Trending",
+      "text": "Trending this week in Comics now always ends on a full row, however wide your window is, instead of leaving one card alone on the last line."
+    }
+  ]
+},
+{
   "id": "2026-12-14-sharper-films",
   "date": "2026-12-14",
   "title": "Sharper films on big screens",

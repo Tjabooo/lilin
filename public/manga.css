@@ -643,6 +643,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-switch-tab[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; background: var(--os-accent); }
 .os-none { color: var(--text-3); padding: var(--s6) 0; }
 .os-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 28px 16px; }
+.os-grid > li[hidden] { display: none; }
 .os-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .os-card-link, .os-poster { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
 .os-card-link:hover .os-art, .os-poster:hover .os-art, .os-lead-art:hover .os-cover { transform: translateY(-3px); box-shadow: 0 16px 30px -16px #000; }

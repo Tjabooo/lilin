@@ -228,7 +228,8 @@ async function loadPage(kind) {
   if (alOut) al.forEach((x, i) => results.set(x.id, alOut[i]));
   if (!results.size) throw fail(502, 'Neither Asura Scans nor AniList is answering right now.');
   for (const v of results.values()) remember(v.items);
-  const top = (results.get(plan.top)?.items || []).slice(0, 10);
+  // 16: the Comics grid trims to whole rows at any width (public/manga.js fitRows)
+  const top = (results.get(plan.top)?.items || []).slice(0, 16);
   // Rows overlap (a trending isekai is also trending): what an earlier row already led with moves to the back.
   const seen = new Set(top.map((c) => c.key));
   const rows = plan.rows.filter((id) => id !== plan.top && results.get(id)?.items.length).map((id) => {

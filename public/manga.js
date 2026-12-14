@@ -511,7 +511,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
   function osHome(dd, shelf) {
     const out = [];
-    const topKeys = new Set(dd.top.slice(0, 10).map((m) => titleKey(m.title)));
+    const topKeys = new Set(dd.top.slice(0, 16).map((m) => titleKey(m.title)));
     const hero = coverStories(dd, topKeys);
     if (hero?.length) out.push(osHero(hero), osDateline(hero[osHeroAt % hero.length] || hero[0]));
     if (shelf.reading.length) {
@@ -623,7 +623,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // Trending this week up top (ebi 12-14: that's what people come here to read): #1 as the big card, the rest of
   // the top 10 in the grid under it. Latest updates moved into the side list (osLatest).
   function osTrending(dd) {
-    const items = dd.top.slice(0, 10);
+    const items = dd.top.slice(0, 16);
     if (!items.length) return null;
     const today = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' });
     return h('section', { class: 'os-latest', 'aria-labelledby': 'os-trend-title' },
@@ -632,9 +632,28 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('b', {}, today),
         h('span', { class: 'os-live' }, T('This week')),
         h('span', { class: 'os-scope' }, kind || T('Every type'))),
-      h('ul', { class: 'os-grid', 'aria-label': T('Trending this week') }, items.map((m, i) => (i === 0
+      fitRows(h('ul', { class: 'os-grid', 'aria-label': T('Trending this week') }, items.map((m, i) => (i === 0
         ? osTopLead(m)
-        : h('li', { class: 'os-card' }, osPoster(m, { corner: `#${i + 1}`, hot: i < 3, sub: mineLine(m) }))))));
+        : h('li', { class: 'os-card' }, osPoster(m, { corner: `#${i + 1}`, hot: i < 3, sub: mineLine(m) })))))));
+  }
+  // The column count follows the window, so a fixed ten left a lone card on its own row (ebi 12-15). Show only
+  // as many as fill whole rows (#1 takes two cells); phones keep their own cap in CSS.
+  let fitGrid = null;
+  const fitRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitNow()) : null;
+  function fitNow() {
+    const ul = fitGrid;
+    if (!ul?.isConnected) return;
+    const cols = getComputedStyle(ul).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+    const lis = [...ul.children];
+    let show = lis.length;
+    if (cols > 2) while (show > 1 && (show + 1) % cols) show--;
+    lis.forEach((li, i) => { li.hidden = i >= show; });
+  }
+  function fitRows(ul) {
+    if (fitGrid && fitRO) fitRO.unobserve(fitGrid);
+    fitGrid = ul;
+    if (fitRO) fitRO.observe(ul); else requestAnimationFrame(fitNow);
+    return ul;
   }
   function osTopLead(m) {
     const foot = [mineLine(m), m.chapters ? T('{0} chapters', m.chapters) : null].filter(Boolean);
