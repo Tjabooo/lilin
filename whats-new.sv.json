@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-likes": {
+    "title": "Gilla serier",
+    "items": {
+      "Thumbs up on comics": {
+        "title": "Tummen upp på serier",
+        "text": "Serier får samma tummar som filmer och tv-serier. Öppna en serie och ge den tummen upp, så ser du vilka andra i huset som gillat den, med deras ansikten bredvid. Tummen ner ser bara du, och den håller serien borta från din Comics-startsida."
+      }
+    }
+  },
   "2026-12-14-comics-no-unknown": {
     "title": "Snyggare kapitellistor",
     "items": {

@@ -80,6 +80,7 @@
 .mg-hero-latest { margin: 0; font-weight: 600; color: color-mix(in srgb, var(--on-image) 88%, transparent); }
 .mg-hero-latest span { color: color-mix(in srgb, var(--on-image) 62%, transparent); font-weight: 500; }
 .mg-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.mg-rate .rate-row { margin: var(--s2) 0 0; min-height: 0; } /* thumbs + who liked it (social.js rateRow) */
 .mg-hero-nav {
   position: absolute; bottom: clamp(18px, 3.4vw, 44px); z-index: 2;
   width: 42px; height: 42px; display: grid; place-items: center; padding: 0;

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-likes",
+  "date": "2026-12-14",
+  "title": "Like comics",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Thumbs up on comics",
+      "text": "Comics get the same thumbs as films and shows. Open a series and give it a thumbs up, and you'll see who else in the house liked it, with their faces next to it. A thumbs down only you can see, and it keeps that series off your Comics front page."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-no-unknown",
   "date": "2026-12-14",
   "title": "Tidier chapter lists",

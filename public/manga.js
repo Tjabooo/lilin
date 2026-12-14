@@ -196,7 +196,7 @@ export function asuraScript(origin) {
     + `const u=L+'/#mangaimport='+encodeURIComponent(JSON.stringify(out));if(w)w.location.href=u;else location.href=u})()`;
 }
 
-export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null }) {
+export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null }) {
   let active = false;
   let data = null;          // /api/manga/home
   let loadedAt = 0;
@@ -1083,7 +1083,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           h('p', { class: 'mg-kicker' }, [m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
           h('h2', { class: 'mg-s-title' }, m.title),
           d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, [d.series.author, d.series.artist].filter(Boolean).join(' · ')) : null,
-          d ? actions(s) : null)));
+          d ? actions(s) : null,
+          d ? thumbs(s) : null)));
     const kids = [top];
     const alts = d?.alts?.length ? d.alts : null;
     if (alts) kids.push(h('div', { class: 'mg-alts' },
@@ -1111,6 +1112,15 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       kids.push(chapterList(s));
     }
     s.el.replaceChildren(h('div', { class: 'mg-sheet-inner' }, kids));
+  }
+
+  // Thumbs up/down and who liked it, as on a film or show (social.js). Made once per series: the sheet re-renders
+  // often (offline saving, Follow) and the same row moves along instead of asking the server again.
+  function thumbs(s) {
+    if (!rateRow) return null;
+    const id = s.data.series.id;
+    if (s.rate?.id !== id) s.rate = { id, el: rateRow(`manga:${id}`, s.data.series.title) };
+    return s.rate.el && h('div', { class: 'mg-rate' }, s.rate.el);
   }
 
   // The same series from another source, in the same sheet (Back still closes it).

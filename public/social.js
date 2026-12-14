@@ -5,6 +5,7 @@ import { T, locale } from './i18n.js';
 
 export const REACTIONS = ['😂', '😮', '😍', '😢', '😱', '👏', '🔥', '👍'];
 
+// rateRow also takes "manga:<id>" (a Comics series, public/manga.js): same thumbs, no Review or List buttons.
 // "movie:603" / "tv:1399" for anything with a TMDB id: a Discover title, a library film or a show.
 export function titleKeyOf(t) {
   if (!t) return null;
@@ -96,7 +97,7 @@ export function createSocial({ h, api, jsonPost, toast, icon, people }) {
     const whoText = h('span', { class: 'liked-text', 'aria-live': 'polite' });
     const who = h('span', { class: 'liked-by' }, whoFaces, whoText);
     let current = { key, mine: 0, likedBy: [] };
-    const extra = rateHooks.extra?.(key, title, { thumb: () => current.mine, repaint: (r) => paint(r) }); // reviews
+    const extra = key.startsWith('manga:') ? null : rateHooks.extra?.(key, title, { thumb: () => current.mine, repaint: (r) => paint(r) }); // reviews (films and shows only)
     const el = h('div', { class: 'rate-row', role: 'group', 'aria-label': T('Rate this title') }, up, down, extra, who);
     const paint = (r) => {
       current = r; cache.set(key, r);

@@ -5902,9 +5902,19 @@ async function handleApi(req, res, url) {
   // ---- social: thumbs up/down, who liked a title, Popular on Lilin ----
   if (p === '/api/social/rate' && req.method === 'POST') {
     const { key, value, title } = await readJson(req);
+    if (manga.MANGA_KEY.test(String(key || ''))) { // Comics: a series' thumbs (manga.js)
+      if (!manga.allowed(user)) throw new HttpError(403, 'Comics aren’t on for your account.');
+      try { manga.rate(user.id, String(key), value, title); } catch (e) { throw new HttpError(e.status || 400, e.message); }
+      live.publish('social');
+      return sendJson(res, 200, manga.ratingFor(user.id, String(key), personName, avatarOf, socialSight(user)));
+    }
     social.rate(user.id, String(key || ''), value, title);
     if (reviews.onThumb(user.id, String(key), value)) live.publish('reviews'); // reviews: stars follow the thumb
     return sendJson(res, 200, social.ratingFor(user.id, String(key), personName, avatarOf, socialSight(user)));
+  }
+  if (p === '/api/social/title' && manga.MANGA_KEY.test(String(url.searchParams.get('key') || ''))) {
+    if (!manga.allowed(user)) throw new HttpError(403, 'Comics aren’t on for your account.');
+    return sendJson(res, 200, manga.ratingFor(user.id, String(url.searchParams.get('key')), personName, avatarOf, socialSight(user)));
   }
   if (p === '/api/social/title') return sendJson(res, 200, social.ratingFor(user.id, String(url.searchParams.get('key') || ''), personName, avatarOf, socialSight(user)));
   // reviews: stars + written reviews on a title (reviews.js). Restricted people neither write nor see them, and theirs are hidden.

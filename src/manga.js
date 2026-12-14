@@ -297,7 +297,10 @@ const db = () => {
         page INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
         PRIMARY KEY (user_id, chapter_id));
       CREATE INDEX IF NOT EXISTS manga_read_recent ON manga_read (user_id, at);
-      CREATE TABLE IF NOT EXISTS manga_kind (manga_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS manga_kind (manga_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS manga_rating (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, value INTEGER NOT NULL CHECK (value IN (-1, 1)),
+        title TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
+      CREATE INDEX IF NOT EXISTS manga_rating_series ON manga_rating (manga_id);`);
     // pos: how far down the page someone was (0-1), for long strip pages that are screens tall.
     if (!d.prepare('PRAGMA table_info(manga_read)').all().some((c) => c.name === 'pos')) d.exec('ALTER TABLE manga_read ADD COLUMN pos REAL NOT NULL DEFAULT 0');
     ready = true;
@@ -386,8 +389,9 @@ export async function home(user, sourceId = null) {
     ]);
     return { s, latest: latest.items.map((m) => card(m, s)), popular: popular.items.map((m) => card(m, s)), down: Boolean(latest.error && popular.error) };
   }));
-  const latest = roundRobin(results.map((r) => r.latest), 72);
-  const popular = roundRobin(results.map((r) => r.popular), 100);
+  const gone = dislikedIds(user.id); // thumbs down: off their front page
+  const latest = roundRobin(results.map((r) => r.latest.filter((m) => !gone.has(m.id))), 72);
+  const popular = roundRobin(results.map((r) => r.popular.filter((m) => !gone.has(m.id))), 100);
   warm(latest.map((m) => m.id));
   warm(popular.map((m) => m.id), { chapters: false });
   return { sources: all, latest, popular, down: results.filter((r) => r.down).map((r) => r.s.name), shelf: await shelf(user) };
@@ -743,6 +747,34 @@ export async function follow(user, { mangaId, on }) {
   if (on) downloadAhead(id, user.id).catch(() => {});
   return { following: Boolean(on), followers: followers(id).length };
 }
+
+// ---------- thumbs up/down ----------
+// The same thumbs as films and shows (public/social.js rateRow, key "manga:<id>"), in their own table so the TMDB side
+// (Popular, profile Liked, Live TV picks) never sees a series id. Thumbs down stay private and keep the series off
+// that person's Comics front page; other people only ever see who liked it.
+export const MANGA_KEY = /^manga:(\d{1,9})$/;
+const mangaIdOf = (key) => { const m = MANGA_KEY.exec(String(key || '')); if (!m) throw fail(400, 'Which series?'); return Number(m[1]); };
+export function rate(userId, key, value, title = '') {
+  const id = mangaIdOf(key);
+  value = Number(value);
+  if (![1, -1, 0].includes(value)) throw fail(400, 'Rate with thumbs up or down.');
+  if (!value) { db().prepare('DELETE FROM manga_rating WHERE user_id = ? AND manga_id = ?').run(userId, id); return; }
+  const name = String(title ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || null;
+  db().prepare(`INSERT INTO manga_rating (user_id, manga_id, value, title, at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, manga_id) DO UPDATE SET value = excluded.value, title = COALESCE(excluded.title, title), at = excluded.at`)
+    .run(userId, id, value, name, Date.now());
+}
+// Same shape as social.ratingFor: { key, mine, likedBy (names), people ({ id, name, avatar }), likes }.
+export function ratingFor(userId, key, nameOf, avatarOf = () => null, sight = {}) {
+  const id = mangaIdOf(key);
+  const rows = db().prepare('SELECT user_id, value FROM manga_rating WHERE manga_id = ? ORDER BY at DESC').all(id);
+  const mine = rows.find((r) => r.user_id === userId)?.value || 0;
+  const others = sight.blind ? [] : rows.filter((r) => r.value === 1 && r.user_id !== userId && !sight.hide?.has(r.user_id));
+  const likedBy = others.map((r) => nameOf(r.user_id));
+  const people = others.slice(0, 40).map((r, i) => ({ id: r.user_id, name: likedBy[i], avatar: avatarOf(r.user_id) }));
+  return { key: `manga:${id}`, mine, likedBy, people, likes: rows.filter((r) => r.value === 1).length };
+}
+const dislikedIds = (userId) => new Set(db().prepare('SELECT manga_id FROM manga_rating WHERE user_id = ? AND value = -1').all(userId).map((r) => r.manga_id));
 
 // ---------- reading.js: the year in comics, new-chapter alerts ----------
 

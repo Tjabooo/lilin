@@ -1,0 +1,29 @@
+// Comics thumbs (manga.js rate / ratingFor): same shape as films and shows, thumbs down private.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as accounts from '../src/accounts.js';
+import * as manga from '../src/manga.js';
+
+test('manga thumbs: likes are shared, thumbs down stay private, 0 clears', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-mlike-'));
+  accounts.initAccounts({ dataDir: dir, adminEmails: [], mediaDir: null });
+  const name = (id) => `p${id}`;
+  manga.rate(1, 'manga:42', 1, 'Solo Leveling');
+  manga.rate(2, 'manga:42', -1);
+  manga.rate(3, 'manga:42', 1);
+  let r = manga.ratingFor(3, 'manga:42', name);
+  assert.equal(r.mine, 1);
+  assert.deepEqual(r.likedBy, ['p1']);
+  assert.equal(r.likes, 2);
+  assert.equal(manga.ratingFor(2, 'manga:42', name).mine, -1);
+  assert.deepEqual(manga.ratingFor(2, 'manga:42', name, () => null, { hide: new Set([3]) }).likedBy, ['p1']);
+  manga.rate(1, 'manga:42', 0);
+  r = manga.ratingFor(3, 'manga:42', name);
+  assert.equal(r.likes, 1);
+  assert.deepEqual(r.likedBy, []);
+  assert.throws(() => manga.rate(1, 'movie:603', 1), /series/);
+  assert.throws(() => manga.rate(1, 'manga:42', 5), /thumbs/);
+});
