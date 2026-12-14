@@ -1123,7 +1123,10 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
   function renderSheet(s) {
     const d = s.data;
-    const m = d?.series || s.hint;
+    // A chart card keeps its own face (cover, blurb, tags) once the source's copy loads: only the reading parts
+    // are added, nothing swaps under the reader's eyes.
+    const chart = s.hint?.key ? s.hint : null;
+    const m = chart && d ? { ...d.series, cover: chart.cover || d.series.cover, kind: chart.kind || d.series.kind, status: chart.status || d.series.status } : d?.series || s.hint;
     const meta = d ? descMeta(d.series.description) : null;
     const close = h('button', { type: 'button', class: 'mg-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back'));
     const top = h('div', { class: 'mg-s-top' },
@@ -1139,7 +1142,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           meta && (meta.score || meta.year) ? h('p', { class: 'mg-s-meta' },
             meta.score ? h('span', { class: 'mg-s-score', title: meta.votes ? T('{0} from {1} ratings', meta.score, meta.votes) : null }, '★ ', meta.score) : null,
             meta.year ? h('span', {}, meta.year) : null) : null),
-        d ? h('div', { class: 'mg-s-do' }, actions(s), readersRow(s)) : null));
+        d ? h('div', { class: 'mg-s-do' }, actions(s), readersRow(s)) : s.error ? null : h('div', { class: 'mg-s-do' }, actionsWaiting())));
     coverTint(s, m.cover);
     const kids = [top];
     const alts = d?.alts?.length ? d.alts : null;
@@ -1154,21 +1157,21 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         onclick: () => switchCopy(s, a),
       }, a.chapters != null ? [a.source, T('{0} chapters', a.chapters)].join(' · ') : a.source))));
     if (s.error && !d) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, s.error), h('button', { type: 'button', class: 'chip', onclick: () => { s.error = null; s.render(); loadSheet(s); } }, T('Try again'))));
-    else if (!d) kids.push(h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), s.id ? T('Loading the series…') : T('Finding it on your sources…')));
-    if (!d && s.hint?.desc) {
-      if (s.hint.genres?.length) kids.push(h('ul', { class: 'mg-genres' }, s.hint.genres.map((g) => h('li', {}, T(g)))));
-      kids.push(h('div', { class: 'mg-desc-wrap' }, h('p', { class: 'mg-desc' }, plainDesc(s.hint.desc))));
-    }
-    else if (d) {
-      if (d.series.genres.length) kids.push(h('ul', { class: 'mg-genres' }, d.series.genres.slice(0, 12).map((g) => h('li', {}, g))));
-      if (meta.text) {
-        const desc = meta.text;
+    const searching = !d && !s.error && h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), s.id ? T('Loading the series…') : T('Finding it on your sources…'));
+    const descText = chart?.desc ? plainDesc(chart.desc) : d ? meta.text : '';
+    const tags = chart?.desc ? (chart.genres || []).map((g) => T(g)) : d ? d.series.genres.slice(0, 12) : [];
+    if (d || chart?.desc) {
+      if (tags.length) kids.push(h('ul', { class: 'mg-genres' }, tags.map((g) => h('li', {}, g))));
+      if (descText) {
+        const desc = descText;
         const p = h('p', { class: 'mg-desc clamp' }, desc);
         const more = h('button', { type: 'button', class: 'mg-link', onclick: () => { p.classList.toggle('clamp'); more.textContent = p.classList.contains('clamp') ? T('More') : T('Less'); } }, T('More'));
         kids.push(h('div', { class: 'mg-desc-wrap' }, p, desc.length > 240 ? more : null));
       }
-      kids.push(chapterList(s));
     }
+    // The spinner sits where the chapters will appear, so loading adds below instead of shifting the page.
+    if (d) kids.push(chapterList(s));
+    else if (searching) kids.push(searching);
     // Phones: once Continue scrolls out of sight, a copy waits at the bottom of the screen (thumb reach).
     const dockBtn = d && readButton(s, { dock: true });
     if (dockBtn) kids.push(h('div', { class: 'mg-dock' }, dockBtn));
@@ -1361,6 +1364,15 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       at ? h('i', { class: 'mg-dock-fill', style: `width:${Math.round(((at.page + 1) / at.pages) * 100)}%` }) : null);
   }
 
+  // The buttons' place while the series loads (same size, greyed out), so the page doesn't jump when they arrive.
+  function actionsWaiting() {
+    return h('div', { class: 'mg-actions mg-s-actions mg-waiting', 'aria-hidden': 'true' },
+      h('button', { type: 'button', class: 'btn-primary stroke-icon', disabled: true, tabindex: '-1' }, svg('book'), T('Start reading')),
+      h('div', { class: 'mg-s-sub' }, h('span', { class: 'mg-link mg-newest' }, '\u00a0')),
+      h('div', { class: 'mg-s-row' },
+        h('button', { type: 'button', class: 'chip mg-follow', disabled: true, tabindex: '-1' }, svg('bookmark'), T('Follow')),
+        h('button', { type: 'button', class: 'chip', disabled: true, tabindex: '-1' }, svg('disk'), T('Offline'))));
+  }
   function actions(s) {
     const d = s.data;
     const start = startOf(d);
