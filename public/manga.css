@@ -933,6 +933,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-tile.done button { color: var(--velvet); background: var(--mg-accent); border-color: transparent; }
 .mg-tile.part button { border-color: color-mix(in srgb, var(--mg-accent) 55%, transparent); }
 .mg-tile.part i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--mg-accent); }
+.mg-tile.part button::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: currentColor; opacity: .18; }
 .mg-tile.here button { box-shadow: 0 0 0 2px var(--velvet), 0 0 0 4px var(--text); z-index: 1; }
 .mg-tile.kept button::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .7; }
 .mg-tile.mg-flash button { animation: mg-flash 1.6s var(--ease-out); }
