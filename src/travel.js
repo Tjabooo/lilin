@@ -116,9 +116,7 @@ export function travelArgs({ input, output, info, quality, encoder = 'x264', ton
   // Player), and nobody watches these without them. The other languages stay as tracks to switch on.
   const mainAudio = lang3(audios[0]?.tags?.language);
   const burn = mainAudio !== 'eng' && mainAudio !== 'und' ? keptSubs.find((s) => lang3(s.lang) === 'eng') : null;
-  // A dub copy is clean (ebi 2026-12-14): no subtitles drawn in and no subtitle track either, since some phone players
-  // (Samsung's) show a track on their own. The .srt stays downloadable from the sheet.
-  const soft = dub && mainAudio === 'eng' ? [] : keptSubs.filter((s) => s !== burn);
+  const soft = keptSubs.filter((s) => s !== burn);
   const args = ['-hide_banner', '-nostdin', '-y'];
   if (hwaccel) args.push('-hwaccel', 'auto');
   args.push('-i', input);

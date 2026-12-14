@@ -817,7 +817,7 @@ function travelAudioPick(choice, onPick) {
   return h('div', { class: 'travel-audio' },
     segmented([['dub', T('Dub')], ['sub', T('Sub')]], choice, onPick, T('Audio')),
     h('p', { class: 'muted travel-audio-note' }, choice === 'dub'
-      ? T('English audio, no subtitles at all. The original audio comes along as a second track.')
+      ? T('English audio, no subtitles on the picture. The original audio comes along as a second track.')
       : T('Original audio with English subtitles burned into the picture.')));
 }
 async function askTravel(items, quality, btn, audio = null) {
