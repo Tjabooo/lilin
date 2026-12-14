@@ -244,11 +244,34 @@ async function loadPage(kind) {
 // The front page for a type ('' = all). Asks Asura and AniList at most once an hour per type.
 export { alRows, asuraRow }; // tests
 
+// The six big genre blocks under Browse (public/manga.js osBrowse): the page's genres that don't already have a row.
+export function bigGenres(d) {
+  const rowNames = new Set(d.rows.map((r) => r.title));
+  return d.genres.filter((g) => !rowNames.has(g.name)).slice(0, 6);
+}
+// Their top three are fetched as they scroll into view; one AniList call (aliases) up front has them ready by then,
+// instead of six calls in the spaced queue while the boxes sit grey (ebi 12-14).
+function warmGenres(kind, d) {
+  const ids = bigGenres(d).map((g) => genreRow(kind, g.id, 'popular')).filter((id) => id && !cache.get(`row|${id}|1`));
+  const al = ids.map((id) => ({ id, r: parseRow(id) })).filter((x) => x.r?.src === 'al');
+  if (!al.length) return;
+  const load = alRows(al.map((x) => x.r), 1, 30);
+  al.forEach((x, i) => {
+    const e = { at: 0, data: null, pending: null };
+    e.pending = load.then((res) => { e.at = Date.now(); e.data = res[i]; remember(e.data.items); return e.data; })
+      .catch((err) => { cache.delete(`row|${x.id}|1`); throw err; })
+      .finally(() => { e.pending = null; });
+    e.pending.catch(() => {});
+    cache.set(`row|${x.id}|1`, e);
+  });
+}
+
 export async function discover(kind = '') {
   const k = PLAN[kind] ? kind : '';
   const d = await cached(`page|${k}`, ROW_TTL, () => loadPage(k));
   const links = linkMap();
   warmLinks([...d.hero, ...d.top]);
+  warmGenres(k, d);
   return {
     kind: k, genres: d.genres, topId: d.topId, topTitle: d.topTitle,
     hero: d.hero.map((c) => out(c, links)), top: d.top.map((c) => out(c, links)),

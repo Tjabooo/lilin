@@ -17,6 +17,16 @@
   "title": "Comics: Trending this week up front",
   "items": [
     {
+      "kind": "fix",
+      "title": "Genre covers on the Comics page load",
+      "text": "The genre blocks near the bottom of Comics could stay as empty grey boxes. Their covers now load ahead of time, and each genre shows different series instead of the same hit three times."
+    },
+    {
+      "kind": "improved",
+      "title": "Less repetition on the Comics page",
+      "text": "The cover story now picks series outside this week's top 10, rows further down show the top 10 last, and the big genre blocks skip genres that already have a row."
+    },
+    {
       "kind": "improved",
       "title": "Trending this week leads the Comics page",
       "text": "The big section under the cover story now shows what's trending this week: number 1 as a large card with its description, then the rest of the top 10. Latest updates moved into the list beside it, with the newest chapter and when it came out, and Everything | Following still works there."

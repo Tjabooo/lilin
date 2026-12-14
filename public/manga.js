@@ -491,9 +491,21 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return out;
   }
 
+  // The cover story leaves the top 10 to Trending this week right under it (ebi 12-14: Doom Breaker was the cover
+  // and #2 a screen later): banners from the other rows first, the chart's own when there aren't enough.
+  function coverStories(dd, topKeys) {
+    const seen = new Set(), out = [];
+    for (const r of dd.rows) for (const m of r.items) {
+      const k = titleKey(m.title);
+      if (out.length < 6 && m.banner && k && !topKeys.has(k) && !seen.has(k)) { seen.add(k); out.push(m); }
+    }
+    return out.length >= 3 ? out : dd.hero;
+  }
   function osHome(dd, shelf) {
     const out = [];
-    if (dd.hero?.length) out.push(osHero(dd.hero), osDateline(dd.hero[osHeroAt % dd.hero.length] || dd.hero[0]));
+    const topKeys = new Set(dd.top.slice(0, 10).map((m) => titleKey(m.title)));
+    const hero = coverStories(dd, topKeys);
+    if (hero?.length) out.push(osHero(hero), osDateline(hero[osHeroAt % hero.length] || hero[0]));
     if (shelf.reading.length) {
       const r = osRail(shelf.reading.map((m) => continueCard(m)), T('Continue reading'));
       out.push(h('section', { class: 'os-sec' }, osHead('続き', T('Continue reading'), { lede: T('Right where you left off'), actions: [r.arrows] }), r.ul));
@@ -508,7 +520,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const pop = popularOnLilin(shelf);
     if (pop) out.push(pop);
     // (the ranked Top 10 row is gone: the same ten now lead the page as Trending this week)
-    dd.rows.forEach((r) => out.push(osRow(r)));
+    // A row that also has this week's top 10 (Overgeared from AniList and again from Asura) shows them last.
+    dd.rows.forEach((r) => out.push(osRow({ ...r, items: [...r.items.filter((m) => !topKeys.has(titleKey(m.title))), ...r.items.filter((m) => topKeys.has(titleKey(m.title)))] })));
     out.push(osBrowse(dd), osCard(shelf));
     return out;
   }
@@ -600,10 +613,10 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!items.length) return null;
     const today = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' });
     return h('section', { class: 'os-latest', 'aria-labelledby': 'os-trend-title' },
-      osHead('話題', T('Trending this week'), { id: 'os-trend-title', actions: [seeAll(null, () => openList({ id: dd.topId, title: T(dd.topTitle) }))] }),
+      osHead('話題', T('Trending this week'), { id: 'os-trend-title', lede: ROW_LEDE(dd.topId), actions: [seeAll(null, () => openList({ id: dd.topId, title: T(dd.topTitle) }))] }),
       h('div', { class: 'os-dateline' },
         h('b', {}, today),
-        h('span', { class: 'os-live' }, ROW_LEDE(dd.topId) || T('This week')),
+        h('span', { class: 'os-live' }, T('This week')),
         h('span', { class: 'os-scope' }, kind || T('Every type'))),
       h('ul', { class: 'os-grid', 'aria-label': T('Trending this week') }, items.map((m, i) => (i === 0
         ? osTopLead(m)
@@ -614,9 +627,10 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return h('li', { class: 'os-lead' },
       h('button', { type: 'button', class: 'os-lead-art', 'aria-label': m.title, onclick: () => openSeries(m) }, osCover(m), h('span', { class: 'os-corner tl' }, badge(m.kind))),
       h('div', { class: 'os-lead-body' },
-        h('p', { class: 'os-kicker' }, h('b', {}, '#1'), ` · ${T('Trending this week')}`),
+        // short: the heading above already says Trending this week, the badge on the cover the type
+        h('p', { class: 'os-kicker' }, h('b', {}, '#1'), m.score ? ` · ★ ${m.score.toFixed(1)}` : ''),
         h('h3', { class: 'os-lead-title' }, h('button', { type: 'button', onclick: () => openSeries(m) }, m.title)),
-        h('p', { class: 'os-lead-facts' }, [m.score ? `★ ${m.score.toFixed(1)}` : null, m.kind, STATUS()[m.status], m.genres?.[0] ? T(m.genres[0]) : null]
+        h('p', { class: 'os-lead-facts' }, [STATUS()[m.status], ...(m.genres || []).slice(0, 2).map((g) => T(g))]
           .filter(Boolean).map((x) => h('span', {}, x))),
         m.desc ? h('p', { class: 'os-lead-blurb' }, plainDesc(m.desc)) : null,
         foot.length ? h('p', { class: 'os-lead-foot' }, foot.map((x) => h('span', {}, x))) : null));
@@ -645,10 +659,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }))
       : h('p', { class: 'os-none' }, osScope === 'following' ? T('Nothing new from the series you follow right now.') : loading ? T('Loading…') : T('Nothing new right now.'));
     return h('section', { class: 'os-side-block' },
-      osHead('新着', T('Latest updates'), { actions: [seeAll(null, () => openList({ latest: true, title: T('Latest updates') }))] }),
-      h('div', { class: 'os-dateline os-side-dateline' },
-        h('span', { class: 'os-live' }, T('Updated {0}', ago(loadedAt || Date.now()))),
-        scope),
+      osHead('新着', T('Latest updates'), { lede: T('Updated {0}', ago(loadedAt || Date.now())), actions: [seeAll(null, () => openList({ latest: true, title: T('Latest updates') }))] }),
+      h('div', { class: 'os-dateline os-side-dateline' }, scope),
       data.down?.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', data.down.join(', '))) : null,
       body);
   }
@@ -732,7 +744,20 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     { k: '', word: 'Comics · 漫画', name: T('Everything'), lede: T('All three, mixed') },
   ];
   const genreArt = new Map(); // `${kind}|${genre}` → items | 'busy' | 'error'
-  let genreQueue = Promise.resolve();
+  // Each big genre block's three covers skip what the blocks above it already show (Solo Leveling tops Fantasy,
+  // Dungeons and System alike). null while its list is loading.
+  let bigOrder = [];
+  function genrePicks(key) {
+    const used = new Set();
+    for (const k of bigOrder) {
+      const v = genreArt.get(k);
+      const picks = Array.isArray(v) ? v.filter((m) => !used.has(titleKey(m.title))).slice(0, 3) : [];
+      if (k === key) return Array.isArray(v) ? (picks.length ? picks : v.slice(0, 3)) : null;
+      picks.forEach((m) => used.add(titleKey(m.title)));
+    }
+    const v = genreArt.get(key);
+    return Array.isArray(v) ? v.slice(0, 3) : null;
+  }
   function osBrowse(dd) {
     const all = pool(dd);
     const formats = h('div', { class: 'os-formats' }, FORMAT().map((f) => {
@@ -744,7 +769,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           h('span', {}, h('b', {}, f.name || f.k), h('small', {}, f.lede)),
           kind === f.k ? h('span', { class: 'os-format-on' }, T('Showing')) : svg('next')));
     }));
-    const big = dd.genres.slice(0, 6).map((g) => osGenre(g));
+    // the big blocks skip genres that already have a row higher up (Romance, Action… twice, ebi 12-14);
+    // src/manga-discover.js bigGenres() picks the same six and loads them ahead
+    const rowNames = new Set(dd.rows.map((r) => r.title));
+    const bigs = dd.genres.filter((g) => !rowNames.has(g.name)).slice(0, 6);
+    bigOrder = bigs.map((g) => `${kind}|${g.id}`);
+    const big = bigs.map((g) => osGenre(g));
     const index = h('ol', { class: 'os-index' }, dd.genres.map((g) => h('li', {},
       h('button', { type: 'button', class: 'os-index-row', onclick: () => openList({ genre: g.id, title: T(g.name) }) },
         h('span', {}, T(g.name)), h('i', { 'aria-hidden': 'true' }), svg('next')))));
@@ -758,27 +788,32 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const key = `${kind}|${g.id}`, k = kind;
     const art = h('span', { class: 'os-genre-art' });
     const fill = () => {
-      const v = genreArt.get(key);
-      const items = Array.isArray(v) ? v.slice(0, 3) : [];
+      const v = genrePicks(key);
+      const items = v || [];
+      if (v && !items.length) { art.replaceChildren(); return; } // nothing came back: the name and See all are enough
       art.replaceChildren(...(items.length ? items : [null, null, null]).map((m) => (m
         ? h('button', { type: 'button', class: 'os-genre-pick', title: m.title, onclick: (e) => { e.stopPropagation(); openSeries(m); } }, osCover(m), h('span', { class: 'os-sub' }, m.title))
         : h('span', { class: 'os-genre-pick' }, h('span', { class: 'os-cover skel' })))));
     };
     fill();
-    const block = h('article', { class: 'os-genre' },
+    const block = h('article', { class: 'os-genre', 'data-genre': key },
       h('button', { type: 'button', class: 'os-genre-text', onclick: () => openList({ genre: g.id, title: T(g.name) }) },
         h('b', {}, T(g.name)), h('small', {}, k ? T('Most read {0}', k.toLowerCase()) : T('Most read right now')), h('span', { class: 'os-see-all' }, T('See all'), svg('next'))),
       art);
-    // Its top three load once it scrolls into view, one genre at a time (the charts have rate limits).
+    block.genreFill = fill;
+    // Its top three load as it comes near (the server has them ready: bigGenres()). The page redraws while
+    // chapters fill in, so the answer goes to whichever block for this genre is on screen by then, not the one that
+    // asked (ebi 12-14: they sat as grey boxes for good).
     if (!genreArt.has(key)) {
       const io = new IntersectionObserver((es) => {
         if (!es.some((x) => x.isIntersecting) || genreArt.has(key)) return;
         io.disconnect();
         genreArt.set(key, 'busy');
-        genreQueue = genreQueue.then(() => api(`/api/manga/row?genre=${encodeURIComponent(g.id)}&kind=${encodeURIComponent(k)}&sort=popular&page=1`)
-          .then((r) => { genreArt.set(key, r.items || []); }, () => { genreArt.delete(key); })
-          .then(() => { if (block.isConnected) fill(); }));
-      }, { rootMargin: '300px 0px' });
+        const refill = () => document.querySelectorAll('.os-genre').forEach((el) => el.genreFill?.()); // later blocks' picks depend on this one
+        api(`/api/manga/row?genre=${encodeURIComponent(g.id)}&kind=${encodeURIComponent(k)}&sort=popular&page=1`)
+          .then((r) => { genreArt.set(key, r.items || []); refill(); },
+            () => { genreArt.set(key, []); refill(); setTimeout(() => { if (genreArt.get(key)?.length === 0) genreArt.delete(key); }, 60000); });
+      }, { rootMargin: '900px 0px' });
       requestAnimationFrame(() => { if (block.isConnected) io.observe(block); });
     }
     return block;

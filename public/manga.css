@@ -814,6 +814,16 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-h2, .os-side .os-h2 { font-size: 1.3rem; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
   .os-stamped { min-width: 0; }
   .os-sec-text { min-width: 0; }
+  /* a heading with a lede: title across the whole width, See all on the lede's line (ebi 12-14: "Trending / manhwa",
+     "Popular on / Asura Scans" broke in two next to See all while "Trending manga" didn't) */
+  .os-sec-head:has(.os-lede):has(.os-sec-actions) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: 2px; }
+  .os-sec-head:has(.os-lede):has(.os-sec-actions) .os-sec-text { display: contents; }
+  .os-sec-head:has(.os-lede):has(.os-sec-actions) .os-stamped { grid-column: 1 / -1; }
+  .os-sec-head:has(.os-lede):has(.os-sec-actions) .os-lede { grid-column: 1; margin-top: 0; }
+  .os-sec-head:has(.os-lede):has(.os-sec-actions) .os-sec-actions { grid-column: 2; grid-row: 2; }
+  .os-sec-head:has(.os-lede):has(.os-sec-actions) .os-see-all { min-height: 32px; }
+  /* four finished series are plenty on a phone (the list ran a whole screen) */
+  .os-texture > li:nth-child(n+5) { display: none; }
   /* cover story on phones (ebi 12-14): about half a screen so the next row peeks out. Sharp cover on the left with the
      title beside it, the blurb and buttons under, the art itself blurred behind; story-style bars on top, swipe to turn. */
   .os-hero { height: 340px; min-height: 0; }

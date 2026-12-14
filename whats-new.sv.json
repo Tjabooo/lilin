@@ -11,6 +11,14 @@
   "2026-12-14-comics-trending-first": {
     "title": "Manga: Populärt den här veckan först",
     "items": {
+      "Genre covers on the Comics page load": {
+        "title": "Genreomslagen på Manga-sidan laddar",
+        "text": "Genreblocken längst ner på Manga kunde bli kvar som tomma grå rutor. Nu laddas omslagen i förväg, och varje genre visar olika serier i stället för samma hit tre gånger."
+      },
+      "Less repetition on the Comics page": {
+        "title": "Mindre upprepning på Manga-sidan",
+        "text": "Omslagsserien väljs nu utanför veckans topp 10, raderna längre ner visar topp 10 sist, och de stora genreblocken hoppar över genrer som redan har en rad."
+      },
       "Trending this week leads the Comics page": {
         "title": "Populärt den här veckan först på Manga",
         "text": "Den stora delen under omslagsserien visar nu vad som är populärt den här veckan: nummer 1 som ett stort kort med beskrivning, sedan resten av topp 10. Senast uppdaterat har flyttat till listan bredvid, med det nyaste kapitlet och när det kom, och Allt | Följer fungerar fortfarande där."
