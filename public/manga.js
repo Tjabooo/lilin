@@ -1258,6 +1258,9 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }, e.busy ? T('Checking…') : n === 1 ? T('Download') : T('Download {0} chapters', n)));
   }
 
+  // Sources fill the group field with placeholders ("Unknown", "N/A"…); only show real scanlation groups.
+  const realGroup = (g) => Boolean(g) && !/^\s*(unknown|n\/?a|none|null|undefined|-+|\?+)\s*$/i.test(g);
+
   function chapterRow(s, c) {
     const r = c.read;
     const state = r?.done ? 'done' : r ? 'part' : '';
@@ -1267,7 +1270,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('span', { class: 'mg-ch-name' }, c.name),
         h('span', { class: 'mg-ch-meta' },
           c.date ? h('time', {}, when(c.date)) : null,
-          c.scanlator ? h('span', {}, c.scanlator) : null,
+          realGroup(c.scanlator) ? h('span', {}, c.scanlator) : null,
           c.downloaded ? h('span', { class: 'mg-dl', title: T('On the server') }, svg('disk')) : null,
           r && !r.done && r.pages ? h('span', { class: 'mg-ch-pg' }, T('page {0} of {1}', r.page + 1, r.pages)) : null)),
       h('button', {

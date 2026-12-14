@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-no-unknown",
+  "date": "2026-12-14",
+  "title": "Tidier chapter lists",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more \"Unknown\" under every chapter",
+      "text": "Some comics listed \"Unknown\" next to the date on every chapter, where the translation group's name goes. When a source doesn't know the group, the chapter now just shows its date."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-phone-fit",
   "date": "2026-12-14",
   "title": "Comics fits your phone",

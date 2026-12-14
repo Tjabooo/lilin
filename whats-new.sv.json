@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-no-unknown": {
+    "title": "Snyggare kapitellistor",
+    "items": {
+      "No more \"Unknown\" under every chapter": {
+        "title": "Inget mer \"Unknown\" under varje kapitel",
+        "text": "Vissa serier visade \"Unknown\" bredvid datumet på varje kapitel, där översättargruppens namn står. När källan inte vet vilken grupp det är visar kapitlet nu bara datumet."
+      }
+    }
+  },
   "2026-12-14-comics-phone-fit": {
     "title": "Serier passar mobilen",
     "items": {
