@@ -1,4 +1,17 @@
 {
+  "2026-12-14-subtitle-fixes": {
+    "title": "Undertextfixar",
+    "items": {
+      "Plain English on Korean shows": {
+        "title": "Vanlig engelska på koreanska serier",
+        "text": "Några koreanska serier (Dead-End Job, Love Next Door, The Remarried Empress) hade bara de engelska undertexterna för döva och hörselskadade, med [dörren öppnas] och liknande. Nu har de de vanliga engelska undertexterna, och den andra versionen finns kvar att välja."
+      },
+      "Real English subtitles for K-ON! episode 1": {
+        "title": "Riktiga engelska undertexter till K-ON! avsnitt 1",
+        "text": "K-ON! avsnitt 1 hade bara en maskinöversättning på engelska. Nu har det riktiga fansub-undertexter, tajmade efter avsnittet."
+      }
+    }
+  },
   "2026-12-14-dub-captions": {
     "title": "Undertexter till dubben",
     "items": {

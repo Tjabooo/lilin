@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-14-subtitle-fixes",
+  "date": "2026-12-14",
+  "title": "Subtitle fixes",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Plain English on Korean shows",
+      "text": "Some Korean shows (Dead-End Job, Love Next Door, The Remarried Empress) only had the English subtitles for deaf and hard of hearing, with [door opens] and similar notes. They now have the plain English subtitles, and the other version is still there to pick."
+    },
+    {
+      "kind": "fix",
+      "title": "Real English subtitles for K-ON! episode 1",
+      "text": "K-ON! episode 1 only had a machine translation in English. It now has proper fansub subtitles, timed to the episode."
+    }
+  ]
+},
+{
   "id": "2026-12-14-dub-captions",
   "date": "2026-12-14",
   "title": "Dub subtitles",
