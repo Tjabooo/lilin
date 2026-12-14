@@ -13,6 +13,11 @@
       "kind": "fix",
       "title": "Big numbers fit their boxes",
       "text": "Large numbers at the top of your profile, like thousands of episodes, now shrink to fit their box instead of running into the one next to it."
+    },
+    {
+      "kind": "fix",
+      "title": "Category bar fits on phones in every design",
+      "text": "On phones, the All · Films · Shows · Anime · Asian drama · Documentaries bar on Discover no longer squeezes the words into each other in the new designs. It scrolls sideways instead, like it does in PHASE LOCK."
     }
   ]
 },

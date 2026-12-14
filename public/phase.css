@@ -1876,12 +1876,6 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 #house-body .person .tag { border-radius: 0; letter-spacing: .12em; text-transform: uppercase; font-size: 9.5px;
   clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px); }
 
-/* Discover type bar on phones (ebi, 12-01): style.css caps .segmented at 100% and lets buttons shrink, so six types
-   squeezed into the screen and the words ran under each other ("Show:", "Asian dra"). The line already scrolls
-   sideways, so the bar keeps its full width and every word stays whole. */
-.dc-line > .segmented { max-width: none; flex: none; }
-.dc-line > .segmented button { flex: none; }
-
 /* Episode rows on phones (ebi, 12-08): the text column next to the picture is only ~120px wide, so the folded-out
    credits put one or two letters per line ("Lis/a/M/ulc/ah/y"). Title and the short meta stay beside the picture;
    the description and credits run under it, from the picture's left edge to the row's end. Columns count from the

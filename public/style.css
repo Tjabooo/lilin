@@ -640,6 +640,11 @@ main {
   -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
 .dc-line::-webkit-scrollbar { display: none; }
 .dc-line > * { flex: none; }
+/* Discover type bar on phones (ebi 12-01, every skin since 12-14): .segmented is capped at 100% and its buttons may
+   shrink, so six types squeezed into the screen and the words ran into each other ("Asian drama" over "Documentaries").
+   The line already scrolls sideways, so the bar keeps its full width and every word stays whole. */
+.dc-line > .segmented { max-width: none; }
+.dc-line > .segmented button { flex: none; }
 .genre-chips {
   display: flex; gap: 6px; margin: var(--s2) calc(-1 * var(--gutter)) 0; padding: 2px var(--gutter);
   overflow-x: auto; scrollbar-width: none; scroll-padding: 0 var(--gutter);

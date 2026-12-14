@@ -9,6 +9,10 @@
       "Big numbers fit their boxes": {
         "title": "Stora siffror får plats i sina rutor",
         "text": "Stora siffror högst upp på profilen, som tusentals avsnitt, krymper nu så att de får plats i sin ruta i stället för att flyta in i rutan bredvid."
+      },
+      "Category bar fits on phones in every design": {
+        "title": "Kategoriraden får plats på mobilen i alla designer",
+        "text": "På mobilen trycks orden i raden Alla · Filmer · Serier · Anime · Asiatiskt drama · Dokumentärer på Upptäck inte längre ihop i de nya designerna. Raden går att skrolla i sidled i stället, precis som i PHASE LOCK."
       }
     }
   },
