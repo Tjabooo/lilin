@@ -20,7 +20,7 @@
 .mg-search-input:focus, .mg-ch-filter:focus { outline: none; border-color: color-mix(in srgb, var(--bulb) 60%, transparent); background: var(--surface-2); }
 .mg-search-input::-webkit-search-cancel-button { filter: grayscale(1); }
 
-.mg-chips { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 2px var(--gutter); }
+.mg-chips { display: flex; gap: var(--s2); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 2px var(--gutter); }
 .mg-chips::-webkit-scrollbar { display: none; }
 .mg-chip {
   flex: none; min-height: 36px; padding: 0 14px;
@@ -453,7 +453,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-head-row .mg-search-input { height: 42px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--paper) 4%, transparent); border: 1px solid var(--os-line-strong); }
 .mg-types { gap: var(--s5); margin: 0; padding: 0; }
 .mg-types .mg-chip { border: 0; background: none; border-radius: 0; min-height: 44px; padding: 0; font: 600 15px/1 var(--display); color: var(--text-2); position: relative; }
-.mg-types .mg-chip::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--os-accent); transform: scaleX(0); transition: transform .2s var(--ease, ease); }
+.mg-types .mg-chip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--os-accent); transform: scaleX(0); transition: transform .2s var(--ease, ease); }
 .mg-types .mg-chip:hover { color: var(--text); background: none; }
 .mg-types .mg-chip[aria-selected="true"] { color: var(--text); background: none; }
 .mg-types .mg-chip[aria-selected="true"]::after { transform: none; }
@@ -602,7 +602,9 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-lead-body .os-units { margin-top: auto; }
 .os-lead-body .os-lead-facts + .os-units { margin-top: auto; }
 
-.os-side { display: grid; gap: var(--s7); }
+/* minmax(0, 1fr): an auto column grew to the no-wrap headings and pushed the page wider than a phone (ebi 12-14) */
+.os-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s7); }
+.os-side > * { min-width: 0; }
 @media (min-width: 1100px) { .os-side { position: sticky; top: calc(var(--safe-top, 0px) + var(--head-h, 60px) + var(--s4)); } }
 .os-side .os-sec-head { margin-bottom: var(--s3); align-items: center; flex-wrap: nowrap; }
 .os-side .os-h2 { font-size: 1.4rem; white-space: nowrap; }

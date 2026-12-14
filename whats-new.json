@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-phone-fit",
+  "date": "2026-12-14",
+  "title": "Comics fits your phone",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "The Comics page fits your phone screen",
+      "text": "On phones the Comics page was a little wider than the screen, so it slid sideways and you could zoom out. It now fits exactly, and the All, Manga, Manhwa and Manhua bar at the top no longer wobbles up and down when you touch it."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-scroll-taps",
   "date": "2026-12-14",
   "title": "Scroll books and tap too",

@@ -2020,6 +2020,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .mg-types { gap: 8px; }
 .mg-types .mg-chip { padding: 0 16px; }
 .mg-types .mg-chip::after { left: 12px; right: 12px; }
+@media (max-width: 699px) { .mg-types { gap: 4px; } .mg-types .mg-chip { padding: 0 12px; } .mg-types .mg-chip::after { left: 8px; right: 8px; } }
 /* the genre shelf's tabs: cells with an accent rule on the picked one */
 .bk-shelf-tab { background: var(--ph-pnl); }
 .bk-shelf-tab[aria-selected="true"] { background: var(--ph-pnl2); box-shadow: inset 3px 0 0 var(--ph-you); }

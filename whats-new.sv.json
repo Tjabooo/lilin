@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-phone-fit": {
+    "title": "Serier passar mobilen",
+    "items": {
+      "The Comics page fits your phone screen": {
+        "title": "Seriesidan passar mobilskärmen",
+        "text": "På mobilen var seriesidan lite bredare än skärmen, så den gled i sidled och gick att zooma ut. Nu passar den precis, och raden Alla, Manga, Manhwa och Manhua högst upp guppar inte längre upp och ner när du rör vid den."
+      }
+    }
+  },
   "2026-12-14-books-scroll-taps": {
     "title": "Scrolla i böcker och tryck också",
     "items": {
