@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-sharper-films",
+  "date": "2026-12-14",
+  "title": "Sharper films on big screens",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Sharper copies of small films",
+      "text": "Some films are here only as a very small copy that looks soft on a TV. When you play one on a TV, Lilin now finds a sharper copy in the background, and it plays from next time. On a computer, the player's Quality menu offers Get a sharper copy for these films too, even on a 1080p screen."
+    }
+  ]
+},
+{
   "id": "2026-12-14-subtitle-fixes",
   "date": "2026-12-14",
   "title": "Subtitle fixes",

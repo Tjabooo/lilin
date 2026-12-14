@@ -139,7 +139,8 @@ import { svg as qrSvg } from './qr.js';
 import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, validQuality } from './travel.js';
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
-import { createAuth, signInPage, safeNext, clientAddress } from './auth.js';
+import { createAuth, signInPage, safeNext, clientAddress, TV_HEADER } from './auth.js';
+import { osOf } from './device.js';
 import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: everything known about a title's files, for the owner
 import { storedMarkers } from './credits.js'; // title doctor: intro / recap / credits marks and where they came from
@@ -2355,7 +2356,12 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
     : null; // a promise: the job waits for it, the Download button doesn't
   const upgrade = type === 'tv' && body.upgrade ? await upgradeSource(user, title, seasonNo, tmdbId) : null;
   // A film here below 4K, from the player's "Get a sharper copy": the quality it's here in (smart-download.js lift).
-  const lift = type === 'movie' && body.upgrade ? await filmQualityHere(tmdbId, user) : null;
+  // A thin copy (a YTS-sized 1080p, under THIN_FILM_BPS) may also be lifted by a much bigger copy at the same
+  // resolution: that's what a 1080p screen can show. thinOnly (a TV playing it, liftThinOnTv): nothing unless thin.
+  const here = type === 'movie' && body.upgrade ? await filmQualityHere(tmdbId, user) : null;
+  const thin = Boolean(here && thinFilm(here, Number(details.runtime) || 0));
+  if (here && body.thinOnly && !thin) throw new HttpError(409, 'This copy already looks sharp enough.');
+  const lift = here?.quality || null;
   if (lift) background = true; // nobody waits on it: no cold start, and it yields to first watches
   // Dubbed: dual-audio releases only, anime only. The choice is remembered for the player.
   const dub = Boolean(animeCtx && !upgrade && body.dub === true);
@@ -2372,6 +2378,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
   const documentary = (details.genres || []).some((g) => g.id === 99);
   const id = smart.startSmartJob({
     type, title, year, tmdbId, season: seasonNo, episodes: upgrade || !episodes?.length ? null : episodes, range: !upgrade && range, requester: user.id, subs, anime: upgrade ? null : animeCtx, dub, background, lift,
+    liftBytes: thin ? here.bytes : null,
     upgrade: upgrade && { episodes: upgrade.episodes, bytes: upgrade.bytes, names: upgrade.names, quality: upgrade.quality },
     originalTitle: original && original !== title && /^[\p{Script=Latin}\d\s\p{P}]+$/u.test(original) ? original : null,
     want,
@@ -2400,16 +2407,45 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
   if (animeCtx && !dub && !upgrade && !lift && !body.dubCompanion && !body.retry) queueDubFetch(user, { type, tmdbId, season: seasonNo, episodes: episodes?.length ? episodes : null, range });
   return { id, title, type, season: seasonNo, episodes: upgrade ? null : episodes, upgrade: Boolean(upgrade || lift) };
 }
-// The best quality this film is here in, for someone who can watch it ("1080p"); 409 when it isn't here or is already 4K.
+// The best copy of this film here, for someone who can watch it ({ quality: "1080p", bytes }: the biggest one of the
+// best quality); 409 when it isn't here or is already 4K.
 const LIFT_RANK = { '2160p': 4, '1440p': 3, '1080p': 2, '720p': 1, SD: 0 };
 async function filmQualityHere(tmdbId, user) {
   const items = (await libraryVisibleItems(await scanLibrary(), user)) || [];
   const ids = items.length ? await shows.filmInfo(items.map((i) => ({ ...i, mediaKey: accounts.mediaKey(i.full) })), null) : new Map();
   const here = items.filter((i) => Number(ids.get(i.id)?.tmdbId) === Number(tmdbId) && !ids.get(i.id)?.movieAmbiguous)
-    .map((i) => versions.qualityOf(i.file) || '1080p').sort((a, b) => LIFT_RANK[b] - LIFT_RANK[a]);
+    .map((i) => ({ quality: versions.qualityOf(i.file) || '1080p', bytes: Number(i.size) || 0 }))
+    .sort((a, b) => LIFT_RANK[b.quality] - LIFT_RANK[a.quality] || b.bytes - a.bytes);
   if (!here.length) throw new HttpError(409, 'This film isn’t on the server yet.');
-  if (here[0] === '2160p') throw new HttpError(409, 'This film is already here in 4K.');
+  if (here[0].quality === '2160p') throw new HttpError(409, 'This film is already here in 4K.');
   return here[0];
+}
+// A copy too small for its picture: a 1080p (or lower) film under 5 Mbit/s over its running time (minutes) looks
+// soft on a TV (YTS: ~2.6 Mbit/s). Unknown size or running time: not thin. public/app.js thinCopy says the same.
+const THIN_FILM_BPS = 5e6;
+const thinFilm = ({ quality, bytes }, runtime) => LIFT_RANK[quality] <= LIFT_RANK['1080p'] && bytes > 0 && runtime > 0
+  && bytes * 8 / (runtime * 60) < THIN_FILM_BPS;
+
+// A TV playing a film that's only here as a thin copy: a sharper one downloads in the background, as another version
+// (ebi 2026-12-14: Leon's Fire TV, The Odyssey in a 2.6 Mbit/s YTS 1080p). TVs have no "Get a sharper copy" button.
+// Once a week per film at most, whether a copy was found or not.
+const THIN_LIFT_FILE = path.join(DATA_DIR, '.lilin-thin-lifts.json');
+const thinLifts = new Map(Object.entries((() => { try { return JSON.parse(fs.readFileSync(THIN_LIFT_FILE, 'utf8')); } catch { return {}; } })()));
+const TV_DEVICES = new Set(['Lilin TV app', 'Samsung TV', 'LG TV', 'Fire TV', 'Smart TV']);
+const onTv = (req) => Boolean(req.headers[TV_HEADER]) || TV_DEVICES.has(osOf(req.headers['user-agent'] || ''));
+async function liftThinOnTv(user, id) {
+  const item = (libraryCache.all || libraryCache.items || []).find((i) => i.id === id);
+  if (!item || item.season != null || item.episode != null || !user) return;
+  const info = (await shows.filmInfo([{ ...item, mediaKey: accounts.mediaKey(item.full) }], null)).get(item.id);
+  const tmdbId = Number(info?.tmdbId);
+  if (!tmdbId || info.movieAmbiguous || Date.now() - (thinLifts.get(String(tmdbId)) || 0) < 7 * 24 * 3600 * 1000) return;
+  thinLifts.set(String(tmdbId), Date.now());
+  for (const [k, at] of thinLifts) if (Date.now() - at > 30 * 24 * 3600 * 1000) thinLifts.delete(k);
+  try { fs.writeFileSync(THIN_LIFT_FILE, JSON.stringify(Object.fromEntries(thinLifts))); } catch (e) { console.warn(`[thin] ${e.message}`); }
+  try {
+    const { title } = await startSmartFor(user, { type: 'movie', tmdbId, upgrade: true, thinOnly: true, screen: 'uhd' }, { background: true });
+    console.log(`[thin] ${title}: played on a TV in a thin copy, looking for a sharper one`);
+  } catch (e) { if (e.status !== 409) console.warn(`[thin] film ${tmdbId}: ${e.message}`); }
 }
 
 // ---- Upgrade quality ----
@@ -7478,6 +7514,7 @@ async function handleApi(req, res, url) {
     const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1');
     // Named from the library/download file: browsers often stream a cached copy named by a hash.
     if (link.url && q.get('audio') === null) activity.record(req, 'play', titleOf(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
+    if (link.url && q.get('audio') === null && q.get('kind') === 'lib' && onTv(req)) liftThinOnTv(user, q.get('id') || '').catch((e) => console.warn(`[thin] ${e.message}`));
     // Nobody picked a track: the one to start on when a dub comes first (audio-pref.js). The adaptive stream
     // carries it; a file says which language the player should switch to (the TV apps pick it themselves).
     if (link.url && q.get('audio') === null && ['lib', 'dl'].includes(q.get('kind'))) {

@@ -4539,9 +4539,13 @@ function filmUpgrade(session) {
   const item = state.library.find((x) => x.versionKey === key);
   const rank = (v) => (v.sourceHeight >= 2000 ? 4 : UPGRADE_RANK[v.versionQuality] ?? 2);
   const best = Math.max(rank(session), ...(item?.versions || []).map(rank));
-  if (!cmd && (!canGet() || !sharpScreen() || best >= 4 || session.versionDubbed)) return null;
+  // A 1080p screen too, when every copy here is thin (a YTS-sized 1080p): a much bigger 1080p follows (server.js thinFilm).
+  const secs = Number(video.duration) || 0;
+  const thin = !sharpScreen() && !phoneSized() && best <= 2 && secs > 600
+    && (item?.versions || (item ? [item] : [])).every((v) => v.size > 0 && rank(v) <= 2 && v.size * 8 / secs < 5e6);
+  if (!cmd && (!canGet() || !(sharpScreen() || thin) || best >= 4 || session.versionDubbed)) return null;
   return {
-    film: true, offered: true, disabled: Boolean(cmd?.busy), busy: Boolean(cmd?.busy), used: Boolean(cmd),
+    film: true, thin: !sharpScreen(), offered: true, disabled: Boolean(cmd?.busy), busy: Boolean(cmd?.busy), used: Boolean(cmd),
     started: ['started', 'queued'].includes(job?.outcome),
     text: cmd?.error || job?.message || '', failed: Boolean(cmd?.error || job?.state === 'failed'),
     run: () => runDownloadCommand(body),
@@ -8102,7 +8106,8 @@ function renderQualityMenu() {
     !upgrade ? '' : upgrade.started ? h('p', { class: 'cc-message', role: 'status' }, upgrade.text)
       : h('button', { type: 'button', role: 'menuitem', class: 'cc-item night-item quality-upgrade stroke-icon', tabindex: '-1', 'data-choice': 'upgrade', 'aria-disabled': String(upgrade.disabled),
         onclick: (e) => { e.stopPropagation(); if (!upgrade.disabled) upgrade.run(); } }, // stays open, to show how the search went
-      icon('upgrade'), h('span', {}, upgradeLabel(upgrade), h('small', {}, upgrade.text || (upgrade.film ? T('Downloads the 4K version in the background. Playback moves to it once it’s ready.')
+      icon('upgrade'), h('span', {}, upgradeLabel(upgrade), h('small', {}, upgrade.text || (upgrade.film && upgrade.thin ? T('This copy is small for a big screen. Downloads a much bigger 1080p one in the background.')
+        : upgrade.film ? T('Downloads the 4K version in the background. Playback moves to it once it’s ready.')
         : T('Looks soft? Swaps this season for a clearly better copy.'))))),
   );
   if (focused && !qualityMenu.hidden) qualityMenu.querySelector(`[data-choice="${focused}"]`)?.focus({ preventScroll: true });

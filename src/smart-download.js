@@ -378,7 +378,9 @@ async function runFilm(job, spec, deps) {
   const keys = new Set([showKey(spec.title), ...want.aliases]);
   const good = (r) => !r.cam && r.seeders >= GOOD_SEEDERS && usable(r) && ((p) => p.season == null && keys.has(showKey(p.title))
     && (!spec.year || !p.year || Math.abs(p.year - spec.year) <= 1))(deps.parseName(r.name, { file: false }));
-  const fine = (r) => usable(r) && !isWrongFilm(r, spec.tmdbId);
+  // Lifting a thin copy for a 1080p screen (want.screen 'hd'): a bigger 1080p, nothing it couldn't show.
+  const fine = (r) => usable(r) && !isWrongFilm(r, spec.tmdbId)
+    && !(lift && want.screen === 'hd' && (RES_RANK[r.quality] ?? 2) > RES_RANK['1080p']);
   let results = [], best = { pick: null, why: null }, failures = 0;
   const run = (query) => search(query, 'movie', deps, patience(job, good)).catch((e) => { if (e.status === 503) throw e; failures++; return null; });
   if (want.profile === 'best') {
@@ -394,7 +396,10 @@ async function runFilm(job, spec, deps) {
       if (best.pick) break;
     }
   }
-  if (lift && best.pick && (RES_RANK[best.pick.quality] ?? -1) <= (RES_RANK[lift] ?? 2)) best = { pick: null, why: `There’s no sharper copy than ${lift} around yet.` };
+  // Sharper = a higher resolution, or for a thin copy (spec.liftBytes, server.js thinFilm) the same one at twice the size.
+  const sharper = (p) => (RES_RANK[p.quality] ?? -1) > (RES_RANK[lift] ?? 2)
+    || (spec.liftBytes > 0 && (RES_RANK[p.quality] ?? -1) === (RES_RANK[lift] ?? 2) && (p.size || 0) >= 2 * spec.liftBytes);
+  if (lift && best.pick && !sharper(best.pick)) best = { pick: null, why: `There’s no sharper copy than ${lift} around yet.` };
   if (lift && !best.pick) return done(job, 'none', best.why || 'There’s no sharper copy around yet.');
   if (!best.pick) {
     const alt = spec.preferAlternative ? null : await tryAlternative(job, deps, { type: 'movie' });
@@ -405,7 +410,8 @@ async function runFilm(job, spec, deps) {
   job.step = 'Starting download…';
   const added = await add(best.pick, 'movie', spec, deps, needOf(best.pick, want, 'movie'));
   job.added.push({ name: best.pick.name, quality: best.pick.quality, size: best.pick.size || null, seeders: best.pick.seeders, hash: added.hash || null });
-  if (lift) return done(job, 'started', `The ${best.pick.quality === '2160p' ? '4K' : best.pick.quality} version is on its way. If you’re watching, playback moves to it once it’s ready.`);
+  if (lift) return done(job, 'started', best.pick.quality === lift ? `A sharper ${lift} copy is on its way. It plays from next time.`
+    : `The ${best.pick.quality === '2160p' ? '4K' : best.pick.quality} version is on its way. If you’re watching, playback moves to it once it’s ready.`);
   const pool = results.filter(fine);
   const better = cold ? betterCopy(pool, best.pick, { ...want, freeBytes: Number.isFinite(freeBytes) ? freeBytes - (best.pick.size || 0) : freeBytes }, deps) : null;
   if (better) deps.log?.(`[smart] ${spec.title}: ${best.pick.name} to watch now; ${better.name} follows once it plays`);

@@ -3325,6 +3325,7 @@ export default {
   "Automatic. This is a 1080p screen, so films come in 1080p. Someone on a sharper screen can still get 4K.": "Automatiskt. Det här är en 1080p-skärm, så filmer kommer i 1080p. Den som tittar på en skarpare skärm kan fortfarande hämta 4K.",
   "Automatic. On a phone, films come in 1080p: at this size 4K looks no sharper. Someone on a bigger screen can still get 4K.": "Automatiskt. På en mobil kommer filmer i 1080p: i den storleken ser 4K inte skarpare ut. Den som tittar på en större skärm kan fortfarande hämta 4K.",
   "Get a sharper copy": "Hämta en skarpare kopia",
+  "This copy is small for a big screen. Downloads a much bigger 1080p one in the background.": "Den här kopian är liten för en stor skärm. Laddar ner en mycket större 1080p-kopia i bakgrunden.",
   "Downloads the 4K version in the background. Playback moves to it once it’s ready.": "Laddar ner 4K-versionen i bakgrunden. Uppspelningen byter till den när den är klar.",
   // player: two-column subtitle menu
   "Subtitle settings": "Undertextinställningar",

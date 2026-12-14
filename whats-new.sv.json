@@ -1,4 +1,13 @@
 {
+  "2026-12-14-sharper-films": {
+    "title": "Skarpare filmer på stora skärmar",
+    "items": {
+      "Sharper copies of small films": {
+        "title": "Skarpare kopior av små filmer",
+        "text": "Vissa filmer finns här bara som en väldigt liten kopia som ser suddig ut på en tv. När du spelar en sådan på en tv hittar Lilin nu en skarpare kopia i bakgrunden, och den spelas från nästa gång. På en dator erbjuder spelarens Kvalitet-meny Hämta en skarpare kopia för de här filmerna också, även på en 1080p-skärm."
+      }
+    }
+  },
   "2026-12-14-subtitle-fixes": {
     "title": "Undertextfixar",
     "items": {
