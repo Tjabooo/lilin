@@ -22,6 +22,10 @@
       "Manga pages line up when scrolling": {
         "title": "Mangasidor ligger rakt när du scrollar",
         "text": "Inskannade boksidor har marginalen på varannan sida, så rutorna hoppade åt vänster och höger när du scrollade. Nu klipps de marginalerna bort så att alla sidor ligger i linje."
+      },
+      "Continue reading keeps up": {
+        "title": "Fortsätt läsa hänger med",
+        "text": "När du lämnar ett kapitel hamnar serien nu direkt först under Fortsätt läsa, på sidan där du slutade, i stället för att ibland visa var du var förut."
       }
     }
   },

@@ -30,6 +30,11 @@
       "kind": "improved",
       "title": "Manga pages line up when scrolling",
       "text": "Scanned book pages have their margin on alternating sides, which made panels jump left and right in the scroll view. Those margins are now trimmed, so every page lines up."
+    },
+    {
+      "kind": "fix",
+      "title": "Continue reading keeps up",
+      "text": "Leaving a chapter now moves the series to the front of Continue reading at the page you stopped on straight away, instead of sometimes showing your old place."
     }
   ]
 },
