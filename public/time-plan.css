@@ -32,6 +32,29 @@
   border-radius: 50%;
 }
 
+/* Owners: Edit. The chooser and Edit share the head's right side; editing puts an × on the cards that came from
+   their own watching and quiets the rest (nothing plays or opens while editing). */
+.fit-tools { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fit-edit {
+  flex: none; height: 32px; padding: 0 12px; font: 600 13px/1 var(--body); color: var(--text-2);
+  background: none; border: 1px solid var(--line, rgb(255 255 255 / .14)); border-radius: 999px; cursor: pointer;
+}
+.fit-edit:hover { color: var(--text); }
+.fit-edit[aria-pressed="true"] { color: var(--on-bulb); background: var(--bulb); border-color: transparent; }
+@media (max-width: 699px) { .fit-tools { max-width: 100%; } .fit-tools .fit-lengths { min-width: 0; } .fit-edit { height: 36px; } }
+.fit-card { position: relative; }
+.fit-forget { display: none; }
+.fit-shelf.is-editing .fit-card .title-card { pointer-events: none; }
+.fit-shelf.is-editing .fit-card:not(.is-mine) { opacity: .4; }
+.fit-shelf.is-editing .fit-card.is-mine .fit-time { visibility: hidden; }
+.fit-shelf.is-editing .fit-forget {
+  position: absolute; top: 4px; right: 4px; z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  color: #fff; background: rgb(var(--picture-dark) / .82); border: 1px solid rgb(255 255 255 / .28); border-radius: 50%; cursor: pointer;
+}
+.fit-shelf.is-editing .fit-forget:hover { background: var(--danger, #c0392b); }
+.fit-forget svg { width: 16px; height: 16px; }
+.fit-card.is-going { opacity: .3; pointer-events: none; transition: opacity var(--d-2) var(--ease-out); }
+
 /* ---------- a show's page: time to finish ---------- */
 .time-left { margin: calc(-1 * var(--s1, 4px)) 0 var(--s3, 12px); font-size: 14px; line-height: 1.45; color: var(--text-2); }
 .time-left[hidden] { display: none; }

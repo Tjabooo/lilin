@@ -425,6 +425,18 @@ export function deleteWatch(userId, { key, day, episodes = null }) {
   return [...new Set(rows.map((r) => r.ref))];
 }
 
+// Remove from history (owners, Discover's "Got some time?" Edit): every Lilin watch of `key` in the last `days`
+// days goes, the way the diary's Delete does it (gone from the diary, Wrapped, the profile and For you's seeds), so a
+// title that was only clicked on to test something stops coming back as "Finish this" or "Next episode". Older
+// watches stay. Returns the progress refs they were, so the caller can drop those resume points.
+export function forgetRecent(userId, key, { days = 30, now = Date.now() } = {}) {
+  if (!validTitleKey(key)) throw fail(400, 'Which film or show?');
+  const since = localDay(now - days * 864e5);
+  const rows = db().prepare('SELECT day, ref FROM watch_log WHERE user_id = ? AND title_key = ? AND day >= ?').all(userId, key, since);
+  if (rows.length) db().prepare('DELETE FROM watch_log WHERE user_id = ? AND title_key = ? AND day >= ?').run(userId, key, since);
+  return [...new Set(rows.map((r) => r.ref))];
+}
+
 // The Lilin watches behind one diary line, for moveWatch and deleteWatch.
 function watchRows(userId, { key, day, episodes }) {
   if (!validTitleKey(key)) throw fail(400, 'Which film or show?');

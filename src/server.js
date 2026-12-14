@@ -5696,7 +5696,20 @@ async function handleApi(req, res, url) {
   if (p === '/api/me/fits' && req.method === 'GET') {
     if (!tmdbOn()) return sendJson(res, 200, { budget: null, total: 0, items: [] });
     const q = url.searchParams;
-    return sendJson(res, 200, await timePlan.fits(user.id, { min: q.get('min'), or: q.get('or'), tz: tzOf(q.get('tz')), type: q.get('type') || 'all' }));
+    const fits = await timePlan.fits(user.id, { min: q.get('min'), or: q.get('or'), tz: tzOf(q.get('tz')), type: q.get('type') || 'all' });
+    return sendJson(res, 200, user.isOwner ? { ...fits, canForget: true } : fits);
+  }
+  // timeplan, owners: Remove from history (the row's Edit). { key } → the last 30 days of watching that title are
+  // deleted with their resume points (profiles.forgetRecent), and the card is hidden like Continue watching's ×
+  // (covers a "Next episode" that comes from older watching).
+  if (p === '/api/me/fits/forget' && req.method === 'POST') {
+    if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can change this.');
+    const key = String((await readJson(req, 4 * 1024)).key || '');
+    if (!/^(movie|tv):\d{1,9}$/.test(key)) throw new HttpError(400, 'Which film or show?');
+    const refs = profiles.forgetRecent(user.id, key);
+    for (const ref of refs) { try { saveProgressAllVersions(user.id, ref, null, 0); } catch { /* not a video ref */ } }
+    accounts.hideFromContinue(user.id, key);
+    return sendJson(res, 200, { ok: true, deleted: refs.length });
   }
   // timeplan: a show's page: episodes left, how long they take, when you'd finish at your pace. ?id= TMDB's, tz=.
   if (p === '/api/me/time-left' && req.method === 'GET') {

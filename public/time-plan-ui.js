@@ -1,7 +1,8 @@
 // Lilin understands your time, on screen (the sums are in time-plan.js, the answers come from src/time-plan.js):
 //   row()         Discover's "Got 45 minutes?" block: a length chooser (20 min / 45 min / 1½ h / 2½ h+, and Bedtime
 //                 late at night) remembered on this device, and a row of what fits. What you're in plays on a tap;
-//                 new things open their page. Every card says how long it takes and why it's there.
+//                 new things open their page. Every card says how long it takes and why it's there. Owners get Edit:
+//                 Remove from history on what came from their own watching (test clicks stop coming back).
 //   finishLine()  a show's page: "6 episodes left · 4 h 12 min", and the day you'd finish at your pace.
 //   upNextNote()  the player's Up next card after 23:00: "Next one ends at 00:47".
 // Clock text is always this device's own time; the server only gets the time zone to tell evenings from days.
@@ -46,7 +47,7 @@ export function createTimePlanUi(ui) {
     return promise;
   }
 
-  function card(item) {
+  function card(item, forget = null) {
     // What you're already in plays on a tap when it's here; anything new opens its page first.
     const plays = item.instant && (item.kind === 'finish' || item.kind === 'next');
     const file = item.season != null ? ui.fileFor?.(item) : null;
@@ -58,7 +59,10 @@ export function createTimePlanUi(ui) {
     const episode = item.type === 'tv' && item.season != null && item.episode != null ? ui.episodeLabel({ season: item.season, episode: item.episode }) : null;
     const name = item.episodes > 1 ? null : item.episodeName || file?.episodeName || null;
     const go = (e) => (plays ? ui.play(item, e.currentTarget) : ui.open(item, e.currentTarget));
-    return h('li', { class: `continue-card fit-card is-${item.kind}` },
+    const mine = item.kind === 'finish' || item.kind === 'next'; // from their own watching: Edit can remove it
+    return h('li', { class: `continue-card fit-card is-${item.kind}${mine ? ' is-mine' : ''}`, 'data-key': item.key },
+      mine && forget && h('button', { type: 'button', class: 'fit-forget', 'aria-label': T('Remove {0} from history', item.title), title: T('Remove from history'),
+        onclick: (e) => forget(item, e.currentTarget.closest('li')) }, icon('close')),
       h('button', { type: 'button', class: 'title-card', onclick: go },
         art,
         h('div', { class: 'name' }, plays
@@ -79,10 +83,40 @@ export function createTimePlanUi(ui) {
     const list = h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': name });
     const chooser = h('div', { class: 'segmented fit-lengths', role: 'group', 'aria-label': T('How long have you got?') });
     const note = h('p', { class: 'muted fit-note', role: 'status' });
-    const section = ui.carousel(name, list, chooser, 'home-shelf continue-shelf fit-shelf');
+    // Owners: Edit → an × on every card that came from their own watching (Remove from history).
+    const edit = data.canForget ? h('button', { type: 'button', class: 'fit-edit', 'aria-pressed': 'false', onclick: () => editing(!section.classList.contains('is-editing')) }, T('Edit')) : null;
+    const section = ui.carousel(name, list, edit ? h('div', { class: 'fit-tools' }, chooser, edit) : chooser, 'home-shelf continue-shelf fit-shelf');
     const heading = section.querySelector('h3');
     list.before(note);
     let turn = 0;
+    function editing(on) {
+      section.classList.toggle('is-editing', on);
+      edit.setAttribute('aria-pressed', String(on));
+      edit.textContent = on ? T('Done') : T('Edit');
+      editNote();
+    }
+    function editNote() {
+      if (!section.classList.contains('is-editing')) { if (note.dataset.edit) { note.textContent = ''; note.hidden = true; delete note.dataset.edit; } return; }
+      note.dataset.edit = '1';
+      note.textContent = list.querySelector('.is-mine') ? T('Remove what you only clicked on to test. Its last 30 days of watching go, here and on your profile.')
+        : T('Nothing here comes from your own watching.');
+      note.hidden = false;
+    }
+    async function forget(item, li) {
+      li.classList.add('is-going');
+      try {
+        await ui.api('/api/me/fits/forget', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: item.key }) });
+      } catch (err) {
+        li.classList.remove('is-going');
+        note.textContent = err?.message || T('Couldn’t save that. Try again.'); note.hidden = false;
+        return;
+      }
+      asked.clear(); // every length's answer had it
+      li.remove();
+      list.hidden = !list.children.length;
+      list.dispatchEvent(new Event('scroll'));
+      editNote();
+    }
 
     const labels = { 20: T('{0} min', 20), 45: T('{0} min', 45), 90: T('1½ h'), 150: T('2½ h+'), bed: T('Bedtime') };
     function paint(d) {
@@ -92,13 +126,14 @@ export function createTimePlanUi(ui) {
       const options = [...LENGTHS.map(String), ...(bedMinutes != null ? ['bed'] : [])];
       chooser.replaceChildren(...options.map((v) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(v === choice),
         title: v === 'bed' ? T('Until about {0}', ui.clock(Date.now() + bedMinutes * 60000)) : null, onclick: () => pick(v) }, labels[v])));
-      const cards = d.items.map(card);
+      const cards = d.items.map((item) => card(item, edit ? forget : null));
       list.replaceChildren(...cards);
       list.hidden = !cards.length;
       list.scrollLeft = 0;
       note.textContent = !cards.length ? T('Nothing fits right now. Try a longer time.')
         : choice === 'bed' ? T('About {0}, until around {1}: when you usually call it a night.', fmtMinutes(minutes), ui.clock(Date.now() + minutes * 60000)) : '';
       note.hidden = !note.textContent;
+      if (edit) editNote();
       list.dispatchEvent(new Event('scroll')); // the arrows and edge fades follow the new cards
     }
     async function pick(v) {
