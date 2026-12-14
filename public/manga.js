@@ -137,7 +137,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let active = false;
   let data = null;          // /api/manga/home
   let loadedAt = 0;
-  let loading = null;
+  let loading = null, again = false;
   let error = null;
   // The type filter: '' (all), 'Manga', 'Manhwa' or 'Manhua'. Everything is filtered here; the server mixes the sources.
   let kind = KINDS.includes(localStorage.getItem('lilin:manga:kind')) ? localStorage.getItem('lilin:manga:kind') : '';
@@ -180,7 +180,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   const unsure = (items) => items.filter((m) => !m.kind).length;
 
   async function load(force = false) {
-    if (loading) return loading;
+    // A forced load while one is on its way (the shelf changed meanwhile): run once more after it.
+    if (loading) { if (force) again = true; return loading; }
     if (!force && data && Date.now() - loadedAt < 120000) return null;
     if (!force) fills = 0;
     loading = (async () => {
@@ -190,6 +191,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         error = null; loadedAt = Date.now(); latestPage = 1; moreLatest = [];
       } catch (e) { error = e.message; }
       finally { loading = null; }
+      if (again) { again = false; return load(true); }
       if (active && !query) render();
       // Chapters and types fill in on the server over the first minute or so: look again a few times meanwhile.
       const pending = data && (data.latest.some((m) => m.recent.length < 2) || unsure(data.latest) + unsure(data.popular) > 0);
@@ -568,6 +570,18 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     m.alts?.length ? (m.alts.length === 1 ? T('+1 source') : T('+{0} sources', m.alts.length)) : null,
   ].filter(Boolean).join(' · ');
 
+  // The series just read, first on Continue reading at the place it was left (finished: the next chapter).
+  function placeOnShelf({ series, chapter, page, pages, done, next }) {
+    const shelf = data?.shelf;
+    if (!shelf?.reading || !series?.id) return;
+    const had = shelf.reading.find((m) => m.id === series.id) || shelf.following?.find((m) => m.id === series.id);
+    if (!had && !series.cover) return; // not on the shelf yet: the reload brings it with its cover
+    if (done && !next) { shelf.reading = shelf.reading.filter((m) => m.id !== series.id); return; }
+    const resume = done ? { chapterId: next.id, name: next.name, page: 0, pages: 0, fresh: true } : { chapterId: chapter.id, name: chapter.name, page, pages, fresh: false };
+    const card = { ...(had || { id: series.id, title: series.title, kind: series.kind, cover: series.cover, recent: [] }), resume };
+    shelf.reading = [card, ...shelf.reading.filter((m) => m.id !== series.id)];
+  }
+
   function continueCard(m) {
     const r = m.resume;
     const pct = r.fresh ? 0 : r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
@@ -851,12 +865,18 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const el = h('div', { class: 'mg-reader', role: 'dialog', 'aria-modal': 'true', 'aria-label': series?.title || T('Reader') });
     document.body.append(el);
     document.documentElement.classList.add('mg-lock');
-    const r = createReader({ el, series, onOpen: (id, s) => rememberOpen({ chapterId: id, series: s }), onStyle: () => { if (active && !query) render(); }, onClose: () => {
+    const r = createReader({ el, series, onOpen: (id, s) => rememberOpen({ chapterId: id, series: s }), onStyle: () => { if (active && !query) render(); }, onClose: (saving, last) => {
       el.remove(); reader = null; rememberOpen(null);
       if (!sheet) document.documentElement.classList.remove('mg-lock');
       loadedAt = 0;
-      if (sheet) loadSheet(sheet);
-      if (active && !query) load(true);
+      // Continue reading shows where you just left off straight away, then the server's word once the save is in
+      // (reloading before it lands would bring back the old place).
+      if (last) placeOnShelf(last);
+      if (active && !query) render();
+      Promise.resolve(saving).catch(() => {}).finally(() => {
+        if (sheet) loadSheet(sheet);
+        if (active && !query) load(true);
+      });
     } });
     reader = r;
     pushOverlay(() => { if (reader === r) r.close(); });
@@ -878,7 +898,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     let at = 0;               // current page
     let saved = { page: -1, pos: 0, at: 0 };
     let pin = null;           // { page, pos } to hold the strip at while the pages above it load in
-    let saveTimer = null;
+    let saveTimer = null, saving = null;
     let observers = [];
     let bars = true;
     let lastY = 0;
@@ -1098,13 +1118,14 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // tab is closed or refreshed.
     function flush(leaving = false) {
       clearTimeout(saveTimer);
-      if (!ch || pin) return; // still settling on the saved spot: nothing moved yet
+      if (!ch || pin) return null; // still settling on the saved spot: nothing moved yet
       const ending = at >= ch.pages.length - 1;
       const spot = view.mode === 'strip' && !ending ? stripSpot() : { page: Math.min(at, ch.pages.length - 1), pos: 0 };
-      if (spot.page === saved.page && Math.abs(spot.pos - saved.pos) < 0.02) return;
+      if (spot.page === saved.page && Math.abs(spot.pos - saved.pos) < 0.02) return saving;
       saved = { ...spot, at: Date.now() };
-      api('/api/manga/progress', { ...jsonPost({ chapterId: ch.chapter.id, page: spot.page, pages: ch.pages.length, pos: spot.pos }), keepalive: leaving })
+      saving = api('/api/manga/progress', { ...jsonPost({ chapterId: ch.chapter.id, page: spot.page, pages: ch.pages.length, pos: spot.pos }), keepalive: leaving })
         .catch(() => { saved.page = -1; });
+      return saving;
     }
     const leave = () => { if (document.visibilityState === 'hidden') flush(true); };
     const gone = () => flush(true);
@@ -1122,7 +1143,13 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
     return {
       go,
-      close() { pin = null; flush(); document.removeEventListener('keydown', keys, true); document.removeEventListener('visibilitychange', leave); window.removeEventListener('pagehide', gone); for (const o of observers) o.disconnect(); onClose(); },
+      close() {
+        pin = null;
+        const p = flush();
+        const last = ch && saved.page >= 0 ? { series: { ...hint, ...ch.series, cover: `/api/manga/cover/${ch.series.id}` }, chapter: { id: ch.chapter.id, name: ch.chapter.name },
+          page: saved.page, pages: ch.pages.length, done: saved.page >= ch.pages.length - 1, next: ch.next } : null;
+        document.removeEventListener('keydown', keys, true); document.removeEventListener('visibilitychange', leave); window.removeEventListener('pagehide', gone); for (const o of observers) o.disconnect(); onClose(p, last);
+      },
     };
   }
 
