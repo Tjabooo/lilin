@@ -51,7 +51,7 @@ const db = () => {
   return d;
 };
 const off = () => process.env.BOOK_ART === 'off' || !booksConfig().lookup;
-const keyOf = (title, author, lang) => `${storeFor(lang)}|${normTitle(title)}|${lastName(author)}`;
+export const keyOf = (title, author, lang) => `${storeFor(lang)}|${normTitle(title)}|${lastName(author)}`;
 
 // What's known already: a URL, null for "Apple has none", undefined for "not asked yet".
 function known(key) {
@@ -62,7 +62,9 @@ function known(key) {
 }
 
 // One lookup at a time, GAP apart; a refusal from Apple (403/429) pauses the queue for a few minutes.
-const queue = new Map(); // key → { title, author, lang, waiters[] }
+// Turns: library covers someone waits for (2), then Discover's home screen (1), then everything else (0); oldest first within each.
+const queue = new Map(); // key → { title, author, lang, pri, waiters[] }
+const next = () => { let best = null; for (const e of queue) if (!best || e[1].pri > best[1].pri) best = e; return best; };
 let running = false, pausedUntil = 0, lastAt = 0;
 async function ask(title, author, lang) {
   const u = new URL(API);
@@ -80,7 +82,7 @@ function run() {
     while (queue.size) {
       const wait = Math.max(GAP - (Date.now() - lastAt), pausedUntil - Date.now(), 0);
       if (wait) await new Promise((r) => setTimeout(r, wait));
-      const [key, job] = queue.entries().next().value;
+      const [key, job] = next();
       lastAt = Date.now();
       let url;
       try { url = await ask(job.title, job.author, job.lang); }
@@ -91,29 +93,24 @@ function run() {
     }
   })().catch(() => {}).finally(() => { running = false; });
 }
-function enqueue(title, author, lang, waiter = null) {
+function enqueue(title, author, lang, pri, waiter = null) {
   const key = keyOf(title, author, lang);
-  const job = queue.get(key) || { title, author, lang, waiters: [] };
-  if (waiter) job.waiters.push(waiter);
-  if (waiter) {
-    // A library cover someone is waiting for goes ahead of Discover's cards.
-    const rest = [...queue].filter(([k]) => k !== key);
-    queue.clear();
-    queue.set(key, job);
-    for (const [k, v] of rest) queue.set(k, v);
-  } else if (!queue.has(key)) {
-    if (queue.size >= 400) return; // a flood of cards: the rest get their turn on a later visit
-    queue.set(key, job);
+  const job = queue.get(key);
+  if (job) { job.pri = Math.max(job.pri, pri); if (waiter) job.waiters.push(waiter); }
+  else {
+    if (queue.size >= 400 && pri === 0) return; // a flood of cards: the rest get their turn on a later visit
+    queue.set(key, { title, author, lang, pri, waiters: waiter ? [waiter] : [] });
   }
   run();
 }
 
 // For lists (Discover): the better cover if it's known, else null now and a lookup queued for next time.
-export function betterCover(title, author, lang) {
+// home: a card on Discover's front page (looked up before genre and search cards).
+export function betterCover(title, author, lang, { home = false } = {}) {
   if (!title || off()) return null;
   const key = keyOf(title, author, lang);
   const got = known(key);
-  if (got === undefined) enqueue(title, author, lang);
+  if (got === undefined) enqueue(title, author, lang, home ? 1 : 0);
   return got || null;
 }
 // For the library: waits for the answer (in turn with the rest).
@@ -121,5 +118,5 @@ export function findCover(title, author, lang) {
   if (!title || off()) return Promise.resolve(null);
   const got = known(keyOf(title, author, lang));
   if (got !== undefined) return Promise.resolve(got);
-  return new Promise((resolve) => enqueue(title, author, lang, resolve));
+  return new Promise((resolve) => enqueue(title, author, lang, 2, resolve));
 }

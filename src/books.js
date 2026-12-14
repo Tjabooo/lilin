@@ -748,15 +748,15 @@ function inLibraryByWork(user) {
   return new Map(db().prepare("SELECT ol_id, id FROM books WHERE ol_id IS NOT NULL AND ol_id <> ''").all().filter((r) => mine.has(r.id)).map((r) => [r.ol_id, r.id]));
 }
 // The cover: Apple Books' publisher artwork once it's been looked up (book-art.js), Open Library's until then.
-const shown = (have, lang) => (c) => ({ ...c, cover: artUrl(betterCover(c.title, c.authors?.[0], lang) || c.cover_url), inLibrary: have.get(c.id) || null });
-const showAll = (list, user, lang) => { const f = shown(inLibraryByWork(user), lang); return list.map(f); };
+const shown = (have, lang, home = false) => (c) => ({ ...c, cover: artUrl(betterCover(c.title, c.authors?.[0], lang, { home }) || c.cover_url), inLibrary: have.get(c.id) || null });
+const showAll = (list, user, lang, home = false) => { const f = shown(inLibraryByWork(user), lang, home); return list.map(f); };
 
 // lang: the reading language picked in Discover (book-catalogue.js LANGS, or 'any'; English when unknown).
 export async function catalogueHome(lang, user = null) {
   const d = await catalogue.home(catalogue.cleanLang(lang));
   const src = activeSource();
-  return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(d.hero, user, d.lang), top: showAll(d.top, user, d.lang), trending: showAll(d.trending, user, d.lang),
-    rows: d.rows.map((r) => ({ ...r, items: showAll(r.items, user, d.lang) })) };
+  return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(d.hero, user, d.lang, true), top: showAll(d.top, user, d.lang, true), trending: showAll(d.trending, user, d.lang, true),
+    rows: d.rows.map((r) => ({ ...r, items: showAll(r.items, user, d.lang, true) })) };
 }
 export async function catalogueGenre(id, sort, page, lang, user = null) {
   const d = await catalogue.genre(String(id || ''), String(sort || 'popular'), page, catalogue.cleanLang(lang));
