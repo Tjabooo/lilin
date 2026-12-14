@@ -2,6 +2,10 @@
   "2026-12-14-sharper-films": {
     "title": "Skarpare filmer på stora skärmar",
     "items": {
+      "Quality on the TV": {
+        "title": "Kvalitet på tv:n",
+        "text": "Tryck Ner i tv-appen medan en film spelas: bredvid undertexter och ljud finns nu Kvalitet. Välj en annan kopia av filmen (som 4K eller 1080p) så fortsätter den där du var, eller välj Hämta en skarpare kopia för att ladda ner en bättre."
+      },
       "Sharper copies of small films": {
         "title": "Skarpare kopior av små filmer",
         "text": "Vissa filmer finns här bara som en väldigt liten kopia som ser suddig ut på en tv. När du spelar en sådan på en tv hittar Lilin nu en skarpare kopia i bakgrunden, och den spelas från nästa gång. På en dator erbjuder spelarens Kvalitet-meny Hämta en skarpare kopia för de här filmerna också, även på en 1080p-skärm."

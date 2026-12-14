@@ -5,6 +5,11 @@
   "title": "Sharper films on big screens",
   "items": [
     {
+      "kind": "new",
+      "title": "Quality on the TV",
+      "text": "In the TV app, press Down while a film plays: next to subtitles and audio there's now Quality. Pick another copy of the film (like 4K or 1080p) and it carries on from the same spot, or choose Get a sharper copy to have a better one downloaded."
+    },
+    {
       "kind": "improved",
       "title": "Sharper copies of small films",
       "text": "Some films are here only as a very small copy that looks soft on a TV. When you play one on a TV, Lilin now finds a sharper copy in the background, and it plays from next time. On a computer, the player's Quality menu offers Get a sharper copy for these films too, even on a 1080p screen."
