@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-score-year",
+  "date": "2026-12-14",
+  "title": "Every series shows its score and year",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Score and year next to the cover",
+      "text": "Every series in Comics now shows its star score and the year it started under the name, the same way on every site. Lines like \"Rank: #13 · Rating: 9.67 · Bookmarks: 58.1K\" no longer sit at the top of the description."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-other-names",
   "date": "2026-12-14",
   "title": "Series under another name",

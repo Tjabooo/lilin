@@ -1128,6 +1128,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const chart = s.hint?.key ? s.hint : null;
     const m = chart && d ? { ...d.series, cover: chart.cover || d.series.cover, kind: chart.kind || d.series.kind, status: chart.status || d.series.status } : d?.series || s.hint;
     const meta = d ? descMeta(d.series.description) : null;
+    // Every series gets the same ★ score and year under its name: the chart card's own score (what was tapped),
+    // else the source's, else AniList's; the year from the source, the chart card or AniList.
+    const num = (x) => (x == null || x === '' || !Number(x) ? null : Number(x).toFixed(1));
+    const score = num(chart?.score) ? { value: num(chart.score) } : num(meta?.score) ? { value: num(meta.score), votes: meta.votes } : num(d?.series.score) ? { value: num(d.series.score) } : null;
+    const year = meta?.year || chart?.year || d?.series.year || null;
     const close = h('button', { type: 'button', class: 'mg-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back'));
     const top = h('div', { class: 'mg-s-top' },
       h('img', { class: 'mg-s-bg', src: m.cover, alt: '', decoding: 'async' }),
@@ -1139,9 +1144,9 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           h('h2', { class: 'mg-s-title' }, chartName(s, d) || m.title),
           chartName(s, d) ? h('p', { class: 'mg-s-aka' }, T('Called {0} on {1}', d.series.title, d.series.source)) : null,
           d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, samePeople([d.series.author, d.series.artist].filter(Boolean).map(personName)).join(' · ')) : null,
-          meta && (meta.score || meta.year) ? h('p', { class: 'mg-s-meta' },
-            meta.score ? h('span', { class: 'mg-s-score', title: meta.votes ? T('{0} from {1} ratings', meta.score, meta.votes) : null }, '★ ', meta.score) : null,
-            meta.year ? h('span', {}, meta.year) : null) : null),
+          score || year ? h('p', { class: 'mg-s-meta' },
+            score ? h('span', { class: 'mg-s-score', title: score.votes ? T('{0} from {1} ratings', score.value, score.votes) : null }, '★ ', score.value) : null,
+            year ? h('span', {}, year) : null) : null),
         d ? h('div', { class: 'mg-s-do' }, actions(s), readersRow(s)) : s.error ? null : h('div', { class: 'mg-s-do' }, actionsWaiting())));
     coverTint(s, m.cover);
     const kids = [top];
@@ -1544,6 +1549,15 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (!l) lines.shift();
       else if ((m = l.match(/^[★☆✩✭\s]*(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:\/\s*10)?\s*(?:\((\d[\d,]*)\))?$/)) && /[★☆]/.test(l)) { out.score = m[1].replace(',', '.'); out.votes = m[2] || null; lines.shift(); }
       else if (/^(?:19|20)\d\d$/.test(l)) { out.year = l; lines.shift(); }
+      // "Rank: #13 • Rating: 9.67 • Bookmarks: 58.1K" (Asura): the rating and year are kept, the rest goes.
+      else if (/^(?:[\w ]{2,20}:\s*[^•|:]{1,24}(?:\s*[•|]\s*|$)){2,}$/.test(l) && /\b(?:rating|score|rank|year|released)\s*:/i.test(l)) {
+        for (const [, k, v] of l.matchAll(/([\w ]{2,20}):\s*([^•|]+)/g)) {
+          const n = v.trim();
+          if (/^(?:rating|score)$/i.test(k.trim()) && /^\d{1,2}(?:[.,]\d+)?$/.test(n)) out.score ??= n.replace(',', '.');
+          if (/^(?:year|released|release year)$/i.test(k.trim()) && /^(?:19|20)\d\d$/.test(n)) out.year ??= n;
+        }
+        lines.shift();
+      }
       else break;
     }
     out.text = lines.join('\n').replace(/^\s*from [^\n:]{1,40}:[ \t]*\n/i, '').trim();

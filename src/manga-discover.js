@@ -156,7 +156,7 @@ async function asuraRow(r, page = 1, per = 24) {
 
 // ---------- AniList ----------
 
-const AL_FIELDS = 'id title { english romaji } synonyms countryOfOrigin genres averageScore popularity status chapters coverImage { large color } bannerImage description(asHtml: false)';
+const AL_FIELDS = 'id title { english romaji } synonyms countryOfOrigin genres averageScore popularity status chapters startDate { year } coverImage { large color } bannerImage description(asHtml: false)';
 const AL_SORT = { trending: '[TRENDING_DESC, POPULARITY_DESC]', popular: 'POPULARITY_DESC', rated: 'SCORE_DESC', finished: 'SCORE_DESC' };
 function alArgs(r) {
   const a = ['type: MANGA', 'format_in: [MANGA]', 'isAdult: false', `sort: ${AL_SORT[r.sort]}`];
@@ -175,7 +175,7 @@ export function alCard(m) {
     key: `al:${m.id}`, title: m.title?.english || m.title?.romaji || '', kind: COUNTRY_KIND[m.countryOfOrigin] || 'Manga',
     cover: art(m.coverImage?.large), banner: art(m.bannerImage, true), color: m.coverImage?.color || null,
     genres: (m.genres || []).slice(0, 4), score: m.averageScore ? Math.round(m.averageScore) / 10 : null, readers: m.popularity || null,
-    chapters: m.chapters || null, status: alStatus(m.status), desc: clean(m.description), src: 'AniList', titles,
+    chapters: m.chapters || null, status: alStatus(m.status), year: m.startDate?.year || null, desc: clean(m.description), src: 'AniList', titles,
   };
 }
 // Several rows in one AniList request (aliases), so a whole page costs one call against its rate limit.

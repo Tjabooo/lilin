@@ -13,6 +13,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { database, userById, restrictedIds, isRestricted } from './accounts.js';
+import { anilistQuery } from './anime.js';
 
 const MIN = 60000;
 const DAY_MS = 86400000;
@@ -300,7 +301,8 @@ const db = () => {
       CREATE TABLE IF NOT EXISTS manga_kind (manga_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS manga_rating (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, value INTEGER NOT NULL CHECK (value IN (-1, 1)),
         title TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
-      CREATE INDEX IF NOT EXISTS manga_rating_series ON manga_rating (manga_id);`);
+      CREATE INDEX IF NOT EXISTS manga_rating_series ON manga_rating (manga_id);
+      CREATE TABLE IF NOT EXISTS manga_facts (manga_id INTEGER PRIMARY KEY, year INTEGER, score REAL, at INTEGER NOT NULL);`);
     // pos: how far down the page someone was (0-1), for long strip pages that are screens tall.
     if (!d.prepare('PRAGMA table_info(manga_read)').all().some((c) => c.name === 'pos')) d.exec('ALTER TABLE manga_read ADD COLUMN pos REAL NOT NULL DEFAULT 0');
     ready = true;
@@ -547,6 +549,39 @@ function knownIds() {
   return ids;
 }
 
+// The year and a score for the series page, from AniList (most sources don't give either), kept in manga_facts.
+// A chart card's own AniList entry when it was opened from one, else a title search that has to match exactly.
+const factsJobs = new Map();
+async function anilistFacts(m) {
+  const FIELDS = 'title { english romaji } synonyms startDate { year } averageScore popularity';
+  let link = null;
+  try { link = db().prepare("SELECT key FROM manga_link WHERE manga_id = ? AND key LIKE 'al:%'").get(m.id); } catch { /* no chart links yet */ }
+  let hit = null;
+  if (link) hit = (await anilistQuery(`query($id: Int) { Media(id: $id, type: MANGA) { ${FIELDS} } }`, { id: Number(link.key.slice(3)) }))?.Media;
+  else {
+    const want = titleKey(m.title);
+    const d = await anilistQuery(`query($q: String) { Page(perPage: 8) { media(search: $q, type: MANGA) { ${FIELDS} } } }`, { q: String(m.title).slice(0, 100) });
+    // Short titles match more than one ("orange"): the best known of them.
+    hit = (d?.Page?.media || []).filter((x) => [x.title?.english, x.title?.romaji, ...(x.synonyms || [])].some((t) => t && titleKey(t) === want))
+      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0];
+  }
+  return { year: hit?.startDate?.year || null, score: hit?.averageScore ? hit.averageScore / 10 : null };
+}
+async function seriesFacts(m) {
+  let row = null;
+  try { row = db().prepare('SELECT year, score, at FROM manga_facts WHERE manga_id = ?').get(m.id); } catch { /* not there yet */ }
+  const fresh = row && Date.now() - row.at < (row.year || row.score ? 90 : 7) * DAY_MS;
+  if (!fresh && !factsJobs.has(m.id)) {
+    factsJobs.set(m.id, anilistFacts(m).then((f) => {
+      db().prepare('INSERT OR REPLACE INTO manga_facts (manga_id, year, score, at) VALUES (?, ?, ?, ?)').run(m.id, f.year, f.score, Date.now());
+      return f;
+    }).catch(() => null).finally(() => factsJobs.delete(m.id)));
+  }
+  // The first open waits a moment for the answer; a slow AniList doesn't hold the page up.
+  const f = fresh ? row : await Promise.race([factsJobs.get(m.id), new Promise((ok) => setTimeout(() => ok(null), 2500))]) || row;
+  return { year: f?.year || null, score: f?.score || null };
+}
+
 // A series page: details, every chapter (newest first for the list), the person's place and Follow.
 export async function series(user, id) {
   readAt = Date.now();
@@ -565,13 +600,14 @@ export async function series(user, id) {
   const src = m.source ? sourceName(m.source.displayName) : '';
   const resume = resumeOf(chapters, reads);
   counts.set(id, { at: Date.now(), ...reach(chapters) });
-  const alts = await otherCopies(m).catch(() => []);
+  const [alts, facts] = await Promise.all([otherCopies(m).catch(() => []), seriesFacts(m).catch(() => ({}))]);
   return {
     series: {
       id: m.id, title: m.title, cover: `/api/manga/cover/${m.id}`, description: m.description || '',
       genres: (m.genre || []).filter((g) => !/^(manhwa|manhua|manga|webtoons?)$/i.test(g)),
       kind: kindOf(m.genre, src), status: m.status && m.status !== 'UNKNOWN' ? m.status.toLowerCase() : null,
       author: m.author || null, artist: m.artist && m.artist !== m.author ? m.artist : null, source: src, url: m.realUrl || null,
+      year: facts.year || null, score: facts.score || null,
     },
     chapters: chapters.map((c) => ({ ...chapterOut(c), scanlator: c.scanlator || null, downloaded: c.isDownloaded, read: reads[c.id] || null })).reverse(),
     following: follows(user.id, id),

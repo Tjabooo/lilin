@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-score-year": {
+    "title": "Alla serier visar betyg och år",
+    "items": {
+      "Score and year next to the cover": {
+        "title": "Betyg och år bredvid omslaget",
+        "text": "Alla serier i Comics visar nu sitt stjärnbetyg och året de började under namnet, likadant oavsett sida. Rader som \"Rank: #13 · Rating: 9.67 · Bookmarks: 58.1K\" ligger inte längre överst i beskrivningen."
+      }
+    }
+  },
   "2026-12-14-comics-other-names": {
     "title": "Serier med ett annat namn",
     "items": {
