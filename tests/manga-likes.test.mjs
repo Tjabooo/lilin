@@ -44,3 +44,15 @@ test('manga Popular on Lilin: readers and likes count, your thumbs down stays of
   assert.ok(!manga.popularRows({ id: 9 }, now).some((r) => r.id === 100));
 });
 
+
+test('manga readers: everyone else with their latest chapter, restricted people hidden and blind', () => {
+  // Same database as the test above (manga.js makes its tables once).
+  assert.deepEqual(manga.readersOf(1, 7, (id) => `p${id}`), []);
+  const put = accounts.database().prepare('INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, at) VALUES (?, 7, ?, 0, 0, ?, ?)');
+  put.run(1, 100, 1, 10); put.run(2, 100, 1, 20); put.run(2, 105, 0, 30); put.run(3, 101, 1, 25); put.run(4, 90, 1, 5);
+  const name = (id) => `p${id}`;
+  const r = manga.readersOf(1, 7, name);
+  assert.deepEqual(r.map((x) => [x.id, x.chapterId, x.done]), [[2, 105, false], [3, 101, true], [4, 90, true]]);
+  assert.deepEqual(manga.readersOf(1, 7, name, () => null, { hide: new Set([3]) }).map((x) => x.id), [2, 4]);
+  assert.deepEqual(manga.readersOf(1, 7, name, () => null, { blind: true }), []);
+});

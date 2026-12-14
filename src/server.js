@@ -6302,7 +6302,7 @@ async function handleApi(req, res, url) {
       if (p === '/api/manga/home' && req.method === 'GET') return sendJson(res, 200, await manga.home(user, sp.get('source') || null));
       if (p === '/api/manga/browse' && req.method === 'GET') return sendJson(res, 200, await manga.browse(sp.get('source'), sp.get('type'), sp.get('page')));
       if (p === '/api/manga/search' && req.method === 'GET') return sendJson(res, 200, await manga.search(sp.get('q'), sp.get('source') || null));
-      if ((m = p.match(/^\/api\/manga\/series\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.series(user, Number(m[1])));
+      if ((m = p.match(/^\/api\/manga\/series\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, { ...await manga.series(user, Number(m[1])), readers: manga.readersOf(user.id, Number(m[1]), personName, avatarOf, socialSight(user)) });
       if ((m = p.match(/^\/api\/manga\/chapter\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.chapter(user, Number(m[1])));
       if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]));
       if ((m = p.match(/^\/api\/manga\/cover\/(\d{1,9})$/)) && req.method === 'GET') return await manga.cover(res, Number(m[1]));

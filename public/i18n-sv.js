@@ -4195,4 +4195,9 @@ export default {
   "Dense lists with all the facts": "Täta listor med alla fakta",
   "{0} on this device": "{0} på enheten",
   "Save 5 offline": "Spara 5 offline",
+  "{0} reads this too": "{0} läser den också",
+  "{0} is on {1}, and {2} more read this": "{0} är på {1}, och {2} till läser den",
+  "{0} and {1} more read this": "{0} och {1} till läser den",
+  "read {0}": "läst {0}",
+  "Jump to a chapter": "Hoppa till ett kapitel",
 };

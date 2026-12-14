@@ -20,6 +20,23 @@
       }
     }
   },
+  "2026-12-14-comics-colour-strip": {
+    "title": "Seriesidor får färg och en karta",
+    "items": {
+      "Colours from the cover": {
+        "title": "Färger från omslaget",
+        "text": "En series sida tar nu sin färg från omslaget: skenet bakom titeln, stapeln för hur långt du läst och genretaggarna matchar det. Svartvita omslag får en svartvit sida."
+      },
+      "A strip of every chapter": {
+        "title": "En remsa med alla kapitel",
+        "text": "Ovanför kapitellistan finns en remsa med ett streck per kapitel, från äldsta till nyaste. Kapitel du läst lyser, en liten prick visar de som är sparade på enheten och en pil visar var du är. Dra längs den för att hitta ett kapitel och släpp för att hoppa dit i listan."
+      },
+      "See who else is reading": {
+        "title": "Se vilka mer som läser",
+        "text": "Under knapparna ser du vilka mer på Lilin som läser samma serie och vilket kapitel de är på. Tryck på raden för att se alla. Deras ansikten sitter också på kapitelremsan där de är."
+      }
+    }
+  },
   "2026-12-14-comics-front-phone": {
     "title": "Mangas startsida på mobilen",
     "items": {

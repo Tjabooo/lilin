@@ -27,6 +27,28 @@
   ]
 },
 {
+  "id": "2026-12-14-comics-colour-strip",
+  "date": "2026-12-14",
+  "title": "Comic pages get colour and a map",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Colours from the cover",
+      "text": "A comic's page now takes its colour from the cover: the glow behind the title, the progress bar and the genre tags all match it. Black-and-white covers get a black-and-white page."
+    },
+    {
+      "kind": "new",
+      "title": "A strip of every chapter",
+      "text": "Above the chapter list there's a strip with one mark per chapter, oldest to newest. Chapters you've read light up, a small dot shows the ones saved on your device and an arrow shows where you are. Drag along it to find a chapter and let go to jump the list there."
+    },
+    {
+      "kind": "new",
+      "title": "See who else is reading",
+      "text": "Under the buttons you can see who else on Lilin reads the same comic and which chapter they're on. Tap the line to see everyone. Their faces also sit on the chapter strip where they are."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-front-phone",
   "date": "2026-12-14",
   "title": "Comics front page on phones",

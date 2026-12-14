@@ -774,6 +774,17 @@ export function rate(userId, key, value, title = '') {
     ON CONFLICT(user_id, manga_id) DO UPDATE SET value = excluded.value, title = COALESCE(excluded.title, title), at = excluded.at`)
     .run(userId, id, value, name, Date.now());
 }
+// Who else reads a series (the Comics series sheet): each person's latest chapter, most recent first. Restricted
+// people neither show up nor see anyone (friends: Restrict), as with likes.
+export function readersOf(userId, mangaId, nameOf, avatarOf = () => null, sight = {}) {
+  if (sight.blind) return [];
+  return db().prepare('SELECT user_id, chapter_id, done, MAX(at) AS at FROM manga_read WHERE manga_id = ? AND user_id != ? GROUP BY user_id ORDER BY at DESC LIMIT 24')
+    .all(mangaId, userId)
+    .filter((r) => !sight.hide?.has(r.user_id))
+    .map((r) => ({ id: r.user_id, name: nameOf(r.user_id), avatar: avatarOf(r.user_id), chapterId: r.chapter_id, done: Boolean(r.done), at: r.at }))
+    .filter((r) => r.name)
+    .slice(0, 12);
+}
 // Same shape as social.ratingFor: { key, mine, likedBy (names), people ({ id, name, avatar }), likes }.
 export function ratingFor(userId, key, nameOf, avatarOf = () => null, sight = {}) {
   const id = mangaIdOf(key);
