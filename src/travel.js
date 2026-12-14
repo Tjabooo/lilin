@@ -92,6 +92,10 @@ export function videoFilter(video, quality, { tonemap = true } = {}) {
     + 'zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
 }
 
+// libass draws an SRT file onto the frame: plain white text with a thin outline, near the bottom.
+const filterQuote = (v) => String(v).replace(/[\\':,;[\]]/g, (c) => `\\${c}`);
+export const burnFilter = (file) => `subtitles=filename=${filterQuote(file)}:force_style=${filterQuote('Fontsize=17,Outline=1.3,Shadow=0.5,MarginV=16')}`;
+
 // ffmpeg arguments for one travel copy. subs: [{ path, lang }] (SRT files beside the video).
 export function travelArgs({ input, output, info, quality, encoder = 'x264', tonemap = true, hwaccel = false, subs = [], title = '' }) {
   const q = QUALITIES[quality];
@@ -100,14 +104,21 @@ export function travelArgs({ input, output, info, quality, encoder = 'x264', ton
   if (!video) throw new Error('No video stream found.');
   const audios = pickAudio(streams);
   const keptSubs = subs.slice(0, MAX_SUBS);
+  // Audio in another language (Japanese anime): the English subtitles are drawn into the picture (ebi 2026-12-14).
+  // A track inside the file only shows in some players (not Files, Photos or Safari on iPhone, nor Windows Media
+  // Player), and nobody watches these without them. The other languages stay as tracks to switch on.
+  const mainAudio = lang3(audios[0]?.tags?.language);
+  const burn = mainAudio !== 'eng' && mainAudio !== 'und' ? keptSubs.find((s) => lang3(s.lang) === 'eng') : null;
+  const soft = keptSubs.filter((s) => s !== burn);
   const args = ['-hide_banner', '-nostdin', '-y'];
   if (hwaccel) args.push('-hwaccel', 'auto');
   args.push('-i', input);
-  for (const s of keptSubs) args.push('-i', s.path);
+  for (const s of soft) args.push('-i', s.path);
   args.push('-map', `0:${video.index}`);
   for (const a of audios) args.push('-map', `0:${a.index}`);
-  keptSubs.forEach((_, i) => args.push('-map', `${i + 1}:0`));
-  args.push('-map_metadata', '-1', '-map_chapters', '0', '-vf', videoFilter(video, quality, { tonemap }));
+  soft.forEach((_, i) => args.push('-map', `${i + 1}:0`));
+  const vf = videoFilter(video, quality, { tonemap }) + (burn ? `,${burnFilter(burn.path)}` : '');
+  args.push('-map_metadata', '-1', '-map_chapters', '0', '-vf', vf);
   args.push(...(encoder === 'nvenc'
     ? ['-c:v', 'h264_nvenc', '-preset', 'p6', '-tune', 'hq', '-rc', 'vbr', '-b:v', `${q.video}k`, '-maxrate', `${q.max}k`,
       '-bufsize', `${q.max * 2}k`, '-spatial-aq', '1', '-temporal-aq', '1', '-rc-lookahead', '32']
@@ -117,11 +128,7 @@ export function travelArgs({ input, output, info, quality, encoder = 'x264', ton
     args.push(`-c:a:${i}`, 'aac', `-b:a:${i}`, `${q.audio}k`, `-ac:a:${i}`, '2', `-metadata:s:a:${i}`, `language=${a.tags?.language || 'und'}`,
       `-disposition:a:${i}`, i === 0 ? 'default' : '0');
   });
-  // Audio in another language (Japanese anime): the English track is on from the start (ebi 2026-12-14), so a phone
-  // player that doesn't pick subtitles itself still shows them. English audio: all off.
-  const mainAudio = lang3(audios[0]?.tags?.language);
-  const onSub = mainAudio !== 'eng' && mainAudio !== 'und' ? keptSubs.findIndex((s) => lang3(s.lang) === 'eng') : -1;
-  keptSubs.forEach((s, i) => args.push(`-c:s:${i}`, 'mov_text', `-metadata:s:s:${i}`, `language=${lang3(s.lang)}`, `-disposition:s:${i}`, i === onSub ? 'default' : '0'));
+  soft.forEach((s, i) => args.push(`-c:s:${i}`, 'mov_text', `-metadata:s:s:${i}`, `language=${lang3(s.lang)}`, `-disposition:s:${i}`, '0'));
   if (title) args.push('-metadata', `title=${title}`);
   args.push('-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', '-f', 'mp4', output);
   return args;

@@ -59,6 +59,20 @@ test('video filter never upscales and tone-maps HDR', () => {
   assert.match(videoFilter({ color_transfer: 'arib-std-b67' }, 'small'), /tin=arib-std-b67/);
 });
 
+test('Japanese audio: the English subtitles are drawn into the picture, the rest stay tracks', () => {
+  const info = { streams: [{ index: 0, codec_type: 'video', color_transfer: 'bt709' }, { index: 1, codec_type: 'audio', tags: { language: 'jpn' } }] };
+  const args = travelArgs({ input: 'in.mp4', output: 'o.mp4', info, quality: 'small', subs: [{ path: '/t/k.sv.srt', lang: 'sv' }, { path: '/t/k.en.srt', lang: 'en' }] });
+  const s = args.join(' ');
+  assert.match(args[args.indexOf('-vf') + 1], /,subtitles=filename=\/t\/k\.en\.srt:force_style=Fontsize=17\\,/);
+  assert.match(s, /-i in\.mp4 -i \/t\/k\.sv\.srt -map/, 'only Swedish goes in as a track');
+  assert.match(s, /-c:s:0 mov_text -metadata:s:s:0 language=swe/);
+  assert.doesNotMatch(s, /-c:s:1/);
+  // English audio: nothing drawn in.
+  const eng = { streams: [info.streams[0], { index: 1, codec_type: 'audio', tags: { language: 'eng' } }] };
+  const e = travelArgs({ input: 'in.mp4', output: 'o.mp4', info: eng, quality: 'small', subs: [{ path: '/t/k.en.srt', lang: 'en' }] });
+  assert.doesNotMatch(e[e.indexOf('-vf') + 1], /subtitles=/);
+});
+
 test('ffmpeg arguments: H.264 + AAC + mov_text, index at the front', () => {
   const info = { streams: [{ index: 0, codec_type: 'video', color_transfer: 'bt709' }, { index: 1, codec_type: 'audio', tags: { language: 'eng' } },
     { index: 2, codec_type: 'subtitle', codec_name: 'hdmv_pgs_subtitle' }] };
