@@ -1,1 +1,551 @@
-/* Lilin skin: magazine. Loaded instead of phase.css, after every other stylesheet. Scope rules to :root[data-skin="magazine"]. */
+/* Lilin skin: MAGAZINE ("Tidningen"). Editorial print over the same app: a serif for headlines (Fraunces, SIL OFL,
+   self-hosted in skins/magazine/), a clean sans for the interface, thin rules, kicker labels over headings, column rhythm
+   on wide screens. Paper on light presets, newsprint at night on dark ones; the user's accent is the spot colour.
+   Loaded instead of phase.css, after every other stylesheet (ph-select.css still comes after this one: its rules are
+   matched here with :root[data-skin] specificity). magazine.js adds the issue line, the headline text over logos,
+   section kickers and a few labels, all aria-hidden. */
+
+@font-face {
+  font-family: "Mg Fraunces"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(/skins/magazine/fraunces-opsz.woff2) format("woff2-variations"), url(/skins/magazine/fraunces-opsz.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Mg Fraunces"; font-style: italic; font-weight: 100 900; font-display: swap;
+  src: url(/skins/magazine/fraunces-opsz-italic.woff2) format("woff2-variations"), url(/skins/magazine/fraunces-opsz-italic.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ================= tokens ================= */
+:root[data-skin="magazine"] {
+  --mz-serif: "Mg Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --mz-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --display: var(--mz-serif);
+  --body: var(--mz-sans);
+  /* ink and rules */
+  --mz-ink: var(--paper);
+  --mz-rule: color-mix(in srgb, var(--paper) 18%, transparent);
+  --mz-rule-2: color-mix(in srgb, var(--paper) 34%, transparent);
+  --mz-rule-strong: color-mix(in srgb, var(--paper) 82%, transparent);
+  --mz-spot: var(--bulb);
+  /* the spot colour as small text: pulled a little toward the ink, so 11px kickers keep 4.5:1 on every preset */
+  --mz-spot-text: color-mix(in srgb, var(--bulb) 78%, var(--paper));
+  --mz-wash: color-mix(in srgb, var(--paper) 4%, transparent);
+  --mz-kicker: 700 11px/1.2 var(--mz-sans);
+  --mz-track: .16em;
+  /* print is square: tiny radii everywhere the tokens reach */
+  --r-xs: 1px; --r-sm: 2px; --r-md: 2px; --r-lg: 3px;
+  /* no neon: the spot colour never glows */
+  --glow-color: transparent;
+  --glow: none;
+  --ring: 0 0 0 2px var(--velvet), 0 0 0 3.5px var(--paper);
+  --e1: none;
+  --e2: 0 10px 24px -16px var(--shade);
+  --e3: 0 24px 60px -30px rgb(0 0 0 / .6), 0 0 0 1px var(--mz-rule);
+  /* the room is the sheet of paper itself, a faint fibre over it (a fixed layer, painted once) */
+  --room: var(--velvet);
+  --surface-glass: var(--velvet);
+  --surface-solid-glass: var(--velvet);
+  --hairline: var(--mz-rule);
+  --hairline-2: var(--mz-rule-2);
+  /* names PHASE LOCK used to provide; base sheets still read some of them */
+  --ph-you: var(--bulb); --ph-warn: var(--bulb); --ph-film: var(--dust); --ph-lock: var(--paper);
+  --ph-pnl: var(--curtain); --ph-pnl2: var(--seat); --ph-sq: var(--bulb); --ph-pb: var(--bulb);
+  --ph-accent-pic: var(--bulb); --ph-support-pic: #E9DCC9;
+  --t-display: clamp(40px, 24px + 4vw, 104px);
+  /* newsprint fibre: light specks at night, dark ones on paper (painted once, in the fixed room layer) */
+  --mz-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+:root[data-skin="magazine"][data-scheme="light"] {
+  --mz-rule: color-mix(in srgb, var(--paper) 20%, transparent);
+  --mz-rule-2: color-mix(in srgb, var(--paper) 38%, transparent);
+  --mz-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --e3: 0 24px 60px -30px rgb(60 40 20 / .35), 0 0 0 1px var(--mz-rule);
+}
+:root[data-skin="magazine"] body::before { background: var(--mz-grain), var(--velvet); }
+:root[data-skin="magazine"] ::selection { background: color-mix(in srgb, var(--bulb) 30%, transparent); }
+:root[data-skin="magazine"] :focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+:root[data-skin="magazine"] :is(.title-card, .seek):focus-visible { outline: none; }
+
+/* ================= type ================= */
+:root[data-skin="magazine"] .kicker {
+  font: var(--mz-kicker); letter-spacing: var(--mz-track); text-transform: uppercase; color: var(--mz-spot-text);
+}
+:root[data-skin="magazine"] :is(.view-heading, .view-head h2) {
+  font: 600 clamp(34px, 26px + 2.2vw, 64px)/1.02 var(--mz-serif); letter-spacing: -.02em;
+  padding-bottom: 10px; border-bottom: 1px solid var(--mz-rule-strong);
+}
+:root[data-skin="magazine"] .view-head { border-bottom: 1px solid var(--mz-rule-strong); padding-bottom: 10px; }
+:root[data-skin="magazine"] .view-head :is(.view-heading, h2) { border-bottom: 0; padding-bottom: 0; }
+/* the page change: a quiet page turn (opacity + a few px), nothing more */
+:root[data-skin="magazine"] .view { animation: mz-turn 320ms cubic-bezier(.2, .7, .2, 1); }
+@keyframes mz-turn { from { opacity: 0; transform: translateX(10px); } }
+
+/* ================= buttons ================= */
+:root[data-skin="magazine"] :is(.play-btn, .btn-primary) {
+  border-radius: 2px; box-shadow: none; font-family: var(--mz-sans);
+  font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 14px;
+}
+:root[data-skin="magazine"] :is(.play-btn, .btn-primary):hover:not(:disabled) { box-shadow: none; filter: none; background: color-mix(in srgb, var(--bulb) 88%, var(--paper)); }
+:root[data-skin="magazine"] #sheet .sheet-content .play-btn:not(:disabled) { box-shadow: none; }
+:root[data-skin="magazine"] .btn-glass {
+  border-radius: 2px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 14px;
+  color: var(--paper); background: transparent; border: 1px solid var(--mz-rule-strong);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-skin="magazine"] .btn-glass:hover { background: var(--mz-wash); }
+:root[data-skin="magazine"] .chip {
+  border-radius: 2px; background: transparent; border: 1px solid var(--mz-rule-2);
+  font-weight: 600; color: var(--paper);
+}
+:root[data-skin="magazine"] .chip:hover:not(:disabled) { background: var(--mz-wash); border-color: var(--paper); }
+:root[data-skin="magazine"] .chip[aria-pressed="true"] { color: var(--velvet); background: var(--paper); border-color: var(--paper); }
+:root[data-skin="magazine"] .icon-btn { border-radius: 2px; background: color-mix(in srgb, var(--velvet) 80%, transparent); border-color: var(--mz-rule-2); }
+:root[data-skin="magazine"] :is(.retry, .load-more) { border-radius: 2px; background: transparent; border-color: var(--mz-rule-strong); text-transform: uppercase; letter-spacing: .06em; font-size: 14px; }
+:root[data-skin="magazine"] .see-all { font: var(--mz-kicker); letter-spacing: var(--mz-track); text-transform: uppercase; color: var(--paper); border-radius: 0; padding: 12px 2px; }
+:root[data-skin="magazine"] .see-all::after { width: 6px; height: 6px; border-width: 1.5px; }
+:root[data-skin="magazine"] .see-all:hover { color: var(--bulb); }
+/* segmented switches and filter words: words on a rule, the current one underlined in the spot colour */
+:root[data-skin="magazine"] .segmented { padding: 0; gap: 0; background: none; border: 0; border-radius: 0; border-bottom: 1px solid var(--mz-rule); }
+:root[data-skin="magazine"] .segmented button {
+  height: 40px; padding: 0 12px; border-radius: 0; color: var(--dust);
+  font-weight: 600; box-shadow: inset 0 0 0 transparent; transition: color var(--d-1), box-shadow var(--d-1);
+}
+:root[data-skin="magazine"] .segmented button[aria-pressed="true"] { color: var(--paper); background: none; box-shadow: inset 0 -2px 0 var(--bulb); }
+:root[data-skin="magazine"] .quality-rail { border-radius: 2px; background: none; border-color: var(--mz-rule-2); }
+:root[data-skin="magazine"] .quality-rail button { border-radius: 1px; }
+:root[data-skin="magazine"] .carousel-arrow { border-radius: 2px; background: transparent; border-color: var(--mz-rule-2); width: 40px; height: 40px; }
+:root[data-skin="magazine"] .carousel-arrow:hover:not(:disabled) { background: var(--mz-wash); border-color: var(--paper); }
+:root[data-skin="magazine"] .new-badge { border-radius: 0; box-shadow: none; animation: none; font-family: var(--mz-sans); letter-spacing: .1em; }
+:root[data-skin="magazine"] .instant-mark.has-words { border-radius: 0; padding: 0 8px 0 6px; letter-spacing: .08em; text-transform: uppercase; font-size: 10.5px; }
+:root[data-skin="magazine"] .poster > .instant-mark { border-radius: 0; box-shadow: none; width: 22px; height: 22px; top: 0; left: 0; }
+:root[data-skin="magazine"] .poster-progress { left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; background: rgb(255 255 255 / .3); }
+:root[data-skin="magazine"] .poster-progress i { border-radius: 0; box-shadow: none; }
+:root[data-skin="magazine"] .switch > span, :root[data-skin="magazine"] .switch span[aria-hidden] { border-radius: 2px; }
+
+/* ================= masthead (the top bar) ================= */
+:root[data-skin="magazine"] { --mz-issue-h: 26px; }
+:root[data-skin="magazine"] .top::before {
+  opacity: 1; background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-bottom: 1px solid var(--mz-rule-strong);
+}
+:root[data-skin="magazine"] .top::after { display: none; }
+:root[data-skin="magazine"] body.has-billboard:not(.searching) .wordmark .wm { filter: none; }
+:root[data-skin="magazine"] .top-inner { z-index: 2; }
+:root[data-skin="magazine"] .wordmark a { border-radius: 0; }
+/* the issue line under the bar: date · issue · edition, between two rules; it folds away once the page scrolls */
+:root[data-skin="magazine"] .mz-issue {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 1; height: var(--mz-issue-h);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 0 max(var(--gutter), env(safe-area-inset-left, 0px));
+  font: 600 10.5px/1 var(--mz-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--dust);
+  background: var(--velvet); border-bottom: 3px double var(--mz-rule-2);
+  white-space: nowrap; overflow: hidden; pointer-events: none;
+  transition: transform 260ms var(--ease-out), opacity 200ms linear;
+}
+:root[data-skin="magazine"] .mz-issue b { font: italic 500 13px/1 var(--mz-serif); letter-spacing: 0; text-transform: none; color: var(--paper); }
+:root[data-skin="magazine"] .mz-issue i { font-style: normal; color: var(--mz-spot-text); }
+:root[data-skin="magazine"] .mz-issue span { overflow: hidden; text-overflow: ellipsis; }
+:root[data-skin="magazine"].scrolled .mz-issue, :root[data-skin="magazine"] body.searching .mz-issue { transform: translateY(-100%); opacity: 0; }
+@media (max-width: 599px) { :root[data-skin="magazine"] .mz-issue .mz-ed { display: none; } }
+:root[data-skin="magazine"] main { padding-top: calc(var(--safe-top) + var(--head-h) + var(--mz-issue-h) + var(--s3)); }
+:root[data-skin="magazine"] .news-btn { border-radius: 2px; background: transparent; border-color: var(--mz-rule-2); }
+:root[data-skin="magazine"] .news-btn.has-new .news-bulb { box-shadow: none; }
+:root[data-skin="magazine"] .news-btn.has-new .news-bulb::after { display: none; }
+:root[data-skin="magazine"] .news-count { border-radius: 0; }
+:root[data-skin="magazine"] .search-toggle { border-radius: 2px; background: transparent; }
+:root[data-skin="magazine"] .search input { border-radius: 0; background: transparent; border: 0; border-bottom: 1px solid var(--mz-rule-strong); font-family: var(--mz-serif); font-style: italic; }
+:root[data-skin="magazine"] .search input:focus { box-shadow: none; border-bottom-color: var(--bulb); border-bottom-width: 2px; }
+:root[data-skin="magazine"] .search-layer { top: calc(var(--safe-top) + var(--head-h)); background: var(--velvet); }
+:root[data-skin="magazine"] .sr-head { font: var(--mz-kicker); letter-spacing: var(--mz-track); text-transform: uppercase; color: var(--dust); padding-bottom: 8px; border-bottom: 1px solid var(--mz-rule-strong); }
+:root[data-skin="magazine"] .me-btn .face, :root[data-skin="magazine"] .tab-face .face { border-radius: 50%; }
+
+/* phones and tablets: the section bar at the bottom, a folded page edge on top */
+:root[data-skin="magazine"] .tabs {
+  background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-top: 3px double var(--mz-rule-2);
+}
+:root[data-skin="magazine"] .tab { border-radius: 0; font: 600 10.5px/1 var(--mz-sans); letter-spacing: .12em; text-transform: uppercase; }
+:root[data-skin="magazine"] .tab svg { width: 21px; height: 21px; stroke-width: 1.6; }
+:root[data-skin="magazine"] .tab[aria-current="page"] svg { filter: none; color: var(--paper); }
+:root[data-skin="magazine"] .tab[aria-current="page"] span { color: var(--paper); }
+:root[data-skin="magazine"] .tab::before {
+  top: -3px; width: 28px; margin-left: -14px; height: 3px; border-radius: 0; box-shadow: none; transform: scaleX(0); transform-origin: 50% 50%;
+}
+:root[data-skin="magazine"] .tab[aria-current="page"]::before { transform: none; }
+:root[data-skin="magazine"] .tab-dot { border-radius: 0; width: 8px; height: 8px; }
+:root[data-skin="magazine"] .tab[aria-current="page"] .tab-face .face { box-shadow: 0 0 0 2px var(--velvet), 0 0 0 3px var(--paper); }
+
+@media (min-width: 900px) {
+  :root[data-skin="magazine"] { --mz-issue-h: 30px; }
+  :root[data-skin="magazine"] .tabs { border: 0; background: none; gap: 0; }
+  :root[data-skin="magazine"] .tab {
+    height: 44px; padding: 0 14px; font: 600 12.5px/1 var(--mz-sans); letter-spacing: .16em; text-transform: uppercase; color: var(--dust);
+  }
+  :root[data-skin="magazine"] .tab + .tab:not([hidden]) { border-left: 1px solid var(--mz-rule); }
+  :root[data-skin="magazine"] .tab:hover { color: var(--paper); }
+  :root[data-skin="magazine"] .tab::before { top: auto; bottom: 4px; left: 14px; right: 14px; width: auto; margin: 0; height: 2px; }
+  :root[data-skin="magazine"] body.has-billboard .tab { text-shadow: none; }
+  :root[data-skin="magazine"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .tab { color: var(--dust); }
+  :root[data-skin="magazine"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .tab[aria-current="page"],
+  :root[data-skin="magazine"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .tab:hover { color: var(--paper); }
+  :root[data-skin="magazine"] .search input { background: transparent; }
+  :root[data-skin="magazine"] .mz-issue { font-size: 11px; }
+  :root[data-skin="magazine"] .mz-issue b { font-size: 14px; }
+}
+
+/* ================= Discover: the cover story ================= */
+/* the billboard sits under the masthead on the page (not behind it): picture, caption, kicker, headline, deck */
+:root[data-skin="magazine"] .billboard { margin: 0 0 var(--s6); padding-bottom: 46px; border-bottom: 1px solid var(--mz-rule-strong); }
+:root[data-skin="magazine"] .bb-track { align-items: start; }
+:root[data-skin="magazine"] .bb-slide {
+  height: auto; min-height: 0; container-type: normal;
+  display: flex; flex-direction: column;
+}
+:root[data-skin="magazine"] .bb-art {
+  position: relative; inset: auto; flex: none; aspect-ratio: 4 / 3;
+  -webkit-mask-image: none; mask-image: none; background: var(--seat);
+}
+:root[data-skin="magazine"] .bb-art::after { background: none; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); }
+:root[data-skin="magazine"] .bb-img, :root[data-skin="magazine"] .bb-trailer { animation: none !important; translate: none !important; }
+:root[data-skin="magazine"] .bb-copy {
+  position: static; inset: auto; width: auto; display: flex; flex-direction: column; align-items: flex-start; text-align: left;
+  padding: 0; color: var(--paper);
+}
+/* the caption runs under the picture: small italic, a rule under it */
+:root[data-skin="magazine"] .bb-meta {
+  order: -1; align-self: stretch; justify-content: flex-start; margin: 0 0 14px; padding: 8px 0;
+  font: italic 400 13.5px/1.35 var(--mz-serif); color: var(--dust); text-shadow: none;
+  border-bottom: 1px solid var(--mz-rule);
+}
+:root[data-skin="magazine"] .bb-meta .instant-mark { font-style: normal; }
+:root[data-skin="magazine"] .bb-rank { color: var(--mz-spot-text); text-shadow: none; margin: 0 0 6px; font: var(--mz-kicker); letter-spacing: var(--mz-track); }
+:root[data-skin="magazine"] .bb-rank-bulb { width: 18px; height: 2px; border-radius: 0; box-shadow: none; }
+:root[data-skin="magazine"] .bb-title {
+  max-width: none; color: var(--paper); text-shadow: none; text-wrap: balance;
+  font: 700 clamp(40px, 9.6vw, 104px)/.95 var(--mz-serif); letter-spacing: -.03em;
+}
+/* the official logo stays for screen readers; the page sets the name in the house serif (magazine.js) */
+:root[data-skin="magazine"] .bb-title.mz-has-name .bb-logo,
+:root[data-skin="magazine"] #sheet-title.mz-has-name .page-logo {
+  position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; opacity: 0;
+}
+:root[data-skin="magazine"] .mz-name { display: block; }
+/* the deck: the overview in italic serif under the headline */
+:root[data-skin="magazine"] .bb-overview {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  margin: 12px 0 0; max-width: 60ch; color: var(--paper); opacity: .86; text-shadow: none;
+  font: italic 400 17px/1.42 var(--mz-serif);
+}
+:root[data-skin="magazine"] .bb-actions { justify-content: flex-start; margin-top: 18px; }
+@media (max-width: 599px) {
+  :root[data-skin="magazine"] .bb-art { margin: 0 calc(-1 * var(--gutter)); }
+  :root[data-skin="magazine"] .bb-slide { padding: 0 var(--gutter); }
+  :root[data-skin="magazine"] .billboard { margin-inline: calc(-1 * var(--gutter)); }
+  :root[data-skin="magazine"] .bb-actions > * { flex: 1 1 0; }
+}
+/* the pager: page numbers under the story, the current one underlined in the spot colour */
+:root[data-skin="magazine"] .bb-foot {
+  left: var(--gutter); right: var(--gutter); bottom: 0; justify-content: flex-start; gap: 0;
+  border-top: 1px solid var(--mz-rule); padding-top: 2px; counter-reset: mz-page;
+}
+:root[data-skin="magazine"] .bb-bulbs { gap: 0; }
+:root[data-skin="magazine"] .bb-bulb { width: 40px; height: 40px; border-radius: 0; counter-increment: mz-page; place-items: center; }
+:root[data-skin="magazine"] .bb-bulb::before {
+  content: counter(mz-page, decimal-leading-zero); width: auto; height: auto; border: 0; border-radius: 0; box-shadow: none; transform: none;
+  font: 500 15px/1 var(--mz-serif); font-variant-numeric: lining-nums tabular-nums; color: var(--dust);
+  padding: 4px 2px; background: none !important;
+}
+:root[data-skin="magazine"] .bb-bulb[aria-current="true"]::before { color: var(--paper); transform: none; box-shadow: inset 0 -2px 0 var(--bulb); }
+:root[data-skin="magazine"] .bb-bulb:hover::before { color: var(--paper); }
+:root[data-skin="magazine"] .bb-sound { margin-left: auto; border-radius: 2px; }
+@media (min-width: 600px) {
+  /* a spread: the headline column on the left, the picture on the right */
+  :root[data-skin="magazine"] .bb-slide {
+    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 clamp(24px, 3vw, 48px); align-items: end;
+  }
+  :root[data-skin="magazine"] .bb-art { grid-column: 2; grid-row: 1; aspect-ratio: 3 / 2; }
+  :root[data-skin="magazine"] .bb-copy { grid-column: 1; grid-row: 1; width: auto; align-self: stretch; justify-content: flex-end; border-top: 3px solid var(--paper); padding-top: 14px; }
+  :root[data-skin="magazine"] .bb-meta { order: 5; margin: 16px 0 0; border-bottom: 0; border-top: 1px solid var(--mz-rule); }
+  :root[data-skin="magazine"] .bb-title { font-size: clamp(40px, 3.6vw + 18px, 112px); }
+  :root[data-skin="magazine"] .bb-overview { -webkit-line-clamp: 4; font-size: clamp(17px, 15px + .3vw, 21px); }
+  :root[data-skin="magazine"] .bb-foot { left: 0; right: 0; bottom: 0; justify-content: flex-start; }
+}
+@media (min-width: 900px) {
+  :root[data-skin="magazine"] .billboard { margin-top: var(--s2); }
+  :root[data-skin="magazine"] .bb-art { aspect-ratio: 16 / 10; }
+  :root[data-skin="magazine"] .bb-slide.is-active .bb-img { animation: none; }
+  :root[data-skin="magazine"] :is(.btn-primary, .btn-glass) { height: 48px; padding: 0 24px; font-size: 14px; }
+}
+@media (min-width: 1600px) {
+  /* TVs and very wide screens: the picture keeps to the window's height */
+  :root[data-skin="magazine"] .bb-art { aspect-ratio: auto; height: min(32vw, 66vh); }
+}
+:root[data-skin="magazine"] .skel-billboard { height: auto; aspect-ratio: 4 / 3; min-height: 0; background: var(--seat); }
+@media (min-width: 600px) { :root[data-skin="magazine"] .skel-billboard { aspect-ratio: auto; height: clamp(360px, 40vw, 640px); } }
+
+/* the filters under the story: a contents line */
+:root[data-skin="magazine"] .discover-controls { margin-bottom: var(--s6); }
+:root[data-skin="magazine"] .dc-line { gap: 10px; }
+:root[data-skin="magazine"] .genre-chips .chip { min-height: 40px; }
+
+/* ================= sections (rows) ================= */
+/* kicker (magazine.js: the department) · rule · the headline; See all as a small tracked link */
+:root[data-skin="magazine"] .shelf { margin-bottom: clamp(36px, 3vw + 20px, 64px); }
+:root[data-skin="magazine"] .shelf-head {
+  position: relative; align-items: flex-end; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 14px; padding-top: 10px;
+  border-top: 1px solid var(--mz-rule-strong);
+}
+:root[data-skin="magazine"] .shelf-head h3, :root[data-skin="magazine"] .discover-head h3 {
+  font: 600 clamp(24px, 20px + 1vw, 36px)/1.05 var(--mz-serif); letter-spacing: -.015em;
+}
+:root[data-skin="magazine"] .mz-kick {
+  flex-basis: 100%; display: flex; align-items: center; gap: 10px; margin: 0 0 2px;
+  font: var(--mz-kicker); letter-spacing: var(--mz-track); text-transform: uppercase; color: var(--mz-spot-text);
+}
+:root[data-skin="magazine"] .mz-kick::after { content: ""; flex: 1; height: 1px; background: var(--mz-rule); }
+:root[data-skin="magazine"] .mz-kick em { font: italic 500 13px/1 var(--mz-serif); letter-spacing: 0; text-transform: none; color: var(--dust); }
+:root[data-skin="magazine"] .shelf-head > .mz-kick + * { min-width: 0; }
+:root[data-skin="magazine"] .shelf-items { gap: clamp(14px, 1.4vw, 24px); }
+:root[data-skin="magazine"] .shelf-items > li + li { position: relative; }
+:root[data-skin="magazine"] .discover-head { border-bottom: 1px solid var(--mz-rule-strong); padding-bottom: 10px; }
+
+/* ================= cards: prints with a caption ================= */
+:root[data-skin="magazine"] :is(.poster, .wide-art) { border-radius: 0; box-shadow: none; }
+:root[data-skin="magazine"] :is(.poster, .wide-art)::after { box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); }
+:root[data-skin="magazine"] .title-card { border-radius: 0; }
+@media (hover: hover) {
+  :root[data-skin="magazine"] .title-card:hover :is(.poster, .wide-art) { transform: none; box-shadow: none; }
+  :root[data-skin="magazine"] .title-card:hover .name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--bulb); }
+}
+:root[data-skin="magazine"] .title-card:focus-visible :is(.poster, .wide-art) { transform: none; box-shadow: none; outline: 2px solid var(--paper); outline-offset: 3px; }
+:root[data-skin="magazine"] .title-card:active :is(.poster, .wide-art) { transform: scale(.985); }
+:root[data-skin="magazine"] .title-card .name {
+  margin-top: 9px; font: 600 clamp(15px, 14px + .25vw, 18px)/1.18 var(--mz-serif); letter-spacing: -.005em;
+}
+:root[data-skin="magazine"] .title-card .sub { margin-top: 3px; font-size: 12px; letter-spacing: .02em; }
+:root[data-skin="magazine"] .title-card .sub .star { color: var(--paper); }
+:root[data-skin="magazine"] .poster-fallback { font: 600 16px/1.15 var(--mz-serif); background: var(--seat); }
+:root[data-skin="magazine"] .wide-art .play-glyph { border-radius: 0; border-width: 1px; }
+:root[data-skin="magazine"] .dub-mark, :root[data-skin="magazine"] .svt-mark { border-radius: 0 !important; }
+
+/* Moods: tiles as small departments */
+:root[data-skin="magazine"] .vibe-tile { border-radius: 0 !important; }
+
+/* ================= title pages: a feature article ================= */
+:root[data-skin="magazine"] #sheet {
+  background: var(--velvet); border-radius: 0;
+  transform: translateY(0) scale(.995); opacity: 0;
+  transition: opacity 260ms linear, transform 320ms var(--ease-out);
+}
+:root[data-skin="magazine"] #sheet.open { transform: none; opacity: 1; }
+:root[data-skin="magazine"] #sheet .sheet-close { border-radius: 2px; background: var(--velvet); color: var(--paper); border-color: var(--mz-rule-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-skin="magazine"] .sheet-handle { border-radius: 0; height: 3px; }
+/* the picture: a plate with a hairline, no fade into the page */
+:root[data-skin="magazine"] #sheet .sheet-hero:not(.no-image):not(.is-playing) { height: auto; aspect-ratio: 3 / 2; }
+:root[data-skin="magazine"] .sheet-hero .hero-img { -webkit-mask-image: none; mask-image: none; }
+:root[data-skin="magazine"] .sheet-hero::after { background: linear-gradient(to bottom, rgb(var(--picture-dark) / .35), transparent 22%); }
+:root[data-skin="magazine"] #sheet .sheet-hero:not(.no-image):not(.is-playing) + .sheet-content { margin-top: 0; }
+:root[data-skin="magazine"] .trailer-btn { border-radius: 2px; bottom: 14px; text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(var(--picture-dark) / .72); }
+:root[data-skin="magazine"] #sheet .sheet-content { padding-top: 14px; }
+/* kicker over the headline (magazine.js: Film / Series · the year) */
+:root[data-skin="magazine"] .mz-feature-kick {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--mz-rule);
+  font: var(--mz-kicker); letter-spacing: var(--mz-track); text-transform: uppercase; color: var(--mz-spot-text);
+}
+:root[data-skin="magazine"] .mz-feature-kick em { margin-left: auto; font: italic 500 13px/1 var(--mz-serif); letter-spacing: 0; text-transform: none; color: var(--dust); }
+:root[data-skin="magazine"] #sheet .sheet-content > h2 {
+  font: 700 clamp(40px, 6vw + 16px, 92px)/.96 var(--mz-serif); letter-spacing: -.03em; text-shadow: none; text-wrap: balance;
+  color: var(--paper);
+}
+/* the tagline: a pull quote between two rules */
+:root[data-skin="magazine"] .page-tagline {
+  position: relative; margin: 18px 0 4px; padding: 14px 0 14px 34px; max-width: 34ch;
+  font: italic 500 clamp(20px, 17px + .8vw, 28px)/1.22 var(--mz-serif); color: var(--paper); letter-spacing: -.005em;
+  border-top: 1px solid var(--mz-rule-strong); border-bottom: 1px solid var(--mz-rule-strong);
+}
+:root[data-skin="magazine"] .page-tagline::before {
+  content: "\201C"; position: absolute; left: -2px; top: 6px;
+  font: 700 56px/1 var(--mz-serif); color: var(--bulb);
+}
+/* facts: a sidebar box with a label */
+:root[data-skin="magazine"] #sheet .facts {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0; margin: 18px 0; padding: 26px 0 0; position: relative;
+  border-top: 3px solid var(--paper); border-bottom: 1px solid var(--mz-rule-strong);
+  font: 500 14px/1.3 var(--mz-sans); color: var(--paper);
+}
+:root[data-skin="magazine"] #sheet .facts::before {
+  content: attr(data-mz-label); position: absolute; left: 0; top: 8px;
+  font: var(--mz-kicker); letter-spacing: var(--mz-track); text-transform: uppercase; color: var(--dust);
+}
+:root[data-skin="magazine"] #sheet .facts li { padding: 9px 12px 9px 0; border-bottom: 1px dotted var(--mz-rule-2); margin-bottom: -1px; }
+:root[data-skin="magazine"] #sheet .facts li + li::before { display: none; }
+:root[data-skin="magazine"] #sheet .facts .fact-rating { color: var(--paper); font-weight: 700; }
+:root[data-skin="magazine"] #sheet .facts .fact-cert { border: 0; border-bottom: 1px dotted var(--mz-rule-2); border-radius: 0; font-size: inherit; line-height: inherit; }
+:root[data-skin="magazine"] #sheet .facts li.fact-cert { padding: 9px 12px 9px 0; }
+:root[data-skin="magazine"] #sheet .facts :not(li).fact-cert { padding: 0; border: 0; }
+:root[data-skin="magazine"] .ep-score { background: none !important; color: var(--paper) !important; padding: 0 !important; font-weight: 700; }
+:root[data-skin="magazine"] .title-state .instant-mark.has-words { background: none; color: var(--mz-spot-text); padding: 0; height: auto; }
+:root[data-skin="magazine"] .title-bar { gap: 10px; }
+:root[data-skin="magazine"] .title-bar .play-btn { flex: 1 1 100%; max-width: 420px; }
+@media (min-width: 600px) { :root[data-skin="magazine"] .title-bar .play-btn { flex: 0 0 auto; } }
+:root[data-skin="magazine"] :is(.row-more-btn, .thumb, .rate-review) { border-radius: 2px; }
+:root[data-skin="magazine"] .row-menu { border-radius: 2px; }
+/* the overview: the body copy, with a drop cap */
+:root[data-skin="magazine"] #sheet .overview {
+  margin: 22px 0 26px; max-width: 62ch; opacity: 1;
+  font: 400 clamp(17px, 16px + .2vw, 19px)/1.6 var(--mz-serif); color: var(--paper);
+}
+:root[data-skin="magazine"] #sheet .overview::first-letter {
+  float: left; margin: 6px 10px 0 0; padding: 0;
+  font: 700 4.1em/.8 var(--mz-serif); color: var(--bulb);
+}
+/* section heads on the page: a rule and the word in caps */
+:root[data-skin="magazine"] #sheet .sheet-content h3,
+:root[data-skin="magazine"] #sheet .page-section .shelf-head h3 {
+  margin: 34px 0 14px; padding-top: 10px; border-top: 3px solid var(--paper);
+  font: 600 clamp(24px, 20px + .9vw, 32px)/1.1 var(--mz-serif); letter-spacing: -.01em;
+}
+:root[data-skin="magazine"] #sheet .page-section .shelf-head { border-top: 0; padding-top: 0; }
+:root[data-skin="magazine"] #sheet .page-section .shelf-head h3 { margin: 0; flex: 1; }
+:root[data-skin="magazine"] #sheet .reviews-head h3 { flex: 1; }
+/* episodes: a table of contents */
+:root[data-skin="magazine"] .season-chips { gap: 0; border-bottom: 1px solid var(--mz-rule); margin-bottom: 10px; }
+:root[data-skin="magazine"] .season-chips .chip {
+  border: 0; border-radius: 0; background: none; color: var(--dust); padding: 0 12px; min-height: 44px;
+  font: 500 16px/1 var(--mz-serif);
+}
+:root[data-skin="magazine"] .season-chips .chip[aria-pressed="true"] { color: var(--paper); background: none; box-shadow: inset 0 -2px 0 var(--bulb); }
+:root[data-skin="magazine"] .season-head .muted { font: italic 400 15px/1.3 var(--mz-serif); }
+:root[data-skin="magazine"] .episode-list { gap: 0; border-top: 1px solid var(--mz-rule-strong); }
+:root[data-skin="magazine"] .ep {
+  background: none !important; border-radius: 0 !important; box-shadow: none !important;
+  padding: 14px 0 !important; border-bottom: 1px solid var(--mz-rule);
+}
+:root[data-skin="magazine"] .ep-title { font: 600 18px/1.2 var(--mz-serif); letter-spacing: -.005em; font-variant-numeric: lining-nums; }
+:root[data-skin="magazine"] .ep-meta { font-size: 12.5px; letter-spacing: .02em; }
+:root[data-skin="magazine"] .ep-score { border-radius: 0 !important; }
+:root[data-skin="magazine"] .ep-overview { font-size: 14.5px; line-height: 1.5; }
+:root[data-skin="magazine"] .ep.is-mine .ep-title::after, :root[data-skin="magazine"] .ep .ep-title { color: var(--paper); }
+:root[data-skin="magazine"] .ep-credits summary { font: var(--mz-kicker); letter-spacing: var(--mz-track); text-transform: uppercase; color: var(--dust); }
+/* cast: a credits column (name · role) instead of a row of faces */
+:root[data-skin="magazine"] #sheet .cast-rail {
+  display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 0 28px; margin-inline: 0; padding-inline: 0; overflow: visible; -webkit-mask-image: none; mask-image: none;
+}
+:root[data-skin="magazine"] #sheet .cast-rail li { border-bottom: 1px dotted var(--mz-rule-2); }
+:root[data-skin="magazine"] #sheet .cast-person {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; align-items: center;
+  min-height: 56px; padding: 8px 0; text-align: left; border-radius: 0;
+}
+:root[data-skin="magazine"] #sheet .cast-face { grid-row: 1 / span 2; width: 40px; height: 40px; margin: 0; border-radius: 50%; filter: grayscale(1) contrast(1.05); box-shadow: none !important; transform: none !important; }
+:root[data-skin="magazine"] #sheet .cast-face.no-photo { font-size: 15px; }
+:root[data-skin="magazine"] #sheet .cast-name { align-self: end; font: 600 16px/1.2 var(--mz-serif); }
+:root[data-skin="magazine"] #sheet .cast-role { align-self: start; margin: 1px 0 0; font: italic 400 14px/1.25 var(--mz-serif); -webkit-line-clamp: 1; }
+:root[data-skin="magazine"] #sheet .cast-person:hover .cast-name { color: var(--bulb); }
+:root[data-skin="magazine"] #sheet .cast-person:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+:root[data-skin="magazine"] #sheet .cast-section .carousel-controls { display: none; }
+/* details drawers */
+:root[data-skin="magazine"] .more-details { border-radius: 0 !important; background: none !important; border: 0 !important; border-top: 1px solid var(--mz-rule-strong) !important; border-bottom: 1px solid var(--mz-rule) !important; }
+:root[data-skin="magazine"] .md-summary-title { font: 600 20px/1.2 var(--mz-serif); }
+:root[data-skin="magazine"] .md-summary-sub { font: italic 400 14px/1.3 var(--mz-serif); }
+@media (min-width: 900px) {
+  :root[data-skin="magazine"] #sheet { border-radius: 0; box-shadow: var(--e3); transform: translate(-50%, 0) scale(.995); }
+  :root[data-skin="magazine"] #sheet.open { transform: translate(-50%, 0); }
+  :root[data-skin="magazine"] #sheet .sheet-hero { border-radius: 0; }
+  :root[data-skin="magazine"] #sheet .sheet-hero:not(.no-image):not(.is-playing) { aspect-ratio: auto; height: min(52vh, 540px); }
+  :root[data-skin="magazine"] #sheet .sheet-hero:not(.no-image):not(.is-playing) + .sheet-content { margin-top: 0; }
+  /* the article: headline across, then a body column and a sidebar for the facts */
+  :root[data-skin="magazine"] #sheet .sheet-content {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); column-gap: clamp(28px, 4vw, 64px); padding-top: 22px;
+  }
+  :root[data-skin="magazine"] #sheet .sheet-content > * { grid-column: 1 / -1; }
+  :root[data-skin="magazine"] #sheet .sheet-content > .page-tagline { grid-column: 1; }
+  :root[data-skin="magazine"] #sheet .sheet-content > .facts { grid-column: 2; grid-row: span 4; align-self: start; grid-template-columns: minmax(0, 1fr); margin-top: 18px; }
+  :root[data-skin="magazine"] #sheet .sheet-content > :is(.title-state, .title-bar, .title-reactions, .overview, .watch-box, .transfer-summary) { grid-column: 1; }
+  :root[data-skin="magazine"] #sheet .overview { column-count: 1; }
+  :root[data-skin="magazine"] .ep { grid-template-columns: 200px minmax(0, 1fr) auto; }
+}
+
+/* ================= sheets, dialogs, menus, toasts ================= */
+:root[data-skin="magazine"] .sheet:not(#sheet) { border-radius: 0; background: var(--velvet); border-top: 3px solid var(--paper); }
+@media (min-width: 600px) { :root[data-skin="magazine"] .sheet.picker { border-radius: 0; border: 1px solid var(--mz-rule-strong); border-top: 3px solid var(--paper); } }
+:root[data-skin="magazine"] .sheet-content h2 { font-family: var(--mz-serif); font-weight: 650; letter-spacing: -.02em; }
+:root[data-skin="magazine"] .sheet-content h3 { font-family: var(--mz-serif); font-weight: 600; }
+:root[data-skin="magazine"] .toast {
+  border-radius: 0 !important; background: var(--paper) !important; color: var(--velvet) !important; box-shadow: 0 10px 30px -14px rgb(0 0 0 / .6) !important;
+  border: 0 !important; border-left: 4px solid var(--bulb) !important; font-weight: 600;
+}
+:root[data-skin="magazine"] :is(.row-menu, .cc-menu) { border-radius: 0 !important; background: var(--curtain); border: 1px solid var(--mz-rule-2); box-shadow: 0 16px 40px -20px rgb(0 0 0 / .6); }
+:root[data-skin="magazine"] .row-menu-item { border-radius: 0 !important; }
+:root[data-skin="magazine"] .row-menu-item + .row-menu-item { border-top: 1px solid var(--mz-rule); }
+:root[data-skin="magazine"] .notice h3 { font-family: var(--mz-serif); font-weight: 600; font-size: 26px; }
+:root[data-skin="magazine"] .lilin-sign { display: none; }
+
+/* themed dropdowns (ph-select.css loads after this sheet: these selectors outrank its) */
+:root[data-skin="magazine"] .ph-sel {
+  clip-path: none; background-image: none; border-radius: 0; background-color: transparent;
+  box-shadow: inset 0 -1px 0 var(--mz-rule-strong), inset 0 0 0 1px var(--mz-rule);
+}
+:root[data-skin="magazine"] .ph-sel:hover:not(:disabled) { background-color: var(--mz-wash); }
+:root[data-skin="magazine"] .ph-sel.is-open { box-shadow: inset 0 -2px 0 var(--bulb), inset 0 0 0 1px var(--mz-rule-2); }
+:root[data-skin="magazine"] .ph-sel:focus-visible { box-shadow: inset 0 0 0 2px var(--paper); }
+:root[data-skin="magazine"] .ph-sel-pop { clip-path: none; border-radius: 0; background: var(--curtain); box-shadow: 0 0 0 1px var(--mz-rule-2), 0 18px 40px -20px rgb(0 0 0 / .6); }
+:root[data-skin="magazine"] .ph-sel-pop::after, :root[data-skin="magazine"] .ph-sel-pop::before { background: none !important; clip-path: none !important; box-shadow: inset 0 3px 0 var(--paper); }
+
+/* ================= the player's chrome ================= */
+:root[data-skin="magazine"] .player-bar { background: linear-gradient(rgb(0 0 0 / .8), rgb(0 0 0 / .3) 60%, transparent); }
+:root[data-skin="magazine"] .player-bar .icon-btn { border-radius: 2px; }
+:root[data-skin="magazine"] .player-title { font: 600 clamp(18px, 15px + .6vw, 28px)/1.2 var(--mz-serif); letter-spacing: -.01em; color: #F4EEE6; }
+:root[data-skin="magazine"] .player-title :is(.player-episode, .player-game) { font: italic 400 .8em/1.2 var(--mz-serif); color: rgb(244 238 230 / .8); }
+:root[data-skin="magazine"] .player-controls { background: linear-gradient(transparent, rgb(0 0 0 / .5) 40%, rgb(0 0 0 / .88)); }
+:root[data-skin="magazine"] .player :is(.pc-time) { color: #F4EEE6; font: 500 14px/1 var(--mz-serif); font-variant-numeric: lining-nums tabular-nums; }
+:root[data-skin="magazine"] .seek-track { height: 2px; border-radius: 0; background: rgb(244 238 230 / .25); }
+:root[data-skin="magazine"] :is(.seek:hover, .seek.is-dragging, .seek:focus-visible) .seek-track { height: 4px; }
+:root[data-skin="magazine"] .seek-thumb { width: 3px; height: 16px; margin: -8px 0 0 -1.5px; border-radius: 0; box-shadow: none; transform: scaleY(0); }
+:root[data-skin="magazine"] :is(.seek:hover, .seek.is-dragging, .seek:focus-visible) .seek-thumb { transform: none; }
+:root[data-skin="magazine"] .seek-tip { border-radius: 0; box-shadow: 0 8px 20px rgb(0 0 0 / .5); font-family: var(--mz-serif); font-weight: 600; color: #F4EEE6; background: #141414; border-color: rgb(244 238 230 / .3); }
+:root[data-skin="magazine"] .seek-tip::after { border-radius: 0; }
+:root[data-skin="magazine"] .seek-frame { border-radius: 0; }
+:root[data-skin="magazine"] .player .pc-btn { border-radius: 2px; color: #F4EEE6; }
+:root[data-skin="magazine"] .player-center .pc-btn { border-radius: 50%; }
+:root[data-skin="magazine"] .player-center .pc-big-play { background: rgb(0 0 0 / .45); box-shadow: inset 0 0 0 1px rgb(244 238 230 / .6); }
+:root[data-skin="magazine"] .player .cc-menu { background: #141414; color: #F4EEE6; border-color: rgb(244 238 230 / .2); }
+:root[data-skin="magazine"] .skip-intro { border-radius: 2px !important; text-transform: uppercase; letter-spacing: .08em; font-size: 13px; }
+:root[data-skin="magazine"] .up-next { border-radius: 0 !important; border-top: 3px solid #F4EEE6 !important; }
+:root[data-skin="magazine"] .up-next h2 { font: 600 19px/1.25 var(--mz-serif); }
+:root[data-skin="magazine"] .up-next-label { font: var(--mz-kicker); letter-spacing: var(--mz-track); color: var(--mz-spot-text); }
+:root[data-skin="magazine"] .up-next-actions button { border-radius: 2px; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
+:root[data-skin="magazine"] .watch-start { border-radius: 2px !important; }
+
+/* ================= You ================= */
+:root[data-skin="magazine"] .set-head {
+  margin-top: 34px; padding-top: 10px; border-top: 3px solid var(--paper);
+  font: 600 clamp(22px, 19px + .7vw, 30px)/1.1 var(--mz-serif) !important; letter-spacing: -.01em; text-transform: none;
+}
+:root[data-skin="magazine"] .set-hint { font: italic 400 15px/1.45 var(--mz-serif); }
+:root[data-skin="magazine"] :is(.lrow, .row, .set-row) { border-radius: 0 !important; }
+:root[data-skin="magazine"] .swatches { gap: 10px; }
+:root[data-skin="magazine"] .swatch { border-radius: 0 !important; }
+:root[data-skin="magazine"] :is(.you-tile, .house-tile) { border-radius: 0 !important; }
+
+/* ================= Books, Comics, Anime: the same rules and type over their own layouts ================= */
+:root[data-skin="magazine"] .bk-seg { padding: 0; gap: 0; background: none; border: 0; border-radius: 0; border-bottom: 1px solid var(--mz-rule); }
+:root[data-skin="magazine"] .bk-seg-btn { border-radius: 0; min-height: 40px; background: none !important; color: var(--dust); font-weight: 600; }
+:root[data-skin="magazine"] .bk-seg-btn[aria-selected="true"] { color: var(--paper); box-shadow: inset 0 -2px 0 var(--bulb); }
+
+/* Anime: genres as small set chips */
+:root[data-skin="magazine"] .ani-genre { min-height: 40px; border-radius: 2px; background: transparent; border-color: var(--mz-rule-2); }
+:root[data-skin="magazine"] .ani-genre:hover { border-color: var(--paper); }
+:root[data-skin="magazine"] .ani-tag { border-radius: 0; }
+
+/* ================= profiles: a contributor page ================= */
+:root[data-skin="magazine"] .pf-sec-head { padding: 8px 0 8px; border-top: 3px solid var(--paper); border-bottom: 1px solid var(--mz-rule); }
+:root[data-skin="magazine"] .pf-kicker { font: 600 22px/1.1 var(--mz-serif); letter-spacing: -.01em; text-transform: none; color: var(--paper); }
+:root[data-skin="magazine"] .pf-sec-note { font: italic 400 14px/1.3 var(--mz-serif); }
+
+/* ================= reduced motion: no turns, no fades ================= */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="magazine"] .view { animation: none; }
+  :root[data-skin="magazine"] .mz-issue, :root[data-skin="magazine"] #sheet { transition: none; }
+}
