@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-no-doubles",
+  "date": "2026-12-14",
+  "title": "Books: no more doubles in your library",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Each book shows once",
+      "text": "Adding a book from Discover sometimes put it in your library twice, under two different names. Now each book shows once, and the extra copies are gone. Where you were in it is kept."
+    }
+  ]
+},
+{
   "id": "2026-12-14-phone-full-subs",
   "date": "2026-12-14",
   "title": "Full quality phone copies with subtitles",

@@ -266,6 +266,12 @@ test('the library: scans the watched folder, reads chapters, saves each personâ€
     books.remove(user, emma.id);
     assert.ok(!fs.existsSync(path.join(dir, 'Books', 'Jane Austen - Emma.txt')));
     assert.equal(books.library(user).books.length, 2);
+    // the same file again under another name (a source's own copy) stays out of the library
+    fs.mkdirSync(path.join(dir, 'Books', 'Catalogue'));
+    put('Catalogue/Pride and Prejudice.epub', EPUB());
+    const again = await books.scan();
+    assert.equal(again.duplicates, 1);
+    assert.equal(books.library(user).books.length, 2);
   } finally { process.env = keep; }
 });
 

@@ -137,7 +137,7 @@ export function scan() {
     // What's left in `rows` is gone from disk; one that reappears elsewhere with the same size is a move (keeps
     // its id, so nobody's place is lost).
     const gone = [...rows.values()];
-    let added = 0;
+    let added = 0, dupes = 0;
     for (const f of fresh) {
       const moved = !f.row && gone.find((g) => g.size === f.st.size && g.format === formatFromExt(f.rel));
       if (moved) {
@@ -145,12 +145,15 @@ export function scan() {
         db().prepare('UPDATE books SET path = ?, mtime = ? WHERE id = ?').run(f.rel, Math.round(f.st.mtimeMs), moved.id);
         continue;
       }
+      // The same file again under another name (a source that also drops its own copy in the folder, a second
+      // upload): one book, not two. The extra file stays on disk, out of the library.
+      if (!f.row && await sameFile(f.rel, f.st.size)) { dupes++; continue; }
       await addFile(f.rel, {}, f.st).catch(() => {});
       if (!f.row) added++;
     }
     for (const g of gone) forget(g.id);
     const books = db().prepare('SELECT COUNT(*) AS n FROM books').get().n;
-    lastScan = { at: Date.now(), books, added, removed: gone.length, error: null };
+    lastScan = { at: Date.now(), books, added, removed: gone.length, duplicates: dupes, error: null };
     queueCovers();
     if (busy) scanSoon(8000);
     return lastScan;
@@ -158,6 +161,19 @@ export function scan() {
   return scanning;
 }
 const formatFromExt = (rel) => path.extname(rel).slice(1).toLowerCase();
+
+const fileHash = async (rel) => crypto.createHash('sha1').update(await fsp.readFile(abs(rel))).digest('hex');
+// The library book whose file has exactly these bytes (same size first, so most files are never read twice).
+async function sameFile(rel, size, buf = null) {
+  const peers = db().prepare('SELECT * FROM books WHERE size = ? AND path <> ?').all(size, rel);
+  if (!peers.length) return null;
+  let mine;
+  try { mine = buf ? crypto.createHash('sha1').update(buf).digest('hex') : await fileHash(rel); } catch { return null; }
+  for (const p of peers) {
+    try { if (await fileHash(p.path) === mine) return p; } catch { /* gone */ }
+  }
+  return null;
+}
 
 function forget(id) {
   db().prepare('DELETE FROM books WHERE id = ?').run(id);
@@ -575,6 +591,17 @@ function addFromSourceRaw(user, sid, extra = {}) {
   if (!adding.has(key)) {
     adding.set(key, (async () => {
       const got = await src.downloadBook(sid, { maxBytes: booksConfig().maxBytes });
+      // Already in the library under another name (the source saved its own copy in the folder): use that one.
+      const twin = await sameFile('', got.body.length, got.body);
+      if (twin) {
+        db().prepare('UPDATE books SET source = ?, source_id = ? WHERE id = ?').run(src.name, sid, twin.id);
+        const fill = Object.fromEntries(['title', 'description', 'cover_url', 'ol_id', 'rating', 'rating_count', 'series', 'series_pos']
+          .filter((k) => extra[k] != null && extra[k] !== '').map((k) => [k, extra[k]]));
+        if (extra.authors?.length) fill.authors = JSON.stringify(extra.authors);
+        for (const [k, v] of Object.entries(fill)) db().prepare(`UPDATE books SET ${k} = ? WHERE id = ?`).run(v, twin.id);
+        if (fill.cover_url) { db().prepare('UPDATE books SET has_cover = 0 WHERE id = ?').run(twin.id); queueCovers(); }
+        return rowById(twin.id);
+      }
       // The folder: "the catalogue" → "Catalogue"
       const folder = safeName(src.label.replace(/^the\s+/i, '').replace(/^./, (ch) => ch.toUpperCase()), 'x').replace(/\.x$/, '');
       const name = extra.title ? safeName([extra.authors?.[0], extra.title].filter(Boolean).join(' - '), got.format) : safeName(got.filename, got.format);

@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-no-doubles": {
+    "title": "Böcker: inga dubbletter i biblioteket längre",
+    "items": {
+      "Each book shows once": {
+        "title": "Varje bok syns en gång",
+        "text": "När du lade till en bok från Upptäck hamnade den ibland två gånger i biblioteket, under två olika namn. Nu syns varje bok bara en gång, och de extra kopiorna är borta. Var du var i boken finns kvar."
+      }
+    }
+  },
   "2026-12-14-phone-full-subs": {
     "title": "Mobilkopior i full kvalitet med undertexter",
     "items": {
