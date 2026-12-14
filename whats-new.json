@@ -20,6 +20,11 @@
       "kind": "fix",
       "title": "Discover gets the book you picked",
       "text": "Getting a book from Discover could fetch a different book with a similar title and a near-identical author name, like a spin-off instead of the classic. It now checks the author properly and passes over study guides, annotated editions and spin-offs."
+    },
+    {
+      "kind": "fix",
+      "title": "Classics come as clean editions",
+      "text": "Old books like Frankenstein or Pride and Prejudice now come from Project Gutenberg's proofread editions instead of rough scans with broken words."
     }
   ]
 },

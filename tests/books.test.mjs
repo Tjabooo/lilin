@@ -386,3 +386,15 @@ test('a copy by someone else with the same surname, or a spin-off, is not the bo
   assert.equal(pickCopy([r('mrs', 'Frankenstein', ['Mrs. Shelley'])], book).id, 'mrs', 'surname only still counts');
   assert.equal(pickCopy([r('long', 'Frankenstein or The Modern Prometheus', ['Shelley, M. W.'])], book).id, 'long');
 });
+
+test('Project Gutenberg OPDS search results become book records (classics come from Gutenberg first)', async () => {
+  const { parseGutenbergOpds } = await import('../src/book-sources.js');
+  const xml = `<feed><entry><id>https://www.gutenberg.org/ebooks/search.opds/?sort_order=title</id><title>Sort Alphabetically</title></entry>
+<entry><id>https://www.gutenberg.org/ebooks/84.opds</id><title>Frankenstein; or, The modern Prometheus</title><content type="text">Mary Wollstonecraft Shelley</content></entry>
+<entry><id>https://www.gutenberg.org/ebooks/1342.opds</id><title>Pride &amp; Prejudice</title><content type="text">Austen, Jane</content></entry></feed>`;
+  const got = parseGutenbergOpds(xml, 'https://pg.example');
+  assert.equal(got.length, 2);
+  assert.deepEqual([got[0].id, got[0].format, got[0].download_url], ['84', 'epub', 'https://pg.example/ebooks/84.epub3.images']);
+  assert.equal(got[1].title, 'Pride & Prejudice');
+  assert.deepEqual(got[1].authors, ['Jane Austen']);
+});

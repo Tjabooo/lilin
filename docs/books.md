@@ -98,6 +98,8 @@ Open Library (`BOOKS_LOOKUP`).
 | `BOOKS_LANGS` | `en` | Languages Discover asks Gutendex for, comma-separated (`en,sv`). |
 | `BOOK_PROVIDER` | `gutendex` | `gutendex`, `openlibrary` or `custom`. With only `CUSTOM_PROVIDER_BASE_URL` set, `custom`. |
 | `GUTENDEX_URL` | `https://gutendex.com` | A Gutendex mirror or your own (it's open source). |
+| `BOOKS_CLASSICS` | `on` | Discover takes books first published before 1930 from Project Gutenberg's own search first (proofread EPUBs), whatever `BOOK_PROVIDER` is. `off` skips it. |
+| `GUTENBERG_URL` | `https://www.gutenberg.org` | Where that search and its EPUBs come from. |
 | `OPENLIBRARY_URL` | `https://openlibrary.org` | |
 | `OPENLIBRARY_COVERS_URL` | `https://covers.openlibrary.org` | |
 | `ARCHIVE_URL` | `https://archive.org` | Where Open Library's public-domain scans download from. |

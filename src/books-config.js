@@ -10,6 +10,8 @@
 //   BOOKS_LOOKUP              on | off              look up covers and blurbs for files that have none (Open Library)
 //   BOOK_PROVIDER             gutendex | openlibrary | custom   where Discover searches (default gutendex)
 //   GUTENDEX_URL              https://gutendex.com
+//   BOOKS_CLASSICS            on | off              Discover takes books from before 1930 from Project Gutenberg first
+//   GUTENBERG_URL             https://www.gutenberg.org
 //   OPENLIBRARY_URL           https://openlibrary.org
 //   OPENLIBRARY_COVERS_URL    https://covers.openlibrary.org
 //   ARCHIVE_URL               https://archive.org    where Open Library's public-domain scans download from
@@ -48,9 +50,11 @@ export function booksConfig() {
     maxBytes: Math.max(1, Math.min(2048, Number(env('BOOKS_MAX_MB')) || 100)) * 1024 * 1024,
     langs: list(env('BOOKS_LANGS') || 'en'),
     lookup: !off(env('BOOKS_LOOKUP')),
+    classics: !off(env('BOOKS_CLASSICS')),
     provider,
     urls: {
       gutendex: baseUrl(env('GUTENDEX_URL'), 'https://gutendex.com'),
+      gutenberg: baseUrl(env('GUTENBERG_URL'), 'https://www.gutenberg.org'),
       openlibrary: baseUrl(env('OPENLIBRARY_URL'), 'https://openlibrary.org'),
       covers: baseUrl(env('OPENLIBRARY_COVERS_URL'), 'https://covers.openlibrary.org'),
       archive: baseUrl(env('ARCHIVE_URL'), 'https://archive.org'),

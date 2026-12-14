@@ -180,6 +180,51 @@ export class GutendexProvider extends IBookSourceAdapter {
   }
 }
 
+// ---------- Project Gutenberg itself (classics) ----------
+// gutenberg.org's own OPDS search answers in half a second (Gutendex can take a minute), and its EPUBs are clean,
+// proofread texts. Discover asks it first for books old enough to be out of copyright, whatever BOOK_PROVIDER is,
+// so Frankenstein comes from Gutenberg rather than as a stranger's OCR scan from the custom catalogue.
+const xmlText = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '')
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
+export function parseGutenbergOpds(xml, base = 'https://www.gutenberg.org') {
+  const out = [];
+  for (const [, e] of String(xml || '').matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const id = (e.match(/<id>[^<]*\/ebooks\/(\d{1,9})\.opds<\/id>/) || [])[1];
+    if (!id) continue; // "Sort by…" and other navigation entries
+    const title = xmlText((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1]);
+    const by = xmlText((e.match(/<content[^>]*>([\s\S]*?)<\/content>/) || [])[1]);
+    const rec = toBookRecord({ id, title, authors: by ? by.split(/;\s*/).map(personName) : [],
+      cover_url: `${base}/cache/epub/${id}/pg${id}.cover.medium.jpg`, download_url: `${base}/ebooks/${id}.epub3.images`, format: 'epub' });
+    if (rec) out.push(rec);
+  }
+  return out;
+}
+export class GutenbergProvider extends IBookSourceAdapter {
+  constructor({ baseUrl = 'https://www.gutenberg.org' } = {}) {
+    super('gutenberg', 'Project Gutenberg');
+    this.base = baseUrl;
+  }
+  async search(query, { lang = null } = {}) {
+    const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!q) return { results: [], next: null };
+    const u = new URL(`${this.base}/ebooks/search.opds/`);
+    u.searchParams.set('query', lang && /^[a-z]{2}$/.test(lang) ? `${q} l.${lang}` : q);
+    let r;
+    try { r = await fetch(u.href, { headers: { 'User-Agent': UA, Accept: 'application/atom+xml' }, signal: AbortSignal.timeout(15000) }); }
+    catch { throw fail(502, 'Project Gutenberg isn’t answering. Try again in a bit.'); }
+    if (!r.ok) throw fail(502, `Project Gutenberg answered ${r.status}.`);
+    return { results: parseGutenbergOpds(await r.text(), this.base), next: null };
+  }
+  async getBookDetails(id) {
+    if (!/^\d{1,9}$/.test(String(id))) throw fail(400, 'That isn’t a Project Gutenberg book.');
+    return toBookRecord({ id: String(id), title: `Project Gutenberg #${id}`, download_url: `${this.base}/ebooks/${id}.epub3.images`, format: 'epub' });
+  }
+  async downloadBook(id, { maxBytes } = {}) {
+    return fetchBookFile(await this.getBookDetails(id), { maxBytes });
+  }
+}
+
 // ---------- Open Library ----------
 
 const OL_FIELDS = 'key,title,author_name,cover_i,first_sentence,ebook_access,ia,first_publish_year';
@@ -333,3 +378,5 @@ export function activeSource(cfg = booksConfig()) {
 }
 // Open Library for covers and blurbs of files that came without them, whatever Discover uses.
 export const metadataSource = (cfg = booksConfig()) => new OpenLibraryProvider({ baseUrl: cfg.urls.openlibrary, coversUrl: cfg.urls.covers, archiveUrl: cfg.urls.archive });
+// Project Gutenberg for out-of-copyright books, tried before BOOK_PROVIDER (BOOKS_CLASSICS=off skips it).
+export const classicsSource = (cfg = booksConfig()) => (cfg.classics && cfg.urls.gutenberg ? new GutenbergProvider({ baseUrl: cfg.urls.gutenberg }) : null);

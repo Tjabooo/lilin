@@ -14,6 +14,10 @@
       "Discover gets the book you picked": {
         "title": "Upptäck hämtar boken du valde",
         "text": "När du hämtade en bok från Upptäck kunde du få en annan bok med liknande titel och nästan samma författarnamn, till exempel en spin-off i stället för klassikern. Nu kontrolleras författaren ordentligt, och studieguider, kommenterade utgåvor och spin-offs väljs bort."
+      },
+      "Classics come as clean editions": {
+        "title": "Klassiker kommer i rena utgåvor",
+        "text": "Gamla böcker som Frankenstein eller Stolthet och fördom hämtas nu från Project Gutenbergs korrekturlästa utgåvor i stället för skakiga skanningar med trasiga ord."
       }
     }
   },

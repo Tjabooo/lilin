@@ -19,7 +19,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
-import { activeSource, metadataSource, sniffFormat } from './book-sources.js';
+import { activeSource, classicsSource, metadataSource, sniffFormat } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
 import { parseEpub, parseText, parsePdf, chapterHtml, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { shrink } from './manga.js';
@@ -622,8 +622,7 @@ export function addFromSource(user, id) {
 }
 // The source's file for its own id, saved in BOOKS_DIR/<source name> (once, however many ask at the same time).
 // extra: what's already known about the book (Discover's catalogue), over what the source says.
-function addFromSourceRaw(user, sid, extra = {}) {
-  const src = activeSource();
+function addFromSourceRaw(user, sid, extra = {}, src = activeSource()) {
   const have = db().prepare('SELECT * FROM books WHERE source = ? AND source_id = ?').get(src.name, sid);
   if (have) return Promise.resolve(have);
   const key = `${src.name}|${sid}`;
@@ -715,14 +714,27 @@ export async function findCopy(id, lang) {
   const l = catalogue.cleanLang(lang);
   const two = l === 'any' ? 'any' : catalogue.LANGS[l] || null; // what the book source is asked for: 'sv', or 'any'
   if (!/^OL\d{1,12}W$/.test(wid)) throw fail(400, 'That isn’t a book from Discover.');
-  const label = { name: src.name, label: src.label };
+  const own = { name: src.name, label: src.label };
+  const label = (c) => (c?.source === 'gutenberg' ? { name: 'gutenberg', label: 'Project Gutenberg' } : own);
   const hit = copies.get(`${src.name}|${wid}|${l}`);
   if (hit?.pending) return hit.pending;
-  if (hit && Date.now() - hit.at < (hit.copy ? HOUR : 20 * MIN)) return { source: label, copy: hit.copy };
+  if (hit && Date.now() - hit.at < (hit.copy ? HOUR : 20 * MIN)) return { source: label(hit.copy), copy: hit.copy };
   const pending = (async () => {
     const book = await catalogue.details(wid, l);
     let copy = null;
-    if (src.name === 'openlibrary') {
+    // Out of copyright (before 1930): Project Gutenberg's proofread EPUB, when it has the book itself.
+    const pg = book.year && book.year < 1930 && src.name !== 'gutendex' ? classicsSource() : null;
+    if (pg) {
+      const pool = new Map();
+      const surname = (book.authors[0] || '').trim().split(/\s+/).pop() || '';
+      for (const q of [...new Set([book.workTitle, book.title].filter(Boolean).map((t) => `${catalogue.coreTitle(t)} ${surname}`.trim()))]) {
+        const r = await pg.search(q, { lang: two === 'any' ? null : two }).catch(() => null);
+        for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
+      }
+      const best = catalogue.rankCopies([...pool.values()], book)[0];
+      if (best && best.k < 1000) copy = { id: best.r.id, format: best.r.format, source: pg.name, about: 'Project Gutenberg' };
+    }
+    if (copy) { /* found above */ } else if (src.name === 'openlibrary') {
       const rec = await src.getBookDetails(wid).catch(() => null);
       if (rec?.download_url) copy = { id: wid, format: rec.format };
     } else {
@@ -743,7 +755,7 @@ export async function findCopy(id, lang) {
     }
     copies.set(`${src.name}|${wid}|${l}`, { at: Date.now(), copy });
     while (copies.size > 500) copies.delete(copies.keys().next().value);
-    return { source: label, copy };
+    return { source: label(copy), copy };
   })();
   copies.set(`${src.name}|${wid}|${l}`, { ...hit, pending });
   try { return await pending; } catch (e) { copies.delete(`${src.name}|${wid}|${l}`); throw e; }
@@ -760,10 +772,11 @@ export async function addFromCatalogue(user, id, lang) {
   const { copy } = await findCopy(wid, lang);
   if (!copy) throw fail(404, 'No copy of this book was found.');
   const book = await catalogue.details(wid, catalogue.cleanLang(lang));
+  const from = copy.source === 'gutenberg' ? classicsSource() : null;
   const row = await addFromSourceRaw(user, copy.id, {
     title: book.title, authors: book.authors, description: book.description, cover_url: book.cover_url,
     ol_id: book.id, rating: book.rating, rating_count: book.ratings, series: book.series, series_pos: book.seriesPos,
-  });
+  }, from || undefined);
   if (!row.ol_id) db().prepare('UPDATE books SET ol_id = ?, rating = ?, rating_count = ?, meta_at = ? WHERE id = ?').run(book.id, book.rating, book.ratings, Date.now(), row.id);
   shelve(user.id, row.id);
   return card(rowById(row.id), user);

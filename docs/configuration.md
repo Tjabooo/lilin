@@ -284,6 +284,8 @@ The Books tab: a watched folder of EPUB, PDF and TXT files, uploads, Discover (a
 | `BOOKS_LANGS` | `en` | Languages Discover asks Gutendex for, comma-separated. |
 | `BOOK_PROVIDER` | `gutendex` | Discover's source: `gutendex`, `openlibrary` or `custom`. |
 | `GUTENDEX_URL` | `https://gutendex.com` | Gutendex (Project Gutenberg's catalogue API) or a mirror. |
+| `BOOKS_CLASSICS` | `on` | Pre-1930 books in Discover come from Project Gutenberg first. |
+| `GUTENBERG_URL` | `https://www.gutenberg.org` | Project Gutenberg itself (OPDS search + EPUBs). |
 | `OPENLIBRARY_URL` | `https://openlibrary.org` | Open Library. |
 | `OPENLIBRARY_COVERS_URL` | `https://covers.openlibrary.org` | Open Library's covers. |
 | `ARCHIVE_URL` | `https://archive.org` | Where Open Library's public-domain scans download from. |
