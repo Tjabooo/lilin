@@ -4799,6 +4799,9 @@ html.wrapped-on { overflow: hidden; }
 .skin-tip-go:focus-visible, .skin-tip-x:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
 
 /* You → Clean up history (owners, history-cleanup.js): kind filter + search, then one line per title with Remove. */
+/* The page's panel (settingsGroups) has no padding of its own: rows bring theirs, so this page brings its own too
+   (and clears the panel's cut corner, 14px, in the EVA skin). */
+.hc { padding: 18px 16px 6px; }
 .hc-intro { margin: 0 0 var(--s3); max-width: 62ch; }
 .hc-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: var(--s2); }
 .hc-kinds button { height: 34px; padding: 0 13px; font-size: 13px; }
@@ -4807,9 +4810,10 @@ html.wrapped-on { overflow: hidden; }
 .hc-search:focus-visible { outline: 2px solid var(--bulb); outline-offset: 1px; }
 .hc-status { margin: 0 0 var(--s2); font-variant-numeric: tabular-nums; }
 .hc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.hc-item { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); transition: opacity var(--d-2) var(--ease-out); }
+.hc-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); transition: opacity var(--d-2) var(--ease-out); }
 .hc-item .lrow-text { flex: 1 1 auto; min-width: 0; display: grid; }
-.hc-item .set-label, .hc-item .set-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-item .set-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-item:last-child { border-bottom: 0; }
 .hc-art { flex: none; width: 36px; height: 54px; object-fit: cover; border-radius: 4px; background: var(--surface-2); }
 .hc-glyph { display: grid; place-items: center; color: var(--text-3); }
 .hc-glyph svg { width: 18px; height: 18px; }
