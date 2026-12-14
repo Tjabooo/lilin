@@ -194,9 +194,14 @@ test('book pages: the print margin on each side is found, art to the edge is not
     for (let y = 0; y < h; y++) for (let x = left; x < w - right; x++) lum[y * w + x] = (x * 7 + y * 13) % 256;
     return lum;
   };
-  assert.deepEqual(pageMargins(page(6, 0, 0), w, h), { left: 0.06, right: 0 });
-  assert.deepEqual(pageMargins(page(0, 5, 255), w, h), { left: 0, right: 0.05 });
+  // one column of the margin is always kept, so the art's outline is never shaved
+  assert.deepEqual(pageMargins(page(6, 0, 0), w, h), { left: 0.05, right: 0 });
+  assert.deepEqual(pageMargins(page(0, 5, 255), w, h), { left: 0, right: 0.04 });
   assert.deepEqual(pageMargins(page(0, 0, 0), w, h), { left: 0, right: 0 });
   assert.deepEqual(pageMargins(page(1, 1, 255), w, h), { left: 0, right: 0 }); // under 1.5 %: left alone
-  assert.deepEqual(pageMargins(page(40, 0, 255), w, h).left, 0.12); // never more than 12 %
+  assert.deepEqual(pageMargins(page(40, 0, 255), w, h).left, 0.11); // never more than 12 %
+  // A speech bubble hanging past the panel into the margin: its outline (two rows) ends the margin there.
+  const bubble = page(8, 0, 255);
+  for (const y of [60, 80]) for (let x = 3; x < 8; x++) bubble[y * w + x] = 0;
+  assert.deepEqual(pageMargins(bubble, w, h).left, 0.02);
 });

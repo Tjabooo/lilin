@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-bubbles-edge": {
+    "title": "Pratbubblor vid sidkanten",
+    "items": {
+      "Bubbles no longer cut off": {
+        "title": "Bubblor klipps inte längre av",
+        "text": "Mangasidor i serieläsaren får sina vita tryckmarginaler bortklippta så att bilden fyller skärmen. Ibland klipptes då pratbubblor som sticker ut förbi rutan in i marginalen. Nu slutar klippet vid första biten bläck, så bubblor och deras text blir hela."
+      }
+    }
+  },
   "2026-12-14-reader-width-phone": {
     "title": "Sidbredden fungerar på mobilen",
     "items": {

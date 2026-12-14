@@ -64,8 +64,11 @@ export function pageMargins(lum, w, h) {
     for (; n < w * 0.12; x += step, n++) {
       let off = 0;
       for (let y = 0; y < h; y++) if (Math.abs(lum[y * w + x] - bg) > 40) off++;
-      if (off > h * 0.02) break;
+      // Any ink at all ends the margin: speech bubbles hang past the panel border into it, and only their outline and
+      // a few letters reach that far (1 % of the rows), so a looser rule cut them off (ebi, Punpun 12-14).
+      if (off > 0) break;
     }
+    n = Math.max(0, n - 1); // one column of white kept, so an outline is never shaved
     return n / w < 0.015 ? 0 : n / w;
   };
   return { left: side(0, 1), right: side(w - 1, -1) };

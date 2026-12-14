@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-bubbles-edge",
+  "date": "2026-12-14",
+  "title": "Speech bubbles at the page edge",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Bubbles no longer cut off",
+      "text": "Manga pages in the comics reader have their white print margins trimmed so the art fills the screen. That trim sometimes cut into speech bubbles that hang past the panel into the margin. Now it stops at the first bit of ink, so bubbles and their text stay whole."
+    }
+  ]
+},
+{
   "id": "2026-12-14-reader-width-phone",
   "date": "2026-12-14",
   "title": "Page width works on phones",
