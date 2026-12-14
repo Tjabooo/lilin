@@ -401,8 +401,8 @@ export async function home(user, sourceId = null) {
 async function shelf(user) {
   const recentRows = db().prepare(`SELECT manga_id, MAX(at) AS at FROM manga_read WHERE user_id = ? GROUP BY manga_id ORDER BY at DESC LIMIT 24`).all(user.id);
   const followRows = db().prepare('SELECT manga_id, at FROM manga_follow WHERE user_id = ? ORDER BY at DESC').all(user.id);
-  const likedRows = houseLikedRows(user);
-  const ids = [...new Set([...recentRows.map((r) => r.manga_id), ...followRows.map((r) => r.manga_id), ...likedRows.map((r) => r.id)])];
+  const popRows = popularRows(user);
+  const ids = [...new Set([...recentRows.map((r) => r.manga_id), ...followRows.map((r) => r.manga_id), ...popRows.map((r) => r.id)])];
   const cards = await cardsFor(ids).catch(() => new Map());
   const reading = [], following = [];
   for (const r of recentRows) {
@@ -421,13 +421,16 @@ async function shelf(user) {
     following.push({ ...slim(c), unread: unreadAfter(c.chapters, readsOf(user.id, f.manga_id)), total: c.chapters.length });
   }
   following.sort((a, b) => (b.recent[0]?.date || 0) - (a.recent[0]?.date || 0));
-  const liked = likedRows.map((r) => {
+  // Popular on Lilin: names are the other people behind each series (who liked it first, then who read it).
+  const nameOf = (id) => (id === user.id ? null : userById(id)?.name);
+  const popular = popRows.map((r) => {
     const c = cards.get(r.id);
-    const names = r.people.map((id) => (id === user.id ? null : userById(id)?.name)).filter(Boolean);
+    const others = [...new Set([...r.likedBy, ...r.readBy])].filter((id) => id !== user.id);
     return { ...(c ? slim(c) : { id: r.id, title: r.title, cover: `/api/manga/cover/${r.id}`, kind: kindMap().get(r.id) || null, recent: [] }),
-      likes: r.people.length, likedBy: names, youLiked: r.people.includes(user.id) };
+      likes: r.likes, readers: r.readBy.length, likedBy: r.likedBy.map(nameOf).filter(Boolean), people: others.map(nameOf).filter(Boolean),
+      youLiked: r.likedBy.includes(user.id) };
   }).filter((m) => m.title);
-  return { reading: reading.slice(0, 16), following, liked };
+  return { reading: reading.slice(0, 16), following, popular };
 }
 const slim = ({ chapters, ...c }) => c;
 
@@ -787,19 +790,47 @@ export function likedSeries(userId, limit = 24) {
   return db().prepare('SELECT manga_id, title FROM manga_rating WHERE user_id = ? AND value = 1 ORDER BY at DESC LIMIT ?').all(userId, limit)
     .map((r) => ({ id: r.manga_id, title: r.title || '', cover: `/api/manga/cover/${r.manga_id}`, kind: kinds.get(r.manga_id) || null }));
 }
-// Liked on Lilin (the Comics front page): what the house gave a thumbs up, most liked first, then the latest like. The
-// viewer's own thumbs down stay off, and restricted people neither count nor see anyone (friends: Restrict).
-function houseLikedRows(user) {
+// Popular on Lilin (the Comics front page), the same idea as the films and shows shelf (social.popular): series
+// people liked or read lately. A like counts most (everyone's likes share LIKE_BUDGET votes, so one busy person can't
+// fill the row), each reader (a chapter finished in the last 60 days) counts too, and chapters read add a little. At
+// most SOLO_PER_PERSON series only one person backs make it in per person. The viewer's thumbs down stay off, and
+// restricted people neither count nor see anyone (friends: Restrict).
+const LIKE_BUDGET = 5, SOLO_PER_PERSON = 6, POPULAR_DAYS = 60;
+export function popularRows(user, now = Date.now()) {
   if (isRestricted(user)) return [];
   const hide = restrictedIds();
   const gone = dislikedIds(user.id);
-  const by = new Map();
-  for (const r of db().prepare('SELECT manga_id, user_id, title, at FROM manga_rating WHERE value = 1 ORDER BY at DESC').all()) {
-    if (hide.has(r.user_id) || gone.has(r.manga_id)) continue;
-    const o = by.get(r.manga_id) || by.set(r.manga_id, { id: r.manga_id, title: r.title || '', at: r.at, people: [] }).get(r.manga_id);
-    o.people.push(r.user_id);
+  const since = now - POPULAR_DAYS * DAY_MS;
+  const t = new Map();
+  const get = (id) => t.get(id) || t.set(id, { id, title: '', at: 0, likes: 0, dislikes: 0, likeVotes: 0, chapters: 0, likedBy: [], readBy: [] }).get(id);
+  const ratings = db().prepare('SELECT manga_id, user_id, value, title, at FROM manga_rating WHERE at >= ? ORDER BY at DESC').all(since).filter((r) => !hide.has(r.user_id));
+  const likesBy = new Map();
+  for (const r of ratings) if (r.value === 1) likesBy.set(r.user_id, (likesBy.get(r.user_id) || 0) + 1);
+  for (const r of ratings) {
+    const o = get(r.manga_id);
+    if (r.title && !o.title) o.title = r.title;
+    o.at = Math.max(o.at, r.at);
+    if (r.value === 1) { o.likes++; o.likedBy.push(r.user_id); o.likeVotes += Math.min(1, LIKE_BUDGET / likesBy.get(r.user_id)); } else o.dislikes++;
   }
-  return [...by.values()].sort((a, b) => b.people.length - a.people.length || b.at - a.at).slice(0, 24);
+  for (const r of db().prepare('SELECT manga_id, user_id, COUNT(*) AS n, MAX(at) AS at FROM manga_read WHERE done = 1 AND at >= ? GROUP BY manga_id, user_id').all(since)) {
+    if (hide.has(r.user_id)) continue;
+    const o = get(r.manga_id);
+    o.readBy.push(r.user_id); o.chapters += r.n; o.at = Math.max(o.at, r.at);
+  }
+  const solo = new Map();
+  return [...t.values()]
+    .filter((o) => !gone.has(o.id))
+    .map((o) => ({ ...o, score: o.likeVotes * 3 - o.dislikes * 2 + o.readBy.length * 2 + Math.min(o.chapters, 30) * 0.1 }))
+    .filter((o) => o.score > 0 && (o.likes > 0 || o.readBy.length > 0))
+    .sort((a, b) => b.score - a.score || b.at - a.at)
+    .filter((o) => {
+      const backers = new Set([...o.likedBy, ...o.readBy]);
+      if (backers.size !== 1) return true;
+      const [who] = backers;
+      solo.set(who, (solo.get(who) || 0) + 1);
+      return solo.get(who) <= SOLO_PER_PERSON;
+    })
+    .slice(0, 24);
 }
 const dislikedIds = (userId) => new Set(db().prepare('SELECT manga_id FROM manga_rating WHERE user_id = ? AND value = -1').all(userId).map((r) => r.manga_id));
 

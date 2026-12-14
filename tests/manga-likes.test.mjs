@@ -30,3 +30,17 @@ test('manga thumbs: likes are shared, thumbs down stay private, 0 clears', () =>
   assert.throws(() => manga.rate(1, 'movie:603', 1), /series/);
   assert.throws(() => manga.rate(1, 'manga:42', 5), /thumbs/);
 });
+
+test('manga Popular on Lilin: readers and likes count, your thumbs down stays off', () => {
+  const d = accounts.database();
+  const now = Date.now();
+  const read = d.prepare('INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, at) VALUES (?, ?, ?, 0, 0, 1, ?)');
+  read.run(4, 100, 1, now); read.run(5, 100, 2, now); read.run(4, 101, 3, now);
+  const rows = manga.popularRows({ id: 9 }, now);
+  const ids = rows.map((r) => r.id);
+  assert.equal(ids[0], 100); // two readers beat one
+  assert.ok(ids.includes(101) && ids.includes(7));
+  manga.rate(9, 'manga:100', -1);
+  assert.ok(!manga.popularRows({ id: 9 }, now).some((r) => r.id === 100));
+});
+

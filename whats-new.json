@@ -23,8 +23,8 @@
     },
     {
       "kind": "new",
-      "title": "Liked comics on profiles and the Comics page",
-      "text": "Comics you like now show up in the Liked section of your profile, under your films and shows, and tapping one opens it. The Comics front page has a new Liked on Lilin row with what everyone on Lilin gave a thumbs up, most liked first."
+      "title": "Liked comics on profiles, Popular on Lilin for comics",
+      "text": "Comics you like now show up in the Liked section of your profile, under your films and shows, and tapping one opens it. The Comics front page has a Popular on Lilin row, like the one for films and shows: series people here liked or have been reading lately, most popular first."
     }
   ]
 },

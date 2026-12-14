@@ -383,7 +383,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!e?.error) out.push(h('div', { class: 'mg-skel-hero' }));
     if (shelf.reading.length) out.push(shelfGrid('reading', T('Continue reading'), shelf.reading, (m) => continueCard(m)));
     if (shelf.following.length) out.push(rail(T('Following'), shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null))));
-    if (shelf.liked?.length) out.push(rail(T('Liked on Lilin'), shelf.liked.map((m) => posterCard(m, m.likes > 1 ? T('{0} likes', m.likes) : null))));
+    if (shelf.popular?.length) out.push(rail(T('Popular on Lilin'), shelf.popular.map((m) => posterCard(m, m.youLiked ? '♥' : null))));
     if (e?.error) out.push(h('p', { class: 'mg-note' }, e.error));
     else out.push(skeleton());
     const l = latestRail(); if (l) out.push(l);
@@ -440,8 +440,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const r = osRail(shelf.following.map((m) => osPoster(m, { corner: m.unread ? T('{0} new', m.unread) : null, hot: Boolean(m.unread), sub: m.recent?.[0] ? chNo(m.recent[0]) : null })), T('Following'));
       out.push(h('section', { class: 'os-sec' }, osHead('愛読', T('Following'), { lede: T('New chapters download by themselves'), actions: [r.arrows] }), r.ul));
     }
-    const lk = likedOnLilin(shelf);
-    if (lk) out.push(lk);
+    const pop = popularOnLilin(shelf);
+    if (pop) out.push(pop);
     if (dd.top.length) out.push(osRow({ id: dd.topId, title: dd.topTitle, items: dd.top }, '人気', true));
     dd.rows.forEach((r) => out.push(osRow(r)));
     out.push(osBrowse(dd), osCard(shelf));
@@ -609,15 +609,19 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     requestAnimationFrame(upd);
     return { ul, arrows: h('span', { class: 'os-arrows' }, prev, next) };
   }
-  // Liked on Lilin: what the house gave a thumbs up (manga.js houseLikedRows), most liked first. Under each cover:
-  // who liked it (one name, or a count); the corner says when you liked it too.
-  function likedOnLilin(shelf) {
-    const list = shelf.liked || [];
+  // Popular on Lilin: series people liked or read lately (manga.js popularRows), as on the films and shows pages.
+  // Under each cover, who's behind it (one name, two names, or a count); a heart in the corner when you liked it too.
+  function popularOnLilin(shelf) {
+    const list = shelf.popular || [];
     if (!list.length) return null;
-    const who = (m) => (m.likedBy.length === 1 && !m.youLiked ? m.likedBy[0]
-      : m.likedBy.length === 0 ? T('You liked this') : m.likes === 1 ? T('1 like') : T('{0} likes', m.likes));
-    const r = osRail(list.map((m) => osPoster(m, { corner: m.youLiked ? '♥' : null, sub: who(m) })), T('Liked on Lilin'));
-    return h('section', { class: 'os-sec' }, osHead('好評', T('Liked on Lilin'), { lede: T('Thumbs up from everyone on Lilin'), actions: [r.arrows] }), r.ul);
+    const who = (m) => {
+      const n = m.people.length;
+      if (!n) return m.youLiked ? T('You liked this') : T('You read this');
+      if (n <= 2) return (m.likedBy.length ? T('Liked by {0}', m.people.join(', ')) : T('Read by {0}', m.people.join(', ')));
+      return T('{0} people', n);
+    };
+    const r = osRail(list.map((m) => osPoster(m, { corner: m.youLiked ? '♥' : null, sub: who(m) })), T('Popular on Lilin'));
+    return h('section', { class: 'os-sec' }, osHead('好評', T('Popular on Lilin'), { lede: T('What people here like and read'), actions: [r.arrows] }), r.ul);
   }
   function osPoster(m, { corner = null, hot = false, sub = null } = {}) {
     const mark = shelfMark(m.id);
