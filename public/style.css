@@ -417,6 +417,9 @@ body:not(.searching) .search-cancel { display: none; }
 .tab[aria-current="page"] .tab-face .face { box-shadow: 0 0 0 2px var(--velvet), 0 0 0 3.5px var(--bulb); }
 .tab-dot { position: absolute; top: 6px; left: calc(50% + 7px); width: 10px; height: 10px; font-size: 0; background: var(--bulb); border-radius: 50%; box-shadow: 0 0 0 2px var(--velvet); }
 .me-btn .tab-dot { top: 1px; left: auto; right: 1px; }
+/* Books is in beta: a tiny chip on its tab (top-right of the icon on phones, after the label in the header) */
+.tab-beta { position: absolute; top: 3px; left: calc(50% + 5px); padding: 2px 4px; font-size: 8px; font-weight: 800; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--velvet); background: var(--bulb); border-radius: 4px; pointer-events: none; }
+@media (min-width: 900px) { .tab-beta { position: static; margin-left: 6px; font-size: 9px; padding: 3px 5px; } }
 .me-btn > svg { width: 24px; height: 24px; color: var(--text-2); }
 @media (min-width: 900px) { .tab[data-view="you"] { display: none; } .tab-dot { position: static; margin-left: 6px; } .me-btn .tab-dot { position: absolute; } }
 /* A count on a House tool tile (the tab bar's own badge went with the Library tab) */

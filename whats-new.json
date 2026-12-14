@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-beta",
+  "date": "2026-12-14",
+  "title": "Books is in beta",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "A Beta tag on Books",
+      "text": "The Books tab now says Beta, with a short note on the page. It works, but some books may be missing or look a bit off while it's being finished. Tell us in Bugs if something breaks."
+    }
+  ]
+},
+{
   "id": "2026-12-14-hide-manga",
   "date": "2026-12-14",
   "title": "Hide manga on your profile",

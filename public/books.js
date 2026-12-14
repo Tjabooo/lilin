@@ -255,7 +255,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const keep = ae && root.contains(ae) && ae.dataset?.keep ? { key: ae.dataset.keep, pos: ae.selectionStart } : null;
     const seg = h('div', { class: 'bk-seg', role: 'tablist', 'aria-label': T('Books') },
       ...[['library', T('Library')], ['discover', T('Discover')]].map(([id, label]) => h('button', { type: 'button', role: 'tab', class: 'bk-seg-btn', 'aria-selected': String(tab === id), onclick: () => setTab(id) }, label)));
-    const head = h('div', { class: 'bk-head' }, h('div', { class: 'bk-head-row' }, h('h2', { class: 'bk-title' }, T('Books'))), seg);
+    const head = h('div', { class: 'bk-head' }, h('div', { class: 'bk-head-row' }, h('h2', { class: 'bk-title' }, T('Books')), h('b', { class: 'bk-beta' }, T('Beta'))),
+      h('p', { class: 'bk-beta-note' }, T('Books is in beta: some books may be missing, slow to arrive or look a bit off. Tell us in Bugs if something breaks.')), seg);
     root.replaceChildren(h('div', { class: 'bk' }, head, tab === 'library' ? libraryView() : discoverView()));
     if (keep) { const el = root.querySelector(`[data-keep="${keep.key}"]`); el?.focus(); try { el?.setSelectionRange(keep.pos, keep.pos); } catch { /* not a text box */ } }
   }

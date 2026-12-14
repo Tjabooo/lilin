@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-beta": {
+    "title": "Böcker är i beta",
+    "items": {
+      "A Beta tag on Books": {
+        "title": "En Beta-etikett på Böcker",
+        "text": "Fliken Böcker visar nu Beta, med en kort rad på sidan. Den fungerar, men vissa böcker kan saknas eller se lite konstiga ut medan den blir klar. Säg till i Buggar om något går sönder."
+      }
+    }
+  },
   "2026-12-14-hide-manga": {
     "title": "Dölj manga på din profil",
     "items": {

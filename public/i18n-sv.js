@@ -4090,6 +4090,7 @@ export default {
   "{0} is larger than this server allows.": "{0} är större än den här servern tillåter.",
   "{0} didn’t upload: {1}": "{0} laddades inte upp: {1}",
   "Books": "Böcker",
+  "Books is in beta: some books may be missing, slow to arrive or look a bit off. Tell us in Bugs if something breaks.": "Böcker är i beta: vissa böcker kan saknas, dröja eller se lite konstiga ut. Säg till i Buggar om något går sönder.",
   "Uploading {0}": "Laddar upp {0}",
   "Opening your library…": "Öppnar ditt bibliotek…",
   "No books yet": "Inga böcker än",
