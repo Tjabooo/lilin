@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-14-comics-blurb-score",
+  "date": "2026-12-14",
+  "title": "Cleaner blurbs, scores on more series",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "More on every long description",
+      "text": "A series description that runs past a few lines now always has More to open it. Links, shop lists and other names some sites tack on at the end are left out."
+    },
+    {
+      "kind": "improved",
+      "title": "Score and year for more manhwa and manhua",
+      "text": "Series that go by another name elsewhere (Nanhao And Shangfeng is Nan Hao Shang Feng on AniList) now find their star score and year too."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-bubbles-edge",
   "date": "2026-12-14",
   "title": "Speech bubbles at the page edge",

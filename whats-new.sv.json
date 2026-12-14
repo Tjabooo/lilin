@@ -1,4 +1,17 @@
 {
+  "2026-12-14-comics-blurb-score": {
+    "title": "Renare beskrivningar, betyg på fler serier",
+    "items": {
+      "More on every long description": {
+        "title": "Mer på varje lång beskrivning",
+        "text": "En seriebeskrivning som är längre än några rader har nu alltid Mer så att du kan öppna den. Länkar, butikslistor och andra namn som vissa sidor lägger till på slutet visas inte längre."
+      },
+      "Score and year for more manhwa and manhua": {
+        "title": "Betyg och år för fler manhwa och manhua",
+        "text": "Serier som heter något annat på andra ställen (Nanhao And Shangfeng heter Nan Hao Shang Feng på AniList) hittar nu också sitt stjärnbetyg och år."
+      }
+    }
+  },
   "2026-12-14-comics-bubbles-edge": {
     "title": "Pratbubblor vid sidkanten",
     "items": {

@@ -1174,7 +1174,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         const desc = descText;
         const p = h('p', { class: 'mg-desc clamp' }, desc);
         const more = h('button', { type: 'button', class: 'mg-link', onclick: () => { p.classList.toggle('clamp'); more.textContent = p.classList.contains('clamp') ? T('More') : T('Less'); } }, T('More'));
-        kids.push(h('div', { class: 'mg-desc-wrap' }, p, desc.length > 240 ? more : null));
+        // More whenever the text is longer than the clamp shows: measured once it's on screen (a short text on
+        // many lines was clamped with no way to open it, ebi 12-14), with the length as the guess before that.
+        more.hidden = desc.length <= 240 && desc.split('\n').length <= 3;
+        requestAnimationFrame(() => { if (p.isConnected && p.classList.contains('clamp')) more.hidden = p.scrollHeight <= p.clientHeight + 2; });
+        kids.push(h('div', { class: 'mg-desc-wrap' }, p, more));
       }
     }
     // The spinner sits where the chapters will appear, so loading adds below instead of shifting the page.
@@ -1532,8 +1536,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // Source descriptions are often Markdown ("**Links:** [Official](https://…)", "---"): show plain text, no raw URLs.
   const plainDesc = (t) => String(t || '')
+    // MangaDex puts links, shops and other names under a rule ("___"): that part goes, the story stays.
+    .replace(/\n[ \t]*(?:[-*_][ \t]*){3,}\n[\s\S]*$/, (tail) => (/official|raw|buy|links?|alternative|https?:\/\//i.test(tail) ? '' : tail))
     .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, '$1')
     .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/^[ \t]*(?:alt(?:ernative)?[ \t]+)?(?:official|raw|buy|purchase)\b[^:\n]{0,30}:.*(?:\n|$)(?:[ \t]*[-*•].*(?:\n|$))*/gim, '')
     .replace(/^\s*(?:[-*_]\s*){3,}$/gm, '')
     .replace(/^[ \t]*(?:links|official links|where to read|read (?:it )?here)[ \t]*:?[ \t]*\n(?:[ \t]*[-*•].*(?:\n|$))*/gim, '')
     .replace(/^[ \t]*(?:alternative|alternate|other|associated)[ \t]+(?:names?|titles?)[ \t]*:?[ \t]*\n(?:[ \t]*[-*•].*(?:\n|$))*/gim, '')

@@ -303,6 +303,8 @@ const db = () => {
         title TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
       CREATE INDEX IF NOT EXISTS manga_rating_series ON manga_rating (manga_id);
       CREATE TABLE IF NOT EXISTS manga_facts (manga_id INTEGER PRIMARY KEY, year INTEGER, score REAL, at INTEGER NOT NULL);`);
+    // Misses are looked up again once per start (matching gets better: other names since 12-14).
+    d.exec('DELETE FROM manga_facts WHERE year IS NULL AND score IS NULL');
     // pos: how far down the page someone was (0-1), for long strip pages that are screens tall.
     if (!d.prepare('PRAGMA table_info(manga_read)').all().some((c) => c.name === 'pos')) d.exec('ALTER TABLE manga_read ADD COLUMN pos REAL NOT NULL DEFAULT 0');
     ready = true;
@@ -552,21 +554,35 @@ function knownIds() {
 // The year and a score for the series page, from AniList (most sources don't give either), kept in manga_facts.
 // A chart card's own AniList entry when it was opened from one, else a title search that has to match exactly.
 const factsJobs = new Map();
-async function anilistFacts(m) {
+export async function anilistFacts(m) {
   const FIELDS = 'title { english romaji } synonyms startDate { year } averageScore popularity';
   let link = null;
   try { link = db().prepare("SELECT key FROM manga_link WHERE manga_id = ? AND key LIKE 'al:%'").get(m.id); } catch { /* no chart links yet */ }
   let hit = null;
   if (link) hit = (await anilistQuery(`query($id: Int) { Media(id: $id, type: MANGA) { ${FIELDS} } }`, { id: Number(link.key.slice(3)) }))?.Media;
   else {
-    const want = titleKey(m.title);
-    const d = await anilistQuery(`query($q: String) { Page(perPage: 8) { media(search: $q, type: MANGA) { ${FIELDS} } } }`, { q: String(m.title).slice(0, 100) });
-    // Short titles match more than one ("orange"): the best known of them.
-    hit = (d?.Page?.media || []).filter((x) => [x.title?.english, x.title?.romaji, ...(x.synonyms || [])].some((t) => t && titleKey(t) === want))
-      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0];
+    // The source's title first, then the other names the description lists (MangaDex: "Nanhao And Shangfeng" is
+    // "Nan Hao Shang Feng" on AniList, ebi 12-14). Only names in Latin letters; at most three searches.
+    const names = [...new Set([m.title, ...altTitles(m.description)].map((t) => String(t).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim())
+      .filter((t) => factKey(t).length >= 3))].slice(0, 3);
+    const want = new Set(names.map(factKey));
+    for (const q of names) {
+      const d = await anilistQuery(`query($q: String) { Page(perPage: 8) { media(search: $q, type: MANGA) { ${FIELDS} } } }`, { q: q.slice(0, 100) });
+      // Short titles match more than one ("orange"): the best known of them.
+      hit = (d?.Page?.media || []).filter((x) => [x.title?.english, x.title?.romaji, ...(x.synonyms || [])].some((t) => t && want.has(factKey(t))))
+        .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0];
+      if (hit) break;
+    }
   }
   return { year: hit?.startDate?.year || null, score: hit?.averageScore ? hit.averageScore / 10 : null };
 }
+// "Alternative titles:" and the list under it (MangaDex descriptions), markdown or plain.
+export function altTitles(desc) {
+  const m = String(desc || '').match(/(?:alternative|alternate|other|alt)[ \t]+(?:titles?|names?)[ \t]*:?[ \t*_]*\n((?:[ \t]*[-*•].*(?:\n|$))+)/i);
+  return m ? m[1].split('\n').map((l) => l.replace(/^[ \t]*[-*•][ \t]*/, '').replace(/\*\*|__/g, '').trim()).filter(Boolean) : [];
+}
+// titleKey, with "and"/"&" left out: "Nan Hao & Shang Feng" and "Nan Hao and Shang Feng" are one title.
+const factKey = (t) => titleKey(String(t || '').replace(/\s*(?:&|\band\b)\s*/gi, ' '));
 async function seriesFacts(m) {
   let row = null;
   try { row = db().prepare('SELECT year, score, at FROM manga_facts WHERE manga_id = ?').get(m.id); } catch { /* not there yet */ }
