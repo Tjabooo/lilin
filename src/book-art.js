@@ -23,20 +23,53 @@ export function normTitle(t) {
 }
 const lastName = (a) => String(a || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z\s-]/g, ' ').trim().split(/\s+/).pop() || '';
 
-// The best Apple Books match: same title (subtitles and "(Illustrated)" aside), the author's surname in the byline,
-// not a summary or study guide of it.
-export function pickArt(results, title, author) {
-  const want = normTitle(title);
+// Every way a title can be written: whole, before and after a colon ("The Dark Tower III: The Waste Lands"),
+// edition words off ("Deluxe Edition"), spaces out ("Hitch Hiker's" = "Hitchhiker's").
+const ARTICLE = /^(the|a|an|den|det|en|ett|der|die|das|le|la|les|el|los|las)\s+/;
+const EDITION = /\b(?:(?:deluxe|special|anniversary|illustrated|collector s|complete|complete authori[sz]ed|authori[sz]ed|unabridged|annotated|movie tie in|tie in)\s+)+(?:edition|collection|version)\b|\b(?:complete collection|box(?:ed)? set)\b/g;
+export function titleForms(t) {
+  const base = String(t || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s*[([][^()[\]]*[)\]]/g, ' ');
+  const out = [];
+  for (const part of [base, ...base.split(/\s[:–—-]\s|:|\s\/\s/)]) {
+    const n = part.replace(/&/g, ' and ').replace(/[^a-z0-9åäöæøüß]+/g, ' ').replace(EDITION, ' ').trim().replace(ARTICLE, '').trim().replace(/\s+/g, '');
+    if (n.length >= 3 && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+const NUMERALS = /\b(?:\d+|i{1,3}|iv|v|vi{1,3}|ix|x)\b/g;
+const numeralsOf = (t) => (String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').match(NUMERALS) || []).join(' ');
+function closeness(a, b) { // 1 - edit distance / longer length
+  if (!a || !b) return 0;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return 1 - prev[b.length] / Math.max(a.length, b.length);
+}
+
+// The best Apple Books match: the same title in any of its forms, the author's surname in the byline, not a summary
+// or study guide of it. Failing that, a near-identical title ("Th1rteen R3asons Why", "F*ck") by the same author, never
+// a different number in a series. titles: the book's title and any other name it goes by.
+export function pickArt(results, titles, author) {
+  const names = (Array.isArray(titles) ? titles : [titles]).filter(Boolean);
+  const wants = new Set(names.flatMap(titleForms));
   const sur = lastName(author);
-  if (!want) return null;
-  for (const r of results || []) {
-    if (normTitle(r.trackName) !== want) continue;
+  if (!wants.size) return null;
+  const ok = (results || []).filter((r) => {
     const by = String(r.artistName || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    if (sur && sur.length > 1 && !by.includes(sur)) continue;
-    if (/summary|study guide|sparknotes|cliffsnotes|workbook|analysis/i.test(`${r.trackName} ${r.artistName}`)) continue;
-    const art = String(r.artworkUrl100 || r.artworkUrl60 || '');
-    if (!/^https:\/\/[a-z0-9-]+\.mzstatic\.com\//.test(art)) continue;
-    return art.replace(/\/\d+x\d+(bb)?\.(jpg|png|webp)$/i, `/${SIZE}.jpg`);
+    if (sur && sur.length > 1 && !by.includes(sur)) return false;
+    if (/summary|study guide|sparknotes|cliffsnotes|workbook|analysis|coloring book|colouring book/i.test(`${r.trackName} ${r.artistName}`)) return false;
+    return /^https:\/\/[a-z0-9-]+\.mzstatic\.com\//.test(String(r.artworkUrl100 || r.artworkUrl60 || ''));
+  });
+  const big = (r) => String(r.artworkUrl100 || r.artworkUrl60).replace(/\/\d+x\d+(bb)?\.(jpg|png|webp)$/i, `/${SIZE}.jpg`);
+  const exact = ok.find((r) => titleForms(r.trackName).some((f) => wants.has(f)));
+  if (exact) return big(exact);
+  if (!sur || sur.length < 2) return null;
+  for (const r of ok) {
+    const theirs = titleForms(r.trackName)[0];
+    if (names.some((n) => closeness(titleForms(n)[0], theirs) >= 0.86 && numeralsOf(n) === numeralsOf(r.trackName))) return big(r);
   }
   return null;
 }
@@ -66,14 +99,23 @@ function known(key) {
 const queue = new Map(); // key → { title, author, lang, pri, waiters[] }
 const next = () => { let best = null; for (const e of queue) if (!best || e[1].pri > best[1].pri) best = e; return best; };
 let running = false, pausedUntil = 0, lastAt = 0;
-async function ask(title, author, lang) {
-  const u = new URL(API);
-  u.search = new URLSearchParams({ term: [title, author].filter(Boolean).join(' ').slice(0, 200), media: 'ebook', entity: 'ebook', limit: '10', country: storeFor(lang) }).toString();
-  const r = await fetch(u, { headers: { 'User-Agent': 'Lilin (self-hosted media server; book covers)' }, signal: AbortSignal.timeout(15000) });
-  if (r.status === 403 || r.status === 429) { pausedUntil = Date.now() + 5 * 60000; throw new Error('busy'); }
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const d = await r.json();
-  return pickArt(d.results, title, author);
+// Tries the book's own title, then its other name (alt), in the reading language's store; English books also in the
+// UK store ("Philosopher's Stone" is "Sorcerer's Stone" in the US one). Each try waits its turn (GAP).
+async function ask(title, author, lang, alt) {
+  const store = storeFor(lang);
+  const tries = [];
+  for (const t of [title, alt].filter((x, i, a) => x && a.indexOf(x) === i)) for (const c of store === 'us' ? ['us', 'gb'] : [store]) tries.push([t, c]);
+  for (const [i, [t, country]] of tries.entries()) {
+    if (i) { await new Promise((r) => setTimeout(r, GAP)); lastAt = Date.now(); }
+    const u = new URL(API);
+    u.search = new URLSearchParams({ term: [t, author].filter(Boolean).join(' ').slice(0, 200), media: 'ebook', entity: 'ebook', limit: '15', country }).toString();
+    const r = await fetch(u, { headers: { 'User-Agent': 'Lilin (self-hosted media server; book covers)' }, signal: AbortSignal.timeout(15000) });
+    if (r.status === 403 || r.status === 429) { pausedUntil = Date.now() + 5 * 60000; throw new Error('busy'); }
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const got = pickArt((await r.json()).results, [title, alt], author);
+    if (got) return got;
+  }
+  return null;
 }
 function run() {
   if (running) return;
@@ -85,7 +127,7 @@ function run() {
       const [key, job] = next();
       lastAt = Date.now();
       let url;
-      try { url = await ask(job.title, job.author, job.lang); }
+      try { url = await ask(job.title, job.author, job.lang, job.alt); }
       catch { if (Date.now() < pausedUntil) continue; url = undefined; } // refused: try again after the pause; failed: next time
       queue.delete(key);
       if (url !== undefined) db().prepare('INSERT INTO book_art (key, url, at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET url = excluded.url, at = excluded.at').run(key, url, Date.now());
@@ -93,24 +135,24 @@ function run() {
     }
   })().catch(() => {}).finally(() => { running = false; });
 }
-function enqueue(title, author, lang, pri, waiter = null) {
+function enqueue(title, author, lang, pri, waiter = null, alt = null) {
   const key = keyOf(title, author, lang);
   const job = queue.get(key);
   if (job) { job.pri = Math.max(job.pri, pri); if (waiter) job.waiters.push(waiter); }
   else {
     if (queue.size >= 400 && pri === 0) return; // a flood of cards: the rest get their turn on a later visit
-    queue.set(key, { title, author, lang, pri, waiters: waiter ? [waiter] : [] });
+    queue.set(key, { title, author, lang, alt, pri, waiters: waiter ? [waiter] : [] });
   }
   run();
 }
 
 // For lists (Discover): the better cover if it's known, else null now and a lookup queued for next time.
 // home: a card on Discover's front page (looked up before genre and search cards).
-export function betterCover(title, author, lang, { home = false } = {}) {
+export function betterCover(title, author, lang, { home = false, alt = null } = {}) {
   if (!title || off()) return null;
   const key = keyOf(title, author, lang);
   const got = known(key);
-  if (got === undefined) enqueue(title, author, lang, home ? 1 : 0);
+  if (got === undefined) enqueue(title, author, lang, home ? 1 : 0, null, alt);
   return got || null;
 }
 // For the library: waits for the answer (in turn with the rest).

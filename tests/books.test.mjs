@@ -12,7 +12,7 @@ import {
 } from '../src/book-sources.js';
 import { openZip, parseEpub, chapterHtml, parseText, textChapterHtml, pdfString, parsePdf, nameFromFile, joinPath, usableTitle } from '../src/book-files.js';
 import { safeName, seriesFromTitle } from '../src/books.js';
-import { pickArt, normTitle, storeFor } from '../src/book-art.js';
+import { pickArt, normTitle, storeFor, titleForms } from '../src/book-art.js';
 import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES } from '../src/book-catalogue.js';
 import { percentOf, resolveHref, cleanPrefs, bytes, hueOf, groupSeries, seriesKey } from '../public/books.js';
 
@@ -421,4 +421,18 @@ test('covers from Apple Books: same title and author, never a summary, the big s
   assert.equal(normTitle('Pride & Prejudice'), 'pride and prejudice');
   assert.equal(storeFor('swe'), 'se');
   assert.equal(storeFor('any'), 'us');
+});
+
+test('covers: titles written differently still match, other books in a series never do', () => {
+  const r = (trackName, artistName = 'Stephen King') => ({ trackName, artistName, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/P/x.jpg/100x100bb.jpg' });
+  const big = 'https://is1-ssl.mzstatic.com/image/thumb/P/x.jpg/600x900bb.jpg';
+  assert.equal(pickArt([r('The Dark Tower III: The Waste Lands')], 'The Waste Lands', 'Stephen King'), big);
+  assert.equal(pickArt([r('The Dark Tower II: The Drawing of the Three')], 'The Waste Lands', 'Stephen King'), null);
+  assert.equal(pickArt([r('The Dark Tower II')], 'The Dark Tower III', 'Stephen King'), null, 'a different number is a different book');
+  assert.equal(pickArt([r("The Hitchhiker's Guide to the Galaxy", 'Douglas Adams')], "The Hitch Hiker's Guide to the Galaxy", 'Douglas Adams'), big);
+  assert.equal(pickArt([r('Thirteen Reasons Why', 'Jay Asher')], 'Th1rteen r3asons why', 'Jay Asher'), big);
+  assert.equal(pickArt([r('A Good Girl’s Guide to Murder', 'Holly Jackson')], "A Good Girl's Guide to Murder: Deluxe Edition", 'Holly Jackson'), big);
+  assert.equal(pickArt([r('The Alchemist', 'Paulo Coelho')], ['Alchemik', 'The Alchemist'], 'Paulo Coelho'), big, 'the other name counts');
+  assert.equal(pickArt([r('Harry Potter and the Chamber of Secrets', 'J.K. Rowling')], "Harry Potter and the Philosopher's Stone", 'J. K. Rowling'), null);
+  assert.deepEqual(titleForms('The Dark Tower III: The Waste Lands'), ['darktoweriiithewastelands', 'darktoweriii', 'wastelands']);
 });

@@ -748,7 +748,7 @@ function inLibraryByWork(user) {
   return new Map(db().prepare("SELECT ol_id, id FROM books WHERE ol_id IS NOT NULL AND ol_id <> ''").all().filter((r) => mine.has(r.id)).map((r) => [r.ol_id, r.id]));
 }
 // The cover: Apple Books' publisher artwork once it's been looked up (book-art.js), Open Library's until then.
-const shown = (have, lang, home = false) => (c) => ({ ...c, cover: artUrl(betterCover(c.title, c.authors?.[0], lang, { home }) || c.cover_url), inLibrary: have.get(c.id) || null });
+const shown = (have, lang, home = false) => (c) => ({ ...c, cover: artUrl(betterCover(c.title, c.authors?.[0], lang, { home, alt: c.workTitle }) || c.cover_url), inLibrary: have.get(c.id) || null });
 const showAll = (list, user, lang, home = false) => { const f = shown(inLibraryByWork(user), lang, home); return list.map(f); };
 
 // lang: the reading language picked in Discover (book-catalogue.js LANGS, or 'any'; English when unknown).
