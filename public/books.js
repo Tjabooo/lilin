@@ -658,15 +658,23 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   const richText = (text) => String(text).replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_)/)
     .map((part) => /^\*\*.+\*\*$/.test(part) ? h('strong', {}, part.slice(2, -2))
       : /^(\*|_).+(\*|_)$/.test(part) && part.length > 2 ? h('em', {}, part.slice(1, -1)) : part);
+  // The blurb, cut at a few lines with a More only when there really is more (measured once it's on the page).
   const descBlock = (text, cls = '') => {
     if (!text) return null;
     const p = h('p', { class: 'bk-desc clamp' }, richText(text));
-    const more = h('button', { type: 'button', class: 'bk-link bk-more', 'aria-expanded': 'false', onclick: () => {
+    const more = h('button', { type: 'button', class: 'bk-link bk-more', hidden: true, 'aria-expanded': 'false', onclick: () => {
       const open = p.classList.toggle('clamp') === false;
+      p.classList.toggle('is-cut', !open);
       more.setAttribute('aria-expanded', String(open));
       more.firstChild.textContent = open ? T('Less') : T('More');
     } }, h('span', {}, T('More')), h('i', { 'aria-hidden': 'true' }));
-    return h('div', { class: `bk-desc-wrap ${cls}`.trim() }, p, text.length > 280 ? more : null);
+    const check = () => {
+      if (!p.isConnected) return;
+      const cut = p.scrollHeight - p.clientHeight > 4;
+      if (cut) { more.hidden = false; p.classList.add('is-cut'); } else p.classList.remove('clamp');
+    };
+    requestAnimationFrame(() => requestAnimationFrame(check));
+    return h('div', { class: `bk-desc-wrap ${cls}`.trim() }, p, more);
   };
 
   // A book in the library: what it is, Read / Continue, its contents, download, delete.
@@ -675,7 +683,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const s = openSheet(() => {
       const book = d || b;
       const p = book.progress;
-      const kicker = [book.format?.toUpperCase(), book.format === 'pdf' ? (book.parts ? T('{0} pages', book.parts) : null) : book.parts ? T('{0} chapters', book.parts) : null, bytes(book.size)].filter(Boolean).join(' · ');
+      const kicker = null;
       const read = book.broken ? h('p', { class: 'bk-note' }, T('Lilin couldn’t read this file. Download it to open it elsewhere.'))
         : h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(book) }, book.format === 'pdf' ? T('Open') : p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'));
       const actions = h('div', { class: 'bk-row' }, read,
@@ -687,17 +695,25 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
-        // About on the left, contents beside it on wide screens (one under the other on phones).
+        // About on the left (blurb + the file's facts), contents beside it on wide screens (under it on phones).
+        const facts = [
+          [T('Format'), book.format?.toUpperCase()],
+          [book.format === 'pdf' ? T('Pages') : T('Chapters'), book.parts || null],
+          [T('Size'), bytes(book.size)],
+          [T('Added'), fmtDate(d.added)],
+        ].filter(([, v]) => v);
         const about = h('section', { class: 'bk-s-about' },
           d.description ? h('h3', { class: 'bk-s-label' }, T('About this book')) : null,
           descBlock(d.description),
-          h('p', { class: 'bk-note' }, T('Added on {0}', fmtDate(d.added))));
+          h('dl', { class: 'bk-s-facts' }, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v))))));
+        const here = p && !p.done && p.percent >= 1 ? p.chapter : null;
         const toc = d.contents.length ? h('section', { class: 'bk-s-contents' },
           h('h3', { class: 'bk-s-label' }, T('Contents'), h('span', { class: 'bk-count' }, String(d.contents.length))),
           h('ol', { class: 'bk-toc bk-s-toc' }, d.contents.map((c, i) => h('li', {}, h('button', {
-            type: 'button', class: p && p.chapter === c.chapter ? 'is-here' : null, 'aria-current': p && p.chapter === c.chapter ? 'true' : null,
+            type: 'button', class: here === c.chapter ? 'is-here' : null, 'aria-current': here === c.chapter ? 'true' : null,
             onclick: () => openReader(d, { chapter: c.chapter, frag: c.frag }),
-          }, h('span', { class: 'bk-toc-n' }, String(i + 1).padStart(2, '0')), h('span', { class: 'bk-toc-t' }, c.label)))))) : null;
+          }, h('span', { class: 'bk-toc-n' }, String(i + 1).padStart(2, '0')), h('span', { class: 'bk-toc-t' }, c.label),
+            here === c.chapter ? h('span', { class: 'bk-toc-here' }, T('You’re here')) : null))))) : null;
         kids.push(h('div', { class: `bk-s-body bk-pad${toc ? '' : ' is-single'}` }, about, toc));
       }
       return kids;

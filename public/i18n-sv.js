@@ -3886,6 +3886,9 @@ export default {
   "Added {0} to the library": "Lade till {0} i biblioteket",
   "Added on {0}": "Tillagd {0}",
   "About this book": "Om boken",
+  "Format": "Format",
+  "Pages": "Sidor",
+  "You’re here": "Du är här",
   "Deleted {0} from the library": "Raderade {0} från biblioteket",
   "White": "Vitt",
   // books: Discover's catalogue, series, ratings
