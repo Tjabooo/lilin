@@ -855,9 +855,9 @@ function openTravel(file, opener) {
       }),
       h('li', { class: 'row travel-row' },
         h('div', { class: 'row-text' },
-          h('div', { class: 'row-title' }, T('Full quality')),
+          h('div', { class: 'row-title' }, data.original.subsOutside ? T('Original file') : T('Full quality')),
           h('div', { class: 'row-meta' }, [data.original.size && fmtBytes(data.original.size), T('The file as it is, ready now'),
-            data.original.subsOutside && T('No subtitles inside: pick Small or Standard for them')].filter(Boolean).map((t) => h('span', {}, t)))),
+            data.original.subsOutside && T('No subtitles: only for players that load an .srt')].filter(Boolean).map((t) => h('span', {}, t)))),
         h('div', { class: 'row-actions' }, travelLink(data.original.url, undefined, data.original.saveUrl))),
       // The subtitles on their own: for players that can't show the copy's own track (Windows Media Player, ebi 2026-12-14).
       data.subs?.length > 0 ? h('li', { class: 'row travel-row' },

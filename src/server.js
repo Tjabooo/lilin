@@ -7619,8 +7619,9 @@ async function handleApi(req, res, url) {
   // ---- Download to phone (travel.js) ----
   if ((m = p.match(/^\/api\/media\/(lib|dl)\/([A-Za-z0-9_-]+)\/travel$/))) {
     const served = converter.preferConverted(await sourceFile(m[1], m[2]));
-    const opts = await travel.options(m[1], m[2]);
     const subLangs = [...new Set(((await travelSource(m[1], m[2]).catch(() => null))?.subs || []).map((x) => x.lang))];
+    const subsOutside = subLangs.length > 0 && !(await hasTextSubs(served));
+    const opts = await travel.options(m[1], m[2], { subsOutside });
     let size = null;
     try { size = (await fs.promises.stat(served)).size; } catch { /* gone */ }
     return sendJson(res, 200, {
@@ -7630,7 +7631,7 @@ async function handleApi(req, res, url) {
         return { ...q, mine: Boolean(row), url: row && q.state === 'ready' ? travelUrl(row) : null };
       }),
       // The file itself has no subtitles inside when they're saved beside it (anime MP4 copies): the sheet says so.
-      original: { size, name: path.basename(served), subsOutside: subLangs.length > 0 && !(await hasTextSubs(served)), url: `/api/media/${m[1]}/${m[2]}/original/${encodeURIComponent(path.basename(served))}`,
+      original: { size, name: path.basename(served), subsOutside, url: `/api/media/${m[1]}/${m[2]}/original/${encodeURIComponent(path.basename(served))}`,
         saveUrl: saveLink(user.id, `${m[1]}-${m[2]}`, path.basename(served)) },
       // The subtitles as .srt files, for a player that can't show the copy's own track (Windows Media Player).
       subs: subLangs.map((lang) => ({ lang, url: `/api/subs/file/${m[1]}/${m[2]}/${lang}.srt?save=${encodeURIComponent(`${path.basename(served, path.extname(served))}.${lang}.srt`)}` })),
@@ -7649,7 +7650,7 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       const body = await readJson(req);
       const quality = String(body.quality || '');
-      if (!validQuality(quality)) throw new HttpError(400, 'Choose Small or Standard.');
+      if (!validQuality(quality)) throw new HttpError(400, 'Choose a size.');
       const items = (Array.isArray(body.items) ? body.items : []).slice(0, 200).map((it) => ({
         kind: String(it?.kind || ''), id: String(it?.id || ''), title: String(it?.title || '').slice(0, 160) }));
       if (!items.length) throw new HttpError(400, 'Nothing to copy.');

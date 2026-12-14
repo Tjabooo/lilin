@@ -34,6 +34,9 @@ const MAX_SUBS = 8;
 export const QUALITIES = {
   small: { label: 'Small', height: 480, video: 900, max: 1500, audio: 96, note: 'For a phone screen' },
   standard: { label: 'Standard', height: 720, video: 2200, max: 3500, audio: 128, note: 'Sharp on a tablet or laptop' },
+  // Only offered when the file's subtitles sit beside it (anime MP4s): the full picture with them drawn in, since
+  // a phone's own player never picks up a loose .srt (ebi 2026-12-14).
+  full: { label: 'Full', height: 1080, video: 5000, max: 8000, audio: 160, note: 'Full picture, subtitles drawn in', onlySubsOutside: true },
 };
 export const validQuality = (q) => Object.hasOwn(QUALITIES, String(q));
 
@@ -226,13 +229,13 @@ export class TravelStore {
   }
 
   // What the Download to phone sheet shows for one video.
-  async options(kind, id) {
+  async options(kind, id, { subsOutside = false } = {}) {
     const { source } = await this.resolve(kind, id);
     let info = null;
     try { info = await probe(source); } catch { /* sizes unknown */ }
     const duration = Number(info?.format?.duration) || null;
     const audio = pickAudio(info?.streams).length || 1;
-    const qualities = Object.entries(QUALITIES).map(([quality, q]) => {
+    const qualities = Object.entries(QUALITIES).filter(([, q]) => subsOutside || !q.onlySubsOutside).map(([quality, q]) => {
       const key = TravelStore.keyFor(source, quality);
       return { quality, label: q.label, height: q.height, note: q.note, estimate: estimateBytes(duration, quality, audio), key, ...this.copyState(key) };
     });
@@ -241,7 +244,7 @@ export class TravelStore {
 
   // Ask for a copy (or several, a season). Each item: { kind, id, title }. Returns the rows made.
   async request(userId, items, quality) {
-    if (!validQuality(quality)) throw Object.assign(new Error('Choose Small or Standard.'), { status: 400 });
+    if (!validQuality(quality)) throw Object.assign(new Error('Choose a size.'), { status: 400 });
     const have = this.db.prepare('SELECT COUNT(*) AS n FROM travel WHERE user_id = ?').get(userId).n;
     const fresh = items.filter((it) => !this.row(userId, it.kind, it.id, quality)).length;
     if (have + fresh > MAX_PER_PERSON) {
@@ -271,7 +274,7 @@ export class TravelStore {
   }
   allWaits() { return this.db.prepare('SELECT * FROM travel_wait ORDER BY requested_at').all(); }
   wait(userId, { tmdbId = null, show, season, episode, title }, quality) {
-    if (!validQuality(quality)) throw Object.assign(new Error('Choose Small or Standard.'), { status: 400 });
+    if (!validQuality(quality)) throw Object.assign(new Error('Choose a size.'), { status: 400 });
     const have = this.db.prepare('SELECT (SELECT COUNT(*) FROM travel WHERE user_id = ?) + (SELECT COUNT(*) FROM travel_wait WHERE user_id = ?) AS n').get(userId, userId).n;
     if (have >= MAX_PER_PERSON) {
       throw Object.assign(new Error(`You can keep ${MAX_PER_PERSON} phone copies at a time. Remove some you’ve finished with first.`), { status: 409 });

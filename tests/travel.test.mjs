@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  TravelStore, QUALITIES, estimateBytes, travelName, lang3, pickAudio, videoFilter, travelArgs, progressSeconds, isHdr, MAX_PER_PERSON,
+  TravelStore, estimateBytes, travelName, lang3, pickAudio, videoFilter, travelArgs, progressSeconds, isHdr, MAX_PER_PERSON,
 } from '../src/travel.js';
 import { travelTitle, sizeWords, stateWords, travelSummary, travelOrder } from '../public/travel.js';
 import { topicFor } from '../src/live.js';
@@ -128,7 +128,7 @@ test('lists, sharing, limits and clean-up', () => {
   const store = new TravelStore({ dataDir: dir, dir: path.join(dir, 'travel'), resolve: async () => ({ source: src, subs: [] }), now: () => now });
   store.drain = async () => {}; // no encoding here
   return (async () => {
-    await assert.rejects(store.request(1, [{ kind: 'lib', id: 'a', title: 'A' }], 'huge'), /Small or Standard/);
+    await assert.rejects(store.request(1, [{ kind: 'lib', id: 'a', title: 'A' }], 'huge'), /Choose a size/);
     const [row] = await store.request(1, [{ kind: 'lib', id: 'a', title: 'A' }], 'small');
     await store.request(2, [{ kind: 'lib', id: 'a', title: 'A' }], 'small');
     assert.equal(row.copy_key, TravelStore.keyFor(src, 'small'));
@@ -209,5 +209,6 @@ test('makes a real copy: 480p H.264, AAC, subtitles, HDR tone-mapped', { skip: !
   const options = await store.options('lib', 'c');
   assert.equal(options.qualities.find((q) => q.quality === 'small').state, 'ready');
   assert.ok(options.qualities.find((q) => q.quality === 'standard').estimate > 0);
-  assert.ok(Object.keys(QUALITIES).length === 2);
+  assert.deepEqual(options.qualities.map((q) => q.quality), ['small', 'standard'], 'Full only when the subtitles sit beside the file');
+  assert.deepEqual((await store.options('lib', 'c', { subsOutside: true })).qualities.map((q) => q.quality), ['small', 'standard', 'full']);
 });

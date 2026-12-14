@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-phone-full-subs",
+  "date": "2026-12-14",
+  "title": "Full quality phone copies with subtitles",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Full quality with subtitles for anime",
+      "text": "Download to phone on something whose subtitles aren't inside the file (most anime) now offers Full · 1080p: the full picture with the English subtitles drawn in, so they show in your phone's own player. The plain file is still there as Original file, for players that load an .srt."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-sources",
   "date": "2026-12-14",
   "title": "Comics: one copy per series, cleaner chapter lists",
