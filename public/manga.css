@@ -249,7 +249,9 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-sheet .mg-genres { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
   .mg-sheet .mg-genres::-webkit-scrollbar { display: none; }
   .mg-sheet .mg-genres li { flex: none; padding: 4px 10px; font-size: 12px; }
-  .mg-sheet .mg-desc.clamp { -webkit-line-clamp: 3; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+  .mg-sheet .mg-desc.clamp { -webkit-line-clamp: 3; }
+  /* the fade only when there's more below it (a one-line blurb was faded too, ebi 12-14) */
+  .mg-sheet .mg-desc.clamp.cut { -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
   /* Continue, kept at the bottom once the real one scrolls away */
   .mg-dock {
     display: block; position: fixed; left: var(--gutter); right: var(--gutter); bottom: calc(var(--safe-bottom) + 12px); z-index: 2;
