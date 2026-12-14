@@ -35,6 +35,9 @@ const SUB_FILE: u32 = 7;
 const FORCED_FILE: u32 = 15;
 /// Play now: the same stream again with another audio track (its tag carries the track's stream index).
 const PART_AUDIO: u32 = 16;
+/// Quality → Get a sharper copy: the download request, then its progress.
+const SHARPER: u32 = 17;
+const SHARPER_JOB: u32 = 18;
 
 const TICK_T: u32 = 20;
 const OSD_T: u32 = 21;
@@ -44,6 +47,8 @@ const REOPEN_T: u32 = 24;
 const PART_T: u32 = 25;
 const REST_T: u32 = 26;
 const SONG_T: u32 = 27;
+/// Quality → Get a sharper copy: asks how the search went (every 5 s, up to 2 minutes).
+const SHARPER_T: u32 = 28;
 
 /// While the credits card shows, the picture sits here (16:9, right of the card).
 const CREDITS_RECT: (f32, f32, f32, f32) = (1000.0, 210.0, 824.0, 464.0);
@@ -184,6 +189,10 @@ enum MenuAct {
     /// Play now: a stream index of the downloading file (the server makes the stream with that track).
     PartAudio(i64),
     Autoplay(bool),
+    /// Quality: another copy of this film (an index into Player::versions).
+    Version(usize),
+    /// Quality: the best picture follows as another version (the website's "Get a sharper copy").
+    Sharper,
 }
 
 /// Up next's countdown, per TV like the website's switch in the player cog (Off: the card waits for a press).
@@ -217,6 +226,13 @@ pub struct Player {
     sub_ticks: u32,
     upgrade_looks: u32,
     upgrading: Option<Value>,
+    /// The version being opened was picked in the Quality menu (its toast says so, not "finished downloading").
+    picked: bool,
+    /// The Quality menu: this film's copies (best first), and Get a sharper copy's state (job id, polls, what it said).
+    versions: Vec<Value>,
+    sharper_job: String,
+    sharper_polls: u32,
+    sharper_note: String,
     sid: u32,
     f: Value,
     start_at: f64,
@@ -338,6 +354,11 @@ impl Player {
             sub_ticks: 0,
             upgrade_looks: 0,
             upgrading: None,
+            picked: false,
+            versions: Vec::new(),
+            sharper_job: String::new(),
+            sharper_polls: 0,
+            sharper_note: String::new(),
             sid,
             f,
             start_at: at,
@@ -847,7 +868,7 @@ impl Player {
         self.show_osd(cx, true);
         cx.get(&alloc::format!("/api/subs/langs?kind={}&id={}", self.media_kind(), crate::util::enc(s(&self.f, "id"))), self.sid, LANGS_MENU);
     }
-    fn build_menu(&mut self, langs: &[Value]) {
+    fn build_menu(&mut self, cx: &Cx, langs: &[Value]) {
         let mut items = alloc::vec![
             MenuItem { head: true, label: String::from(t!("Subtitles")), on: false, act: MenuAct::None },
             MenuItem { head: false, label: String::from(t!("Off")), on: self.sub_lang.is_empty(), act: MenuAct::Subs(String::new(), String::new()) },
@@ -896,8 +917,57 @@ impl Player {
             items.push(MenuItem { head: false, label: String::from(t!("On")), on: auto, act: MenuAct::Autoplay(true) });
             items.push(MenuItem { head: false, label: String::from(t!("Off")), on: !auto, act: MenuAct::Autoplay(false) });
         }
+        self.quality_items(cx, &mut items);
         self.menu_i = items.iter().position(|m| m.on && !m.head).unwrap_or(1);
         self.menu = Some(items);
+    }
+    /// Films only: Quality lists the copies here (when there's more than one) and Get a sharper copy (below 4K).
+    fn quality_items(&mut self, cx: &Cx, items: &mut Vec<MenuItem>) {
+        self.versions.clear();
+        let key = self.upgrade_key();
+        if key.is_empty() || crate::util::b(&self.f, "part") {
+            return;
+        }
+        if let Some(item) = cx.state.library.iter().find(|x| s(x, "versionKey") == key) {
+            self.versions = match item.get("versions").and_then(|v| v.as_array()) {
+                Some(vs) if !vs.is_empty() => vs.clone(),
+                _ => alloc::vec![item.clone()],
+            };
+        }
+        let rank = |v: &Value| if i(v, "sourceHeight").unwrap_or(0) >= 2000 { 4 } else { upgrade_rank(s(v, "versionQuality")).unwrap_or(2) };
+        let best = self.versions.iter().map(rank).max().unwrap_or(2).max(rank(&self.f));
+        let dubbed = crate::util::b(&self.f, "versionDubbed");
+        if self.versions.len() < 2 && (best >= 4 || dubbed) {
+            return;
+        }
+        items.push(MenuItem { head: true, label: String::from(t!("Quality")), on: false, act: MenuAct::None });
+        if self.versions.len() > 1 {
+            let here = String::from(s(&self.f, "mediaKey"));
+            let id = String::from(s(&self.f, "id"));
+            for (n, v) in self.versions.iter().enumerate() {
+                let label = if s(v, "versionLabel").is_empty() { t!("Version {0}", (n + 1).to_string()) } else { String::from(s(v, "versionLabel")) };
+                let on = (!here.is_empty() && s(v, "mediaKey") == here) || s(v, "id") == id;
+                items.push(MenuItem { head: false, label, on, act: MenuAct::Version(n) });
+            }
+        }
+        if best < 4 && !dubbed {
+            if self.sharper_note.is_empty() {
+                items.push(MenuItem { head: false, label: String::from(t!("Get a sharper copy")), on: false, act: MenuAct::Sharper });
+            } else {
+                items.push(MenuItem { head: false, label: self.sharper_note.clone(), on: false, act: MenuAct::None });
+            }
+        }
+    }
+    fn get_sharper(&mut self, cx: &mut Cx) {
+        let tmdb = crate::util::id(&self.f, "tmdbId");
+        if tmdb.is_empty() || tmdb == "0" {
+            cx.toast(t!("Lilin doesn’t know which film this is, so it can’t look for another copy."));
+            return;
+        }
+        self.sharper_note = String::from(t!("Looking for a sharper copy…"));
+        cx.toast(&self.sharper_note.clone());
+        let body = serde_json::json!({ "type": "movie", "tmdbId": tmdb.parse::<i64>().unwrap_or(0), "upgrade": true, "screen": "uhd" });
+        cx.post("/api/downloads/smart", body, self.sid, SHARPER);
     }
     fn menu_move(&mut self, d: isize) {
         let Some(items) = &self.menu else { return };
@@ -1011,7 +1081,8 @@ impl Screen for Player {
             let hy = ty + nf.line() + 18.0;
             let hf = body(22.0, 400);
             let mut hx = ui::EDGE;
-            for h in [t!("Left / Right: 10 s"), t!("OK: pause"), t!("Down: subtitles and audio")] {
+            let down = if self.upgrade_key().is_empty() { t!("Down: subtitles and audio") } else { t!("Down: subtitles, audio and quality") };
+            for h in [t!("Left / Right: 10 s"), t!("OK: pause"), down] {
                 hx += cx.tx.draw(&mut cx.g, hf, h, hx, hy, ui::dust().alpha(0.8)) + 40.0;
             }
             if !self.sub_name.is_empty() {
@@ -1279,6 +1350,8 @@ impl Screen for Player {
                         MenuAct::Audio(i) => MenuAct::Audio(*i),
                         MenuAct::PartAudio(i) => MenuAct::PartAudio(*i),
                         MenuAct::Autoplay(on) => MenuAct::Autoplay(*on),
+                        MenuAct::Version(n) => MenuAct::Version(*n),
+                        MenuAct::Sharper => MenuAct::Sharper,
                         MenuAct::None => MenuAct::None,
                     });
                     self.menu = None;
@@ -1314,6 +1387,22 @@ impl Screen for Player {
                             }
                             self.settle(cx);
                         }
+                        Some(MenuAct::Version(n)) => {
+                            if let Some(v) = self.versions.get(n).cloned() {
+                                let same = s(&v, "id") == s(&self.f, "id") || (!s(&v, "mediaKey").is_empty() && s(&v, "mediaKey") == s(&self.f, "mediaKey"));
+                                if !same && self.upgrading.is_none() {
+                                    // Picked by hand: the automatic 4K switch leaves this film alone from now on.
+                                    let key = self.upgrade_key();
+                                    if !key.is_empty() && !cx.upgraded.contains(&key) {
+                                        cx.upgraded.push(key);
+                                    }
+                                    self.picked = true;
+                                    cx.get(&alloc::format!("/api/play-link?kind=lib&id={}&variant={}", crate::util::enc(s(&v, "id")), crate::platform::play_variant()), self.sid, UPGRADE_LINK);
+                                    self.upgrading = Some(v);
+                                }
+                            }
+                        }
+                        Some(MenuAct::Sharper) => self.get_sharper(cx),
                         _ => {}
                     }
                     self.show_osd(cx, false);
@@ -1445,9 +1534,40 @@ impl Screen for Player {
                     }
                 }
             }
+            SHARPER => {
+                if !res.ok() {
+                    self.sharper_note.clear();
+                    cx.toast(&t!("Couldn’t look for a sharper copy: {0}", res.error()));
+                    return;
+                }
+                self.sharper_job = String::from(s(&res.json, "id"));
+                self.sharper_polls = 0;
+                if !self.sharper_job.is_empty() {
+                    cx.timer(5000.0, self.sid, SHARPER_T);
+                }
+            }
+            SHARPER_JOB => {
+                if !res.ok() {
+                    return;
+                }
+                if s(&res.json, "state") == "running" {
+                    if self.sharper_polls < 24 {
+                        cx.timer(5000.0, self.sid, SHARPER_T);
+                    }
+                    return;
+                }
+                let msg = String::from(if s(&res.json, "message").is_empty() { s(&res.json, "error") } else { s(&res.json, "message") });
+                if !msg.is_empty() {
+                    cx.toast(&msg);
+                    self.sharper_note = msg;
+                }
+            }
             UPGRADE_LINK => {
                 let Some(v) = self.upgrading.take() else { return };
                 if !res.ok() || self.ended {
+                    if !res.ok() && core::mem::take(&mut self.picked) {
+                        cx.toast(&t!("That copy can’t be opened right now: {0}", res.error()));
+                    }
                     return;
                 }
                 let at = { let t = av::time_ms() / 1000.0; if t > 5.0 { t } else { self.time } };
@@ -1459,7 +1579,11 @@ impl Screen for Player {
                     Some(i) if label[i + 3..].ends_with("GB") || label[i + 3..].ends_with("MB") => String::from(&label[..i]),
                     _ => if label.is_empty() { String::from("4K") } else { label },
                 };
-                cx.toast(&t!("Switched to the {0} version: it finished downloading.", label));
+                if core::mem::take(&mut self.picked) {
+                    cx.toast(&t!("Switched to {0}.", label));
+                } else {
+                    cx.toast(&t!("Switched to the {0} version: it finished downloading.", label));
+                }
             }
             INTRO => {
                 if let Some(it) = res.json.get("intro") {
@@ -1501,7 +1625,7 @@ impl Screen for Player {
                     cx.toast(&t!("Couldn’t get those subtitles: {0}", res.error()));
                 }
                 let langs = arr(&res.json, "languages").to_vec();
-                self.build_menu(&langs);
+                self.build_menu(cx, &langs);
             }
             SUB_FETCH => {
                 if res.ok() {
@@ -1601,6 +1725,11 @@ impl Screen for Player {
             }
             REST_T => cx.redraw(),
             SONG_T => self.ask_song(cx),
+            SHARPER_T => {
+                self.sharper_polls += 1;
+                let path = alloc::format!("/api/downloads/smart/{}", self.sharper_job);
+                cx.get(&path, self.sid, SHARPER_JOB);
+            }
             TICK_T => {
                 if self.playing && self.seek_target.is_none() {
                     self.time = self.now_time();
