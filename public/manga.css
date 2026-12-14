@@ -239,10 +239,10 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-s-row > .chip { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mg-s-row > .icon-btn { flex: none; }
   /* Genres: one row you swipe, not a block */
-  .mg-genres { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
-  .mg-genres::-webkit-scrollbar { display: none; }
-  .mg-genres li { flex: none; padding: 4px 10px; font-size: 12px; }
-  .mg-desc.clamp { -webkit-line-clamp: 3; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+  .mg-sheet .mg-genres { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .mg-sheet .mg-genres::-webkit-scrollbar { display: none; }
+  .mg-sheet .mg-genres li { flex: none; padding: 4px 10px; font-size: 12px; }
+  .mg-sheet .mg-desc.clamp { -webkit-line-clamp: 3; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
   /* Continue, kept at the bottom once the real one scrolls away */
   .mg-dock {
     display: block; position: fixed; left: var(--gutter); right: var(--gutter); bottom: calc(var(--safe-bottom) + 12px); z-index: 2;
@@ -253,6 +253,8 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-docked .mg-sheet-inner { padding-bottom: calc(var(--safe-bottom) + 88px); }
 }
 .mg-alts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 var(--gutter) var(--s4); }
+.mg-alts-more { margin: 0 0 0 6px; padding: 0; font-size: 13px; color: var(--text-2); }
+.mg-alts:not(.open) > .mg-chip:not([aria-pressed="true"]) { display: none; }
 .mg-alts-label { margin-right: 4px; font-size: var(--t-kicker); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
 .mg-genres { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 var(--gutter); }
 .mg-genres li { padding: 5px 11px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
@@ -876,8 +878,8 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-readers-list li > span { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---- chapter strip: one tick per chapter ---- */
-.mg-strip { position: relative; padding: 26px 0 10px; margin-bottom: var(--s3); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
-.mg-strip:focus-visible { outline: 2px solid var(--mg-accent); outline-offset: 4px; }
+.mg-chstrip { position: relative; padding: 26px 0 10px; margin-bottom: var(--s3); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.mg-chstrip:focus-visible { outline: 2px solid var(--mg-accent); outline-offset: 4px; }
 .mg-st-bar { display: flex; gap: 1px; height: 14px; align-items: stretch; }
 .mg-st-t { flex: 1; min-width: 0; background: rgb(255 255 255 / .1); border-radius: 1px; position: relative; }
 .mg-st-t.part { background: color-mix(in srgb, var(--mg-accent) 45%, transparent); }

@@ -1113,14 +1113,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('div', { class: 'mg-s-info' },
           h('p', { class: 'mg-kicker' }, [m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
           h('h2', { class: 'mg-s-title' }, m.title),
-          d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, [...new Set([d.series.author, d.series.artist].filter(Boolean).map(personName))].join(' · ')) : null),
+          d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, samePeople([d.series.author, d.series.artist].filter(Boolean).map(personName)).join(' · ')) : null),
         d ? h('div', { class: 'mg-s-do' }, actions(s), thumbs(s), readersRow(s)) : null));
     coverTint(s, m.cover);
     const kids = [top];
     const alts = d?.alts?.length ? d.alts : null;
-    if (alts) kids.push(h('div', { class: 'mg-alts' },
+    if (alts) kids.push(h('div', { class: `mg-alts${s.altsOpen ? ' open' : ''}` },
       h('span', { class: 'mg-alts-label' }, T('Sources')),
       h('button', { type: 'button', class: 'mg-chip small', 'aria-pressed': 'true', title: T('Reading from {0}', d.series.source) }, [d.series.source, T('{0} chapters', d.chapters.length)].join(' · ')),
+      h('button', { type: 'button', class: 'mg-link mg-alts-more', 'aria-expanded': String(Boolean(s.altsOpen)), onclick: () => { s.altsOpen = !s.altsOpen; s.render(); } },
+        s.altsOpen ? T('Hide') : alts.length === 1 ? T('1 other copy') : T('{0} other copies', alts.length)),
       alts.map((a) => h('button', {
         type: 'button', class: 'mg-chip small',
         title: a.chapters != null ? T('{0} on {1}, {2} chapters', a.title, a.source, a.chapters) : T('{0} on {1}', a.title, a.source),
@@ -1154,6 +1156,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     } else s.el.classList.remove('mg-docked');
   }
 
+  // "Ichigo Takano" and "Takano Ichigo" are the same person (author and artist written two ways): shown once.
+  const samePeople = (names) => {
+    const seen = new Set();
+    return names.filter((n) => { const k = n.toLowerCase().split(/\s+/).sort().join(' '); return !seen.has(k) && seen.add(k); });
+  };
   // Sources write Japanese/Korean names surname first in capitals ("ASANO Inio"): shown the usual way, "Inio Asano".
   function personName(n) {
     const w = String(n).trim().split(/\s+/);
@@ -1270,7 +1277,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     };
     let dragging = false;
     const el = h('div', {
-      class: 'mg-strip', role: 'slider', tabindex: '0', 'aria-label': T('Jump to a chapter'),
+      class: 'mg-chstrip', role: 'slider', tabindex: '0', 'aria-label': T('Jump to a chapter'),
       'aria-valuemin': '1', 'aria-valuemax': String(n), 'aria-valuenow': String(Math.max(1, list.findIndex((c) => c.id === d.resume?.chapterId) + 1)),
       onpointerdown: (e) => { dragging = true; el.setPointerCapture?.(e.pointerId); pick(e); },
       onpointermove: (e) => { if (dragging) pick(e); },
@@ -1401,6 +1408,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     let list = s.sortNew ? d.chapters : d.chapters.slice().reverse();
     if (q) list = list.filter((c) => c.name.toLowerCase().includes(q) || (c.number != null && String(c.number) === q));
     const LIMIT = 120;
+    s.usualGroup = usualGroup(d.chapters);
     const shown = s.showAll || q ? list : list.slice(0, LIMIT);
     const filter = h('input', { type: 'search', class: 'mg-ch-filter', placeholder: T('Find a chapter'), value: s.filter, 'aria-label': T('Find a chapter'), inputmode: 'search' });
     filter.addEventListener('input', () => { s.filter = filter.value; const pos = filter.selectionStart; s.render(); const f = s.el.querySelector('.mg-ch-filter'); f?.focus(); f?.setSelectionRange(pos, pos); });
@@ -1464,11 +1472,26 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     .replace(/(\*\*|__)(.*?)\1/g, '$2')
     .replace(/^\s*(?:[-*_]\s*){3,}$/gm, '')
     .replace(/^[ \t]*(?:links|official links|where to read|read (?:it )?here)[ \t]*:?[ \t]*\n(?:[ \t]*[-*•].*(?:\n|$))*/gim, '')
+    .replace(/^[ \t]*(?:alternative|alternate|other|associated)[ \t]+(?:names?|titles?)[ \t]*:?[ \t]*\n(?:[ \t]*[-*•].*(?:\n|$))*/gim, '')
+    .replace(/^\s*from [^\n:]{1,40}:[ \t]*\n/i, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
   // Sources fill the group field with placeholders ("Unknown", "N/A"…); only show real scanlation groups.
   const realGroup = (g) => Boolean(g) && !/^\s*(unknown|n\/?a|none|null|undefined|-+|\?+)\s*$/i.test(g);
+
+  // "Ch. 33 - Letter 33" says the number twice: "Ch. 33". Real titles stay ("Ch. 12 - The Festival").
+  const chapterLabel = (name) => {
+    const m = String(name || '').match(/^((?:ch(?:apter)?\.?|episode|ep\.?)\s*([\d.]+))\s*[-–:|]\s*(?:letter|chapter|ch\.?|episode|ep\.?|part)?\s*#?([\d.]+)\s*$/i);
+    return m && Number(m[2]) === Number(m[3]) ? m[1] : String(name || '');
+  };
+  // The group nearly every chapter has ("official" on all 40) is noise on each row: only the odd ones say theirs.
+  function usualGroup(list) {
+    const n = new Map();
+    for (const c of list) if (realGroup(c.scanlator)) n.set(c.scanlator, (n.get(c.scanlator) || 0) + 1);
+    const [g, k] = [...n].sort((a, b) => b[1] - a[1])[0] || [];
+    return g && k >= list.length * 0.7 ? g : null;
+  }
 
   function chapterRow(s, c) {
     const r = c.read;
@@ -1476,10 +1499,10 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const here = s.data.resume?.chapterId === c.id;
     return h('li', { class: `mg-ch ${state}${here ? ' here' : ''}`, 'data-ch': String(c.id) },
       h('button', { type: 'button', class: 'mg-ch-open', onclick: () => openReader(c.id, s.data.series) },
-        h('span', { class: 'mg-ch-name' }, c.name),
+        h('span', { class: 'mg-ch-name' }, chapterLabel(c.name)),
         h('span', { class: 'mg-ch-meta' },
           c.date ? h('time', {}, when(c.date)) : null,
-          realGroup(c.scanlator) ? h('span', { class: 'mg-ch-grp', title: c.scanlator }, c.scanlator) : null,
+          realGroup(c.scanlator) && c.scanlator !== s.usualGroup ? h('span', { class: 'mg-ch-grp', title: c.scanlator }, c.scanlator) : null,
           c.downloaded ? h('span', { class: 'mg-dl', title: T('On the server') }, svg('disk')) : null,
           r && !r.done && r.pages ? h('span', { class: 'mg-ch-pg' }, T('page {0} of {1}', r.page + 1, r.pages)) : null)),
       h('button', {

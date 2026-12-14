@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-page-trim": {
+    "title": "Kortare seriesidor",
+    "items": {
+      "Less clutter on a comic's page": {
+        "title": "Mindre plotter på en series sida",
+        "text": "Andra kopior av en serie göms nu bakom en länk, \"5 andra kopior\", i stället för att fylla skärmen. Beskrivningar hoppar över sina långa listor med alternativa namn, kapitel som heter \"Ch. 33 - Letter 33\" heter bara \"Ch. 33\", och översättargruppen syns bara på kapitel där den skiljer sig från resten. Kapitelremsan syns ordentligt nu, och genrerna ligger kvar på en rad som du kan svepa."
+      }
+    }
+  },
   "2026-12-14-comics-top-search": {
     "title": "Sök manga från toppen",
     "items": {

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-page-trim",
+  "date": "2026-12-14",
+  "title": "Shorter comic pages",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Less clutter on a comic's page",
+      "text": "Other copies of a comic now hide behind one \"5 other copies\" link instead of filling the screen. Descriptions skip their long lists of alternative names, chapters called \"Ch. 33 - Letter 33\" just say \"Ch. 33\", and the translation group only shows on chapters where it differs from the rest. The chapter strip shows up properly now, and genres stay in one row you can swipe."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-top-search",
   "date": "2026-12-14",
   "title": "Search comics from the top",

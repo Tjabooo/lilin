@@ -4216,4 +4216,6 @@ export default {
   "{0} and {1} more read this": "{0} och {1} till läser den",
   "read {0}": "läst {0}",
   "Jump to a chapter": "Hoppa till ett kapitel",
+  "1 other copy": "1 annan kopia",
+  "{0} other copies": "{0} andra kopior",
 };
