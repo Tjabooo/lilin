@@ -370,3 +370,7 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 .bk-patience-clock:empty { display: none; }
 @keyframes bk-patience-in { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .bk-patience-text.is-new { animation: none; } }
+/* the copy's format under Read now / Add to library */
+.bk-fmt-line { margin: var(--s2) 0 0; }
+.bk-fmt { padding: 2px 7px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 6px; }
+.bk-fmt-line.is-pdf .bk-fmt { color: var(--text); border-color: color-mix(in oklab, var(--warn, #e0a040) 55%, var(--hairline)); }

@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-format-first": {
+    "title": "Böcker: se filtypen först",
+    "items": {
+      "File type before you get a book": {
+        "title": "Filtypen innan du hämtar en bok",
+        "text": "En bok i Upptäck visar nu om kopian är en EPUB eller en PDF, under Läs nu. EPUB:er öppnas i Lilins läsare; PDF:er öppnas i PDF-visaren, utan textstorlek eller teman."
+      }
+    }
+  },
   "2026-12-14-books-pdf-read": {
     "title": "Böcker: PDF:er öppnas igen",
     "items": {

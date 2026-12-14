@@ -3865,6 +3865,8 @@ export default {
   "Delete {0}? The file is removed from the server for everyone.": "Radera {0}? Filen tas bort från servern för alla.",
   "Read now": "Läs nu",
   "Ask an owner to add it to the library.": "Be en ägare att lägga till den i biblioteket.",
+  "Opens in Lilin’s reader": "Öppnas i Lilins läsare",
+  "Opens in the PDF viewer: no text size or themes": "Öppnas i PDF-visaren: ingen textstorlek eller teman",
   "{0} has no free copy of this book to download.": "{0} har ingen fri kopia av den här boken att ladda ner.",
   "The book source": "Bokkällan",
   "Open in a new tab": "Öppna i en ny flik",

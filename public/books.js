@@ -642,6 +642,12 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     ].filter(Boolean);
     return bits.length ? h('p', { class: 'bk-s-meta' }, bits) : null;
   };
+  // What the copy is, before anyone downloads it: PDFs don't get the reader's text size or themes.
+  const FORMAT_NOTES = { epub: ['EPUB', 'Opens in Lilin’s reader'], txt: ['TXT', 'Opens in Lilin’s reader'], pdf: ['PDF', 'Opens in the PDF viewer: no text size or themes'] };
+  const formatLine = (format) => {
+    const f = FORMAT_NOTES[String(format || '').toLowerCase()];
+    return f ? h('p', { class: `bk-note bk-fmt-line${format === 'pdf' ? ' is-pdf' : ''}` }, h('span', { class: 'bk-fmt' }, f[0]), T(f[1])) : null;
+  };
   const sheetTop = (b, kicker, actions, below = null) => h('div', { class: 'bk-s-top', style: `--bk-hue:${hueOf(b.title)}` },
     b.cover ? h('img', { class: 'bk-s-bg', src: b.cover, alt: '', decoding: 'async' }) : null,
     h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
@@ -755,11 +761,12 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       let actions;
       if (book.inLibrary) actions = h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => { closeTopOverlay(); const own = lib?.books.find((b) => b.id === book.inLibrary); setTimeout(() => openReader(own || { id: book.inLibrary, title: book.title, authors: book.authors }), 50); } }, T('Read')), h('span', { class: 'bk-note' }, svg('check'), T('In your library')));
       else if (copy === undefined) actions = h('p', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.copy(sourceLabel(source)), lookSince));
-      else if (copy && lib?.canUpload) actions = h('div', { class: 'bk-row' },
-        h('button', { type: 'button', class: 'chip primary', disabled: busy, onclick: () => add(true) }, busy ? T('Getting the book…') : T('Read now')),
-        h('button', { type: 'button', class: 'chip', disabled: busy, onclick: () => add(false) }, svg('plus'), T('Add to library')),
-        copy.format && copy.format !== 'epub' ? h('span', { class: 'bk-note' }, copy.format.toUpperCase()) : null);
-      else if (copy) actions = h('p', { class: 'bk-note' }, T('Ask an owner to add it to the library.'));
+      else if (copy && lib?.canUpload) actions = h('div', {},
+        h('div', { class: 'bk-row' },
+          h('button', { type: 'button', class: 'chip primary', disabled: busy, onclick: () => add(true) }, busy ? T('Getting the book…') : T('Read now')),
+          h('button', { type: 'button', class: 'chip', disabled: busy, onclick: () => add(false) }, svg('plus'), T('Add to library'))),
+        formatLine(copy.format));
+      else if (copy) actions = h('div', {}, h('p', { class: 'bk-note' }, T('Ask an owner to add it to the library.')), formatLine(copy.format));
       else actions = h('p', { class: 'bk-note' }, copyErr || T('No copy of this book in {0} right now.', sourceLabel(source)));
       const kids = [sheetTop(book, kicker, actions)];
       if (busy) kids.push(h('p', { class: 'bk-note bk-pad bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), busySince)));

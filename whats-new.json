@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-format-first",
+  "date": "2026-12-14",
+  "title": "Books: see the file type first",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "File type before you get a book",
+      "text": "A book in Discover now shows whether its copy is an EPUB or a PDF, under Read now. EPUBs open in Lilin’s reader; PDFs open in the PDF viewer, without text size or themes."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-pdf-read",
   "date": "2026-12-14",
   "title": "Books: PDFs open again",
