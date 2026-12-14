@@ -642,7 +642,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     ].filter(Boolean);
     return bits.length ? h('p', { class: 'bk-s-meta' }, bits) : null;
   };
-  const sheetTop = (b, kicker, actions) => h('div', { class: 'bk-s-top', style: `--bk-hue:${hueOf(b.title)}` },
+  const sheetTop = (b, kicker, actions, below = null) => h('div', { class: 'bk-s-top', style: `--bk-hue:${hueOf(b.title)}` },
     b.cover ? h('img', { class: 'bk-s-bg', src: b.cover, alt: '', decoding: 'async' }) : null,
     h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
     h('div', { class: 'bk-s-hero' },
@@ -652,12 +652,21 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('h2', { class: 'bk-s-title' }, b.title),
         b.authors?.length ? h('p', { class: 'bk-s-by' }, authorLine(b)) : null,
         metaLine(b),
-        actions)));
-  const descBlock = (text) => {
+        actions,
+        below)));
+  // Blurbs from catalogues often carry Markdown: *italic*, **bold**, [links](…). Shown as text, never as HTML.
+  const richText = (text) => String(text).replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_)/)
+    .map((part) => /^\*\*.+\*\*$/.test(part) ? h('strong', {}, part.slice(2, -2))
+      : /^(\*|_).+(\*|_)$/.test(part) && part.length > 2 ? h('em', {}, part.slice(1, -1)) : part);
+  const descBlock = (text, cls = '') => {
     if (!text) return null;
-    const p = h('p', { class: 'bk-desc clamp' }, text);
-    const more = h('button', { type: 'button', class: 'bk-link', onclick: () => { p.classList.toggle('clamp'); more.textContent = p.classList.contains('clamp') ? T('More') : T('Less'); } }, T('More'));
-    return h('div', { class: 'bk-desc-wrap' }, p, text.length > 280 ? more : null);
+    const p = h('p', { class: 'bk-desc clamp' }, richText(text));
+    const more = h('button', { type: 'button', class: 'bk-link bk-more', 'aria-expanded': 'false', onclick: () => {
+      const open = p.classList.toggle('clamp') === false;
+      more.setAttribute('aria-expanded', String(open));
+      more.firstChild.textContent = open ? T('Less') : T('More');
+    } }, h('span', {}, T('More')), h('i', { 'aria-hidden': 'true' }));
+    return h('div', { class: `bk-desc-wrap ${cls}`.trim() }, p, text.length > 280 ? more : null);
   };
 
   // A book in the library: what it is, Read / Continue, its contents, download, delete.
@@ -672,17 +681,24 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const actions = h('div', { class: 'bk-row' }, read,
         h('a', { class: 'chip', href: `/api/books/${book.id}/file?download=1`, download: '' }, svg('download'), T('Download')),
         d?.canDelete ? h('button', { type: 'button', class: 'chip bk-danger', onclick: () => del(book) }, svg('trash'), T('Delete')) : null);
-      const kids = [sheetTop(book, kicker, actions)];
+      // Where you are, right under Continue (the header, not a line of its own further down).
+      const where = p && p.percent >= 1 ? h('div', { class: 'bk-s-progress' }, bar(p.percent), p.done ? T('Finished') : T('{0} % read', Math.round(p.percent))) : null;
+      const kids = [sheetTop(book, kicker, actions, where)];
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
-        if (p && p.percent >= 1) kids.push(h('div', { class: 'bk-pad bk-s-progress' }, bar(p.percent), p.done ? T('Finished') : T('{0} % read', Math.round(p.percent))));
-        kids.push(descBlock(d.description));
-        if (d.contents.length) {
-          kids.push(h('section', { class: 'bk-pad' }, h('h3', { class: 'bk-h3' }, T('Contents')),
-            h('ol', { class: 'bk-toc' }, d.contents.map((c) => h('li', {}, h('button', { type: 'button', class: p && p.chapter === c.chapter ? 'is-here' : null, onclick: () => openReader(d, { chapter: c.chapter, frag: c.frag }) }, c.label))))));
-        }
-        kids.push(h('p', { class: 'bk-note bk-pad' }, T('Added on {0}', fmtDate(d.added))));
+        // About on the left, contents beside it on wide screens (one under the other on phones).
+        const about = h('section', { class: 'bk-s-about' },
+          d.description ? h('h3', { class: 'bk-s-label' }, T('About this book')) : null,
+          descBlock(d.description),
+          h('p', { class: 'bk-note' }, T('Added on {0}', fmtDate(d.added))));
+        const toc = d.contents.length ? h('section', { class: 'bk-s-contents' },
+          h('h3', { class: 'bk-s-label' }, T('Contents'), h('span', { class: 'bk-count' }, String(d.contents.length))),
+          h('ol', { class: 'bk-toc bk-s-toc' }, d.contents.map((c, i) => h('li', {}, h('button', {
+            type: 'button', class: p && p.chapter === c.chapter ? 'is-here' : null, 'aria-current': p && p.chapter === c.chapter ? 'true' : null,
+            onclick: () => openReader(d, { chapter: c.chapter, frag: c.frag }),
+          }, h('span', { class: 'bk-toc-n' }, String(i + 1).padStart(2, '0')), h('span', { class: 'bk-toc-t' }, c.label)))))) : null;
+        kids.push(h('div', { class: `bk-s-body bk-pad${toc ? '' : ' is-single'}` }, about, toc));
       }
       return kids;
     });

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-page",
+  "date": "2026-12-14",
+  "title": "Books: a tidier book page",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Book page layout",
+      "text": "A book's page shows how far you've read right under Continue. The description sits next to a numbered chapter list on wider screens, and italics in descriptions now show as italics, not *stars*. The reading-language picker in Discover no longer draws its globe over the language name."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-and-comics",
   "date": "2026-12-14",
   "title": "Lilin was down for a few hours. It came back literate.",

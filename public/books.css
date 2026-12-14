@@ -28,6 +28,7 @@
 .bk-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .bk-link { padding: 0; font: inherit; font-weight: 700; color: var(--bulb); background: none; border: 0; }
 .bk-danger { color: var(--bad, #ff6b5e); }
+a.chip, a.chip:hover { text-decoration: none; }
 .bk-empty { padding: var(--s7) var(--s4); text-align: center; color: var(--text-2); display: grid; justify-items: center; gap: var(--s3); }
 .bk-empty h3 { margin: 0; color: var(--text); font: 800 var(--t-h2) var(--display); }
 .bk-empty p { margin: 0; max-width: 48ch; }
@@ -137,10 +138,42 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 .bk-s-info { min-width: 0; display: grid; gap: var(--s2); }
 .bk-s-title { margin: 0; font: 800 var(--t-h1)/1.05 var(--display); letter-spacing: -0.025em; }
 .bk-s-by { margin: 0 0 var(--s2); color: var(--text-2); font-weight: 600; }
-.bk-s-progress { display: grid; grid-template-columns: minmax(0, 320px) auto; align-items: center; gap: var(--s3); font-size: var(--t-small); font-weight: 700; color: var(--text-2); }
+/* where you are: under Continue in the header */
+.bk-s-progress { display: flex; align-items: center; gap: var(--s3); width: min(100%, 360px); margin-top: var(--s1); font-size: var(--t-small); font-weight: 700; color: var(--text-2); white-space: nowrap; }
+.bk-s-progress .bk-bar { flex: 1 1 auto; }
 .bk-desc-wrap { padding: 0 var(--gutter); max-width: 75ch; }
 .bk-desc { margin: 0 0 var(--s2); line-height: 1.6; color: var(--text-2); white-space: pre-line; }
 .bk-desc.clamp { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.bk-desc em { font-style: italic; color: var(--text); }
+.bk-desc strong { font-weight: 750; color: var(--text); }
+.bk-more { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; letter-spacing: .02em; }
+.bk-more i { width: 7px; height: 7px; margin-top: -3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--d-1) var(--ease-out); }
+.bk-more[aria-expanded="true"] i { margin-top: 3px; transform: rotate(225deg); }
+
+/* the body: About on the left, Contents beside it where there's room */
+.bk-s-body { display: grid; gap: var(--s6); align-items: start; margin-top: calc(var(--s2) * -1); }
+@media (min-width: 900px) {
+  .bk-s-body:not(.is-single) { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: clamp(32px, 5vw, 72px); }
+  .bk-s-contents { position: sticky; top: var(--s4); }
+  .bk-s-toc { max-height: min(62vh, 640px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
+.bk-s-label { display: flex; align-items: baseline; gap: var(--s2); margin: 0 0 var(--s3); font: 700 var(--t-kicker)/1 var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+.bk-s-label .bk-count { font-size: inherit; letter-spacing: .04em; }
+.bk-s-about .bk-desc-wrap { padding: 0; max-width: 66ch; }
+.bk-s-about .bk-desc { font-size: 16.5px; line-height: 1.72; color: color-mix(in srgb, var(--text) 84%, transparent); }
+.bk-s-about .bk-desc.clamp { -webkit-line-clamp: 7; }
+.bk-s-about .bk-desc { margin-bottom: 4px; }
+.bk-s-about .bk-more { min-height: 0; height: auto; padding: 4px 0; }
+.bk-s-about > .bk-note { margin-top: var(--s3); }
+.bk-s-contents { min-width: 0; }
+.bk-s-toc { border-top: 1px solid var(--hairline); }
+.bk-s-toc button { display: flex; align-items: baseline; gap: 14px; padding: 11px 12px 11px 10px; }
+.bk-s-toc li:last-child button { border-bottom: 0; }
+.bk-toc-n { flex: none; min-width: 2ch; font: 600 12px/1 ui-monospace, "Cascadia Mono", Menlo, monospace; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.bk-toc-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-s-toc button:hover { background: color-mix(in srgb, var(--paper) 4%, transparent); }
+.bk-s-toc button.is-here { background: color-mix(in srgb, var(--bulb) 10%, transparent); box-shadow: inset 2px 0 0 var(--bulb); }
+.bk-s-toc button.is-here .bk-toc-n { color: var(--bulb); }
 .bk-toc { list-style: none; margin: 0; padding: 0; display: grid; }
 .bk-toc button {
   width: 100%; padding: 12px 4px; text-align: left; font: inherit; font-size: 15px; color: var(--text); background: none; border: 0;
@@ -295,6 +328,9 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
   background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: 999px; appearance: none; -webkit-appearance: none; cursor: pointer;
 }
 .bk-lang::after { content: ""; position: absolute; right: 15px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); pointer-events: none; }
+.bk-lang .bk-ico { z-index: 1; color: var(--text-2); }
+.bk-lang > .ph-sel { height: 44px; padding-left: 42px; }
+.bk-lang:has(> .ph-sel)::after { content: none; }
 .bk-lang select:focus-visible { outline: none; border-color: color-mix(in srgb, var(--bulb) 60%, transparent); }
 
 /* Lilin's own confirm box (instead of the browser's) */

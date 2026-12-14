@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-page": {
+    "title": "Böcker: en snyggare boksida",
+    "items": {
+      "Book page layout": {
+        "title": "Boksidans layout",
+        "text": "En boks sida visar hur långt du har läst direkt under Fortsätt. Beskrivningen står bredvid en numrerad kapitellista på bredare skärmar, och kursiv text i beskrivningar visas nu som kursiv, inte som *stjärnor*. Läsvalet för språk i Upptäck ritar inte längre jordgloben över språkets namn."
+      }
+    }
+  },
   "2026-12-14-books-and-comics": {
     "title": "Lilin var nere i några timmar. Den kom tillbaka läskunnig.",
     "items": {
