@@ -1,5 +1,13 @@
 {
-
+  "2026-12-14-comics-trending-first": {
+    "title": "Manga: Populärt den här veckan först",
+    "items": {
+      "Trending this week leads the Comics page": {
+        "title": "Populärt den här veckan först på Manga",
+        "text": "Den stora delen under omslagsserien visar nu vad som är populärt den här veckan: nummer 1 som ett stort kort med beskrivning, sedan resten av topp 10. Senast uppdaterat har flyttat till listan bredvid, med det nyaste kapitlet och när det kom, och Allt | Följer fungerar fortfarande där."
+      }
+    }
+  },
   "2026-12-14-iphone-no-zoom": {
     "title": "Inga mer inzoomade sidor på iPhone",
     "items": {

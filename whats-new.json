@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-trending-first",
+  "date": "2026-12-14",
+  "title": "Comics: Trending this week up front",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Trending this week leads the Comics page",
+      "text": "The big section under the cover story now shows what's trending this week: number 1 as a large card with its description, then the rest of the top 10. Latest updates moved into the list beside it, with the newest chapter and when it came out, and Everything | Following still works there."
+    }
+  ]
+},
+{
   "id": "2026-12-14-iphone-no-zoom",
   "date": "2026-12-14",
   "title": "No more zoomed-in pages on iPhone",

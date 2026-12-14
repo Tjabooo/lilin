@@ -669,6 +669,11 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-lead .os-units { margin-top: auto; padding-top: 0; }
 .os-lead-body .os-units { margin-top: auto; }
 .os-lead-body .os-lead-facts + .os-units { margin-top: auto; }
+.os-lead-blurb { margin: 10px 0 0; color: var(--text-2); font: 400 13.5px/1.5 var(--font, inherit); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; }
+.os-lead-foot { margin: auto 0 0; padding-top: 10px; border-top: 1px solid var(--os-line); display: flex; flex-wrap: wrap; color: var(--text-3); font: 600 12.5px/1.6 var(--font, inherit); font-variant-numeric: tabular-nums; }
+.os-lead-blurb + .os-lead-foot { margin-top: auto; }
+.os-lead-body > .os-lead-blurb:last-child { margin-bottom: 0; }
+.os-lead-foot span:not(:last-child)::after { content: "·"; margin: 0 .45em; }
 
 /* minmax(0, 1fr): an auto column grew to the no-wrap headings and pushed the page wider than a phone (ebi 12-14) */
 .os-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s7); }
@@ -684,6 +689,13 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-rank.os-rank-top { font-size: 24px; font-weight: 800; color: var(--os-accent); }
 .os-trend-title { font: 600 14.5px/1.3 var(--font, inherit); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; transition: color .12s; }
 .os-move { font: 700 11px/1 var(--font, inherit); color: var(--text-3); text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+/* Latest updates in the side list (ebi 12-14: Trending took the big column) */
+.os-side-dateline { margin: 0 0 4px; gap: 4px 12px; }
+.os-news-thumb { width: 34px; border-radius: 3px; }
+.os-news-text { display: grid; gap: 3px; min-width: 0; }
+.os-news-text .os-trend-title { -webkit-line-clamp: 1; }
+.os-news-ch { color: var(--text-3); font: 600 12px/1.2 var(--font, inherit); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.os-news-row .os-move { display: inline-flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .os-texture { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .os-texture-row { position: relative; width: 100%; display: flex; align-items: center; gap: 14px; padding: 8px; border: 0; border-radius: 8px; overflow: hidden; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--os-line); color: #fff; text-align: left; cursor: pointer; isolation: isolate; }
 .os-texture-bg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; filter: blur(16px) saturate(1.1) brightness(.42); transform: scale(1.2); transition: filter .25s; }
@@ -835,6 +847,9 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 10px; }
   .os-lead { grid-column: 1 / -1; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 12px; padding: 8px; }
   .os-lead-title { font-size: 1.08rem; }
+  .os-lead-blurb { -webkit-line-clamp: 4; font-size: 12.5px; margin-top: 8px; }
+  .os-side-dateline { margin: 0 0 6px; }
+  .os-side-dateline .os-live { justify-self: start; }
   .os-unit { min-height: 32px; }
   .os-formats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .os-format { min-height: 230px; padding: 14px; }

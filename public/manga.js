@@ -6,6 +6,8 @@
 // app.js passes in its helpers; this file owns its own DOM and state. The series sheet and the reader are overlays
 // (pushOverlay), so Back closes them like any other sheet.
 import { T, locale } from './i18n.js';
+import { localDay } from './book-reader.js';
+import { readingCard, yearTop, biggestDay } from './reading-card.js';
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
@@ -246,7 +248,51 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   const ofKind = (items) => (kind ? items.filter((m) => m.kind === kind) : items);
   const unsure = (items) => items.filter((m) => !m.kind).length;
 
+  // The comics reading card: streak, this week, this year (comic time only; books have their own on the Books tab).
+  let stats = null, statsAt = 0;
+  function loadStats(force = false) {
+    if (!force && stats && Date.now() - statsAt < 60000) return;
+    statsAt = Date.now();
+    api(`/api/reading/stats?kind=comic&today=${localDay()}`).then((x) => { stats = x; if (active && !query) render(); }).catch(() => {});
+  }
+  function comicsCard() {
+    if (!stats) return null;
+    return readingCard(h, stats, {
+      sub: [stats.chapters ? (stats.chapters === 1 ? T('1 chapter in {0}', stats.year) : T('{0} chapters in {1}', stats.chapters, stats.year)) : null],
+      buttons: [h('button', { type: 'button', class: 'chip', onclick: () => openComicsYear() }, T('Your year in comics'))],
+    });
+  }
+  // The year in comics: time, chapters, the series read most, the longest streak and the biggest day.
+  let yearEl = null;
+  function openComicsYear() {
+    if (yearEl) return;
+    let y = stats;
+    const el = h('div', { class: 'bk-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('Your year in comics') });
+    yearEl = el;
+    document.body.append(el);
+    document.documentElement.classList.add('mg-lock');
+    pushOverlay(() => { el.remove(); if (yearEl === el) yearEl = null; if (!sheet && !reader && !imp) document.documentElement.classList.remove('mg-lock'); });
+    const draw = () => {
+      if (yearEl !== el) return;
+      if (!y) { el.replaceChildren(h('div', { class: 'bk-sheet-inner' }, h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })))); return; }
+      el.replaceChildren(h('div', { class: 'bk-sheet-inner' },
+        yearTop(h, y, {
+          kicker: T('Your year in comics'),
+          close: h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
+          bigs: [[String(y.chapters), y.chapters === 1 ? T('comic chapter') : T('comic chapters')]],
+        }),
+        h('div', { class: 'bk-pad' },
+          biggestDay(h, y),
+          y.series.length ? h('h3', { class: 'bk-s-label' }, T('Comics you read most')) : null,
+          y.series.length ? h('ol', { class: 'bk-year-series' }, y.series.map((x) => h('li', {}, h('img', { src: x.cover, alt: '', loading: 'lazy' }), h('b', {}, x.title), h('span', {}, x.chapters === 1 ? T('1 chapter') : T('{0} chapters', x.chapters))))) : null,
+          !y.series.length && y.secs < 60 ? h('p', { class: 'bk-note' }, T('Nothing yet this year. Open a comic and it starts counting.')) : null)));
+    };
+    draw();
+    api(`/api/reading/stats?kind=comic&today=${localDay()}`).then((x) => { y = x; stats = x; }).catch(() => {}).finally(draw);
+  }
+
   async function load(force = false) {
+    loadStats(force);
     // A forced load while one is on its way (the shelf changed meanwhile): run once more after it.
     if (loading) { if (force) again = true; return loading; }
     if (!force && data && Date.now() - loadedAt < 120000) return null;
@@ -398,6 +444,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const out = [];
     if (!e?.error) out.push(h('div', { class: 'mg-skel-hero' }));
     if (shelf.reading.length) out.push(shelfGrid('reading', T('Continue reading'), shelf.reading, (m) => continueCard(m)));
+    const rc = comicsCard(); if (rc) out.push(rc);
     if (shelf.following.length) out.push(rail(T('Following'), shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null))));
     if (shelf.popular?.length) out.push(rail(T('Popular on Lilin'), shelf.popular.map((m) => posterCard(m, m.youLiked ? '♥' : null))));
     if (e?.error) out.push(h('p', { class: 'mg-note' }, e.error));
@@ -451,14 +498,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const r = osRail(shelf.reading.map((m) => continueCard(m)), T('Continue reading'));
       out.push(h('section', { class: 'os-sec' }, osHead('続き', T('Continue reading'), { lede: T('Right where you left off'), actions: [r.arrows] }), r.ul));
     }
-    out.push(h('div', { class: 'os-split' }, osLatest(shelf), h('aside', { class: 'os-side' }, osTrending(dd), osFinished(dd))));
+    const rc = comicsCard();
+    if (rc) out.push(h('section', { class: 'os-sec os-you' }, rc));
+    out.push(h('div', { class: 'os-split' }, osTrending(dd) || h('div'), h('aside', { class: 'os-side' }, osLatest(shelf), osFinished(dd))));
     if (shelf.following.length) {
       const r = osRail(shelf.following.map((m) => osPoster(m, { corner: m.unread ? T('{0} new', m.unread) : null, hot: Boolean(m.unread), sub: m.recent?.[0] ? chNo(m.recent[0]) : null })), T('Following'));
       out.push(h('section', { class: 'os-sec' }, osHead('愛読', T('Following'), { lede: T('New chapters download by themselves'), actions: [r.arrows] }), r.ul));
     }
     const pop = popularOnLilin(shelf);
     if (pop) out.push(pop);
-    if (dd.top.length) out.push(osRow({ id: dd.topId, title: dd.topTitle, items: dd.top }, '人気', true));
+    // (the ranked Top 10 row is gone: the same ten now lead the page as Trending this week)
     dd.rows.forEach((r) => out.push(osRow(r)));
     out.push(osBrowse(dd), osCard(shelf));
     return out;
@@ -544,65 +593,66 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('button', { type: 'button', class: 'os-link', onclick: () => { prefsOpen = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, T('Reading settings'))));
   }
 
-  // Latest updates: the newest chapter on top as a big card, then a grid with the last three chapters under each.
+  // Trending this week up top (ebi 12-14: that's what people come here to read): #1 as the big card, the rest of
+  // the top 10 in the grid under it. Latest updates moved into the side list (osLatest).
+  function osTrending(dd) {
+    const items = dd.top.slice(0, 10);
+    if (!items.length) return null;
+    const today = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' });
+    return h('section', { class: 'os-latest', 'aria-labelledby': 'os-trend-title' },
+      osHead('話題', T('Trending this week'), { id: 'os-trend-title', actions: [seeAll(null, () => openList({ id: dd.topId, title: T(dd.topTitle) }))] }),
+      h('div', { class: 'os-dateline' },
+        h('b', {}, today),
+        h('span', { class: 'os-live' }, ROW_LEDE(dd.topId) || T('This week')),
+        h('span', { class: 'os-scope' }, kind || T('Every type'))),
+      h('ul', { class: 'os-grid', 'aria-label': T('Trending this week') }, items.map((m, i) => (i === 0
+        ? osTopLead(m)
+        : h('li', { class: 'os-card' }, osPoster(m, { corner: `#${i + 1}`, hot: i < 3 }))))));
+  }
+  function osTopLead(m) {
+    const foot = [shelfMark(m.id), m.chapters ? T('{0} chapters', m.chapters) : null].filter(Boolean);
+    return h('li', { class: 'os-lead' },
+      h('button', { type: 'button', class: 'os-lead-art', 'aria-label': m.title, onclick: () => openSeries(m) }, osCover(m), h('span', { class: 'os-corner tl' }, badge(m.kind))),
+      h('div', { class: 'os-lead-body' },
+        h('p', { class: 'os-kicker' }, h('b', {}, '#1'), ` · ${T('Trending this week')}`),
+        h('h3', { class: 'os-lead-title' }, h('button', { type: 'button', onclick: () => openSeries(m) }, m.title)),
+        h('p', { class: 'os-lead-facts' }, [m.score ? `★ ${m.score.toFixed(1)}` : null, m.kind, STATUS()[m.status], m.genres?.[0] ? T(m.genres[0]) : null]
+          .filter(Boolean).map((x) => h('span', {}, x))),
+        m.desc ? h('p', { class: 'os-lead-blurb' }, plainDesc(m.desc)) : null,
+        foot.length ? h('p', { class: 'os-lead-foot' }, foot.map((x) => h('span', {}, x))) : null));
+  }
+
+  // Latest updates, in the side list: cover, title, newest chapter, when. Everything | Following as before.
   let osScope = 'all';
   function osLatest(shelf) {
     const following = new Set(shelf.following.map((m) => m.id));
     let items = ofKind([...data.latest, ...moreLatest]);
     if (osScope === 'following') items = items.filter((m) => following.has(m.id));
-    items = items.slice(0, 19);
-    const today = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' });
+    items = items.slice(0, 8);
     const scope = h('span', { class: 'os-switch', role: 'group', 'aria-label': T('Latest updates') },
       [['all', T('Everything')], ['following', T('Following')]].map(([v, label]) => h('button', {
         type: 'button', class: 'os-switch-tab', 'aria-pressed': String(osScope === v), onclick: () => { osScope = v; render(); },
       }, label)));
     const body = items.length
-      ? h('ul', { class: 'os-grid', 'aria-label': T('Latest updates') }, items.map((m, i) => (i === 0 ? osLead(m) : osUpdate(m))))
+      ? h('ol', { class: 'os-trend', 'aria-label': T('Latest updates') }, items.map((m) => {
+        const c = m.recent?.[0];
+        return h('li', {}, h('button', { type: 'button', class: 'os-trend-row os-news-row', title: m.title, onclick: () => openSeries(m) },
+          osCover(m, 'os-news-thumb'),
+          h('span', { class: 'os-news-text' },
+            h('span', { class: 'os-trend-title' }, m.title),
+            h('span', { class: 'os-news-ch' }, c ? chNo(c) : T('Checking chapters…'))),
+          h('span', { class: 'os-move' }, fresh(c) ? h('i', { class: 'os-dot', 'aria-label': T('New') }) : null, c?.date ? shortWhen(c.date) : '')));
+      }))
       : h('p', { class: 'os-none' }, osScope === 'following' ? T('Nothing new from the series you follow right now.') : loading ? T('Loading…') : T('Nothing new right now.'));
-    return h('section', { class: 'os-latest', 'aria-labelledby': 'os-latest-title' },
-      osHead('新着', T('Latest updates'), { id: 'os-latest-title', actions: [seeAll(null, () => openList({ latest: true, title: T('Latest updates') }))] }),
-      h('div', { class: 'os-dateline' },
-        h('b', {}, today),
+    return h('section', { class: 'os-side-block' },
+      osHead('新着', T('Latest updates'), { actions: [seeAll(null, () => openList({ latest: true, title: T('Latest updates') }))] }),
+      h('div', { class: 'os-dateline os-side-dateline' },
         h('span', { class: 'os-live' }, T('Updated {0}', ago(loadedAt || Date.now()))),
-        h('span', { class: 'os-scope' }, kind || T('Every type')),
         scope),
       data.down?.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', data.down.join(', '))) : null,
       body);
   }
   const fresh = (c) => c?.date && Date.now() - c.date < DAY;
-  const osUnits = (m, n = 3) => h('ul', { class: 'os-units' }, (m.recent || []).slice(0, n).map((c) => h('li', {},
-    h('button', { type: 'button', class: 'os-unit', title: c.name, onclick: () => openReader(c.id, { id: m.id, title: m.title, kind: m.kind }) },
-      h('span', { class: 'os-unit-label' }, fresh(c) ? h('i', { class: 'os-dot', 'aria-label': T('New') }) : null, h('span', {}, chNo(c))),
-      h('time', {}, shortWhen(c.date))))));
-  function osLead(m) {
-    const c = m.recent?.[0];
-    return h('li', { class: 'os-lead' },
-      h('button', { type: 'button', class: 'os-lead-art', 'aria-label': m.title, onclick: () => openSeries(m) }, osCover(m), h('span', { class: 'os-corner tl' }, badge(m.kind))),
-      h('div', { class: 'os-lead-body' },
-        h('p', { class: 'os-kicker' }, h('b', {}, T('Newest')), c?.date ? ` · ${shortWhen(c.date)}` : ''),
-        h('h3', { class: 'os-lead-title' }, h('button', { type: 'button', onclick: () => openSeries(m) }, m.title)),
-        h('p', { class: 'os-lead-facts' }, [m.kind, STATUS()[m.status], m.source].filter(Boolean).map((x) => h('span', {}, x))),
-        osUnits(m)));
-  }
-  function osUpdate(m) {
-    return h('li', { class: 'os-card' },
-      h('button', { type: 'button', class: 'os-card-link', onclick: () => openSeries(m) },
-        h('span', { class: 'os-art' }, osCover(m), h('span', { class: 'os-corner tl' }, badge(m.kind))),
-        h('span', { class: 'os-title' }, m.title)),
-      m.recent?.length ? osUnits(m) : h('p', { class: 'os-wait' }, T('Checking chapters…')));
-  }
-
-  function osTrending(dd) {
-    const items = dd.top.slice(0, 8);
-    if (!items.length) return null;
-    return h('section', { class: 'os-side-block' },
-      osHead('話題', T('Trending this week'), { actions: [seeAll(T('Top 10'), () => openList({ id: dd.topId, title: T(dd.topTitle) }))] }),
-      h('ol', { class: 'os-trend' }, items.map((m, i) => h('li', {},
-        h('button', { type: 'button', class: 'os-trend-row', onclick: () => openSeries(m) },
-          h('b', { class: `os-rank${i < 3 ? ' os-rank-top' : ''}` }, String(i + 1)),
-          h('span', { class: 'os-trend-title' }, m.title),
-          h('span', { class: 'os-move' }, shelfMark(m.id) || (m.score ? `★ ${m.score.toFixed(1)}` : kind ? '' : m.kind || '')))))));
-  }
   function osFinished(dd) {
     const items = pool(dd).filter((m) => m.status === 'completed' && (!kind || m.kind === kind)).slice(0, 6);
     if (!items.length) return null;
@@ -1719,7 +1769,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
     function setBars(on) { bars = on; el.classList.toggle('bars-hidden', !on); if (!on) { menu = false; drawBar(); } }
 
-    // Time spent reading (streaks and the year in reading on the Books tab): counted while someone's turning or scrolling.
+    // Time spent reading (the streak card and the year in comics on the Comics tab): counted while someone's turning or scrolling.
     let lastActive = Date.now(), activeSecs = 0;
     const touched = () => { lastActive = Date.now(); };
     const tick = setInterval(() => {
