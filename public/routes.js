@@ -44,6 +44,8 @@ export const ROUTES = {
   'you/look': { view: 'you', tab: 'you', sub: 'look', group: 'settings', label: 'Language and look' },
   'you/watching': { view: 'you', tab: 'you', sub: 'watching', group: 'settings', label: 'Watching' },
   'you/taste': { view: 'you', tab: 'you', sub: 'taste', group: 'settings', label: 'Your taste', allowed: (me) => Boolean(me) }, // taste: steers For you
+  // Owners: everything they've played or read, with Remove (test clicks out of history; history-cleanup.js).
+  'you/history-cleanup': { view: 'you', tab: 'you', sub: 'history-cleanup', group: 'settings', label: 'Clean up history', allowed: owner },
   'you/devices': { view: 'you', tab: 'you', sub: 'devices', group: 'settings', label: 'Devices and notifications' },
   // How Play picks a copy it fetches (quality, size, audio language); the address keeps its old name.
   'you/download-settings': { view: 'you', tab: 'you', sub: 'download-settings', group: 'settings', label: 'Picture and sound', allowed: (me, s) => Boolean(s?.downloads && me?.canDownload !== false) },

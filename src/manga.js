@@ -359,6 +359,12 @@ async function syncLibrary(mangaId) {
 }
 
 // Cards for series by id (Continue reading, Following), straight from Suwayomi's database: no source requests.
+// Just the names of these series (history-cleanup.js): one small query, no chapters. Map id → title.
+export async function titlesOf(ids) {
+  if (!ids.length || !enabled()) return new Map();
+  const d = await gql('query($ids: [Int!]) { mangas(filter: { id: { in: $ids } }) { nodes { id title } } }', { ids });
+  return new Map(d.mangas.nodes.map((m) => [m.id, m.title]));
+}
 async function cardsFor(ids) {
   if (!ids.length) return new Map();
   const d = await gql(`query($ids: [Int!]) { mangas(filter: { id: { in: $ids } }) { nodes { ${CARD} chapters { nodes { id sourceOrder name chapterNumber scanlator isDownloaded } } } } }`, { ids });

@@ -148,6 +148,7 @@ import { startPlaybackGuard } from './playback-guard.js';
 import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone } from './phone-stream.js';
 import { preferredAudio, audioCode } from './audio-pref.js';
 import { creditsSong } from '../public/credits-song.js';
+import * as historyCleanup from './history-cleanup.js'; // owners: You → Clean up history
 import { createTimePlan, tzOf } from './time-plan.js'; // timeplan: Got 40 minutes?, a show's time to finish
 import { PartialStreams, parsePartialId, roomGate } from './partial-stream.js';
 import { ColdStarts, THROTTLE_BPS } from './cold-start.js';
@@ -5698,6 +5699,16 @@ async function handleApi(req, res, url) {
     const q = url.searchParams;
     const fits = await timePlan.fits(user.id, { min: q.get('min'), or: q.get('or'), tz: tzOf(q.get('tz')), type: q.get('type') || 'all' });
     return sendJson(res, 200, user.isOwner ? { ...fits, canForget: true } : fits);
+  }
+  // Clean up history (history-cleanup.js), owners: GET lists everything they've played or read, POST { key } removes one.
+  if (p === '/api/me/history-cleanup') {
+    if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can change this.');
+    if (req.method === 'GET') return sendJson(res, 200, { items: await historyCleanup.list(user.id) });
+    if (req.method !== 'POST') throw new HttpError(404, 'Not found.');
+    const gone = historyCleanup.remove(user.id, String((await readJson(req, 4 * 1024)).key || ''));
+    for (const ref of gone.refs) { try { saveProgressAllVersions(user.id, ref, null, 0); } catch { /* not a video ref */ } }
+    if (gone.hide) accounts.hideFromContinue(user.id, gone.hide);
+    return sendJson(res, 200, { ok: true });
   }
   // timeplan, owners: Remove from history (the row's Edit). { key } → the last 30 days of watching that title are
   // deleted with their resume points (profiles.forgetRecent), and the card is hidden like Continue watching's ×

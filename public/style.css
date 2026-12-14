@@ -4797,3 +4797,24 @@ html.wrapped-on { overflow: hidden; }
   color: var(--dust); font-size: 1.5rem; line-height: 1; }
 .skin-tip-x:hover, .skin-tip-x:focus-visible { color: var(--paper); background: color-mix(in srgb, var(--paper) 10%, transparent); }
 .skin-tip-go:focus-visible, .skin-tip-x:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+/* You → Clean up history (owners, history-cleanup.js): kind filter + search, then one line per title with Remove. */
+.hc-intro { margin: 0 0 var(--s3); max-width: 62ch; }
+.hc-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: var(--s2); }
+.hc-kinds button { height: 34px; padding: 0 13px; font-size: 13px; }
+.hc-search { flex: 1 1 180px; min-width: 0; height: 36px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--text);
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; }
+.hc-search:focus-visible { outline: 2px solid var(--bulb); outline-offset: 1px; }
+.hc-status { margin: 0 0 var(--s2); font-variant-numeric: tabular-nums; }
+.hc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.hc-item { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); transition: opacity var(--d-2) var(--ease-out); }
+.hc-item .lrow-text { flex: 1 1 auto; min-width: 0; display: grid; }
+.hc-item .set-label, .hc-item .set-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-art { flex: none; width: 36px; height: 54px; object-fit: cover; border-radius: 4px; background: var(--surface-2); }
+.hc-glyph { display: grid; place-items: center; color: var(--text-3); }
+.hc-glyph svg { width: 18px; height: 18px; }
+.hc-remove { flex: none; min-height: 36px; }
+.hc-remove.is-armed { color: #fff; background: var(--danger, #b3261e); border-color: transparent; }
+.hc-item.is-going { opacity: .35; pointer-events: none; }
+.hc-more { padding: var(--s3) 0; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .hc-item { transition: none; } }

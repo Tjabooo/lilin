@@ -32,8 +32,8 @@ const WATCHING = ['history', 'ratings', 'liked'];
 
 test('You: each role gets exactly its rows, group by group', () => {
   // owners (co-owners too) invite from You as well as House → People
-  assert.deepEqual(rows('owner'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: [...SETTINGS, 'download-settings'] });
-  assert.deepEqual(rows('coOwner'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: [...SETTINGS, 'download-settings'], ideas: ['ideas'] });
+  assert.deepEqual(rows('owner'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: ['account', 'look', 'watching', 'taste', 'history-cleanup', 'devices', 'download-settings'] });
+  assert.deepEqual(rows('coOwner'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: ['account', 'look', 'watching', 'taste', 'history-cleanup', 'devices', 'download-settings'], ideas: ['ideas'] });
   assert.deepEqual(rows('member'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: SETTINGS, ideas: ['ideas'] });
   assert.deepEqual(rows('memberAct'), { watching: WATCHING, people: ['friends', 'moments', 'activity', 'pulse', 'invite'], settings: SETTINGS, ideas: ['ideas'] });
   assert.deepEqual(rows('memberInv'), { watching: WATCHING, people: ['friends', 'moments', 'invite'], settings: SETTINGS, ideas: ['ideas'] });

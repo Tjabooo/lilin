@@ -28,6 +28,7 @@ import { createDocumentaries } from './documentaries.js';
 import { createAnimeHome, animeSections, ANIME_TOP, ANIME_UPCOMING } from './anime-home.js'; // Discover → Anime: AniList-style sections + Genres
 import { createVibes, genreForMood } from './vibes.js'; // vibes: Discover's Moods row and pages
 import { createHomeLayout } from './home-layout.js'; // Customize home: hide and move Discover's rows
+import { createHistoryCleanup } from './history-cleanup.js'; // owners: You → Clean up history
 import { createTimePlanUi } from './time-plan-ui.js'; // timeplan: Got 45 minutes?, a show's time to finish, Up next's end time
 import { createPeople } from './people.js';
 import { createFriends } from './friends.js'; // friends
@@ -4650,6 +4651,8 @@ function openCustomizeHome(opener) {
   homeLayout.open({ tab: disc.type, tabName: TYPE_LABELS.find(([t]) => t === disc.type)?.[1] || T('Discover'), list: disc.home.list, opener });
 }
 // timeplan (time-plan-ui.js): Discover's "Got 45 minutes?" row, a show page's time to finish, Up next's "ends at".
+// Owners: You → Clean up history. A removal changes the profile's numbers, so You's tiles are asked again.
+const historyCleanup = createHistoryCleanup({ h, icon, api, toast, ago: (ms) => ago(ms), onChange: () => { youView.asked = 0; profiles.mine({ fresh: true }).catch(() => {}); } });
 const timePlanUi = createTimePlanUi({ h, icon, api, carousel, wideArt, episodeLabel, locale, clock: (ms) => clock(ms),
   open: (x, opener) => openDetails({ type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop, rating: x.rating }, opener),
   play: (x, opener) => playTitle({ t: { type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop },
@@ -10382,6 +10385,7 @@ const YOU_PAGES = {
   taste: () => tasteUi.page(), // taste: genres and favourites for For you
   pulse: () => pulseUI.page(), // pulse: playback health, for members who may see Activity
   devices: () => devicesPage(),
+  'history-cleanup': () => historyCleanup.page(), // owners: test clicks out of history
   'download-settings': () => downloadPrefsPage(),
   ideas: () => { markIdeaAnswersSeen(); return [ideaBox()]; },
 };
@@ -10535,6 +10539,7 @@ function youRowMeta(sub) {
       const subs = (state.status.subLangs || []).find((l) => l.code === p.subLang);
       return [subs ? T('Subtitles: {0}', subs.name) : T('No subtitles'), p.skipIntro === 'auto' ? T('Skip intros automatically') : T('Skip intro button')].join(' · ');
     }
+    case 'history-cleanup': return T('Remove what you only opened to test');
     case 'devices': return pushView.loaded ? (pushView.deviceId ? T('Notifications on here') : T('Notifications off here')) : T('Notifications, TVs, Jellyfin');
     case 'download-settings': return [T('Quality follows your screen'), p.maxSize ? T('Up to {0} GB', p.maxSize) : null].filter(Boolean).join(' · ');
     case 'ideas': {
@@ -10582,7 +10587,7 @@ function renderYouRows() {
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
 const YOU_ICONS = { history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
-  account: 'lock', look: 'palette', watching: 'play', taste: 'magic', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
+  account: 'lock', look: 'palette', 'history-cleanup': 'trash', watching: 'play', taste: 'magic', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
 const youIcon = (name) => h('span', { class: 'you-icon', 'aria-hidden': 'true' }, icon(name));
 // One of Your watching's tiles: its icon, how many there are, its name. The number waits for your profile ('·').
 function youTile(id, label) {
