@@ -7,7 +7,7 @@
     {
       "kind": "new",
       "title": "Chapters as tiles",
-      "text": "When a comic's chapters are only numbers, they show as a grid of small numbered tiles instead of a long list, so a whole series fits on one screen. Read chapters are filled in, a thin line shows how far into a chapter you are, and your next chapter has a ring around it. The button next to sort switches between tiles and the list."
+      "text": "Chapters now show as a grid of small numbered tiles instead of a long list, so a whole series fits on one screen. Read chapters are filled in, a thin line shows how far into a chapter you are, and your next chapter has a ring around it. The button next to sort switches to the list, with chapter titles and dates, and Lilin remembers which you like."
     },
     {
       "kind": "improved",

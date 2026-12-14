@@ -1535,16 +1535,13 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return g && k >= list.length * 0.7 ? g : null;
   }
 
-  // Tiles: when chapters are only numbers, a grid of numbered squares fits a whole series on one screen. Picked
-  // by itself; the button next to sort switches (remembered for every series).
-  const VIEW_KEY = 'lilin:manga:chview';
-  const numberOnly = (name) => /^(?:ch(?:apter)?\.?|episode|ep\.?)\s*[\d.]+$/i.test(chapterLabel(name).trim());
-  function chapterView(s) {
+  // Tiles: a grid of numbered squares fits a whole series on one screen. The default for every series; the button
+  // next to sort switches to the list (with titles and dates), remembered for every series.
+  const VIEW_KEY = 'lilin:manga:chview2';
+  function chapterView() {
     let pick = null;
     try { pick = localStorage.getItem(VIEW_KEY); } catch {}
-    if (pick === 'grid' || pick === 'list') return pick;
-    const list = s.data.chapters;
-    return list.length >= 12 && list.filter((c) => numberOnly(c.name)).length >= list.length * 0.8 ? 'grid' : 'list';
+    return pick === 'list' ? 'list' : 'grid';
   }
   function chapterTile(s, c) {
     const r = c.read;
