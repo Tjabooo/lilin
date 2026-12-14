@@ -7,7 +7,7 @@
     {
       "kind": "fix",
       "title": "No more \"Unknown\" under every chapter",
-      "text": "Some comics listed \"Unknown\" next to the date on every chapter, where the translation group's name goes. When a source doesn't know the group, the chapter now just shows its date. Long group names get cut short instead of squeezing the date onto two lines."
+      "text": "Some comics listed \"Unknown\" next to the date on every chapter, where the translation group's name goes. When a source doesn't know the group, the chapter now just shows its date. Long group names get cut short instead of squeezing the date onto two lines. A comic's page no longer slides sideways on phones: long web links in the description used to push it wider than the screen, and the description now reads as plain text without the raw links."
     }
   ]
 },

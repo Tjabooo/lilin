@@ -185,10 +185,13 @@
 @keyframes mg-pulse { from { opacity: .55; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .mg-skel-hero, .mg-skel-card, .mg-spin { animation: none; } }
 
+/* safety net: nothing on a Comics page may make the phone scroll sideways (clip keeps sticky bars working) */
+#view-read { overflow-x: clip; }
+
 /* ---------- the series sheet ---------- */
 html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-sheet {
-  position: fixed; inset: 0; z-index: 60; overflow-y: auto; overscroll-behavior: contain;
+  position: fixed; inset: 0; z-index: 60; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
   background: var(--velvet); animation: mg-sheet-in var(--d-3) var(--ease-out);
 }
 @keyframes mg-sheet-in { from { opacity: 0; transform: translateY(14px); } }
@@ -217,7 +220,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-genres { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 var(--gutter); }
 .mg-genres li { padding: 5px 11px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
 .mg-desc-wrap { padding: var(--s4) var(--gutter) 0; max-width: 80ch; }
-.mg-desc { margin: 0; color: var(--text-2); line-height: 1.6; white-space: pre-line; }
+.mg-desc { margin: 0; color: var(--text-2); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 .mg-desc.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .mg-link { padding: 4px 0; margin-top: 4px; font-weight: 700; color: var(--text); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--hairline-2); }
 

@@ -461,7 +461,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('p', { class: 'os-slide-meta' }, badge(m.kind),
           [STATUS()[m.status], m.chapters ? T('{0} chapters', m.chapters) : null, m.score ? `★ ${m.score.toFixed(1)}` : null].filter(Boolean).map((x) => h('span', {}, x))),
         h('h2', { class: 'os-slide-title' }, m.title),
-        m.desc ? h('p', { class: 'os-slide-desc' }, m.desc) : (m.genres?.length ? h('p', { class: 'os-slide-desc' }, m.genres.map((g) => T(g)).join(' · ')) : null),
+        m.desc ? h('p', { class: 'os-slide-desc' }, plainDesc(m.desc)) : (m.genres?.length ? h('p', { class: 'os-slide-desc' }, m.genres.map((g) => T(g)).join(' · ')) : null),
         h('div', { class: 'os-slide-actions' },
           h('button', { type: 'button', class: 'os-btn os-btn-accent', tabindex: i === osHeroAt ? null : '-1', onclick: () => openSeries(m, { read: true }) },
             svg('play'), h('span', {}, T('Start reading')), shelfMark(m.id) ? null : h('span', { class: 'os-btn-hint' }, T('Chapter 1'))),
@@ -1098,14 +1098,15 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     else if (!d) kids.push(h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), s.id ? T('Loading the series…') : T('Finding it on your sources…')));
     if (!d && s.hint?.desc) {
       if (s.hint.genres?.length) kids.push(h('ul', { class: 'mg-genres' }, s.hint.genres.map((g) => h('li', {}, T(g)))));
-      kids.push(h('div', { class: 'mg-desc-wrap' }, h('p', { class: 'mg-desc' }, s.hint.desc)));
+      kids.push(h('div', { class: 'mg-desc-wrap' }, h('p', { class: 'mg-desc' }, plainDesc(s.hint.desc))));
     }
     else if (d) {
       if (d.series.genres.length) kids.push(h('ul', { class: 'mg-genres' }, d.series.genres.slice(0, 12).map((g) => h('li', {}, g))));
       if (d.series.description) {
-        const p = h('p', { class: 'mg-desc clamp' }, d.series.description);
+        const desc = plainDesc(d.series.description);
+        const p = h('p', { class: 'mg-desc clamp' }, desc);
         const more = h('button', { type: 'button', class: 'mg-link', onclick: () => { p.classList.toggle('clamp'); more.textContent = p.classList.contains('clamp') ? T('More') : T('Less'); } }, T('More'));
-        kids.push(h('div', { class: 'mg-desc-wrap' }, p, d.series.description.length > 240 ? more : null));
+        kids.push(h('div', { class: 'mg-desc-wrap' }, p, desc.length > 240 ? more : null));
       }
       kids.push(chapterList(s));
     }
@@ -1257,6 +1258,15 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         },
       }, e.busy ? T('Checking…') : n === 1 ? T('Download') : T('Download {0} chapters', n)));
   }
+
+  // Source descriptions are often Markdown ("**Links:** [Official](https://…)", "---"): show plain text, no raw URLs.
+  const plainDesc = (t) => String(t || '')
+    .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, '$1')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/^\s*(?:[-*_]\s*){3,}$/gm, '')
+    .replace(/^[ \t]*(?:links|official links|where to read|read (?:it )?here)[ \t]*:?[ \t]*\n(?:[ \t]*[-*•].*(?:\n|$))*/gim, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 
   // Sources fill the group field with placeholders ("Unknown", "N/A"…); only show real scanlation groups.
   const realGroup = (g) => Boolean(g) && !/^\s*(unknown|n\/?a|none|null|undefined|-+|\?+)\s*$/i.test(g);
