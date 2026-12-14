@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-top-search",
+  "date": "2026-12-14",
+  "title": "Search comics from the top",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "The search at the top finds comics on the Comics tab",
+      "text": "On the Comics tab, the search at the top of the screen now looks for manga, manhwa and manhua, and the results show right on the page. That replaces the second search box that used to be there. Want films and shows too? Tap Search all of Lilin above the results."
+    }
+  ]
+},
+{
   "id": "2026-12-14-manga-lists",
   "date": "2026-12-14",
   "title": "Your manga from MyAnimeList and AniList",

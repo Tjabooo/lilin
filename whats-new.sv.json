@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-top-search": {
+    "title": "Sök manga från toppen",
+    "items": {
+      "The search at the top finds comics on the Comics tab": {
+        "title": "Sökningen högst upp hittar manga på Manga-fliken",
+        "text": "På Manga-fliken letar sökningen högst upp på skärmen nu efter manga, manhwa och manhua, och träffarna visas direkt på sidan. Den ersätter den andra sökrutan som fanns där. Vill du ha filmer och serier också? Tryck på Sök i hela Lilin ovanför träffarna."
+      }
+    }
+  },
   "2026-12-14-manga-lists": {
     "title": "Din manga från MyAnimeList och AniList",
     "items": {

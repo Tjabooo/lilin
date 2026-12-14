@@ -3135,6 +3135,9 @@ export default {
   "Play theme music": "Spela ledmotivet",
   // revamp 2: the shell (tabs, You, House, search + Go to)
   "Search Lilin": "Sök i Lilin",
+  "Search comics": "Sök manga",
+  "Comics matching “{0}”": "Manga som matchar ”{0}”",
+  "Search all of Lilin": "Sök i hela Lilin",
   "Search results": "Sökresultat",
   "Recent searches": "Senaste sökningar",
   "Recently opened": "Senast öppnade",

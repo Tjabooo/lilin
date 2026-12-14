@@ -196,7 +196,7 @@ export function asuraScript(origin) {
     + `const u=L+'/#mangaimport='+encodeURIComponent(JSON.stringify(out));if(w)w.location.href=u;else location.href=u})()`;
 }
 
-export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null }) {
+export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
   let active = false;
   let data = null;          // /api/manga/home
   let loadedAt = 0;
@@ -321,7 +321,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       type: 'button', class: 'icon-btn mg-cog', 'aria-label': T('Reading settings'), 'aria-expanded': String(prefsOpen),
       onclick: () => { prefsOpen = !prefsOpen; render(); },
     }, svg('cog'));
-    const kids = [h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Comics')), form, cog), chips];
+    // headerSearch: the box at the top of the app searches comics while this tab shows, so the page has no box of its own (ebi 12-14)
+    const kids = [h('div', { class: 'mg-head-row' }, h('h2', { class: 'view-heading mg-title' }, T('Comics')), headerSearch ? null : form, cog), chips];
     if (prefsOpen) {
       const style = readingStyle(), labels = STYLE_LABELS();
       kids.push(h('div', { class: 'mg-prefs' },
@@ -353,6 +354,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
 
   function searchBody() {
+    const inner = searchResults();
+    if (!headerSearch) return inner;
+    return h('div', { class: 'mg-found' },
+      h('div', { class: 'mg-qbar' },
+        h('p', { class: 'mg-q' }, T('Comics matching “{0}”', query)),
+        searchEverything ? h('button', { type: 'button', class: 'mg-chip small', onclick: () => searchEverything(query) }, T('Search all of Lilin')) : null),
+      inner);
+  }
+
+  function searchResults() {
     if (searching && !results) return h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Looking through every source…'));
     if (results?.error) return h('div', { class: 'mg-empty' }, h('p', {}, results.error));
     const all = results?.items || [];
@@ -2099,6 +2110,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       loadDiscover();
       if (pendingImport && !imp) openImport(); // opened by the Send to Lilin bookmark
       else reopen();
+    },
+    // The app's search box while this tab shows: '' goes back to the front page.
+    search(q) {
+      q = String(q || '').trim();
+      if (!q) { if (query || results) { query = ''; results = null; searching = false; if (active) render(); } return; }
+      runSearch(q);
     },
     // Search's Go to / a link from elsewhere: the series sheet for a Suwayomi id.
     openSeries: (id) => openSeries({ id, title: '', cover: `/api/manga/cover/${id}`, recent: [] }),

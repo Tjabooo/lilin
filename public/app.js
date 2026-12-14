@@ -8031,7 +8031,8 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
 // friends: Moments (moments.js): player scissors button (next to the cog) → Clip a moment, and Settings → Moments.
 // read: manga, manhwa and manhua (manga.js). The series sheet and the reader are overlays, so Back closes them.
 const mangaUI = createManga({ h, api, jsonPost, toast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
-  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title) => social.rateRow(key, title), people }); // thumbs on a series, as on a title; faces of who else reads it
+  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title) => social.rateRow(key, title), people, // thumbs on a series, as on a title; faces of who else reads it
+  headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
@@ -13750,12 +13751,30 @@ const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'
       .filter(({ c, now }) => norm(`${channelName(c, state.me)} ${now}`).includes(n)).slice(0, 4)
       .map(({ c, now }) => ({ number: c.number, name: channelName(c, state.me), now, tune: () => tuneIn(c.id) }));
   } });
+// On the Comics tab the box searches comics (results on the page, not the layer) until "Search all of Lilin" (ebi 12-14).
+let searchAll = false;
+const comicsSearch = () => state.view === 'read' && !searchAll;
+let comicsTimer = 0;
+function searchPlaceholder() {
+  const label = comicsSearch() ? T('Search comics') : T('Search Lilin');
+  input.placeholder = label; input.setAttribute('aria-label', label);
+}
+function searchAllOfLilin(q) {
+  searchAll = true; searchPlaceholder();
+  clearTimeout(comicsTimer); mangaUI.search('');
+  input.value = q; $('#q-clear').hidden = !q;
+  setSearching(true); searchUi.render();
+}
 function setSearching(on) {
   document.body.classList.toggle('searching', on);
   searchToggle.setAttribute('aria-expanded', String(on));
+  if (comicsSearch()) {
+    if (on) { if (document.activeElement !== input) input.focus(); } else { clearTimeout(comicsTimer); mangaUI.search(''); }
+    return;
+  }
   if (on) { searchUi.open(); if (document.activeElement !== input) input.focus(); if (liveOn()) liveView.load(); } else searchUi.close(); // the channels, for search's Live group
 }
-function endSearch() { input.value = ''; $('#q-clear').hidden = true; setSearching(false); }
+function endSearch() { input.value = ''; $('#q-clear').hidden = true; setSearching(false); if (searchAll) { searchAll = false; searchPlaceholder(); } }
 // Go to: a place opens its page, or runs its action (places.js ACTIONS).
 const PLACE_ACTIONS = {
   'whats-new': () => showUpdateHistory(),
@@ -13774,19 +13793,28 @@ async function openPlace(p) {
   if (p.id === 'saved') $('#discover-body .saved-shelf')?.scrollIntoView({ block: 'center' }); // My list lives on Discover
 }
 searchToggle.addEventListener('click', () => setSearching(true));
-input.addEventListener('focus', () => { if (!searchUi.isOpen()) setSearching(true); });
+input.addEventListener('focus', () => { if (comicsSearch()) { if (!document.body.classList.contains('searching')) setSearching(true); } else if (!searchUi.isOpen()) setSearching(true); });
 input.addEventListener('input', () => {
   $('#q-clear').hidden = !input.value;
+  if (comicsSearch()) {
+    clearTimeout(comicsTimer);
+    const v = input.value;
+    if (!v.trim()) mangaUI.search(''); else comicsTimer = setTimeout(() => mangaUI.search(v), 550);
+    if (!document.body.classList.contains('searching')) setSearching(true);
+    return;
+  }
   if (searchUi.isOpen()) searchUi.render(); else setSearching(true);
 });
 $('#search-form').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (comicsSearch()) { clearTimeout(comicsTimer); mangaUI.search(input.value); input.blur(); window.scrollTo({ top: 0 }); return; }
   searchUi.remember();
   input.blur(); // hides the phone keyboard; the results stay
 });
 $('#q-clear').addEventListener('click', () => {
   input.value = ''; $('#q-clear').hidden = true;
-  searchUi.render(); input.focus();
+  if (comicsSearch()) { clearTimeout(comicsTimer); mangaUI.search(''); } else searchUi.render();
+  input.focus();
 });
 $('#search-cancel').addEventListener('click', () => { endSearch(); if (!wideHeader.matches) searchToggle.focus(); });
 input.addEventListener('keydown', (e) => {
@@ -13891,6 +13919,7 @@ async function setView(target, { address = true } = {}) {
   if (address) rememberView(id, Boolean(r.sub) && fromRoot);
   state.route = id; state.sub = r.sub || null; state.view = r.view;
   mangaUI.setActive(r.view === 'read'); // read: loads when its tab shows
+  searchPlaceholder(); // "Search comics" on the Comics tab
   booksUI.setActive(r.view === 'books'); // books: loads when its tab shows
   tabStack[r.tab] = id;
   try { sessionStorage.setItem('lilin:stack', JSON.stringify(tabStack)); } catch { /* private mode: no stacks */ }

@@ -512,7 +512,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-title { order: 0; }
   .mg-types { order: 1; }
   .mg-head-row .mg-search { order: 2; }
-  .mg-cog { order: 3; }
+  .mg-cog { order: 3; margin-left: auto; }
   .mg-head .mg-prefs { order: 4; flex-basis: 100%; }
   .mg-head { flex-wrap: wrap; }
 }
@@ -755,16 +755,17 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 @media (max-width: 1099px) { .os-formats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .os-format:nth-child(2) { border-right: 0; } .os-format:nth-child(-n+2) { border-bottom: 1px solid var(--os-line); } }
 @media (max-width: 899px) { .os-genres { grid-template-columns: minmax(0, 1fr); } .os-join { grid-template-columns: minmax(0, 1fr); } .os-rcard { max-width: 520px; } }
 @media (max-width: 699px) {
-  /* one header row on phones: search + cog; the tab bar already says Comics, so the heading is for screen readers only (ebi 12-14) */
-  .mg-head { margin: var(--s2) 0 var(--s4); }
-  .mg-head-row { flex-wrap: nowrap; gap: var(--s2); }
+  /* one header row on phones: the four types + the cog. The app's top search box searches comics here, and the tab
+     bar already says Comics, so the heading is for screen readers only (ebi 12-14) */
+  .mg-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s2); margin: var(--s2) 0 var(--s4); padding-bottom: var(--s2); }
+  .mg-head-row { display: contents; }
   .mg-head-row .mg-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .mg-head-row .mg-search { order: 1; flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
-  .mg-cog { order: 2; margin-left: 0; flex: none; width: 42px; height: 42px; }
-  /* types: four equal cells in one row, the picked one filled */
-  .mg-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; overflow: visible; margin: 0; padding: 0 0 var(--s2); }
-  .mg-types .mg-chip { justify-content: center; min-height: 36px; padding: 0 6px; font-size: 14px; white-space: nowrap; }
-  .mg-types .mg-chip::before { margin-right: 6px; }
+  .mg-cog { grid-column: 2; grid-row: 1; margin-left: 0; flex: none; width: 40px; height: 40px; }
+  .mg-head .mg-prefs { grid-column: 1 / -1; margin-top: var(--s2); }
+  /* types: four equal cells, the picked one filled */
+  .mg-types { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; overflow: visible; margin: 0; padding: 0; }
+  .mg-types .mg-chip { justify-content: center; min-height: 36px; padding: 0 4px; font-size: 13.5px; white-space: nowrap; }
+  .mg-types .mg-chip::before { margin-right: 5px; }
   .mg-types .mg-chip[aria-selected="true"] { background: color-mix(in srgb, var(--paper, #fff) 10%, transparent); }
   .mg-types .mg-chip::after { left: 10px; right: 10px; }
   /* dateline under the hero: smaller and tighter on phones (ebi 12-14) */
@@ -892,3 +893,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-st-tip[hidden] { display: none; }
 .mg-ch.mg-flash { animation: mg-flash 1.6s var(--ease-out); }
 @keyframes mg-flash { 0%, 40% { background: color-mix(in srgb, var(--mg-accent) 22%, var(--surface-1)); border-color: var(--mg-accent); } }
+
+/* comics found from the app's top search box: what was searched, and a way out to everything (ebi 12-14) */
+.mg-qbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); margin: 0 0 var(--s4); }
+.mg-q { margin: 0; min-width: 0; font: 600 15px/1.3 var(--display); color: var(--text-2); overflow-wrap: anywhere; }
