@@ -76,9 +76,11 @@ test('reader: short chapter names, the default layout per type, ages', () => {
   assert.equal(defaultView('Manga').dir, 'rtl');
   assert.equal(defaultView('Manhwa').mode, 'strip');
   assert.equal(defaultView(null).mode, 'strip');
-  // the reading style setting wins over the type; flipping goes left to right for anything but manga
-  assert.equal(defaultView('Manhwa', 'pages').mode, 'pages');
-  assert.equal(defaultView('Manhwa', 'pages').dir, 'ltr');
+  // the reading style setting wins for manga (and unknown types); manhwa and manhua always scroll
+  assert.equal(defaultView('Manhwa', 'pages').mode, 'strip');
+  assert.equal(defaultView('Manhua', 'pages').mode, 'strip');
+  assert.equal(defaultView(null, 'pages').mode, 'pages');
+  assert.equal(defaultView(null, 'pages').dir, 'ltr');
   assert.equal(defaultView('Manga', 'strip').mode, 'strip');
   const now = Date.UTC(2026, 11, 13, 12);
   assert.equal(when(now - 3 * 3600000, now), '3 h ago');

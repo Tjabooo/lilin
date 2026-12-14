@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-webtoons-scroll",
+  "date": "2026-12-14",
+  "title": "Manhwa and manhua always scroll",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more flipping through webtoon strips",
+      "text": "Manhwa and manhua pages are long slices of one strip, so they now always scroll, even with Flip pages picked. Flip pages and Automatic still decide how manga reads. A series whose pages turn out to be strips switches to scrolling by itself, on the same page."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-front-page",
   "date": "2026-12-14",
   "title": "Comics has a new front page",

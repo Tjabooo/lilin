@@ -157,11 +157,19 @@ const store = {
 // Scroll unless someone picked otherwise (Oliver, 12-13: scrolling is how most people read, manga included).
 export const readingStyle = () => (STYLES.includes(store.get(STYLE_KEY)) ? store.get(STYLE_KEY) : 'strip');
 const setReadingStyle = (v) => store.set(STYLE_KEY, v);
+// Manhwa and manhua always scroll (Oliver, 12-14): their pages are long slices of one strip, many screens tall and
+// all different heights, so flipping them never works. The style setting only decides how manga reads.
+export const isWebtoon = (kind) => kind === 'Manhwa' || kind === 'Manhua';
 export function defaultView(kind, style = 'auto') {
-  return { mode: style === 'auto' ? (kind === 'Manga' ? 'pages' : 'strip') : style, dir: kind === 'Manga' ? 'rtl' : 'ltr', width: 'fit' };
+  const mode = isWebtoon(kind) ? 'strip' : style === 'auto' ? (kind === 'Manga' ? 'pages' : 'strip') : style;
+  return { mode, dir: kind === 'Manga' ? 'rtl' : 'ltr', width: 'fit' };
 }
+// Series whose pages turned out to be strip slices while flipping (the type label was wrong or missing): they scroll
+// from then on, for this visit.
+const stripShaped = new Set();
 function viewFor(series) {
   const v = defaultView(series.kind, readingStyle());
+  if (stripShaped.has(String(series.id))) v.mode = 'strip';
   const dir = store.get(DIR_KEY(series.id)), width = store.get(WIDTH_KEY);
   if (dir === 'rtl' || dir === 'ltr') v.dir = dir;
   if (['fit', 'narrow', 'full'].includes(width)) v.width = width;
@@ -1536,6 +1544,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const first = imgs[0];
       const loaded = () => {
         dims.set(shown[0], { w: first.naturalWidth, h: first.naturalHeight });
+        // A page over 2.5 times as tall as it's wide is a webtoon slice, not a book page: scroll instead, same place.
+        if (first.naturalHeight > first.naturalWidth * 2.5 && view.mode === 'pages') {
+          stripShaped.add(String(ch.series.id));
+          pin = { page: shown[0], pos: 0 }; view = { ...view, mode: 'strip' }; draw(); return;
+        }
         stage.classList.toggle('tall', shown.length === 1 && first.naturalHeight > first.naturalWidth * 1.9);
         if (panelMode() && !stage.classList.contains('tall')) findPanels(first, shown[0]);
       };
@@ -1749,7 +1762,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       return h('div', { class: 'mg-r-menu', role: 'group', 'aria-label': T('Reading settings') },
         h('p', { class: 'mg-kicker' }, T('Reading style')),
         h('div', { class: 'mg-opts' }, STYLES.map((v) => opt(labels[v], style === v, () => setStyle(v)))),
-        style === 'auto' ? h('p', { class: 'mg-r-hint' }, T('Manga flips like a book; manhwa and manhua scroll.')) : null,
+        isWebtoon(kind) || stripShaped.has(String(ch.series.id)) ? h('p', { class: 'mg-r-hint' }, T('This one always scrolls: its pages are one long strip. The style is for manga.'))
+          : style === 'auto' ? h('p', { class: 'mg-r-hint' }, T('Manga flips like a book; manhwa and manhua scroll.')) : null,
         pages ? h('p', { class: 'mg-kicker' }, T('Direction')) : h('p', { class: 'mg-kicker' }, T('Width')),
         pages
           ? h('div', { class: 'mg-opts' }, opt(T('Right to left'), view.dir === 'rtl', () => setDir('rtl')), opt(T('Left to right'), view.dir === 'ltr', () => setDir('ltr')))

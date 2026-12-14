@@ -1,4 +1,13 @@
 {
+  "2026-12-14-webtoons-scroll": {
+    "title": "Manhwa och manhua scrollas alltid",
+    "items": {
+      "No more flipping through webtoon strips": {
+        "title": "Inget mer bläddrande genom webtoon-remsor",
+        "text": "Sidorna i manhwa och manhua är bitar av en lång remsa, så de scrollas nu alltid, även med Bläddra valt. Bläddra och Automatiskt bestämmer fortfarande hur manga läses. En serie vars sidor visar sig vara remsor byter till scrollning av sig själv, på samma sida."
+      }
+    }
+  },
   "2026-12-14-comics-front-page": {
     "title": "Serier har fått en ny förstasida",
     "items": {
