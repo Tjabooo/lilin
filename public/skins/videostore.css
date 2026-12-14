@@ -1,1 +1,452 @@
-/* Lilin skin: videostore. Loaded instead of phase.css, after every other stylesheet. Scope rules to :root[data-skin="videostore"]. */
+/* Lilin skin: videostore ("Video store" / "Videobutiken"). Loaded instead of phase.css, after every other stylesheet.
+   A 90s neighbourhood rental shop of Lilin's own: rows are shelves with a laminate edge under the cases, row names hang
+   as shelf signs, posters are rental cases (plastic edge, hinge, sheen), badges are price-gun stickers, taglines and
+   "why you'd like it" lines are staff-pick notes taped on, a title page is the back of the case (synopsis box, technical
+   info panel), and the player wears a VCR on-screen display with faint scanlines over the controls only.
+   Every colour comes from the user's theme tokens (--velvet/--curtain/--seat/--paper/--dust/--bulb): dark presets are
+   the shop at night, light presets the shop by day. Motion: transform/opacity only, none under reduced motion.
+   Decorative pieces added by videostore.js are aria-hidden and prefixed vs-. Fonts: skins/videostore/OFL.txt. */
+
+/* ---------- fonts (self-hosted, SIL OFL) ---------- */
+@font-face {
+  font-family: "VS Tape"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("/skins/videostore/vt323-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+25B6, U+25A0, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "VS Hand"; font-style: normal; font-weight: 500 700; font-display: swap;
+  src: url("/skins/videostore/caveat-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+
+/* ---------- tokens ---------- */
+:root[data-skin="videostore"] {
+  /* the shop's materials, mixed into the theme so every preset keeps its own colours */
+  --vs-wood: color-mix(in srgb, #8a5a32 30%, var(--curtain));          /* shelf laminate */
+  --vs-wood-hi: color-mix(in srgb, #d9a46c 30%, var(--seat));          /* the lit front lip */
+  --vs-wood-lo: color-mix(in srgb, #2a1a0e 60%, var(--velvet));        /* underside, shadow */
+  --vs-grain: color-mix(in srgb, #000 14%, transparent);
+  --vs-label: #F3EAD3;                                                  /* sticker paper (always light) */
+  --vs-ink: #1E1611;                                                    /* sticker ink (always dark) */
+  --vs-tape: color-mix(in srgb, #F6F0DC 58%, transparent);             /* clear tape over a note */
+  --vs-note: color-mix(in srgb, #FFF3B8 86%, var(--paper) 14%);        /* a staff-pick slip */
+  --vs-note-ink: #2A2118;
+  --vs-sign: var(--paper);                                              /* shelf signs: the theme's text colour as the card */
+  --vs-sign-ink: var(--velvet);
+  --vs-case-edge: rgb(255 255 255 / .16);
+  --vs-osd: #F4F7F2;                                                    /* the VCR's on-screen text */
+  --vs-osd-glow: color-mix(in srgb, var(--bulb) 55%, transparent);
+  --vs-mono: "VS Tape", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --vs-hand: "VS Hand", "Segoe Print", "Bradley Hand", cursive;
+  --vs-sign-font: var(--display);
+  /* rental cases have small, firm corners */
+  --r-xs: 3px; --r-sm: 6px; --r-md: 6px; --r-lg: 14px;
+  /* the shop at night: a cool tube light up top, warm floor down below */
+  --room:
+    radial-gradient(90% 34% at 50% -6%, color-mix(in srgb, #dff3ff 7%, transparent), transparent 70%),
+    radial-gradient(130% 60% at 50% -12%, color-mix(in srgb, var(--seat) 70%, transparent), transparent 62%),
+    linear-gradient(var(--velvet), color-mix(in srgb, var(--velvet) 84%, #000) 100vh);
+  --glow: 0 0 0 1px color-mix(in srgb, var(--bulb) 45%, transparent);
+  --ring: 0 0 0 2px var(--velvet), 0 0 0 4px var(--bulb);
+}
+/* the shop by day: oak shelves, sun through the window */
+:root[data-skin="videostore"][data-scheme="light"] {
+  --vs-wood: color-mix(in srgb, #b98348 58%, var(--curtain));
+  --vs-wood-hi: color-mix(in srgb, #f6dcb0 70%, var(--curtain));
+  --vs-wood-lo: color-mix(in srgb, #5e3c1e 70%, var(--seat));
+  --vs-grain: color-mix(in srgb, #5e3c1e 16%, transparent);
+  --vs-case-edge: rgb(255 255 255 / .34);
+  --vs-note: #FFF1A8;
+  --room:
+    radial-gradient(70% 40% at 85% -8%, color-mix(in srgb, #fff6d8 60%, transparent), transparent 70%),
+    radial-gradient(130% 60% at 50% -12%, color-mix(in srgb, var(--bulb) 6%, transparent), transparent 62%),
+    var(--velvet);
+}
+
+/* the shop floor: a faint 90s carpet print, fixed (never repainted on scroll), almost invisible */
+:root[data-skin="videostore"] body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, var(--paper) 5%, transparent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 20q6-8 12 0t12 0'/%3E%3Cpath d='M70 70q6-8 12 0t12 0'/%3E%3Cpath d='M86 18l10 6-10 6z'/%3E%3Cpath d='M22 84l9 9m0-9l-9 9'/%3E%3Ccircle cx='60' cy='36' r='4'/%3E%3Ccircle cx='104' cy='100' r='3'/%3E%3Cpath d='M40 108l8-8 8 8'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 120px 120px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 20q6-8 12 0t12 0'/%3E%3Cpath d='M70 70q6-8 12 0t12 0'/%3E%3Cpath d='M86 18l10 6-10 6z'/%3E%3Cpath d='M22 84l9 9m0-9l-9 9'/%3E%3Ccircle cx='60' cy='36' r='4'/%3E%3Ccircle cx='104' cy='100' r='3'/%3E%3Cpath d='M40 108l8-8 8 8'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 120px 120px;
+}
+:root[data-skin="videostore"][data-scheme="light"] body::after { background: color-mix(in srgb, var(--paper) 4%, transparent); }
+
+/* ---------- type ---------- */
+:root[data-skin="videostore"] :is(.view-heading, .view-head h2) {
+  font: 800 var(--t-h1)/1 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; letter-spacing: .01em;
+}
+:root[data-skin="videostore"] .kicker { font-family: var(--vs-mono); font-weight: 400; font-size: calc(var(--t-kicker) + 4px); letter-spacing: .08em; }
+
+/* ---------- buttons: chunky VCR keys ---------- */
+:root[data-skin="videostore"] :is(.play-btn, .btn-primary) {
+  border-radius: 8px; text-transform: uppercase; letter-spacing: .06em; font-weight: 800; font-stretch: 85%;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .32), inset 0 -3px 0 rgb(0 0 0 / .22), 0 6px 18px -10px var(--glow-color);
+}
+:root[data-skin="videostore"] :is(.play-btn, .btn-primary):active { transform: translateY(1px) scale(.98); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), inset 0 -1px 0 rgb(0 0 0 / .22); }
+:root[data-skin="videostore"] #sheet .sheet-content .play-btn:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .32), inset 0 -3px 0 rgb(0 0 0 / .22), 0 10px 30px -12px var(--glow-color);
+}
+:root[data-skin="videostore"] .btn-glass { border-radius: 8px; text-transform: uppercase; letter-spacing: .06em; font-stretch: 85%; }
+:root[data-skin="videostore"] .chip {
+  border-radius: 6px; border-color: var(--hairline-2);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper) 7%, transparent), inset 0 -2px 0 rgb(0 0 0 / .14);
+}
+:root[data-skin="videostore"] .chip[aria-pressed="true"] { box-shadow: inset 0 -2px 0 rgb(0 0 0 / .18); }
+:root[data-skin="videostore"] :is(.segmented, .quality-rail) { border-radius: 8px; }
+:root[data-skin="videostore"] :is(.segmented button, .quality-rail button) { border-radius: 5px; }
+:root[data-skin="videostore"] :is(.icon-btn, .carousel-arrow) { border-radius: 8px; }
+:root[data-skin="videostore"] :is(.see-all, .back-link) { font-family: var(--vs-mono); font-weight: 400; font-size: calc(var(--t-small) + 4px); letter-spacing: .06em; text-transform: uppercase; }
+:root[data-skin="videostore"] :is(.load-more, .retry) { border-radius: 8px; }
+:root[data-skin="videostore"] :is(button, a, summary, [tabindex]):not(.title-card):focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
+
+/* ---------- header: the shop front ---------- */
+:root[data-skin="videostore"] .top::before {
+  background: color-mix(in srgb, var(--curtain) 92%, transparent);
+  border-bottom: 0;
+  box-shadow: 0 1px 0 var(--vs-wood-lo), 0 3px 0 -1px color-mix(in srgb, var(--bulb) 70%, transparent);
+}
+:root[data-skin="videostore"] .search input { border-radius: 8px; font-family: var(--body); }
+:root[data-skin="videostore"] :is(.search-toggle, .news-btn) { border-radius: 8px; }
+
+/* ---------- tab bar: a counter top on phones, aisle signs in the header on wide screens ---------- */
+:root[data-skin="videostore"] .tabs {
+  background:
+    linear-gradient(var(--vs-wood-hi), var(--vs-wood-hi)) top / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 37px, var(--vs-grain) 37px 38px, transparent 38px 91px, var(--vs-grain) 91px 92px),
+    color-mix(in srgb, var(--vs-wood) 96%, transparent);
+  border-top: 1px solid var(--vs-wood-lo);
+}
+:root[data-skin="videostore"] .tab { border-radius: 6px; color: color-mix(in srgb, var(--paper) 85%, var(--vs-wood)); }
+:root[data-skin="videostore"] .tab span { font-family: var(--vs-mono); font-weight: 400; font-size: 15px; letter-spacing: .04em; text-transform: uppercase; line-height: 1; }
+:root[data-skin="videostore"] .tab[aria-current="page"] { color: var(--paper); }
+:root[data-skin="videostore"] .tab[aria-current="page"] svg { filter: none; }
+/* the current aisle: a price-gun tag clipped to the counter's edge */
+:root[data-skin="videostore"] .tab::before {
+  top: -1px; width: 26px; height: 6px; margin-left: -13px; border-radius: 0 0 2px 2px;
+  background: var(--bulb); box-shadow: none; transform: scaleY(.2); transform-origin: top;
+}
+:root[data-skin="videostore"] .tab[aria-current="page"]::before { transform: none; }
+@media (min-width: 900px) {
+  :root[data-skin="videostore"] .tabs { background: none; border: 0; }
+  :root[data-skin="videostore"] .tab { color: var(--text-2); }
+  :root[data-skin="videostore"] .tab span { font-size: 17px; }
+  :root[data-skin="videostore"] .tab[aria-current="page"] { color: var(--text); }
+  :root[data-skin="videostore"] .tab::before { top: auto; bottom: 2px; height: 3px; width: 60%; left: 20%; margin: 0; border-radius: 1px; transform: scaleX(.2); transform-origin: center; }
+  :root[data-skin="videostore"] .tab[aria-current="page"]::before { transform: none; }
+}
+
+/* ---------- shelves: rows of cases standing on a laminate board ---------- */
+:root[data-skin="videostore"] .shelf { margin-bottom: calc(var(--s6) + 4px); }
+:root[data-skin="videostore"] .shelf-head { margin-bottom: var(--s3); }
+/* the shelf sign: a card hanging from the shelf above on two short strings */
+:root[data-skin="videostore"] :is(.shelf-head h3, .discover-head h3) {
+  position: relative; display: inline-block; max-width: 100%;
+  padding: 5px 12px 4px 14px; margin-top: 6px;
+  font: 800 var(--t-h3)/1.15 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; letter-spacing: .03em;
+  color: var(--vs-sign-ink); background: var(--vs-sign);
+  border-radius: 3px;
+  box-shadow: inset 5px 0 0 var(--bulb), 0 2px 0 rgb(0 0 0 / .18), 0 8px 16px -10px rgb(0 0 0 / .6);
+  overflow-wrap: anywhere;
+}
+:root[data-skin="videostore"] :is(.shelf-head h3, .discover-head h3)::before {
+  content: ""; position: absolute; left: 22px; right: 22px; top: -8px; height: 8px; pointer-events: none;
+  border-left: 1px solid color-mix(in srgb, var(--paper) 40%, transparent); border-right: 1px solid color-mix(in srgb, var(--paper) 40%, transparent);
+}
+:root[data-skin="videostore"] .discover-head h3 { font-size: var(--t-h2); }
+:root[data-skin="videostore"] .shelf-head h3 a { color: inherit; }
+:root[data-skin="videostore"] .shelf-head .kicker { color: var(--text-2); }
+:root[data-skin="videostore"] .shelf-items { gap: var(--s3); padding-bottom: 18px; }
+
+/* every case stands on its own piece of the board; the pieces meet under the row (the gap is covered on both sides) */
+:root[data-skin="videostore"] :is(.shelf-items, .grid) > li { position: relative; }
+:root[data-skin="videostore"] .title-card { --vs-case-h: calc(100cqw * 1.5); }
+:root[data-skin="videostore"] .title-card:is(.is-wide), :root[data-skin="videostore"] .title-card:has(> .wide-art) { --vs-case-h: calc(100cqw * .5625); }
+:root[data-skin="videostore"] :is(.shelf-items, .grid) .title-card::before {
+  content: ""; position: absolute; z-index: 0; pointer-events: none;
+  left: calc(var(--s3) * -.5 - 1px); right: calc(var(--s3) * -.5 - 1px); top: calc(var(--vs-case-h) - 3px); height: 15px;
+  background:
+    linear-gradient(var(--vs-wood-hi), var(--vs-wood-hi)) 0 3px / 100% 2px no-repeat,
+    linear-gradient(rgb(0 0 0 / .26), transparent) 0 5px / 100% 3px no-repeat,
+    repeating-linear-gradient(179deg, transparent 0 2px, var(--vs-grain) 2px 3px, transparent 3px 5px) 0 6px / 100% 7px no-repeat,
+    linear-gradient(transparent 13px, var(--vs-wood-lo) 13px),
+    var(--vs-wood);
+  box-shadow: 0 6px 10px -6px rgb(0 0 0 / .55);
+}
+:root[data-skin="videostore"] .grid { row-gap: calc(var(--s5) + 6px); }
+:root[data-skin="videostore"] :is(.shelf-items, .grid) .title-card > :is(.poster, .wide-art) { z-index: 1; }
+:root[data-skin="videostore"] :is(.shelf-items, .grid) .title-card .name { margin-top: 15px; }
+
+/* ---------- cases: a rental case around every poster ---------- */
+:root[data-skin="videostore"] :is(.poster, .wide-art) {
+  border-radius: 5px;
+  box-shadow: 0 1px 0 rgb(0 0 0 / .35), 2px 2px 0 -1px color-mix(in srgb, var(--vs-wood-lo) 80%, #000), var(--e1);
+}
+/* the case: hinge down the left edge, a clear plastic sleeve with a soft sheen, a bevelled rim */
+:root[data-skin="videostore"] :is(.poster, .wide-art)::after {
+  box-shadow: inset 0 0 0 1px var(--vs-case-edge), inset 0 0 0 2px rgb(0 0 0 / .32);
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .42) 0 3px, rgb(255 255 255 / .2) 3px 4px, transparent 4px 7px, rgb(0 0 0 / .12) 7px 8px, transparent 8px),
+    linear-gradient(118deg, rgb(255 255 255 / .2) 0%, rgb(255 255 255 / .05) 22%, transparent 34%, transparent 74%, rgb(255 255 255 / .07) 88%, transparent 100%);
+  z-index: 1;
+}
+:root[data-skin="videostore"] .wide-art::after {
+  background: linear-gradient(118deg, rgb(255 255 255 / .16) 0%, transparent 30%, transparent 78%, rgb(255 255 255 / .06) 100%);
+}
+/* pulled off the shelf: up and a touch out of line */
+@media (hover: hover) {
+  :root[data-skin="videostore"] .title-card:hover :is(.poster, .wide-art) { transform: translateY(-7px) rotate(-1.2deg); box-shadow: 0 1px 0 rgb(0 0 0 / .35), var(--e2); }
+}
+:root[data-skin="videostore"] .title-card:focus-visible :is(.poster, .wide-art) { transform: translateY(-5px); box-shadow: var(--e2), var(--ring); }
+:root[data-skin="videostore"] .title-card .name { font-weight: 650; }
+:root[data-skin="videostore"] .title-card .sub { font-variant-numeric: tabular-nums; }
+:root[data-skin="videostore"] .poster-fallback {
+  font: 800 16px/1.05 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; color: var(--text);
+  background:
+    repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in srgb, var(--paper) 4%, transparent) 10px 20px),
+    radial-gradient(120% 80% at 30% 0%, color-mix(in srgb, var(--bulb) 14%, transparent), transparent 60%), var(--surface-2);
+}
+
+/* ---------- stickers: price-gun labels with a punched edge ---------- */
+:root[data-skin="videostore"] {
+  --vs-punch: radial-gradient(circle at 0 50%, transparent 1.6px, #000 2.1px) left / 51% 5px repeat-y,
+    radial-gradient(circle at 100% 50%, transparent 1.6px, #000 2.1px) right / 51% 5px repeat-y;
+}
+:root[data-skin="videostore"] .new-badge {
+  top: 9px; right: 6px; height: 21px; padding: 1px 9px 0;
+  font: 400 15px/1 var(--vs-mono); letter-spacing: .06em;
+  color: var(--on-bulb); background: var(--bulb); border-radius: 1px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .35);
+  -webkit-mask: var(--vs-punch); mask: var(--vs-punch);
+  transform: rotate(4deg);
+  animation: vs-slap 280ms var(--ease-pop) both;
+}
+@keyframes vs-slap { from { opacity: 0; transform: rotate(14deg) scale(1.5); } }
+:root[data-skin="videostore"] .poster > .dub-mark {
+  height: 18px; padding: 1px 7px 0; font: 400 14px/1 var(--vs-mono); letter-spacing: .08em;
+  color: var(--vs-ink); background: var(--vs-label); border: 0; border-radius: 1px;
+  -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 1px 2px rgb(0 0 0 / .35);
+  -webkit-mask: var(--vs-punch); mask: var(--vs-punch);
+  transform: rotate(-3deg);
+}
+/* Instant: the round colour-dot sticker shops put on what's in stock */
+:root[data-skin="videostore"] :is(.poster, .peek-art) > .instant-mark {
+  top: 8px; left: 10px; width: 25px; height: 25px;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, #fff 30%, transparent), 0 1px 2px rgb(0 0 0 / .4);
+}
+:root[data-skin="videostore"] .instant-mark.has-words { border-radius: 2px; font: 400 15px/1 var(--vs-mono); letter-spacing: .05em; text-transform: uppercase; padding: 1px 9px 0 7px; }
+:root[data-skin="videostore"] .svt-mark { border-radius: 1px; }
+/* how far you got: the tape's wound-on counter */
+:root[data-skin="videostore"] .poster-progress { left: 9px; right: 6px; bottom: 6px; height: 5px; border-radius: 0; background: rgb(0 0 0 / .5); box-shadow: 0 0 0 1px rgb(255 255 255 / .18); }
+:root[data-skin="videostore"] .poster-progress i { border-radius: 0; box-shadow: none; background: repeating-linear-gradient(90deg, var(--bulb) 0 4px, color-mix(in srgb, var(--bulb) 70%, #000) 4px 5px); }
+:root[data-skin="videostore"] .wide-art .play-glyph { border-radius: 8px; }
+
+/* ---------- staff picks: existing "why" lines, handwritten on a slip ---------- */
+:root[data-skin="videostore"] :is(.vibe-blurb, .magic-why, .pick-why, .crd-why) {
+  font-family: var(--vs-hand); font-weight: 600; font-size: 1.22em; line-height: 1.15; letter-spacing: 0;
+}
+:root[data-skin="videostore"] .popular-why > span:last-child { font-family: var(--vs-hand); font-weight: 600; font-size: 1.2em; }
+/* taglines: a staff-pick note taped across the case */
+:root[data-skin="videostore"] .page-tagline {
+  position: relative; display: inline-block; width: fit-content; max-width: min(34ch, 100%);
+  margin: var(--s3) 0 var(--s1) 6px; padding: 7px 14px 6px;
+  font: 600 21px/1.1 var(--vs-hand); font-style: normal; color: var(--vs-note-ink);
+  background: var(--vs-note);
+  box-shadow: 0 1px 1px rgb(0 0 0 / .18), 0 10px 16px -12px rgb(0 0 0 / .6);
+  transform: rotate(-1.6deg); transform-origin: 0 50%;
+}
+:root[data-skin="videostore"] .page-tagline::before {
+  content: ""; position: absolute; top: -7px; left: 50%; width: 56px; height: 15px; margin-left: -28px; pointer-events: none;
+  background: var(--vs-tape); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); transform: rotate(3deg);
+}
+
+/* ---------- Discover: the window display ---------- */
+:root[data-skin="videostore"] .bb-rank {
+  padding: 3px 10px 1px; color: var(--vs-ink); background: var(--vs-label); text-shadow: none;
+  font: 400 17px/1 var(--vs-mono); letter-spacing: .08em; border-radius: 1px;
+  -webkit-mask: var(--vs-punch); mask: var(--vs-punch); transform: rotate(-2deg);
+}
+:root[data-skin="videostore"] .bb-rank-bulb { width: 8px; height: 8px; border-radius: 1px; box-shadow: none; }
+:root[data-skin="videostore"] .bb-meta { font-family: var(--vs-mono); font-weight: 400; font-size: calc(var(--t-small) + 4px); letter-spacing: .04em; }
+:root[data-skin="videostore"] .bb-bulb::before { width: 12px; height: 5px; border-radius: 1px; }
+:root[data-skin="videostore"] .bb-bulb[aria-current="true"]::before { box-shadow: none; transform: scaleX(1.4); }
+:root[data-skin="videostore"] .bb-sound { border-radius: 8px; }
+/* filters: genre cards in a divider rack */
+:root[data-skin="videostore"] :is(.dc-line, .genre-chips) .chip { border-radius: 4px; }
+:root[data-skin="videostore"] :is(.dc-line, .genre-chips) .chip[aria-pressed="true"] { box-shadow: inset 4px 0 0 var(--bulb), inset 0 -2px 0 rgb(0 0 0 / .18); }
+/* the shop's sign-off under the last shelf (videostore.js): Discover's front page only */
+:root[data-skin="videostore"] body:not(.has-billboard) .vs-signoff { display: none; }
+:root[data-skin="videostore"] .vs-signoff {
+  margin: var(--s7) auto 0; max-width: 34ch; text-align: center;
+  font: 600 22px/1.15 var(--vs-hand); color: var(--text-2); transform: rotate(-1deg);
+}
+
+/* ---------- title pages: the back of the case ---------- */
+:root[data-skin="videostore"] #sheet .sheet-content > h2 { text-wrap: balance; }
+/* technical info: the facts and the file line as one boxed spec panel */
+:root[data-skin="videostore"] #sheet .facts {
+  position: relative; gap: 0; margin: var(--s4) 0 0; padding: 18px 0 0; max-width: 620px;
+  font: 400 calc(var(--t-small) + 4px)/1.1 var(--vs-mono); letter-spacing: .04em; color: var(--text);
+  border: 1.5px solid color-mix(in srgb, var(--paper) 55%, transparent); border-radius: 4px 4px 0 0; border-bottom: 0;
+  overflow: visible;
+}
+:root[data-skin="videostore"] #sheet .facts li { padding: 4px 10px 7px; }
+:root[data-skin="videostore"] #sheet .facts li + li::before { left: 0; top: 4px; bottom: 7px; width: 1px; height: auto; margin: 0; border-radius: 0; opacity: .3; }
+/* the rating: a price-gun sticker on the panel */
+:root[data-skin="videostore"] #sheet .facts .fact-rating {
+  margin: 1px 6px 4px 8px; padding: 3px 8px 2px; color: var(--vs-ink); background: var(--vs-label); border-radius: 1px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / .14), 0 1px 2px rgb(0 0 0 / .3); -webkit-mask: var(--vs-punch); mask: var(--vs-punch); transform: rotate(-2deg);
+}
+:root[data-skin="videostore"] #sheet .facts .fact-rating::before { display: none; }
+:root[data-skin="videostore"] #sheet .facts .fact-cert { padding: 1px 5px 0; margin: -1px 0; border: 1.5px solid currentColor; border-radius: 2px; font-size: 1em; }
+:root[data-skin="videostore"] #sheet .facts[data-vs-label]::after {
+  content: attr(data-vs-label); position: absolute; left: 8px; top: -1px; padding: 2px 6px 1px;
+  font: 400 13px/1 var(--vs-mono); letter-spacing: .14em; text-transform: uppercase;
+  color: var(--vs-sign-ink); background: var(--vs-sign); border-radius: 0 0 2px 2px; pointer-events: none;
+}
+:root[data-skin="videostore"] #sheet .facts + .title-state {
+  margin: 0 0 var(--s4); padding: 8px 10px 9px; max-width: 620px;
+  font: 400 calc(var(--t-small) + 3px)/1.15 var(--vs-mono); letter-spacing: .04em; color: var(--text-2);
+  border: 1.5px solid color-mix(in srgb, var(--paper) 55%, transparent); border-top-style: dashed; border-top-width: 1px; border-radius: 0 0 4px 4px;
+}
+:root[data-skin="videostore"] #sheet .facts:not(:has(+ .title-state)) { border-bottom: 1.5px solid color-mix(in srgb, var(--paper) 55%, transparent); border-radius: 4px; margin-bottom: var(--s4); }
+:root[data-skin="videostore"] #sheet .title-state > span:first-child { color: var(--text); }
+:root[data-skin="videostore"] #sheet .title-state .instant-mark.has-words { font-size: 14px; }
+/* the synopsis: a ruled box on the back of the case */
+:root[data-skin="videostore"] #sheet .overview {
+  position: relative; max-width: 68ch; padding: 14px 16px 15px; opacity: 1;
+  color: var(--text); background: color-mix(in srgb, var(--surface-1) 72%, transparent);
+  border: 1px solid var(--hairline-2); border-radius: 4px;
+  box-shadow: inset 0 3px 0 var(--bulb);
+}
+:root[data-skin="videostore"] .trailer-btn { border-radius: 8px; text-transform: uppercase; letter-spacing: .06em; }
+/* page sections: the case's printed headings */
+:root[data-skin="videostore"] .sheet-content h3, :root[data-skin="videostore"] .reviews-head h3 {
+  font: 800 var(--t-h3)/1.1 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; letter-spacing: .04em;
+}
+:root[data-skin="videostore"] .cast-face { border-radius: 6px; }
+:root[data-skin="videostore"] .cast-face img { border-radius: inherit; }
+/* seasons and episodes: tape labels */
+:root[data-skin="videostore"] .season-menu-btn { border-radius: 6px; }
+:root[data-skin="videostore"] .season-menu-no, :root[data-skin="videostore"] .season-menu-item-no { font-family: var(--vs-mono); font-weight: 400; }
+:root[data-skin="videostore"] .season-menu-list { border-radius: 8px; }
+:root[data-skin="videostore"] .season-chips .chip { font-family: var(--vs-mono); font-weight: 400; font-size: 17px; letter-spacing: .04em; }
+
+/* ---------- sheets, menus, toasts ---------- */
+:root[data-skin="videostore"] .sheet:not(#sheet) { border-radius: 14px 14px 0 0; box-shadow: inset 0 3px 0 var(--vs-wood-hi), var(--e3); }
+@media (min-width: 900px) { :root[data-skin="videostore"] .sheet:not(#sheet) { border-radius: 12px; } }
+:root[data-skin="videostore"] .sheet-handle { width: 46px; height: 4px; border-radius: 1px; }
+/* a toast is the till's receipt slip */
+:root[data-skin="videostore"] .toast {
+  font: 400 18px/1.15 var(--vs-mono); letter-spacing: .03em;
+  color: var(--vs-ink); background: var(--vs-label); border: 0; border-radius: 2px;
+  box-shadow: 0 14px 30px -12px rgb(0 0 0 / .6), 0 0 0 1px rgb(0 0 0 / .14);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  -webkit-mask: radial-gradient(circle at 50% 0, transparent 2.5px, #000 3px) top / 8px 51% repeat-x, radial-gradient(circle at 50% 100%, transparent 2.5px, #000 3px) bottom / 8px 51% repeat-x;
+  mask: radial-gradient(circle at 50% 0, transparent 2.5px, #000 3px) top / 8px 51% repeat-x, radial-gradient(circle at 50% 100%, transparent 2.5px, #000 3px) bottom / 8px 51% repeat-x;
+  padding-block: 13px;
+}
+:root[data-skin="videostore"] .toast::before { border-radius: 1px; background: var(--vs-ink); box-shadow: none; }
+:root[data-skin="videostore"] .toast-action { border-radius: 3px; color: var(--vs-ink); background: rgb(0 0 0 / .1); font-family: var(--vs-mono); font-weight: 400; font-size: 18px; text-transform: uppercase; }
+:root[data-skin="videostore"] .toast-action:hover { background: rgb(0 0 0 / .18); }
+/* dropdowns (ph-select): a laminated list card */
+:root[data-skin="videostore"] .ph-sel { border-radius: 6px; }
+:root[data-skin="videostore"] .ph-sel-pop { border-radius: 8px; box-shadow: inset 0 3px 0 var(--bulb), 0 18px 40px -12px rgb(0 0 0 / .6); }
+:root[data-skin="videostore"] .ph-sel-n { font-family: var(--vs-mono); font-weight: 400; }
+:root[data-skin="videostore"] .ph-sel-kick { font-family: var(--vs-mono); font-weight: 400; letter-spacing: .1em; }
+:root[data-skin="videostore"] :is(.row-menu, .cc-menu) { border-radius: 8px; }
+
+/* ---------- You: a membership card ---------- */
+:root[data-skin="videostore"] .you-hero {
+  position: relative; overflow: hidden;
+  background:
+    linear-gradient(115deg, rgb(255 255 255 / .07), transparent 40%),
+    linear-gradient(var(--bulb), var(--bulb)) 0 0 / 100% 6px no-repeat,
+    var(--surface-1);
+  border: 1px solid var(--hairline-2); border-radius: 12px;
+  box-shadow: 0 1px 0 rgb(255 255 255 / .05) inset, 0 12px 30px -18px rgb(0 0 0 / .7);
+}
+:root[data-skin="videostore"] .vs-barcode {
+  position: absolute; right: 14px; top: 16px; width: 74px; height: 22px; margin: 0 !important; padding: 0 !important; border: 0 !important; pointer-events: none; opacity: .5;
+  background: repeating-linear-gradient(90deg, var(--paper) 0 2px, transparent 2px 3px, var(--paper) 3px 4px, transparent 4px 7px, var(--paper) 7px 10px, transparent 10px 11px, var(--paper) 11px 12px, transparent 12px 15px);
+}
+:root[data-skin="videostore"] .you-hero .you-id .face { border-radius: 6px; }
+:root[data-skin="videostore"] .you-id-name { font: 800 var(--t-h2)/1.1 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; letter-spacing: .02em; }
+:root[data-skin="videostore"] .set-head { font: 800 var(--t-small)/1.2 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; letter-spacing: .1em; }
+:root[data-skin="videostore"] .set-stack { border-radius: 8px; }
+:root[data-skin="videostore"] :is(.you-tile, .swatch, .skin-pick, .set-card) { border-radius: 8px; }
+:root[data-skin="videostore"] .you-tile-num { font-family: var(--vs-sign-font); font-stretch: 75%; }
+:root[data-skin="videostore"] .you-page-title { font: 800 var(--t-h1)/1 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; }
+:root[data-skin="videostore"] .skin-pick[aria-checked="true"] { box-shadow: inset 4px 0 0 var(--bulb); }
+:root[data-skin="videostore"] .face { border-radius: 6px; }
+:root[data-skin="videostore"] .switch span { border-radius: 4px; }
+:root[data-skin="videostore"] .switch span::after { border-radius: 2px; }
+
+/* ---------- player: a VCR's on-screen display (chrome only; the picture is never touched) ---------- */
+:root[data-skin="videostore"] .player-title, :root[data-skin="videostore"] .player-episode {
+  font-family: var(--vs-mono); font-weight: 400; letter-spacing: .05em; text-transform: uppercase; color: var(--vs-osd);
+  text-shadow: 0 0 6px var(--vs-osd-glow), 2px 2px 0 rgb(0 0 0 / .6);
+}
+:root[data-skin="videostore"] .player-title { font-size: clamp(22px, 18px + .7vw, 32px); }
+:root[data-skin="videostore"] .pc-time {
+  font: 400 clamp(20px, 17px + .4vw, 26px)/1 var(--vs-mono); letter-spacing: .06em; color: var(--vs-osd);
+  text-shadow: 0 0 6px var(--vs-osd-glow), 2px 2px 0 rgb(0 0 0 / .6);
+}
+:root[data-skin="videostore"] .player-bar .icon-btn { border-radius: 6px; }
+:root[data-skin="videostore"] .pc-btn { border-radius: 6px; }
+:root[data-skin="videostore"] .pc-btn:focus-visible { outline: 2px solid var(--vs-osd); outline-offset: 1px; }
+:root[data-skin="videostore"] .player-center .pc-btn { border-radius: 10px; }
+:root[data-skin="videostore"] .player-center .pc-big-play { border-radius: 14px; box-shadow: inset 0 2px 0 rgb(255 255 255 / .3), inset 0 -4px 0 rgb(0 0 0 / .25), 0 0 0 6px rgb(0 0 0 / .2); }
+/* scanlines and a soft tube vignette, only inside the control bands (they fade out with the controls) */
+:root[data-skin="videostore"] :is(.player-controls, .player-bar)::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / .22) 0 1px, transparent 1px 3px);
+}
+:root[data-skin="videostore"] .player-controls::before { -webkit-mask: linear-gradient(transparent, #000 55%); mask: linear-gradient(transparent, #000 55%); }
+:root[data-skin="videostore"] .player-bar::before { -webkit-mask: linear-gradient(#000 40%, transparent); mask: linear-gradient(#000 40%, transparent); }
+:root[data-skin="videostore"] :is(.player-controls, .player-bar) { isolation: isolate; }
+/* the seek bar: a tape running from reel to reel */
+:root[data-skin="videostore"] .seek-track, :root[data-skin="videostore"] .seek-fill, :root[data-skin="videostore"] .seek-buffer { border-radius: 0; }
+:root[data-skin="videostore"] .seek-fill { background: repeating-linear-gradient(90deg, var(--bulb) 0 6px, color-mix(in srgb, var(--bulb) 75%, #000) 6px 7px); box-shadow: none; }
+:root[data-skin="videostore"] .seek-thumb { border-radius: 2px; }
+:root[data-skin="videostore"] .seek-tip { font: 400 18px/1 var(--vs-mono); letter-spacing: .06em; border-radius: 3px; }
+:root[data-skin="videostore"] .seek-frame { border-radius: 2px; }
+/* PLAY ▶ / PAUSE: the OSD's mode in the corner (videostore.js) */
+:root[data-skin="videostore"] .vs-osd {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 4px;
+  font: 400 clamp(24px, 20px + .8vw, 36px)/1 var(--vs-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--vs-osd);
+  text-shadow: 0 0 6px var(--vs-osd-glow), 2px 2px 0 rgb(0 0 0 / .6); pointer-events: none !important;
+}
+:root[data-skin="videostore"] .vs-osd b { font-weight: 400; }
+:root[data-skin="videostore"] .vs-osd i { display: inline-block; flex: none; }
+:root[data-skin="videostore"] .vs-tri { width: 0; height: 0; border-style: solid; border-width: .32em 0 .32em .5em; border-color: transparent transparent transparent currentColor; filter: drop-shadow(2px 2px 0 rgb(0 0 0 / .6)); }
+:root[data-skin="videostore"] .vs-bars { width: .44em; height: .6em; background: linear-gradient(90deg, currentColor 0 36%, transparent 36% 64%, currentColor 64%); filter: drop-shadow(2px 2px 0 rgb(0 0 0 / .6)); }
+:root[data-skin="videostore"] .vs-osd > span { display: inline-flex; align-items: center; gap: 10px; }
+:root[data-skin="videostore"] .vs-osd .vs-osd-play { display: none; }
+:root[data-skin="videostore"] .player:not(.is-paused) .vs-osd .vs-osd-play { display: inline-flex; }
+:root[data-skin="videostore"] .player:not(.is-paused) .vs-osd .vs-osd-pause { display: none; }
+@media (max-width: 599px) { :root[data-skin="videostore"] .vs-osd { font-size: 22px; } }
+:root[data-skin="videostore"] :is(.up-next, .player-error, .part-popup) { border-radius: 10px; }
+:root[data-skin="videostore"] :is(.up-next-actions button, .skip-intro, .watch-start) { border-radius: 8px; }
+:root[data-skin="videostore"] .up-next-label, :root[data-skin="videostore"] .crd-kicker { font-family: var(--vs-mono); font-weight: 400; font-size: 17px; letter-spacing: .1em; }
+:root[data-skin="videostore"] .vs-rewind { margin: 10px 0 0; font: 600 19px/1.15 var(--vs-hand); color: rgb(255 255 255 / .8); }
+
+/* ---------- small labels on art and episode lines ---------- */
+:root[data-skin="videostore"] .fit-card .wide-art > .fit-time {
+  padding: 2px 8px 1px; font: 400 16px/1 var(--vs-mono); letter-spacing: .05em;
+  color: var(--vs-ink); background: var(--vs-label); border: 0; border-radius: 1px; box-shadow: 0 1px 2px rgb(0 0 0 / .4);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  -webkit-mask: var(--vs-punch); mask: var(--vs-punch); transform: rotate(2.5deg);
+}
+:root[data-skin="videostore"] .ep-new {
+  padding: 2px 7px 1px; font: 400 14px/1 var(--vs-mono); letter-spacing: .06em; border-radius: 1px;
+  -webkit-mask: var(--vs-punch); mask: var(--vs-punch);
+}
+:root[data-skin="videostore"] .ep-meta { font: 400 16px/1.15 var(--vs-mono); letter-spacing: .03em; }
+:root[data-skin="videostore"] .ep-title { font-weight: 700; }
+
+/* ---------- reduced motion: everything lands where it ends ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="videostore"] .new-badge { animation: none; }
+  :root[data-skin="videostore"] .title-card:hover :is(.poster, .wide-art) { transform: none; }
+}
