@@ -12,7 +12,7 @@ import {
 } from '../src/book-sources.js';
 import { openZip, parseEpub, chapterHtml, parseText, textChapterHtml, pdfString, parsePdf, nameFromFile, joinPath, usableTitle } from '../src/book-files.js';
 import { safeName, seriesFromTitle } from '../src/books.js';
-import { pickArt, normTitle, storeFor, titleForms } from '../src/book-art.js';
+import { pickArt, normTitle, storeFor, titleForms, isbn10 } from '../src/book-art.js';
 import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES } from '../src/book-catalogue.js';
 import { percentOf, resolveHref, cleanPrefs, bytes, hueOf, groupSeries, seriesKey } from '../public/books.js';
 
@@ -435,4 +435,11 @@ test('covers: titles written differently still match, other books in a series ne
   assert.equal(pickArt([r('The Alchemist', 'Paulo Coelho')], ['Alchemik', 'The Alchemist'], 'Paulo Coelho'), big, 'the other name counts');
   assert.equal(pickArt([r('Harry Potter and the Chamber of Secrets', 'J.K. Rowling')], "Harry Potter and the Philosopher's Stone", 'J. K. Rowling'), null);
   assert.deepEqual(titleForms('The Dark Tower III: The Waste Lands'), ['darktoweriiithewastelands', 'darktoweriii', 'wastelands']);
+});
+
+test('covers: ISBN-13 to ISBN-10 for the ISBN cover fallback', () => {
+  assert.equal(isbn10('9780375703768'), '0375703764');
+  assert.equal(isbn10('978-0-306-40615-7'), '0306406152');
+  assert.equal(isbn10('080442957X'), '080442957X');
+  assert.equal(isbn10('9790000000001'), null);
 });

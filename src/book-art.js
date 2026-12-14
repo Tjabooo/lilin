@@ -4,6 +4,7 @@
 // in the database: a hit for good, a miss for 30 days. Nothing here is needed: no hit = the old cover.
 import { database } from './accounts.js';
 import { booksConfig } from './books-config.js';
+import { LANGS } from './book-catalogue.js';
 
 const API = process.env.BOOK_ART_API || 'https://itunes.apple.com/search';
 const GAP = 3200;             // ms between lookups
@@ -117,6 +118,51 @@ async function ask(title, author, lang, alt) {
   }
   return null;
 }
+// Not on Apple Books: the edition's ISBN from Open Library (in the reading language), then the publisher's cover for
+// that ISBN from Amazon's image server (what calibre uses too; a missing one is a 1×1 GIF). BOOK_ART_ISBN=off skips it.
+const AMAZON = process.env.BOOK_ART_ISBN_URL || 'https://images-na.ssl-images-amazon.com/images/P/{isbn}.01._SCLZZZZZZZ_.jpg';
+const TWO_TO_THREE = Object.fromEntries(Object.entries(LANGS).map(([three, two]) => [two, three]));
+const olLang = (lang) => { const l = String(lang || '').toLowerCase(); return LANGS[l] ? l : TWO_TO_THREE[l.slice(0, 2)] || 'eng'; };
+export function isbn10(isbn) {
+  const d = String(isbn || '').replace(/[^0-9X]/gi, '').toUpperCase();
+  if (d.length === 10) return d;
+  if (d.length !== 13 || !d.startsWith('978')) return null;
+  const core = d.slice(3, 12);
+  const sum = [...core].reduce((a, c, i) => a + Number(c) * (10 - i), 0);
+  const check = (11 - (sum % 11)) % 11;
+  return core + (check === 10 ? 'X' : String(check));
+}
+async function fromIsbn(titles, author, lang) {
+  if (process.env.BOOK_ART_ISBN === 'off') return null;
+  const base = booksConfig().urls?.openlibrary || 'https://openlibrary.org';
+  const ua = { 'User-Agent': 'Lilin (self-hosted media server; book covers)' };
+  const isbns = [];
+  for (const t of titles) {
+    const q = `title:"${String(t).replace(/"/g, ' ')}"${author ? ` author:"${String(author).replace(/"/g, ' ')}"` : ''} language:${olLang(lang)}`;
+    const u = new URL('/search.json', base);
+    u.search = new URLSearchParams({ q, fields: 'key,title,editions,editions.isbn,editions.language', limit: '3' }).toString();
+    const r = await fetch(u, { headers: ua, signal: AbortSignal.timeout(30000) }).catch(() => null);
+    if (!r?.ok) continue;
+    const d = await r.json().catch(() => null);
+    for (const doc of d?.docs || []) for (const ed of doc.editions?.docs || []) for (const i of ed.isbn || []) { const ten = isbn10(i); if (ten && !isbns.includes(ten)) isbns.push(ten); }
+    if (isbns.length) break;
+  }
+  for (const isbn of isbns.slice(0, 4)) {
+    const url = AMAZON.replace('{isbn}', isbn);
+    const r = await fetch(url, { headers: ua, redirect: 'follow', signal: AbortSignal.timeout(15000) }).catch(() => null);
+    if (!r?.ok || !/^image\/jpe?g/.test(r.headers.get('content-type') || '')) continue;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 3000) return url;
+  }
+  return null;
+}
+// The whole lookup: Apple Books, then the ISBN cover. Exported for maintenance sweeps (they keep their own pace).
+export async function lookupArt(title, author, lang, alt = null) {
+  const apple = await ask(title, author, lang, alt);
+  if (apple) return apple;
+  return fromIsbn([title, alt].filter((x, i, a) => x && a.indexOf(x) === i), author, lang);
+}
+
 function run() {
   if (running) return;
   running = true;
@@ -127,7 +173,7 @@ function run() {
       const [key, job] = next();
       lastAt = Date.now();
       let url;
-      try { url = await ask(job.title, job.author, job.lang, job.alt); }
+      try { url = await lookupArt(job.title, job.author, job.lang, job.alt); }
       catch { if (Date.now() < pausedUntil) continue; url = undefined; } // refused: try again after the pause; failed: next time
       queue.delete(key);
       if (url !== undefined) db().prepare('INSERT INTO book_art (key, url, at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET url = excluded.url, at = excluded.at').run(key, url, Date.now());
