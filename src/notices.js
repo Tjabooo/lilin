@@ -34,7 +34,7 @@ const view = (n) => ({ id: n.id, title: n.title, text: n.text, created: n.create
 // The popups waiting for this person, oldest first (so they read in the order they were sent).
 export function pendingFor(user, { restricted = false } = {}) {
   if (!user || user.isOwner || restricted) return [];
-  return notices.filter((n) => n.active && !n.seenBy.includes(user.id)).reverse().map(view);
+  return notices.filter((n) => n.active && !n.seenBy.includes(user.id) && (!n.users || n.users.includes(user.id))).reverse().map(view);
 }
 export function seen(user, id) {
   const n = notices.find((x) => x.id === id);
@@ -43,12 +43,14 @@ export function seen(user, id) {
   return true;
 }
 // The owner's list: every popup with how many people have pressed OK.
-export const all = () => notices.map((n) => ({ ...view(n), active: n.active, seen: n.seenBy.length }));
+export const all = () => notices.map((n) => ({ ...view(n), active: n.active, seen: n.seenBy.length, ...(n.users ? { users: n.users } : {}) }));
 
 export function add(body) {
   const title = pair(body?.title, MAX_TITLE), text = pair(body?.text, MAX_TEXT);
   if (!text.en && !text.sv) throw httpError(400, 'Write the message first (English, Swedish or both).');
-  const n = { id: crypto.randomBytes(4).toString('hex'), title, text, created: Date.now(), active: true, seenBy: [] };
+  // users: only these people see it (a note to one person, e.g. sorry for a cut-off film); none = everyone.
+  const users = Array.isArray(body?.users) ? body.users.map(Number).filter((id) => Number.isInteger(id) && id > 0).slice(0, 200) : [];
+  const n = { id: crypto.randomBytes(4).toString('hex'), title, text, created: Date.now(), active: true, seenBy: [], ...(users.length ? { users } : {}) };
   notices.unshift(n);
   notices = notices.slice(0, MAX_KEPT);
   save();
