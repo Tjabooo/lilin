@@ -617,7 +617,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const who = (m) => (m.likedBy.length === 1 && !m.youLiked ? m.likedBy[0]
       : m.likedBy.length === 0 ? T('You liked this') : m.likes === 1 ? T('1 like') : T('{0} likes', m.likes));
     const r = osRail(list.map((m) => osPoster(m, { corner: m.youLiked ? '♥' : null, sub: who(m) })), T('Liked on Lilin'));
-    return h('section', { class: 'os-sec' }, osHead('好評', T('Liked on Lilin'), { lede: T('What the house gave a thumbs up'), actions: [r.arrows] }), r.ul);
+    return h('section', { class: 'os-sec' }, osHead('好評', T('Liked on Lilin'), { lede: T('Thumbs up from everyone on Lilin'), actions: [r.arrows] }), r.ul);
   }
   function osPoster(m, { corner = null, hot = false, sub = null } = {}) {
     const mark = shelfMark(m.id);
@@ -1065,7 +1065,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     loadSheet(s);
   }
   function closeSheetNow() {
-    sheet?.el.remove();
+    sheet?.io?.disconnect(); sheet?.el.remove();
     sheet = null;
     if (!reader) document.documentElement.classList.remove('mg-lock');
   }
@@ -1095,9 +1095,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('div', { class: 'mg-s-info' },
           h('p', { class: 'mg-kicker' }, [m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
           h('h2', { class: 'mg-s-title' }, m.title),
-          d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, [d.series.author, d.series.artist].filter(Boolean).join(' · ')) : null,
-          d ? actions(s) : null,
-          d ? thumbs(s) : null)));
+          d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, [...new Set([d.series.author, d.series.artist].filter(Boolean).map(personName))].join(' · ')) : null),
+        d ? h('div', { class: 'mg-s-do' }, actions(s), thumbs(s)) : null));
     const kids = [top];
     const alts = d?.alts?.length ? d.alts : null;
     if (alts) kids.push(h('div', { class: 'mg-alts' },
@@ -1124,7 +1123,23 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }
       kids.push(chapterList(s));
     }
+    // Phones: once Continue scrolls out of sight, a copy waits at the bottom of the screen (thumb reach).
+    const dockBtn = d && readButton(s);
+    if (dockBtn) kids.push(h('div', { class: 'mg-dock' }, dockBtn));
     s.el.replaceChildren(h('div', { class: 'mg-sheet-inner' }, kids));
+    s.io?.disconnect();
+    const main = dockBtn && s.el.querySelector('.mg-s-do .btn-primary');
+    if (main && 'IntersectionObserver' in window) {
+      s.io = new IntersectionObserver(([e]) => s.el.classList.toggle('mg-docked', !e.isIntersecting && e.boundingClientRect.top < 0), { root: s.el });
+      s.io.observe(main);
+    } else s.el.classList.remove('mg-docked');
+  }
+
+  // Sources write Japanese/Korean names surname first in capitals ("ASANO Inio"): shown the usual way, "Inio Asano".
+  function personName(n) {
+    const w = String(n).trim().split(/\s+/);
+    if (w.length < 2 || !/^\p{Lu}[\p{Lu}'-]+$/u.test(w[0]) || w.slice(1).every((x) => x === x.toUpperCase())) return String(n).trim();
+    return [...w.slice(1), w[0][0] + w[0].slice(1).toLowerCase()].join(' ');
   }
 
   // Thumbs up/down and who liked it, as on a film or show (social.js). Made once per series: the sheet re-renders
@@ -1146,12 +1161,23 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     loadSheet(s);
   }
 
+  const startOf = (d) => d.resume || (d.first && { chapterId: d.first.chapterId, name: d.first.name, page: 0, fresh: true });
+  function readButton(s) {
+    const d = s.data;
+    const start = startOf(d);
+    return start && h('button', { type: 'button', class: 'btn-primary stroke-icon', onclick: () => openReader(start.chapterId, d.series) }, svg('book'),
+      d.resume ? (d.resume.fresh ? T('Read {0}', shortName(d.resume.name)) : T('Continue {0}', shortName(d.resume.name))) : T('Start reading'));
+  }
+
   function actions(s) {
     const d = s.data;
-    const start = d.resume || (d.first && { chapterId: d.first.chapterId, name: d.first.name, page: 0, fresh: true });
+    const start = startOf(d);
     const newest = d.chapters[0];
-    const readBtn = start && h('button', { type: 'button', class: 'btn-primary stroke-icon', onclick: () => openReader(start.chapterId, d.series) }, svg('book'),
-      d.resume ? (d.resume.fresh ? T('Read {0}', shortName(d.resume.name)) : T('Continue {0}', shortName(d.resume.name))) : T('Start reading'));
+    const readBtn = readButton(s);
+    const done = d.chapters.filter((c) => c.read?.done).length;
+    const progress = done > 0 && d.chapters.length > 1 && h('div', { class: 'mg-prog', title: T('{0} of {1} read', done, d.chapters.length) },
+      h('span', { class: 'mg-prog-bar' }, h('i', { style: `width:${Math.max(2, Math.round(done / d.chapters.length * 100))}%` })),
+      h('span', { class: 'mg-prog-text' }, T('{0} of {1} read', done, d.chapters.length)));
     const follow = h('button', {
       type: 'button', class: 'chip mg-follow', 'aria-pressed': String(d.following), disabled: s.busy,
       title: T('New chapters download to the server by themselves'),
@@ -1166,14 +1192,17 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         s.busy = false; if (sheet === s) s.render();
       },
     }, svg('bookmark'), d.following ? T('Following') : T('Follow'));
-    const latestBtn = newest && (!start || newest.id !== start.chapterId) && h('button', { type: 'button', class: 'chip', onclick: () => openReader(newest.id, d.series) }, T('Newest: {0}', shortName(newest.name)));
+    const latestBtn = newest && (!start || newest.id !== start.chapterId) && h('button', { type: 'button', class: 'mg-link mg-newest', onclick: () => openReader(newest.id, d.series) }, T('Newest: {0}', shortName(newest.name)), ' →');
     const link = d.series.url && h('a', { class: 'icon-btn', href: d.series.url, target: '_blank', rel: 'noopener noreferrer', title: T('Open on {0}', d.series.source), 'aria-label': T('Open on {0}', d.series.source) }, svg('out'));
     const kept = Object.values(keptComics()).filter((x) => x.seriesId === d.series.id).length;
     const offline = s.offline
       ? h('span', { class: 'chip mg-busy' }, h('span', { class: 'mg-spin' }), T('Saving {0} of {1}', s.offline.done + 1, s.offline.of))
-      : kept ? h('button', { type: 'button', class: 'chip on', title: T('Remove the offline copies'), onclick: () => dropOffline(s) }, svg('check'), kept === 1 ? T('1 chapter on this device') : T('{0} chapters on this device', kept))
-        : h('button', { type: 'button', class: 'chip', title: T('Read them without a connection'), onclick: () => keepOffline(s) }, svg('disk'), T('Keep 5 chapters offline'));
-    return h('div', { class: 'mg-actions' }, readBtn, follow, latestBtn, 'caches' in window ? offline : null, link);
+      : kept ? h('button', { type: 'button', class: 'chip on', title: T('Remove the offline copies'), onclick: () => dropOffline(s) }, svg('check'), T('{0} on this device', kept))
+        : h('button', { type: 'button', class: 'chip', title: T('Keep 5 chapters offline'), onclick: () => keepOffline(s) }, svg('disk'), T('Save 5 offline'));
+    return h('div', { class: 'mg-actions mg-s-actions' },
+      readBtn,
+      progress || latestBtn ? h('div', { class: 'mg-s-sub' }, progress, latestBtn) : null,
+      h('div', { class: 'mg-s-row' }, follow, 'caches' in window ? offline : null, link));
   }
 
   // Offline: the next five chapters from your place (pages and all) kept on this device; sw.js answers from them

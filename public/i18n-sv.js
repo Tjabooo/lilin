@@ -2,7 +2,7 @@
 export default {
   // Comics likes: Liked on Lilin row (manga.js likedOnLilin)
   "Liked on Lilin": "Gillat på Lilin",
-  "What the house gave a thumbs up": "Det huset gett tummen upp",
+  "Thumbs up from everyone on Lilin": "Tummen upp från alla på Lilin",
   "1 like": "1 gillning",
   // Books front page, blocks side by side (books.js homeBody)
   "Best rated this week": "Högst betyg den här veckan",
@@ -4180,4 +4180,6 @@ export default {
   "Tape spines, staff picks and scanlines": "Kassettryggar, personalens tips och scanlines",
   "Big type and editorial pages": "Stor typografi och redaktionella sidor",
   "Dense lists with all the facts": "Täta listor med alla fakta",
+  "{0} on this device": "{0} på enheten",
+  "Save 5 offline": "Spara 5 offline",
 };
