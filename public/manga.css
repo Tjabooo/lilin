@@ -295,7 +295,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-reader[data-mode="pages"] .mg-r-body { overflow: hidden; }
 /* flex, not grid: a grid row grows to the picture's own height, so max-height: 100% never held and tall pages ran
    off the top and bottom of the window (JoJo, fullscreen). The stage has a real height, so the page fits inside it. */
-.mg-pages { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.mg-pages { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; touch-action: none; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: pointer; }
 .mg-r-page { flex: none; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; pointer-events: none; }
 .mg-r-page.broken { min-width: 50vw; min-height: 50vh; background: #1a0f12; }
 .mg-pages .mg-r-end { min-height: auto; }
@@ -399,3 +399,31 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-back::before { content: ""; width: 7px; height: 7px; margin-right: 6px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); display: inline-block; }
 .mg-list-title { margin: 0; font: 800 var(--t-h1)/1.05 var(--display); letter-spacing: -0.025em; }
 .mg-list-head .mg-chips { margin-top: var(--s1); }
+
+/* ---------- the reader, round 2: endless strip, spreads, panel by panel, zoom, auto-scroll, recap ---------- */
+.mg-seg { width: 100%; display: flex; flex-direction: column; align-items: center; }
+.mg-r-join { display: grid; gap: 4px; justify-items: center; padding: 34px 16px 40px; text-align: center; font-size: 13px; font-weight: 650; color: rgb(255 255 255 / .5); }
+.mg-r-join b { font: 800 17px/1.2 var(--display); color: #fff; }
+.mg-r-join::before { content: ""; width: 44px; height: 3px; margin-bottom: 10px; border-radius: 2px; background: var(--bulb); }
+.mg-pg { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; will-change: transform; }
+.mg-pg.two .mg-r-page { max-width: 50%; }
+.mg-pg.rtl { flex-direction: row-reverse; }
+.mg-pg .mg-r-page { transition: transform .34s cubic-bezier(.2, .7, .2, 1); }
+.mg-pages.tall { touch-action: pan-y; }
+.mg-pages.tall .mg-pg { display: block; height: auto; }
+.mg-reader.is-zoomed .mg-pages { cursor: grab; }
+.mg-auto.on { color: var(--bulb); }
+.mg-r-btn .mg-ico svg { pointer-events: none; }
+.mg-recap {
+  position: absolute; z-index: 4; top: calc(var(--safe-top) + 66px); left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 20px));
+  display: grid; gap: 10px; justify-items: start; padding: 14px; color: #fff; background: rgb(16 14 16 / .94); border: 1px solid rgb(255 255 255 / .12);
+  border-radius: 16px; box-shadow: 0 18px 50px rgb(0 0 0 / .5); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.mg-recap .mg-kicker { color: var(--bulb); }
+.mg-recap-row { display: flex; gap: 8px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.mg-recap-pg { flex: none; padding: 0; background: none; border: 0; border-radius: 6px; overflow: hidden; }
+.mg-recap-pg img { display: block; height: 128px; width: auto; max-width: 110px; object-fit: cover; object-position: top; }
+.mg-recap .chip { color: #fff; background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .14); }
+.mg-busy { gap: 8px; }
+.mg-busy .mg-spin { width: 14px; height: 14px; border-width: 2px; }
+.mg-actions .chip.on { color: var(--bulb); border-color: color-mix(in srgb, var(--bulb) 60%, transparent); }

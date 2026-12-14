@@ -20,6 +20,8 @@ const SVG = {
   cog: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
   sort: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>',
   out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5v14l11-7z" fill="currentColor" stroke="none"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none"/></svg>',
 };
 const svg = (name, cls = 'mg-ico') => { const s = document.createElement('span'); s.className = cls; s.innerHTML = SVG[name]; return s; };
 
@@ -85,6 +87,54 @@ function trimSides(img) {
   } catch { /* can't read the picture: shown as it is */ }
 }
 
+// Panel by panel: a comic page's panels from its gutters. lum: grey values row by row, w × h. The gutter colour is
+// whichever the page's edge mostly is (white or black); rows that are all gutter split the page into strips, then
+// columns that are all gutter split each strip into panels. Returns [{ x, y, w, h }] as shares of the page, in
+// reading order (right to left for manga); [] when there are no clear gutters (or far too many pieces).
+export function panelsFromLum(lum, w, h, dir = 'ltr') {
+  let light = 0, dark = 0, n = 0;
+  const edge = (v) => { n++; if (v > 205) light++; else if (v < 45) dark++; };
+  for (let x = 0; x < w; x++) { edge(lum[x]); edge(lum[(h - 1) * w + x]); }
+  for (let y = 0; y < h; y++) { edge(lum[y * w]); edge(lum[y * w + w - 1]); }
+  if (Math.max(light, dark) < n * 0.5) return [];
+  const white = light >= dark;
+  const isBg = (v) => (white ? v > 205 : v < 45);
+  const rowBg = (y, x0, x1) => { let off = 0; const lim = (x1 - x0) * 0.015; for (let x = x0; x < x1; x++) if (!isBg(lum[y * w + x]) && ++off > lim) return false; return true; };
+  const colBg = (x, y0, y1) => { let off = 0; const lim = (y1 - y0) * 0.015; for (let y = y0; y < y1; y++) if (!isBg(lum[y * w + x]) && ++off > lim) return false; return true; };
+  const spans = (len, gutter, minGap, minSize) => {
+    const out = [];
+    let start = -1, gap = 0;
+    for (let i = 0; i < len; i++) {
+      if (gutter(i)) { gap++; if (start >= 0 && gap >= minGap) { out.push([start, i - gap + 1]); start = -1; } }
+      else { if (start < 0) start = i; gap = 0; }
+    }
+    if (start >= 0) out.push([start, len - gap]);
+    return out.filter(([a, b]) => b - a >= minSize);
+  };
+  const rows = spans(h, (y) => rowBg(y, 0, w), Math.max(2, Math.round(h * 0.006)), h * 0.05);
+  const out = [];
+  for (const [y0, y1] of rows) {
+    let cols = spans(w, (x) => colBg(x, y0, y1), Math.max(2, Math.round(w * 0.008)), w * 0.08);
+    if (!cols.length) cols = [[0, w]];
+    if (dir === 'rtl') cols.reverse();
+    for (const [x0, x1] of cols) out.push({ x: x0 / w, y: y0 / h, w: (x1 - x0) / w, h: (y1 - y0) / h });
+  }
+  if (out.length > 16) return [];
+  const pad = 0.012;
+  return out.map((p) => { const x = Math.max(0, p.x - pad), y = Math.max(0, p.y - pad); return { x, y, w: Math.min(1 - x, p.w + 2 * pad), h: Math.min(1 - y, p.h + 2 * pad) }; });
+}
+function panelsOf(img, dir) {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  if (!W || !H) return [];
+  const w = 240, h = Math.round((H / W) * w);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h);
+  for (let i = 0; i < lum.length; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000;
+  return panelsFromLum(lum, w, h, dir);
+}
+
 // "Chapter 104 - The Return" → "Chapter 104" for the small chapter pills (the full name stays in title=).
 export const shortName = (name) => String(name || '').replace(/\s*[-–:|]\s+.*$/, '').trim() || String(name || '');
 
@@ -96,6 +146,9 @@ export const shortName = (name) => String(name || '').replace(/\s*[-–:|]\s+.*$
 const STYLE_KEY = 'lilin:manga:style2';
 const WIDTH_KEY = 'lilin:manga:width';
 const DIR_KEY = (id) => `lilin:manga:dir:${id}`;
+const AUTO_KEY = 'lilin:manga:autoscroll'; // the strip's auto-scroll speed (0-4)
+const SPREAD_KEY = 'lilin:manga:spread';   // 'off': never two pages side by side
+const PANEL_KEY = 'lilin:manga:panels';    // 'on': flip panel by panel
 export const STYLES = ['strip', 'pages', 'auto']; // Scroll first: it's the default
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -795,7 +848,56 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     }, svg('bookmark'), d.following ? T('Following') : T('Follow'));
     const latestBtn = newest && (!start || newest.id !== start.chapterId) && h('button', { type: 'button', class: 'chip', onclick: () => openReader(newest.id, d.series) }, T('Newest: {0}', shortName(newest.name)));
     const link = d.series.url && h('a', { class: 'icon-btn', href: d.series.url, target: '_blank', rel: 'noopener noreferrer', title: T('Open on {0}', d.series.source), 'aria-label': T('Open on {0}', d.series.source) }, svg('out'));
-    return h('div', { class: 'mg-actions' }, readBtn, follow, latestBtn, link);
+    const kept = Object.values(keptComics()).filter((x) => x.seriesId === d.series.id).length;
+    const offline = s.offline
+      ? h('span', { class: 'chip mg-busy' }, h('span', { class: 'mg-spin' }), T('Saving {0} of {1}', s.offline.done + 1, s.offline.of))
+      : kept ? h('button', { type: 'button', class: 'chip on', title: T('Remove the offline copies'), onclick: () => dropOffline(s) }, svg('check'), kept === 1 ? T('1 chapter on this device') : T('{0} chapters on this device', kept))
+        : h('button', { type: 'button', class: 'chip', title: T('Read them without a connection'), onclick: () => keepOffline(s) }, svg('disk'), T('Keep 5 chapters offline'));
+    return h('div', { class: 'mg-actions' }, readBtn, follow, latestBtn, 'caches' in window ? offline : null, link);
+  }
+
+  // Offline: the next five chapters from your place (pages and all) kept on this device; sw.js answers from them
+  // when there's no connection, and the offline page lists them.
+  const OFFLINE = 'lilin-reading-v1', OFF_KEY = 'lilin:offline:comics';
+  function keptComics() { try { return JSON.parse(localStorage.getItem(OFF_KEY)) || {}; } catch { return {}; } }
+  async function keepOffline(s) {
+    const d = s.data;
+    const list = d.chapters.slice().reverse();
+    const from = d.resume?.chapterId ?? d.first?.chapterId;
+    const pick = list.slice(Math.max(0, list.findIndex((c) => c.id === from)), Math.max(0, list.findIndex((c) => c.id === from)) + 5);
+    if (!pick.length) return;
+    s.offline = { done: 0, of: pick.length }; s.render();
+    try {
+      const c = await caches.open(OFFLINE);
+      const put = async (url) => { const r = await fetch(url, { credentials: 'same-origin' }); if (!r.ok) throw new Error(String(r.status)); await c.put(url, r.clone()); return r; };
+      await put(`/api/manga/cover/${d.series.id}`).catch(() => {});
+      for (const chap of pick) {
+        const j = await (await put(`/api/manga/chapter/${chap.id}`)).json();
+        for (let i = 0; i < j.pages.length; i += 4) await Promise.all(j.pages.slice(i, i + 4).map((u) => put(u)));
+        const all = keptComics();
+        all[chap.id] = { series: d.series.title, seriesId: d.series.id, name: chap.name, cover: `/api/manga/cover/${d.series.id}`, at: Date.now() };
+        localStorage.setItem(OFF_KEY, JSON.stringify(all));
+        s.offline.done++;
+        if (sheet === s) s.render();
+      }
+      toast(T('{0} chapters of {1} are on this device now.', pick.length, d.series.title));
+    } catch { toast(T('Couldn’t save it for offline. Try again with a better connection.')); }
+    s.offline = null;
+    if (sheet === s) s.render();
+  }
+  async function dropOffline(s) {
+    const all = keptComics();
+    const ids = Object.keys(all).filter((k) => all[k].seriesId === s.data.series.id);
+    try {
+      const c = await caches.open(OFFLINE);
+      for (const req of await c.keys()) {
+        const p = new URL(req.url).pathname;
+        if (ids.some((id) => p === `/api/manga/chapter/${id}` || p.startsWith(`/api/manga/page/${id}/`))) await c.delete(req);
+      }
+    } catch {}
+    for (const id of ids) delete all[id];
+    localStorage.setItem(OFF_KEY, JSON.stringify(all));
+    if (sheet === s) s.render();
   }
 
   function chapterList(s) {
@@ -893,7 +995,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
 
   function createReader({ el, series: hint, onClose, onOpen = () => {}, onStyle = () => {} }) {
-    let ch = null;            // /api/manga/chapter/:id
+    let ch = null;            // /api/manga/chapter/:id (the chapter on screen)
     let view = null;
     let at = 0;               // current page
     let saved = { page: -1, pos: 0, at: 0 };
@@ -904,6 +1006,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     let lastY = 0;
     let token = 0;
     let menu = false;
+    let segs = [];            // the strip: one { c, el, imgs } per chapter, the next one added as you near the end
+    let shown = [0];          // pages: the page(s) on screen (two side by side on a wide screen)
+    let panels = null, pi = 0, wantLastPanel = false; // panel by panel: the panels of the page and the one shown
+    const dims = new Map();   // page → { w, h } once loaded (wide pages stand alone in a spread)
+    let zoom = { s: 1, x: 0, y: 0 };
+    let recapEl = null;
 
     const bar = h('div', { class: 'mg-r-bar' });
     const body = h('div', { class: 'mg-r-body' });
@@ -924,10 +1032,27 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
     function setBars(on) { bars = on; el.classList.toggle('bars-hidden', !on); if (!on) { menu = false; drawBar(); } }
 
+    // Time spent reading (streaks and the year in reading on the Books tab): counted while someone's turning or scrolling.
+    let lastActive = Date.now(), activeSecs = 0;
+    const touched = () => { lastActive = Date.now(); };
+    const tick = setInterval(() => {
+      if (document.visibilityState === 'visible' && (Date.now() - lastActive < 120000 || auto.on)) activeSecs += 5;
+      if (activeSecs >= 60) flushTime();
+    }, 5000);
+    function flushTime(leaving = false) {
+      if (!activeSecs) return;
+      const secs = activeSecs; activeSecs = 0;
+      const d = new Date();
+      const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      api('/api/reading/time', { ...jsonPost({ kind: 'comic', secs, day }), keepalive: leaving }).catch(() => {});
+    }
+
     async function go(id) {
       flush();
+      stopAuto();
+      hideRecap();
       const mine = ++token;
-      ch = null; at = 0;
+      ch = null; at = 0; segs = []; panels = null; pi = 0; dims.clear(); resetZoom();
       for (const o of observers) o.disconnect();
       observers = [];
       body.replaceChildren(h('div', { class: 'mg-r-wait' }, h('span', { class: 'mg-spin' }), T('Loading the chapter…')));
@@ -951,6 +1076,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       draw();
       setBars(true);
       loadPicker(c);
+      // Back after a few days: the last pages you read, so the story comes back.
+      if (back && at > 0 && c.read.at && Date.now() - c.read.at > 3 * DAY) showRecap(c);
     }
 
     function draw() {
@@ -958,27 +1085,58 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       observers = [];
       el.dataset.mode = view.mode;
       el.dataset.width = view.width;
-      if (view.mode !== 'strip') pin = null; // flipping lands on the page itself
+      if (view.mode !== 'strip') { pin = null; stopAuto(); }
       if (view.mode === 'pages') drawPages(); else drawStrip();
       drawBar(); drawFoot();
     }
 
-    // Long strip: every page under the next, loaded a few screens ahead.
+    // ---------- the strip: every page under the next, the next chapter joined on as you near the end ----------
+    function loadImg(img) {
+      if (img.src || !img.dataset.src) return;
+      img.src = img.dataset.src;
+      img.addEventListener('load', () => { if (img.dataset.trim) trimSides(img); img.classList.add('loaded'); }, { once: true });
+      img.addEventListener('error', () => img.classList.add('broken'), { once: true });
+    }
+    let ahead = null, where = null, ends = null, nearEnd = null;
+    function segment(c) {
+      const trim = c.series.kind === 'Manga';
+      const imgs = c.pages.map((src, i) => h('img', { class: 'mg-r-img', 'data-src': src, 'data-i': String(i), 'data-ch': String(c.chapter.id), 'data-trim': trim ? '1' : null, alt: T('Page {0}', i + 1), decoding: 'async' }));
+      const end = c.next
+        ? h('div', { class: 'mg-r-join', 'data-ch': String(c.chapter.id) }, h('span', {}, T('End of {0}', c.chapter.name)), h('b', {}, T('Next: {0}', c.next.name)))
+        : endCard(c);
+      end.dataset.ch = String(c.chapter.id);
+      const segEl = h('div', { class: 'mg-seg', 'data-ch': String(c.chapter.id) }, imgs, end);
+      const s = { c, el: segEl, imgs, end, joining: false };
+      for (const img of imgs) { ahead.observe(img); where.observe(img); }
+      ends.observe(end);
+      nearEnd.observe(end);
+      return s;
+    }
+    const segOf = (id) => segs.find((s) => String(s.c.chapter.id) === String(id));
     function drawStrip() {
-      const imgs = ch.pages.map((src, i) => h('img', { class: 'mg-r-img', 'data-src': src, 'data-i': String(i), alt: T('Page {0}', i + 1), decoding: 'async' }));
-      const trim = ch.series.kind === 'Manga';
-      const loadImg = (img) => { if (!img.src && img.dataset.src) { img.src = img.dataset.src; img.addEventListener('load', () => { if (trim) trimSides(img); img.classList.add('loaded'); }, { once: true }); img.addEventListener('error', () => img.classList.add('broken'), { once: true }); } };
-      body.replaceChildren(h('div', { class: 'mg-strip' }, imgs, endCard()));
+      const strip = h('div', { class: 'mg-strip' });
+      body.replaceChildren(strip);
       body.scrollTop = 0;
-      const ahead = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { loadImg(e.target); ahead.unobserve(e.target); } }, { root: body, rootMargin: '150% 0px 300% 0px' });
-      const where = new IntersectionObserver((es) => {
-        for (const e of es) if (e.isIntersecting) { at = Number(e.target.dataset.i); drawFoot(); queueSave(); }
+      ahead = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { loadImg(e.target); ahead.unobserve(e.target); } }, { root: body, rootMargin: '150% 0px 300% 0px' });
+      where = new IntersectionObserver((es) => {
+        for (const e of es) {
+          if (!e.isIntersecting) continue;
+          const s = segOf(e.target.dataset.ch);
+          if (s && s.c !== ch) switchTo(s);
+          at = Number(e.target.dataset.i); drawFoot(); queueSave();
+        }
       }, { root: body, rootMargin: '-45% 0px -45% 0px' });
-      const end = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { at = ch.pages.length - 1; drawFoot(); queueSave(true); } }, { root: body, threshold: 0.4 });
-      imgs.forEach((img) => { ahead.observe(img); where.observe(img); });
-      end.observe(body.querySelector('.mg-r-end'));
-      observers.push(ahead, where, end);
+      ends = new IntersectionObserver((es) => {
+        for (const e of es) if (e.isIntersecting && ch && String(ch.chapter.id) === e.target.dataset.ch) { at = ch.pages.length - 1; drawFoot(); queueSave(true); }
+      }, { root: body, threshold: 0.4 });
+      // Near the end of the last chapter in the strip: the next one is fetched and joined on below.
+      nearEnd = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) join(segOf(e.target.dataset.ch)); }, { root: body, rootMargin: '0px 0px 250% 0px' });
+      observers.push(ahead, where, ends, nearEnd);
+      const first = segment(ch);
+      segs = [first];
+      strip.append(first.el);
       if (pin) {
+        const imgs = first.imgs;
         for (let i = Math.max(0, pin.page - 1); i <= Math.min(imgs.length - 1, pin.page + 2); i++) loadImg(imgs[i]);
         // Back to the same spot on the page (strip pages can be many screens tall), held there while pages
         // above it load in and change their height, until the reader scrolls by hand.
@@ -987,12 +1145,45 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         imgs.forEach((img) => img.addEventListener('load', () => requestAnimationFrame(hold), { once: true }));
       }
     }
+    async function join(s) {
+      if (!s || s.joining || !s.c.next || segs.at(-1) !== s || view.mode !== 'strip') return;
+      s.joining = true;
+      const mine = token;
+      let c;
+      try { c = await api(`/api/manga/chapter/${s.c.next.id}`); } catch { s.joining = false; return; }
+      if (mine !== token || view.mode !== 'strip') return;
+      const n = segment(c);
+      segs.push(n);
+      body.querySelector('.mg-strip')?.append(n.el);
+      // Long sittings: the chapters far above go (the scroll position stays put).
+      while (segs.length > 4 && segs[0].c !== ch) {
+        const old = segs.shift();
+        const hgt = old.el.offsetHeight;
+        for (const img of old.imgs) { ahead.unobserve(img); where.unobserve(img); }
+        ends.unobserve(old.end); nearEnd.unobserve(old.end);
+        old.el.remove();
+        body.scrollTop -= hgt;
+      }
+    }
+    // Scrolled from one chapter into another: the one left behind is saved (read, if it was left at its end), the new
+    // one becomes the chapter on screen (title, picker, place).
+    function switchTo(s) {
+      const forward = segs.indexOf(s) > segs.findIndex((x) => x.c === ch);
+      if (forward && ch) { at = ch.pages.length - 1; pin = null; flush(); }
+      else flush();
+      ch = s.c;
+      saved = { page: ch.read?.page ?? -1, pos: ch.read?.pos || 0, at: 0 };
+      at = 0;
+      onOpen(ch.chapter.id, { id: ch.series.id, title: ch.series.title, kind: ch.series.kind || hint?.kind });
+      el.setAttribute('aria-label', `${ch.series.title} · ${ch.chapter.name}`);
+      drawBar(); drawFoot();
+    }
     // Where on the strip a spot sits: pos 0 = the page's top at the top of the screen.
     const posTop = (img, pos) => img.offsetTop + pos * img.offsetHeight - 8;
-    // The page at the top of the screen and how far down it is.
+    // The page at the top of the screen and how far down it is (in the chapter on screen).
     function stripSpot() {
       const y = body.scrollTop + 8;
-      const imgs = body.querySelectorAll('.mg-r-img');
+      const imgs = segOf(ch.chapter.id)?.imgs || [];
       for (const img of imgs) {
         if (img.offsetTop + img.offsetHeight > y) {
           const pos = img.offsetHeight ? Math.max(0, Math.min(1, (y - img.offsetTop) / img.offsetHeight)) : 0;
@@ -1005,57 +1196,240 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) body.addEventListener(ev, unpin, { passive: true });
     el.addEventListener('keydown', unpin, true);
 
-    // Pages: one at a time, tap the sides (or swipe, or the arrow keys) to turn.
+    // ---------- auto-scroll (the strip) ----------
+    const SPEEDS = [30, 55, 90, 140, 210]; // px a second
+    const auto = { on: false, raf: 0, last: 0, speed: Math.max(0, Math.min(SPEEDS.length - 1, Number(store.get(AUTO_KEY)) || 1)) };
+    function startAuto() {
+      if (view.mode !== 'strip') return;
+      auto.on = true; auto.last = 0;
+      setBars(false);
+      const step = (t) => {
+        if (!auto.on) return;
+        if (auto.last) {
+          const before = body.scrollTop;
+          body.scrollTop += (SPEEDS[auto.speed] * (t - auto.last)) / 1000;
+          if (body.scrollTop === before && body.scrollTop > 0 && !segs.at(-1)?.c.next) { stopAuto(); return; }
+        }
+        auto.last = t;
+        auto.raf = requestAnimationFrame(step);
+      };
+      auto.raf = requestAnimationFrame(step);
+      drawFoot();
+    }
+    function stopAuto() { if (!auto.on) return; auto.on = false; cancelAnimationFrame(auto.raf); drawFoot(); }
+    // A touch or the wheel takes over from auto-scroll.
+    for (const ev of ['pointerdown', 'wheel']) body.addEventListener(ev, () => { if (auto.on) { stopAuto(); setBars(true); } }, { passive: true });
+
+    // ---------- pages: one (or two side by side) at a time ----------
+    const twoUp = () => view.mode === 'pages' && store.get(SPREAD_KEY) !== 'off' && body.clientWidth >= 900 && body.clientWidth > body.clientHeight * 1.1;
+    const panelMode = () => view.mode === 'pages' && store.get(PANEL_KEY) === 'on';
+    const isWide = (i) => { const d = dims.get(i); return Boolean(d && d.w > d.h * 1.05); };
+    // The pages to show from page i: two when the screen is wide and neither page is a spread on its own (the cover
+    // always stands alone).
+    function pagesFrom(i) {
+      if (!twoUp() || panelMode() || i === 0 || i >= ch.pages.length - 1 || isWide(i) || isWide(i + 1)) return [i];
+      return [i, i + 1];
+    }
     function drawPages() {
       const stage = h('div', { class: 'mg-pages' });
       body.replaceChildren(stage);
       showPage(stage);
-      let x0 = null, y0 = 0, t0 = 0;
-      stage.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); });
-      stage.addEventListener('pointerup', (e) => {
-        if (x0 == null) return;
-        const dx = e.clientX - x0, dy = e.clientY - y0, quick = Date.now() - t0 < 600;
-        x0 = null;
-        if (e.target.closest('button, a')) return;
-        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) && quick) { turn((dx < 0) === (view.dir === 'ltr') ? 1 : -1); return; }
-        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
-        const third = stage.clientWidth / 3, x = e.clientX - stage.getBoundingClientRect().left;
-        if (x > third && x < third * 2) { setBars(!bars); return; }
-        const right = x >= third * 2;
-        turn(right === (view.dir === 'ltr') ? 1 : -1);
-      });
+      gestures(stage);
     }
     function showPage(stage = body.querySelector('.mg-pages')) {
       if (!stage) return;
-      if (at >= ch.pages.length) { stage.replaceChildren(endCard()); drawFoot(); queueSave(true); return; }
-      const img = h('img', { class: 'mg-r-page', src: ch.pages[at], alt: T('Page {0}', at + 1), decoding: 'async', draggable: 'false' });
-      img.addEventListener('error', () => img.classList.add('broken'), { once: true });
+      resetZoom();
+      hideRecap();
+      if (at >= ch.pages.length) { stage.classList.remove('tall'); stage.replaceChildren(endCard(ch)); drawFoot(); queueSave(true); return; }
+      shown = pagesFrom(at);
+      const imgs = shown.map((i) => {
+        const img = h('img', { class: 'mg-r-page', src: ch.pages[i], alt: T('Page {0}', i + 1), decoding: 'async', draggable: 'false' });
+        img.addEventListener('error', () => img.classList.add('broken'), { once: true });
+        return img;
+      });
+      const holder = h('div', { class: `mg-pg${shown.length > 1 ? ' two' : ''}${view.dir === 'rtl' ? ' rtl' : ''}` }, imgs);
       // Webtoon pages are long slices: fitted to the screen they'd be unreadable, so a tall page fills the width and
       // scrolls down before the next flip.
-      const fit = () => stage.classList.toggle('tall', img.naturalHeight > img.naturalWidth * 1.9);
-      if (img.complete && img.naturalWidth) fit(); else img.addEventListener('load', fit, { once: true });
+      const first = imgs[0];
+      const loaded = () => {
+        dims.set(shown[0], { w: first.naturalWidth, h: first.naturalHeight });
+        stage.classList.toggle('tall', shown.length === 1 && first.naturalHeight > first.naturalWidth * 1.9);
+        if (panelMode() && !stage.classList.contains('tall')) findPanels(first, shown[0]);
+      };
+      if (first.complete && first.naturalWidth) loaded(); else first.addEventListener('load', loaded, { once: true });
+      // The second page turned out to be a spread of its own: it gets its own turn.
+      if (imgs[1]) imgs[1].addEventListener('load', () => { dims.set(shown[1], { w: imgs[1].naturalWidth, h: imgs[1].naturalHeight }); if (isWide(shown[1]) && shown.length > 1) showPage(); }, { once: true });
       stage.classList.remove('tall');
       stage.scrollTop = 0;
-      stage.replaceChildren(img);
-      for (let i = at + 1; i <= at + 3 && i < ch.pages.length; i++) { const pre = new Image(); pre.decoding = 'async'; pre.src = ch.pages[i]; }
-      drawFoot(); queueSave(at === ch.pages.length - 1);
+      panels = null;
+      stage.replaceChildren(holder);
+      const last = shown.at(-1);
+      for (let i = last + 1; i <= last + 4 && i < ch.pages.length; i++) {
+        const pre = new Image(); pre.decoding = 'async'; pre.src = ch.pages[i];
+        const k = i;
+        pre.onload = () => dims.set(k, { w: pre.naturalWidth, h: pre.naturalHeight });
+      }
+      drawFoot(); queueSave(last === ch.pages.length - 1);
     }
     function turn(d) {
       if (!ch) return;
-      const n = at + d;
+      touched();
+      if (zoom.s > 1.01) { resetZoom(); return; }
+      // Panel by panel: the next panel first, then the next page.
+      if (panelMode() && panels && panels.length > 1 && at < ch.pages.length) {
+        const n = pi + d;
+        if (n >= 0 && n < panels.length) { pi = n; showPanel(); return; }
+      }
+      let n;
+      if (d > 0) n = at + shown.length;
+      else if (at - 1 <= 0 || !twoUp() || panelMode()) n = at - 1;
+      else n = !isWide(at - 1) && !isWide(at - 2) && at - 2 >= 1 ? at - 2 : at - 1;
       if (n < 0) { if (ch.prev) go(ch.prev.id); return; }
       if (n > ch.pages.length) { if (ch.next) go(ch.next.id); return; }
       at = n;
+      wantLastPanel = d < 0;
       if (bars) setBars(false); // flipping: the page gets the whole screen (tap the middle for the bars)
       showPage();
     }
 
-    function endCard() {
+    // Panel by panel: the page's panels found from its gutters (rows, then columns in each row, in reading order);
+    // each tap zooms to the next. A page without clear gutters is shown whole.
+    function findPanels(img, page) {
+      let list = [];
+      try { list = panelsOf(img, view.dir); } catch { list = []; }
+      if (at !== page || !img.isConnected) return;
+      panels = list.length > 1 ? list : null;
+      pi = wantLastPanel && panels ? panels.length - 1 : 0;
+      wantLastPanel = false;
+      showPanel();
+    }
+    function showPanel() {
+      const img = body.querySelector('.mg-pg img');
+      const stage = body.querySelector('.mg-pages');
+      if (!img || !stage) return;
+      if (!panels) { img.style.transform = ''; drawFoot(); return; }
+      const p = panels[pi];
+      const sw = stage.clientWidth, sh = stage.clientHeight;
+      img.style.transform = '';
+      const r = img.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+      const ix = r.left - sr.left, iy = r.top - sr.top;
+      const pw = p.w * r.width, ph = p.h * r.height;
+      const s = Math.max(1, Math.min(4, (sw * 0.96) / pw, (sh * 0.94) / ph));
+      const cx = ix + (p.x + p.w / 2) * r.width, cy = iy + (p.y + p.h / 2) * r.height;
+      const tx = sw / 2 - ix - s * (cx - ix), ty = sh / 2 - iy - s * (cy - iy);
+      img.style.transformOrigin = '0 0';
+      img.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+      drawFoot();
+    }
+
+    // Pinch and double-tap zoom on a page (one finger moves it around while zoomed; a double tap goes back).
+    function applyZoom(animate = false) {
+      const holder = body.querySelector('.mg-pg');
+      if (!holder) return;
+      holder.style.transition = animate ? 'transform .22s ease-out' : 'none';
+      holder.style.transformOrigin = '0 0';
+      holder.style.transform = zoom.s > 1.001 ? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` : '';
+      el.classList.toggle('is-zoomed', zoom.s > 1.001);
+    }
+    function resetZoom() { zoom = { s: 1, x: 0, y: 0 }; applyZoom(true); }
+    function clampZoom(stage) {
+      const w = stage.clientWidth, hh = stage.clientHeight;
+      zoom.x = Math.min(0, Math.max(w - w * zoom.s, zoom.x));
+      zoom.y = Math.min(0, Math.max(hh - hh * zoom.s, zoom.y));
+    }
+    function gestures(stage) {
+      const pts = new Map();
+      let pinch = null, pan = null, swipe = null, lastTap = 0, tapTimer = null;
+      const local = (e) => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+      stage.addEventListener('pointerdown', (e) => {
+        touched();
+        pts.set(e.pointerId, local(e));
+        if (pts.size === 2 && !stage.classList.contains('tall') && !panels) {
+          const [a, b] = [...pts.values()];
+          pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, s: zoom.s, x: zoom.x, y: zoom.y };
+          swipe = null; pan = null;
+        } else if (pts.size === 1) {
+          const p = local(e);
+          swipe = { x: p.x, y: p.y, t: Date.now(), cx: e.clientX, cy: e.clientY };
+          pan = zoom.s > 1.001 ? { x: p.x, y: p.y, zx: zoom.x, zy: zoom.y } : null;
+        }
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!pts.has(e.pointerId)) return;
+        pts.set(e.pointerId, local(e));
+        if (pinch && pts.size === 2) {
+          const [a, b] = [...pts.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          const s = Math.max(1, Math.min(5, pinch.s * (d / Math.max(1, pinch.d))));
+          const qx = (pinch.m.x - pinch.x) / pinch.s, qy = (pinch.m.y - pinch.y) / pinch.s;
+          zoom = { s, x: m.x - qx * s, y: m.y - qy * s };
+          clampZoom(stage); applyZoom();
+        } else if (pan) {
+          const p = local(e);
+          zoom.x = pan.zx + (p.x - pan.x); zoom.y = pan.zy + (p.y - pan.y);
+          clampZoom(stage); applyZoom();
+        }
+      });
+      const up = (e) => {
+        if (!pts.has(e.pointerId)) return;
+        pts.delete(e.pointerId);
+        if (pinch) { if (pts.size < 2) { pinch = null; if (zoom.s < 1.05) resetZoom(); } swipe = null; return; }
+        const s = swipe; swipe = null;
+        if (!s || e.type === 'pointercancel') return;
+        if (e.target.closest('button, a')) return;
+        const dx = e.clientX - s.cx, dy = e.clientY - s.cy, quick = Date.now() - s.t < 600;
+        if (pan && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) { pan = null; return; }
+        pan = null;
+        if (zoom.s <= 1.001 && !stage.classList.contains('tall') && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) && quick) { turn((dx < 0) === (view.dir === 'ltr') ? 1 : -1); return; }
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
+        const third = stage.clientWidth / 3, x = s.x;
+        const now = Date.now();
+        // A double tap anywhere: zoom in there, or back out.
+        if (now - lastTap < 300) {
+          clearTimeout(tapTimer); lastTap = 0;
+          if (stage.classList.contains('tall') || panels) return;
+          if (zoom.s > 1.001) resetZoom();
+          else { zoom = { s: 2.5, x: -1.5 * s.x, y: -1.5 * s.y }; clampZoom(stage); applyZoom(true); }
+          return;
+        }
+        lastTap = now;
+        if (zoom.s > 1.001) return; // zoomed: one finger only moves the page
+        if (x > third && x < third * 2) { tapTimer = setTimeout(() => setBars(!bars), 260); return; }
+        const right = x >= third * 2;
+        turn(right === (view.dir === 'ltr') ? 1 : -1);
+      };
+      stage.addEventListener('pointerup', up);
+      stage.addEventListener('pointercancel', up);
+    }
+
+    // ---------- where you left off ----------
+    function showRecap(c) {
+      const from = Math.max(0, at - 4);
+      if (from >= at) return;
+      const pics = [];
+      for (let i = from; i < at; i++) pics.push(h('button', { type: 'button', class: 'mg-recap-pg', 'aria-label': T('Page {0}', i + 1), onclick: () => { hideRecap(); jumpTo(i); } }, h('img', { src: c.pages[i], alt: '', loading: 'lazy', decoding: 'async' })));
+      const days = Math.round((Date.now() - c.read.at) / DAY);
+      recapEl = h('div', { class: 'mg-recap', role: 'note' },
+        h('p', { class: 'mg-kicker' }, T('Where you left off, {0} days ago', days)),
+        h('div', { class: 'mg-recap-row' }, pics),
+        h('button', { type: 'button', class: 'chip', onclick: () => hideRecap() }, T('Carry on')));
+      el.append(recapEl);
+      setTimeout(() => { const once = () => { hideRecap(); body.removeEventListener('scroll', once); }; body.addEventListener('scroll', once, { passive: true }); }, 1500);
+    }
+    function hideRecap() { if (recapEl) { recapEl.remove(); recapEl = null; } }
+    function jumpTo(i) {
+      if (!ch) return;
+      if (view.mode === 'pages') { at = i; showPage(); return; }
+      const img = segOf(ch.chapter.id)?.imgs[i];
+      if (img) { loadImg(img); pin = null; body.scrollTop = posTop(img, 0); }
+    }
+
+    function endCard(c = ch) {
       return h('div', { class: 'mg-r-end' },
-        h('p', { class: 'mg-kicker' }, T('End of {0}', ch.chapter.name)),
-        ch.next ? h('button', { type: 'button', class: 'btn-primary stroke-icon mg-big', onclick: () => go(ch.next.id) }, T('Next: {0}', ch.next.name), svg('next'))
+        h('p', { class: 'mg-kicker' }, T('End of {0}', c.chapter.name)),
+        c.next ? h('button', { type: 'button', class: 'btn-primary stroke-icon mg-big', onclick: () => go(c.next.id) }, T('Next: {0}', c.next.name), svg('next'))
           : h('p', { class: 'mg-r-caught' }, T('No newer chapters yet.')),
-        h('button', { type: 'button', class: 'chip', onclick: () => closeTopOverlay() }, T('Back to {0}', ch.series.title)));
+        h('button', { type: 'button', class: 'chip', onclick: () => closeTopOverlay() }, T('Back to {0}', c.series.title)));
     }
 
     function drawBar() {
@@ -1075,7 +1449,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     let picker = null;
     function loadPicker(c) {
       if (picker?.series.id === c.series.id) return;
-      api(`/api/manga/series/${c.series.id}`).then((p) => { picker = p; if (ch === c) drawBar(); }).catch(() => {});
+      api(`/api/manga/series/${c.series.id}`).then((p) => { picker = p; if (ch?.series.id === c.series.id) drawBar(); }).catch(() => {});
     }
 
     function settingsMenu() {
@@ -1086,30 +1460,45 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const setStyle = (v) => { setReadingStyle(v); onStyle(); view = viewFor({ ...ch.series, kind }); draw(); };
       const setDir = (d) => { store.set(DIR_KEY(ch.series.id), d); view = { ...view, dir: d }; draw(); };
       const setWidth = (w) => { store.set(WIDTH_KEY, w); view = { ...view, width: w }; draw(); };
+      const setPref = (k, v) => { store.set(k, v); draw(); };
       const labels = STYLE_LABELS();
+      const pages = view.mode === 'pages';
       return h('div', { class: 'mg-r-menu', role: 'group', 'aria-label': T('Reading settings') },
         h('p', { class: 'mg-kicker' }, T('Reading style')),
         h('div', { class: 'mg-opts' }, STYLES.map((v) => opt(labels[v], style === v, () => setStyle(v)))),
         style === 'auto' ? h('p', { class: 'mg-r-hint' }, T('Manga flips like a book; manhwa and manhua scroll.')) : null,
-        view.mode === 'pages' ? h('p', { class: 'mg-kicker' }, T('Direction')) : h('p', { class: 'mg-kicker' }, T('Width')),
-        view.mode === 'pages'
+        pages ? h('p', { class: 'mg-kicker' }, T('Direction')) : h('p', { class: 'mg-kicker' }, T('Width')),
+        pages
           ? h('div', { class: 'mg-opts' }, opt(T('Right to left'), view.dir === 'rtl', () => setDir('rtl')), opt(T('Left to right'), view.dir === 'ltr', () => setDir('ltr')))
-          : h('div', { class: 'mg-opts' }, opt(T('Fit'), view.width === 'fit', () => setWidth('fit')), opt(T('Narrow'), view.width === 'narrow', () => setWidth('narrow')), opt(T('Full'), view.width === 'full', () => setWidth('full'))));
+          : h('div', { class: 'mg-opts' }, opt(T('Fit'), view.width === 'fit', () => setWidth('fit')), opt(T('Narrow'), view.width === 'narrow', () => setWidth('narrow')), opt(T('Full'), view.width === 'full', () => setWidth('full'))),
+        pages ? h('p', { class: 'mg-kicker' }, T('Panel by panel')) : h('p', { class: 'mg-kicker' }, T('Auto-scroll speed')),
+        pages
+          ? h('div', { class: 'mg-opts' }, opt(T('Off'), !panelMode(), () => setPref(PANEL_KEY, 'off')), opt(T('On'), panelMode(), () => setPref(PANEL_KEY, 'on')))
+          : h('div', { class: 'mg-opts' }, [T('Slow'), T('Easy'), T('Medium'), T('Fast'), T('Faster')].map((l, i) => opt(l, auto.speed === i, () => { auto.speed = i; store.set(AUTO_KEY, String(i)); drawBar(); }))),
+        pages && panelMode() ? h('p', { class: 'mg-r-hint' }, T('Each tap zooms to the next panel. Pages without clear gutters show whole.')) : null,
+        pages ? h('p', { class: 'mg-kicker' }, T('Two pages side by side')) : null,
+        pages ? h('div', { class: 'mg-opts' }, opt(T('On wide screens'), store.get(SPREAD_KEY) !== 'off', () => setPref(SPREAD_KEY, 'on')), opt(T('Never'), store.get(SPREAD_KEY) === 'off', () => setPref(SPREAD_KEY, 'off'))) : null);
     }
 
     function drawFoot() {
       if (!ch) { foot.replaceChildren(); return; }
       const n = ch.pages.length;
-      const shown = Math.min(at + 1, n);
+      const last = view.mode === 'pages' ? shown.at(-1) ?? at : at;
+      const here = Math.min(last + 1, n);
       const rtl = view.mode === 'pages' && view.dir === 'rtl';
       const prev = h('button', { type: 'button', class: 'mg-r-btn', disabled: !ch.prev, 'aria-label': ch.prev ? T('Previous: {0}', ch.prev.name) : T('Previous'), onclick: () => ch.prev && go(ch.prev.id) }, svg(rtl ? 'next' : 'prev'));
       const next = h('button', { type: 'button', class: 'mg-r-btn', disabled: !ch.next, 'aria-label': ch.next ? T('Next: {0}', ch.next.name) : T('Next'), onclick: () => ch.next && go(ch.next.id) }, svg(rtl ? 'prev' : 'next'));
-      const track = h('span', { class: `mg-r-track${rtl ? ' rtl' : ''}` }, h('i', { style: `width:${Math.round((shown / n) * 100)}%` }));
-      foot.replaceChildren(rtl ? next : prev, h('span', { class: 'mg-r-pos' }, h('span', {}, T('{0} / {1}', shown, n)), track), rtl ? prev : next);
+      const track = h('span', { class: `mg-r-track${rtl ? ' rtl' : ''}` }, h('i', { style: `width:${Math.round((here / n) * 100)}%` }));
+      const label = view.mode === 'pages' && shown.length > 1 && at < n ? T('{0}–{1} / {2}', shown[0] + 1, here, n)
+        : panels && view.mode === 'pages' ? `${T('{0} / {1}', here, n)} · ${T('panel {0} of {1}', pi + 1, panels.length)}` : T('{0} / {1}', here, n);
+      const autoBtn = view.mode === 'strip' ? h('button', { type: 'button', class: `mg-r-btn mg-auto${auto.on ? ' on' : ''}`, 'aria-label': auto.on ? T('Stop auto-scroll') : T('Auto-scroll'), title: auto.on ? T('Stop auto-scroll') : T('Auto-scroll'),
+        onclick: () => (auto.on ? stopAuto() : startAuto()) }, svg(auto.on ? 'pause' : 'play')) : null;
+      foot.replaceChildren(rtl ? next : prev, h('span', { class: 'mg-r-pos' }, h('span', {}, label), track), autoBtn, rtl ? prev : next);
     }
 
     // Saved a moment after the page changes, at once when the chapter ends, and on the way out.
     function queueSave(now = false) {
+      touched();
       clearTimeout(saveTimer);
       if (now) flush(); else saveTimer = setTimeout(flush, 1500);
     }
@@ -1120,15 +1509,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       clearTimeout(saveTimer);
       if (!ch || pin) return null; // still settling on the saved spot: nothing moved yet
       const ending = at >= ch.pages.length - 1;
-      const spot = view.mode === 'strip' && !ending ? stripSpot() : { page: Math.min(at, ch.pages.length - 1), pos: 0 };
+      const spot = view.mode === 'strip' && !ending ? stripSpot() : { page: Math.min(view.mode === 'pages' ? (shown.at(-1) ?? at) : at, ch.pages.length - 1), pos: 0 };
       if (spot.page === saved.page && Math.abs(spot.pos - saved.pos) < 0.02) return saving;
       saved = { ...spot, at: Date.now() };
+      ch.read = { ...(ch.read || {}), page: spot.page, pos: spot.pos, done: spot.page >= ch.pages.length - 1, at: Date.now() };
       saving = api('/api/manga/progress', { ...jsonPost({ chapterId: ch.chapter.id, page: spot.page, pages: ch.pages.length, pos: spot.pos }), keepalive: leaving })
         .catch(() => { saved.page = -1; });
       return saving;
     }
-    const leave = () => { if (document.visibilityState === 'hidden') flush(true); };
-    const gone = () => flush(true);
+    const leave = () => { if (document.visibilityState === 'hidden') { flush(true); flushTime(true); } };
+    const gone = () => { flush(true); flushTime(true); };
     document.addEventListener('visibilitychange', leave);
     window.addEventListener('pagehide', gone);
 
@@ -1136,7 +1526,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     body.addEventListener('scroll', () => {
       if (view?.mode !== 'strip') return;
       const y = body.scrollTop;
-      if (Math.abs(y - lastY) > 24) { if (y > lastY && y > 80) setBars(false); else if (y < lastY) setBars(true); lastY = y; }
+      if (Math.abs(y - lastY) > 24) { if (y > lastY && y > 80) setBars(false); else if (y < lastY && !auto.on) setBars(true); lastY = y; }
+      touched();
       if (!pin && ch) queueSave();
     }, { passive: true });
     body.addEventListener('click', (e) => { if (view?.mode === 'strip' && !e.target.closest('button, a, select')) setBars(!bars); });
@@ -1145,7 +1536,10 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       go,
       close() {
         pin = null;
+        stopAuto();
         const p = flush();
+        flushTime(true);
+        clearInterval(tick);
         const last = ch && saved.page >= 0 ? { series: { ...hint, ...ch.series, cover: `/api/manga/cover/${ch.series.id}` }, chapter: { id: ch.chapter.id, name: ch.chapter.name },
           page: saved.page, pages: ch.pages.length, done: saved.page >= ch.pages.length - 1, next: ch.next } : null;
         document.removeEventListener('keydown', keys, true); document.removeEventListener('visibilitychange', leave); window.removeEventListener('pagehide', gone); for (const o of observers) o.disconnect(); onClose(p, last);

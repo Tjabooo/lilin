@@ -7,6 +7,7 @@
 // app.js passes in its helpers; this file owns its own DOM and state. The book sheet and the reader are overlays
 // (pushOverlay), so Back closes them like any other sheet.
 import { T, locale } from './i18n.js';
+import { createReader, localDay, duration, resolveHref } from './book-reader.js';
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
@@ -27,35 +28,9 @@ const svg = (name, cls = 'bk-ico') => { const s = document.createElement('span')
 
 // ---------- pure helpers (tests/books.test.mjs) ----------
 
-export const FONT_MIN = 14, FONT_MAX = 30;
-export const THEMES = ['dark', 'sepia', 'light'];
-export const FACES = ['serif', 'sans'];
-export function cleanPrefs(p) {
-  const o = p && typeof p === 'object' ? p : {};
-  return {
-    size: Math.max(FONT_MIN, Math.min(FONT_MAX, Math.round(Number(o.size) || 19))),
-    face: FACES.includes(o.face) ? o.face : 'serif',
-    theme: THEMES.includes(o.theme) ? o.theme : 'dark',
-  };
-}
-// How far through the whole book: chapters before this one by their size, plus how far down this one is.
-export function percentOf(sizes, chapter, pos) {
-  const total = sizes.reduce((a, b) => a + (b || 1), 0);
-  if (!total) return 0;
-  const before = sizes.slice(0, chapter).reduce((a, b) => a + (b || 1), 0);
-  const pct = ((before + (sizes[chapter] || 1) * Math.max(0, Math.min(1, pos))) / total) * 100;
-  return Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10;
-}
-// A link inside a chapter → a path in the book ("Text/ch02.xhtml") and its #fragment; null for other sites.
-export function resolveHref(base, href) {
-  const raw = String(href || '').trim();
-  if (!raw || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return null;
-  try {
-    const u = new URL(raw, `http://book.invalid/${String(base || '').split('/').map(encodeURIComponent).join('/')}`);
-    if (u.host !== 'book.invalid') return null;
-    return { path: decodeURIComponent(u.pathname.slice(1)), frag: u.hash ? decodeURIComponent(u.hash.slice(1)) : null };
-  } catch { return null; }
-}
+// The reader and its helpers live in book-reader.js (these stay importable from here for the tests).
+export { cleanPrefs, percentOf, resolveHref, sanitizeChapter, FONT_MIN, FONT_MAX, THEMES, FACES } from './book-reader.js';
+
 // "1.4 MB"
 export function bytes(n) {
   if (!n) return '';
@@ -69,58 +44,6 @@ export function hueOf(s) {
   let x = 0;
   for (const ch of String(s || '')) x = (x * 31 + ch.codePointAt(0)) >>> 0;
   return x % 360;
-}
-
-// Chapter HTML → nodes that are safe in the page: only plain book markup survives (no scripts, styles, classes,
-// forms or event handlers), ids are prefixed so they can't clash with Lilin's, pictures come from the book's API.
-const KEEP = new Set(['p', 'div', 'span', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'em', 'i', 'strong', 'b', 'u', 's', 'sub', 'sup', 'small', 'big',
-  'blockquote', 'q', 'cite', 'pre', 'code', 'tt', 'kbd', 'samp', 'var', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'a', 'img', 'figure', 'figcaption',
-  'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'col', 'colgroup', 'section', 'article', 'aside', 'header', 'footer', 'abbr',
-  'ruby', 'rt', 'rp', 'mark', 'del', 'ins', 'time', 'address', 'center', 'font']);
-const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'option', 'link', 'meta', 'base',
-  'audio', 'video', 'source', 'track', 'canvas', 'template', 'noscript', 'title', 'head', 'frame', 'frameset', 'applet', 'dialog', 'portal']);
-const RENAME = { center: 'div', font: 'span', section: 'div', article: 'div', aside: 'div', header: 'div', footer: 'div', big: 'span', tt: 'code' };
-export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}) {
-  const src = new DOMParser().parseFromString(`<!doctype html><html><body>${html}</body></html>`, 'text/html');
-  const out = doc.createDocumentFragment();
-  const copy = (node, into) => {
-    for (const n of [...node.childNodes]) {
-      if (n.nodeType === 3) { into.append(doc.createTextNode(n.nodeValue)); continue; }
-      if (n.nodeType !== 1) continue;
-      const tag = n.localName.toLowerCase().replace(/^.*:/, '');
-      if (DROP.has(tag)) continue;
-      // An SVG wrapper around one picture (how many EPUBs draw their cover) becomes that picture.
-      if (tag === 'svg') {
-        const im = n.querySelector('image');
-        const href = im && (im.getAttribute('href') || im.getAttribute('xlink:href') || im.getAttributeNS('http://www.w3.org/1999/xlink', 'href'));
-        const r = href && resolveHref(base, href);
-        if (r) into.append(Object.assign(doc.createElement('img'), { src: resUrl(r.path), alt: '' }));
-        continue;
-      }
-      if (!KEEP.has(tag)) { copy(n, into); continue; } // unknown wrapper: keep what's inside
-      const el = doc.createElement(tag === 'a' && !n.getAttribute('href') ? 'span' : RENAME[tag] || tag); // an anchor that's only a target
-      const id = n.getAttribute('id');
-      if (id) el.id = `bk-${id}`;
-      for (const a of ['title', 'lang', 'dir', 'colspan', 'rowspan', 'alt', 'datetime']) { const v = n.getAttribute(a); if (v != null && v.length < 500) el.setAttribute(a, v); }
-      if (tag === 'img') {
-        const r = resolveHref(base, n.getAttribute('src'));
-        if (!r) continue;
-        el.src = resUrl(r.path);
-        el.loading = 'lazy';
-        el.decoding = 'async';
-        if (!el.hasAttribute('alt')) el.alt = '';
-      }
-      if (el.localName === 'a') {
-        const href = n.getAttribute('href') || '';
-        if (/^https?:\/\//i.test(href)) { el.href = href; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
-        else if (href) el.dataset.href = href;
-      }
-      into.append(el);
-      copy(n, el);
-    }
-  };
-  copy(src.body, out);
-  return out;
 }
 
 // Series: "The Lord of the Rings" and "Lord of the Rings" are one.
@@ -142,7 +65,6 @@ export function groupSeries(books) {
   return by;
 }
 
-const PREFS_KEY = 'lilin:books:prefs';
 const TAB_KEY = 'lilin:books:tab';
 const LANG_KEY = 'lilin:books:lang';
 // Reading languages for Discover (Open Library's codes, names in their own language). 'any' shows everything.
@@ -150,8 +72,6 @@ export const READ_LANGS = [['eng', 'English'], ['swe', 'Svenska'], ['spa', 'Espa
   ['por', 'Português'], ['dut', 'Nederlands'], ['nor', 'Norsk'], ['dan', 'Dansk'], ['fin', 'Suomi'], ['pol', 'Polski'], ['rus', 'Русский'],
   ['ukr', 'Українська'], ['tur', 'Türkçe'], ['ara', 'العربية'], ['jpn', '日本語'], ['chi', '中文'], ['kor', '한국어']];
 const SORT_KEY = 'lilin:books:sort';
-const loadPrefs = () => { try { return cleanPrefs(JSON.parse(localStorage.getItem(PREFS_KEY))); } catch { return cleanPrefs(null); } };
-const savePrefs = (p) => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* private mode */ } };
 
 export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null }) {
   let active = false;
@@ -231,9 +151,17 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // ---------- loading ----------
 
+  // The reading card: streak, this week, this year (reading.js on the server).
+  let stats = null, statsAt = 0;
+  function loadStats(force = false) {
+    if (!force && stats && Date.now() - statsAt < 60000) return;
+    statsAt = Date.now();
+    api(`/api/reading/stats?today=${localDay()}`).then((x) => { stats = x; if (active && tab === 'library' && !openSeriesKey) render(); }).catch(() => {});
+  }
   async function load(force = false) {
     if (loading) return loading;
     if (!force && lib && Date.now() - loadedAt < 30000) return null;
+    loadStats(force);
     loading = (async () => {
       try { lib = await api('/api/books/library'); libErr = null; loadedAt = Date.now(); }
       catch (e) { libErr = e.message; }
@@ -402,6 +330,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => setTab('discover') }, T('Discover')))));
       return kids;
     }
+    if (!filter) kids.push(readingCard());
     if (lib.reading.length && !filter) {
       kids.push(h('section', { class: 'bk-section' },
         h('h3', { class: 'bk-h3' }, T('Continue reading')),
@@ -430,6 +359,138 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       items.length ? h('div', { class: 'bk-grid' }, items.map((x) => (x.books ? seriesCard(x) : bookCard(x))))
         : h('p', { class: 'bk-note' }, T('Nothing in your library matches “{0}”.', filter))));
     return kids;
+  }
+
+  // ---------- your reading: streak, the week, the year, highlights ----------
+
+  const mins = (secs) => Math.round((secs || 0) / 60);
+  function readingCard() {
+    if (!stats) return null;
+    const week = stats.week || [];
+    const top = Math.max(600, ...week.map((x) => x.secs));
+    const dayName = (dd) => new Date(`${dd}T12:00:00`).toLocaleDateString(locale, { weekday: 'narrow' });
+    const streak = stats.streak;
+    return h('section', { class: 'bk-section bk-you' },
+      h('div', { class: 'bk-you-main' },
+        h('div', { class: `bk-streak${streak ? ' on' : ''}` },
+          h('b', {}, String(streak)),
+          h('span', {}, streak === 1 ? T('day in a row') : T('days in a row'))),
+        h('div', { class: 'bk-you-text' },
+          h('b', {}, stats.today >= 60 ? T('{0} read today', duration(mins(stats.today))) : streak ? T('Read a little today to keep it going') : T('Start a reading streak today')),
+          h('span', {}, [stats.books.length ? (stats.books.length === 1 ? T('1 book finished in {0}', stats.year) : T('{0} books finished in {1}', stats.books.length, stats.year)) : null,
+            stats.secs >= 60 ? T('{0} this year', duration(mins(stats.secs))) : null].filter(Boolean).join(' · ') || T('Time spent reading shows up here.'))),
+        h('ol', { class: 'bk-week', 'aria-label': T('This week') }, week.map((x) => h('li', { title: `${x.day}: ${duration(mins(x.secs))}` },
+          h('i', { style: `height:${Math.max(x.secs ? 8 : 3, Math.round((x.secs / top) * 100))}%`, class: x.secs >= 60 ? 'on' : null }), h('span', {}, dayName(x.day)))))),
+      h('div', { class: 'bk-row bk-you-btns' },
+        h('button', { type: 'button', class: 'chip', onclick: () => openYear() }, T('Your year in reading')),
+        h('button', { type: 'button', class: 'chip', onclick: () => openQuotes() }, T('Your highlights'))));
+  }
+  // The year in reading: time, books finished (with covers), comics, the longest streak and the biggest day.
+  function openYear() {
+    let y = stats;
+    const s = openSheet(() => {
+      if (!y) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }))];
+      const big = (n, label) => h('div', { class: 'bk-big' }, h('b', {}, n), h('span', {}, label));
+      return [
+        h('div', { class: 'bk-year-top' },
+          h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
+          h('p', { class: 'bk-kicker' }, T('Your year in reading')),
+          h('h2', { class: 'bk-year-n' }, String(y.year)),
+          h('div', { class: 'bk-bigs' },
+            big(duration(mins(y.secs)), T('reading')),
+            big(String(y.books.length), y.books.length === 1 ? T('book finished') : T('books finished')),
+            big(String(y.chapters), y.chapters === 1 ? T('comic chapter') : T('comic chapters')),
+            big(String(y.days), y.days === 1 ? T('day with reading') : T('days with reading')),
+            big(String(y.best), T('longest streak (days)')))),
+        h('div', { class: 'bk-pad' },
+          y.topDay ? h('p', { class: 'bk-note' }, T('Your biggest day: {0}, {1}', new Date(`${y.topDay.day}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long' }), duration(mins(y.topDay.secs)))) : null,
+          y.books.length ? h('h3', { class: 'bk-s-label' }, T('Books you finished')) : null,
+          y.books.length ? h('div', { class: 'bk-grid bk-year-books' }, y.books.map((b) => h('div', { class: 'bk-card' }, h('span', { class: 'bk-card-art' }, cover({ ...b, authors: [] })), h('b', { class: 'bk-card-title' }, b.title),
+            h('span', { class: 'bk-card-by' }, fmtDate(b.at))))) : null,
+          y.series.length ? h('h3', { class: 'bk-s-label' }, T('Comics you read most')) : null,
+          y.series.length ? h('ol', { class: 'bk-year-series' }, y.series.map((x) => h('li', {}, h('img', { src: x.cover, alt: '', loading: 'lazy' }), h('b', {}, x.title), h('span', {}, x.chapters === 1 ? T('1 chapter') : T('{0} chapters', x.chapters))))) : null,
+          !y.books.length && !y.series.length && y.secs < 60 ? h('p', { class: 'bk-note' }, T('Nothing yet this year. Open a book or a comic and it starts counting.')) : null),
+      ];
+    });
+    api(`/api/reading/stats?today=${localDay()}`).then((x) => { y = x; stats = x; }).catch(() => {}).finally(() => s.render());
+  }
+  // Every highlight and note, newest first, grouped by book; a tap opens the book at it.
+  function openQuotes() {
+    let list = null, err = null;
+    const s = openSheet(() => {
+      const top = h('div', { class: 'bk-year-top bk-quotes-top' },
+        h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
+        h('p', { class: 'bk-kicker' }, T('Books')), h('h2', { class: 'bk-s-title' }, T('Your highlights')));
+      if (err) return [top, h('p', { class: 'bk-note bk-pad' }, err)];
+      if (!list) return [top, h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }))];
+      if (!list.length) return [top, h('div', { class: 'bk-empty bk-pad' }, h('p', {}, T('No highlights yet.')), h('p', { class: 'bk-note' }, T('In a book, press and hold a word (or double-click it), then pick a colour.')))];
+      const byBook = new Map();
+      for (const q of list) { if (!byBook.has(q.itemId)) byBook.set(q.itemId, { title: q.title, cover: q.cover, items: [] }); byBook.get(q.itemId).items.push(q); }
+      return [top, h('div', { class: 'bk-pad' }, [...byBook].map(([id, b]) => h('section', { class: 'bk-q-book' },
+        h('div', { class: 'bk-q-book-head' }, cover({ id, title: b.title, cover: b.cover, authors: [] }, 'bk-cover bk-cover-sm'), h('b', {}, b.title), h('span', { class: 'bk-count' }, String(b.items.length))),
+        h('ol', { class: 'bk-quotes' }, b.items.map((q) => h('li', {}, h('button', { type: 'button', class: `bk-q bk-q-${q.color}`, onclick: () => { closeTopOverlay(); openReader({ id, title: b.title, authors: [], format: 'epub' }, { chapter: q.chapter, mark: q.id }); } },
+          h('q', {}, q.text.length > 400 ? `${q.text.slice(0, 400)}…` : q.text),
+          q.note ? h('span', { class: 'bk-q-note' }, q.note) : null,
+          h('span', { class: 'bk-q-where' }, [fmtDate(q.at), q.shared ? T('Friends can see the note') : null].filter(Boolean).join(' · ')))))))))];
+    });
+    api('/api/books/quotes').then((x) => { list = x.quotes; }).catch((e) => { err = e.message; }).finally(() => s.render());
+  }
+
+  // ---------- reading with friends, offline copies ----------
+
+  const OFFLINE = 'lilin-reading-v1';
+  const OFFLINE_KEY = 'lilin:offline:books';
+  const savedOffline = () => { try { return JSON.parse(localStorage.getItem(OFFLINE_KEY)) || {}; } catch { return {}; } };
+  const offlineBusy = new Map(); // book id → percent
+  // Keeps the book (its chapters and pictures) on this device, so it opens without a connection (sw.js serves it).
+  async function saveOffline(book, s) {
+    if (!('caches' in window)) { toast(T('This browser can’t keep books offline.')); return; }
+    offlineBusy.set(book.id, 0); s.render();
+    try {
+      const c = await caches.open(OFFLINE);
+      const put = async (url) => { const r = await fetch(url, { credentials: 'same-origin' }); if (r.ok) await c.put(url, r.clone()); return r; };
+      const info = await (await put(`/api/books/${book.id}`)).json();
+      if (book.cover) await put(book.cover).catch(() => {});
+      for (let i = 0; i < info.chapters.length; i++) {
+        const r = await put(`/api/books/${book.id}/chapter/${i}`);
+        const ch = await r.json();
+        for (const m of String(ch.html || '').matchAll(/<img[^>]+src=["']([^"']+)["']/gi)) {
+          const r2 = resolveHref(ch.base, m[1]);
+          if (r2) await put(`/api/books/${book.id}/res?p=${encodeURIComponent(r2.path)}`).catch(() => {});
+        }
+        offlineBusy.set(book.id, Math.round(((i + 1) / info.chapters.length) * 100));
+        if (sheet === s) s.render();
+      }
+      const all = savedOffline();
+      all[book.id] = { title: book.title, authors: book.authors || [], cover: book.cover || null, at: Date.now() };
+      localStorage.setItem(OFFLINE_KEY, JSON.stringify(all));
+      toast(T('{0} is on this device now: it opens without a connection.', book.title));
+    } catch { toast(T('Couldn’t save it for offline. Try again with a better connection.')); }
+    offlineBusy.delete(book.id);
+    if (sheet === s) s.render();
+  }
+  async function dropOffline(book, s) {
+    try {
+      const c = await caches.open(OFFLINE);
+      for (const req of await c.keys()) if (new RegExp(`/api/books/${book.id}(?:/|$|\\?)`).test(new URL(req.url).pathname)) await c.delete(req);
+    } catch {}
+    const all = savedOffline(); delete all[book.id]; localStorage.setItem(OFFLINE_KEY, JSON.stringify(all));
+    if (sheet === s) s.render();
+  }
+  // Friends who have the book (their places) and Read with…: puts it on a friend's shelf and tells them.
+  function readWith(book, s, st) {
+    const pick = (person) => api(`/api/books/${book.id}/share`, jsonPost({ userId: person.id }))
+      .then(() => { toast(T('{0} has it in their library now', person.name)); st.picking = false; st.people = st.people.map((x) => (x.id === person.id ? { ...x, reading: true } : x)); s.render(); })
+      .catch((e) => toast(e.message));
+    const readers = st.marks?.readers || [];
+    return h('section', { class: 'bk-s-with bk-pad' },
+      readers.length ? h('div', { class: 'bk-with-row' }, h('h3', { class: 'bk-s-label' }, T('Reading with you')),
+        h('ul', { class: 'bk-with' }, readers.map((r) => h('li', {}, h('span', { class: 'bk-avatar' }, r.avatar ? h('img', { src: r.avatar, alt: '' }) : (r.name || '?')[0]),
+          h('b', {}, r.name), h('span', {}, r.percent >= 99.5 ? T('finished') : T('{0} % in', Math.round(r.percent))))))) : null,
+      st.people?.length ? h('button', { type: 'button', class: 'chip', 'aria-expanded': String(Boolean(st.picking)), onclick: () => { st.picking = !st.picking; s.render(); } }, T('Read with…')) : null,
+      st.picking ? h('ul', { class: 'bk-with bk-with-pick' }, st.people.map((p) => h('li', {}, h('button', { type: 'button', disabled: p.reading, onclick: () => pick(p) },
+        h('span', { class: 'bk-avatar' }, p.avatar ? h('img', { src: p.avatar, alt: '' }) : (p.name || '?')[0]), h('b', {}, p.name), h('span', {}, p.reading ? T('has it') : T('Send')))))) : null,
+      st.picking ? h('p', { class: 'bk-note' }, T('It goes on their shelf. You’ll see each other’s place, and notes you share show up for them when they get there.')) : null);
   }
 
   // ---------- Discover ----------
@@ -686,6 +747,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // A book in the library: what it is, Read / Continue, its contents, download, delete.
   function openBook(b) {
     let d = null, err = null;
+    const st = { marks: null, people: [], picking: false };
     const s = openSheet(() => {
       const book = d || b;
       const p = book.progress;
@@ -694,6 +756,11 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         : h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(book) }, book.format === 'pdf' ? T('Open') : p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'));
       const actions = h('div', { class: 'bk-row' }, read,
         h('a', { class: 'chip', href: `/api/books/${book.id}/file?download=1`, download: '' }, svg('download'), T('Download')),
+        book.format !== 'pdf' && !book.broken ? (offlineBusy.has(book.id)
+          ? h('span', { class: 'chip bk-busy' }, h('span', { class: 'bk-spin' }), T('Saving {0} %', offlineBusy.get(book.id)))
+          : savedOffline()[book.id]
+            ? h('button', { type: 'button', class: 'chip on', title: T('Remove the offline copy'), onclick: () => dropOffline(book, s) }, svg('check'), T('On this device'))
+            : h('button', { type: 'button', class: 'chip', onclick: () => saveOffline(book, s) }, svg('download'), T('Keep offline'))) : null,
         d?.canDelete ? h('button', { type: 'button', class: 'chip bk-danger', onclick: () => del(book) }, svg('trash'), T('Remove')) : null);
       // Where you are, right under Continue (the header, not a line of its own further down).
       const where = p && p.percent >= 1 ? h('div', { class: 'bk-s-progress' }, bar(p.percent), p.done ? T('Finished') : T('{0} % read', Math.round(p.percent))) : null;
@@ -720,11 +787,16 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
             onclick: () => openReader(d, { chapter: c.chapter, frag: c.frag }),
           }, h('span', { class: 'bk-toc-n' }, String(i + 1).padStart(2, '0')), h('span', { class: 'bk-toc-t' }, c.label),
             here === c.chapter ? h('span', { class: 'bk-toc-here' }, T('You’re here')) : null))))) : null;
+        kids.push(readWith(book, s, st));
         kids.push(h('div', { class: `bk-s-body bk-pad${toc ? '' : ' is-single'}` }, about, toc));
       }
       return kids;
     });
     api(`/api/books/${b.id}`).then((x) => { d = x; }).catch((e) => { err = e.message; }).finally(() => s.render());
+    if (b.format !== 'pdf') {
+      api(`/api/books/${b.id}/marks`).then((x) => { st.marks = x; s.render(); }).catch(() => {});
+      api(`/api/books/${b.id}/friends`).then((x) => { st.people = x.people; s.render(); }).catch(() => {});
+    }
   }
   async function del(book) {
     // Your library only: the file stays on the server while anyone else has the book in theirs.
@@ -803,7 +875,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const el = h('div', { class: 'bk-reader', role: 'dialog', 'aria-modal': 'true', 'aria-label': book.title || T('Reader') });
     document.body.append(el);
     document.documentElement.classList.add('bk-lock');
-    const r = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at);
+    // r stays the same object if an EPUB guess turns out to be a PDF (the reader hands over to the PDF viewer).
+    let inner = null;
+    const r = { close: () => inner.close() };
+    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, onClose: () => closeReaderNow(el), onPdf: (info) => { inner = pdfReader(el, info); } });
     reader = r;
     pushOverlay(() => { if (reader === r) r.close(); });
   }
@@ -825,185 +900,6 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       h('iframe', { class: 'bk-r-frame', src: url, title: book.title }));
     api(`/api/books/${book.id}/progress`, jsonPost({ chapter: 0, pos: 0, percent: 0 })).catch(() => {});
     return { close: () => closeReaderNow(el) };
-  }
-
-  function createReader(el, book, at) {
-    let prefs = loadPrefs();
-    let d = null;              // /api/books/:id (chapters, contents, progress)
-    let n = 0;                 // the chapter on screen
-    let ch = null;             // its /chapter answer
-    let panel = null;          // 'toc' | 'type' | null
-    let saveTimer = null, lastSaved = '', closed = false, pending = null, lastY = 0, pin = null;
-    const body = h('div', { class: 'bk-r-body', tabindex: '-1' });
-    const page = h('article', { class: 'bk-page' });
-    const foot = h('div', { class: 'bk-r-foot' });
-    const pctBar = h('i');
-    const titleEl = h('div', { class: 'bk-r-title' }, h('b', {}, book.title || ''), h('span', {}, ''));
-    const barEl = h('div', { class: 'bk-r-bar' },
-      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
-      titleEl,
-      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Contents'), title: T('Contents'), onclick: () => togglePanel('toc') }, svg('list')),
-      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Text and theme'), title: T('Text and theme'), onclick: () => togglePanel('type') }, svg('type')));
-    const panelEl = h('div', { class: 'bk-r-panel', hidden: true });
-    body.append(page, foot);
-    el.append(barEl, body, panelEl, h('div', { class: 'bk-r-pct' }, pctBar));
-    const apply = () => {
-      el.dataset.theme = prefs.theme;
-      el.dataset.face = prefs.face;
-      el.style.setProperty('--bk-size', `${prefs.size}px`);
-    };
-    apply();
-
-    const sizes = () => (d?.chapters || []).map((c) => c.size || 1);
-    const posNow = () => { const max = body.scrollHeight - body.clientHeight; return max > 0 ? Math.max(0, Math.min(1, body.scrollTop / max)) : 1; };
-    const pctNow = () => percentOf(sizes(), n, posNow());
-    function save(now = false) {
-      if (!d || !ch) return;
-      clearTimeout(saveTimer);
-      const go = () => {
-        const pos = Math.round(posNow() * 1000) / 1000;
-        const key = `${n}:${pos}`;
-        if (key === lastSaved) return;
-        lastSaved = key;
-        try { sessionStorage.setItem('lilin:books:open', JSON.stringify({ id: book.id, chapter: n, pos })); } catch {}
-        api(`/api/books/${book.id}/progress`, { ...jsonPost({ chapter: n, pos, percent: pctNow() }), keepalive: true }).catch(() => {});
-      };
-      if (now) go(); else saveTimer = setTimeout(go, 1500);
-    }
-    const onScroll = () => {
-      const y = body.scrollTop;
-      if (y > lastY + 12 && y > 120 && !panel) el.classList.add('bars-hidden');
-      else if (y < lastY - 12 || y < 60) el.classList.remove('bars-hidden');
-      lastY = y;
-      pctBar.style.width = `${pctNow()}%`;
-      pin = null; // someone scrolled: stop holding the saved place while pictures load
-      save();
-    };
-    body.addEventListener('scroll', onScroll, { passive: true });
-    const leave = () => { if (document.visibilityState === 'hidden') save(true); };
-    document.addEventListener('visibilitychange', leave);
-    window.addEventListener('pagehide', leave);
-    const keys = (e) => {
-      if (e.target.closest?.('input, select, textarea')) return;
-      if (e.key === 'ArrowRight' && n < (d?.chapters.length || 0) - 1) { e.preventDefault(); go(n + 1); }
-      else if (e.key === 'ArrowLeft' && n > 0) { e.preventDefault(); go(n - 1); }
-    };
-    document.addEventListener('keydown', keys, true);
-
-    // Links in the book: other chapters (and spots in them), footnotes in this one; other sites in a new tab.
-    page.addEventListener('click', (e) => {
-      const a = e.target.closest('a[data-href]');
-      if (!a) return;
-      e.preventDefault();
-      const r = resolveHref(ch?.base || '', a.dataset.href);
-      if (!r || !d) return;
-      const i = d.chapters.findIndex((c) => c.path === r.path);
-      if (i < 0 || i === n) { if (r.frag) jump(r.frag); return; }
-      go(i, { frag: r.frag });
-    });
-    function jump(frag) {
-      const t = page.querySelector(`#${CSS.escape(`bk-${frag}`)}`);
-      if (t) body.scrollTop = t.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 70;
-    }
-
-    function togglePanel(which) {
-      panel = panel === which ? null : which;
-      renderPanel();
-    }
-    function renderPanel() {
-      panelEl.hidden = !panel;
-      el.classList.toggle('panel-open', Boolean(panel));
-      if (!panel) { panelEl.replaceChildren(); return; }
-      if (panel === 'toc') {
-        const items = d?.contents?.length ? d.contents : (d?.chapters || []).map((c, i) => ({ label: c.title || T('Part {0}', i + 1), chapter: i, frag: null }));
-        panelEl.replaceChildren(h('div', { class: 'bk-r-panel-head' }, h('b', {}, T('Contents')), h('button', { type: 'button', class: 'bk-link', onclick: () => togglePanel(null) }, T('Done'))),
-          h('ol', { class: 'bk-toc' }, items.map((c) => h('li', {}, h('button', { type: 'button', class: c.chapter === n ? 'is-here' : null, onclick: () => { panel = null; renderPanel(); go(c.chapter, { frag: c.frag }); } }, c.label)))));
-        panelEl.querySelector('.is-here')?.scrollIntoView({ block: 'center' });
-        return;
-      }
-      const set = (patch) => {
-        const keep = posNow();
-        prefs = cleanPrefs({ ...prefs, ...patch }); savePrefs(prefs); apply(); renderPanel();
-        requestAnimationFrame(() => { body.scrollTop = keep * (body.scrollHeight - body.clientHeight); });
-      };
-      panelEl.replaceChildren(
-        h('div', { class: 'bk-r-panel-head' }, h('b', {}, T('Text and theme')), h('button', { type: 'button', class: 'bk-link', onclick: () => togglePanel(null) }, T('Done'))),
-        h('div', { class: 'bk-r-set' }, h('span', {}, T('Size')),
-          h('div', { class: 'bk-stepper' },
-            h('button', { type: 'button', 'aria-label': T('Smaller text'), disabled: prefs.size <= FONT_MIN, onclick: () => set({ size: prefs.size - 1 }) }, h('span', { class: 'bk-a-sm' }, 'A')),
-            h('output', {}, String(prefs.size)),
-            h('button', { type: 'button', 'aria-label': T('Larger text'), disabled: prefs.size >= FONT_MAX, onclick: () => set({ size: prefs.size + 1 }) }, h('span', { class: 'bk-a-lg' }, 'A')))),
-        h('div', { class: 'bk-r-set' }, h('span', {}, T('Font')),
-          h('div', { class: 'bk-pick' }, [['serif', T('Serif')], ['sans', T('Sans-serif')]].map(([v, l]) => h('button', { type: 'button', class: `bk-face-${v}`, 'aria-pressed': String(prefs.face === v), onclick: () => set({ face: v }) }, l)))),
-        h('div', { class: 'bk-r-set' }, h('span', {}, T('Theme')),
-          h('div', { class: 'bk-pick' }, [['dark', T('Dark')], ['sepia', T('Sepia')], ['light', T('White')]].map(([v, l]) => h('button', { type: 'button', class: `bk-swatch bk-swatch-${v}`, 'aria-pressed': String(prefs.theme === v), onclick: () => set({ theme: v }) }, l)))));
-    }
-
-    async function go(i, { pos = 0, frag = null } = {}) {
-      if (!d) return;
-      if (ch) save(true);
-      n = Math.max(0, Math.min(d.chapters.length - 1, i));
-      const want = n;
-      page.replaceChildren(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
-      foot.replaceChildren();
-      let c;
-      try { c = await (pending = api(`/api/books/${book.id}/chapter/${n}`)); }
-      catch (e) { if (want === n && !closed) page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => go(want, { pos, frag }) }, T('Try again')))); return; }
-      if (want !== n || closed) return;
-      ch = c;
-      lastSaved = '';
-      const resUrl = (p) => `/api/books/${book.id}/res?p=${encodeURIComponent(p)}`;
-      page.replaceChildren(sanitizeChapter(document, c.html, { base: c.base, resUrl }));
-      if (!page.textContent.trim() && !page.querySelector('img')) page.append(h('p', { class: 'bk-note' }, T('This part of the book is empty.')));
-      const label = c.title || d.chapters[n]?.title || (d.contents || []).filter((t) => t.chapter <= n).at(-1)?.label || T('Part {0} of {1}', n + 1, d.chapters.length);
-      titleEl.lastChild.textContent = label;
-      foot.replaceChildren(
-        n > 0 ? h('button', { type: 'button', class: 'chip', onclick: () => go(n - 1, { pos: 1 }) }, svg('prev'), T('Previous')) : h('span'),
-        h('span', { class: 'bk-r-where' }, T('{0} of {1}', n + 1, d.chapters.length)),
-        n < d.chapters.length - 1 ? h('button', { type: 'button', class: 'chip primary', onclick: () => go(n + 1) }, T('Next chapter'), svg('next')) : h('button', { type: 'button', class: 'chip', onclick: () => { save(true); closeTopOverlay(); } }, svg('check'), T('Finished')));
-      el.classList.remove('bars-hidden');
-      // The saved place, held while pictures above it load and push the text down (until someone scrolls).
-      const place = () => { if (frag) jump(frag); else body.scrollTop = pos * (body.scrollHeight - body.clientHeight); lastY = body.scrollTop; pctBar.style.width = `${pctNow()}%`; };
-      body.scrollTop = 0;
-      requestAnimationFrame(() => { place(); const mine = {}; pin = mine; for (const img of page.querySelectorAll('img')) img.addEventListener('load', () => { if (pin === mine) place(); }, { once: true }); });
-      if (pos >= 0.999 && n === d.chapters.length - 1) save(true);
-      else save();
-    }
-
-    (async () => {
-      try { d = await api(`/api/books/${book.id}`); }
-      catch (e) { page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, e.message))); return; }
-      if (closed) return;
-      // Whoever opened this guessed wrong and it's a PDF: hand over to the PDF viewer, never "couldn't read".
-      if (d.format === 'pdf') {
-        document.removeEventListener('keydown', keys, true);
-        document.removeEventListener('visibilitychange', leave);
-        window.removeEventListener('pagehide', leave);
-        el.className = 'bk-reader';
-        el.replaceChildren();
-        pdfReader(el, d);
-        return;
-      }
-      titleEl.firstChild.textContent = d.title;
-      if (!d.chapters.length) { page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, T('Lilin couldn’t read this file. Download it to open it elsewhere.')))); return; }
-      const p = d.progress;
-      if (at) go(at.chapter ?? 0, { frag: at.frag || null, pos: at.pos || 0 });
-      else if (p && !p.done) go(p.chapter, { pos: p.pos });
-      else go(0);
-    })();
-
-    return {
-      close() {
-        closed = true;
-        save(true);
-        clearTimeout(saveTimer);
-        document.removeEventListener('keydown', keys, true);
-        document.removeEventListener('visibilitychange', leave);
-        window.removeEventListener('pagehide', leave);
-        try { sessionStorage.removeItem('lilin:books:open'); } catch {}
-        closeReaderNow(el);
-      },
-    };
   }
 
   // Refreshed with a book open: open it again at the same spot.

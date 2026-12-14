@@ -11081,6 +11081,8 @@ function notificationSettings() {
       toggle(p.pushMyList !== false, (v) => saveMe({ pushMyList: v }), T('Notify about My list'))));
     out.push(settingsRow(T('New episodes'), T('When a new episode of a show you watch or have on your list arrives on Lilin.'),
       toggle(p.pushEpisode !== false, (v) => saveMe({ pushEpisode: v }), T('Notify about new episodes'))));
+    if (state.status?.manga) out.push(settingsRow(T('New chapters'), T('When a comic you follow gets a new chapter.'), // reading: chapter alerts (reading.js)
+      toggle(p.pushChapter !== false, (v) => saveMe({ pushChapter: v }), T('Notify about new chapters'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Watch Together invites'), // friends: Restrict: nobody can invite them T('When someone asks you to join their room. Off: nobody can invite you this way.'),
       toggle(p.pushWatch !== false, (v) => saveMe({ pushWatch: v }), T('Notify about Watch Together invites'))));
     out.push(settingsRow(T('Lilin updates'), T('When Lilin gets something new.'),

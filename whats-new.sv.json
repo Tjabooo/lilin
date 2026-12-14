@@ -1,4 +1,77 @@
 {
+  "2026-12-14-reading-revamp": {
+    "title": "Böcker och Serier: ett mycket bättre sätt att läsa",
+    "items": {
+      "Turn the page like a book": {
+        "title": "Bläddra som i en bok",
+        "text": "Böcker öppnas nu som sidor: tryck till höger eller svep för att bläddra, till vänster för att gå tillbaka, i mitten för kontrollerna. På en bred skärm får du två sidor bredvid varandra. Vill du hellre scrolla? Aa → Läsning → Scrolla."
+      },
+      "Minutes left, at your pace": {
+        "title": "Minuter kvar, i din takt",
+        "text": "Längst ner på sidan står hur många minuter som är kvar av kapitlet, utifrån hur snabbt du läser. Under Innehåll ser du ungefär hur lång tid som är kvar av hela boken."
+      },
+      "Look up a word": {
+        "title": "Slå upp ett ord",
+        "text": "Håll in ett ord (eller dubbelklicka på det på en dator) för att se vad det betyder. Läser du på engelska med Lilin på svenska? Då får du också det svenska ordet."
+      },
+      "Highlights and notes": {
+        "title": "Markeringar och anteckningar",
+        "text": "Välj en färg för att markera en rad, eller skriv en anteckning. Allt finns under Innehåll → Markeringar och under Dina markeringar på fliken Böcker."
+      },
+      "Who’s this?": {
+        "title": "Vem är det här?",
+        "text": "Håll in namnet på en person i boken för att se var de dök upp första gången och hur ofta de nämns. Den letar bara i det du redan läst, så inget avslöjas."
+      },
+      "Where you left off": {
+        "title": "Där du slutade",
+        "text": "Kommer du tillbaka till en bok efter några dagar visas de sista raderna du läste först, så du minns var du var."
+      },
+      "Read aloud": {
+        "title": "Läs upp",
+        "text": "Hörlursknappen läser boken högt och lyser upp varje mening medan den läses. Du kan ändra hastighet och röst, och en insomningstimer stänger av efter en stund eller vid kapitlets slut."
+      },
+      "Easier on the eyes": {
+        "title": "Skönare för ögonen",
+        "text": "Aa har fler inställningar nu: radavstånd, marginaler, rak högerkant, ett typsnitt för dyslexi (OpenDyslexic) och ett varmt ljus som slås på på kvällen."
+      },
+      "Read with a friend": {
+        "title": "Läs med en vän",
+        "text": "Läs med… på en bok lägger den i en väns bibliotek. Ni ser var den andra är, och en anteckning du delar dyker upp för dem när de kommer till det stället. Vänners anteckningar längre fram förblir dolda."
+      },
+      "Streaks and your year in reading": {
+        "title": "Lässviter och ditt läsår",
+        "text": "Fliken Böcker håller koll på hur många dagar i rad du läst och visar din vecka. Ditt läsår visar böckerna du läst ut, tiden du läst och serierna du läst mest."
+      },
+      "Endless scrolling in Comics": {
+        "title": "Oändlig scroll i Serier",
+        "text": "När du scrollar laddas nästa kapitel direkt under det du läser, så du behöver aldrig trycka på Nästa kapitel. Spela-knappen längst ner scrollar av sig själv, och farten ställer du in under kugghjulet."
+      },
+      "Panel by panel": {
+        "title": "Ruta för ruta",
+        "text": "Slå på Ruta för ruta under kugghjulet när du bläddrar, så zoomar varje tryck till nästa ruta. Det hjälper mycket på mobilen."
+      },
+      "Two-page spreads and zoom": {
+        "title": "Uppslag och zoom",
+        "text": "När du bläddrar på en bred skärm visas två sidor bredvid varandra (i rätt ordning för manga), och en bred sida får skärmen för sig själv. Nyp eller dubbeltryck för att zooma in på en sida."
+      },
+      "Back where you stopped": {
+        "title": "Tillbaka där du slutade",
+        "text": "Öppnar du en serie du inte läst på några dagar får du en remsa med de sista sidorna du läste."
+      },
+      "New chapter alerts": {
+        "title": "Avisering om nya kapitel",
+        "text": "Serier du följer skickar en avisering när ett nytt kapitel kommer ut. Du kan stänga av det under Du → Enheter och aviseringar."
+      },
+      "Read offline": {
+        "title": "Läs offline",
+        "text": "Spara offline på en bok, eller Spara 5 kapitel offline på en serie, sparar dem på din enhet. De öppnas utan internet också, även från sidan Lilin visar när du är offline."
+      },
+      "Quotes on your profile": {
+        "title": "Citat på din profil",
+        "text": "Rader du markerar och delar med vänner visas under Citat på din profil. Bara dina vänner kan se det."
+      }
+    }
+  },
   "2026-12-14-books-covers": {
     "title": "Böcker: skarpare omslag",
     "items": {

@@ -974,5 +974,21 @@
   "That file isn’t an EPUB, PDF or text file.": "Den filen är inte en EPUB-, PDF- eller textfil.",
   "Adding books is turned off for you on this server.": "Att lägga till böcker är avstängt för dig på den här servern.",
   "Which book?": "Vilken bok?",
-  "No cover.": "Inget omslag."
+  "No cover.": "Inget omslag.",
+  "You can only read with friends.": "Du kan bara läsa med vänner.",
+  "New chapter of {0}": "Nytt kapitel av {0}",
+  "{0} new chapters of {1}": "{0} nya kapitel av {1}",
+  "{0} wants to read {1} with you": "{0} vill läsa {1} med dig",
+  "It’s in your Books library. You’ll see each other’s place as you read.": "Den finns i ditt bokbibliotek. Ni ser var den andra är medan ni läser.",
+  "It’s in your Books library now. You’ll see each other’s place as you read.": "Den finns i ditt bokbibliotek nu. Ni ser var den andra är medan ni läser.",
+  "Which chapter?": "Vilket kapitel?",
+  "Pick some words first.": "Markera några ord först.",
+  "That’s a lot of highlights. Remove some first.": "Det är många markeringar. Ta bort några först.",
+  "That highlight isn’t here any more.": "Den markeringen finns inte kvar.",
+  "Unknown change.": "Okänd ändring.",
+  "Wiktionary isn’t answering right now.": "Wiktionary svarar inte just nu.",
+  "Pick one word to look up.": "Välj ett ord att slå upp.",
+  "Slow down a little: too many lookups in a minute.": "Ta det lugnt: för många uppslag på en minut.",
+  "Pick a name.": "Välj ett namn.",
+  "That book isn’t in your library.": "Den boken finns inte i ditt bibliotek."
 }

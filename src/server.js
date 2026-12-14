@@ -70,6 +70,7 @@ import * as queue from './queue.js'; // queue: Tonight's queue (Play next / Add 
 import { episodicShow } from '../public/queue-model.js'; // queue: which shows get a Shuffle button
 import * as moments from './moments.js'; // friends: Moments (pieces of films/episodes shared with friends or by link)
 import * as manga from './manga.js'; // read: manga, manhwa and manhua (Suwayomi behind it)
+import * as reading from './reading.js'; // reading: highlights, word lookup, reading together, streaks, chapter alerts
 import * as mangaDiscover from './manga-discover.js'; // read: the front page (Asura + AniList charts)
 import * as books from './books.js'; // books: the Books tab (watched folder, uploads, Discover, the reader)
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
@@ -492,6 +493,20 @@ moments.initMoments({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, encoder: () => con
   } });
 manga.initManga({ cacheDir: CACHE_DIR }); // read: shrunk covers in CACHE_DIR/manga-covers
 books.initBooks({ cacheDir: CACHE_DIR }); // books: scans and watches BOOKS_DIR; covers in CACHE_DIR/book-covers
+reading.initReading(); // reading: highlights, reading time, chapter alerts (own tables in the accounts database)
+// reading: a followed comic got new chapters → the people who follow it hear about it. Every 20 minutes, from
+// Suwayomi's own database (no source requests; Suwayomi's updater fetches new chapters itself).
+if (manga.enabled()) {
+  const chapterAlerts = async () => {
+    try {
+      for (const s of reading.newChapters(await manga.followedSeries())) {
+        notify(s.followers, 'chapter', { title: s.added === 1 ? `New chapter of ${s.title}` : `${s.added} new chapters of ${s.title}`, body: s.latest.name, url: '/#read', tag: `chapter-${s.mangaId}` });
+      }
+    } catch (e) { if (!/isn.t answering|ECONNREFUSED/.test(e.message)) console.warn(`[reading] chapter alerts: ${e.message}`); }
+  };
+  setTimeout(chapterAlerts, 3 * 60000).unref?.();
+  setInterval(chapterAlerts, 20 * 60000).unref?.();
+}
 // LikLok (the clip feed) was removed 2026-12-13: its tables go with it.
 accounts.database().exec('DROP TABLE IF EXISTS liklok_clips; DROP TABLE IF EXISTS liklok_scanned; DROP TABLE IF EXISTS liklok_events; DROP TABLE IF EXISTS liklok_nope; DROP TABLE IF EXISTS liklok_meta;');
 // lines: quote search (quote-search.js). Every subtitle line beside the videos in an FTS5 index of its own
@@ -2578,7 +2593,9 @@ async function profileView(viewer, target) {
   const banner = look.banner === 'title' ? look.bannerImage : look.banner === 'upload' ? profileBanner.bannerUrl(target.id, look.upload)
     : look.banner === 'auto' && auto ? auto.replace(/\/t\/p\/w\d+\//, '/t/p/w1280/') : null;
   const [pinned] = v.pinned ? await withCards([v.pinned]) : [null];
-  return { ...v, banner, recent, reviews: { ...v.reviews, reviews: reviewList }, liked: liked.filter((l) => l.card), match, finished, hidden, hiddenKeys: (v.hidden || []).map((x) => x.key), pinned,
+  // quotes: book highlights with a note shared with friends (reading.js): friends and the person themself see them
+  const quotes = books.enabled() ? reading.sharedQuotes(viewer, target.id, (kind, id) => (kind === 'book' ? books.titleOf(id) : null)) : [];
+  return { ...v, banner, recent, reviews: { ...v.reviews, reviews: reviewList }, liked: liked.filter((l) => l.card), match, finished, hidden, hiddenKeys: (v.hidden || []).map((x) => x.key), pinned, quotes,
     // the editor shows your uploaded banner even while the banner is set to something else
     uploadUrl: v.me ? profileBanner.bannerUrl(target.id, look.upload) : undefined,
     // Comments (profile-comments.js): the first page while the section is on; an owner peeking can read, not post
@@ -6250,6 +6267,25 @@ async function handleApi(req, res, url) {
     } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
     throw new HttpError(404, 'Not found.');
   }
+  // reading: what Books and Comics share (reading.js): the word lookup, time spent reading, the reading card.
+  if (p.startsWith('/api/reading/')) {
+    if (!(books.enabled() && books.allowed(user)) && !(manga.enabled() && manga.allowed(user))) throw new HttpError(404, 'Not found.');
+    try {
+      const sp = url.searchParams;
+      if (p === '/api/reading/define' && req.method === 'GET') return sendJson(res, 200, await reading.define(user, { w: sp.get('w'), lang: sp.get('lang'), to: sp.get('to') }));
+      if (p === '/api/reading/time' && req.method === 'POST') return sendJson(res, 200, reading.logTime(user, await readJson(req)));
+      if (p === '/api/reading/stats' && req.method === 'GET') {
+        const today = sp.get('today');
+        const year = Number(sp.get('year')) || null;
+        const d = /^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : new Date().toISOString().slice(0, 10);
+        const y = year || Number(d.slice(0, 4));
+        const from = Date.parse(`${y}-01-01T00:00:00Z`) - 86400000, to = Date.parse(`${y + 1}-01-01T00:00:00Z`) + 86400000;
+        const comics = manga.enabled() && manga.allowed(user) ? await manga.chaptersRead(user, from, to).catch(() => ({ n: 0, series: [] })) : { n: 0, series: [] };
+        return sendJson(res, 200, reading.stats(user, { today: d, year: y, bookOf: (id) => books.titleOf(id), chaptersIn: () => comics }));
+      }
+    } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
+    throw new HttpError(404, 'Not found.');
+  }
   // books: the Books tab (books.js; sources in book-sources.js). Off (BOOKS=off) or not for this person
   // (BOOKS_EMAILS): it isn't there.
   if (p.startsWith('/api/books/')) {
@@ -6267,6 +6303,24 @@ async function handleApi(req, res, url) {
         if (p === '/api/books/catalogue/search') return sendJson(res, 200, await books.catalogueSearch(sp.get('q'), sp.get('page'), sp.get('lang'), user));
         if (p === '/api/books/catalogue/book') return sendJson(res, 200, await books.catalogueBook(sp.get('id'), sp.get('lang'), user));
         if (p === '/api/books/catalogue/copy') return sendJson(res, 200, await books.findCopy(sp.get('id'), sp.get('lang')));
+        // reading.js: your highlights, a book's marks and readers, Who's this?, friends to read with
+        if (p === '/api/books/quotes') return sendJson(res, 200, { quotes: reading.quotes(user, (kind, id) => (kind === 'book' ? books.titleOf(id) : null)) });
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/marks$/))) {
+          const id = Number(m[1]);
+          return sendJson(res, 200, reading.marksFor(user, 'book', id, { upto: books.furthestOf(user, id), readers: books.readersOf(user, id) }));
+        }
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/who$/))) {
+          const id = Number(m[1]);
+          const upto = Math.max(0, Math.min(Number(sp.get('upto')) || 0, books.furthestOf(user, id)));
+          return sendJson(res, 200, reading.mentions(await books.textsOf(id, upto), sp.get('name'), upto));
+        }
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/friends$/))) {
+          const id = Number(m[1]);
+          const readers = new Set(books.readersOf(user, id).map((r) => r.userId));
+          const people = accounts.isRestricted(user) ? [] : friends.friendIds(user.id).map((fid) => accounts.userById(fid)).filter(Boolean)
+            .map((u) => ({ id: u.id, name: u.name, avatar: u.avatar || null, reading: readers.has(u.id) }));
+          return sendJson(res, 200, { people });
+        }
         if ((m = p.match(/^\/api\/books\/cover\/(\d{1,9})$/))) return books.cover(res, Number(m[1]));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, await books.details(user, Number(m[1])));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/chapter\/(\d{1,5})$/))) return sendJson(res, 200, await books.chapter(user, Number(m[1]), Number(m[2])));
@@ -6294,7 +6348,17 @@ async function handleApi(req, res, url) {
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/progress$/))) {
           const r = books.progress(user, Number(m[1]), await readJson(req));
           if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000 });
+          if (r.finished) activity.record(req, 'finished', `${r.finished} (book)`);
           return sendJson(res, 200, { ok: true, done: r.done });
+        }
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/marks$/))) return sendJson(res, 200, reading.saveMark(user, 'book', Number(m[1]), await readJson(req)));
+        // Read with…: puts the book on a friend's shelf and tells them.
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/share$/))) {
+          const other = Number((await readJson(req)).userId);
+          if (!friends.areFriends(user.id, other)) throw new HttpError(403, 'You can only read with friends.');
+          const r = books.shareTo(user, Number(m[1]), other);
+          notify([other], 'share', { title: `${user.name || 'A friend'} wants to read ${r.title} with you`, body: r.had ? 'It’s in your Books library. You’ll see each other’s place as you read.' : 'It’s in your Books library now. You’ll see each other’s place as you read.', url: '/#books', tag: `read-${m[1]}` });
+          return sendJson(res, 200, { ok: true });
         }
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/delete$/))) {
           const r = books.remove(user, Number(m[1]));
@@ -7999,7 +8063,8 @@ async function handleRequest(req, res) {
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/manga\/(progress|mark|follow|import)$/.test(url.pathname) // read: the Read tab
-        || /^\/api\/books\/(upload|scan|discover\/add|catalogue\/add|\d{1,9}\/(?:progress|delete))$/.test(url.pathname) // books: the Books tab
+        || /^\/api\/books\/(upload|scan|discover\/add|catalogue\/add|\d{1,9}\/(?:progress|delete|marks|share))$/.test(url.pathname) // books: the Books tab
+        || url.pathname === '/api/reading/time' // reading: time spent reading (streaks)
         || url.pathname === '/api/me/wrap/seen' // finish cards (wrap.js)
         || /^\/api\/pacts(?:\/(?:room|seen|\d{1,12}\/(?:accept|end|ahead)))?$/.test(url.pathname) // together: watch-along pacts
         || url.pathname === '/api/me/doze' // doze: Go back / I watched them

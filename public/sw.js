@@ -5,7 +5,7 @@
 // reloads once Lilin answers. Page loads always go to the network first and nothing else is cached,
 // so updates still arrive right away.
 // Bump OFFLINE_CACHE when offline.html changes: a changed sw.js makes browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v1';
+const OFFLINE_CACHE = 'lilin-offline-v2';
 const OFFLINE_URL = '/offline.html';
 const OFFLINE_ASSETS = [OFFLINE_URL, '/fonts/bricolage-grotesque-latin.woff2'];
 // What a page load gets when the server is unreachable or stopped: gateway errors and Cloudflare's 52x/530.
@@ -31,6 +31,21 @@ self.addEventListener('activate', (event) => event.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
+// Reading offline: books and comic chapters someone kept on this device (books.js and manga.js put them in
+// READING_CACHE). Those requests still go to the network first (places and new pages stay fresh); with no connection,
+// or the server down, the kept copy answers. offline.html lists what's kept and opens it.
+const READING_CACHE = 'lilin-reading-v1';
+const READING = /^\/api\/(?:books\/(?:\d+(?:\/chapter\/\d+|\/res)?|cover\/\d+)|manga\/(?:chapter\/\d+|page\/\d+\/\d+|cover\/\d+))$/;
+async function readingFetch(req) {
+  try {
+    const res = await fetch(req);
+    if (!DOWN.has(res.status)) return res;
+    return (await caches.match(req, { cacheName: READING_CACHE })) || res;
+  } catch {
+    return (await caches.match(req, { cacheName: READING_CACHE })) || Response.error();
+  }
+}
+
 async function offlinePage() {
   return caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE });
 }
@@ -55,6 +70,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
     event.respondWith(pageLoad(event));
+  } else if (READING.test(url.pathname)) {
+    event.respondWith(readingFetch(req));
   } else if (OFFLINE_ASSETS.includes(url.pathname) && url.pathname !== OFFLINE_URL) {
     // The offline page's font: from the network as usual, from the stored copy when the server is gone.
     event.respondWith(fetch(req).then((res) => (DOWN.has(res.status) ? Promise.reject(res) : res))

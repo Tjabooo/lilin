@@ -223,7 +223,7 @@ test('the reader: percent through the book, links inside it, settings', () => {
   assert.deepEqual(resolveHref('OEBPS/Text/ch1.xhtml', '../Images/a%20b.jpg'), { path: 'OEBPS/Images/a b.jpg', frag: null });
   assert.equal(resolveHref('a.xhtml', 'https://example.test/'), null);
   assert.equal(resolveHref('a.xhtml', 'javascript:alert(1)'), null);
-  assert.deepEqual(cleanPrefs({ size: 99, face: 'comic', theme: 'sepia' }), { size: 30, face: 'serif', theme: 'sepia' });
+  assert.deepEqual(cleanPrefs({ size: 99, face: 'comic', theme: 'sepia', mode: 'flip', warm: 'on', rate: 9 }), { size: 30, face: 'serif', theme: 'sepia', mode: 'pages', lead: 'normal', margin: 'normal', justify: false, warm: 'on', rate: 1, voice: '' });
   assert.equal(bytes(1536), '1.5 KB');
   assert.equal(hueOf('Emma'), hueOf('Emma'));
 });

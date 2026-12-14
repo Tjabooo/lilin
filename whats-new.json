@@ -1,5 +1,97 @@
 [
 {
+  "id": "2026-12-14-reading-revamp",
+  "date": "2026-12-14",
+  "title": "Books and Comics: a much better way to read",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Turn the page like a book",
+      "text": "Books open as pages now: tap the right side or swipe to turn, the left side to go back, the middle for the controls. On a wide screen you get two pages side by side. Prefer scrolling? Aa → Reading → Scroll."
+    },
+    {
+      "kind": "new",
+      "title": "Minutes left, at your pace",
+      "text": "The bottom of the page says how many minutes are left in the chapter, worked out from how fast you read. Contents shows roughly how long the whole book has left."
+    },
+    {
+      "kind": "new",
+      "title": "Look up a word",
+      "text": "Press and hold a word (or double-click it on a computer) to see what it means. Reading in English with Lilin in Swedish? You also get the Swedish word."
+    },
+    {
+      "kind": "new",
+      "title": "Highlights and notes",
+      "text": "Pick a colour to highlight a line, or add a note. They’re all under Contents → Highlights and in Your highlights on the Books tab."
+    },
+    {
+      "kind": "new",
+      "title": "Who’s this?",
+      "text": "Press and hold a character’s name to see where they first showed up and how often they come up. It only looks at what you’ve read, so nothing gets spoiled."
+    },
+    {
+      "kind": "new",
+      "title": "Where you left off",
+      "text": "Come back to a book after a few days and the last lines you read show up first, so you remember where you were."
+    },
+    {
+      "kind": "new",
+      "title": "Read aloud",
+      "text": "The headphones button reads the book aloud and lights up each sentence as it goes. You can change the speed and the voice, and a sleep timer stops it after a while or at the end of the chapter."
+    },
+    {
+      "kind": "new",
+      "title": "Easier on the eyes",
+      "text": "Aa has more settings now: line spacing, margins, justified text, a font for dyslexia (OpenDyslexic) and a warm light that turns on in the evening."
+    },
+    {
+      "kind": "new",
+      "title": "Read with a friend",
+      "text": "Read with… on a book puts it in a friend’s library. You’ll each see where the other one is, and a note you share shows up for them once they reach that part. Notes from friends further ahead stay hidden."
+    },
+    {
+      "kind": "new",
+      "title": "Streaks and your year in reading",
+      "text": "The Books tab keeps count of your reading days in a row and shows your week. Your year in reading shows the books you finished, your time spent reading and the comics you read most."
+    },
+    {
+      "kind": "new",
+      "title": "Endless scrolling in Comics",
+      "text": "When you scroll, the next chapter loads right under the one you’re on, so you never have to tap Next chapter. The Play button at the bottom scrolls on its own, and you can set the speed in the cog."
+    },
+    {
+      "kind": "new",
+      "title": "Panel by panel",
+      "text": "Turn on Panel by panel in the cog while flipping pages, and each tap zooms to the next panel. That helps a lot on a phone."
+    },
+    {
+      "kind": "new",
+      "title": "Two-page spreads and zoom",
+      "text": "Flipping pages on a wide screen shows two side by side (in the right order for manga), and a wide page gets the screen to itself. Pinch or double-tap to zoom in on a page."
+    },
+    {
+      "kind": "new",
+      "title": "Back where you stopped",
+      "text": "Open a comic you haven’t read in a few days and you get a strip with the last pages you read."
+    },
+    {
+      "kind": "new",
+      "title": "New chapter alerts",
+      "text": "Comics you follow send a notification when a new chapter comes out. You can turn this off under You → Devices and notifications."
+    },
+    {
+      "kind": "new",
+      "title": "Read offline",
+      "text": "Keep offline on a book, or Keep 5 chapters offline on a comic, saves them on your device. They open with no internet too, even from the page Lilin shows when you’re offline."
+    },
+    {
+      "kind": "new",
+      "title": "Quotes on your profile",
+      "text": "Lines you highlight and share with friends show up in a Quotes section on your profile. Only your friends can see it."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-covers",
   "date": "2026-12-14",
   "title": "Books: sharper covers",

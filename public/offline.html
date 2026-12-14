@@ -58,6 +58,23 @@
     button[disabled] { opacity: .6; cursor: default; }
     .status { font-size: 14px; color: var(--dust); font-variant-numeric: tabular-nums; }
     [hidden] { display: none !important; }
+    /* Kept on this device: books and comic chapters saved for offline (books.js, manga.js; sw.js serves them) */
+    .kept { margin-top: 40px; }
+    .kept h2 { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--dust); margin: 0 0 12px; }
+    .kept ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .kept li button { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--curtain); border: 1px solid var(--line); color: var(--paper); }
+    .kept li img { width: 36px; height: 52px; object-fit: cover; border-radius: 4px; flex: none; background: var(--seat); }
+    .kept li span { display: grid; gap: 2px; min-width: 0; }
+    .kept li small { color: var(--dust); font-weight: 600; font-size: 13px; }
+    .rd { position: fixed; inset: 0; z-index: 5; background: var(--velvet); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .rd-bar { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 16px 10px; background: color-mix(in srgb, var(--velvet) 92%, transparent); border-bottom: 1px solid var(--line); }
+    .rd-bar button { padding: 8px 16px; font-size: 14px; }
+    .rd-bar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rd-text { max-width: 36em; margin: 0 auto; padding: 24px 22px 80px; font: 19px/1.62 "Iowan Old Style", Palatino, Georgia, serif; color: var(--paper); }
+    .rd-text p { color: var(--paper); font-size: inherit; line-height: inherit; margin: 0 0 .9em; }
+    .rd-text h3 { font-size: 1.2em; text-align: center; margin: 1.4em 0 .8em; }
+    .rd-pages img { display: block; width: 100%; max-width: 900px; margin: 0 auto; }
+    .rd-nav { display: flex; justify-content: space-between; gap: 12px; max-width: 36em; margin: 0 auto; padding: 0 22px 60px; }
   </style>
   <script>
     // The theme picked in Settings (the same copy index.html applies), so this page matches the app.
@@ -86,7 +103,12 @@
       <button id="retry" type="button"></button>
       <span class="status" id="status"></span>
     </div>
+    <section class="kept" id="kept" hidden>
+      <h2 id="kept-title"></h2>
+      <ul id="kept-list"></ul>
+    </section>
   </main>
+  <div class="rd" id="rd" hidden></div>
   <script>
     (() => {
       const lang = (() => {
@@ -217,6 +239,54 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden && page.dataset.state !== 'error') check(); });
       show(navigator.onLine === false ? 'offline' : 'checking');
       check();
+    })();
+  </script>
+  <script>
+    // Kept on this device: books and comic chapters saved for offline open here, from sw.js's copy.
+    // Text only for books (no pictures or styles); your place isn't saved until Lilin is back.
+    (() => {
+      const sv = document.documentElement.lang === 'sv';
+      const L = sv ? { kept: 'Sparat på den här enheten', back: 'Tillbaka', prev: 'Föregående', next: 'Nästa', part: 'Del', ch: 'kapitel', book: 'Bok', comic: 'Serie' }
+        : { kept: 'Kept on this device', back: 'Back', prev: 'Previous', next: 'Next', part: 'Part', ch: 'chapters', book: 'Book', comic: 'Comic' };
+      const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
+      const books = read('lilin:offline:books'), comics = read('lilin:offline:comics');
+      const items = [
+        ...Object.entries(books).map(([id, b]) => ({ kind: 'book', id, title: b.title, sub: (b.authors || []).join(', ') || L.book, cover: b.cover, at: b.at })),
+        ...Object.entries(comics).map(([id, c]) => ({ kind: 'comic', id, title: c.series, sub: c.name, cover: c.cover, at: c.at })),
+      ].sort((a, b) => (b.at || 0) - (a.at || 0));
+      if (!items.length || !('caches' in window)) return;
+      const $ = (id) => document.getElementById(id);
+      const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k) => k != null)); return e; };
+      $('kept-title').textContent = L.kept;
+      $('kept-list').append(...items.map((it) => el('li', {}, el('button', { type: 'button', onclick: () => open(it) },
+        it.cover ? el('img', { src: it.cover, alt: '' }) : null, el('span', {}, el('b', { textContent: it.title || '' }), el('small', { textContent: it.sub || '' }))))));
+      $('kept').hidden = false;
+      const rd = $('rd');
+      const get = async (url) => { const r = await caches.match(url, { cacheName: 'lilin-reading-v1' }); if (!r) throw new Error('missing'); return r.json(); };
+      const bar = (title) => el('div', { className: 'rd-bar' }, el('button', { type: 'button', textContent: L.back, onclick: () => { rd.hidden = true; rd.replaceChildren(); } }), el('b', { textContent: title }));
+      async function open(it) {
+        rd.hidden = false;
+        if (it.kind === 'comic') {
+          const c = await get(`/api/manga/chapter/${it.id}`).catch(() => null);
+          rd.replaceChildren(bar(`${it.title} · ${it.sub}`), el('div', { className: 'rd-pages' }, ...(c?.pages || []).map((src) => el('img', { src, alt: '', loading: 'lazy' }))));
+          rd.scrollTop = 0;
+          return;
+        }
+        const info = await get(`/api/books/${it.id}`).catch(() => null);
+        if (!info) { rd.hidden = true; return; }
+        const show = async (n) => {
+          const c = await get(`/api/books/${it.id}/chapter/${n}`).catch(() => null);
+          const doc = new DOMParser().parseFromString(`<body>${c?.html || ''}</body>`, 'text/html');
+          const blocks = [...doc.body.querySelectorAll('h1, h2, h3, h4, p, li, blockquote, pre')].filter((b) => !b.querySelector('p, li, blockquote'));
+          const text = el('div', { className: 'rd-text' }, ...blocks.map((b) => el(/^h/i.test(b.tagName) ? 'h3' : 'p', { textContent: b.textContent.trim() })).filter((x) => x.textContent));
+          const nav = el('div', { className: 'rd-nav' },
+            n > 0 ? el('button', { type: 'button', textContent: L.prev, onclick: () => show(n - 1) }) : el('span'),
+            n < info.chapters.length - 1 ? el('button', { type: 'button', textContent: L.next, onclick: () => show(n + 1) }) : el('span'));
+          rd.replaceChildren(bar(`${info.title} · ${info.chapters[n]?.title || `${L.part} ${n + 1}`}`), text, nav);
+          rd.scrollTop = 0;
+        };
+        show(Math.min(info.progress && !info.progress.done ? info.progress.chapter : 0, info.chapters.length - 1));
+      }
     })();
   </script>
 </body>

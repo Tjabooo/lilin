@@ -717,6 +717,24 @@ export async function follow(user, { mangaId, on }) {
   return { following: Boolean(on), followers: followers(id).length };
 }
 
+// ---------- reading.js: the year in comics, new-chapter alerts ----------
+
+// Chapters this person finished between two times, and the series they read most.
+export async function chaptersRead(user, from, to) {
+  const rows = db().prepare('SELECT manga_id, COUNT(*) AS n FROM manga_read WHERE user_id = ? AND done = 1 AND at >= ? AND at < ? GROUP BY manga_id ORDER BY n DESC').all(user.id, from, to);
+  const n = rows.reduce((a, r) => a + r.n, 0);
+  const top = rows.slice(0, 5);
+  const cards = await cardsFor(top.map((r) => r.manga_id)).catch(() => new Map());
+  return { n, series: top.map((r) => ({ id: r.manga_id, title: cards.get(r.manga_id)?.title || '', cover: `/api/manga/cover/${r.manga_id}`, chapters: r.n })).filter((x) => x.title) };
+}
+// Every followed series with its chapters in reading order (from Suwayomi's database: no source requests), and who
+// follows each.
+export async function followedSeries() {
+  const ids = db().prepare('SELECT DISTINCT manga_id FROM manga_follow').all().map((r) => r.manga_id);
+  const cards = await cardsFor(ids);
+  return [...cards.values()].map((c) => ({ id: c.id, title: c.title, chapters: c.chapters, followers: followers(c.id) }));
+}
+
 export function summary() {
   return { enabled: enabled(), url: Boolean(baseUrl()), cached: { lists: lists.size, series: recent.size, chapters: pagesOf.size } };
 }

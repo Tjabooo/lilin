@@ -862,3 +862,11 @@ span.pf-comment-like { pointer-events: none; }
 .pf-pic-view-x { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; color: #fff; }
 @keyframes pf-pic-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pf-pic-view { animation: none; } }
+
+/* quotes: lines from books shared with friends (reading.js) */
+.pf-quotes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.pf-quotes li { display: grid; gap: 8px; align-content: start; padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.pf-quotes blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--pf-accent, var(--bulb)); font: 16px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+.pf-quote-note { margin: 0; font-size: var(--t-small); color: var(--text-2); white-space: pre-wrap; }
+.pf-quote-src { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-3); }
+.pf-quote-src img { width: 22px; height: 32px; object-fit: cover; border-radius: 3px; }

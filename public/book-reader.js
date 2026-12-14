@@ -1,0 +1,1099 @@
+// Books: the reader (books.js opens it). One chapter at a time, either turned like pages (tap the sides or swipe;
+// two pages side by side on a wide screen) or scrolled. Around the text:
+// - Select a word (press and hold on a phone, double-click on a computer): its meaning from Wiktionary (and the
+//   Swedish word for an English one when Lilin is in Swedish), Highlight, Note, Who's this? for a name (its first
+//   mention, never past where you are), Read aloud from here, Copy.
+// - Highlights and notes are saved per person (src/reading.js); a note can be shared with friends who have the book,
+//   and theirs show up in the text once you get to the chapter. Friends' places show as dots on the progress line.
+// - Minutes left in the chapter (and the book), from how fast *you* read; "Where you left off" after a few days away.
+// - Read aloud with the device's own voices, the sentence lit up as it's read, a speed and a sleep timer.
+// - Text: size, serif / sans / OpenDyslexic, spacing, margins, justified, dark / sepia / white paper, warm light in
+//   the evening.
+// Time spent reading goes to /api/reading/time (streaks and the year in books on the Books tab).
+import { T, locale } from './i18n.js';
+
+const SVG = {
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
+  list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.5" cy="6.5" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="17.5" r="1" fill="currentColor"/></svg>',
+  type: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18.5 8 6l4.5 12.5M5.2 14h5.6M14.5 18.5l3-8 3 8M15.4 16h4.2"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  ears: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.6"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5v14l11-7z" fill="currentColor" stroke="none"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none"/></svg>',
+  rew: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 5 12l6 6M19 6l-6 6 6 6"/></svg>',
+  fwd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 6 6 6-6 6M5 6l6 6-6 6"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/></svg>',
+  x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14v11l-4 4H5z"/><path d="M15 19.5v-4h4"/></svg>',
+  who: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1-3.5 3.8-5 7-5s6 1.5 7 5"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></svg>',
+  book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M2.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5M14 14.6c.8-.4 1.6-.6 2.5-.6 2.2 0 4 1.3 5 4"/></svg>',
+};
+const svg = (name, cls = 'bk-ico') => { const s = document.createElement('span'); s.className = cls; s.innerHTML = SVG[name]; return s; };
+
+// ---------- pure helpers (tests/books.test.mjs) ----------
+
+export const FONT_MIN = 14, FONT_MAX = 30;
+export const THEMES = ['dark', 'sepia', 'light'];
+export const FACES = ['serif', 'sans', 'dyslexic'];
+export const MODES = ['pages', 'scroll'];
+export const LEADS = ['tight', 'normal', 'loose'];
+export const MARGINS = ['narrow', 'normal', 'wide'];
+export const WARMS = ['off', 'auto', 'on'];
+export const RATES = [0.8, 1, 1.15, 1.3, 1.5, 1.75, 2];
+export const SLEEPS = [0, 5, 15, 30, 45, 60, -1]; // minutes; -1 = at the end of the chapter
+const one = (list, v, dflt) => (list.includes(v) ? v : dflt);
+export function cleanPrefs(p) {
+  const o = p && typeof p === 'object' ? p : {};
+  return {
+    size: Math.max(FONT_MIN, Math.min(FONT_MAX, Math.round(Number(o.size) || 19))),
+    face: one(FACES, o.face, 'serif'),
+    theme: one(THEMES, o.theme, 'dark'),
+    mode: one(MODES, o.mode, 'pages'),
+    lead: one(LEADS, o.lead, 'normal'),
+    margin: one(MARGINS, o.margin, 'normal'),
+    justify: Boolean(o.justify),
+    warm: one(WARMS, o.warm, 'auto'),
+    rate: one(RATES, Number(o.rate), 1),
+    voice: typeof o.voice === 'string' ? o.voice.slice(0, 200) : '',
+  };
+}
+// How far through the whole book: chapters before this one by their size, plus how far down this one is.
+export function percentOf(sizes, chapter, pos) {
+  const total = sizes.reduce((a, b) => a + (b || 1), 0);
+  if (!total) return 0;
+  const before = sizes.slice(0, chapter).reduce((a, b) => a + (b || 1), 0);
+  const pct = ((before + (sizes[chapter] || 1) * Math.max(0, Math.min(1, pos))) / total) * 100;
+  return Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10;
+}
+// A link inside a chapter → a path in the book ("Text/ch02.xhtml") and its #fragment; null for other sites.
+export function resolveHref(base, href) {
+  const raw = String(href || '').trim();
+  if (!raw || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return null;
+  try {
+    const u = new URL(raw, `http://book.invalid/${String(base || '').split('/').map(encodeURIComponent).join('/')}`);
+    if (u.host !== 'book.invalid') return null;
+    return { path: decodeURIComponent(u.pathname.slice(1)), frag: u.hash ? decodeURIComponent(u.hash.slice(1)) : null };
+  } catch { return null; }
+}
+// Reading speed: a new sample (words a minute) folded into the old one; silly samples (skimming, a nap) are dropped.
+export const WPM_DEFAULT = 230;
+export function nextWpm(old, sample) {
+  const o = Number(old) > 0 ? Number(old) : WPM_DEFAULT;
+  if (!(sample >= 60 && sample <= 1000)) return o;
+  return Math.round(o * 0.85 + sample * 0.15);
+}
+// "12 min left": words still to read at this speed, in whole minutes (0 = under a minute).
+export function minutesLeft(words, pos, wpm) {
+  const w = Math.max(0, Number(words) || 0) * (1 - Math.max(0, Math.min(1, Number(pos) || 0)));
+  return Math.floor(w / Math.max(60, Number(wpm) || WPM_DEFAULT));
+}
+// "3 h 20 min" / "45 min"
+export function duration(min) {
+  const m = Math.max(0, Math.round(min));
+  if (m < 60) return T('{0} min', m);
+  return m % 60 ? T('{0} h {1} min', Math.floor(m / 60), m % 60) : T('{0} h', m / 60);
+}
+// Warm light in the evening: 20:00 to 06:00.
+export const warmHour = (d = new Date()) => d.getHours() >= 20 || d.getHours() < 6;
+// A chapter's text → sentences [start, end) (for read aloud). Intl.Segmenter where there is one, else full stops.
+export function sentencesOf(text, lang = 'en') {
+  const out = [];
+  const s = String(text || '');
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    try {
+      for (const seg of new Intl.Segmenter(lang, { granularity: 'sentence' }).segment(s)) {
+        if (seg.segment.trim()) out.push([seg.index, seg.index + seg.segment.length]);
+      }
+      return out;
+    } catch { /* unknown language: below */ }
+  }
+  const re = /[^.!?…]+(?:[.!?…]+["'”’)\]]*|$)\s*/g;
+  let m;
+  while ((m = re.exec(s)) && m[0]) { if (m[0].trim()) out.push([m.index, m.index + m[0].length]); }
+  return out;
+}
+// "lilin" → is this one name (Who's this?): one word, capital first letter, letters only.
+export const looksLikeName = (w) => /^\p{Lu}[\p{L}'’-]{1,40}$/u.test(String(w || '').trim());
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// 'eng' / 'en-GB' / 'sv' → 'en' / 'sv' (Speech and Intl want two letters).
+const ISO3 = { eng: 'en', swe: 'sv', spa: 'es', ger: 'de', deu: 'de', fre: 'fr', fra: 'fr', ita: 'it', por: 'pt', dut: 'nl', nld: 'nl', nor: 'nb', nob: 'nb', dan: 'da', fin: 'fi', pol: 'pl', rus: 'ru', ukr: 'uk', tur: 'tr', ara: 'ar', jpn: 'ja', chi: 'zh', zho: 'zh', kor: 'ko' };
+export const lang2 = (l) => { const s = String(l || '').toLowerCase().split(/[-_]/)[0]; return /^[a-z]{2}$/.test(s) ? s : ISO3[s] || 'en'; };
+
+// Chapter HTML → nodes that are safe in the page: only plain book markup survives (no scripts, styles, classes,
+// forms or event handlers), ids are prefixed so they can't clash with Lilin's, pictures come from the book's API.
+const KEEP = new Set(['p', 'div', 'span', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'em', 'i', 'strong', 'b', 'u', 's', 'sub', 'sup', 'small', 'big',
+  'blockquote', 'q', 'cite', 'pre', 'code', 'tt', 'kbd', 'samp', 'var', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'a', 'img', 'figure', 'figcaption',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'col', 'colgroup', 'section', 'article', 'aside', 'header', 'footer', 'abbr',
+  'ruby', 'rt', 'rp', 'mark', 'del', 'ins', 'time', 'address', 'center', 'font']);
+const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'option', 'link', 'meta', 'base',
+  'audio', 'video', 'source', 'track', 'canvas', 'template', 'noscript', 'title', 'head', 'frame', 'frameset', 'applet', 'dialog', 'portal']);
+const RENAME = { center: 'div', font: 'span', section: 'div', article: 'div', aside: 'div', header: 'div', footer: 'div', big: 'span', tt: 'code', mark: 'span' };
+export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}) {
+  const src = new DOMParser().parseFromString(`<!doctype html><html><body>${html}</body></html>`, 'text/html');
+  const out = doc.createDocumentFragment();
+  const copy = (node, into) => {
+    for (const n of [...node.childNodes]) {
+      if (n.nodeType === 3) { into.append(doc.createTextNode(n.nodeValue)); continue; }
+      if (n.nodeType !== 1) continue;
+      const tag = n.localName.toLowerCase().replace(/^.*:/, '');
+      if (DROP.has(tag)) continue;
+      // An SVG wrapper around one picture (how many EPUBs draw their cover) becomes that picture.
+      if (tag === 'svg') {
+        const im = n.querySelector('image');
+        const href = im && (im.getAttribute('href') || im.getAttribute('xlink:href') || im.getAttributeNS('http://www.w3.org/1999/xlink', 'href'));
+        const r = href && resolveHref(base, href);
+        if (r) into.append(Object.assign(doc.createElement('img'), { src: resUrl(r.path), alt: '' }));
+        continue;
+      }
+      if (!KEEP.has(tag)) { copy(n, into); continue; } // unknown wrapper: keep what's inside
+      const el = doc.createElement(tag === 'a' && !n.getAttribute('href') ? 'span' : RENAME[tag] || tag); // an anchor that's only a target
+      const id = n.getAttribute('id');
+      if (id) el.id = `bk-${id}`;
+      for (const a of ['title', 'lang', 'dir', 'colspan', 'rowspan', 'alt', 'datetime']) { const v = n.getAttribute(a); if (v != null && v.length < 500) el.setAttribute(a, v); }
+      if (tag === 'img') {
+        const r = resolveHref(base, n.getAttribute('src'));
+        if (!r) continue;
+        el.src = resUrl(r.path);
+        el.loading = 'lazy';
+        el.decoding = 'async';
+        if (!el.hasAttribute('alt')) el.alt = '';
+      }
+      if (el.localName === 'a') {
+        const href = n.getAttribute('href') || '';
+        if (/^https?:\/\//i.test(href)) { el.href = href; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+        else if (href) el.dataset.href = href;
+      }
+      into.append(el);
+      copy(n, el);
+    }
+  };
+  copy(src.body, out);
+  return out;
+}
+
+const PREFS_KEY = 'lilin:books:prefs';
+const WPM_KEY = 'lilin:books:wpm';
+const SHARE_KEY = 'lilin:books:share-notes';
+const ls = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+export const loadPrefs = () => { try { return cleanPrefs(JSON.parse(ls.get(PREFS_KEY))); } catch { return cleanPrefs(null); } };
+const savePrefs = (p) => ls.set(PREFS_KEY, JSON.stringify(p));
+const HL_COLORS = ['yellow', 'green', 'blue', 'pink'];
+const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption, td, th, pre, caption';
+const DAY = 86400000;
+
+// ---------- the reader ----------
+
+// el: the overlay (books.js made it); book: { id, title, authors, format }; at: { chapter, pos, frag } to open at.
+export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, onClose, onPdf = null }) {
+  let prefs = loadPrefs();
+  let d = null;              // /api/books/:id (chapters, contents, progress)
+  let n = 0;                 // the chapter on screen
+  let ch = null;             // its /chapter answer
+  let panel = null;          // 'toc' | 'marks' | 'type' | null
+  let saveTimer = null, lastSaved = '', closed = false, lastY = 0, pin = null;
+  let spread = 0, spreads = 1, stride = 0, perView = 1; // pages: the one showing, how many, how far apart
+  let words = 0;             // in this chapter
+  let wpm = Number(ls.get(WPM_KEY)) || WPM_DEFAULT;
+  let shownAt = Date.now();  // when this page (or scroll spot) came up, for the reading speed
+  let marks = { mine: [], shared: [], ahead: 0, readers: [] };
+  let returnTo = null;       // Who's this? → Go there: the way back
+  let recapShown = false;
+  const cache = new Map();   // chapter answers by number (the next one is fetched ahead)
+  const lang = () => lang2(d?.language || book.language || 'en');
+  const isPages = () => prefs.mode === 'pages';
+
+  const body = h('div', { class: 'bk-r-body', tabindex: '-1' });
+  const frame = h('div', { class: 'bk-r-frame-pages' });
+  const page = h('article', { class: 'bk-page', lang: book.language || null });
+  const foot = h('div', { class: 'bk-r-foot' });
+  const pctBar = h('i');
+  const pctEl = h('div', { class: 'bk-r-pct' }, pctBar);
+  const status = h('div', { class: 'bk-r-status', 'aria-live': 'off' });
+  const titleEl = h('div', { class: 'bk-r-title' }, h('b', {}, book.title || ''), h('span', {}, ''));
+  const ttsBtn = h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Read aloud'), title: T('Read aloud'), onclick: () => (tts.on ? ttsStop() : ttsStart()) }, svg('ears'));
+  const barEl = h('div', { class: 'bk-r-bar' },
+    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
+    titleEl,
+    ttsBtn,
+    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Contents and highlights'), title: T('Contents and highlights'), onclick: () => togglePanel('toc') }, svg('list')),
+    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Text and theme'), title: T('Text and theme'), onclick: () => togglePanel('type') }, svg('type')));
+  const panelEl = h('div', { class: 'bk-r-panel', hidden: true });
+  const pop = h('div', { class: 'bk-pop', hidden: true, role: 'dialog', 'aria-label': T('Selection') });
+  const ttsEl = h('div', { class: 'bk-tts', hidden: true });
+  const backEl = h('div', { class: 'bk-r-return', hidden: true });
+  frame.append(page);
+  el.append(barEl, body, status, backEl, ttsEl, panelEl, pop, pctEl);
+
+  // ---------- look ----------
+  const apply = () => {
+    el.dataset.theme = prefs.theme;
+    el.dataset.face = prefs.face;
+    el.dataset.mode = prefs.mode;
+    el.dataset.lead = prefs.lead;
+    el.dataset.margin = prefs.margin;
+    el.classList.toggle('is-justified', prefs.justify);
+    el.style.setProperty('--bk-size', `${prefs.size}px`);
+    warmNow();
+    if (isPages()) { if (page.parentNode !== frame) frame.append(page); if (frame.parentNode !== body) body.replaceChildren(frame); }
+    else if (page.parentNode !== body) { body.replaceChildren(page, foot); }
+  };
+  const warmNow = () => el.classList.toggle('is-warm', prefs.warm === 'on' || (prefs.warm === 'auto' && warmHour()));
+  const warmTimer = setInterval(warmNow, 5 * 60000);
+  apply();
+
+  // ---------- where we are ----------
+  const sizes = () => (d?.chapters || []).map((c) => c.size || 1);
+  const posNow = () => {
+    if (isPages()) return spreads > 1 ? spread / (spreads - 1) : 1;
+    const max = body.scrollHeight - body.clientHeight;
+    return max > 0 ? Math.max(0, Math.min(1, body.scrollTop / max)) : 1;
+  };
+  const pctNow = () => percentOf(sizes(), n, posNow());
+  function save(now = false) {
+    if (!d || !ch) return;
+    clearTimeout(saveTimer);
+    const go = () => {
+      const pos = Math.round(posNow() * 1000) / 1000;
+      const key = `${n}:${pos}`;
+      if (key === lastSaved) return;
+      lastSaved = key;
+      try { sessionStorage.setItem('lilin:books:open', JSON.stringify({ id: book.id, chapter: n, pos })); } catch {}
+      api(`/api/books/${book.id}/progress`, { ...jsonPost({ chapter: n, pos, percent: pctNow() }), keepalive: true }).catch(() => {});
+    };
+    if (now) go(); else saveTimer = setTimeout(go, 1500);
+  }
+  function drawStatus() {
+    if (!ch || !d) { status.replaceChildren(); return; }
+    const pos = posNow();
+    const left = minutesLeft(words, pos, wpm);
+    const label = chapterLabel();
+    const timeLeft = n === d.chapters.length - 1 && pos >= 0.999 ? T('The end')
+      : left < 1 ? T('Under a minute left in the chapter') : T('{0} min left in the chapter', left);
+    status.replaceChildren(
+      h('span', { class: 'bk-r-st-l' }, label),
+      h('span', { class: 'bk-r-st-r' }, isPages() ? `${timeLeft} · ${T('{0} of {1}', spread + 1, spreads)}` : timeLeft));
+    pctBar.style.width = `${pctNow()}%`;
+  }
+  const chapterLabel = () => ch?.title || d?.chapters[n]?.title || (d?.contents || []).filter((t) => t.chapter <= n).at(-1)?.label || T('Part {0} of {1}', n + 1, d?.chapters.length || 1);
+
+  // Reading speed and time: a page read at a believable pace teaches the speed; time counts while someone's
+  // actually here (a page turn, a scroll or the voice in the last 2 minutes).
+  let lastActive = Date.now(), activeSecs = 0;
+  const touched = () => { lastActive = Date.now(); };
+  function learnSpeed(fraction) {
+    const dt = Date.now() - shownAt;
+    shownAt = Date.now();
+    const w = words * fraction;
+    if (w < 25 || dt < 4000 || dt > 10 * 60000 || tts.on) return;
+    wpm = nextWpm(wpm, w / (dt / 60000));
+    ls.set(WPM_KEY, String(wpm));
+  }
+  const tick = setInterval(() => {
+    if (document.visibilityState === 'visible' && (Date.now() - lastActive < 120000 || (tts.on && !tts.paused))) activeSecs += 5;
+    if (activeSecs >= 60) flushTime();
+  }, 5000);
+  function flushTime(leaving = false) {
+    if (!activeSecs) return;
+    const secs = activeSecs; activeSecs = 0;
+    api('/api/reading/time', { ...jsonPost({ kind: 'book', secs, day: localDay() }), keepalive: leaving }).catch(() => {});
+  }
+
+  // ---------- pages ----------
+  // The chapter in columns the size of the frame; a spread is perView columns (2 on a wide, landscape screen).
+  function layout(keep = null) {
+    if (!isPages() || !ch) return;
+    const W = frame.clientWidth, H = frame.clientHeight;
+    if (!W || !H) return;
+    perView = W >= 900 && W > H * 1.15 ? 2 : 1;
+    const gap = perView === 2 ? Math.round(Math.min(96, W * 0.07)) : Math.round(Math.max(40, W * 0.1));
+    page.style.setProperty('--bk-ph', `${H}px`);
+    page.style.columnCount = String(perView);
+    page.style.columnGap = `${gap}px`;
+    page.style.width = `${W}px`;
+    page.style.height = `${H}px`;
+    stride = W + gap;
+    const end = page.querySelector('.bk-endmark') || page.appendChild(Object.assign(document.createElement('span'), { className: 'bk-endmark', ariaHidden: 'true' }));
+    end.dataset.ui = '1';
+    const x = end.offsetLeft;
+    spreads = Math.max(1, Math.floor(Math.max(0, x - 1) / stride) + 1);
+    if (keep != null) spread = Math.max(0, Math.min(spreads - 1, Math.round(keep * (spreads - 1))));
+    spread = Math.max(0, Math.min(spreads - 1, spread));
+    place(false);
+  }
+  function place(animate = true) {
+    page.style.transition = animate && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'transform .26s cubic-bezier(.2,.7,.2,1)' : 'none';
+    page.style.transform = `translateX(${-spread * stride}px)`;
+    drawStatus();
+  }
+  function turn(dir) {
+    if (!ch || !d) return;
+    hidePop(); touched();
+    if (dir > 0) learnSpeed(1 / spreads);
+    else shownAt = Date.now();
+    hideRecap();
+    if (!isPages()) {
+      body.scrollBy({ top: dir * (body.clientHeight - 80), behavior: 'smooth' });
+      return;
+    }
+    const next = spread + dir;
+    if (next < 0) { if (n > 0) go(n - 1, { end: true }); return; }
+    if (next >= spreads) { if (n < d.chapters.length - 1) go(n + 1); else finishBook(); return; }
+    spread = next;
+    if (!tts.on) el.classList.add('bars-hidden');
+    place();
+    save();
+  }
+  function finishBook() {
+    save(true);
+    hidePanels();
+    // The last page: Finished closes the book (and the server marks it read).
+    if (!page.querySelector('.bk-done')) return;
+    page.querySelector('.bk-done button')?.focus();
+  }
+  // Which spread holds a node (for jumps: a footnote, a name, the voice's sentence).
+  function spreadOf(node) {
+    const r = (node.nodeType === 1 ? node : node.parentElement).getBoundingClientRect();
+    const base = frame.getBoundingClientRect().left;
+    return Math.max(0, Math.min(spreads - 1, Math.floor((r.left - base + spread * stride + 2) / stride)));
+  }
+  function showNode(node, { block = 'center' } = {}) {
+    if (!node) return;
+    if (isPages()) { spread = spreadOf(node); place(false); return; }
+    const t = node.nodeType === 1 ? node : node.parentElement;
+    const r = t.getBoundingClientRect(), b = body.getBoundingClientRect();
+    body.scrollTop += r.top - b.top - (block === 'center' ? body.clientHeight * 0.35 : 70);
+  }
+
+  // Taps and swipes. Pages: the left quarter goes back, the right quarter forward, the middle shows the bars;
+  // a swipe turns (the page follows the finger). Scroll: a tap shows or hides the bars. A press that selected
+  // words, a tap on a link or a highlight, never turns.
+  let g = null;
+  body.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || e.target.closest('button, a, select, input, textarea, .bk-pop')) { g = null; return; }
+    g = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, drag: false, touch: e.pointerType !== 'mouse' };
+    touched();
+  });
+  body.addEventListener('pointermove', (e) => {
+    if (!g || e.pointerId !== g.id || !isPages() || !g.touch) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.drag && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.3 && !hasSelection()) g.drag = true;
+    if (g.drag) { page.style.transition = 'none'; page.style.transform = `translateX(${-spread * stride + dx}px)`; }
+  });
+  body.addEventListener('pointercancel', () => { if (g?.drag) place(); g = null; });
+  body.addEventListener('pointerup', (e) => {
+    const s = g; g = null;
+    if (!s || e.pointerId !== s.id) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y, long = Date.now() - s.t > 450;
+    if (s.drag) { if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1); else place(); return; }
+    if (long || Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
+    setTimeout(() => tapAt(e), 0); // after the browser has settled any selection
+  });
+  function tapAt(e) {
+    if (hasSelection()) return;
+    const t = e.target;
+    if (t.closest?.('a[data-href], a[href], .bk-hl, .bk-fr, .bk-recap, .bk-done, button')) return;
+    if (!pop.hidden) { hidePop(); return; }
+    if (panel) { togglePanel(null); return; }
+    if (isPages()) {
+      const r = body.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width;
+      if (x < 0.27) { turn(-1); return; }
+      if (x > 0.73) { turn(1); return; }
+    }
+    el.classList.toggle('bars-hidden');
+  }
+
+  const onScroll = () => {
+    if (isPages()) return;
+    const y = body.scrollTop;
+    if (y > lastY + 12 && y > 120 && !panel) el.classList.add('bars-hidden');
+    else if (y < lastY - 12 || y < 60) el.classList.remove('bars-hidden');
+    // reading speed from steady scrolling, a screen at a time
+    const moved = (y - lastY) / Math.max(1, body.scrollHeight - body.clientHeight);
+    if (moved > 0) scrollRead += moved;
+    if (scrollRead > 0.08) { learnSpeed(scrollRead); scrollRead = 0; }
+    lastY = y;
+    pin = null; // someone scrolled: stop holding the saved place while pictures load
+    touched();
+    hideRecap();
+    drawStatus();
+    save();
+  };
+  let scrollRead = 0;
+  body.addEventListener('scroll', onScroll, { passive: true });
+  const leave = () => { if (document.visibilityState === 'hidden') { save(true); flushTime(true); } };
+  document.addEventListener('visibilitychange', leave);
+  window.addEventListener('pagehide', leave);
+  const keys = (e) => {
+    if (e.target.closest?.('input, select, textarea')) return;
+    if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); hidePop(); return; }
+    if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && isPages())) { e.preventDefault(); turn(1); }
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); }
+  };
+  document.addEventListener('keydown', keys, true);
+  let resizeTimer = null;
+  const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { const keep = posNow(); layout(keep); }, 120); };
+  window.addEventListener('resize', onResize);
+
+  // Links in the book: other chapters (and spots in them), footnotes in this one; other sites in a new tab.
+  page.addEventListener('click', (e) => {
+    const hl = e.target.closest('.bk-hl, .bk-fr');
+    if (hl && !hasSelection()) { e.preventDefault(); openMark(hl); return; }
+    const a = e.target.closest('a[data-href]');
+    if (!a) return;
+    e.preventDefault();
+    const r = resolveHref(ch?.base || '', a.dataset.href);
+    if (!r || !d) return;
+    const i = d.chapters.findIndex((c) => c.path === r.path);
+    if (i < 0 || i === n) { if (r.frag) jump(r.frag); return; }
+    go(i, { frag: r.frag });
+  });
+  function jump(frag) {
+    const t = page.querySelector(`#${CSS.escape(`bk-${frag}`)}`);
+    if (t) showNode(t, { block: 'start' });
+  }
+
+  // ---------- panels ----------
+  function hidePanels() { if (panel) togglePanel(null); }
+  function togglePanel(which) {
+    panel = panel === which ? null : which;
+    hidePop();
+    renderPanel();
+  }
+  const head = (title) => h('div', { class: 'bk-r-panel-head' }, h('b', {}, title), h('button', { type: 'button', class: 'bk-link', onclick: () => togglePanel(null) }, T('Done')));
+  function renderPanel() {
+    panelEl.hidden = !panel;
+    el.classList.toggle('panel-open', Boolean(panel));
+    if (!panel) { panelEl.replaceChildren(); return; }
+    if (panel === 'toc' || panel === 'marks') {
+      const seg = h('div', { class: 'bk-seg', role: 'tablist' },
+        h('button', { type: 'button', role: 'tab', 'aria-selected': String(panel === 'toc'), onclick: () => { panel = 'toc'; renderPanel(); } }, T('Contents')),
+        h('button', { type: 'button', role: 'tab', 'aria-selected': String(panel === 'marks'), onclick: () => { panel = 'marks'; renderPanel(); } },
+          T('Highlights'), marks.mine.length ? h('span', { class: 'bk-count' }, String(marks.mine.length)) : null));
+      if (panel === 'toc') {
+        const items = d?.contents?.length ? d.contents : (d?.chapters || []).map((c, i) => ({ label: c.title || T('Part {0}', i + 1), chapter: i, frag: null }));
+        panelEl.replaceChildren(head(T('Contents')), seg, bookLeft(),
+          h('ol', { class: 'bk-toc' }, items.map((c) => h('li', {}, h('button', { type: 'button', class: c.chapter === n ? 'is-here' : null, onclick: () => { panel = null; renderPanel(); go(c.chapter, { frag: c.frag }); } }, c.label)))));
+        panelEl.querySelector('.is-here')?.scrollIntoView({ block: 'center' });
+      } else {
+        panelEl.replaceChildren(head(T('Highlights')), seg, marksList());
+      }
+      return;
+    }
+    const set = (patch) => {
+      const keep = posNow();
+      prefs = cleanPrefs({ ...prefs, ...patch }); savePrefs(prefs);
+      const modeChanged = 'mode' in patch;
+      apply(); renderPanel();
+      if (modeChanged) { page.style.cssText = ''; renderMarks(); }
+      requestAnimationFrame(() => {
+        if (isPages()) layout(keep);
+        else body.scrollTop = keep * (body.scrollHeight - body.clientHeight);
+        drawStatus();
+      });
+    };
+    const pick = (label, key, opts) => h('div', { class: 'bk-r-set' }, h('span', {}, label),
+      h('div', { class: 'bk-pick' }, opts.map(([v, l, cls]) => h('button', { type: 'button', class: cls || null, 'aria-pressed': String(prefs[key] === v), onclick: () => set({ [key]: v }) }, l))));
+    panelEl.replaceChildren(
+      head(T('Text and theme')),
+      pick(T('Reading'), 'mode', [['pages', T('Turn pages')], ['scroll', T('Scroll')]]),
+      h('div', { class: 'bk-r-set' }, h('span', {}, T('Size')),
+        h('div', { class: 'bk-stepper' },
+          h('button', { type: 'button', 'aria-label': T('Smaller text'), disabled: prefs.size <= FONT_MIN, onclick: () => set({ size: prefs.size - 1 }) }, h('span', { class: 'bk-a-sm' }, 'A')),
+          h('output', {}, String(prefs.size)),
+          h('button', { type: 'button', 'aria-label': T('Larger text'), disabled: prefs.size >= FONT_MAX, onclick: () => set({ size: prefs.size + 1 }) }, h('span', { class: 'bk-a-lg' }, 'A')))),
+      pick(T('Font'), 'face', [['serif', T('Serif'), 'bk-face-serif'], ['sans', T('Sans-serif'), 'bk-face-sans'], ['dyslexic', T('Dyslexic'), 'bk-face-dyslexic']]),
+      pick(T('Spacing'), 'lead', [['tight', T('Tight')], ['normal', T('Normal')], ['loose', T('Loose')]]),
+      pick(T('Margins'), 'margin', [['narrow', T('Narrow')], ['normal', T('Normal')], ['wide', T('Wide')]]),
+      pick(T('Lines'), 'justify', [[false, T('Ragged')], [true, T('Justified')]]),
+      pick(T('Theme'), 'theme', [['dark', T('Dark'), 'bk-swatch bk-swatch-dark'], ['sepia', T('Sepia'), 'bk-swatch bk-swatch-sepia'], ['light', T('White'), 'bk-swatch bk-swatch-light']]),
+      pick(T('Warm light'), 'warm', [['off', T('Off')], ['auto', T('Evenings')], ['on', T('Always')]]),
+      h('p', { class: 'bk-r-hint' }, T('Warm light takes the blue out of the page from 8 in the evening, easier on the eyes before sleep.')));
+  }
+  // "About 3 h 20 min left in the book", from the chapters' sizes and how fast you read.
+  function bookLeft() {
+    if (!d || !ch || !words) return null;
+    const s = sizes();
+    const size = s[n] || 1;
+    const after = s.slice(n + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
+    const min = ((after * (words / size)) / wpm);
+    return h('p', { class: 'bk-r-left' }, svg('book'), min < 1 ? T('Almost done') : T('About {0} left in the book at your pace', duration(min)),
+      marks.ahead ? h('span', {}, ` · ${marks.ahead === 1 ? T('1 note from friends further on') : T('{0} notes from friends further on', marks.ahead)}`) : null);
+  }
+  function marksList() {
+    const mine = marks.mine.slice().sort((a, b) => a.chapter - b.chapter || a.start - b.start);
+    const theirs = marks.shared.filter((m) => m.note);
+    if (!mine.length && !theirs.length) {
+      return h('div', { class: 'bk-r-empty' }, h('p', {}, T('No highlights yet.')),
+        h('p', { class: 'bk-r-hint' }, T('Press and hold a word (or double-click it), then pick a colour. Drag the handles to take in more.')));
+    }
+    const row = (m, friend = false) => h('li', {}, h('button', { type: 'button', class: `bk-q bk-q-${m.color || 'yellow'}`, onclick: () => { togglePanel(null); goToMark(m); } },
+      h('span', { class: 'bk-q-where' }, friend ? `${m.by?.name || T('A friend')} · ${chapterName(m.chapter)}` : chapterName(m.chapter)),
+      h('q', {}, m.text.length > 280 ? `${m.text.slice(0, 280)}…` : m.text),
+      m.note ? h('span', { class: 'bk-q-note' }, m.note) : null));
+    return h('div', {},
+      mine.length ? h('ol', { class: 'bk-quotes' }, mine.map((m) => row(m))) : null,
+      theirs.length ? h('p', { class: 'bk-kick' }, T('From friends')) : null,
+      theirs.length ? h('ol', { class: 'bk-quotes' }, theirs.map((m) => row(m, true))) : null);
+  }
+  const chapterName = (i) => d?.chapters[i]?.title || (d?.contents || []).filter((t) => t.chapter <= i).at(-1)?.label || T('Part {0}', i + 1);
+  function goToMark(m) {
+    if (m.chapter === n) { const t = page.querySelector(`[data-mark="${m.id}"], [data-fr="${m.id}"]`); if (t) { showNode(t); flash(t); return; } }
+    go(m.chapter, { mark: m.id });
+  }
+  const flash = (t) => { t.classList.remove('bk-flash'); void t.offsetWidth; t.classList.add('bk-flash'); };
+
+  // ---------- highlights ----------
+  // Offsets are counted over the chapter's text (what the reader draws, minus Lilin's own bits), so a highlight
+  // lands on the same words next time, on any device.
+  const textNodes = () => {
+    const out = [];
+    const w = document.createTreeWalker(page, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.parentElement?.closest('[data-ui]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    for (let t = w.nextNode(); t; t = w.nextNode()) out.push(t);
+    return out;
+  };
+  function offsetOf(container, offset) {
+    const at = document.createRange();
+    at.setStart(container, offset);
+    let total = 0;
+    for (const t of textNodes()) {
+      if (t === container) return total + offset;
+      if (at.comparePoint(t, t.nodeValue.length) > 0) return total; // this text comes after the point
+      total += t.nodeValue.length;
+    }
+    return total;
+  }
+  // [start, end) of the chapter's text → a Range.
+  function rangeOf(start, end) {
+    let total = 0, r = null;
+    for (const t of textNodes()) {
+      const len = t.nodeValue.length;
+      if (!r && start < total + len) { r = document.createRange(); r.setStart(t, Math.max(0, start - total)); }
+      if (r && end <= total + len) { r.setEnd(t, Math.max(0, end - total)); return r; }
+      total += len;
+    }
+    if (r) { const last = textNodes().at(-1); if (last) r.setEnd(last, last.nodeValue.length); }
+    return r;
+  }
+  function wrap(start, end, make) {
+    let total = 0;
+    const hits = [];
+    for (const t of textNodes()) {
+      const len = t.nodeValue.length;
+      const a = Math.max(start, total), b = Math.min(end, total + len);
+      if (a < b && t.nodeValue.slice(a - total, b - total).trim()) hits.push([t, a - total, b - total]);
+      total += len;
+      if (total >= end) break;
+    }
+    let first = null;
+    for (const [t, a, b] of hits) {
+      let node = t;
+      if (a > 0) node = node.splitText(a);
+      if (b - a < node.nodeValue.length) node.splitText(b - a);
+      const m = make();
+      node.parentNode.insertBefore(m, node);
+      m.append(node);
+      first ||= m;
+    }
+    return first;
+  }
+  function renderMarks() {
+    for (const m of page.querySelectorAll('.bk-hl, .bk-fr')) m.replaceWith(...m.childNodes);
+    page.querySelectorAll('[data-ui="note"]').forEach((x) => x.remove());
+    page.normalize();
+    const here = (list) => list.filter((m) => m.chapter === n).sort((a, b) => a.start - b.start);
+    for (const m of here(marks.shared)) {
+      const first = wrap(m.start, m.end, () => h('span', { class: 'bk-fr', 'data-fr': String(m.id), title: m.by?.name || '' }));
+      if (first && m.note) first.append(h('span', { class: 'bk-fr-dot', 'data-ui': 'note', 'aria-label': T('Note from {0}', m.by?.name || T('a friend')) }, initials(m.by?.name)));
+    }
+    for (const m of here(marks.mine)) {
+      const first = wrap(m.start, m.end, () => h('span', { class: `bk-hl bk-hl-${m.color}${m.note ? ' has-note' : ''}`, 'data-mark': String(m.id) }));
+      if (first && m.note) first.append(h('span', { class: 'bk-note-dot', 'data-ui': 'note', 'aria-hidden': 'true' }, svg('note')));
+    }
+  }
+  const initials = (name) => String(name || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  async function loadMarks() {
+    try { marks = await api(`/api/books/${book.id}/marks`); } catch { return; }
+    if (closed) return;
+    const keep = posNow();
+    renderMarks();
+    if (isPages()) layout(keep);
+    drawReaders();
+    if (panel === 'marks' || panel === 'toc') renderPanel();
+  }
+  // Friends' places on the progress line.
+  function drawReaders() {
+    pctEl.querySelectorAll('.bk-r-dot').forEach((x) => x.remove());
+    for (const r of marks.readers || []) {
+      const dot = h('span', { class: 'bk-r-dot', style: `left:${Math.max(1, Math.min(99, r.percent))}%`, title: T('{0} is {1}% in', r.name, Math.round(r.percent)) },
+        r.avatar ? h('img', { src: r.avatar, alt: '' }) : initials(r.name));
+      pctEl.append(dot);
+    }
+    el.classList.toggle('has-readers', Boolean(marks.readers?.length));
+  }
+
+  // ---------- the selection pop-up ----------
+  const hasSelection = () => { const s = getSelection(); return Boolean(s && !s.isCollapsed && s.rangeCount && page.contains(s.getRangeAt(0).commonAncestorContainer)); };
+  let selTimer = null, popFor = null;
+  const onSel = () => {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(() => {
+      if (closed) return;
+      if (hasSelection()) showSelectionPop();
+      else if (popFor?.kind === 'sel' && !pop.contains(document.activeElement)) hidePop();
+    }, 280);
+  };
+  document.addEventListener('selectionchange', onSel);
+  // Touching the pop-up keeps it open even if the phone drops the selection; a mouse keeps the selection too.
+  pop.addEventListener('pointerdown', (e) => {
+    if (popFor?.kind === 'sel') popFor.kind = 'held';
+    if (e.pointerType === 'mouse' && e.target.closest('button')) e.preventDefault();
+  });
+  function hidePop() { pop.hidden = true; pop.replaceChildren(); popFor = null; }
+  function placePop(rect) {
+    pop.hidden = false;
+    const vw = innerWidth, vh = innerHeight;
+    const w = Math.min(380, vw - 16);
+    pop.style.width = `${w}px`;
+    pop.style.left = `${Math.max(8, Math.min(vw - w - 8, rect.left + rect.width / 2 - w / 2))}px`;
+    // Below the words (a phone's own copy menu sits above them), or above when there's no room.
+    const ph = pop.offsetHeight || 160;
+    const below = rect.bottom + 14;
+    pop.style.top = `${below + ph < vh - 12 ? below : Math.max(12, rect.top - ph - 14)}px`;
+  }
+  function selectionInfo() {
+    const s = getSelection();
+    const r = s.getRangeAt(0);
+    const text = s.toString().replace(/\s+/g, ' ').trim();
+    const start = offsetOf(r.startContainer, r.startOffset);
+    const end = offsetOf(r.endContainer, r.endOffset);
+    return { text, start, end: Math.max(end, start + 1), rect: r.getBoundingClientRect(), range: r.cloneRange() };
+  }
+  function showSelectionPop() {
+    const sel = selectionInfo();
+    if (!sel.text) return;
+    popFor = { kind: 'sel', sel };
+    const single = !/\s/.test(sel.text) && sel.text.length <= 40;
+    const word = sel.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    const defBox = single && word ? h('div', { class: 'bk-def' }, h('span', { class: 'bk-def-wait' }, T('Looking up {0}…', word))) : null;
+    const whoBox = h('div', { class: 'bk-who', hidden: true });
+    pop.replaceChildren(
+      h('div', { class: 'bk-pop-row' },
+        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-label': T('Highlight'), title: T('Highlight'), onclick: () => addMark(sel, { color: c }) })),
+        h('span', { class: 'bk-pop-sep' }),
+        h('button', { type: 'button', class: 'bk-pop-btn', title: T('Note'), 'aria-label': T('Note'), onclick: () => noteEditor({ sel }) }, svg('note')),
+        single && looksLikeName(word) ? h('button', { type: 'button', class: 'bk-pop-btn', title: T('Who’s this?'), 'aria-label': T('Who’s this?'), onclick: () => who(word, whoBox) }, svg('who')) : null,
+        'speechSynthesis' in window ? h('button', { type: 'button', class: 'bk-pop-btn', title: T('Read aloud from here'), 'aria-label': T('Read aloud from here'), onclick: () => { const r = sel.range; getSelection().removeAllRanges(); hidePop(); ttsStart(r); } }, svg('ears')) : null,
+        h('button', { type: 'button', class: 'bk-pop-btn', title: T('Copy'), 'aria-label': T('Copy'), onclick: () => { navigator.clipboard?.writeText(sel.text).then(() => toast(T('Copied'))).catch(() => {}); } }, svg('copy'))),
+      whoBox, defBox);
+    placePop(sel.rect);
+    if (defBox) define(word, defBox, sel.rect);
+  }
+  async function define(word, box, rect) {
+    let r;
+    try { r = await api(`/api/reading/define?w=${encodeURIComponent(word)}&lang=${lang()}&to=${encodeURIComponent(lang2(locale))}`); }
+    catch (e) { if (box.isConnected) box.replaceChildren(h('span', { class: 'bk-def-wait' }, e.message)); return; }
+    if (!box.isConnected) return;
+    const senses = (list) => list.map((s) => h('div', { class: 'bk-sense' }, s.pos ? h('i', {}, T(s.pos)) : null, h('ol', {}, s.defs.map((x) => h('li', {}, x)))));
+    if (!r.senses.length && !r.lemma) { box.replaceChildren(h('span', { class: 'bk-def-wait' }, T('No meaning found for {0}.', word))); placePop(rect); return; }
+    box.replaceChildren(
+      h('div', { class: 'bk-def-head' }, h('b', {}, r.word),
+        r.translations?.length ? h('span', { class: 'bk-def-tr' }, `${new Intl.DisplayNames([locale], { type: 'language' }).of(r.to) || r.to}: ${r.translations.slice(0, 4).join(', ')}`) : null),
+      ...senses(r.senses),
+      r.lemma ? h('div', { class: 'bk-def-lemma' }, h('b', {}, r.lemma.word), ...senses(r.lemma.senses.slice(0, 2))) : null,
+      h('a', { class: 'bk-def-src', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, T('More on Wiktionary')));
+    placePop(rect);
+  }
+  async function who(name, box) {
+    box.hidden = false;
+    box.replaceChildren(h('span', { class: 'bk-def-wait' }, T('Looking for {0} in what you’ve read…', name)));
+    let r;
+    try { r = await api(`/api/books/${book.id}/who?name=${encodeURIComponent(name)}&upto=${n}`); }
+    catch (e) { box.replaceChildren(h('span', { class: 'bk-def-wait' }, e.message)); return; }
+    if (!box.isConnected) return;
+    if (!r.first) { box.replaceChildren(h('span', { class: 'bk-def-wait' }, T('{0} hasn’t come up before this chapter.', name))); return; }
+    const goThere = (spot) => { returnTo = { chapter: n, pos: posNow() }; hidePop(); getSelection().removeAllRanges(); go(spot.chapter, { find: { name: r.name, index: spot.index } }); };
+    box.replaceChildren(
+      h('p', { class: 'bk-who-head' }, h('b', {}, r.name), ' · ', r.count === 1 ? T('mentioned once so far') : T('mentioned {0} times so far', r.count)),
+      h('p', { class: 'bk-who-k' }, T('First time, in {0}', chapterName(r.first.chapter))),
+      h('blockquote', {}, r.first.snippet),
+      h('div', { class: 'bk-who-go' },
+        h('button', { type: 'button', class: 'chip', onclick: () => goThere(r.first) }, T('Go to the first time')),
+        r.last && r.last.chapter < n ? h('button', { type: 'button', class: 'chip', onclick: () => goThere(r.last) }, T('Go to the last time')) : null),
+      h('p', { class: 'bk-r-hint' }, T('Only from the parts you’ve read: nothing ahead is spoiled.')));
+    if (popFor) placePop(popFor.sel.rect);
+  }
+  async function addMark(sel, { color = 'yellow', note = '', shared = false } = {}) {
+    getSelection().removeAllRanges();
+    hidePop();
+    try {
+      const r = await api(`/api/books/${book.id}/marks`, jsonPost({ op: 'add', chapter: n, start: sel.start, end: sel.end, text: sel.text, color, note, shared }));
+      marks.mine.push(r.mark);
+      refreshMarks();
+      return r.mark;
+    } catch (e) { toast(e.message); return null; }
+  }
+  async function editMark(m, patch) {
+    try {
+      const r = patch.op === 'delete'
+        ? await api(`/api/books/${book.id}/marks`, jsonPost({ op: 'delete', id: m.id }))
+        : await api(`/api/books/${book.id}/marks`, jsonPost({ op: 'edit', id: m.id, ...patch }));
+      marks.mine = patch.op === 'delete' ? marks.mine.filter((x) => x.id !== m.id) : marks.mine.map((x) => (x.id === m.id ? r.mark : x));
+      refreshMarks();
+    } catch (e) { toast(e.message); }
+  }
+  function refreshMarks() {
+    const keep = spread;
+    renderMarks();
+    if (isPages()) { layout(); spread = Math.min(keep, spreads - 1); place(false); }
+    if (panel) renderPanel();
+  }
+  // A highlight was tapped: its note, colour, sharing; a friend's: what they wrote.
+  function openMark(t) {
+    const rect = t.getBoundingClientRect();
+    if (t.dataset.fr) {
+      const m = marks.shared.find((x) => String(x.id) === t.dataset.fr);
+      if (!m) return;
+      popFor = { kind: 'friend' };
+      pop.replaceChildren(h('div', { class: 'bk-fr-note' },
+        h('p', { class: 'bk-who-head' }, h('span', { class: 'bk-avatar' }, m.by?.avatar ? h('img', { src: m.by.avatar, alt: '' }) : initials(m.by?.name)), h('b', {}, m.by?.name || T('A friend'))),
+        m.note ? h('p', {}, m.note) : h('p', { class: 'bk-r-hint' }, T('Highlighted this.'))));
+      placePop(rect);
+      return;
+    }
+    const m = marks.mine.find((x) => String(x.id) === t.dataset.mark);
+    if (!m) return;
+    popFor = { kind: 'mark', m };
+    pop.replaceChildren(
+      h('div', { class: 'bk-pop-row' },
+        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-pressed': String(m.color === c), 'aria-label': T('Colour'), onclick: () => { hidePop(); editMark(m, { color: c }); } })),
+        h('span', { class: 'bk-pop-sep' }),
+        h('button', { type: 'button', class: 'bk-pop-btn', title: m.note ? T('Edit note') : T('Note'), 'aria-label': T('Note'), onclick: () => noteEditor({ mark: m }) }, svg('note')),
+        h('button', { type: 'button', class: 'bk-pop-btn', title: T('Copy'), 'aria-label': T('Copy'), onclick: () => { navigator.clipboard?.writeText(m.text).then(() => toast(T('Copied'))).catch(() => {}); } }, svg('copy')),
+        h('button', { type: 'button', class: 'bk-pop-btn', title: T('Remove highlight'), 'aria-label': T('Remove highlight'), onclick: () => { hidePop(); editMark(m, { op: 'delete' }); } }, svg('trash'))),
+      m.note ? h('p', { class: 'bk-pop-note' }, m.note) : null,
+      m.shared ? h('p', { class: 'bk-r-hint' }, svg('share'), ' ', T('Friends who read this book see it when they get here.')) : null);
+    placePop(rect);
+  }
+  function noteEditor({ sel = null, mark = null }) {
+    const ta = h('textarea', { class: 'bk-note-in', rows: '4', maxlength: '2000', placeholder: T('What did you think?') });
+    ta.value = mark?.note || '';
+    const shareDefault = mark ? mark.shared : ls.get(SHARE_KEY) === '1';
+    const share = h('input', { type: 'checkbox' });
+    share.checked = shareDefault;
+    const rect = (sel?.rect) || page.querySelector(`[data-mark="${mark?.id}"]`)?.getBoundingClientRect() || { left: innerWidth / 2, width: 0, top: 80, bottom: 80 };
+    popFor = { kind: 'note', sel: sel || { rect } };
+    pop.replaceChildren(
+      h('p', { class: 'bk-pop-quote' }, (sel?.text || mark?.text || '').slice(0, 200)),
+      ta,
+      h('label', { class: 'bk-note-share' }, share, h('span', {}, T('Show my note to friends reading this book'))),
+      h('div', { class: 'bk-who-go' },
+        h('button', { type: 'button', class: 'chip', onclick: () => hidePop() }, T('Cancel')),
+        h('button', { type: 'button', class: 'chip primary', onclick: async () => {
+          ls.set(SHARE_KEY, share.checked ? '1' : '0');
+          if (mark) { hidePop(); await editMark(mark, { note: ta.value, shared: share.checked }); }
+          else if (sel) await addMark(sel, { color: 'yellow', note: ta.value, shared: share.checked });
+        } }, T('Save'))));
+    placePop(rect);
+    setTimeout(() => ta.focus({ preventScroll: true }), 30);
+  }
+
+  // ---------- where you left off ----------
+  let recapEl = null;
+  function hideRecap() { if (recapEl) { recapEl.remove(); recapEl = null; } }
+  // After a few days away, the last lines before your place, so the story comes back before you go on.
+  function showRecap(since) {
+    if (recapShown) return;
+    recapShown = true;
+    const blocks = [...page.querySelectorAll(BLOCKS)].filter((b) => !b.querySelector(BLOCKS) && b.textContent.trim().length > 30);
+    const top = body.getBoundingClientRect().top + (isPages() ? 0 : 70);
+    const frameLeft = frame.getBoundingClientRect().left;
+    const before = blocks.filter((b) => {
+      const r = b.getBoundingClientRect();
+      return isPages() ? r.right <= frameLeft + 4 : r.bottom <= top + 4;
+    });
+    const last = before.slice(-2);
+    if (!last.length) return;
+    let text = last.map((b) => b.textContent.replace(/\s+/g, ' ').trim()).join(' ');
+    if (text.length > 420) text = `…${text.slice(-420).replace(/^\S*\s/, '')}`;
+    const days = Math.round((Date.now() - since) / DAY);
+    recapEl = h('div', { class: 'bk-recap', role: 'note' },
+      h('p', { class: 'bk-kick' }, days >= 2 ? T('Where you left off, {0} days ago', days) : T('Where you left off')),
+      h('p', { class: 'bk-recap-text' }, text),
+      h('button', { type: 'button', class: 'chip', onclick: () => hideRecap() }, T('Carry on')));
+    el.append(recapEl);
+  }
+
+  // ---------- read aloud ----------
+  const tts = { on: false, paused: false, list: [], i: 0, sleepAt: 0, sleep: 0, chapter: -1, timer: null };
+  const synth = () => window.speechSynthesis;
+  const voices = () => (synth()?.getVoices() || []).filter((v) => lang2(v.lang) === lang());
+  if ('speechSynthesis' in window) synth().addEventListener?.('voiceschanged', () => { if (tts.on) drawTts(); });
+  // Sentences from a start point (a Range, or the top of what's on screen) to the chapter's end.
+  function sentencesFrom(startRange = null) {
+    const blocks = [...page.querySelectorAll(BLOCKS)].filter((b) => !b.querySelector(BLOCKS) && !b.closest('[data-ui]') && b.textContent.trim());
+    const out = [];
+    let started = !startRange;
+    let firstVisible = null;
+    if (!startRange) {
+      const fr = (isPages() ? frame : body).getBoundingClientRect();
+      firstVisible = blocks.find((b) => { const r = b.getBoundingClientRect(); return isPages() ? r.right > fr.left + 4 && r.left < fr.right : r.bottom > fr.top + 70; });
+      started = false;
+    }
+    for (const b of blocks) {
+      if (!started) {
+        if (startRange ? b.contains(startRange.startContainer) || startRange.startContainer.contains?.(b) : b === firstVisible) started = true;
+        else continue;
+      }
+      const text = b.textContent;
+      for (const [s, e] of sentencesOf(text, lang())) {
+        if (startRange && b.contains(startRange.startContainer) && out.length === 0) {
+          // from the sentence that holds the start point
+          const off = blockOffset(b, startRange.startContainer, startRange.startOffset);
+          if (e <= off) continue;
+        }
+        out.push({ b, s, e, text: text.slice(s, e).trim() });
+      }
+    }
+    return out.filter((x) => x.text && /[\p{L}\p{N}]/u.test(x.text));
+  }
+  function blockOffset(b, node, off) {
+    let total = 0;
+    const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) { if (t === node) return total + off; total += t.nodeValue.length; }
+    return 0;
+  }
+  function blockRange(b, s, e) {
+    const r = document.createRange();
+    let total = 0, set = false;
+    const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      const len = t.nodeValue.length;
+      if (!set && s < total + len) { r.setStart(t, s - total); set = true; }
+      if (set && e <= total + len) { r.setEnd(t, e - total); return r; }
+      total += len;
+    }
+    return set ? r : null;
+  }
+  function ttsStart(fromRange = null) {
+    if (!('speechSynthesis' in window)) { toast(T('This browser can’t read aloud.')); return; }
+    hidePanels();
+    tts.on = true; tts.paused = false;
+    tts.list = sentencesFrom(fromRange);
+    tts.i = 0; tts.chapter = n;
+    el.classList.add('is-reading');
+    ttsBtn.setAttribute('aria-pressed', 'true');
+    if (navigator.mediaSession) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: d?.title || book.title, artist: (book.authors || []).join(', '), album: chapterLabel() });
+        navigator.mediaSession.setActionHandler('play', () => ttsPause(false));
+        navigator.mediaSession.setActionHandler('pause', () => ttsPause(true));
+      } catch {}
+    }
+    drawTts();
+    speak();
+  }
+  function speak() {
+    if (!tts.on || tts.paused) return;
+    synth().cancel();
+    if (tts.sleep && tts.sleep > 0 && Date.now() >= tts.sleepAt) { ttsPause(true); toast(T('Sleep timer: stopped reading.')); return; }
+    if (tts.i >= tts.list.length) {
+      if (tts.sleep === -1) { ttsStop(); toast(T('Sleep timer: stopped at the end of the chapter.')); return; }
+      if (n < (d?.chapters.length || 0) - 1) { go(n + 1, { tts: true }); return; }
+      ttsStop();
+      return;
+    }
+    const s = tts.list[tts.i];
+    const u = new SpeechSynthesisUtterance(s.text);
+    u.lang = d?.language || lang();
+    u.rate = prefs.rate;
+    const v = voices().find((x) => x.name === prefs.voice) || voices().find((x) => x.default) || voices()[0];
+    if (v) u.voice = v;
+    u.onend = () => { if (!tts.on || tts.paused || tts.list[tts.i] !== s) return; tts.i++; speak(); };
+    u.onerror = (e) => { if (e.error === 'interrupted' || e.error === 'canceled') return; tts.i++; setTimeout(speak, 50); };
+    lightUp(s);
+    synth().speak(u);
+    touched();
+  }
+  function lightUp(s) {
+    const r = s.b.isConnected && blockRange(s.b, s.s, s.e);
+    if (window.CSS?.highlights && r) CSS.highlights.set('bk-tts', new Highlight(r));
+    // Keep the sentence on screen: the page turns (or the text scrolls) along with the voice.
+    if (!r) return;
+    if (isPages()) {
+      const want = spreadOf(r.startContainer);
+      if (want !== spread) { spread = want; place(); save(); }
+    } else {
+      const rr = r.getBoundingClientRect(), b = body.getBoundingClientRect();
+      if (rr.bottom > b.bottom - 90 || rr.top < b.top + 70) body.scrollTo({ top: body.scrollTop + rr.top - b.top - body.clientHeight * 0.3, behavior: 'smooth' });
+    }
+  }
+  function ttsPause(p) {
+    tts.paused = p;
+    if (p) synth().cancel(); else speak();
+    drawTts();
+  }
+  function ttsStop() {
+    tts.on = false; tts.paused = false;
+    try { synth()?.cancel(); } catch {}
+    if (window.CSS?.highlights) CSS.highlights.delete('bk-tts');
+    clearInterval(tts.timer); tts.timer = null;
+    el.classList.remove('is-reading');
+    ttsBtn.setAttribute('aria-pressed', 'false');
+    ttsEl.hidden = true; ttsEl.replaceChildren();
+  }
+  function drawTts() {
+    if (!tts.on) return;
+    ttsEl.hidden = false;
+    const vs = voices();
+    const vsel = vs.length > 1 ? h('select', { class: 'bk-tts-voice', 'data-native': true, 'aria-label': T('Voice') }, vs.map((v) => h('option', { value: v.name, selected: v.name === prefs.voice }, v.name.replace(/\s*\(.*\)$/, '')))) : null;
+    vsel?.addEventListener('change', () => { prefs = cleanPrefs({ ...prefs, voice: vsel.value }); savePrefs(prefs); speak(); });
+    const sleepLeft = tts.sleep > 0 ? Math.max(0, Math.ceil((tts.sleepAt - Date.now()) / 60000)) : 0;
+    ttsEl.replaceChildren(
+      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Back a sentence'), onclick: () => { tts.i = Math.max(0, tts.i - 1); tts.paused = false; speak(); drawTts(); } }, svg('rew')),
+      h('button', { type: 'button', class: 'bk-r-btn bk-tts-play', 'aria-label': tts.paused ? T('Play') : T('Pause'), onclick: () => ttsPause(!tts.paused) }, svg(tts.paused ? 'play' : 'pause')),
+      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Next sentence'), onclick: () => { tts.i++; tts.paused = false; speak(); drawTts(); } }, svg('fwd')),
+      h('button', { type: 'button', class: 'bk-tts-chip', 'aria-label': T('Speed'), onclick: () => { const i = RATES.indexOf(prefs.rate); prefs = cleanPrefs({ ...prefs, rate: RATES[(i + 1) % RATES.length] }); savePrefs(prefs); speak(); drawTts(); } },
+        `${prefs.rate.toLocaleString(locale)}×`),
+      h('button', { type: 'button', class: `bk-tts-chip${tts.sleep ? ' on' : ''}`, 'aria-label': T('Sleep timer'), onclick: () => cycleSleep() }, svg('moon'),
+        tts.sleep === -1 ? T('Chapter end') : tts.sleep ? T('{0} min', sleepLeft) : T('Sleep')),
+      vsel,
+      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Stop reading aloud'), onclick: () => ttsStop() }, svg('x')));
+  }
+  function cycleSleep() {
+    const i = SLEEPS.indexOf(tts.sleep);
+    tts.sleep = SLEEPS[(i + 1) % SLEEPS.length];
+    tts.sleepAt = tts.sleep > 0 ? Date.now() + tts.sleep * 60000 : 0;
+    clearInterval(tts.timer);
+    if (tts.sleep > 0) tts.timer = setInterval(() => { if (tts.on) { drawTts(); if (Date.now() >= tts.sleepAt && !tts.paused) { ttsPause(true); toast(T('Sleep timer: stopped reading.')); clearInterval(tts.timer); } } }, 30000);
+    drawTts();
+  }
+
+  // ---------- chapters ----------
+  async function fetchChapter(i) {
+    if (cache.has(i)) return cache.get(i);
+    const p = api(`/api/books/${book.id}/chapter/${i}`);
+    cache.set(i, p);
+    p.catch(() => cache.delete(i));
+    while (cache.size > 4) cache.delete(cache.keys().next().value);
+    return p;
+  }
+  let token = 0;
+  async function go(i, { pos = 0, frag = null, end = false, find = null, mark = null, tts: keepTts = false } = {}) {
+    if (!d) return;
+    if (ch) save(true);
+    if (tts.on && !keepTts) ttsStop();
+    hidePop(); hideRecap();
+    n = Math.max(0, Math.min(d.chapters.length - 1, i));
+    const want = n, mine = ++token;
+    if (!cache.has(n)) { page.replaceChildren(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }))); foot.replaceChildren(); }
+    let c;
+    try { c = await fetchChapter(n); }
+    catch (e) { if (mine === token && !closed) page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => go(want, { pos, frag, end }) }, T('Try again')))); return; }
+    if (mine !== token || closed) return;
+    ch = c;
+    lastSaved = '';
+    const resUrl = (p) => `/api/books/${book.id}/res?p=${encodeURIComponent(p)}`;
+    page.replaceChildren(sanitizeChapter(document, c.html, { base: c.base, resUrl }));
+    if (!page.textContent.trim() && !page.querySelector('img')) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
+    words = (page.textContent.match(/[\p{L}\p{N}]+/gu) || []).length;
+    titleEl.lastChild.textContent = chapterLabel();
+    const last = n === d.chapters.length - 1;
+    const doneBtn = () => h('button', { type: 'button', class: 'chip primary', onclick: () => { spread = spreads - 1; save(true); closeTopOverlay(); } }, svg('check'), T('Finished'));
+    if (last) page.append(h('div', { class: 'bk-done', 'data-ui': '1' }, h('p', { class: 'bk-kick' }, T('The end')), h('p', {}, d.title), doneBtn()));
+    foot.replaceChildren(
+      n > 0 ? h('button', { type: 'button', class: 'chip', onclick: () => go(n - 1, { end: true }) }, svg('prev'), T('Previous')) : h('span'),
+      h('span', { class: 'bk-r-where' }, T('{0} of {1}', n + 1, d.chapters.length)),
+      !last ? h('button', { type: 'button', class: 'chip primary', onclick: () => go(n + 1) }, T('Next chapter'), svg('next')) : h('span'));
+    renderMarks();
+    el.classList.remove('bars-hidden');
+    shownAt = Date.now();
+    // The saved place, held while pictures above it load and push the text down (until someone turns or scrolls).
+    const findNode = () => {
+      if (mark != null) return page.querySelector(`[data-mark="${mark}"], [data-fr="${mark}"]`);
+      if (!find) return null;
+      const esc = find.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'gu');
+      const text = textNodes().map((t) => t.nodeValue).join('');
+      let k = 0;
+      for (const m of text.matchAll(re)) {
+        if (k++ === find.index) { const r = rangeOf(m.index, m.index + find.name.length); if (r) { const w = h('span', { class: 'bk-found' }); try { r.surroundContents(w); return w; } catch { return r.startContainer; } } }
+      }
+      return null;
+    };
+    const target = findNode();
+    const settle = () => {
+      if (isPages()) {
+        layout();
+        spread = end ? spreads - 1 : Math.round(Math.max(0, Math.min(1, pos)) * (spreads - 1));
+        place(false);
+      } else {
+        body.scrollTop = end ? body.scrollHeight : pos * (body.scrollHeight - body.clientHeight);
+      }
+      if (frag) jump(frag);
+      if (target) { showNode(target); flash(target.nodeType === 1 ? target : target.parentElement); }
+      lastY = body.scrollTop;
+      drawStatus();
+    };
+    body.scrollTop = 0;
+    requestAnimationFrame(() => {
+      settle();
+      const pinned = {}; pin = pinned;
+      for (const img of page.querySelectorAll('img')) img.addEventListener('load', () => { if (pin === pinned && !g) { const keep = isPages() ? spread / Math.max(1, spreads - 1) : null; if (isPages()) { layout(); spread = Math.round(keep * (spreads - 1)); place(false); } else settle(); } }, { once: true });
+      if (keepTts && tts.on) { tts.list = sentencesFrom(null); tts.i = 0; tts.chapter = n; speak(); }
+      backEl.hidden = !returnTo;
+      if (returnTo) backEl.replaceChildren(h('button', { type: 'button', class: 'chip', onclick: () => { const r = returnTo; returnTo = null; backEl.hidden = true; go(r.chapter, { pos: r.pos }); } }, svg('back'), T('Back to where you were')));
+    });
+    if (pos >= 0.999 && last) save(true); else save();
+    if (n + 1 < d.chapters.length) setTimeout(() => fetchChapter(n + 1).catch(() => {}), 800);
+    if (panel) renderPanel();
+    return true;
+  }
+
+  (async () => {
+    try { d = await api(`/api/books/${book.id}`); }
+    catch (e) { page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, e.message))); body.replaceChildren(page); return; }
+    if (closed) return;
+    // Whoever opened this guessed wrong and it's a PDF: hand over to the PDF viewer, never "couldn't read".
+    if (d.format === 'pdf' && onPdf) { closed = true; dispose(); el.className = 'bk-reader'; el.removeAttribute('data-theme'); el.replaceChildren(); onPdf(d); return; }
+    titleEl.firstChild.textContent = d.title;
+    if (d.language) page.lang = d.language;
+    if (!d.chapters.length) { body.replaceChildren(page); page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, T('Lilin couldn’t read this file. Download it to open it elsewhere.')))); return; }
+    const p = d.progress;
+    if (at) await go(at.chapter ?? 0, { frag: at.frag || null, pos: at.pos || 0, mark: at.mark ?? null });
+    else if (p && !p.done) {
+      await go(p.chapter, { pos: p.pos });
+      if (Date.now() - (p.at || 0) > 2 * DAY && (p.pos > 0.02 || p.chapter > 0)) requestAnimationFrame(() => requestAnimationFrame(() => showRecap(p.at)));
+    } else await go(0);
+    loadMarks();
+  })();
+
+  function dispose() {
+    ttsStop();
+    clearTimeout(saveTimer);
+    clearInterval(tick); clearInterval(warmTimer);
+    document.removeEventListener('keydown', keys, true);
+    document.removeEventListener('visibilitychange', leave);
+    document.removeEventListener('selectionchange', onSel);
+    window.removeEventListener('pagehide', leave);
+    window.removeEventListener('resize', onResize);
+  }
+  return {
+    close() {
+      closed = true;
+      save(true);
+      flushTime(true);
+      dispose();
+      try { sessionStorage.removeItem('lilin:books:open'); } catch {}
+      onClose();
+    },
+  };
+}

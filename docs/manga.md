@@ -115,3 +115,17 @@ All in [configuration.md](configuration.md#read-manga-manhwa-and-manhua): `MANGA
   otherwise the other sources keep working.
 - **"Checking chapters…" on Latest updates**: the newest chapters of each series are fetched a few at a time in
   the background; they fill in within a minute.
+
+## Reading, round 2
+
+- **Endless strip**: in Scroll, the next chapter is fetched and joined on under the current one as you near the end;
+  the chapter you leave behind is saved as read. At most four chapters stay in the page.
+- **Auto-scroll**: the play button in the strip's bottom bar; speed in the cog. A touch takes over.
+- **Flip pages**: two pages side by side on a wide landscape screen (the cover and wide pages alone; right to left for
+  manga), pinch and double-tap zoom, and **Panel by panel** (cog): panels found from the page's gutters
+  (`panelsFromLum`), each tap zooms to the next.
+- **Where you left off**: after three days away, a strip of the last pages read.
+- **New chapter alerts**: every 20 minutes the server compares each followed series' chapter list (from Suwayomi's own
+  database) with the last one it saw (`manga_seen`) and notifies the followers (push kind `chapter`, switchable).
+- **Keep 5 chapters offline** (series sheet) stores the chapters' pages in the browser for reading without a connection.
+- Time spent reading counts towards the reading streak on the Books tab.

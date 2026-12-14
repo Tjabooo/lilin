@@ -44,7 +44,7 @@ const SERVER_DEFAULTS = {
 const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', downloadProfile: '', maxSize: 0, audioLang: '', dubbed: [], startView: 'discover', librarySort: 'watched', seenUpdate: '', skipIntro: 'button', skipFiller: 'play', stillWatching: 3, taste: null, home: null,
   spoilers: 'on', recap: true, // spoilers: hide later episodes (spoilers.js); previously: the "Last time" card (previously.js)
   pushDownload: true, pushMyList: true, pushEpisode: true, pushWatch: true, pushAgent: true, pushUpdate: true, pushIdea: true,
-  pushFriend: true, pushShare: true, pushComment: true }; // which notifications they get (push.js)
+  pushFriend: true, pushShare: true, pushComment: true, pushChapter: true }; // which notifications they get (push.js)
 USER_DEFAULTS.pushPact = true; // together: watch-along pacts (pacts.js)
 // Settings → Downloads. quality is the resolution chosen before profiles existed: it maps to a profile until one is chosen.
 const DOWNLOAD_PROFILES = ['save', 'balanced', 'best'];
@@ -455,7 +455,7 @@ export function updateMe(user, patch) {
   if ('home' in patch) s.home = cleanHome(patch.home); // Customize home (public/home-layout.js): Discover's rows, your way
   // the newest What's new update this person has seen (whats-new.js)
   if ('seenUpdate' in patch && /^[A-Za-z0-9._-]{1,40}$/.test(String(patch.seenUpdate))) s.seenUpdate = String(patch.seenUpdate);
-  for (const k of ['pushDownload', 'pushMyList', 'pushEpisode', 'pushWatch', 'pushAgent', 'pushUpdate', 'pushIdea', 'pushFriend', 'pushShare', 'pushComment']) if (k in patch) s[k] = Boolean(patch[k]);
+  for (const k of ['pushDownload', 'pushMyList', 'pushEpisode', 'pushWatch', 'pushAgent', 'pushUpdate', 'pushIdea', 'pushFriend', 'pushShare', 'pushComment', 'pushChapter']) if (k in patch) s[k] = Boolean(patch[k]);
   // view as (view-as.js): an owner lets the other owners look at Lilin as them, read-only. Off unless switched on.
   if ('allowViewAs' in patch) { if (patch.allowViewAs === true) s.allowViewAs = true; else delete s.allowViewAs; }
   if ('pushPact' in patch) s.pushPact = Boolean(patch.pushPact); // together: watch-along pacts

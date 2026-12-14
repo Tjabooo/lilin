@@ -37,7 +37,7 @@ const FRAME_HINTS = { panel: T('Lilin’s own look: square panels, numbered sect
 const PATTERNS = [['none', T('None')], ['dots', T('Dots')], ['grid', T('Grid')], ['stripes', T('Stripes')], ['grain', T('Grain')], ['stars', T('Stars')], ['hearts', T('Hearts')]];
 const frameOf = (look) => (FRAMES.some(([k]) => k === look?.frame) ? look.frame : 'panel');
 const patternOf = (look) => (PATTERNS.some(([k]) => k === look?.pattern) && look.pattern !== 'none' ? look.pattern : null);
-const SECTION_NAMES = { favorites: T('Favourites'), recent: T('Recent activity'), finished: T('Finished shows'), stats: T('Numbers'), ratings: T('Ratings'), match: T('Taste match'), anime: T('Anime'), reviews: T('Reviews'), lists: T('Lists'), liked: T('Liked'), friends: T('Friends'), comments: T('Comments') };
+const SECTION_NAMES = { favorites: T('Favourites'), recent: T('Recent activity'), finished: T('Finished shows'), stats: T('Numbers'), ratings: T('Ratings'), match: T('Taste match'), anime: T('Anime'), reviews: T('Reviews'), quotes: T('Quotes'), lists: T('Lists'), liked: T('Liked'), friends: T('Friends'), comments: T('Comments') };
 const VISIBILITY = [['public', T('Everyone')], ['friends', T('Friends')], ['private', T('Only me')]];
 const VISIBILITY_HINTS = {
   public: T('Everyone on this Lilin can see your profile.'),
@@ -434,6 +434,15 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
           : h('p', { class: 'pf-empty' }, T('Stars you give films and shows show up here.')));
     },
     finished: (ctx, d) => finish()?.section(ctx, d, { sectionBox, paint }) || null, // finish: a stamp per finished show (finish-card.js)
+    // quotes: lines from books, highlighted and shared with friends (reading.js); only friends see them
+    quotes(ctx, d) {
+      const list = d.quotes || [];
+      if (!list.length) return d.me && !d.solo ? sectionBox('quotes', T('Quotes'), null, h('p', { class: 'pf-empty' }, T('Highlight a line in a book and share your note with friends: it shows up here for them.'))) : null;
+      return sectionBox('quotes', T('Quotes'), null, h('ul', { class: 'pf-quotes' }, list.map((q) => h('li', {},
+        h('blockquote', {}, q.text.length > 320 ? `${q.text.slice(0, 320)}…` : q.text),
+        q.note ? h('p', { class: 'pf-quote-note' }, q.note) : null,
+        h('p', { class: 'pf-quote-src' }, q.cover ? h('img', { src: q.cover, alt: '', loading: 'lazy' }) : null, h('span', {}, q.title))))));
+    },
     match: (ctx, d) => taste.section(ctx, d), // taste: friends only (taste-match.js)
     // anime (anime-lists.js): a linked MyAnimeList / AniList, mirrored: numbers, watching now, finished lately.
     anime(ctx, d) {

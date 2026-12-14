@@ -153,3 +153,30 @@ All under `/api/books/` (signed in, Books tab allowed):
 | GET | `discover/book?id=` | one result in full |
 | POST | `discover/add` | `{ id }`: download it into the library |
 | POST | `scan` | owners: scan the folder now |
+
+## Reading (book-reader.js, src/reading.js)
+
+The reader turns pages by default (CSS columns, a spread of two on a wide landscape screen; tap the sides or swipe)
+and can scroll instead (Aa → Reading). Around the text:
+
+- **Selecting words** (press and hold, or double-click) opens a pop-up: highlight in four colours, a note, *Who's this?*
+  for a capitalised name, read aloud from here, copy, and the word's meaning. Meanings come from Wiktionary
+  (`/api/reading/define`, cached a week, 40 lookups a minute a person); an English book read with Lilin in Swedish
+  also gets the Swedish words from the entry's translations.
+- **Who's this?** (`/api/books/:id/who`) searches the book's text only up to the furthest chapter the person has
+  opened (`book_progress.furthest`), so it never spoils anything.
+- **Highlights and notes** are stored per person in `read_marks` as offsets into the chapter's text. A note can be
+  shared: friends who have the book see it in the text once they've opened that chapter (later ones are only counted).
+  Friends' places show as dots on the progress line. *Read with…* puts the book on a friend's shelf and notifies them.
+  Shared notes also show in the **Quotes** section of the person's profile (friends only).
+- **Minutes left** come from the person's own reading speed (learned from page turns, kept in the browser).
+- **Where you left off**: after two days away, the last lines before the saved place are shown first.
+- **Read aloud** uses the device's speech voices (Web Speech API), lights the sentence up (CSS Custom Highlight API)
+  and turns pages along; speed, voice and a sleep timer (minutes or the end of the chapter).
+- **Text**: size, serif / sans / OpenDyslexic (`public/fonts`, SIL OFL), spacing, margins, justified, three papers and
+  a warm light (from 20:00, or always).
+- **Time spent reading** goes to `/api/reading/time` (`read_log`, per day). The Books tab shows the streak and the
+  week; *Your year in reading* (`/api/reading/stats`) adds finished books (`read_done`), comic chapters and the
+  biggest day.
+- **Keep offline** stores the book's chapters and pictures in the browser's `lilin-reading-v1` cache; `sw.js` answers
+  from it when the network or the server is gone, and `offline.html` lists what's kept.
