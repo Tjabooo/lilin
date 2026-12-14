@@ -15,6 +15,7 @@
 // not. A one-shot timer from a request always runs (a delayed save of what someone just did); a repeating one
 // from a request holds still too once its response has ended (a loop a request started). Without the
 // supervisor nothing here changes how the server runs.
+import fs from 'node:fs';
 import cluster from 'node:cluster';
 import net from 'node:net';
 import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks';
@@ -89,8 +90,28 @@ export function resume() {
   for (const run of due) setImmediate(run);
 }
 
+// Child processes of this worker in its own process group (ffmpeg for subtitles, previews, live streams). They'd
+// outlive a stepped-back worker and keep reading the drive for nobody: 12-15 an orphaned subtitle extract read an
+// 88 GB remux for 10 min after its worker had gone. Conversions run detached in their own group and are adopted
+// by the new worker, so they're left alone.
+export function ownChildren(pid = process.pid, procDir = '/proc') {
+  if (process.platform !== 'linux') return [];
+  let pgid = null;
+  const stat = (n) => {
+    try { return fs.readFileSync(`${procDir}/${n}/stat`, 'utf8').replace(/^.*\) /s, '').split(' '); } catch { return null; }
+  };
+  pgid = stat(pid)?.[2];
+  if (!pgid) return [];
+  let names = [];
+  try { names = fs.readdirSync(procDir).filter((n) => /^\d+$/.test(n)); } catch { return []; }
+  return names.map(Number).filter((n) => { const f = stat(n); return f && Number(f[1]) === pid && f[2] === pgid; });
+}
+function killChildren() { for (const c of ownChildren()) { try { process.kill(c); } catch { /* gone */ } } }
+
 export function drain({ exit = (code) => process.exit(code), log = console } = {}) {
   if (draining) return;
+  const leave = exit;
+  exit = (code) => { if (supervised) killChildren(); return leave(code); };
   draining = true;
   paused = true;
   waiting = [];

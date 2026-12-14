@@ -92,6 +92,28 @@ test('a run that finished while no server ran is completed; a dead one is cleane
   assert.ok(await waitFor(() => readdirSync(path.join(dir, '.lilin-convert-runs')).length === 0, 5000), 'both run folders are gone');
 });
 
+test('a finished run another live worker is finishing is left to it, then taken over if it stops', { timeout: 60000 }, async (t) => {
+  if (!(await ffmpegReady(t))) return;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-detached-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const done = await leftRun(dir);
+  await run(FFMPEG, JSON.parse(await fs.readFile(path.join(done.runDir, 'spec.json'), 'utf8')).args);
+  await fs.writeFile(path.join(done.runDir, 'exit.json'), JSON.stringify({ code: 0, stderr: '' }));
+  // The old worker of a live update, still saving this run's subtitles.
+  const other = spawn('sleep', ['60'], { stdio: 'ignore' });
+  t.after(() => { try { other.kill(); } catch { /* gone */ } });
+  await fs.writeFile(path.join(done.runDir, 'owner.json'), JSON.stringify({ pid: other.pid }));
+
+  const convert = await import('../src/convert.js?detached-owned-test');
+  await convert.startConverter({ dataDir: dir, listCandidates: async () => null });
+  await new Promise((r) => setTimeout(r, 2000));
+  assert.ok(!existsSync(done.output), 'not finished a second time here');
+  assert.ok(existsSync(done.runDir), 'its run folder is left alone');
+  assert.equal(convert.jobState(done.mkv), 'converting', 'its lane is held meanwhile');
+  other.kill();
+  assert.ok(await waitFor(() => existsSync(done.output), 30000), 'finished here once its owner is gone');
+});
+
 test('new conversions run in their own process and leave nothing behind', { timeout: 60000 }, async (t) => {
   if (!(await ffmpegReady(t))) return;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-detached-'));

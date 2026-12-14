@@ -11,6 +11,7 @@ import { background, pauseProcess } from './priority.js';
 import { GB, freeBytes, pickEvictions, sameDrive } from './disk-space.js';
 import { diskSlot, diskSlotNow } from './disk-slots.js';
 import { writeStateFile } from './state-file.js';
+import { isPaused } from './lifecycle.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -809,7 +810,9 @@ async function runDetached(cmd, args, { onStdout, priorityLow, meta, slot }) {
     return null;
   }
   try {
-    return await watchRun(dir, { cmd, args, onStdout, priorityLow, started, slot });
+    const done = await watchRun(dir, { cmd, args, onStdout, priorityLow, started, slot });
+    claimRun(dir); // finishing it (moving the copy in, subtitles, the original) is this process's job now
+    return done;
   } catch (e) { removeRun(dir); throw e; }
 }
 
@@ -1189,16 +1192,54 @@ async function adoptRun(job, slot, { dir, spec }) {
       if (fs.existsSync(job.file)) queue.unshift({ ...m.job, force: true });
       throw Object.assign(new Error(`picked-up conversion ended (${e.message}); starting it again`), { retryLater: true });
     }
+    claimRun(dir);
     await finishConvert({ job, slot, file: job.file, output: m.output, tmp: m.tmp, localTmp: m.localTmp, sidecars: m.sidecars,
       shift: m.shift || 0, releaseScratch, started: spec.started });
   } finally { removeRun(dir); }
+}
+
+// A run whose ffmpeg has ended is finished (copy moved in, subtitles saved, original deleted) by the process that
+// saw it end, named in owner.json. During a live update the old worker keeps finishing what it began while the new
+// one starts: the new one must not adopt that run too. nona 12-15: both copied the subtitles of an 88 GB remux
+// into the same temp file at once, and with qBittorrent on the same drive Resident Evil couldn't start (35 s, gave up).
+const OWNER_FILE = 'owner.json';
+function claimRun(dir) {
+  try { fs.writeFileSync(path.join(dir, OWNER_FILE), JSON.stringify({ pid: process.pid })); } catch { /* run folder gone */ }
+}
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+export function runOwnedElsewhere(dir, self = process.pid) {
+  const pid = Number(readJson(path.join(dir, OWNER_FILE))?.pid);
+  return pid > 0 && pid !== self && pidAlive(pid);
+}
+const laterRuns = new Map(); // run folder -> lane, held while another process finishes it
+let laterTimer = null;
+function adoptLater(dir, lane, job) {
+  // Hold its lane, so this process doesn't start another conversion on the same drive meanwhile (and the leftover
+  // sweep leaves its temp files alone).
+  active.set(lane, { job, slot: { lane, name: path.basename(job.file), mode: 'Finishing', purpose: null, percent: 0 } });
+  laterRuns.set(dir, lane);
+  if (laterTimer) return;
+  laterTimer = setInterval(() => {
+    for (const [d, l] of laterRuns) {
+      if (fs.existsSync(d) && runOwnedElsewhere(d)) continue;
+      laterRuns.delete(d);
+      active.delete(l);
+      if (fs.existsSync(d)) adoptRun_(path.basename(d)); // its owner stopped before it was done: finish it here
+    }
+    if (!laterRuns.size) { clearInterval(laterTimer); laterTimer = null; }
+    drain();
+  }, 15_000);
+  laterTimer.unref?.();
 }
 
 // At startup: take over conversions still running in their own process (or finished while no server ran).
 function adoptRuns() {
   let names = [];
   try { names = fs.readdirSync(runsDir); } catch { return; }
-  for (const name of names) {
+  for (const name of names) adoptRun_(name);
+}
+function adoptRun_(name) {
+  {
     const dir = path.join(runsDir, name);
     const spec = readJson(path.join(dir, 'spec.json'));
     const st = readJson(path.join(dir, 'status.json'));
@@ -1211,9 +1252,10 @@ function adoptRuns() {
       if (alive && !exited && st?.pid) { try { process.kill(st.pid); } catch { /* gone */ } }
       if (m?.tmp) { try { fs.rmSync(m.tmp, { force: true }); m.sidecars?.forEach((sc) => fs.rmSync(sc.tmp, { force: true })); } catch { /* cleanTemps later */ } }
       removeRun(dir);
-      continue;
+      return;
     }
     const job = { ...m.job, lane: m.lane };
+    if (exited && runOwnedElsewhere(dir)) { adoptLater(dir, m.lane, job); return; }
     if (!exited && st?.ffmpegPid) pauseProcess(st.ffmpegPid, false); // a server that stopped while holding it back left it frozen
     if (m.tmp !== m.localTmp && m.scratchNeed) scratchJobs.set(m.tmp, m.scratchNeed);
     console.log(`[convert] picked up ${path.basename(job.file)}${exited ? ' (finished while Lilin was restarting)' : ' (still converting from before the restart)'}`);
@@ -1571,6 +1613,7 @@ export function holdBackground(on) {
 // Starts the next job for every idle lane (queue order, skipping jobs that would clash with a running one).
 let scheduling = false, scheduleAgain = false;
 async function drain() {
+  if (isPaused()) return; // a worker stepping back for a live update starts nothing new; the new one does
   if (scheduling) { scheduleAgain = true; return; }
   scheduling = true;
   try {
