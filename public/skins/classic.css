@@ -1,1 +1,199 @@
-/* Lilin skin: classic. Loaded instead of phase.css, after every other stylesheet. Scope rules to :root[data-skin="classic"]. */
+/* Lilin experience: Classic ("Klassisk"). Loaded instead of phase.css, after every other stylesheet.
+   The calm, modern streaming look Lilin had before PHASE LOCK (the base stylesheets ARE that look), with the rough
+   edges polished: big backdrops that melt into the page, rounded posters that lift a little on hover, clean sans
+   type in sentence case, soft fades, generous spacing. No decorations, no readouts, no hard cuts, no glows.
+   Colours come from the person's theme (--velvet page, --curtain/--seat surfaces, --paper text, --dust muted,
+   --bulb accent); light presets via :root[data-scheme="light"]. Every rule is scoped to :root[data-skin="classic"]. */
+
+/* ---------- tokens: rounder shapes, softer depth, calmer light ---------- */
+:root[data-skin="classic"] {
+  --r-xs: 8px; --r-sm: 12px; --r-md: 16px; --r-lg: 26px;
+  --e1: 0 1px 2px rgb(0 0 0 / .18), 0 4px 12px -6px rgb(0 0 0 / .3);
+  --e2: 0 24px 48px -18px rgb(0 0 0 / .62), 0 8px 18px -10px rgb(0 0 0 / .4);
+  --e3: 0 40px 100px -30px rgb(0 0 0 / .72), 0 0 0 1px var(--hairline);
+  --ring: 0 0 0 2px var(--velvet), 0 0 0 4px color-mix(in srgb, var(--bulb) 85%, var(--paper));
+  --cl-soft: color-mix(in srgb, var(--paper) 6%, transparent);   /* a quiet fill on the page */
+  --cl-soft-2: color-mix(in srgb, var(--paper) 10%, transparent);
+  --cl-ease: cubic-bezier(.22, .9, .3, 1);
+}
+:root[data-skin="classic"][data-scheme="light"] {
+  --e1: 0 1px 2px rgb(60 40 25 / .1), 0 4px 12px -6px rgb(60 40 25 / .18);
+  --e2: 0 24px 48px -20px rgb(60 40 25 / .32), 0 8px 18px -10px rgb(60 40 25 / .2);
+  --e3: 0 40px 100px -30px rgb(60 40 25 / .36), 0 0 0 1px var(--hairline-2);
+}
+
+/* ---------- type: clean sans, sentence case, no tracked caps ---------- */
+:root[data-skin="classic"] :is(.kicker, .season-menu-kicker, .live-sub, .gr-kicker, .pause-kicker, .crd-kicker, .crd-why, .wr-kicker,
+  .room-kicker, .room-label, .edit-eyebrow, .st-eyebrow, .st-sub, .activity-day, .act-now-state, .idea-section, .invite-open-head,
+  .part-popup-label, .up-next-label, .cc-col-title, .settings-back, .you-hit-where, .nownext-channel, .pf-kicker) {
+  letter-spacing: 0; text-transform: none;
+}
+:root[data-skin="classic"] .kicker { font-weight: 650; font-size: clamp(13px, 12px + .15vw, 15px); }
+:root[data-skin="classic"] :is(.view-heading, .view-head h2, .discover-head h3) { font-weight: 700; letter-spacing: -.02em; }
+:root[data-skin="classic"] :is(.shelf-head h3, .discover-head h3) { font-weight: 650; letter-spacing: -.01em; }
+:root[data-skin="classic"] .sheet-content h2 { font-weight: 700; letter-spacing: -.02em; }
+:root[data-skin="classic"] .sheet-content h3 { font-weight: 650; }
+
+/* ---------- header: clear over the backdrop, a soft frosted strip once you scroll (no hard rule under it) ---------- */
+:root[data-skin="classic"] .top::before { border-bottom: 0; box-shadow: 0 10px 30px -18px rgb(0 0 0 / .5); }
+:root[data-skin="classic"] .news-btn { border-color: transparent; background: var(--cl-soft); }
+:root[data-skin="classic"] .news-btn.has-new .news-bulb { box-shadow: 0 0 0 3px var(--bulb-dim); }
+:root[data-skin="classic"] .news-btn.has-new .news-bulb::after { animation: none; opacity: 0; }
+
+/* light themes: over the backdrop (before the header turns to frosted glass) the wordmark and buttons read as picture text */
+:root[data-skin="classic"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .wm-letters { fill: var(--on-image, #fff); }
+:root[data-skin="classic"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .top-actions :is(.icon-btn, .news-btn) {
+  color: var(--on-image, #fff); background: rgb(var(--picture-dark) / .32); }
+@media (min-width: 900px) {
+  :root[data-skin="classic"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .search input:not(:focus) {
+    color: var(--on-image, #fff); background: rgb(var(--picture-dark) / .32); border-color: transparent; }
+  :root[data-skin="classic"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .search input:not(:focus)::placeholder { color: rgb(255 255 255 / .8); }
+  :root[data-skin="classic"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .search:not(:focus-within) .search-icon { color: rgb(255 255 255 / .85); }
+}
+
+/* ---------- tab bar (phones): a calm dock; the current section sits on a soft pill ---------- */
+:root[data-skin="classic"] .tabs { border-top: 0; box-shadow: 0 -12px 30px -20px rgb(0 0 0 / .55); }
+:root[data-skin="classic"] .tab::before { display: none; }
+:root[data-skin="classic"] .tab svg { position: relative; z-index: 1; }
+:root[data-skin="classic"] .tab::after {
+  content: ""; position: absolute; top: 5px; left: 50%; width: 54px; height: 30px; margin-left: -27px; border-radius: 999px;
+  background: color-mix(in srgb, var(--bulb) 16%, transparent);
+  opacity: 0; transform: scale(.7); transition: opacity var(--d-2) var(--cl-ease), transform var(--d-2) var(--cl-ease);
+}
+:root[data-skin="classic"] .tab[aria-current="page"]::after { opacity: 1; transform: none; }
+:root[data-skin="classic"] .tab[aria-current="page"] svg { filter: none; }
+:root[data-skin="classic"] .tab[data-view="you"]:has(.face)::after { display: none; }
+:root[data-skin="classic"] .tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--bulb); }
+@media (min-width: 900px) {
+  /* in the header: plain words; the current one sits on a soft pill */
+  :root[data-skin="classic"] .tab::after { top: 0; left: 0; width: 100%; height: 100%; margin: 0; background: var(--cl-soft-2); }
+  :root[data-skin="classic"] body.has-billboard:not(.searching) .tab::after { background: rgb(255 255 255 / .14); }
+  :root[data-skin="classic"][data-scheme="light"].scrolled .tab::after,
+  :root[data-skin="classic"][data-scheme="light"] body.searching .tab::after { background: color-mix(in srgb, var(--paper) 8%, transparent); }
+  :root[data-skin="classic"] .tab span { position: relative; z-index: 1; }
+}
+
+/* ---------- buttons: soft pills, no neon ---------- */
+:root[data-skin="classic"] :is(.play-btn, .btn-primary) {
+  box-shadow: 0 10px 26px -14px color-mix(in srgb, var(--bulb) 80%, transparent), inset 0 1px 0 rgb(255 255 255 / .2);
+}
+@media (hover: hover) {
+  :root[data-skin="classic"] :is(.play-btn:hover:not(:disabled), .btn-primary:hover) {
+    filter: brightness(1.05); box-shadow: 0 14px 30px -14px color-mix(in srgb, var(--bulb) 90%, transparent), inset 0 1px 0 rgb(255 255 255 / .22);
+  }
+}
+:root[data-skin="classic"] #sheet .sheet-content .play-btn:not(:disabled) {
+  box-shadow: 0 12px 30px -14px var(--glow-color), inset 0 1px 0 rgb(255 255 255 / .2);
+}
+:root[data-skin="classic"] .chip { border-color: transparent; background: var(--cl-soft); }
+:root[data-skin="classic"] .chip:hover:not(:disabled) { border-color: transparent; background: var(--cl-soft-2); }
+:root[data-skin="classic"] .chip[aria-pressed="true"] { color: var(--velvet); background: var(--paper); }
+:root[data-skin="classic"] .icon-btn { border-color: transparent; background: color-mix(in srgb, var(--velvet) 55%, transparent); }
+:root[data-skin="classic"] .icon-btn:hover { background: color-mix(in srgb, var(--seat) 90%, transparent); }
+:root[data-skin="classic"] :is(.segmented, .quality-rail) { border-color: transparent; background: var(--cl-soft); }
+:root[data-skin="classic"] :is(.retry, .load-more) { border-color: transparent; background: var(--cl-soft); }
+:root[data-skin="classic"] .load-more:hover:not(:disabled) { border-color: transparent; background: var(--cl-soft-2); }
+:root[data-skin="classic"] .carousel-arrow { border-color: transparent; background: var(--cl-soft); }
+:root[data-skin="classic"] .carousel-arrow:hover:not(:disabled) { background: var(--cl-soft-2); }
+:root[data-skin="classic"] :is(.play-btn, .btn-primary, .btn-glass, .chip, .icon-btn, .segmented button, .see-all, .back-link, .load-more, .retry):focus-visible {
+  outline: none; box-shadow: var(--ring);
+}
+
+/* ---------- Discover: the billboard melts into the page ---------- */
+:root[data-skin="classic"] .bb-art { --bb-fade: 26%; }
+:root[data-skin="classic"] .bb-art::after {
+  background:
+    linear-gradient(to top, rgb(var(--picture-dark) / .82) 4%, rgb(var(--picture-dark) / .42) 34%, rgb(var(--picture-dark) / 0) 64%),
+    linear-gradient(to bottom, rgb(var(--picture-dark) / .45), rgb(var(--picture-dark) / 0) 24%);
+}
+@media (min-width: 600px) {
+  :root[data-skin="classic"] .bb-art { --bb-fade: 24%; }
+  :root[data-skin="classic"] .bb-art::after {
+    background:
+      linear-gradient(90deg, rgb(var(--picture-dark) / .78) 0%, rgb(var(--picture-dark) / .42) 30%, rgb(var(--picture-dark) / 0) 60%),
+      linear-gradient(to bottom, rgb(var(--picture-dark) / .42), rgb(var(--picture-dark) / 0) 20%);
+  }
+}
+:root[data-skin="classic"] .bb-rank { gap: 7px; font-weight: 650; font-size: 13px; letter-spacing: 0; text-transform: none; }
+:root[data-skin="classic"] .bb-rank-bulb { box-shadow: none; }
+:root[data-skin="classic"] .bb-title { font-weight: 700; letter-spacing: -.025em; }
+:root[data-skin="classic"] .bb-logo { filter: drop-shadow(0 2px 18px rgb(0 0 0 / .4)); }
+/* the pager: small pills, the current one longer (no glowing bulbs) */
+:root[data-skin="classic"] .bb-bulb::before {
+  width: 7px; height: 7px; border: 0; background: rgb(255 255 255 / .45);
+  transition: width var(--d-3) var(--cl-ease), background-color var(--d-2);
+}
+:root[data-skin="classic"] .bb-bulb[aria-current="true"]::before { width: 20px; border-radius: 999px; background: #fff; box-shadow: none; transform: none; }
+:root[data-skin="classic"] .bb-bulb[aria-current="true"] { width: 34px; }
+:root[data-skin="classic"] .bb-sound { border-color: transparent; }
+
+/* ---------- rows: room to breathe ---------- */
+:root[data-skin="classic"] .shelf { margin-bottom: var(--s7); }
+:root[data-skin="classic"] .shelf-head { margin-bottom: var(--s3); }
+:root[data-skin="classic"] .see-all { padding: 6px 4px 6px 10px; border-radius: 999px; }
+:root[data-skin="classic"] .see-all:hover { color: var(--text); background: var(--cl-soft); }
+@media (min-width: 900px) {
+  :root[data-skin="classic"] .shelf { margin-bottom: calc(var(--s7) + 8px); }
+  :root[data-skin="classic"] .shelf-head { margin-bottom: var(--s4); }
+}
+
+/* ---------- cards: rounded posters that lift gently ---------- */
+:root[data-skin="classic"] .poster, :root[data-skin="classic"] .wide-art {
+  transition: transform var(--d-3) var(--cl-ease), box-shadow var(--d-3) var(--cl-ease);
+}
+:root[data-skin="classic"] :is(.poster, .wide-art)::after { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--paper) 7%, transparent); }
+@media (hover: hover) {
+  :root[data-skin="classic"] .title-card:hover :is(.poster, .wide-art) { transform: translateY(-6px); box-shadow: var(--e2); }
+}
+:root[data-skin="classic"] .title-card:focus-visible :is(.poster, .wide-art) { transform: translateY(-4px); box-shadow: var(--e2), var(--ring); }
+:root[data-skin="classic"] .title-card:active :is(.poster, .wide-art) { transform: scale(.98); }
+:root[data-skin="classic"] .title-card .name { font-weight: 600; }
+:root[data-skin="classic"] .poster > .instant-mark, :root[data-skin="classic"] .peek-art > .instant-mark { box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+:root[data-skin="classic"] .new-badge { letter-spacing: 0; text-transform: none; font-weight: 700; border-radius: 999px; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
+:root[data-skin="classic"] .poster > .dub-mark { letter-spacing: .02em; border-color: transparent; border-radius: 999px; }
+
+/* ---------- sheets and dialogs: soft rounded panels ---------- */
+:root[data-skin="classic"] .sheet { box-shadow: var(--e3); }
+:root[data-skin="classic"] .sheet-backdrop { background: rgb(var(--picture-dark) / .55); }
+:root[data-skin="classic"][data-scheme="light"] .sheet-backdrop { background: rgb(40 28 20 / .36); }
+/* title pages: the backdrop melts into the page */
+:root[data-skin="classic"] .sheet-hero .hero-img {
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, rgb(0 0 0 / .55) 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 45%, rgb(0 0 0 / .55) 72%, transparent 100%);
+}
+:root[data-skin="classic"] #sheet .sheet-close { border-color: transparent; }
+@media (min-width: 900px) {
+  :root[data-skin="classic"] #sheet { top: 36px; max-height: calc(100dvh - 72px); }
+  :root[data-skin="classic"] #sheet .sheet-content { padding-left: clamp(28px, 3.4vw, 56px); padding-right: clamp(28px, 3.4vw, 56px); }
+}
+:root[data-skin="classic"] .sheet-content h3 { margin-top: var(--s7); }
+:root[data-skin="classic"] .row-menu { border: 0; box-shadow: 0 0 0 1px var(--hairline), var(--e2); }
+
+/* ---------- You and settings: rounded cards without rules ---------- */
+:root[data-skin="classic"] .set-stack { border-color: transparent; }
+:root[data-skin="classic"] .lrow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--bulb); }
+
+/* ---------- toasts ---------- */
+:root[data-skin="classic"] .toast { border-radius: 999px; box-shadow: var(--e2); }
+
+/* ---------- player chrome: soft fades top and bottom, round controls, calm accent ---------- */
+:root[data-skin="classic"] .player-center .pc-big-play { box-shadow: 0 14px 36px -12px rgb(0 0 0 / .6); }
+:root[data-skin="classic"] .player-center .pc-btn:not(.pc-big-play) { border-color: transparent; background: rgb(0 0 0 / .38); }
+:root[data-skin="classic"] .player-center .pc-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff; }
+
+/* ---------- profiles: sentence-case section heads and numbers ---------- */
+:root[data-skin="classic"] .pf-sec-head :is(h3, .pf-kicker) { letter-spacing: 0; text-transform: none; font-size: 16px; font-weight: 650; }
+:root[data-skin="classic"] .pf-stat dt { letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 600; }
+:root[data-skin="classic"] .pf-stat + .pf-stat { border-left-color: transparent; }
+
+/* ---------- title pages: quieter spoiler notes and "last time" ---------- */
+:root[data-skin="classic"] .sp-note { border: 0; background: var(--cl-soft); }
+:root[data-skin="classic"] .sp-note:hover { background: var(--cl-soft-2); }
+:root[data-skin="classic"] :is(.prev-ep-no, .prev-lines figcaption) { letter-spacing: 0; text-transform: none; font-size: 12.5px; }
+:root[data-skin="classic"] .prev-lines { box-shadow: none; }
+
+/* ---------- motion: calm everywhere, still for reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="classic"] :is(.poster, .wide-art), :root[data-skin="classic"] .tab::after, :root[data-skin="classic"] .bb-bulb::before { transition: none; }
+  :root[data-skin="classic"] .title-card:hover :is(.poster, .wide-art) { transform: none; }
+}
