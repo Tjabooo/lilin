@@ -581,6 +581,7 @@ export function stats(userId, now = Date.now()) {
   let books = 0, comics = { chapters: 0, manga: 0, manhwa: 0, manhua: 0 };
   try { books = booksFinished(userId); } catch { /* Books off or not set up: 0 */ }
   try { comics = readTotals(userId); } catch { /* Comics off or not set up: 0 */ }
+  try { comics = animeLists.importedReading(userId, comics); } catch { /* no manga lists: as is */ }
   return { films: films.size, filmsThisYear: filmsThisYear.size, shows: shows.size, episodes: episodes.size + imported, hours: Math.round(seconds / 3600), reviews, likes, books, ...comics };
 }
 

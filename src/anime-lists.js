@@ -2,13 +2,16 @@
 // section with what they're watching there, what they finished last and a few numbers, and a link in the header.
 // If they like (Show my full list, off by default), the whole list is kept too and visitors can browse it by status.
 //
-// Nothing is imported into Lilin's own diary, stars or reviews (only the profile's Episodes number adds what the lists
-// count beyond Lilin's own, importedEpisodes): anime sites count seasons and episodes their own way
-// (one entry per cour, absolute episode numbers), so a list only mirrors what the site says, read again every few
-// hours. Both sites hand this out on purpose without a key:
+// Nothing goes into Lilin's own diary (anime sites count seasons and episodes their own way: one entry per cour,
+// absolute episode numbers), so a list mostly mirrors what the site says, read again every few hours. What does come
+// over: the profile's Episodes number adds what the lists count beyond Lilin's own (importedEpisodes), favourites
+// become thumbs up (likeFavorites), and their scores become stars on the titles Lilin has (applyScores; their own
+// stars and thumbs here always win).
+// Their manga list is read too: a Manga part in the same section, and manga-lists.js brings it into Comics (places,
+// follows, thumbs) and the reading numbers. Both sites hand this out on purpose without a key:
 //   - AniList: its public GraphQL API (the user's stats, favourites and their latest list entries).
-//   - MyAnimeList: the JSON behind a public anime list page (myanimelist.net/animelist/USER/load.json). A private
-//     list answers 400, the same as a name that doesn't exist. Favourites aren't in it: they're read off the public
+//   - MyAnimeList: the JSON behind a public anime list page (myanimelist.net/animelist/USER/load.json; manga:
+//     mangalist/USER/load.json). A private list answers 400, the same as a name that doesn't exist. Favourites aren't in it: they're read off the public
 //     profile page (myanimelist.net/profile/USER), and a page that can't be read keeps the last ones.
 // Favourites show first in the Anime section, and the profile editor can put the ones Lilin has into the four
 // Lilin favourites.
@@ -16,6 +19,8 @@ import { database } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { keyOf } from './anime-map.js'; // the Lilin title of an entry, so its poster opens the title page here
 import { validTitleKey } from './social.js'; // a favourite there is a thumbs up here (the ratings table)
+import { takeMangaList, dropMangaList } from './manga-lists.js'; // their manga list into Comics
+export { importedReading } from './manga-lists.js'; // profiles.js: the reading numbers their manga lists add
 
 export const SERVICES = ['anilist', 'mal'];
 export const NAMES = { anilist: 'AniList', mal: 'MyAnimeList' };
@@ -52,10 +57,14 @@ export function initAnimeLists(d = db()) {
   const cols = new Set(d.prepare('PRAGMA table_info(anime_links)').all().map((c) => c.name));
   if (!cols.has('show_full')) d.exec('ALTER TABLE anime_links ADD COLUMN show_full INTEGER NOT NULL DEFAULT 0');
   if (!cols.has('full')) d.exec('ALTER TABLE anime_links ADD COLUMN full TEXT');
+  if (!cols.has('manga_full')) d.exec('ALTER TABLE anime_links ADD COLUMN manga_full TEXT'); // the manga list, same rules as full
   // hidden: the PARTS they switched off (JSON array); no row = everything shows
   // anime_liked: titles a favourite gave a thumbs up once, so taking the thumb off on Lilin sticks
   d.exec('CREATE TABLE IF NOT EXISTS anime_liked (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title_key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, title_key))');
   d.exec(`CREATE TABLE IF NOT EXISTS anime_prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, hidden TEXT NOT NULL DEFAULT '[]')`);
+  // anime_wrote: the stars (and thumb) a list score put on a title, so a score that changes there moves them along
+  // and their own stars or thumb here are never touched (like letterboxd_wrote)
+  d.exec('CREATE TABLE IF NOT EXISTS anime_wrote (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title_key TEXT NOT NULL, stars REAL, thumb INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, title_key))');
 }
 
 export function hiddenOf(userId) {
@@ -75,7 +84,8 @@ export const cleanUsername = (raw) => {
   const u = String(raw ?? '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?(myanimelist\.net\/(profile|animelist)|anilist\.co\/user)\//i, '').replace(/[/?#].*$/, '');
   return USERNAME.test(u) ? u : null;
 };
-const urlOf = (service, username) => (service === 'mal' ? `https://myanimelist.net/animelist/${encodeURIComponent(username)}` : `https://anilist.co/user/${encodeURIComponent(username)}/`);
+const urlOf = (service, username, type = 'anime') => (service === 'mal' ? `https://myanimelist.net/${type}list/${encodeURIComponent(username)}`
+  : `https://anilist.co/user/${encodeURIComponent(username)}/${type === 'manga' ? 'mangalist' : ''}`);
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const text = (s, max = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 // Only pictures from the sites' own CDNs go into an <img>.
@@ -92,14 +102,17 @@ const fullEntry = (e) => {
   if (!x.title || !STATUSES.includes(e.status)) return null;
   return { t: x.title, c: x.cover, u: x.url, p: x.progress, e: x.episodes, s: x.score, st: e.status, at: num(e.updated) || 0 };
 };
-// Every entry they've watched some of, as [site url, episodes watched] (planning ones and 0 progress left out): what
-// importedEpisodes() adds to the profile's Episodes number. Kept even when the full list isn't shown.
-const seenOf = (list) => list.filter((e) => e && e.status !== 'planning' && num(e.progress) && site(e.url)).map((e) => [site(e.url), num(e.progress)]);
+// Every entry they've watched some of or scored, as [site url, episodes watched, score (0-10), updated (seconds),
+// title] (planning ones left out): importedEpisodes() adds the episodes to the profile's Episodes number, applyScores()
+// turns the scores into stars. Kept even when the full list isn't shown.
+const seenOf = (list) => list.filter((e) => e && e.status !== 'planning' && (num(e.progress) || num(e.score)) && site(e.url))
+  .map((e) => [site(e.url), num(e.progress), num(e.score), num(e.updated), num(e.score) ? text(e.title) : '']);
 const capFull = (list) => list.filter(Boolean).sort((a, b) => b.at - a.at).slice(0, FULL_MAX);
 
 // ---------- reading the sites ----------
 const ANILIST_QUERY = `query($n:String){
-  User(name:$n){ name siteUrl favourites{ anime(perPage:${FAVS}){ nodes{ id siteUrl episodes title{ userPreferred } coverImage{ large } } } } statistics{ anime{ count episodesWatched minutesWatched meanScore statuses{ status count } } } }
+  User(name:$n){ name siteUrl favourites{ anime(perPage:${FAVS}){ nodes{ id siteUrl episodes title{ userPreferred } coverImage{ large } } }
+    manga(perPage:${FAVS}){ nodes{ siteUrl chapters title{ userPreferred } coverImage{ large } } } } statistics{ anime{ count episodesWatched minutesWatched meanScore statuses{ status count } } } }
   w: Page(perPage:${SHOW}){ mediaList(userName:$n, type:ANIME, status_in:[CURRENT,REPEATING], sort:UPDATED_TIME_DESC){ progress score(format:POINT_10_DECIMAL) media{ siteUrl episodes title{ userPreferred } coverImage{ large } } } }
   d: Page(perPage:${SHOW}){ mediaList(userName:$n, type:ANIME, status:COMPLETED, sort:[UPDATED_TIME_DESC]){ progress score(format:POINT_10_DECIMAL) media{ siteUrl episodes title{ userPreferred } coverImage{ large } } } }
 }`;
@@ -111,8 +124,15 @@ const ANILIST_FULL = `query($n:String){
 }`;
 // Just what's needed to count watched episodes (seenOf), for people who don't show their full list.
 const ANILIST_SEEN = `query($n:String){
-  MediaListCollection(userName:$n, type:ANIME){ lists{ isCustomList entries{ status progress media{ siteUrl } } } }
+  MediaListCollection(userName:$n, type:ANIME){ lists{ isCustomList entries{ status progress updatedAt score(format:POINT_10_DECIMAL) media{ siteUrl title{ userPreferred } } } } }
 }`;
+// The whole manga list, always (manga-lists.js needs every entry, with every name it goes by, to find it in Comics).
+const ANILIST_MANGA = `query($n:String){
+  MediaListCollection(userName:$n, type:MANGA){ lists{ isCustomList entries{ status progress updatedAt score(format:POINT_10_DECIMAL)
+    media{ siteUrl chapters format countryOfOrigin synonyms title{ userPreferred english romaji } coverImage{ large } } } } }
+}`;
+// AniList: where a manga comes from and what it is (Comics sorts by manga, manhwa and manhua).
+const anilistKind = (m) => (m?.format === 'NOVEL' ? 'novel' : m?.countryOfOrigin === 'KR' ? 'manhwa' : ['CN', 'TW'].includes(m?.countryOfOrigin) ? 'manhua' : 'manga');
 const ANILIST_STATUS = { CURRENT: 'watching', REPEATING: 'watching', COMPLETED: 'completed', PAUSED: 'paused', DROPPED: 'dropped', PLANNING: 'planning' };
 
 // full: also read the whole list (a second query), for Show my full list.
@@ -133,12 +153,24 @@ export async function readAnilist(username, { query = anilistQuery, full = false
     const all = await query(full ? ANILIST_FULL : ANILIST_SEEN, { n: username });
     // custom lists repeat entries that are also on a status list
     const entries = (all?.MediaListCollection?.lists || []).filter((l) => !l.isCustomList).flatMap((l) => l.entries || []);
-    seen = all?.MediaListCollection ? seenOf(entries.map((l) => ({ url: l.media?.siteUrl, progress: l.progress, status: ANILIST_STATUS[l.status] }))) : null;
+    seen = all?.MediaListCollection ? seenOf(entries.map((l) => ({ url: l.media?.siteUrl, progress: l.progress, status: ANILIST_STATUS[l.status],
+      score: l.score, updated: l.updatedAt, title: l.media?.title?.userPreferred }))) : null;
     if (full) {
       whole = capFull(entries.map((l) => fullEntry({ title: l.media?.title?.userPreferred, cover: l.media?.coverImage?.medium, url: l.media?.siteUrl, progress: l.progress,
         episodes: l.media?.episodes, score: l.score, status: ANILIST_STATUS[l.status], updated: l.updatedAt })));
     }
   } catch { if (full) throw fail(502, 'AniList didn’t send the full list. Try again in a bit.'); /* else: the last count stays */ }
+  let manga = null;
+  try {
+    const got = await query(ANILIST_MANGA, { n: username });
+    if (got?.MediaListCollection) {
+      const entries = (got.MediaListCollection.lists || []).filter((l) => !l.isCustomList).flatMap((l) => l.entries || []);
+      const favs = (user.favourites?.manga?.nodes || []).map((m) => entry({ title: m?.title?.userPreferred, cover: m?.coverImage?.large, url: m?.siteUrl, episodes: m?.chapters })).filter((e) => e.title);
+      manga = mangaOf(entries.map((l) => ({ title: l.media?.title?.userPreferred, titles: [l.media?.title?.english, l.media?.title?.romaji, ...(l.media?.synonyms || [])],
+        cover: l.media?.coverImage?.large, url: l.media?.siteUrl, progress: l.progress, chapters: l.media?.chapters, score: l.score,
+        status: ANILIST_STATUS[l.status], updated: l.updatedAt, kind: anilistKind(l.media) })), favs, { full });
+    }
+  } catch { /* the manga list stays as it was */ }
   const favNodes = (user.favourites?.anime?.nodes || []).slice(0, FAVS);
   const favAt = new Map();
   if (favNodes.length) {
@@ -150,6 +182,7 @@ export async function readAnilist(username, { query = anilistQuery, full = false
   return {
     full: whole,
     seen,
+    ...(manga || {}),
     username: text(user.name, 40) || username,
     stats: { completed: done, episodes: num(st.episodesWatched), days: Math.round(num(st.minutesWatched) / 144) / 10, mean: mean > 10 ? Math.round(mean) / 10 : mean },
     watching: (data.w?.mediaList || []).map(toEntry).filter((e) => e.title),
@@ -159,8 +192,8 @@ export async function readAnilist(username, { query = anilistQuery, full = false
   };
 }
 
-async function malPage(username, offset) {
-  const r = await fetch(`${MAL_URL}/animelist/${encodeURIComponent(username)}/load.json?status=7&offset=${offset}`, {
+async function malPage(username, offset, kind = 'anime') {
+  const r = await fetch(`${MAL_URL}/${kind}list/${encodeURIComponent(username)}/load.json?status=7&offset=${offset}`, {
     headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 (compatible; Lilin)' },
     signal: AbortSignal.timeout(15000),
   });
@@ -171,15 +204,15 @@ async function malPage(username, offset) {
   return list;
 }
 
-// The anime favourites on a MAL profile page, in their order: [{ title, cover, url }]. null when the page can't be read.
+// The anime (or manga) favourites on a MAL profile page, in their order: [{ title, cover, url }].
 const unescape = (s) => String(s).replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-export function malFavoritesOf(html) {
-  const at = String(html || '').indexOf('id="anime_favorites"');
+export function malFavoritesOf(html, kind = 'anime') {
+  const at = String(html || '').indexOf(`id="${kind}_favorites"`);
   if (at < 0) return [];
   const end = html.indexOf('</ul>', at);
   const out = [];
   for (const li of html.slice(at, end < 0 ? undefined : end).split('<li').slice(1)) {
-    const url = /href="(https:\/\/myanimelist\.net\/anime\/\d+[^"]*)"/.exec(li)?.[1];
+    const url = new RegExp(`href="(https://myanimelist\\.net/${kind}/\\d+[^"]*)"`).exec(li)?.[1];
     const title = /title="([^"]*)"/.exec(li)?.[1];
     // the cover is lazy-loaded (data-src), a small crop: the full picture is the same path without /r/WxH
     const img = /data-src="([^"]+)"/.exec(li)?.[1] || null;
@@ -196,34 +229,78 @@ async function malProfile(username) {
   } catch { return null; }
 }
 
-// MAL statuses: 1 watching, 2 completed, 3 on hold, 4 dropped, 6 plan to watch.
+// MAL statuses: 1 watching (reading), 2 completed, 3 on hold, 4 dropped, 6 plan to watch (read).
 const MAL_STATUS = { 1: 'watching', 2: 'completed', 3: 'paused', 4: 'dropped', 6: 'planning' };
-export async function readMal(username, { page = malPage, profile = malProfile, full = false } = {}) {
+const malUrl = (u) => (u ? `https://myanimelist.net${String(u).startsWith('/') ? '' : '/'}${u}` : null);
+const malKind = (t) => { const k = String(t || '').toLowerCase(); return /manhwa/.test(k) ? 'manhwa' : /manhua/.test(k) ? 'manhua' : /novel/.test(k) ? 'novel' : 'manga'; };
+async function malAll(username, page, kind) {
   const all = [];
   for (let i = 0; i < MAL_PAGES; i++) {
-    const list = await page(username, i * MAL_PAGE);
+    const list = await page(username, i * MAL_PAGE, kind);
     all.push(...list);
     if (list.length < MAL_PAGE) break;
   }
+  return all;
+}
+// mangaPage: the manga list's pages (tests hand in page alone: then no manga is read).
+export async function readMal(username, { page = malPage, mangaPage = page === malPage ? malPage : null, profile = malProfile, full = false } = {}) {
+  const all = await malAll(username, page, 'anime');
+  // a private manga list (or none) just leaves the manga part as it was
+  const mangaRows = mangaPage ? await malAll(username, mangaPage, 'manga').catch(() => null) : null;
+  const html = await profile(username).catch(() => null);
   const newest = (a, b) => num(b.updated_at) - num(a.updated_at);
-  const toEntry = (e) => entry({ title: e.anime_title, cover: e.anime_image_path, url: e.anime_url ? `https://myanimelist.net${String(e.anime_url).startsWith('/') ? '' : '/'}${e.anime_url}` : null,
+  const toEntry = (e) => entry({ title: e.anime_title, cover: e.anime_image_path, url: malUrl(e.anime_url),
     progress: e.num_watched_episodes, episodes: e.anime_num_episodes, score: e.score });
   const scored = all.filter((e) => num(e.score) && e.status !== 6);
   const episodes = all.reduce((n, e) => n + (e.status === 6 ? 0 : num(e.num_watched_episodes)), 0);
   return {
     full: full ? capFull(all.map((e) => fullEntry({ title: e.anime_title, cover: e.anime_image_path, url: toEntry(e).url, progress: e.num_watched_episodes,
       episodes: e.anime_num_episodes, score: e.score, status: e.is_rewatching ? 'watching' : MAL_STATUS[e.status], updated: e.updated_at }))) : null,
-    seen: seenOf(all.map((e) => ({ url: toEntry(e).url, progress: e.num_watched_episodes, status: MAL_STATUS[e.status] }))),
+    seen: seenOf(all.map((e) => ({ url: toEntry(e).url, progress: e.num_watched_episodes, status: MAL_STATUS[e.status], score: e.score, updated: e.updated_at, title: e.anime_title }))),
+    ...(mangaRows ? mangaOf(mangaRows.map((e) => ({ title: e.manga_title, titles: [e.manga_english, e.title_localized], cover: e.manga_image_path, url: malUrl(e.manga_url),
+      progress: e.num_read_chapters, chapters: e.manga_num_chapters, score: e.score, status: e.is_rereading ? 'watching' : MAL_STATUS[e.status], updated: e.updated_at,
+      kind: malKind(e.manga_media_type_string) })), html == null ? null : malFavoritesOf(html, 'manga'), { full }) : {}),
     username,
     stats: { completed: all.filter((e) => e.status === 2).length, episodes, days: null,
       mean: scored.length ? Math.round(scored.reduce((n, e) => n + num(e.score), 0) / scored.length * 10) / 10 : 0 },
     watching: all.filter((e) => e.status === 1 || e.is_rewatching).sort(newest).slice(0, SHOW).map(toEntry).filter((e) => e.title),
     finished: all.filter((e) => e.status === 2 && !e.is_rewatching).sort(newest).slice(0, SHOW).map(toEntry).filter((e) => e.title),
     // a favourite's date: when its list entry last changed (MAL has no finish date in a usable format)
-    favorites: await profile(username).then((html) => (html == null ? null : malFavoritesOf(html).map((e) => {
+    favorites: html == null ? null : malFavoritesOf(html).map((e) => {
       const at = num(all.find((x) => String(x.anime_id) === /\/anime\/(\d+)/.exec(e.url)?.[1])?.updated_at) * 1000;
       return { ...e, at: at || null };
-    })), () => null),
+    }),
+  };
+}
+
+// ---------- manga ----------
+// Both readers hand their manga list over as { title, titles (the other names it goes by), cover, url, progress
+// (chapters read), chapters, score, status (STATUSES: watching = reading), updated (seconds), kind } and the favourites
+// as entries (null: the page couldn't be read, the last ones stay). What comes back:
+//   manga: what the profile shows (numbers, reading now, finished lately, favourites), kept in the link's data;
+//   mangaFull: every entry, for Show my full list (only read when that's on);
+//   mangaItems: every entry for manga-lists.js, which brings them into Comics (never kept here).
+export function mangaOf(list, favorites, { full = false } = {}) {
+  const items = (Array.isArray(list) ? list : []).filter((e) => e && text(e.title) && site(e.url) && STATUSES.includes(e.status));
+  const newest = (a, b) => num(b.updated) - num(a.updated);
+  const scored = items.filter((e) => num(e.score) && e.status !== 'planning');
+  const show = (e) => entry({ title: e.title, cover: e.cover, url: e.url, progress: e.progress, episodes: e.chapters, score: e.score });
+  const favs = Array.isArray(favorites) ? favorites.slice(0, FAVS) : null;
+  const idOf = (u) => /\/(?:anime|manga)\/(\d+)/.exec(String(u || ''))?.[1] || u; // the same entry whatever its slug
+  const liked = new Set((favs || []).map((f) => idOf(f.url)));
+  return {
+    manga: {
+      stats: { count: items.length, completed: items.filter((e) => e.status === 'completed').length,
+        chapters: items.reduce((n, e) => n + (e.status === 'planning' ? 0 : num(e.progress)), 0),
+        mean: scored.length ? Math.round(scored.reduce((n, e) => n + num(e.score), 0) / scored.length * 10) / 10 : 0 },
+      reading: items.filter((e) => e.status === 'watching').sort(newest).slice(0, SHOW).map(show),
+      finished: items.filter((e) => e.status === 'completed').sort(newest).slice(0, SHOW).map(show),
+      favorites: favs,
+    },
+    mangaFull: full ? capFull(items.map((e) => fullEntry({ ...e, episodes: e.chapters }))) : null,
+    mangaItems: items.slice(0, FULL_MAX).map((e) => ({ url: site(e.url), title: text(e.title), kind: e.kind || 'manga',
+      titles: [...new Set((e.titles || []).map((t) => text(t)).filter(Boolean))].slice(0, 8),
+      progress: num(e.progress), score: num(e.score), status: e.status, updated: num(e.updated), fav: liked.has(idOf(site(e.url))) })),
   };
 }
 
@@ -233,22 +310,26 @@ const READERS = { anilist: readAnilist, mal: readMal };
 export function linksOf(userId) {
   return db().prepare('SELECT * FROM anime_links WHERE user_id = ? ORDER BY linked_at').all(userId).map((r) => ({
     service: r.service, username: r.username, url: urlOf(r.service, r.username), syncedAt: r.synced_at, error: r.error, showFull: Boolean(r.show_full),
-    fullCount: r.show_full && r.full ? (parse(r.full) || []).length : 0, ...(parse(r.data) || {}),
+    fullCount: r.show_full && r.full ? (parse(r.full) || []).length : 0,
+    mangaFullCount: r.show_full && r.manga_full ? (parse(r.manga_full) || []).length : 0, ...(parse(r.data) || {}),
   }));
 }
 
-// The whole list, when they chose to show it (null otherwise): { service, name, username, url, entries }.
-export function fullListOf(userId, service) {
-  const r = db().prepare('SELECT username, show_full, full FROM anime_links WHERE user_id = ? AND service = ?').get(userId, service);
-  if (!r || !r.show_full || !r.full) return null;
-  return { service, name: NAMES[service], username: r.username, url: urlOf(service, r.username), entries: (parse(r.full) || []).map(withKey('u')) };
+// The whole list (type 'anime' or 'manga'), when they chose to show it (null otherwise): { service, type, name,
+// username, url, entries }.
+export function fullListOf(userId, service, type = 'anime') {
+  const r = db().prepare('SELECT username, show_full, full, manga_full FROM anime_links WHERE user_id = ? AND service = ?').get(userId, service);
+  const raw = type === 'manga' ? r?.manga_full : r?.full;
+  if (!r || !r.show_full || !raw) return null;
+  return { service, type, name: NAMES[service], username: r.username, url: urlOf(service, r.username, type), entries: (parse(raw) || []).map(type === 'manga' ? (e) => e : withKey('u')) };
 }
 
 // Show my full list on or off. On reads the list now (so it's there right away); off forgets the copy.
 export async function setShowFull(userId, service, on, { readers = READERS, now = Date.now() } = {}) {
   const r = db().prepare('SELECT 1 FROM anime_links WHERE user_id = ? AND service = ?').get(userId, service);
   if (!r) throw fail(404, `No ${NAMES[service] || 'anime'} account is linked.`);
-  db().prepare('UPDATE anime_links SET show_full = ?, full = CASE WHEN ? THEN full ELSE NULL END WHERE user_id = ? AND service = ?').run(on ? 1 : 0, on ? 1 : 0, userId, service);
+  db().prepare('UPDATE anime_links SET show_full = ?, full = CASE WHEN ? THEN full ELSE NULL END, manga_full = CASE WHEN ? THEN manga_full ELSE NULL END WHERE user_id = ? AND service = ?')
+    .run(on ? 1 : 0, on ? 1 : 0, on ? 1 : 0, userId, service);
   if (on) await sync(userId, service, { readers, now });
 }
 
@@ -269,8 +350,18 @@ export function viewOf(userId, { self = false } = {}) {
     watching: off('watching') ? [] : (l.watching || []).map(withKey('url')),
     finished: off('finished') ? [] : (l.finished || []).map(withKey('url')),
     fullCount: l.fullCount,
+    manga: mangaView(l, off),
     ...(self ? { syncedAt: l.syncedAt, error: l.error, showFull: l.showFull } : {}),
   }));
+}
+
+// The Manga part of a linked list: the same parts as the anime (switched off the same way), and the manga list's
+// page on the site. null when they have no manga there (or it was never read).
+function mangaView(l, off) {
+  const m = l.manga;
+  if (!m?.stats?.count) return null;
+  return { url: urlOf(l.service, l.username, 'manga'), stats: off('stats') ? {} : m.stats, favorites: off('favorites') ? [] : m.favorites || [],
+    reading: off('watching') ? [] : m.reading || [], finished: off('finished') ? [] : m.finished || [], fullCount: l.mangaFullCount };
 }
 
 // Links (or relinks under a new name) and reads the list right away; a name that doesn't work isn't kept.
@@ -282,7 +373,14 @@ export async function link(userId, service, username, { readers = READERS, now =
   db().prepare(`INSERT INTO anime_links (user_id, service, username, linked_at, synced_at, error, data) VALUES (?, ?, ?, ?, ?, NULL, ?)
     ON CONFLICT(user_id, service) DO UPDATE SET username = excluded.username, synced_at = excluded.synced_at, error = NULL, data = excluded.data`)
     .run(userId, service, got.username || u, now, now, JSON.stringify(dataOf(got)));
+  brought(userId, service, got, now);
+}
+
+// What a read list brings over: favourites as thumbs up, scores as stars, the manga list into Comics.
+function brought(userId, service, got, now) {
   likeFavorites(userId, got.favorites, { now });
+  applyScores(userId, { now });
+  if (Array.isArray(got.mangaItems)) takeMangaList(userId, service, got.mangaItems, { now });
 }
 
 // A favourite on MyAnimeList / AniList that Lilin has (anime-map.js) gets a thumbs up here, once per title: one
@@ -317,10 +415,72 @@ export function likeFavorites(userId, favorites, { now = Date.now() } = {}) {
   return n;
 }
 
-// What's kept of a read list. Favourites that couldn't be read this time (null) stay as they were.
+// Scores on their lists become Lilin stars (10 = 5 stars, half stars in between) on the titles Lilin has, and a
+// thumb the way Letterboxd's stars do (5 stars a thumbs up, 2 or less a thumbs down). A show with several entries
+// there (one per cour) gets their average. Stars or a thumb they put here themselves always win; what a score put
+// here follows the score when it changes, and goes when the entry (or the whole list) does, unless they've changed it.
+const thumbFor = (stars) => (stars >= 5 ? 1 : stars <= 2 ? -1 : 0); // reviews.js thumbFor
+export function applyScores(userId, { now = Date.now() } = {}) {
+  const d = db();
+  const per = new Map(); // title key → { sum, n, at, title }
+  for (const l of linksOf(userId)) {
+    for (const [url, , score, updated, title] of Array.isArray(l.seen) ? l.seen : []) {
+      const key = num(score) ? keyOf(url) : null;
+      if (!key || !validTitleKey(key)) continue;
+      const p = per.get(key) || { sum: 0, n: 0, at: 0, title: '' };
+      p.sum += num(score); p.n++; p.at = Math.max(p.at, num(updated) * 1000); p.title ||= text(title);
+      per.set(key, p);
+    }
+  }
+  const wrote = new Map(d.prepare('SELECT * FROM anime_wrote WHERE user_id = ?').all(userId).map((w) => [w.title_key, w]));
+  const reviewOf = d.prepare('SELECT stars, text FROM reviews WHERE user_id = ? AND title_key = ?');
+  const ratingOf = d.prepare('SELECT value FROM ratings WHERE user_id = ? AND title_key = ?');
+  d.exec('BEGIN');
+  try {
+    for (const [key, w] of wrote) {
+      if (per.has(key)) continue;
+      d.prepare("DELETE FROM reviews WHERE user_id = ? AND title_key = ? AND stars IS ? AND text = ''").run(userId, key, w.stars);
+      if (w.thumb) d.prepare('DELETE FROM ratings WHERE user_id = ? AND title_key = ? AND value = ?').run(userId, key, w.thumb);
+      d.prepare('DELETE FROM anime_wrote WHERE user_id = ? AND title_key = ?').run(userId, key);
+    }
+    for (const [key, p] of per) {
+      const stars = Math.min(5, Math.max(0.5, Math.round(p.sum / p.n) / 2));
+      const before = wrote.get(key);
+      const at = p.at && p.at < now ? p.at : now;
+      const review = reviewOf.get(userId, key);
+      let wroteStars = before?.stars ?? null;
+      if (!review || (before && review.text === '' && review.stars === before.stars)) {
+        if (review?.stars !== stars) {
+          d.prepare(`INSERT INTO reviews (user_id, title_key, stars, text, spoiler, title, created_at, updated_at, text_at) VALUES (?, ?, ?, '', 0, ?, ?, ?, NULL)
+            ON CONFLICT(user_id, title_key) DO UPDATE SET stars = excluded.stars, updated_at = excluded.updated_at`).run(userId, key, stars, p.title || null, at, at);
+        }
+        wroteStars = stars;
+      }
+      const thumb = thumbFor(stars);
+      const rating = ratingOf.get(userId, key);
+      const ours = rating && before?.thumb && rating.value === before.thumb;
+      let wroteThumb = before?.thumb ?? 0;
+      if (thumb && (!rating || ours)) {
+        d.prepare(`INSERT INTO ratings (user_id, title_key, value, title, updated_at) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, title_key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).run(userId, key, thumb, p.title || null, at);
+        wroteThumb = thumb;
+      } else if (!thumb && ours) {
+        d.prepare('DELETE FROM ratings WHERE user_id = ? AND title_key = ?').run(userId, key);
+        wroteThumb = 0;
+      }
+      d.prepare(`INSERT INTO anime_wrote (user_id, title_key, stars, thumb) VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id, title_key) DO UPDATE SET stars = excluded.stars, thumb = excluded.thumb`).run(userId, key, wroteStars, wroteThumb);
+    }
+    d.exec('COMMIT');
+  } catch (e) { d.exec('ROLLBACK'); throw e; }
+}
+
+// What's kept of a read list. Favourites that couldn't be read this time (null) stay as they were, and so does the
+// manga part when the manga list couldn't be read.
 const dataOf = (got, old = null) => ({ stats: got.stats, watching: got.watching, finished: got.finished,
   favorites: Array.isArray(got.favorites) ? got.favorites : old?.favorites || [],
-  seen: Array.isArray(got.seen) ? got.seen : old?.seen || null });
+  seen: Array.isArray(got.seen) ? got.seen : old?.seen || null,
+  manga: got.manga ? { ...got.manga, favorites: Array.isArray(got.manga.favorites) ? got.manga.favorites : old?.manga?.favorites || [] } : old?.manga || null });
 
 // Episodes watched on their linked lists that Lilin's own count doesn't have yet, for the profile's Episodes number.
 // lilinEpisodes: Map of title key → episodes watched here. A list entry Lilin knows (anime-map.js) counts only past
@@ -346,8 +506,11 @@ export function importedEpisodes(userId, lilinEpisodes = new Map()) {
   return total;
 }
 
+// Unlinking takes back the stars and thumbs the list's scores and manga put here (the ones nobody changed since).
 export function unlink(userId, service) {
   db().prepare('DELETE FROM anime_links WHERE user_id = ? AND service = ?').run(userId, service);
+  applyScores(userId);
+  dropMangaList(userId, service);
 }
 
 export async function sync(userId, service, { readers = READERS, now = Date.now() } = {}) {
@@ -355,9 +518,10 @@ export async function sync(userId, service, { readers = READERS, now = Date.now(
   if (!r) throw fail(404, `No ${NAMES[service] || 'anime'} account is linked.`);
   try {
     const got = await readers[service](r.username, { full: Boolean(r.show_full) });
-    db().prepare('UPDATE anime_links SET synced_at = ?, error = NULL, data = ?, full = ? WHERE user_id = ? AND service = ?')
-      .run(now, JSON.stringify(dataOf(got, parse(r.data))), r.show_full && got.full ? JSON.stringify(got.full) : null, userId, service);
-    likeFavorites(userId, got.favorites, { now });
+    db().prepare(`UPDATE anime_links SET synced_at = ?, error = NULL, data = ?, full = ?, manga_full = CASE WHEN ? THEN ? ELSE manga_full END
+      WHERE user_id = ? AND service = ?`).run(now, JSON.stringify(dataOf(got, parse(r.data))), r.show_full && got.full ? JSON.stringify(got.full) : null,
+      got.mangaFull || !r.show_full ? 1 : 0, r.show_full && got.mangaFull ? JSON.stringify(got.mangaFull) : null, userId, service);
+    brought(userId, service, got, now);
   } catch (e) {
     // the last good copy stays on the profile; the error is for the owner's editor
     db().prepare('UPDATE anime_links SET synced_at = ?, error = ? WHERE user_id = ? AND service = ?').run(now, text(e.message || e), userId, service);

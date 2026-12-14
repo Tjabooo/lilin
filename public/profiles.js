@@ -462,7 +462,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     anime(ctx, d) {
       const lists = (d.anime || []).filter((a) => a.stats);
       if (!lists.length) return d.me && !d.solo ? sectionBox('anime', T('Anime'), null, h('p', { class: 'pf-empty' }, T('Link your MyAnimeList or AniList in Edit profile and what you watch there shows up here.'))) : null;
-      return sectionBox('anime', T('Anime'), null, ...lists.map((a) => animeList(a, lists.length > 1, ctx)));
+      return sectionBox('anime', lists.some((a) => a.manga) ? T('Anime & manga') : T('Anime'), null, ...lists.map((a) => animeList(a, lists.length > 1, ctx)));
     },
     reviews(ctx, d) {
       const list = ctx.allReviews?.reviews || d.reviews?.reviews || [];
@@ -755,25 +755,37 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     } catch (err) { toast(err.message); btn.disabled = false; }
   }
 
+  // One linked list: its anime, then its manga (anime-lists.js reads both; the same parts switch off for both).
   function animeList(a, many, ctx) {
     const n = (v, digits = 0) => Number(v).toLocaleString(locale(), { maximumFractionDigits: digits });
-    const facts = (a.hidden || []).includes('stats') ? [] : [[T('Completed'), a.stats.completed], [T('Episodes'), a.stats.episodes], a.stats.days ? [T('Days'), a.stats.days, 1] : null, a.stats.mean ? [T('Mean score'), a.stats.mean, 1] : null].filter(Boolean);
-    const tile = (e) => h('li', {}, h('a', { class: 'pf-poster pf-anime-tile', href: e.url || a.url, target: '_blank', rel: 'noopener noreferrer', title: e.title, 'aria-label': e.title,
+    const off = (part) => (a.hidden || []).includes(part); // switched off in Edit profile → Anime lists
+    const facts = off('stats') ? [] : [[T('Completed'), a.stats.completed], [T('Episodes'), a.stats.episodes], a.stats.days ? [T('Days'), a.stats.days, 1] : null, a.stats.mean ? [T('Mean score'), a.stats.mean, 1] : null].filter(Boolean);
+    const m = a.manga;
+    const mangaFacts = !m || off('stats') || !m.stats?.count ? [] : [[T('Completed'), m.stats.completed], [T('Chapters'), m.stats.chapters], m.stats.mean ? [T('Mean score'), m.stats.mean, 1] : null].filter(Boolean);
+    const tile = (e, manga = false) => h('li', {}, h('a', { class: 'pf-poster pf-anime-tile', href: e.url || a.url, target: '_blank', rel: 'noopener noreferrer', title: e.title, 'aria-label': e.title,
       onclick: e.key ? (ev) => openAnimeTitle(ctx, e.key, ev) : null },
       e.cover ? h('img', { src: e.cover, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }) : h('span', { class: 'pf-poster-title' }, e.title),
       (e.progress || e.score) && h('span', { class: 'pf-anime-badge' },
-        e.progress && h('span', {}, e.episodes ? `${e.progress}/${e.episodes}` : T('Ep {0}', e.progress)),
+        e.progress && h('span', {}, e.episodes ? `${e.progress}/${e.episodes}` : manga ? T('Ch {0}', e.progress) : T('Ep {0}', e.progress)),
         e.score && h('span', {}, `★ ${n(e.score, 1)}`))));
-    const off = (part) => (a.hidden || []).includes(part); // switched off in Edit profile → Anime lists
-    const shelf = (title, list, part) => !off(part) && list.length > 0 && h('div', { class: 'pf-anime-shelf' }, h('h4', { class: 'pf-anime-sub' }, title), h('ul', { class: 'pf-strip' }, list.map(tile)));
+    const shelf = (title, list, part, manga = false) => !off(part) && list?.length > 0 && h('div', { class: 'pf-anime-shelf' }, h('h4', { class: 'pf-anime-sub' }, title), h('ul', { class: 'pf-strip' }, list.map((e) => tile(e, manga))));
+    const stats = (list) => list.length > 0 && h('dl', { class: 'pf-anime-stats' }, list.map(([label, v, digits]) => h('div', {}, h('dt', {}, label), h('dd', {}, n(v, digits)))));
     return h('div', { class: 'pf-anime' },
       h('p', { class: 'pf-anime-from' }, h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, many ? T('{0} on {1}', a.username, a.name) : T('From {0}', a.name)), icon('chevron')),
-      !off('stats') && h('dl', { class: 'pf-anime-stats' }, facts.map(([label, v, digits]) => h('div', {}, h('dt', {}, label), h('dd', {}, n(v, digits))))),
+      stats(facts),
       shelf(T('Favourites'), a.favorites || [], 'favorites'),
       shelf(T('Watching now'), a.watching || [], 'watching'),
       shelf(T('Finished lately'), a.finished || [], 'finished'),
       a.fullCount > 0 && h('button', { type: 'button', class: 'chip pf-anime-all', onclick: (e) => openAnimeList(ctx, a, e.currentTarget) },
-        T('See the full list ({0})', Number(a.fullCount).toLocaleString(locale()))));
+        T('See the full list ({0})', Number(a.fullCount).toLocaleString(locale()))),
+      m && h('div', { class: 'pf-anime-manga' },
+        h('p', { class: 'pf-anime-from' }, h('span', { class: 'pf-anime-kind' }, T('Manga')), h('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, T('Manga list on {0}', a.name)), icon('chevron')),
+        stats(mangaFacts),
+        shelf(T('Favourite manga'), m.favorites, 'favorites', true),
+        shelf(T('Reading now'), m.reading, 'watching', true),
+        shelf(T('Finished lately'), m.finished, 'finished', true),
+        m.fullCount > 0 && h('button', { type: 'button', class: 'chip pf-anime-all', onclick: (e) => openAnimeList(ctx, a, e.currentTarget, 'manga') },
+          T('See the full manga list ({0})', Number(m.fullCount).toLocaleString(locale())))));
   }
 
   // An anime-list entry Lilin has (anime-map.js gave it a title key) opens its title page here, not the anime site;
@@ -793,19 +805,22 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
   // The whole list (Show my full list in the editor), in the picker sheet: a tab per status, sort, and a search box
   // for long lists. Long tabs draw 150 rows at a time.
   const ANIME_STATUS = [['watching', T('Watching now')], ['completed', T('Completed')], ['paused', T('On hold')], ['dropped', T('Dropped')], ['planning', T('Plan to watch')]];
-  async function openAnimeList(ctx, a, opener) {
+  const MANGA_STATUS = [['watching', T('Reading now')], ['completed', T('Completed')], ['paused', T('On hold')], ['dropped', T('Dropped')], ['planning', T('Plan to read')]];
+  async function openAnimeList(ctx, a, opener, type = 'anime') {
+    const manga = type === 'manga';
     opener.disabled = true;
     let list;
-    try { list = await api(`/api/profiles/${ctx.data.person.id}/anime/${a.service}`); } catch (err) { toast(err.message); opener.disabled = false; return; }
+    try { list = await api(`/api/profiles/${ctx.data.person.id}/${type}/${a.service}`); } catch (err) { toast(err.message); opener.disabled = false; return; }
     opener.disabled = false;
     const entries = list.entries || [];
-    const counts = Object.fromEntries(ANIME_STATUS.map(([k]) => [k, entries.filter((e) => e.st === k).length]));
-    const statuses = ANIME_STATUS.filter(([k]) => counts[k]);
+    const STATUS = manga ? MANGA_STATUS : ANIME_STATUS;
+    const counts = Object.fromEntries(STATUS.map(([k]) => [k, entries.filter((e) => e.st === k).length]));
+    const statuses = STATUS.filter(([k]) => counts[k]);
     const st = { tab: statuses[0]?.[0] || 'completed', sort: 'recent', q: '', limit: 150 };
     const n = (v, digits = 0) => Number(v).toLocaleString(locale(), { maximumFractionDigits: digits });
     // the editor's look (.pf-editor): EVA heading, ticked tabs, framed search box; the sheet gets the editor's height
     const body = h('div', { class: 'pf-editor pf-al' });
-    const tabs = h('div', { class: 'pf-ed-tabs pf-al-tabs', role: 'tablist', 'aria-label': T('Anime list') });
+    const tabs = h('div', { class: 'pf-ed-tabs pf-al-tabs', role: 'tablist', 'aria-label': manga ? T('Manga list') : T('Anime list') });
     const search = h('input', { type: 'search', class: 'invite-note pf-al-search', placeholder: T('Search this list'), 'aria-label': T('Search this list'), autocomplete: 'off', enterkeyhint: 'search' });
     search.addEventListener('input', () => { st.q = search.value.trim().toLowerCase(); st.limit = 150; draw(); });
     const sorts = h('div', { class: 'pf-al-sort', role: 'group', 'aria-label': T('Sort') });
@@ -817,7 +832,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
         e.c ? h('img', { class: 'pf-al-cover', src: e.c, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }) : h('span', { class: 'pf-al-cover', 'aria-hidden': 'true' }),
         h('span', { class: 'pf-al-text' },
           h('span', { class: 'pf-al-title' }, e.t),
-          (e.p || e.e) && h('span', { class: 'pf-al-meta' }, e.e ? T('{0}/{1} eps', e.p || 0, e.e) : T('{0} eps', e.p)),
+          (e.p || e.e) && h('span', { class: 'pf-al-meta' }, manga ? (e.e ? T('{0}/{1} ch', e.p || 0, e.e) : T('{0} ch', e.p)) : e.e ? T('{0}/{1} eps', e.p || 0, e.e) : T('{0} eps', e.p)),
           pct > 0 && pct < 100 && h('span', { class: 'pf-al-bar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` }))),
         e.s ? h('span', { class: 'pf-al-score' }, n(e.s, 1)) : h('span', {})));
     };
@@ -834,7 +849,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       more.replaceChildren(shown.length > st.limit ? h('button', { type: 'button', class: 'chip', onclick: () => { st.limit += 150; draw(); } }, T('Show more ({0} left)', n(shown.length - st.limit))) : '');
     };
     body.append(
-      h('h2', { id: 'picker-title', class: 'pf-ed-heading' }, T('Anime list')),
+      h('h2', { id: 'picker-title', class: 'pf-ed-heading' }, manga ? T('Manga list') : T('Anime list')),
       h('p', { class: 'pf-al-from' }, h('span', {}, ctx.data.person.name), h('a', { href: list.url, target: '_blank', rel: 'noopener noreferrer' }, T('{0} on {1}', list.username, list.name))),
       tabs,
       h('div', { class: 'pf-al-tools' }, entries.length > 30 && search, sorts),

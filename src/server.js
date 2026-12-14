@@ -6597,7 +6597,7 @@ async function handleApi(req, res, url) {
         }
         return sendJson(res, 200, profileComments.list(user, target.id, { offset: Number(url.searchParams.get('offset')) || 0 }));
       }
-      if ((m = p.match(/^\/api\/profiles\/(?:(\d{1,9})|@([A-Za-z0-9._]{1,24}))(?:\/(diary|reviews|liked|banner|anime\/mal|anime\/anilist))?$/)) && req.method === 'GET') {
+      if ((m = p.match(/^\/api\/profiles\/(?:(\d{1,9})|@([A-Za-z0-9._]{1,24}))(?:\/(diary|reviews|liked|banner|anime\/mal|anime\/anilist|manga\/mal|manga\/anilist))?$/)) && req.method === 'GET') {
         const id = m[1] ? Number(m[1]) : profiles.idForHandle(m[2]);
         const target = id ? accounts.userById(id) : null;
         if (!target) throw new HttpError(404, 'No such profile.');
@@ -6623,9 +6623,9 @@ async function handleApi(req, res, url) {
           const page = profiles.likedBy(target.id, 25, offset, sight !== 'self');
           return sendJson(res, 200, { liked: await withCards(page.slice(0, 24)), more: page.length > 24 });
         }
-        // a linked anime list in full (anime-lists.js), when they chose to show it and the Anime section is on
-        if (m[3].startsWith('anime/')) {
-          const list = shown('anime') && animeLists.fullListOf(target.id, m[3].slice(6));
+        // a linked anime (or manga) list in full (anime-lists.js), when they chose to show it and the Anime section is on
+        if (m[3].startsWith('anime/') || m[3].startsWith('manga/')) {
+          const list = shown('anime') && animeLists.fullListOf(target.id, m[3].slice(6), m[3].slice(0, 5));
           if (!list) throw new HttpError(404, 'This list isn’t shown.');
           return sendJson(res, 200, list);
         }

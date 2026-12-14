@@ -1,5 +1,32 @@
 [
 {
+  "id": "2026-12-14-manga-lists",
+  "date": "2026-12-14",
+  "title": "Your manga from MyAnimeList and AniList",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Manga on your profile",
+      "text": "If you've linked MyAnimeList or AniList, your manga list now shows on your profile too, under your anime: what you're reading, what you finished lately, your favourites and a few numbers. Show my full list covers your manga as well."
+    },
+    {
+      "kind": "new",
+      "title": "Your manga comes into Comics",
+      "text": "Lilin looks for the manga on your list in Comics. Where it finds one, your place comes over (Continue reading picks up at the next chapter), what you're reading now gets followed, and favourites and 10/10 scores become a thumbs up. It never moves you backwards or changes a thumb you gave here yourself. It runs in the background, so a long list takes a while."
+    },
+    {
+      "kind": "new",
+      "title": "Your anime scores come too",
+      "text": "Scores on your anime list now show as stars on the shows and films Lilin has (10 is five stars). Stars you gave here yourself stay as they are, and unlinking takes the imported ones away again."
+    },
+    {
+      "kind": "improved",
+      "title": "Your lists count in your reading numbers",
+      "text": "The chapters, manga, manhwa and manhua numbers on your profile now include what your lists say you've read, without counting anything twice."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-front-phone",
   "date": "2026-12-14",
   "title": "Comics front page on phones",

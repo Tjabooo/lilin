@@ -1,4 +1,25 @@
 {
+  "2026-12-14-manga-lists": {
+    "title": "Din manga från MyAnimeList och AniList",
+    "items": {
+      "Manga on your profile": {
+        "title": "Manga på din profil",
+        "text": "Har du kopplat MyAnimeList eller AniList visas nu din mangalista på profilen också, under din anime: vad du läser, vad du läst ut nyligen, dina favoriter och några siffror. Visa hela min lista gäller din manga också."
+      },
+      "Your manga comes into Comics": {
+        "title": "Din manga följer med in i Lilin",
+        "text": "Lilin letar efter mangan på din lista under Manga. Där den hittar en följer din plats med (Fortsätt läsa tar vid på nästa kapitel), det du läser nu följs, och favoriter och betyget 10/10 blir en tumme upp. Den flyttar dig aldrig bakåt och ändrar aldrig en tumme du själv har gett här. Det sker i bakgrunden, så en lång lista tar en stund."
+      },
+      "Your anime scores come too": {
+        "title": "Dina animebetyg följer med",
+        "text": "Betygen på din animelista visas nu som stjärnor på serierna och filmerna Lilin har (10 är fem stjärnor). Stjärnor du själv har gett här står kvar, och tar du bort kopplingen försvinner de importerade igen."
+      },
+      "Your lists count in your reading numbers": {
+        "title": "Dina listor räknas i dina lässiffror",
+        "text": "Kapitlen och antalet manga, manhwa och manhua på din profil räknar nu med det dina listor säger att du har läst, utan att räkna något två gånger."
+      }
+    }
+  },
   "2026-12-14-comics-front-phone": {
     "title": "Mangas startsida på mobilen",
     "items": {
