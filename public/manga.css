@@ -775,7 +775,8 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-facts > :not(:last-child)::after { margin: 0 .45em; }
   .os-facts .os-link { text-underline-offset: 2px; }
   .os-sec-head { flex-wrap: nowrap; align-items: center; }
-  .os-h2 { font-size: 1.3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* long titles wrap to a second line instead of clipping (ebi 12-14: the EVA skin's flex heading lost the ellipsis) */
+  .os-h2, .os-side .os-h2 { font-size: 1.3rem; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
   .os-stamped { min-width: 0; }
   .os-sec-text { min-width: 0; }
   /* cover story on phones (ebi 12-14): about half a screen so the next row peeks out. Sharp cover on the left with the
