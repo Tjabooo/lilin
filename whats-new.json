@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-reading-numbers",
+  "date": "2026-12-14",
+  "title": "Reading on your profile",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Books, manga, manhwa, manhua and chapters in your numbers",
+      "text": "Your profile's numbers can now show books you've finished, how many manga, manhwa and manhua you've read, and comic chapters finished. Pick up to four in Edit profile → Numbers."
+    }
+  ]
+},
+{
   "id": "2026-12-14-webtoons-scroll",
   "date": "2026-12-14",
   "title": "Manhwa and manhua always scroll",

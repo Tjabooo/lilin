@@ -22,9 +22,10 @@ const GRADIENTS = ['ember', 'dusk', 'ocean', 'forest', 'rose', 'aurora', 'sunset
 // page colours (Look → Background → Colour): brights, then darks and pastels; the page is exactly the one picked
 const PAGE_COLORS = ['#ff4d1f', '#e5484d', '#ff6f91', '#d946ef', '#8b5cf6', '#4f6bff', '#0ea5e9', '#14b8a6', '#22c55e', '#a3e635', '#f5a524', '#94a3b8',
   '#0b0b0f', '#1b2a4a', '#1f3d2b', '#3b1028', '#f7f4ee', '#f3e6cf', '#f9c9d6', '#dcd0ff', '#c9efdc', '#cfe6ff'];
-const STAT_KEYS = ['films', 'filmsThisYear', 'shows', 'episodes', 'hours', 'reviews', 'likes'];
+const STAT_KEYS = ['films', 'filmsThisYear', 'shows', 'episodes', 'hours', 'reviews', 'likes', 'books', 'manga', 'manhwa', 'manhua', 'chapters'];
 const STATS_DEFAULT = ['films', 'filmsThisYear', 'episodes', 'hours'];
-const STAT_NAMES = { films: T('Films'), filmsThisYear: T('This year'), shows: T('Shows'), episodes: T('Episodes'), hours: T('Hours'), reviews: T('Reviews'), likes: T('Likes') };
+const STAT_NAMES = { films: T('Films'), filmsThisYear: T('This year'), shows: T('Shows'), episodes: T('Episodes'), hours: T('Hours'), reviews: T('Reviews'), likes: T('Likes'),
+  books: T('Books'), manga: T('Manga'), manhwa: T('Manhwa'), manhua: T('Manhua'), chapters: T('Chapters') };
 const MAX_STATUS = 80;
 const BANNER_MAX = 8 * 1024 * 1024;
 const HEX = /^#[0-9a-f]{6}$/;
@@ -331,7 +332,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
 
   // keys: which numbers they chose to show (Edit profile → Page → Numbers), up to four.
   function statsRow(s, keys = STATS_DEFAULT) {
-    const one = { films: T('Film'), shows: T('Show'), episodes: T('Episode'), hours: T('Hour'), reviews: T('Review'), likes: T('Like') };
+    const one = { films: T('Film'), shows: T('Show'), episodes: T('Episode'), hours: T('Hour'), reviews: T('Review'), likes: T('Like'), books: T('Book'), chapters: T('Chapter') };
     const list = (keys?.length ? keys : STATS_DEFAULT).filter((k) => STAT_KEYS.includes(k)).slice(0, 4);
     const tiles = list.map((k) => [s[k], s[k] === 1 && one[k] ? one[k] : STAT_NAMES[k]]);
     return h('dl', { class: 'pf-stats', style: `grid-template-columns:repeat(${tiles.length},minmax(0,1fr))` },

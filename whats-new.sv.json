@@ -1,4 +1,13 @@
 {
+  "2026-12-14-reading-numbers": {
+    "title": "Läsning på din profil",
+    "items": {
+      "Books, manga, manhwa, manhua and chapters in your numbers": {
+        "title": "Böcker, manga, manhwa, manhua och kapitel bland dina siffror",
+        "text": "Siffrorna på din profil kan nu visa böcker du har läst ut, hur många manga, manhwa och manhua du har läst och utlästa seriekapitel. Välj upp till fyra under Redigera profil → Siffror."
+      }
+    }
+  },
   "2026-12-14-webtoons-scroll": {
     "title": "Manhwa och manhua scrollas alltid",
     "items": {

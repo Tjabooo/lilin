@@ -26,6 +26,8 @@ import { database, userById, isRestricted } from './accounts.js';
 import { areFriends, friendIds, stateBetween } from './friends.js';
 import { validTitleKey, localDay } from './social.js';
 import * as letterboxd from './letterboxd.js';
+import { booksFinished } from './reading.js'; // Books and Comics: the reading numbers
+import { readTotals } from './manga.js';
 import * as animeLists from './anime-lists.js'; // linked MyAnimeList / AniList accounts: the Anime section
 import { listsOf } from './lists.js';
 import { hiddenKeys, hiddenList, NOT_HIDDEN, ensureTable as ensureHidden } from './profile-hidden.js'; // hide from profile
@@ -52,7 +54,7 @@ export const PATTERNS = ['none', 'dots', 'grid', 'stripes', 'grain', 'stars', 'h
 export const LOOK_DEFAULTS = { accent: null, banner: 'auto', gradient: 'ember', bannerKey: null, bannerImage: null, font: 'display', posters: 'soft', background: 'glow', align: 'center',
   bannerY: 28, upload: null, pageColor: null, pageColor2: null, pageGradient: true, frame: 'panel', pattern: 'none' };
 // Extras: a short status line (cleared after a day or a week if they like), which four numbers show, one pinned review.
-export const STATS = ['films', 'filmsThisYear', 'shows', 'episodes', 'hours', 'reviews', 'likes'];
+export const STATS = ['films', 'filmsThisYear', 'shows', 'episodes', 'hours', 'reviews', 'likes', 'books', 'manga', 'manhwa', 'manhua', 'chapters'];
 export const STATS_DEFAULT = ['films', 'filmsThisYear', 'episodes', 'hours'];
 export const MAX_STATS = 4;
 export const MAX_STATUS = 80;
@@ -559,7 +561,8 @@ export function recent(userId, limit = 8, hide = null) {
   }
 }
 
-// The numbers at the top: films and shows watched, episodes, hours, reviews and likes.
+// The numbers at the top: films and shows watched, episodes, hours, reviews and likes; books finished, manga, manhwa
+// and manhua read from, and comic chapters finished.
 export function stats(userId, now = Date.now()) {
   const w = watches(userId);
   const year = String(new Date(now).getFullYear());
@@ -571,7 +574,10 @@ export function stats(userId, now = Date.now()) {
   const seconds = db().prepare('SELECT COALESCE(SUM(seconds), 0) AS s FROM watch_log WHERE user_id = ?').get(userId).s;
   const reviews = db().prepare("SELECT COUNT(*) AS n FROM reviews WHERE user_id = ? AND text != ''").get(userId).n;
   const likes = db().prepare('SELECT COUNT(*) AS n FROM ratings WHERE user_id = ? AND value = 1').get(userId).n;
-  return { films: films.size, filmsThisYear: filmsThisYear.size, shows: shows.size, episodes: episodes.size, hours: Math.round(seconds / 3600), reviews, likes };
+  let books = 0, comics = { chapters: 0, manga: 0, manhwa: 0, manhua: 0 };
+  try { books = booksFinished(userId); } catch { /* Books off or not set up: 0 */ }
+  try { comics = readTotals(userId); } catch { /* Comics off or not set up: 0 */ }
+  return { films: films.size, filmsThisYear: filmsThisYear.size, shows: shows.size, episodes: episodes.size, hours: Math.round(seconds / 3600), reviews, likes, books, ...comics };
 }
 
 // How they give stars: counts for ½ to 5 in half stars (index 0 = ½, index 9 = 5), with the average.

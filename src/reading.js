@@ -125,6 +125,9 @@ export function markDone(user, kind, itemId, title) {
   db().prepare('INSERT OR IGNORE INTO read_done (user_id, kind, item_id, title, at) VALUES (?, ?, ?, ?, ?)').run(user.id, kind, itemId, String(title || '').slice(0, 300), Date.now());
 }
 
+// Books they've finished, ever (profile numbers, profiles.js).
+export const booksFinished = (userId) => db().prepare("SELECT COUNT(*) AS n FROM read_done WHERE user_id = ? AND kind = 'book'").get(userId).n;
+
 // Days in a row with at least a minute of reading, ending today (or yesterday: today isn't over yet).
 export function streakOf(days, today) {
   const set = new Set(days);

@@ -727,6 +727,17 @@ export async function chaptersRead(user, from, to) {
   const cards = await cardsFor(top.map((r) => r.manga_id)).catch(() => new Map());
   return { n, series: top.map((r) => ({ id: r.manga_id, title: cards.get(r.manga_id)?.title || '', cover: `/api/manga/cover/${r.manga_id}`, chapters: r.n })).filter((x) => x.title) };
 }
+// Profile numbers (profiles.js): chapters finished in all, and how many manga, manhwa and manhua they've read from
+// (a series counts once at least one chapter is finished; series whose type isn't known yet count in none).
+export function readTotals(userId) {
+  const out = { chapters: 0, manga: 0, manhwa: 0, manhua: 0 };
+  for (const r of db().prepare('SELECT manga_id, COUNT(*) AS n FROM manga_read WHERE user_id = ? AND done = 1 GROUP BY manga_id').all(userId)) {
+    out.chapters += r.n;
+    const k = String(kindMap().get(r.manga_id) || '').toLowerCase();
+    if (k in out && k !== 'chapters') out[k]++;
+  }
+  return out;
+}
 // Every followed series with its chapters in reading order (from Suwayomi's database: no source requests), and who
 // follows each.
 export async function followedSeries() {
