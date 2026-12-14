@@ -5,6 +5,10 @@
       "English dub comes back after an upgrade": {
         "title": "Engelsk dubb kommer tillbaka efter en uppgradering",
         "text": "När ett anime-avsnitt byttes mot en bättre kopia kunde det engelska ljudet försvinna på vägen. Nu hämtar Lilin dubben igen för de avsnitten, så engelska syns i Ljud-menyn och i nedladdningar till telefonen."
+      },
+      "Dubbed copies picked first": {
+        "title": "Dubbade kopior väljs först",
+        "text": "Om du valt en anime dubbad och ett avsnitt finns i två kopior spelar och laddar Lilin nu ner den med engelskt ljud."
       }
     }
   },

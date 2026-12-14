@@ -1694,7 +1694,9 @@ async function libraryView(user) {
     const entry = mediaKey && mine.get(mediaKey);
     const base = { ...rest, mediaKey, ...showOf.get(rest.id), ...filmOf.get(rest.id) };
     Object.assign(base, versions.versionInfo({ ...base, full }));
-    if (base.versionDubbed && wantsDub(user, base.filmTitle || base.title)) base.preferDub = true;
+    // Any copy with English audio counts, grafted ones too (2026-12-14: Solo Leveling E1-5 had the dub only on the
+    // older copy, and phones picked the undubbed upgrade).
+    if (hasDubAudio(full) && wantsDub(user, base.filmTitle || base.title)) base.preferDub = true;
     if (dubGraft.hasGraft(full)) base.dubGrafted = true;
     if (hasDubAudio(full)) base.hasDub = true; // the DUB mark on cards
     base.versionKey = versions.versionKey(base);
