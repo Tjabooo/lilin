@@ -198,6 +198,8 @@ export class TravelStore {
         user_id INTEGER NOT NULL, tmdb_id INTEGER, show TEXT NOT NULL, season INTEGER NOT NULL, episode INTEGER NOT NULL,
         quality TEXT NOT NULL, title TEXT NOT NULL, requested_at INTEGER NOT NULL,
         PRIMARY KEY (user_id, show, season, episode, quality));`);
+    // dub: the copy leads with the English dub instead of the original audio + burned-in subtitles (2026-12-14).
+    try { this.db.exec('ALTER TABLE travel ADD COLUMN dub INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
     fs.mkdirSync(dir, { recursive: true });
     this.cleanTemps();
   }
@@ -237,14 +239,16 @@ export class TravelStore {
     const { source } = await this.resolve(kind, id);
     let info = null;
     try { info = await probe(source); } catch { /* sizes unknown */ }
-    dub = dub && hasEnglishAudio(info?.streams);
+    // A dub to choose: an English track that isn't the main one (anime with Japanese first and a grafted dub).
+    const dubAvailable = hasEnglishAudio(info?.streams) && !isEnglish(pickAudio(info?.streams)[0]);
+    dub = dub && dubAvailable;
     const duration = Number(info?.format?.duration) || null;
     const audio = pickAudio(info?.streams).length || 1;
     const qualities = Object.entries(QUALITIES).filter(([, q]) => subsOutside || !q.onlySubsOutside).map(([quality, q]) => {
       const key = TravelStore.keyFor(source, quality, dub);
       return { quality, label: q.label, height: q.height, note: q.note, estimate: estimateBytes(duration, quality, audio), key, ...this.copyState(key) };
     });
-    return { duration, qualities };
+    return { duration, qualities, dubAvailable, dub };
   }
 
   // Ask for a copy (or several, a season). Each item: { kind, id, title }. Returns the rows made.
@@ -263,9 +267,9 @@ export class TravelStore {
       if (it.dub) { try { dub = hasEnglishAudio((await probe(source)).streams); } catch { /* unreadable: plain copy */ } }
       const key = TravelStore.keyFor(source, quality, dub);
       const title = String(it.title || path.basename(source, path.extname(source))).replace(/\s+/g, ' ').trim().slice(0, 160);
-      this.db.prepare(`INSERT INTO travel (user_id, kind, media_id, quality, title, copy_key, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, kind, media_id, quality) DO UPDATE SET title = excluded.title, copy_key = excluded.copy_key, requested_at = excluded.requested_at`)
-        .run(userId, it.kind, it.id, quality, title, key, this.now());
+      this.db.prepare(`INSERT INTO travel (user_id, kind, media_id, quality, title, copy_key, requested_at, dub) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, kind, media_id, quality) DO UPDATE SET title = excluded.title, copy_key = excluded.copy_key, requested_at = excluded.requested_at, dub = excluded.dub`)
+        .run(userId, it.kind, it.id, quality, title, key, this.now(), dub ? 1 : 0);
       this.failed.delete(key); // asking again retries
       if (!this.ready(key)) this.enqueue({ key, kind: it.kind, id: it.id, quality, title, dub });
       out.push(this.row(userId, it.kind, it.id, quality));

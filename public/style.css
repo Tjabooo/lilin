@@ -3494,6 +3494,10 @@ html.wrapped-on { overflow: hidden; }
 .travel-row .row-actions .chip:not(.travel-get) { min-height: 44px; height: auto; }
 .travel-note { font-size: 13px; line-height: 1.45; margin: 0 0 14px; }
 .travel-more { margin: -4px 0 14px; }
+.travel-audio { margin: 0 0 12px; }
+.travel-audio .segmented { display: flex; }
+.travel-audio .segmented button { flex: 1; }
+.travel-audio-note { font-size: 13px; line-height: 1.45; margin: 6px 0 0; }
 .travel-more > summary { cursor: pointer; font-size: 13px; padding: 6px 0; min-height: 32px; }
 .travel-more[open] > summary { margin-bottom: 8px; }
 

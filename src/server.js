@@ -3829,7 +3829,7 @@ const travelUrl = (row) => `/api/travel/file/${row.copy_key}/${encodeURIComponen
 function travelItem(row) {
   const copy = travel.copyState(row.copy_key);
   return { kind: row.kind, id: row.media_id, quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
-    title: row.title, requestedAt: row.requested_at, downloadedAt: row.downloaded_at ?? null, duration: row.duration ?? null,
+    title: row.title, requestedAt: row.requested_at, downloadedAt: row.downloaded_at ?? null, duration: row.duration ?? null, dub: Boolean(row.dub),
     estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null,
     saveUrl: copy.state === 'ready' ? saveLink(row.user_id, `t-${row.copy_key}`, travelName(row.title, row.quality)) : null };
 }
@@ -7823,15 +7823,19 @@ async function handleApi(req, res, url) {
     const served = converter.preferConverted(await sourceFile(m[1], m[2]));
     const subLangs = [...new Set(((await travelSource(m[1], m[2]).catch(() => null))?.subs || []).map((x) => x.lang))];
     const subsOutside = subLangs.length > 0 && !(await hasTextSubs(served));
-    const opts = await travel.options(m[1], m[2], { subsOutside, dub: wantsDub(user, infoFor(served)?.title) });
+    // Dub or sub: asked for in the sheet (?audio=), else what they picked for this anime before.
+    const asked = url.searchParams.get('audio');
+    const opts = await travel.options(m[1], m[2], { subsOutside, dub: asked === 'dub' || (asked !== 'sub' && wantsDub(user, infoFor(served)?.title)) });
     let size = null;
     try { size = (await fs.promises.stat(served)).size; } catch { /* gone */ }
     return sendJson(res, 200, {
       duration: opts.duration,
       qualities: opts.qualities.map(({ key, ...q }) => {
         const row = travel.row(user.id, m[1], m[2], q.quality);
-        return { ...q, mine: Boolean(row), url: row && q.state === 'ready' ? travelUrl(row) : null };
+        const mine = Boolean(row) && Boolean(row.dub) === opts.dub;
+        return { ...q, mine, url: mine && q.state === 'ready' ? travelUrl(row) : null };
       }),
+      audio: { available: opts.dubAvailable, choice: opts.dub ? 'dub' : 'sub' },
       // The file itself has no subtitles inside when they're saved beside it (anime MP4 copies): the sheet says so.
       original: { size, name: path.basename(served), subsOutside, url: `/api/media/${m[1]}/${m[2]}/original/${encodeURIComponent(path.basename(served))}`,
         saveUrl: saveLink(user.id, `${m[1]}-${m[2]}`, path.basename(served)) },
@@ -7857,8 +7861,15 @@ async function handleApi(req, res, url) {
         kind: String(it?.kind || ''), id: String(it?.id || ''), title: String(it?.title || '').slice(0, 160) }));
       if (!items.length) throw new HttpError(400, 'Nothing to copy.');
       for (const it of items) if (!['lib', 'dl'].includes(it.kind) || !/^[A-Za-z0-9_-]{1,1000}$/.test(it.id)) throw new HttpError(400, 'Invalid video.');
-      // Asked for this anime dubbed: the copy starts on English (travel.js pickAudio).
-      for (const it of items) it.dub = wantsDub(user, infoFor(await sourceFile(it.kind, it.id).catch(() => ''))?.title);
+      // Dub or sub picked in the sheet (and remembered for the anime, like the player's Audio menu), else what they
+      // picked before: a dub copy starts on English (travel.js pickAudio), a sub copy has the subtitles drawn in.
+      const audio = ['dub', 'sub'].includes(body.audio) ? body.audio : null;
+      for (const it of items) {
+        const title = infoFor(await sourceFile(it.kind, it.id).catch(() => ''))?.title;
+        it.dub = audio ? audio === 'dub' : wantsDub(user, title);
+        const ctx = audio && title ? anime.contextForTitle(title) : null;
+        if (ctx && wantsDub(user, title) !== it.dub) rememberDub(user, ctx.type, ctx.id, it.dub);
+      }
       try { await travel.request(user.id, items, quality); } catch (e) { throw e instanceof HttpError ? e : new HttpError(e.status || 500, e.message); }
       activity.record(req, 'travel', `${items.length === 1 ? items[0].title || 'a video' : `${items.length} videos`} for a phone (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
     }

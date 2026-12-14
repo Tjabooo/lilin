@@ -811,10 +811,19 @@ function travelLink(url, label = T('Download'), saveUrl = null) {
       try { await navigator.clipboard.writeText(full); toast(T('Link copied. Paste it in Safari to download.')); } catch { toast(full); }
     } }, T('Copy link')));
 }
-async function askTravel(items, quality, btn) {
+// Anime with an English dub: a phone copy is either the dub, or the original audio with the subtitles drawn into the
+// picture (ebi 2026-12-14: say which one you're getting). The pick is remembered for the anime, like the player's.
+function travelAudioPick(choice, onPick) {
+  return h('div', { class: 'travel-audio' },
+    segmented([['dub', T('Dub')], ['sub', T('Sub')]], choice, onPick, T('Audio')),
+    h('p', { class: 'muted travel-audio-note' }, choice === 'dub'
+      ? T('English audio, no subtitles on the picture. The original audio comes along as a second track.')
+      : T('Original audio with English subtitles burned into the picture.')));
+}
+async function askTravel(items, quality, btn, audio = null) {
   if (btn) btn.disabled = true;
   try {
-    travelView.items = (await api('/api/travel', jsonPost({ items, quality }))).items;
+    travelView.items = (await api('/api/travel', jsonPost({ items, quality, ...(audio ? { audio } : {}) }))).items;
     travelView.loaded = true;
     return true;
   } catch (err) { toast(err.message); return false; } finally { if (btn) btn.disabled = false; }
@@ -831,21 +840,22 @@ function subLanguage(code) {
 function openTravel(file, opener) {
   const f = { ...file, kind: file.kind || 'lib' };
   const id = mediaId(f), title = travelTitle(f);
-  let data = null, error = null;
+  let data = null, error = null, audio = null;
   const base = `/api/media/${f.kind}/${encodeURIComponent(id)}/travel`;
   const fetchOptions = async () => {
-    try { data = await api(base); error = null; } catch (err) { error = err.message; }
+    try { data = await api(audio ? `${base}?audio=${audio}` : base); error = null; } catch (err) { error = err.message; }
     if (travelView.open === draw) draw();
   };
   function draw() {
+    const choice = data?.audio?.available ? data.audio.choice : null;
     const rows = !data ? [h('li', { class: 'searching', role: 'status' }, error || T('Working out the sizes…'))]
       : [...data.qualities.map((q) => {
-        const mine = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === q.quality);
+        const mine = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === q.quality && (!choice || Boolean(i.dub) === (choice === 'dub')));
         const item = { ...q, ...(mine || {}) };
         const action = item.state === 'ready' && mine?.url ? travelLink(mine.url, undefined, mine.saveUrl)
           : item.state === 'making' || item.state === 'queued' ? null
             : h('button', { type: 'button', class: 'chip', onclick: async (e) => {
-              if (await askTravel([{ kind: f.kind, id, title }], q.quality, e.currentTarget)) fetchOptions();
+              if (await askTravel([{ kind: f.kind, id, title }], q.quality, e.currentTarget, choice)) fetchOptions();
             } }, item.state === 'ready' ? T('Get it') : item.state === 'failed' ? T('Try again') : T('Make it'));
         return h('li', { class: 'row travel-row' },
           h('div', { class: 'row-text' },
@@ -877,6 +887,7 @@ function openTravel(file, opener) {
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),
       h('p', { class: 'muted picker-sub' }, title),
+      choice ? travelAudioPick(choice, (key) => { audio = key; data = { ...data, audio: { ...data.audio, choice: key } }; draw(); fetchOptions(); }) : '',
       h('ul', { class: 'rows travel-list' }, rows),
       more,
       h('p', { class: 'muted travel-note' }, T('Copies are made on the server first, so you can close this and come back (with notifications on, you’ll hear when one is ready). They play in your phone’s own video player, subtitles included, and stay here for a week after your last download.')),
@@ -891,16 +902,25 @@ function openTravel(file, opener) {
 // A whole season in one go: pick a size, then the list shows each episode as it's made.
 function openTravelSeason(files, label, opener) {
   const items = files.map((f) => ({ kind: 'lib', id: f.id, title: travelTitle(f) }));
+  // Dub or sub, read from one dubbed episode (the server falls back to the plain copy where an episode has no dub).
+  let choice = null;
+  const dubbed = files.find((f) => isDubbedCopy(f));
+  if (dubbed) {
+    api(`/api/media/lib/${encodeURIComponent(dubbed.id)}/travel`).then((d) => {
+      if (d?.audio?.available && !choice) { choice = d.audio.choice; if (travelView.open === draw) draw(); }
+    }).catch(() => {});
+  }
   function draw() {
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Season to phone')),
       h('p', { class: 'muted picker-sub' }, (items.length === 1 ? T('{0} · {1} episode', label, items.length) : T('{0} · {1} episodes', label, items.length))),
+      choice ? travelAudioPick(choice, (key) => { choice = key; draw(); }) : '',
       h('ul', { class: 'rows travel-list' }, ['small', 'standard'].map((quality) => {
         const q = quality === 'small' ? { label: T('Small · 480p'), note: T('About 230 MB per half hour') } : { label: T('Standard · 720p'), note: T('About 520 MB per half hour') };
         return h('li', { class: 'row travel-row' },
           h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, T(q.label)), h('div', { class: 'row-meta' }, h('span', {}, q.note ? T(q.note) : ''))),
           h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'chip', onclick: async (e) => {
-            if (await askTravel(items, quality, e.currentTarget)) openTravelList();
+            if (await askTravel(items, quality, e.currentTarget, choice)) openTravelList();
           } }, T('Make them'))));
       })),
       h('p', { class: 'muted travel-note' }, T('Episodes are made one at a time. Each gets its own Download button in the list when it’s ready.')));
@@ -936,7 +956,7 @@ function travelRows(items, redraw) {
   return items.map((item) => h('li', { class: 'row travel-row' },
     h('div', { class: 'row-text' },
       h('div', { class: 'row-title' }, item.title),
-      h('div', { class: `row-meta${item.state === 'failed' ? ' is-error' : ''}` }, [item.label && T(item.label), sizeWords(item, fmtBytes), stateWords(item),
+      h('div', { class: `row-meta${item.state === 'failed' ? ' is-error' : ''}` }, [item.label && T(item.label), item.dub && T('Dub'), sizeWords(item, fmtBytes), stateWords(item),
         item.downloadedAt && T('Downloaded')].filter(Boolean).map((t) => h('span', {}, t))),
       travelProgress(item)),
     h('div', { class: 'row-actions' },
