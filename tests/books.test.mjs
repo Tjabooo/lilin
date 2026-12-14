@@ -12,6 +12,7 @@ import {
 } from '../src/book-sources.js';
 import { openZip, parseEpub, chapterHtml, parseText, textChapterHtml, pdfString, parsePdf, nameFromFile, joinPath, usableTitle } from '../src/book-files.js';
 import { safeName, seriesFromTitle } from '../src/books.js';
+import { pickArt, normTitle, storeFor } from '../src/book-art.js';
 import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES } from '../src/book-catalogue.js';
 import { percentOf, resolveHref, cleanPrefs, bytes, hueOf, groupSeries, seriesKey } from '../public/books.js';
 
@@ -403,4 +404,21 @@ test('Project Gutenberg OPDS search results become book records (classics come f
   assert.deepEqual([got[0].id, got[0].format, got[0].download_url], ['84', 'epub', 'https://pg.example/ebooks/84.epub3.images']);
   assert.equal(got[1].title, 'Pride & Prejudice');
   assert.deepEqual(got[1].authors, ['Jane Austen']);
+});
+
+test('covers from Apple Books: same title and author, never a summary, the big size', () => {
+  const art = (n) => `https://is1-ssl.mzstatic.com/image/thumb/Publication${n}/x/cover.jpg/100x100bb.jpg`;
+  const results = [
+    { trackName: 'Study Guide to Franny and Zooey', artistName: 'Intelligent Education', artworkUrl100: art(1) },
+    { trackName: 'Summary of Atomic Habits', artistName: 'James Clear & Someone', artworkUrl100: art(2) },
+    { trackName: 'Franny and Zooey', artistName: 'Someone Else', artworkUrl100: art(3) },
+    { trackName: 'Franny and Zooey', artistName: 'J. D. Salinger', artworkUrl100: art(4) },
+  ];
+  assert.equal(pickArt(results, 'Franny and Zooey', 'J. D. Salinger'), 'https://is1-ssl.mzstatic.com/image/thumb/Publication4/x/cover.jpg/600x900bb.jpg');
+  assert.equal(pickArt(results, 'Atomic Habits', 'James Clear'), null);
+  assert.equal(pickArt([{ trackName: 'X', artistName: 'Y', artworkUrl100: 'https://evil.example/a/100x100bb.jpg' }], 'X', 'Y'), null);
+  assert.equal(normTitle('The Hobbit: or There and Back Again (Illustrated)'), 'hobbit');
+  assert.equal(normTitle('Pride & Prejudice'), 'pride and prejudice');
+  assert.equal(storeFor('swe'), 'se');
+  assert.equal(storeFor('any'), 'us');
 });

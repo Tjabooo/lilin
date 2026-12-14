@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-covers",
+  "date": "2026-12-14",
+  "title": "Books: sharper covers",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Real book covers",
+      "text": "Book covers now come from the publisher’s own artwork where it exists, instead of blurry scans. Discover swaps them in as it finds them, so a cover can change the next time you open a list."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-format-first",
   "date": "2026-12-14",
   "title": "Books: see the file type first",

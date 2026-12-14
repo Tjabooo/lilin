@@ -21,6 +21,7 @@ import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
+import { betterCover, findCover } from './book-art.js';
 import { parseEpub, parseText, parsePdf, chapterHtml, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { shrink } from './manga.js';
 import { markDone } from './reading.js';
@@ -65,6 +66,8 @@ const db = () => {
     for (const [col, type] of [['ol_id', 'TEXT'], ['rating', 'REAL'], ['rating_count', 'INTEGER'], ['series', 'TEXT'], ['series_pos', 'REAL'], ['meta_at', 'INTEGER']]) {
       if (!have.has(col)) d.exec(`ALTER TABLE books ADD COLUMN ${col} ${type}`);
     }
+    // 2026-12-14: covers come from Apple Books first now (book-art.js): make every library cover again, once.
+    if (!have.has('art_v')) d.exec('ALTER TABLE books ADD COLUMN art_v INTEGER NOT NULL DEFAULT 1; UPDATE books SET has_cover = 0, looked = 0');
     d.exec('CREATE INDEX IF NOT EXISTS books_ol ON books (ol_id)');
     // The furthest chapter someone has opened (friends' shared notes show up to there: reading.js).
     if (!d.prepare('PRAGMA table_info(book_progress)').all().some((c) => c.name === 'furthest')) {
@@ -319,7 +322,7 @@ export function queueMeta() {
 }
 
 // ---------- covers ----------
-// Discover's cover for books fetched from a source, else the EPUB's own, else the source's cover, else Open Library (once per book). Shrunk to 360 px JPEGs in
+// Apple Books' publisher artwork (book-art.js), else Discover's cover for books fetched from a source, else the EPUB's own, else the source's cover, else Open Library (once per book). Shrunk to 360 px JPEGs in
 // CACHE_DIR/book-covers. has_cover: 0 not tried yet, 1 there, -1 none to be found.
 let coverBusy = false;
 function queueCovers() {
@@ -345,6 +348,9 @@ async function fetchImage(url) {
 }
 async function makeCover(row) {
   let img = null;
+  // The publisher's artwork from Apple Books first (book-art.js): sharper than scans, and the real cover.
+  const better = await findCover(row.title, authorsOf(row)[0] || '', row.language).catch(() => null);
+  if (better) img = await fetchImage(better);
   // Fetched from Discover: the cover people picked it by, not whatever the file's edition has inside.
   if (row.source && row.cover_url) img = await fetchImage(row.cover_url);
   if (!img && row.format === 'epub' && !row.broken) {
@@ -741,28 +747,30 @@ function inLibraryByWork(user) {
   const mine = shelfIds(user);
   return new Map(db().prepare("SELECT ol_id, id FROM books WHERE ol_id IS NOT NULL AND ol_id <> ''").all().filter((r) => mine.has(r.id)).map((r) => [r.ol_id, r.id]));
 }
-const shown = (have) => (c) => ({ ...c, cover: artUrl(c.cover_url), inLibrary: have.get(c.id) || null });
-const showAll = (list, user) => { const f = shown(inLibraryByWork(user)); return list.map(f); };
+// The cover: Apple Books' publisher artwork once it's been looked up (book-art.js), Open Library's until then.
+const shown = (have, lang) => (c) => ({ ...c, cover: artUrl(betterCover(c.title, c.authors?.[0], lang) || c.cover_url), inLibrary: have.get(c.id) || null });
+const showAll = (list, user, lang) => { const f = shown(inLibraryByWork(user), lang); return list.map(f); };
 
 // lang: the reading language picked in Discover (book-catalogue.js LANGS, or 'any'; English when unknown).
 export async function catalogueHome(lang, user = null) {
   const d = await catalogue.home(catalogue.cleanLang(lang));
   const src = activeSource();
-  return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(d.hero, user), top: showAll(d.top, user), trending: showAll(d.trending, user),
-    rows: d.rows.map((r) => ({ ...r, items: showAll(r.items, user) })) };
+  return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(d.hero, user, d.lang), top: showAll(d.top, user, d.lang), trending: showAll(d.trending, user, d.lang),
+    rows: d.rows.map((r) => ({ ...r, items: showAll(r.items, user, d.lang) })) };
 }
 export async function catalogueGenre(id, sort, page, lang, user = null) {
   const d = await catalogue.genre(String(id || ''), String(sort || 'popular'), page, catalogue.cleanLang(lang));
-  return { ...d, items: showAll(d.items, user) };
+  return { ...d, items: showAll(d.items, user, catalogue.cleanLang(lang)) };
 }
 export async function catalogueSearch(q, page, lang, user = null) {
   const d = await catalogue.search(q, page, catalogue.cleanLang(lang));
-  return { ...d, items: showAll(d.items, user) };
+  return { ...d, items: showAll(d.items, user, catalogue.cleanLang(lang)) };
 }
 export async function catalogueBook(id, lang, user = null) {
   const d = await catalogue.details(String(id || ''), catalogue.cleanLang(lang));
   const have = inLibraryByWork(user);
-  return { book: { ...shown(have)(d), seriesBooks: d.seriesBooks.map(shown(have)) } };
+  const l = catalogue.cleanLang(lang);
+  return { book: { ...shown(have, l)(d), seriesBooks: d.seriesBooks.map(shown(have, l)) } };
 }
 
 // Is there a copy of this catalogue book at the book source? Searches the source for its title and author and

@@ -31,6 +31,12 @@ Gutenberg text's header, else the file name: `Author - Title.epub` works). Files
 one from [Open Library](https://openlibrary.org) once (`BOOKS_LOOKUP=off` turns that off). Covers are shrunk to
 360 px JPEGs in `CACHE_DIR/book-covers`.
 
+Covers come from the Apple Books store first (the free iTunes Search API, no key): the publisher's artwork,
+matched by title and author's surname, summaries and study guides skipped, from the store for the reading
+language (`sv` → Sweden). Lookups run one every 3.2 s and are remembered in the database (misses for 30 days);
+Discover shows Open Library's cover until a card's lookup is done. `BOOK_ART=off` (or `BOOKS_LOOKUP=off`) turns
+it off; `BOOK_ART_API` points it at another iTunes-compatible address.
+
 ## Book sources
 
 Discover talks to one **book source** at a time, picked with `BOOK_PROVIDER`. Every source implements the same

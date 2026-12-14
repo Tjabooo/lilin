@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-covers": {
+    "title": "Böcker: skarpare omslag",
+    "items": {
+      "Real book covers": {
+        "title": "Riktiga bokomslag",
+        "text": "Bokomslagen kommer nu från förlagets egna bild där den finns, i stället för suddiga inskanningar. Upptäck byter in dem allt eftersom de hittas, så ett omslag kan ändras nästa gång du öppnar en lista."
+      }
+    }
+  },
   "2026-12-14-books-format-first": {
     "title": "Böcker: se filtypen först",
     "items": {
