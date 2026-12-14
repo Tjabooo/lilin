@@ -30,6 +30,15 @@
         if (t.icon) document.getElementById('favicon').href = t.icon; // the tab icon in the theme's colours
       }
     } catch { /* first visit, or storage blocked: default colours */ }
+    // Lilin experiences (skins): one look over the same layout. PHASE LOCK is the default; the others are owner
+    // previews for now (You -> Appearance, or ?skin=NAME once on a device). Skin files: public/skins/NAME.css + .js
+    try {
+      const SKINS = ['phase', 'classic', 'cinema', 'videostore', 'magazine', 'compact'];
+      const asked = new URLSearchParams(location.search).get('skin');
+      if (SKINS.includes(asked)) localStorage.setItem('lilin:skin', asked);
+      const saved = localStorage.getItem('lilin:skin');
+      document.documentElement.dataset.skin = SKINS.includes(saved) ? saved : 'phase';
+    } catch { document.documentElement.dataset.skin = 'phase'; }
     // The page below is written in English: keep it hidden until i18n.js has put it in Swedish (never for long).
     try {
       const wanted = localStorage.getItem('lilin:lang') || (document.cookie.match(/(?:^|;\s*)lilin_lang=(\w+)/) || [])[1] || (/^sv\b/i.test(navigator.language) ? 'sv' : 'en');
@@ -74,7 +83,18 @@
   <link rel="stylesheet" href="/pulse.css"><!-- pulse: House → Pulse (playback health) and the drives' fill forecast -->
   <link rel="stylesheet" href="/together.css"><!-- together: watch-along pacts with a friend -->
   <link rel="stylesheet" href="/doze.css"><!-- doze: Still watching? and the You dozed off offers -->
-  <link rel="stylesheet" href="/phase.css"><!-- PHASE LOCK look: after every other stylesheet -->
+  <link rel="stylesheet" href="/phase.css" id="skin-phase"><!-- PHASE LOCK look: after every other stylesheet -->
+  <script>
+    // Another skin: PHASE LOCK's sheet is switched off and the skin's own sheet takes its place (same spot in the cascade)
+    (() => {
+      const skin = document.documentElement.dataset.skin;
+      if (!skin || skin === 'phase') return;
+      document.getElementById('skin-phase').media = 'not all';
+      const l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = `/skins/${skin}.css`; l.id = 'skin-css';
+      document.getElementById('skin-phase').after(l);
+    })();
+  </script>
   <link rel="stylesheet" href="/ph-select.css"><!-- dropdowns: Lilin's own picker instead of the device menu -->
 </head>
 <body>
@@ -405,6 +425,10 @@
 
   <script type="module" src="/ph-select.js"></script><!-- every <select> gets the themed picker -->
   <script type="module" src="/app.js"></script>
-  <script type="module" src="/phase.js"></script><!-- PHASE LOCK motion layer -->
+  <script type="module">
+    // the skin's motion layer: phase.js for PHASE LOCK, public/skins/NAME.js for the others
+    const skin = document.documentElement.dataset.skin;
+    import(skin === 'phase' ? '/phase.js' : `/skins/${skin}.js`).catch((e) => console.warn('skin', skin, e));
+  </script>
 </body>
 </html>

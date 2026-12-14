@@ -10199,6 +10199,35 @@ function appearanceSection() {
     h('p', { class: 'set-hint' }, T('Only changes how Lilin looks for you, on every device you use.')),
     grid,
     editor,
+    ...(state.me?.isOwner ? experienceSection() : []),
+  ];
+}
+
+// Lilin experiences (skins): the same app in another look. Owner preview for now; the choice lives on this device only
+// (localStorage lilin:skin, read by index.html's boot script) and needs a reload, since a skin's motion layer can't unload.
+const SKINS = [
+  ['phase', 'PHASE LOCK', 'Signals, readouts and hard cuts'],
+  ['classic', 'Classic', 'Calm and minimal, like it used to be'],
+  ['cinema', 'Cinema', 'A dark theatre with big posters'],
+  ['videostore', 'Video store', 'Tape spines, staff picks and scanlines'],
+  ['magazine', 'Magazine', 'Big type and editorial pages'],
+  ['compact', 'Compact', 'Dense lists with all the facts'],
+];
+function experienceSection() {
+  const now = document.documentElement.dataset.skin || 'phase';
+  const pick = (key) => {
+    if (key === now) return;
+    try { localStorage.setItem('lilin:skin', key); } catch { /* blocked */ }
+    location.reload();
+  };
+  return [
+    h('h3', { class: 'set-head' }, T('Experience'), ' ', h('span', { class: 'chip' }, T('In preview'))),
+    h('p', { class: 'set-hint' }, T('Only owners see this for now. Switches the look on this device; the page reloads.')),
+    h('div', { class: 'skin-picks', role: 'radiogroup', 'aria-label': T('Experience') },
+      SKINS.map(([key, name, line]) => h('button', {
+        type: 'button', class: 'skin-pick', role: 'radio', 'aria-checked': String(key === now), 'data-skin-pick': key,
+        onclick: () => pick(key),
+      }, h('strong', {}, key === 'phase' ? name : T(name)), h('span', {}, T(line))))),
   ];
 }
 
