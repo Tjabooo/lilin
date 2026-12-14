@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-popular-cards",
+  "date": "2026-12-14",
+  "title": "Popular on Lilin in Comics, tidied",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Popular on Lilin in Comics looks like the one for films and shows",
+      "text": "The Popular on Lilin row in Comics now uses the same cards as Discover: a plain cover, the title, and the faces of who liked or read it with a short line under. Rows in Comics also fade out at the edge instead of cutting a cover in half."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-tiles",
   "date": "2026-12-14",
   "title": "Chapter tiles",
