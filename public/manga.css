@@ -216,7 +216,11 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-s-hero .mg-kind { display: none; } /* the line over the title says it already */
 .mg-s-info { grid-area: info; min-width: 0; display: grid; gap: var(--s2); }
 .mg-s-do { grid-area: do; min-width: 0; display: grid; gap: var(--s3); }
-.mg-s-do .mg-rate .rate-row { margin: 0; }
+.mg-s-row .rate-row { display: contents; } /* thumbs sit in the Follow row (social.js rateRow) */
+.mg-s-row .liked-by { flex-basis: 100%; order: 9; min-width: 0; }
+.mg-s-row .liked-by:has(.liked-text:empty) { display: none; }
+.mg-s-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+.mg-s-score { color: var(--text); }
 .mg-s-actions { flex-direction: column; align-items: flex-start; margin: 0; }
 .mg-s-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .mg-s-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 13px; color: var(--text-2); }
@@ -235,7 +239,8 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-s-info .mg-kicker { letter-spacing: .1em; }
   .mg-s-actions { align-items: stretch; }
   .mg-s-actions > .btn-primary { width: 100%; justify-content: center; }
-  .mg-s-row { flex-wrap: nowrap; }
+  .mg-s-row { flex-wrap: wrap; }
+  .mg-s-row .thumb { flex: none; }
   .mg-s-row > .chip { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mg-s-row > .icon-btn { flex: none; }
   /* Genres: one row you swipe, not a block */
@@ -889,7 +894,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-st-who { position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; line-height: 0; }
 .mg-st-who .face { box-shadow: 0 0 0 2px var(--velvet); }
 .mg-st-tip {
-  position: absolute; bottom: 30px; transform: translateX(-50%); padding: 4px 9px; white-space: nowrap; pointer-events: none;
+  position: absolute; top: 0; transform: translateX(-50%); padding: 4px 9px; white-space: nowrap; pointer-events: none;
   font-size: 12px; font-weight: 700; color: var(--velvet); background: var(--text); border-radius: 6px; z-index: 2;
 }
 .mg-st-tip[hidden] { display: none; }
@@ -899,3 +904,36 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 /* comics found from the app's top search box: what was searched, and a way out to everything (ebi 12-14) */
 .mg-qbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); margin: 0 0 var(--s4); }
 .mg-q { margin: 0; min-width: 0; font: 600 15px/1.3 var(--display); color: var(--text-2); overflow-wrap: anywhere; }
+
+/* the strip stays at the top while the chapters scroll under it; the bracket marks what's on screen */
+.mg-chstrip {
+  position: sticky; top: var(--safe-top, 0px); z-index: 4; background: var(--velvet);
+  box-shadow: calc(-1 * var(--gutter)) 0 0 var(--velvet), var(--gutter) 0 0 var(--velvet), 0 calc(-1 * var(--safe-top, 0px)) 0 var(--velvet);
+}
+.mg-st-bar { position: relative; }
+.mg-st-view {
+  position: absolute; top: -4px; bottom: -4px; min-width: 6px; border: 1.5px solid var(--text); border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .35); pointer-events: none; transition: left 80ms linear, width 80ms linear;
+}
+.mg-st-view[hidden] { display: none; }
+
+/* chapter tiles */
+.mg-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; }
+.mg-tile button {
+  position: relative; overflow: hidden; width: 100%; height: 46px; display: grid; place-items: center; padding: 0 2px;
+  font: 700 14px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--text);
+  background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-sm, 8px);
+}
+.mg-tile button:active { transform: scale(.95); }
+.mg-tile.done button { color: var(--velvet); background: var(--mg-accent); border-color: transparent; }
+.mg-tile.part button { border-color: color-mix(in srgb, var(--mg-accent) 55%, transparent); }
+.mg-tile.part i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--mg-accent); }
+.mg-tile.here button { box-shadow: 0 0 0 2px var(--velvet), 0 0 0 4px var(--text); z-index: 1; }
+.mg-tile.kept button::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .7; }
+.mg-tile.mg-flash button { animation: mg-flash 1.6s var(--ease-out); }
+
+/* the docked Continue says the page, with a hairline of how far into the chapter */
+.mg-dock .btn-primary { position: relative; overflow: hidden; }
+.mg-dock-page { font-weight: 600; font-size: 13px; opacity: .8; white-space: nowrap; }
+.mg-dock-page::before { content: "·"; margin: 0 6px 0 2px; }
+.mg-dock-fill { position: absolute; left: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / .55); pointer-events: none; }

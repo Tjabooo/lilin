@@ -24,6 +24,8 @@ const SVG = {
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5v14l11-7z" fill="currentColor" stroke="none"/></svg>',
   dots: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>',
+  list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5h11.5M8.5 12h11.5M8.5 17.5h11.5"/><circle cx="4.75" cy="6.5" r="1"/><circle cx="4.75" cy="12" r="1"/><circle cx="4.75" cy="17.5" r="1"/></svg>',
 };
 const svg = (name, cls = 'mg-ico') => { const s = document.createElement('span'); s.className = cls; s.innerHTML = SVG[name]; return s; };
 
@@ -1104,6 +1106,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function renderSheet(s) {
     const d = s.data;
     const m = d?.series || s.hint;
+    const meta = d ? descMeta(d.series.description) : null;
     const close = h('button', { type: 'button', class: 'mg-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back'));
     const top = h('div', { class: 'mg-s-top' },
       h('img', { class: 'mg-s-bg', src: m.cover, alt: '', decoding: 'async' }),
@@ -1113,8 +1116,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('div', { class: 'mg-s-info' },
           h('p', { class: 'mg-kicker' }, [m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
           h('h2', { class: 'mg-s-title' }, m.title),
-          d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, samePeople([d.series.author, d.series.artist].filter(Boolean).map(personName)).join(' · ')) : null),
-        d ? h('div', { class: 'mg-s-do' }, actions(s), thumbs(s), readersRow(s)) : null));
+          d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, samePeople([d.series.author, d.series.artist].filter(Boolean).map(personName)).join(' · ')) : null,
+          meta && (meta.score || meta.year) ? h('p', { class: 'mg-s-meta' },
+            meta.score ? h('span', { class: 'mg-s-score', title: meta.votes ? T('{0} from {1} ratings', meta.score, meta.votes) : null }, '★ ', meta.score) : null,
+            meta.year ? h('span', {}, meta.year) : null) : null),
+        d ? h('div', { class: 'mg-s-do' }, actions(s), readersRow(s)) : null));
     coverTint(s, m.cover);
     const kids = [top];
     const alts = d?.alts?.length ? d.alts : null;
@@ -1136,8 +1142,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     }
     else if (d) {
       if (d.series.genres.length) kids.push(h('ul', { class: 'mg-genres' }, d.series.genres.slice(0, 12).map((g) => h('li', {}, g))));
-      if (d.series.description) {
-        const desc = plainDesc(d.series.description);
+      if (meta.text) {
+        const desc = meta.text;
         const p = h('p', { class: 'mg-desc clamp' }, desc);
         const more = h('button', { type: 'button', class: 'mg-link', onclick: () => { p.classList.toggle('clamp'); more.textContent = p.classList.contains('clamp') ? T('More') : T('Less'); } }, T('More'));
         kids.push(h('div', { class: 'mg-desc-wrap' }, p, desc.length > 240 ? more : null));
@@ -1145,11 +1151,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       kids.push(chapterList(s));
     }
     // Phones: once Continue scrolls out of sight, a copy waits at the bottom of the screen (thumb reach).
-    const dockBtn = d && readButton(s);
+    const dockBtn = d && readButton(s, { dock: true });
     if (dockBtn) kids.push(h('div', { class: 'mg-dock' }, dockBtn));
     s.el.replaceChildren(h('div', { class: 'mg-sheet-inner' }, kids));
     s.io?.disconnect();
     const main = dockBtn && s.el.querySelector('.mg-s-do .btn-primary');
+    if (d) { trackStrip(s); paintView(s); }
     if (main && 'IntersectionObserver' in window) {
       s.io = new IntersectionObserver(([e]) => s.el.classList.toggle('mg-docked', !e.isIntersecting && e.boundingClientRect.top < 0), { root: s.el });
       s.io.observe(main);
@@ -1266,7 +1273,9 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const me = d.resume && at(d.resume.chapterId);
     if (me != null) marks.push(h('span', { class: 'mg-st-me', style: `left:${me}%`, title: T('You') }));
     const tip = h('span', { class: 'mg-st-tip', hidden: true });
-    const bar = h('div', { class: 'mg-st-bar' }, ticks);
+    s.order = new Map(list.map((c, i) => [c.id, i]));
+    const view = h('span', { class: 'mg-st-view', hidden: true });
+    const bar = h('div', { class: 'mg-st-bar' }, ticks, view);
     const pick = (e) => {
       const r = bar.getBoundingClientRect();
       const i = Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n)));
@@ -1286,9 +1295,36 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     }, marks, bar, tip);
     return el;
   }
+  // While the list scrolls under it, the strip marks which chapters are on screen.
+  function trackStrip(s) {
+    if (s.tracking) return;
+    s.tracking = true;
+    let raf = 0;
+    s.el.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paintView(s); }); }, { passive: true });
+  }
+  function paintView(s) {
+    const strip = s.el.querySelector('.mg-chstrip');
+    const view = strip?.querySelector('.mg-st-view');
+    if (!view || !s.order) return;
+    const top = strip.getBoundingClientRect().bottom;
+    const dock = s.el.classList.contains('mg-docked') ? s.el.querySelector('.mg-dock')?.getBoundingClientRect().top : null;
+    const bottom = dock || innerHeight;
+    let lo = Infinity, hi = -1;
+    for (const row of s.el.querySelectorAll('.mg-chapters [data-ch]')) {
+      const b = row.getBoundingClientRect();
+      if (b.bottom <= top || b.top >= bottom) continue;
+      const i = s.order.get(Number(row.dataset.ch));
+      if (i != null) { lo = Math.min(lo, i); hi = Math.max(hi, i); }
+    }
+    const n = s.order.size;
+    if (hi < 0 || top > innerHeight * 0.6 || (lo === 0 && hi === n - 1)) { view.hidden = true; return; }
+    view.hidden = false;
+    view.style.left = `${(lo / n) * 100}%`;
+    view.style.width = `${((hi - lo + 1) / n) * 100}%`;
+  }
   function jumpTo(s, id) {
     s.filter = ''; s.showAll = true; s.render();
-    const row = s.el.querySelector(`.mg-ch[data-ch="${id}"]`);
+    const row = s.el.querySelector(`[data-ch="${id}"]`);
     if (!row) return;
     row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     row.classList.add('mg-flash');
@@ -1301,7 +1337,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!rateRow) return null;
     const id = s.data.series.id;
     if (s.rate?.id !== id) s.rate = { id, el: rateRow(`manga:${id}`, s.data.series.title) };
-    return s.rate.el && h('div', { class: 'mg-rate' }, s.rate.el);
+    return s.rate.el;
   }
 
   // The same series from another source, in the same sheet (Back still closes it).
@@ -1315,11 +1351,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
 
   const startOf = (d) => d.resume || (d.first && { chapterId: d.first.chapterId, name: d.first.name, page: 0, fresh: true });
-  function readButton(s) {
+  function readButton(s, { dock = false } = {}) {
     const d = s.data;
     const start = startOf(d);
-    return start && h('button', { type: 'button', class: 'btn-primary stroke-icon', onclick: () => openReader(start.chapterId, d.series) }, svg('book'),
-      d.resume ? (d.resume.fresh ? T('Read {0}', shortName(d.resume.name)) : T('Continue {0}', shortName(d.resume.name))) : T('Start reading'));
+    if (!start) return null;
+    const r = dock && d.resume && !d.resume.fresh ? d.chapters.find((c) => c.id === d.resume.chapterId)?.read : null;
+    const at = r && r.pages > 1 && r.page > 0 ? r : null;
+    return h('button', { type: 'button', class: 'btn-primary stroke-icon', onclick: () => openReader(start.chapterId, d.series) }, svg('book'),
+      d.resume ? (d.resume.fresh ? T('Read {0}', shortName(d.resume.name)) : T('Continue {0}', shortName(d.resume.name))) : T('Start reading'),
+      at ? h('span', { class: 'mg-dock-page' }, T('page {0} of {1}', at.page + 1, at.pages)) : null,
+      at ? h('i', { class: 'mg-dock-fill', style: `width:${Math.round(((at.page + 1) / at.pages) * 100)}%` }) : null);
   }
 
   function actions(s) {
@@ -1350,12 +1391,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const kept = Object.values(keptComics()).filter((x) => x.seriesId === d.series.id).length;
     const offline = s.offline
       ? h('span', { class: 'chip mg-busy' }, h('span', { class: 'mg-spin' }), T('Saving {0} of {1}', s.offline.done + 1, s.offline.of))
-      : kept ? h('button', { type: 'button', class: 'chip on', title: T('Remove the offline copies'), onclick: () => dropOffline(s) }, svg('check'), T('{0} on this device', kept))
-        : h('button', { type: 'button', class: 'chip', title: T('Keep 5 chapters offline'), onclick: () => keepOffline(s) }, svg('disk'), T('Save 5 offline'));
+      : kept ? h('button', { type: 'button', class: 'chip on', title: T('{0} on this device', kept) + ' · ' + T('Remove the offline copies'), onclick: () => dropOffline(s) }, svg('check'), T('{0} saved', kept))
+        : h('button', { type: 'button', class: 'chip', title: T('Keep 5 chapters offline'), onclick: () => keepOffline(s) }, svg('disk'), T('Offline'));
     return h('div', { class: 'mg-actions mg-s-actions' },
       readBtn,
       progress || latestBtn ? h('div', { class: 'mg-s-sub' }, progress, latestBtn) : null,
-      h('div', { class: 'mg-s-row' }, follow, 'caches' in window ? offline : null, link));
+      h('div', { class: 'mg-s-row' }, thumbs(s), follow, 'caches' in window ? offline : null, link));
   }
 
   // Offline: the next five chapters from your place (pages and all) kept on this device; sw.js answers from them
@@ -1409,7 +1450,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (q) list = list.filter((c) => c.name.toLowerCase().includes(q) || (c.number != null && String(c.number) === q));
     const LIMIT = 120;
     s.usualGroup = usualGroup(d.chapters);
-    const shown = s.showAll || q ? list : list.slice(0, LIMIT);
+    const tiles = chapterView(s) === 'grid';
+    const shown = s.showAll || q ? list : list.slice(0, tiles ? 600 : LIMIT);
     const filter = h('input', { type: 'search', class: 'mg-ch-filter', placeholder: T('Find a chapter'), value: s.filter, 'aria-label': T('Find a chapter'), inputmode: 'search' });
     filter.addEventListener('input', () => { s.filter = filter.value; const pos = filter.selectionStart; s.render(); const f = s.el.querySelector('.mg-ch-filter'); f?.focus(); f?.setSelectionRange(pos, pos); });
     const ask = s.ask && h('div', { class: 'mg-ask', role: 'status' },
@@ -1421,12 +1463,16 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('h3', { class: 'mg-h3' }, T('Chapters'), h('span', { class: 'mg-count' }, String(d.chapters.length))),
         filter,
         h('button', { type: 'button', class: 'icon-btn', title: s.sortNew ? T('Newest first') : T('Oldest first'), 'aria-label': s.sortNew ? T('Newest first') : T('Oldest first'), onclick: () => { s.sortNew = !s.sortNew; s.render(); } }, svg('sort')),
+        h('button', { type: 'button', class: 'icon-btn', title: tiles ? T('Show as a list') : T('Show as tiles'), 'aria-label': tiles ? T('Show as a list') : T('Show as tiles'),
+          onclick: () => { try { localStorage.setItem(VIEW_KEY, tiles ? 'list' : 'grid'); } catch {} s.render(); } }, svg(tiles ? 'list' : 'grid')),
         d.chapters.length ? h('button', { type: 'button', class: 'icon-btn mg-epub-btn', 'aria-pressed': String(Boolean(s.epub)), title: T('Download for an e-reader (EPUB)'), 'aria-label': T('Download for an e-reader (EPUB)'), onclick: () => { s.epub = s.epub ? null : epubDefaults(s); s.render(); } }, svg('ereader')) : null),
       chapterStrip(s),
       s.epub ? epubPanel(s) : null,
       ask,
-      d.chapters.length ? h('ol', { class: 'mg-ch-list' }, shown.map((c) => chapterRow(s, c))) : h('p', { class: 'mg-note' }, T('This source has no chapters for it yet.')),
-      !s.showAll && !q && list.length > LIMIT ? h('button', { type: 'button', class: 'chip mg-more', onclick: () => { s.showAll = true; s.render(); } }, T('Show all {0} chapters', list.length)) : null);
+      !d.chapters.length ? h('p', { class: 'mg-note' }, T('This source has no chapters for it yet.'))
+        : tiles ? h('ol', { class: 'mg-tiles' }, shown.map((c) => chapterTile(s, c)))
+          : h('ol', { class: 'mg-ch-list' }, shown.map((c) => chapterRow(s, c))),
+      !s.showAll && !q && list.length > (tiles ? 600 : LIMIT) ? h('button', { type: 'button', class: 'chip mg-more', onclick: () => { s.showAll = true; s.render(); } }, T('Show all {0} chapters', list.length)) : null);
   }
 
   // Download for an e-reader: a run of chapters as one EPUB, made by the server while it downloads (src/manga-epub.js).
@@ -1477,6 +1523,23 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
+  // Some sources start the description with their own rating and year ("★★★★☆ 8.4 (7)", "2012"): those go
+  // next to the cover instead, and the description starts with the story.
+  function descMeta(raw) {
+    const out = { score: null, votes: null, year: null, text: '' };
+    const lines = plainDesc(raw).split('\n');
+    while (lines.length) {
+      const l = lines[0].trim();
+      let m;
+      if (!l) lines.shift();
+      else if ((m = l.match(/^[★☆✩✭\s]*(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:\/\s*10)?\s*(?:\((\d[\d,]*)\))?$/)) && /[★☆]/.test(l)) { out.score = m[1].replace(',', '.'); out.votes = m[2] || null; lines.shift(); }
+      else if (/^(?:19|20)\d\d$/.test(l)) { out.year = l; lines.shift(); }
+      else break;
+    }
+    out.text = lines.join('\n').replace(/^\s*from [^\n:]{1,40}:[ \t]*\n/i, '').trim();
+    return out;
+  }
+
   // Sources fill the group field with placeholders ("Unknown", "N/A"…); only show real scanlation groups.
   const realGroup = (g) => Boolean(g) && !/^\s*(unknown|n\/?a|none|null|undefined|-+|\?+)\s*$/i.test(g);
 
@@ -1491,6 +1554,28 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     for (const c of list) if (realGroup(c.scanlator)) n.set(c.scanlator, (n.get(c.scanlator) || 0) + 1);
     const [g, k] = [...n].sort((a, b) => b[1] - a[1])[0] || [];
     return g && k >= list.length * 0.7 ? g : null;
+  }
+
+  // Tiles: when chapters are only numbers, a grid of numbered squares fits a whole series on one screen. Picked
+  // by itself; the button next to sort switches (remembered for every series).
+  const VIEW_KEY = 'lilin:manga:chview';
+  const numberOnly = (name) => /^(?:ch(?:apter)?\.?|episode|ep\.?)\s*[\d.]+$/i.test(chapterLabel(name).trim());
+  function chapterView(s) {
+    let pick = null;
+    try { pick = localStorage.getItem(VIEW_KEY); } catch {}
+    if (pick === 'grid' || pick === 'list') return pick;
+    const list = s.data.chapters;
+    return list.length >= 12 && list.filter((c) => numberOnly(c.name)).length >= list.length * 0.8 ? 'grid' : 'list';
+  }
+  function chapterTile(s, c) {
+    const r = c.read;
+    const here = s.data.resume?.chapterId === c.id;
+    const num = c.number != null && c.number >= 0 ? String(c.number) : (chapterLabel(c.name).match(/[\d.]+/) || [shortName(c.name)])[0];
+    const kept = keptComics()[c.id];
+    const part = r && !r.done && r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
+    return h('li', { class: `mg-tile${r?.done ? ' done' : r ? ' part' : ''}${here ? ' here' : ''}${kept ? ' kept' : ''}`, 'data-ch': String(c.id) },
+      h('button', { type: 'button', title: [c.name, c.date ? when(c.date) : null].filter(Boolean).join(' · '), 'aria-label': c.name, onclick: () => openReader(c.id, s.data.series) },
+        num, part ? h('i', { style: `width:${part}%` }) : null));
   }
 
   function chapterRow(s, c) {

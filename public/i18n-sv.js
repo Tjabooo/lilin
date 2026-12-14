@@ -4230,4 +4230,9 @@ export default {
   "Jump to a chapter": "Hoppa till ett kapitel",
   "1 other copy": "1 annan kopia",
   "{0} other copies": "{0} andra kopior",
+  "{0} from {1} ratings": "{0} från {1} betyg",
+  "{0} saved": "{0} sparade",
+  "Offline": "Offline",
+  "Show as a list": "Visa som lista",
+  "Show as tiles": "Visa som rutor",
 };
