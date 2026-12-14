@@ -617,13 +617,15 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-dock-btn .mg-ico svg { width: 15px; height: 15px; }
 .os-dock-no { min-width: 52px; text-align: center; font: 600 13px/1 var(--font, inherit); color: rgb(255 255 255 / .8); font-variant-numeric: tabular-nums; }
 .os-dock-no b { color: #fff; }
-.os-dateline-top { margin: 22px 0 0; display: grid; gap: 10px; }
-.os-cover-line, .os-facts { margin: 0; display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; }
-.os-cover-line { font: 500 13.5px/1.4 var(--font, inherit); color: var(--text-2); }
-.os-cover-line b { color: var(--text); margin-right: .35em; }
-.os-cover-line > span:not(:last-child)::after, .os-facts > :not(:last-child)::after { content: "·"; margin: 0 .7em; color: var(--text-3); text-decoration: none; display: inline-block; }
+/* dateline under the hero: small and evenly spaced (ebi 12-14) */
+.os-dateline-top { margin: 16px 0 0; display: grid; gap: 5px; }
+.os-cover-line, .os-facts { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 3px; letter-spacing: .01em; }
+.os-cover-line { font: 500 12px/1.5 var(--font, inherit); color: var(--text-2); }
+.os-cover-line b { color: var(--text); margin-right: .4em; }
+.os-cover-line > span:first-child > b { font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--text-3); margin-right: .7em; }
+.os-cover-line > span:not(:last-child)::after, .os-facts > :not(:last-child)::after { content: "·"; margin: 0 .6em; color: var(--text-3); opacity: .7; text-decoration: none; display: inline-block; }
 .os-cover-line .os-accent { color: var(--os-accent-text); margin: 0; }
-.os-facts { font: 500 12px/1.4 var(--font, inherit); color: var(--text-3); }
+.os-facts { font: 500 11px/1.5 var(--font, inherit); color: var(--text-3); }
 .os-link { border: 0; background: none; padding: 0; color: var(--text-2); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .os-link:hover { color: var(--os-accent-text); }
 
@@ -816,7 +818,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-types .mg-chip::after { left: 10px; right: 10px; }
   /* dateline under the hero: smaller and tighter on phones (ebi 12-14) */
   .os-dateline-top { margin-top: 14px; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--os-line); }
-  .os-cover-line { flex-direction: column; align-items: flex-start; row-gap: 1px; font-size: 12.5px; line-height: 1.35; }
+  .os-cover-line { flex-direction: column; align-items: flex-start; row-gap: 1px; font-size: 12px; line-height: 1.4; }
   .os-cover-line > span:not(:last-child)::after { display: none; }
   .os-facts { font-size: 11px; line-height: 1.35; row-gap: 2px; }
   .os-facts > :not(:last-child)::after { margin: 0 .45em; }
