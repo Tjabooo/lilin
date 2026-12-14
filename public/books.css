@@ -258,7 +258,7 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 .bk-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s5); }
 .bk-tag { padding: 4px 10px; font-size: 12.5px; font-weight: 600; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
 .bk-s-series { margin: 0 0 var(--s6); }
-.bk-s-row { display: grid; grid-auto-flow: column; grid-auto-columns: 112px; gap: var(--s3); overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 2px var(--gutter) 6px; }
+.bk-s-row { display: grid; grid-auto-flow: column; grid-auto-columns: 112px; gap: var(--s3); overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 6px var(--gutter) 6px; margin-top: -4px; }
 .bk-s-row::-webkit-scrollbar { display: none; }
 .bk-s-row .is-here { opacity: .55; cursor: default; }
 .bk-s-row .is-here .bk-cover { outline: 2px solid var(--bulb); outline-offset: 2px; transform: none; }
