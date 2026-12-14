@@ -690,7 +690,7 @@ function tabMoment(view, name) {
       m.track(word, 'opacity', [[0, 1], [160, 1], [420, 0.09]]);
       m.track(word, 'transform', [[0, s(1.3)], [F, s(1.3)], [F, s(1.16)], [2 * F, s(1.16)], [2 * F, s(1.05)], [3 * F, s(1.05)], [3 * F, s(1)]]);
     }
-    if (name === 'you') { const nums = $$('.pf-stat dd, .you-tile-num', view).slice(0, 8); nums.forEach((n, i) => lamp(m, n, 3 * F + i * 21)); rollcall(m, $$('.pf-stat', view).slice(0, 6), 2 * F); }
+    if (name === 'you') { const nums = $$('.pf-stat-n, .you-tile-num', view).slice(0, 8); nums.forEach((n, i) => lamp(m, n, 3 * F + i * 21)); rollcall(m, $$('.pf-stat', view).slice(0, 6), 2 * F); }
     if (name === 'live') $$('.nownext-number', view).slice(0, 6).forEach((n, i) => lamp(m, n, 3 * F + i * F));
   });
 }

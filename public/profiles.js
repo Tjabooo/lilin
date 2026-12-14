@@ -336,7 +336,11 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const list = (keys?.length ? keys : STATS_DEFAULT).filter((k) => STAT_KEYS.includes(k)).slice(0, 4);
     const tiles = list.map((k) => [s[k], s[k] === 1 && one[k] ? one[k] : STAT_NAMES[k]]);
     return h('dl', { class: 'pf-stats', style: `grid-template-columns:repeat(${tiles.length},minmax(0,1fr))` },
-      tiles.map(([n, label]) => h('div', { class: 'pf-stat' }, h('dt', {}, label), h('dd', {}, Number(n || 0).toLocaleString(locale())))));
+      tiles.map(([n, label]) => {
+        const num = Number(n || 0).toLocaleString(locale());
+        // --n = characters: the number shrinks to fit its tile instead of running into the next one (3,463)
+        return h('div', { class: 'pf-stat' }, h('dt', {}, label), h('dd', {}, h('span', { class: 'pf-stat-n', style: `--n:${num.length}` }, num)));
+      }));
   }
 
   function lockedNote(ctx, d) {

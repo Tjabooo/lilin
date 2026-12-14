@@ -8,6 +8,11 @@
       "kind": "improved",
       "title": "Anime you watched elsewhere counts",
       "text": "If you've linked MyAnimeList or AniList to your profile, the episodes you've watched there now count in the Episodes number at the top of your profile. Anything you also watched on Lilin is only counted once."
+    },
+    {
+      "kind": "fix",
+      "title": "Big numbers fit their boxes",
+      "text": "Large numbers at the top of your profile, like thousands of episodes, now shrink to fit their box instead of running into the one next to it."
     }
   ]
 },

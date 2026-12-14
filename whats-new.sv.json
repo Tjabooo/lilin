@@ -5,6 +5,10 @@
       "Anime you watched elsewhere counts": {
         "title": "Anime du sett någon annanstans räknas",
         "text": "Om du har kopplat MyAnimeList eller AniList till din profil räknas avsnitten du sett där nu in i Avsnitt-siffran högst upp på profilen. Sådant du också sett på Lilin räknas bara en gång."
+      },
+      "Big numbers fit their boxes": {
+        "title": "Stora siffror får plats i sina rutor",
+        "text": "Stora siffror högst upp på profilen, som tusentals avsnitt, krymper nu så att de får plats i sin ruta i stället för att flyta in i rutan bredvid."
       }
     }
   },

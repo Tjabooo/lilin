@@ -1153,12 +1153,13 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 #view-you .ph-you-hero .you-id-text.set-hint { gap: 4px 12px; }
 .ph-trace-line { display: none; }
 .pf-stats, #view-you .pf-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; margin: 4px 0 0; padding: 0; background: none; border: 0; }
-.pf-stat, #view-you .pf-stat { display: flex; flex-direction: column-reverse; align-items: flex-start; justify-content: flex-end; gap: 6px; min-width: 0; padding: 10px 10px 10px;
+.pf-stat, #view-you .pf-stat { display: flex; flex-direction: column-reverse; align-items: flex-start; justify-content: flex-end; gap: 6px; min-width: 0; padding: 10px 8px;
   background: linear-gradient(color-mix(in srgb, var(--paper) 16%, transparent), color-mix(in srgb, var(--paper) 16%, transparent)) top / 100% 3px no-repeat, var(--ph-pnl2); border: 0; }
 .pf-stat::before { display: none; }
 .pf-stat + .pf-stat { border-left: 0; }
 .pf-stat dd, #view-you .pf-stat dd { font: 300 30px/.9 var(--display); letter-spacing: .06em; color: var(--text); transform: none; font-variant-numeric: tabular-nums; }
 .pf-stat dt { font: 700 8.5px/1 var(--body); letter-spacing: .2em; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 76px) { .pf-stat dt { letter-spacing: .08em; } }
 /* the diary: a node chain inside its panel; films are sync records (profiles.css .pf-rec) on a diamond node in their colour */
 .pf-diary { margin-top: 0; }
 .pf-diary-head { margin-bottom: 6px; }
