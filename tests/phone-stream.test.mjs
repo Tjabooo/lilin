@@ -260,3 +260,13 @@ test('a run stopped on purpose is killed outright, so its unfinished piece is ne
   assert.deepEqual(signals, ['SIGKILL']);
   assert.equal(session.proc, null);
 });
+
+test('burned subtitles follow the film’s own time after a seek', () => {
+  const video = { index: 0, height: 1080, width: 1920 };
+  const vf = (start) => { const args = streamArgs({ input: 'in.mkv', dir: 'D', video, audio: null, quality: '1080', start, burn: '/m/a.en.srt' }); return args[args.indexOf('-vf') + 1]; };
+  assert.match(vf(0), /,subtitles=filename=\/m\/a\.en\.srt:/);
+  assert.doesNotMatch(vf(0), /setpts/);
+  assert.match(vf(25), new RegExp(`setpts=PTS\\+${25 * SEGMENT}/TB,subtitles=.*,setpts=PTS-${25 * SEGMENT}/TB$`));
+  const plain = streamArgs({ input: 'in.mkv', dir: 'D', video, audio: null, quality: '1080', start: 25 });
+  assert.doesNotMatch(plain[plain.indexOf('-vf') + 1], /subtitles=/);
+});

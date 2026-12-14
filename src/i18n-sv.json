@@ -347,6 +347,7 @@
  "This viewer belongs to a different account.": "Tittaren hör till ett annat konto.",
  "This watch room has ended. Ask someone to start a new one.": "Rummet har stängts. Be någon starta ett nytt.",
  "Those subtitles aren’t on the server.": "Undertexterna finns inte på servern.",
+ "Subtitles can be sent to a TV once the download has finished.": "Undertexter kan skickas till en TV när nedladdningen är klar.",
  "Thursday": "torsdag",
  "Today’s subtitle download limit is used up.{0}{1}": "Dagens gräns för undertextnedladdningar är slut.{0}{1}",
  "Too few lines to check the timing.": "För få rader för att kontrollera tajmingen.",

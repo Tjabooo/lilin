@@ -29,6 +29,18 @@
   ]
 },
 {
+  "id": "2026-12-14-cast-subtitles",
+  "date": "2026-12-14",
+  "title": "Subtitles on the TV when you cast",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Subtitles over AirPlay and Chromecast",
+      "text": "With subtitles on, casting to an Apple TV (AirPlay, or Play on TV) or a Chromecast now shows them on the TV too. The TV gets a version with the subtitles drawn into the picture. On an Apple TV you can switch or turn them off while it plays. On a Chromecast, cast again to change them."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-page",
   "date": "2026-12-14",
   "title": "Books: a tidier book page",

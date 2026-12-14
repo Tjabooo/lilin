@@ -3820,7 +3820,9 @@ const signPlay = (kind, id, variant, exp) => crypto.createHmac('sha256', streamS
 const BROWSER_VARIANTS = ['browser', 'browser-hevc'];
 // "phone1080" / "phone720" / "phone480" (+ "-a<stream>" for a chosen audio track): a live, lighter HLS stream made from
 // the best file there is (phone-stream.js). The file itself is never changed.
-const PHONE_VARIANT = /^phone(1080|720|480)(?:-a(\d{1,5}))?$/;
+// "-s<lang>" draws that language's subtitles into the picture: casting (AirPlay, Chromecast) can't carry the page's own
+// subtitle tracks, so a TV gets them burned in (castBurnLink).
+const PHONE_VARIANT = /^phone(1080|720|480)(?:-a(\d{1,5}))?(?:-s([a-z]{2,3}(?:-[a-z]{2})?))?$/;
 const phoneStreams = new PhoneStreams({ dir: path.join(CACHE_DIR, 'phone') });
 // Play now: the same live stream, from a video qBittorrent is still downloading (partial-stream.js).
 const PARTIAL_ENABLED = !/^(0|off|false|no)$/i.test(process.env.PARTIAL_STREAMS || '') && Boolean(QBIT_URL);
@@ -4214,7 +4216,8 @@ async function phoneLink(kind, id, variant, audio, audioSource) {
     if (audioSource !== converter.audioSourceKey(file)) throw new HttpError(409, 'Audio tracks changed. Open Audio and choose the language again.');
     const track = Number(audio);
     if (!(await converter.probeAudio(file))?.some((t) => t.index === track)) throw new HttpError(400, 'That audio track is not available.');
-    variant = `${variant.replace(/-a\d+$/, '')}-a${track}`;
+    const [, q, , burn] = PHONE_VARIANT.exec(variant);
+    variant = `phone${q}-a${track}${burn ? `-s${burn}` : ''}`;
     selection = { ready: true, track, audioSource };
   }
   const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;
@@ -4340,7 +4343,7 @@ async function convertStatusFor(user, plays) {
 
 // The file a signed /play/ path names, once its signature checks out (expiry is the caller's business).
 function verifiedPlayPath(pathname) {
-  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tv|abr(?:-a\d{1,5})?|phone(?:1080|720|480)(?:-a\d{1,5})?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
+  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tv|abr(?:-a\d{1,5})?|phone(?:1080|720|480)(?:-a\d{1,5})?(?:-s[a-z]{2,3}(?:-[a-z]{2})?)?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
   if (!m) throw new HttpError(404, 'Not found.');
   const [, kind, id, variant, exp, sig] = m;
   const expected = signPlay(kind, id, variant, exp);
@@ -4468,17 +4471,38 @@ async function sendAdaptiveMaster(req, res, url, { kind, id, exp, audio = null }
   return res.end(req.method === 'HEAD' ? undefined : body);
 }
 
+// The .srt a "-s<lang>" stream draws into the picture (fetched now if it isn't on the server yet).
+async function burnSubtitle(kind, id, lang) {
+  if (!subtitles.validLang(lang)) throw new HttpError(400, 'Unknown language.');
+  const file = converter.preferConverted(await sourceFile(kind, id));
+  const srt = await subtitles.ensureSubtitle(file, infoFor(file), lang);
+  if (!srt || !fs.existsSync(srt)) throw new HttpError(404, 'Those subtitles aren’t on the server.');
+  return srt;
+}
+
+// Casting with subtitles on: a TV can't show the player's own subtitle track (AirPlay plays only what's in the stream,
+// Chromecast through the browser gets just the video URL), so it gets a live 1080p stream with them burned in.
+// lan: the address a TV on the home network reaches directly (Play on TV), else a path for the browser.
+async function castBurnLink(kind, id, lang, { lan = false } = {}) {
+  if (!['lib', 'dl'].includes(kind)) throw new HttpError(409, 'Subtitles can be sent to a TV once the download has finished.');
+  if (!/^[A-Za-z0-9_-]+$/.test(String(id))) throw new HttpError(400, 'Invalid file.');
+  await burnSubtitle(kind, id, lang); // fails here, before the TV is asked to play anything
+  const link = await phoneLink(kind, id, `phone1080-s${lang}`, null, null);
+  return { ...link, url: lan ? `http://${LAN_IP}:${PORT}${link.url}` : link.url, burned: lang };
+}
+
 // The phone stream's playlist (index.m3u8) or one of its 4-second pieces (s00012.ts). One session per
 // play link: the signature is its key.
 async function sendPhonePiece(req, res, url, { kind, id, variant }) {
   const parts = url.pathname.split('/');
   const name = parts.pop();
   const sig = parts.pop();
-  const [, quality, audio] = PHONE_VARIANT.exec(variant);
+  const [, quality, audio, burnLang] = PHONE_VARIANT.exec(variant);
   const file = await streamFile(kind, id, variant);
-  const label = `${kind === 'lib' ? streamLabel(librarySource(id)) : streamLabel(file)} · ${quality}p`;
+  const label = `${kind === 'lib' ? streamLabel(librarySource(id)) : streamLabel(file)} · ${quality}p${burnLang ? ` · ${burnLang} subtitles` : ''}`;
+  const burn = burnLang && !phoneStreams.sessions.has(sig) ? await burnSubtitle(kind, id, burnLang) : null;
   let session;
-  try { session = await phoneStreams.open(sig, { file, quality, audioIndex: audio == null ? null : Number(audio), label }); }
+  try { session = await phoneStreams.open(sig, { file, quality, audioIndex: audio == null ? null : Number(audio), label, burn }); }
   catch (e) { throw new HttpError(e.status || 500, e.message); }
   converter.noteServed(file); // keep a cached copy being streamed out of the cache cleanup
   const headers = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' };
@@ -4756,6 +4780,16 @@ async function resolveMedia(kind, id, subLang = null) {
     ext,
     ref: { kind, id: String(id) },
   };
+}
+
+// What a TV is sent. Smart TVs (DLNA) take the subtitle file next to the video; an Apple TV only shows subtitles
+// inside the stream, so with subtitles on it gets the live stream with them burned in.
+async function castMedia(deviceId, kind, id, sub) {
+  const appleTv = cast.knownDevices().find((d) => d.id === deviceId)?.kind === 'airplay';
+  if (!appleTv || !sub) return resolveMedia(kind, id, appleTv ? null : sub);
+  const media = await resolveMedia(kind, id, null);
+  const link = await castBurnLink(kind, id, sub, { lan: true });
+  return { ...media, url: link.url, ext: 'm3u8', mime: 'application/vnd.apple.mpegurl', size: null, subLang: sub };
 }
 
 const NOTES_JSON_MAX_BYTES = 6 * 1024 * 1024; // 1M-char notes plus UTF-8/JSON overhead; other APIs keep the 100 KB default.
@@ -7256,6 +7290,9 @@ async function handleApi(req, res, url) {
         }
       } catch { /* unknown file: the normal link says why */ }
     }
+    // Casting with subtitles on (the browser's AirPlay / Chromecast button): the stream with them burned in.
+    const castSub = String(q.get('sub') || '').toLowerCase();
+    if (castSub && !tizen && q.get('audio') === null) return sendJson(res, 200, await castBurnLink(q.get('kind') || '', q.get('id') || '', castSub));
     const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1');
     // Named from the library/download file: browsers often stream a cached copy named by a hash.
     if (link.url && q.get('audio') === null) activity.record(req, 'play', titleOf(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
@@ -7315,7 +7352,7 @@ async function handleApi(req, res, url) {
     }
     const body = await readJson(req);
     const sub = body.sub && subtitles.validLang(body.sub) ? String(body.sub).toLowerCase() : null;
-    const media = await resolveMedia(body.kind, body.id, sub);
+    const media = await castMedia(String(body.deviceId || ''), body.kind, body.id, sub);
     const session = await cast.castTo(String(body.deviceId || ''), media);
     castOwners.set(session.deviceId, clientOf(req));
     console.log(`[cast] ${session.title} on ${session.deviceName}, started by ${clientOf(req).slice(0, 12)}`);
@@ -7327,11 +7364,8 @@ async function handleApi(req, res, url) {
     const body = await readJson(req);
     const session = cast.getSession(m[1]);
     if (!session) throw new HttpError(404, 'Nothing is playing on that TV.');
-    if (session.kind === 'airplay') {
-      throw new HttpError(400, 'Apple TV can’t show separate subtitle files over AirPlay. Play it here on the phone instead, or use a smart TV.');
-    }
     const sub = body.lang && subtitles.validLang(body.lang) ? String(body.lang).toLowerCase() : null;
-    const media = await resolveMedia(session.media.kind, session.media.id, sub);
+    const media = await castMedia(m[1], session.media.kind, session.media.id, sub);
     let position = null;
     try { position = (await cast.status(m[1])).position; } catch { /* start from the beginning */ }
     const next = await cast.castTo(m[1], media);
@@ -7958,7 +7992,7 @@ async function handleRequest(req, res) {
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
         || /^\/api\/(me|me\/progress|me\/seen|me\/queue|me\/continue\/hide|me\/recent-search|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
-        || /^\/api\/title\/(movie|tv)\/\d+\/dub$/.test(url.pathname) || /^\/api\/media\/(lib|dl|part)\/[A-Za-z0-9_-]+\/audio-language$/.test(url.pathname) || /^\/api\/watchlist(?:\/seen)?$/.test(url.pathname) || /^\/api\/travel(?:\/remove)?$/.test(url.pathname)
+        || /^\/api\/title\/(movie|tv)\/\d+\/dub$/.test(url.pathname) || /^\/api\/media\/(lib|dl|part)\/[A-Za-z0-9_-]+\/audio-language$/.test(url.pathname) || /^\/api\/watchlist(?:\/seen)?$/.test(url.pathname) || /^\/api\/travel(?:\/remove|\/wait)?$/.test(url.pathname)
         || /^\/api\/admin\/notes(?:\/import|\/\d+(?:\/(?:trash|restore|share|unshare))?)?$/.test(url.pathname)
         || /^\/api\/admin\/notes\/uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?$/.test(url.pathname)
         || /^\/api\/live\/(?:channels|[\w-]{1,40}\/(?:tune|chat\/delete))$/.test(url.pathname)

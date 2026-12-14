@@ -17,7 +17,7 @@
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isHdr, capabilities } from './travel.js';
+import { isHdr, capabilities, burnFilter } from './travel.js';
 import { trackChild } from './load.js';
 import { mediaLength, interlaced } from './convert.js';
 
@@ -81,7 +81,9 @@ export function videoFilter(video, height, { tonemap = true } = {}) {
 // ffmpeg arguments for pieces `start`… of one stream.
 // linear: read the input from its start without seeking (a file still downloading whose end isn't there yet, see
 // partial-stream.js linearStart); only for a run from the very beginning.
-export function streamArgs({ input, dir, video, audio, quality, start = 0, encoder = 'nvenc', tonemap = true, linear = false }) {
+// burn: an .srt drawn into the picture. ffmpeg's timestamps start at 0 where a run starts (-ss), so they're moved to the
+// film's own time for the subtitles and back after.
+export function streamArgs({ input, dir, video, audio, quality, start = 0, encoder = 'nvenc', tonemap = true, linear = false, burn = null }) {
   const q = QUALITIES[quality];
   const at = start * SEGMENT;
   const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y'];
@@ -92,7 +94,8 @@ export function streamArgs({ input, dir, video, audio, quality, start = 0, encod
   else if (linear) args.push('-seekable', '0');
   args.push('-i', input, '-map', `0:${video.index}`);
   if (audio) args.push('-map', `0:${audio.index}`);
-  args.push('-sn', '-dn', '-map_metadata', '-1', '-map_chapters', '-1', '-vf', videoFilter(video, q.height, { tonemap }));
+  args.push('-sn', '-dn', '-map_metadata', '-1', '-map_chapters', '-1', '-vf', videoFilter(video, q.height, { tonemap })
+    + (burn ? (at > 0 ? `,setpts=PTS+${at}/TB,${burnFilter(burn)},setpts=PTS-${at}/TB` : `,${burnFilter(burn)}`) : ''));
   args.push(...(encoder === 'nvenc'
     ? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', String(q.cq), '-b:v', `${q.video}k`, '-forced-idr', '1']
     : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(q.cq)]),
@@ -174,7 +177,7 @@ export class PhoneStreams {
   // One session per play link (its signature). Same link = same session, also across pieces.
   // `info` = already probed (a file still downloading is read over HTTP, see partial-stream.js).
   // linear(): true while a run from the beginning should read the input without seeking (streamArgs).
-  async open(key, { file, quality, audioIndex = null, label = '', info: known = null, linear = null }) {
+  async open(key, { file, quality, audioIndex = null, label = '', info: known = null, linear = null, burn = null }) {
     let s = this.sessions.get(key);
     if (s) { s.last = Date.now(); return s; }
     if (!validQuality(quality)) throw Object.assign(new Error('Unknown quality.'), { status: 400 });
@@ -183,7 +186,7 @@ export class PhoneStreams {
     if (s) return s;
     const safe = key.replace(/[^\w-]/g, '').slice(0, 40);
     s = {
-      key, file, quality: String(quality), label, info, audio: pickAudio(info.audios, audioIndex), linear,
+      key, file, quality: String(quality), label, info, audio: pickAudio(info.audios, audioIndex), linear, burn,
       dir: path.join(this.dir, safe), proc: null, start: 0, next: 0, last: Date.now(), want: 0, error: null,
     };
     fs.mkdirSync(s.dir, { recursive: true });
@@ -265,7 +268,7 @@ export class PhoneStreams {
     if (running.length >= MAX_RUNNING) this.stop(running.sort((a, b) => a.last - b.last)[0]);
     const encoder = caps.nvenc && Date.now() >= this.nvencRetryAt ? 'nvenc' : 'x264';
     const args = streamArgs({ input: s.file, dir: s.dir, video: s.info.video, audio: s.audio, quality: s.quality, start: n, encoder, tonemap: caps.zscale,
-      linear: n === 0 && Boolean(s.linear?.()) });
+      linear: n === 0 && Boolean(s.linear?.()), burn: s.burn });
     let child;
     try { child = this.spawnFn(this.ffmpeg, args, { windowsHide: true }); } catch (e) { s.error = e.message; return; }
     s.proc = child;

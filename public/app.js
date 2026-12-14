@@ -4683,8 +4683,8 @@ function openPicker(file, opener) {
     status.className = 'device-status';
     status.textContent = T('Starting on the TV…');
     try {
-      // Apple TV can't show subtitle files over AirPlay; smart TVs start with the player's default subtitles.
-      const sub = d.kind === 'airplay' ? null : await castSubFor(file);
+      // TVs start with the player's default subtitles (an Apple TV gets them burned into the picture).
+      const sub = await castSubFor(file);
       if (sub) status.textContent = T('Starting on the TV with {0} subtitles…', sub.name);
       const play = (code) => api('/api/cast/play', jsonPost({ deviceId: d.id, kind: file.kind, id: file.key, ...(code ? { sub: code } : {}) }));
       let result;
@@ -5358,13 +5358,6 @@ function openRemote(session, { replace = false } = {}) {
   async function loadSubs() {
     const ref = session.media;
     if (!ref) return;
-    if (session.kind === 'airplay') {
-      if (!state.status.subtitles) return;
-      r.subs.hidden = false;
-      r.subs.replaceChildren(h('h3', {}, T('Subtitles')),
-        h('p', { class: 'muted' }, T('Apple TV can’t show separate subtitle files over AirPlay. Play it on the phone for subtitles, or use a smart TV.')));
-      return;
-    }
     let data;
     try { data = await api(`/api/subs/langs?kind=${ref.kind}&id=${encodeURIComponent(ref.id)}`); } catch { return; }
     if (!data.languages.length && !data.configured) return;
@@ -5408,7 +5401,7 @@ function openRemote(session, { replace = false } = {}) {
   let applyTimer = null;
   async function renderOffset() {
     const lang = session.sub;
-    if (!lang || session.kind === 'airplay') { r.sync.replaceChildren(); return; }
+    if (!lang) { r.sync.replaceChildren(); return; }
     let s;
     try { s = await api(`/api/subs/sync?kind=${session.media.kind}&id=${encodeURIComponent(session.media.id)}&lang=${lang}`); } catch { r.sync.replaceChildren(); return; }
     if (session.sub !== lang) return;
@@ -6332,6 +6325,10 @@ const hasRemotePlayback = !hasAirPlay && 'remote' in HTMLMediaElement.prototype;
 const canCastFromBrowser = hasAirPlay || hasRemotePlayback;
 let remoteWatchId = null;
 let onTvVersion = false;   // AirPlay is playing the TV version (original audio)
+// Subtitles on the TV: AirPlay plays only what's in the stream and Chromecast gets just the video URL, so with
+// subtitles on the TV plays a live stream with them burned in. { lang, restore }: restore = what played before
+// (Chromecast; AirPlay goes back through onWireless like the TV version does).
+let burnedOnTv = null;
 let castWatch = null;
 let castGeneration = 0;
 
@@ -6339,7 +6336,7 @@ airplayBtn.setAttribute('aria-label', hasAirPlay ? 'AirPlay' : T('Cast to a TV')
 airplayBtn.addEventListener('click', () => {
   airplayBtn.classList.remove('is-hint');
   if (hasAirPlay) video.webkitShowPlaybackTargetPicker();
-  else if (hasRemotePlayback) video.remote.prompt().catch(() => { /* dismissed */ });
+  else if (hasRemotePlayback) castFromChrome();
 });
 if (hasAirPlay) {
   video.addEventListener('webkitplaybacktargetavailabilitychanged', (e) => {
@@ -6366,6 +6363,7 @@ function watchCastTargets() {
 
 function resetCasting() {
   castGeneration++;
+  burnedOnTv = null;
   castWatch = null;
   airplayBtn.hidden = true;
   airplayBtn.classList.remove('is-hint');
@@ -6537,6 +6535,78 @@ async function refitAfterCast(session, generation) {
   await loadPlayerMedia({ ...fitted, wanted: session.wanted || session.origin || session }, { fitted: true, startAt: at });
   return true;
 }
+const castBurnLang = () => (ccActive && ccActive !== 'und' ? ccActive : null);
+const canBurnForTv = (s) => Boolean(s) && ['lib', 'dl'].includes(s.kind) && !s.live && !party;
+const burnedTvLink = (session, lang) => api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=tv&sub=${encodeURIComponent(lang)}`);
+const TV_FILES = ['mp4', 'm4v', 'mov'];
+
+function playBurned(session, link, lang, restore = null) {
+  swapSource(link.url, () => refreshAudioMetadata(session, true));
+  burnedOnTv = { lang, restore };
+  renderCues();
+}
+function leaveBurned(session) {
+  const restore = burnedOnTv?.restore;
+  burnedOnTv = null;
+  onTvVersion = false;
+  renderCues();
+  if (restore && current === session) swapSource(restore, () => refreshAudioMetadata(session, true));
+  renderAudioControls();
+}
+
+// Chrome's cast button: the source can't change once casting (that ends the cast), so with subtitles on, the burned
+// stream goes in first and the cast picker opens on it. Only for a plain file playing (not through hls.js).
+async function castFromChrome() {
+  const session = current;
+  const lang = castBurnLang();
+  const burnable = lang && canBurnForTv(session) && !session.hlsPlayer && session.sourceUrl && playsHls();
+  if (!burnable) {
+    if (lang && canBurnForTv(session)) toast(T('This browser can’t send the subtitles along. Use Play on TV or Safari for subtitles on the TV.'));
+    video.remote.prompt().catch(() => { /* dismissed */ });
+    return;
+  }
+  let link;
+  try { link = await burnedTvLink(session, lang); }
+  catch (err) { toast(err.message); video.remote.prompt().catch(() => {}); return; }
+  if (current !== session) return;
+  playBurned(session, link, lang, session.sourceUrl);
+  // The cast picker wants the new source loaded (the tap still counts for a few seconds).
+  await new Promise((resolve) => { video.addEventListener('loadedmetadata', resolve, { once: true }); setTimeout(resolve, 2500); });
+  try { await video.remote.prompt(); }
+  catch (err) {
+    if (current !== session || !burnedOnTv || video.remote.state === 'connected') return;
+    leaveBurned(session);
+    if (err?.name === 'NotSupportedError') toast(T('The TV couldn’t take the stream with subtitles. Tap cast again to send it without them.'));
+  }
+}
+
+// Subtitles picked or turned off while casting: AirPlay switches streams at the same spot; Chromecast can't.
+async function followSubsOnTv(session) {
+  if (!castingNow() || !canBurnForTv(session)) return;
+  const lang = castBurnLang();
+  if (lang === (burnedOnTv?.lang || null)) return;
+  if (!hasAirPlay) { toast(T('Cast again to change the subtitles on the TV.')); return; }
+  const generation = castGeneration;
+  try {
+    if (lang) {
+      const link = await burnedTvLink(session, lang);
+      if (current !== session || generation !== castGeneration) return;
+      playBurned(session, link, lang);
+      onTvVersion = true;
+    } else {
+      let link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=tv`);
+      const tv = TV_FILES.includes(link.ext);
+      if (!tv) link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${browserVariant()}`);
+      if (current !== session || generation !== castGeneration) return;
+      swapSource(link.url, () => refreshAudioMetadata(session, true));
+      burnedOnTv = null;
+      onTvVersion = tv;
+      renderCues();
+    }
+    renderAudioControls();
+  } catch (err) { if (current === session) toast(err.message); }
+}
+
 async function onWireless(on) {
   const generation = ++castGeneration;
   if (on && party) { leaveWatchRoom(); toast(T('Left Watch Together: casting is not synchronized.')); }
@@ -6552,19 +6622,33 @@ async function onWireless(on) {
   } else if (note.textContent.startsWith(T('Playing on your TV'))) {
     note.hidden = true;
   }
+  // Chromecast with subtitles burned in: back to what played before.
+  if (!on && burnedOnTv?.restore) { leaveBurned(session); return; }
   // Back on this device: the version the TV played may be too heavy here (refitAfterCast reloads the lighter one).
-  if (!on && await refitAfterCast(session, generation)) { onTvVersion = false; return; }
+  if (!on && await refitAfterCast(session, generation)) { onTvVersion = false; burnedOnTv = null; renderCues(); return; }
   if (current !== session || generation !== castGeneration) return;
+  // AirPlay with subtitles on: the TV gets them burned in (it can't show the page's own track).
+  if (hasAirPlay && on && castBurnLang() && canBurnForTv(session)) {
+    try {
+      const link = await burnedTvLink(session, castBurnLang());
+      if (current !== session || generation !== castGeneration) return;
+      playBurned(session, link, castBurnLang());
+      onTvVersion = true;
+      renderAudioControls();
+      return;
+    } catch (err) { toast(err.message); /* the TV version without subtitles, below */ }
+  }
   // With AirPlay, switch to the TV version so the TV gets the original surround audio.
   // (Chromecast keeps the current version: changing the source would end the cast.)
   if (!hasAirPlay || on === onTvVersion) return;
   try {
     const link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${on ? 'tv' : browserVariant()}`);
     if (current !== session || generation !== castGeneration) return;
-    const tvCanPlay = ['mp4', 'm4v', 'mov'].includes(link.ext);
+    const tvCanPlay = TV_FILES.includes(link.ext);
     if (on && (!tvCanPlay || link.name === session.browserName)) return; // nothing better to send
     swapSource(link.url, () => refreshAudioMetadata(session, true));
     onTvVersion = on;
+    if (!on && burnedOnTv) { burnedOnTv = null; renderCues(); }
     renderAudioControls();
   } catch { /* keep playing the current version */ }
 }
@@ -6637,7 +6721,7 @@ function widenCue(node) {
 
 function renderCues() {
   const [top, bottom] = subsEl.children;
-  const cues = subTrack?.activeCues ? [...subTrack.activeCues] : [];
+  const cues = !burnedOnTv && subTrack?.activeCues ? [...subTrack.activeCues] : []; // burned into the stream already
   const draw = (list) => list.map((c) => {
     const text = h('span');
     if (typeof c.getCueAsHTML === 'function') text.append(c.getCueAsHTML()); // <i>, <b> and friends; never parsed as page HTML
@@ -6960,7 +7044,7 @@ async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet, 
   }
   dropFirstSub();
   const generation = subtitleGeneration;
-  if (!l.code) { renderCcMenu(f, session); return; } // Off means no text at all (but the forced track's foreign lines)
+  if (!l.code) { renderCcMenu(f, session); followSubsOnTv(session); return; } // Off means no text at all (but the forced track's foreign lines)
   try {
     const { url, stamp } = await api('/api/subs/fetch', jsonPost({ kind: f.kind, id: mediaId(f), lang: l.code, remember }));
     if (current !== session || generation !== subtitleGeneration) return;
@@ -6968,6 +7052,7 @@ async function pickPlayerSub(f, session, l, { quiet = false, remember = !quiet, 
     video.append(track);
     ccActive = l.code;
     applySubModes();
+    followSubsOnTv(session);
     track.addEventListener('load', applySubModes);
     l.saved = true;
     renderCcMenu(f, session);

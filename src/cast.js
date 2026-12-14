@@ -304,7 +304,7 @@ function getDevice(id) {
 // media: { url, title, subtitle, mime, size, ext, ref }
 export async function castTo(deviceId, media) {
   const dev = getDevice(deviceId);
-  if (dev.kind === 'airplay' && !['mp4', 'm4v', 'mov'].includes(media.ext)) {
+  if (dev.kind === 'airplay' && !['mp4', 'm4v', 'mov', 'm3u8'].includes(media.ext)) {
     throw fail(415, `Apple TV can only play MP4 or MOV files this way, and this one is ${media.ext.toUpperCase()}.`);
   }
   const old = sessions.get(deviceId);

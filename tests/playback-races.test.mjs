@@ -17,7 +17,7 @@ function subtitles() {
   const context = vm.createContext({ T: englishT, current: {}, subtitleGeneration: 0, ccActive: null, ccSync: null, ccSyncTimer: null,
     localStorage: { setItem() {} }, mediaId: () => 'example', jsonPost: value => value,
     state: {}, prefs: () => ({}), // signed out: no saved subtitle language to update
-    closeCcMenu() {}, applySubModes() {}, renderCcMenu() {}, watchSubSync() {}, clearTimeout() {},
+    closeCcMenu() {}, applySubModes() {}, renderCcMenu() {}, watchSubSync() {}, clearTimeout() {}, followSubsOnTv() {},
     toast: message => messages.push(message), api: () => { const request = deferred(); requests.push(request); return request.promise; },
     video: { append: track => tracks.push(track), querySelectorAll: () => [...tracks] },
     h: (tag, attrs) => ({ tag, ...attrs, addEventListener() {}, getAttribute(k) { return this[k]; }, remove() { tracks.splice(tracks.indexOf(this), 1); } }),
@@ -102,7 +102,7 @@ test('a track read again since it was fetched is loaded again', async () => {
   assert.deepEqual(reloads, ['en'], 'unchanged: no reload');
 });
 
-function casting() {
+function casting({ subs = null } = {}) {
   const requests = [], swaps = [];
   const button = { hidden: false, classList: { remove() {} } };
   const context = vm.createContext({ T: englishT, current: { kind: 'lib', browserName: 'browser.mp4' }, party: null,
@@ -112,6 +112,11 @@ function casting() {
     api: () => { const request = deferred(); requests.push(request); return request.promise; },
     swapSource: url => swaps.push(url),
     refitAfterCast: async () => false,
+    // Subtitles on the TV (burned in): off unless the test turns them on.
+    burnedOnTv: null, TV_FILES: ['mp4', 'm4v', 'mov'], toast() {}, renderCues() {}, leaveBurned() {},
+    castBurnLang: () => subs, canBurnForTv: () => Boolean(subs),
+    burnedTvLink: () => { const request = deferred(); requests.push(request); return request.promise; },
+    playBurned(session, link, lang) { swaps.push(link.url); context.burnedOnTv = { lang }; },
   });
   vm.runInContext(between('function resetCasting(', '// Only the current source'), context);
   vm.runInContext(between('async function onWireless(', '\nconst ccBtn ='), context);
@@ -141,4 +146,13 @@ test('a current AirPlay connection still installs its TV source', async () => {
   h.requests[0].resolve(tvLink); await pending;
   assert.deepEqual(h.swaps, [tvLink.url]);
   assert.equal(h.context.onTvVersion, true);
+});
+
+test('AirPlay with subtitles on sends the stream with them burned in', async () => {
+  const h = casting({ subs: 'en' });
+  const pending = h.wireless(true);
+  h.requests[0].resolve({ ext: 'm3u8', url: '/burned/index.m3u8' }); await pending;
+  assert.deepEqual(h.swaps, ['/burned/index.m3u8']);
+  assert.equal(h.context.onTvVersion, true);
+  assert.deepEqual(h.context.burnedOnTv, { lang: 'en' });
 });

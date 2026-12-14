@@ -21,6 +21,15 @@
       }
     }
   },
+  "2026-12-14-cast-subtitles": {
+    "title": "Undertexter på TV:n när du castar",
+    "items": {
+      "Subtitles over AirPlay and Chromecast": {
+        "title": "Undertexter via AirPlay och Chromecast",
+        "text": "Med undertexter på syns de nu på TV:n också när du castar till en Apple TV (AirPlay eller Spela på TV) eller en Chromecast. TV:n får en version med undertexterna inritade i bilden. På en Apple TV kan du byta eller stänga av dem medan den spelar. På en Chromecast castar du igen för att byta."
+      }
+    }
+  },
   "2026-12-14-books-page": {
     "title": "Böcker: en snyggare boksida",
     "items": {

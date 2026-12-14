@@ -3948,4 +3948,7 @@ export default {
   "Making sure it’s a real book and not a dud…": "Kollar att det är en riktig bok och inte en blindgångare…",
   "Putting it on your shelf…": "Ställer den i din bokhylla…",
   "The source is slow, but the download is still running.": "Källan är seg, men nedladdningen pågår fortfarande.",
+  "This browser can’t send the subtitles along. Use Play on TV or Safari for subtitles on the TV.": "Den här webbläsaren kan inte skicka med undertexterna. Använd Spela på TV eller Safari för undertexter på TV:n.",
+  "The TV couldn’t take the stream with subtitles. Tap cast again to send it without them.": "TV:n kunde inte ta emot strömmen med undertexter. Tryck på casta igen för att skicka den utan.",
+  "Cast again to change the subtitles on the TV.": "Casta igen för att byta undertexter på TV:n.",
 };
