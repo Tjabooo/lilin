@@ -7,7 +7,7 @@
     {
       "kind": "fix",
       "title": "No more \"Unknown\" under every chapter",
-      "text": "Some comics listed \"Unknown\" next to the date on every chapter, where the translation group's name goes. When a source doesn't know the group, the chapter now just shows its date."
+      "text": "Some comics listed \"Unknown\" next to the date on every chapter, where the translation group's name goes. When a source doesn't know the group, the chapter now just shows its date. Long group names get cut short instead of squeezing the date onto two lines."
     }
   ]
 },

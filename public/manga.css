@@ -242,7 +242,9 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-ch-open { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 10px 12px; text-align: left; color: var(--text); background: none; border: 0; }
 .mg-ch-name { font-weight: 700; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-ch-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-3); min-width: 0; }
-.mg-ch-meta > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-ch-meta > * { flex: none; white-space: nowrap; }
+/* Only the group name gives way (ellipsis), so dates like "27 min ago" never break onto two lines */
+.mg-ch-meta > .mg-ch-grp { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mg-ch-pg { color: var(--bulb); font-weight: 700; }
 .mg-dl { display: inline-grid; color: var(--ok); }
 .mg-dl svg { width: 14px; height: 14px; }

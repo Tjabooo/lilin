@@ -1270,7 +1270,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('span', { class: 'mg-ch-name' }, c.name),
         h('span', { class: 'mg-ch-meta' },
           c.date ? h('time', {}, when(c.date)) : null,
-          realGroup(c.scanlator) ? h('span', {}, c.scanlator) : null,
+          realGroup(c.scanlator) ? h('span', { class: 'mg-ch-grp', title: c.scanlator }, c.scanlator) : null,
           c.downloaded ? h('span', { class: 'mg-dl', title: T('On the server') }, svg('disk')) : null,
           r && !r.done && r.pages ? h('span', { class: 'mg-ch-pg' }, T('page {0} of {1}', r.page + 1, r.pages)) : null)),
       h('button', {

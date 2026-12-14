@@ -4,7 +4,7 @@
     "items": {
       "No more \"Unknown\" under every chapter": {
         "title": "Inget mer \"Unknown\" under varje kapitel",
-        "text": "Vissa serier visade \"Unknown\" bredvid datumet på varje kapitel, där översättargruppens namn står. När källan inte vet vilken grupp det är visar kapitlet nu bara datumet."
+        "text": "Vissa serier visade \"Unknown\" bredvid datumet på varje kapitel, där översättargruppens namn står. När källan inte vet vilken grupp det är visar kapitlet nu bara datumet. Långa gruppnamn kortas av i stället för att trycka ihop datumet på två rader."
       }
     }
   },
