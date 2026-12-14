@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-scroll-taps": {
+    "title": "Scrolla i böcker och tryck också",
+    "items": {
+      "Scroll mode in books takes taps": {
+        "title": "Scrolläget i böcker tar emot tryck",
+        "text": "Scrollar du hellre än bläddrar? Öppna läsarens inställningar och välj Läser: Scrolla. Nu kan du också trycka på höger eller vänster kant för att flytta en skärm ner eller upp, och ett tryck i slutet av ett kapitel går vidare till nästa, så du kan svepa och trycka som du vill."
+      }
+    }
+  },
   "2026-12-14-books-sideways": {
     "title": "Boksidor glider inte längre i sidled",
     "items": {

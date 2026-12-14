@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-scroll-taps",
+  "date": "2026-12-14",
+  "title": "Scroll books and tap too",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Scroll mode in books takes taps",
+      "text": "Prefer scrolling to turning pages? Open the reader's settings and pick Reading: Scroll. You can now also tap the right or left edge to move a screen down or up, and tapping at the end of a chapter goes on to the next one, so you can swipe and tap however you like."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-sideways",
   "date": "2026-12-14",
   "title": "Book pages stop sliding sideways",

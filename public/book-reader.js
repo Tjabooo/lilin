@@ -340,6 +340,10 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     else shownAt = Date.now();
     hideRecap();
     if (!isPages()) {
+      // Scroll mode turns too: a screen at a time, and past either end into the next or last chapter.
+      const max = body.scrollHeight - body.clientHeight;
+      if (dir > 0 && body.scrollTop >= max - 4) { if (n < d.chapters.length - 1) go(n + 1); return; }
+      if (dir < 0 && body.scrollTop <= 4) { if (n > 0) go(n - 1, { end: true }); return; }
       body.scrollBy({ top: dir * (body.clientHeight - 80), behavior: 'smooth' });
       return;
     }
@@ -373,7 +377,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   }
 
   // Taps and swipes. Pages: the left quarter goes back, the right quarter forward, the middle shows the bars;
-  // a swipe turns (the page follows the finger). Scroll: a tap shows or hides the bars. A press that selected
+  // a swipe turns (the page follows the finger). Scroll: swipe to scroll, edge taps move a screen, the middle shows
+  // or hides the bars. A press that selected
   // words, a tap on a link or a highlight, never turns.
   let g = null;
   body.addEventListener('pointerdown', (e) => {
@@ -402,12 +407,11 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (t.closest?.('a[data-href], a[href], .bk-hl, .bk-fr, .bk-recap, .bk-done, button')) return;
     if (!pop.hidden) { hidePop(); return; }
     if (panel) { togglePanel(null); return; }
-    if (isPages()) {
-      const r = body.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width;
-      if (x < 0.27) { turn(-1); return; }
-      if (x > 0.73) { turn(1); return; }
-    }
+    // Both modes: tap the left or right edge to go back or on (scroll mode moves a screen), the middle for the bars.
+    const r = body.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    if (x < 0.27) { turn(-1); return; }
+    if (x > 0.73) { turn(1); return; }
     el.classList.toggle('bars-hidden');
   }
 
