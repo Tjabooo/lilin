@@ -129,15 +129,20 @@ function subLanguage(stream) {
 function plannedSidecars(file, subs) {
   const stem = path.join(path.dirname(file), path.basename(file, path.extname(file)));
   // Fansub "Signs" / "Signs & Songs" tracks only carry on-screen text, like forced tracks, even when untagged.
-  const isForced = (s) => s.disposition?.forced || /forced|\bsigns?\b/i.test(s.tags?.title || '');
+  const namedForced = (s) => /forced|\bsigns?\b/i.test(s.tags?.title || '');
+  const isForced = (s) => s.disposition?.forced || namedForced(s);
+  // Flagged forced but not named so: Netflix flags the full English track of a Korean or Japanese show that way
+  // (Dead-End Job, Love Next Door: only the SDH track came out, under the plain name). Planned like a regular track,
+  // checked by its line count once read (settleFlaggedForced).
+  const maybeFull = (s) => Boolean(s.disposition?.forced) && !namedForced(s);
   const isSdh = (s) => s.disposition?.hearing_impaired || /\bsdh\b|hearing|\bcc\b/i.test(s.tags?.title || '');
   // Dub-matched captions ("Dubtitles") follow the English dub's script, not the original audio.
   const isDubtitle = (s) => /dubtitle/i.test(s.tags?.title || '');
-  const rank = (s) => (isSdh(s) ? 2 : 0) + (isDubtitle(s) ? 1 : 0);
+  const rank = (s) => (isSdh(s) ? 4 : 0) + (maybeFull(s) ? 2 : 0) + (isDubtitle(s) ? 1 : 0);
   const used = new Set();
   const out = [];
   // Regular tracks first so they get the plain "<lang>.srt" name; forced-only and signs tracks are skipped.
-  const ordered = subs.filter((s) => !isForced(s)).sort((a, b) => rank(a) - rank(b));
+  const ordered = subs.filter((s) => !isForced(s) || maybeFull(s)).sort((a, b) => rank(a) - rank(b));
   for (const s of ordered) {
     const lang = subLanguage(s);
     if (!lang) continue;
@@ -156,10 +161,28 @@ function plannedSidecars(file, subs) {
     used.add(name);
     // Kept, unless it's a downloaded file (or a partial read during Play now): the video's own track wins.
     if (fs.existsSync(name) && !replaceableHook?.(name)) continue;
-    out.push({ index: s.index, target: name, tmp: name.replace(/\.srt$/, `${TMP_TAG}.srt`) });
+    out.push({ index: s.index, target: name, tmp: name.replace(/\.srt$/, `${TMP_TAG}.srt`), lang, ...(maybeFull(s) && { maybeFull: true }) });
   }
   return out;
 }
+export { plannedSidecars };
+
+// A flagged-forced track (see plannedSidecars) with fewer lines than full subtitles is a real forced track: it's
+// dropped, and the next track of its language takes its name (the SDH track gets the plain name, as before).
+export const FULL_TRACK_LINES = 150;
+export function settleFlaggedForced(sidecars, countLines) {
+  for (const sc of sidecars) {
+    if (!sc.maybeFull || sc.dropped) continue;
+    if (countLines(sc.tmp) >= FULL_TRACK_LINES) continue;
+    sc.dropped = true;
+    if (!sc.target.endsWith(`.${sc.lang}.srt`)) continue; // only the plain name is handed on
+    const at = sidecars.indexOf(sc);
+    const next = sidecars.find((o, i) => i > at && !o.dropped && o.lang === sc.lang);
+    if (next) next.target = sc.target;
+  }
+  return sidecars;
+}
+const srtLines = (file) => { try { return (fs.readFileSync(file, 'utf8').match(/-->/g) || []).length; } catch { return 0; } };
 export const needsConversion = (file) => CONVERT_EXT.has(path.extname(file).toLowerCase());
 export const twinPath = (file) => path.join(path.dirname(file), `${path.basename(file, path.extname(file))}.mp4`);
 // Source file an MP4 copy was converted from, if any.
@@ -1101,7 +1124,9 @@ async function finishConvert({ job, slot, file, output, tmp, localTmp, sidecars,
       throw new Error(short);
     }
   }
+  settleFlaggedForced(sidecars, srtLines);
   for (const sc of sidecars) {
+    if (sc.dropped) { fs.rmSync(sc.tmp, { force: true }); continue; }
     try {
       const taken = fs.existsSync(sc.target);
       if ((taken && !replaceableHook?.(sc.target)) || !fs.statSync(sc.tmp).size) fs.rmSync(sc.tmp, { force: true });
