@@ -620,7 +620,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const ul = h('ul', { class: 'os-rail', tabindex: '0', 'aria-label': label }, cards.map((c) => h('li', {}, c)));
     const prev = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Previous'), disabled: true, onclick: () => ul.scrollBy({ left: -ul.clientWidth * 0.9, behavior: 'smooth' }) }, svg('prev'));
     const next = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Next'), onclick: () => ul.scrollBy({ left: ul.clientWidth * 0.9, behavior: 'smooth' }) }, svg('next'));
-    const upd = () => { prev.disabled = ul.scrollLeft < 4; next.disabled = ul.scrollLeft + ul.clientWidth >= ul.scrollWidth - 4; };
+    // soft edges like the films and shows rows: a side with more to scroll fades out instead of cutting a cover in half
+    const upd = () => {
+      prev.disabled = ul.scrollLeft < 4; next.disabled = ul.scrollLeft + ul.clientWidth >= ul.scrollWidth - 4;
+      ul.classList.toggle('fade-start', !prev.disabled); ul.classList.toggle('fade-end', !next.disabled);
+    };
     ul.addEventListener('scroll', upd, { passive: true });
     requestAnimationFrame(upd);
     return { ul, arrows: h('span', { class: 'os-arrows' }, prev, next) };
@@ -630,21 +634,27 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function popularOnLilin(shelf) {
     const list = shelf.popular || [];
     if (!list.length) return null;
-    const who = (m) => {
+    // Same card as the films and shows shelf (social.popularShelf): plain cover, title, then faces + one short line in
+    // the accent colour (ebi 12-14: the badges, heart corner and long grey "Read by …" lines looked chopped).
+    const note = (m) => {
       const n = m.people.length;
-      if (!n) return m.youLiked ? T('You liked this') : T('You read this');
-      if (n <= 2) return (m.likedBy.length ? T('Liked by {0}', m.people.join(', ')) : T('Read by {0}', m.people.join(', ')));
-      return T('{0} people', n);
+      if (m.likedBy.length) return m.likes > 1 ? `♥ ${m.likes}` : `♥ ${m.likedBy[0]}`;
+      if (n > 1) return T('{0} people', n);
+      if (n === 1) return m.people[0];
+      return m.youLiked ? T('♥ You liked this') : T('You read this');
     };
-    const r = osRail(list.map((m) => osPoster(m, { corner: m.youLiked ? '♥' : null, sub: who(m) })), T('Popular on Lilin'));
+    const why = (m) => h('span', { class: 'popular-why', title: m.people.length ? m.people.join(', ') : null },
+      people && m.faces?.length ? people.faces(m.faces, { size: 18, max: 3 }) : null, h('span', {}, note(m)));
+    const r = osRail(list.map((m) => osPoster(m, { plain: true, sub: why(m) })), T('Popular on Lilin'));
+    r.ul.classList.add('os-pop');
     return h('section', { class: 'os-sec' }, osHead('好評', T('Popular on Lilin'), { lede: T('What people here like and read'), actions: [r.arrows] }), r.ul);
   }
-  function osPoster(m, { corner = null, hot = false, sub = null } = {}) {
+  function osPoster(m, { corner = null, hot = false, sub = null, plain = false } = {}) {
     const mark = shelfMark(m.id);
     return h('button', { type: 'button', class: 'os-poster', title: m.title, onclick: () => openSeries(m) },
       h('span', { class: 'os-art' }, osCover(m),
-        h('span', { class: 'os-corner tl' }, badge(m.kind)),
-        corner || mark || m.chapters ? h('span', { class: `os-corner br${hot ? ' hot' : ''}` }, h('b', { class: 'os-badge plain' }, corner || mark || `${T('Ch')} ${m.chapters}`)) : null),
+        plain ? null : h('span', { class: 'os-corner tl' }, badge(m.kind)),
+        !plain && (corner || mark || m.chapters) ? h('span', { class: `os-corner br${hot ? ' hot' : ''}` }, h('b', { class: 'os-badge plain' }, corner || mark || `${T('Ch')} ${m.chapters}`)) : null),
       h('span', { class: 'os-title' }, m.title),
       h('span', { class: 'os-sub' }, sub || [m.score ? `★ ${m.score.toFixed(1)}` : null, m.genres?.[0] ? T(m.genres[0]) : null].filter(Boolean).join(' · ') || m.source || ''));
   }

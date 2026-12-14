@@ -434,6 +434,8 @@ async function shelf(user) {
     const others = [...new Set([...r.likedBy, ...r.readBy])].filter((id) => id !== user.id);
     return { ...(c ? slim(c) : { id: r.id, title: r.title, cover: `/api/manga/cover/${r.id}`, kind: kindMap().get(r.id) || null, recent: [] }),
       likes: r.likes, readers: r.readBy.length, likedBy: r.likedBy.map(nameOf).filter(Boolean), people: others.map(nameOf).filter(Boolean),
+      // faces under the cover, as on the films and shows shelf (ebi 12-14)
+      faces: others.slice(0, 3).map((id) => ({ id, name: nameOf(id), avatar: userById(id)?.avatar || null })).filter((p) => p.name),
       youLiked: r.likedBy.includes(user.id) };
   }).filter((m) => m.title);
   return { reading: reading.slice(0, 16), following, popular };

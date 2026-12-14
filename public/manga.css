@@ -769,8 +769,8 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-head-row .mg-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mg-cog { grid-column: 2; grid-row: 1; margin-left: 0; flex: none; width: 40px; height: 40px; }
   .mg-head .mg-prefs { grid-column: 1 / -1; margin-top: var(--s2); }
-  /* types: four equal cells, the picked one filled */
-  .mg-types { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; overflow: visible; margin: 0; padding: 0; }
+  /* types: four cells sized to their words (equal cells squeezed Manhwa/Manhua past their frame, ebi 12-14), the picked one filled */
+  .mg-types { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: repeat(4, auto); gap: 4px; overflow: visible; margin: 0; padding: 0; }
   .mg-types .mg-chip { justify-content: center; min-height: 36px; padding: 0 4px; font-size: 13.5px; white-space: nowrap; }
   .mg-types .mg-chip::before { margin-right: 5px; }
   .mg-types .mg-chip[aria-selected="true"] { background: color-mix(in srgb, var(--paper, #fff) 10%, transparent); }
