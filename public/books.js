@@ -753,7 +753,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const book = d ? { ...c, ...d, cover: c.cover || d.cover } : c;
       const kicker = [book.year, book.pages ? T('{0} pages', book.pages) : null, book.readers ? T('{0} readers', count(book.readers)) : null].filter(Boolean).join(' · ');
       let actions;
-      if (book.inLibrary) actions = h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => { closeTopOverlay(); setTimeout(() => openReader({ id: book.inLibrary, title: book.title, authors: book.authors, format: 'epub' }), 50); } }, T('Read')), h('span', { class: 'bk-note' }, svg('check'), T('In your library')));
+      if (book.inLibrary) actions = h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => { closeTopOverlay(); const own = lib?.books.find((b) => b.id === book.inLibrary); setTimeout(() => openReader(own || { id: book.inLibrary, title: book.title, authors: book.authors }), 50); } }, T('Read')), h('span', { class: 'bk-note' }, svg('check'), T('In your library')));
       else if (copy === undefined) actions = h('p', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.copy(sourceLabel(source)), lookSince));
       else if (copy && lib?.canUpload) actions = h('div', { class: 'bk-row' },
         h('button', { type: 'button', class: 'chip primary', disabled: busy, onclick: () => add(true) }, busy ? T('Getting the book…') : T('Read now')),
@@ -790,6 +790,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // ---------- the reader ----------
 
   function openReader(book, at = null) {
+    // Not sure what the file is (a Discover card): ask first, PDFs need the PDF viewer.
+    if (!book.format) { api(`/api/books/${book.id}`).then((b) => openReader({ ...book, ...b }, at)).catch((e) => toast(e.message)); return; }
     if (reader) reader.close();
     const el = h('div', { class: 'bk-reader', role: 'dialog', 'aria-modal': 'true', 'aria-label': book.title || T('Reader') });
     document.body.append(el);

@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-pdf-read": {
+    "title": "Böcker: PDF:er öppnas igen",
+    "items": {
+      "PDF books open from Discover": {
+        "title": "PDF-böcker öppnas från Upptäck",
+        "text": "Tryckte du på Läs på en bok i Upptäck som redan låg i ditt bibliotek stod det att Lilin inte kunde läsa filen om kopian var en PDF. Nu öppnas den i PDF-läsaren."
+      }
+    }
+  },
   "2026-12-14-books-own-library": {
     "title": "Böcker: ett eget bibliotek",
     "items": {

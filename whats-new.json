@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-pdf-read",
+  "date": "2026-12-14",
+  "title": "Books: PDFs open again",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "PDF books open from Discover",
+      "text": "Pressing Read on a Discover book that’s already in your library said Lilin couldn’t read the file when the copy was a PDF. It now opens in the PDF viewer."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-own-library",
   "date": "2026-12-14",
   "title": "Books: a library of your own",
