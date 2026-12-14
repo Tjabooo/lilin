@@ -304,7 +304,7 @@ export function queueMeta() {
 }
 
 // ---------- covers ----------
-// From the EPUB itself, else the source's cover, else Open Library (once per book). Shrunk to 360 px JPEGs in
+// Discover's cover for books fetched from a source, else the EPUB's own, else the source's cover, else Open Library (once per book). Shrunk to 360 px JPEGs in
 // CACHE_DIR/book-covers. has_cover: 0 not tried yet, 1 there, -1 none to be found.
 let coverBusy = false;
 function queueCovers() {
@@ -330,7 +330,9 @@ async function fetchImage(url) {
 }
 async function makeCover(row) {
   let img = null;
-  if (row.format === 'epub' && !row.broken) {
+  // Fetched from Discover: the cover people picked it by, not whatever the file's edition has inside.
+  if (row.source && row.cover_url) img = await fetchImage(row.cover_url);
+  if (!img && row.format === 'epub' && !row.broken) {
     try { const e = await epubOf(row); if (e.cover) img = e.zip.read(e.cover); } catch { /* no cover inside */ }
   }
   if (!img && row.cover_url) img = await fetchImage(row.cover_url);
