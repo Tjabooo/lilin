@@ -505,7 +505,8 @@ export function progress(user, id, { chapter: ch, pos, percent }) {
   const sitting = !before || Date.now() - before.at > 6 * HOUR;
   const finished = Boolean(done) && !before?.done;
   if (finished) markDone(user, 'book', row.id, row.title);
-  return { ok: true, done: Boolean(done), log: sitting ? row.title : null, finished: finished ? row.title : null };
+  return { ok: true, done: Boolean(done), log: sitting ? row.title : null, finished: finished ? row.title : null,
+    now: { title: row.title, chapter: c + 1, chapters: row.parts || 1, percent: pct } };
 }
 
 // ---------- reading together (reading.js) ----------

@@ -22,6 +22,7 @@ let events = [];
 const lastSeen = new Map();          // user -> { at, device }
 const recentKeys = new Map();        // dedup key -> time
 const nowPlaying = new Map();        // user -> what they're watching right now (see playing())
+const nowReading = new Map();        // user -> the book or comic open in front of them (see reading())
 let resolveName = null;
 let resolveAvatar = null;
 let resolveId = null;
@@ -74,6 +75,7 @@ export function renameIdentity(previous, next) {
   events = events.map((e) => (JSON.stringify(e).toLowerCase().includes(from) ? JSON.parse(replaceAllCi(JSON.stringify(e), from, next)) : e));
   for (const [user, seen] of [...lastSeen]) if (String(user).toLowerCase() === from) { lastSeen.delete(user); lastSeen.set(next, seen); }
   for (const [user, now] of [...nowPlaying]) if (String(user).toLowerCase() === from) { nowPlaying.delete(user); nowPlaying.set(next, now); }
+  for (const [user, now] of [...nowReading]) if (String(user).toLowerCase() === from) { nowReading.delete(user); nowReading.set(next, now); }
   ADMINS = ADMINS.map((e) => (e === from ? next : e));
   if (file) fs.writeFileSync(file, events.map((e) => `${JSON.stringify(e)}\n`).join(''));
 }
@@ -193,6 +195,35 @@ function nowOf(user, at = Date.now()) {
   return n;
 }
 
+// Activity's "Reading now": the comic or book someone has open. The readers save the place on every page turn or
+// scroll and send reading time about once a minute while someone keeps turning (/api/reading/time, which calls
+// stillReading), so the newest of those is when they last read. Memory only: the next page turn after a restart
+// puts them back. kind: comic | book; comics: part (the chapter's name) and page/pages; books: chapter/chapters and percent.
+const READING_FOR = 10 * 60000; // nothing turned for this long: put down
+export function reading(req, { kind, title, part = null, page = null, pages = null, chapter = null, chapters = null, percent = null }) {
+  if (!title || viewing(req)) return;
+  const user = userOf(req);
+  const at = Date.now();
+  const was = readingOf(user, at);
+  const same = was && was.kind === kind && was.title === String(title).slice(0, 300);
+  nowReading.set(user, {
+    kind: kind === 'book' ? 'book' : 'comic', title: String(title).slice(0, 300), part: part ? String(part).slice(0, 120) : null,
+    page: num(page), pages: num(pages), chapter: num(chapter), chapters: num(chapters), percent: num(percent), at, since: same ? was.since : at,
+    device: deviceOf(req), location: locationOf(req),
+  });
+}
+// Reading time came in: they're still at it (only moves the clock; the place comes with the next save).
+export function stillReading(req, kind) {
+  if (viewing(req)) return;
+  const n = readingOf(userOf(req));
+  if (n && n.kind === (kind === 'comic' ? 'comic' : 'book')) n.at = Date.now();
+}
+function readingOf(user, at = Date.now()) {
+  const n = nowReading.get(user);
+  if (n && at - n.at > READING_FOR) { nowReading.delete(user); return null; }
+  return n || null;
+}
+
 // recentKeys lives in memory, so a restart forgets it: the log itself says when the same line was last written
 // (a film's credits saving "finished" every 15 s logged it again after each restart).
 function loggedAt(user, action, mode, detail, quietMs) {
@@ -284,7 +315,9 @@ export function report(opts = {}) {
   return {
     people: [...lastSeen.entries()].map(([user, s]) => {
       const now = nowOf(user);
-      return { user, id: idOf(user), name: nameOf(user), avatar: avatarOf(user), ...s, ...(now ? { now: { ...now, ref: undefined } } : {}) };
+      const read = readingOf(user);
+      return { user, id: idOf(user), name: nameOf(user), avatar: avatarOf(user), ...s, ...(now ? { now: { ...now, ref: undefined } } : {}),
+        ...(read ? { reading: read } : {}) };
     }).sort((a, b) => b.at - a.at),
     serverNow: Date.now(), // the page ticks "Watching now" on its own clock, corrected by this
     ...feed(only, fold(q), limit, Number(since) || 0, nameOf),

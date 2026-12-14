@@ -6364,6 +6364,7 @@ async function handleApi(req, res, url) {
       if (p === '/api/manga/progress' && req.method === 'POST') {
         const r = await manga.progress(user, await readJson(req));
         if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000 });
+        if (r.now) activity.reading(req, { kind: 'comic', ...r.now }); // Activity → Reading now
         return sendJson(res, 200, { ok: true, done: r.done });
       }
       if (p === '/api/manga/mark' && req.method === 'POST') return sendJson(res, 200, await manga.mark(user, await readJson(req)));
@@ -6384,7 +6385,11 @@ async function handleApi(req, res, url) {
     try {
       const sp = url.searchParams;
       if (p === '/api/reading/define' && req.method === 'GET') return sendJson(res, 200, await reading.define(user, { w: sp.get('w'), lang: sp.get('lang'), to: sp.get('to') }));
-      if (p === '/api/reading/time' && req.method === 'POST') return sendJson(res, 200, reading.logTime(user, await readJson(req)));
+      if (p === '/api/reading/time' && req.method === 'POST') {
+        const body = await readJson(req);
+        activity.stillReading(req, body?.kind);
+        return sendJson(res, 200, reading.logTime(user, body));
+      }
       if (p === '/api/reading/stats' && req.method === 'GET') {
         const today = sp.get('today');
         const year = Number(sp.get('year')) || null;
@@ -6460,6 +6465,7 @@ async function handleApi(req, res, url) {
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/progress$/))) {
           const r = books.progress(user, Number(m[1]), await readJson(req));
           if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000 });
+          if (r.now) activity.reading(req, { kind: 'book', ...r.now }); // Activity → Reading now
           if (r.finished) activity.record(req, 'finished', `${r.finished} (book)`);
           return sendJson(res, 200, { ok: true, done: r.done });
         }

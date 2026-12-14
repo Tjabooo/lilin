@@ -12272,8 +12272,10 @@ function activitySummary(events) {
         h('span', { class: `activity-dot${Date.now() - p.at < 3 * 60000 ? ' is-on' : ''}`, 'aria-hidden': 'true' })),
       h('span', { class: 'act-person-name' }, personName(p)),
       p.now ? h('span', { class: `act-person-seen is-watching${nowState(p.now).kind === 'paused' ? ' is-paused' : ''}`, title: activityTitle(p.now.title) }, icon(nowState(p.now).kind === 'paused' ? 'pause' : 'play'), activityTitle(p.now.title))
+        : p.reading ? h('span', { class: `act-person-seen is-watching is-reading${readState(p.reading) === 'idle' ? ' is-idle' : ''}`, title: p.reading.title }, icon('book'), p.reading.title)
         : h('span', { class: 'act-person-seen' }, lastSeenText(p.at))))),
     watchingNow(peopleList),
+    readingNow(peopleList),
   ].filter(Boolean);
 }
 
@@ -12321,6 +12323,43 @@ function watchingNow(peopleList) {
       return card;
     })));
 }
+// ---------- Activity → Reading now: the comic or book someone has open (src/activity.js reading) ----------
+// The readers save on every page turn and send reading time about once a minute while someone keeps going; a few
+// quiet minutes is "Idle" (looking away, a long page), and the server lets it go after ten.
+const READ_IDLE_MS = 3 * 60000;
+const readState = (r, at = serverTime()) => (at - r.at > READ_IDLE_MS ? 'idle' : 'reading');
+function readingNow(peopleList) {
+  const list = peopleList.filter((p) => p.reading);
+  if (!list.length) return null;
+  const pick = state.activityPerson;
+  return h('section', { class: 'act-now act-read', 'aria-label': T('Reading now') },
+    h('h3', { class: 'activity-head' }, T('Reading now'), h('span', { class: 'act-now-count' }, String(list.length))),
+    h('ul', { class: 'act-now-list' }, list.map((p) => {
+      const r = p.reading;
+      const comic = r.kind === 'comic';
+      const share = comic ? (r.pages > 0 ? Math.min(1, r.page / r.pages) : null) : (r.percent != null ? r.percent / 100 : null);
+      const where = comic
+        ? [r.part, r.pages > 0 && T('page {0} of {1}', r.page, r.pages)].filter(Boolean).join(' · ')
+        : [r.chapters > 1 && T('Chapter {0} of {1}', r.chapter, r.chapters), r.percent != null && T('{0} % read', Math.round(r.percent))].filter(Boolean).join(' · ');
+      const card = h('li', {}, h('button', {
+        type: 'button', class: 'act-now-card act-read-card', 'aria-pressed': String(pick === p.user),
+        onclick: () => { state.activityPerson = pick === p.user ? null : p.user; renderActivity(); },
+      },
+      h('span', { class: 'activity-face' }, people.face(p, { size: 40 })),
+      h('span', { class: 'act-now-main' },
+        h('span', { class: 'act-now-top' },
+          h('span', { class: 'act-now-who' }, personName(p)),
+          h('span', { class: 'act-now-state' }),
+          h('span', { class: 'act-tag' }, comic ? T('Comic') : T('Book'))),
+        h('span', { class: 'act-now-title' }, r.title),
+        share != null && h('span', { class: 'act-now-bar', 'aria-hidden': 'true' }, h('i', { style: `--p:${Math.round(share * 1000) / 10}%` })),
+        h('span', { class: 'act-now-foot' },
+          h('span', { class: 'act-now-time' }, where),
+          h('span', { class: 'act-now-where' }, `${activityDevice(r)} · ${T('since {0}', clock(r.since))}`)))));
+      card.firstChild._read = r;
+      return card;
+    })));
+}
 // Fills in (and every second updates) the parts of the cards that move: state, position, bar.
 let nowTicker = null;
 function tickWatchingNow() {
@@ -12328,6 +12367,12 @@ function tickWatchingNow() {
   if (!cards.length) { clearInterval(nowTicker); nowTicker = null; return; }
   const at = serverTime();
   for (const el of cards) {
+    if (el._read) {
+      const st = readState(el._read, at);
+      el.dataset.state = st;
+      el.querySelector('.act-now-state').textContent = st === 'reading' ? T('Reading') : T('Idle for {0}', minsText(at - el._read.at));
+      continue;
+    }
     const n = el._now;
     if (!n) continue;
     const st = nowState(n, at);

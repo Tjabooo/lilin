@@ -1680,6 +1680,9 @@ export default {
   "Paused for {0}": "Pausad i {0}",
   "No signal for {0}": "Ingen signal på {0}",
   "watching for {0}": "har tittat i {0}",
+  // Activity → Reading now (owners): the comic or book someone has open
+  "Idle for {0}": "Inaktiv i {0}",
+  "Chapter {0} of {1}": "Kapitel {0} av {1}",
   "{0} left": "{0} kvar",
   "Seen {0} min ago": "Sågs för {0} min sedan",
   "Seen {0} h ago": "Sågs för {0} h sedan",

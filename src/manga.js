@@ -790,7 +790,7 @@ export async function progress(user, { chapterId, page: at, pages, pos }) {
     ON CONFLICT (user_id, chapter_id) DO UPDATE SET page = excluded.page, pages = excluded.pages, done = MAX(done, excluded.done), pos = excluded.pos, at = excluded.at`)
     .run(user.id, info.mangaId, id, p, total, done ? 1 : 0, within, Date.now());
   if (done && !before?.done) downloadAhead(info.mangaId, user.id).catch(() => {});
-  return { ok: true, done, log: sitting ? `${info.title} · ${info.name}` : null };
+  return { ok: true, done, log: sitting ? `${info.title} · ${info.name}` : null, now: { title: info.title, part: info.name, page: p + 1, pages: total || null } };
 }
 
 // Marks chapters read or unread by hand (a series read elsewhere, "everything up to here").
