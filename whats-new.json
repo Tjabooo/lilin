@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-page-phone",
+  "date": "2026-12-14",
+  "title": "Comic pages, tidied",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Tidier comic pages on phones",
+      "text": "A comic's page fits a phone screen better. The cover sits next to the title instead of above it, and the badge no longer covers the author's name. Continue fills the width, with a bar under it showing how much you've read and a link to the newest chapter. Follow and offline saving share one row. Genres scroll sideways in one line, the description starts shorter, and once you scroll down to the chapters, Continue waits at the bottom of the screen. Japanese names show first name first, so ASANO Inio becomes Inio Asano."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-likes",
   "date": "2026-12-14",
   "title": "Like comics",

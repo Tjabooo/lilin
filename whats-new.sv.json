@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-page-phone": {
+    "title": "Snyggare seriesidor",
+    "items": {
+      "Tidier comic pages on phones": {
+        "title": "Snyggare seriesidor på mobilen",
+        "text": "En series sida passar bättre på mobilen. Omslaget ligger bredvid titeln i stället för ovanför, och märket täcker inte längre författarens namn. Fortsätt går över hela bredden, med en stapel under som visar hur mycket du har läst och en länk till senaste kapitlet. Följ och offline-sparning delar en rad. Genrerna scrollar i sidled på en rad, beskrivningen börjar kortare, och när du scrollar ner till kapitlen väntar Fortsätt längst ner på skärmen. Japanska namn visas med förnamnet först, så ASANO Inio blir Inio Asano."
+      }
+    }
+  },
   "2026-12-14-comics-likes": {
     "title": "Gilla serier",
     "items": {
