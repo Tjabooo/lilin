@@ -1,4 +1,13 @@
 {
+  "2026-12-14-books-sideways": {
+    "title": "Boksidor glider inte längre i sidled",
+    "items": {
+      "Book pages stay inside your phone screen": {
+        "title": "Boksidor håller sig inom telefonskärmen",
+        "text": "När du öppnar en bok i Böcker kan sidan inte längre glida åt vänster och höger på telefoner. Långa titlar, beskrivningen och ämnestaggarna radbryts nu så att de får plats."
+      }
+    }
+  },
   "2026-12-14-books-phone-zoom": {
     "title": "Böcker passar telefonen igen",
     "items": {

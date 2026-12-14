@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-books-sideways",
+  "date": "2026-12-14",
+  "title": "Book pages stop sliding sideways",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Book pages stay inside your phone screen",
+      "text": "Opening a book in Books no longer lets the page slide left and right on phones. Long titles, the description and the topic tags now wrap to fit the screen."
+    }
+  ]
+},
+{
   "id": "2026-12-14-books-phone-zoom",
   "date": "2026-12-14",
   "title": "Books fits your phone again",
