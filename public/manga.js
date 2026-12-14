@@ -217,6 +217,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   const shelfOpen = new Set(); // shelves showing everything (Show all)
   const disc = new Map();       // type ('' = all) → { data, at, error, pending }: /api/manga/discover
   let discGone = false;         // a server from before the front page (until it restarts): the old page
+  const TREND_MAX = 24;          // Trending this week on the front page (see osTrending)
   let list = null;              // See all, or a genre: { title, id | genre | latest, sort, items, page, more, busy, error }
   let listIO = null;
   let prefsOpen = false;
@@ -511,7 +512,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
   function osHome(dd, shelf) {
     const out = [];
-    const topKeys = new Set(dd.top.slice(0, 16).map((m) => titleKey(m.title)));
+    const topKeys = new Set(dd.top.slice(0, TREND_MAX).map((m) => titleKey(m.title)));
     const hero = coverStories(dd, topKeys);
     if (hero?.length) out.push(osHero(hero), osDateline(hero[osHeroAt % hero.length] || hero[0]));
     if (shelf.reading.length) {
@@ -623,8 +624,9 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // Trending this week up top (ebi 12-14: that's what people come here to read): #1 as the big card, the rest of
   // the top 10 in the grid under it. Latest updates moved into the side list (osLatest).
   function osTrending(dd) {
-    const items = dd.top.slice(0, 16);
+    const items = dd.top.slice(0, TREND_MAX);
     if (!items.length) return null;
+    if (items.length < TREND_MAX && dd.topId && !dd.topFill) topUp(dd);
     const today = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' });
     return h('section', { class: 'os-latest', 'aria-labelledby': 'os-trend-title' },
       osHead('話題', T('Trending this week'), { id: 'os-trend-title', lede: ROW_LEDE(dd.topId), actions: [seeAll(null, () => openList({ id: dd.topId, title: T(dd.topTitle) }))] }),
@@ -636,8 +638,22 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         ? osTopLead(m)
         : h('li', { class: 'os-card' }, osPoster(m, { corner: `#${i + 1}`, hot: i < 3, sub: mineLine(m) })))))));
   }
+  // Enough to fill the grid down to the bottom of the side column (ebi 12-15). Older servers send ten: the
+  // rest comes from the row's first page.
+  async function topUp(dd) {
+    dd.topFill = true;
+    try {
+      const r = await api(`/api/manga/row?id=${encodeURIComponent(dd.topId)}&page=1`);
+      const seen = new Set(dd.top.map((c) => c.key));
+      const add = (r.items || []).filter((c) => c.key && !seen.has(c.key));
+      if (!add.length) return;
+      dd.top = [...dd.top, ...add].slice(0, TREND_MAX);
+      if (active && !query && !list) render();
+    } catch { /* ten it is */ }
+  }
   // The column count follows the window, so a fixed ten left a lone card on its own row (ebi 12-15). Show only
-  // as many as fill whole rows (#1 takes two cells); phones keep their own cap in CSS.
+  // whole rows (#1 takes two cells), as many as reach the bottom of Latest updates + Finished series beside it,
+  // so neither column leaves a hole. Phones keep their own cap in CSS.
   let fitGrid = null;
   const fitRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitNow()) : null;
   function fitNow() {
@@ -645,14 +661,30 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!ul?.isConnected) return;
     const cols = getComputedStyle(ul).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
     const lis = [...ul.children];
-    let show = lis.length;
-    if (cols > 2) while (show > 1 && (show + 1) % cols) show--;
-    lis.forEach((li, i) => { li.hidden = i >= show; });
+    const apply = (rows) => lis.forEach((li, i) => { li.hidden = cols > 2 && i >= rows * cols - 1; });
+    const maxRows = Math.floor((lis.length + 1) / cols);
+    if (cols <= 2 || maxRows < 1) return apply(Infinity);
+    const side = ul.closest('.os-split')?.querySelector('.os-side');
+    const beside = side && side.getBoundingClientRect().left >= ul.getBoundingClientRect().right - 1;
+    const want = beside ? side.getBoundingClientRect().bottom : 0;
+    let rows = Math.min(2, maxRows);
+    apply(rows);
+    let prev = ul.getBoundingClientRect().bottom, bottom = prev;
+    while (rows < maxRows && bottom < want) {
+      apply(++rows);
+      prev = bottom; bottom = ul.getBoundingClientRect().bottom;
+    }
+    // stop at whichever row count lands closer to the side column's bottom
+    if (rows > 2 && bottom - want > want - prev) apply(--rows);
   }
   function fitRows(ul) {
-    if (fitGrid && fitRO) fitRO.unobserve(fitGrid);
+    if (fitRO) fitRO.disconnect();
     fitGrid = ul;
-    if (fitRO) fitRO.observe(ul); else requestAnimationFrame(fitNow);
+    if (fitRO) {
+      fitRO.observe(ul);
+      // the side column is built after the grid: watch it once it's in the page
+      requestAnimationFrame(() => { const side = ul.closest('.os-split')?.querySelector('.os-side'); if (side) fitRO.observe(side); });
+    } else requestAnimationFrame(fitNow);
     return ul;
   }
   function osTopLead(m) {

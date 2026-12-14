@@ -7,7 +7,7 @@
     {
       "kind": "fix",
       "title": "No lone card in Trending",
-      "text": "Trending this week in Comics now always ends on a full row, however wide your window is, instead of leaving one card alone on the last line."
+      "text": "Trending this week in Comics now shows more series and always ends on a full row, reaching down as far as the lists beside it, instead of leaving one card alone on the last line."
     }
   ]
 },
