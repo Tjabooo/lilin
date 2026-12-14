@@ -1,4 +1,17 @@
 {
+  "2026-12-15-best-copy-first": {
+    "title": "Bästa bilden från start",
+    "items": {
+      "Films start in their best copy": {
+        "title": "Filmer startar i sin bästa kopia",
+        "text": "När du startar en film som inte finns på Lilin än väljer den nu den skarpaste kopian din skärm kan visa och din uppkoppling klarar, direkt, i stället för en snabb lättare kopia först. En 4K-skärm eller tv får 4K, en 1080p-skärm får bästa 1080p och en långsam uppkoppling får en kopia som spelas utan avbrott."
+      },
+      "TVs get 4K": {
+        "title": "Tv-apparater får 4K",
+        "text": "När en film spelas på en tv och bara finns här i 1080p eller lägre hämtar Lilin nu en 4K-kopia i bakgrunden. Tv:n spelar den från och med då."
+      }
+    }
+  },
   "2026-12-15-comics-trending-rows": {
     "title": "Snyggare Populärt i Manga",
     "items": {

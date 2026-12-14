@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-15-best-copy-first",
+  "date": "2026-12-15",
+  "title": "The best picture from the start",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Films start in their best copy",
+      "text": "When you start a film that isn't on Lilin yet, it now picks the sharpest copy your screen can show and your connection can carry, straight away, instead of a quick lighter copy first. A 4K screen or TV gets 4K, a 1080p screen gets the best 1080p, and a slow connection gets a copy that plays smoothly."
+    },
+    {
+      "kind": "improved",
+      "title": "TVs get 4K",
+      "text": "When a film plays on a TV and it's only here in 1080p or lower, Lilin now fetches a 4K copy in the background. The TV plays it from then on."
+    }
+  ]
+},
+{
   "id": "2026-12-15-comics-trending-rows",
   "date": "2026-12-15",
   "title": "Tidier Trending in Comics",

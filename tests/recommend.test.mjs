@@ -131,7 +131,16 @@ test('recommended season packs support House / House MD aliases without acceptin
 });
 
 // ---- Best Quality has to play while it downloads (streamable) ----
-const flash = { type: 'movie', title: 'The Flash', year: 2023, profile: 'best', runtime: 144 };
+// remuxOk: someone asked for the sharpest copy by hand; on its own Best Quality never takes a remux (Oliver 2026-12-15).
+const flash = { type: 'movie', title: 'The Flash', year: 2023, profile: 'best', runtime: 144, remuxOk: true };
+test('Best Quality on its own: never a remux while an encode exists', () => {
+  assert.equal(pick([
+    ['The.Flash.2023.2160p.UHD.BluRay.REMUX.DV.HDR.HEVC.Atmos-TRiToN', 150, 55 * GB],
+    ['The.Flash.2023.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX', 400, 18 * GB],
+  ], { ...flash, remuxOk: false }), 'The.Flash.2023.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX');
+  assert.equal(pick([['The.Flash.2023.2160p.UHD.BluRay.REMUX.DV.HDR.HEVC.Atmos-TRiToN', 150, 55 * GB]], { ...flash, remuxOk: false }),
+    'The.Flash.2023.2160p.UHD.BluRay.REMUX.DV.HDR.HEVC.Atmos-TRiToN', 'only a remux: the remux');
+});
 test('Best Quality: a remux on a thin swarm gives way to a web download that keeps up', () => {
   // 55 GB over 144 min needs ~6.4 MB/s (7.6 with the margin); 24 seeders are guessed at ~4.8 MB/s.
   assert.equal(pick([
@@ -184,8 +193,9 @@ test('nothing under 10 seeders while a release with 10 or more exists; otherwise
   for (const profile of ['balanced', 'best', 'save']) {
     const name = pick(rows, { ...swan, profile });
     assert.ok(!/RFranklin|SARTRE/.test(name), `${profile}: ${name}`);
-    // A first watch: the lively H.264 copy ("H 265" is HEVC too), not the thin one.
-    assert.equal(pick(rows, { ...swan, profile, cold: true }), 'Black Swan (2010) 1080p BRRip 5.1 x264 -YTS', profile);
+    // A first watch: never the thin ones; a browser without HEVC gets an H.264 copy ("H 265" is HEVC too).
+    assert.ok(!/RFranklin|SARTRE/.test(pick(rows, { ...swan, profile, cold: true })), profile);
+    assert.match(pick(rows, { ...swan, profile, cold: true, hevc: false }), /x264/, profile);
   }
   assert.equal(pick([
     ['Rare.Film.2001.1080p.BluRay.x264-A', 3], ['Rare.Film.2001.1080p.BluRay.x264-B', 7], ['Rare.Film.2001.1080p.WEB.x264-C', 4],

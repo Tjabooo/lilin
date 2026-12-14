@@ -367,10 +367,9 @@ async function runFilm(job, spec, deps) {
     if (alt) return fromAlternative(alt);
   }
   const freeBytes = await deps.freeBytes?.('movie');
-  // Someone is waiting to watch: a release that can start quickly (recommend.js, want.cold); Best Quality's own pick
-  // follows once they're watching (BETTER_FOLLOWS).
-  // want.bestFirst (owner's "4K right away" for a person, server.js downloadWant): no quick start, the best pick directly.
-  const cold = !lift && !spec.want?.bestFirst && watchingNow(spec, deps);
+  // Someone is waiting to watch: the best copy for their screen and line whose swarm can feed it while it plays
+  // (recommend.js, want.cold); a better one only follows when it couldn't have started in time (BETTER_FOLLOWS).
+  const cold = !lift && watchingNow(spec, deps);
   const want = { ...spec.want, type: 'movie', title: spec.title, year: spec.year, freeBytes, anime: Boolean(spec.anime), aliases: spec.anime?.keys || [], cold,
     ...(lift ? { profile: 'best', stream: false } : {}) };
   const names = [spec.title, spec.originalTitle, ...(spec.anime?.queryTitles || [])].filter(Boolean);
@@ -421,10 +420,10 @@ async function runFilm(job, spec, deps) {
   done(job, 'started', 'On its way. It’ll be ready to watch soon.');
 }
 
-// Best Quality's own pick when a first-time watch took a quicker one instead: downloaded in the background as another
-// version once the person is watching (cold-start.js followUp), when its picture is clearly better.
+// Best Quality's own pick when a first-time watch couldn't start on it (its swarm too thin to feed it while it plays):
+// downloaded in the background as another version once the person is watching (cold-start.js followUp), when its
+// picture is clearly better. Same screen, line and no-remux rules as the first pick (recommend.js choose).
 const BETTER_FOLLOWS = 0.75;     // picture score (recommend.js) it has to be ahead by
-// A first watch now starts on 1080p (recommend.js), so a 1440p/4K the normal pick would have taken always follows.
 const RES_RANK = { '2160p': 4, '1440p': 3, '1080p': 2, '720p': 1, SD: 0 };
 // want.screen 'hd' (a 1080p screen, server.js downloadWant): nothing sharper than 1080p follows, it couldn't show it.
 function betterCopy(pool, pick, want, deps) {
@@ -432,6 +431,8 @@ function betterCopy(pool, pick, want, deps) {
   if (!full || full === pick || full.name === pick.name) return null;
   if (want.screen === 'hd' && (RES_RANK[full.quality] ?? 2) > RES_RANK['1080p']) return null;
   if ((RES_RANK[full.quality] ?? -1) > (RES_RANK[pick.quality] ?? 2)) return full;
+  // A browser without HEVC would only get an H.264 copy made of a same-resolution HEVC: nothing gained.
+  if (want.hevc === false && /\b(x265|hevc|h[ .]?265|av1)\b/i.test(full.name)) return null;
   if (want.profile !== 'best') return null;
   return pictureScore(full, want, 'movie') - pictureScore(pick, want, 'movie') >= BETTER_FOLLOWS ? full : null;
 }

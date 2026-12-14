@@ -116,6 +116,17 @@ export async function accept(req, body, { userId = null, titleOf, fileOf = null,
   return written;
 }
 
+// A person's line speed lately (Mbps): the median of the speeds their last 5 measured sittings saw in 30 days, else
+// null. server.js viewerOf uses it for a TV, which doesn't measure its own.
+export function lastMbps(userId, now = Date.now(), handle = db()) {
+  if (!userId) return null;
+  try {
+    const v = handle.prepare('SELECT mbps FROM playback_health WHERE user_id = ? AND mbps > 0 AND started >= ? ORDER BY started DESC LIMIT 5')
+      .all(userId, now - 30 * 24 * 3600 * 1000).map((r) => r.mbps).sort((a, b) => a - b);
+    return v.length ? v[Math.floor(v.length / 2)] : null;
+  } catch { return null; }
+}
+
 // Every sitting since `since`, oldest first, as pulse-rules.js reads them.
 export function sessionsSince(since, handle = db()) {
   return handle.prepare('SELECT * FROM playback_health WHERE started >= ? ORDER BY started').all(since).map(sessionFromRow);

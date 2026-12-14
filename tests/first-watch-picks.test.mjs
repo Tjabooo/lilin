@@ -135,11 +135,16 @@ const br2049 = [
 ];
 const brWant = { type: 'movie', title: 'Blade Runner 2049', year: 2017, runtime: 164, profile: 'best' };
 
-test('a first watch on Best Quality starts from a copy that can stream; the remux is for later', () => {
+test('a first watch takes the best copy the viewer can use that can stream; never a remux unless asked for', () => {
   const rows = results(br2049);
-  assert.match(pickBest(rows, brWant, parseName).pick.name, /2160p\.US\.BluRay\.REMUX/, 'Best Quality on its own: the remux');
-  // A first watch starts on 1080p (H.264 first); the 4K follows as another version (Oliver 2026-11-18).
-  assert.equal(pickBest(rows, { ...brWant, cold: true }, parseName).pick.name, 'Blade.Runner.2049.2017.1080p.BluRay.H264.AAC-RARBG');
+  assert.match(pickBest(rows, brWant, parseName).pick.name, /UHD\.BluRay\.2160p.*hall/, 'Best Quality on its own: the 4K encode, not the remux');
+  assert.match(pickBest(rows, { ...brWant, remuxOk: true }, parseName).pick.name, /2160p\.US\.BluRay\.REMUX/, '"Get a sharper copy" by hand: the remux');
+  // Oliver 2026-12-15: no quick 1080p first. A 4K screen at home starts on the 4K encode right away...
+  assert.match(pickBest(rows, { ...brWant, cold: true, screen: 'uhd' }, parseName).pick.name, /UHD\.BluRay\.2160p.*hall/);
+  // ...a 1080p screen never gets 4K...
+  assert.equal(pickBest(rows, { ...brWant, cold: true, screen: 'hd' }, parseName).pick.name, 'Blade.Runner.2049.2017.1080p.BluRay.H264.AAC-RARBG');
+  // ...and a slow line (5 Mbit/s, the Philippines) gets what it carries, however big the screen.
+  assert.equal(pickBest(rows, { ...brWant, cold: true, screen: 'uhd', budget: 5e6 / 8 * 0.7 }, parseName).pick.name, 'Blade.Runner.2049.2017.1080p.BluRay.H264.AAC-RARBG');
   assert.equal(pickBest(rows, { ...brWant, cold: true, quality: '2160p' }, parseName).pick.quality, '2160p', 'an exact resolution stays that resolution');
   assert.equal(coldStreamable(rows[0], brWant), false);
   assert.equal(coldStreamable(rows[2], brWant), true);
@@ -148,25 +153,33 @@ test('a first watch on Best Quality starts from a copy that can stream; the remu
   assert.equal(pickBest(thin, { type: 'movie', title: 'Old Film', year: 1999, runtime: 120, profile: 'balanced', cold: true }, parseName).pick.quality, '1080p');
 });
 
-test('Download on a film to watch now: the quick copy, and Best Quality’s pick follows once it plays', async () => {
+test('Download on a film to watch now: the best copy it can start on; a better one follows only when it could not', async () => {
   const rows = results(br2049);
   const starts = [], added = [];
   const deps = (over = {}) => ({ parseName, searchTorrents: async () => ({ results: rows }),
     addDownload: async ({ link, name }) => { added.push(name); return { existing: false, hash: hashOf(link) }; }, coldStart: (x) => starts.push(x), ...over });
+  // Oliver 2026-12-15: a 4K screen starts on the 4K encode straight away, nothing follows (no remux on its own).
   await wait(startSmartJob({ type: 'movie', title: 'Blade Runner 2049', year: 2017, requester: 1, want: { profile: 'best', runtime: 164 } }, deps()));
+  assert.match(added[0], /UHD\.BluRay\.2160p.*hall/);
+  assert.equal(starts[0].better, undefined);
+  // The 4K swarm too thin to feed it while it plays: the best that can start, and the 4K follows once it plays.
+  added.length = 0; starts.length = 0;
+  const thin4k = results([['Blade.Runner.2049.2017.UHD.BluRay.2160p.DDP.7.1.DV.HDR.x265-hall', 12, 19.2 * GB], br2049[4]]);
+  await wait(startSmartJob({ type: 'movie', title: 'Blade Runner 2049', year: 2017, requester: 5, want: { profile: 'best', runtime: 164 } },
+    deps({ searchTorrents: async () => ({ results: thin4k }) })));
   assert.deepEqual(added, ['Blade.Runner.2049.2017.1080p.BluRay.H264.AAC-RARBG']);
-  assert.match(starts[0].better.name, /2160p\.US\.BluRay\.REMUX/);
-  // Nobody watching (Save for later): the profile's own pick, as before.
+  assert.match(starts[0].better.name, /UHD\.BluRay\.2160p.*hall/);
+  // Nobody watching (Save for later): the profile's own pick, still no remux.
   added.length = 0;
   await wait(startSmartJob({ type: 'movie', title: 'Blade Runner 2049', year: 2017, requester: 2, background: true, want: { profile: 'best', runtime: 164 } }, deps({ filmHave: async () => null })));
-  assert.match(added[0], /2160p\.US\.BluRay\.REMUX/);
-  // A 1080p screen (server.js downloadWant: screen "hd", balanced): 1080p, and nothing sharper follows.
-  starts.length = 0;
-  await wait(startSmartJob({ type: 'movie', title: 'Blade Runner 2049', year: 2017, requester: 3, want: { profile: 'balanced', screen: 'hd', runtime: 164 } }, deps()));
+  assert.match(added[0], /UHD\.BluRay\.2160p.*hall/);
+  // A 1080p screen: 1080p, and nothing sharper follows.
+  starts.length = 0; added.length = 0;
+  await wait(startSmartJob({ type: 'movie', title: 'Blade Runner 2049', year: 2017, requester: 3, want: { profile: 'best', screen: 'hd', runtime: 164 } }, deps()));
+  assert.deepEqual(added, ['Blade.Runner.2049.2017.1080p.BluRay.H264.AAC-RARBG']);
   assert.equal(starts[0].better, undefined);
-  // Even when only 4K would be "better" than a quick pick: an hd screen never gets more than 1080p following.
   starts.length = 0;
-  await wait(startSmartJob({ type: 'movie', title: 'Blade Runner 2049', year: 2017, requester: 4, want: { profile: 'best', screen: 'hd', runtime: 164 } }, deps()));
+  await wait(startSmartJob({ type: 'movie', title: 'Blade Runner 2049', year: 2017, requester: 4, want: { profile: 'balanced', screen: 'hd', runtime: 164 } }, deps()));
   assert.equal(starts[0].better, undefined);
 });
 
@@ -175,9 +188,9 @@ test('Get a sharper copy: a film here in 1080p gets its best picture as another 
   const starts = [], added = [];
   const deps = (over = {}) => ({ parseName, searchTorrents: async () => ({ results: rows }), filmHave: async () => 'library',
     addDownload: async ({ link, name }) => { added.push(name); return { existing: false, hash: hashOf(link) }; }, coldStart: (x) => starts.push(x), ...over });
-  const job = await wait(startSmartJob({ type: 'movie', title: 'Blade Runner 2049', year: 2017, requester: 1, lift: '1080p', want: { profile: 'balanced', runtime: 164 } }, deps()));
+  const job = await wait(startSmartJob({ type: 'movie', title: 'Blade Runner 2049', year: 2017, requester: 1, lift: '1080p', want: { profile: 'balanced', runtime: 164, remuxOk: true } }, deps()));
   assert.equal(job.outcome, 'started');
-  assert.match(added[0], /2160p\.US\.BluRay\.REMUX/);
+  assert.match(added[0], /2160p\.US\.BluRay\.REMUX/, 'asked for by hand: the remux may come');
   assert.equal(starts.length, 0, 'nobody waits on it: no cold start');
   assert.match(job.message, /4K version is on its way/);
   // Nothing sharper around: says so, adds nothing.

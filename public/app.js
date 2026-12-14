@@ -4223,10 +4223,10 @@ const tvSeasons = (id) => cachedFor(`/api/tv/${id}/seasons`, 30 * 60 * 1000).the
 // Shows: Download opens a small panel (season, quality, Download Season). Manual releases and an
 // exact resolution live under Advanced options. Progress shows where the title is, never as a list.
 const EXACT_OPTIONS = [['', T('Automatic')], ['2160p', T('4K only')], ['1440p', T('1440p only')], ['1080p', T('1080p only')], ['720p', T('720p only')]];
-// No Quality setting (Oliver 2026-11-18): the screen decides. "uhd" = more pixels than 1080p either way (phones,
-// 1440p/4K monitors): a film starts on a quick 1080p and the best picture follows in the background, and playback
-// moves to it (upgradeVersion). "hd" = a 1080p screen: 1080p only, no 4K fetched that it couldn't show.
-// Sent with every download (server.js downloadWant).
+// No Quality setting (Oliver 2026-11-18): the viewer decides (2026-12-15: the best picture straight away, no quick
+// 1080p first). "uhd" = more pixels than 1080p (1440p/4K monitors): 4K too. "hd" = a 1080p screen or a phone: 1080p at
+// most, no 4K fetched that it couldn't show. Sent with every download, with the line speed (connection.js) and whether
+// this browser plays HEVC (server.js downloadWant).
 const screenPixels = () => {
   const d = devicePixelRatio || 1;
   return [Math.max(screen.width, screen.height) * d, Math.min(screen.width, screen.height) * d];
@@ -4255,7 +4255,10 @@ async function runDownloadCommand(body) {
   downloadCommands.set(key, cmd);
   refreshCommandViews();
   try {
-    const { id } = await api('/api/downloads/smart', jsonPost({ ...body, screen: screenClass() }));
+    // A real measurement only (speedWithin's slow guess would leave a soft copy on the server for good); none: the
+    // server goes by this person's recent sittings.
+    const mbps = await Promise.race([measureSpeed(), new Promise((r) => setTimeout(() => r(null), 3000))]).catch(() => null);
+    const { id } = await api('/api/downloads/smart', jsonPost({ ...body, screen: screenClass(), hevc: playsHevc(), ...(mbps > 0 ? { mbps } : {}) }));
     for (let i = 0; i < 500; i++) { // a few minutes at most; the job keeps going on the server regardless
       cmd.job = await api(`/api/downloads/smart/${id}`);
       refreshCommandViews();
@@ -11642,9 +11645,6 @@ function peopleSettings() {
             if (u.isOwner) { input.checked = true; toast(T('The owner can always see activity')); return; }
             await personUpdate(u, { canSeeActivity: on });
           }, T('{0} can see activity', u.name))),
-        // 4K right away: films they start skip the quick 1080p (src/smart-download.js runFilm)
-        h('label', { class: 'person-toggle', title: T('Films they start download the best picture straight away, no quick 1080p first. Takes a minute or two longer to start.') }, T('4K right away'),
-          toggle(u.settings?.bestFirst === true, (on) => personUpdate(u, { bestFirst: on }), T('{0} gets 4K right away', u.name))),
         h('label', { class: 'person-toggle person-library' }, T('Library'), libraryShareSelect(u)))))));
     // On the access list, but no account yet: they haven't signed in.
     const known = new Set(state.people.map((u) => String(u.email || '').toLowerCase()));

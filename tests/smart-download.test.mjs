@@ -29,9 +29,10 @@ const dune = [
   ['Dune.2021.1080p.WEB.x265', 300, 1.9 * GB],
   ['Dune.2021.720p.WEB.x264', 1200, 1.2 * GB],
 ];
-test('Balanced favours a sensible 1080p, Best the untouched 4K remux, Save Space a compact copy', () => {
+test('Balanced favours a sensible 1080p, Best the 4K encode (the remux only by hand), Save Space a compact copy', () => {
   assert.equal(pick(dune, { ...film, profile: 'balanced' }), 'Dune.2021.1080p.BluRay.x264');
-  assert.equal(pick(dune, { ...film, profile: 'best' }), 'Dune.2021.2160p.UHD.BluRay.REMUX.HDR.HEVC');
+  assert.equal(pick(dune, { ...film, profile: 'best' }), 'Dune.2021.2160p.WEB-DL.HDR.x265', 'Oliver 2026-12-15: no remux on its own');
+  assert.equal(pick(dune, { ...film, profile: 'best', remuxOk: true }), 'Dune.2021.2160p.UHD.BluRay.REMUX.HDR.HEVC');
   assert.equal(pick(dune, { ...film, profile: 'save' }), 'Dune.2021.1080p.WEB.x265');
   assert.equal(pick(dune.slice(0, 3), { ...film, profile: 'save' }), 'Dune.2021.1080p.BluRay.x264', 'nothing compact: the smallest sensible one');
 });
@@ -288,7 +289,7 @@ test('Best Quality searches for quality releases by name; a plain search can mis
   assert.ok(!asked.some((q) => /REMUX|BluRay/.test(q)), 'other profiles search as before');
   added.length = 0; asked.length = 0;
   const filmRemux = ['Dune.2021.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1', 40, 30 * GB]; // enough seeders to play while downloading
-  await wait(startSmartJob({ type: 'movie', title: 'Dune', year: 2021, want: { profile: 'best' } }, { ...deps(), searchTorrents: async (q) => { asked.push(q);
+  await wait(startSmartJob({ type: 'movie', title: 'Dune', year: 2021, want: { profile: 'best', remuxOk: true } }, { ...deps(), searchTorrents: async (q) => { asked.push(q);
     return { results: results(/REMUX/.test(q) ? [filmRemux] : [['Dune.2021.1080p.WEBRip.x265', 900, 2 * GB]]) }; } }));
   assert.equal(added[0], filmRemux[0], 'a film goes through every search too'); assert.ok(asked.includes('Dune 2021 REMUX'));
 });
@@ -406,7 +407,7 @@ test('a Best download found too slow is replaced once, never by itself', async (
   const hashes = rows.map((r) => /btih:([a-z0-9]+)/i.exec(r.magnet)[1].toLowerCase());
   const deps = { parseName, magnetFor1337x: async () => null, sleep: async () => {}, freeBytes: async () => 900 * GB,
     addDownload: async (d) => { added.push(d.name); return { hash: 'x' }; }, searchTorrents: async () => ({ results: rows }) };
-  await wait(startSmartJob({ type: 'movie', title: 'Heat', year: 1995, want: { profile: 'best', runtime: 170 } }, deps));
+  await wait(startSmartJob({ type: 'movie', title: 'Heat', year: 1995, want: { profile: 'best', runtime: 170, remuxOk: true } }, deps));
   assert.equal(added[0], remux[0]);
   assert.ok(swarmNeed(hashes[0])?.need > 0, 'the Best pick is measured');
   const retry = slowFound(hashes[0]);

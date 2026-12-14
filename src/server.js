@@ -2324,7 +2324,8 @@ function notOutMessage(title, rel) {
 // Used by the Download button and by Save for later / Follow (watchlist.js) in the background.
 // background: nobody is about to watch it (Save for later / Follow, the episodes after one being watched); else a
 // film or single episode is a first-time watch (cold-start.js). onAdded(hash): each torrent the job adds.
-async function startSmartFor(user, body, { background = false, onAdded = null } = {}) {
+// viewer (viewerOf): who it's for, from the request that asked; null for background work (no budget).
+async function startSmartFor(user, body, { background = false, onAdded = null, viewer = null } = {}) {
   if (!QBIT_URL) throw new HttpError(503, 'Downloads aren’t connected. Add QBIT_URL to .env and restart.');
   const type = body.type === 'tv' ? 'tv' : 'movie';
   const tmdbId = Number(body.tmdbId);
@@ -2357,18 +2358,22 @@ async function startSmartFor(user, body, { background = false, onAdded = null } 
   const upgrade = type === 'tv' && body.upgrade ? await upgradeSource(user, title, seasonNo, tmdbId) : null;
   // A film here below 4K, from the player's "Get a sharper copy": the quality it's here in (smart-download.js lift).
   // A thin copy (a YTS-sized 1080p, under THIN_FILM_BPS) may also be lifted by a much bigger copy at the same
-  // resolution: that's what a 1080p screen can show. thinOnly (a TV playing it, liftThinOnTv): nothing unless thin.
+  // resolution: that's what a 1080p screen can show. thinOnly: nothing unless thin. tvLift (a TV playing it, liftOnTv):
+  // nothing when it's here in 4K already (or thin 4K). Only "Get a sharper copy" by hand may take a remux.
   const here = type === 'movie' && body.upgrade ? await filmQualityHere(tmdbId, user) : null;
   const thin = Boolean(here && thinFilm(here, Number(details.runtime) || 0));
   if (here && body.thinOnly && !thin) throw new HttpError(409, 'This copy already looks sharp enough.');
+  if (here && body.tvLift && here.quality === '2160p' && !thin) throw new HttpError(409, 'This film is here in 4K already.');
   const lift = here?.quality || null;
+  const remuxOk = Boolean(lift && !body.thinOnly && !body.tvLift);
   if (lift) background = true; // nobody waits on it: no cold start, and it yields to first watches
   // Dubbed: dual-audio releases only, anime only. The choice is remembered for the player.
   const dub = Boolean(animeCtx && !upgrade && body.dub === true);
   if (animeCtx && !upgrade && typeof body.dub === 'boolean' && !body.dubCompanion) rememberDub(user, type, tmdbId, dub);
   // Running time (minutes, a film's or an episode's): Best Quality checks a pick can play while it downloads.
   const runtime = Number(type === 'tv' ? details.episode_run_time?.[0] || details.last_episode_to_air?.runtime : details.runtime) || null;
-  const want = { ...downloadWant(user, body, { background }), runtime, ...(body.allowCam === true && type === 'movie' ? { allowCam: true } : {}) };
+  const want = { ...downloadWant(user, body, { background, viewer }), runtime, ...(remuxOk ? { remuxOk } : {}),
+    ...(body.allowCam === true && type === 'movie' ? { allowCam: true } : {}) };
   // A dub fetch is only here for its English track: Save Space (a compact 1080p or 720p), never a giant copy.
   // (keep-ahead's dubbed episodes are watched as they are: dubCompanion without dubFetch keeps the usual quality.)
   if (body.dubFetch) {
@@ -2426,25 +2431,28 @@ const THIN_FILM_BPS = 5e6;
 const thinFilm = ({ quality, bytes }, runtime) => LIFT_RANK[quality] <= LIFT_RANK['1080p'] && bytes > 0 && runtime > 0
   && bytes * 8 / (runtime * 60) < THIN_FILM_BPS;
 
-// A TV playing a film that's only here as a thin copy: a sharper one downloads in the background, as another version
-// (ebi 2026-12-14: Leon's Fire TV, The Odyssey in a 2.6 Mbit/s YTS 1080p). TVs have no "Get a sharper copy" button.
-// Once a week per film at most, whether a copy was found or not.
+// A TV playing a film that's here below 4K (or only as a thin copy): the best 4K its line carries downloads in the
+// background, as another version, and the TV plays it from then on (Oliver 2026-12-15: TVs always get 4K; ebi 12-14:
+// Leon's Fire TV, The Odyssey in a 2.6 Mbit/s YTS 1080p). TVs don't start downloads themselves, so this is where it
+// happens. Once a week per film at most, whether a copy was found or not ("4k:" keys; bare ids are the old thin-only).
 const THIN_LIFT_FILE = path.join(DATA_DIR, '.lilin-thin-lifts.json');
 const thinLifts = new Map(Object.entries((() => { try { return JSON.parse(fs.readFileSync(THIN_LIFT_FILE, 'utf8')); } catch { return {}; } })()));
 const TV_DEVICES = new Set(['Lilin TV app', 'Samsung TV', 'LG TV', 'Fire TV', 'Smart TV']);
 const onTv = (req) => Boolean(req.headers[TV_HEADER]) || TV_DEVICES.has(osOf(req.headers['user-agent'] || ''));
-async function liftThinOnTv(user, id) {
+async function liftOnTv(req, user, id) {
   const item = (libraryCache.all || libraryCache.items || []).find((i) => i.id === id);
   if (!item || item.season != null || item.episode != null || !user) return;
   const info = (await shows.filmInfo([{ ...item, mediaKey: accounts.mediaKey(item.full) }], null)).get(item.id);
   const tmdbId = Number(info?.tmdbId);
-  if (!tmdbId || info.movieAmbiguous || Date.now() - (thinLifts.get(String(tmdbId)) || 0) < 7 * 24 * 3600 * 1000) return;
-  thinLifts.set(String(tmdbId), Date.now());
+  const key = `4k:${tmdbId}`;
+  if (!tmdbId || info.movieAmbiguous || Date.now() - (thinLifts.get(key) || 0) < 7 * 24 * 3600 * 1000) return;
+  const viewer = await viewerOf(req, user);
+  thinLifts.set(key, Date.now());
   for (const [k, at] of thinLifts) if (Date.now() - at > 30 * 24 * 3600 * 1000) thinLifts.delete(k);
   try { fs.writeFileSync(THIN_LIFT_FILE, JSON.stringify(Object.fromEntries(thinLifts))); } catch (e) { console.warn(`[thin] ${e.message}`); }
   try {
-    const { title } = await startSmartFor(user, { type: 'movie', tmdbId, upgrade: true, thinOnly: true, screen: 'uhd' }, { background: true });
-    console.log(`[thin] ${title}: played on a TV in a thin copy, looking for a sharper one`);
+    const { title } = await startSmartFor(user, { type: 'movie', tmdbId, upgrade: true, tvLift: true, screen: 'uhd' }, { background: true, viewer });
+    console.log(`[thin] ${title}: played on a TV below 4K, looking for a 4K copy (${viewer.budget ? `${Math.round(viewer.budget * 8 / 1e6 / VIEWER_HEADROOM)} Mbit/s line` : 'at home'})`);
   } catch (e) { if (e.status !== 409) console.warn(`[thin] film ${tmdbId}: ${e.message}`); }
 }
 
@@ -3062,27 +3070,46 @@ async function removeNewPack(link) {
   torrentInventory.at = 0;
 }
 
-// What a download looks for. The picture follows the screen it's for, not a setting (Oliver 2026-11-18: the Quality
-// setting is gone). body.screen (app.js sharpScreen): "hd" = a 1080p screen, so a film gets 1080p and nothing bigger
-// follows; "uhd" (phones, 1440p/4K monitors, TVs; also the TV apps and anything else that doesn't say) = it starts
-// on a quick 1080p and the best picture follows in the background as another version (smart-download.js betterCopy).
-// Background saves (Save for later, Follow: no screen to go by) take 1080p; the player's "Get a sharper copy" lifts it.
-// Episodes stay 1080p (a first watch fetches the 24 after it); Upgrade quality is there for a season that looks soft.
+// What a download looks for. The picture follows the viewer, not a setting (Oliver 2026-11-18: the Quality setting is
+// gone; 2026-12-15: the best picture their screen shows and their line carries, straight away, no quick 1080p first).
+// Films always take Best Quality (recommend.js), within:
+// - body.screen (app.js sharpScreen): "hd" = a 1080p monitor or a phone, nothing above 1080p; "uhd" (1440p/4K monitors,
+//   TVs, anything that doesn't say) = 4K too. TVs always count as "uhd".
+// - viewer.budget (viewerBudget): bytes/s of picture the line carries; 0 = no limit (at home, or nobody watching).
+// - body.hevc (app.js playsHevc): false = this browser waits for a converted copy of HEVC, so H.264 goes first.
+// No remux unless someone asks for the sharpest copy by hand (remuxOk). Background saves (Save for later, Follow: no
+// screen to go by) take up to 1080p; the player's "Get a sharper copy" and a TV playing it lift it.
+// Episodes stay Balanced 1080p (a first watch fetches the 24 after it); Upgrade quality is there for a soft season.
 // Settings → Downloads keeps the size limit and the audio language.
 const EXACT_QUALITIES = ['2160p', '1440p', '1080p', '720p'];
 const SCREENS = ['hd', 'uhd'];
-function downloadWant(user, body = {}, { background = false } = {}) {
+function downloadWant(user, body = {}, { background = false, viewer = null } = {}) {
   const s = user.settings || {};
-  const screen = SCREENS.includes(body.screen) ? body.screen : background ? 'hd' : 'uhd';
+  const screen = viewer?.tv ? 'uhd' : SCREENS.includes(body.screen) ? body.screen : background ? 'hd' : 'uhd';
   return {
-    profile: body.type !== 'tv' && screen === 'uhd' ? 'best' : 'balanced',
+    profile: body.type !== 'tv' ? 'best' : 'balanced',
     screen,
+    budget: viewer?.budget > 0 ? viewer.budget : 0,
+    hevc: viewer?.tv ? true : typeof body.hevc === 'boolean' ? body.hevc : null,
     prefer: EXACT_QUALITIES.includes(body.prefer) ? body.prefer : null, // keep-ahead: the season's 4K (soft, unlike quality)
     quality: EXACT_QUALITIES.includes(body.quality) ? body.quality : null,
     maxBytes: Number(s.maxSize) > 0 ? Number(s.maxSize) * 1024 ** 3 : 0,
     audioLang: s.audioLang || '',
-    bestFirst: s.bestFirst === true, // owner's People switch "4K right away": no quick 1080p first
   };
+}
+
+// How much picture a viewer's line carries (bytes/s; 0 = no limit). At home: anything. Elsewhere: the speed their
+// browser measured (connection.js, sent as body.mbps), else their latest measured sittings (Pulse), else a guess
+// that fits a 4K web copy but no remux. 70 % of it, like playback's own fit (connection.js HEADROOM).
+const VIEWER_HEADROOM = 0.7;
+const REMOTE_GUESS_MBPS = 30;
+async function viewerOf(req, user, body = {}) {
+  const tv = onTv(req);
+  const home = await isHomeRequest(req).catch(() => null);
+  if (home === true) return { tv, budget: 0 };
+  const sent = Number(body.mbps);
+  const mbps = sent > 0 && sent < 100000 ? sent : pulse.lastMbps(user?.id) || REMOTE_GUESS_MBPS;
+  return { tv, budget: mbps * VIEWER_HEADROOM * 1e6 / 8 };
 }
 
 // ---- episodes in order (episode-order.js) ----
@@ -7389,7 +7416,7 @@ async function handleApi(req, res, url) {
   // ---- Download: one command for a film, a season or some episodes (see smart-download.js) ----
   if (p === '/api/downloads/smart' && req.method === 'POST') {
     const body = await readJson(req);
-    const { id, title, type, season: seasonNo, episodes, upgrade } = await startSmartFor(user, body);
+    const { id, title, type, season: seasonNo, episodes, upgrade } = await startSmartFor(user, body, { viewer: await viewerOf(req, user, body) });
     activity.record(req, upgrade ? 'upgrade' : 'download', type === 'tv'
       ? `${title} season ${seasonNo}${episodes?.length ? `, ${episodes.length === 1 ? `episode ${episodes[0]}` : `${episodes.length} episodes`}` : ''}` : title);
     return sendJson(res, 202, { id });
@@ -7545,7 +7572,7 @@ async function handleApi(req, res, url) {
     const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1');
     // Named from the library/download file: browsers often stream a cached copy named by a hash.
     if (link.url && q.get('audio') === null) activity.record(req, 'play', titleOf(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
-    if (link.url && q.get('audio') === null && q.get('kind') === 'lib' && onTv(req)) liftThinOnTv(user, q.get('id') || '').catch((e) => console.warn(`[thin] ${e.message}`));
+    if (link.url && q.get('audio') === null && q.get('kind') === 'lib' && onTv(req)) liftOnTv(req, user, q.get('id') || '').catch((e) => console.warn(`[thin] ${e.message}`));
     // Nobody picked a track: the one to start on when a dub comes first (audio-pref.js). The adaptive stream
     // carries it; a file says which language the player should switch to (the TV apps pick it themselves).
     if (link.url && q.get('audio') === null && ['lib', 'dl'].includes(q.get('kind'))) {

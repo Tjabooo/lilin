@@ -226,6 +226,20 @@ const isHigh = (q) => ['1080p', '1440p', '2160p'].includes(q);
 // Not H.264: HEVC and AV1 (AV1 + Opus in MKV also needs a live transcode on Safari, iPhones and TVs).
 const NOT_H264_NAME = /\b(x265|hevc|h[ .]?265|av1)\b/i;   // "H 265" too (iVy)
 
+// ---- What the viewer can use (Oliver 2026-12-15) ----
+// Everyone gets the best picture their screen shows and their line carries, straight away: no quick 1080p first.
+// want.screen 'hd' (1080p monitors, phones): a film above 1080p is wasted on it. want.budget: bytes/s of picture the
+// viewer's line carries (server.js viewerBudget; 0 = no limit, at home). Only applied while something is left.
+const ABOVE_HD = new Set(['1440p', '2160p']);
+export const overScreen = (r, want = {}, kind = 'movie') => kind === 'movie' && want.screen === 'hd' && ABOVE_HD.has(r.quality);
+export const overBudget = (r, want = {}, kind = 'movie') => {
+  const rate = want.budget > 0 ? bitrateOf(r, want, kind) : 0;
+  return rate > 0 && rate > want.budget;
+};
+// Remuxes (30-80 GB a film) never get picked for a film on their own: a good encode looks the same on any screen here
+// (Oliver 12-15: no wasted resources). want.remuxOk: someone asked for the sharpest copy by hand.
+export const isRemux = (r) => /\bremux\b/i.test(r.name) || Boolean(r.tags?.includes('Remux'));
+
 // ---- Seeder floor (Oliver 2026-11-20) ----
 // Never a release under MIN_SEEDERS when one with that many exists; when none has, the most-seeded one(s).
 // (Black Swan: a 5-seed AV1 copy and an 18-seed one that never sent a byte, with 282 seeders next to them.)
@@ -288,7 +302,11 @@ function score(r, want, kind) {
   }
   // A first-time watch: someone is waiting, and seeder counts from the sites are often stale, so a lively swarm counts
   // for much more (18 reported seeders gave 0 bytes/s while 130 and 282 were right there).
-  if (want.cold) s += 2 * Math.log10(Math.min(r.seeders || 0, 1000) + 1);
+  // Best Quality first watches only weigh it a little: the pool is already copies whose swarm can feed them (coldStreamable).
+  if (want.cold) s += (profile === 'best' ? 0.5 : 2) * Math.log10(Math.min(r.seeders || 0, 1000) + 1);
+  // A browser that can't play HEVC (want.hevc false: Firefox, most PCs) waits for a converted copy of one: an H.264 copy
+  // of about the same picture goes first; a clearly better HEVC still wins.
+  if (want.hevc === false && NOT_H264_NAME.test(r.name)) s -= 0.75;
   if (r.trusted) s += profile === 'best' ? 0.1 : 0.3;
   if (profile !== 'best' && r.tags?.includes('Remux')) s -= 2;
   if (HARDSUB.test(r.name) || hardsubTwins.has(r)) s -= 2;
@@ -422,6 +440,18 @@ export function choose(found, want, kind, minAlive = ALIVE) {
     return { pick: smooth || pool[0], slow: smooth ? pool[0] : null, why: null };
   }
   if (!fits.length) return { pick: null, why: limited.why || none };
+  // The viewer's screen and line, then no remux unless asked for: each only while something is left. A line too slow
+  // for every copy gets the lightest ones (playback's live stream carries them from there, connection.js).
+  for (const keep of [(r) => !overScreen(r, want, kind), (r) => want.remuxOk || kind !== 'movie' || !isRemux(r)]) {
+    const left = fits.filter(keep);
+    if (left.length) fits = left;
+  }
+  if (want.budget > 0) {
+    const rate = (r) => bitrateOf(r, want, kind);
+    const within = fits.filter((r) => !overBudget(r, want, kind));
+    const lightest = Math.min(...fits.map(rate).filter((x) => x > 0));
+    fits = within.length ? within : Number.isFinite(lightest) ? fits.filter((r) => !rate(r) || rate(r) <= lightest * 1.5) : fits;
+  }
   const profile = PROFILES.includes(want.profile) ? want.profile : 'balanced';
   const top = qualityOrder(want.prefer, profile);
   const target = SAVE_TARGET[kind === 'movie' ? 'movie' : 'episode'];
@@ -443,15 +473,15 @@ export function choose(found, want, kind, minAlive = ALIVE) {
     [['720p'], HEALTHY], ...lower.map((q) => [[q], HEALTHY]), [[null], HEALTHY], [['SD'], HEALTHY], // then lower
     [['720p', ...lower, null, 'SD'], minAlive],
   ];
-  // A first-time watch: the same steps among releases that can start quickly first (coldStreamable), as long as that
-  // doesn't mean going below 1080p; then, if none can, as usual.
-  // It starts on 1080p (H.264 first: every browser plays it without a live transcode) and the bigger picture follows
-  // in the background as another version (smart-download.js betterCopy). Oliver 2026-11-18: Nightcrawler's 2160p DV
-  // pick sat at "35 s left" for minutes on a thin swarm.
+  // A first-time watch: the same steps among releases whose swarm can feed them while they play (coldStreamable), as
+  // long as that doesn't mean going below 1080p; then, if none can, as usual. The best picture among them, not a quick
+  // 1080p (Oliver 2026-12-15; the 11-18 quick-1080p rule is gone). Only when the best picture couldn't start in time
+  // does it follow as another version (smart-download.js betterCopy). (2026-11-18: Nightcrawler's 2160p DV pick sat at
+  // "35 s left" for minutes on a thin swarm: that's what coldStreamable keeps out.)
   const anyHigh = fits.some((r) => isHigh(r.quality));
+  // A browser that can't play HEVC (want.hevc false) would wait minutes for an H.264 copy of one: the best H.264 first.
   const quick = want.cold ? fits.filter((r) => coldStreamable(r, want, kind)) : [];
-  const quick1080 = quick.filter((r) => r.quality === '1080p');
-  const passes = want.cold ? [quick1080.filter((r) => !NOT_H264_NAME.test(r.name)), quick1080, quick, fits] : [fits];
+  const passes = !want.cold ? [fits] : want.hevc === false ? [quick.filter((r) => !NOT_H264_NAME.test(r.name)), quick, fits] : [quick, fits];
   const last = passes.length - 1;
   for (const [i, base] of passes.entries()) {
     if (i < last && !base.length) continue;

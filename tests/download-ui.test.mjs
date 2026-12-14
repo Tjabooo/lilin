@@ -19,7 +19,7 @@ test('title sheets offer Play / Download, never a release list, quality rail or 
 test('a film downloads with one press', () => {
   assert.match(ui, /get\.addEventListener\('click', async \(\) => \{[\s\S]*?return start\(\);/);
   assert.match(ui, /runDownloadCommand\(body\(\)\)/);
-  assert.match(ui, /api\('\/api\/downloads\/smart', jsonPost\(\{ \.\.\.body, screen: screenClass\(\) \}\)\)/, 'every download says what screen it is for');
+  assert.match(ui, /api\('\/api\/downloads\/smart', jsonPost\(\{ \.\.\.body, screen: screenClass\(\), hevc: playsHevc\(\), \.\.\.\(mbps > 0 \? \{ mbps \} : \{\}\) \}\)\)/, 'every download says what screen it is for, whether HEVC plays and how fast the line is');
   assert.doesNotMatch(ui, /Balanced · 1080p|savedProfile|downloadProfile/, 'no Quality setting: the screen decides');
 });
 
