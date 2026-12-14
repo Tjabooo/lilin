@@ -339,7 +339,9 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 /* type chips + reading style on one row (wrapping under each other on phones) */
 .mg-filters { gap: var(--s3) var(--s4); }
 .mg-filters .mg-chips { flex: 1 1 auto; min-width: 0; margin: 0; padding: 2px 0; }
-.mg-style { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mg-style { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* phones: the label on its own line, the three styles under it, nothing past the panel's edge (ebi 12-14) */
+@media (max-width: 699px) { .mg-prefs .mg-style { flex-basis: 100%; gap: 8px; } .mg-prefs .mg-style-label { flex-basis: 100%; } }
 .mg-style-label { margin-right: 2px; font-size: var(--t-kicker); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
 .mg-r-hint { margin: -2px 2px 2px; font-size: 12.5px; color: rgb(255 255 255 / .55); }
 
