@@ -1,6 +1,6 @@
 /* Your taste (taste.js): You → Your taste. A meter that lights up as you pick, genre pills (tap: love, skip, clear)
    in each genre's own two colours, your favourites shelf and a poster wall with a heart that pops. */
-.taste-panel { position: relative; min-width: 0; max-width: 100%; padding: 18px 16px; overflow: hidden; overflow: clip;
+.taste-panel { position: relative; min-width: 0; max-width: 100%; padding: 18px 16px; overflow: hidden; overflow: clip; border-radius: var(--r-lg);
   background: linear-gradient(var(--ph-sq, transparent), var(--ph-sq, transparent)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl, var(--surface-1)); }
 .taste-hero { display: grid; gap: 14px; padding: 22px 18px 18px;
   background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--bulb) 18%, transparent), transparent 60%), var(--ph-pnl, var(--surface-1)); }

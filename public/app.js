@@ -12525,7 +12525,7 @@ function renderHouseHub(body) {
   };
   const counts = { 'house/ideas': newIdeas };
   const tile = ({ label, line, run, route, count }, i) => h('button', { type: 'button', class: 'tool', 'data-route': route, onclick: run },
-    h('span', { class: 'tool-top', 'aria-hidden': 'true' }, h('span', { class: 'tool-ix' }, String(i + 1).padStart(2, '0')), houseGlyph(route || 'channels')),
+    h('span', { class: 'tool-top', 'aria-hidden': 'true' }, document.documentElement.dataset.skin === 'phase' && h('span', { class: 'tool-ix' }, String(i + 1).padStart(2, '0')), houseGlyph(route || 'channels')),
     h('span', { class: 'set-label' }, label || T(ROUTES[route].label)), h('span', { class: 'set-hint' }, line || lines[route]),
     (count ?? counts[route]) ? h('b', { class: 'tab-badge' }, String(count ?? counts[route])) : null);
   body.replaceChildren(

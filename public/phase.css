@@ -5,6 +5,388 @@
    so the presets keep working; light presets are keyed to :root[data-scheme="light"] (set by app.js applyTheme).
    Motion lives in phase.js (WAAPI, transform/opacity only); this file only holds states and two tiny loops. */
 
+/* ---------- moved from the base (2026-12-14): EVA styling that used to live in the base stylesheets ----------
+   The base files are neutral now (every other experience builds on them); these are the same rules as before, kept at
+   the top of this file so the skin's own rules below still win where they did. Unscoped on purpose: this sheet only
+   loads for PHASE LOCK. ph-select.css loads after this file, so its rules carry :root to keep winning. */
+/* House readout: the base draws round lamps */
+.hx-lamp, .hx-issues li::before { border-radius: 0; }
+/* style.css: */
+/* ⋯ menus as a numbered command list (the Continue watching sheet's language): hairline rows, a display-face index,
+   a signal bar that grows in on the row under the pointer; Delete reads red down to its number */
+.row-menu { counter-reset: rm; min-width: 250px; padding: 6px 0; }
+.row-menu .row-menu-item { counter-increment: rm; position: relative; display: grid; grid-template-columns: 20px 19px minmax(0, 1fr);
+  column-gap: 12px; min-height: 50px; padding: 0 18px 0 14px; font-size: 14.5px; letter-spacing: .005em; border-radius: 0;
+  transition: background-color var(--d-1); }
+.row-menu .row-menu-item[hidden] { display: none; }
+.row-menu .row-menu-item ~ .row-menu-item:not([hidden]) { border-top: 1px solid var(--hairline); }
+.row-menu .row-menu-item::after { content: counter(rm, decimal-leading-zero); order: -1; font: 300 12.5px/1 var(--display);
+  letter-spacing: .08em; color: var(--text-2); font-variant-numeric: tabular-nums; transition: color var(--d-1); }
+.row-menu .row-menu-item::before, .row-menu .row-menu-item:hover::before { content: ""; position: absolute; left: 0; top: 11px; bottom: 11px;
+  width: 2px; height: auto; margin: 0; border-radius: 0; background: var(--ph-you, var(--bulb)); transform: scaleY(0);
+  transition: transform var(--d-2) var(--ease-out); }
+.row-menu .row-menu-item svg { transition: color var(--d-1); }
+.row-menu .row-menu-item:is(:hover, :focus-visible) { background: var(--ph-pnl2, var(--surface-2)); }
+.row-menu .row-menu-item:is(:hover, :focus-visible)::before { transform: scaleY(1); }
+.row-menu .row-menu-item:is(:hover, :focus-visible)::after { color: var(--ph-you, var(--bulb)); }
+.row-menu .row-menu-item:is(:hover, :focus-visible) svg { color: var(--text); }
+.row-menu .row-menu-item:active { background: var(--ph-pnl2, var(--surface-2)); }
+.row-menu .row-menu-item.is-danger::before { background: var(--alert); }
+.row-menu .row-menu-item.is-danger::after { color: color-mix(in srgb, var(--alert) 70%, transparent); }
+.row-menu .row-menu-item.is-danger:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--alert) 10%, transparent); }
+.row-menu .row-menu-item.is-danger:is(:hover, :focus-visible) svg { color: var(--alert); }
+/* style.css: username gate */
+/* Username gate (email accounts pick a username): a cut-corner hairline panel on a dot grid, numbered readout rows
+   (01 NOW = the email going away, 02 USERNAME = the field), one accent, left-aligned like the rest of the app. */
+.ug { --c: 18px; --bl: var(--hairline-2); --acc: var(--ph-you, var(--bulb)); --pnl: var(--ph-pnl, var(--surface-2));
+  --cut: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px));
+  position: fixed; inset: 0; z-index: 1000; overflow-y: auto; overflow-x: hidden;
+  display: grid; align-content: center; justify-items: center; gap: 28px;
+  padding: max(28px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  color: var(--text);
+  background: radial-gradient(circle, var(--ph-ghost, var(--hairline)) .8px, transparent 1.2px) 0 0 / 24px 24px, var(--surface-1); }
+.ug-mark { width: 112px; height: 54px; background: var(--text); opacity: .92;
+  -webkit-mask: url(/wordmark.svg) center / contain no-repeat; mask: url(/wordmark.svg) center / contain no-repeat; }
+.ug-panel { position: relative; width: min(100%, 440px); padding: 26px 24px 24px; display: grid;
+  background: var(--pnl); clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+.ug-panel::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: var(--cut) left top / var(--c) var(--c) no-repeat, var(--cut) right bottom / var(--c) var(--c) no-repeat,
+    linear-gradient(var(--acc), var(--acc)) left calc(var(--c) + 4px) top 0 / 22px 2px no-repeat,
+    linear-gradient(var(--ph-sq, var(--text-2)), var(--ph-sq, var(--text-2))) right 12px top 12px / 4px 4px no-repeat;
+  box-shadow: inset 0 0 0 1px var(--bl); }
+.ug-kick { margin: 0 0 14px; font: 700 10.5px/1 var(--body); letter-spacing: .26em; text-transform: uppercase; color: var(--text-2); }
+.ug-kick::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 9px; background: var(--acc); vertical-align: 1px; }
+.ug-title { margin: 0; font: 800 clamp(28px, 24px + 1.2vw, 34px)/1.02 var(--display); letter-spacing: -.02em; }
+.ug-title::after { content: ""; display: block; width: 46px; height: 4px; margin-top: 12px;
+  background: linear-gradient(var(--acc), var(--acc)) left bottom / calc(100% - 6px) 2px no-repeat, linear-gradient(var(--acc), var(--acc)) right bottom / 4px 4px no-repeat; }
+.ug-lede { margin: 16px 0 20px; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+.ug-rows { list-style: none; margin: 0; padding: 0; counter-reset: ug; box-shadow: inset 0 0 0 1px var(--hairline); }
+.ug-row { counter-increment: ug; display: grid; gap: 7px; padding: 12px 14px 13px; min-width: 0; }
+.ug-row + .ug-row { border-top: 1px solid var(--hairline); }
+.ug-label { font: 700 10px/1.2 var(--body); letter-spacing: .2em; text-transform: uppercase; color: var(--text-2); }
+.ug-label::before { content: counter(ug, decimal-leading-zero); margin-right: 10px; font: 800 11px/1 var(--display); letter-spacing: .06em; color: var(--ph-warn, var(--text-3)); }
+.ug-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 14px;
+  text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-3) 60%, transparent); }
+.ug-row-next { background: var(--ph-pnl2, transparent); }
+.ug-row-next:focus-within { box-shadow: inset 2px 0 0 var(--acc); }
+.ug-row-next:focus-within .ug-label { color: var(--acc); }
+.ug-field { display: flex; align-items: baseline; gap: 2px; min-width: 0; }
+.ug-at { font: 700 20px/1 var(--display); color: var(--acc); }
+.ug-input { flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); outline: none;
+  font: 700 20px/1.2 var(--display); letter-spacing: -.01em; }
+.ug-rule { margin: 10px 0 0; font-size: 12px; color: var(--text-3); }
+.ug-gone { margin: 16px 0 0; padding: 10px 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-2);
+  box-shadow: inset 2px 0 0 var(--acc); border-top: 1px solid var(--hairline); }
+.ug-msg { margin: 12px 0 0; color: var(--alert); font-size: 13.5px; }
+.ug-msg:empty { display: none; }
+.ug-go { width: 100%; height: 50px; margin-top: 20px; justify-content: center; font: 800 12.5px/1 var(--body); letter-spacing: .22em; text-transform: uppercase; }
+.ug-go:disabled { opacity: .6; cursor: wait; }
+.ug-later { justify-self: start; margin-top: 12px; }
+@media (max-width: 420px) { .ug-panel { padding: 22px 18px 20px; } }
+.ug-panel { box-shadow: none; }
+.ug-rows { overflow: visible; }
+.ug-gone { background: none; }
+/* ph-select.css (whole file, :root-prefixed so it still beats ph-select.css, which loads after this sheet) */
+
+/* dropdowns */
+/* ph-select.js hides every <select> and draws this button + listbox instead. Button: the 2h chamfer (cut top-left +
+   bottom-right, hairline along the cut, short top highlight), the chosen value and a hairline chevron. Open: the frame
+   turns the accent. List: a solid chamfered panel with a micro-label header (name + count) and numbered rows; the
+   chosen row carries the accent index and a notched bar, the row under the pointer/keys a ghost field. */
+:root .ph-sel {
+  --c: 9px; --bl: var(--hairline-2); --hl: color-mix(in srgb, var(--text) 70%, transparent);
+  position: relative; display: inline-flex; align-items: center; gap: 12px;
+  min-width: 0; max-width: 100%; height: 40px; margin: 0; padding: 0 14px 0 16px;
+  font: inherit; font-weight: 600; text-align: left; color: var(--text); cursor: pointer;
+  background-color: color-mix(in srgb, var(--paper) 4%, transparent);
+  border: 0; border-radius: 0;
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  background-image:
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)),
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)),
+    linear-gradient(var(--hl), var(--hl));
+  background-position: left top, right bottom, left calc(var(--c) + 2px) top 0;
+  background-size: var(--c) var(--c), var(--c) var(--c), 14px 1px;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1px var(--bl);
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--d-1), color var(--d-1);
+}
+:root .ph-sel[hidden] { display: none; }
+:root .ph-sel-val { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root .ph-sel-chev { flex: none; width: 11px; height: 7px; overflow: visible; color: var(--text-2); transition: transform var(--d-1) var(--ease-out), color var(--d-1); }
+:root .ph-sel-chev path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; vector-effect: non-scaling-stroke; }
+:root .ph-sel:hover:not(:disabled) { background-color: color-mix(in srgb, var(--paper) 8%, transparent); }
+:root .ph-sel:hover:not(:disabled) .ph-sel-chev { color: var(--text); }
+:root .ph-sel.is-open { --bl: color-mix(in srgb, var(--ph-you) 70%, transparent); --hl: var(--ph-you); }
+:root .ph-sel.is-open .ph-sel-chev { transform: rotate(180deg); color: var(--ph-you); }
+:root .ph-sel:active:not(:disabled) { --bl: var(--ph-you); --hl: var(--ph-you); transition: none; }
+:root .ph-sel:focus-visible { outline: none; --bl: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
+:root .ph-sel:disabled { cursor: default; opacity: .5; }
+/* where the old <select> filled its field, the button does too */
+:root :is(.dl-field, .adv-field, .version-pick, .live-select, .note-import) > .ph-sel { display: flex; width: 100%; }
+:root :is(.dl-field, .adv-field) > .ph-sel { height: 48px; padding-left: 14px; }
+:root .version-pick > .ph-sel { height: 44px; }
+:root .live-select > .ph-sel { height: 42px; font-weight: 500; }
+:root .person-library .ph-sel { max-width: 240px; }
+:root .note-filter + .ph-sel, :root .note-import .ph-sel { height: 38px; font-size: 15px; }
+@media (max-width: 599px) { :root :is(.dl-field, .adv-field) > .ph-sel { font-size: 16px; } }
+
+:root .ph-sel-pop {
+  --c: 12px; --bl: var(--hairline-2);
+  position: fixed; z-index: 2147483000; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; outline: none;
+  font: 500 15px/1.25 var(--body); color: var(--text-2);
+  background: var(--curtain);
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  opacity: 0; transform: translateY(-4px);
+  transition: opacity 120ms var(--ease-out), transform 160ms var(--ease-out);
+}
+:root .ph-sel-pop.is-up { transform: translateY(4px); }
+:root .ph-sel-pop.is-in { opacity: 1; transform: none; }
+/* the frame sits over the rows (they scroll under it): hairline edges + both cuts, an accent tick after the top-left cut */
+:root .ph-sel-pop::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)) left top / var(--c) var(--c) no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)) right bottom / var(--c) var(--c) no-repeat,
+    linear-gradient(var(--ph-you), var(--ph-you)) left calc(var(--c) + 4px) top 0 / 18px 1px no-repeat;
+  box-shadow: inset 0 0 0 1px var(--bl); }
+:root .ph-sel-scroll { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--paper) 22%, transparent) transparent; padding: 0 0 6px; }
+:root .ph-sel-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 12px 14px 8px calc(var(--c) + 6px);
+  font: 700 10.5px/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-3);
+  background: linear-gradient(var(--curtain) 80%, color-mix(in srgb, var(--curtain) 0%, transparent));
+}
+:root .ph-sel-kick { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root .ph-sel-count { flex: none; font-variant-numeric: tabular-nums; color: var(--ph-warn); letter-spacing: .08em; }
+:root .ph-sel-list { display: grid; padding-top: 6px; }
+:root .ph-sel-head + .ph-sel-list { padding-top: 0; }
+:root .ph-sel-group { padding: 10px 14px 4px 18px; font: 700 10.5px/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-3); }
+:root .ph-sel-opt {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 40px; margin: 0 6px; padding: 8px 12px;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+:root .ph-sel-opt + .ph-sel-opt::before { content: ""; position: absolute; left: 12px; right: 12px; top: 0; height: 1px; background: var(--hairline); }
+:root .ph-sel-n { flex: none; width: 2ch; font: 600 11px/1 var(--body); font-variant-numeric: tabular-nums; letter-spacing: .04em; color: var(--text-3); }
+:root .ph-sel-t { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+:root .ph-sel-opt.is-active { color: var(--text);
+  background: var(--ph-ghost);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+:root .ph-sel-opt.is-active::before, :root .ph-sel-opt.is-active + .ph-sel-opt::before { opacity: 0; }
+:root .ph-sel-opt[aria-selected="true"] { color: var(--text); font-weight: 650; }
+:root .ph-sel-opt[aria-selected="true"] .ph-sel-n { color: var(--ph-you); }
+/* the pick's notched accent bar on the left edge */
+:root .ph-sel-opt[aria-selected="true"]::after { content: ""; position: absolute; left: 0; top: 50%; width: 3px; height: 16px; margin-top: -8px;
+  background: var(--ph-you); clip-path: polygon(0 0, 100% 3px, 100% 100%, 0 100%); }
+:root .ph-sel-opt[aria-disabled="true"] { cursor: default; opacity: .42; }
+@media (pointer: coarse) { :root .ph-sel-opt { min-height: 46px; } }
+@media (prefers-reduced-motion: reduce) { :root .ph-sel-pop, :root .ph-sel-chev { transition: none; } :root .ph-sel-pop { transform: none; } }
+/* resets for what the neutral ph-select.css adds */
+:root .ph-sel.is-open { box-shadow: inset 0 0 0 1px var(--bl); }
+:root .ph-sel.is-open:focus-visible { box-shadow: inset 0 0 0 2px var(--text); }
+:root .ph-sel-pop { box-shadow: none; }
+:root .ph-sel-chev path { stroke-linejoin: miter; }
+:root .ph-sel-n { display: inline; }
+:root .ph-sel-opt[aria-selected="true"]::after { flex: initial; border-radius: 0; }
+/* books.css sized its language picker over the old unprefixed rules */
+:root .bk-lang > .ph-sel { height: 44px; padding-left: 42px; }
+/* pulse.css: House → Pulse panels, tracked caps */
+.pulse-read .hx-cell.is-hot { background: linear-gradient(var(--alert), var(--alert)) top / 100% 3px no-repeat, var(--ph-pnl2); }
+.pulse-card { --c: 12px; position: relative; display: grid; gap: 12px; min-width: 0; margin: 0 0 8px; padding: 18px 16px 16px;
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl); }
+.pulse-legend { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 16px; font: 650 10px/1.3 var(--body); letter-spacing: .14em; text-transform: uppercase;
+  color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pulse-day-name { padding-bottom: 1px; font: 650 10.5px/1.25 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--text); }
+.pulse-row { --c: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 13px 14px 12px;
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  background: linear-gradient(var(--pulse-rough), var(--pulse-rough)) left var(--c) / 2px calc(100% - 2 * var(--c)) no-repeat, var(--ph-pnl); }
+.pulse-when { font: 650 10px/1.3 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pulse-worst { display: flex; align-items: baseline; margin: 0; padding: 10px 12px; background: var(--ph-pnl2); box-shadow: inset 2px 0 0 var(--pulse-rough);
+  font-size: 14px; font-weight: 650; line-height: 1.35; color: var(--text); }
+.pulse-split-title { grid-column: 1 / -1; margin: 0 0 1px; font: 700 10px/1.3 var(--body); letter-spacing: .18em; text-transform: uppercase; color: var(--text-2); }
+/* coming-soon.css: the date readout cell and the cut-corner save cell */
+/* the date: a two-line readout cell on the art, top left (the card index owns the bottom left), chamfered like the
+   other poster marks; this week's lights up like the bulb */
+.cs-date {
+  position: absolute; left: 8px; top: 8px; z-index: 1;
+  max-width: calc(100% - 50px); padding: 4px 8px 5px 7px;
+  display: flex; flex-direction: column; gap: 2px; white-space: nowrap; overflow: hidden;
+  color: #fff; background: rgb(var(--picture-dark) / .82); box-shadow: inset 2px 0 0 var(--ph-warn, var(--bulb));
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+.cs-date small { font: 700 8px/1 var(--body); letter-spacing: .2em; text-transform: uppercase; color: var(--ph-warn, var(--text-2)); }
+.cs-date b { font: 800 12px/1 var(--display, var(--body)); letter-spacing: .02em; text-transform: uppercase; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.cs-date.is-near { color: var(--on-bulb); background: var(--bulb); box-shadow: none; }
+.cs-date.is-near small { color: inherit; opacity: .75; }
+.poster:has(> .instant-mark) > .cs-date { left: 38px; max-width: calc(100% - 80px); } /* a new season of something already here: the bolt keeps the corner */
+/* Save / Follow, top right of the art: a small cut-corner cell with a hairline, not a floating glass circle.
+   Outside the card's button (buttons can't nest), so it's placed over it. */
+.cs-save {
+  --bl: rgb(255 255 255 / .45);
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  width: 28px; height: 28px; padding: 0;
+  display: grid; place-items: center;
+  color: #fff; border: 0; border-radius: 0;
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)) left top / 6px 6px no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)) right bottom / 6px 6px no-repeat,
+    rgb(var(--picture-dark) / .82);
+  box-shadow: inset 0 0 0 1px var(--bl);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  transition: background-color var(--d-1), color var(--d-1), transform var(--d-1) var(--ease-out);
+}
+.cs-save svg { width: 13px; height: 13px; stroke-width: 2.5; }
+.cs-save.is-on { --bl: transparent; color: var(--on-bulb); background: var(--bulb); box-shadow: none; }
+.cs-save.is-on svg { fill: none; }
+.cs-save:active { transform: scale(.92); }
+.cs-save.is-busy { opacity: .6; pointer-events: none; }
+.cs-save:focus-visible { outline: none; --bl: #fff; }
+@media (hover: hover) {
+  .cs-save:hover:not(.is-on) { --bl: rgb(255 255 255 / .9); }
+  .cs-card:hover .cs-save { transform: translateY(-4px); } /* rides along with the lifted poster */
+}
+.cs-date { font: inherit; border: 0; text-overflow: clip; }
+.cs-save:focus-visible { box-shadow: inset 0 0 0 1px var(--bl); }
+@media (hover: hover) { .cs-save:hover:not(.is-on) { background-color: rgb(var(--picture-dark) / .82); } }
+.cs-save.is-on:focus-visible { box-shadow: none; }
+/* time-plan.css: the fit card's cut-corner time and bolt cells */
+.fit-card .wide-art > .fit-time { background: rgb(var(--picture-dark) / .8); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3); border-radius: 0;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
+.fit-card .wide-art > .instant-mark { border-radius: 0; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+/* together.css: */
+/* PHASE LOCK (phase.js marks the root): the skin's panel, a soft field with square corners and a 4 px square in one */
+:root.ph .tg-strip { border-radius: 0; box-shadow: none;
+  background: linear-gradient(var(--ph-sq), var(--ph-sq)) 6px 6px / 4px 4px no-repeat, var(--ph-pnl2); }
+/* profiles.css: the diary's sync records */
+/* sync records: films in the diary (profiles.js stub). A slim psychograph row on the diary's spine: weekday + day,
+   a small poster, the name over one tracked data line, and the rating as ten capsule cells (one per half star) under
+   a dotted tick ruler. Five stars: the cells light in the accent and a filled LOCKED plate replaces the number.
+   The film's colour (--tone-h/--tone-s on the li) only lights its node on the spine (phase.css). */
+.pf-rec-li { margin: 0; }
+.pf-rec-li.has-tone { --tone: hsl(var(--tone-h) var(--tone-s) 68%); }
+:root[data-scheme="light"] .pf-rec-li.has-tone { --tone: hsl(var(--tone-h) var(--tone-s) 38%); }
+.pf-rec {
+  --rule: var(--hairline-2, rgb(255 255 255 / .16));
+  --lit: var(--text);
+  position: relative; display: grid; grid-template-columns: 30px 26px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; min-height: 58px; margin: 0; padding: 9px 2px 11px 0; font: inherit; color: var(--text); text-align: left; cursor: pointer;
+  border: 0; border-radius: 0; background: none;
+  view-timeline: --pf-rec block;
+}
+/* the ruler under each row: dots in fours, a tick every fifth */
+.pf-rec::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none; opacity: .9;
+  background:
+    repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 25px) left bottom / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 4px, var(--rule) 4px 5px, transparent 5px) left bottom / 100% 1px no-repeat; }
+.pf-rec.is-locked { --lit: var(--ph-you, var(--pf-accent)); }
+.pf-rec:disabled { cursor: default; }
+.pf-rec:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; }
+.pf-rec:not(:disabled):hover { --rule: color-mix(in srgb, var(--text) 45%, transparent); }
+.pf-rec:not(:disabled):hover .pf-rec-title { color: var(--ph-you, var(--pf-accent)); }
+.pf-rec-when { display: grid; justify-items: start; gap: 3px; }
+.pf-rec-wd { font: 700 8px/1 var(--body); letter-spacing: .24em; text-transform: uppercase; color: var(--text-2); }
+.pf-rec-day { font: 300 22px/.82 var(--display); font-stretch: 75%; font-variant-numeric: tabular-nums; letter-spacing: .02em; color: var(--text); }
+.pf-rec-poster { display: block; width: 26px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 0; background: var(--ph-ghost, rgb(255 255 255 / .06));
+  outline: 1px solid var(--rule); outline-offset: 2px; }
+.pf-rec-body { display: grid; gap: 5px; min-width: 0; }
+.pf-rec-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/1.05 var(--display); font-stretch: 75%;
+  letter-spacing: .04em; text-transform: uppercase; transition: color .2s; }
+.pf-rec-data { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; white-space: nowrap;
+  font: 600 9px/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pf-rec-sep { flex: none; width: 3px; height: 3px; background: var(--text-3); }
+.pf-rec-time { color: var(--ph-warn, var(--text-2)); }
+.pf-rec .pf-heart { font-size: 10px; letter-spacing: 0; color: var(--ph-you, #ff7a8a); }
+.pf-rec-tag { padding: 2px 4px 1px; font-size: 7.5px; letter-spacing: .18em; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--rule); }
+.pf-rec-tag.is-lb { color: var(--text); }
+/* the rating: ten capsule cells, a readout under them */
+.pf-rec-sync { display: grid; justify-items: end; gap: 5px; }
+.pf-rec-cells { display: flex; gap: 2px; height: 16px; }
+.pf-rec-cells i { width: 4px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--rule); }
+.pf-rec-cells i.on { background: var(--lit); box-shadow: none; }
+.pf-rec.is-unrated .pf-rec-cells i { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rule) 60%, transparent); }
+.pf-rec-ro { display: flex; align-items: baseline; gap: 5px; }
+.pf-rec-ro small { font: 700 7.5px/1 var(--body); letter-spacing: .24em; text-transform: uppercase; color: var(--text-3, var(--text-2)); }
+.pf-rec-ro b { font: 600 10px/1 ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace; letter-spacing: .04em; color: var(--ph-warn, var(--text)); }
+.pf-rec.is-unrated .pf-rec-ro b { color: var(--text-3, var(--text-2)); }
+.pf-rec-lock { padding: 2px 5px 1px; font: 800 7.5px/1 var(--body); letter-spacing: .22em; text-transform: uppercase;
+  color: var(--on-bulb); background: var(--ph-you, var(--pf-accent)); }
+/* scrolling a row in: the cells light one after another */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pf-rec-cells i.on { animation: pf-rec-cell linear both; animation-timeline: --pf-rec;
+      animation-range: entry calc(30% + var(--i) * 5%) entry calc(45% + var(--i) * 5%); }
+  }
+}
+@keyframes pf-rec-cell { from { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); } }
+@media (max-width: 420px) {
+  .pf-rec { grid-template-columns: 28px 24px minmax(0, 1fr) auto; gap: 10px; }
+  .pf-rec-poster { width: 24px; }
+  .pf-rec-title { font-size: 14px; }
+}
+.pf-rec { transition: none; }
+.pf-rec-sep { border-radius: 0; }
+.pf-rec-tag { border-radius: 0; font-weight: inherit; }
+.pf-rec-li:last-child .pf-rec::after { content: ""; }
+/* profiles.css: the anime full list */
+/* ---------- an anime list in full (Show my full list): the editor's EVA look, tabs by status, numbered rows ---------- */
+.pf-anime-all { margin-top: 14px; }
+.pf-al-from { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 14px 0 0;
+  font: 700 10px/1.3 var(--body); letter-spacing: .2em; text-transform: uppercase; color: var(--text-2); }
+.pf-al-from span::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-right: 8px; background: currentColor; vertical-align: 2px; }
+.pf-al-from a { color: var(--ph-you, var(--bulb)); text-decoration: none; }
+.pf-al-from a:hover { text-decoration: underline; }
+.pf-al-tabs button { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.pf-al-count { font: 700 10px/1 var(--body); letter-spacing: .1em; font-variant-numeric: tabular-nums; color: var(--text-3); }
+.pf-al-tabs button[aria-selected="true"] .pf-al-count { color: var(--ph-you, var(--bulb)); }
+.pf-al-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; margin: 18px 0 8px; }
+.pf-al-search { flex: 1 1 220px; min-width: 0; }
+.pf-al-sort { display: flex; gap: 18px; margin-left: auto; }
+.pf-al-sort button { position: relative; padding: 8px 0; border: 0; background: none; cursor: pointer;
+  font: 700 10px/1 var(--body); letter-spacing: .2em; text-transform: uppercase; color: var(--text-3); }
+.pf-al-sort button:hover { color: var(--text); }
+.pf-al-sort button[aria-pressed="true"] { color: var(--text); }
+.pf-al-sort button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+  background: linear-gradient(var(--ph-you, var(--bulb)), var(--ph-you, var(--bulb))) left bottom / calc(100% - 6px) 2px no-repeat,
+    linear-gradient(var(--ph-you, var(--bulb)), var(--ph-you, var(--bulb))) right bottom / 4px 4px no-repeat; }
+.pf-al-rows { list-style: none; margin: 0; padding: 0; counter-reset: pf-al; }
+.pf-al-rows > li { counter-increment: pf-al; }
+.pf-al-rows > li + li { border-top: 1px solid var(--hairline); }
+.pf-al-row { display: grid; grid-template-columns: 26px 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 4px 10px 2px;
+  color: var(--text); text-decoration: none; transition: background-color var(--d-1); }
+.pf-al-row::before { content: counter(pf-al, decimal-leading-zero); font: 800 11px/1 var(--display); letter-spacing: .06em;
+  font-variant-numeric: tabular-nums; color: var(--ph-warn, var(--text-3)); }
+.pf-al-row:hover { background: var(--ph-pnl, var(--surface-2)); }
+.pf-al-row:hover .pf-al-title { color: var(--ph-you, var(--bulb)); }
+.pf-al-cover { display: block; width: 38px; height: 54px; object-fit: cover; background: var(--surface-2);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.pf-al-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pf-al-title { font: 650 14px/1.25 var(--body); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; transition: color var(--d-1); }
+.pf-al-meta { font: 700 9.5px/1 var(--body); letter-spacing: .18em; text-transform: uppercase; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.pf-al-bar { display: block; width: min(160px, 100%); height: 3px; background: var(--hairline-2); }
+.pf-al-bar > span { display: block; height: 100%; background: var(--ph-you, var(--bulb)); }
+.pf-al-score { min-width: 2.6ch; text-align: right; font: 300 20px/1 var(--display); letter-spacing: .04em; font-variant-numeric: tabular-nums; color: var(--text); }
+.pf-al-from span::before { border-radius: 0; }
+.pf-al-row { border-radius: 0; }
+.pf-al-cover { border-radius: 0; }
+.pf-al-bar, .pf-al-bar > span { border-radius: 0; }
+.pf-al-sort button[aria-pressed="true"]::after { border-radius: 0; }
+/* profiles.css: a painted profile's PHASE tokens */
+.pf.pf-painted, .pf-ed-card.pf-painted {
+  --ph-warn: var(--pf-accent); --ph-you: var(--pf-accent);
+  --ph-pnl: color-mix(in srgb, var(--pf-text) 5%, transparent); --ph-pnl2: color-mix(in srgb, var(--pf-text) 9%, transparent);
+  --ph-sq: color-mix(in srgb, var(--pf-text) 55%, transparent);
+  --ph-dim: color-mix(in srgb, var(--pf-text) 18%, transparent); --ph-ghost: color-mix(in srgb, var(--pf-text) 8%, transparent);
+  --ph-ticks: linear-gradient(var(--hairline-2), var(--hairline-2)) left center / 100% 1px no-repeat, repeating-linear-gradient(90deg, var(--hairline-2) 0 1px, transparent 1px 8px) left bottom / 100% 3px no-repeat;
+}
+/* style.css's calm action sheets (.cm): what PHASE LOCK's own rules below don't set */
+.cm-ix { display: inline; }
+.cm-meter::before, .cm-meter i { border-radius: 0; }
+.cm-list { display: block; gap: normal; }
+.cm-act > svg { color: inherit; }
+/* ---------- end of moved base rules ---------- */
+
 /* ---------- tokens ---------- */
 :root {
   --ph-you: var(--bulb);                                   /* signal A: you */

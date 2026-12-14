@@ -1071,10 +1071,12 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
           e.liked ? h('span', { class: 'pf-heart' }, '♥') : null,
           e.rewatch ? h('span', { class: 'pf-rec-tag' }, T('Rewatch')) : null,
           e.letterboxd ? h('span', { class: 'pf-rec-tag is-lb', title: T('Logged on Letterboxd') }, 'LB') : null)),
-      h('span', { class: 'pf-rec-sync', 'aria-hidden': 'true' },
+      // PHASE LOCK reads the rating as ten sync cells and a readout (LOCKED at five stars); other looks show plain stars
+      document.documentElement.dataset.skin === 'phase' ? h('span', { class: 'pf-rec-sync', 'aria-hidden': 'true' },
         h('span', { class: 'pf-rec-cells' }, ...Array.from({ length: 10 }, (_, i) => h('i', { class: i < lit ? 'on' : '', style: `--i:${i}` }))),
         locked ? h('span', { class: 'pf-rec-lock' }, T('Locked'))
-          : h('span', { class: 'pf-rec-ro' }, h('small', {}, T('Sync')), h('b', {}, lit ? starsText(e.stars) : '—'))));
+          : h('span', { class: 'pf-rec-ro' }, h('small', {}, T('Sync')), h('b', {}, lit ? starsText(e.stars) : '—')))
+        : h('span', { class: 'pf-rec-sync', 'aria-hidden': 'true' }, lit ? stars(e.stars, 'pf-stars pf-rec-stars') : null));
     // The film's colour (its poster's hue, worked out once per device by app.js) lights its node on the spine.
     if (card?.poster) toneOf(card.poster).then((hex) => { const t = toneParts(hex); const host = btn.closest('li') || btn; if (t) { host.style.setProperty('--tone-h', t.h); host.style.setProperty('--tone-s', `${t.s}%`); host.classList.add('has-tone'); } });
     return btn;

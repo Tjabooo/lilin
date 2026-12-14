@@ -14,9 +14,6 @@
 }
 .tg-strip[hidden] { display: none; }
 .tg-strip:focus { outline: none; }
-/* PHASE LOCK (phase.js marks the root): the skin's panel, a soft field with square corners and a 4 px square in one */
-:root.ph .tg-strip { border-radius: 0; box-shadow: none;
-  background: linear-gradient(var(--ph-sq), var(--ph-sq)) 6px 6px / 4px 4px no-repeat, var(--ph-pnl2); }
 .tg-strip > * + * { border-top: 1px solid var(--hairline); }
 .tg-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
 .tg-text { flex: 1; min-width: 0; }

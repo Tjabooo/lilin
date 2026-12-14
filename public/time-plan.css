@@ -23,13 +23,13 @@
 .fit-card .wide-art > .fit-time {
   position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; height: 22px; padding: 0 8px;
   font: 700 11.5px/1 var(--body); font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: nowrap;
-  color: #fff; background: rgb(var(--picture-dark) / .8); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3);
-  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+  color: #fff; background: rgb(var(--picture-dark) / .74); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16);
+  border-radius: 999px;
 }
 .fit-card .wide-art > .instant-mark {
   position: absolute; top: 8px; left: 8px; z-index: 2; justify-content: center; width: 24px; height: 24px;
   color: var(--on-bulb); background: var(--bulb);
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  border-radius: 50%;
 }
 
 /* ---------- a show's page: time to finish ---------- */
