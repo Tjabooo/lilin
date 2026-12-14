@@ -521,7 +521,13 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (pop) out.push(pop);
     // (the ranked Top 10 row is gone: the same ten now lead the page as Trending this week)
     // A row that also has this week's top 10 (Overgeared from AniList and again from Asura) shows them last.
-    dd.rows.forEach((r) => out.push(osRow({ ...r, items: [...r.items.filter((m) => !topKeys.has(titleKey(m.title))), ...r.items.filter((m) => topKeys.has(titleKey(m.title)))] })));
+    const later = (r) => ({ ...r, items: [...r.items.filter((m) => !topKeys.has(titleKey(m.title))), ...r.items.filter((m) => topKeys.has(titleKey(m.title)))] });
+    // Trending manga, manhwa and manhua: one row with a switch instead of three sections (ebi 12-14)
+    const byType = dd.rows.filter((r) => TYPE_ROW[r.id]);
+    dd.rows.forEach((r) => {
+      if (byType.length > 1 && TYPE_ROW[r.id]) { if (r === byType[0]) out.push(osTypeRow(byType.map(later))); return; }
+      out.push(osRow(later(r)));
+    });
     out.push(osBrowse(dd), osCard(shelf));
     return out;
   }
@@ -620,10 +626,10 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('span', { class: 'os-scope' }, kind || T('Every type'))),
       h('ul', { class: 'os-grid', 'aria-label': T('Trending this week') }, items.map((m, i) => (i === 0
         ? osTopLead(m)
-        : h('li', { class: 'os-card' }, osPoster(m, { corner: `#${i + 1}`, hot: i < 3 }))))));
+        : h('li', { class: 'os-card' }, osPoster(m, { corner: `#${i + 1}`, hot: i < 3, sub: mineLine(m) }))))));
   }
   function osTopLead(m) {
-    const foot = [shelfMark(m.id), m.chapters ? T('{0} chapters', m.chapters) : null].filter(Boolean);
+    const foot = [mineLine(m), m.chapters ? T('{0} chapters', m.chapters) : null].filter(Boolean);
     return h('li', { class: 'os-lead' },
       h('button', { type: 'button', class: 'os-lead-art', 'aria-label': m.title, onclick: () => openSeries(m) }, osCover(m), h('span', { class: 'os-corner tl' }, badge(m.kind))),
       h('div', { class: 'os-lead-body' },
@@ -650,11 +656,13 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const body = items.length
       ? h('ol', { class: 'os-trend', 'aria-label': T('Latest updates') }, items.map((m) => {
         const c = m.recent?.[0];
-        return h('li', {}, h('button', { type: 'button', class: 'os-trend-row os-news-row', title: m.title, onclick: () => openSeries(m) },
-          osCover(m, 'os-news-thumb'),
+        // cover and title open the series, the chapter opens the reader at it (ebi 12-14)
+        return h('li', {}, h('div', { class: 'os-trend-row os-news-row' },
+          h('button', { type: 'button', class: 'os-news-art', 'aria-label': m.title, onclick: () => openSeries(m) }, osCover(m, 'os-news-thumb')),
           h('span', { class: 'os-news-text' },
-            h('span', { class: 'os-trend-title' }, m.title),
-            h('span', { class: 'os-news-ch' }, c ? chNo(c) : T('Checking chapters…'))),
+            h('button', { type: 'button', class: 'os-trend-title', onclick: () => openSeries(m) }, m.title),
+            c ? h('button', { type: 'button', class: 'os-news-ch', title: c.name, onclick: () => openReader(c.id, { id: m.id, title: m.title, kind: m.kind }) }, chNo(c), svg('next'))
+              : h('span', { class: 'os-news-ch os-news-wait' }, T('Checking chapters…'))),
           h('span', { class: 'os-move' }, fresh(c) ? h('i', { class: 'os-dot', 'aria-label': T('New') }) : null, c?.date ? shortWhen(c.date) : '')));
       }))
       : h('p', { class: 'os-none' }, osScope === 'following' ? T('Nothing new from the series you follow right now.') : loading ? T('Loading…') : T('Nothing new right now.'));
@@ -734,6 +742,20 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return h('section', { class: 'os-sec' },
       osHead(st || ROW_STAMP(r.id), ranked ? `${T('Top 10')} · ${title}` : title, { lede: ROW_LEDE(r.id), actions: [row.arrows, seeAll(null, () => openList({ id: r.id, title }))] }),
       row.ul);
+  }
+
+  const TYPE_ROW = { 'al:trending:JP': 'Manga', 'al:trending:KR': 'Manhwa', 'al:trending:CN': 'Manhua' };
+  let osTypeAt = 'al:trending:KR';
+  function osTypeRow(rows) {
+    const at = rows.find((r) => r.id === osTypeAt) || rows[0];
+    const title = T(at.title);
+    const row = osRail(at.items.map((m) => osPoster(m, { sub: mineLine(m) })), title);
+    const sw = h('span', { class: 'os-switch os-type-switch', role: 'group', 'aria-label': T('Trending') }, rows.map((r) => h('button', {
+      type: 'button', class: 'os-switch-tab', 'aria-pressed': String(r === at), onclick: () => { osTypeAt = r.id; render(); },
+    }, T(TYPE_ROW[r.id]))));
+    return h('section', { class: 'os-sec os-sec-types' },
+      osHead(ROW_STAMP(at.id), T('Trending'), { lede: ROW_LEDE(at.id), actions: [row.arrows, seeAll(null, () => openList({ id: at.id, title }))] }),
+      sw, row.ul);
   }
 
   // Browse by type and genre: a fan of covers per type, a few big genres with their top three, then the index.
@@ -862,6 +884,17 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
 
   // What's on your shelf, for the badge on a chart card.
+  // Where you are with a chart card (ebi 12-14): "Reading · Ch 40" / "Following · 3 new", matched by id or title.
+  function mineLine(m) {
+    const sh = data?.shelf;
+    if (!sh) return null;
+    const k = titleKey(m.title);
+    const same = (x) => (m.id && x.id === m.id) || (k && titleKey(x.title) === k);
+    const r = sh.reading.find(same), f = sh.following.find(same);
+    if (!r && !f) return null;
+    const bits = r ? [T('Reading'), r.resume?.name ? shortName(r.resume.name) : null] : [T('Following'), f.unread ? T('{0} new', f.unread) : null];
+    return h('span', { class: 'os-mine' }, bits.filter(Boolean).join(' · '));
+  }
   function shelfMark(id) {
     if (!id || !data?.shelf) return null;
     if (data.shelf.reading.some((m) => m.id === id)) return T('Reading');

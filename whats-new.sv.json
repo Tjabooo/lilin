@@ -11,6 +11,18 @@
   "2026-12-14-comics-trending-first": {
     "title": "Manga: Populärt den här veckan först",
     "items": {
+      "One Trending row with a type switch": {
+        "title": "En Populärt-rad med typväljare",
+        "text": "Populär manga, manhwa och manhua är nu en enda rad på Manga, med en Manga | Manhwa | Manhua-väljare."
+      },
+      "Jump straight to a new chapter": {
+        "title": "Hoppa direkt till ett nytt kapitel",
+        "text": "Under Senast uppdaterat trycker du på kapitelnumret för att börja läsa det. Omslaget och titeln öppnar fortfarande serien."
+      },
+      "Your place on the charts": {
+        "title": "Var du är, direkt på listorna",
+        "text": "Serier du läser eller följer visar det under Populärt och på raderna: \"Läser · Kapitel 40\" eller \"Följer · 3 nya\"."
+      },
       "Genre covers on the Comics page load": {
         "title": "Genreomslagen på Manga-sidan laddar",
         "text": "Genreblocken längst ner på Manga kunde bli kvar som tomma grå rutor. Nu laddas omslagen i förväg, och varje genre visar olika serier i stället för samma hit tre gånger."

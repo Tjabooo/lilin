@@ -696,6 +696,18 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-news-text .os-trend-title { -webkit-line-clamp: 1; }
 .os-news-ch { color: var(--text-3); font: 600 12px/1.2 var(--font, inherit); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .os-news-row .os-move { display: inline-flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.os-news-row { cursor: default; }
+.os-news-row button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.os-news-art { display: block; }
+.os-news-text .os-trend-title { display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 600 14.5px/1.3 var(--font, inherit); }
+.os-news-text .os-trend-title:hover, .os-news-art:hover + .os-news-text .os-trend-title { color: var(--os-accent-text); }
+.os-news-row .os-news-ch { justify-self: start; display: inline-flex; align-items: center; gap: 1px; min-height: 22px; color: var(--os-accent-text); font: 700 12px/1.2 var(--font, inherit); font-variant-numeric: tabular-nums; }
+.os-news-ch .mg-ico svg { width: 12px; height: 12px; }
+.os-news-row .os-news-wait { color: var(--text-3); font-weight: 600; }
+/* your place on a chart card: Reading · Ch 40 / Following · 3 new */
+.os-mine { color: var(--os-accent-text); font-weight: 600; }
+/* one Trending row with a Manga | Manhwa | Manhua switch */
+.os-switch.os-type-switch { margin: 0 0 var(--s4); justify-content: flex-start; }
 .os-texture { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .os-texture-row { position: relative; width: 100%; display: flex; align-items: center; gap: 14px; padding: 8px; border: 0; border-radius: 8px; overflow: hidden; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--os-line); color: #fff; text-align: left; cursor: pointer; isolation: isolate; }
 .os-texture-bg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; filter: blur(16px) saturate(1.1) brightness(.42); transform: scale(1.2); transition: filter .25s; }
@@ -824,6 +836,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-sec-head:has(.os-lede):has(.os-sec-actions) .os-see-all { min-height: 32px; }
   /* four finished series are plenty on a phone (the list ran a whole screen) */
   .os-texture > li:nth-child(n+5) { display: none; }
+  .os-switch.os-type-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: var(--s3); }
   /* cover story on phones (ebi 12-14): about half a screen so the next row peeks out. Sharp cover on the left with the
      title beside it, the blurb and buttons under, the art itself blurred behind; story-style bars on top, swipe to turn. */
   .os-hero { height: 340px; min-height: 0; }

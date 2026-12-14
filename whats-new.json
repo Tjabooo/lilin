@@ -17,6 +17,21 @@
   "title": "Comics: Trending this week up front",
   "items": [
     {
+      "kind": "improved",
+      "title": "One Trending row with a type switch",
+      "text": "Trending manga, Trending manhwa and Trending manhua are now one row on Comics, with a Manga | Manhwa | Manhua switch."
+    },
+    {
+      "kind": "new",
+      "title": "Jump straight to a new chapter",
+      "text": "In Latest updates, tap the chapter number to start reading it. The cover and title still open the series."
+    },
+    {
+      "kind": "new",
+      "title": "Your place on the charts",
+      "text": "Series you're reading or following show it on Trending and the rows: \"Reading · Chapter 40\" or \"Following · 3 new\"."
+    },
+    {
       "kind": "fix",
       "title": "Genre covers on the Comics page load",
       "text": "The genre blocks near the bottom of Comics could stay as empty grey boxes. Their covers now load ahead of time, and each genre shows different series instead of the same hit three times."
