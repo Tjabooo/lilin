@@ -61,3 +61,11 @@ test('search parsers mark adult categories', () => {
   ], 'all');
   assert.deepEqual(tpb.map((t) => t.name), ['Film 2020']);
 });
+
+test('extras folders of a clean release are not read (Criterion Trainspotting)', () => {
+  const t = 'Trainspotting (1996) Criterion (1080p BluRay x265 HEVC 10bit AAC 5.1 Tigole)';
+  assert.equal(firstAdult([`${t} [QxR]`, `${t}/Trainspotting (1996).mkv`, `${t}/Featurettes/Easter Egg - Porno.mkv`]), null);
+  assert.equal(firstAdult([`${t}/Featurettes/Easter Egg - Porno.mkv`])?.reason, '“porno”'); // nothing clean before it
+  assert.ok(firstAdult(['Some.Film.2020.1080p', 'Some.Film.2020.1080p/porno clip.mkv'])); // not an extras folder
+  assert.ok(firstAdult(['Brazzers.Extras.24.01.05']), 'release names are always read');
+});

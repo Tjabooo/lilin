@@ -91,10 +91,20 @@ export function adultReason(text) {
   return null;
 }
 
+// A film's extras folder: Criterion's Trainspotting has "Featurettes/Easter Egg - Porno.mkv" (a scene from the film),
+// which blocked the whole film (2026-12-14). A file in such a folder isn't read once a clean name (the release
+// name comes first) was seen; the release name and every other file still are.
+const EXTRAS_DIR = /(^|[\\/])(featurettes?|extras?|bonus( features)?|special features|behind the scenes|deleted scenes|interviews|trailers)[\\/]/i;
+export const inExtras = (name) => EXTRAS_DIR.test(String(name || ''));
+
 // The first adult reason among several names (torrent name, file paths…), with the name that matched.
+// Files in an extras folder are skipped once a clean name came before them.
 export function firstAdult(names) {
+  let clean = false;
   for (const name of names || []) {
+    if (clean && inExtras(name)) continue;
     const reason = adultReason(name);
+    if (!reason) clean = true;
     if (reason) return { name: String(name), reason };
   }
   return null;
