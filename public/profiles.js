@@ -1171,7 +1171,20 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const draft = ctx.draft;
     const repaint = () => paint(ctx);
     const body = h('div', { class: 'pf-editor' });
-    const draw = () => body.replaceChildren(...editorNodes(ctx, draft, { repaint, redraw: draw, save, body }));
+    // A redraw keeps the sheet where it was and the focus on the same control (a switch flipped halfway down the
+    // Page tab used to throw the sheet back to the top on phones).
+    const draw = () => {
+      const sheet = body.closest('.sheet');
+      const top = sheet?.scrollTop ?? 0;
+      const winTop = window.scrollY;
+      const was = document.activeElement && body.contains(document.activeElement) ? document.activeElement : null;
+      const key = was && (was.id || was.getAttribute('aria-labelledby'));
+      body.replaceChildren(...editorNodes(ctx, draft, { repaint, redraw: draw, save, body }));
+      const back = () => { if (sheet) sheet.scrollTop = top; if (window.scrollY !== winTop) window.scrollTo(0, winTop); };
+      back();
+      if (key) body.querySelector(`#${CSS.escape(key)}, [aria-labelledby="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+      requestAnimationFrame(() => { if (sheet && top && sheet.scrollTop === 0) back(); }); // only undo a jump to the top (tab switches move it on purpose)
+    };
     async function save(btn) {
       btn.disabled = true;
       try {
