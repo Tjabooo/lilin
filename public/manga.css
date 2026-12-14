@@ -461,7 +461,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-types .mg-chip-manhwa::before { background: var(--hue-manhwa); }
 .mg-types .mg-chip-manhua::before { background: var(--hue-manhua); }
 .mg-types .mg-chip[aria-selected="true"]::before { background: currentColor; }
-.mg-head .mg-prefs { padding: var(--s3) 0; }
+.mg-head .mg-prefs { padding: var(--s3) var(--s4); }
 @media (min-width: 900px) {
   .mg-head { display: flex; align-items: center; gap: var(--s6); }
   .mg-head-row { display: contents; }
