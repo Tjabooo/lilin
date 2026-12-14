@@ -2243,7 +2243,19 @@ async function dubRound() {
     }
     for (const se of seasons.values()) {
       const missing = [...se.all.keys()].filter((ep) => !se.dubbed.has(ep)).sort((a, b) => a - b);
-      if (!se.dubbed.size || !missing.length || dubGraft.tryOf(dubKey({ type: 'tv', ...se }))) continue;
+      if (!se.dubbed.size || !missing.length) continue;
+      // Already fetched for this season: only episodes whose dub an upgrade swapped away, or copies that arrived after
+      // the fetch ran, get another go (once: the new fetch moves the try's time past them).
+      const tried = dubGraft.tryOf(dubKey({ type: 'tv', ...se }));
+      if (tried) {
+        const newer = (full) => { try { return tried.at > 0 && fs.statSync(full).mtimeMs > tried.at; } catch { return false; } };
+        const lost = missing.filter((ep) => dubGraft.isLost(se.all.get(ep).full) || newer(se.all.get(ep).full));
+        if (!lost.length) continue;
+        missing.splice(0, missing.length, ...lost);
+        // Just these episodes, not the whole season again (queueDubFetch adds to the episodes asked for before).
+        dubGraft.noteTry(dubKey({ type: 'tv', ...se }), { body: { ...tried.body, episodes: lost } });
+      }
+      for (const ep of missing) dubGraft.clearLost(se.all.get(ep).full);
       const holder = accounts.holders(accounts.mediaKey(se.all.get(missing[0]).full))[0];
       const user = (holder && accounts.userById(holder)) || accounts.ownerUser();
       if (!user) continue;
@@ -2482,9 +2494,12 @@ async function replaceWithUpgrade(old, target) {
   const oldKey = accounts.mediaKey(old.full), newKey = accounts.mediaKey(target);
   if (converter.isBusy(old.full) || watchRooms.protects(oldKey)) return false;
   if (load.watchingFile(old.full) || accounts.playedWithin(oldKey, UPGRADE_PLAY_QUIET)) return false;
+  // The old copy's English track (grafted or its own) goes with it: the new one gets the dub fetched again.
+  const dubLost = hasDubAudio(old.full) && !hasDubAudio(target);
   accounts.moveMedia(oldKey, newKey);
   try {
     await deleteMedia(old.id, 'file', { everyone: true });
+    if (dubLost) dubGraft.noteLost(target);
     if (oldKey) accounts.markGone(oldKey);
     console.log(`[upgrade] replaced ${path.basename(old.full)} with ${path.basename(target)}`);
     old.swapped = true;

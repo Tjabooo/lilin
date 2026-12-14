@@ -23,11 +23,11 @@ const MIN_SCORE = 0.45;       // correlation a match needs to count
 const TMP_TAG = '.lilin-tmp'; // convert.js isTempFile: scans skip it
 
 let stateFile = null;
-let state = { v: 3, grafted: {}, failed: {}, tries: {}, english: {}, companions: {}, companionFiles: {} };
+let state = { v: 3, grafted: {}, failed: {}, tries: {}, english: {}, companions: {}, companionFiles: {}, lost: {} };
 
 export function init({ dataDir }) {
   stateFile = path.join(dataDir, 'dub-graft.json');
-  try { state = { grafted: {}, failed: {}, tries: {}, english: {}, companions: {}, companionFiles: {}, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch { /* first run */ }
+  try { state = { grafted: {}, failed: {}, tries: {}, english: {}, companions: {}, companionFiles: {}, lost: {}, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch { /* first run */ }
   // v2 (2026-11-21): fetches queued before then lost their episode list and asked for whole seasons. Start over.
   if (!state.v) { state.tries = {}; state.v = 2; save(); }
   // v3 (2026-12-05): the matcher measured loudness on one 10 ms grid, so copies starting half a frame apart could
@@ -60,6 +60,12 @@ export function noteCompanionFile(file) {
   if (state.companionFiles[k]) return false;
   state.companionFiles[k] = true; save(); return true;
 }
+// Copies that replaced a dubbed copy without bringing the dub along (a quality upgrade swapped a file that had a
+// grafted English track, 2026-12-13 Solo Leveling): server.js fetches their dub again even though the season's
+// fetch already ran, once per file.
+export function noteLost(file) { state.lost[fileKey(file)] = Date.now(); save(); }
+export const isLost = (file) => Boolean(state.lost[fileKey(file)]);
+export function clearLost(file) { if (state.lost[fileKey(file)]) { delete state.lost[fileKey(file)]; save(); } }
 export const isCompanionFile = (file) => Boolean(state.companionFiles[fileKey(file)]);
 
 const pairKey = (target, source) => {

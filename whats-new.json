@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-dub-after-upgrade",
+  "date": "2026-12-14",
+  "title": "Anime keeps its English dub after a better copy arrives",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "English dub comes back after an upgrade",
+      "text": "When an anime episode was swapped for a better copy, its English audio could get lost along the way. Lilin now fetches the dub again for those episodes, so English shows up in the Audio menu and in phone downloads."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-own-streak",
   "date": "2026-12-14",
   "title": "Comics get their own reading streak",
