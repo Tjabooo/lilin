@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-iphone-no-zoom",
+  "date": "2026-12-14",
+  "title": "No more zoomed-in pages on iPhone",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Pages stay at normal size after typing",
+      "text": "On iPhone and iPad, tapping a search or filter box could zoom the whole page in and leave it that way, with text cut off at the sides. Lilin now stays at its normal size. You can still pinch to zoom."
+    }
+  ]
+},
+{
   "id": "2026-12-14-hide-manga",
   "date": "2026-12-14",
   "title": "Hide manga on your profile",

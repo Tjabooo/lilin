@@ -1,5 +1,14 @@
 {
 
+  "2026-12-14-iphone-no-zoom": {
+    "title": "Inga mer inzoomade sidor på iPhone",
+    "items": {
+      "Pages stay at normal size after typing": {
+        "title": "Sidorna behåller sin storlek när du skriver",
+        "text": "På iPhone och iPad kunde ett tryck i en sök- eller filterruta zooma in hela sidan och lämna den så, med text som klipptes av i kanterna. Nu behåller Lilin sin vanliga storlek. Du kan fortfarande nypa för att zooma."
+      }
+    }
+  },
   "2026-12-14-hide-manga": {
     "title": "Dölj manga på din profil",
     "items": {
