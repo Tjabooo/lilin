@@ -1,13 +1,43 @@
 [
 {
-  "id": "2026-12-14-books-no-doubles",
+  "id": "2026-12-14-books-and-comics",
   "date": "2026-12-14",
-  "title": "Books: no more doubles in your library",
+  "title": "Lilin was down for a few hours. It came back literate.",
   "items": [
     {
-      "kind": "fix",
-      "title": "Each book shows once",
-      "text": "Adding a book from Discover sometimes put it in your library twice, under two different names. Now each book shows once, and the extra copies are gone. Where you were in it is kept."
+      "kind": "new",
+      "title": "Books",
+      "text": "A new Books tab: a library for ebooks, with covers, authors and blurbs. Discover has this week's trending books, an all-time Top 10, genre rows and Open Library ratings. Tap Read now and the book lands in your library and opens. Pick a reading language next to the search box and Discover only shows books that exist in it. Series stack up in order, so nobody starts with The Two Towers by accident."
+    },
+    {
+      "kind": "new",
+      "title": "A reader for long reads",
+      "text": "Chapters, a contents list, bigger or smaller text, serif or sans-serif, and dark, sepia or light paper. Your place carries over to your other devices. Finding a book can take a moment, so Lilin says what it's doing instead of just staring back at you."
+    },
+    {
+      "kind": "new",
+      "title": "Comics",
+      "text": "Manga, manhwa and manhua get their own tab. It opens on real charts from Asura Scans and AniList with a Top 10 for each type, plus genres from Isekai to Villainess to Murim, no questions asked. Search looks through several sites at once and shows each series once, from the site that has the most chapters."
+    },
+    {
+      "kind": "new",
+      "title": "Follow a series",
+      "text": "Follow a series and its new chapters download to the server by themselves, with a count of what's new, so they open straight away."
+    },
+    {
+      "kind": "new",
+      "title": "Bring your Asura Scans reading",
+      "text": "Import from Asura, behind the cog on the Comics tab, brings over your bookmarks and where you are in every series. Your Asura password never comes anywhere near Lilin."
+    },
+    {
+      "kind": "new",
+      "title": "Right where you left off",
+      "text": "Continue reading is a wall of covers with your chapter and a progress bar under each. Leave halfway down a long chapter and Lilin brings you back to the same panel, on any device, even after a refresh."
+    },
+    {
+      "kind": "improved",
+      "title": "Pages that behave",
+      "text": "Manhwa and manhua scroll as one long strip, and scanned manga pages have their margins trimmed so panels stop jumping left and right. Chapters a site lists twice show once, and stray uploads numbered far past the real last chapter are ignored."
     }
   ]
 },
@@ -20,80 +50,6 @@
       "kind": "improved",
       "title": "Full quality with subtitles for anime",
       "text": "Download to phone on something whose subtitles aren't inside the file (most anime) now offers Full · 1080p: the full picture with the English subtitles drawn in, so they show in your phone's own player. The plain file is still there as Original file, for players that load an .srt."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-sources",
-  "date": "2026-12-14",
-  "title": "Comics: one copy per series, cleaner chapter lists",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "One result per series",
-      "text": "When several sites carry the same series, search shows it once, from the site that has the most of it, even when the sites spell the title a little differently. The card says how many chapters there are, and the series page lists the other sites so you can switch."
-    },
-    {
-      "kind": "fix",
-      "title": "No more doubled or stray chapters",
-      "text": "Chapters that a site lists twice (two translations of the same chapter) show once, and odd uploads numbered far past the real last chapter no longer show up as the newest one."
-    },
-    {
-      "kind": "improved",
-      "title": "Manga pages line up when scrolling",
-      "text": "Scanned book pages have their margin on alternating sides, which made panels jump left and right in the scroll view. Those margins are now trimmed, so every page lines up."
-    },
-    {
-      "kind": "fix",
-      "title": "Continue reading keeps up",
-      "text": "Leaving a chapter now moves the series to the front of Continue reading at the page you stopped on straight away, instead of sometimes showing your old place."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-discover",
-  "date": "2026-12-14",
-  "title": "A new Discover for books",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Popular books and genres",
-      "text": "Discover in Books now opens on what people are reading: this week's trending books, the Top 10 of all time and rows for Fantasy, Science fiction, Thrillers, Romance and Mystery. Tap a genre for its full list, sorted by most popular, trending or top rated."
-    },
-    {
-      "kind": "new",
-      "title": "Ratings and real covers",
-      "text": "Books show their real cover and how Open Library readers rate them, in Discover and in your library."
-    },
-    {
-      "kind": "improved",
-      "title": "Search finds the book you mean",
-      "text": "Searching Discover puts the well-known books first. Opening the tab no longer runs an empty search."
-    },
-    {
-      "kind": "new",
-      "title": "Series fold into one stack",
-      "text": "Books from the same series, like The Lord of the Rings, become one stack in your library. Open it to see them in order and continue with the next one."
-    },
-    {
-      "kind": "new",
-      "title": "Read in your language",
-      "text": "Pick a reading language next to the search box. Discover then only shows books that exist in that language, under their title in it."
-    },
-    {
-      "kind": "improved",
-      "title": "Waiting that tells you what is happening",
-      "text": "Finding or downloading a book can take a while. Lilin now tells you what it's doing and how long it's been, so a slow wait doesn't look like it got stuck. Books in other languages are found much faster too."
-    },
-    {
-      "kind": "improved",
-      "title": "Deleting a book",
-      "text": "Deleting a book now asks in a Lilin box instead of the browser's own pop-up."
-    },
-    {
-      "kind": "improved",
-      "title": "No more Upload button",
-      "text": "Books come from Discover or the server's Books folder, so the Upload books button is gone."
     }
   ]
 },
@@ -132,18 +88,6 @@
   ]
 },
 {
-  "id": "2026-12-14-comics-tab",
-  "date": "2026-12-14",
-  "title": "Read is now Comics",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Read tab renamed",
-      "text": "The Read tab is now called Comics. Same manga, manhwa and manhua, same place in every series."
-    }
-  ]
-},
-{
   "id": "2026-12-13-liklok-gone",
   "date": "2026-12-13",
   "title": "LikLok is gone",
@@ -156,18 +100,6 @@
   ]
 },
 {
-  "id": "2026-12-13-read-speed",
-  "date": "2026-12-13",
-  "title": "Read: chapters load quickly again",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Slow chapters",
-      "text": "Chapters could take ages to open (or never did) since the new Read front page: it was looking series up on every source in the background at the same time as you were reading. It now looks up a few at a time and waits while anyone reads, and search shows the copy that actually has the chapters (One Piece from Weeb Central, not MangaDex's empty one)."
-    }
-  ]
-},
-{
   "id": "2026-12-13-480p",
   "date": "2026-12-13",
   "title": "Smoother on slow connections",
@@ -176,125 +108,6 @@
       "kind": "improved",
       "title": "A 480p stream for slow lines",
       "text": "On a really slow connection (around 2 Mbps, like mobile data far from home) videos used to freeze even on the lighter 720p stream. Lilin now drops to a 480p stream there by itself, so the episode keeps playing. You can also pick 480p by hand in the quality menu."
-    }
-  ]
-},
-{
-  "id": "2026-12-13-books",
-  "date": "2026-12-13",
-  "title": "Books",
-  "items": [
-    {
-      "kind": "new",
-      "title": "A Books tab",
-      "text": "Lilin has a library for ebooks now. Every EPUB, PDF and text file on the server shows up with its cover, author and blurb, and you can upload your own from your phone or laptop with Upload books."
-    },
-    {
-      "kind": "new",
-      "title": "Discover free classics",
-      "text": "Search Project Gutenberg's 70,000 public-domain books from the Books tab and tap Read now: the book lands in the library and opens straight away."
-    },
-    {
-      "kind": "new",
-      "title": "A reader made for long reads",
-      "text": "Chapters, a contents list, bigger or smaller text, serif or sans-serif, and dark, sepia or light paper. Lilin keeps your place, so you can pick up on another device right where you stopped."
-    }
-  ]
-},
-{
-  "id": "2026-12-13-read-front-page",
-  "date": "2026-12-13",
-  "title": "A new front page for Read",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Real charts",
-      "text": "The Read tab now leads with what people actually read: Asura Scans' most popular manhwa, and AniList's trending and all-time favourite manga and manhua. Pick a type at the top and the whole page follows it, with its own Top 10."
-    },
-    {
-      "kind": "new",
-      "title": "Browse by genre",
-      "text": "Isekai, Romance, Regression, Murim & cultivation, Villainess, Dungeons & hunters and more: tap a genre for everything in it, sorted by most popular, trending or top rated."
-    },
-    {
-      "kind": "improved",
-      "title": "Tidier rows",
-      "text": "Rows scroll with arrows, the reading style and the Asura import moved behind the cog, and new chapters from your sources have a row of their own. Tap anything on the page and Lilin finds it on a source to read from."
-    }
-  ]
-},
-{
-  "id": "2026-12-13-read-place",
-  "date": "2026-12-13",
-  "title": "Read: back to the exact panel",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Your exact spot",
-      "text": "Leave a chapter halfway down a long manhwa page and Lilin brings you back to the same panel, not just the top of the page, on any device. Refresh or close the tab mid-chapter and the chapter opens again right where you were."
-    }
-  ]
-},
-{
-  "id": "2026-12-13-read-shelves",
-  "date": "2026-12-13",
-  "title": "Your reading, as a poster wall",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Continue reading grid",
-      "text": "Continue reading and Following on the Read tab are now grids of covers, with the chapter you're on, your page and a progress bar under each one. No more sideways scrolling to find a series."
-    }
-  ]
-},
-{
-  "id": "2026-12-13-asura-import",
-  "date": "2026-12-13",
-  "title": "Bring your Asura Scans reading",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Import from Asura",
-      "text": "Read on Asura Scans? Import from Asura on the Read tab brings over your bookmarks and where you are in every series. You add a Send to Lilin bookmark, click it on asurascans.com, and Lilin picks up from your last chapter. Your Asura password never comes to Lilin."
-    }
-  ]
-},
-{
-  "id": "2026-12-13-read-types",
-  "date": "2026-12-13",
-  "title": "Read: by type, in your style",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Manga, manhwa or manhua",
-      "text": "The Read tab now sorts by type instead of by site: pick Manga, Manhwa or Manhua at the top and Latest updates, Popular and search show only that. The same series from two sites shows up once."
-    },
-    {
-      "kind": "new",
-      "title": "Pick your reading style",
-      "text": "Choose how you read on the Read tab or with the cog in the reader: Flip pages like a book, Scroll down one long strip, or Automatic (manga flips, manhwa and manhua scroll). Long webtoon pages fill the screen's width and scroll before you flip."
-    }
-  ]
-},
-{
-  "id": "2026-12-13-read-tab",
-  "date": "2026-12-13",
-  "title": "Read manga, manhwa and manhua",
-  "items": [
-    {
-      "kind": "new",
-      "title": "A Read tab",
-      "text": "Lilin has comics now: Japanese manga, Korean manhwa and Chinese manhua. The new Read tab shows the latest chapters from several sources, what's popular on each, and a search that looks through all of them at once."
-    },
-    {
-      "kind": "new",
-      "title": "A reader for each kind",
-      "text": "Manhwa and manhua read as one long strip you scroll down; manga turns page by page, right to left. The cog in the reader switches between them, and Lilin remembers your choice for each series."
-    },
-    {
-      "kind": "new",
-      "title": "Follow a series",
-      "text": "Follow puts a series on your Read tab with a count of new chapters, and new chapters download to the server by themselves so they open straight away. Lilin remembers the page you were on in every chapter."
     }
   ]
 },

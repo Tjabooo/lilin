@@ -1,10 +1,34 @@
 {
-  "2026-12-14-books-no-doubles": {
-    "title": "Böcker: inga dubbletter i biblioteket längre",
+  "2026-12-14-books-and-comics": {
+    "title": "Lilin var nere i några timmar. Den kom tillbaka läskunnig.",
     "items": {
-      "Each book shows once": {
-        "title": "Varje bok syns en gång",
-        "text": "När du lade till en bok från Upptäck hamnade den ibland två gånger i biblioteket, under två olika namn. Nu syns varje bok bara en gång, och de extra kopiorna är borta. Var du var i boken finns kvar."
+      "Books": {
+        "title": "Böcker",
+        "text": "En ny flik, Böcker: ett bibliotek för e-böcker, med omslag, författare och baksidestext. Upptäck visar veckans populäraste böcker, en Topp 10 genom tiderna, rader per genre och betyg från Open Library. Tryck på Läs nu så hamnar boken i biblioteket och öppnas. Välj lässpråk bredvid sökrutan så visar Upptäck bara böcker som finns på det språket. Serier läggs i en hög i rätt ordning, så ingen börjar med De två tornen av misstag."
+      },
+      "A reader for long reads": {
+        "title": "En läsare för långa läsningar",
+        "text": "Kapitel, innehållsförteckning, större eller mindre text, med eller utan serifer, och mörkt, sepia eller ljust papper. Var du är följer med till dina andra enheter. Att hitta en bok kan ta en stund, så Lilin säger vad den gör i stället för att bara stirra tillbaka."
+      },
+      "Comics": {
+        "title": "Manga",
+        "text": "Manga, manhwa och manhua får en egen flik. Den öppnar med riktiga topplistor från Asura Scans och AniList, en Topp 10 per typ och genrer från Isekai till Villainess till Murim, inga frågor ställda. Sökningen letar på flera sajter samtidigt och visar varje serie en gång, från sajten som har flest kapitel."
+      },
+      "Follow a series": {
+        "title": "Följ en serie",
+        "text": "Följ en serie så laddas nya kapitel ner till servern av sig själva, med en räknare för vad som är nytt, så att de öppnas direkt."
+      },
+      "Bring your Asura Scans reading": {
+        "title": "Ta med din läsning från Asura Scans",
+        "text": "Importera från Asura, bakom kugghjulet på fliken Manga, tar med dina bokmärken och var du är i varje serie. Ditt Asura-lösenord kommer aldrig i närheten av Lilin."
+      },
+      "Right where you left off": {
+        "title": "Precis där du slutade",
+        "text": "Fortsätt läsa är en vägg av omslag med ditt kapitel och en förloppsindikator under varje. Lämna ett långt kapitel halvvägs ner så tar Lilin dig tillbaka till samma ruta, på vilken enhet som helst, även efter en omladdning."
+      },
+      "Pages that behave": {
+        "title": "Sidor som sköter sig",
+        "text": "Manhwa och manhua scrollas som en lång remsa, och inskannade mangasidor får marginalerna beskurna så att rutorna slutar hoppa åt vänster och höger. Kapitel som en sajt listar två gånger syns en gång, och lösa uppladdningar numrerade långt förbi det riktiga sista kapitlet ignoreras."
       }
     }
   },
@@ -14,64 +38,6 @@
       "Full quality with subtitles for anime": {
         "title": "Full kvalitet med undertexter för anime",
         "text": "Ladda ner till mobilen på något vars undertexter inte ligger i filen (det mesta av anime) erbjuder nu Full · 1080p: hela bilden med de engelska undertexterna inritade, så att de syns i mobilens egen spelare. Den vanliga filen finns kvar som Originalfilen, för spelare som läser in en .srt."
-      }
-    }
-  },
-  "2026-12-14-comics-sources": {
-    "title": "Manga: en kopia per serie, renare kapitellistor",
-    "items": {
-      "One result per series": {
-        "title": "Ett resultat per serie",
-        "text": "När flera sajter har samma serie visar sökningen den en gång, från sajten som har mest av den, även när sajterna stavar titeln lite olika. Kortet visar hur många kapitel det finns, och seriesidan listar de andra sajterna så att du kan byta."
-      },
-      "No more doubled or stray chapters": {
-        "title": "Inga dubbla eller vilsna kapitel",
-        "text": "Kapitel som en sajt listar två gånger (två översättningar av samma kapitel) visas en gång, och udda uppladdningar numrerade långt efter det riktiga sista kapitlet syns inte längre som det senaste."
-      },
-      "Manga pages line up when scrolling": {
-        "title": "Mangasidor ligger rakt när du scrollar",
-        "text": "Inskannade boksidor har marginalen på varannan sida, så rutorna hoppade åt vänster och höger när du scrollade. Nu klipps de marginalerna bort så att alla sidor ligger i linje."
-      },
-      "Continue reading keeps up": {
-        "title": "Fortsätt läsa hänger med",
-        "text": "När du lämnar ett kapitel hamnar serien nu direkt först under Fortsätt läsa, på sidan där du slutade, i stället för att ibland visa var du var förut."
-      }
-    }
-  },
-  "2026-12-14-books-discover": {
-    "title": "Ett nytt Upptäck för böcker",
-    "items": {
-      "Popular books and genres": {
-        "title": "Populära böcker och genrer",
-        "text": "Upptäck under Böcker öppnar nu med det folk läser: veckans trendande böcker, topp 10 genom tiderna och rader för fantasy, science fiction, thrillers, romantik och mysterier. Tryck på en genre för hela listan, sorterad efter mest populära, trendande eller högst betyg."
-      },
-      "Ratings and real covers": {
-        "title": "Betyg och riktiga omslag",
-        "text": "Böcker visar sitt riktiga omslag och vilket betyg Open Librarys läsare ger dem, både i Upptäck och i ditt bibliotek."
-      },
-      "Search finds the book you mean": {
-        "title": "Sökningen hittar boken du menar",
-        "text": "Sökningar i Upptäck visar de kända böckerna först. Fliken gör inte längre en tom sökning när du öppnar den."
-      },
-      "Series fold into one stack": {
-        "title": "Serier samlas i en hög",
-        "text": "Böcker i samma serie, som Sagan om ringen, blir en hög i ditt bibliotek. Öppna den för att se dem i ordning och fortsätta med nästa."
-      },
-      "Read in your language": {
-        "title": "Läs på ditt språk",
-        "text": "Välj lässpråk bredvid sökrutan. Upptäck visar då bara böcker som finns på det språket, med sin titel på det språket."
-      },
-      "Waiting that tells you what is happening": {
-        "title": "Väntan som säger vad som händer",
-        "text": "Att hitta eller ladda ner en bok kan ta en stund. Lilin berättar nu vad den gör och hur länge det har tagit, så att en lång väntan inte ser ut som att något har fastnat. Böcker på andra språk hittas också mycket snabbare."
-      },
-      "Deleting a book": {
-        "title": "Radera en bok",
-        "text": "När du raderar en bok frågar Lilin nu i en egen ruta i stället för webbläsarens popup."
-      },
-      "No more Upload button": {
-        "title": "Ingen Ladda upp-knapp längre",
-        "text": "Böcker kommer från Upptäck eller serverns Böcker-mapp, så knappen Ladda upp böcker är borta."
       }
     }
   },
@@ -101,15 +67,6 @@
       }
     }
   },
-  "2026-12-14-comics-tab": {
-    "title": "Läs heter nu Manga",
-    "items": {
-      "Read tab renamed": {
-        "title": "Fliken Läs har bytt namn",
-        "text": "Fliken Läs heter nu Manga. Samma manga, manhwa och manhua, och du är kvar där du var i varje serie."
-      }
-    }
-  },
   "2026-12-13-liklok-gone": {
     "title": "LikLok är borta",
     "items": {
@@ -119,112 +76,12 @@
       }
     }
   },
-  "2026-12-13-read-speed": {
-    "title": "Läs: kapitlen laddar snabbt igen",
-    "items": {
-      "Slow chapters": {
-        "title": "Långsamma kapitel",
-        "text": "Kapitel kunde ta en evighet att öppna (eller aldrig öppnas) sedan Läs fick sin nya förstasida: den letade upp serier hos alla källor i bakgrunden samtidigt som du läste. Nu letar den upp några i taget och väntar medan någon läser, och sökningen visar kopian som faktiskt har kapitlen (One Piece från Weeb Central, inte MangaDex tomma)."
-      }
-    }
-  },
   "2026-12-13-480p": {
     "title": "Jämnare på långsamma anslutningar",
     "items": {
       "A 480p stream for slow lines": {
         "title": "En 480p-ström för långsamma linjer",
         "text": "På en riktigt långsam anslutning (runt 2 Mbit/s, som mobildata långt hemifrån) kunde videor frysa även på den lättare 720p-strömmen. Nu byter Lilin själv till en 480p-ström där, så avsnittet fortsätter spelas. Du kan också välja 480p själv i kvalitetsmenyn."
-      }
-    }
-  },
-  "2026-12-13-books": {
-    "title": "Böcker",
-    "items": {
-      "A Books tab": {
-        "title": "En Böcker-flik",
-        "text": "Lilin har ett bibliotek för e-böcker nu. Alla EPUB-, PDF- och textfiler på servern dyker upp med omslag, författare och beskrivning, och du kan ladda upp dina egna från mobilen eller datorn med Ladda upp böcker."
-      },
-      "Discover free classics": {
-        "title": "Upptäck gratis klassiker",
-        "text": "Sök bland Project Gutenbergs 70 000 upphovsrättsfria böcker från Böcker-fliken och tryck på Läs nu: boken hamnar i biblioteket och öppnas direkt."
-      },
-      "A reader made for long reads": {
-        "title": "En läsare för långa stunder",
-        "text": "Kapitel, innehållsförteckning, större eller mindre text, serif eller sans-serif och mörkt, sepia eller ljust papper. Lilin kommer ihåg var du är, så du kan fortsätta på en annan enhet precis där du slutade."
-      }
-    }
-  },
-  "2026-12-13-read-front-page": {
-    "title": "En ny förstasida för Läs",
-    "items": {
-      "Real charts": {
-        "title": "Riktiga topplistor",
-        "text": "Läs-fliken börjar nu med det folk faktiskt läser: Asura Scans populäraste manhwa, och AniLists trendande och mest älskade manga och manhua. Välj en typ högst upp så följer hela sidan med, med sin egen topp 10."
-      },
-      "Browse by genre": {
-        "title": "Bläddra per genre",
-        "text": "Isekai, romantik, regression, murim och kultivering, skurkinna, dungeons och jägare med mera: tryck på en genre för allt i den, sorterat på populärast, trendar eller högst betyg."
-      },
-      "Tidier rows": {
-        "title": "Snyggare rader",
-        "text": "Raderna scrollar med pilar, läsläget och Asura-importen ligger bakom kugghjulet, och nya kapitel från dina källor har en egen rad. Tryck på vad som helst på sidan så letar Lilin upp det hos en källa att läsa från."
-      }
-    }
-  },
-  "2026-12-13-read-place": {
-    "title": "Läs: tillbaka till exakt rätt ruta",
-    "items": {
-      "Your exact spot": {
-        "title": "Exakt där du var",
-        "text": "Lämna ett kapitel halvvägs ner på en lång manhwa-sida så tar Lilin dig tillbaka till samma ruta, inte bara sidans topp, på vilken enhet som helst. Laddar du om eller stänger fliken mitt i ett kapitel öppnas kapitlet igen precis där du var."
-      }
-    }
-  },
-  "2026-12-13-read-shelves": {
-    "title": "Din läsning som en affischvägg",
-    "items": {
-      "Continue reading grid": {
-        "title": "Fortsätt läsa som rutnät",
-        "text": "Fortsätt läsa och Följer på Läs-fliken är nu rutnät av omslag, med kapitlet du är på, din sida och en förloppsstapel under varje. Inget mer sidledes scrollande för att hitta en serie."
-      }
-    }
-  },
-  "2026-12-13-asura-import": {
-    "title": "Ta med din läsning från Asura Scans",
-    "items": {
-      "Import from Asura": {
-        "title": "Importera från Asura",
-        "text": "Läser du på Asura Scans? Importera från Asura på Läs-fliken tar med dina bokmärken och var du är i varje serie. Du lägger till bokmärket Skicka till Lilin, klickar på det på asurascans.com, och Lilin fortsätter från ditt senaste kapitel. Ditt Asura-lösenord kommer aldrig till Lilin."
-      }
-    }
-  },
-  "2026-12-13-read-types": {
-    "title": "Läs: efter typ, på ditt sätt",
-    "items": {
-      "Manga, manhwa or manhua": {
-        "title": "Manga, manhwa eller manhua",
-        "text": "Läs-fliken sorterar nu efter typ i stället för efter sajt: välj Manga, Manhwa eller Manhua högst upp så visar Senast uppdaterat, Populärt och sökningen bara det. Samma serie från två sajter visas en gång."
-      },
-      "Pick your reading style": {
-        "title": "Välj din lässtil",
-        "text": "Välj hur du läser på Läs-fliken eller med kugghjulet i läsaren: Bläddra sidor som i en bok, Scrolla nedåt i en lång remsa, eller Automatiskt (manga bläddras, manhwa och manhua scrollas). Långa webtoon-sidor fyller skärmens bredd och scrollas innan du bläddrar."
-      }
-    }
-  },
-  "2026-12-13-read-tab": {
-    "title": "Läs manga, manhwa och manhua",
-    "items": {
-      "A Read tab": {
-        "title": "En Läs-flik",
-        "text": "Lilin har serier nu: japansk manga, koreansk manhwa och kinesisk manhua. Den nya fliken Läs visar de senaste kapitlen från flera källor, vad som är populärt på varje, och en sökning som letar i alla på en gång."
-      },
-      "A reader for each kind": {
-        "title": "En läsare för varje sort",
-        "text": "Manhwa och manhua läses som en lång remsa du scrollar nedåt; manga bläddras sida för sida, från höger till vänster. Kugghjulet i läsaren växlar mellan dem, och Lilin kommer ihåg ditt val för varje serie."
-      },
-      "Follow a series": {
-        "title": "Följ en serie",
-        "text": "Följ lägger serien på din Läs-flik med antalet nya kapitel, och nya kapitel laddas ner till servern av sig själva så att de öppnas direkt. Lilin kommer ihåg vilken sida du var på i varje kapitel."
       }
     }
   },
