@@ -1,4 +1,13 @@
 {
+  "2026-12-14-anime-episodes": {
+    "title": "Din animelista räknas på profilen",
+    "items": {
+      "Anime you watched elsewhere counts": {
+        "title": "Anime du sett någon annanstans räknas",
+        "text": "Om du har kopplat MyAnimeList eller AniList till din profil räknas avsnitten du sett där nu in i Avsnitt-siffran högst upp på profilen. Sådant du också sett på Lilin räknas bara en gång."
+      }
+    }
+  },
   "2026-12-14-experiences": {
     "title": "Sex designer att välja mellan",
     "items": {

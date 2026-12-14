@@ -243,3 +243,30 @@ test('MyAnimeList favourites get the date their list entry last changed', async 
   const got = await anime.readMal('ebi', { page: async () => [malRow({ anime_id: 1, updated_at: 1600000000 })], profile: async () => html });
   assert.equal(got.favorites[0].at, 1600000000 * 1000);
 });
+
+test('imported episodes count in the profile Episodes number, without counting the same title twice', async () => {
+  const map = await import('../src/anime-map.js');
+  map.use(map.compact([{ mal_id: 19, anilist_id: 19, themoviedb_id: { tv: 30981 } }]));
+  const { ebi } = setup();
+  const d = accounts.database();
+  for (const ep of [1, 2, 3]) {
+    d.prepare(`INSERT INTO watch_log (user_id, day, ref, title_key, title, season, episode, seconds, finished, first_at, last_at, finished_at)
+      VALUES (?, '2026-12-01', ?, 'tv:30981', 'Monster', 1, ?, 1500, 1, 1, 1, 1)`).run(ebi.id, `l:${ep}`, ep);
+  }
+  assert.equal(profiles.stats(ebi.id).episodes, 3);
+  const rows = [malRow({ anime_id: 19, anime_url: '/anime/19/Monster', num_watched_episodes: 10 }), // Lilin knows it: 3 already counted
+    malRow({ anime_id: 5, anime_url: '/anime/5/Other', num_watched_episodes: 12 }), // Lilin doesn't: all 12
+    malRow({ anime_id: 6, anime_url: '/anime/6/Later', status: 6, num_watched_episodes: 4 })]; // plan to watch: none
+  await anime.link(ebi.id, 'mal', 'ebi_chan', { readers: { mal: (u) => anime.readMal(u, { page: async () => rows, profile: async () => null }) } });
+  assert.equal(profiles.stats(ebi.id).episodes, 3 + 7 + 12);
+  // AniList too, the same titles: the higher count per title wins, nothing doubles
+  const query = async (q) => (q.includes('MediaListCollection')
+    ? { MediaListCollection: { lists: [{ isCustomList: false, entries: [{ status: 'COMPLETED', progress: 74, media: { siteUrl: 'https://anilist.co/anime/19' } },
+      { status: 'CURRENT', progress: 5, media: { siteUrl: 'https://anilist.co/anime/99' } }] },
+    { isCustomList: true, entries: [{ status: 'COMPLETED', progress: 74, media: { siteUrl: 'https://anilist.co/anime/19' } }] }] } }
+    : { User: { name: 'ebi', statistics: { anime: { episodesWatched: 79 } } } });
+  await anime.link(ebi.id, 'anilist', 'ebi', { readers: { anilist: (u) => anime.readAnilist(u, { query }) } });
+  assert.equal(profiles.stats(ebi.id).episodes, 3 + (74 - 3) + 12);
+  anime.unlink(ebi.id, 'mal'); anime.unlink(ebi.id, 'anilist');
+  assert.equal(profiles.stats(ebi.id).episodes, 3);
+});

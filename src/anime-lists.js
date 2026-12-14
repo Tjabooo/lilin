@@ -2,7 +2,8 @@
 // section with what they're watching there, what they finished last and a few numbers, and a link in the header.
 // If they like (Show my full list, off by default), the whole list is kept too and visitors can browse it by status.
 //
-// Nothing is imported into Lilin's own diary, stars or reviews: anime sites count seasons and episodes their own way
+// Nothing is imported into Lilin's own diary, stars or reviews (only the profile's Episodes number adds what the lists
+// count beyond Lilin's own, importedEpisodes): anime sites count seasons and episodes their own way
 // (one entry per cour, absolute episode numbers), so a list only mirrors what the site says, read again every few
 // hours. Both sites hand this out on purpose without a key:
 //   - AniList: its public GraphQL API (the user's stats, favourites and their latest list entries).
@@ -91,6 +92,9 @@ const fullEntry = (e) => {
   if (!x.title || !STATUSES.includes(e.status)) return null;
   return { t: x.title, c: x.cover, u: x.url, p: x.progress, e: x.episodes, s: x.score, st: e.status, at: num(e.updated) || 0 };
 };
+// Every entry they've watched some of, as [site url, episodes watched] (planning ones and 0 progress left out): what
+// importedEpisodes() adds to the profile's Episodes number. Kept even when the full list isn't shown.
+const seenOf = (list) => list.filter((e) => e && e.status !== 'planning' && num(e.progress) && site(e.url)).map((e) => [site(e.url), num(e.progress)]);
 const capFull = (list) => list.filter(Boolean).sort((a, b) => b.at - a.at).slice(0, FULL_MAX);
 
 // ---------- reading the sites ----------
@@ -104,6 +108,10 @@ const ANILIST_FAV_DATES = `query($n:String,$ids:[Int]){ Page(perPage:${FAVS}){ m
 const dayMs = (d) => (d?.year ? Date.UTC(d.year, (d.month || 1) - 1, d.day || 1, 20) : 0);
 const ANILIST_FULL = `query($n:String){
   MediaListCollection(userName:$n, type:ANIME){ lists{ isCustomList entries{ status progress updatedAt score(format:POINT_10_DECIMAL) media{ siteUrl episodes title{ userPreferred } coverImage{ medium } } } } }
+}`;
+// Just what's needed to count watched episodes (seenOf), for people who don't show their full list.
+const ANILIST_SEEN = `query($n:String){
+  MediaListCollection(userName:$n, type:ANIME){ lists{ isCustomList entries{ status progress media{ siteUrl } } } }
 }`;
 const ANILIST_STATUS = { CURRENT: 'watching', REPEATING: 'watching', COMPLETED: 'completed', PAUSED: 'paused', DROPPED: 'dropped', PLANNING: 'planning' };
 
@@ -120,16 +128,17 @@ export async function readAnilist(username, { query = anilistQuery, full = false
   const done = (st.statuses || []).find((s) => s.status === 'COMPLETED')?.count || 0;
   const mean = num(st.meanScore);
   const toEntry = (l) => entry({ title: l.media?.title?.userPreferred, cover: l.media?.coverImage?.large, url: l.media?.siteUrl, progress: l.progress, episodes: l.media?.episodes, score: l.score });
-  let whole = null;
-  if (full) {
-    try {
-      const all = await query(ANILIST_FULL, { n: username });
-      // custom lists repeat entries that are also on a status list
-      whole = capFull((all?.MediaListCollection?.lists || []).filter((l) => !l.isCustomList).flatMap((l) => l.entries || [])
-        .map((l) => fullEntry({ title: l.media?.title?.userPreferred, cover: l.media?.coverImage?.medium, url: l.media?.siteUrl, progress: l.progress,
-          episodes: l.media?.episodes, score: l.score, status: ANILIST_STATUS[l.status], updated: l.updatedAt })));
-    } catch { throw fail(502, 'AniList didn’t send the full list. Try again in a bit.'); }
-  }
+  let whole = null, seen = null;
+  try {
+    const all = await query(full ? ANILIST_FULL : ANILIST_SEEN, { n: username });
+    // custom lists repeat entries that are also on a status list
+    const entries = (all?.MediaListCollection?.lists || []).filter((l) => !l.isCustomList).flatMap((l) => l.entries || []);
+    seen = all?.MediaListCollection ? seenOf(entries.map((l) => ({ url: l.media?.siteUrl, progress: l.progress, status: ANILIST_STATUS[l.status] }))) : null;
+    if (full) {
+      whole = capFull(entries.map((l) => fullEntry({ title: l.media?.title?.userPreferred, cover: l.media?.coverImage?.medium, url: l.media?.siteUrl, progress: l.progress,
+        episodes: l.media?.episodes, score: l.score, status: ANILIST_STATUS[l.status], updated: l.updatedAt })));
+    }
+  } catch { if (full) throw fail(502, 'AniList didn’t send the full list. Try again in a bit.'); /* else: the last count stays */ }
   const favNodes = (user.favourites?.anime?.nodes || []).slice(0, FAVS);
   const favAt = new Map();
   if (favNodes.length) {
@@ -140,6 +149,7 @@ export async function readAnilist(username, { query = anilistQuery, full = false
   }
   return {
     full: whole,
+    seen,
     username: text(user.name, 40) || username,
     stats: { completed: done, episodes: num(st.episodesWatched), days: Math.round(num(st.minutesWatched) / 144) / 10, mean: mean > 10 ? Math.round(mean) / 10 : mean },
     watching: (data.w?.mediaList || []).map(toEntry).filter((e) => e.title),
@@ -203,6 +213,7 @@ export async function readMal(username, { page = malPage, profile = malProfile, 
   return {
     full: full ? capFull(all.map((e) => fullEntry({ title: e.anime_title, cover: e.anime_image_path, url: toEntry(e).url, progress: e.num_watched_episodes,
       episodes: e.anime_num_episodes, score: e.score, status: e.is_rewatching ? 'watching' : MAL_STATUS[e.status], updated: e.updated_at }))) : null,
+    seen: seenOf(all.map((e) => ({ url: toEntry(e).url, progress: e.num_watched_episodes, status: MAL_STATUS[e.status] }))),
     username,
     stats: { completed: all.filter((e) => e.status === 2).length, episodes, days: null,
       mean: scored.length ? Math.round(scored.reduce((n, e) => n + num(e.score), 0) / scored.length * 10) / 10 : 0 },
@@ -308,7 +319,32 @@ export function likeFavorites(userId, favorites, { now = Date.now() } = {}) {
 
 // What's kept of a read list. Favourites that couldn't be read this time (null) stay as they were.
 const dataOf = (got, old = null) => ({ stats: got.stats, watching: got.watching, finished: got.finished,
-  favorites: Array.isArray(got.favorites) ? got.favorites : old?.favorites || [] });
+  favorites: Array.isArray(got.favorites) ? got.favorites : old?.favorites || [],
+  seen: Array.isArray(got.seen) ? got.seen : old?.seen || null });
+
+// Episodes watched on their linked lists that Lilin's own count doesn't have yet, for the profile's Episodes number.
+// lilinEpisodes: Map of title key → episodes watched here. A list entry Lilin knows (anime-map.js) counts only past
+// what was watched here (they likely logged those too); entries of the same title add up (one per cour). With both
+// sites linked, the higher count per title wins (most people keep the two in step), and the same for the titles Lilin
+// doesn't know. A list read before this existed (no seen yet) adds its own episode total until the next read.
+export function importedEpisodes(userId, lilinEpisodes = new Map()) {
+  const keyed = new Map();
+  let unknown = 0;
+  for (const l of linksOf(userId)) {
+    if (!Array.isArray(l.seen)) { unknown = Math.max(unknown, num(l.stats?.episodes)); continue; }
+    const mine = new Map();
+    let rest = 0;
+    for (const [url, n] of l.seen) {
+      const key = keyOf(url);
+      if (key) mine.set(key, (mine.get(key) || 0) + num(n)); else rest += num(n);
+    }
+    for (const [k, n] of mine) keyed.set(k, Math.max(keyed.get(k) || 0, n));
+    unknown = Math.max(unknown, rest);
+  }
+  let total = unknown;
+  for (const [k, n] of keyed) total += Math.max(0, n - (lilinEpisodes.get(k) || 0));
+  return total;
+}
 
 export function unlink(userId, service) {
   db().prepare('DELETE FROM anime_links WHERE user_id = ? AND service = ?').run(userId, service);

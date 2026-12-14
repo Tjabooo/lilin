@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-anime-episodes",
+  "date": "2026-12-14",
+  "title": "Your anime list counts on your profile",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Anime you watched elsewhere counts",
+      "text": "If you've linked MyAnimeList or AniList to your profile, the episodes you've watched there now count in the Episodes number at the top of your profile. Anything you also watched on Lilin is only counted once."
+    }
+  ]
+},
+{
   "id": "2026-12-14-experiences",
   "date": "2026-12-14",
   "title": "Six designs to choose from",

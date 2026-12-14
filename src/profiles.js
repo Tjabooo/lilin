@@ -571,13 +571,17 @@ export function stats(userId, now = Date.now()) {
   const filmsThisYear = new Set(w.filter((x) => x.type === 'movie' && x.day.startsWith(year)).map((x) => x.key));
   const shows = new Set(w.filter((x) => x.type === 'tv').map((x) => x.key));
   const episodes = new Set(w.filter((x) => x.type === 'tv' && x.season != null).map((x) => `${x.key}|${x.season}|${x.episode}`));
+  const perTitle = new Map(); // episodes watched here per show, so a linked anime list only adds what's beyond them
+  for (const e of episodes) { const k = e.slice(0, e.indexOf('|')); perTitle.set(k, (perTitle.get(k) || 0) + 1); }
+  let imported = 0;
+  try { imported = animeLists.importedEpisodes(userId, perTitle); } catch { /* no anime lists: 0 */ }
   const seconds = db().prepare('SELECT COALESCE(SUM(seconds), 0) AS s FROM watch_log WHERE user_id = ?').get(userId).s;
   const reviews = db().prepare("SELECT COUNT(*) AS n FROM reviews WHERE user_id = ? AND text != ''").get(userId).n;
   const likes = db().prepare('SELECT COUNT(*) AS n FROM ratings WHERE user_id = ? AND value = 1').get(userId).n;
   let books = 0, comics = { chapters: 0, manga: 0, manhwa: 0, manhua: 0 };
   try { books = booksFinished(userId); } catch { /* Books off or not set up: 0 */ }
   try { comics = readTotals(userId); } catch { /* Comics off or not set up: 0 */ }
-  return { films: films.size, filmsThisYear: filmsThisYear.size, shows: shows.size, episodes: episodes.size, hours: Math.round(seconds / 3600), reviews, likes, books, ...comics };
+  return { films: films.size, filmsThisYear: filmsThisYear.size, shows: shows.size, episodes: episodes.size + imported, hours: Math.round(seconds / 3600), reviews, likes, books, ...comics };
 }
 
 // How they give stars: counts for ½ to 5 in half stars (index 0 = ½, index 9 = 5), with the average.
