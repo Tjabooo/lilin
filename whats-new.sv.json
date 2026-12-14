@@ -1,4 +1,13 @@
 {
+  "2026-12-14-comics-own-streak": {
+    "title": "Serier får en egen lässvit",
+    "items": {
+      "Comics time stays on the Comics tab": {
+        "title": "Serietiden stannar på Manga-fliken",
+        "text": "Svitkortet på Böcker räknar nu bara tid i böcker. Manga har ett eget kort under Fortsätt läsa, med din svit, minuter i dag, veckan, kapitel i år och Ditt serieår."
+      }
+    }
+  },
   "2026-12-14-comics-trending-first": {
     "title": "Manga: Populärt den här veckan först",
     "items": {

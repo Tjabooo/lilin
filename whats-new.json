@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-14-comics-own-streak",
+  "date": "2026-12-14",
+  "title": "Comics get their own reading streak",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Comics time stays on the Comics tab",
+      "text": "The streak card on Books now only counts time spent in books. Comics has its own card under Continue reading, with your streak, minutes today, this week, chapters this year and Your year in comics."
+    }
+  ]
+},
+{
   "id": "2026-12-14-comics-trending-first",
   "date": "2026-12-14",
   "title": "Comics: Trending this week up front",

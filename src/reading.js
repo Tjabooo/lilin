@@ -141,11 +141,13 @@ export function streakOf(days, today) {
   return { streak: n, best };
 }
 
-// The reading card on the Books tab: streak, today, this year (time, finished books, comic chapters).
-export function stats(user, { today = null, year = null, bookOf = () => null, chaptersIn = () => ({ n: 0, series: [] }) } = {}) {
+// The reading cards: streak, today, this year (time, finished books, comic chapters).
+// kind 'book' (Books tab) or 'comic' (Comics tab) counts only that kind's time; none counts both.
+export function stats(user, { today = null, year = null, kind = null, bookOf = () => null, chaptersIn = () => ({ n: 0, series: [] }) } = {}) {
   const t = DAY_RE.test(String(today || '')) ? String(today) : dayOf(Date.now());
   const y = Number(year) || Number(t.slice(0, 4));
-  const rows = db().prepare('SELECT day, kind, secs FROM read_log WHERE user_id = ?').all(user.id);
+  const only = kind === 'book' || kind === 'comic' ? kind : null;
+  const rows = db().prepare('SELECT day, kind, secs FROM read_log WHERE user_id = ?').all(user.id).filter((r) => !only || r.kind === only);
   const perDay = new Map();
   for (const r of rows) perDay.set(r.day, (perDay.get(r.day) || 0) + r.secs);
   const active = [...perDay].filter(([, s]) => s >= 60).map(([d]) => d);
@@ -156,9 +158,9 @@ export function stats(user, { today = null, year = null, bookOf = () => null, ch
   let topDay = null;
   for (const [d, s] of perDay) if (d.startsWith(`${y}-`) && (!topDay || s > topDay.secs)) topDay = { day: d, secs: s };
   const from = Date.parse(`${y}-01-01T00:00:00Z`) - DAY, to = Date.parse(`${y + 1}-01-01T00:00:00Z`) + DAY;
-  const finished = db().prepare("SELECT item_id, title, at FROM read_done WHERE user_id = ? AND kind = 'book' AND at >= ? AND at < ? ORDER BY at").all(user.id, from, to)
+  const finished = only === 'comic' ? [] : db().prepare("SELECT item_id, title, at FROM read_done WHERE user_id = ? AND kind = 'book' AND at >= ? AND at < ? ORDER BY at").all(user.id, from, to)
     .map((r) => ({ id: r.item_id, title: r.title, at: r.at, cover: bookOf(r.item_id)?.cover || null }));
-  const comics = chaptersIn(user, from, to);
+  const comics = only === 'book' ? { n: 0, series: [] } : chaptersIn(user, from, to);
   return {
     today: perDay.get(t) || 0, streak, best, year: y,
     days: active.filter((d) => d.startsWith(`${y}-`)).length,

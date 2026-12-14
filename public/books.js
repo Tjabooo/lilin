@@ -7,7 +7,8 @@
 // app.js passes in its helpers; this file owns its own DOM and state. The book sheet and the reader are overlays
 // (pushOverlay), so Back closes them like any other sheet.
 import { T, locale } from './i18n.js';
-import { createReader, localDay, duration, resolveHref } from './book-reader.js';
+import { createReader, localDay, resolveHref } from './book-reader.js';
+import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
@@ -156,7 +157,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function loadStats(force = false) {
     if (!force && stats && Date.now() - statsAt < 60000) return;
     statsAt = Date.now();
-    api(`/api/reading/stats?today=${localDay()}`).then((x) => { stats = x; if (active && tab === 'library' && !openSeriesKey) render(); }).catch(() => {});
+    api(`/api/reading/stats?kind=book&today=${localDay()}`).then((x) => { stats = x; if (active && tab === 'library' && !openSeriesKey) render(); }).catch(() => {});
   }
   async function load(force = false) {
     if (loading) return loading;
@@ -367,56 +368,36 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // ---------- your reading: streak, the week, the year, highlights ----------
 
-  const mins = (secs) => Math.round((secs || 0) / 60);
+  // Book time only: comics have their own card on the Comics tab.
   function readingCard() {
     if (!stats) return null;
-    const week = stats.week || [];
-    const top = Math.max(600, ...week.map((x) => x.secs));
-    const dayName = (dd) => new Date(`${dd}T12:00:00`).toLocaleDateString(locale, { weekday: 'narrow' });
-    const streak = stats.streak;
-    return h('section', { class: 'bk-section bk-you' },
-      h('div', { class: 'bk-you-main' },
-        h('div', { class: `bk-streak${streak ? ' on' : ''}` },
-          h('b', {}, String(streak)),
-          h('span', {}, streak === 1 ? T('day in a row') : T('days in a row'))),
-        h('div', { class: 'bk-you-text' },
-          h('b', {}, stats.today >= 60 ? T('{0} read today', duration(mins(stats.today))) : streak ? T('Read a little today to keep it going') : T('Start a reading streak today')),
-          h('span', {}, [stats.books.length ? (stats.books.length === 1 ? T('1 book finished in {0}', stats.year) : T('{0} books finished in {1}', stats.books.length, stats.year)) : null,
-            stats.secs >= 60 ? T('{0} this year', duration(mins(stats.secs))) : null].filter(Boolean).join(' · ') || T('Time spent reading shows up here.'))),
-        h('ol', { class: 'bk-week', 'aria-label': T('This week') }, week.map((x) => h('li', { title: `${x.day}: ${duration(mins(x.secs))}` },
-          h('i', { style: `height:${Math.max(x.secs ? 8 : 3, Math.round((x.secs / top) * 100))}%`, class: x.secs >= 60 ? 'on' : null }), h('span', {}, dayName(x.day)))))),
-      h('div', { class: 'bk-row bk-you-btns' },
+    return card(h, stats, {
+      sub: [stats.books.length ? (stats.books.length === 1 ? T('1 book finished in {0}', stats.year) : T('{0} books finished in {1}', stats.books.length, stats.year)) : null],
+      buttons: [
         h('button', { type: 'button', class: 'chip', onclick: () => openYear() }, T('Your year in reading')),
-        h('button', { type: 'button', class: 'chip', onclick: () => openQuotes() }, T('Your highlights'))));
+        h('button', { type: 'button', class: 'chip', onclick: () => openQuotes() }, T('Your highlights'))],
+    });
   }
-  // The year in reading: time, books finished (with covers), comics, the longest streak and the biggest day.
+  // The year in reading: time, books finished (with covers), the longest streak and the biggest day.
   function openYear() {
     let y = stats;
     const s = openSheet(() => {
       if (!y) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }))];
-      const big = (n, label) => h('div', { class: 'bk-big' }, h('b', {}, n), h('span', {}, label));
       return [
-        h('div', { class: 'bk-year-top' },
-          h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
-          h('p', { class: 'bk-kicker' }, T('Your year in reading')),
-          h('h2', { class: 'bk-year-n' }, String(y.year)),
-          h('div', { class: 'bk-bigs' },
-            big(duration(mins(y.secs)), T('reading')),
-            big(String(y.books.length), y.books.length === 1 ? T('book finished') : T('books finished')),
-            big(String(y.chapters), y.chapters === 1 ? T('comic chapter') : T('comic chapters')),
-            big(String(y.days), y.days === 1 ? T('day with reading') : T('days with reading')),
-            big(String(y.best), T('longest streak (days)')))),
+        yearTop(h, y, {
+          kicker: T('Your year in reading'),
+          close: h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
+          bigs: [[String(y.books.length), y.books.length === 1 ? T('book finished') : T('books finished')]],
+        }),
         h('div', { class: 'bk-pad' },
-          y.topDay ? h('p', { class: 'bk-note' }, T('Your biggest day: {0}, {1}', new Date(`${y.topDay.day}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long' }), duration(mins(y.topDay.secs)))) : null,
+          biggestDay(h, y),
           y.books.length ? h('h3', { class: 'bk-s-label' }, T('Books you finished')) : null,
           y.books.length ? h('div', { class: 'bk-grid bk-year-books' }, y.books.map((b) => h('div', { class: 'bk-card' }, h('span', { class: 'bk-card-art' }, cover({ ...b, authors: [] })), h('b', { class: 'bk-card-title' }, b.title),
             h('span', { class: 'bk-card-by' }, fmtDate(b.at))))) : null,
-          y.series.length ? h('h3', { class: 'bk-s-label' }, T('Comics you read most')) : null,
-          y.series.length ? h('ol', { class: 'bk-year-series' }, y.series.map((x) => h('li', {}, h('img', { src: x.cover, alt: '', loading: 'lazy' }), h('b', {}, x.title), h('span', {}, x.chapters === 1 ? T('1 chapter') : T('{0} chapters', x.chapters))))) : null,
-          !y.books.length && !y.series.length && y.secs < 60 ? h('p', { class: 'bk-note' }, T('Nothing yet this year. Open a book or a comic and it starts counting.')) : null),
+          !y.books.length && y.secs < 60 ? h('p', { class: 'bk-note' }, T('Nothing yet this year. Open a book and it starts counting.')) : null),
       ];
     });
-    api(`/api/reading/stats?today=${localDay()}`).then((x) => { y = x; stats = x; }).catch(() => {}).finally(() => s.render());
+    api(`/api/reading/stats?kind=book&today=${localDay()}`).then((x) => { y = x; stats = x; }).catch(() => {}).finally(() => s.render());
   }
   // Every highlight and note, newest first, grouped by book; a tap opens the book at it.
   function openQuotes() {

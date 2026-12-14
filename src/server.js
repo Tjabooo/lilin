@@ -6366,8 +6366,9 @@ async function handleApi(req, res, url) {
         const d = /^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today : new Date().toISOString().slice(0, 10);
         const y = year || Number(d.slice(0, 4));
         const from = Date.parse(`${y}-01-01T00:00:00Z`) - 86400000, to = Date.parse(`${y + 1}-01-01T00:00:00Z`) + 86400000;
-        const comics = manga.enabled() && manga.allowed(user) ? await manga.chaptersRead(user, from, to).catch(() => ({ n: 0, series: [] })) : { n: 0, series: [] };
-        return sendJson(res, 200, reading.stats(user, { today: d, year: y, bookOf: (id) => books.titleOf(id), chaptersIn: () => comics }));
+        const kind = sp.get('kind'); // 'book' (Books tab) or 'comic' (Comics tab): each card counts its own time
+        const comics = kind !== 'book' && manga.enabled() && manga.allowed(user) ? await manga.chaptersRead(user, from, to).catch(() => ({ n: 0, series: [] })) : { n: 0, series: [] };
+        return sendJson(res, 200, reading.stats(user, { today: d, year: y, kind, bookOf: (id) => books.titleOf(id), chaptersIn: () => comics }));
       }
     } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
     throw new HttpError(404, 'Not found.');
