@@ -2180,3 +2180,13 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
 #house-body .idea-inbox .idea-item.idea-is-new { box-shadow: inset 2px 0 0 var(--ph-you); }
 #house-body .idea-inbox :is(.idea-is-notnow, .idea-is-added) { background: color-mix(in srgb, var(--paper) 3%, transparent); }
+
+/* House › Server rules (ebi 12-15): the composer and sent announcements as cut grey cells, the live one on the you-line */
+#house-body :is(.notice-editor, .notice-row) { --c: 10px; border: 0; background: var(--ph-pnl);
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+#house-body .notice-row.is-active { box-shadow: inset 2px 0 0 var(--ph-you); }
+#house-body .notice-input { border: 0; background: var(--ph-pnl); box-shadow: inset 0 -1px 0 var(--hairline-2); }
+#house-body .notice-input:focus { box-shadow: inset 0 -2px 0 var(--ph-you); }
+#house-body :is(.notice-sent-head, .notice-row-state) { font-size: 9.5px; letter-spacing: .22em; }
+#house-body .is-active .notice-row-state { color: var(--ph-warn); }
+#house-body .rules-glyph { background: none; box-shadow: inset 0 0 0 1px var(--hairline-2); color: var(--ph-warn); }

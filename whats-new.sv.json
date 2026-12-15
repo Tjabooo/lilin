@@ -1,4 +1,13 @@
 {
+  "2026-12-15-server-rules": {
+    "title": "Serverregler, uppstädade",
+    "items": {
+      "A clearer Server rules page": {
+        "title": "En tydligare sida för serverregler",
+        "text": "Huset › Serverregler har tre delar: Meddelanden, Nya personer och Underhåll. Skriv meddelande öppnar en ruta med en English/Svenska-växel i stället för två rutor bredvid varandra, och skickade meddelanden är kort som visar om de fortfarande visas och hur många som tryckt OK. Förklaringarna om städning och inloggning är ihopfällda tills du öppnar dem."
+      }
+    }
+  },
   "2026-12-15-feedback-page": {
     "title": "Idéer heter nu Feedback",
     "items": {

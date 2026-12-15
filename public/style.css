@@ -2926,12 +2926,33 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .account-password .username-field > span { color: var(--muted, #9a99a6); font-weight: 600; }
 .account-password .username-field .invite-note { flex: 1; min-width: 0; }
 .account-password .set-hint:empty { display: none; }
+/* House › Server rules (ebi 12-15 revamp): a lede under New people, the colours with a swatch of the pick, and the
+   fixed rules as folds with a glyph */
+.set-stack > p.rules-lede { padding: 12px var(--s4); margin: 0; }
+.rules-theme { display: inline-flex; align-items: center; gap: 10px; }
+.rules-swatch { display: inline-flex; align-items: center; padding: 4px; gap: 3px; border-radius: 999px; background: var(--sw-bg); box-shadow: 0 0 0 1px var(--hairline-2); }
+.rules-swatch i { width: 12px; height: 12px; border-radius: 50%; }
+.rules-swatch i:nth-child(1) { background: var(--sw-raised); }
+.rules-swatch i:nth-child(2) { background: var(--sw-text); }
+.rules-swatch i:nth-child(3) { background: var(--sw-accent); }
+.set-stack > .rules-fold { margin: 0; border-radius: 0; }
+.rules-fold > summary { gap: 14px; }
+.rules-glyph { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); color: var(--bulb); background: var(--bulb-dim); }
+.rules-glyph svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rules-fold > summary > .set-text { flex: 1; min-width: 0; }
+.rules-fold-body { padding: 0 16px 16px 66px; }
+.rules-fold-body p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.rules-fold-body p:last-child { margin-bottom: 0; }
+.rules-fold-body ol { margin: 0 0 10px; padding-left: 20px; color: var(--dust); font-size: 14px; line-height: 1.5; }
+@media (max-width: 520px) { .rules-fold-body { padding-left: 16px; } }
 .set-signin { margin-top: 8px; padding: 0; overflow: hidden; }
 .set-signin > summary { border-radius: var(--r-md); }
 .set-signin > :not(summary) { margin-left: 16px; margin-right: 16px; }
 .set-signin ol { margin-top: 6px; margin-bottom: 10px; padding-left: 20px; color: var(--dust); font-size: 14px; }
 .set-signin p { margin-top: 10px; font-size: 14px; }
 .set-signin > :last-child { margin-bottom: 16px; }
+.rules-fold.set-signin { margin-top: 0; }
+.rules-fold.set-signin > .rules-fold-body { margin: 0; }
 .tag {
   display: inline-block; margin-left: 6px; padding: 1px 8px;
   font: 700 11px/18px var(--body); letter-spacing: 0.02em; vertical-align: 2px;

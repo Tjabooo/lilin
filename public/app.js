@@ -11703,20 +11703,35 @@ function signOutRow() {
   return settingsRow(T('Sign out'), T('Signs this browser out of Lilin.'), out);
 }
 
-// House → Server rules: what new people get (the clean-up rule is fixed, see src/cleanup.js).
+// House → Server rules (ebi 12-15 "very clunky"): three sections instead of one wall. Announcements first (the one
+// thing here you act on), then what new people start with, then how Lilin keeps itself tidy (fixed rules, folded so
+// the explanations don't fill the page). The clean-up rule itself is fixed, see src/cleanup.js.
 function ownerSettings() {
   const r = state.rules || {};
   const out = [h('h3', { class: 'set-head' }, T('Server rules'))];
-  out.push(settingsRow(T('Clean-up'), T('Downloads older than a month that nobody has watched in 30 days are deleted. A show stays while anyone watches any of it.'), null));
-  out.push(settingsRow(T('New people can download'), T('Otherwise they can only add what’s already on the server, until you allow them below.'),
+  out.push(h('h3', { class: 'set-head' }, T('Announcements')));
+  out.push(notices.ownerCard()); // owner popups
+  out.push(h('h3', { class: 'set-head' }, T('New people')));
+  out.push(h('p', { class: 'set-hint rules-lede' }, T('What someone starts with the first time they sign in. You can change it for each person in People.')));
+  out.push(settingsRow(T('Can download'), T('Otherwise they can only add what’s already on the server, until you allow them in People.'),
     toggle(r.membersCanDownload !== false, (on) => saveRules({ membersCanDownload: on }), T('New people can download'))));
-  out.push(settingsRow(T('Colours for new people'), T('Until they pick their own.'),
-    select(Object.entries(THEMES).map(([k, t]) => [k, t.name]), r.defaultTheme || 'lilin', (v) => saveRules({ defaultTheme: v }), T('Colours for new people'))));
-  out.push(h('details', { class: 'set-card set-details set-signin' },
+  const theme = THEMES[r.defaultTheme] || THEMES.lilin;
+  const swatch = h('span', { class: 'rules-swatch', 'aria-hidden': 'true', style: `--sw-bg:${theme.bg};--sw-raised:${theme.raised};--sw-text:${theme.text};--sw-accent:${theme.accent}` },
+    h('i'), h('i'), h('i'));
+  out.push(settingsRow(T('Colours'), T('Until they pick their own.'),
+    h('span', { class: 'rules-theme' }, swatch,
+      select(Object.entries(THEMES).map(([k, t]) => [k, t.name]), r.defaultTheme || 'lilin', (v) => saveRules({ defaultTheme: v }), T('Colours for new people')))));
+  out.push(h('h3', { class: 'set-head' }, T('Housekeeping')));
+  const fold = (cls, glyph, label, hint, ...body) => h('details', { class: `set-card set-details rules-fold ${cls}` },
     h('summary', {},
-      h('span', { class: 'set-text' }, h('span', { class: 'set-label' }, T('Staying signed in')),
-        h('span', { class: 'set-hint' }, T('How long a sign-in lasts before Lilin asks again.'))),
+      h('span', { class: 'rules-glyph', 'aria-hidden': 'true' }, icon(glyph)),
+      h('span', { class: 'set-text' }, h('span', { class: 'set-label' }, label), h('span', { class: 'set-hint' }, hint)),
       h('span', { class: 'set-details-chev', 'aria-hidden': 'true' })),
+    h('div', { class: 'rules-fold-body' }, ...body));
+  out.push(fold('rules-cleanup', 'trash', T('Clean-up'), T('Unwatched downloads go after a month'),
+    h('p', {}, T('Downloads older than a month that nobody has watched in 30 days are deleted. A show stays while anyone watches any of it.')),
+    h('p', { class: 'set-hint' }, T('This rule is built in, so nothing needs setting here.'))));
+  out.push(fold('set-signin', 'lock', T('Staying signed in'), T('How long a sign-in lasts before Lilin asks again.'),
     h('p', {}, T('With Lilin’s own sign-in, people stay signed in for SESSION_DAYS days (30 unless you change it in .env, then restart Lilin).')),
     h('p', {}, T('Behind Cloudflare Access, Access has its own session too, and the shorter one wins. To make that last a month:')),
     h('ol', {},
@@ -11724,7 +11739,6 @@ function ownerSettings() {
       h('li', {}, T('Set Session Duration to 1 month and save.')),
       h('li', {}, T('If you’ve set a Global session timeout (Settings → Authentication), raise that too: it caps every app.'))),
     h('p', { class: 'set-hint' }, T('If someone’s sign-in runs out while Lilin is open, Lilin tells them and signs them back in with one tap.'))));
-  out.push(notices.ownerCard()); // owner popups
   return out;
 }
 // House → People: everyone who uses Lilin, their picture and what they may do; inviting someone new, and who may
@@ -13159,7 +13173,7 @@ function renderHouseHub(body) {
     'house/people': T('Who uses Lilin and what they may do'),
     'house/storage': T('Who downloaded what, and what to delete'),
     'house/ideas': newIdeas ? T('{0} new', newIdeas) : T('Ideas and bugs people sent you'),
-    'house/rules': T('Clean-up, new people'),
+    'house/rules': T('Announcements, new people, clean-up'),
     'house/screen-time': T('Time on your devices'),
   };
   const counts = { 'house/ideas': newIdeas };

@@ -1,5 +1,18 @@
 [
 {
+  "id": "2026-12-15-server-rules",
+  "date": "2026-12-15",
+  "title": "Server rules, tidied up",
+  "items": [
+    {
+      "kind": "improved",
+      "audience": "owner",
+      "title": "A clearer Server rules page",
+      "text": "House › Server rules has three sections: Announcements, New people and Housekeeping. Write announcement opens a composer with an English/Svenska switch instead of two boxes side by side, and sent announcements are cards that show whether they're still showing and how many pressed OK. The clean-up and sign-in explanations fold away until you open them."
+    }
+  ]
+},
+{
   "id": "2026-12-15-feedback-page",
   "date": "2026-12-15",
   "title": "Ideas is now Feedback",

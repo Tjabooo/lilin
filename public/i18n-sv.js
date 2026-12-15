@@ -1,5 +1,22 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // House › Server rules revamp (app.js ownerSettings, notices.js ownerCard)
+  "Announcements": "Meddelanden",
+  "Announcements, new people, clean-up": "Meddelanden, nya personer, städning",
+  "New people": "Nya personer",
+  "What someone starts with the first time they sign in. You can change it for each person in People.": "Det här får någon när de loggar in första gången. Du kan ändra det för varje person under Personer.",
+  "Otherwise they can only add what’s already on the server, until you allow them in People.": "Annars kan de bara lägga till det som redan finns på servern, tills du tillåter dem under Personer.",
+  "Colours": "Färger",
+  "Housekeeping": "Underhåll",
+  "Unwatched downloads go after a month": "Osedda nedladdningar försvinner efter en månad",
+  "This rule is built in, so nothing needs setting here.": "Regeln är inbyggd, så här behöver inget ställas in.",
+  "Send everyone a message": "Skicka ett meddelande till alla",
+  "Shows once, the next time each person opens Lilin. They press OK to carry on.": "Visas en gång, nästa gång var och en öppnar Lilin. De trycker OK för att fortsätta.",
+  "Write announcement": "Skriv meddelande",
+  "What do you want to tell everyone?": "Vad vill du säga till alla?",
+  "Throw away this announcement?": "Slänga det här meddelandet?",
+  "Write one or both. Each person sees their own language, else the other one.": "Skriv ett eller båda. Var och en ser sitt eget språk, annars det andra.",
+  "Nothing sent yet.": "Inget skickat än.",
   // House › Feedback (was Ideas): tabs, filters and empty states (app.js ideaInbox)
   "Feedback": "Feedback",
   "New feedback": "Ny feedback",
