@@ -1,4 +1,13 @@
 {
+  "2026-12-15-comics-popular-type": {
+    "title": "Populärt på Lilin följer typen",
+    "items": {
+      "Popular on Lilin shows only the type you picked": {
+        "title": "Populärt på Lilin visar bara typen du valt",
+        "text": "På flikarna Manga, Manhwa och Manhua visar raden Populärt på Lilin nu bara den typen. Alla visar fortfarande allt."
+      }
+    }
+  },
   "2026-12-15-books-no-title": {
     "title": "Luftigare sidor för Böcker och Manga",
     "items": {

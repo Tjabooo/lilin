@@ -441,7 +441,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (shelf.reading.length) out.push(shelfGrid('reading', T('Continue reading'), shelf.reading, (m) => continueCard(m)));
     const sl = streakLine(); if (sl) out.push(sl);
     if (shelf.following.length) out.push(rail(T('Following'), shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null))));
-    if (shelf.popular?.length) out.push(rail(T('Popular on Lilin'), shelf.popular.map((m) => posterCard(m, m.youLiked ? '♥' : null))));
+    const pop = popularOf(shelf);
+    if (pop.length) out.push(rail(T('Popular on Lilin'), pop.map((m) => posterCard(m, m.youLiked ? '♥' : null))));
     if (e?.error) out.push(h('p', { class: 'mg-note' }, e.error));
     else out.push(skeleton());
     const l = latestRail(); if (l) out.push(l);
@@ -824,8 +825,10 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
   // Popular on Lilin: series people liked or read lately (manga.js popularRows), as on the films and shows pages.
   // Under each cover, who's behind it (one name, two names, or a count); a heart in the corner when you liked it too.
+  // On a type tab only that type (ebi 12-15: Manhua showed manga too); the server sends enough for 24 of each.
+  const popularOf = (shelf) => ofKind(shelf.popular || []).slice(0, 24);
   function popularOnLilin(shelf) {
-    const list = shelf.popular || [];
+    const list = popularOf(shelf);
     if (!list.length) return null;
     // Same card as the films and shows shelf (social.popularShelf): plain cover, title, then faces + one short line in
     // the accent colour (ebi 12-14: the badges, heart corner and long grey "Read by …" lines looked chopped).

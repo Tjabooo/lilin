@@ -929,7 +929,8 @@ export function popularRows(user, now = Date.now()) {
       solo.set(who, (solo.get(who) || 0) + 1);
       return solo.get(who) <= SOLO_PER_PERSON;
     })
-    .slice(0, 24);
+    // room for 24 per type: the page filters this by the Manga/Manhwa/Manhua tab (ebi 12-15)
+    .slice(0, 72);
 }
 const dislikedIds = (userId) => new Set(db().prepare('SELECT manga_id FROM manga_rating WHERE user_id = ? AND value = -1').all(userId).map((r) => r.manga_id));
 

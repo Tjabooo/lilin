@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-comics-popular-type",
+  "date": "2026-12-15",
+  "title": "Popular on Lilin follows the type",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Popular on Lilin shows only the type you picked",
+      "text": "On the Manga, Manhwa or Manhua tab in Comics, the Popular on Lilin row now only shows that type. All still shows everything."
+    }
+  ]
+},
+{
   "id": "2026-12-15-books-no-title",
   "date": "2026-12-15",
   "title": "Tidier Books and Comics pages",
