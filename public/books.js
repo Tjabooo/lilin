@@ -561,8 +561,11 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // A collection: its name over three covers fanned out of the card's bottom edge, a numbered mark on the edge
   // and what it is under the card.
-  function collection({ title, caption, items, onClick, n = 1, mark = String(n).padStart(2, '0') }) {
-    const picks = [...items.filter((c) => c.cover), ...items.filter((c) => !c.cover)].slice(0, 3);
+  function collection({ title, caption, items, onClick, n = 1, mark = String(n).padStart(2, '0'), used = null }) {
+    // Covers first, and ones no earlier card fanned out (Fantasy and Science fiction both led with the same books).
+    const fresh = (c) => !used?.has(c.cover || c.id);
+    const picks = [...items.filter((c) => c.cover && fresh(c)), ...items.filter((c) => c.cover && !fresh(c)), ...items.filter((c) => !c.cover)].slice(0, 3);
+    for (const c of picks) used?.add(c.cover || c.id);
     return h('button', { type: 'button', class: 'bk-coll', onclick: onClick, 'aria-label': `${title}, ${caption}` },
       h('span', { class: 'bk-coll-box' },
         h('span', { class: 'bk-coll-title' }, title),
@@ -591,7 +594,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       ...d.rows.filter((r) => r.items.length >= 3).map((r) => ({ title: T(r.title), caption: T('Genre · most read'), items: r.items, onClick: () => openList({ genre: r.id, title: r.title }) })),
       ...quickLists(d).map(([title, caption, items]) => ({ title, caption, items, onClick: () => openList({ title, items, note: caption }) })),
     ];
-    if (colls.length) out.push(shelfOf(T('Collections'), T('Shelves to browse'), colls.map((x, i) => collection({ ...x, n: i + 1 })), { cls: 'bk-track-coll' }));
+    const usedCovers = new Set();
+    if (colls.length) out.push(shelfOf(T('Collections'), T('Shelves to browse'), colls.map((x, i) => collection({ ...x, n: i + 1, used: usedCovers })), { cls: 'bk-track-coll' }));
     if (d.genres.length) out.push(genreCloud(d.genres));
     out.push(h('p', { class: 'bk-note bk-credit' }, T('Covers, ratings and charts from Open Library.')));
     return out;
@@ -928,7 +932,16 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
         kids.push(descBlock(d.description));
-        if (d.subjects?.length) kids.push(h('div', { class: 'bk-pad bk-tags' }, d.subjects.map((t) => h('span', { class: 'bk-tag' }, t))));
+        // Catalogue subjects are a pile (ebi 12-15: "PSYCHOLOGY / Social Psychology" next to "psychology"): short ones,
+        // each once whatever its case, eight at most.
+        const tags = [];
+        for (const t of d.subjects || []) {
+          const v = String(t).trim();
+          if (!v || v.length > 28 || /[/:;(]|--/.test(v) || tags.some((x) => x.toLowerCase() === v.toLowerCase())) continue;
+          tags.push(v === v.toUpperCase() ? v.charAt(0) + v.slice(1).toLowerCase() : v);
+          if (tags.length >= 8) break;
+        }
+        if (tags.length) kids.push(h('div', { class: 'bk-pad bk-tags' }, tags.map((t) => h('span', { class: 'bk-tag' }, t))));
         const others = (d.seriesBooks || []).filter((x) => x.id !== c.id);
         if (others.length) {
           kids.push(h('section', { class: 'bk-pad bk-s-series' },
