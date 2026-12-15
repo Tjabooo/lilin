@@ -12008,10 +12008,12 @@ const ACTIVITY_KIND = {
   add: ['library', 'plus'], list: ['library', 'bookmark'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
   invite: ['people', 'send'], joined: ['people', 'friends'], revoke: ['people', 'close'], signin: ['people', 'lock'], permission: ['people', 'rules'],
   viewas: ['people', 'eye'], // view as
-  read: ['watch', 'book'], // read: the Read tab
+  read: ['read', 'book'], // read: Comics and Books
 };
-const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['search', 'Searches'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
+const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['read', 'Reading'], ['search', 'Searches'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
 const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settings' ? 'rules' : action === 'wake' || action === 'restart' ? 'server' : action === 'share' || action === 'trim' ? 'share' : 'me'];
+// Which filter an entry falls under: a book added or finished ("Title (book)") is reading too.
+const activityGroup = (e) => (/\(book\)$/.test(e.detail || '') && ['add', 'finished', 'remove', 'delete'].includes(e.action) ? 'read' : kindOf(e.action)[0]);
 const SESSION_GAP = 60 * 60000; // events further apart than this start a new card
 const EXIT_TWIN_MS = 2 * 60000; // the same video closed twice this close together reads as one leaving
 const SYSTEM_USER = 'Lilin';    // clean-ups and other things the server does by itself
@@ -12168,7 +12170,22 @@ function lagTag(lag, tag) {
 // so a tap looks the name up in search and opens the result with that name (and year, when the line has one).
 const ACTIVITY_TITLE_ACTIONS = new Set(['play', 'exit', 'finished', 'rewind', 'list', 'add', 'remove', 'expire', 'cleanup', 'extend', 'upgrade', 'subtitles', 'download', 'travel', 'offline']);
 const RELEASE_NAME = /\b(?:\d{3,4}p|x26[45]|h\.?26[45]|hevc|web-?dl|webrip|bluray|remux)\b|\w\.\w+\.\w/i;
+// Books and comics open in their own tabs: by the id the line carries (meta.book / meta.comic), else by name.
+// "Title (book)" lines are books; reading lines are "Series · Chapter" for comics and a bare title for books.
+const ACTIVITY_READ_ACTIONS = new Set(['read', 'add', 'finished']);
+function activityReadRef(l) {
+  if (!ACTIVITY_READ_ACTIONS.has(l.action)) return null;
+  const label = String(l.label || '').trim();
+  const book = /^(.*) \(book\)$/.exec(label);
+  if (l.meta?.book || book) return { kind: 'book', title: book ? book[1] : label, id: l.meta?.book || null };
+  if (l.action !== 'read' || !label || /^EPUB: |^\d+ series from /.test(label)) return null;
+  const comic = /^(.*?) · /.exec(label);
+  if (l.meta?.comic || comic) return { kind: 'comic', title: comic ? comic[1] : label, id: l.meta?.comic || null };
+  return { kind: 'book', title: label, id: null };
+}
 function activityTitleRef(l) {
+  const read = activityReadRef(l);
+  if (read || l.action === 'read') return read;
   if (!ACTIVITY_TITLE_ACTIONS.has(l.action)) return null;
   const label = String(l.label || '').trim();
   if (!label || RELEASE_NAME.test(label) || /^\d+ (?:videos|episodes)$|^a (?:torrent|\.torrent|video)|\(SVT Play\)$|^TMDB /.test(label)) return null;
@@ -12178,7 +12195,22 @@ function activityTitleRef(l) {
   return m ? { title: m[1], year: Number(m[2]), type: null } : { title: label, year: null, type: null };
 }
 const activityTitleFound = new Map();
+async function openActivityRead(ref) {
+  const key = `${ref.kind}|${ref.title}`;
+  let id = ref.id || activityTitleFound.get(key);
+  if (!id) {
+    try {
+      if (ref.kind === 'book') id = (await api(`/api/books/find?title=${encodeURIComponent(ref.title)}`)).id;
+      else id = ((await api(`/api/manga/search?q=${encodeURIComponent(ref.title)}`)).items || []).find((m) => norm(m.title) === norm(ref.title))?.id;
+    } catch { id = null; }
+    if (!id) { toast(T('Couldn’t find {0}', ref.title)); return; }
+    activityTitleFound.set(key, id);
+  }
+  if (ref.kind === 'comic') { mangaUI.openSeries(id); return; }
+  try { await booksUI.openBookById(id); } catch (e) { toast(e.message || T('Couldn’t find {0}', ref.title)); }
+}
 async function openActivityTitle(ref, opener) {
+  if (ref.kind) return openActivityRead(ref);
   const key = `${ref.type}|${ref.title}|${ref.year}`;
   let t = activityTitleFound.get(key);
   if (!t) {
@@ -12457,7 +12489,7 @@ function renderActivity() {
   if (key && !view) askActivityView(key, ACTIVITY_PAGE);
   const asking = Boolean(key && !view);
   const more = view ? view.more : !key && state.activity.more;
-  const events = (view ? view.events : all).filter((e) => (filter === 'all' || kindOf(e.action)[0] === filter)
+  const events = (view ? view.events : all).filter((e) => (filter === 'all' || activityGroup(e) === filter)
     && (!state.activityPerson || e.user === state.activityPerson)
     && (!q || norm(`${e.user} ${personName(e)} ${e.subjectName || ''} ${e.detail} ${e.action} ${activityDevice(e)}`).includes(q)));
   const out = [...activitySummary(all)];
