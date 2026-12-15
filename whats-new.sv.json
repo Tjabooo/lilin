@@ -1,4 +1,13 @@
 {
+  "2026-12-15-book-sheet-layout": {
+    "title": "Boksidor i ny ordning",
+    "items": {
+      "Book pages laid out like Comics": {
+        "title": "Boksidor ordnade som Manga",
+        "text": "En boks sida ser nu ut som en serie under Manga: omslaget till vänster, titeln med ★ betyg, år och längd bredvid och knapparna under. Genrerna ligger ovanför beskrivningen, sidan tar en färg från bokens omslag och den tomma bildremsan överst är mindre. På mobilen sitter omslaget litet bredvid titeln och knapparna fyller bredden."
+      }
+    }
+  },
   "2026-12-15-pdf-cleaner": {
     "title": "Snyggare PDF-böcker",
     "items": {

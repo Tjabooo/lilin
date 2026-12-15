@@ -891,14 +891,18 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     sheet = null;
     if (!reader) document.documentElement.classList.remove('bk-lock');
   }
-  // Rating and series under the author.
+  // Under the author, like a comic's sheet: ★ score, then year, length and readers.
   const metaLine = (b) => {
     const bits = [
-      b.rating ? h('span', { class: 'bk-stars' }, stars(b), b.ratings ? h('i', {}, ` · ${T('{0} ratings', count(b.ratings))}`) : null) : null,
-      b.series ? h('span', {}, b.seriesPos != null ? T('{0}, book {1}', b.series, b.seriesPos) : b.series) : null,
+      b.rating ? h('span', { class: 'bk-stars', title: b.ratings ? T('{0} ratings', count(b.ratings)) : null }, h('b', { 'aria-hidden': 'true' }, '★'), ` ${b.rating.toFixed(1)}`) : null,
+      b.year ? h('span', {}, String(b.year)) : null,
+      b.pages ? h('span', {}, T('{0} pages', b.pages)) : null,
+      b.readers ? h('span', { class: 'bk-s-readers' }, T('{0} readers', count(b.readers))) : null,
     ].filter(Boolean);
     return bits.length ? h('p', { class: 'bk-s-meta' }, bits) : null;
   };
+  // Over the title: the series it belongs to.
+  const seriesKicker = (b) => b.series ? (b.seriesPos != null ? T('{0}, book {1}', b.series, b.seriesPos) : b.series) : null;
   // What the copy is, before anyone downloads it: PDFs don't get the reader's text size or themes.
   const FORMAT_NOTES = { epub: ['EPUB', 'Opens in Lilin’s reader'], txt: ['TXT', 'Opens in Lilin’s reader'], pdf: ['PDF', 'Opens in the PDF viewer: no text size or themes'] };
   const formatLine = (format) => {
@@ -937,18 +941,93 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     load.then((url) => { if (url) show(url); });
     return el;
   }
-  const sheetTop = (b, kicker, actions, below = null) => h('div', { class: 'bk-s-top', style: `--bk-hue:${hueOf(b.title)}` },
-    b.cover ? softBackdrop(b.cover) : null,
-    h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
-    h('div', { class: 'bk-s-hero' },
-      cover(b, 'bk-cover bk-cover-lg'),
-      h('div', { class: 'bk-s-info' },
-        kicker ? h('p', { class: 'bk-kicker' }, kicker) : null,
-        h('h2', { class: 'bk-s-title' }, b.title),
-        b.authors?.length ? h('p', { class: 'bk-s-by' }, authorLine(b)) : null,
-        metaLine(b),
-        actions,
-        below)));
+  // The book's colour, picked from its cover the way a comic's sheet is (one strong hue, lifted to read on the dark).
+  const tintCache = new Map();
+  function coverTint(src) {
+    if (!src) return Promise.resolve(null);
+    if (!tintCache.has(src)) tintCache.set(src, new Promise((resolve) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        try {
+          const N = 24, c = document.createElement('canvas');
+          c.width = c.height = N;
+          const g = c.getContext('2d', { willReadFrequently: true });
+          g.drawImage(img, 0, 0, N, N);
+          const px = g.getImageData(0, 0, N, N).data;
+          const bins = Array.from({ length: 18 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+          let total = 0;
+          for (let i = 0; i < px.length; i += 4) {
+            const r = px[i] / 255, gg = px[i + 1] / 255, bb = px[i + 2] / 255;
+            const max = Math.max(r, gg, bb), min = Math.min(r, gg, bb), l = (max + min) / 2, d = max - min;
+            if (d < 0.08 || l < 0.1 || l > 0.94) continue;
+            const sat = d / (1 - Math.abs(2 * l - 1));
+            let hue = max === r ? ((gg - bb) / d) % 6 : max === gg ? (bb - r) / d + 2 : (r - gg) / d + 4;
+            hue = (hue * 60 + 360) % 360;
+            const w = sat * sat * (1 - Math.abs(l - 0.5));
+            const bin = bins[Math.floor(hue / 20) % 18];
+            bin.w += w; bin.r += px[i] * w; bin.g += px[i + 1] * w; bin.b += px[i + 2] * w;
+            total += w;
+          }
+          const best = bins.reduce((a, b) => (b.w > a.w ? b : a));
+          resolve(total / (N * N) > 0.045 && best.w > 0 ? liftTint([best.r / best.w, best.g / best.w, best.b / best.w]) : null);
+        } catch { resolve(null); } // another site's cover (no canvas access): the site's colour
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    }));
+    return tintCache.get(src);
+  }
+  // Same hue, saturation 45-85 %, lightness 64 %: bright enough on the dark sheet, never neon.
+  function liftTint([r, g, b]) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let hue = d === 0 ? 0 : max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    hue = (hue * 60 + 360) % 360;
+    const l0 = (max + min) / 2;
+    const sat = Math.min(0.85, Math.max(0.45, d === 0 ? 0 : d / (1 - Math.abs(2 * l0 - 1))));
+    const l = 0.64, c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs(((hue / 60) % 2) - 1)), m = l - c / 2;
+    const [a, bb, cc] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
+    return [a, bb, cc].map((v) => Math.round((v + m) * 255));
+  }
+  function tintSheet(s, src) {
+    if (!s || s.tintFor === src) return;
+    s.tintFor = src;
+    coverTint(src).then((tint) => {
+      if (sheet !== s || s.tintFor !== src) return;
+      s.el.classList.toggle('bk-tinted', Boolean(tint));
+      if (tint) s.el.style.setProperty('--bk-tint', tint.join(' '));
+      else s.el.style.removeProperty('--bk-tint');
+    });
+  }
+  // The header, laid out like a comic's sheet: cover on the left; kicker, title, author and the ★ line beside it; the
+  // buttons under them (beside the cover on wide screens, full width under both on phones).
+  const sheetTop = (b, kicker, actions, below = null) => {
+    tintSheet(sheet, b.cover);
+    return h('div', { class: 'bk-s-top', style: `--bk-hue:${hueOf(b.title)}` },
+      b.cover ? softBackdrop(b.cover) : null,
+      h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
+      h('div', { class: 'bk-s-hero' },
+        cover(b, 'bk-cover bk-cover-lg'),
+        h('div', { class: 'bk-s-info' },
+          kicker ? h('p', { class: 'bk-kicker' }, kicker) : null,
+          h('h2', { class: 'bk-s-title' }, b.title),
+          b.authors?.length ? h('p', { class: 'bk-s-by' }, authorLine(b)) : null,
+          metaLine(b)),
+        actions || below ? h('div', { class: 'bk-s-do' }, actions, below) : null));
+  };
+  // Genres as pills under the header, over the blurb (the comic sheet's order). Catalogue subjects are a pile (ebi
+  // 12-15: "PSYCHOLOGY / Social Psychology" next to "psychology"): short ones, each once whatever its case, eight at most.
+  const genrePills = (subjects) => {
+    const tags = [];
+    for (const t of subjects || []) {
+      const v = String(t).trim();
+      if (!v || v.length > 28 || /[/:;(]|--/.test(v) || tags.some((x) => x.toLowerCase() === v.toLowerCase())) continue;
+      tags.push(v === v.toUpperCase() ? v.charAt(0) + v.slice(1).toLowerCase() : v);
+      if (tags.length >= 8) break;
+    }
+    return tags.length ? h('ul', { class: 'bk-pad bk-tags' }, tags.map((t) => h('li', { class: 'bk-tag' }, t))) : null;
+  };
   // Blurbs from catalogues often carry Markdown: *italic*, **bold**, [links](…). Shown as text, never as HTML.
   const richText = (text) => String(text).replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_)/)
     .map((part) => /^\*\*.+\*\*$/.test(part) ? h('strong', {}, part.slice(2, -2))
@@ -1035,7 +1114,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const s = openSheet(() => {
       const book = d || b;
       const p = book.progress;
-      const kicker = null;
+      const kicker = seriesKicker(book);
       const read = book.broken ? h('p', { class: 'bk-note' }, T('Lilin couldn’t read this file. Download it to open it elsewhere.'))
         : h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(book) }, book.format === 'pdf' ? T('Open') : p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'));
       const actions = h('div', { class: 'bk-row' }, read,
@@ -1106,7 +1185,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     };
     const s = openSheet(() => {
       const book = d ? { ...c, ...d, cover: c.cover || d.cover } : c;
-      const kicker = [book.year, book.pages ? T('{0} pages', book.pages) : null, book.readers ? T('{0} readers', count(book.readers)) : null].filter(Boolean).join(' · ');
+      const kicker = seriesKicker(book);
       let actions;
       if (book.inLibrary) actions = h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => { closeTopOverlay(); const own = lib?.books.find((b) => b.id === book.inLibrary); setTimeout(() => openReader(own || { id: book.inLibrary, title: book.title, authors: book.authors }), 50); } }, T('Read')), h('span', { class: 'bk-note' }, svg('check'), T('In your library')));
       else if (copy === undefined) actions = h('p', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.copy(sourceLabel(source)), lookSince));
@@ -1122,17 +1201,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
-        kids.push(descBlock(d.description));
-        // Catalogue subjects are a pile (ebi 12-15: "PSYCHOLOGY / Social Psychology" next to "psychology"): short ones,
-        // each once whatever its case, eight at most.
-        const tags = [];
-        for (const t of d.subjects || []) {
-          const v = String(t).trim();
-          if (!v || v.length > 28 || /[/:;(]|--/.test(v) || tags.some((x) => x.toLowerCase() === v.toLowerCase())) continue;
-          tags.push(v === v.toUpperCase() ? v.charAt(0) + v.slice(1).toLowerCase() : v);
-          if (tags.length >= 8) break;
-        }
-        if (tags.length) kids.push(h('div', { class: 'bk-pad bk-tags' }, tags.map((t) => h('span', { class: 'bk-tag' }, t))));
+        kids.push(genrePills(d.subjects), descBlock(d.description));
         const others = (d.seriesBooks || []).filter((x) => x.id !== c.id);
         if (others.length) {
           kids.push(h('section', { class: 'bk-pad bk-s-series' },

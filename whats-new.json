@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-book-sheet-layout",
+  "date": "2026-12-15",
+  "title": "Book pages, rearranged",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Book pages laid out like Comics",
+      "text": "A book's page now reads like a comic's: cover on the left, the title with ★ rating, year and length right beside it, and the buttons under them. Genres sit above the blurb, the page takes a colour from the book's cover, and the empty picture band on top is smaller. On phones the cover sits small beside the title and the buttons fill the width."
+    }
+  ]
+},
+{
   "id": "2026-12-15-pdf-cleaner",
   "date": "2026-12-15",
   "title": "Cleaner PDF books",

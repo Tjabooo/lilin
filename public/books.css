@@ -176,7 +176,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   }
   .bk-sheet-inner .bk-pad, .bk-sheet-inner .bk-desc-wrap { padding-inline: var(--bk-card-pad); }
   .bk-sheet-inner .bk-pad .bk-desc-wrap { padding-inline: 0; }
-  .bk-s-top { margin-inline: 0; min-height: 0; padding: min(36vh, 330px) var(--bk-card-pad) var(--s5); }
+  .bk-s-top { margin-inline: 0; min-height: 0; padding: min(24vh, 220px) var(--bk-card-pad) var(--s5); }
   .bk-s-bg { -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 92%); mask-image: linear-gradient(to bottom, #000 40%, transparent 92%); }
   .bk-s-top::after {
     background:
@@ -195,10 +195,14 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
 }
 .bk-sheet-close svg, .bk-r-btn svg { width: 22px; height: 22px; }
-.bk-s-hero { position: relative; z-index: 1; display: flex; align-items: flex-end; gap: clamp(16px, 3vw, 36px); }
-.bk-s-info { min-width: 0; display: grid; gap: var(--s2); }
+.bk-s-hero { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "art info" "art do"; align-items: end; column-gap: clamp(16px, 3vw, 36px); row-gap: var(--s4); }
+.bk-s-hero > .bk-cover-lg { grid-area: art; align-self: end; }
+.bk-s-info { grid-area: info; min-width: 0; display: grid; gap: var(--s2); }
+.bk-s-do { grid-area: do; min-width: 0; display: grid; gap: var(--s3); justify-items: start; }
+.bk-s-do > * { min-width: 0; max-width: 100%; }
+.bk-s-do .bk-fmt-line { margin: 0; }
 .bk-s-title { margin: 0; font: 800 var(--t-h1)/1.05 var(--display); letter-spacing: -0.025em; }
-.bk-s-by { margin: 0 0 var(--s2); color: var(--text-2); font-weight: 600; }
+.bk-s-by { margin: 0; color: var(--text-2); font-weight: 600; }
 /* where you are: under Continue in the header */
 .bk-s-progress { display: flex; align-items: center; gap: var(--s3); width: min(100%, 360px); margin-top: var(--s1); font-size: var(--t-small); font-weight: 700; color: var(--text-2); white-space: nowrap; }
 .bk-s-progress .bk-bar { flex: 1 1 auto; }
@@ -294,9 +298,19 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-toc button:hover { color: var(--bulb); }
 .bk-toc button.is-here { color: var(--bulb); font-weight: 750; }
 @media (max-width: 599px) {
-  .bk-s-hero { flex-direction: column; align-items: flex-start; }
-  .bk-s-hero .bk-cover-lg { width: 132px; }
-  .bk-s-top { min-height: 0; padding-top: calc(var(--safe-top) + 112px); }
+  .bk-s-hero { grid-template-rows: auto auto; grid-template-areas: "art info" "do do"; column-gap: var(--s4); row-gap: var(--s4); }
+  .bk-s-meta { font-size: 13px; }
+  .bk-s-meta > span + span::before { margin: 0 6px; }
+  .bk-s-hero .bk-cover-lg { width: 112px; }
+  .bk-s-title { font-size: clamp(22px, 6.6vw, 30px); overflow-wrap: anywhere; }
+  .bk-s-do { justify-items: stretch; }
+  .bk-s-do .bk-row > .chip { flex: 1 1 auto; justify-content: center; }
+  .bk-s-meta .bk-s-readers { display: none; } /* the line stays one line beside a small cover */
+  .bk-s-top { min-height: 0; padding-top: calc(var(--safe-top) + 72px); }
+  /* genres: one row you swipe, not a block */
+  .bk-sheet .bk-tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .bk-sheet .bk-tags::-webkit-scrollbar { display: none; }
+  .bk-sheet .bk-tags li { flex: none; padding: 4px 10px; font-size: 12px; }
   .bk-s-top::after { background: linear-gradient(to bottom, rgb(0 0 0 / .35), transparent 22%), linear-gradient(to bottom, transparent 30%, var(--velvet) 100%); }
 }
 
@@ -397,13 +411,27 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-credit { display: flex; justify-content: center; margin: var(--s4) 0 var(--s6); }
 
 /* the book sheet: rating, series, genres, the rest of the series */
-.bk-s-meta { margin: calc(var(--s2) * -1) 0 var(--s2); display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; font-weight: 650; color: var(--text-2); }
+.bk-s-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+.bk-s-meta > span + span::before { content: "·"; margin: 0 9px; color: var(--text-3); }
+.bk-s-meta .bk-stars { color: var(--text); }
+.bk-s-meta .bk-stars b { color: var(--warn, #f5b942); font-weight: inherit; }
 .bk-stars { color: var(--warn, #f5b942); font-variant-numeric: tabular-nums; }
 .bk-stars i { font-style: normal; font-weight: 500; color: var(--text-3); }
 .bk-looking { margin: 0; }
 .bk-spin-sm { width: 14px; height: 14px; border-width: 2px; }
-.bk-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s5); }
-.bk-tag { padding: 4px 10px; font-size: 12.5px; font-weight: 600; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
+.bk-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.bk-tags.bk-pad { padding-block: 0; }
+.bk-tag { padding: 5px 11px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
+/* the book's colour, from its cover (books.js coverTint), the way a comic's sheet takes its cover's */
+.bk-sheet { --bk-accent: var(--bulb); }
+.bk-sheet.bk-tinted { --bk-accent: rgb(var(--bk-tint)); }
+.bk-tinted .bk-s-info .bk-kicker { color: color-mix(in srgb, var(--bk-accent) 72%, var(--text-2)); }
+.bk-tinted .bk-tag { border-color: color-mix(in srgb, var(--bk-accent) 28%, var(--hairline)); }
+.bk-tinted .bk-s-progress .bk-bar > * { background: var(--bk-accent); }
+.bk-tinted .bk-s-top::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(120% 90% at 15% 0%, rgb(var(--bk-tint) / .26), transparent 62%);
+}
 .bk-s-series { margin: 0 0 var(--s6); }
 .bk-s-row { display: grid; grid-auto-flow: column; grid-auto-columns: 112px; gap: var(--s3); overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 6px var(--gutter) 6px; margin-top: -4px; }
 .bk-s-row::-webkit-scrollbar { display: none; }
