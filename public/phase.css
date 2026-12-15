@@ -2079,7 +2079,12 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .bk-cont-card:hover { background-color: var(--ph-pnl2); }
 .bk-cont-pct { font-variant-numeric: tabular-nums; letter-spacing: .06em; }
 .bk-title, .mg-title { letter-spacing: -.02em; }
-.bk-sheet, .mg-sheet { background: var(--velvet); }
+.mg-sheet { background: var(--velvet); }
+/* the book sheet: full screen on phones; on big screens a pop-out over the page (books.css), chamfered like #sheet */
+@media (max-width: 899px) { .bk-sheet { background: var(--velvet); } }
+@media (min-width: 900px) {
+  .bk-sheet-inner { --ph-c: 22px; border-radius: 0; box-shadow: none; clip-path: polygon(var(--ph-c) 0, 100% 0, 100% calc(100% - var(--ph-c)), calc(100% - var(--ph-c)) 100%, 0 100%, 0 var(--ph-c)); }
+}
 :is(.bk-sheet-close, .mg-sheet-close) { --c: 8px; border-radius: 0; clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
 .bk-filter-wrap, .bk-sort, .bk-lang select { border-radius: 0; }
 /* search boxes stay plain rectangles (ebi 12-15) */

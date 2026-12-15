@@ -868,7 +868,11 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     document.body.append(el);
     document.documentElement.classList.add('bk-lock');
     pushOverlay(() => { if (sheet === s) closeSheetNow(); });
-    s.render = () => { if (sheet === s) el.replaceChildren(h('div', { class: 'bk-sheet-inner' }, build(s))); };
+    // One panel for the sheet's life: redraws (details, marks, readers arriving) swap what's inside it, so the pop-in
+    // doesn't replay three times while it loads.
+    const inner = h('div', { class: 'bk-sheet-inner' });
+    el.append(inner);
+    s.render = () => { if (sheet === s) inner.replaceChildren(...h('div', {}, build(s)).childNodes); };
     s.render();
     return s;
   }
@@ -891,8 +895,40 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const f = FORMAT_NOTES[String(format || '').toLowerCase()];
     return f ? h('p', { class: `bk-note bk-fmt-line${format === 'pdf' ? ' is-pdf' : ''}` }, h('span', { class: 'bk-fmt' }, f[0]), T(f[1])) : null;
   };
+  // The header's picture: the cover shrunk to a few dozen pixels (blurred while small) and stretched back up, which
+  // reads as a soft blur without a CSS blur filter repainting a screen-wide image on every frame of the pop-in.
+  const softCache = new Map();
+  function softBackdrop(src) {
+    const el = h('div', { class: 'bk-s-bg', 'aria-hidden': 'true' });
+    const show = (url) => { el.style.backgroundImage = `url("${url}")`; el.classList.add('is-in'); el.classList.toggle('is-raw', url === src); };
+    const hit = softCache.get(src);
+    if (typeof hit === 'string') { show(hit); el.classList.add('no-fade'); return el; }
+    const load = hit || (() => {
+      const p = new Promise((resolve) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          try {
+            const c = document.createElement('canvas');
+            c.width = 36; c.height = 54;
+            const x = c.getContext('2d');
+            x.filter = 'blur(1.5px)';
+            x.drawImage(img, -3, -3, 42, 60);
+            const url = c.toDataURL('image/jpeg', .85);
+            softCache.set(src, url); resolve(url);
+          } catch { softCache.set(src, src); resolve(src); } // another site's cover (no canvas access): CSS blur instead
+        };
+        img.onerror = () => { softCache.delete(src); resolve(null); };
+        img.src = src;
+      });
+      softCache.set(src, p);
+      return p;
+    })();
+    load.then((url) => { if (url) show(url); });
+    return el;
+  }
   const sheetTop = (b, kicker, actions, below = null) => h('div', { class: 'bk-s-top', style: `--bk-hue:${hueOf(b.title)}` },
-    b.cover ? h('img', { class: 'bk-s-bg', src: b.cover, alt: '', decoding: 'async' }) : null,
+    b.cover ? softBackdrop(b.cover) : null,
     h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
     h('div', { class: 'bk-s-hero' },
       cover(b, 'bk-cover bk-cover-lg'),

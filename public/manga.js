@@ -263,6 +263,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     let y = stats;
     const el = h('div', { class: 'bk-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('Your year in comics') });
     yearEl = el;
+    el.addEventListener('click', (e) => { if (e.target === el) closeTopOverlay(); }); // big screens: a pop-out, the dimmed page around closes it
     document.body.append(el);
     document.documentElement.classList.add('mg-lock');
     pushOverlay(() => { el.remove(); if (yearEl === el) yearEl = null; if (!sheet && !reader && !imp) document.documentElement.classList.remove('mg-lock'); });
