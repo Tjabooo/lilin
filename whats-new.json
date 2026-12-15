@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-bridge-stream-fit",
+  "date": "2026-12-15",
+  "title": "4K films on a slower connection",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Films your browser can't play directly no longer freeze on a slow connection",
+      "text": "When a browser can't play a film's video itself (often 4K files), Lilin plays it through a stream while it gets a copy ready. That stream was always 1080p, even on a connection too slow for it. It now picks a size your connection can carry, and steps down straight away if it still freezes."
+    }
+  ]
+},
+{
   "id": "2026-12-15-delayed-film-dates",
   "date": "2026-12-15",
   "title": "Right dates for delayed films",

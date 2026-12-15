@@ -7856,13 +7856,17 @@ async function bridgeVideo(session) {
   session.videoBridgeTried = true;
   const original = session.sourceUrl;
   if (!original) return;
+  // The stream that fits the line, not always 1080p (arvid 12-15: a 4K HEVC film in Chrome on a 3.9 Mbps line got the
+  // ~7 Mbps 1080p stream and froze 7 times in 40 min).
+  const mbps = await speedWithin(1500).catch(() => null);
+  const quality = !(mbps > 0) ? '1080' : ['1080', '720'].find((q) => fits(STREAM_KBPS[q], mbps)) || '480';
   let link;
-  try { link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${baseVariant()}&quality=1080`, { signal: session.abort.signal }); }
+  try { link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${baseVariant()}&quality=${quality}`, { signal: session.abort.signal }); }
   catch { return; }
   if (current !== session || party || !link?.url || !/\.m3u8$/.test(link.url.split('?')[0])) return;
   const saved = savedProgress(session);
   const start = video.currentTime > 1 ? video.currentTime : saved?.time > 30 ? saved.time : 0;
-  const bridge = session.videoBridge = { original, playing: false };
+  const bridge = session.videoBridge = { original, playing: false, quality };
   const giveUp = setTimeout(() => {
     if (current !== session || session.videoBridge !== bridge || bridge.playing) return;
     session.videoBridge = null;
@@ -9900,6 +9904,9 @@ async function stepDownAfterStalls(session) {
   if (party && !party.state.live) { roomStepDown(session); return; }
   if (session.kind !== 'lib' || party || session.live || session.manual || castingNow()) return;
   if (phoneQuality(session) === '480' || (phoneQuality(session) && !session.speedStream)) return; // lightest, or a phone pick
+  // A video bridge (bridgeVideo) plays a live stream too: it weighs what that stream carries, not the 4K file.
+  const onStream = session.speedStream || session.videoBridge?.quality || null;
+  if (onStream === '480') return;
   session.stepping = true; // once per load; the reload below starts a new one, which may step again
   const stale = () => current !== session;
   const [measured, rates] = await Promise.all([
@@ -9909,12 +9916,12 @@ async function stepDownAfterStalls(session) {
   if (stale()) return;
   // The line didn't carry this file, whatever a test between dips says: count it as a bit under what the file needs.
   // On a live stream that is what it carries (STREAM_KBPS), not the file's bitrate.
-  const kbps = session.speedStream ? STREAM_KBPS[session.speedStream] : rates[session.id]?.kbps || 0;
+  const kbps = onStream ? STREAM_KBPS[onStream] : rates[session.id]?.kbps || 0;
   const mbps = Math.min(...[measured, kbps ? (kbps / 1000 / HEADROOM) * 0.6 : 0].filter((x) => x > 0));
   if (!Number.isFinite(mbps)) return;
   noteSlowLine(mbps);
   const fitted = await fitToConnection(session.origin || session, { mbps }).catch(() => null);
-  if (!fitted || stale() || (fitted.id === session.id && (fitted.speedStream || null) === (session.speedStream || null))) return;
+  if (!fitted || stale() || (fitted.id === session.id && (fitted.speedStream || null) === onStream)) return;
   console.info(`[connection] ${session.waits.length} freezes in a minute: stepping down (${Math.round(mbps * 10) / 10} Mbps)`);
   // No stepping back up for a while, and never again for this title after an upgrade that froze.
   stepUpQuiet.set(stepUpKey(session), session.steppedUp ? Infinity : Date.now() + STEP_UP_QUIET_MS);

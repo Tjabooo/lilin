@@ -1,4 +1,13 @@
 {
+  "2026-12-15-bridge-stream-fit": {
+    "title": "4K-filmer på en långsammare anslutning",
+    "items": {
+      "Films your browser can't play directly no longer freeze on a slow connection": {
+        "title": "Filmer som webbläsaren inte kan spela direkt fryser inte längre på en långsam anslutning",
+        "text": "När en webbläsare inte kan spela en films bild själv (ofta 4K-filer) spelar Lilin den genom en ström medan en kopia görs klar. Den strömmen var alltid 1080p, även på en anslutning som var för långsam för det. Nu väljer Lilin en storlek som din anslutning klarar, och går ner direkt om det ändå fryser."
+      }
+    }
+  },
   "2026-12-15-delayed-film-dates": {
     "title": "Rätt datum för försenade filmer",
     "items": {
