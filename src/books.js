@@ -68,6 +68,8 @@ const db = () => {
     }
     // 2026-12-14: covers come from Apple Books first now (book-art.js): make every library cover again, once.
     if (!have.has('art_v')) d.exec('ALTER TABLE books ADD COLUMN art_v INTEGER NOT NULL DEFAULT 1; UPDATE books SET has_cover = 0, looked = 0');
+    // 2026-12-15: books fetched from Discover kept their Open Library scan over Apple's artwork; make those again, once.
+    if (d.prepare('SELECT 1 FROM books WHERE art_v < 2 LIMIT 1').get()) d.exec('UPDATE books SET has_cover = 0 WHERE source IS NOT NULL AND art_v < 2; UPDATE books SET art_v = 2');
     d.exec('CREATE INDEX IF NOT EXISTS books_ol ON books (ol_id)');
     // The furthest chapter someone has opened (friends' shared notes show up to there: reading.js).
     if (!d.prepare('PRAGMA table_info(book_progress)').all().some((c) => c.name === 'furthest')) {
@@ -359,7 +361,8 @@ async function makeCover(row) {
   const better = await findCover(row.title, authorsOf(row)[0] || '', row.language).catch(() => null);
   if (better) img = await fetchImage(better);
   // Fetched from Discover: the cover people picked it by, not whatever the file's edition has inside.
-  if (row.source && row.cover_url) img = await fetchImage(row.cover_url);
+  // (Only when Apple has none: Open Library's "cover" is often a library scan, stickers and all; ebi 2026-12-15.)
+  if (!img && row.source && row.cover_url) img = await fetchImage(row.cover_url);
   if (!img && row.format === 'epub' && !row.broken) {
     try { const e = await epubOf(row); if (e.cover) img = e.zip.read(e.cover); } catch { /* no cover inside */ }
   }
