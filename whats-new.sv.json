@@ -1,4 +1,13 @@
 {
+  "2026-12-15-reading-card": {
+    "title": "Nytt kort för lässviten",
+    "items": {
+      "Your reading streak, redrawn": {
+        "title": "Din lässvit, ritad på nytt",
+        "text": "Svitkortet på Böcker och Manga har fått ett nytt utseende: ett stort svitnummer, i dag och den här veckan i en blick, och veckan ritad som en linje med i dag markerad, så att du ser vilka dagar du läste."
+      }
+    }
+  },
   "2026-12-15-comics-popular-type": {
     "title": "Populärt på Lilin följer typen",
     "items": {

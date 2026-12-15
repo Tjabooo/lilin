@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-reading-card",
+  "date": "2026-12-15",
+  "title": "A new reading streak card",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Your reading streak, redrawn",
+      "text": "The streak card on Books and Comics got a new look: a big streak number, today and this week at a glance, and your week drawn as a line with today marked, so you can see which days you read."
+    }
+  ]
+},
+{
   "id": "2026-12-15-comics-popular-type",
   "date": "2026-12-15",
   "title": "Popular on Lilin follows the type",

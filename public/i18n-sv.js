@@ -139,6 +139,7 @@ export default {
   "{0} read today": "{0} läst i dag",
   "Read a little today to keep it going": "Läs lite i dag så håller sviten",
   "Start a reading streak today": "Börja en lässvit i dag",
+  "Reading streak": "Lässvit",
   "1 book finished in {0}": "1 bok utläst {0}",
   "{0} books finished in {1}": "{0} böcker utlästa {1}",
   "{0} this year": "{0} i år",
