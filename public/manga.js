@@ -429,11 +429,17 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // ---------- the front page ----------
 
+  // Your shelves as the current type tab sees them: on Manhwa, only manhwa in Continue reading, Following and the rest
+  // (ebi 12-15: Following showed manga on the Manhwa tab). data.shelf itself stays whole.
+  const shelfView = () => {
+    const s = data.shelf || { reading: [], following: [] };
+    return kind ? { ...s, reading: ofKind(s.reading || []), following: ofKind(s.following || []) } : s;
+  };
   function homeBody() {
     if (discGone) return oldHomeBody();
     const e = disc.get(kind);
     const dd = e?.data;
-    const shelf = data.shelf || { reading: [], following: [] };
+    const shelf = shelfView();
     if (dd) return osHome(dd, shelf);
     // The front page is still on its way (or failed): your shelves and the new chapters meanwhile.
     const out = [];
@@ -506,6 +512,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
   function osHome(dd, shelf) {
     const out = [];
+    // Safety net for a type tab: a series that's known to be another type (Asura carries the odd manhua) stays off.
+    if (kind) {
+      const fit = (items) => (items || []).filter((m) => !m.kind || m.kind === kind);
+      dd = { ...dd, hero: fit(dd.hero), top: fit(dd.top), rows: dd.rows.map((r) => ({ ...r, items: fit(r.items) })), orig: dd.orig || dd }; // topUp fills the original
+    }
     const topKeys = new Set(dd.top.slice(0, TREND_MAX).map((m) => titleKey(m.title)));
     const hero = coverStories(dd, topKeys);
     if (hero?.length) out.push(osHero(hero), osDateline(hero[osHeroAt % hero.length] || hero[0]));
@@ -685,7 +696,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function osTrending(dd) {
     const items = dd.top.slice(0, TREND_MAX);
     if (!items.length) return null;
-    if (items.length < TREND_MAX && dd.topId && !dd.topFill) topUp(dd);
+    const base = dd.orig || dd;
+    if (items.length < TREND_MAX && dd.topId && !base.topFill) topUp(base);
     const today = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' });
     return h('section', { class: 'os-latest', 'aria-labelledby': 'os-trend-title' },
       osHead('話題', T('Trending this week'), { id: 'os-trend-title', lede: ROW_LEDE(dd.topId), actions: [seeAll(null, () => openList({ id: dd.topId, title: T(dd.topTitle) }))] }),
@@ -1102,7 +1114,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // The page as it was before the charts (a server that hasn't restarted onto them yet).
   function oldHomeBody() {
     const out = [];
-    const shelf = data.shelf || { reading: [], following: [] };
+    const shelf = shelfView();
     const featured = ofKind(data.popular).slice(0, 6);
     if (featured.length) out.push(hero(featured));
     if (shelf.reading.length) out.push(shelfGrid('reading', T('Continue reading'), shelf.reading, (m) => continueCard(m)));
