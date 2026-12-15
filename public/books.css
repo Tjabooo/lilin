@@ -675,7 +675,8 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 }
 
 /* collections: the name over three fanned covers, a numbered mark on the card's edge, what it is underneath */
-.bk-track-coll { grid-auto-columns: clamp(220px, 22vw, 290px); }
+/* below 700px only: wider screens size collection cards by --n above, so the last card isn't cut at the edge (ebi 12-15) */
+@media (max-width: 699px) { .bk-track-coll { grid-auto-columns: clamp(220px, 22vw, 290px); } }
 .bk-coll { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 0 0 4px; font: inherit; color: inherit;
   text-align: center; background: none; border: 0; cursor: pointer; }
 .bk-coll-box { position: relative; display: block; width: 100%; height: 214px; overflow: hidden; background: var(--surface-1); border: 1px solid var(--hairline);
