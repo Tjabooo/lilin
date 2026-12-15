@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-readd-removed-book",
+  "date": "2026-12-15",
+  "title": "Getting a removed book back",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Removed books can be added again",
+      "text": "After you removed a book, Discover still thought it was in your library, so opening it tried to read a book that was gone. Now it looks for a copy again and you can add it right back."
+    }
+  ]
+},
+{
   "id": "2026-12-15-book-sheet-layout",
   "date": "2026-12-15",
   "title": "Book pages, rearranged",

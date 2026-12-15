@@ -1,4 +1,13 @@
 {
+  "2026-12-15-readd-removed-book": {
+    "title": "Få tillbaka en borttagen bok",
+    "items": {
+      "Removed books can be added again": {
+        "title": "Borttagna böcker kan läggas till igen",
+        "text": "När du hade tagit bort en bok trodde Upptäck fortfarande att den fanns i ditt bibliotek, så när du öppnade den försökte den läsa en bok som inte fanns kvar. Nu letar den efter ett exemplar igen och du kan lägga till den direkt."
+      }
+    }
+  },
   "2026-12-15-book-sheet-layout": {
     "title": "Boksidor i ny ordning",
     "items": {

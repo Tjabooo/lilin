@@ -1159,6 +1159,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!(await askSure({ title: T('Remove from your library?'), item: { lead: cover(book, 'bk-cover bk-cover-sm bk-ask-cover'), name: book.title, sub: book.authors?.[0] || '' }, text: T('Your place in it goes too.'), ok: T('Remove'), danger: true }))) return;
     try {
       await api(`/api/books/${book.id}/delete`, jsonPost({}));
+      forgetHave(book.id);
       toast(T('Removed {0} from your library', book.title));
       closeTopOverlay();
       load(true);
@@ -1214,11 +1215,20 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }
       return kids;
     });
-    api(`/api/books/catalogue/book?id=${encodeURIComponent(c.id)}&${lq()}`).then((x) => { d = x.book; if (d.inLibrary) c.inLibrary = d.inLibrary; }).catch((e) => { err = e.message; }).finally(() => s.render());
-    if (!c.inLibrary) {
-      api(`/api/books/catalogue/copy?id=${encodeURIComponent(c.id)}&${lq()}`).then((x) => { copy = x.copy; source = x.source; })
-        .catch((e) => { copy = null; copyErr = e.message; }).finally(() => s.render());
-    }
+    const lookCopy = () => api(`/api/books/catalogue/copy?id=${encodeURIComponent(c.id)}&${lq()}`).then((x) => { copy = x.copy; source = x.source; })
+      .catch((e) => { copy = null; copyErr = e.message; }).finally(() => s.render());
+    // The server has the last word on "in your library": a card from before you removed the book still says it is.
+    api(`/api/books/catalogue/book?id=${encodeURIComponent(c.id)}&${lq()}`).then((x) => {
+      d = x.book;
+      if (d.inLibrary) c.inLibrary = d.inLibrary;
+      else if (c.inLibrary) { c.inLibrary = null; if (copy === undefined) lookCopy(); }
+    }).catch((e) => { err = e.message; }).finally(() => s.render());
+    if (!c.inLibrary) lookCopy();
+  }
+  // A removed book's Discover cards stop saying "In library" (the home rows and search results are kept between visits).
+  function forgetHave(id) {
+    const lists = [results?.items, ...(cat.home ? [cat.home.hero, cat.home.top, cat.home.trending, ...(cat.home.rows || []).map((row) => row.items)] : [])];
+    for (const list of lists) for (const x of list || []) if (x && x.inLibrary === id) x.inLibrary = null;
   }
 
   // ---------- the reader ----------
