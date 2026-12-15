@@ -384,7 +384,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     const btn = (name, label, onclick, cls = '') => h('button', { type: 'button', class: `ed-btn ${cls}`, title: label, 'aria-label': label, onclick }, ico(name));
     const undoBtn = btn('undo', T('Undo (Ctrl+Z)'), () => restore(undo, redo));
     const redoBtn = btn('redo', T('Redo (Ctrl+Shift+Z)'), () => restore(redo, undo));
-    const renderBtn = h('button', { type: 'button', class: 'play-btn ed-render', onclick: () => startRender() });
+    const renderBtn = h('button', { type: 'button', class: 'play-btn ed-render', 'aria-haspopup': 'dialog', onclick: () => renderClicked() });
     const top = h('header', { class: 'ed-top' },
       h('button', { type: 'button', class: 'ed-back', onclick: () => closeTopOverlay(), 'aria-label': T('Back to your edits') }, ico('back'), h('span', {}, T('Edits'))),
       nameInput, saveState, h('span', { class: 'ed-top-gap' }), undoBtn, redoBtn, renderBtn);
@@ -1456,6 +1456,72 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     }
 
     // ---- render ----
+    // Render asks first: a settings window (shape, size, frame rate, quality, name), then Start render.
+    let rdOpen = null; // the window while it's up
+    const RATE_1080P60 = { best: 45, high: 22, small: 8 }; // rough Mbit/s for gameplay at 1080p60, for the size guess only
+    function sizeGuess() {
+      const o = outputSize(P.aspect, P.res);
+      const mbit = RATE_1080P60[P.quality] * ((o.w * o.h) / (1920 * 1080)) ** 0.75 * (P.fps / 60) ** 0.6;
+      const mb = (mbit * total()) / 8 + (320 / 8 / 1000) * total();
+      return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.max(1, Math.round(mb / 5) * 5)} MB`;
+    }
+    function renderClicked() {
+      const r = P.render;
+      if (r && (r.state === 'working' || r.state === 'queued')) { select(null, null); return; }
+      if (!P.video.length) return;
+      openRenderDialog();
+    }
+    function openRenderDialog() {
+      if (rdOpen) return;
+      pause(); peekStop();
+      const card = h('div', { class: 'ed-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ed-rd-title' });
+      const modal = h('div', { class: 'ed-modal', onpointerdown: (e) => { if (e.target === modal) closeTopOverlay(); } }, card);
+      const shapeIcon = (a) => h('i', { class: 'ed-aspect', style: `aspect-ratio:${RATIO[a]}` });
+      const pick = (fn) => (v) => { fn(v); queueMicrotask(draw); };
+      const startBtn = h('button', { type: 'button', class: 'play-btn ed-rd-go', onclick: () => go() });
+      async function go() {
+        const v = nameIn?.value.trim();
+        if (v && v !== P.name) { P.name = v; nameInput.value = v; }
+        closeTopOverlay();
+        await startRender();
+      }
+      let nameIn = null;
+      function draw() {
+        const o = outputSize(P.aspect, P.res), cpu = o.w > 4096 || o.h > 4096;
+        const fits = P.video.some((v) => v.framing.mode === 'fit');
+        const was = document.activeElement?.closest?.('.ed-seg') ? [...card.querySelectorAll('.ed-seg')].indexOf(document.activeElement.closest('.ed-seg')) : -1;
+        nameIn = h('input', { class: 'ed-rd-name', value: P.name, maxlength: 100, spellcheck: 'false', 'aria-label': T('File name') });
+        nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+        startBtn.replaceChildren(ico('render'), h('span', {}, T('Start render')));
+        card.replaceChildren(
+          h('header', { class: 'ed-rd-head' },
+            h('h2', { id: 'ed-rd-title' }, T('Render settings')),
+            h('button', { type: 'button', class: 'ed-btn', title: T('Cancel'), 'aria-label': T('Cancel'), onclick: () => closeTopOverlay() }, ico('x'))),
+          h('div', { class: 'ed-rd-body' },
+            h('label', { class: 'ed-field' }, h('span', { class: 'ed-field-label' }, T('File name')), nameIn),
+            seg(T('Shape'), Object.keys(RATIO).map((a) => [a, a, shapeIcon(a)]), P.aspect, pick((v) => { P.aspect = v; requestAnimationFrame(sizeStage); }), 'ed-shapes'),
+            seg(T('Size'), RES.map(([v, l]) => [v, l]), P.res, pick((v) => { P.res = v; sizeStage(); })),
+            seg(T('Frame rate'), [[24, '24'], [30, '30'], [60, '60']], P.fps, pick((v) => { P.fps = v; sizeStage(); })),
+            seg(T('Quality'), [['best', T('Best')], ['high', T('High')], ['small', T('Smaller')]], P.quality, pick((v) => { P.quality = v; })),
+            h('p', { class: 'muted ed-small' }, { best: T('Looks like the original clips. Big files.'), high: T('Hard to tell apart from Best, about half the size.'), small: T('For sending: a much smaller file, a little softer.') }[P.quality]),
+            fits && seg(T('Behind Fit clips'), [['blur', T('Blurred picture')], ['black', T('Black')]], P.bg, pick((v) => { P.bg = v; }))),
+          h('div', { class: 'ed-rd-sum' },
+            h('i', { class: 'ed-rd-shape', style: `aspect-ratio:${o.w}/${o.h}` }),
+            h('span', { class: 'ed-rd-facts' },
+              h('b', {}, `${o.w} × ${o.h} · ${P.fps} fps`),
+              h('small', {}, T('{0} long · {1} clips · about {2}', fmtLen(total()), P.video.length, sizeGuess()))),
+            cpu && h('p', { class: 'ed-rd-warn' }, T('Wider than 4096 pixels: this one renders on the processor, so it takes longer.'))),
+          h('footer', { class: 'ed-rd-foot' },
+            h('button', { type: 'button', class: 'retry', onclick: () => closeTopOverlay() }, T('Cancel')),
+            startBtn));
+        if (was >= 0) card.querySelectorAll('.ed-seg')[was]?.querySelector('.is-on')?.focus();
+      }
+      draw();
+      rdOpen = { modal, draw };
+      root.append(modal);
+      requestAnimationFrame(() => startBtn.focus());
+      pushOverlay(() => { modal.remove(); rdOpen = null; renderBtn.focus?.({ preventScroll: true }); });
+    }
     async function startRender() {
       const r = P.render;
       if (r && (r.state === 'working' || r.state === 'queued')) { select(null, null); return; }
@@ -1486,6 +1552,10 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     // ---- keys ----
     const onKey = (e) => {
       if (closed || !root.isConnected) return;
+      if (rdOpen) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeTopOverlay(); }
+        return;
+      }
       if (e.target.matches?.('input:not([type=range]), textarea, select, [contenteditable]')) return;
       const k = e.key;
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) restore(redo, undo); else restore(undo, redo); return; }
@@ -1531,6 +1601,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     document.body.append(root);
     document.body.classList.add('ed-open');
     pushOverlay(() => {
+      rdOpen?.modal.remove(); rdOpen = null;
       closed = true;
       open = null;
       pause();
