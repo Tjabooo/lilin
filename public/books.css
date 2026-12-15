@@ -85,7 +85,7 @@ a.chip, a.chip:hover { text-decoration: none; }
   background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: 999px;
 }
 .bk-filter:focus { outline: none; border-color: color-mix(in srgb, var(--bulb) 60%, transparent); background: var(--surface-2); }
-.bk-sort { height: 44px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: 999px; }
+.bk-sort { height: 44px; padding: 0 14px; font: inherit; font-size: 15px; font-weight: 400; color: var(--text); background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: 999px; }
 .bk-disc-form { display: flex; margin-bottom: var(--s2); }
 .bk-disc-form .bk-filter-wrap { max-width: 560px; }
 
@@ -407,7 +407,7 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 .bk-lang { position: relative; display: inline-flex; align-items: center; color: var(--text-2); }
 .bk-lang .bk-ico { position: absolute; left: 13px; pointer-events: none; }
 .bk-lang select {
-  height: 44px; padding: 0 34px 0 40px; font: inherit; font-size: 14px; font-weight: 650; color: var(--text);
+  height: 44px; padding: 0 34px 0 40px; font: inherit; font-size: 15px; font-weight: 400; color: var(--text);
   background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: 999px; appearance: none; -webkit-appearance: none; cursor: pointer;
 }
 .bk-lang::after { content: ""; position: absolute; right: 15px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); pointer-events: none; }

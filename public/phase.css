@@ -130,8 +130,8 @@
 :root .live-select > .ph-sel { height: 42px; font-weight: 500; }
 :root .person-library .ph-sel { max-width: 240px; }
 :root .note-filter + .ph-sel, :root .note-import .ph-sel { height: 38px; font-size: 15px; }
-/* Books library sort sits next to the filter: same height, same text size and weight (ebi 12-15) */
-:root .bk-tools > .ph-sel { height: 44px; font-size: 15px; font-weight: 400; }
+/* Books library sort + Discover language pick sit next to a filter: same height, same text size and weight (ebi 12-15) */
+:root :is(.bk-tools, .bk-lang) > .ph-sel { height: 44px; font-size: 15px; font-weight: 400; }
 @media (max-width: 599px) { :root :is(.dl-field, .adv-field) > .ph-sel { font-size: 16px; } }
 
 :root .ph-sel-pop {
