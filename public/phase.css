@@ -2085,3 +2085,45 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .os-slide-cover { border-radius: 0; transform: translateY(-50%); }
 .os-cover-line b, .os-dateline > b { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
 .os-dot { border-radius: 0; background: var(--ph-you); }
+
+/* ================= round 4 · Books front page (ebi 12-15: oku.club's Explore, in the house frame) ================= */
+/* tiles and collection cards: the grey panel with the 4 px square and a cut corner, no border */
+:is(.bk-tile, .bk-coll-box) { --ph-k: 14px; border: 0; border-radius: 0; clip-path: var(--ph-cut);
+  background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl); }
+.bk-tile:hover, .bk-coll:hover .bk-coll-box { background-color: var(--ph-pnl2); }
+.bk-tile:focus-visible { outline: none; background-color: var(--ph-pnl2); box-shadow: inset 0 0 0 1px var(--ph-you); }
+.bk-coll:focus-visible .bk-coll-box { outline: none; box-shadow: inset 0 0 0 1px var(--ph-you); }
+.bk-tile-text { box-shadow: inset 0 1px 0 var(--hairline); }
+.bk-tile-title, .bk-coll-title { font-family: var(--display); letter-spacing: -.005em; }
+.bk-tile-meta { letter-spacing: .06em; }
+.bk-tile.is-here { box-shadow: inset 0 0 0 1px var(--ph-you); }
+.bk-tile .bk-have { --c: 6px; border-radius: 0; clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); background: var(--ph-you); }
+.bk-tile > .bk-bar { margin: 0 14px 2px; }
+:is(.bk-tile, .bk-coll):is(:hover, :focus-visible) .bk-cover { --ph-fr: rgb(255 255 255 / .9); }
+/* tiles count their books in the cover's corner, like the shelves on Home */
+:is(.bk-tiles, .bk-track) { counter-reset: ph-card; }
+.bk-tiles > *, .bk-track > li { counter-increment: ph-card; }
+:is(.bk-tiles, .bk-track) .bk-tile-cover::before {
+  content: counter(ph-card, decimal-leading-zero); position: absolute; left: 13px; bottom: 11px; z-index: 3; pointer-events: none;
+  font: 700 8px/1 var(--body); letter-spacing: .2em; color: rgb(255 255 255 / .8); text-shadow: 0 1px 3px rgb(0 0 0 / .8); }
+.bk-tile-cover:not(.has-img)::before { content: none; }
+/* the collection's mark: a chamfered readout cell sitting on the card's edge */
+.bk-coll-mark { --c: 9px; --bl: var(--ph-warn); border: 0; border-radius: 0; background-color: var(--velvet);
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  background-image: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)),
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px));
+  background-position: left top, right bottom; background-size: var(--c) var(--c), var(--c) var(--c); background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1px var(--bl); color: var(--ph-warn); letter-spacing: .04em; }
+.bk-coll-cap { font: 700 9.5px/1.2 var(--body); letter-spacing: .2em; text-transform: uppercase; }
+/* arrows and chips: the house chamfer */
+:is(.bk-arrow, .bk-gchip) { --c: 8px; --bl: var(--hairline-2); border-radius: 0; border-color: transparent;
+  clip-path: polygon(var(--c) 0, calc(100% + 1px) 0, calc(100% + 1px) calc(100% - var(--c) - 1px), calc(100% - var(--c) - 1px) calc(100% + 1px), 0 calc(100% + 1px), 0 var(--c));
+  background-image: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)),
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px));
+  background-position: left top, right bottom; background-size: var(--c) var(--c), var(--c) var(--c); background-repeat: no-repeat; box-shadow: inset 0 0 0 1px var(--bl); }
+.bk-arrow { --c: 7px; }
+.bk-arrow:hover:not(:disabled), .bk-gchip:hover { --bl: color-mix(in srgb, var(--text) 45%, transparent); border-color: transparent; }
+:is(.bk-arrow, .bk-gchip):active { --bl: var(--ph-you); transition: none; }
+.bk-gchip[aria-pressed="true"] { --c: 12px; --bl: transparent; color: var(--on-bulb-bold, #fff); background-color: var(--ph-you); }
+.bk-gchip.more { --bl: color-mix(in srgb, var(--ph-warn) 60%, transparent); color: var(--ph-warn); }
+.bk-skel i { --ph-k: 14px; border: 0; clip-path: var(--ph-cut); background: var(--ph-pnl); }

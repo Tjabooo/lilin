@@ -1,4 +1,21 @@
 {
+  "2026-12-15-books-explore": {
+    "title": "En lugnare Böcker-flik",
+    "items": {
+      "Discover in Books has a new look": {
+        "title": "Upptäck i Böcker har fått nytt utseende",
+        "text": "Upptäck i Böcker är upplagt som bokhandelns skyltbord: veckans mest lästa böcker i en rad du kan svepa i, veckans val bredvid topp 10 genom tiderna, samlingar som solfjädrar av omslag och varje genre som en knapp."
+      },
+      "Your library has shelves": {
+        "title": "Ditt bibliotek har hyllor",
+        "text": "Dina böcker visas med samma inramade omslag, med hur långt du har läst under varje. Filtrera på Läser, Inte påbörjade eller Klar, och serier visas som en hög med omslag."
+      },
+      "Show more and More buttons sit where they should": {
+        "title": "Visa fler och Mer sitter där de ska",
+        "text": "Knappen Visa fler under sökresultat och genrelistor är centrerad igen, och länken Mer under en boks beskrivning har inte längre ett stort mellanrum runt sig."
+      }
+    }
+  },
   "2026-12-15-wrong-film-subtitles": {
     "title": "Rätt undertexter och 4K direkt",
     "items": {

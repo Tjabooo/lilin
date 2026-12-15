@@ -74,7 +74,7 @@ export const READ_LANGS = [['eng', 'English'], ['swe', 'Svenska'], ['spa', 'Espa
   ['ukr', 'Українська'], ['tur', 'Türkçe'], ['ara', 'العربية'], ['jpn', '日本語'], ['chi', '中文'], ['kor', '한국어']];
 const SORT_KEY = 'lilin:books:sort';
 
-export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null }) {
+export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay }) {
   let active = false;
   let lib = null;            // /api/books/library
   let libErr = null;
@@ -84,6 +84,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let sort = ['recent', 'title', 'author'].includes(localStorage.getItem(SORT_KEY)) ? localStorage.getItem(SORT_KEY) : 'recent';
   let filter = '';
   let openSeriesKey = null;  // a series opened from the library grid
+  let shelfPick = 'all';     // the library's shelf: all | reading | unread | done
   const uploads = [];        // { name, pct, error } (files dropped on the tab)
   // Discover: Open Library's catalogue (src/book-catalogue.js). Nothing is searched until someone types.
   const cat = { home: null, err: null, busy: false, at: 0, since: 0 };
@@ -282,22 +283,22 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     window.scrollTo({ top: 0 });
   }
 
+  // Library tiles: the same framed tile as Discover, with your place in the book under the cover.
+  const placeLine = (b) => (b.progress?.done ? T('Finished') : b.progress?.percent >= 1 ? T('{0} % read', Math.round(b.progress.percent)) : undefined);
   function bookCard(b, { badge = null } = {}) {
-    return h('button', { type: 'button', class: 'bk-card', onclick: () => openBook(b) },
-      h('span', { class: 'bk-card-art' }, cover(b), badge ? h('b', { class: 'bk-pos' }, badge) : null),
-      b.progress && b.progress.percent >= 1 ? bar(b.progress.percent) : null,
-      h('b', { class: 'bk-card-title' }, b.title),
-      h('span', { class: 'bk-card-by' }, [stars(b), authorLine(b)].filter(Boolean).join(' · ') || ' '));
+    return tile(b, {
+      onClick: () => openBook(b),
+      meta: placeLine(b),
+      badge: badge ? h('b', { class: 'bk-pos' }, badge) : null,
+      progress: b.progress && b.progress.percent >= 1 && !b.progress.done ? bar(b.progress.percent) : null,
+    });
   }
   function seriesCard(g) {
     const read = g.books.filter((b) => b.progress?.done).length;
-    const backs = g.books.slice(0, 3);
-    return h('button', { type: 'button', class: 'bk-card bk-series-card', onclick: () => openSeriesView(g.key), 'aria-label': T('{0}, a series of {1} books', g.name, g.books.length) },
-      h('span', { class: 'bk-stack', 'data-n': String(backs.length) }, ...backs.map((b) => cover(b)).reverse(),
-        h('b', { class: 'bk-stack-n' }, T('{0} books', g.books.length))),
-      read ? bar((read / g.books.length) * 100) : null,
-      h('b', { class: 'bk-card-title' }, g.name),
-      h('span', { class: 'bk-card-by' }, [read ? T('{0} of {1} read', read, g.books.length) : null, g.authors[0]].filter(Boolean).join(' · ') || ' '));
+    return collection({
+      title: g.name, items: g.books, mark: String(g.books.length), onClick: () => openSeriesView(g.key),
+      caption: [T('{0} books', g.books.length), read ? T('{0} of {1} read', read, g.books.length) : g.authors[0]].filter(Boolean).join(' · '),
+    });
   }
 
   function seriesView(key) {
@@ -312,7 +313,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('p', { class: 'bk-note' }, [T('{0} books', g.books.length), g.authors.join(', '), read ? T('{0} of {1} read', read, g.books.length) : null].filter(Boolean).join(' · ')),
         next && next.format !== 'pdf' ? h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(next) },
           next.progress?.percent >= 1 ? T('Continue {0}', next.title) : T('Start reading {0}', next.title)) : null),
-      h('div', { class: 'bk-grid' }, g.books.map((b, i) => bookCard(b, { badge: b.seriesPos != null ? `#${b.seriesPos}` : `#${i + 1}` }))))];
+      h('div', { class: 'bk-tiles' }, g.books.map((b, i) => bookCard(b, { badge: b.seriesPos != null ? `#${b.seriesPos}` : `#${i + 1}` }))))];
   }
 
   function libraryView() {
@@ -348,6 +349,16 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (top.length) kids.push(h('div', { class: 'bk-lib-top' }, top));
     const q = filter.trim().toLowerCase();
     let list = lib.books.filter((b) => !q || b.title.toLowerCase().includes(q) || authorLine(b).toLowerCase().includes(q) || (b.series || '').toLowerCase().includes(q));
+    // Shelves: reading, not started, finished (only the ones with books on them, and only when there's a choice).
+    const stateOf = (b) => (b.progress?.done ? 'done' : b.progress?.percent >= 1 ? 'reading' : 'unread');
+    const counts = { all: list.length, reading: 0, unread: 0, done: 0 };
+    for (const b of list) counts[stateOf(b)]++;
+    const pick = shelfPick !== 'all' && counts[shelfPick] ? shelfPick : 'all';
+    const shelfKinds = [['all', T('All')], ['reading', T('Reading')], ['unread', T('Not started')], ['done', T('Finished')]].filter(([k]) => k === 'all' || counts[k]);
+    const shelves = shelfKinds.length > 2 ? h('div', { class: 'bk-shelves', role: 'group', 'aria-label': T('Shelves') }, shelfKinds.map(([k, label]) => h('button', {
+      type: 'button', class: 'bk-gchip', 'aria-pressed': String(pick === k), onclick: () => { shelfPick = k; render(); },
+    }, label, h('span', { class: 'bk-count' }, String(counts[k]))))) : null;
+    if (pick !== 'all') list = list.filter((b) => stateOf(b) === pick);
     const titleOf = (x) => (x.books ? x.name : x.title);
     const authorOf = (x) => (x.books ? x.authors[0] : x.authors[0]) || '￿';
     let items = libraryItems(list);
@@ -361,7 +372,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('label', { class: 'bk-filter-wrap' }, svg('search'), input),
         h('select', { class: 'bk-sort', 'aria-label': T('Sort'), onchange: (e) => { sort = e.target.value; try { localStorage.setItem(SORT_KEY, sort); } catch {} render(); } },
           ...[['recent', T('Recently added')], ['title', T('Title')], ['author', T('Author')]].map(([v, l]) => h('option', { value: v, selected: sort === v }, l)))),
-      items.length ? h('div', { class: 'bk-grid' }, items.map((x) => (x.books ? seriesCard(x) : bookCard(x))))
+      shelves,
+      items.length ? h('div', { class: 'bk-tiles' }, items.map((x) => (x.books ? seriesCard(x) : bookCard(x))))
         : h('p', { class: 'bk-note' }, T('Nothing in your library matches “{0}”.', filter))));
     return kids;
   }
@@ -512,64 +524,75 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     loadHome(true);
   }
 
-  function poster(c) {
-    return h('button', { type: 'button', class: 'mg-poster bk-poster', title: c.title, onclick: () => openWork(c) },
-      cover(c),
-      c.inLibrary ? h('b', { class: 'mg-badge' }, T('In library')) : null,
-      h('span', { class: 'mg-poster-title' }, c.title),
-      h('span', { class: 'mg-poster-sub' }, [stars(c), c.authors?.[0]].filter(Boolean).join(' · ') || ' '));
-  }
-  function railOf(title, ul, onAll = null) {
-    const all = onAll ? h('button', { type: 'button', class: 'see-all', onclick: onAll }, T('See all')) : null;
-    if (carousel) return carousel(title, ul, all);
-    return h('section', { class: 'mg-row' }, h('h3', { class: 'mg-h3' }, title, all), ul);
-  }
-  const rail = (title, items, onAll = null) => railOf(title, h('ul', { class: 'shelf-items mg-rail', tabindex: '0', 'aria-label': title }, items.map((c) => h('li', {}, poster(c)))), onAll);
+  // ---------- the Discover front page (ebi 12-15: oku.club's calm Explore page, in the house frame) ----------
+  // Framed tiles in sliding shelves, a pick of the week next to the all-time chart, collections as fanned covers
+  // and every genre as chips. Everything comes from the one /api/books/catalogue answer.
 
-  function heroOf(items) {
-    const track = h('div', { class: 'mg-hero-track' }, items.map((c, i) => h('article', { class: 'mg-hero-slide', 'aria-label': c.title },
-      c.cover ? h('img', { class: 'mg-hero-bg', src: c.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' }) : null,
-      h('div', { class: 'mg-hero-inner' },
-        h('button', { type: 'button', class: 'mg-hero-cover', onclick: () => openWork(c), 'aria-label': c.title }, cover(c, 'bk-cover bk-cover-lg')),
-        h('div', { class: 'mg-hero-text' },
-          h('p', { class: 'mg-kicker' }, [`#${i + 1} · ${T('Trending this week')}`, stars(c)].filter(Boolean).join(' · ')),
-          h('h3', { class: 'mg-hero-title' }, c.title),
-          c.authors?.length ? h('p', { class: 'mg-hero-latest' }, authorLine(c), c.year ? h('span', {}, ` · ${c.year}`) : null) : null,
-          c.description ? h('p', { class: 'mg-hero-desc' }, c.description) : null,
-          h('div', { class: 'mg-actions' },
-            h('button', { type: 'button', class: 'btn-primary', onclick: () => openWork(c) }, c.inLibrary ? T('Read') : T('View'))))))));
-    const step = (d) => track.scrollBy({ left: d * track.clientWidth, behavior: 'smooth' });
-    return h('section', { class: 'mg-hero bk-hero', 'aria-label': T('Trending this week') }, track,
-      h('button', { type: 'button', class: 'mg-hero-nav prev', 'aria-label': T('Previous'), onclick: () => step(-1) }, svg('prev')),
-      h('button', { type: 'button', class: 'mg-hero-nav next', 'aria-label': T('Next'), onclick: () => step(1) }, svg('next')));
-  }
-  function genreStrip(genres) {
-    const shown = genresOpen ? genres : genres.slice(0, 10);
-    return h('nav', { class: 'mg-genres-nav', 'aria-label': T('Genres') },
-      shown.map((g) => h('button', { type: 'button', class: 'mg-gchip', onclick: () => openList({ genre: g.id, title: g.name }) }, T(g.name))),
-      genres.length > 10 ? h('button', { type: 'button', class: 'mg-gchip more', 'aria-expanded': String(genresOpen), onclick: () => { genresOpen = !genresOpen; render(); } },
-        genresOpen ? T('Fewer') : T('More genres')) : null);
+  // A framed tile: the cover standing on a panel, the title and "by …" centred under it.
+  function tile(c, { onClick = () => openWork(c), meta, badge = null, progress = null, here = false } = {}) {
+    const line = meta === undefined ? [stars(c), c.year].filter(Boolean).join(' · ') : meta;
+    return h('button', { type: 'button', class: `bk-tile${here ? ' is-here' : ''}`, title: c.title, onclick: onClick, 'aria-current': here ? 'true' : null },
+      h('span', { class: 'bk-tile-stage' }, cover(c, 'bk-cover bk-tile-cover'), badge,
+        c.inLibrary && !progress ? h('span', { class: 'bk-have', title: T('In library'), 'aria-label': T('In library') }, svg('check')) : null),
+      progress,
+      h('span', { class: 'bk-tile-text' },
+        h('b', { class: 'bk-tile-title' }, c.title),
+        h('span', { class: 'bk-tile-by' }, c.authors?.[0] ? T('by {0}', c.authors[0]) : ' '),
+        line ? h('span', { class: 'bk-tile-meta' }, line) : null));
   }
 
-  // The front page: blocks side by side, each its own shape, not one row under the other. The week's cover books
-  // with the all-time chart beside them; trending as a lead book and a grid with the genre menu beside it; a genre
-  // shelf with its tabs down the side; and three short lists (series to start, quick reads, older books).
+  // A shelf that slides sideways: heading on the left, arrows on the right (they grey out at either end).
+  function shelfOf(kicker, title, kids, { cls = '', all = null } = {}) {
+    const track = h('ul', { class: `bk-track ${cls}`.trim(), tabindex: '0', 'aria-label': title }, kids.map((x) => h('li', {}, x)));
+    const step = (d) => track.scrollBy({ left: d * Math.max(240, track.clientWidth * 0.8), behavior: 'smooth' });
+    const prev = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Previous in {0}', title), onclick: () => step(-1) }, svg('prev'));
+    const next = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Next in {0}', title), onclick: () => step(1) }, svg('next'));
+    const sync = () => {
+      if (!track.isConnected) return;
+      prev.disabled = track.scrollLeft < 4;
+      next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
+    };
+    track.addEventListener('scroll', sync, { passive: true });
+    requestAnimationFrame(sync);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(track);
+    return h('section', { class: 'bk-shelf2', 'aria-label': title },
+      blockHead(kicker, title, h('div', { class: 'bk-arrows' }, all, prev, next)), track);
+  }
+
+  // A collection: its name over three covers fanned out of the card's bottom edge, a numbered mark on the edge
+  // and what it is under the card.
+  function collection({ title, caption, items, onClick, n = 1, mark = String(n).padStart(2, '0') }) {
+    const picks = [...items.filter((c) => c.cover), ...items.filter((c) => !c.cover)].slice(0, 3);
+    return h('button', { type: 'button', class: 'bk-coll', onclick: onClick, 'aria-label': `${title}, ${caption}` },
+      h('span', { class: 'bk-coll-box' },
+        h('span', { class: 'bk-coll-title' }, title),
+        h('span', { class: 'bk-coll-fan', 'data-n': String(picks.length) }, picks.map((c) => cover(c, 'bk-cover bk-coll-cover')))),
+      h('span', { class: 'bk-coll-mark', 'aria-hidden': 'true' }, mark),
+      h('span', { class: 'bk-coll-cap' }, caption));
+  }
+
   function homeBody() {
     const d = cat.home;
     if (!d) {
       if (cat.err) return [h('div', { class: 'bk-empty' }, h('p', {}, cat.err), h('button', { type: 'button', class: 'chip', onclick: () => loadHome(true) }, T('Try again')))];
       if (!cat.busy) loadHome();
-      return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.home(), cat.since || Date.now())), h('div', { class: 'mg-skel-hero' })];
+      return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.home(), cat.since || Date.now())), h('div', { class: 'bk-skel' }, Array.from({ length: 6 }, () => h('i')))];
     }
     const out = [];
-    if (d.hero.length || d.top.length) out.push(h('div', { class: 'bk-front' }, d.hero.length ? heroOf(d.hero) : null, d.top.length ? chartOf(d.top) : null));
-    const shown = new Set(d.hero.map((c) => c.id));
-    const trend = d.trending.filter((c) => !shown.has(c.id));
-    if (trend.length >= 3) out.push(h('div', { class: 'bk-split' }, trendingOf(trend), genreMenu(d.genres)));
-    else out.push(genreStrip(d.genres));
-    if (d.rows.length) out.push(genreShelf(d.rows));
-    const lists = quickLists(d);
-    if (lists) out.push(lists);
+    // This week: the cover books first, then the rest of the week's chart, each book once.
+    const seen = new Set();
+    const week = [...d.hero, ...d.trending].filter((c) => !seen.has(c.id) && seen.add(c.id));
+    if (week.length) out.push(shelfOf(T('This week'), T('Most read this week'), week.slice(0, 20).map((c) => tile(c))));
+    // The pick of the week beside the all-time chart.
+    const lead = pickOf(week);
+    if (lead || d.top.length) out.push(h('div', { class: 'bk-duo' }, lead ? leadOf(lead, week) : null, d.top.length ? chartOf(d.top) : null));
+    // Collections: the genre shelves and a few lists picked out of the page.
+    const colls = [
+      ...d.rows.filter((r) => r.items.length >= 3).map((r) => ({ title: T(r.title), caption: T('Genre · most read'), items: r.items, onClick: () => openList({ genre: r.id, title: r.title }) })),
+      ...quickLists(d).map(([title, caption, items]) => ({ title, caption, items, onClick: () => openList({ title, items, note: caption }) })),
+    ];
+    if (colls.length) out.push(shelfOf(T('Collections'), T('Shelves to browse'), colls.map((x, i) => collection({ ...x, n: i + 1 })), { cls: 'bk-track-coll' }));
+    if (d.genres.length) out.push(genreCloud(d.genres));
     out.push(h('p', { class: 'bk-note bk-credit' }, T('Covers, ratings and charts from Open Library.')));
     return out;
   }
@@ -578,26 +601,24 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     h('div', {}, kicker ? h('p', { class: 'bk-kicker' }, kicker) : null, h('h3', { class: 'bk-block-title' }, title)), extra);
   const ratingLine = (c) => (c.rating ? [`★ ${c.rating.toFixed(1)}`, c.ratings >= 5 ? T('{0} ratings', count(c.ratings)) : null].filter(Boolean).join(' · ') : null);
 
-  // Top 10 of all time as a ranked list beside the cover books (the first three with their covers).
+  // Top 10 of all time as a ranked list (the first three with their covers).
   function chartOf(items) {
     return h('aside', { class: 'bk-chart', 'aria-label': T('Most read of all time') },
       blockHead(T('Top 10'), T('Most read of all time')),
       h('ol', { class: 'bk-chart-list' }, items.slice(0, 10).map((c, i) => h('li', {},
         h('button', { type: 'button', class: `bk-chart-row${i < 3 ? ' is-top' : ''}`, onclick: () => openWork(c) },
-          h('b', { class: 'bk-rank' }, String(i + 1)),
-          i < 3 ? cover(c, 'bk-cover bk-cover-xs') : null,
+          h('b', { class: 'bk-rank' }, String(i + 1).padStart(2, '0')),
+          cover(c, 'bk-cover bk-cover-xs'),
           h('span', { class: 'bk-chart-text' },
             h('span', { class: 'bk-chart-title' }, c.title),
-            h('span', { class: 'bk-chart-by' }, [c.authors?.[0], i < 3 && c.readers ? T('{0} readers', count(c.readers)) : null].filter(Boolean).join(' · ') || ' ')),
+            h('span', { class: 'bk-chart-by' }, [c.authors?.[0], c.readers ? T('{0} readers', count(c.readers)) : null].filter(Boolean).join(' · ') || ' ')),
           c.inLibrary ? h('span', { class: 'bk-have', title: T('In library'), 'aria-label': T('In library') }, svg('check')) : null)))));
   }
 
-  // Trending: the best rated of the week as a big card (its blurb fills in when it comes), the rest as a grid.
+  // The pick of the week: the best rated of the week's books (with enough ratings to mean something).
+  const pickOf = (items) => items.filter((c) => c.rating && c.ratings >= 10).sort((a, b) => b.rating - a.rating)[0] || items[0] || null;
   const blurbs = new Map();
-  function trendingOf(items) {
-    const rated = items.filter((c) => c.rating && c.ratings >= 10).sort((a, b) => b.rating - a.rating)[0];
-    const lead = rated || items[0];
-    const rest = items.filter((c) => c !== lead).slice(0, 8);
+  function leadOf(lead) {
     const desc = h('p', { class: 'bk-lead-desc' }, blurbs.get(lead.id) || '');
     if (!blurbs.has(lead.id)) {
       blurbs.set(lead.id, '');
@@ -608,67 +629,41 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }).catch(() => {});
     }
     const facts = [lead.year, lead.pages ? T('{0} pages', lead.pages) : null, lead.series].filter(Boolean);
-    return h('section', { class: 'bk-trend', 'aria-label': T('Trending this week') },
-      blockHead(T('This week'), T('Trending this week')),
-      h('article', { class: 'bk-lead', 'data-id': lead.id, style: `--bk-hue:${hueOf(lead.title)}` },
+    return h('article', { class: 'bk-lead', 'data-id': lead.id, style: `--bk-hue:${hueOf(lead.title)}` },
+      blockHead(T('Pick of the week'), T('Best rated this week')),
+      h('div', { class: 'bk-lead-main' },
         h('button', { type: 'button', class: 'bk-lead-art', onclick: () => openWork(lead), 'aria-label': lead.title }, cover(lead, 'bk-cover bk-cover-lg')),
         h('div', { class: 'bk-lead-body' },
-          h('p', { class: 'bk-kicker' }, rated ? T('Best rated this week') : T('Most read this week')),
           h('h3', { class: 'bk-lead-title' }, lead.title),
-          lead.authors?.length ? h('p', { class: 'bk-lead-by' }, authorLine(lead)) : null,
+          lead.authors?.length ? h('p', { class: 'bk-lead-by' }, T('by {0}', authorLine(lead))) : null,
           ratingLine(lead) ? h('p', { class: 'bk-lead-rating' }, ratingLine(lead)) : null,
           desc,
           facts.length ? h('p', { class: 'bk-lead-facts' }, facts.map((x) => h('span', {}, String(x)))) : null,
-          h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'btn-primary', onclick: () => openWork(lead) }, lead.inLibrary ? T('Read') : T('View'))))),
-      h('div', { class: 'mg-grid bk-trend-grid' }, rest.map(poster)));
+          h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'btn-primary', onclick: () => openWork(lead) }, lead.inLibrary ? T('Read') : T('View'))))));
   }
 
-  // Every genre, as a menu down the side (chips on a phone).
-  function genreMenu(genres) {
-    return h('aside', { class: 'bk-gmenu', 'aria-label': T('Genres') },
-      blockHead(null, T('Genres')),
-      h('ul', {}, genres.map((g) => h('li', {}, h('button', { type: 'button', class: 'bk-gmenu-item', onclick: () => openList({ genre: g.id, title: g.name }) },
-        h('span', {}, T(g.name)), svg('next'))))));
+  // Every genre as chips, the first ten until More.
+  function genreCloud(genres) {
+    const shown = genresOpen ? genres : genres.slice(0, 14);
+    return h('section', { class: 'bk-genres', 'aria-label': T('Genres') },
+      blockHead(T('Browse'), T('Every genre')),
+      h('div', { class: 'bk-genre-cloud' },
+        shown.map((g) => h('button', { type: 'button', class: 'bk-gchip', onclick: () => openList({ genre: g.id, title: g.name }) }, T(g.name))),
+        genres.length > 14 ? h('button', { type: 'button', class: 'bk-gchip more', 'aria-expanded': String(genresOpen), onclick: () => { genresOpen = !genresOpen; render(); } },
+          genresOpen ? T('Fewer') : T('More genres')) : null));
   }
 
-  // The front page's genres as one shelf with tabs down the side; a tab swaps the books in place.
-  let shelfGenre = null;
-  function genreShelf(rows) {
-    const r = rows.find((x) => x.id === shelfGenre) || rows[0];
-    const el = h('section', { class: 'bk-shelf', 'aria-label': T('Shelves by genre') },
-      h('div', { class: 'bk-shelf-tabs', role: 'tablist', 'aria-label': T('Shelves by genre') },
-        h('p', { class: 'bk-kicker' }, T('Shelves by genre')),
-        rows.map((x) => h('button', {
-          type: 'button', role: 'tab', class: 'bk-shelf-tab', 'aria-selected': String(x === r),
-          onclick: () => { if (x === r) return; shelfGenre = x.id; el.replaceWith(genreShelf(rows)); },
-        }, h('span', {}, T(x.title)), h('img', { src: x.items.find((c) => c.cover)?.cover || '', alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.remove() })))),
-      h('div', { class: 'bk-shelf-body', role: 'tabpanel' },
-        h('div', { class: 'bk-block-head' },
-          h('h3', { class: 'bk-block-title' }, T('Most read in {0}', T(r.title).toLowerCase())),
-          h('button', { type: 'button', class: 'see-all', onclick: () => openList({ genre: r.id, title: r.title }) }, T('See all'))),
-        h('div', { class: 'mg-grid bk-shelf-grid' }, r.items.slice(0, 10).map(poster))));
-    return el;
-  }
-
-  // Three short lists picked out of everything on the page.
+  // Lists picked out of everything on the page: [title, caption, items].
   function quickLists(d) {
     const seen = new Set(), pool = [];
-    for (const c of [...d.trending, ...d.top, ...d.rows.flatMap((r) => r.items)]) if (!seen.has(c.id)) { seen.add(c.id); pool.push(c); }
+    for (const c of [...d.hero, ...d.trending, ...d.top, ...d.rows.flatMap((r) => r.items)]) if (!seen.has(c.id)) { seen.add(c.id); pool.push(c); }
     const best = (a, b) => (b.rating || 0) - (a.rating || 0);
-    const lists = [
-      [T('Series to start'), T('Book one, more waiting'), pool.filter((c) => c.series && c.seriesPos === 1).sort(best), (c) => c.series],
-      [T('Quick reads'), T('Under 250 pages'), pool.filter((c) => c.pages && c.pages < 250).sort(best), (c) => T('{0} pages', c.pages)],
-      [T('Stood the test of time'), T('Written before 1960'), pool.filter((c) => c.year && c.year < 1960).sort(best), (c) => String(c.year)],
+    return [
+      [T('Series to start'), T('Book one, more waiting'), pool.filter((c) => c.series && c.seriesPos === 1).sort(best)],
+      [T('Quick reads'), T('Under 250 pages'), pool.filter((c) => c.pages && c.pages < 250).sort(best)],
+      [T('Stood the test of time'), T('Written before 1960'), pool.filter((c) => c.year && c.year < 1960).sort(best)],
+      [T('Loved by readers'), T('Rated 4 or more'), pool.filter((c) => c.rating >= 4 && c.ratings >= 25).sort(best)],
     ].filter(([, , items]) => items.length >= 3);
-    if (!lists.length) return null;
-    return h('div', { class: 'bk-lists' }, lists.map(([title, kicker, items, meta]) => h('section', { class: 'bk-list', 'aria-label': title },
-      blockHead(kicker, title),
-      h('ol', {}, items.slice(0, 5).map((c) => h('li', {}, h('button', { type: 'button', class: 'bk-list-row', onclick: () => openWork(c) },
-        cover(c, 'bk-cover bk-cover-xs'),
-        h('span', { class: 'bk-chart-text' },
-          h('span', { class: 'bk-chart-title' }, c.title),
-          h('span', { class: 'bk-chart-by' }, c.authors?.[0] || ' '),
-          h('span', { class: 'bk-list-meta' }, [meta(c), c.rating ? `★ ${c.rating.toFixed(1)}` : null].filter(Boolean).join(' · '))))))))));
   }
 
   function searchBody() {
@@ -677,14 +672,16 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query)))];
     return [h('section', { class: 'bk-section' },
       h('h3', { class: 'bk-h3' }, T('Results for “{0}”', query)),
-      h('div', { class: 'mg-grid bk-disc-grid' }, results.items.map(poster)),
-      results.more ? h('div', { class: 'bk-more' }, h('button', { type: 'button', class: 'chip', disabled: searching, onclick: moreResults }, searching ? T('Loading…') : T('Show more'))) : null)];
+      h('div', { class: 'bk-tiles' }, results.items.map((c) => tile(c))),
+      results.more ? h('div', { class: 'bk-more-row' }, h('button', { type: 'button', class: 'chip', disabled: searching, onclick: moreResults }, searching ? T('Loading…') : T('Show more'))) : null)];
   }
 
   // A genre's See all: sorted by most popular, trending or top rated, more as you scroll.
   function openList(spec) {
     const y = window.scrollY;
-    const L = { ...spec, sort: 'popular', items: [], page: 0, more: true, busy: false, error: null };
+    // A list picked out of the front page (spec.items) is shown as it is: no paging, no sort.
+    const L = spec.items ? { ...spec, fixed: true, sort: null, items: [...spec.items], page: 1, more: false, busy: false, error: null }
+      : { ...spec, sort: 'popular', items: [], page: 0, more: true, busy: false, error: null };
     list = L;
     pushOverlay(() => { if (list === L) { list = null; listIO?.disconnect(); render(); requestAnimationFrame(() => window.scrollTo({ top: y })); } });
     render();
@@ -693,7 +690,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
   async function loadList() {
     const L = list;
-    if (!L || L.busy || !L.more) return;
+    if (!L || L.fixed || L.busy || !L.more) return;
     L.busy = true; render();
     const page = L.page + 1, s = L.sort;
     try {
@@ -711,12 +708,13 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const kids = [h('div', { class: 'mg-list-head' },
       h('button', { type: 'button', class: 'back-link mg-back', onclick: () => closeTopOverlay() }, T('Discover')),
       h('h2', { class: 'mg-list-title' }, T(L.title)),
-      h('div', { class: 'mg-chips', role: 'group', 'aria-label': T('Sort') },
+      L.note ? h('p', { class: 'bk-note' }, L.note) : null,
+      L.fixed ? null : h('div', { class: 'mg-chips', role: 'group', 'aria-label': T('Sort') },
         [['popular', T('Most popular')], ['trending', T('Trending')], ['rated', T('Top rated')]].map(([v, label]) => h('button', {
           type: 'button', class: 'mg-chip small', 'aria-pressed': String(L.sort === v),
           onclick: () => { if (L.sort === v) return; Object.assign(L, { sort: v, items: [], page: 0, more: true, error: null, busy: false }); loadList(); },
         }, label))))];
-    if (L.items.length) kids.push(h('div', { class: 'mg-grid bk-disc-grid' }, L.items.map(poster)));
+    if (L.items.length) kids.push(h('div', { class: 'bk-tiles' }, L.items.map((c) => tile(c))));
     if (L.error) kids.push(h('div', { class: 'bk-empty' }, h('p', {}, L.error), h('button', { type: 'button', class: 'chip', onclick: () => { L.error = null; loadList(); } }, T('Try again'))));
     else if (L.busy) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Loading…')));
     else if (!L.items.length) kids.push(h('div', { class: 'bk-empty' }, h('p', {}, T('Nothing here yet.'))));
@@ -724,7 +722,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const more = h('button', { type: 'button', class: 'chip mg-more', onclick: () => loadList() }, T('Show more'));
       listIO = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { listIO.disconnect(); loadList(); } }, { rootMargin: '600px 0px' });
       requestAnimationFrame(() => { if (more.isConnected) listIO.observe(more); });
-      kids.push(h('div', { class: 'bk-more' }, more));
+      kids.push(h('div', { class: 'bk-more-row' }, more));
     }
     return kids;
   }
@@ -935,10 +933,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         if (others.length) {
           kids.push(h('section', { class: 'bk-pad bk-s-series' },
             h('h3', { class: 'bk-h3' }, T('More in {0}', d.series)),
-            h('div', { class: 'bk-s-row' }, d.seriesBooks.map((x) => h('button', { type: 'button', class: `mg-poster bk-poster${x.id === c.id ? ' is-here' : ''}`, disabled: x.id === c.id, onclick: () => openWork(x) },
-              h('span', { class: 'bk-card-art' }, cover(x), x.seriesPos != null ? h('b', { class: 'bk-pos' }, `#${x.seriesPos}`) : null),
-              h('span', { class: 'mg-poster-title' }, x.title),
-              h('span', { class: 'mg-poster-sub' }, [stars(x), x.year].filter(Boolean).join(' · ') || ' '))))));
+            h('div', { class: 'bk-s-row' }, d.seriesBooks.map((x) => tile(x, {
+              here: x.id === c.id, onClick: x.id === c.id ? () => {} : () => openWork(x),
+              badge: x.seriesPos != null ? h('b', { class: 'bk-pos' }, `#${x.seriesPos}`) : null,
+            })))));
         }
       }
       return kids;
