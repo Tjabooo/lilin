@@ -811,8 +811,9 @@ export async function progress(user, { chapterId, page: at, pages, pos }) {
   const done = total > 0 && p >= total - 1;
   const within = Math.max(0, Math.min(1, Number(pos) || 0));
   const before = db().prepare('SELECT done FROM manga_read WHERE user_id = ? AND chapter_id = ?').get(user.id, id);
-  // Activity gets one line per sitting with a series (the first chapter opened after 6 quiet hours), not one per chapter.
-  const sitting = !before && !db().prepare('SELECT 1 FROM manga_read WHERE user_id = ? AND manga_id = ? AND at > ?').get(user.id, info.mangaId, Date.now() - 6 * HOUR);
+  // Activity gets one line per sitting with a series (the first save after 6 quiet hours), not one per chapter. Any
+  // chapter counts, even one opened before (ebi 2026-12-15: picking Punpun back up on a chapter she'd opened logged nothing).
+  const sitting = !db().prepare('SELECT 1 FROM manga_read WHERE user_id = ? AND manga_id = ? AND at > ?').get(user.id, info.mangaId, Date.now() - 6 * HOUR);
   db().prepare(`INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, pos, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, chapter_id) DO UPDATE SET page = excluded.page, pages = excluded.pages, done = MAX(done, excluded.done), pos = excluded.pos, at = excluded.at`)
     .run(user.id, info.mangaId, id, p, total, done ? 1 : 0, within, Date.now());
