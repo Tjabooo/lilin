@@ -309,7 +309,12 @@ export function rankCopies(results, book) {
     if (by === 2 && (book.authors || []).length && !exact) return; // no author to check: only the exact title will do
     if (!exact && by !== 0) return; // a longer title ("Frankenstein Remade") needs the right author for sure
     const extra = norm(r.title).split(' ').filter((t) => !own.has(t)).join(' ');
-    const off = NOT_THE_BOOK.test(extra) ? 1 : 0;
+    // Other people named before the writer ("Nussbaum; Gleason; Goldsmith; Orwell" on "Nineteen Eighty-Four: Orwell
+    // and Our Future") make it a book about the book: never with a subtitle, last resort without one.
+    const people = (r.authors || []).flatMap((a) => String(a || '').split(/;|&|\band\b/)).filter((p) => norm(p).trim());
+    const led = people.length < 2 || authorFit([people[0]], book.authors) >= 0;
+    if (!led && extra) return;
+    const off = NOT_THE_BOOK.test(extra) || !led ? 1 : 0;
     out.push({ r, k: off * 10000 + (by === 1 ? 1000 : by === 2 ? 2000 : 0) + (exact ? 0 : 100) + (rank[r.format] ?? 3) * 10 + Math.min(i, 9) / 10 });
   });
   return out.sort((a, b) => a.k - b.k);

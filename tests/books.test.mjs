@@ -394,6 +394,16 @@ test('a copy by someone else with the same surname, or a spin-off, is not the bo
   assert.equal(pickCopy([r('long', 'Frankenstein or The Modern Prometheus', ['Shelley, M. W.'])], book).id, 'long');
 });
 
+test('a book about the book (others named before the writer) is not the book', () => {
+  const book = { title: 'Nineteen Eighty-Four', authors: ['George Orwell'] };
+  const r = (id, title, authors, format = 'epub') => ({ id, title, authors, format, download_url: `http://x/${id}` });
+  const essays = r('essays', 'Nineteen eighty-four: Orwell and our future', ['Nussbaum, Martha Craven;Gleason, Abbott;Goldsmith, Jack;Orwell, George']);
+  assert.equal(pickCopy([essays], book), null);
+  assert.equal(pickCopy([essays, r('novel', 'Nineteen Eighty-Four', ['Orwell, George'])], book).id, 'novel');
+  assert.equal(pickCopy([r('ed', 'Nineteen Eighty-Four', ['Smith, Jane;Orwell, George']), r('novel', 'Nineteen Eighty-Four', ['Orwell, George'], 'pdf')], book).id, 'novel', 'the writer first wins');
+  assert.equal(pickCopy([r('with', 'Nineteen Eighty-Four', ['Orwell, George;Pimlott, Ben'])], book).id, 'with', 'an introducer after the writer is fine');
+});
+
 test('Project Gutenberg OPDS search results become book records (classics come from Gutenberg first)', async () => {
   const { parseGutenbergOpds } = await import('../src/book-sources.js');
   const xml = `<feed><entry><id>https://www.gutenberg.org/ebooks/search.opds/?sort_order=title</id><title>Sort Alphabetically</title></entry>
