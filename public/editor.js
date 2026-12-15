@@ -50,6 +50,9 @@ const ICON = {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  select: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/><path d="m5.5 7 1.3 1.3L9 6M15.5 17l1.3 1.3L19 16M13.5 7h7M3.5 17h7"/>',
+  merge: '<path d="M3 6h5l4 6-4 6H3M21 6h-5l-4 6 4 6h5"/>',
+  unmerge: '<path d="M3 6h4l3 6-3 6H3M21 6h-4l-3 6 3 6h4"/><path d="M12 4v3M12 17v3"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -213,7 +216,9 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     const peakData = new Map(); // key -> { rate, peaks } (or a Promise)
     const songs = new Map();    // song id -> song
     let library = null;         // /api/clips
-    let sel = null;             // { kind: 'video' | 'music', uid }
+    let sel = null;             // { kind: 'video' | 'music', uid }: the one the inspector shows
+    let many = new Set();       // video uids picked together (Ctrl/Shift-click, Select mode, or a merged block)
+    let pickMode = false;       // Select button: taps add and remove cuts (phones have no Ctrl)
     let playhead = 0, playing = false, cur = -1, live = 0;
     let pps = 40, snapOn = true, mediaTab = 'clips', mediaQuery = '';
     const undo = [], redo = [];
@@ -237,6 +242,31 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       for (const lane of P.lanes) { const it = lane.items.find((x) => x.uid === sel.uid); if (it) return { kind: 'music', item: it, lane }; }
       return null;
     };
+    // Merged cuts: neighbours sharing v.group sit together and move as one block.
+    const groupRun = (i) => {
+      const g = P.video[i]?.group;
+      let a = i, b = i;
+      if (g) { while (a > 0 && P.video[a - 1].group === g) a--; while (b < P.video.length - 1 && P.video[b + 1].group === g) b++; }
+      return [a, b];
+    };
+    function normGroups() { // a group is one unbroken run of two or more
+      const seen = new Set();
+      for (let i = 0; i < P.video.length;) {
+        const g = P.video[i].group;
+        let j = i;
+        if (g) {
+          while (j + 1 < P.video.length && P.video[j + 1].group === g) j++;
+          if (j === i) delete P.video[i].group;
+          else if (seen.has(g)) { const n = newId(); for (let x = i; x <= j; x++) P.video[x].group = n; }
+          seen.add(g);
+        }
+        i = j + 1;
+      }
+    }
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    // b carries on exactly where a stopped, with the same settings: one clip again
+    const seamless = (a, b) => a.clip === b.clip && Math.abs(a.out - b.in) < 0.002 && a.volume === b.volume && a.cam === b.cam && same(a.framing, b.framing) && same(a.tracks, b.tracks);
+    const isSel = (uid) => sel?.uid === uid || many.has(uid);
     const snapshot = () => JSON.stringify({ ...P, render: undefined });
     const remember = () => { undo.push(snapshot()); if (undo.length > 200) undo.shift(); redo.length = 0; };
     function restore(from, to) {
@@ -253,11 +283,14 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       const before = snapshot();
       remember();
       const msg = fn();
+      normGroups();
       if (snapshot() === before) { undo.pop(); if (typeof msg === 'string') toast(msg); return; }
       changed();
     }
     function changed({ inspector = true } = {}) {
       playhead = clamp(playhead, 0, total());
+      const ids = new Set(P.video.map((v) => v.uid));
+      for (const u of many) if (!ids.has(u)) many.delete(u);
       drawTimeline();
       if (inspector) drawInspector();
       if (!playing) showFrame(playhead);
@@ -673,16 +706,26 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     const snapBtn = btn('magnet', T('Snap to edges and the playhead'), () => { snapOn = !snapOn; snapBtn.classList.toggle('is-on', snapOn); snapBtn.setAttribute('aria-pressed', String(snapOn)); }, 'is-on');
     snapBtn.setAttribute('aria-pressed', 'true');
     const toolBtn = (name, label, hint, fn) => h('button', { type: 'button', class: 'ed-tool', title: hint, onclick: fn }, ico(name), h('span', {}, label));
+    const pickBtn = toolBtn('select', T('Select'), T('Tap cuts to pick several (or Ctrl- and Shift-click them)'), () => { pickMode = !pickMode; drawPick(); });
+    const mergeBtn = toolBtn('merge', T('Merge'), T('Merge the picked cuts into one block that moves as one (Ctrl+G)'), () => mergeSel());
+    function drawPick() {
+      pickBtn.classList.toggle('is-on', pickMode); pickBtn.setAttribute('aria-pressed', String(pickMode));
+      lanesEl.classList.toggle('is-picking', pickMode);
+      const n = pickedUnits().size, merged = n > 1 && picked().every((v) => v.group) && new Set(picked().map((v) => v.group)).size === 1;
+      mergeBtn.hidden = n < 2 || merged;
+      mergeBtn.querySelector('span:not(.ed-ico)').textContent = n > 1 ? T('Merge {0}', n) : T('Merge');
+    }
     const toolbar = h('div', { class: 'ed-toolbar' },
       toolBtn('split', T('Split'), T('Split at the playhead (S)'), () => splitHere()),
       toolBtn('start', T('Start here'), T('Cut the part before the playhead ([)'), () => trimHere('start')),
       toolBtn('end', T('End here'), T('Cut the part after the playhead (])'), () => trimHere('end')),
       toolBtn('trash', T('Delete'), T('Delete the selected part (Del)'), () => deleteHere()),
+      pickBtn, mergeBtn,
       h('span', { class: 'ed-top-gap' }),
       snapBtn,
       btn('zoomOut', T('Zoom out (−)'), () => zoomBy(1 / 1.4)), zoomRange, btn('zoomIn', T('Zoom in (+)'), () => zoomBy(1.4)),
       btn('fit', T('Fit the whole edit'), () => fitZoom()));
-    const keysHint = h('p', { class: 'ed-keys muted' }, T('Space play · S split · Del delete · [ ] start or end here · ← → 1 s · , . one frame · N P game events · Ctrl+Z undo · + − zoom'));
+    const keysHint = h('p', { class: 'ed-keys muted' }, T('Space play · S split · Del delete · [ ] start or end here · Ctrl/Shift-click pick several · Ctrl+G merge · ← → 1 s · , . one frame · N P game events · Ctrl+Z undo · + − zoom'));
     const tl = h('section', { class: 'ed-tl' }, toolbar, tlBody, keysHint);
     zoomRange.addEventListener('input', () => setZoom(Math.exp(Number(zoomRange.value))));
 
@@ -741,7 +784,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
 
     function videoBlock(v, s) {
       const k = clipInfo(v.clip), len = v.out - v.in, width = len * pps;
-      const b = h('div', { class: `ed-block ed-vblock${sel?.uid === v.uid ? ' is-sel' : ''}${k?.missing ? ' is-missing' : ''}`, style: `left:${s * pps}px;width:${width}px`, 'data-uid': v.uid });
+      const i = P.video.indexOf(v), [ga, gb] = groupRun(i), grouped = gb > ga;
+      const b = h('div', { class: `ed-block ed-vblock${isSel(v.uid) ? ' is-sel' : ''}${k?.missing ? ' is-missing' : ''}${grouped ? ` in-group${i === ga ? ' g-start' : ''}${i === gb ? ' g-end' : ''}` : ''}`, style: `left:${s * pps}px;width:${width}px`, 'data-uid': v.uid });
       const tiles = h('div', { class: 'ed-tiles' });
       const idx = strip(v.clip), ar = k?.width && k?.height ? k.width / k.height : 16 / 9;
       const th = 46, tw = Math.max(24, th * ar), n = Math.min(400, Math.max(1, Math.ceil(width / tw)));
@@ -769,7 +813,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       if (pk) requestAnimationFrame(() => drawWave(wave, pk, v.in, v.out, width, 16));
       const marks = (k?.events || []).filter((e) => e.t >= v.in && e.t <= v.out).map((e) => h('i', { class: `ed-ev is-${e.type === 'kill' ? 'kill' : e.type === 'death' ? 'death' : 'other'}`, style: `left:${(e.t - v.in) * pps}px`, title: `${e.label} · ${fmtT(e.t)}` }));
       b.append(tiles, wave, ...marks,
-        h('span', { class: 'ed-block-label' }, v.cam && k?.cam ? ico('camera') : null, h('span', {}, v.title || T('Clip')), h('small', {}, fmtLen(len))),
+        h('span', { class: 'ed-block-label' }, grouped && i === ga ? ico('link', 'ed-link') : null, v.cam && k?.cam ? ico('camera') : null, h('span', {}, v.title || T('Clip')), h('small', {}, fmtLen(len))),
         h('span', { class: 'ed-handle is-l', title: T('Drag to trim the start') }), h('span', { class: 'ed-handle is-r', title: T('Drag to trim the end') }));
       b.addEventListener('pointerdown', (e) => onVideoDown(e, v, b));
       return b;
@@ -801,11 +845,76 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       drawHeads();
       drawHead();
     }
-    const markSelected = () => { for (const b of lanesEl.querySelectorAll('.ed-block')) b.classList.toggle('is-sel', b.dataset.uid === sel?.uid); };
+    const markSelected = () => {
+      for (const b of lanesEl.querySelectorAll('.ed-block')) b.classList.toggle('is-sel', b.classList.contains('ed-vblock') ? isSel(b.dataset.uid) : b.dataset.uid === sel?.uid);
+      lanesEl.classList.toggle('is-piece', many.size === 1);
+    };
     function select(kind, uid) {
-      if (sel?.uid === uid) return;
+      if (sel?.uid === uid && many.size <= 1) return;
       sel = uid ? { kind, uid } : null;
-      markSelected(); drawInspector();
+      many = new Set(kind === 'video' && uid ? [uid] : []);
+      markSelected(); drawInspector(); drawPick();
+    }
+    const unitUids = (i) => { const [a, b] = groupRun(i); return P.video.slice(a, b + 1).map((x) => x.uid); };
+    // how: 'one' = this cut (its whole merged block) · 'toggle' = add or remove it · 'range' = everything from the last pick · 'piece' = just this cut inside a block
+    function selectVideo(v, how = 'one') {
+      const i = P.video.indexOf(v);
+      if (i < 0) return;
+      if (how === 'toggle') {
+        const unit = unitUids(i);
+        if (many.has(v.uid)) { for (const u of unit) many.delete(u); if (sel?.uid && !many.has(sel.uid)) sel = many.size ? { kind: 'video', uid: [...many].at(-1) } : null; }
+        else { if (sel?.kind !== 'video') many.clear(); else if (sel && !many.size) many.add(sel.uid); for (const u of unit) many.add(u); sel = { kind: 'video', uid: v.uid }; }
+      } else if (how === 'range' && sel?.kind === 'video' && P.video.some((x) => x.uid === sel.uid)) {
+        const j = P.video.findIndex((x) => x.uid === sel.uid);
+        const a = groupRun(Math.min(i, j))[0], b = groupRun(Math.max(i, j))[1];
+        many = new Set(P.video.slice(a, b + 1).map((x) => x.uid));
+      } else if (how === 'piece') { many = new Set([v.uid]); sel = { kind: 'video', uid: v.uid }; }
+      else { many = new Set(unitUids(i)); sel = { kind: 'video', uid: v.uid }; }
+      markSelected(); drawInspector(); drawPick();
+    }
+    const picked = () => P.video.filter((v) => many.has(v.uid));
+    // everything picked, whole merged blocks included, in timeline order
+    function pickedUnits() {
+      const pick = new Set();
+      P.video.forEach((v, i) => { if (many.has(v.uid)) for (const u of unitUids(i)) pick.add(u); });
+      return pick;
+    }
+    function mergeSel() {
+      let note = '';
+      act(() => {
+        const pick = pickedUnits();
+        if (pick.size < 2) return T('Pick two or more cuts first: Ctrl- or Shift-click them, or tap Select.');
+        const at = P.video.findIndex((v) => pick.has(v.uid));
+        const unit = P.video.filter((v) => pick.has(v.uid)), rest = P.video.filter((v) => !pick.has(v.uid));
+        const g = newId(), joined = [];
+        for (const v of unit) {
+          const prev = joined.at(-1);
+          if (prev && seamless(prev, v)) { prev.out = v.out; continue; }
+          joined.push({ ...v, group: g });
+        }
+        if (joined.length === 1) delete joined[0].group;
+        const moved = unit.some((v, n) => P.video.indexOf(v) !== at + n);
+        P.video.splice(0, P.video.length, ...rest.slice(0, at), ...joined, ...rest.slice(at));
+        many = new Set(joined.map((v) => v.uid)); sel = { kind: 'video', uid: joined[0].uid };
+        playhead = starts()[at];
+        note = joined.length === 1 ? T('Joined back into one clip')
+          : moved ? T('Merged {0} cuts into one block, moved up to where the first one was', joined.length) : T('Merged {0} cuts into one block', joined.length);
+      });
+      if (note) toast(note);
+      drawPick();
+    }
+    function unmergeSel() {
+      act(() => {
+        let n = 0;
+        for (const v of P.video) if (many.has(v.uid) && v.group) { delete v.group; n++; }
+        if (!n) return T('Nothing merged in what’s picked.');
+      });
+    }
+    function selectAllVideo() {
+      if (!P.video.length) return;
+      many = new Set(P.video.map((v) => v.uid));
+      sel = { kind: 'video', uid: P.video[0].uid };
+      markSelected(); drawInspector(); drawPick();
     }
     // scrub on the ruler or an empty bit of a lane
     function scrub(e) {
@@ -849,8 +958,12 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     function onVideoDown(e, v, b) {
       if (e.button !== 0) return;
       e.preventDefault(); e.stopPropagation();
-      select('video', v.uid);
       const edge = e.target.classList.contains('is-l') ? 'l' : e.target.classList.contains('is-r') ? 'r' : null;
+      if (!edge && e.shiftKey) { selectVideo(v, 'range'); return; }
+      if (!edge && (e.ctrlKey || e.metaKey || pickMode)) { selectVideo(v, 'toggle'); return; }
+      if (!edge && e.detail >= 2 && v.group) { selectVideo(v, 'piece'); return; } // double-click: just this cut of a merged block
+      const keep = !edge && many.size > 1 && many.has(v.uid); // drag the whole pick; a plain click narrows it on release
+      if (edge) { if (!(many.size === 1 && many.has(v.uid))) selectVideo(v, 'piece'); } else if (!keep) selectVideo(v, 'one');
       const k = clipInfo(v.clip), dur = k?.duration || v.out;
       if (edge) {
         const in0 = v.in, out0 = v.out, s0 = starts()[P.video.indexOf(v)];
@@ -874,20 +987,41 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         return;
       }
       const i0 = P.video.indexOf(v), st = starts();
-      let target = i0;
+      // what moves: this cut's merged block, or a picked run of cuts next to each other
+      let [a, z] = groupRun(i0);
+      if (keep) {
+        const idx = P.video.map((x, i) => (many.has(x.uid) ? i : -1)).filter((i) => i >= 0);
+        if (idx.at(-1) - idx[0] + 1 === idx.length) { a = Math.min(a, groupRun(idx[0])[0]); z = Math.max(z, groupRun(idx.at(-1))[1]); }
+      }
+      const unit = P.video.slice(a, z + 1);
+      const els = unit.map((x) => lanesEl.querySelector(`.ed-vblock[data-uid="${x.uid}"]`)).filter(Boolean);
+      // the rest, as whole blocks: a drop never lands inside merged cuts
+      const rest = P.video.map((x, i) => ({ x, i })).filter(({ i }) => i < a || i > z);
+      const runs = [];
+      for (let r = 0; r < rest.length; r++) {
+        const x = rest[r].x, last = runs.at(-1);
+        if (last && x.group && rest[r - 1].x.group === x.group) { last.n++; last.end = st[rest[r].i] + x.out - x.in; } else runs.push({ from: r, n: 1, start: st[rest[r].i], end: st[rest[r].i] + x.out - x.in });
+      }
+      let target = a;
       drag(e, {
         threshold: 6,
         move: (dx, dy, ev) => {
-          b.classList.add('is-dragging'); b.style.transform = `translateX(${dx}px)`;
+          for (const el of els) { el.classList.add('is-dragging'); el.style.transform = `translateX(${dx}px)`; }
           const t = x2t(ev.clientX);
-          target = P.video.filter((x, i) => i !== i0 && st[i] + (x.out - x.in) / 2 < t).length;
-          const rest = P.video.filter((_, i) => i !== i0);
-          const at = rest.slice(0, target).reduce((n, x) => n + x.out - x.in, 0);
+          const before = runs.filter((r) => (r.start + r.end) / 2 < t);
+          target = before.reduce((n, r) => n + r.n, 0);
+          const at = rest.slice(0, target).reduce((n, { x }) => n + x.out - x.in, 0);
           dropMark.hidden = false; dropMark.style.left = `${at * pps}px`;
         },
         up: (moved) => {
-          dropMark.hidden = true; b.classList.remove('is-dragging'); b.style.transform = '';
-          if (moved && target !== i0) act(() => { P.video.splice(i0, 1); P.video.splice(target, 0, v); playhead = starts()[target]; });
+          dropMark.hidden = true;
+          for (const el of els) { el.classList.remove('is-dragging'); el.style.transform = ''; }
+          if (!moved) { if (keep) selectVideo(v, 'one'); return; }
+          if (target !== a) act(() => {
+            const r = rest.map(({ x }) => x);
+            P.video.splice(0, P.video.length, ...r.slice(0, target), ...unit, ...r.slice(target));
+            playhead = starts()[target];
+          });
         },
       });
     }
@@ -971,9 +1105,10 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       act(() => {
         const s = selected();
         if (s?.kind === 'music') s.lane.items.splice(s.lane.items.indexOf(s.item), 1);
+        else if (many.size > 1) { const gone = new Set(many); P.video.splice(0, P.video.length, ...P.video.filter((v) => !gone.has(v.uid))); }
         else if (s?.kind === 'video') P.video.splice(s.i, 1);
         else { const at = videoAt(playhead); if (!at) return; P.video.splice(at.i, 1); }
-        sel = null;
+        sel = null; many = new Set();
       });
     }
     function jumpEvent(dir) {
@@ -996,7 +1131,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         const s = selected();
         const at = s?.kind === 'video' ? s.i + 1 : P.video.length;
         P.video.splice(at, 0, v);
-        sel = { kind: 'video', uid: v.uid };
+        sel = { kind: 'video', uid: v.uid }; many = new Set([v.uid]);
         playhead = starts()[at];
       });
       if (P.video.length === 1) requestAnimationFrame(fitZoom);
@@ -1248,10 +1383,37 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
           seg(T('Behind Fit clips'), [['blur', T('Blurred picture')], ['black', T('Black')]], P.bg, (v) => { P.bg = v; })),
         section(T('Render'), renderBox));
         drawRenderBox();
+      } else if (s.kind === 'video' && many.size > 1) {
+        const list = picked(), st = starts();
+        const len = list.reduce((n, v) => n + v.out - v.in, 0);
+        const groups = new Set(list.map((v) => v.group));
+        const merged = groups.size === 1 && list[0].group && pickedUnits().size === list.length;
+        const anyMerged = list.some((v) => v.group);
+        const together = list.every((v, n) => n === 0 || P.video.indexOf(v) === P.video.indexOf(list[n - 1]) + 1);
+        out.push(section(null,
+          h('p', { class: 'ed-insp-title' }, merged ? T('Merged block · {0} cuts', list.length) : T('{0} cuts picked', list.length)),
+          h('p', { class: 'muted ed-small' }, merged ? T('{0} long. Drag any part and the whole block moves. Double-click a cut to change just that one.', fmtLen(len))
+            : together ? T('{0} long. Drag them together, or merge them so they stay together.', fmtLen(len))
+              : T('{0} long. Merging gathers them where the first one is.', fmtLen(len))),
+          h('div', { class: 'ed-multi-btns' },
+            !merged && h('button', { type: 'button', class: 'play-btn ed-merge', onclick: () => mergeSel() }, ico('merge'), T('Merge into one block')),
+            anyMerged && h('button', { type: 'button', class: 'retry ed-small-btn', onclick: () => unmergeSel() }, ico('unmerge'), merged ? T('Unmerge') : T('Unmerge the merged ones')),
+            h('button', { type: 'button', class: 'retry ed-small-btn', onclick: () => deleteHere() }, ico('trash'), T('Delete these')))));
+        out.push(section(T('Cuts'), h('ol', { class: 'ed-cut-list' }, list.map((v) => {
+          const i = P.video.indexOf(v);
+          return h('li', {}, h('button', { type: 'button', class: 'ed-cut', title: T('Change just this cut'), onclick: () => { selectVideo(v, 'piece'); seek(st[i] + 0.001); } },
+            h('i', { class: 'ed-cut-thumb', style: `background-image:url(/api/clips/${v.clip}/thumb.jpg)` }),
+            h('span', { class: 'ed-cut-text' }, h('b', {}, v.title || T('Clip')), h('small', {}, T('{0}–{1} of the clip · {2}', fmtT(v.in), fmtT(v.out), fmtLen(v.out - v.in))))));
+        }))));
+        const first = list[0];
+        out.push(section(T('All of these'),
+          seg(T('Picture'), [['fill', T('Fill')], ['fit', T('Fit')]], list.every((v) => v.framing.mode === first.framing.mode) ? first.framing.mode : null, (m) => { for (const v of list) v.framing.mode = m; }),
+          slider(T('Clip volume'), first.volume, { onInput: (x) => { for (const v of list) v.volume = x; } })));
       } else if (s.kind === 'video') {
         const v = s.item, k = clipInfo(v.clip);
         const st = starts()[s.i];
         out.push(section(null, h('p', { class: 'ed-insp-title' }, v.title || T('Clip')),
+          v.group && h('button', { type: 'button', class: 'ed-in-block', onclick: () => selectVideo(v, 'one') }, ico('link'), T('Part of a merged block · pick the whole block')),
           h('p', { class: 'muted ed-small' }, k?.missing ? T('This clip isn’t in Clips any more.') : T('Uses {0}–{1} of {2} · at {3} in the edit', fmtT(v.in), fmtT(v.out), fmtT(k?.duration || v.out), fmtT(st))), tools()));
         const fr = v.framing;
         out.push(section(T('Framing'),
@@ -1329,6 +1491,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) restore(redo, undo); else restore(undo, redo); return; }
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'y') { e.preventDefault(); restore(redo, undo); return; }
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'g') { e.preventDefault(); if (e.shiftKey) unmergeSel(); else mergeSel(); return; }
+      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'a') { e.preventDefault(); selectAllVideo(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (!peekEl.hidden && (peekEl.contains(e.target) || peek.touched || !peekVid.paused)) {
         const pk = { ' ': () => peekToggle(), k: () => peekToggle(), Escape: closePeek,
@@ -1340,7 +1504,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         }[k.length === 1 ? k.toLowerCase() : k];
         if (pk) { e.preventDefault(); e.stopPropagation(); pk(); return; }
       }
-      if (k === 'Escape' && sel) { e.preventDefault(); e.stopImmediatePropagation(); select(null, null); return; }
+      if (k === 'Escape' && pickMode) { e.preventDefault(); e.stopImmediatePropagation(); pickMode = false; drawPick(); return; }
+      if (k === 'Escape' && (sel || many.size)) { e.preventDefault(); e.stopImmediatePropagation(); select(null, null); return; }
       if (e.target.matches?.('input[type=range]') && k.startsWith('Arrow')) return;
       const fd = P.video[cur] && clipInfo(P.video[cur].clip)?.frame;
       const frame = fd > 0 && fd < 1 ? fd : 1 / P.fps;
@@ -1377,7 +1542,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       if (dirty || saving) save().finally(load); else load();
       opener?.focus?.({ preventScroll: true });
     });
-    drawPlay(); drawTop(); drawSave(); drawMedia(); drawInspector();
+    drawPlay(); drawTop(); drawSave(); drawMedia(); drawInspector(); drawPick();
     requestAnimationFrame(() => { sizeStage(); drawTimeline(); fitZoom(); showFrame(0); });
     for (const v of P.video) clipInfo(v.clip);
     await loadMedia();

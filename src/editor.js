@@ -113,7 +113,9 @@ export function cleanProject(p, prev) {
       for (const [k, val] of Object.entries(v.tracks && typeof v.tracks === 'object' ? v.tracks : {})) if (/^\d{1,2}$/.test(k)) tracks[k] = num(val, 0, 2, 1);
       return { uid: uid(v.uid), clip: v.clip, title: str(v.title, 160), game: str(v.game, 100), in: start, out: num(v.out, start + 0.05, 86400, start + 1),
         framing: { mode: v.framing?.mode === 'fit' ? 'fit' : 'fill', zoom: num(v.framing?.zoom, 1, 6, 1), x: num(v.framing?.x, 0, 1, 0.5), y: num(v.framing?.y, 0, 1, 0.5) },
-        volume: num(v.volume, 0, 2, 1), tracks, cam: v.cam !== false };
+        volume: num(v.volume, 0, 2, 1), tracks, cam: v.cam !== false,
+        // merged cuts share a group id; the editor keeps them together (no effect on the render)
+        ...(typeof v.group === 'string' && /^[\w-]{1,24}$/.test(v.group) ? { group: v.group } : {}) };
     }),
     lanes: (Array.isArray(p.lanes) ? p.lanes : []).slice(0, 12).map((l, i) => ({
       uid: uid(l?.uid), name: str(l?.name, 40) || `Music ${i + 1}`, volume: num(l?.volume, 0, 2, 1), muted: Boolean(l?.muted),

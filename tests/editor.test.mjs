@@ -36,6 +36,10 @@ test('a saved project keeps only what it may hold, clamped', () => {
   assert.equal(v.framing.zoom, 6);
   assert.deepEqual(v.tracks, { 1: 2 });
   assert.equal(v.extra, undefined);
+  assert.equal(v.group, undefined);
+  const g = cleanProject({ video: [{ clip: 'AbCdEfGhIjKlMnOp', group: 'ab12cd34' }, { clip: 'AbCdEfGhIjKlMnOp', group: '<b>' }] }, { id: 'abc', created: 1 });
+  assert.equal(g.video[0].group, 'ab12cd34', 'merged cuts keep their block');
+  assert.equal(g.video[1].group, undefined);
   assert.equal(p.lanes[0].items.length, 1);
   assert.equal(p.lanes[0].items[0].at, 0);
   assert.equal(p.lanes[0].items[0].fadeIn, 30);
