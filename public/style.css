@@ -3102,6 +3102,16 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
   .person-actions .chip { flex: 1 1 auto; justify-content: center; }
 }
 
+/* People tiles, Pulse-style (ebi 12-15): a presence lamp before "last seen" (lit = here now, dim = today, out =
+   longer), and people who haven't been here in a week fade back a little */
+.people-grid .person-seen { display: inline-flex; align-items: center; gap: 6px; }
+.people-grid .person-seen::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); opacity: .55; }
+.people-grid .is-here .person-seen { color: var(--text); }
+.people-grid .is-here .person-seen::before { opacity: 1; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+.people-grid .is-today .person-seen::before { opacity: 1; background: var(--text-2); }
+.people-grid > :is(.is-away, .is-never):not(.is-open) .face { opacity: .7; filter: saturate(.6); }
+.people-read { margin-bottom: var(--s4); }
+
 /* House › People: invites waiting fold out under the Invite row; each waiting link a quiet cell like the settings */
 .people-invites-body { padding: 2px var(--s4) 18px; }
 .people-invites .invite-people { display: grid; gap: 10px; }
@@ -5120,3 +5130,28 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
 .hc-item.is-going { opacity: .35; pointer-events: none; }
 .hc-more { padding: var(--s3) 0; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .hc-item { transition: none; } }
+
+/* House → Downloads, Pulse-style (ebi 12-15 "something tuff"): the readout on top, each title a panel with a state
+   edge (lit = downloading, dim = paused, alert = needs a look), the percent as a big readout on the right and the bar
+   under the text instead of along the bottom edge */
+.dl-read-slot:empty { display: none; }
+.house-downloads .hx-read { margin-bottom: var(--s5); }
+.house-downloads .rn-list { max-width: none; gap: 8px; }
+.house-downloads .rn-row {
+  --rn-edge: var(--bulb); min-height: 78px; padding: 0 10px 0 0; border: 0; border-radius: var(--r-md); overflow: hidden;
+  background: linear-gradient(var(--rn-edge), var(--rn-edge)) left 0 top 12px / 3px calc(100% - 24px) no-repeat, var(--surface-1);
+}
+.house-downloads .rn-row.is-paused { --rn-edge: var(--text-3); }
+.house-downloads .rn-row.is-alert { --rn-edge: var(--alert); border: 0; }
+.house-downloads .rn-open { align-self: stretch; gap: 14px; padding: 9px 0 9px 14px; }
+.house-downloads .rn-text { padding-bottom: 12px; }
+.house-downloads .rn-title { font-size: 15px; }
+.rn-pct { flex: none; min-width: 3.4ch; text-align: right; font: 300 26px/1 var(--display); letter-spacing: -.01em; color: var(--text); font-variant-numeric: tabular-nums; }
+.rn-pct:empty { display: none; }
+.rn-row.is-paused .rn-pct { color: var(--text-3); }
+.house-downloads .rn-bar { left: 68px; right: 112px; bottom: 14px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--hairline-2); }
+.house-downloads .rn-row.is-alert .rn-bar i { background: var(--alert); }
+@media (max-width: 560px) {
+  .house-downloads .rn-bar { right: 96px; }
+  .rn-pct { font-size: 21px; }
+}

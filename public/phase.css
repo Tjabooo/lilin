@@ -2190,3 +2190,19 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 #house-body :is(.notice-sent-head, .notice-row-state) { font-size: 9.5px; letter-spacing: .22em; }
 #house-body .is-active .notice-row-state { color: var(--ph-warn); }
 #house-body .rules-glyph { background: none; box-shadow: inset 0 0 0 1px var(--hairline-2); color: var(--ph-warn); }
+
+/* House › People + Downloads in Pulse's console language (ebi 12-15): square presence lamps, tracked caps, rows as cut
+   panels with a state edge, the percent as a readout in the support colour and a segmented bar */
+#house-body .people-grid > .person:not(.is-open) .person-seen { font: 650 9.5px/1.3 var(--body); letter-spacing: .14em; text-transform: uppercase; }
+#house-body .rows.people > .row.person.is-here:not(.is-open) { box-shadow: inset 2px 0 0 var(--ok); }
+#library-body .house-downloads .rn-row { --c: 10px; --rn-edge: var(--ph-you); border-radius: 0;
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  background: linear-gradient(var(--rn-edge), var(--rn-edge)) left var(--c) / 2px calc(100% - 2 * var(--c)) no-repeat, var(--ph-pnl); }
+#library-body .house-downloads .rn-row.is-paused { --rn-edge: var(--text-3); }
+#library-body .house-downloads .rn-row.is-alert { --rn-edge: var(--alert); }
+#library-body .house-downloads .rn-sub { font: 650 10px/1.35 var(--body); letter-spacing: .14em; text-transform: uppercase; }
+#library-body .rn-pct { font: 300 26px/1 var(--display); letter-spacing: .04em; color: var(--ph-warn); }
+#library-body .house-downloads .rn-bar { height: 6px; border-radius: 0; -webkit-mask: var(--hx-seg); mask: var(--hx-seg); }
+#library-body .house-downloads .rn-bar i { background: var(--ph-you); }
+#library-body .house-downloads .rn-row.is-alert .rn-bar i { background: var(--alert); }
+#library-body .house-downloads .rn-thumb { border-radius: 0; }

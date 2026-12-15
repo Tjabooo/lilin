@@ -1,5 +1,21 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // House › People + Downloads readouts, Pulse-style (app.js peopleReadout, downloadsReadout)
+  "1 person here right now": "1 person är här just nu",
+  "{0} people here right now": "{0} personer är här just nu",
+  "Nobody’s on right now": "Ingen är inne just nu",
+  "{0} this week": "{0} den här veckan",
+  "{0} not signed in yet": "{0} har inte loggat in än",
+  "Invites": "Inbjudningar",
+  "1 title on the way": "1 titel på väg",
+  "{0} titles on the way": "{0} titlar på väg",
+  "Nothing downloading": "Inget laddas ner",
+  "waiting for peers": "väntar på källor",
+  "all quiet": "lugnt",
+  "{0} on the server": "{0} på servern",
+  "Need a look": "Behöver kollas",
+  "Titles here": "Titlar här",
+  "Space used": "Använt utrymme",
   // House › Server rules revamp (app.js ownerSettings, notices.js ownerCard)
   "Announcements": "Meddelanden",
   "Announcements, new people, clean-up": "Meddelanden, nya personer, städning",

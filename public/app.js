@@ -2287,9 +2287,9 @@ function renderLibraryDownloads(all) {
       state.status.torrents && canDownload() && h('button', { type: 'button', class: 'chip', onclick: (e) => findTorrents('', e.currentTarget) }, icon('search'), T('Find torrents')));
     const section = (title, cls = 'rn-list') => { const list = h('ul', { class: cls }); return { list, node: h('section', { class: 'shelf dl-section', 'aria-label': title, hidden: true }, h('h3', { class: 'lib-subhead' }, title), list) }; };
     libraryUI.dl = { attention: section(T('Needs attention')), onway: section(T('On the way')), phone: section(T('On this phone'), 'rows travel-list'),
-      rows: new Map(), notices: h('div'), empty: h('div'), foot: h('div', { class: 'library-foot' }) };
+      rows: new Map(), notices: h('div'), empty: h('div'), foot: h('div', { class: 'library-foot' }), read: h('div', { class: 'dl-read-slot' }) };
     const d = libraryUI.dl;
-    libraryUI.content.append(...[actions.childElementCount && actions,
+    libraryUI.content.append(...[d.read, actions.childElementCount && actions,
       h('section', { class: 'shelf dl-section' }, h('div', { class: 'dl convert-banner', id: 'convert-banner', hidden: true })),
       d.attention.node, d.onway.node, d.empty, d.phone.node, d.notices, d.foot].filter(Boolean));
   }
@@ -2307,6 +2307,7 @@ function renderLibraryDownloads(all) {
     sec.node.hidden = !list.length;
   }
   for (const [key, row] of d.rows) if (!seen.has(key)) { row.remove(); d.rows.delete(key); }
+  downloadsReadout(d.read, all, attention, onway);
   const busy = attention.length + onway.length > 0 || Boolean(state.convert?.active?.length || state.convert?.current);
   const emptyKey = busy ? '' : 'empty';
   if (d.empty.dataset.key !== emptyKey) {
@@ -2330,11 +2331,37 @@ function renderLibraryDownloads(all) {
   if (d.notices.textContent !== errors.join(' ')) d.notices.replaceChildren(...errors.map(message => h('p', { class: 'library-source-notice', role: 'status' }, message)));
   renderConvertBanner();
 }
+// House → Downloads' readout, in Pulse's language (ebi 12-15): a lamp (red while something needs a look), what's
+// happening in one big line, the speed, and cells for on the way, needs a look, titles here and space used. Redrawn
+// only when what it says changes (the list under it ticks every few seconds).
+function downloadsReadout(slot, all, attention, onway) {
+  const speed = onway.reduce((n, e) => n + (e.speed > 0 ? e.speed : 0), 0);
+  const titles = all.filter((e) => e.files.length).length;
+  const used = state.library.reduce((n, f) => n + (f.size || 0), 0);
+  const words = attention.length ? (attention.length === 1 ? T('1 download needs a look') : T('{0} downloads need a look', attention.length))
+    : onway.length ? (onway.length === 1 ? T('1 title on the way') : T('{0} titles on the way', onway.length)) : T('Nothing downloading');
+  const sub = [speed > 0 ? `${fmtBytes(speed)}/s` : onway.length ? T('waiting for peers') : T('all quiet'), T('{0} on the server', plural(titles, 'title'))].join(' · ');
+  const key = JSON.stringify([words, sub, onway.length, attention.length, titles, Math.round(used / 1e9)]);
+  if (slot.dataset.key === key) return;
+  slot.dataset.key = key;
+  const cell = (n, label, hot) => h('div', { class: `hx-cell${hot ? ' is-hot' : ''}` }, h('b', {}, String(n)), h('small', {}, label));
+  slot.replaceChildren(h('div', { class: `hx-read dl-read${attention.length ? ' has-issues' : onway.length ? '' : ' is-wait'}` },
+    h('div', { class: 'hx-state' },
+      h('span', { class: 'hx-kick' }, h('i', { class: 'hx-lamp', 'aria-hidden': 'true' }), T('Downloads')),
+      h('strong', { class: 'hx-word' }, words),
+      h('span', { class: 'hx-sub' }, sub)),
+    h('div', { class: 'hx-cells' },
+      cell(onway.length, T('On the way')),
+      cell(attention.length, T('Need a look'), attention.length > 0),
+      cell(titles, T('Titles here')),
+      cell(fmtBytes(used).replace(/\s+/, ' '), T('Space used')))));
+}
 // One title's downloads as a row: art, name, state and percent, a bar, and ⋯ for the transfers (Pause, Delete, Retry).
 function downloadRow(e) {
   const row = h('li', { class: 'rn-row' },
     h('button', { type: 'button', class: 'rn-open', 'data-library-focus': `dl-${e.key}`, onclick: (ev) => openUnifiedTitle(row._entry, ev.currentTarget) },
       h('span', { class: 'rn-thumb' }), h('span', { class: 'rn-text' }, h('strong', { class: 'rn-title' }), h('span', { class: 'rn-sub' }))),
+    h('b', { class: 'rn-pct', 'aria-hidden': 'true' }),
     h('button', { type: 'button', class: 'icon-btn rn-more', 'data-library-focus': `dl-more-${e.key}`, onclick: (ev) => openTransferDetails(row._entry, ev.currentTarget) }, icon('more')),
     h('span', { class: 'rn-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')));
   return row;
@@ -2354,7 +2381,10 @@ function updateDownloadRow(row, e) {
   row.querySelector('.rn-title').textContent = e.name;
   const sub = row.querySelector('.rn-sub');
   // Once it's downloaded, "100%" says nothing: the state says what's happening now (with its own percent).
-  sub.textContent = [e.state, pct != null && pct < 100 && `${pct}%`, e.speed > 0 && `${fmtBytes(e.speed)}/s`, startedBy(e)].filter(Boolean).join(' · ');
+  sub.textContent = [e.state, e.speed > 0 && `${fmtBytes(e.speed)}/s`, startedBy(e)].filter(Boolean).join(' · ');
+  // the percent stands on its own on the right, as a readout (Pulse's language); the bar under the text says it too
+  const pctEl = row.querySelector('.rn-pct');
+  if (pctEl) pctEl.textContent = pct != null && pct < 100 ? `${pct}%` : '';
   row.classList.toggle('is-alert', e.attention);
   row.classList.toggle('is-paused', e.state === T('Paused'));
   row.querySelector('.rn-more').setAttribute('aria-label', T('Download details for {0}', e.name));
@@ -11756,7 +11786,7 @@ function peopleSettings() {
   else if (!state.people) out.push(h('p', { class: 'muted' }, T('Loading…')));
   else {
     if (state.people.length > 1) out.push(peopleFind());
-    out.push(h('ul', { class: 'rows people people-grid' }, state.people.map((u) => h('li', { class: 'row person' + (peopleIsOpen('u' + u.id) ? ' is-open' : ''),
+    out.push(h('ul', { class: 'rows people people-grid' }, state.people.map((u) => h('li', { class: 'row person' + (peopleIsOpen('u' + u.id) ? ' is-open' : '') + presenceClass(u.lastSeen),
       'data-key': 'u' + u.id, 'data-find': peopleFindText(u.name, u.email, u.login, accessName(u.email, u.name)),
       hidden: !peopleFindHit(peopleFindText(u.name, u.email, u.login, accessName(u.email, u.name))) },
       peopleTileButtons(onAccessList(u.email) ? accessName(u.email, u.name) : u.name),
@@ -11814,6 +11844,40 @@ function peopleSettings() {
   if (a?.error) out.push(h('p', { class: 'muted' }, T('Couldn’t read the access list: {0}', a.error)));
   queueMicrotask(peopleFindApply); // the "Hasn't signed in yet" head and "Nobody matches." follow the kept search
   return out;
+}
+// House → People's readout, in Pulse's language (ebi 12-15 "feel like the pulse tab"): a lamp, who's here right now in
+// one big line, and cells for everyone, today, this week and invites waiting (that one opens the invites fold).
+const PRESENCE_NOW = 3 * 60000;
+function presenceClass(ms) {
+  const ago = Date.now() - (ms || 0);
+  return !ms ? ' is-never' : ago < PRESENCE_NOW ? ' is-here' : ago < 86400000 ? ' is-today' : ago < 7 * 86400000 ? ' is-week' : ' is-away';
+}
+function peopleReadout() {
+  const list = state.people;
+  if (!list) return null;
+  const now = Date.now();
+  const within = (ms) => list.filter((u) => u.lastSeen && now - u.lastSeen < ms).length;
+  const here = within(PRESENCE_NOW), today = within(86400000), week = within(7 * 86400000);
+  const a = state.access;
+  const waiting = (a?.invites || []).filter((i) => i.state === 'open').length + (a?.requests || []).length;
+  const pending = (a?.members || []).filter((m) => !list.some((u) => String(u.email || '').toLowerCase() === String(m).toLowerCase())).length;
+  const cell = (n, label, hot, run) => h(run ? 'button' : 'div', { class: `hx-cell${hot ? ' is-hot' : ''}`, type: run ? 'button' : null, onclick: run || null },
+    h('b', {}, String(n)), h('small', {}, label));
+  const openInvites = () => {
+    state.peopleInvitesOpen = true;
+    const fold = $('.people-invites');
+    if (fold) { fold.open = true; fold.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  };
+  return h('div', { class: `hx-read people-read${here ? '' : ' is-wait'}` },
+    h('div', { class: 'hx-state' },
+      h('span', { class: 'hx-kick' }, h('i', { class: 'hx-lamp', 'aria-hidden': 'true' }), T('People')),
+      h('strong', { class: 'hx-word' }, here ? (here === 1 ? T('1 person here right now') : T('{0} people here right now', here)) : T('Nobody’s on right now')),
+      h('span', { class: 'hx-sub' }, [T('{0} today', today), T('{0} this week', week), pending && T('{0} not signed in yet', pending)].filter(Boolean).join(' · '))),
+    h('div', { class: 'hx-cells' },
+      cell(list.length, T('On Lilin')),
+      cell(today, T('Today')),
+      cell(week, T('This week')),
+      cell(waiting, T('Invites'), waiting > 0, waiting ? openInvites : null)));
 }
 // House → People: the invites still waiting (and members asking to invite someone) fold out under the Invite row, so
 // "3 waiting" can be looked at, copied or cancelled in place instead of in You → Invite (ebi, 12-15). The body is the
@@ -13123,7 +13187,7 @@ function renderHouse() {
   filter.hidden = sub !== 'machines';
   if (!sub) { renderHouseHub(body); return; }
   if (sub === 'screen-time') { body.replaceChildren(...screenTimeView()); return; }
-  if (sub === 'people') { body.replaceChildren(...settingsGroups(peopleSettings(), T('People'))); return; }
+  if (sub === 'people') { body.replaceChildren(...[peopleReadout(), ...settingsGroups(peopleSettings(), T('People'))].filter(Boolean)); return; }
   if (sub === 'storage') { body.replaceChildren(...storagePage()); return; }
   if (sub === 'pulse') { body.replaceChildren(...pulseUI.page()); return; } // pulse: playback health
   if (sub === 'rules') { body.replaceChildren(...settingsGroups(ownerSettings(), T('Server rules'))); return; }
