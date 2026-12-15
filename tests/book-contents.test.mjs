@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { contentsKinds } from '../public/books.js';
+
+const kinds = (labels, title) => contentsKinds(labels, title).map((r) => `${r.kind}${r.n ?? ''}:${r.title}`);
+
+test('a book listing only its parts gets them as numbered rows, praise and back matter stay quiet', () => {
+  assert.deepEqual(kinds(['Acclaim', 'Contents', 'Copyright', 'part 1', 'part 2', 'part 3', 'epilogue', 'About the Author']),
+    ['extra:Acclaim', 'extra:Contents', 'extra:Copyright', 'ch1:Part 1', 'ch2:Part 2', 'ch3:Part 3', 'named:Epilogue', 'extra:About the Author']);
+});
+
+test('parts with chapters under them are dividers; bare numbers read "Chapter N"', () => {
+  assert.deepEqual(kinds(['Cover', 'Part I: “The Birthday”', '1', '2', 'Part II', '3', 'Epilogue', 'The Hunger Games Teaser']),
+    ['extra:Cover', 'part:Part I: “The Birthday”', 'ch1:Chapter 1', 'ch2:Chapter 2', 'part:Part II', 'ch3:Chapter 3', 'named:Epilogue', 'extra:The Hunger Games Teaser']);
+});
+
+test('the book\'s own numbers win; unnumbered entries between them are section headings', () => {
+  assert.deepEqual(kinds(['About the Book', 'Introduction: My Story', 'The Fundamentals', '1: Atomic Habits', '2: Identity',
+    'The 1st Law: Make It Obvious', '3: The Man', 'Conclusion: Results', 'Little Lessons', 'Notes']),
+  ['extra:About the Book', 'named:Introduction: My Story', 'part:The Fundamentals', 'ch1:Atomic Habits', 'ch2:Identity',
+    'part:The 1st Law: Make It Obvious', 'ch3:The Man', 'named:Conclusion: Results', 'named:Little Lessons', 'extra:Notes']);
+});
+
+test('roman chapter numbers, restarting per volume, and the book title as an entry', () => {
+  assert.deepEqual(kinds(['Frankenstein;', 'VOLUME I', 'TRANSLATOR’S INTRODUCTION', 'CHAPTER I: HOME', 'CHAPTER II: VIENNA', 'VOLUME II', 'CHAPTER I: PARTY', 'CHAPTER IV'], 'Frankenstein; or, the Modern Prometheus'),
+    ['extra:Frankenstein;', 'part:VOLUME I', 'named:TRANSLATOR’S INTRODUCTION', 'ch1:HOME', 'ch2:VIENNA', 'part:VOLUME II', 'ch1:PARTY', 'ch4:Chapter 4']);
+});
+
+test('plain titled chapters are counted', () => {
+  assert.deepEqual(kinds(['Prologue', 'The Long Night', 'Chapter 2: Morning', 'Dawn']),
+    ['named:Prologue', 'ch1:The Long Night', 'ch2:Morning', 'ch3:Dawn']);
+});

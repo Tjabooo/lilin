@@ -2,6 +2,7 @@
 export default {
   // Books: the book sheet's Contents list (books.js contentsList)
   "Continue here": "Fortsätt här",
+  "Chapter {0}": "Kapitel {0}",
   "All read": "Allt läst",
   // Owners: Download from a card's peek (app.js cardDownload / openQuickDownload)
   "Looking for {0}…": "Letar efter {0} …",

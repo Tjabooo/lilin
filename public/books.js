@@ -47,6 +47,70 @@ export function hueOf(s) {
   return x % 360;
 }
 
+// A book's table of contents, sorted for the Contents list: each label → { kind, n, title }.
+//   kind 'ch' (a numbered row), 'named' (prologue, epilogue, conclusion…: a dash instead of a number), 'extra' (cover,
+//   copyright, acknowledgements…: small, unnumbered) or 'part' (a "Part One" / section divider with chapters under it).
+// Numbers are the book's own when most chapters carry one ("1", "12: Title", "Chapter IV"); then the unnumbered
+// entries between them are section headings ("The 1st Law: Make It Obvious") and the ones after the last are back
+// matter. Otherwise chapters are counted. A part with no chapters under it (a book listing only Part 1–4) is a row.
+const EXTRA_RE = /^(?:cover|front ?cover|title(?: page)?|half[- ]title|copyright(?: page)?|(?:table of )?contents|dedication|epigraph|also by.*|other (?:books|titles) by.*|books by.*|by the same author|about the (?:author|authors|publisher|book)|acknowledge?ments?|praise(?: for.*)?|(?:critical |advance )?acclaim(?: for.*)?|reviews|about the type|a note on the type|permissions|bibliography|further reading|maps?|notes|endnotes|footnotes|newsletter.*|sign up.*|landmarks|front ?matter|back ?matter|colophon|imprint|index|credits|.*\bteaser\b.*|.*project gutenberg.*|.*\bsneak peek\b.*|excerpts?.*|preview.*|reading group guide|discussion questions|start reading|omslag|titelsida|innehåll(?:sförteckning)?|upphovsrätt|tillägnan|tack|om författaren|av samma författare)$/i;
+const NAMED_RE = /^(?:prologue|epilogue|foreword|preface|introduction|conclusion|afterword|postscript|interlude|appendix|author['’]?s note|translator['’]?s (?:introduction|note|preface)|editor['’]?s (?:introduction|note|preface)|a note .*|coda|prolog|epilog|förord|efterord|inledning|slutord)\b/i;
+const PART_RE = /^(?:part|book|volume|act|del|bok)\s+(?:[ivxlc]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|ett|två|tre|fyra|fem)\b/i;
+const roman = (r) => { const v = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 }; let t = 0; const s = r.toLowerCase(); for (let i = 0; i < s.length; i++) { const a = v[s[i]], b = v[s[i + 1]] || 0; t += a < b ? -a : a; } return t; };
+// "Chapter 7: The Long Night" / "CHAPTER IV" / "12. Title" / "3" → { n, rest }
+function ownNumber(label) {
+  const m = label.match(/^(?:chapter|kapitel|ch\.?)\s+(\d{1,4}|[ivxlc]{1,8})\b\s*[:.\-–—]?\s*(.*)$/i) || label.match(/^(\d{1,4})(?:\s*[:.\-–—)]\s*(.+)|\s*)$/);
+  if (!m) return null;
+  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : roman(m[1]);
+  return n > 0 ? { n, rest: (m[2] || '').trim() } : null;
+}
+export function contentsKinds(labels, bookTitle = '') {
+  const flat = (x) => String(x || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const ft = flat(bookTitle);
+  const rows = labels.map((raw) => {
+    raw = String(raw || '').trim();
+    const label = raw === raw.toLowerCase() ? raw.charAt(0).toUpperCase() + raw.slice(1) : raw; // "epilogue" → "Epilogue"
+    const fl = flat(label);
+    // the book's own title as an entry ("Frankenstein;", "or, the Modern Prometheus") is front matter too
+    const isTitle = ft && fl.length >= 4 && (ft === fl || ft.startsWith(`${fl} `) || ft.endsWith(` ${fl}`));
+    const kind = PART_RE.test(label) && label.length < 60 ? 'part' : EXTRA_RE.test(label) || isTitle ? 'extra' : NAMED_RE.test(label) ? 'named' : 'ch';
+    return { kind, n: null, title: label, own: kind === 'ch' ? ownNumber(label) : null };
+  });
+  const chs = rows.filter((r) => r.kind === 'ch');
+  const owned = chs.filter((r) => r.own).length;
+  const byOwn = owned >= 3 && owned >= chs.length * 0.5;
+  if (byOwn) {
+    const firstOwn = rows.findIndex((r) => r.own), lastOwn = rows.findLastIndex((r) => r.own);
+    let headings = false;
+    rows.forEach((r, i) => {
+      if (r.kind !== 'ch' || r.own) return;
+      r.kind = i > firstOwn && i < lastOwn ? 'part' : 'named';
+      if (r.kind === 'part') headings = true;
+    });
+    // Books with section headings between chapters have one before the first chapter too ("The Fundamentals").
+    if (headings) {
+      let j = firstOwn - 1;
+      while (j >= 0 && rows[j].kind === 'extra') j--;
+      if (j >= 0 && rows[j].kind === 'named' && !NAMED_RE.test(rows[j].title)) rows[j].kind = 'part';
+    }
+  }
+  // Dividers need chapters under them (before the next divider).
+  rows.forEach((r, i) => {
+    if (r.kind !== 'part') return;
+    let j = i + 1;
+    while (j < rows.length && rows[j].kind !== 'part' && rows[j].kind !== 'ch') j++;
+    if (j >= rows.length || rows[j].kind === 'part') r.kind = byOwn ? 'named' : 'ch';
+  });
+  let count = 0;
+  for (const r of rows) {
+    if (r.kind !== 'ch') continue;
+    if (byOwn && r.own) { r.n = r.own.n; r.title = r.own.rest || T('Chapter {0}', r.own.n); continue; }
+    r.n = ++count;
+    if (r.own && r.own.n === r.n) r.title = r.own.rest || T('Chapter {0}', r.n);
+  }
+  return rows.map(({ kind, n, title }) => ({ kind, n, title }));
+}
+
 // Series: "The Lord of the Rings" and "Lord of the Rings" are one.
 export const seriesKey = (s) => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^(?:the|a|an)\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim();
 // Books that share a series (two or more of them), each series in reading order: key → { key, name, books, authors }.
@@ -851,9 +915,6 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // The book sheet's Contents, laid out like a show's episode list: big numbers, chapters you've read dimmed with a
   // tick, the one you're in lit in your colour with Continue, minutes per chapter from its words. Front and back
   // matter (cover, copyright, acknowledgements…) sits small and unnumbered; "Part One" lines become dividers.
-  const EXTRA_RE = /^(?:cover|front ?cover|title(?: page)?|half[- ]title|copyright(?: page)?|(?:table of )?contents|dedication|epigraph|also by.*|other (?:books|titles) by.*|books by.*|by the same author|about the (?:author|authors|publisher)|acknowledge?ments?|praise(?: for.*)?|newsletter.*|sign up.*|landmarks|front ?matter|back ?matter|colophon|imprint|index|credits|teaser|excerpt.*|preview.*|reading group guide|discussion questions|start reading|omslag|titelsida|innehåll(?:sförteckning)?|upphovsrätt|tillägnan|tack|om författaren|av samma författare)$/i;
-  const NAMED_RE = /^(?:prologue|epilogue|foreword|preface|introduction|afterword|interlude|author'?s note|a note .*|coda|prolog|epilog|förord|efterord|inledning)\b/i;
-  const PART_RE = /^(?:part|book|volume|act|del|bok)\s+(?:[ivxlc]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|ett|två|tre|fyra|fem)\b/i;
   function contentsList(d, p) {
     const items = d.contents;
     const reading = p && p.percent >= 1 && !p.done ? p.chapter : null;
@@ -870,17 +931,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       for (let k = c.chapter; k < next; k++) w += words[k] || 0;
       return w ? Math.max(1, Math.round(w / 240)) : 0;
     });
-    let num = 0;
+    const kinds = contentsKinds(items.map((c) => c.label), d.title);
     const rows = items.map((c, i) => {
-      const label = String(c.label || '').trim();
-      const kind = PART_RE.test(label) && label.length < 60 ? 'part' : EXTRA_RE.test(label) ? 'extra' : NAMED_RE.test(label) ? 'named' : 'ch';
-      let title = label, n = null;
-      if (kind === 'ch') {
-        n = ++num;
-        // "Chapter 7: The Long Night" → 07 + "The Long Night" (only when the book's own number agrees with ours)
-        const m = label.match(/^(?:chapter|kapitel|ch\.?)\s*(\d+)\s*[:.\-–—]\s*(.+)$/i);
-        if (m && Number(m[1]) === n) title = m[2];
-      }
+      const { kind, n, title } = kinds[i];
       const isHere = i === hereIdx;
       const isRead = p?.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)));
       const meta = [
@@ -888,7 +941,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         mins[i] && kind !== 'extra' ? h('span', {}, T('{0} min', mins[i])) : null,
       ].filter(Boolean);
       const go = () => openReader(d, { chapter: c.chapter, frag: c.frag });
-      if (kind === 'part') return h('li', { class: 'bk-ch-part' }, h('button', { type: 'button', onclick: go }, label));
+      if (kind === 'part') return h('li', { class: 'bk-ch-part' }, h('button', { type: 'button', onclick: go }, title));
       return h('li', {}, h('button', {
         type: 'button', class: `bk-ch is-${kind}${isHere ? ' is-here' : ''}${isRead ? ' is-read' : ''}`, 'aria-current': isHere ? 'true' : null, onclick: go,
       },
@@ -896,7 +949,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       h('span', { class: 'bk-ch-body' }, h('span', { class: 'bk-ch-t' }, title), meta.length ? h('span', { class: 'bk-ch-meta' }, meta) : null)));
     });
     // Where you are, at a glance: one cell per numbered chapter (only when there are few enough to read as cells).
-    const nums = items.map((c, i) => ({ c, i })).filter(({ c }) => { const l = String(c.label || '').trim(); return !(PART_RE.test(l) && l.length < 60) && !EXTRA_RE.test(l) && !NAMED_RE.test(l); });
+    const nums = items.map((c, i) => ({ c, i })).filter(({ i }) => kinds[i].kind === 'ch');
     const cells = p && p.percent >= 1 && nums.length >= 3 && nums.length <= 60 ? h('ol', { class: 'bk-cells', 'aria-hidden': 'true' }, nums.map(({ c, i }) =>
       h('li', { class: i === hereIdx ? 'n' : (p.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)))) ? 'w' : null }))) : null;
     const list = h('ol', { class: 'bk-toc bk-s-toc bk-chs' }, rows);
@@ -907,8 +960,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     });
     const readN = nums.filter(({ c, i }) => p?.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)))).length;
     return h('section', { class: 'bk-s-contents' },
-      h('h3', { class: 'bk-s-label' }, T('Contents'), h('span', { class: 'bk-count' }, String(num || items.length)),
-        p && p.percent >= 1 && num ? h('span', { class: 'bk-s-label-r' }, p.done ? T('All read') : T('{0} of {1} read', readN, num)) : null),
+      h('h3', { class: 'bk-s-label' }, T('Contents'), h('span', { class: 'bk-count' }, String(nums.length || items.length)),
+        p && p.percent >= 1 && nums.length ? h('span', { class: 'bk-s-label-r' }, p.done ? T('All read') : T('{0} of {1} read', readN, nums.length)) : null),
       cells, list);
   }
 
