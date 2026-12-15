@@ -1,4 +1,17 @@
 {
+  "2026-12-15-book-cleanup": {
+    "title": "Snyggare böcker",
+    "items": {
+      "Typos and hyphens fixed in library books": {
+        "title": "Stavfel och bindestreck rättade i böckerna",
+        "text": "Vi har gått igenom varje bok i Böcker. Skanningsfel är rättade i The Bell Jar, Mein Kampf och How to Win Friends (\"vou\" är \"you\" igen), ord som \"twenty-five\" och \"blue-eyed\" behåller sitt bindestreck i böcker som kom från PDF, och How to Win Friends visar sin innehållssida som Innehåll. Din plats i varje bok finns kvar."
+      },
+      "Cleaner book details": {
+        "title": "Snyggare bokuppgifter",
+        "text": "Mein Kampf visar en riktig beskrivning och ett betyg i stället för en filstorlek, och Sunrise on the Reaping visar att den är bok 5 i The Hunger Games."
+      }
+    }
+  },
   "2026-12-15-book-tags": {
     "title": "Snyggare boktaggar",
     "items": {

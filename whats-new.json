@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-15-book-cleanup",
+  "date": "2026-12-15",
+  "title": "Tidier books",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Typos and hyphens fixed in library books",
+      "text": "Went through every book in Books. Scanning typos are fixed in The Bell Jar, Mein Kampf and How to Win Friends (\"vou\" is \"you\" again), words like \"twenty-five\" and \"blue-eyed\" keep their hyphen in books that came from PDFs, and How to Win Friends lists its contents page as Contents. Your place in each book is kept."
+    },
+    {
+      "kind": "fix",
+      "title": "Cleaner book details",
+      "text": "Mein Kampf shows a real description and rating instead of a file size, and Sunrise on the Reaping shows it's book 5 of The Hunger Games."
+    }
+  ]
+},
+{
   "id": "2026-12-15-book-tags",
   "date": "2026-12-15",
   "title": "Cleaner book tags",

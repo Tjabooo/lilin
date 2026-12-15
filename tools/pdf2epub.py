@@ -120,6 +120,7 @@ def build_blocks(pages):
     lines = [l for p in pages for l in p]
     if not lines:
         return [], 0
+    learn_words(lines)
     body = statistics.median(round(l['size'], 1) for l in lines)
     body_lines = [l for l in lines if abs(l['size'] - body) < 0.6]
     left = Counter(round(l['x0']) for l in body_lines).most_common(1)[0][0]
@@ -193,6 +194,46 @@ def title_case(text):
     return bool(words) and sum(w[0].isupper() for w in words) / len(words) >= 0.7
 
 
+# The book's own words, so a hyphen at a line end can be told apart: "some-|thing" is one word, "twenty-|five" keeps it.
+WORDS = Counter()
+HYPHENATED = set()
+KEEP_PREFIX = {'self', 'well', 'half', 'ill', 'all', 'ex', 'so', 'twenty', 'thirty', 'forty', 'fifty', 'sixty',
+               'seventy', 'eighty', 'ninety'}
+
+
+def learn_words(lines):
+    """Counts whole words (not the halves of a word broken over two lines) and hyphenated pairs seen inside lines."""
+    WORDS.clear()
+    HYPHENATED.clear()
+    broke = False
+    for l in lines:
+        toks = l['text'].split()
+        for i, tok in enumerate(toks):
+            if i == len(toks) - 1 and tok.endswith('-'):
+                continue
+            for pair in re.findall(r'[A-Za-z]+-[A-Za-z]+', tok):
+                HYPHENATED.add(pair.lower())
+            if i == 0 and broke:
+                continue
+            for w in re.findall(r'[A-Za-z]+', tok):
+                WORDS[w.lower()] += 1
+        broke = bool(toks) and toks[-1].endswith('-')
+
+
+def mend_hyphen(a, b):
+    """True: drop the line-end hyphen between a and b (one word split); False: keep it (a compound)."""
+    a, b = a.lower(), b.lower()
+    if not a or not b:
+        return True
+    if f'{a}-{b}' in HYPHENATED:
+        return False
+    if WORDS[a + b]:
+        return True
+    if a in KEEP_PREFIX:
+        return False
+    return not (len(a) >= 3 and len(b) >= 3 and WORDS[a] and WORDS[b])
+
+
 def join_text(parts):
     out = ''
     for t in parts:
@@ -204,7 +245,10 @@ def join_text(parts):
         if not out:
             out = t
         elif re.search(r'[a-z]-$', plain_prev) and plain_next[:1].islower():
-            out = re.sub(r'-(</[ib]>)*$', lambda m: m.group(1) or '', out) + t  # mended hyphen
+            if mend_hyphen(re.search(r'([A-Za-z]*)-$', plain_prev).group(1), re.match(r'[A-Za-z]*', plain_next).group(0)):
+                out = re.sub(r'-(</[ib]>)*$', lambda m: m.group(1) or '', out) + t  # mended hyphen
+            else:
+                out += t  # a real compound that broke at its hyphen: "twenty-" + "five"
         elif plain_prev.endswith(('—', '–')) or plain_next.startswith(('—',)):
             out += t
         else:
@@ -217,6 +261,17 @@ def chapters_from(blocks, toc, pages_count, title):
     """Splits blocks into chapters at h1/h2 headings; falls back to ~25-page parts for a book with none."""
     heads = [i for i, b in enumerate(blocks) if b[0] in ('h1', 'h2')]
     chapters = []
+    # A numbered heading far out of step with the last one ("22 EAST 40th STREET" after chapter 9) is a line in
+    # the text (an address, a year), not a chapter.
+    last, kept = None, []
+    for i in heads:
+        num = re.match(r'(\d{1,3})\b', blocks[i][2])
+        if num and last is not None and int(num.group(1)) not in (last + 1, 1):
+            continue
+        if num:
+            last = int(num.group(1))
+        kept.append(i)
+    heads = kept
     if len(heads) >= 2:
         if heads[0] > 0:
             chapters.append(('Opening', blocks[:heads[0]]))
@@ -233,7 +288,9 @@ def chapters_from(blocks, toc, pages_count, title):
             if merged and front and size < 600:
                 merged[-1] = (merged[-1][0], merged[-1][1] + bl, size < 600 or merged[-1][2])
                 continue
-            merged.append((name, bl, front and size < 600))
+            # A front piece that's mostly a list of chapter names is the book's contents page, whatever its first line.
+            listy = sum(1 for b in bl if b[2].startswith(BULLETS) or chapterish(b[2])) > len(bl) * 0.5
+            merged.append(('Contents' if front and listy else name, bl, front and size < 600))
         chapters = [(n, bl) for n, bl, _ in merged]
     else:
         size, chunk, n = 0, [], 1

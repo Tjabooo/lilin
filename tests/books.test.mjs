@@ -452,3 +452,11 @@ test('book tags keep the English subjects (Rich Dad Poor Dad, ebi 12-15)', async
     'Finanças privadas', 'Comportement', 'Spanish language materials', 'Romans, nouvelles', 'Clases sociales'])
     assert.equal(englishSubject(s), false, s);
 });
+
+test('blurbs: a book source’s listing line is no blurb, "SUMMARY:" comes off', async () => {
+  const { blurbOf } = await import('../src/books.js');
+  assert.equal(blurbOf('Format: EPUB | Size: 2 MB | Language: English'), '');
+  assert.equal(blurbOf('SUMMARY: The Bell Jar is Sylvia Plath’s only novel.'), 'The Bell Jar is Sylvia Plath’s only novel.');
+  assert.equal(blurbOf('Format of the book: a diary.'), 'Format of the book: a diary.');
+  assert.equal(blurbOf(null), '');
+});

@@ -45,6 +45,13 @@ export const canUpload = (user) => {
 // May this person take the book out of their library? Anyone who has it there.
 const canDelete = (user, row) => Boolean(user?.id) && shelfIds(user).has(row.id);
 
+// A blurb worth showing: not a book source's listing line ("Format: EPUB | Size: 2 MB | Language: English"),
+// without a leading "SUMMARY:" some files carry.
+export const blurbOf = (s) => {
+  const t = String(s || '').trim().replace(/^summary\s*:\s*/i, '');
+  return /^format\s*:\s*\w+\s*\|/i.test(t) ? '' : t;
+};
+
 // ---------- database ----------
 
 let ready = false;
@@ -265,7 +272,7 @@ export async function addFile(rel, extra = {}, st = null) {
   const fromName = nameFromFile(rel);
   const title = String((usableTitle(extra.title) && extra.title) || (usableTitle(meta.title) && meta.title) || fromName.title).slice(0, 500);
   const authors = (extra.authors?.length ? extra.authors : meta.authors.length ? meta.authors : fromName.author ? [fromName.author] : []).slice(0, 8);
-  const description = String(extra.description || meta.description || '').slice(0, 6000);
+  const description = String(blurbOf(extra.description) || blurbOf(meta.description) || '').slice(0, 6000);
   // The series: what the file says, else "(The Lord of the Rings, #1)" in its title, else what Discover knew.
   const named = seriesFromTitle(meta.title || fromName.title);
   const series = meta.series || named?.series || extra.series || null;
