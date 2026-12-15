@@ -4300,4 +4300,11 @@ export default {
   "Make {0} episodes": "Skapa {0} avsnitt",
   "Make it when it’s downloaded": "Skapa den när den är nedladdad",
   "This episode is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).": "Avsnittet laddas fortfarande ner. Servern skapar din kopia så fort det är här (med aviseringar på får du veta när den är klar).",
+  // player-episodes: the player's Episodes panel
+  "Episodes (E)": "Avsnitt (E)",
+  "Now playing": "Spelas nu",
+  "Downloads first": "Laddas ner först",
+  "{0}: now playing": "{0}: spelas nu",
+  "No episodes found for this season.": "Inga avsnitt hittades för den här säsongen.",
+  "Episodes (shows)": "Avsnitt (serier)",
 };

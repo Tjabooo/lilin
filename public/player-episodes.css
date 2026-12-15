@@ -1,0 +1,97 @@
+/* The player's Episodes panel (player-episodes.js): seasons as tabs, then each episode with its picture, name,
+   runtime and synopsis. One of the player's menus (.cc-menu gives the glass and the position over the controls). */
+
+.eps-btn svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.eps-btn svg path:last-child { fill: currentColor; stroke-width: 1.2; }
+.eps-btn[aria-expanded="true"] { color: var(--bulb); }
+
+.cc-menu.eps-tray {
+  display: flex; flex-direction: column; overflow: hidden;
+  width: min(480px, calc(100vw - 24px)); height: min(640px, 68dvh); max-height: none; padding: 0;
+}
+.eps-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 10px 8px 16px; }
+.eps-heading { flex: 1; min-width: 0; }
+.eps-tray .eps-kick { margin: 0; font: 700 11px/1.3 var(--body); letter-spacing: .12em; text-transform: uppercase; color: rgb(255 255 255 / .55); }
+.eps-show { margin: 2px 0 0; font: 700 19px/1.2 var(--display, var(--body)); color: var(--paper); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eps-close {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-top: -2px;
+  color: rgb(255 255 255 / .7); background: none; border: 0; border-radius: 50%; cursor: pointer;
+}
+.eps-close:hover { color: #fff; background: rgb(255 255 255 / .1); }
+.eps-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* seasons: a row of chips, sideways scroll when there are many */
+.eps-seasons {
+  flex: none; display: flex; gap: 6px; padding: 2px 16px 10px; overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid rgb(255 255 255 / .08);
+}
+.eps-seasons::-webkit-scrollbar { display: none; }
+.eps-season {
+  flex: none; min-height: 34px; padding: 0 14px; white-space: nowrap;
+  font: 650 13px/1 var(--body); color: rgb(255 255 255 / .75);
+  background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .1); border-radius: 999px; cursor: pointer;
+  transition: background-color var(--d-1), color var(--d-1), border-color var(--d-1);
+}
+.eps-season:hover { color: #fff; background: rgb(255 255 255 / .13); }
+.eps-season[aria-selected="true"] { color: var(--on-bulb, #140a14); background: var(--bulb); border-color: var(--bulb); }
+.eps-season:focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
+
+.eps-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.eps-wait { margin: 0; padding: 22px 16px; font-size: 14px; color: rgb(255 255 255 / .6); }
+.eps-list {
+  flex: 1; min-height: 0; margin: 0; padding: 6px 8px 10px; list-style: none;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+
+/* one episode */
+.eps-row { position: relative; padding: 8px 8px 10px; border-radius: var(--r-sm); }
+.eps-row + .eps-row { border-top: 1px solid rgb(255 255 255 / .06); }
+.eps-row:has(.eps-main:not([disabled]):hover) { background: rgb(255 255 255 / .06); }
+.eps-row.is-now { background: color-mix(in srgb, var(--bulb) 13%, transparent); border-top-color: transparent; }
+.eps-row.is-now + .eps-row { border-top-color: transparent; }
+.eps-main {
+  display: grid; grid-template-columns: 26px 144px minmax(0, 1fr); align-items: center; gap: 12px;
+  width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
+}
+.eps-main[disabled] { cursor: default; }
+.eps-main:focus-visible { outline: 2px solid var(--bulb); outline-offset: 4px; border-radius: var(--r-sm); }
+.eps-num { justify-self: center; font: 700 17px/1 var(--body); font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .55); }
+.eps-row.is-now .eps-num { color: var(--bulb); }
+.eps-art { position: relative; display: block; }
+.eps-art .wide-art { border-radius: 8px; box-shadow: none; background: rgb(127 127 127 / .16); }
+.eps-row.is-now .eps-art .wide-art { box-shadow: 0 0 0 2px var(--bulb); }
+.eps-art .play-glyph { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
+.eps-art .play-glyph svg { width: 14px; height: 14px; }
+@media (hover: hover) { .eps-main:hover .play-glyph, .eps-main:focus-visible .play-glyph { opacity: 1; transform: none; } }
+.eps-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / .25); }
+.eps-bar i { display: block; height: 100%; background: var(--bulb); }
+.eps-text { min-width: 0; display: grid; gap: 4px; }
+.eps-title { font-size: 15px; font-weight: 650; line-height: 1.3; color: var(--paper); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.eps-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 12.5px; line-height: 1.35; color: rgb(255 255 255 / .6); }
+.eps-dot { opacity: .6; }
+.eps-now { font-weight: 700; color: var(--bulb); }
+.eps-seen { display: inline-flex; align-items: center; gap: 3px; }
+.eps-seen svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.eps-get { color: rgb(255 255 255 / .75); }
+.eps-soon { color: rgb(255 255 255 / .75); }
+.eps-overview {
+  margin: 8px 0 0 38px; font-size: 13px; line-height: 1.45; color: rgb(255 255 255 / .7);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.eps-row.is-now .eps-overview { -webkit-line-clamp: 5; }
+.eps-row .sp-note { margin-left: 38px; color: rgb(255 255 255 / .7); border-color: rgb(255 255 255 / .2); background: rgb(255 255 255 / .04); }
+.eps-row .sp-note strong { color: rgb(255 255 255 / .85); }
+.eps-row .sp-note small { color: rgb(255 255 255 / .6); }
+.eps-row.is-off .eps-art, .eps-row.is-off .eps-title { opacity: .5; }
+
+/* phones: the panel takes the width, pictures a bit smaller */
+@media (max-width: 560px) {
+  .cc-menu.eps-tray { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); width: auto; height: min(560px, 64dvh); }
+  .eps-main { grid-template-columns: 112px minmax(0, 1fr); gap: 10px; }
+  .eps-num { display: none; }
+  .eps-overview, .eps-row .sp-note { margin-left: 0; -webkit-line-clamp: 3; }
+  .eps-title { font-size: 14px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .cc-menu.eps-tray { height: calc(100dvh - 90px); }
+}

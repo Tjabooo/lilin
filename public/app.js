@@ -66,6 +66,7 @@ import { createFiller } from './filler.js'; // filler: long anime's filler/mixed
 import { createSpoilers } from './spoilers.js'; // spoilers: later episodes stay hidden until you get there
 import { createPreviously } from './previously.js'; // previously: "Last time" when you come back to a show or film
 import { createPlayQueue } from './play-queue.js'; // queue: Tonight's queue (Play next / Add to queue) and Shuffle
+import { createPlayerEpisodes } from './player-episodes.js'; // player-episodes: the player's Episodes panel (jump to any season and episode)
 import { placeAfter } from './queue-model.js'; // queue: a shuffled episode never moves a show's place back
 import { createDoze, autoFlag } from './doze.js'; // doze: Still watching? and You dozed off (sleep-aware autoplay)
 import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the folded Episode ratings grid on show pages
@@ -8324,6 +8325,33 @@ async function playQueued(item, opener) {
     return true;
   } catch (err) { toast(err.message); return false; }
 }
+// player-episodes: the player's Episodes panel, like Netflix's (Oliver 12-15). Your copy plays in place; anything
+// else goes the queue's way (playQueued): someone else's copy joins your library, a missing episode gets fetched.
+const episodeItem = (show, season, ep) => (show.tmdbId ? { type: 'tv', id: Number(show.tmdbId), title: show.title, season, episode: ep.number,
+  still: ep.still || null, episodeName: ep.name || null, backdrop: show.backdrop || null, poster: show.poster || null }
+  : ep.file?.mediaKey ? { type: 'file', mediaKey: ep.file.mediaKey, title: show.title, season, episode: ep.number } : null);
+const playerEpisodes = createPlayerEpisodes({ h, playerEl: $('#player'), icon, wideArt, spoilers,
+  current: () => current, inRoom: () => Boolean(party), shows: () => state.libraryShows, library: () => state.library,
+  tvSeasons: (id) => tvSeasons(id), seasonEpisodes: (id, n) => cachedFor(`/api/tv/${id}/season/${n}`, 60 * 60 * 1000).then((d) => d.episodes || []),
+  titleKey: (show) => titleKeyOf({ show: show.id }),
+  seen: (show, season, n) => seenEpisode(titleKeyOf({ show: show.id }), season, n),
+  progressOf: (f) => savedProgress(libraryFile(f)),
+  // 'file' | 'copy' | 'fetch' | 'coming' | null (not playable from here)
+  resolve: (show, season, ep) => {
+    if (ep.file) return 'file';
+    const item = episodeItem(show, season, ep);
+    if (!item) return null;
+    const r = queueResolve(item);
+    return r.file ? 'file' : r.copy ? 'copy' : r.coming ? 'coming' : r.fetch ? 'fetch' : null;
+  },
+  play: async (show, season, ep) => {
+    video.pause();
+    saveProgress(true);
+    if (ep.file) { stopReady({ quiet: true }); try { await loadPlayerMedia(libraryFile(ep.file)); } catch (err) { toast(err.message); } return; }
+    const item = episodeItem(show, season, ep);
+    if (item) await playQueued(item);
+  },
+  closeOthers: () => closePlayerMenus('episodes'), showUi: () => showPlayerUi() });
 const playQueue = createPlayQueue({ h, icon, api, jsonPost, toast, playerEl: $('#player'),
   current: () => current, inRoom: () => Boolean(party), resolve: queueResolve, play: playQueued, episodeLabel: (f) => episodeLabel(f), carousel: (...a) => carousel(...a),
   about: (f) => { const a = watchAbout(f); return a.titleKey || f.tmdbId == null || f.season == null ? a : { ...a, titleKey: `tv:${f.tmdbId}` }; },
@@ -8483,6 +8511,7 @@ function closePlayerMenus(except) {
   if (except !== 'more') momentsUI.closeMenu();
   if (except !== 'ghosts') ghostsUI.closeTray(); // ghost reactions
   if (except !== 'queue') playQueue.closeTray(); // queue
+  if (except !== 'episodes') playerEpisodes.close(); // player-episodes
   if (except !== 'settings') closeSettingsMenu();
   if (except !== 'fs') closeFsGuide();
   if (except !== 'help') helpEl.hidden = true;
@@ -8491,7 +8520,7 @@ function closePlayerMenus(except) {
 }
 const playerMenuOpen = () => !settingsMenu.hidden || !ccMenu.hidden || !audioMenu.hidden || !nightMenu.hidden || !qualityMenu.hidden || !fsGuide.hidden
   || !helpEl.hidden || streamStats.isOpen();
-const menuOpen = () => fsBtn.getAttribute('aria-expanded') === 'true' || !settingsMenu.hidden || !ccMenu.hidden || !audioMenu.hidden || !nightMenu.hidden || !qualityMenu.hidden || !helpEl.hidden || momentsUI.menuOpen() || ghostsUI.trayOpen() || playQueue.trayOpen(); // friends: Moments, ghost reactions, queue
+const menuOpen = () => fsBtn.getAttribute('aria-expanded') === 'true' || !settingsMenu.hidden || !ccMenu.hidden || !audioMenu.hidden || !nightMenu.hidden || !qualityMenu.hidden || !helpEl.hidden || momentsUI.menuOpen() || ghostsUI.trayOpen() || playQueue.trayOpen() || playerEpisodes.isOpen(); // friends: Moments, ghost reactions, queue; player-episodes
 let lastPointer = 'mouse';
 let overControls = false;
 let uiTimer = null;
@@ -9117,6 +9146,7 @@ const SHORTCUTS = [
   ['S', T('Skip intro or recap (while it shows)')],
   ['P', T('Picture in picture')],
   ['Z', T('Picture size: fit, zoom or fill')],
+  ['E', T('Episodes (shows)')],
   [T('I or right-click'), T('Stats for nerds')],
   ['0 – 9', T('Jump to 0% – 90%')],
   ['?', T('These shortcuts')],
@@ -9175,7 +9205,7 @@ const PLAYER_KEYS = {
   ArrowLeft: () => skip(-5), ArrowRight: () => skip(5), j: () => skip(-10), l: () => skip(10),
   ArrowUp: () => nudgeVolume(0.05), ArrowDown: () => nudgeVolume(-0.05),
   m: toggleMute, f: toggleFullscreen, c: toggleSubs, p: togglePip, '?': toggleHelp, i: toggleStats,
-  n: () => setNight(!night.on, true), z: cycleZoom, s: () => { if (!skipIntroEl.hidden) skipIntro(); },
+  n: () => setNight(!night.on, true), z: cycleZoom, e: () => { if (playerEpisodes.usable()) playerEpisodes.toggle(); }, s: () => { if (!skipIntroEl.hidden) skipIntro(); },
   Home: () => seekToFraction(0), End: () => seekToFraction(0.999),
 };
 // Keys typed into a menu or a text field are left alone.
@@ -9326,6 +9356,7 @@ async function loadPlayerMedia(f, opts = {}) {
   momentsUI.sync(); // friends: the Clip a moment button for library videos
   ghostsUI.sync(); // ghost reactions on this film or episode
   playQueue.playing(session, { room: Boolean(opts.watchRoom) }); // queue: it leaves the queue; a shuffle goes on or ends
+  playerEpisodes.close(); playerEpisodes.sync(); // player-episodes: the button for episodes only
   syncMedialogBtn(); // medialog
   playerEl.classList.toggle('is-clip', plainMedia(f));
   updatePlayState();
@@ -9530,6 +9561,7 @@ function openPlayerShell(opts = {}) {
     stopReady();
     resetPlayerMedia();
     playQueue.playerClosed(); // queue: a shuffle lasts one sitting
+    playerEpisodes.close(); // player-episodes
     forgetOpenPlayer(); // closed on purpose: a reload stays out of the player
     clearSleep();
     setTheme(pageThemeColor);
@@ -9683,6 +9715,7 @@ function upNextFor(session) {
 }
 function updateUpNext() {
   const session = current;
+  playerEpisodes.sync(); // player-episodes: a Watch Together room hides the button
   // "End of episode" on the sleep timer: pause where Up next would start (the credits, or the end).
   if (sleep?.kind === 'episode' && session?.ready && !party && seeking == null && !video.seeking
     && isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: session.creditsAt })) sleepPause();

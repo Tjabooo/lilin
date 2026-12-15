@@ -1,4 +1,13 @@
 {
+  "2026-12-15-player-episodes": {
+    "title": "Hoppa mellan avsnitt i spelaren",
+    "items": {
+      "Episodes in the player": {
+        "title": "Avsnitt i spelaren",
+        "text": "Medan en serie spelas öppnar den nya Avsnitt-knappen bredvid inställningskugghjulet (eller E-tangenten) alla säsonger och avsnitt med bild, namn och beskrivning. Tryck på ett för att hoppa direkt dit. Avsnitt du inte har kommit till än behåller bild och beskrivning dolda om du har spoilerskyddet på."
+      }
+    }
+  },
   "2026-12-15-best-copy-first": {
     "title": "Bästa bilden från start",
     "items": {

@@ -117,6 +117,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     lastTime: { intercept: () => false }, // previously: no "Last time" card before playing
     // queue: nothing queued, no shuffle (play-queue.js): Up next is the show's own next episode
     playQueue: { upNext: (session, own) => own(), upNextTitle: () => null, upNextLabel() {}, nextButton: () => null, playing() {}, playerClosed() {}, closeTray() {}, trayOpen: () => false },
+    playerEpisodes: { sync() {}, close() {}, isOpen: () => false, usable: () => false, toggle() {} },
     pactsUI: { gated: () => false }, pactTarget: () => null, pactHost: async (friendIds, key) => { logs.push({ host: friendIds, key }); }, // together: no watch-along pact
     // doze (doze.js): the countdown waits once the chain reaches the person's number (3 unless they chose another)
     autoFlag, dozeUI: { holds: (session, chain) => chain >= askLimit({}), facts: (auto) => (auto ? {} : { touch: { pos: 1, ago: 2 } }), isResting: () => false, ghost: () => false, opened() {}, closed() {}, limit: () => askLimit({}) },

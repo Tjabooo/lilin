@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-player-episodes",
+  "date": "2026-12-15",
+  "title": "Jump between episodes in the player",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Episodes in the player",
+      "text": "While a show plays, the new Episodes button next to the settings cog (or the E key) opens every season and episode with its picture, name and description. Tap one to jump straight to it. Episodes you haven't reached yet keep their picture and description hidden if you have spoiler protection on."
+    }
+  ]
+},
+{
   "id": "2026-12-15-best-copy-first",
   "date": "2026-12-15",
   "title": "The best picture from the start",
