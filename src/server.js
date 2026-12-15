@@ -396,7 +396,7 @@ load.initLoad({
 // downloads on qBittorrent's alternative speed limits while anyone is watching (playback-guard.js).
 raiseServer();
 startPlaybackGuard({
-  watching: load.watching,
+  watching: () => load.watching() || activity.anyonePlaying(), // a live update: the video may still come from the old worker
   qbit: QBIT_URL ? (endpoint, init) => qbitRequest(endpoint, init) : null,
   stateFile: path.join(DATA_DIR, '.lilin-playback.json'),
 });

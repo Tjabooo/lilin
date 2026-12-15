@@ -155,6 +155,12 @@ export function playing(req, { ref = '', title, time, duration, paused = false, 
   });
   nowDirty = true;
 }
+// Someone's player is playing right now: a fresh playhead save (every ~15 s while playing), not paused, not closing.
+// The playback guard counts this too, since after a live update the video itself may still come from the old worker.
+export function anyonePlaying(at = Date.now(), freshMs = 90000) {
+  for (const n of nowPlaying.values()) if (!n.paused && !n.closedAt && at - n.at < freshMs) return true;
+  return false;
+}
 // ref: the video that was closed; another one started since (Next episode) keeps its line.
 export function stoppedPlaying(req, ref = null) {
   if (viewing(req)) return;

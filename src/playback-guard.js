@@ -8,9 +8,16 @@
 //
 //   QBIT_PLAYBACK_LIMITS        on (default) | off
 //   PLAYBACK_IDLE_SECONDS       how long after the last stream to restore full speed (default 60)
+//
+// A live update (supervisor.js) boots a new worker while the old one still serves the open streams, so the new
+// worker sees nobody streaming at first. It used to switch downloads back to full speed one second after it booted,
+// in the middle of someone's episode, and keep them there for minutes (willem 2026-12-16: four reloads in 15 min,
+// full speed 00:49-00:53 while he watched from away, 3 stalls). So a worker that finds the limits on (ours) keeps
+// them for startGraceMs before it may decide nobody is watching; `watching` also counts players that report a
+// playhead (activity.js), which reach the new worker even while the old one still serves the video.
 import fs from 'node:fs';
 
-export function startPlaybackGuard({ watching, qbit, stateFile = null, intervalMs = 5000, log = console.log } = {}) {
+export function startPlaybackGuard({ watching, qbit, stateFile = null, intervalMs = 5000, startGraceMs = 120000, log = console.log } = {}) {
   const enabled = Boolean(qbit) && String(process.env.QBIT_PLAYBACK_LIMITS || 'on').toLowerCase() !== 'off';
   const idleMs = Math.max(0, Number(process.env.PLAYBACK_IDLE_SECONDS ?? 60)) * 1000;
   // `ours` = Lilin turned the alternative limits on and must turn them off again. Saved, so a
@@ -18,6 +25,7 @@ export function startPlaybackGuard({ watching, qbit, stateFile = null, intervalM
   let ours = false;
   try { ours = JSON.parse(fs.readFileSync(stateFile, 'utf8')).qbitAlt === true; } catch { /* none */ }
   let lastWatched = 0;
+  const graceUntil = ours ? Date.now() + startGraceMs : 0; // limits on at boot: a live update mid-film, keep them a while
   let busy = false;
   const save = () => { if (stateFile) { try { fs.writeFileSync(stateFile, JSON.stringify({ qbitAlt: ours })); } catch { /* kept in memory */ } } };
 
@@ -30,7 +38,7 @@ export function startPlaybackGuard({ watching, qbit, stateFile = null, intervalM
     try {
       const now = Date.now();
       if (watching()) lastWatched = now;
-      const want = lastWatched > 0 && now - lastWatched < idleMs + 1;
+      const want = (lastWatched > 0 && now - lastWatched < idleMs + 1) || now < graceUntil;
       if (want && !ours) {
         if (!(await altOn())) { await toggle(); ours = true; save(); log('[playback] someone is watching: downloads switched to qBittorrent’s alternative speed limits'); }
       } else if (!want && ours) {

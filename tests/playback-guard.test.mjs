@@ -52,7 +52,7 @@ test('restores full speed after a restart that happened mid-film', async () => {
   const stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'guard-')), 'state.json');
   fs.writeFileSync(stateFile, JSON.stringify({ qbitAlt: true }));
   const q = fakeQbit(true);
-  const g = startPlaybackGuard({ watching: () => false, qbit: q.qbit, stateFile, log: () => {} });
+  const g = startPlaybackGuard({ watching: () => false, qbit: q.qbit, stateFile, startGraceMs: 0, log: () => {} });
   await g.round();
   assert.equal(q.alt(), false);
   assert.deepEqual(JSON.parse(fs.readFileSync(stateFile, 'utf8')), { qbitAlt: false });
@@ -67,4 +67,18 @@ test('QBIT_PLAYBACK_LIMITS=off does nothing', async () => {
   assert.equal(q.calls.length, 0);
   g.stop();
   delete process.env.QBIT_PLAYBACK_LIMITS;
+});
+
+// willem 2026-12-16: every live update booted a worker that saw no streams yet (the old worker still served his
+// episode) and put downloads back to full speed one second later, mid-episode.
+test('a worker booting with the limits on keeps them through the start-up grace', async () => {
+  process.env.PLAYBACK_IDLE_SECONDS = '0';
+  const stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'guard-')), 'state.json');
+  fs.writeFileSync(stateFile, JSON.stringify({ qbitAlt: true }));
+  const q = fakeQbit(true);
+  const g = startPlaybackGuard({ watching: () => false, qbit: q.qbit, stateFile, startGraceMs: 60000, log: () => {} });
+  await g.round();
+  assert.equal(q.alt(), true, 'still limited right after the boot');
+  assert.ok(!q.calls.some((c) => c.startsWith('POST')));
+  g.stop();
 });
