@@ -80,7 +80,7 @@ function harness() {
 test('House › Downloads: a pending download is one row; polling updates it in place and keeps focus', () => {
   const h=harness();h.run('renderLibrary()');const row=h.$('#library-body').querySelector('.rn-row'),button=row.querySelector('.rn-open');
   h.context.document.activeElement=button;h.state.downloads[0]={...h.state.downloads[0],progress:.82};h.run('renderLibrary()');
-  assert.equal(h.$('#library-body').querySelector('.rn-row'),row);assert.equal(h.context.document.activeElement,button);assert.match(row.querySelector('.rn-sub').textContent,/82%/);
+  assert.equal(h.$('#library-body').querySelector('.rn-row'),row);assert.equal(h.context.document.activeElement,button);assert.match(row.querySelector('.rn-pct').textContent,/82%/);
   button.click();assert.deepEqual(h.opened,[['pending']]);
   assert.equal(h.$('#library-body').querySelectorAll('.unified-card').length,0,'no Library grid any more (play first)');
 });
@@ -158,9 +158,9 @@ test('finished non-video downloads are complete and manageable without an endles
 
 test('Downloads lists each title once as a row with its state and percent, updated in place', () => {
   const h=harness();h.run('renderLibrary()');const row=h.$('#library-body').querySelector('.rn-row');
-  assert.match(row.querySelector('.rn-sub').textContent,/50%/);
+  assert.match(row.querySelector('.rn-pct').textContent,/50%/);
   h.state.downloads[0]={...h.state.downloads[0],progress:.75};h.run('renderLibrary()');
-  assert.equal(h.$('#library-body').querySelector('.rn-row'),row);assert.match(row.querySelector('.rn-sub').textContent,/75%/);
+  assert.equal(h.$('#library-body').querySelector('.rn-row'),row);assert.match(row.querySelector('.rn-pct').textContent,/75%/);
   assert.equal(h.$('#library-body').querySelectorAll('.unified-card').length,0);
 });
 

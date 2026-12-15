@@ -2226,3 +2226,36 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 :root .tor-seeds.seeds-poor b { color: var(--text-3); }
 :root .tor-seeds small { font-size: 9px; letter-spacing: .22em; }
 :root .tor-browser .tor-subs { border-radius: 0; background: var(--ph-pnl); }
+
+/* Download details sheet (app.js makeDlCard): Pulse console card, cut corners, segmented meter, tracked caps */
+.tdl { --c: 14px; --hx: var(--ph-you); border: 0; clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, linear-gradient(var(--hx), var(--hx)) left var(--c) / 3px calc(100% - 2 * var(--c)) no-repeat, linear-gradient(var(--ph-pnl), var(--ph-pnl)), var(--velvet); }
+.tdl.is-paused { --hx: var(--ph-warn); }
+.tdl.is-done { --hx: var(--ok); }
+.tdl.is-alert { --hx: var(--alert); }
+.tdl.is-live .hx-lamp { animation: hx-blink 1.2s steps(2, jump-none) infinite; }
+.tdl-kick { font: 700 9.5px/1.3 var(--body); letter-spacing: .26em; }
+.tdl-title { font: 760 clamp(20px, 16px + 1vw, 26px)/1.1 var(--display); letter-spacing: -.015em; }
+.tdl-pct { font: 300 clamp(40px, 32px + 2.4vw, 56px)/.9 var(--display); letter-spacing: .02em; color: var(--hx); }
+.tdl-amount { font: 700 10px/1 var(--body); letter-spacing: .18em; text-transform: uppercase; }
+.tdl-meter { height: 12px; border-radius: 0; background: none; overflow: visible; }
+.tdl-meter::before, .tdl-meter > i { -webkit-mask: var(--hx-seg); mask: var(--hx-seg); }
+.tdl-meter::before { content: ""; position: absolute; inset: 0; background: var(--hairline-2); }
+.tdl.is-live .tdl-meter > i::after { content: none; }
+.tdl.is-live .tdl-meter::after { content: ""; position: absolute; left: clamp(0px, calc(var(--p, 0%) - 2px), calc(100% - 3px)); top: -4px; bottom: -4px; width: 3px;
+  background: var(--text); box-shadow: 0 0 10px var(--hx); transition: left .6s ease; animation: hx-blink 1.2s steps(2, jump-none) infinite; }
+@media (prefers-reduced-motion: reduce) { .tdl.is-live .tdl-meter::after { animation: none; } }
+.tdl-cells { gap: 6px; }
+.tdl-cell b { font: 300 20px/1 var(--display); letter-spacing: .04em; }
+.tdl-cell.is-hot { background: linear-gradient(var(--hx), var(--hx)) top / 100% 3px no-repeat, var(--ph-pnl2); }
+.tdl-cell.is-hot b { color: var(--hx); }
+.tdl-cell.seeds-poor { background: linear-gradient(var(--alert), var(--alert)) top / 100% 3px no-repeat, var(--ph-pnl2); }
+.tdl-notes > span { border-radius: 0; background: var(--ph-pnl2); font: 700 9.5px/1.3 var(--body); letter-spacing: .16em; text-transform: uppercase; }
+.tdl-release { border-radius: 0; background: linear-gradient(color-mix(in srgb, var(--paper) 16%, transparent), color-mix(in srgb, var(--paper) 16%, transparent)) left / 2px 100% no-repeat, var(--ph-pnl2); }
+.tdl-release small, .tdl-files summary { font: 700 9px/1 var(--body); letter-spacing: .26em; }
+.tdl-files summary b { border-radius: 0; background: var(--ph-pnl2); font: 700 10px/1 var(--body); }
+.tdl-file { border-radius: 0; background: var(--ph-pnl2); }
+.tdl-file-meta { font: 700 9.5px/1.3 var(--body); letter-spacing: .14em; text-transform: uppercase; }
+.tdl-file-bar { -webkit-mask: var(--hx-seg); mask: var(--hx-seg); height: 4px; }
+.tdl .dl-foot { border-top: 0; background: linear-gradient(var(--hairline-2), var(--hairline-2)) top / 100% 1px no-repeat; }
+.tdl .dl-ctl { font: 700 10.5px/1 var(--body); letter-spacing: .2em; text-transform: uppercase; }

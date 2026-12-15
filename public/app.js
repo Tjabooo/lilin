@@ -244,6 +244,8 @@ function fmtEta(s) {
   const hrs = Math.floor(s / 3600);
   return T('{0} h {1} min left', hrs, Math.round((s % 3600) / 60));
 }
+// "14 min", "2 h 5 min": the time-left cell in the download details sheet.
+function fmtEtaShort(s) { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? T('{0} min', m) : T('{0} h {1} min', Math.floor(m / 60), m % 60); }
 function fmtTime(s) {
   s = Math.floor(s);
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
@@ -3542,13 +3544,17 @@ function loadDownloads() {
   return promise;
 }
 
+// The download details sheet, Pulse-style (ebi 2026-12-16 "revamp this to be kewl"): a lamp + state kicker, the title
+// and Play now on top, a big percent over a segmented meter, then readout cells (speed, time left, seeders, size), the
+// release name and the files as rows with their own little meters.
 function makeDlCard(d) {
   const refs = {};
-  const el = h('li', { class: 'dl' },
-    h('div', { class: 'dl-head' },
+  const cell = (key, label) => (refs[key] = h('div', { class: `hx-cell tdl-cell tdl-${key}` }, h('b'), h('small', {}, label)));
+  const el = h('li', { class: 'dl tdl' },
+    h('div', { class: 'dl-head tdl-head' },
       h('div', { class: 'row-text' },
-        refs.title = h('div', { class: 'row-title' }),
-        refs.state = h('div', { class: 'dl-state' })),
+        h('div', { class: 'hx-kick tdl-kick' }, h('i', { class: 'hx-lamp', 'aria-hidden': 'true' }), refs.state = h('span', { class: 'dl-state' })),
+        refs.title = h('div', { class: 'row-title tdl-title' })),
       refs.actions = h('div', { class: 'row-actions' },
         refs.cast = h('button', { class: 'cast-btn', title: T('Play on TV'), onclick: () => openPicker({ ...refs.data, kind: 'dl', key: refs.data.hash }, refs.cast) }, icon('tv')),
         refs.play = h('button', { class: 'play-btn', onclick: () => {
@@ -3557,15 +3563,18 @@ function makeDlCard(d) {
           if (refs.data.converting) { toast(T('Almost ready. It can be played in a moment.')); return; }
           openPlayer({ ...refs.data, kind: 'dl', key: refs.data.hash });
         } }, icon('play'), T('Play')))),
-    refs.release = h('p', { class: 'transfer-release' }),
-    refs.files = h('details', { class: 'transfer-files' }, h('summary', {}, T('Files')), h('ul')),
+    refs.gauge = h('div', { class: 'tdl-gauge' },
+      h('div', { class: 'tdl-gauge-top' }, refs.pct = h('b', { class: 'tdl-pct' }), refs.amount = h('span', { class: 'tdl-amount' })),
+      refs.bar = h('div', { class: 'tdl-meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i'))),
+    h('div', { class: 'hx-cells tdl-cells' }, cell('speed', T('Speed')), cell('eta', T('Time left')), cell('seeds', T('Seeders')), cell('size', T('Size'))),
+    refs.stats = h('div', { class: 'dl-stats tdl-notes' }),
+    h('div', { class: 'tdl-release' }, h('small', {}, T('Release name')), refs.release = h('p', { class: 'transfer-release' })),
+    refs.files = h('details', { class: 'transfer-files tdl-files' }, refs.filesSum = h('summary', {}, h('span', {}, T('Files')), h('b'), icon('chevron')), h('ul')),
     refs.error = h('p', { class: 'transfer-action-error', role: 'status' }),
-    refs.bar = h('div', { class: 'bulbs', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')),
     h('div', { class: 'dl-foot' },
-      refs.stats = h('div', { class: 'dl-stats' }),
       h('div', { class: 'dl-controls' },
         refs.pause = h('button', { type: 'button', class: 'chip dl-ctl', onclick: () => togglePause(refs.data, refs.pause) }),
-        refs.del = h('button', { type: 'button', class: 'chip dl-ctl', onclick: (e) => openDeleteDownload(refs.data, e.currentTarget) }, T('Delete')),
+        refs.del = h('button', { type: 'button', class: 'chip dl-ctl dl-del', onclick: (e) => openDeleteDownload(refs.data, e.currentTarget) }, T('Delete')),
         refs.retry = h('button', { type: 'button', class: 'chip dl-ctl', onclick: () => { if (transferOperations.get(refs.data.hash)?.label) return; transferOperations.delete(refs.data.hash); runTransferAction(refs.data, 'retry'); } }, T('Retry')))));
   el._refs = refs;
   return el;
@@ -3646,15 +3655,6 @@ function openDeleteDownload(d, opener) {
   cancel.focus();
 }
 
-// "12 of 340 seeders": connected now, of the whole swarm. The bulb is lit when plenty feed it, dim with a few, out with none.
-function seedersChip(d) {
-  if (!Number.isFinite(d.seeds)) return null;
-  const swarm = Number.isFinite(d.swarmSeeds) && d.swarmSeeds > d.seeds ? d.swarmSeeds : null;
-  const health = d.seeds >= 10 ? 'good' : d.seeds >= 1 ? 'ok' : 'poor';
-  const text = swarm != null ? T('{0} of {1} seeders', d.seeds.toLocaleString(locale), swarm.toLocaleString(locale)) : `${d.seeds.toLocaleString(locale)} ${d.seeds === 1 ? 'seeder' : 'seeders'}`;
-  return h('span', { class: `seeds seeds-${health}`, title: swarm != null ? T('Connected to {0} of the {1} seeders the trackers report', d.seeds.toLocaleString(locale), swarm.toLocaleString(locale)) : T('Seeders connected right now') }, text);
-}
-
 // Play now: one video still downloading, sample files aside. A season pack offers it per episode instead.
 function playNowCandidate(d) {
   if (!d?.canPlayNow || d.ready || d.done || !d.files?.length) return null;
@@ -3684,7 +3684,19 @@ function updateDlCard(el, d) {
   const scope = packScope(d);
   r.error.textContent = operation?.error || (d.ready && d.mediaType === 'tv' && d.episode == null && !(d.libraryIds || []).length ? T('Verified files are outside the media library. Add the download folder to the media library to play individual episodes.') : '') || (d.canManage === false ? T('Shared download. Only the person who started it can change the transfer.') : '');
   const fileKey = JSON.stringify(d.files || []);
-  if (r.fileKey !== fileKey) { r.fileKey = fileKey; r.files.hidden = !(d.files || []).length; r.files.querySelector('ul').replaceChildren(...(d.files || []).map(f => h('li', {}, `${f.name} · ${fmtBytes(f.size)} · ${f.available ? T('File ready') : `${Math.floor((f.progress || 0)*100)}%`}`))); }
+  if (r.fileKey !== fileKey) {
+    r.fileKey = fileKey;
+    const files = d.files || [];
+    r.files.hidden = !files.length;
+    r.filesSum.querySelector('b').textContent = files.length ? String(files.length) : '';
+    r.files.querySelector('ul').replaceChildren(...files.map((f) => {
+      const fp = f.available ? 100 : Math.floor(Math.max(0, Math.min(1, f.progress || 0)) * 100);
+      return h('li', { class: `tdl-file${f.available ? ' is-ready' : ''}` },
+        h('span', { class: 'tdl-file-name' }, f.name),
+        h('span', { class: 'tdl-file-meta' }, `${fmtBytes(f.size)} · ${f.available ? T('File ready') : `${fp}%`}`),
+        h('i', { class: 'tdl-file-bar', style: `--p:${fp}%`, 'aria-hidden': 'true' }));
+    }));
+  }
   r.title.textContent = [d.canonicalTitle || d.title, scope ? `${seasonName(d.season)} · ${scope}` : d.season != null && d.episode == null ? T('{0} pack', seasonName(d.season)) : episodeLabel(d), d.year && !d.season ? `(${d.year})` : null].filter(Boolean).join(' ');
   r.title.title = d.name;
   const soon = playNowSoon(d);
@@ -3696,18 +3708,34 @@ function updateDlCard(el, d) {
   r.play.lastChild.textContent = playNow ? T('Play now') : T('Play');
   r.play.setAttribute('aria-label', T('Play {0} here', d.title));
   r.cast.setAttribute('aria-label', T('Play {0} on a TV', d.title));
-  r.bar.hidden = d.done;
+  const paused = isPaused(d), alert = transferAttention(d), checking = /checking/.test(d.state || '');
+  const measured = Number.isFinite(d.progress) && d.size > 0, moving = !paused && !alert && !checking;
+  r.el ||= r.title.closest('.tdl');
+  r.el?.classList.toggle('is-done', Boolean(d.done));
+  r.el?.classList.toggle('is-paused', paused && !d.done);
+  r.el?.classList.toggle('is-alert', Boolean(alert || operation?.error));
+  r.el?.classList.toggle('is-live', moving && !d.done && d.speed > 0);
+  r.gauge.hidden = d.done;
+  r.pct.textContent = measured ? `${pct}%` : '…';
+  r.amount.textContent = d.size > 0 ? T('{0} of {1}', fmtBytes(Math.round(d.size * (Number(d.progress) || 0))), fmtBytes(d.size)) : '';
   r.bar.style.setProperty('--p', `${pct}%`);
-  if (Number.isFinite(d.progress) && d.size > 0) r.bar.setAttribute('aria-valuenow', String(Math.floor(pct))); else r.bar.removeAttribute('aria-valuenow');
-  r.bar.setAttribute('aria-valuetext', `${label}${Number.isFinite(d.progress) && d.size > 0 ? `, ${pct} percent` : ''}`);
+  if (measured) r.bar.setAttribute('aria-valuenow', String(Math.floor(pct))); else r.bar.removeAttribute('aria-valuenow');
+  r.bar.setAttribute('aria-valuetext', `${label}${measured ? `, ${pct} percent` : ''}`);
   r.bar.setAttribute('aria-label', T('{0} download progress', d.title));
+  const eta = moving && Number.isFinite(d.eta) && d.eta >= 0 && d.eta < 8640000 ? (d.eta < 60 ? T('<1 min') : fmtEtaShort(d.eta)) : null;
+  const swarm = Number.isFinite(d.swarmSeeds) && d.swarmSeeds > d.seeds ? d.swarmSeeds : null;
+  const setCell = (c, text, extra = '') => { c.hidden = text == null; c.querySelector('b').textContent = text ?? ''; c.className = `hx-cell tdl-cell ${c.className.match(/tdl-(speed|eta|seeds|size)/)[0]}${extra}`; };
+  setCell(r.speed, d.done ? null : moving && d.speed > 0 ? `${fmtBytes(d.speed)}/s` : paused ? T('Paused') : '—', moving && d.speed > 0 ? ' is-hot' : '');
+  setCell(r.eta, d.done ? null : eta ?? '—');
+  setCell(r.seeds, d.done || paused || checking || !Number.isFinite(d.seeds) ? null : swarm != null ? `${d.seeds.toLocaleString(locale)}/${swarm.toLocaleString(locale)}` : d.seeds.toLocaleString(locale),
+    !Number.isFinite(d.seeds) ? '' : d.seeds >= 10 ? ' seeds-good' : d.seeds >= 1 ? ' seeds-ok' : ' seeds-poor');
+  r.seeds.title = Number.isFinite(d.seeds) ? (swarm != null ? T('Connected to {0} of the {1} seeders the trackers report', d.seeds.toLocaleString(locale), swarm.toLocaleString(locale)) : T('Seeders connected right now')) : '';
+  setCell(r.size, d.size > 0 ? fmtBytes(d.size) : null);
   const SUB_STATE = { waiting: T('subtitles when done'), ready: T('subtitles ready'), missing: T('subtitles not found'), error: T('subtitles failed') };
-  const subs = (d.subs || []).map((x) => h('span', { class: `sub-state sub-${x.state}` }, `${x.name} ${SUB_STATE[x.state] || ''}`));
-  const stats = d.done
-    ? [fmtBytes(d.size), ...subs]
-    : [h('strong', {}, Number.isFinite(d.progress) && d.size > 0 ? `${pct}%` : label), d.size > 0 && `${fmtBytes(Math.round(d.size * (Number(d.progress) || 0)))} / ${fmtBytes(d.size)}`, !isPaused(d) && !transferAttention(d) && !/checking/.test(d.state || '') && d.speed > 0 && `${fmtBytes(d.speed)}/s`, !isPaused(d) && !transferAttention(d) && !/checking/.test(d.state || '') && Number.isFinite(d.eta) && d.eta >= 0 && d.eta < 8640000 && fmtEta(d.eta), !isPaused(d) && !/checking/.test(d.state || '') && seedersChip(d), ...subs];
-  if (scope) stats.push(T('Skipping {0} of {1} episodes', d.skippedFiles, d.packFiles));
-  r.stats.replaceChildren(...stats.filter(Boolean).map((s) => (s instanceof Node ? s : h('span', {}, s))));
+  const notes = (d.subs || []).map((x) => h('span', { class: `sub-state sub-${x.state}` }, `${x.name} ${SUB_STATE[x.state] || ''}`));
+  if (scope) notes.push(h('span', {}, T('Skipping {0} of {1} episodes', d.skippedFiles, d.packFiles)));
+  r.stats.replaceChildren(...notes);
+  r.stats.hidden = !notes.length;
   r.pause.hidden = d.done;
   r.del.hidden = d.canManage === false;
   r.del.textContent = d.done ? T('Remove transfer') : !scope && d.season != null && d.episode == null ? T('Cancel season pack') : T('Cancel download');

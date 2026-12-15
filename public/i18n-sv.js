@@ -1,5 +1,9 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  "Time left": "Tid kvar",
+  "Seeders": "Seedare",
+  "Release name": "Releasenamn",
+  "<1 min": "<1 min",
   "No answer": "Svarar inte",
   "Seeds": "Delare",
   "Idle": "Vilar",
