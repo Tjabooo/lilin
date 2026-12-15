@@ -11709,7 +11709,9 @@ function peopleSettings() {
   if (state.peopleError) out.push(h('p', { class: 'muted' }, state.peopleError));
   else if (!state.people) out.push(h('p', { class: 'muted' }, T('Loading…')));
   else {
-    out.push(h('ul', { class: 'rows people' }, state.people.map((u) => h('li', { class: 'row person' },
+    if (state.people.length > 1) out.push(peopleFind());
+    out.push(h('ul', { class: 'rows people' }, state.people.map((u) => h('li', { class: 'row person', 'data-find': peopleFindText(u.name, u.email, u.login, accessName(u.email, u.name)),
+      hidden: !peopleFindHit(peopleFindText(u.name, u.email, u.login, accessName(u.email, u.name))) },
       h('button', { type: 'button', class: 'profile-face small', 'aria-label': T('{0} {1}’s picture', u.avatar ? T('Change') : T('Add'), u.name),
         title: u.avatar ? T('Change picture (right-click to remove)') : T('Add a picture'),
         onclick: (e) => editPicture({ person: u, opener: e.currentTarget }),
@@ -11748,19 +11750,46 @@ function peopleSettings() {
     const known = new Set(state.people.map((u) => String(u.email || '').toLowerCase()));
     const pending = (a?.members || []).filter((m) => !known.has(String(m).toLowerCase()));
     if (pending.length) {
-      out.push(h('h3', { class: 'set-head' }, T('Hasn’t signed in yet')));
+      out.push(h('h3', { class: 'set-head people-pending-head' }, T('Hasn’t signed in yet')));
       out.push(h('ul', { class: 'rows people' }, pending.map((email) => {
         const name = a.names?.[email] || personName(email);
-        return h('li', { class: 'row person is-new' }, people.face({ name }, { size: 40 }),
+        const find = peopleFindText(name, email, a.logins?.[email], accessName(email, name));
+        return h('li', { class: 'row person is-new', 'data-find': find, hidden: !peopleFindHit(find) }, people.face({ name }, { size: 40 }),
           h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, accessName(email, name)), h('div', { class: 'row-meta' }, h('span', {}, a.logins?.[email] || email)),
             h('div', { class: 'person-access' }, accessActions(email, name))));
       })));
     }
   }
   if (a?.error) out.push(h('p', { class: 'muted' }, T('Couldn’t read the access list: {0}', a.error)));
+  queueMicrotask(peopleFindApply); // the "Hasn't signed in yet" head and "Nobody matches." follow the kept search
   return out;
 }
-const onAccessList = (email) => Boolean(email && (state.access?.members || []).some((m) => String(m).toLowerCase() === String(email).toLowerCase()));
+// House → People search: filters the rows in place as you type (no redraw, so the field keeps focus); the text
+// survives redraws in state.peopleQuery.
+const peopleFindText = (...parts) => parts.filter((p) => typeof p === 'string' && p).join(' ').toLowerCase();
+const peopleFindHit = (text) => { const q = String(state.peopleQuery || '').trim().toLowerCase(); return !q || q.split(/\s+/).every((w) => text.includes(w)); };
+function peopleFind() {
+  const input = h('input', { type: 'search', class: 'invite-note friends-search people-find-input', placeholder: T('Find someone by name'), 'aria-label': T('Find someone by name'),
+    value: state.peopleQuery || '', autocomplete: 'off', enterkeyhint: 'search', spellcheck: 'false',
+    oninput: () => { state.peopleQuery = input.value; peopleFindApply(); },
+    onkeydown: (e) => { if (e.key === 'Escape' && input.value) { e.preventDefault(); e.stopPropagation(); input.value = ''; state.peopleQuery = ''; peopleFindApply(); } } });
+  return h('div', { class: 'friends-find people-find' }, h('span', { class: 'friends-find-field' }, icon('search'), input),
+    h('p', { class: 'muted people-find-none', hidden: true }, T('Nobody matches.')));
+}
+function peopleFindApply() {
+  let shown = 0;
+  for (const li of document.querySelectorAll('ul.rows.people > li.person[data-find]')) {
+    li.hidden = !peopleFindHit(li.dataset.find);
+    if (!li.hidden) shown++;
+  }
+  for (const head of document.querySelectorAll('.people-pending-head')) {
+    const list = head.nextElementSibling;
+    head.hidden = Boolean(list) && ![...list.children].some((li) => !li.hidden);
+  }
+  const none = document.querySelector('.people-find-none');
+  if (none) none.hidden = shown > 0 || !String(state.peopleQuery || '').trim();
+}
+const onAccessList =(email) => Boolean(email && (state.access?.members || []).some((m) => String(m).toLowerCase() === String(email).toLowerCase()));
 // Own library, or one shared with someone else (joining them joins everyone they already share with).
 function libraryShareSelect(u) {
   const mates = u.sharedWith || [];
