@@ -29,6 +29,33 @@ const RETRY = [1, 2, 4, 8, 12].map((h) => h * HOUR); // then once a day
 export const retryDelay = (tries) => RETRY[Math.max(0, tries - 1)] ?? DAY;
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
+// TMDB keeps a delayed film's old date when one country's entry wasn't updated (Hunt for Gollum: Mexico still
+// on 2026-12-17, every other country on Dec 2027), and its top-level release_date is the earliest of them, so
+// the film looked a year closer than it is. For a film not out yet, with 3+ countries listing cinema dates: a
+// minority of countries whose dates sit over STALE_DAYS before the median country's are dropped, and
+// release_date moves to the earliest date that's left. Changes `details` in place and returns it.
+const STALE_DAYS = 180;
+export function dropStaleReleaseDates(details) {
+  const results = details?.release_dates?.results;
+  if (!Array.isArray(results) || details.status === 'Released') return details;
+  const iso = (r) => String(r?.release_date || '').slice(0, 10);
+  const cinema = (r) => r.type >= 1 && r.type <= 3 && /^\d{4}-\d{2}-\d{2}$/.test(iso(r));
+  const firsts = results.map((c) => (c.release_dates || []).filter(cinema).map(iso).sort()[0]).filter(Boolean).sort();
+  if (firsts.length < 3) return details;
+  const median = firsts[Math.floor(firsts.length / 2)];
+  const cutoff = plusDays(median, -STALE_DAYS);
+  const stale = firsts.filter((d) => d < cutoff).length;
+  if (!stale || stale * 4 > firsts.length) return details;
+  for (const c of results) c.release_dates = (c.release_dates || []).filter((r) => !(cinema(r) && iso(r) < cutoff));
+  details.release_dates.results = results.filter((c) => c.release_dates.length);
+  const top = String(details.release_date || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(top) && top < cutoff) {
+    const left = details.release_dates.results.flatMap((c) => c.release_dates.filter(cinema).map(iso)).sort()[0];
+    if (left) details.release_date = left;
+  }
+  return details;
+}
+
 // When a film can be expected as a proper download: the earliest digital (type 4) or disc (type 5)
 // release anywhere, else the first release date (cinema), else unknown.
 export function filmRelease(details) {

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-delayed-film-dates",
+  "date": "2026-12-15",
+  "title": "Right dates for delayed films",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Delayed films show their real release date",
+      "text": "When a film gets pushed back, one country sometimes keeps the old date in the film database, and Lilin showed that one. It now goes by the date nearly every country agrees on, so The Hunt for Gollum says December 2027 instead of this week."
+    }
+  ]
+},
+{
   "id": "2026-12-15-room-slow-line",
   "date": "2026-12-15",
   "title": "Watch Together on a slow connection",

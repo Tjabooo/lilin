@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WatchlistStore, runRound, filmRelease, filmOut, airedAfter, baselineFrom, retryDelay, startSeasons, comingSeason } from '../src/watchlist.js';
+import { WatchlistStore, runRound, filmRelease, filmOut, airedAfter, baselineFrom, retryDelay, startSeasons, comingSeason, dropStaleReleaseDates } from '../src/watchlist.js';
 import { comingUp, newEpisodes, watchStatus, listLine, dayLabel } from '../public/watchlist.js';
 import { topicFor } from '../src/live.js';
 import { killTree } from './kill-tree.mjs';
@@ -338,4 +338,18 @@ test('My list: a long show between seasons skips its back catalogue and gets the
   store.patch({ user_id: 1, type: 'tv', tmdb_id: 40 }, { check_at: 0 });
   await runRound(store, deps);
   assert.deepEqual(downloads.filter((d) => d.tmdbId === 40), [{ type: 'tv', tmdbId: 40, season: 4, episodes: [1] }]);
+});
+
+test('a delayed film: one country left on the old date no longer pulls the release a year early', () => {
+  const at = (c, d) => ({ iso_3166_1: c, release_dates: [{ type: 3, release_date: `${d}T00:00:00.000Z` }] });
+  const later = ['US', 'SE', 'DE', 'FR', 'BR'].map((c) => at(c, '2027-12-17'));
+  const film = dropStaleReleaseDates({ status: 'Post Production', release_date: '2026-12-17', release_dates: { results: [at('MX', '2026-12-17'), ...later] } });
+  assert.equal(film.release_date, '2027-12-17');
+  assert.ok(!film.release_dates.results.some((c) => c.iso_3166_1 === 'MX'));
+  assert.equal(filmOut(film, '2026-12-15').date, '2027-12-17');
+  // Released films and real early runs in several countries are left alone.
+  const out = dropStaleReleaseDates({ status: 'Released', release_date: '2026-12-17', release_dates: { results: [at('MX', '2026-12-17'), ...later] } });
+  assert.equal(out.release_date, '2026-12-17');
+  const split = dropStaleReleaseDates({ status: 'Post Production', release_date: '2026-12-17', release_dates: { results: [at('MX', '2026-12-17'), at('AR', '2026-12-17'), ...later.slice(0, 3)] } });
+  assert.equal(split.release_date, '2026-12-17');
 });

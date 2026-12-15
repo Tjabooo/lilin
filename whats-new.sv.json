@@ -1,4 +1,13 @@
 {
+  "2026-12-15-delayed-film-dates": {
+    "title": "Rätt datum för försenade filmer",
+    "items": {
+      "Delayed films show their real release date": {
+        "title": "Försenade filmer visar sitt riktiga premiärdatum",
+        "text": "När en film skjuts upp behåller ibland ett land det gamla datumet i filmdatabasen, och Lilin visade det. Nu går Lilin efter datumet som nästan alla länder är överens om, så The Hunt for Gollum säger december 2027 i stället för den här veckan."
+      }
+    }
+  },
   "2026-12-15-room-slow-line": {
     "title": "Titta tillsammans på en långsam anslutning",
     "items": {

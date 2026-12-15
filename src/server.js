@@ -133,7 +133,7 @@ import { createTvPicks, MAX_BYTES as PICK_MAX_BYTES } from './tv-picks.js';
 import * as whatsNew from './whats-new.js';
 import { languageOf, inLanguage, currentLanguage, translate, tr } from './i18n.js';
 import { nextAnimeSeason } from './anime-season.js'; // Discover → Anime: Upcoming next season
-import { WatchlistStore, runRound as watchlistRound, baselineFrom, filmOut } from './watchlist.js';
+import { WatchlistStore, runRound as watchlistRound, baselineFrom, filmOut, dropStaleReleaseDates } from './watchlist.js';
 import { PushStore, KINDS as PUSH_KINDS } from './push.js';
 import { Previews } from './previews.js';
 import { svg as qrSvg } from './qr.js';
@@ -799,7 +799,8 @@ async function tmdb(endpoint, params = {}, language = TMDB_LANG) {
   }
   if (r.status === 401) throw new HttpError(502, 'TMDB rejected the key. Check TMDB_TOKEN in .env.');
   if (!r.ok) throw new HttpError(502, `TMDB responded with ${r.status}.`);
-  return r.json();
+  const body = await r.json();
+  return body?.release_dates ? dropStaleReleaseDates(body) : body; // a delayed film's leftover old date (watchlist.js)
 }
 
 function mapTitle(x, knownType) {
