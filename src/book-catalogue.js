@@ -132,7 +132,16 @@ export function trending(lang = 'any') {
   });
 }
 // The most read of all time (everyone's "want to read", "reading" and "read" shelves together).
-export const mostRead = (lang = 'any') => cached(`most-read|${lang}`, 24 * HOUR, async () => withCovers(cards((await searchDocs({ q: lang === 'any' ? '*:*' : '', sort: 'readinglog', limit: 30 }, lang)).docs)));
+// Only books with thousands of readers are asked for: sorting the whole catalogue by readers took Open Library 8-10 s
+// and often ended in a 503 (12-15: the Top 10 was missing). A language with few such books asks again lower down.
+export const mostRead = (lang = 'any') => cached(`most-read|${lang}`, 24 * HOUR, async () => {
+  let list = [];
+  for (const floor of [5000, 500]) {
+    list = withCovers(cards((await searchDocs({ q: `readinglog_count:[${floor} TO *]`, sort: 'readinglog', limit: 30 }, lang)).docs));
+    if (list.length >= 10) break;
+  }
+  return list;
+});
 
 // A genre, by popularity, trending or rating (rating only counts books at least 25 people rated).
 export function genre(id, sort = 'popular', page = 1, lang = 'any') {
@@ -151,6 +160,8 @@ export function genre(id, sort = 'popular', page = 1, lang = 'any') {
 export function home(lang = 'any') {
   return cached(`home|${lang}`, 3 * HOUR, async () => {
     const [tr, top, ...rows] = await Promise.allSettled([trending(lang), mostRead(lang), ...HOME_ROWS.map((g) => genre(g, 'popular', 1, lang))]);
+    // A part Open Library didn't answer comes back sooner than the page's 3 hours (the Top 10 was gone for hours).
+    if ([tr, top, ...rows].some((r) => r.status === 'rejected')) setTimeout(() => { if (cache.get(`home|${lang}`)?.data) cache.delete(`home|${lang}`); }, 10 * 60000).unref?.();
     const trend = tr.status === 'fulfilled' ? tr.value : [];
     const hero = await Promise.all(trend.slice(0, 6).map(async (c) => ({ ...c, description: await blurb(c.id).catch(() => '') })));
     const out = {

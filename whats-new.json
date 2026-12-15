@@ -98,6 +98,11 @@
     },
     {
       "kind": "fix",
+      "title": "The Top 10 of all time shows again",
+      "text": "Open Library often timed out on the all-time chart, so Books Discover showed the pick of the week on its own. It now asks in a lighter way and answers in about a second."
+    },
+    {
+      "kind": "fix",
       "title": "Show more and More buttons sit where they should",
       "text": "The Show more button under search results and genre lists is centred again, and the More link under a book's description no longer has a big gap around it."
     }

@@ -738,7 +738,7 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 
 /* ---------- Discover's front page (books.js homeBody; ebi 12-15: oku.club's Explore, calm and framed) ---------- */
 /* shelves that slide sideways, arrows at the heading's end */
-.bk-shelf2 { margin: 0 0 var(--s7); }
+.bk-shelf2 { margin: 0 0 var(--s5); }
 .bk-arrows { display: flex; align-items: center; gap: 6px; flex: none; }
 .bk-arrows .see-all { margin-right: 6px; }
 .bk-arrow { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; color: var(--text-2); background: none;
@@ -757,7 +757,8 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 
 /* wider screens: a whole number of tiles per row, none cut off at the edge (ebi 12-15); phones keep a peek to swipe */
 @media (min-width: 700px) {
-  .bk-track { --n: 4; grid-auto-columns: calc((100% - (var(--n) - 1) * var(--s3)) / var(--n)); }
+  /* no bleed into the page's side margin here, or the next tile shows in it */
+  .bk-track { --n: 4; grid-auto-columns: calc((100% - (var(--n) - 1) * var(--s3)) / var(--n)); margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; }
   .bk-track.bk-track-coll { --n: 3; }
 }
 @media (min-width: 1000px) { .bk-track { --n: 5; } .bk-track.bk-track-coll { --n: 4; } }
@@ -842,7 +843,7 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 }
 
 /* the pick of the week beside the all-time chart */
-.bk-duo { display: grid; gap: var(--s4); margin: 0 0 var(--s7); }
+.bk-duo { display: grid; gap: var(--s4); margin: 0 0 var(--s6); }
 .bk-duo > * { min-width: 0; }
 @media (min-width: 1000px) {
   .bk-duo { grid-template-columns: minmax(0, 1.45fr) minmax(330px, 1fr); align-items: stretch; }

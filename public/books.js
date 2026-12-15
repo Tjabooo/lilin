@@ -896,6 +896,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       : /^(\*|_).+(\*|_)$/.test(part) && part.length > 2 ? h('em', {}, part.slice(1, -1)) : part);
   // The blurb, cut at a few lines with a More only when there really is more (measured once it's on the page).
   const descBlock = (text, cls = '') => {
+    // Some files start their blurb with a label ("SUMMARY: The Bell Jar is…"): the heading above already says it.
+    text = String(text || '').replace(/^\s*(?:summary|description|synopsis|about the book|book description)\s*[:–—-]\s*/i, '');
     if (!text) return null;
     const p = h('p', { class: 'bk-desc clamp' }, richText(text));
     const more = h('button', { type: 'button', class: 'bk-link bk-more', hidden: true, 'aria-expanded': 'false', onclick: () => {

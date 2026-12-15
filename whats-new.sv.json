@@ -72,6 +72,10 @@
         "title": "Ditt bibliotek har hyllor",
         "text": "Dina böcker visas med samma inramade omslag, med hur långt du har läst under varje. Filtrera på Läser, Inte påbörjade eller Klar, och serier visas som en hög med omslag."
       },
+      "The Top 10 of all time shows again": {
+        "title": "Topp 10 genom tiderna syns igen",
+        "text": "Open Library tog ofta för lång tid på topplistan genom tiderna, så Upptäck i Böcker visade veckans val ensamt. Nu frågar Lilin på ett lättare sätt och får svar på ungefär en sekund."
+      },
       "Show more and More buttons sit where they should": {
         "title": "Visa fler och Mer sitter där de ska",
         "text": "Knappen Visa fler under sökresultat och genrelistor är centrerad igen, och länken Mer under en boks beskrivning har inte längre ett stort mellanrum runt sig."
