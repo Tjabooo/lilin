@@ -96,6 +96,8 @@ Medialog library counts as watched here, and what they watch here updates Medial
 | `CONTENT_FILTER_WORDS` | | Extra words or phrases the filter blocks, comma-separated. |
 | `TPB_API` | `https://apibay.org` | The Pirate Bay API base. |
 | `BOOK_ART_API` | `https://itunes.apple.com/search` | The Apple Books store search (iTunes Search API, no key) used to look up better book covers. Change it only to point at a mirror or a test server. |
+| `BOOK_ART_ISBN_URL` | `https://images-na.ssl-images-amazon.com/images/P/{isbn}.01._SCLZZZZZZZ_.jpg` | Where Lilin fetches a book cover by ISBN when the store search finds none. `{isbn}` is replaced. Change it only to point at a mirror or a test server. |
+| `BOOK_ART_ISBN` | `on` | `off` skips the by-ISBN cover lookup. |
 | `X1337_URL` | built-in list | 1337x mirrors, comma-separated, tried in order. |
 | `NYAA_URL` | `https://nyaa.si` | Nyaa, searched alongside the others for anime. `off` leaves it out. |
 | `KNABEN_URL` | `https://api.knaben.org/v1` | Knaben, an index over many torrent sites with live seeder counts, searched alongside the others. The best at Swedish and documentary releases. `off` leaves it out. |
