@@ -4,10 +4,10 @@
 .bk { max-width: 1440px; margin: 0 auto; }
 .bk.bk-drop, #books-body.bk-drop { outline: 2px dashed color-mix(in srgb, var(--bulb) 70%, transparent); outline-offset: 6px; border-radius: var(--r-lg); }
 .bk-head { margin: var(--s3) 0 var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
-.bk-head-row { display: flex; align-items: center; gap: var(--s3); }
+.bk-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); }
 /* Books is in beta: a chip by the title and one quiet line under it */
-.bk-beta { margin-right: auto; padding: 3px 8px; font: 800 11px/1 var(--display, inherit); letter-spacing: .08em; text-transform: uppercase; color: var(--bulb); border: 1px solid color-mix(in srgb, var(--bulb) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--bulb) 12%, transparent); }
-.bk-beta-note { margin: calc(-1 * var(--s2)) 0 0; font-size: 13px; line-height: 1.4; color: var(--text-2); max-width: 60ch; }
+.bk-beta { flex: none; padding: 3px 8px; font: 800 11px/1 var(--display, inherit); letter-spacing: .08em; text-transform: uppercase; color: var(--bulb); border: 1px solid color-mix(in srgb, var(--bulb) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--bulb) 12%, transparent); }
+.bk-beta-note { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-2); max-width: 60ch; }
 .bk-title { margin: 0; font: 800 var(--t-h1)/1.05 var(--display); letter-spacing: -0.025em; }
 .bk-ico { display: inline-grid; place-items: center; }
 .bk-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }

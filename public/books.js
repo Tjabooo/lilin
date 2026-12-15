@@ -328,8 +328,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // Library | Discover: the site's own switch (ebi 12-15: it should look like the rest of Lilin).
     const seg = h('div', { class: 'segmented bk-tabs', role: 'group', 'aria-label': T('Books') },
       ...[['library', T('Library')], ['discover', T('Discover')]].map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(tab === id), onclick: () => setTab(id) }, label)));
-    const head = h('div', { class: 'bk-head' }, h('div', { class: 'bk-head-row' }, h('h2', { class: 'bk-title' }, T('Books')), h('b', { class: 'bk-beta' }, T('Beta'))),
-      h('p', { class: 'bk-beta-note' }, T('Still being finished, so a book may be missing or look off. Tell us in Bugs.')), seg);
+    // No big "Books" title (ebi 12-15: not needed, the tab already says it); the Beta pill sits on its note's line.
+    const head = h('div', { class: 'bk-head' }, h('div', { class: 'bk-head-row' }, h('b', { class: 'bk-beta' }, T('Beta')),
+      h('p', { class: 'bk-beta-note' }, T('Still being finished, so a book may be missing or look off. Tell us in Bugs.'))), seg);
     root.replaceChildren(h('div', { class: 'bk' }, head, tab === 'library' ? libraryView() : discoverView()));
     if (keep) { const el = root.querySelector(`[data-keep="${keep.key}"]`); el?.focus(); try { el?.setSelectionRange(keep.pos, keep.pos); } catch { /* not a text box */ } }
   }

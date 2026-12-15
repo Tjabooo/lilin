@@ -1,4 +1,13 @@
 {
+  "2026-12-15-books-no-title": {
+    "title": "En luftigare boksida",
+    "items": {
+      "No big Books title": {
+        "title": "Ingen stor Böcker-rubrik",
+        "text": "Fliken Böcker upprepar inte längre en stor Böcker-rubrik högst upp, så dina böcker börjar högre upp. Beta-notisen ligger nu på en rad."
+      }
+    }
+  },
   "2026-12-15-book-page-backdrop": {
     "title": "Boksidor med bakgrund",
     "items": {
