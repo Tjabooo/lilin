@@ -2,12 +2,17 @@
 {
   "id": "2026-12-15-books-no-title",
   "date": "2026-12-15",
-  "title": "A tidier Books page",
+  "title": "Tidier Books and Comics pages",
   "items": [
     {
       "kind": "improved",
       "title": "No big Books title",
       "text": "The Books tab no longer repeats a big Books title at the top, so your books start higher up. The Beta note now sits on one line."
+    },
+    {
+      "kind": "improved",
+      "title": "No big Comics title",
+      "text": "The Comics tab no longer shows a big Comics title at the top either; the type switch and settings now start the page."
     }
   ]
 },

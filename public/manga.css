@@ -515,6 +515,10 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-head { gap: 0; margin: var(--s2) 0 var(--s5); border-bottom: 1px solid var(--os-line); }
 .mg-head-row { padding-bottom: var(--s2); }
 .mg-title { font: 800 26px/1 var(--display); letter-spacing: -.015em; margin: 0; }
+/* No visible "Comics" title at any size (ebi 12-15: the tab bar already says it); kept for screen readers.
+   With the title gone, the search box and cog keep to the right of the row. */
+.mg-head-row .mg-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mg-head-row { justify-content: flex-end; }
 .mg-head-row .mg-search { margin-left: auto; width: min(460px, 100%); }
 .mg-head-row .mg-search-input { height: 42px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--paper) 4%, transparent); border: 1px solid var(--os-line-strong); }
 .mg-types { flex: none; justify-self: start; }

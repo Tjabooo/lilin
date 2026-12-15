@@ -1,10 +1,14 @@
 {
   "2026-12-15-books-no-title": {
-    "title": "En luftigare boksida",
+    "title": "Luftigare sidor för Böcker och Serier",
     "items": {
       "No big Books title": {
         "title": "Ingen stor Böcker-rubrik",
         "text": "Fliken Böcker upprepar inte längre en stor Böcker-rubrik högst upp, så dina böcker börjar högre upp. Beta-notisen ligger nu på en rad."
+      },
+      "No big Comics title": {
+        "title": "Ingen stor Serier-rubrik",
+        "text": "Fliken Serier visar inte heller längre en stor rubrik högst upp; typväljaren och inställningarna börjar sidan nu."
       }
     }
   },
