@@ -3544,38 +3544,38 @@ function loadDownloads() {
   return promise;
 }
 
-// The download details sheet, Pulse-style (ebi 2026-12-16 "revamp this to be kewl"): a lamp + state kicker, the title
-// and Play now on top, a big percent over a segmented meter, then readout cells (speed, time left, seeders, size), the
-// release name and the files as rows with their own little meters.
+// The download details sheet (ebi 2026-12-16 "revamp this to be kewl", then "SO ugly": no boxes in boxes). One calm
+// column: lamp + state kicker, the title as the headline, a big percent over a segmented meter, the numbers as one
+// hairline-split row, subtitles as a quiet line, release name + files folded away, every button in one footer row.
 function makeDlCard(d) {
   const refs = {};
-  const cell = (key, label) => (refs[key] = h('div', { class: `hx-cell tdl-cell tdl-${key}` }, h('b'), h('small', {}, label)));
+  const cell = (key, label) => (refs[key] = h('div', { class: `tdl-cell tdl-${key}` }, h('b'), h('small', {}, label)));
   const el = h('li', { class: 'dl tdl' },
-    h('div', { class: 'dl-head tdl-head' },
-      h('div', { class: 'row-text' },
-        h('div', { class: 'hx-kick tdl-kick' }, h('i', { class: 'hx-lamp', 'aria-hidden': 'true' }), refs.state = h('span', { class: 'dl-state' })),
-        refs.title = h('div', { class: 'row-title tdl-title' })),
-      refs.actions = h('div', { class: 'row-actions' },
-        refs.cast = h('button', { class: 'cast-btn', title: T('Play on TV'), onclick: () => openPicker({ ...refs.data, kind: 'dl', key: refs.data.hash }, refs.cast) }, icon('tv')),
+    h('div', { class: 'tdl-head' },
+      h('div', { class: 'hx-kick tdl-kick' }, h('i', { class: 'hx-lamp', 'aria-hidden': 'true' }), refs.state = h('span', { class: 'dl-state' })),
+      refs.title = h('div', { class: 'row-title tdl-title' })),
+    refs.gauge = h('div', { class: 'tdl-gauge' },
+      h('div', { class: 'tdl-gauge-top' }, refs.pct = h('b', { class: 'tdl-pct' }), refs.amount = h('span', { class: 'tdl-amount' })),
+      refs.bar = h('div', { class: 'tdl-meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i'))),
+    h('div', { class: 'tdl-cells' }, cell('speed', T('Speed')), cell('eta', T('Time left')), cell('seeds', T('Seeders')), cell('size', T('Size'))),
+    refs.stats = h('div', { class: 'tdl-notes' }),
+    refs.files = h('details', { class: 'tdl-files' },
+      refs.filesSum = h('summary', {}, h('span', {}, T('Release and files')), h('b'), icon('chevron')),
+      h('p', { class: 'transfer-release' }, refs.release = h('span')),
+      h('ul')),
+    refs.error = h('p', { class: 'transfer-action-error', role: 'status' }),
+    h('div', { class: 'tdl-foot' },
+      refs.actions = h('div', { class: 'tdl-play' },
         refs.play = h('button', { class: 'play-btn', onclick: () => {
           const part = playNowFile(refs.data);
           if (part) { openPlayer(playNowItem(refs.data, part)); return; }
           if (refs.data.converting) { toast(T('Almost ready. It can be played in a moment.')); return; }
           openPlayer({ ...refs.data, kind: 'dl', key: refs.data.hash });
-        } }, icon('play'), T('Play')))),
-    refs.gauge = h('div', { class: 'tdl-gauge' },
-      h('div', { class: 'tdl-gauge-top' }, refs.pct = h('b', { class: 'tdl-pct' }), refs.amount = h('span', { class: 'tdl-amount' })),
-      refs.bar = h('div', { class: 'tdl-meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i'))),
-    h('div', { class: 'hx-cells tdl-cells' }, cell('speed', T('Speed')), cell('eta', T('Time left')), cell('seeds', T('Seeders')), cell('size', T('Size'))),
-    refs.stats = h('div', { class: 'dl-stats tdl-notes' }),
-    h('div', { class: 'tdl-release' }, h('small', {}, T('Release name')), refs.release = h('p', { class: 'transfer-release' })),
-    refs.files = h('details', { class: 'transfer-files tdl-files' }, refs.filesSum = h('summary', {}, h('span', {}, T('Files')), h('b'), icon('chevron')), h('ul')),
-    refs.error = h('p', { class: 'transfer-action-error', role: 'status' }),
-    h('div', { class: 'dl-foot' },
-      h('div', { class: 'dl-controls' },
-        refs.pause = h('button', { type: 'button', class: 'chip dl-ctl', onclick: () => togglePause(refs.data, refs.pause) }),
-        refs.del = h('button', { type: 'button', class: 'chip dl-ctl dl-del', onclick: (e) => openDeleteDownload(refs.data, e.currentTarget) }, T('Delete')),
-        refs.retry = h('button', { type: 'button', class: 'chip dl-ctl', onclick: () => { if (transferOperations.get(refs.data.hash)?.label) return; transferOperations.delete(refs.data.hash); runTransferAction(refs.data, 'retry'); } }, T('Retry')))));
+        } }, icon('play'), T('Play')),
+        refs.cast = h('button', { class: 'cast-btn', title: T('Play on TV'), onclick: () => openPicker({ ...refs.data, kind: 'dl', key: refs.data.hash }, refs.cast) }, icon('tv'))),
+      refs.pause = h('button', { type: 'button', class: 'chip dl-ctl', onclick: () => togglePause(refs.data, refs.pause) }),
+      refs.retry = h('button', { type: 'button', class: 'chip dl-ctl', onclick: () => { if (transferOperations.get(refs.data.hash)?.label) return; transferOperations.delete(refs.data.hash); runTransferAction(refs.data, 'retry'); } }, T('Retry')),
+      refs.del = h('button', { type: 'button', class: 'dl-ctl dl-del', onclick: (e) => openDeleteDownload(refs.data, e.currentTarget) }, T('Delete'))));
   el._refs = refs;
   return el;
 }
@@ -3687,7 +3687,6 @@ function updateDlCard(el, d) {
   if (r.fileKey !== fileKey) {
     r.fileKey = fileKey;
     const files = d.files || [];
-    r.files.hidden = !files.length;
     r.filesSum.querySelector('b').textContent = files.length ? String(files.length) : '';
     r.files.querySelector('ul').replaceChildren(...files.map((f) => {
       const fp = f.available ? 100 : Math.floor(Math.max(0, Math.min(1, f.progress || 0)) * 100);
@@ -3724,7 +3723,7 @@ function updateDlCard(el, d) {
   r.bar.setAttribute('aria-label', T('{0} download progress', d.title));
   const eta = moving && Number.isFinite(d.eta) && d.eta >= 0 && d.eta < 8640000 ? (d.eta < 60 ? T('<1 min') : fmtEtaShort(d.eta)) : null;
   const swarm = Number.isFinite(d.swarmSeeds) && d.swarmSeeds > d.seeds ? d.swarmSeeds : null;
-  const setCell = (c, text, extra = '') => { c.hidden = text == null; c.querySelector('b').textContent = text ?? ''; c.className = `hx-cell tdl-cell ${c.className.match(/tdl-(speed|eta|seeds|size)/)[0]}${extra}`; };
+  const setCell = (c, text, extra = '') => { c.hidden = text == null; c.querySelector('b').textContent = text ?? ''; c.className = `tdl-cell ${c.className.match(/tdl-(speed|eta|seeds|size)/)[0]}${extra}`; };
   setCell(r.speed, d.done ? null : moving && d.speed > 0 ? `${fmtBytes(d.speed)}/s` : paused ? T('Paused') : '—', moving && d.speed > 0 ? ' is-hot' : '');
   setCell(r.eta, d.done ? null : eta ?? '—');
   setCell(r.seeds, d.done || paused || checking || !Number.isFinite(d.seeds) ? null : swarm != null ? `${d.seeds.toLocaleString(locale)}/${swarm.toLocaleString(locale)}` : d.seeds.toLocaleString(locale),
@@ -3763,7 +3762,7 @@ function pickerManagerSubview(opener) {
 function renderDownloads() { patchTransferNodes(); }
 function openTransferDetails(entry, opener) {
   const list = h('ul', { class: 'rows transfer-detail-list' });
-  $('#picker-body').replaceChildren(h('h2', { id: 'picker-title' }, entry ? T('{0} downloads', entry.name) : T('Manage server downloads')), list);
+  $('#picker-body').replaceChildren(h('h2', { id: 'picker-title', class: entry?.transfers?.length === 1 ? 'sr-only' : null }, entry ? T('{0} downloads', entry.name) : T('Manage server downloads')), list);
   managerView = { list, entryKey: entry?.key || null, hashes: entry?.transfers.map(d => d.hash) || null };
   drawTransferDetails();
   pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => { managerView = null; opener?.focus({ preventScroll: true }); }));

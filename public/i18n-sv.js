@@ -2,7 +2,7 @@
 export default {
   "Time left": "Tid kvar",
   "Seeders": "Seedare",
-  "Release name": "Releasenamn",
+  "Release and files": "Release och filer",
   "<1 min": "<1 min",
   "No answer": "Svarar inte",
   "Seeds": "Delare",
