@@ -939,6 +939,20 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-lead-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .bk-lead-facts span { padding: 3px 8px; font-size: 12px; font-weight: 700; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--hairline-2); }
 .bk-lead .bk-row { margin-top: 6px; }
+/* next best of the week, pinned to the card's floor (the card is as tall as the Top 10 beside it) */
+.bk-lead { container-type: inline-size; }
+.bk-lead-more { margin-top: auto; padding-top: var(--s4); }
+.bk-lead-more > .bk-kicker { margin: 0 0 10px; padding-top: var(--s3); border-top: 1px solid var(--hairline); }
+.bk-lead-more-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.bk-lead-mini { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px; text-align: left; font: inherit; color: inherit;
+  background: none; border: 0; border-radius: var(--r-sm, 6px); cursor: pointer; transition: background-color var(--d-1); }
+.bk-lead-mini:hover { background: rgb(255 255 255 / .04); }
+.bk-lead-mini:hover .bk-chart-title { color: var(--bulb); }
+.bk-lead-mini .bk-cover-xs { width: 40px; }
+@media (min-width: 1000px) { .bk-lead .bk-cover-lg { width: clamp(180px, 15vw, 240px); } }
+@container (max-width: 680px) { .bk-lead-more-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bk-lead-mini:nth-child(n+3) { display: none; } }
+/* the card only stretches beside the chart: under it (narrow screens) the strip is just extra scrolling */
+@media (max-width: 999px) { .bk-lead-more { display: none; } }
 @media (max-width: 999px) { .bk-chart-list li:nth-child(n+7) { display: none; } }
 @media (max-width: 599px) {
   .bk-chart-list li:nth-child(n+6) { display: none; }

@@ -723,7 +723,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // The pick of the week: the best rated of the week's books (with enough ratings to mean something).
   const pickOf = (items) => items.filter((c) => c.rating && c.ratings >= 10).sort((a, b) => b.rating - a.rating)[0] || items[0] || null;
   const blurbs = new Map();
-  function leadOf(lead) {
+  function leadOf(lead, week = []) {
     const desc = h('p', { class: 'bk-lead-desc' }, blurbs.get(lead.id) || '');
     if (!blurbs.has(lead.id)) {
       blurbs.set(lead.id, '');
@@ -734,6 +734,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }).catch(() => {});
     }
     const facts = [lead.year, lead.pages ? T('{0} pages', lead.pages) : null, lead.series].filter(Boolean);
+    const more = week.filter((c) => c.id !== lead.id).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 4);
     return h('article', { class: 'bk-lead', 'data-id': lead.id, style: `--bk-hue:${hueOf(lead.title)}` },
       blockHead(T('Pick of the week'), T('Best rated this week')),
       h('div', { class: 'bk-lead-main' },
@@ -744,7 +745,15 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
           ratingLine(lead) ? h('p', { class: 'bk-lead-rating' }, ratingLine(lead)) : null,
           desc,
           facts.length ? h('p', { class: 'bk-lead-facts' }, facts.map((x) => h('span', {}, String(x)))) : null,
-          h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'btn-primary', onclick: () => openWork(lead) }, lead.inLibrary ? T('Read') : T('View'))))));
+          h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'btn-primary', onclick: () => openWork(lead) }, lead.inLibrary ? T('Read') : T('View'))))),
+      // the next best rated of the week along the bottom, so the card has no empty floor beside the taller chart
+      more.length ? h('div', { class: 'bk-lead-more' },
+        h('p', { class: 'bk-kicker' }, T('Also rated well this week')),
+        h('div', { class: 'bk-lead-more-row' }, more.map((c) => h('button', { type: 'button', class: 'bk-lead-mini', onclick: () => openWork(c) },
+          cover(c, 'bk-cover bk-cover-xs'),
+          h('span', { class: 'bk-chart-text' },
+            h('span', { class: 'bk-chart-title' }, c.title),
+            h('span', { class: 'bk-chart-by' }, ratingLine(c) ? `★ ${c.rating.toFixed(1)}` + (c.authors?.[0] ? ` · ${c.authors[0]}` : '') : (c.authors?.[0] || ' '))))))) : null);
   }
 
   // Every genre as chips, the first ten until More.

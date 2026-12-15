@@ -2623,6 +2623,7 @@ export default {
   "Collections": "Samlingar",
   "Shelves to browse": "Hyllor att bläddra i",
   "Pick of the week": "Veckans val",
+  "Also rated well this week": "Fler högt betygsatta i veckan",
   "Every genre": "Alla genrer",
   "Loved by readers": "Älskade av läsare",
   "Rated 4 or more": "Betyg 4 eller mer",

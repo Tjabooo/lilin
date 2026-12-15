@@ -1,4 +1,13 @@
 {
+  "2026-12-15-books-pick-week": {
+    "title": "Ett fylligare veckans val",
+    "items": {
+      "Pick of the week fills its card": {
+        "title": "Veckans val fyller sitt kort",
+        "text": "På breda skärmar har kortet Veckans val i Böcker ett större omslag och en rad med veckans andra högt betygsatta böcker längst ner, så det lämnar inte längre ett tomt fält bredvid Topp 10."
+      }
+    }
+  },
   "2026-12-15-book-styling": {
     "title": "Böcker ser ut som de gjordes",
     "items": {

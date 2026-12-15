@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-books-pick-week",
+  "date": "2026-12-15",
+  "title": "A fuller pick of the week",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Pick of the week fills its card",
+      "text": "On wide screens the Pick of the week card in Books has a bigger cover and a row of the week's other well-rated books along the bottom, so it no longer leaves an empty block next to the Top 10."
+    }
+  ]
+},
+{
   "id": "2026-12-15-book-styling",
   "date": "2026-12-15",
   "title": "Books look the way they were made",

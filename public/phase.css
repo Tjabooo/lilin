@@ -1981,7 +1981,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
     linear-gradient(var(--ph-fr), var(--ph-fr)) left 4px bottom 4px / 9px 1px, linear-gradient(var(--ph-fr), var(--ph-fr)) left 4px bottom 4px / 1px 9px;
   background-repeat: no-repeat; }
 .bk-cover-xs::after, .bk-cover-sm::after { background-size: var(--ph-k) var(--ph-k), var(--ph-k) var(--ph-k), 0 0, 0 0, 0 0, 0 0; }
-:is(.mg-poster, .bk-card, .os-poster, .os-card-link, .os-lead-art, .bk-lead-art, .mg-hero-cover, .bk-chart-row, .bk-list-row, .bk-cont-card):is(:hover, :focus-visible) :is(.bk-cover, .os-cover, .mg-cover) { --ph-fr: rgb(255 255 255 / .9); }
+:is(.mg-poster, .bk-card, .os-poster, .os-card-link, .os-lead-art, .bk-lead-art, .bk-lead-mini, .mg-hero-cover, .bk-chart-row, .bk-list-row, .bk-cont-card):is(:hover, :focus-visible) :is(.bk-cover, .os-cover, .mg-cover) { --ph-fr: rgb(255 255 255 / .9); }
 /* poster grids count their books in the corner (01, 02 …) like the shelves on Home */
 :is(.mg-grid, .mg-rail, .os-rail, .bk-grid) { counter-reset: ph-card; }
 :is(.mg-grid, .bk-grid) > *, :is(.mg-rail, .os-rail) > li { counter-increment: ph-card; }
@@ -2150,3 +2150,4 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .bk-gchip[aria-pressed="true"] { --c: 12px; --bl: transparent; color: var(--on-bulb-bold, #fff); background-color: var(--ph-you); }
 .bk-gchip.more { --bl: color-mix(in srgb, var(--ph-warn) 60%, transparent); color: var(--ph-warn); }
 .bk-skel i { --ph-k: 14px; border: 0; clip-path: var(--ph-cut); background: var(--ph-pnl); }
+.bk-lead-mini { border-radius: 0; }
