@@ -1,4 +1,13 @@
 {
+  "2026-12-16-comics-chapter-count": {
+    "title": "Rätt antal kapitel i Manga",
+    "items": {
+      "Read count matches the chapter numbers": {
+        "title": "Antalet lästa stämmer med kapitelnumren",
+        "text": "Mätaren för lästa kapitel räknar inte längre sidohistorier, meddelanden och delade kapitel som extra kapitel. En serie med sidohistorier visar nu 188 av 191 i stället för 194 av 197."
+      }
+    }
+  },
   "2026-12-16-comics-continue-remove": {
     "title": "Städa Fortsätt läsa i Manga",
     "items": {

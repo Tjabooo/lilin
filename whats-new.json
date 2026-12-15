@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-comics-chapter-count",
+  "date": "2026-12-16",
+  "title": "Right chapter count in Comics",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Read count matches the chapter numbers",
+      "text": "The read bar on a series no longer counts side stories, notices and split parts as extra chapters. A series with side stories now says 188 of 191 instead of 194 of 197."
+    }
+  ]
+},
+{
   "id": "2026-12-16-comics-continue-remove",
   "date": "2026-12-16",
   "title": "Tidier Continue reading in Comics",

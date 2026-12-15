@@ -1734,15 +1734,30 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         h('button', { type: 'button', class: 'chip mg-follow', disabled: true, tabindex: '-1' }, svg('bookmark'), T('Follow')),
         h('button', { type: 'button', class: 'chip', disabled: true, tabindex: '-1' }, svg('disk'), T('Offline'))));
   }
+  // Counts real chapters, not list entries: side stories, notices and split parts (152.1, 152.2 …) fold into
+  // their whole chapter, so "188 of 191" matches the chapter numbers. A chapter counts as read when its whole
+  // entry is done, or (split-only chapters) when every part is.
+  function chapterCount(chapters) {
+    const groups = new Map();
+    for (const c of chapters) {
+      const key = Number.isFinite(c.number) && c.number >= 0 ? Math.floor(c.number) : `id${c.id}`;
+      const g = groups.get(key) || { whole: null, parts: [] };
+      if (typeof key === 'number' && c.number === key) g.whole = c; else g.parts.push(c);
+      groups.set(key, g);
+    }
+    let done = 0;
+    for (const g of groups.values()) if (g.whole ? g.whole.read?.done : g.parts.every((c) => c.read?.done)) done++;
+    return { done, total: groups.size };
+  }
   function actions(s) {
     const d = s.data;
     const start = startOf(d);
     const newest = d.chapters[0];
     const readBtn = readButton(s);
-    const done = d.chapters.filter((c) => c.read?.done).length;
-    const progress = done > 0 && d.chapters.length > 1 && h('div', { class: 'mg-prog', title: T('{0} of {1} read', done, d.chapters.length) },
-      h('span', { class: 'mg-prog-bar' }, h('i', { style: `width:${Math.max(2, Math.round(done / d.chapters.length * 100))}%` })),
-      h('span', { class: 'mg-prog-text' }, T('{0} of {1} read', done, d.chapters.length)));
+    const { done, total } = chapterCount(d.chapters);
+    const progress = done > 0 && total > 1 && h('div', { class: 'mg-prog', title: T('{0} of {1} read', done, total) },
+      h('span', { class: 'mg-prog-bar' }, h('i', { style: `width:${Math.max(2, Math.round(done / total * 100))}%` })),
+      h('span', { class: 'mg-prog-text' }, T('{0} of {1} read', done, total)));
     const follow = h('button', {
       type: 'button', class: 'chip mg-follow', 'aria-pressed': String(d.following), disabled: s.busy,
       title: T('New chapters download to the server by themselves'),
