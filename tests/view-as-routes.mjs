@@ -118,6 +118,9 @@ export const SIDE_EFFECT_GETS = [
   '/api/admin/users', '/api/admin/settings', '/api/admin/storage', '/api/admin/notes', '/api/admin/notes/1', '/api/admin/title-doctor',
   '/api/access', '/api/house', '/api/house/summary', '/api/house/load', '/api/house/screentime', '/api/clips', '/api/clips/renders/0123456789abcdef',
   '/api/scout/ideas',
+  // the readers: opening a chapter downloads ahead, and reading is what a view doesn't do
+  '/api/manga/chapter/12', '/api/manga/page/12/0', '/api/manga/epub', '/api/books/4/chapter/1', '/api/books/4/res', '/api/books/4/file', '/api/books/4/who',
+  '/api/reading/define',
   '/play/lib/abc/browser/1/sig', '/play/dl/abc/tv/1/sig/file.mkv', '/play',
 ];
 
@@ -137,4 +140,10 @@ export const READ_SAMPLES = [
   '/api/profiles/3/anime/mal', '/api/profiles/3/anime/anilist', '/api/profiles/3/comments',
   '/api/watch/parties', '/api/watch/open', '/api/activity', '/api/events',
   '/api/me/fits', '/api/me/time-left', '/api/me/previously', '/api/me/queue', '/api/me/shuffle', '/api/wraps/7', // the 12-09 sweep's reads
+  '/api/manga/home', '/api/manga/browse', '/api/manga/search', '/api/manga/discover', '/api/manga/row', '/api/manga/open', '/api/manga/art', '/api/manga/import',
+  '/api/manga/series/12', '/api/manga/cover/12',
+  '/api/books/library', '/api/books/discover', '/api/books/discover/book', '/api/books/art', '/api/books/catalogue', '/api/books/catalogue/genre',
+  '/api/books/catalogue/search', '/api/books/catalogue/book', '/api/books/catalogue/copy', '/api/books/quotes',
+  '/api/books/cover/4', '/api/books/4', '/api/books/4/marks', '/api/books/4/friends',
+  '/api/reading/stats', // Comics and Books (ebi 12-15)
 ];

@@ -53,12 +53,15 @@ test('viewing as someone is read-only for them, from start to stop', { timeout: 
     const r = await ok('POST', '/api/view-as/start', { as, body: { userId } });
     return /lilin_view_as=([^;]+)/.exec(r.setCookie)[1];
   };
+  // Lookups shared by everyone, no person in them (Books cover art, comics' year/score and kind): cache like TMDB's.
+  const SHARED_CACHES = new Set(['book_art', 'manga_facts', 'manga_kind']);
   // Everything in the accounts database, table by table.
   const dump = () => {
     const db = new DatabaseSync(path.join(app, '.lilin.db'), { readOnly: true });
     try {
       const out = {};
       for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()) {
+        if (SHARED_CACHES.has(name)) continue;
         out[name] = db.prepare(`SELECT * FROM "${name}"`).all().map((row) => JSON.stringify(row)).sort();
       }
       return out;

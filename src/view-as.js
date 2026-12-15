@@ -58,6 +58,13 @@ export const READS = [
   /^\/api\/events$/, // live updates: topic names only; the stream is closed when the view ends
   // 12-09 sweep: Got some time?, time to finish, Last time, the queue, Shuffle's place and the Finished shelf
   /^\/api\/me\/(?:fits|time-left|previously|queue|shuffle)$/, /^\/api\/wraps\/\d{1,9}$/,
+  // 12-15 (ebi): Comics and Books as they see them. Front pages, shelves, series and book pages, covers, the reading
+  // cards. What they share (Suwayomi refreshes, chart-card links, a book's part count) is cache like TMDB's.
+  // Still refused: chapters, pages, book text and files (the reader: it downloads ahead and is "reading"), EPUBs.
+  /^\/api\/manga\/(?:home|browse|search|discover|row|open|art|import)$/, /^\/api\/manga\/(?:series|cover)\/\d{1,9}$/,
+  /^\/api\/books\/(?:library|discover|discover\/book|art|catalogue|catalogue\/(?:genre|search|book|copy)|quotes)$/,
+  /^\/api\/books\/cover\/\d{1,9}$/, /^\/api\/books\/\d{1,9}(?:\/(?:marks|friends))?$/,
+  /^\/api\/reading\/stats$/,
 ];
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
