@@ -11,6 +11,7 @@
 //   the evening.
 // Time spent reading goes to /api/reading/time (streaks and the year in books on the Books tab).
 import { T, locale } from './i18n.js';
+import { parseDecls, safeStyle } from './book-style.js';
 
 const SVG = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -124,7 +125,7 @@ export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMo
 const ISO3 = { eng: 'en', swe: 'sv', spa: 'es', ger: 'de', deu: 'de', fre: 'fr', fra: 'fr', ita: 'it', por: 'pt', dut: 'nl', nld: 'nl', nor: 'nb', nob: 'nb', dan: 'da', fin: 'fi', pol: 'pl', rus: 'ru', ukr: 'uk', tur: 'tr', ara: 'ar', jpn: 'ja', chi: 'zh', zho: 'zh', kor: 'ko' };
 export const lang2 = (l) => { const s = String(l || '').toLowerCase().split(/[-_]/)[0]; return /^[a-z]{2}$/.test(s) ? s : ISO3[s] || 'en'; };
 
-// Chapter HTML → nodes that are safe in the page: only plain book markup survives (no scripts, styles, classes,
+// Chapter HTML → nodes that are safe in the page: only plain book markup survives (no scripts, stylesheets, classes,
 // forms or event handlers), ids are prefixed so they can't clash with Lilin's, pictures come from the book's API.
 const KEEP = new Set(['p', 'div', 'span', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'em', 'i', 'strong', 'b', 'u', 's', 'sub', 'sup', 'small', 'big',
   'blockquote', 'q', 'cite', 'pre', 'code', 'tt', 'kbd', 'samp', 'var', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'a', 'img', 'figure', 'figcaption',
@@ -155,6 +156,9 @@ export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}
       const id = n.getAttribute('id');
       if (id) el.id = `bk-${id}`;
       for (const a of ['title', 'lang', 'dir', 'colspan', 'rowspan', 'alt', 'datetime']) { const v = n.getAttribute(a); if (v != null && v.length < 500) el.setAttribute(a, v); }
+      // The book's own look (the server turned its classes into a style): only what book-style.js allows stays.
+      const look = n.getAttribute('style');
+      if (look && look.length < 2000) { const safe = safeStyle(parseDecls(look)); if (safe) el.setAttribute('style', safe); }
       if (tag === 'img') {
         const r = resolveHref(base, n.getAttribute('src'));
         if (!r) continue;

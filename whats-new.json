@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-book-styling",
+  "date": "2026-12-15",
+  "title": "Books look the way they were made",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Books keep their own look",
+      "text": "The reader now keeps how a book lays out its text: bullet lists with hanging indents, centred lines, small capitals, italic titles, indented quotes, smaller notes and pictures at their proper size. Your font, size, spacing and theme still apply."
+    }
+  ]
+},
+{
   "id": "2026-12-15-readd-removed-book",
   "date": "2026-12-15",
   "title": "Getting a removed book back",

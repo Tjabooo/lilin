@@ -1,4 +1,13 @@
 {
+  "2026-12-15-book-styling": {
+    "title": "Böcker ser ut som de gjordes",
+    "items": {
+      "Books keep their own look": {
+        "title": "Böcker behåller sitt eget utseende",
+        "text": "Läsaren behåller nu hur en bok lägger upp sin text: punktlistor med hängande indrag, centrerade rader, kapitäler, kursiva titlar, indragna citat, mindre noter och bilder i rätt storlek. Ditt typsnitt, din storlek, ditt radavstånd och ditt tema gäller fortfarande."
+      }
+    }
+  },
   "2026-12-15-readd-removed-book": {
     "title": "Få tillbaka en borttagen bok",
     "items": {

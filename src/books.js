@@ -23,7 +23,7 @@ import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
 import { betterCover, findCover } from './book-art.js';
-import { parseEpub, parseText, parsePdf, chapterHtml, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
+import { parseEpub, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { shrink } from './manga.js';
 import { markDone } from './reading.js';
 
@@ -520,8 +520,11 @@ export async function chapter(user, id, n) {
   if (!Number.isInteger(n) || n < 0 || n >= book.chapters.length) throw fail(404, 'That book has no such chapter.');
   const c = book.chapters[n];
   if (row.format === 'txt') return { n, total: book.chapters.length, title: c.title, base: '', html: textChapterHtml(c.text) };
-  const xhtml = book.zip.text(c.path);
-  return { n, total: book.chapters.length, title: c.title, base: c.path, html: chapterHtml(xhtml || '') };
+  const xhtml = book.zip.text(c.path) || '';
+  // The book's own classes → safe inline styles (lists, centred lines, small caps), from the sheets this chapter links.
+  book.styleCache = book.styleCache || new Map();
+  const html = inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.path, xhtml, book.styleCache));
+  return { n, total: book.chapters.length, title: c.title, base: c.path, html };
 }
 
 // Pictures inside an EPUB (chapter images), by their path in the book.

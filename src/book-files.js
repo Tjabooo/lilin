@@ -3,6 +3,7 @@
 // browser shows it); plain text (Project Gutenberg's .txt) is cut into chapters at its "CHAPTER …" lines.
 import zlib from 'node:zlib';
 import path from 'node:path';
+import { parseDecls, safeStyle } from '../public/book-style.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const MAX_ENTRY = 40 * 1024 * 1024; // one file inside an EPUB, unpacked (a zip bomb stops here)
@@ -299,3 +300,60 @@ export function nameFromFile(file) {
 }
 // A metadata title that's only a file name or junk ("Microsoft Word - draft.doc", "untitled") isn't a title.
 export const usableTitle = (t) => Boolean(t && t.trim().length > 1 && !/^(untitled|unknown|microsoft word|document\d*|\d+)\b|\.(docx?|pdf|indd|tex)$/i.test(t.trim()));
+
+// ---------- a book's own styling ----------
+
+// A stylesheet → { class name → [[order, prop, value]…] } for its simple class rules (".x", "p.x", "span.x"); rules
+// with descendants, pseudo-classes or several classes at once are skipped. order keeps the sheet's cascade.
+export function cssClassMap(css, map = new Map()) {
+  let order = map.order || 0;
+  const text = String(css || '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/@(?:media|supports)[^{]*\{([\s\S]*?\})\s*\}/g, '$1');
+  for (const m of text.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+    const decls = parseDecls(m[2]);
+    if (!decls.length) continue;
+    for (const sel of m[1].split(',')) {
+      const k = /^\s*[a-z0-9]*\.([\w-]+)\s*$/i.exec(sel)?.[1];
+      if (!k) continue;
+      if (!map.has(k)) map.set(k, []);
+      for (const [p, v] of decls) map.get(k).push([order++, p, v]);
+    }
+  }
+  map.order = order;
+  return map;
+}
+
+// The class map for one chapter: its linked stylesheets and <style> blocks. zip: the book's; cache: Map per book.
+export function chapterStyles(zip, chapterPath, xhtml, cache = new Map()) {
+  const head = String(xhtml || '').match(/<head\b[\s\S]*?<\/head>/i)?.[0] || '';
+  const dir = path.posix.dirname(chapterPath) === '.' ? '' : path.posix.dirname(chapterPath);
+  const sheets = [...head.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0])
+    .filter((t) => /rel\s*=\s*["'][^"']*stylesheet/i.test(t))
+    .map((t) => /href\s*=\s*["']([^"']+)["']/i.exec(t)?.[1]).filter(Boolean).map((href) => joinPath(dir, href)).filter(Boolean);
+  const inline = [...head.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
+  const key = `${sheets.join('|')}#${inline.length}`;
+  if (cache.has(key)) return cache.get(key);
+  const map = new Map();
+  for (const s of sheets) cssClassMap(zip.has(s) ? zip.text(s) : '', map);
+  if (inline) cssClassMap(inline, map);
+  cache.set(key, map);
+  while (cache.size > 20) cache.delete(cache.keys().next().value);
+  return map;
+}
+
+// Chapter body HTML: every class="…" (and style="…") becomes a safe inline style from the book's stylesheet
+// (public/book-style.js decides what's safe), so lists, centred lines and small caps look as the book meant.
+export function inlineClassStyles(html, classes) {
+  return String(html || '').replace(/<([a-zA-Z][\w:-]*)(\s[^<>]*?)?(\/?)>/g, (all, tag, attrs = '', close) => {
+    if (!attrs || !/\s(class|style)\s*=/i.test(attrs)) return all;
+    const cls = /\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+    const sty = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+    const decls = [];
+    for (const c of String(cls?.[1] ?? cls?.[2] ?? '').split(/\s+/).filter(Boolean)) for (const d of classes?.get(c) || []) decls.push(d);
+    decls.sort((a, b) => a[0] - b[0]);
+    const list = decls.map(([, p, v]) => [p, v]).concat(parseDecls(sty?.[1] ?? sty?.[2] ?? ''));
+    const style = safeStyle(list);
+    const rest = attrs.replace(/\s(class|style)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
+    return `<${tag}${rest}${style ? ` style="${style.replace(/"/g, "'")}"` : ''}${close}>`;
+  });
+}
+
