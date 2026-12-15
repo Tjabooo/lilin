@@ -1131,6 +1131,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         const s = selected();
         const at = s?.kind === 'video' ? s.i + 1 : P.video.length;
         P.video.splice(at, 0, v);
+        // an uncropped camera takes the framing the clip's camera was recorded with
+        if (k.cam?.crop && !['l', 't', 'r', 'b'].some((x) => P.cam.crop[x] > 0.0005)) P.cam.crop = { ...k.cam.crop };
         sel = { kind: 'video', uid: v.uid }; many = new Set([v.uid]);
         playhead = starts()[at];
       });

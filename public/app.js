@@ -13386,7 +13386,7 @@ async function openTrim(c, opener) {
   // Camera overlay (clips recorded with the OBS virtual camera): a box you drag and resize on the
   // picture, burned into the copy when it's on. Hold Shift (or turn on Crop) and drag a side to crop
   // it, like in OBS. Place, crop and on/off are remembered for the next clip.
-  let cam = null;         // { offset, duration, width, height } from the server
+  let cam = null;         // { offset, duration, width, height, crop? } from the server (crop = the recorder's framing)
   let events = [];        // [{ t, type, label, hs }] game events in the clip, from the server
   let frameW = 16, frameH = 9;
   const noCrop = () => ({ l: 0, t: 0, r: 0, b: 0 });
@@ -13822,6 +13822,7 @@ async function openTrim(c, opener) {
     if (k.width > 0 && k.height > 0) { frameW = k.width; frameH = k.height; }
     if (k.cam?.width > 0 && k.cam?.height > 0 && k.cam.duration > 0) {
       cam = k.cam;
+      if (cam.crop) camPlace.crop = { ...cam.crop }; // start with the framing it was recorded with
       camVideo.src = `/api/clips/${c.id}/cam`;
       camVideo.addEventListener('loadeddata', syncCam, { once: true });
       renderCam(); layoutCam();

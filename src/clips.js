@@ -474,15 +474,20 @@ export async function camFile(id) {
 }
 // The camera's size, length and where it starts in the clip (seconds; negative = it started before
 // the clip). The recorder stores the start as "lilin_cam_offset=S" in the file's comment; without
-// it both are taken to end together (replay buffers saved at the same moment).
+// it both are taken to end together (replay buffers saved at the same moment). "lilin_cam_crop=l,t,r,b"
+// (fractions of the camera frame) is the framing the recorder's camera scene uses: the editor starts there.
 async function camInfo(c, clipDuration) {
   if (!c.cam) return null;
   try {
     const { v, duration, tags } = await probe(fullPath(camRelOf(c.rel)));
     if (!v?.width || !v?.height || !(duration > 0)) return null;
-    const tagged = /lilin_cam_offset=(-?\d+(?:\.\d+)?)/.exec(String(tags?.comment || ''));
+    const comment = String(tags?.comment || '');
+    const tagged = /lilin_cam_offset=(-?\d+(?:\.\d+)?)/.exec(comment);
     const offset = tagged ? Number(tagged[1]) : (clipDuration || duration) - duration;
-    return { offset: Math.round(offset * 1000) / 1000, duration, width: v.width, height: v.height };
+    const cm = /lilin_cam_crop=(\d*\.?\d+),(\d*\.?\d+),(\d*\.?\d+),(\d*\.?\d+)/.exec(comment);
+    const fr = cm && { l: Number(cm[1]), t: Number(cm[2]), r: Number(cm[3]), b: Number(cm[4]) };
+    const crop = fr && Object.values(fr).every((x) => Number.isFinite(x) && x >= 0) && fr.l + fr.r <= 0.95 && fr.t + fr.b <= 0.95 ? fr : null;
+    return { offset: Math.round(offset * 1000) / 1000, duration, width: v.width, height: v.height, ...(crop && { crop }) };
   } catch { return null; }
 }
 
