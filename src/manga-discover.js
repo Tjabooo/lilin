@@ -53,7 +53,7 @@ export const GENRES = [
 // rank: AniList's tag rank a series needs (higher = the tag is what the story is about).
 export const MOODS = [
   { id: 'comfy', name: 'Comfy reads', lede: 'Low stakes, warm tea, nothing bad happens', al: { tags: ['Iyashikei'] } },
-  { id: 'pain', name: 'Pain (Punpun tier)', lede: 'Bring tissues. Maybe a therapist', al: { genre: 'Psychological', tags: ['Tragedy'], rank: 85 } },
+  { id: 'pain', name: 'Heavy reads', lede: 'Dark, sad and worth it', al: { genre: 'Psychological', tags: ['Tragedy'], rank: 85 } },
   { id: 'vengeance', name: 'Revenge arc', lede: 'They wronged the wrong person', al: { tags: ['Revenge'], rank: 80 } },
   { id: 'survive', name: 'Survive this', lede: 'Death games and worse odds', al: { tags: ['Death Game', 'Survival'], rank: 70 } },
   { id: 'redo', name: 'Second chance', lede: 'Back in time, doing it right this time', al: { tags: ['Time Manipulation', 'Time Loop'] } },
