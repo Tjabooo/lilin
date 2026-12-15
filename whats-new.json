@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-room-slow-line",
+  "date": "2026-12-15",
+  "title": "Watch Together on a slow connection",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "A slow connection no longer keeps freezing in Watch Together",
+      "text": "If your video keeps freezing in a Watch Together room on Safari (iPhone, iPad, Mac), Lilin now switches just you to a lighter stream of the same video at the same second. The room keeps playing for everyone else."
+    }
+  ]
+},
+{
   "id": "2026-12-15-room-guests-continue",
   "date": "2026-12-15",
   "title": "Watch Together keeps your place",

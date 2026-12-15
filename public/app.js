@@ -9897,6 +9897,7 @@ let longStallTimer = null;
 for (const event of ['playing', 'seeking', 'pause', 'emptied']) video.addEventListener(event, () => clearTimeout(longStallTimer));
 const castingNow = () => Boolean(video.webkitCurrentPlaybackTargetIsWireless) || (hasRemotePlayback && video.remote?.state === 'connected');
 async function stepDownAfterStalls(session) {
+  if (party && !party.state.live) { roomStepDown(session); return; }
   if (session.kind !== 'lib' || party || session.live || session.manual || castingNow()) return;
   if (phoneQuality(session) === '480' || (phoneQuality(session) && !session.speedStream)) return; // lightest, or a phone pick
   session.stepping = true; // once per load; the reload below starts a new one, which may step again
@@ -9920,6 +9921,52 @@ async function stepDownAfterStalls(session) {
   const at = video.currentTime || 0;
   saveProgress(true);
   loadPlayerMedia({ ...fitted, wanted: session.wanted || session.origin || session }, { fitted: true, startAt: at });
+}
+
+// In Watch Together the room's file is shared, so no other version can come in, but one viewer can still take the
+// live stream of that same file, which keeps the room's timeline (ebi 12-15: iPad Safari from abroad froze over and
+// over on a 34 Mbps Blu-ray remux while the room played on). Only this viewer changes; one step per freeze run
+// (original → 1080p or 720p → 480p). Not when a quality was picked in this sitting, and only where the browser plays
+// the stream itself (Safari): the room swap puts the URL straight on the video element.
+const ROOM_STEPS = { '1080': '720', '720': '480' };
+async function roomStepDown(session) {
+  if (session.kind !== 'lib' || session.live || session.manual || session.qualityBusy || castingNow() || !playsHls()) return;
+  const now = phoneQuality(session);
+  if (now === '480') return;
+  session.stepping = true;
+  const stale = () => current !== session || !party;
+  let next = now ? ROOM_STEPS[now] : null;
+  if (!next) {
+    const [measured, rates] = await Promise.all([
+      measureSpeed({ force: true }).catch(() => null),
+      api(`/api/bitrates?ids=${encodeURIComponent(session.id)}`).then((r) => r.bitrates || {}).catch(() => ({})),
+    ]);
+    if (stale()) return;
+    const kbps = rates[session.id]?.kbps || 0;
+    const mbps = Math.min(...[measured, kbps ? (kbps / 1000 / HEADROOM) * 0.6 : 0].filter((x) => x > 0));
+    if (Number.isFinite(mbps)) noteSlowLine(mbps);
+    next = (Number.isFinite(mbps) && streamFor(kbps, mbps, session.sourceHeight || 0)) || '1080';
+  }
+  session.speedStream = next;
+  session.qualityBusy = true;
+  let swapped = false;
+  try {
+    const link = await api(`${party.base}/play-link?clientId=${encodeURIComponent(watchClient)}&variant=${baseVariant()}&quality=${next}`, { signal: session.abort.signal });
+    if (stale() || (link.quality || 'original') === (session.quality || 'original')) return;
+    console.info(`[connection] ${session.waits?.length || 0} freezes in Watch Together: this viewer moves to the ${next}p stream`);
+    resetAudioSelection(session);
+    session.audio = null;
+    session.quality = link.quality || 'original';
+    session.browserName = link.name;
+    session.waits = [];
+    swapped = true;
+    swapSource(link.url, () => { session.stepping = false; watchAudio(session, session); });
+    osd(T('Slow connection: {0}', `${session.quality}p`));
+  } catch (error) {
+    if (error.name !== 'AbortError') console.warn('[connection] room step-down failed', error);
+  } finally {
+    if (current === session) { session.qualityBusy = false; if (!swapped) session.stepping = false; renderQualityMenu(); }
+  }
 }
 
 // Stepping back up (Oliver 12-10): something lighter picked for a slow line (a lighter version or a live stream) keeps

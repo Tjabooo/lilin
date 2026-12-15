@@ -1,4 +1,13 @@
 {
+  "2026-12-15-room-slow-line": {
+    "title": "Titta tillsammans på en långsam anslutning",
+    "items": {
+      "A slow connection no longer keeps freezing in Watch Together": {
+        "title": "En långsam anslutning fryser inte längre hela tiden i Titta tillsammans",
+        "text": "Om din video fryser gång på gång i ett Titta tillsammans-rum i Safari (iPhone, iPad, Mac) byter Lilin nu bara dig till en lättare ström av samma video, på samma sekund. Rummet fortsätter för alla andra."
+      }
+    }
+  },
   "2026-12-15-room-guests-continue": {
     "title": "Titta tillsammans sparar var du var",
     "items": {

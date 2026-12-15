@@ -1310,6 +1310,7 @@ export default {
   "Switched to the {0} version: it finished downloading.": "Bytte till versionen {0}: den har laddats ner klart.",
   "That version is being converted. Try again when it finishes.": "Den versionen konverteras. Försök igen när det är klart.",
   "Original quality": "Originalkvalitet",
+  "Slow connection: {0}": "Långsam anslutning: {0}",
   "Couldn’t change the quality.": "Kunde inte ändra kvaliteten.",
   "Join playback (Space)": "Häng med (mellanslag)",
   "Pause (Space)": "Pausa (mellanslag)",
