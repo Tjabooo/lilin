@@ -356,14 +356,29 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
   animation: bk-ask-fade var(--d-2, .18s) var(--ease-out, ease-out);
 }
 .bk-ask {
-  width: min(400px, 100%); display: grid; gap: var(--s3); padding: var(--s5);
-  color: var(--text); background: var(--surface-2, #1c1c1c); border: 1px solid var(--hairline-2); border-radius: var(--r-lg, 18px); box-shadow: var(--e3, 0 24px 60px rgb(0 0 0 / .5));
+  position: relative; width: min(380px, 100%); display: grid; gap: 16px; padding: 24px 22px 20px;
+  color: var(--text); background: var(--curtain, var(--surface-2, #1c1c1c)); border-radius: 20px;
+  box-shadow: 0 0 0 1px var(--hairline), 0 30px 80px -20px rgb(0 0 0 / .7);
   animation: bk-ask-pop var(--d-2, .18s) var(--ease-out, ease-out);
 }
-.bk-ask-title { margin: 0; font: 800 var(--t-h3, 20px)/1.2 var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.bk-ask-text { margin: 0; color: var(--text-2); line-height: 1.5; }
-.bk-ask-btns { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); }
-.bk-ask-danger { background: var(--bad, #e5484d) !important; border-color: var(--bad, #e5484d) !important; color: #fff !important; gap: 6px; }
+.bk-ask-title { margin: 0; font: 700 clamp(19px, 17px + .5vw, 22px)/1.2 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
+/* the book it's about: cover + name, so the question doesn't have to carry the title */
+.bk-ask-item { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 14px; background: var(--seat, rgb(255 255 255 / .04)); }
+.bk-ask-item .bk-ask-cover { width: 48px; border-radius: 6px; box-shadow: 0 6px 16px -6px rgb(0 0 0 / .6); }
+.bk-ask-item-txt { min-width: 0; display: grid; gap: 3px; }
+.bk-ask-item-txt b { font-weight: 650; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.bk-ask-item-txt span { color: var(--text-2); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-ask-text { margin: -4px 0 0; color: var(--text-2); font-size: 14.5px; line-height: 1.45; }
+.bk-ask-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+.bk-ask-btns .chip { width: 100%; justify-content: center; min-height: 44px; }
+/* destructive, but not a red slab: tinted, fills in on hover */
+.bk-ask-btns .chip.bk-ask-danger.bk-ask-danger {
+  --bl: color-mix(in srgb, var(--bad, #e5484d) 55%, transparent); --hl: var(--bad, #e5484d);
+  gap: 7px; color: color-mix(in srgb, var(--bad, #e5484d) 55%, #fff);
+  background: color-mix(in srgb, var(--bad, #e5484d) 16%, transparent); border-color: color-mix(in srgb, var(--bad, #e5484d) 45%, transparent);
+}
+.bk-ask-btns .chip.bk-ask-danger.bk-ask-danger:hover:not(:disabled),
+.bk-ask-btns .chip.bk-ask-danger.bk-ask-danger:focus-visible { color: #fff; background: var(--bad, #e5484d); border-color: var(--bad, #e5484d); }
 .bk-ask-wrap.is-closing { opacity: 0; transition: opacity .15s; }
 @keyframes bk-ask-fade { from { opacity: 0; } }
 @keyframes bk-ask-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }

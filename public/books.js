@@ -749,7 +749,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // ---------- sheets ----------
 
   // Lilin's own yes/no box (the browser's confirm() shows the site's address and looks out of place).
-  function askSure({ title, text = '', ok, danger = false }) {
+  // `item` (optional): the thing it's about, shown as a small card (a cover, its name, a line under it).
+  function askSure({ title, text = '', ok, danger = false, item = null }) {
     return new Promise((resolve) => {
       let done = false;
       const prev = document.activeElement;
@@ -767,10 +768,12 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         else if (e.key === 'Tab') { const b = [...wrap.querySelectorAll('button')]; const i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus(); }
       };
       const no = h('button', { type: 'button', class: 'chip', onclick: () => finish(false) }, T('Cancel'));
-      const yes = h('button', { type: 'button', class: `chip primary${danger ? ' bk-ask-danger' : ''}`, onclick: () => finish(true) }, danger ? svg('trash') : null, ok);
+      const yes = h('button', { type: 'button', class: `chip${danger ? ' bk-ask-danger' : ' primary'}`, onclick: () => finish(true) }, danger ? svg('trash') : null, ok);
       const wrap = h('div', { class: 'bk-ask-wrap', onclick: (e) => { if (e.target === wrap) finish(false); } },
-        h('div', { class: 'bk-ask', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title },
+        h('div', { class: `bk-ask${danger ? ' is-danger' : ''}`, role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title },
           h('h3', { class: 'bk-ask-title' }, title),
+          item ? h('div', { class: 'bk-ask-item' }, item.lead || null,
+            h('div', { class: 'bk-ask-item-txt' }, h('b', {}, item.name), item.sub ? h('span', {}, item.sub) : null)) : null,
           text ? h('p', { class: 'bk-ask-text' }, text) : null,
           h('div', { class: 'bk-ask-btns' }, no, yes)));
       document.body.append(wrap);
@@ -901,7 +904,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
   async function del(book) {
     // Your library only: the file stays on the server while anyone else has the book in theirs.
-    if (!(await askSure({ title: T('Remove {0} from your library?', book.title), text: T('Your place in it goes too. Nobody else’s library changes.'), ok: T('Remove'), danger: true }))) return;
+    if (!(await askSure({ title: T('Remove from your library?'), item: { lead: cover(book, 'bk-cover bk-cover-sm bk-ask-cover'), name: book.title, sub: book.authors?.[0] || '' }, text: T('Your place in it goes too.'), ok: T('Remove'), danger: true }))) return;
     try {
       await api(`/api/books/${book.id}/delete`, jsonPost({}));
       toast(T('Removed {0} from your library', book.title));

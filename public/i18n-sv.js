@@ -4231,7 +4231,7 @@ export default {
   "Poetry": "Poesi",
   "World history": "Världshistoria",
   "The file is removed from the server for everyone.": "Filen tas bort från servern för alla.",
-  "Your place in it goes too. Nobody else’s library changes.": "Var du var i den försvinner också. Ingen annans bibliotek ändras.",
+  "Your place in it goes too.": "Var du var i den försvinner också.",
   "Reading language": "Lässpråk",
   "Any language": "Alla språk",
   "Counting who’s reading what this week…": "Räknar vem som läser vad den här veckan…",
