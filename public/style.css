@@ -3012,6 +3012,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
    every switch, and the dense flow lets the tiles after it close the gap it leaves. */
 .rows.people-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-flow: row dense; }
 .people-grid > .person { position: relative; }
+.people-grid .face { --face: 52px !important; }
 .people-grid > .person:not(.is-open) {
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px;
   padding: 18px 12px 14px; text-align: center; transition: border-color var(--d-1), background-color var(--d-1);
@@ -3022,16 +3023,80 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .people-grid > .person:not(.is-open) .row-title .tag { flex: none; }
 .people-grid > .person:not(.is-open) .row-meta { justify-content: center; font-size: 12px; margin-top: 2px; }
 .people-grid > .person:not(.is-open) .row-meta > :not(.person-seen) { display: none; }
-.people-grid > .person:not(.is-open) :is(.person-controls, .person-access, .view-as-start, .view-as-ask, .person-close) { display: none; }
-.people-grid > .person:not(.is-open) .profile-face-edit { display: none; }
+.people-grid > .person:not(.is-open) :is(.person-controls, .person-actions, .person-close, .profile-face-edit) { display: none; }
 .person-open { position: absolute; inset: 0; z-index: 1; padding: 0; border: 0; background: none; border-radius: inherit; cursor: pointer; }
 .person-open:focus-visible { outline: 2px solid var(--bulb); outline-offset: -2px; }
-.people-grid > .person.is-open { grid-column: 1 / -1; padding-right: 60px; }
-.people-grid > .person.is-open .person-open { display: none; }
-.person-close { position: absolute; top: 8px; right: 8px; z-index: 2; width: 36px; height: 36px; }
+.person-close { position: absolute; top: 12px; right: 12px; z-index: 2; width: 36px; height: 36px; }
 .person-close svg { width: 16px; height: 16px; }
-@media (max-width: 560px) { .people-grid > .person.is-open { padding-right: 12px; } .people-grid > .person.is-open .row-text { padding-right: 40px; } }
 @media (max-width: 380px) { .rows.people-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The open person (ebi, 12-15 "make it feel premium"): a header (big face, name, one quiet line of facts), the
+   account buttons on one row, then every setting as its own cell (name, what it does, the switch on the right). */
+.people-grid > .person.is-open {
+  grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px 16px;
+  padding: 22px 22px 20px; border-color: var(--hairline-2);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 5%, transparent), transparent 140px), var(--surface-1);
+  animation: person-open var(--d-2, .22s) var(--ease-out, ease-out);
+}
+@keyframes person-open { from { opacity: .4; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .people-grid > .person.is-open { animation: none; } }
+.people-grid > .person.is-open .person-open { display: none; }
+.people-grid > .person.is-open .face { --face: 64px !important; }
+.people-grid > .person.is-open .row-text { padding-right: 44px; }
+.people-grid > .person.is-open .row-title { font-size: 21px; font-weight: 750; letter-spacing: -.01em; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
+.people-grid > .person.is-open .row-meta { margin-top: 5px; gap: 2px 0; font-size: 13px; color: var(--text-2); }
+.people-grid > .person.is-open .row-meta > span + span::before { content: "\00B7"; margin: 0 8px; color: var(--text-3); }
+.person-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.person-actions:empty { display: none; }
+.person-actions .person-access { display: contents; }
+.person-actions .view-as-ask { flex-basis: 100%; }
+.people-grid > .person.is-open .person-controls {
+  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-items: stretch; gap: 8px;
+  padding: 18px 0 0; border-top: 1px solid var(--hairline);
+}
+.people-grid .person-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 68px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--paper) 3.5%, transparent); border: 1px solid var(--hairline); border-radius: var(--r-md);
+  cursor: pointer; transition: border-color var(--d-1), background-color var(--d-1);
+}
+.people-grid .person-toggle:hover { border-color: var(--hairline-2); background: color-mix(in srgb, var(--paper) 6%, transparent); }
+.person-toggle-text { display: grid; gap: 3px; min-width: 0; }
+.person-toggle-label { font-size: 14px; font-weight: 650; color: var(--text); }
+.person-toggle-hint { font-size: 12px; line-height: 1.35; color: var(--text-3); }
+.people-grid .person-library { grid-column: 1 / -1; flex-wrap: wrap; cursor: default; min-height: 0; }
+.people-grid .person-library .person-toggle-text { flex: 1 1 160px; }
+.people-grid .person-library :is(.sub-select, .ph-sel, select) { max-width: 100%; }
+@media (max-width: 560px) {
+  .people-grid > .person.is-open { padding: 18px 14px 14px; gap: 16px 14px; }
+  .people-grid > .person.is-open .face { --face: 56px !important; }
+  .people-grid > .person.is-open .row-title { font-size: 19px; }
+  .people-grid > .person.is-open .row-meta { gap: 2px 12px; }
+  .people-grid > .person.is-open .row-meta > span + span::before { content: none; }
+  .people-grid > .person.is-open .person-controls { grid-template-columns: minmax(0, 1fr); }
+  .person-actions .chip { flex: 1 1 auto; justify-content: center; }
+}
+
+/* House › People search: one quiet field with the count on the right, and a clear button once something's typed. */
+.set-stack > .people-find { padding: 14px var(--s4); }
+.people-find { display: grid; gap: 10px; }
+.people-find-field {
+  display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 8px 0 16px; cursor: text;
+  background: color-mix(in srgb, var(--paper) 4%, transparent); border: 1px solid var(--hairline-2); border-radius: var(--r-md);
+  transition: border-color var(--d-1), box-shadow var(--d-1), background-color var(--d-1);
+}
+.people-find-field:hover { background: color-mix(in srgb, var(--paper) 6%, transparent); }
+.people-find-field:focus-within { border-color: color-mix(in srgb, var(--bulb) 70%, transparent); box-shadow: 0 0 0 3px var(--bulb-dim); }
+.people-find-field > svg { flex: none; width: 18px; height: 18px; color: var(--text-3); transition: color var(--d-1); }
+.people-find-field:focus-within > svg { color: var(--text); }
+.people-find-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: var(--text); }
+.people-find-input::placeholder { color: var(--text-3); }
+.people-find-input::-webkit-search-cancel-button { display: none; }
+.people-find-count { flex: none; padding: 0 8px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.people-find-clear { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--paper) 7%, transparent); color: var(--text-2); cursor: pointer; }
+.people-find-clear:hover { color: var(--text); background: color-mix(in srgb, var(--paper) 12%, transparent); }
+.people-find-clear svg { width: 14px; height: 14px; }
+.people-find-none { margin: 0; text-align: center; }
 
 /* Light themes: the player and its menus stay dark over the video */
 :root[data-scheme="light"] .player {

@@ -11720,7 +11720,6 @@ function peopleSettings() {
   out.push(settingsRow(T('Invite someone to Lilin'), waiting ? T('{0} waiting', waiting) : null,
     h('button', { type: 'button', class: 'chip', onclick: (e) => invite.open({ kind: 'lilin', onChange: (data) => { state.access = data; if (settingsOpen()) renderSettingsWhenStill(); } }, e.currentTarget) },
       icon('plus'), T('Invite someone'))));
-  out.push(h('p', { class: 'set-hint' }, T('Restrict: no friends, reviews or notification invites. They keep Watch Together and share by links only.'))); // friends
   if (state.peopleError) out.push(h('p', { class: 'muted' }, state.peopleError));
   else if (!state.people) out.push(h('p', { class: 'muted' }, T('Loading…')));
   else {
@@ -11740,29 +11739,30 @@ function peopleSettings() {
           u.email && h('span', {}, u.login || u.email),
           h('span', {}, `${plural(u.items, 'video')}, ${fmtBytes(u.size)}`),
           u.lastSeen && h('span', { class: 'person-seen' }, lastSeenText(u.lastSeen)),
-          onAccessList(u.email) && a.passwords && !a.passwords.includes(String(u.email).toLowerCase()) && h('span', {}, T('No password yet'))),
+          onAccessList(u.email) && a.passwords && !a.passwords.includes(String(u.email).toLowerCase()) && h('span', {}, T('No password yet')))),
+      h('div', { class: 'person-actions' },
         u.email && accessActions(u.email, u.name).length > 0 && h('div', { class: 'person-access' }, accessActions(u.email, u.name)),
         viewAsUi.personButton(u)), // view as: see Lilin the way they do, read-only
       h('div', { class: 'person-controls' },
-        h('label', { class: 'person-toggle' }, T('Can download'),
+        h('label', { class: 'person-toggle' }, personSwitchText(T('Can download'), T('Save films and episodes to their own devices.')),
           toggle(u.canDownload, async (on, input) => {
             if (u.isOwner) { input.checked = true; toast(T('The owner can always download')); return; }
             await personUpdate(u, { canDownload: on });
           }, T('{0} can download', u.name))),
-        state.access?.configured !== false && h('label', { class: 'person-toggle' }, T('Can invite people'),
+        state.access?.configured !== false && h('label', { class: 'person-toggle' }, personSwitchText(T('Can invite people'), T('Send their own invites to Lilin.')),
           toggle(u.canInvite, async (on, input) => {
             if (u.isOwner) { input.checked = true; toast(T('The owner can always invite people')); return; }
             await personUpdate(u, { canInvite: on });
           }, T('{0} can invite people', u.name))),
         // friends: Restrict = no social features apart from Watch Together; sharing by links only
-        !u.isOwner && h('label', { class: 'person-toggle' }, T('Restrict'),
+        !u.isOwner && h('label', { class: 'person-toggle' }, personSwitchText(T('Restrict'), T('No friends, reviews or invites. Links and Watch Together still work.')),
           toggle(u.restricted, (on) => personUpdate(u, { restricted: on }), T('Restrict {0}', u.name))),
-        h('label', { class: 'person-toggle' }, T('Can see activity'),
+        h('label', { class: 'person-toggle' }, personSwitchText(T('Can see activity'), T('See what everyone on Lilin is watching.')),
           toggle(u.canSeeActivity, async (on, input) => {
             if (u.isOwner) { input.checked = true; toast(T('The owner can always see activity')); return; }
             await personUpdate(u, { canSeeActivity: on });
           }, T('{0} can see activity', u.name))),
-        h('label', { class: 'person-toggle person-library' }, T('Library'), libraryShareSelect(u)))))));
+        h('label', { class: 'person-toggle person-library' }, personSwitchText(T('Library'), T('Their own films, or a shared library.')), libraryShareSelect(u)))))));
     // On the access list, but no account yet: they haven't signed in.
     const known = new Set(state.people.map((u) => String(u.email || '').toLowerCase()));
     const pending = (a?.members || []).filter((m) => !known.has(String(m).toLowerCase()));
@@ -11774,8 +11774,8 @@ function peopleSettings() {
         const key = 'e' + String(email).toLowerCase();
         return h('li', { class: 'row person is-new' + (peopleIsOpen(key) ? ' is-open' : ''), 'data-key': key, 'data-find': find, hidden: !peopleFindHit(find) },
           peopleTileButtons(accessName(email, name)), people.face({ name }, { size: 40 }),
-          h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, accessName(email, name)), h('div', { class: 'row-meta' }, h('span', {}, a.logins?.[email] || email)),
-            h('div', { class: 'person-access' }, accessActions(email, name))));
+          h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, accessName(email, name)), h('div', { class: 'row-meta' }, h('span', {}, a.logins?.[email] || email))),
+          h('div', { class: 'person-actions' }, h('div', { class: 'person-access' }, accessActions(email, name))));
       })));
     }
   }
@@ -11812,19 +11812,33 @@ function peopleOpenTile(li, closing = null) {
 const peopleFindText = (...parts) => parts.filter((p) => typeof p === 'string' && p).join(' ').toLowerCase();
 const peopleFindHit = (text) => { const q = String(state.peopleQuery || '').trim().toLowerCase(); return !q || q.split(/\s+/).every((w) => text.includes(w)); };
 function peopleFind() {
-  const input = h('input', { type: 'search', class: 'invite-note friends-search people-find-input', placeholder: T('Find someone by name'), 'aria-label': T('Find someone by name'),
+  const input = h('input', { type: 'search', class: 'people-find-input', placeholder: T('Find someone by name'), 'aria-label': T('Find someone by name'),
     value: state.peopleQuery || '', autocomplete: 'off', enterkeyhint: 'search', spellcheck: 'false',
     oninput: () => { state.peopleQuery = input.value; peopleFindApply(); },
-    onkeydown: (e) => { if (e.key === 'Escape' && input.value) { e.preventDefault(); e.stopPropagation(); input.value = ''; state.peopleQuery = ''; peopleFindApply(); } } });
-  return h('div', { class: 'friends-find people-find' }, h('span', { class: 'friends-find-field' }, icon('search'), input),
+    onkeydown: (e) => { if (e.key === 'Escape' && input.value) { e.preventDefault(); e.stopPropagation(); clear(); } } });
+  const clear = () => { input.value = ''; state.peopleQuery = ''; peopleFindApply(); input.focus(); };
+  return h('div', { class: 'people-find' },
+    h('label', { class: 'people-find-field' }, icon('search'), input,
+      h('span', { class: 'people-find-count', 'aria-live': 'polite' }),
+      h('button', { type: 'button', class: 'people-find-clear', 'aria-label': T('Clear search'), title: T('Clear search'), hidden: true,
+        onclick: (e) => { e.preventDefault(); clear(); } }, icon('close'))),
     h('p', { class: 'muted people-find-none', hidden: true }, T('Nobody matches.')));
 }
+// A switch cell's words in House › People: the setting, and one quiet line on what it does.
+const personSwitchText = (label, hint) => h('span', { class: 'person-toggle-text' },
+  h('span', { class: 'person-toggle-label' }, label), h('span', { class: 'person-toggle-hint' }, hint));
 function peopleFindApply() {
-  let shown = 0;
+  let shown = 0, total = 0;
   for (const li of document.querySelectorAll('ul.rows.people > li.person[data-find]')) {
     li.hidden = !peopleFindHit(li.dataset.find);
+    total++;
     if (!li.hidden) shown++;
   }
+  const typed = Boolean(String(state.peopleQuery || '').trim());
+  const count = document.querySelector('.people-find-count');
+  if (count) count.textContent = typed ? T('{0} of {1}', shown, total) : T('{0} people', total);
+  const clearBtn = document.querySelector('.people-find-clear');
+  if (clearBtn) clearBtn.hidden = !String(state.peopleQuery || '');
   for (const head of document.querySelectorAll('.people-pending-head')) {
     const list = head.nextElementSibling;
     head.hidden = Boolean(list) && ![...list.children].some((li) => !li.hidden);

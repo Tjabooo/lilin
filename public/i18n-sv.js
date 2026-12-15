@@ -1,5 +1,11 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // House › People: the switch cells' hints (app.js peopleSettings)
+  "Save films and episodes to their own devices.": "Spara filmer och avsnitt på sina egna enheter.",
+  "Send their own invites to Lilin.": "Skicka egna inbjudningar till Lilin.",
+  "No friends, reviews or invites. Links and Watch Together still work.": "Inga vänner, recensioner eller inbjudningar. Länkar och Titta tillsammans fungerar ändå.",
+  "See what everyone on Lilin is watching.": "Se vad alla på Lilin tittar på.",
+  "Their own films, or a shared library.": "Egna filmer eller ett delat bibliotek.",
   // Books: the book sheet's Contents list (books.js contentsList)
   "Continue here": "Fortsätt här",
   "Chapter {0}": "Kapitel {0}",

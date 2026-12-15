@@ -1,4 +1,13 @@
 {
+  "2026-12-15-people-card": {
+    "title": "En snyggare Personer-sida",
+    "items": {
+      "Tidier person settings and search": {
+        "title": "Snyggare inställningar och sökfält för personer",
+        "text": "När du öppnar någon i Huset › Personer syns en större bild och namn, kontoknapparna på en rad och varje inställning i en egen ruta med en rad om vad den gör. Sökfältet visar hur många personer det finns, eller hur många som matchar, och har en knapp för att rensa det."
+      }
+    }
+  },
   "2026-12-15-people-grid": {
     "title": "Personer i rutnät",
     "items": {

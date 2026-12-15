@@ -1,5 +1,18 @@
 [
 {
+  "id": "2026-12-15-people-card",
+  "date": "2026-12-15",
+  "title": "A cleaner People page",
+  "items": [
+    {
+      "kind": "improved",
+      "audience": "owner",
+      "title": "Tidier person settings and search",
+      "text": "Opening someone in House › People shows a bigger picture and name, their account buttons in one row, and each setting in its own box with a line on what it does. The search field shows how many people there are, or how many match, and has a button to clear it."
+    }
+  ]
+},
+{
   "id": "2026-12-15-people-grid",
   "date": "2026-12-15",
   "title": "People as a grid",
