@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-book-tags",
+  "date": "2026-12-15",
+  "title": "Cleaner book tags",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Book tags in one language",
+      "text": "The tags under a book's description no longer repeat themselves in Spanish, French and Dutch. You see the English ones, each once."
+    }
+  ]
+},
+{
   "id": "2026-12-15-pdf-to-epub",
   "date": "2026-12-15",
   "title": "PDF books turn into proper books",

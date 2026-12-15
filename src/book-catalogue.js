@@ -196,6 +196,28 @@ async function work(id) {
 }
 const blurb = async (id) => { const w = await work(id); return cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value); };
 
+// Open Library piles every library's subjects onto a work: Rich Dad Poor Dad carries "Finanzas personales",
+// "Huishoudingen" and "Investissements" next to "Personal Finance" (ebi 12-15). Reading in English (or any
+// language), keep the English ones: no accents, no foreign little words, no Spanish/Dutch/French/Portuguese
+// word endings. The riskier endings ("-ada", "-ores") only count on a lowercase word after the first, where
+// English subjects keep place names ("Canada", "North America") capitalised.
+const FOREIGN_WORDS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'et', 'le', 'les', 'des', 'du', 'und', 'der', 'den', 'het', 'een',
+  'van', 'voor', 'och', 'di', 'da', 'dos', 'com', 'para', 'por', 'sur', 'avec', 'mit', 'pour', 'au', 'aux', 'dans', 'sobre', 'en', 'im', 'zur']);
+// Common ones no ending gives away.
+const FOREIGN_ANY = new Set(['riche', 'comportement', 'magia', 'magos', 'zorros', 'novela', 'novelas', 'cuentos', 'ficcion', 'romans', 'nouvelles', 'livres']);
+const FOREIGN_END = /(?:ciones|siones|cion|idades|eza|anzas|ianza|ologie|ismos|isme|mente|icos|mentos|ijk|heid|schap|ingen|ungen|iering|issements?)$/;
+const FOREIGN_END_LATER = /(?:ada|adas|ado|ados|nales|ciales|ores|ica|icas|iva|ivo|idad|ismo|mento|elles|aux|eux|ique)$/;
+export function englishSubject(s) {
+  if (/[^\x00-\x7F]/.test(s) || /\blanguage(?: materials)?$/i.test(s)) return false;
+  const words = s.split(/[\s,.-]+/).filter(Boolean);
+  return !words.some((w, i) => {
+    const l = w.toLowerCase();
+    if ((i > 0 && w === l && FOREIGN_WORDS.has(l)) || FOREIGN_ANY.has(l)) return true;
+    if (l.length >= 5 && FOREIGN_END.test(l)) return true;
+    return i > 0 && w === l && l.length >= 5 && FOREIGN_END_LATER.test(l);
+  });
+}
+
 // A book in full: blurb, genres, and the rest of its series in order.
 // In a reading language: that edition's title and cover (the work's own when it has none in that language).
 export function details(id, lang = 'any') {
@@ -205,7 +227,10 @@ export function details(id, lang = 'any') {
     const { covers } = urls();
     const card = hit || toCard({ key: id, title: w.title, cover_i: (w.covers || []).find((c) => c > 0) }, covers);
     if (!card) throw fail(404, 'Open Library doesn’t have that book.');
-    const subjects = (Array.isArray(w.subjects) ? w.subjects : []).filter((s) => typeof s === 'string' && s.length < 40 && !/[:=]|^(?:nyt|new york times|fiction, general)/i.test(s)).slice(0, 8);
+    const subjects = (Array.isArray(w.subjects) ? w.subjects : []).filter((s) => typeof s === 'string' && s.length < 40 && !/[:=]|^(?:nyt|new york times|fiction, general)/i.test(s))
+      .filter((s) => (lang !== 'any' && lang !== 'eng') || englishSubject(s))
+      // "Finance, personal" is "Personal Finance" again: one of each set of words.
+      .filter(function (s) { const k = s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).sort().join(' '); return !this.has(k) && this.add(k); }, new Set()).slice(0, 8);
     let series = [];
     if (card.seriesKey) {
       const d = await searchDocs({ q: `series_key:${card.seriesKey}`, limit: 40 }, lang).catch(() => null);

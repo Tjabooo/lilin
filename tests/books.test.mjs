@@ -443,3 +443,12 @@ test('covers: ISBN-13 to ISBN-10 for the ISBN cover fallback', () => {
   assert.equal(isbn10('080442957X'), '080442957X');
   assert.equal(isbn10('9790000000001'), null);
 });
+
+test('book tags keep the English subjects (Rich Dad Poor Dad, ebi 12-15)', async () => {
+  const { englishSubject } = await import('../src/book-catalogue.js');
+  for (const s of ['Rich people', 'Personal Finance', 'Financial security', 'Cautionary tales and verse', 'North America', 'Riches', 'Trinidad and Tobago'])
+    assert.equal(englishSubject(s), true, s);
+  for (const s of ['Finanzas personales', 'Inversiones', 'Ricos', 'Riqueza', 'Financiering', 'Huishoudingen', 'Hacienda privada', 'Investissements',
+    'Finanças privadas', 'Comportement', 'Spanish language materials', 'Romans, nouvelles', 'Clases sociales'])
+    assert.equal(englishSubject(s), false, s);
+});

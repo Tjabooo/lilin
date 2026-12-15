@@ -1,4 +1,13 @@
 {
+  "2026-12-15-book-tags": {
+    "title": "Snyggare boktaggar",
+    "items": {
+      "Book tags in one language": {
+        "title": "Bokens taggar på ett språk",
+        "text": "Taggarna under en boks beskrivning upprepar sig inte längre på spanska, franska och nederländska. Du ser de engelska, var och en en gång."
+      }
+    }
+  },
   "2026-12-15-pdf-to-epub": {
     "title": "PDF-böcker blir riktiga böcker",
     "items": {
