@@ -930,7 +930,8 @@ function moovReserve(info, video, audioRates) {
 // faststart: index written with a second pass instead of in reserved room (see moovReserve).
 // aacSurround: surround tracks that can't be copied become AAC instead of E-AC-3.
 function plan(input, output, info, encoder, shift = 0, safeAudio = false, sidecars = [], forceH264 = false,
-  { faststart = false, aacSurround = false } = {}) {
+  { faststart = false, aacSurround = false, encodeVideo = false } = {}) {
+  forceH264 ||= encodeVideo;
   const streams = info.streams || [];
   const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
   if (!video) throw new Error('No video stream found.');
@@ -1047,7 +1048,7 @@ async function convert(job, slot) {
   let safeAudio = false;
   const sidecars = plannedSidecars(file, (info.streams || []).filter((st) => st.codec_type === 'subtitle' && TEXT_SUBS.has(st.codec_name)));
   const dropSidecarTemps = () => sidecars.forEach((sc) => fs.rmSync(sc.tmp, { force: true }));
-  const fallbacks = { faststart: false, aacSurround: false };
+  const fallbacks = { faststart: false, aacSurround: false, encodeVideo: false };
   let lastPlan = null, runDir = null;
   const attempt = async (encoder) => {
     const p = lastPlan = plan(file, tmp, info, encoder, shift, safeAudio, sidecars, Boolean(job.h264), fallbacks);
@@ -1069,6 +1070,18 @@ async function convert(job, slot) {
     for (;;) {
       try {
         await attempt(encoder);
+        // A stream copy can end without an error and still leave a file nothing can open: the source's HEVC headers are
+        // broken (an EMBER Horimiya BD pack, ebi 2026-12-16; even an MKV-to-MKV copy fails). Encode the picture instead.
+        if (!lastPlan.reencode && !fallbacks.encodeVideo && fs.existsSync(tmp)) {
+          const unreadable = await probe(tmp).then(() => null, (err) => (/invalid data/i.test(err.message) ? err : null));
+          if (unreadable) {
+            console.warn(`[convert] ${name}: the repackaged copy couldn't be read (${unreadable.message}); encoding the video instead.`);
+            fallbacks.encodeVideo = true;
+            fs.rmSync(tmp, { force: true });
+            dropSidecarTemps();
+            continue;
+          }
+        }
         break;
       } catch (e) {
         fs.rmSync(tmp, { force: true });
@@ -1079,7 +1092,7 @@ async function convert(job, slot) {
           // Checked first: it also ends in "Error writing trailer", which isn't an audio or GPU problem.
           console.warn(`[convert] ${name}: the reserved MP4 index room was too small; converting again with +faststart.`);
           fallbacks.faststart = true;
-        } else if (encoder === 'nvenc' && needsEncode) {
+        } else if (encoder === 'nvenc' && (needsEncode || fallbacks.encodeVideo)) {
           // NVENC unavailable: fall back to x264 for this and all later jobs.
           console.warn(`[convert] GPU encoding failed (${e.message}); using the CPU instead.`);
           nvencBroken = true;
