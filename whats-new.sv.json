@@ -1,4 +1,13 @@
 {
+  "2026-12-15-faster-tabs": {
+    "title": "Snabbare byte mellan flikar",
+    "items": {
+      "Comics and Discover open faster": {
+        "title": "Manga och Upptäck öppnas snabbare",
+        "text": "När du går tillbaka till Manga byggs inte hela sidan om varje gång, och den slutade rita om sig själv med några sekunders mellanrum medan du tittade på den. Rader längre ner ritas först när du skrollar nära dem, och raderna i Upptäck mäter sig själva på en gång. Det går fortare att byta flik, framför allt på telefoner."
+      }
+    }
+  },
   "2026-12-15-books-pick-week": {
     "title": "Ett fylligare veckans val",
     "items": {

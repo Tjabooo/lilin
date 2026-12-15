@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-faster-tabs",
+  "date": "2026-12-15",
+  "title": "Faster tab switching",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Comics and Discover open faster",
+      "text": "Going back to Comics no longer rebuilds the whole page each time, and it stopped redrawing itself every few seconds while you looked at it. Rows further down the page only get drawn when you scroll near them, and Discover's rows measure themselves in one go. Switching tabs is quicker, most of all on phones."
+    }
+  ]
+},
+{
   "id": "2026-12-15-books-pick-week",
   "date": "2026-12-15",
   "title": "A fuller pick of the week",

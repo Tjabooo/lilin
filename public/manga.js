@@ -205,6 +205,9 @@ export function asuraScript(origin) {
 
 export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
   let active = false;
+  // The front page is only rebuilt when something on it changed (ebi 12-15: tabs were slow; it rebuilt ~4,000 elements
+  // on every visit and every 8 s while chapters filled in). Data that lands while the tab is hidden marks it stale.
+  let stale = true, drawnAt = 0;
   let data = null;          // /api/manga/home
   let loadedAt = 0;
   let loading = null, again = false;
@@ -254,7 +257,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function loadStats(force = false) {
     if (!force && stats && Date.now() - statsAt < 60000) return;
     statsAt = Date.now();
-    api(`/api/reading/stats?kind=comic&today=${localDay()}`).then((x) => { stats = x; if (active && !query) render(); }).catch(() => {});
+    api(`/api/reading/stats?kind=comic&today=${localDay()}`).then((x) => { if (same(stats, x)) return; stats = x; if (active && !query) render(); else stale = true; }).catch(() => {});
   }
   // The year in comics: time, chapters, the series read most, the longest streak and the biggest day.
   let yearEl = null;
@@ -286,24 +289,31 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     api(`/api/reading/stats?kind=comic&today=${localDay()}`).then((x) => { y = x; stats = x; }).catch(() => {}).finally(draw);
   }
 
+  // Same answer as last time: nothing to redraw (JSON of a few dozen KB compares in about a millisecond).
+  let homeRaw = null, quiet = 0;
+  function same(a, b) { try { return a != null && JSON.stringify(a) === JSON.stringify(b); } catch { return false; } }
   async function load(force = false) {
     loadStats(force);
     // A forced load while one is on its way (the shelf changed meanwhile): run once more after it.
     if (loading) { if (force) again = true; return loading; }
     if (!force && data && Date.now() - loadedAt < 120000) return null;
-    if (!force) fills = 0;
+    if (!force) { fills = 0; quiet = 0; }
+    let changed = true;
     loading = (async () => {
       try {
         loadDiscover();
-        data = mixed(await api('/api/manga/home'));
+        const raw = await api('/api/manga/home');
+        changed = !same(homeRaw, raw) || Boolean(error) || latestPage !== 1 || moreLatest.length > 0;
+        if (changed) { homeRaw = raw; data = mixed(raw); }
         error = null; loadedAt = Date.now(); latestPage = 1; moreLatest = [];
-      } catch (e) { error = e.message; }
+      } catch (e) { changed = error !== e.message; error = e.message; }
       finally { loading = null; }
       if (again) { again = false; return load(true); }
-      if (active && !query) render();
+      quiet = changed ? 0 : quiet + 1;
+      if (changed) { if (active && !query) render(); else stale = true; }
       // Chapters and types fill in on the server over the first minute or so: look again a few times meanwhile.
       const pending = data && (data.latest.some((m) => m.recent.length < 2) || unsure(data.latest) + unsure(data.popular) > 0);
-      if (active && pending && fills < 12) { fills++; setTimeout(() => { if (active && !query) load(true); }, 8000); }
+      if (active && pending && fills < 12 && quiet < 3) { fills++; setTimeout(() => { if (active && !query) load(true); }, 8000); }
     })();
     return loading;
   }
@@ -326,14 +336,17 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!force && e.data && Date.now() - e.at < 600000) return null;
     disc.set(k, e);
     e.pending = api(`/api/manga/discover?kind=${encodeURIComponent(k)}`)
-      .then((d) => { e.data = d; e.at = Date.now(); e.error = null; })
-      .catch((err) => { if (err.status === 404 || /^not found\.?$/i.test(err.message)) discGone = true; e.error = err.message; })
-      .finally(() => { e.pending = null; if (active && !query && !list && kind === k) render(); });
+      .then((d) => { e.changed = !same(e.data, d) || Boolean(e.error); if (e.changed) e.data = d; e.at = Date.now(); e.error = null; })
+      .catch((err) => { if (err.status === 404 || /^not found\.?$/i.test(err.message)) discGone = true; e.changed = e.error !== err.message; e.error = err.message; })
+      .finally(() => { e.pending = null; if (!e.changed) return; if (active && !query && !list && kind === k) render(); else stale = true; });
     return e.pending;
   }
 
   function render() {
     if (!root) return;
+    if (!active) { stale = true; return; } // drawn when the tab shows again
+    stale = false; drawnAt = Date.now();
+    railSeen?.disconnect(); // the old rows go; the new ones sign up as they're made
     const kids = [head()];
     if (query) kids.push(searchBody());
     else if (list) kids.push(...listBody());
@@ -663,7 +676,11 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const now = Date.now();
       if (restart || osHeroDue < now) osHeroDue = now + HERO_MS;
       const left = osHeroDue - now;
-      thumbs.forEach((t, i) => { const f = t.querySelector('.os-thumb-fill'); f.style.animation = 'none'; void f.offsetWidth; f.style.animation = i === osHeroAt ? `os-bar ${HERO_MS}ms linear -${HERO_MS - left}ms forwards` : 'none'; });
+      // Restart the bar: all off, one layout, then the current one on (a layout per thumbnail took ~0.5 s on a phone).
+      const bars = thumbs.map((t) => t.querySelector('.os-thumb-fill'));
+      bars.forEach((f) => { f.style.animation = 'none'; });
+      void root.offsetWidth;
+      bars[osHeroAt].style.animation = `os-bar ${HERO_MS}ms linear -${HERO_MS - left}ms forwards`;
       clearTimeout(osHeroTimer);
       if (!osHeroPaused) osHeroTimer = setTimeout(() => { if (!root.isConnected) return; if (active && !document.hidden) go(osHeroAt + 1); else sync(true); }, left);
     }
@@ -720,7 +737,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const add = (r.items || []).filter((c) => c.key && !seen.has(c.key));
       if (!add.length) return;
       dd.top = [...dd.top, ...add].slice(0, TREND_MAX);
-      if (active && !query && !list) render();
+      if (active && !query && !list) render(); else stale = true;
     } catch { /* ten it is */ }
   }
   // The column count follows the window, so a fixed ten left a lone card on its own row (ebi 12-15). Show only
@@ -821,6 +838,14 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
               [m.chapters ? T('{0} chapters', m.chapters) : null, m.score ? `★ ${m.score.toFixed(1)}` : null].filter(Boolean).map((x) => h('span', {}, x)))))))));
   }
 
+  // Every new rail's arrows in one frame: all measured first, then all set (measure, set, measure, set made the
+  // browser lay the whole page out once per rail).
+  let railQueue = null, railSeen = null;
+  function railCheck(measure, apply) {
+    if (railQueue) { railQueue.push([measure, apply]); return; }
+    railQueue = [[measure, apply]];
+    requestAnimationFrame(() => { const q = railQueue; railQueue = null; q.map(([m, a]) => [m(), a]).forEach(([v, a]) => a(v)); });
+  }
   // A sideways row with its own arrows (a mouse wheel can't scroll sideways).
   // Returns the row and its arrows (they sit in the section's heading).
   function osRail(cards, label) {
@@ -828,12 +853,20 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const prev = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Previous'), disabled: true, onclick: () => ul.scrollBy({ left: -ul.clientWidth * 0.9, behavior: 'smooth' }) }, svg('prev'));
     const next = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Next'), onclick: () => ul.scrollBy({ left: ul.clientWidth * 0.9, behavior: 'smooth' }) }, svg('next'));
     // soft edges like the films and shows rows: a side with more to scroll fades out instead of cutting a cover in half
-    const upd = () => {
-      prev.disabled = ul.scrollLeft < 4; next.disabled = ul.scrollLeft + ul.clientWidth >= ul.scrollWidth - 4;
-      ul.classList.toggle('fade-start', !prev.disabled); ul.classList.toggle('fade-end', !next.disabled);
+    const measure = () => [ul.scrollLeft < 4, ul.scrollLeft + ul.clientWidth >= ul.scrollWidth - 4];
+    const apply = ([atStart, atEnd]) => {
+      prev.disabled = atStart; next.disabled = atEnd;
+      ul.classList.toggle('fade-start', !atStart); ul.classList.toggle('fade-end', !atEnd);
     };
-    ul.addEventListener('scroll', upd, { passive: true });
-    requestAnimationFrame(upd);
+    ul.addEventListener('scroll', () => apply(measure()), { passive: true });
+    railCheck(measure, apply);
+    // Off-screen sections skip layout (content-visibility in manga.css), so a rail measured there reads as
+    // "all fits": measure it again when it comes into view.
+    ul.lilinCheck = () => apply(measure());
+    railSeen ||= 'IntersectionObserver' in window
+      ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) e.target.lilinCheck?.(); }))
+      : null;
+    railSeen?.observe(ul);
     return { ul, arrows: h('span', { class: 'os-arrows' }, prev, next) };
   }
   // Popular on Lilin: series people liked or read lately (manga.js popularRows), as on the films and shows pages.
@@ -1919,7 +1952,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       // Continue reading shows where you just left off straight away, then the server's word once the save is in
       // (reloading before it lands would bring back the old place).
       if (last) placeOnShelf(last);
-      if (active && !query) render();
+      if (active && !query) render(); else stale = true;
       Promise.resolve(saving).catch(() => {}).finally(() => {
         if (sheet) loadSheet(sheet);
         if (active && !query) load(true);
@@ -2516,8 +2549,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   return {
     setActive(on) {
       active = on;
-      if (!on) { if (list) { list = null; listIO?.disconnect(); } return; }
-      render();
+      if (!on) { if (list) { list = null; listIO?.disconnect(); stale = true; } return; }
+      if (stale || !root?.firstChild || Date.now() - drawnAt > 600000) render(); // "2 h ago" lines stay roughly right
       load();
       loadDiscover();
       if (pendingImport && !imp) openImport(); // opened by the Send to Lilin bookmark

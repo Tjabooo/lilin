@@ -541,6 +541,11 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 
 /* Section heads: a little vertical stamp, a heavy title, See all on the right. */
 .os-sec { margin: var(--s8) 0 0; }
+/* Rows below the fold skip layout until they come near: switching to Comics lays out ~4,000 elements otherwise
+   (ebi 12-15: slow tabs). The browser remembers each row's real height once it has been shown.
+   The section is widened by the gutter on both sides (and padded back) so its rail can still run to the screen edge:
+   content-visibility clips at the section's box. */
+.mg > .os-sec { content-visibility: auto; contain-intrinsic-size: auto 400px; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); }
 .os-sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--s3) var(--s6); margin-bottom: var(--s5); }
 .os-sec-text { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .os-stamped { display: flex; align-items: center; gap: var(--s3); min-width: 0; }

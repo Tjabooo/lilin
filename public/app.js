@@ -1371,26 +1371,41 @@ function carousel(title, list, seeAll = null, cls = '') {
   const prev = h('button', { type: 'button', class: 'carousel-arrow', disabled: true, 'aria-label': T('Previous in {0}', title), onclick: () => move(-1) }, icon('back'));
   const next = h('button', { type: 'button', class: 'carousel-arrow next', 'aria-label': T('Next in {0}', title), onclick: () => move(1) }, icon('back'));
   let section, observer, shown = false;
-  const update = () => {
+  const measure = () => {
     // Library shelves are rebuilt in place; a removed one stops watching its size.
-    if (list.isConnected === false && shown) return observer?.disconnect();
+    if (list.isConnected === false && shown) { observer?.disconnect(); return null; }
     if (list.isConnected) shown = true;
-    prev.disabled = list.scrollLeft <= 2;
-    next.disabled = list.scrollLeft + list.clientWidth >= list.scrollWidth - 2;
+    return [list.scrollLeft <= 2, list.scrollLeft + list.clientWidth >= list.scrollWidth - 2];
+  };
+  const apply = (m) => {
+    if (!m) return;
+    [prev.disabled, next.disabled] = m;
     prev.hidden = next.hidden = prev.disabled && next.disabled; // everything fits: no arrows
     // soft edges: the row fades out on a side that has more to scroll to
     list.classList?.toggle('fade-start', !prev.disabled);
     list.classList?.toggle('fade-end', !next.disabled);
   };
+  const update = () => apply(measure());
+  // New rows and resizes: measured together in one frame (one layout for the page, not one per row).
+  const later = () => inOneFrame(measure, apply);
   list.addEventListener('scroll', update, { passive: true });
   section = h('section', { class: `shelf carousel ${cls}`.trim(), 'aria-label': title },
     h('div', { class: 'shelf-head' }, h('h3', {}, title),
       h('div', { class: 'carousel-controls' }, seeAll, prev, next)), list);
-  observer = new ResizeObserver(update);
+  observer = new ResizeObserver(later);
   observer.observe(list);
   if (!cls) searchCtrl?.signal.addEventListener('abort', () => observer.disconnect(), { once: true }); // Discover rows
-  requestAnimationFrame(update);
+  later();
   return section;
+}
+
+// Layout reads for many rows in one frame: every row measured first, then every row changed. Measure, change,
+// measure, change made the browser lay the whole page out once per row (ebi 12-15: slow tab switches).
+let frameQueue = null;
+function inOneFrame(measure, apply) {
+  if (frameQueue) { frameQueue.push([measure, apply]); return; }
+  frameQueue = [[measure, apply]];
+  requestAnimationFrame(() => { const q = frameQueue; frameQueue = null; q.map(([m, a]) => [m(), a]).forEach(([v, a]) => a(v)); });
 }
 
 function row(r) {
