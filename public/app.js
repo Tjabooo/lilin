@@ -11812,6 +11812,7 @@ const ACTIVITY_TEXT = {
       : T('stopped watching {0}', d)),
   finished: (d) => T('finished {0}', d),
   read: (d) => T('started reading {0}', d), // read: the Read tab (first page of a chapter)
+  readstop: (d) => T('stopped reading {0}', d), // the comic or book went quiet (src/activity.js putDown)
   rewind: (d) => T('went back to {0} after dozing off', d), // doze: Go back (meta: where to, how many episodes it un-watched)
   list: (d, meta) => (meta?.list ? T('added {0} to the list {1}', d, meta.list) : T('added {0} to My list', d)),
   search: (d, meta) => (meta?.mode === 'magic' ? T('described {0} to MAGIc search', d)
@@ -12062,7 +12063,7 @@ const ACTIVITY_KIND = {
   add: ['library', 'plus'], list: ['library', 'bookmark'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],
   invite: ['people', 'send'], joined: ['people', 'friends'], revoke: ['people', 'close'], signin: ['people', 'lock'], permission: ['people', 'rules'],
   viewas: ['people', 'eye'], // view as
-  read: ['read', 'book'], // read: Comics and Books
+  read: ['read', 'book'], readstop: ['read', 'pause'], // read: Comics and Books
 };
 const ACTIVITY_FILTERS = [['all', 'All'], ['watch', 'Watching'], ['read', 'Reading'], ['search', 'Searches'], ['download', 'Downloads'], ['library', 'Library'], ['people', 'People'], ['other', 'Other']];
 const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settings' ? 'rules' : action === 'wake' || action === 'restart' ? 'server' : action === 'share' || action === 'trim' ? 'share' : 'me'];
@@ -12226,20 +12227,20 @@ const ACTIVITY_TITLE_ACTIONS = new Set(['play', 'exit', 'finished', 'rewind', 'l
 const RELEASE_NAME = /\b(?:\d{3,4}p|x26[45]|h\.?26[45]|hevc|web-?dl|webrip|bluray|remux)\b|\w\.\w+\.\w/i;
 // Books and comics open in their own tabs: by the id the line carries (meta.book / meta.comic), else by name.
 // "Title (book)" lines are books; reading lines are "Series · Chapter" for comics and a bare title for books.
-const ACTIVITY_READ_ACTIONS = new Set(['read', 'add', 'finished']);
+const ACTIVITY_READ_ACTIONS = new Set(['read', 'readstop', 'add', 'finished']);
 function activityReadRef(l) {
   if (!ACTIVITY_READ_ACTIONS.has(l.action)) return null;
   const label = String(l.label || '').trim();
   const book = /^(.*) \(book\)$/.exec(label);
   if (l.meta?.book || book) return { kind: 'book', title: book ? book[1] : label, id: l.meta?.book || null };
-  if (l.action !== 'read' || !label || /^EPUB: |^\d+ series from /.test(label)) return null;
+  if ((l.action !== 'read' && l.action !== 'readstop') || !label || /^EPUB: |^\d+ series from /.test(label)) return null;
   const comic = /^(.*?) · /.exec(label);
   if (l.meta?.comic || comic) return { kind: 'comic', title: comic ? comic[1] : label, id: l.meta?.comic || null };
   return { kind: 'book', title: label, id: null };
 }
 function activityTitleRef(l) {
   const read = activityReadRef(l);
-  if (read || l.action === 'read') return read;
+  if (read || l.action === 'read' || l.action === 'readstop') return read;
   if (!ACTIVITY_TITLE_ACTIONS.has(l.action)) return null;
   const label = String(l.label || '').trim();
   if (!label || RELEASE_NAME.test(label) || /^\d+ (?:videos|episodes)$|^a (?:torrent|\.torrent|video)|\(SVT Play\)$|^TMDB /.test(label)) return null;
@@ -12343,6 +12344,11 @@ function endTags(l, m, tag) {
     return [tag(m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)}` : fmtTime(m.time || 0)), pct != null && tag(`${pct} %`),
       skippedTag(m, tag), m.lost && tag(T('last known spot'), T('The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was'))]
       .filter(Boolean);
+  }
+  if (l.action === 'readstop') { // where they put it down, and how long that sitting ran
+    const where = m.pages > 0 ? T('page {0} of {1}', m.page, m.pages)
+      : [m.chapters > 1 && T('Chapter {0} of {1}', m.chapter, m.chapters), m.percent != null && T('{0} % read', Math.round(m.percent))].filter(Boolean).join(' · ');
+    return [where && tag(where), Number.isFinite(m.readMs) && m.readMs >= 60000 && tag(lagSpan(m.readMs), T('How long this sitting ran, first page to last'))].filter(Boolean);
   }
   if (l.action === 'finished') return [...[...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w]))), skippedTag(m, tag)].filter(Boolean);
   if (l.action === 'offline') return m.size ? [tag(T(m.size))] : []; // Small / Standard / Full quality

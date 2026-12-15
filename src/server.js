@@ -6464,7 +6464,7 @@ async function handleApi(req, res, url) {
       if (p === '/api/manga/progress' && req.method === 'POST') {
         const r = await manga.progress(user, await readJson(req));
         if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000, meta: { comic: r.mangaId } });
-        if (r.now) activity.reading(req, { kind: 'comic', ...r.now }); // Activity → Reading now
+        if (r.now) activity.reading(req, { kind: 'comic', id: r.mangaId, ...r.now }); // Activity → Reading now
         return sendJson(res, 200, { ok: true, done: r.done });
       }
       if (p === '/api/manga/mark' && req.method === 'POST') return sendJson(res, 200, await manga.mark(user, await readJson(req)));
@@ -6566,7 +6566,7 @@ async function handleApi(req, res, url) {
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/progress$/))) {
           const r = books.progress(user, Number(m[1]), await readJson(req));
           if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000, meta: { book: r.id } });
-          if (r.now) activity.reading(req, { kind: 'book', ...r.now }); // Activity → Reading now
+          if (r.now) activity.reading(req, { kind: 'book', id: r.id, ...r.now }); // Activity → Reading now
           if (r.finished) activity.record(req, 'finished', `${r.finished} (book)`, { meta: { book: r.id } });
           return sendJson(res, 200, { ok: true, done: r.done });
         }

@@ -18,6 +18,7 @@ const kept = (list) => { const cut = Date.now() - KEEP_MS; let i = 0; while (i <
 
 let file = null;
 let nowFile = null;                  // nowPlaying survives restarts here, so a video left open over one still gets its end line
+let readFile = null;                 // nowReading, the same way: a book left open over a reload still gets its "stopped reading"
 let events = [];
 const lastSeen = new Map();          // user -> { at, device }
 const recentKeys = new Map();        // dedup key -> time
@@ -46,8 +47,13 @@ export function initActivity({ dataDir, nameForUser = null, avatarForUser = null
   try {
     for (const [user, n] of Object.entries(JSON.parse(fs.readFileSync(nowFile, 'utf8')))) if (n && Number.isFinite(n.at)) nowPlaying.set(user, n);
   } catch { /* none saved */ }
+  readFile = path.join(dataDir, '.lilin-now-reading.json');
+  nowReading.clear();
+  try {
+    for (const [user, n] of Object.entries(JSON.parse(fs.readFileSync(readFile, 'utf8')))) if (n && Number.isFinite(n.at)) nowReading.set(user, n);
+  } catch { /* none saved */ }
   clearInterval(sweeper);
-  sweeper = setInterval(() => { lostPlayers(); saveNow(); }, 30000);
+  sweeper = setInterval(() => { lostPlayers(); putDownReaders(); saveNow(); }, 30000);
   sweeper.unref?.();
   for (const e of events) if (!byLilin(e)) lastSeen.set(e.user, { at: e.at, device: e.device, location: e.location || null });
 }
@@ -183,6 +189,10 @@ export function lostPlayers(at = Date.now()) {
   }
 }
 export function saveNow() {
+  if (readDirty && readFile) {
+    readDirty = false;
+    try { fs.writeFileSync(readFile, JSON.stringify(Object.fromEntries(nowReading))); } catch { /* best effort */ }
+  }
   if (!nowDirty || !nowFile) return;
   nowDirty = false;
   try { fs.writeFileSync(nowFile, JSON.stringify(Object.fromEntries(nowPlaying))); } catch { /* best effort */ }
@@ -201,31 +211,52 @@ function nowOf(user, at = Date.now()) {
 
 // Activity's "Reading now": the comic or book someone has open. The readers save the place on every page turn or
 // scroll and send reading time about once a minute while someone keeps turning (/api/reading/time, which calls
-// stillReading), so the newest of those is when they last read. Memory only: the next page turn after a restart
-// puts them back. kind: comic | book; comics: part (the chapter's name) and page/pages; books: chapter/chapters and percent.
+// stillReading), so the newest of those is when they last read. Kept in .lilin-now-reading.json across reloads.
+// kind: comic | book; comics: part (the chapter's name) and page/pages; books: chapter/chapters and percent.
+// When it goes quiet, or they open something else, the feed gets "stopped reading" (readstop, ebi 2026-12-15),
+// stamped at the last page turn, with where they were and how long the sitting ran.
 const READING_FOR = 10 * 60000; // nothing turned for this long: put down
-export function reading(req, { kind, title, part = null, page = null, pages = null, chapter = null, chapters = null, percent = null }) {
+let readDirty = false;
+export function reading(req, { kind, title, id = null, part = null, page = null, pages = null, chapter = null, chapters = null, percent = null }) {
   if (!title || viewing(req)) return;
   const user = userOf(req);
   const at = Date.now();
   const was = readingOf(user, at);
-  const same = was && was.kind === kind && was.title === String(title).slice(0, 300);
+  const k = kind === 'book' ? 'book' : 'comic';
+  const same = was && was.kind === k && was.title === String(title).slice(0, 300);
+  if (was && !same) putDown(user, was);
   nowReading.set(user, {
-    kind: kind === 'book' ? 'book' : 'comic', title: String(title).slice(0, 300), part: part ? String(part).slice(0, 120) : null,
+    kind: k, title: String(title).slice(0, 300), id: Number.isFinite(Number(id)) && id !== null ? Number(id) : null,
+    part: part ? String(part).slice(0, 120) : null,
     page: num(page), pages: num(pages), chapter: num(chapter), chapters: num(chapters), percent: num(percent), at, since: same ? was.since : at,
     device: deviceOf(req), location: locationOf(req),
   });
+  readDirty = true;
 }
 // Reading time came in: they're still at it (only moves the clock; the place comes with the next save).
 export function stillReading(req, kind) {
   if (viewing(req)) return;
   const n = readingOf(userOf(req));
-  if (n && n.kind === (kind === 'comic' ? 'comic' : 'book')) n.at = Date.now();
+  if (n && n.kind === (kind === 'comic' ? 'comic' : 'book')) { n.at = Date.now(); readDirty = true; }
 }
 function readingOf(user, at = Date.now()) {
   const n = nowReading.get(user);
-  if (n && at - n.at > READING_FOR) { nowReading.delete(user); return null; }
+  if (n && at - n.at > READING_FOR) { nowReading.delete(user); readDirty = true; putDown(user, n); return null; }
   return n || null;
+}
+export function putDownReaders(at = Date.now()) {
+  for (const user of [...nowReading.keys()]) readingOf(user, at);
+}
+// The line for a sitting that ended: comics "Series · Chapter" (like their read lines), books the bare title.
+function putDown(user, n) {
+  const comic = n.kind === 'comic';
+  const meta = comic
+    ? { comic: n.id ?? undefined, page: n.page ?? undefined, pages: n.pages ?? undefined }
+    : { book: n.id ?? undefined, chapter: n.chapter ?? undefined, chapters: n.chapters ?? undefined, percent: n.percent ?? undefined };
+  meta.readMs = Math.max(0, n.at - (n.since ?? n.at));
+  for (const k of Object.keys(meta)) if (meta[k] === undefined) delete meta[k];
+  addEntry({ at: n.at, user, device: n.device, location: n.location || null, action: 'readstop',
+    detail: comic && n.part ? `${n.title} · ${n.part}` : n.title, meta: cleanMeta(meta) });
 }
 
 // recentKeys lives in memory, so a restart forgets it: the log itself says when the same line was last written
