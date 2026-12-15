@@ -11314,35 +11314,51 @@ async function takeBackIdea(idea) {
   renderSettings();
 }
 
+// House → Feedback (was Ideas; ebi 12-15: it holds bugs too). Three tabs on top, each a count you can read at a glance
+// (open bugs, new ideas, the scout's waiting picks); under the chosen one its status filters and the cards.
 function ideaInbox() {
-  const out = [h('h3', { class: 'set-head', 'data-anchor': 'idea-inbox' }, T('Ideas'))];
+  const out = [h('h3', { class: 'set-head', 'data-anchor': 'idea-inbox' }, T('Feedback'))];
   if (!ideasView.loaded) { ideasNeeded(); out.push(h('p', { class: 'muted' }, T('Loading…'))); return out; }
   const everything = ideasView.all || [];
-  // Bugs: subtitle reports from the player and 'Something's off' ideas, in their own list above the ideas.
   const bugs = everything.filter(isBugReport);
-  out.push(h('h4', { class: 'idea-section', 'data-anchor': 'idea-bugs' }, icon('flag'), T('Bugs'),
-    h('span', { class: 'idea-n' }, String(bugs.filter((i) => i.status === 'new').length))));
-  const bugsShown = ideasView.bugsAll ? bugs : bugs.filter((i) => i.status === 'new');
-  if (!bugsShown.length) out.push(h('p', { class: 'idea-empty' }, bugs.length ? T('No open bugs.') : T('No bugs reported. Reports from the player land here.')));
-  else out.push(ideaInboxList(bugsShown));
-  if (bugs.length > bugsShown.length || ideasView.bugsAll) {
-    out.push(h('button', { type: 'button', class: 'idea-link idea-bugs-toggle', onclick: () => { ideasView.bugsAll = !ideasView.bugsAll; renderSettings(); } },
-      ideasView.bugsAll ? T('Only open bugs') : T('Show all {0} bugs', bugs.length)));
-  }
-  out.push(h('h4', { class: 'idea-section' }, icon('bulb'), T('Ideas')));
-  out.push(...scoutView.section(ideasView.scout, (list) => { ideasView.scout = list; })); // scout
-  const all = everything.filter((i) => !isBugReport(i));
+  const ideas = everything.filter((i) => !isBugReport(i));
+  const scout = ideasView.scout || [];
+  const openBugs = bugs.filter((i) => i.status === 'new').length;
+  const newIdeas = ideas.filter((i) => i.status === 'new').length;
+  const scoutNew = scoutWaiting(scout);
+  const tabs = [
+    ['bugs', 'flag', T('Bugs'), openBugs, openBugs ? T('{0} open', openBugs) : bugs.length ? T('All handled') : T('None reported')],
+    ['ideas', 'bulb', T('Ideas'), newIdeas, newIdeas ? T('{0} new', newIdeas) : ideas.length ? T('All answered') : T('None yet')],
+    scout.length > 0 && ['scout', 'search', T('Scout'), scoutNew, scoutNew ? T('{0} waiting', scoutNew) : T('Nothing waiting')],
+  ].filter(Boolean);
+  if (!tabs.some(([key]) => key === ideasView.section)) ideasView.section = openBugs ? 'bugs' : newIdeas ? 'ideas' : scoutNew ? 'scout' : 'bugs';
+  const on = ideasView.section;
+  out.push(h('div', { class: 'fb-tabs', role: 'tablist', 'aria-label': T('Feedback') }, tabs.map(([key, glyph, label, n, line]) =>
+    h('button', { type: 'button', role: 'tab', class: `fb-tab${n ? ' has-new' : ''}`, 'aria-selected': String(on === key),
+      onclick: () => { if (ideasView.section === key) return; ideasView.section = key; ideasView.filter = 'new'; ideasView.answering = null; renderSettings(); } },
+    h('span', { class: 'fb-tab-top' }, icon(glyph), h('span', {}, label)),
+    h('strong', { class: 'fb-tab-n' }, String(n)),
+    h('span', { class: 'fb-tab-line' }, line)))));
+  if (on === 'scout') { out.push(...scoutView.section(scout, (list) => { ideasView.scout = list; })); return out; } // scout
+  const bug = on === 'bugs';
+  const all = bug ? bugs : ideas;
   const counts = { new: 0, planned: 0, added: 0, notnow: 0, all: all.length };
   for (const i of all) counts[i.status] = (counts[i.status] || 0) + 1;
   const labels = IDEA_STATUS();
-  const filters = [['new', T('New')], ['planned', labels.planned], ['added', labels.added], ['notnow', labels.notnow], ['all', T('All')]];
-  out.push(h('div', { class: 'idea-filters', role: 'group', 'aria-label': T('Show ideas') }, filters.map(([key, label]) =>
+  const filters = [['new', bug ? T('Open') : T('New')], ['planned', labels.planned], ['added', bug ? T('Fixed') : labels.added], ['notnow', labels.notnow], ['all', T('All')]];
+  if (!filters.some(([key]) => key === ideasView.filter)) ideasView.filter = 'new';
+  out.push(h('div', { class: 'idea-filters', role: 'group', 'aria-label': bug ? T('Show bugs') : T('Show ideas') }, filters.map(([key, label]) =>
     h('button', { type: 'button', class: 'idea-filter', 'aria-pressed': String(ideasView.filter === key),
       onclick: () => { ideasView.filter = key; ideasView.answering = null; renderSettings(); } },
     label, h('span', { class: 'idea-n' }, String(counts[key] || 0))))));
   const shown = ideasView.filter === 'all' ? all : all.filter((i) => i.status === ideasView.filter);
   if (!shown.length) {
-    out.push(h('p', { class: 'idea-empty' }, all.length ? T('Nothing here.') : T('No ideas yet. They show up here when someone uses the idea box in their Settings.')));
+    const words = !all.length ? (bug ? T('No bugs reported. Reports from the player and “Something’s off” land here.')
+      : T('No ideas yet. They show up here when someone uses the idea box in their Settings.'))
+      : ideasView.filter === 'new' ? (bug ? T('No open bugs. Everything reported has been looked at.') : T('No new ideas. Everything sent has an answer.'))
+        : T('Nothing here.');
+    out.push(h('div', { class: 'idea-empty' }, h('span', { class: 'idea-empty-glyph', 'aria-hidden': 'true' }, icon(!all.length || ideasView.filter === 'new' ? 'check' : bug ? 'flag' : 'bulb')),
+      h('p', {}, words)));
     return out;
   }
   out.push(ideaInboxList(shown));
@@ -11389,7 +11405,7 @@ function ideaInboxList(shown) {
           h('button', { type: 'button', class: 'idea-send', onclick: save }, h('span', {}, T('Send')), icon('send'))));
       requestAnimationFrame(() => { field.focus(); field.setSelectionRange(field.value.length, field.value.length); });
     }
-    return h('li', { class: `idea-item idea-is-${i.status}` },
+    return h('li', { class: `idea-item idea-is-${i.status}${isBugReport(i) ? ' idea-is-bug' : ''}` },
       h('div', { class: 'idea-from' },
         people.face({ name: who, avatar: i.avatar }, { size: 32 }),
         h('div', { class: 'idea-from-text' },
@@ -13098,7 +13114,7 @@ function renderHouse() {
   if (sub === 'pulse') { body.replaceChildren(...pulseUI.page()); return; } // pulse: playback health
   if (sub === 'rules') { body.replaceChildren(...settingsGroups(ownerSettings(), T('Server rules'))); return; }
   if (sub === 'ideas') {
-    body.replaceChildren(...settingsGroups(ideaInbox(), T('Ideas')));
+    body.replaceChildren(...settingsGroups(ideaInbox(), T('Feedback')));
     if (ideasView.jump) { ideasView.jump = false; requestAnimationFrame(() => $('[data-anchor="idea-inbox"]')?.scrollIntoView({ block: 'start' })); }
     return;
   }
@@ -13111,7 +13127,7 @@ function houseNeeds() {
   const out = [];
   for (const issue of (state.house?.issues || []).slice(0, 2)) out.push({ label: issue, meta: T('Machines'), run: () => $('[data-anchor="house-machines"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) });
   const ideas = (ideasView.all || []).filter((i) => i.status === 'new').length + scoutWaiting(ideasView.scout);
-  if (ideas) out.push({ route: 'house/ideas', label: T('New ideas'), meta: T('Ideas and bugs people sent you'), count: ideas, run: () => setView('house/ideas') });
+  if (ideas) out.push({ route: 'house/ideas', label: T('New feedback'), meta: T('Ideas and bugs people sent you'), count: ideas, run: () => setView('house/ideas') });
   const stuck = state.downloads.filter(transferAttention);
   if (stuck.length) out.push({ label: T('Downloads need attention'), meta: stuck.slice(0, 2).map((d) => d.canonicalTitle || d.title || d.name).join(', '),
     count: stuck.length, route: 'house/downloads', run: () => setView('house/downloads') });
@@ -13196,7 +13212,7 @@ function houseReadout() {
       cell(r.agents ? `${up}/${r.machines.length}` : '–', T('Machines'), r.agents && up < r.machines.length, state.sub ? null : 'house/machines'),
       cell(state.downloads.filter((d) => !d.done).length, T('Downloads'), state.downloads.some(transferAttention), 'house/downloads'),
       cell(state.houseLoad ? (state.houseLoad.streams || []).length : null, T('Streams')),
-      allowedRoute('house/ideas', state.me, state.status) && cell(ideas, T('Ideas'), ideas > 0, 'house/ideas')),
+      allowedRoute('house/ideas', state.me, state.status) && cell(ideas, T('Feedback'), ideas > 0, 'house/ideas')),
     state.sub === 'machines' && bad > 0 && h('ul', { class: 'hx-issues' }, r.issues.map((i) => h('li', {}, i))));
 }
 

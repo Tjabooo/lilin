@@ -1,4 +1,17 @@
 {
+  "2026-12-15-feedback-page": {
+    "title": "Idéer heter nu Feedback",
+    "items": {
+      "A tidier Feedback page": {
+        "title": "En snyggare Feedback-sida",
+        "text": "Huset › Idéer heter nu Feedback, eftersom buggrapporter också hamnar där. Buggar, Idéer och scoutens förslag är flikar högst upp med var sitt antal, och varje rapport är ett eget kort med filtren Öppna, Planerad, Fixat och Inte nu för både buggar och idéer."
+      },
+      "Ideas and bugs is now Feedback": {
+        "title": "Idéer och buggar heter nu Feedback",
+        "text": "Stället under Du där du skickar idéer och säger till när något är fel heter nu Feedback. Det fungerar som förut."
+      }
+    }
+  },
   "2026-12-15-people-invites": {
     "title": "Väntande inbjudningar under Personer",
     "items": {

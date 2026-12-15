@@ -1,5 +1,18 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // House › Feedback (was Ideas): tabs, filters and empty states (app.js ideaInbox)
+  "Feedback": "Feedback",
+  "New feedback": "Ny feedback",
+  "{0} open": "{0} öppna",
+  "All handled": "Allt hanterat",
+  "None reported": "Inga rapporterade",
+  "All answered": "Alla besvarade",
+  "None yet": "Inga än",
+  "Nothing waiting": "Inget väntar",
+  "Show bugs": "Visa buggar",
+  "No bugs reported. Reports from the player and “Something’s off” land here.": "Inga buggar rapporterade. Rapporter från spelaren och ”Något är fel” hamnar här.",
+  "No open bugs. Everything reported has been looked at.": "Inga öppna buggar. Allt som rapporterats har setts över.",
+  "No new ideas. Everything sent has an answer.": "Inga nya idéer. Allt som skickats har fått svar.",
   // House › People: the invites fold (app.js peopleInvitesFold)
   "Invites waiting": "Väntande inbjudningar",
   "{0} asking to invite someone": "{0} vill bjuda in någon",

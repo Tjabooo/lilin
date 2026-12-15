@@ -45,7 +45,7 @@ export const PLACES = [
   { id: 'editor', route: 'house/editor', syn: syn(['editor', 'video editor', 'edit a video', 'montage', 'uploads'], ['redigerare', 'redigera video', 'montage', 'uppladdningar']) }, // editor
   { id: 'people', route: 'house/people', syn: syn(['who may sign in', 'users', 'members', 'permissions', 'restrict', 'can download', 'access'], ['personer', 'användare', 'behörigheter', 'begränsa', 'åtkomst']) },
   { id: 'storage', route: 'house/storage', syn: syn(['who downloaded what', 'disk space', 'space', 'files', 'delete downloads', 'server downloads'], ['lagring', 'vem laddade ner vad', 'diskutrymme', 'utrymme', 'filer', 'radera nedladdningar']) },
-  { id: 'idea-inbox', route: 'house/ideas', syn: syn(['idea inbox', 'scout', 'suggestions', 'bugs'], ['idéer', 'förslag', 'buggar', 'inkorg']) },
+  { id: 'idea-inbox', route: 'house/ideas', syn: syn(['feedback', 'ideas', 'idea inbox', 'scout', 'suggestions', 'bugs'], ['feedback', 'idéer', 'förslag', 'buggar', 'inkorg']) },
   { id: 'rules', route: 'house/rules', syn: syn(['clean-up', 'cleanup', 'auto-delete', 'staying signed in', 'colours for new people'], ['serverregler', 'städning', 'radera automatiskt', 'förbli inloggad']) },
   { id: 'screen-time', route: 'house/screen-time', syn: syn(['screentime', 'usage', 'apps'], ['skärmtid', 'appar', 'användning']) },
   // actions: open something over the page

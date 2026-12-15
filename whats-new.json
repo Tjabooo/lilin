@@ -1,5 +1,23 @@
 [
 {
+  "id": "2026-12-15-feedback-page",
+  "date": "2026-12-15",
+  "title": "Ideas is now Feedback",
+  "items": [
+    {
+      "kind": "improved",
+      "audience": "owner",
+      "title": "A tidier Feedback page",
+      "text": "House › Ideas is now called Feedback, since bug reports land there too. Bugs, Ideas and the scout's picks are tabs at the top, each with its count, and every report is its own card with Open, Planned, Fixed and Not now filters for both bugs and ideas."
+    },
+    {
+      "kind": "improved",
+      "title": "Ideas and bugs is now Feedback",
+      "text": "The place in You where you send ideas and tell us something's off is now called Feedback. It works the same as before."
+    }
+  ]
+},
+{
   "id": "2026-12-15-people-invites",
   "date": "2026-12-15",
   "title": "Waiting invites in People",

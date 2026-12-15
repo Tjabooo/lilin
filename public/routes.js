@@ -49,7 +49,7 @@ export const ROUTES = {
   'you/devices': { view: 'you', tab: 'you', sub: 'devices', group: 'settings', label: 'Devices and notifications' },
   // How Play picks a copy it fetches (quality, size, audio language); the address keeps its old name.
   'you/download-settings': { view: 'you', tab: 'you', sub: 'download-settings', group: 'settings', label: 'Picture and sound', allowed: (me, s) => Boolean(s?.downloads && me?.canDownload !== false) },
-  'you/ideas': { view: 'you', tab: 'you', sub: 'ideas', group: 'ideas', label: 'Ideas and bugs', allowed: (me) => Boolean(me && !me.isOwner) },
+  'you/ideas': { view: 'you', tab: 'you', sub: 'ideas', group: 'ideas', label: 'Feedback', allowed: (me) => Boolean(me && !me.isOwner) },
 
   // House: the owner's tools, one tile each (the machines page used to be called House).
   house: { view: 'house', tab: 'house', label: 'House', allowed: owner },
@@ -67,7 +67,7 @@ export const ROUTES = {
   'house/people': { view: 'house', tab: 'house', sub: 'people', group: 'tools', label: 'People' },
   // What each person downloaded and what the server got by itself, with Delete.
   'house/storage': { view: 'house', tab: 'house', sub: 'storage', group: 'tools', label: 'Storage' },
-  'house/ideas': { view: 'house', tab: 'house', sub: 'ideas', group: 'tools', label: 'Ideas' },
+  'house/ideas': { view: 'house', tab: 'house', sub: 'ideas', group: 'tools', label: 'Feedback' },
   'house/rules': { view: 'house', tab: 'house', sub: 'rules', group: 'tools', label: 'Server rules' },
   'house/screen-time': { view: 'house', tab: 'house', sub: 'screen-time', group: 'tools', label: 'Screen Time' },
 };
