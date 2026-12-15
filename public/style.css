@@ -3021,6 +3021,11 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .people-grid > .person:not(.is-open) .row-text { flex: none; width: 100%; }
 .people-grid > .person:not(.is-open) .row-title { justify-content: center; flex-wrap: wrap; gap: 4px 8px; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .people-grid > .person:not(.is-open) .row-title .tag { flex: none; }
+/* the name is the rename button (inlineName): its hidden pencil + side margins pushed tile names left of centre and
+   wrapped long ones onto a blank second line (ebi 12-15). Tiles can't rename anyway; the open card still can. */
+.people-grid > .person:not(.is-open) .clip-title-wrap { min-width: 0; max-width: 100%; }
+.people-grid > .person:not(.is-open) .clip-title { margin: 0; padding: 0; max-width: 100%; justify-content: center; text-align: center; border: 0; background: none; }
+.people-grid > .person:not(.is-open) .clip-title svg { display: none; }
 .people-grid > .person:not(.is-open) .row-meta { justify-content: center; font-size: 12px; margin-top: 2px; }
 .people-grid > .person:not(.is-open) .row-meta > :not(.person-seen) { display: none; }
 .people-grid > .person:not(.is-open) :is(.person-controls, .person-actions, .person-close, .profile-face-edit) { display: none; }
