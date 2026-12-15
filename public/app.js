@@ -11816,7 +11816,9 @@ const ACTIVITY_TEXT = {
   rewind: (d) => T('went back to {0} after dozing off', d), // doze: Go back (meta: where to, how many episodes it un-watched)
   list: (d, meta) => (meta?.list ? T('added {0} to the list {1}', d, meta.list) : T('added {0} to My list', d)),
   search: (d, meta) => (meta?.mode === 'magic' ? T('described {0} to MAGIc search', d)
-    : meta?.mode === 'lines' ? T('searched for the line {0}', d) : T('searched for {0}', d)),
+    : meta?.mode === 'lines' ? T('searched for the line {0}', d)
+    : meta?.mode === 'books' ? T('searched Books for {0}', d) // the Books tab's search (catalogue)
+    : meta?.mode === 'comics' ? T('searched Comics for {0}', d) : T('searched for {0}', d)),
   subtitles: (d) => T('got {0}', d),
   share: (d) => T('shared the clip {0}', d),
   trim: (d) => T('trimmed the clip {0}', d),
@@ -12256,7 +12258,7 @@ async function openActivityRead(ref) {
   if (!id) {
     try {
       if (ref.kind === 'book') id = (await api(`/api/books/find?title=${encodeURIComponent(ref.title)}`)).id;
-      else id = ((await api(`/api/manga/search?q=${encodeURIComponent(ref.title)}`)).items || []).find((m) => norm(m.title) === norm(ref.title))?.id;
+      else id = ((await api(`/api/manga/search?q=${encodeURIComponent(ref.title)}&from=activity`)).items || []).find((m) => norm(m.title) === norm(ref.title))?.id;
     } catch { id = null; }
     if (!id) { toast(T('Couldn’t find {0}', ref.title)); return; }
     activityTitleFound.set(key, id);

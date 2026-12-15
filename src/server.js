@@ -6450,7 +6450,12 @@ async function handleApi(req, res, url) {
       const sp = url.searchParams;
       if (p === '/api/manga/home' && req.method === 'GET') return sendJson(res, 200, await manga.home(user, sp.get('source') || null));
       if (p === '/api/manga/browse' && req.method === 'GET') return sendJson(res, 200, await manga.browse(sp.get('source'), sp.get('type'), sp.get('page')));
-      if (p === '/api/manga/search' && req.method === 'GET') return sendJson(res, 200, await manga.search(sp.get('q'), sp.get('source') || null));
+      if (p === '/api/manga/search' && req.method === 'GET') {
+        const found = await manga.search(sp.get('q'), sp.get('source') || null);
+        const q = String(found?.query || '').trim(); // Activity's comic links look titles up here: not a search
+        if (q && sp.get('from') !== 'activity') noteSearch(req, user, 'comics', q.slice(0, 200), { results: found.items?.length ?? 0 });
+        return sendJson(res, 200, found);
+      }
       if ((m = p.match(/^\/api\/manga\/series\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, { ...await manga.series(user, Number(m[1])), readers: manga.readersOf(user.id, Number(m[1]), personName, avatarOf, socialSight(user)) });
       if ((m = p.match(/^\/api\/manga\/chapter\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.chapter(user, Number(m[1])));
       if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]));
@@ -6518,7 +6523,12 @@ async function handleApi(req, res, url) {
         // Discover's catalogue (book-catalogue.js): front page, a genre, search, one book, and whether the source has a copy
         if (p === '/api/books/catalogue') return sendJson(res, 200, await books.catalogueHome(sp.get('lang'), user));
         if (p === '/api/books/catalogue/genre') return sendJson(res, 200, await books.catalogueGenre(sp.get('id'), sp.get('sort'), sp.get('page'), sp.get('lang'), user));
-        if (p === '/api/books/catalogue/search') return sendJson(res, 200, await books.catalogueSearch(sp.get('q'), sp.get('page'), sp.get('lang'), user));
+        if (p === '/api/books/catalogue/search') {
+          const found = await books.catalogueSearch(sp.get('q'), sp.get('page'), sp.get('lang'), user);
+          const q = String(sp.get('q') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+          if (q && !(Number(sp.get('page')) > 1)) noteSearch(req, user, 'books', q, { results: Number.isFinite(found?.total) ? found.total : found?.items?.length ?? 0 });
+          return sendJson(res, 200, found);
+        }
         if (p === '/api/books/catalogue/book') return sendJson(res, 200, await books.catalogueBook(sp.get('id'), sp.get('lang'), user));
         if (p === '/api/books/catalogue/copy') return sendJson(res, 200, await books.findCopy(sp.get('id'), sp.get('lang')));
         // reading.js: your highlights, a book's marks and readers, Who's this?, friends to read with

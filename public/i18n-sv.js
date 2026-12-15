@@ -1617,6 +1617,8 @@ export default {
   "described {0} to MAGIc search": "beskrev {0} för MAGIc-sökningen",
   "searched for the line {0}": "sökte efter repliken {0}",
   "searched for {0}": "sökte efter {0}",
+  "searched Books for {0}": "sökte i Böcker efter {0}",
+  "searched Comics for {0}": "sökte i Manga efter {0}",
   "Searches": "Sökningar",
   "reached the credits": "nådde eftertexterna",
   "pressed Next episode": "tryckte på Nästa avsnitt",
