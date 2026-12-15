@@ -90,6 +90,13 @@ const db = () => {
   return d;
 };
 const rowById = (id) => db().prepare('SELECT * FROM books WHERE id = ?').get(id);
+// Activity lines keep a book's title: its id by that title (the newest copy when there are several), for the link.
+export function findByTitle(title) {
+  const t = String(title || '').trim().slice(0, 300);
+  if (!t) return { id: null };
+  const row = db().prepare('SELECT id FROM books WHERE title = ? COLLATE NOCASE AND broken = 0 ORDER BY id DESC LIMIT 1').get(t);
+  return { id: row?.id ?? null };
+}
 const shelve = (userId, bookId) => { if (userId && bookId) db().prepare('INSERT OR IGNORE INTO book_shelf (user_id, book_id, added_at) VALUES (?, ?, ?)').run(userId, bookId, Date.now()); };
 const ownerIds = () => { try { return listUsers().filter((u) => u.isOwner).map((u) => u.id); } catch { return []; } };
 // The books in this person's library (their shelf).
@@ -505,7 +512,7 @@ export function progress(user, id, { chapter: ch, pos, percent }) {
   const sitting = !before || Date.now() - before.at > 6 * HOUR;
   const finished = Boolean(done) && !before?.done;
   if (finished) markDone(user, 'book', row.id, row.title);
-  return { ok: true, done: Boolean(done), log: sitting ? row.title : null, finished: finished ? row.title : null,
+  return { ok: true, id: row.id, done: Boolean(done), log: sitting ? row.title : null, finished: finished ? row.title : null,
     now: { title: row.title, chapter: c + 1, chapters: row.parts || 1, percent: pct } };
 }
 

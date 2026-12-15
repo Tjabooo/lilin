@@ -6442,7 +6442,7 @@ async function handleApi(req, res, url) {
       if (p === '/api/manga/art' && req.method === 'GET') return await mangaDiscover.artImage(res, sp.get('u'), sp.get('w'));
       if (p === '/api/manga/progress' && req.method === 'POST') {
         const r = await manga.progress(user, await readJson(req));
-        if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000 });
+        if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000, meta: { comic: r.mangaId } });
         if (r.now) activity.reading(req, { kind: 'comic', ...r.now }); // Activity → Reading now
         return sendJson(res, 200, { ok: true, done: r.done });
       }
@@ -6490,6 +6490,7 @@ async function handleApi(req, res, url) {
       const sp = url.searchParams;
       if (req.method === 'GET') {
         if (p === '/api/books/library') return sendJson(res, 200, books.library(user));
+        if (p === '/api/books/find') return sendJson(res, 200, books.findByTitle(sp.get('title'))); // Activity's book links
         if (p === '/api/books/discover') return sendJson(res, 200, await books.discover(sp.get('q'), sp.get('page'), user));
         if (p === '/api/books/discover/book') return sendJson(res, 200, await books.discoverDetails(sp.get('id'), user));
         if (p === '/api/books/art') return await books.art(res, sp.get('u') || '');
@@ -6526,26 +6527,26 @@ async function handleApi(req, res, url) {
       if (req.method === 'POST') {
         if (p === '/api/books/upload') {
           const book = await books.upload(req, user, sp.get('name'));
-          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000 });
+          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000, meta: { book: book.id } });
           return sendJson(res, 201, { book });
         }
         if (p === '/api/books/discover/add') {
           const book = await books.addFromSource(user, (await readJson(req)).id);
-          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000 });
+          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000, meta: { book: book.id } });
           return sendJson(res, 200, { book });
         }
         if (p === '/api/books/catalogue/add') {
           const body = await readJson(req);
           const book = await books.addFromCatalogue(user, body.id, body.lang);
-          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000 });
+          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000, meta: { book: book.id } });
           return sendJson(res, 200, { book });
         }
         if (p === '/api/books/scan' && user.isOwner) return sendJson(res, 200, await books.scan());
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/progress$/))) {
           const r = books.progress(user, Number(m[1]), await readJson(req));
-          if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000 });
+          if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000, meta: { book: r.id } });
           if (r.now) activity.reading(req, { kind: 'book', ...r.now }); // Activity → Reading now
-          if (r.finished) activity.record(req, 'finished', `${r.finished} (book)`);
+          if (r.finished) activity.record(req, 'finished', `${r.finished} (book)`, { meta: { book: r.id } });
           return sendJson(res, 200, { ok: true, done: r.done });
         }
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/marks$/))) return sendJson(res, 200, reading.saveMark(user, 'book', Number(m[1]), await readJson(req)));

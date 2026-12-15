@@ -994,6 +994,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
 
   return {
+    // Activity's book links: the book sheet for a library id (anyone's copy), over whatever page is showing.
+    async openBookById(id) { openBook(await api(`/api/books/${Number(id)}`)); },
     setActive(on) {
       active = on;
       if (!on) return;
