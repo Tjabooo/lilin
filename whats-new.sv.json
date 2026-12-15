@@ -1,4 +1,13 @@
 {
+  "2026-12-15-book-page-backdrop": {
+    "title": "Boksidor med bakgrund",
+    "items": {
+      "Book pages look like film pages": {
+        "title": "Boksidor ser ut som filmsidor",
+        "text": "När du öppnar en bok ser det nu ut som när du öppnar en film eller serie: omslaget fyller hela toppen av sidan som bakgrund och tonar ut i sidan, med titeln och knapparna ovanpå, i stället för en mörk ruta."
+      }
+    }
+  },
   "2026-12-15-book-contents": {
     "title": "En snyggare innehållsförteckning",
     "items": {

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-book-page-backdrop",
+  "date": "2026-12-15",
+  "title": "Book pages with a backdrop",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Book pages look like film pages",
+      "text": "Opening a book now looks like opening a film or show: its cover fills the whole top of the page as a backdrop that fades into the page, with the title and buttons over it, instead of a dim box."
+    }
+  ]
+},
+{
   "id": "2026-12-15-book-contents",
   "date": "2026-12-15",
   "title": "A nicer contents list",
