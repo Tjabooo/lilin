@@ -22,6 +22,7 @@
 .lilin-convert-runs/
 convert-runs/
 /playhead/
+/editor/
 /bin/
 data/
 logs/

@@ -288,7 +288,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         info.set(cid, api(`/api/editor/clips/${cid}/info`).then((k) => {
           info.set(cid, k);
           if (k.proxy) for (const el of vids) if (el.dataset.clip === cid) el.dataset.clip = ''; // loaded before we knew: load what it can play
-          if (k.proxy && !k.proxyReady) watchProxy(cid); if (!closed) { drawTimeline(); drawInspector(); if (!playing) showFrame(playhead); } return k; })
+          if (k.proxy && !k.proxyReady) watchProxy(cid); if (!closed) { drawTimeline(); drawInspector(); if (!playing) showFrame(playhead); if (peek.cid === cid) peekLoad(); } return k; })
           .catch((e) => { info.set(cid, { missing: true, error: e.message }); if (!closed) drawTimeline(); }));
       }
       return null;
@@ -302,10 +302,11 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         info.set(cid, k);
         if (k.proxyReady || k.proxyError) {
           for (const el of vids) if (el.dataset.clip === cid) { el.dataset.clip = ''; }
-          if (!closed) { drawTimeline(); if (!playing) showFrame(playhead); }
+          if (!closed) { drawTimeline(); if (!playing) showFrame(playhead); if (peek.cid === cid) peekLoad(); }
           return;
         }
         drawStageNote();
+        if (peek.cid === cid) peekLoad();
       }
     }
     function strip(cid) {
@@ -607,6 +608,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       if (!P.video.length) return;
       if (playhead >= total() - 0.05) playhead = 0;
       ensureAudio();
+      peekStop();
       playing = true;
       showFrame(playhead);
       vids[live].play().catch(() => {});
@@ -998,6 +1000,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         playhead = starts()[at];
       });
       if (P.video.length === 1) requestAnimationFrame(fitZoom);
+      markPeekCard();
     }
     function addSong(song) {
       const vt = total();
@@ -1029,6 +1032,106 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         } catch (e) { toast(T('Couldn’t add {0}: {1}', f.name, e.message)); }
         songsSending--; musicRedraw();
       }
+    });
+
+    // ---- clip peek: watch a clip in the media panel before it goes on the timeline ----
+    // One element for the editor's life, so redrawing the list never stops it mid-play.
+    const peek = { cid: null, clip: null, loaded: '', touched: false }; // touched: last click was in the preview, so Space drives it
+    const peekVid = h('video', { class: 'ed-peek-vid', playsinline: true, preload: 'metadata' });
+    const peekPlay = h('button', { type: 'button', class: 'ed-play ed-peek-play', 'aria-label': T('Play preview'), onclick: () => peekToggle() });
+    const peekFill = h('span', { class: 'ed-peek-fill' });
+    const peekKnob = h('span', { class: 'ed-peek-knob' });
+    const peekMarks = h('span', { class: 'ed-peek-marks' });
+    const peekBar = h('div', { class: 'ed-peek-bar', role: 'slider', tabindex: '0', 'aria-label': T('Preview position'), 'aria-valuemin': '0' }, h('span', { class: 'ed-peek-track' }, peekFill, peekMarks), peekKnob);
+    const peekTime = h('span', { class: 'ed-peek-time' }, '0:00.0');
+    const peekNote = h('p', { class: 'ed-peek-note', hidden: true });
+    const peekTitle = h('b', {});
+    const peekSub = h('small', {});
+    const peekAdd = h('button', { type: 'button', class: 'play-btn ed-peek-add', onclick: () => { if (peek.clip) { peekStop(); addClip(peek.clip); } } }, ico('plus'), T('Add to timeline'));
+    const peekEl = h('div', { class: 'ed-peek', hidden: true },
+      h('div', { class: 'ed-peek-screen', onclick: () => peekToggle() }, peekVid, peekNote,
+        h('button', { type: 'button', class: 'ed-peek-close', title: T('Close preview'), 'aria-label': T('Close preview'), onclick: (e) => { e.stopPropagation(); closePeek(); } }, ico('x'))),
+      h('div', { class: 'ed-peek-ctl' }, peekPlay, peekBar, peekTime),
+      h('div', { class: 'ed-peek-foot' }, h('span', { class: 'ed-peek-text' }, peekTitle, peekSub), peekAdd));
+    const peekDur = () => (peekVid.duration > 0 && Number.isFinite(peekVid.duration) ? peekVid.duration : clipInfo(peek.cid)?.duration || 0);
+    function drawPeekTime() {
+      const d = peekDur(), t = peekVid.currentTime || 0, f = d ? Math.min(1, t / d) : 0;
+      peekFill.style.width = `${f * 100}%`;
+      peekKnob.style.left = `${f * 100}%`;
+      peekTime.textContent = `${fmtT(t)} / ${fmtLen(d)}`;
+      peekBar.setAttribute('aria-valuemax', String(Math.round(d)));
+      peekBar.setAttribute('aria-valuenow', String(Math.round(t)));
+      peekPlay.replaceChildren(icon(peekVid.paused ? 'play' : 'pause'));
+      peekPlay.setAttribute('aria-label', peekVid.paused ? T('Play preview') : T('Pause preview'));
+    }
+    function drawPeekMarks() {
+      const k = clipInfo(peek.cid), d = peekDur();
+      peekMarks.replaceChildren(...(d ? (k?.events || []).filter((e) => e.t <= d).map((e) => h('i', { class: `ed-ev is-${e.type === 'kill' ? 'kill' : e.type === 'death' ? 'death' : 'other'}`, style: `left:${(e.t / d) * 100}%`, title: `${e.label} · ${fmtT(e.t)}` })) : []));
+    }
+    // Load the video once we know the browser can play what the server sends (HDR/HEVC phone videos get a copy first).
+    function peekLoad() {
+      if (!peek.cid) return;
+      const k = clipInfo(peek.cid);
+      const note = (text) => { peekNote.hidden = !text; peekNote.textContent = text || ''; };
+      if (!k) { note(T('Loading…')); return; }
+      if (k.missing) { note(T('Couldn’t read that clip.')); return; }
+      if (k.proxy && !k.proxyReady && !k.proxyError) {
+        note(k.proxyProgress ? T('Making a copy this browser can play… {0} %', Math.round(k.proxyProgress * 100)) : T('Making a copy this browser can play…'));
+        return;
+      }
+      if (peek.loaded !== peek.cid) note('');
+      drawPeekMarks(); drawPeekTime();
+      if (peek.loaded === peek.cid) return;
+      peek.loaded = peek.cid;
+      peekVid.src = `/api/clips/${peek.cid}/video`;
+    }
+    function openPeek(c) {
+      if (peek.cid === c.id) { peekToggle(); return; }
+      peekVid.pause();
+      peek.cid = c.id; peek.clip = c; peek.loaded = '';
+      peekVid.removeAttribute('src'); try { peekVid.load(); } catch { /* fine */ }
+      peekTitle.textContent = c.title;
+      peekSub.textContent = c.game === 'Uploads' ? T('Uploads') : library?.games?.[c.game]?.name || c.game || '';
+      peekMarks.replaceChildren();
+      peekEl.hidden = false;
+      drawPeekTime(); peekLoad(); markPeekCard();
+      peekEl.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    }
+    function closePeek() {
+      peek.touched = false;
+      peekVid.pause();
+      peekVid.removeAttribute('src'); try { peekVid.load(); } catch { /* fine */ }
+      peek.cid = null; peek.clip = null; peek.loaded = '';
+      peekEl.hidden = true;
+      markPeekCard();
+    }
+    function peekToggle() {
+      if (!peek.cid || !peek.loaded) return;
+      if (peekVid.paused) { pause(); if (peekVid.ended) peekVid.currentTime = 0; peekVid.play().catch(() => {}); } else peekVid.pause();
+    }
+    const peekStop = () => { if (!peekVid.paused) peekVid.pause(); };
+    const markPeekCard = () => {
+      const used = new Set(P.video.map((v) => v.clip));
+      for (const b of media.querySelectorAll('.ed-clip')) { b.classList.toggle('is-peek', b.dataset.clip === peek.cid); b.classList.toggle('is-used', used.has(b.dataset.clip)); }
+    };
+    for (const ev of ['timeupdate', 'play', 'pause', 'loadedmetadata', 'durationchange', 'seeked', 'ended']) peekVid.addEventListener(ev, drawPeekTime);
+    peekVid.addEventListener('loadedmetadata', drawPeekMarks);
+    peekVid.addEventListener('error', () => { if (!peek.loaded || !peekVid.getAttribute('src')) return; peekNote.hidden = false; peekNote.textContent = T('This browser can’t play that clip.'); });
+    // smooth position while playing (timeupdate only fires about 4 times a second)
+    peekVid.addEventListener('play', () => { const step = () => { if (peekVid.paused || closed) return; drawPeekTime(); requestAnimationFrame(step); }; requestAnimationFrame(step); });
+    peekBar.addEventListener('pointerdown', (e) => {
+      const d = peekDur();
+      if (!d || !peek.loaded) return;
+      e.preventDefault();
+      peekBar.setPointerCapture(e.pointerId);
+      const wasPlaying = !peekVid.paused;
+      peekVid.pause();
+      const to = (ev) => { const r = peekBar.getBoundingClientRect(); peekVid.currentTime = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * d; drawPeekTime(); };
+      to(e);
+      const up = () => { peekBar.removeEventListener('pointermove', to); peekBar.removeEventListener('pointerup', up); peekBar.removeEventListener('pointercancel', up); if (wasPlaying) peekVid.play().catch(() => {}); };
+      peekBar.addEventListener('pointermove', to);
+      peekBar.addEventListener('pointerup', up);
+      peekBar.addEventListener('pointercancel', up);
     });
 
     // ---- media panel: clips and songs ----
@@ -1065,14 +1168,17 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
           const order = [...games.keys()].sort((a, b) => (b === 'Uploads') - (a === 'Uploads'));
           listEl.replaceChildren(...(order.length ? order.map((g) => h('section', { class: 'ed-clip-group' },
             h('h4', {}, g === 'Uploads' ? T('Uploads') : library.games?.[g]?.name || g, h('span', {}, String(games.get(g).length))),
-            h('ul', {}, games.get(g).map((c) => h('li', {}, h('button', { type: 'button', class: `ed-clip${used.has(c.id) ? ' is-used' : ''}`, title: T('Add “{0}” to the timeline', c.title), onclick: () => addClip(c) },
-              h('img', { src: `/api/clips/${c.id}/thumb.jpg`, alt: '', loading: 'lazy' }),
-              h('span', { class: 'ed-clip-name' }, c.title), ico('plus', 'ed-clip-add'))))))) : [h('p', { class: 'muted' }, q ? T('Nothing matches.') : T('No clips yet.'))]));
+            h('ul', {}, games.get(g).map((c) => h('li', { class: 'ed-clip-item' },
+              h('button', { type: 'button', class: `ed-clip${used.has(c.id) ? ' is-used' : ''}${peek.cid === c.id ? ' is-peek' : ''}`, 'data-clip': c.id, title: T('Preview “{0}”', c.title), onclick: () => openPeek(c) },
+                h('img', { src: `/api/clips/${c.id}/thumb.jpg`, alt: '', loading: 'lazy' }),
+                h('span', { class: 'ed-clip-name' }, c.title)),
+              h('button', { type: 'button', class: 'ed-clip-add', title: T('Add “{0}” to the timeline', c.title), 'aria-label': T('Add “{0}” to the timeline', c.title), onclick: () => addClip(c) }, ico('plus'))))))) : [h('p', { class: 'muted' }, q ? T('Nothing matches.') : T('No clips yet.'))]));
         };
         filter.addEventListener('input', () => { mediaQuery = filter.value; fill(); });
         fill();
-        body = [h('div', { class: 'ed-media-row' }, filter, h('button', { type: 'button', class: 'ed-btn', title: T('Upload videos from this device'), 'aria-label': T('Upload videos'), onclick: () => uploads.pick() }, ico('upload'))), uploads.tray, listEl];
+        body = [h('div', { class: 'ed-media-row' }, filter, h('button', { type: 'button', class: 'ed-btn', title: T('Upload videos from this device'), 'aria-label': T('Upload videos'), onclick: () => uploads.pick() }, ico('upload'))), uploads.tray, peekEl, listEl];
       } else {
+        peekStop();
         const list = [...songs.values()].filter((s) => s.state === 'ready').sort((a, b) => b.at - a.at);
         const add = h('button', { type: 'button', class: 'play-btn ed-song-add', disabled: songsSending > 0, onclick: () => songInput.click() }, ico('upload'), songsSending ? T('Uploading…') : T('Upload songs'));
         body = [h('div', { class: 'ed-media-row' }, add), songInput, h('p', { class: 'ed-media-hint muted' }, T('MP3, M4A, WAV, FLAC or OGG from this device. A song lands at the playhead; drag its edges to cut it.')),
@@ -1224,6 +1330,16 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'y') { e.preventDefault(); restore(redo, undo); return; }
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 's') { e.preventDefault(); save(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!peekEl.hidden && (peekEl.contains(e.target) || peek.touched || !peekVid.paused)) {
+        const pk = { ' ': () => peekToggle(), k: () => peekToggle(), Escape: closePeek,
+          ArrowLeft: () => { peekVid.currentTime = Math.max(0, peekVid.currentTime - (e.shiftKey ? 5 : 1)); },
+          ArrowRight: () => { peekVid.currentTime = Math.min(peekDur(), peekVid.currentTime + (e.shiftKey ? 5 : 1)); },
+          ',': () => { peekVid.pause(); peekVid.currentTime = Math.max(0, peekVid.currentTime - 1 / 60); },
+          '.': () => { peekVid.pause(); peekVid.currentTime = Math.min(peekDur(), peekVid.currentTime + 1 / 60); },
+          Enter: e.target === peekBar ? () => { if (peek.clip) { peekStop(); addClip(peek.clip); } } : null,
+        }[k.length === 1 ? k.toLowerCase() : k];
+        if (pk) { e.preventDefault(); e.stopPropagation(); pk(); return; }
+      }
       if (k === 'Escape' && sel) { e.preventDefault(); e.stopImmediatePropagation(); select(null, null); return; }
       if (e.target.matches?.('input[type=range]') && k.startsWith('Arrow')) return;
       const fd = P.video[cur] && clipInfo(P.video[cur].clip)?.frame;
@@ -1246,6 +1362,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
 
     // ---- assemble ----
     root.append(top, media, view, insp, tl);
+    root.addEventListener('pointerdown', (e) => { peek.touched = peekEl.contains(e.target) || Boolean(e.target.closest?.('.ed-clip')); }, true);
     document.body.append(root);
     document.body.classList.add('ed-open');
     pushOverlay(() => {
@@ -1253,7 +1370,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       open = null;
       pause();
       document.removeEventListener('keydown', onKey, true);
-      for (const el of [...vids, camVideo, ...trackEls.values(), ...songEls.values()]) { el.pause(); el.removeAttribute('src'); try { el.load(); } catch { /* gone */ } }
+      for (const el of [...vids, camVideo, peekVid, ...trackEls.values(), ...songEls.values()]) { el.pause(); el.removeAttribute('src'); try { el.load(); } catch { /* gone */ } }
       ctx?.close().catch(() => {});
       root.remove();
       document.body.classList.remove('ed-open');
