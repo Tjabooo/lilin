@@ -11725,8 +11725,10 @@ function peopleSettings() {
   else if (!state.people) out.push(h('p', { class: 'muted' }, T('Loading…')));
   else {
     if (state.people.length > 1) out.push(peopleFind());
-    out.push(h('ul', { class: 'rows people' }, state.people.map((u) => h('li', { class: 'row person', 'data-find': peopleFindText(u.name, u.email, u.login, accessName(u.email, u.name)),
+    out.push(h('ul', { class: 'rows people people-grid' }, state.people.map((u) => h('li', { class: 'row person' + (peopleIsOpen('u' + u.id) ? ' is-open' : ''),
+      'data-key': 'u' + u.id, 'data-find': peopleFindText(u.name, u.email, u.login, accessName(u.email, u.name)),
       hidden: !peopleFindHit(peopleFindText(u.name, u.email, u.login, accessName(u.email, u.name))) },
+      peopleTileButtons(onAccessList(u.email) ? accessName(u.email, u.name) : u.name),
       h('button', { type: 'button', class: 'profile-face small', 'aria-label': T('{0} {1}’s picture', u.avatar ? T('Change') : T('Add'), u.name),
         title: u.avatar ? T('Change picture (right-click to remove)') : T('Add a picture'),
         onclick: (e) => editPicture({ person: u, opener: e.currentTarget }),
@@ -11737,7 +11739,7 @@ function peopleSettings() {
         h('div', { class: 'row-meta' },
           u.email && h('span', {}, u.login || u.email),
           h('span', {}, `${plural(u.items, 'video')}, ${fmtBytes(u.size)}`),
-          u.lastSeen && h('span', {}, lastSeenText(u.lastSeen)),
+          u.lastSeen && h('span', { class: 'person-seen' }, lastSeenText(u.lastSeen)),
           onAccessList(u.email) && a.passwords && !a.passwords.includes(String(u.email).toLowerCase()) && h('span', {}, T('No password yet'))),
         u.email && accessActions(u.email, u.name).length > 0 && h('div', { class: 'person-access' }, accessActions(u.email, u.name)),
         viewAsUi.personButton(u)), // view as: see Lilin the way they do, read-only
@@ -11766,10 +11768,12 @@ function peopleSettings() {
     const pending = (a?.members || []).filter((m) => !known.has(String(m).toLowerCase()));
     if (pending.length) {
       out.push(h('h3', { class: 'set-head people-pending-head' }, T('Hasn’t signed in yet')));
-      out.push(h('ul', { class: 'rows people' }, pending.map((email) => {
+      out.push(h('ul', { class: 'rows people people-grid' }, pending.map((email) => {
         const name = a.names?.[email] || personName(email);
         const find = peopleFindText(name, email, a.logins?.[email], accessName(email, name));
-        return h('li', { class: 'row person is-new', 'data-find': find, hidden: !peopleFindHit(find) }, people.face({ name }, { size: 40 }),
+        const key = 'e' + String(email).toLowerCase();
+        return h('li', { class: 'row person is-new' + (peopleIsOpen(key) ? ' is-open' : ''), 'data-key': key, 'data-find': find, hidden: !peopleFindHit(find) },
+          peopleTileButtons(accessName(email, name)), people.face({ name }, { size: 40 }),
           h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, accessName(email, name)), h('div', { class: 'row-meta' }, h('span', {}, a.logins?.[email] || email)),
             h('div', { class: 'person-access' }, accessActions(email, name))));
       })));
@@ -11778,6 +11782,30 @@ function peopleSettings() {
   if (a?.error) out.push(h('p', { class: 'muted' }, T('Couldn’t read the access list: {0}', a.error)));
   queueMicrotask(peopleFindApply); // the "Hasn't signed in yet" head and "Nobody matches." follow the kept search
   return out;
+}
+// House → People as a grid (ebi, 12-15: the long list of switches was a pain to scroll): each person is a small tile
+// (face, name, last seen); tapping one opens it full width in place with every switch, one person at a time. The
+// open person survives redraws (state.peopleOpen), so flipping a switch doesn't fold the card shut.
+const peopleIsOpen = (key) => state.peopleOpen === key;
+function peopleTileButtons(name) {
+  const open = h('button', { type: 'button', class: 'person-open', 'aria-label': T('Open {0}', name), 'aria-expanded': 'false',
+    onclick: (e) => peopleOpenTile(e.currentTarget.closest('li.person')) });
+  const close = h('button', { type: 'button', class: 'icon-btn person-close', 'aria-label': T('Close'), title: T('Close'),
+    onclick: (e) => peopleOpenTile(null, e.currentTarget.closest('li.person')) }, icon('close'));
+  return [open, close];
+}
+function peopleOpenTile(li, closing = null) {
+  for (const el of document.querySelectorAll('ul.people-grid > li.person.is-open')) {
+    el.classList.remove('is-open');
+    el.querySelector('.person-open')?.setAttribute('aria-expanded', 'false');
+  }
+  state.peopleOpen = li?.dataset.key || null;
+  if (closing) { closing.querySelector('.person-open')?.focus({ preventScroll: true }); return; }
+  if (!li) return;
+  li.classList.add('is-open');
+  li.querySelector('.person-open')?.setAttribute('aria-expanded', 'true');
+  li.querySelector('.person-close')?.focus({ preventScroll: true });
+  li.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 // House → People search: filters the rows in place as you type (no redraw, so the field keeps focus); the text
 // survives redraws in state.peopleQuery.

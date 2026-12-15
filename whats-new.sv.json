@@ -1,4 +1,13 @@
 {
+  "2026-12-15-people-grid": {
+    "title": "Personer i rutnät",
+    "items": {
+      "People fit on one screen": {
+        "title": "Alla personer får plats på en skärm",
+        "text": "Huset › Personer visar alla som små rutor med bild, namn och när de senast var här, i stället för en lång lista med reglage. Tryck på någon för att öppna deras inställningar på plats, och på × för att fälla ihop dem igen."
+      }
+    }
+  },
   "2026-12-15-faster-tabs": {
     "title": "Snabbare byte mellan flikar",
     "items": {

@@ -1,5 +1,18 @@
 [
 {
+  "id": "2026-12-15-people-grid",
+  "date": "2026-12-15",
+  "title": "People as a grid",
+  "items": [
+    {
+      "kind": "improved",
+      "audience": "owner",
+      "title": "People fit on one screen",
+      "text": "House › People shows everyone as small tiles with their picture, name and when they were last here, instead of a long list of switches. Tap someone to open their settings in place; tap × to fold them away again."
+    }
+  ]
+},
+{
   "id": "2026-12-15-faster-tabs",
   "date": "2026-12-15",
   "title": "Faster tab switching",

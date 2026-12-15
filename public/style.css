@@ -3008,6 +3008,31 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .person.is-new > .face { opacity: .55; }
 .person-library .sub-select { max-width: 240px; }
 
+/* People as a grid (ebi, 12-15): small tiles (face, name, last seen); a tapped one spans the full width in place with
+   every switch, and the dense flow lets the tiles after it close the gap it leaves. */
+.rows.people-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-flow: row dense; }
+.people-grid > .person { position: relative; }
+.people-grid > .person:not(.is-open) {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px;
+  padding: 18px 12px 14px; text-align: center; transition: border-color var(--d-1), background-color var(--d-1);
+}
+.people-grid > .person:not(.is-open):hover { border-color: var(--hairline-2); }
+.people-grid > .person:not(.is-open) .row-text { flex: none; width: 100%; }
+.people-grid > .person:not(.is-open) .row-title { justify-content: center; flex-wrap: wrap; gap: 4px 8px; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.people-grid > .person:not(.is-open) .row-title .tag { flex: none; }
+.people-grid > .person:not(.is-open) .row-meta { justify-content: center; font-size: 12px; margin-top: 2px; }
+.people-grid > .person:not(.is-open) .row-meta > :not(.person-seen) { display: none; }
+.people-grid > .person:not(.is-open) :is(.person-controls, .person-access, .view-as-start, .view-as-ask, .person-close) { display: none; }
+.people-grid > .person:not(.is-open) .profile-face-edit { display: none; }
+.person-open { position: absolute; inset: 0; z-index: 1; padding: 0; border: 0; background: none; border-radius: inherit; cursor: pointer; }
+.person-open:focus-visible { outline: 2px solid var(--bulb); outline-offset: -2px; }
+.people-grid > .person.is-open { grid-column: 1 / -1; padding-right: 60px; }
+.people-grid > .person.is-open .person-open { display: none; }
+.person-close { position: absolute; top: 8px; right: 8px; z-index: 2; width: 36px; height: 36px; }
+.person-close svg { width: 16px; height: 16px; }
+@media (max-width: 560px) { .people-grid > .person.is-open { padding-right: 12px; } .people-grid > .person.is-open .row-text { padding-right: 40px; } }
+@media (max-width: 380px) { .rows.people-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* Light themes: the player and its menus stay dark over the video */
 :root[data-scheme="light"] .player {
   --velvet: #111111; --curtain: #1C1C1C; --seat: #2A2A2A; --line: #3A3A3A;
