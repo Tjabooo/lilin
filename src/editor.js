@@ -85,10 +85,14 @@ async function writeJson(file, data) {
 const projectFile = (id) => path.join(root, 'projects', `${id}.json`);
 const renders = new Map(); // project id -> { ctl, state } while rendering
 
+// Stacked layout: the camera gets a band across the picture (split = its share of the height) and the
+// game fills the rest; zoom/x/y frame the camera inside its band like Fill frames a clip.
+export const STACK = { split: 0.4, top: 'cam', zoom: 1, x: 0.5, y: 0.5 };
 function blank(name) {
   const now = Date.now();
   return { id: id12(), name: name || 'Untitled edit', created: now, updated: now, aspect: '16:9', res: 1080, fps: 60, quality: 'best', bg: 'blur',
-    clipVolume: 1, clipMuted: false, cam: { x: 0.73, y: 0.04, w: 0.24, crop: { l: 0, t: 0, r: 0, b: 0 } }, video: [], lanes: [], render: null };
+    clipVolume: 1, clipMuted: false, cam: { x: 0.73, y: 0.04, w: 0.24, crop: { l: 0, t: 0, r: 0, b: 0 } }, layout: 'overlay', stack: { ...STACK },
+    video: [], lanes: [], render: null };
 }
 // Everything the page sends is checked and clamped; unknown keys are dropped.
 export function cleanProject(p, prev) {
@@ -108,6 +112,9 @@ export function cleanProject(p, prev) {
     clipVolume: num(p.clipVolume, 0, 2, 1), clipMuted: Boolean(p.clipMuted),
     cam: { x: num(p.cam?.x, 0, 1, 0.73), y: num(p.cam?.y, 0, 1, 0.04), w: num(p.cam?.w, 0.05, 1, 0.24), crop: c,
       ...(Number(p.cam?.shape) >= 0.2 && Number(p.cam?.shape) <= 5 && { shape: Number(p.cam.shape) }) },
+    layout: p.layout === 'stack' ? 'stack' : 'overlay',
+    stack: { split: num(p.stack?.split, 0.2, 0.8, STACK.split), top: p.stack?.top === 'game' ? 'game' : 'cam',
+      zoom: num(p.stack?.zoom, 1, 4, 1), x: num(p.stack?.x, 0, 1, 0.5), y: num(p.stack?.y, 0, 1, 0.5) },
     video: (Array.isArray(p.video) ? p.video : []).filter((v) => CLIP_ID.test(v?.clip)).slice(0, 300).map((v) => {
       const start = num(v.in, 0, 86400, 0);
       const tracks = {};
@@ -153,7 +160,9 @@ export async function listProjects() {
 }
 export async function createProject(body) {
   const p = blank(str(body?.name, 100));
-  if (Array.isArray(body?.clips)) Object.assign(p, cleanProject({ ...p, video: body.clips }, p));
+  const start = {}; // the camera place and layout the last edit used
+  for (const k of ['cam', 'layout', 'stack']) if (body?.[k] != null) start[k] = body[k];
+  if (Array.isArray(body?.clips) || Object.keys(start).length) Object.assign(p, cleanProject({ ...p, ...start, ...(Array.isArray(body?.clips) && { video: body.clips }) }, p));
   await writeJson(projectFile(p.id), p);
   return p;
 }
@@ -460,6 +469,25 @@ export function fillCrop(sw, sh, ratio, { zoom = 1, x = 0.5, y = 0.5 } = {}) {
   w = Math.min(sw, even(w / zoom)); hgt = Math.min(sh, even(hgt / zoom));
   return { w, h: hgt, x: Math.round(((sw - w) * x) / 2) * 2, y: Math.round(((sh - hgt) * y) / 2) * 2 };
 }
+// Stacked layout: the bands in output pixels, and the part of the camera its band shows (camera pixels:
+// the project's crop first, then Fill with the stack's zoom and position).
+export function stackBoxes(p, W, H) {
+  const st = p.stack || STACK;
+  const camH = Math.min(H - 2, even(H * st.split)), gameH = H - camH;
+  return st.top === 'game' ? { camY: gameH, camH, gameY: 0, gameH } : { camY: 0, camH, gameY: camH, gameH };
+}
+export function stackCamCrop(p, cam, ratio) {
+  const c = p.cam?.crop || {}, st = p.stack || STACK;
+  const px = Math.min(2 * Math.floor(((c.l || 0) * cam.width) / 2), cam.width - 2), py = Math.min(2 * Math.floor(((c.t || 0) * cam.height) / 2), cam.height - 2);
+  const pw = Math.min(even(cam.width * (1 - (c.l || 0) - (c.r || 0))), cam.width - px), ph = Math.min(even(cam.height * (1 - (c.t || 0) - (c.b || 0))), cam.height - py);
+  const f = fillCrop(pw, ph, ratio, st);
+  return { w: f.w, h: f.h, x: px + f.x, y: py + f.y };
+}
+// the stretch of the clip the camera covers, in camera seconds (null = none worth showing)
+export function camSpan(v, cam) {
+  const a = Math.max(0, v.in - cam.offset), b = Math.min(cam.duration, v.out - cam.offset);
+  return b - a > 0.05 ? { a, b } : null;
+}
 const NORM = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS';
 // The whole ffmpeg command for a project. sources: clip id -> { file, width, height, tracks, cam, camFile };
 // songs: song id -> file. Pure, so the tests can read the graph.
@@ -476,31 +504,43 @@ export function planRender(p, sources, songs, out, encoder) {
     if (!s) throw bad(`“${v.title || 'A clip'}” isn’t in Clips any more. Remove it from the timeline.`);
     const len = v.out - v.in;
     const k = input(s.file, v.in, len);
+    // stacked: the game fills its band and the camera the other; a cut without camera fills the picture
+    const span = v.cam && s.cam && s.camFile ? camSpan(v, s.cam) : null;
+    const bands = p.layout === 'stack' && span ? stackBoxes(p, W, H) : null;
+    const GW = W, GH = bands ? bands.gameH : H;
     // picture: framed, scaled, camera on top, then one frame rate and limited range for everyone
     const start = `[${k}:v:0]setpts=PTS-STARTPTS,${s.hdr ? `${TONEMAP},` : ''}`;
     if (v.framing.mode === 'fill') {
-      const c = fillCrop(s.width, s.height, W / H, v.framing);
-      graph.push(`${start}crop=${c.w}:${c.h}:${c.x}:${c.y},scale=${W}:${H}:flags=lanczos,setsar=1[p${i}]`);
+      const c = fillCrop(s.width, s.height, GW / GH, v.framing);
+      graph.push(`${start}crop=${c.w}:${c.h}:${c.x}:${c.y},scale=${GW}:${GH}:flags=lanczos,setsar=1[p${i}]`);
     } else if (p.bg === 'black') {
-      graph.push(`${start}scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1[p${i}]`);
+      graph.push(`${start}scale=${GW}:${GH}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${GW}:${GH}:(ow-iw)/2:(oh-ih)/2:black,setsar=1[p${i}]`);
     } else {
-      const bw = even(W / 8), bh = even(H / 8);
+      const bw = even(GW / 8), bh = even(GH / 8);
       graph.push(`${start}split[f${i}][b${i}]`);
-      graph.push(`[b${i}]scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},gblur=sigma=6,eq=brightness=-0.06,scale=${W}:${H}:flags=bilinear[bb${i}]`);
-      graph.push(`[f${i}]scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos[ff${i}]`);
+      graph.push(`[b${i}]scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},gblur=sigma=6,eq=brightness=-0.06,scale=${GW}:${GH}:flags=bilinear[bb${i}]`);
+      graph.push(`[f${i}]scale=${GW}:${GH}:force_original_aspect_ratio=decrease:flags=lanczos[ff${i}]`);
       graph.push(`[bb${i}][ff${i}]overlay=(W-w)/2:(H-h)/2,setsar=1[p${i}]`);
     }
     let last = `p${i}`;
-    if (v.cam && s.cam && s.camFile) {
-      const a = Math.max(0, v.in - s.cam.offset), b = Math.min(s.cam.duration, v.out - s.cam.offset);
-      if (b - a > 0.05) {
-        const box = clips.planOverlay(p.cam, { width: W, height: H }, s.cam);
-        const c = input(s.camFile, a, b - a);
-        const crop = box.crop ? `crop=${box.crop.w}:${box.crop.h}:${box.crop.x}:${box.crop.y},` : '';
-        graph.push(`[${c}:v:0]setpts=PTS-STARTPTS+${secs(Math.max(0, s.cam.offset - v.in))}/TB,${crop}scale=${box.w}:${box.h}:flags=lanczos[c${i}]`);
-        graph.push(`[${last}][c${i}]overlay=${box.x}:${box.y}:eof_action=pass:repeatlast=0[pc${i}]`);
-        last = `pc${i}`;
-      }
+    if (bands) {
+      // the camera in its band, frozen on its first/last frame where it didn't record (a second or so at the edges)
+      const { a, b } = span;
+      const c = input(s.camFile, a, b - a);
+      const cr = stackCamCrop(p, s.cam, W / bands.camH);
+      graph.push(`[${c}:v:0]setpts=PTS-STARTPTS,crop=${cr.w}:${cr.h}:${cr.x}:${cr.y},scale=${W}:${bands.camH}:flags=lanczos,setsar=1,`
+        + `tpad=start_duration=${secs(Math.max(0, s.cam.offset - v.in))}:start_mode=clone:stop_duration=${secs(len)}:stop_mode=clone,trim=duration=${secs(len)},format=yuv420p[c${i}]`);
+      graph.push(`[p${i}]format=yuv420p[g${i}]`);
+      graph.push(`${(p.stack || STACK).top === 'game' ? `[g${i}][c${i}]` : `[c${i}][g${i}]`}vstack=inputs=2[pc${i}]`);
+      last = `pc${i}`;
+    } else if (span) {
+      const { a, b } = span;
+      const box = clips.planOverlay(p.cam, { width: W, height: H }, s.cam);
+      const c = input(s.camFile, a, b - a);
+      const crop = box.crop ? `crop=${box.crop.w}:${box.crop.h}:${box.crop.x}:${box.crop.y},` : '';
+      graph.push(`[${c}:v:0]setpts=PTS-STARTPTS+${secs(Math.max(0, s.cam.offset - v.in))}/TB,${crop}scale=${box.w}:${box.h}:flags=lanczos[c${i}]`);
+      graph.push(`[${last}][c${i}]overlay=${box.x}:${box.y}:eof_action=pass:repeatlast=0[pc${i}]`);
+      last = `pc${i}`;
     }
     graph.push(`[${last}]fps=${p.fps},scale=out_range=tv,format=yuv420p,tpad=stop_mode=clone:stop_duration=${secs(len)},trim=duration=${secs(len)},setpts=PTS-STARTPTS[v${i}]`);
     // sound: the mix as recorded, or the separate tracks at their own volumes

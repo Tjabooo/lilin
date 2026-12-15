@@ -1,7 +1,7 @@
 // Editor (src/editor.js): output sizes, Fill crops, what a saved project may hold, and the ffmpeg graph.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { outputSize, fillCrop, cleanProject, planRender, rotationOf, playableInBrowsers, TONEMAP } from '../src/editor.js';
+import { outputSize, fillCrop, cleanProject, planRender, rotationOf, playableInBrowsers, TONEMAP, stackBoxes, stackCamCrop } from '../src/editor.js';
 
 test('output sizes follow the shape, short side = the chosen size', () => {
   assert.deepEqual(outputSize('16:9', 1080), { w: 1920, h: 1080 });
@@ -99,4 +99,23 @@ test('the render: the camera on top, songs placed, faded and cut where the video
 test('the render refuses an empty timeline and clips that are gone', () => {
   assert.throws(() => planRender(base(), {}, {}, '/o.mp4', 'nvenc'), /clip on the timeline/);
   assert.throws(() => planRender(base({ video: [{ clip: 'AAAAAAAAAAAAAAAA', title: 'Ace', in: 0, out: 1 }] }), {}, {}, '/o.mp4', 'nvenc'), /Ace/);
+});
+
+test('stacked layout: camera band on top, game below, a cut without camera fills the picture', () => {
+  const p = cleanProject({ aspect: '9:16', res: 1080, layout: 'stack', stack: { split: 0.4, top: 'cam', zoom: 9, x: 2 }, cam: { crop: { l: 0.33, t: 0, r: 0.14, b: 0 } },
+    video: [{ clip: 'AAAAAAAAAAAAAAAA', in: 0, out: 3, cam: true }, { clip: 'AAAAAAAAAAAAAAAA', in: 3, out: 6, cam: false }] }, { id: 'x', created: 1, name: 't' });
+  assert.deepEqual(p.stack, { split: 0.4, top: 'cam', zoom: 4, x: 1, y: 0.5 }, 'clamped');
+  assert.deepEqual(stackBoxes(p, 1080, 1920), { camY: 0, camH: 768, gameY: 768, gameH: 1152 });
+  const cam = { offset: 1, duration: 4, width: 1920, height: 1080 };
+  const plan = planRender(p, { AAAAAAAAAAAAAAAA: { file: '/c.mp4', width: 2560, height: 1440, tracks: [{ index: 0 }], cam, camFile: '/c.cam.mp4' } }, {}, '/out.mp4', 'x264');
+  const graph = plan.args[plan.args.indexOf('-filter_complex') + 1];
+  assert.match(graph, /scale=1080:1152:flags=lanczos,setsar=1\[p0\]/, 'game fills its band');
+  assert.match(graph, /scale=1080:768:flags=lanczos,setsar=1,tpad=start_duration=1:start_mode=clone/, 'camera fills its band, first frame held until it starts');
+  assert.match(graph, /\[c0\]\[g0\]vstack=inputs=2\[pc0\]/, 'camera on top');
+  assert.match(graph, /scale=1080:1920:flags=lanczos,setsar=1\[p1\]/, 'no camera = the whole picture');
+  assert.equal((graph.match(/vstack/g) || []).length, 1);
+  p.stack.top = 'game';
+  assert.match(planRender(p, { AAAAAAAAAAAAAAAA: { file: '/c.mp4', width: 2560, height: 1440, tracks: [{ index: 0 }], cam, camFile: '/c.cam.mp4' } }, {}, '/o.mp4', 'x264').args.join(' '), /\[g0\]\[c0\]vstack/);
+  const cr = stackCamCrop(p, cam, 1080 / 768);
+  assert.ok(cr.x >= 2 * Math.floor((0.33 * 1920) / 2) && cr.x + cr.w <= 1920 - Math.floor(0.14 * 1920) + 2 && cr.h <= 1080, 'inside the kept part');
 });

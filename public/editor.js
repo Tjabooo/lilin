@@ -23,6 +23,8 @@ export function cropOf(sw, sh, ratio, f) {
   return { w, h: hh, x: (sw - w) * (f.x ?? 0.5), y: (sh - hh) * (f.y ?? 0.5) };
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// Stacked layout (src/editor.js STACK): the camera's band takes `split` of the height, the game the rest
+const STACK = { split: 0.4, top: 'cam', zoom: 1, x: 0.5, y: 0.5 };
 const fmtT = (t) => { const d = Math.round(Math.max(0, t || 0) * 10); return `${Math.floor(d / 600)}:${((d % 600) / 10).toFixed(1).padStart(4, '0')}`; };
 const fmtLen = (t) => { const s = Math.round(Math.max(0, t || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const pct = (v) => `${Math.round(v * 100)}%`;
@@ -56,6 +58,10 @@ const ICON = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12.5" y="7.5" width="6" height="4.5" rx="1"/>',
+  stack: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  eyeOff: '<path d="M4 4l16 16M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.4M6.4 7.2A15.7 15.7 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.1-1"/>',
   center: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>',
 };
 const ico = (name, cls = '') => { const s = document.createElement('span'); s.className = `ed-ico ${cls}`; s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`; return s; };
@@ -156,10 +162,11 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     render();
   }
   async function newProject(clipsToAdd = []) {
-    let cam = null;
+    let cam = null, look = null;
     try { cam = JSON.parse(localStorage.getItem('clip:cam:place')); } catch { /* default */ }
+    try { look = JSON.parse(localStorage.getItem('editor:layout')); } catch { /* default */ }
     try {
-      const p = await api('/api/editor/projects', jsonPost({ name: T('Edit from {0}', datef(Date.now())), ...(cam && { cam }) }));
+      const p = await api('/api/editor/projects', jsonPost({ name: T('Edit from {0}', datef(Date.now())), ...(cam && { cam }), ...(look?.layout && { layout: look.layout, stack: look.stack }) }));
       openProject(p.id, null, clipsToAdd);
     } catch (e) { toast(e.message); }
   }
@@ -211,6 +218,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
   async function openProject(id, opener, clipsToAdd = []) {
     let P;
     try { P = await api(`/api/editor/projects/${id}`); } catch (e) { toast(e.message); return; }
+    P.layout = P.layout === 'stack' ? 'stack' : 'overlay';
+    P.stack = { ...STACK, ...(P.stack || {}) };
     const info = new Map();     // clip id -> /api/editor/clips/<id>/info (or a Promise while it loads)
     const strips = new Map();   // clip id -> timeline preview index
     const peakData = new Map(); // key -> { rate, peaks } (or a Promise)
@@ -405,7 +414,9 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     const camSize = h('span', { class: 'ed-cam-size', title: T('Drag to resize the camera') });
     const camBox = h('div', { class: 'ed-cam', hidden: true, title: T('Drag to move the camera (the same spot for every clip)') }, h('div', { class: 'ed-cam-view' }, camVideo), camSize);
     const stageNote = h('p', { class: 'ed-stage-note', hidden: true });
-    const stage = h('div', { class: 'ed-stage' }, blur, ...vids, camBox, stageNote);
+    const gameBox = h('div', { class: 'ed-game' }, blur, ...vids);
+    const splitBar = h('div', { class: 'ed-split', hidden: true, title: T('Drag to give the camera more or less room') }, h('i', {}));
+    const stage = h('div', { class: 'ed-stage' }, gameBox, camBox, splitBar, stageNote);
     const stageWrap = h('div', { class: 'ed-stage-wrap' }, stage);
     const playBtn = h('button', { type: 'button', class: 'ed-play', 'aria-label': T('Play (Space)'), onclick: () => (playing ? pause() : play()) });
     const clock = h('span', { class: 'ed-clock' });
@@ -423,22 +434,41 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       layoutPreview();
     }
     new ResizeObserver(() => sizeStage()).observe(stageWrap);
+    // Stacked layout: the cut's bands as fractions of the picture's height (null = the game fills it:
+    // overlay layout, or a cut without camera)
+    const camCovers = (v, k) => Math.min(k.cam.duration, v.out - k.cam.offset) - Math.max(0, v.in - k.cam.offset) > 0.05;
+    function bandsFor(v) {
+      const k = v && clipInfo(v.clip);
+      if (P.layout !== 'stack' || !v?.cam || !k?.cam || !camCovers(v, k)) return null;
+      const st = P.stack, c = st.split;
+      return st.top === 'game' ? { camY: 1 - c, camH: c, gameY: 0, gameH: 1 - c } : { camY: 0, camH: c, gameY: c, gameH: 1 - c };
+    }
+    const gameSize = (v) => { const b = bandsFor(v); return { gw: stageW, gh: stageH * (b ? b.gameH : 1) }; };
     function layoutEl(el, v) {
       if (!v) return;
       const k = clipInfo(v.clip);
       const sw = k?.width || el.videoWidth || 16, sh = k?.height || el.videoHeight || 9;
+      const { gw, gh } = gameSize(v);
       let w, hh, x, y;
       if (v.framing.mode === 'fill') {
-        const c = cropOf(sw, sh, stageW / stageH, v.framing), s = stageW / c.w;
+        const c = cropOf(sw, sh, gw / gh, v.framing), s = gw / c.w;
         w = sw * s; hh = sh * s; x = -c.x * s; y = -c.y * s;
       } else {
-        const s = Math.min(stageW / sw, stageH / sh);
-        w = sw * s; hh = sh * s; x = (stageW - w) / 2; y = (stageH - hh) / 2;
+        const s = Math.min(gw / sw, gh / sh);
+        w = sw * s; hh = sh * s; x = (gw - w) / 2; y = (gh - hh) / 2;
       }
       Object.assign(el.style, { width: `${w}px`, height: `${hh}px`, left: `${x}px`, top: `${y}px` });
     }
     function layoutPreview() {
       const v = P.video[cur];
+      const bands = bandsFor(v);
+      Object.assign(gameBox.style, bands ? { top: `${bands.gameY * 100}%`, height: `${bands.gameH * 100}%` } : { top: '0', height: '100%' });
+      stage.classList.toggle('is-stack', Boolean(bands));
+      splitBar.hidden = !bands;
+      if (bands) splitBar.style.top = `${(P.stack.top === 'game' ? bands.camY : bands.camH) * 100}%`;
+      const gr = Math.max(0.2, stageW / Math.max(1, gameSize(v).gh));
+      const bh = Math.max(8, Math.round(96 / gr));
+      if (blur.height !== bh) blur.height = bh;
       vids[live].classList.add('is-on'); vids[1 - live].classList.remove('is-on');
       layoutEl(vids[live], v);
       layoutEl(vids[1 - live], P.video[cur + 1]);
@@ -507,6 +537,16 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       if (!c) { if (!camVideo.paused) camVideo.pause(); return; }
       const { k, v } = c;
       if (camVideo.dataset.clip !== v.clip) { camVideo.dataset.clip = v.clip; camVideo.src = `/api/clips/${v.clip}/cam`; }
+      const bands = bandsFor(v);
+      camBox.classList.toggle('is-band', Boolean(bands));
+      if (bands) {
+        // the band shows the kept part of the camera, filled like a Fill clip (zoom + position)
+        const bw = stageW, bh = stageH * bands.camH, f = stackView(k, bw / bh), s = bw / f.w;
+        Object.assign(camBox.style, { left: '0', top: `${bands.camY * 100}%`, width: '100%', height: `${bands.camH * 100}%` });
+        Object.assign(camVideo.style, { width: `${k.cam.width * s}px`, height: `${k.cam.height * s}px`, left: `${-f.x * s}px`, top: `${-f.y * s}px` });
+        syncCam();
+        return;
+      }
       const hFrac = (P.cam.w * stageW) / camAspect(k) / stageH;
       const w = clamp(P.cam.w, 0.05, 1), x = clamp(P.cam.x, 0, 1 - w), y = clamp(P.cam.y, 0, Math.max(0, 1 - hFrac));
       Object.assign(camBox.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${hFrac * 100}%` });
@@ -514,11 +554,26 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       Object.assign(camVideo.style, { width: `${100 / sx}%`, height: `${100 / sy}%`, left: `${(-l / sx) * 100}%`, top: `${(-t / sy) * 100}%` });
       syncCam();
     }
+    // the part of the camera a band shows, in camera pixels: the crop first, then Fill with zoom and position
+    function stackView(k, ratio) {
+      const { l, t, r, b } = P.cam.crop, pw = k.cam.width * (1 - l - r), ph = k.cam.height * (1 - t - b);
+      const f = cropOf(pw, ph, ratio, P.stack);
+      return { w: f.w, h: f.h, x: l * k.cam.width + f.x, y: t * k.cam.height + f.y, pw, ph };
+    }
     function syncCam() {
       const c = camOf();
       if (!c || !camVideo.src) return;
-      const el = vids[live], want = el.currentTime - c.k.cam.offset;
+      const el = vids[live], stacked = Boolean(bandsFor(c.v));
+      let want = el.currentTime - c.k.cam.offset;
       const inside = want >= 0 && want < c.k.cam.duration - 0.05;
+      if (stacked && !inside) {
+        // the render holds the camera's first/last frame there, so the preview does too
+        want = clamp(want, 0, Math.max(0, c.k.cam.duration - 0.05));
+        camBox.classList.remove('is-empty');
+        if (!camVideo.paused) camVideo.pause();
+        if (camVideo.readyState >= 1 && Math.abs(camVideo.currentTime - want) > 0.02) camVideo.currentTime = want;
+        return;
+      }
       camBox.classList.toggle('is-empty', !inside);
       if (!inside) { if (!camVideo.paused) camVideo.pause(); return; }
       if (camVideo.readyState >= 1 && Math.abs(camVideo.currentTime - want) > (playing ? 0.15 : 0.02)) camVideo.currentTime = want;
@@ -528,6 +583,24 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     camBox.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
       const c = camOf(); if (!c) return;
+      const bands = bandsFor(c.v);
+      if (bands) {
+        // stacked: drag moves the camera inside its band
+        const bw = stageW, bh = stageH * bands.camH, f = stackView(c.k, bw / bh), s = bw / f.w;
+        const rangeX = (f.pw - f.w) * s, rangeY = (f.ph - f.h) * s, x0 = P.stack.x, y0 = P.stack.y;
+        let first = true;
+        drag(e, {
+          threshold: 2,
+          move: (dx, dy) => {
+            if (first) { remember(); first = false; }
+            if (rangeX > 0.5) P.stack.x = clamp(x0 - dx / rangeX, 0, 1);
+            if (rangeY > 0.5) P.stack.y = clamp(y0 - dy / rangeY, 0, 1);
+            layoutCam();
+          },
+          up: (moved) => { if (moved) { rememberLayout(); scheduleSave(); drawTop(); } },
+        });
+        return;
+      }
       const start = { ...P.cam }, resizing = e.target === camSize;
       let first = true;
       drag(e, {
@@ -541,13 +614,40 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         up: (moved) => { if (moved) { try { localStorage.setItem('clip:cam:place', JSON.stringify(P.cam)); } catch { /* private */ } scheduleSave(); drawTop(); } },
       });
     });
+    let camWheelUndo = 0;
+    camBox.addEventListener('wheel', (e) => {
+      const c = camOf();
+      if (!c || !bandsFor(c.v)) return;
+      e.preventDefault(); e.stopPropagation();
+      if (Date.now() - camWheelUndo > 800) remember();
+      camWheelUndo = Date.now();
+      P.stack.zoom = clamp(P.stack.zoom * Math.exp(-e.deltaY * 0.0015), 1, 4);
+      layoutCam(); rememberLayout(); scheduleSave(); drawInspector();
+    }, { passive: false });
+    // the line between the bands: drag it to give the camera more or less of the height
+    splitBar.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const s0 = P.stack.split, dir = P.stack.top === 'game' ? -1 : 1;
+      let first = true;
+      drag(e, {
+        threshold: 1,
+        move: (dx, dy) => {
+          if (first) { remember(); first = false; }
+          P.stack.split = clamp(s0 + (dir * dy) / stageH, 0.2, 0.8);
+          layoutPreview();
+        },
+        up: (moved) => { if (moved) { rememberLayout(); scheduleSave(); drawInspector(); drawTop(); } },
+      });
+    });
+    function rememberLayout() { try { localStorage.setItem('editor:layout', JSON.stringify({ layout: P.layout, stack: P.stack })); } catch { /* private */ } }
     // drag the picture (Fill) to choose what's shown; the wheel zooms
     stage.addEventListener('pointerdown', (e) => {
       const v = P.video[cur];
       if (!v || v.framing.mode !== 'fill' || e.button !== 0) return;
       const k = clipInfo(v.clip); if (!k?.width) return;
       e.preventDefault();
-      const c = cropOf(k.width, k.height, stageW / stageH, v.framing), s = stageW / c.w;
+      const { gw, gh } = gameSize(v);
+      const c = cropOf(k.width, k.height, gw / gh, v.framing), s = gw / c.w;
       const rangeX = (k.width - c.w) * s, rangeY = (k.height - c.h) * s, x0 = v.framing.x, y0 = v.framing.y;
       let first = true;
       stage.classList.add('is-panning');
@@ -778,6 +878,10 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     function drawHeads() {
       heads.replaceChildren(h('div', { class: 'ed-head ed-head-ruler' }),
         laneHead(T('Clips'), 'film', P.clipVolume, P.clipMuted, (v) => { P.clipVolume = v; }, () => { P.clipMuted = !P.clipMuted; }),
+        ...(anyCam() ? [h('div', { class: 'ed-head ed-head-cam' }, h('span', { class: 'ed-head-name' }, ico('camera'), h('span', {}, T('Camera'))),
+          h('span', { class: 'ed-head-row' }, [['overlay', 'pip', T('Camera over the game')], ['stack', 'stack', T('Camera stacked above the game')]].map(([l, i, t]) =>
+            h('button', { type: 'button', class: `ed-lane-mute ed-layout-btn${P.layout === l ? ' is-sel' : ''}`, title: t, 'aria-label': t, 'aria-pressed': String(P.layout === l),
+              onclick: () => { if (P.layout !== l) act(() => { P.layout = l; rememberLayout(); }); } }, ico(i)))))] : []),
         ...P.lanes.map((lane) => laneHead(lane.name, 'music', lane.volume, lane.muted, (v) => { lane.volume = v; }, () => { lane.muted = !lane.muted; },
           h('button', { type: 'button', class: 'ed-lane-x', title: T('Remove this lane and its songs'), 'aria-label': T('Remove {0}', lane.name), onclick: () => act(() => { P.lanes.splice(P.lanes.indexOf(lane), 1); }) }, ico('x')))),
         h('div', { class: 'ed-head ed-head-add' }, h('button', { type: 'button', class: 'ed-add-lane', onclick: () => act(() => { P.lanes.push(newLane()); }) }, ico('plus'), T('Music lane'))));
@@ -820,6 +924,21 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       b.addEventListener('pointerdown', (e) => onVideoDown(e, v, b));
       return b;
     }
+    // the camera under its cut: tied to it, so it moves, trims and splits with it and stays in sync
+    function camBlock(v, s) {
+      const k = clipInfo(v.clip), len = v.out - v.in, width = len * pps;
+      const b = h('div', { class: `ed-block ed-cblock${isSel(v.uid) ? ' is-sel' : ''}${v.cam ? '' : ' is-off'}`, style: `left:${s * pps}px;width:${width}px`, 'data-uid': v.uid });
+      if (!k?.cam) { b.classList.add('is-none'); b.append(h('span', { class: 'ed-block-label' }, h('small', {}, T('No camera')))); return b; }
+      const a = clamp(k.cam.offset, v.in, v.out), z = clamp(k.cam.offset + k.cam.duration, v.in, v.out);
+      const toggle = h('button', { type: 'button', class: 'ed-cam-toggle', title: v.cam ? T('Hide the camera in this cut') : T('Show the camera in this cut'), 'aria-pressed': String(v.cam),
+        onclick: (e) => { e.stopPropagation(); act(() => { v.cam = !v.cam; }); } }, ico(v.cam ? 'eye' : 'eyeOff'));
+      toggle.addEventListener('pointerdown', (e) => e.stopPropagation());
+      b.append(z - a > 0.05 ? h('i', { class: 'ed-cam-span', style: `left:${(a - v.in) * pps}px;width:${(z - a) * pps}px` }) : null,
+        h('span', { class: 'ed-block-label' }, toggle, h('span', {}, v.cam ? T('Camera') : T('Camera hidden'))));
+      b.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; selectVideo(v, e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'range' : 'one'); });
+      return b;
+    }
+    const anyCam = () => P.video.some((v) => clipInfo(v.clip)?.cam);
     function musicBlock(it, lane) {
       const song = songs.get(it.audio), len = it.out - it.in, width = len * pps;
       const ready = song?.state === 'ready';
@@ -841,6 +960,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       drawRuler(width);
       const st = starts();
       const lanes = [h('div', { class: 'ed-lane ed-lane-video' }, P.video.length ? P.video.map((v, i) => videoBlock(v, st[i])) : h('span', { class: 'ed-lane-hint' }, T('Clips you add go here, back to back.')))];
+      if (anyCam()) lanes.push(h('div', { class: 'ed-lane ed-lane-cam' }, P.video.map((v, i) => camBlock(v, st[i]))));
       for (const lane of P.lanes) lanes.push(h('div', { class: `ed-lane ed-lane-music${lane.muted ? ' is-muted' : ''}`, 'data-lane': lane.uid }, lane.items.map((it) => musicBlock(it, lane))));
       lanes.push(h('div', { class: 'ed-lane ed-lane-add' }));
       lanesEl.replaceChildren(...lanes);
@@ -848,7 +968,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       drawHead();
     }
     const markSelected = () => {
-      for (const b of lanesEl.querySelectorAll('.ed-block')) b.classList.toggle('is-sel', b.classList.contains('ed-vblock') ? isSel(b.dataset.uid) : b.dataset.uid === sel?.uid);
+      for (const b of lanesEl.querySelectorAll('.ed-block')) b.classList.toggle('is-sel', b.classList.contains('ed-vblock') || b.classList.contains('ed-cblock') ? isSel(b.dataset.uid) : b.dataset.uid === sel?.uid);
       lanesEl.classList.toggle('is-piece', many.size === 1);
     };
     function select(kind, uid) {
@@ -954,7 +1074,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     }
     function relayoutVideo() {
       const st = starts();
-      P.video.forEach((v, i) => { const b = lanesEl.querySelector(`.ed-vblock[data-uid="${v.uid}"]`); if (b) { b.style.left = `${st[i] * pps}px`; b.style.width = `${(v.out - v.in) * pps}px`; } });
+      P.video.forEach((v, i) => { for (const b of lanesEl.querySelectorAll(`.ed-vblock[data-uid="${v.uid}"], .ed-cblock[data-uid="${v.uid}"]`)) { b.style.left = `${st[i] * pps}px`; b.style.width = `${(v.out - v.in) * pps}px`; } });
       drawHead();
     }
     function onVideoDown(e, v, b) {
@@ -1348,6 +1468,17 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         h('div', { class: 'ed-seg', role: 'radiogroup', 'aria-label': label }, options.map(([v, text, extra]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === value), class: v === value ? 'is-on' : '',
           onclick: () => { if (v !== value) act(() => { onPick(v); }); } }, extra || null, text))));
     }
+    // Camera layout: floating over the game, or stacked in its own band (phones: 9:16, camera on top)
+    function layoutControls() {
+      const st = P.stack;
+      return [
+        seg(T('Layout'), [['overlay', T('Over the game'), ico('pip')], ['stack', T('Stacked'), ico('stack')]], P.layout, (x) => { P.layout = x; rememberLayout(); }, 'ed-layouts'),
+        P.layout === 'stack' && seg(T('Camera goes'), [['cam', T('On top')], ['game', T('Underneath')]], st.top, (x) => { st.top = x; rememberLayout(); }),
+        P.layout === 'stack' && slider(T('Camera height'), st.split, { min: 0.2, max: 0.8, step: 0.01, fmt: pct, reset: STACK.split, onInput: (x) => { st.split = x; layoutPreview(); }, onDone: rememberLayout }),
+        P.layout === 'stack' && slider(T('Camera zoom'), st.zoom, { min: 1, max: 4, step: 0.01, fmt: pct, reset: 1, onInput: (x) => { st.zoom = x; layoutCam(); }, onDone: rememberLayout }),
+        P.layout === 'stack' && h('p', { class: 'muted ed-small' }, T('The camera gets its own band and the game fills the rest. Drag the camera to move it in its band, scroll on it to zoom, drag the line between them to change the split. Cuts with the camera hidden show the game on the whole picture.')),
+      ].filter(Boolean);
+    }
     const section = (title, ...kids) => h('section', { class: 'ed-sec' }, title && h('h3', {}, title), ...kids);
     const tools = () => h('div', { class: 'ed-sec-tools' },
       toolBtn('start', T('Start here'), T('Cut the part before the playhead ([)'), () => trimHere('start')),
@@ -1385,6 +1516,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
           seg(T('Quality'), [['best', T('Best')], ['high', T('High')], ['small', T('Smaller')]], P.quality, (v) => { P.quality = v; }),
           h('p', { class: 'muted ed-small' }, { best: T('Looks like the original clips. Big files.'), high: T('Hard to tell apart from Best, about half the size.'), small: T('For sending: a much smaller file, a little softer.') }[P.quality]),
           seg(T('Behind Fit clips'), [['blur', T('Blurred picture')], ['black', T('Black')]], P.bg, (v) => { P.bg = v; })),
+        ...(anyCam() ? [section(T('Camera'), ...layoutControls())] : []),
         section(T('Render'), renderBox));
         drawRenderBox();
       } else if (s.kind === 'video' && many.size > 1) {
@@ -1439,7 +1571,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
           const crops = [cropSlider(T('Crop left'), 'l'), cropSlider(T('Crop right'), 'r'), cropSlider(T('Crop top'), 't'), cropSlider(T('Crop bottom'), 'b')];
           out.push(section(T('Camera'),
             seg(T('Camera in this clip'), [[true, T('Show')], [false, T('Hide')]], v.cam, (x) => { v.cam = x; try { localStorage.setItem('clip:cam:on', x ? '1' : '0'); } catch { /* private */ } }),
-            v.cam && h('p', { class: 'muted ed-small' }, T('Drag the camera on the picture to move it, its corner to resize it. Place and crop are the same for every clip.')),
+            ...(v.cam ? layoutControls() : []),
+            v.cam && P.layout === 'overlay' && h('p', { class: 'muted ed-small' }, T('Drag the camera on the picture to move it, its corner to resize it. Place and crop are the same for every clip.')),
             ...(v.cam ? crops : [])));
         }
         const evs = (k?.events || []).filter((e) => e.t >= v.in && e.t <= v.out);
