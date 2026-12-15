@@ -1,5 +1,7 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  "No answer": "Svarar inte",
+  "Seeds": "Delare",
   "Idle": "Vilar",
   // House › People + Downloads readouts, Pulse-style (app.js peopleReadout, downloadsReadout)
   "1 person here right now": "1 person är här just nu",

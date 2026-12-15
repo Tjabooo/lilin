@@ -5173,6 +5173,20 @@ function torrentBrowser({ query = '', type = 'all', movieId = null, tvId = null,
     }, text)));
   const info = h('p', { class: 'muted tor-info', role: 'status' });
   const list = h('ul', { class: 'rows tor-list' });
+  // The sites searched, as Pulse-style cells (ebi 12-16 revamp): a lamp each (dim before a search, lit with how many
+  // releases it found, out when it didn't answer).
+  const SOURCES = [['1337x', '1337x'], ['tpb', 'The Pirate Bay'], ['nyaa', 'Nyaa']];
+  const sources = h('div', { class: 'tor-sources', 'aria-hidden': 'true' }, SOURCES.map(([key, name]) =>
+    h('span', { class: 'tor-source', 'data-src': key }, h('i'), h('span', { class: 'tor-source-name' }, name), h('b', {}))));
+  const paintSources = (mode, problems = []) => {
+    for (const cell of sources.children) {
+      const key = cell.dataset.src, name = SOURCE_NAMES[key] || key;
+      const n = results.filter((t) => t.source === key).length;
+      const off = problems.some((p) => String(p).toLowerCase().startsWith(name.toLowerCase()));
+      cell.className = `tor-source${mode === 'busy' ? ' is-busy' : mode === 'done' ? (off ? ' is-off' : n ? ' is-lit' : '') : ''}`;
+      cell.querySelector('b').textContent = mode === 'done' ? (off ? T('No answer') : String(n)) : '';
+    }
+  };
   // Subtitle language fetched automatically when the download completes.
   const subId = `tor-sub-${Math.random().toString(36).slice(2, 8)}`;
   const subSelect = h('select', { class: 'sub-select', id: subId });
@@ -5180,7 +5194,7 @@ function torrentBrowser({ query = '', type = 'all', movieId = null, tvId = null,
     h('label', { for: subId }, T('Subtitles')), subSelect,
     h('span', { class: 'muted tor-subs-note' }));
   subSelect.addEventListener('change', () => { try { localStorage.setItem('subs:dlLang', subSelect.value); } catch { /* blocked */ } });
-  const el = h('div', { class: 'tor-browser' }, form, subRow, chips, info, list);
+  const el = h('div', { class: 'tor-browser' }, form, h('div', { class: 'tor-bar' }, chips, sources), subRow, info, list);
 
   async function loadSubLangs(q) {
     if (!state.status.subtitles) return;
@@ -5210,16 +5224,18 @@ function torrentBrowser({ query = '', type = 'all', movieId = null, tvId = null,
     const q = input.value.trim();
     ctrl?.abort();
     if (/^magnet:\?/i.test(q)) return addPastedMagnet(q);
-    if (q.length < 2) { results = []; list.replaceChildren(); info.textContent = T('Type a title to search 1337x, The Pirate Bay and Nyaa (anime).'); return; }
+    if (q.length < 2) { results = []; paintSources('idle'); list.replaceChildren(); info.textContent = T('Type a title to search 1337x, The Pirate Bay and Nyaa (anime).'); return; }
     ctrl = new AbortController();
     const { signal } = ctrl;
     info.textContent = T('Searching 1337x, The Pirate Bay and Nyaa…');
+    paintSources('busy');
     list.replaceChildren(...Array.from({ length: 5 }, () => h('li', { class: 'row tor skeleton-row', 'aria-hidden': 'true' })));
     try {
       // The title's TMDB id lets the server search anime by its romanised name too (Nyaa).
       const title = tvId ? `&tv=${tvId}` : movieId ? `&movie=${movieId}` : '';
       const data = await api(`/api/torrents/search?q=${encodeURIComponent(q)}&type=${type}${strict && q === query ? '&strict=1' : ''}${title}`, { signal });
       results = data.results;
+      paintSources('done', data.problems || []);
       renderList(data.problems);
       loadSubLangs(q);
     } catch (err) {
@@ -5270,7 +5286,6 @@ function torrentBrowser({ query = '', type = 'all', movieId = null, tvId = null,
     const owned = t.quality && ownedQualities().has(t.quality);
     const status = h('span', { class: 'device-status' });
     const meta = [
-      h('span', { class: `seeds seeds-${health}` }, T('{0} seeding', t.seeders.toLocaleString(locale))),
       t.size && fmtBytes(t.size),
       t.quality && t.quality !== 'SD' && (t.quality === '2160p' ? '4K' : t.quality),
       ...t.tags,
@@ -5325,11 +5340,15 @@ function torrentBrowser({ query = '', type = 'all', movieId = null, tvId = null,
       getBtn.replaceChildren(icon('check'), T('Added'));
     }
 
-    return h('li', { class: 'row tor' },
+    // the seeders as a readout on the right (Pulse's language), the row's edge lit by how healthy the swarm is
+    const seedsShort = t.seeders >= 10000 ? `${Math.round(t.seeders / 1000)}k` : t.seeders.toLocaleString(locale);
+    return h('li', { class: `row tor tor-${health}` },
       h('div', { class: 'row-text' },
         h('div', { class: 'tor-name', title: t.name }, t.name),
         h('div', { class: 'row-meta' }, meta),
         status),
+      h('div', { class: `tor-seeds seeds-${health}`, title: T('{0} seeding', t.seeders.toLocaleString(locale)) },
+        h('b', {}, seedsShort), h('small', {}, T('Seeds'))),
       h('div', { class: 'row-actions' }, copyBtn, getBtn));
   }
 
