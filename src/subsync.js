@@ -740,9 +740,10 @@ const sameLang = (iso, lang) => {
   return Boolean(lang) && (code === lang || lang.startsWith(`${code}-`));
 };
 
-// A download whose timing was confirmed against the video's own subtitles (not just its sound).
+// A download whose timing was confirmed against the video's own subtitles (not just its sound). A confident match on
+// bitmap captions counts too (a 4K disc encode often has only those); only a weak match there proves nothing.
 const checkedAgainstVideo = (e) => Boolean(e && (e.state === 'ok' || e.state === 'synced')
-  && /^(embedded (?!.*bitmap)|extracted |checked |release subtitles)/.test(e.reference || ''));
+  && /^(embedded |extracted |checked |release subtitles)/.test(e.reference || ''));
 // The other subtitle files of the same video, by path.
 function siblingsOf(srt) {
   const dir = path.dirname(srt);
