@@ -261,8 +261,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // Typing in a search box survives the redraw.
     const ae = document.activeElement;
     const keep = ae && root.contains(ae) && ae.dataset?.keep ? { key: ae.dataset.keep, pos: ae.selectionStart } : null;
-    const seg = h('div', { class: 'bk-seg', role: 'tablist', 'aria-label': T('Books') },
-      ...[['library', T('Library')], ['discover', T('Discover')]].map(([id, label]) => h('button', { type: 'button', role: 'tab', class: 'bk-seg-btn', 'aria-selected': String(tab === id), onclick: () => setTab(id) }, label)));
+    // Library | Discover: the site's own switch (ebi 12-15: it should look like the rest of Lilin).
+    const seg = h('div', { class: 'segmented bk-tabs', role: 'group', 'aria-label': T('Books') },
+      ...[['library', T('Library')], ['discover', T('Discover')]].map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(tab === id), onclick: () => setTab(id) }, label)));
     const head = h('div', { class: 'bk-head' }, h('div', { class: 'bk-head-row' }, h('h2', { class: 'bk-title' }, T('Books')), h('b', { class: 'bk-beta' }, T('Beta'))),
       h('p', { class: 'bk-beta-note' }, T('Still being finished, so a book may be missing or look off. Tell us in Bugs.')), seg);
     root.replaceChildren(h('div', { class: 'bk' }, head, tab === 'library' ? libraryView() : discoverView()));

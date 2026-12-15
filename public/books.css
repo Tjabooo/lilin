@@ -14,6 +14,7 @@
 .chip .bk-ico svg { width: 17px; height: 17px; }
 .bk-up-btn { gap: 6px; }
 
+.bk-tabs { justify-self: start; }
 .bk-seg { display: inline-flex; justify-self: start; padding: 3px; gap: 2px; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
 .bk-seg-btn {
   min-height: 36px; padding: 0 18px; font: inherit; font-size: 14px; font-weight: 700; color: var(--text-2);
