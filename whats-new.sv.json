@@ -9,11 +9,15 @@
     }
   },
   "2026-12-15-comics-popular-type": {
-    "title": "Populärt på Lilin följer typen",
+    "title": "Mangaraderna följer typen",
     "items": {
       "Popular on Lilin shows only the type you picked": {
         "title": "Populärt på Lilin visar bara typen du valt",
         "text": "På flikarna Manga, Manhwa och Manhua visar raden Populärt på Lilin nu bara den typen. Alla visar fortfarande allt."
+      },
+      "Your rows follow the type too": {
+        "title": "Dina rader följer också typen",
+        "text": "Fortsätt läsa, Följer och din vecka håller sig nu också till fliken du är på, så manga dyker inte längre upp under Manhwa."
       }
     }
   },

@@ -14,12 +14,17 @@
 {
   "id": "2026-12-15-comics-popular-type",
   "date": "2026-12-15",
-  "title": "Popular on Lilin follows the type",
+  "title": "Comics rows follow the type",
   "items": [
     {
       "kind": "fix",
       "title": "Popular on Lilin shows only the type you picked",
       "text": "On the Manga, Manhwa or Manhua tab in Comics, the Popular on Lilin row now only shows that type. All still shows everything."
+    },
+    {
+      "kind": "fix",
+      "title": "Your rows follow the type too",
+      "text": "Continue reading, Following and your week now also stick to the type tab you're on, so manga no longer shows up on Manhwa."
     }
   ]
 },
