@@ -446,11 +446,11 @@ test('covers: ISBN-13 to ISBN-10 for the ISBN cover fallback', () => {
 
 test('book tags keep the English subjects (Rich Dad Poor Dad, ebi 12-15)', async () => {
   const { englishSubject } = await import('../src/book-catalogue.js');
-  for (const s of ['Rich people', 'Personal Finance', 'Financial security', 'Cautionary tales and verse', 'North America', 'Riches', 'Trinidad and Tobago', 'Conduct of life', 'Self-help techniques', 'Plan B', 'Long Now Manual for Civilization'])
+  for (const s of ['Rich people', 'Personal Finance', 'Financial security', 'Cautionary tales and verse', 'North America', 'Riches', 'Trinidad and Tobago', 'Conduct of life', 'Self-help techniques', 'Plan B', 'Long Now Manual for Civilization', 'English fiction', 'Middle Earth (Imaginary place)', 'Science fiction'])
     assert.equal(englishSubject(s), true, s);
   for (const s of ['Finanzas personales', 'Inversiones', 'Ricos', 'Riqueza', 'Financiering', 'Huishoudingen', 'Hacienda privada', 'Investissements',
     'Finanças privadas', 'Comportement', 'Spanish language materials', 'Romans, nouvelles', 'Clases sociales',
-    'Succe  s.', 'Psychologie applique e.', 'Ren ji guan xi', 'Cheng gong fa', 'Bf637.s8 c37 1998', '158/.1', 'Relations humaines', 'Succes'])
+    'Succe  s.', 'Psychologie applique e.', 'Ren ji guan xi', 'Cheng gong fa', 'Bf637.s8 c37 1998', '158/.1', 'Relations humaines', 'Succes', 'NOVELAS INGLESAS', 'Stein der Weisen', 'Magier'])
     assert.equal(englishSubject(s), false, s);
 });
 

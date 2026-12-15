@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // Books → Discover's catalogue: what people read, by genre, and search, from Open Library (OPENLIBRARY_URL). Every
 // book here is an Open Library work ("OL27513W") with a real cover, its rating and how many people have it on their
 // shelves. Discover only browses here; the file itself comes from the book source (book-sources.js, BOOK_PROVIDER),
@@ -197,29 +198,32 @@ async function work(id) {
 const blurb = async (id) => { const w = await work(id); return cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value); };
 
 // Open Library piles every library's subjects onto a work: Rich Dad Poor Dad carries "Finanzas personales",
-// "Huishoudingen" and "Investissements" next to "Personal Finance" (ebi 12-15). Reading in English (or any
-// language), keep the English ones: no accents, no foreign little words, no Spanish/Dutch/French/Portuguese
-// word endings. The riskier endings ("-ada", "-ores") only count on a lowercase word after the first, where
-// English subjects keep place names ("Canada", "North America") capitalised.
-const FOREIGN_WORDS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'et', 'le', 'les', 'des', 'du', 'und', 'der', 'den', 'het', 'een',
-  'van', 'voor', 'och', 'di', 'da', 'dos', 'com', 'para', 'por', 'sur', 'avec', 'mit', 'pour', 'au', 'aux', 'dans', 'sobre', 'en', 'im', 'zur']);
-// Common ones no ending gives away.
-const FOREIGN_ANY = new Set(['riche', 'comportement', 'magia', 'magos', 'zorros', 'novela', 'novelas', 'cuentos', 'ficcion', 'romans', 'nouvelles', 'livres', 'succes', 'exito', 'appliquee', 'humaines', 'humains']);
-const FOREIGN_END = /(?:ciones|siones|cion|idades|eza|anzas|ianza|ologie|ismos|isme|mente|icos|mentos|ijk|heid|schap|ingen|ungen|iering|issements?)$/;
-const FOREIGN_END_LATER = /(?:ada|adas|ado|ados|nales|ciales|ores|ica|icas|iva|ivo|idad|ismo|mento|elles|aux|eux|ique)$/;
-// Chinese in pinyin ("Ren ji guan xi", "Cheng gong fa"): every word a pinyin syllable.
-const PINYIN = /^(?:[bpmfdtnlgkhjqxrzcsyw]|zh|ch|sh)?(?:a|o|e|i|u|v|ai|ei|ao|ou|an|en|ang|eng|ong|er|ia|ie|iao|iu|ian|in|iang|ing|iong|ua|uo|uai|ui|uan|un|uang|ue)$/;
+// "Huishoudingen" and "Investissements" next to "Personal Finance"; How to Win Friends has "Succe  s." (an accent that
+// fell off), "Ren ji guan xi" (pinyin) and "Bf637.s8 c37 1998" (a shelf mark). Reading in English (or any language),
+// a tag stays only when its words are English: every word checked against SCOWL's English word list
+// (src/english-words.txt), except capitalised names after the first word ("Middle Earth", "Trinidad and Tobago").
+let english = null;
+const englishWords = () => english || (english = new Set(fs.readFileSync(new URL('./english-words.txt', import.meta.url), 'utf8').split('\n')
+  .filter(Boolean).concat(['lgbt', 'lgbtq', 'ebook', 'ebooks', 'worldbuilding', 'webcomic', 'webcomics', 'romcom', 'manhwa', 'manhua',
+    'nonfiction', 'bestseller', 'bestsellers', 'thoughtcrime', 'ya', 'sci', 'fi', 'scifi'])));
+// In the list, but in a subject they're Spanish, French or pinyin.
+const NOT_ENGLISH = new Set(['y', 'la', 'el', 'al', 'mil', 'fa', 'xi', 'gong', 'tong', 'le', 'les', 'et', 'du', 'des']);
+function englishWord(w) {
+  const l = w.toLowerCase(), dict = englishWords();
+  if (NOT_ENGLISH.has(l) || (l.length < 2 && l !== 'a')) return false;
+  // "English fiction": proper adjectives are in the list capitalised.
+  return dict.has(l) || dict.has(w) || [l.replace(/ies$/, 'y'), l.replace(/(s|x|z|ch|sh)es$/, '$1'), l.replace(/s$/, '')].some((x) => x !== l && dict.has(x));
+}
 export function englishSubject(s) {
   if (/[^\x00-\x7F]/.test(s) || /\blanguage(?: materials)?$/i.test(s)) return false;
-  // Library call numbers ("Bf637.s8 c37 1998", "158/.1") and accents that fell off ("Succe  s.", "applique e.").
-  if (!/[a-z]{3}/i.test(s) || /[a-z]{1,3}\d{2,}/i.test(s) || /(?:^|\s)[b-z]\.?(?:\s|$)/.test(s)) return false;
-  const words = s.split(/[\s,.-]+/).filter(Boolean);
-  if (words.length >= 2 && words.every((w) => PINYIN.test(w.toLowerCase()))) return false;
-  return !words.some((w, i) => {
-    const l = w.toLowerCase();
-    if ((i > 0 && w === l && FOREIGN_WORDS.has(l)) || FOREIGN_ANY.has(l)) return true;
-    if (l.length >= 5 && FOREIGN_END.test(l)) return true;
-    return i > 0 && w === l && l.length >= 5 && FOREIGN_END_LATER.test(l);
+  const words = s.replace(/'s\b/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
+  if (!words.some((w) => /[a-z]{2}/i.test(w))) return false;
+  const cap = (w) => /^[A-Z][a-z]/.test(w);
+  return words.every((w, i) => {
+    if (/\d/.test(w)) return /^\d+$/.test(w); // years yes, shelf marks no
+    if (i > 0 && (cap(w) || /^[A-Z]$/.test(w))) return true; // a name, "Plan B"
+    if (i === 0 && cap(w) && cap(words[1] || '')) return true; // "Frodo Baggins"
+    return englishWord(w);
   });
 }
 
