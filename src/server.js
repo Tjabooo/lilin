@@ -3895,6 +3895,20 @@ async function resolveTravelWaits() {
     for (const w of waits) {
       const user = accounts.userById(w.user_id);
       if (!user) { travel.dropWait(w); continue; }
+      if (w.season === -1) { // a film: a finished copy of it that this person can see
+        const visible = (await libraryVisibleItems(items, user)) || [];
+        const films = visible.filter((i) => i.season == null);
+        const ids = films.length ? await shows.filmInfo(films.map((i) => ({ ...i, mediaKey: accounts.mediaKey(i.full) })), null) : new Map();
+        const file = films.filter((i) => Number(ids.get(i.id)?.tmdbId) === Number(w.tmdb_id) && !ids.get(i.id)?.movieAmbiguous)
+          .sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0))[0];
+        if (!file) continue;
+        try {
+          await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
+          travel.dropWait(w);
+          touched.add(w.user_id);
+        } catch (err) { console.warn(`[travel] wait for ${w.title}: ${err.message}`); }
+        continue;
+      }
       const have = await haveEpisodes(w.show, w.season, user, null, { tmdbId: w.tmdb_id });
       if (!have.has(w.episode) || have.queued.has(w.episode)) continue;
       const file = ((await libraryVisibleItems(items, user)) || [])
@@ -8069,12 +8083,15 @@ async function handleApi(req, res, url) {
   if (p === '/api/travel/wait' && req.method === 'POST') {
     const body = await readJson(req);
     const quality = String(body.quality || '');
-    const seasonNo = Number(body.season), episode = Number(body.episode), tmdbId = Number(body.tmdbId) || null;
-    const show = shows.showKey(String(body.show || ''));
-    if (!show || !Number.isInteger(seasonNo) || seasonNo < 0 || !Number.isInteger(episode) || episode < 0) throw new HttpError(400, 'Invalid episode.');
+    const film = body.film === true, tmdbId = Number(body.tmdbId) || null;
+    // A film waits as show "film:<TMDB id>", season and episode -1 (David 2026-12-16).
+    const seasonNo = film ? -1 : Number(body.season), episode = film ? -1 : Number(body.episode);
+    const show = film ? (Number.isSafeInteger(tmdbId) && tmdbId > 0 ? `film:${tmdbId}` : '') : shows.showKey(String(body.show || ''));
+    if (film && !show) throw new HttpError(400, 'Which film or show?');
+    if (!show || !Number.isInteger(seasonNo) || seasonNo < (film ? -1 : 0) || !Number.isInteger(episode) || episode < (film ? -1 : 0)) throw new HttpError(400, 'Invalid episode.');
     try { travel.wait(user.id, { tmdbId, show, season: seasonNo, episode, title: String(body.title || '').slice(0, 160) }, quality); }
     catch (e) { throw new HttpError(e.status || 500, e.message); }
-    activity.record(req, 'travel', `${body.title || 'an episode'} for a phone when it’s downloaded (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
+    activity.record(req, 'travel', `${body.title || (film ? 'a film' : 'an episode')} for a phone when it’s downloaded (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
     kickTravelWaits(2000); // already there: no need to wait for the next check
     return sendJson(res, 200, { items: travelItems(user.id) });
   }

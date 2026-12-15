@@ -4388,6 +4388,7 @@ export default {
   "Make 1 episode": "Skapa 1 avsnitt",
   "Make {0} episodes": "Skapa {0} avsnitt",
   "Make it when it’s downloaded": "Skapa den när den är nedladdad",
+  "This film is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).": "Filmen laddas fortfarande ner. Servern skapar din kopia så fort den är här (med aviseringar på får du veta när den är klar).",
   "This episode is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).": "Avsnittet laddas fortfarande ner. Servern skapar din kopia så fort det är här (med aviseringar på får du veta när den är klar).",
   // player-episodes: the player's Episodes panel
   "Episodes (E)": "Avsnitt (E)",

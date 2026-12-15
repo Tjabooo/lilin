@@ -1007,8 +1007,9 @@ function openTravelSeason(files, label, opener) {
   travelOverlay(opener, draw);
 }
 
-// An episode that's still downloading: pick a size now, the server makes the copy as soon as it lands (ebi 2026-12-14).
-function openTravelWait({ show, tmdbId, season, episode, title }, opener) {
+// An episode (or a film) that's still downloading: pick a size now, the server makes the copy as soon as it lands
+// (ebi 2026-12-14; films: David 2026-12-16).
+function openTravelWait({ film = false, show, tmdbId, season, episode, title }, opener) {
   let picked = null;
   function draw() {
     const waiting = (q) => travelView.items.find((i) => i.kind === 'wait' && i.title === title && i.quality === q);
@@ -1022,9 +1023,10 @@ function openTravelWait({ show, tmdbId, season, episode, title }, opener) {
         badge: waiting(s.quality) ? travelBadge('waiting') : '' }))),
       travelAction(mine ? { ...mine, state: 'waiting' } : { state: 'none' }, {
         makeLabel: T('Make it when it’s downloaded'),
-        hint: T('This episode is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).'),
+        hint: film ? T('This film is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).')
+          : T('This episode is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).'),
         make: async () => {
-          try { travelView.items = (await api('/api/travel/wait', jsonPost({ show, tmdbId, season, episode, title, quality: picked }))).items; travelView.loaded = true; } catch (err) { toast(err.message); }
+          try { travelView.items = (await api('/api/travel/wait', jsonPost({ film, show, tmdbId, season, episode, title, quality: picked }))).items; travelView.loaded = true; } catch (err) { toast(err.message); }
           draw();
         },
         cancel: async () => {
@@ -2961,6 +2963,8 @@ const TITLE_ACTIONS = {
   save: (c) => c.watch?.save,
   playOnTv: (c) => c.file() && titleChip('playOnTv', false, 'tv', T('Play on TV'), (e) => openPicker(c.file(), e.currentTarget)),
   toPhone: (c) => c.file() && [icon('phone'), T('To phone'), (o) => openTravel(c.file(), o)],
+  toPhoneWait: (c) => c.t.id != null && [icon('phone'), T('To phone'), (o) => openTravelWait({ film: true, tmdbId: c.t.id,
+    title: c.t.year ? `${c.t.title} (${c.t.year})` : c.t.title }, o)],
   // The owner's tools (title-model.js: admin).
   download: (c) => c.fa && [icon('download'), T('Download without playing'), () => c.fa.download()],
   getVersion: (c) => [icon('plus'), T('Get another version'), () => c.fa?.revealAdvanced()],

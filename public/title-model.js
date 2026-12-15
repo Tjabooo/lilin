@@ -72,6 +72,8 @@ export function titleModel(x) {
     menu('identify', x.owner);
     menu('delete', tools);
   }
+  // A film still on its way (yours, downloading): To phone waits for it and makes the copy when it lands (David 2026-12-16).
+  menu('toPhoneWait', !tv && x.tmdb && state === 'onItsWay');
   if (!tv && !owned) {
     menu('download', tools && getMore && state === 'notOnLilin'); // fetch it without playing
     menu('advanced', tools && getMore && state !== 'unreleased' && state !== 'onServer');
