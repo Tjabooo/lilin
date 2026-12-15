@@ -8,7 +8,9 @@ import { T, lang } from './i18n.js';
 export const pick = (pair) => (lang === 'sv' ? pair?.sv || pair?.en : pair?.en || pair?.sv) || '';
 
 export function createNotices({ h, api, jsonPost, toast, ago, rerender }) {
-  const owner = { list: null, loading: null, sending: false, composing: false, lang: lang === 'sv' ? 'sv' : 'en', draft: { title: { en: '', sv: '' }, text: { en: '', sv: '' } } };
+  // draft.to: 'all' (everyone) or 'some' (only draft.users, picked from owner.people; ebi 12-16).
+  const blank = () => ({ title: { en: '', sv: '' }, text: { en: '', sv: '' }, to: 'all', users: [] });
+  const owner = { list: null, people: null, loading: null, sending: false, composing: false, query: '', lang: lang === 'sv' ? 'sv' : 'en', draft: blank() };
 
   // The announcement itself: resolves when OK is pressed. Escape, clicks outside and Tab can't get past it.
   // read: the owner reopening a sent one from the list: Close instead of OK, Escape/outside closes it, and the
@@ -63,11 +65,19 @@ export function createNotices({ h, api, jsonPost, toast, ago, rerender }) {
   }
 
   function loadOwner() {
-    owner.loading ||= api('/api/notices').then((r) => { owner.list = r.all || []; })
+    owner.loading ||= api('/api/notices').then((r) => { owner.list = r.all || []; owner.people = r.people || []; })
       .catch(() => { owner.list = owner.list || []; }).finally(() => { owner.loading = null; });
     return owner.loading;
   }
   const filled = () => Boolean(owner.draft.text.en.trim() || owner.draft.text.sv.trim());
+  const nameOf = (id) => owner.people?.find((p) => p.id === id)?.name || T('Someone');
+  // "Leon", "Leon and Dave", "Leon, Dave and 2 more"
+  const names = (ids) => {
+    const n = ids.map(nameOf);
+    if (n.length <= 2) return n.join(T(' and '));
+    return T('{0}, {1} and {2} more', n[0], n[1], n.length - 2);
+  };
+  const ready = () => filled() && (owner.draft.to === 'all' || owner.draft.users.length > 0);
 
   // House → Server rules → Announcements (ebi 12-15 revamp): a "Write announcement" button opens the composer: one
   // language at a time behind an English/Svenska switch (a dot marks a written one), a counter, Preview, Send. Sent
@@ -81,21 +91,23 @@ export function createNotices({ h, api, jsonPost, toast, ago, rerender }) {
     if (!owner.composing) {
       panel.append(h('div', { class: 'notice-start' },
         h('div', { class: 'set-text' },
-          h('span', { class: 'set-label' }, T('Send everyone a message')),
-          h('span', { class: 'set-hint' }, T('Shows once, the next time each person opens Lilin. They press OK to carry on.'))),
-        h('button', { type: 'button', class: 'chip primary notice-write', onclick: () => { owner.composing = true; rerender(); } }, T('Write announcement'))));
+          h('span', { class: 'set-label' }, T('Send a message')),
+          h('span', { class: 'set-hint' }, T('To everyone, or just the people you pick. It shows once, the next time they open Lilin, and they press OK to carry on.'))),
+        h('div', { class: 'notice-start-btns' },
+          h('button', { type: 'button', class: 'chip notice-dm', onclick: () => { owner.composing = true; owner.draft.to = 'some'; rerender(); } }, T('Message someone')),
+          h('button', { type: 'button', class: 'chip primary notice-write', onclick: () => { owner.composing = true; owner.draft.to = 'all'; rerender(); } }, T('Write announcement')))));
     } else {
       const part = owner.lang;
       const count = h('span', { class: 'notice-count' });
       const paintCount = () => { count.textContent = `${d.text[part].length} / 2000`; };
       const sync = () => {
-        send.disabled = owner.sending || !filled(); preview.disabled = !filled(); paintCount();
+        send.disabled = owner.sending || !ready(); preview.disabled = !filled(); paintCount();
         for (const b of tabs.querySelectorAll('button')) b.classList.toggle('is-written', written(b.dataset.lang));
       };
       const title = h('input', { type: 'text', class: 'notice-input notice-title-input', maxlength: '120', placeholder: T('Title (optional)'), 'aria-label': T('Title (optional)'),
         oninput: (e) => { d.title[part] = e.target.value; sync(); } });
       title.value = d.title[part];
-      const text = h('textarea', { class: 'notice-input notice-area', rows: '5', maxlength: '2000', placeholder: T('What do you want to tell everyone?'), 'aria-label': T('Message'),
+      const text = h('textarea', { class: 'notice-input notice-area', rows: '5', maxlength: '2000', placeholder: d.to === 'some' ? T('What do you want to tell them?') : T('What do you want to tell everyone?'), 'aria-label': T('Message'),
         oninput: (e) => { d.text[part] = e.target.value; sync(); } });
       text.value = d.text[part];
       const tabs = h('div', { class: 'segmented notice-tabs', role: 'group', 'aria-label': T('Language') },
@@ -103,24 +115,66 @@ export function createNotices({ h, api, jsonPost, toast, ago, rerender }) {
           class: written(key) ? 'is-written' : null, onclick: () => { if (owner.lang === key) return; owner.lang = key; rerender(); } },
         name, h('i', { class: 'notice-dot', 'aria-hidden': 'true' }))));
       const preview = h('button', { type: 'button', class: 'chip', disabled: !filled(), onclick: () => showOne({ title: d.title, text: d.text }) }, T('Preview'));
-      const send = h('button', { type: 'button', class: 'chip notice-send', disabled: owner.sending || !filled(), onclick: async () => {
-        if (!confirm(T('Send this announcement? Everyone who isn’t restricted gets it the next time they open Lilin.'))) return;
+      const some = d.to === 'some';
+      const sendLabel = () => (!some ? T('Send announcement') : d.users.length ? T('Send to {0}', names(d.users)) : T('Pick who gets it'));
+      const send = h('button', { type: 'button', class: 'chip notice-send', disabled: owner.sending || !ready(), onclick: async () => {
+        if (!confirm(some ? T('Send this to {0}? Only they get it, the next time they open Lilin.', names(d.users))
+          : T('Send this announcement? Everyone who isn’t restricted gets it the next time they open Lilin.'))) return;
         owner.sending = true; send.disabled = true;
         try {
-          owner.list = (await api('/api/notices', jsonPost({ title: d.title, text: d.text }))).all || [];
-          owner.draft = { title: { en: '', sv: '' }, text: { en: '', sv: '' } };
+          owner.list = (await api('/api/notices', jsonPost({ title: d.title, text: d.text, ...(some ? { users: d.users } : {}) }))).all || [];
+          owner.draft = blank(); owner.query = '';
           owner.composing = false;
-          toast(T('Announcement sent'));
+          toast(some ? T('Message sent') : T('Announcement sent'));
         } catch (err) { toast(err.message); }
         owner.sending = false;
         rerender();
-      } }, T('Send announcement'));
+      } }, sendLabel());
       const cancel = h('button', { type: 'button', class: 'notice-cancel', onclick: () => {
         if ((written('en') || written('sv')) && !confirm(T('Throw away this announcement?'))) return;
-        owner.draft = { title: { en: '', sv: '' }, text: { en: '', sv: '' } }; owner.composing = false; rerender();
+        owner.draft = blank(); owner.query = ''; owner.composing = false; rerender();
       } }, T('Cancel'));
+      // Who gets it: Everyone, or Pick people (search + name pills, toggled in place so typing keeps focus).
+      const who = h('div', { class: 'notice-who' },
+        h('span', { class: 'notice-who-label' }, T('Send to')),
+        h('div', { class: 'segmented notice-to', role: 'group', 'aria-label': T('Send to') },
+          [['all', T('Everyone')], ['some', T('Pick people')]].map(([key, name]) => h('button', { type: 'button', 'aria-pressed': String(d.to === key),
+            onclick: () => { if (d.to === key) return; d.to = key; rerender(); } }, name))));
+      let picker = null;
+      if (some) {
+        const people = owner.people || [];
+        const pills = people.map((p) => {
+          const on = () => d.users.includes(p.id);
+          const b = h('button', { type: 'button', class: 'notice-person', 'data-name': (p.name || '').toLowerCase(), 'aria-pressed': String(on()),
+            title: p.restricted ? T('Restricted: only gets messages picked out for them') : null,
+            onclick: () => {
+              d.users = on() ? d.users.filter((x) => x !== p.id) : [...d.users, p.id];
+              b.setAttribute('aria-pressed', String(on()));
+              picked.textContent = d.users.length ? T('{0} picked', d.users.length) : '';
+              send.textContent = sendLabel(); sync();
+            } }, h('i', { class: 'notice-person-tick', 'aria-hidden': 'true' }), p.name || T('Someone'));
+          return b;
+        });
+        const list = h('div', { class: 'notice-people' }, pills);
+        const none = h('p', { class: 'set-hint notice-people-none', hidden: true }, T('Nobody by that name.'));
+        const filter = () => {
+          const q = owner.query.trim().toLowerCase();
+          let shown = 0;
+          for (const b of pills) { const hit = !q || b.dataset.name.includes(q); b.hidden = !hit; if (hit) shown++; }
+          none.hidden = shown > 0 || !people.length;
+        };
+        const search = h('input', { type: 'search', class: 'notice-input notice-people-search', placeholder: T('Find someone'), 'aria-label': T('Find someone'),
+          oninput: (e) => { owner.query = e.target.value; filter(); } });
+        search.value = owner.query;
+        const picked = h('span', { class: 'notice-picked' }, d.users.length ? T('{0} picked', d.users.length) : '');
+        picker = h('div', { class: 'notice-picker' },
+          h('div', { class: 'notice-picker-top' }, search, picked),
+          people.length ? list : h('p', { class: 'set-hint' }, owner.people ? T('Nobody else on Lilin yet.') : T('Loading…')),
+          none);
+        filter();
+      }
       paintCount();
-      panel.append(h('div', { class: 'notice-editor' },
+      panel.append(h('div', { class: 'notice-editor' }, who, picker,
         h('div', { class: 'notice-editor-top' }, tabs,
           h('span', { class: 'set-hint' }, T('Write one or both. Each person sees their own language, else the other one.'))),
         title, text,
@@ -138,7 +192,8 @@ export function createNotices({ h, api, jsonPost, toast, ago, rerender }) {
             h('span', { class: 'notice-row-state' }, h('i', { 'aria-hidden': 'true' }), n.active ? T('Showing') : T('Taken down')),
             h('div', { class: 'notice-row-title' }, pick(n.title) || pick(n.text).slice(0, 70)),
             pick(n.title) && h('div', { class: 'notice-row-snippet' }, pick(n.text)),
-            h('div', { class: 'notice-row-meta' }, [ago(n.created), n.seen === 1 ? T('1 person pressed OK') : T('{0} people pressed OK', n.seen)].filter(Boolean).join(' · '))),
+            h('div', { class: 'notice-row-meta' }, [n.users ? T('To {0}', names(n.users)) : T('To everyone'), ago(n.created),
+              n.users ? T('{0} of {1} pressed OK', n.seen, n.users.length) : n.seen === 1 ? T('1 person pressed OK') : T('{0} people pressed OK', n.seen)].filter(Boolean).join(' · '))),
           h('div', { class: 'notice-row-actions' },
             n.active && h('button', { type: 'button', class: 'chip', onclick: () => act(n, 'stop') }, T('Take down')),
             h('button', { type: 'button', class: 'notice-delete', 'aria-label': T('Delete'), title: T('Delete'), onclick: () => act(n, 'delete') }))))));

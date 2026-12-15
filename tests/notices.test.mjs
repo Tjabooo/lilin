@@ -27,3 +27,15 @@ test('owner popups: once per person, never for restricted people or the owner, k
   assert.equal(notices.all().length, 1);
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
+
+test('a message picked out for people reaches only them, restricted or not', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-notices-'));
+  notices.initNotices({ dataDir });
+  const dm = notices.add({ text: { en: 'Sorry about the film' }, users: [7, 9] });
+  const all = notices.add({ text: { en: 'Everyone' } });
+  assert.deepEqual(notices.pendingFor({ id: 7 }).map((n) => n.id), [dm.id, all.id]);
+  assert.deepEqual(notices.pendingFor({ id: 8 }).map((n) => n.id), [all.id]);
+  assert.deepEqual(notices.pendingFor({ id: 9 }, { restricted: true }).map((n) => n.id), [dm.id]);
+  assert.deepEqual(notices.all().find((n) => n.id === dm.id).users, [7, 9]);
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});

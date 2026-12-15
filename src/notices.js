@@ -33,8 +33,9 @@ const view = (n) => ({ id: n.id, title: n.title, text: n.text, created: n.create
 
 // The popups waiting for this person, oldest first (so they read in the order they were sent).
 export function pendingFor(user, { restricted = false } = {}) {
-  if (!user || user.isOwner || restricted) return [];
-  return notices.filter((n) => n.active && !n.seenBy.includes(user.id) && (!n.users || n.users.includes(user.id))).reverse().map(view);
+  // Restricted people skip announcements to everyone, but a message picked out for them still reaches them.
+  if (!user || user.isOwner) return [];
+  return notices.filter((n) => n.active && !n.seenBy.includes(user.id) && (n.users ? n.users.includes(user.id) : !restricted)).reverse().map(view);
 }
 export function seen(user, id) {
   const n = notices.find((x) => x.id === id);
