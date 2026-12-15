@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-pdf-to-epub",
+  "date": "2026-12-15",
+  "title": "PDF books turn into proper books",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "PDFs become EPUBs",
+      "text": "PDF books in Books are now turned into EPUBs by themselves, so they open in the reader like any other book: text that fits your screen, your font size, chapters in Contents and your place kept. Scanned PDFs (pictures of pages) stay as they are."
+    }
+  ]
+},
+{
   "id": "2026-12-15-continue-reading-few",
   "date": "2026-12-15",
   "title": "Continue reading fits better",

@@ -7,6 +7,8 @@
 //   BOOKS_UPLOAD              everyone | owners | off   who may upload from the page
 //   BOOKS_MAX_MB              100                   largest upload or download, in MB
 //   BOOKS_LANGS               en                    languages Discover asks the provider for (Gutendex), comma-separated
+//   BOOKS_PDF_PYTHON          /path/to/python       a Python with PyMuPDF: every text PDF in the library becomes an EPUB
+//                                                   (tools/pdf2epub.py; the PDF moves to BOOKS_DIR/.pdf-originals). Blank: off
 //   BOOKS_LOOKUP              on | off              look up covers and blurbs for files that have none (Open Library)
 //   BOOK_PROVIDER             gutendex | openlibrary | custom   where Discover searches (default gutendex)
 //   GUTENDEX_URL              https://gutendex.com
@@ -50,6 +52,7 @@ export function booksConfig() {
     maxBytes: Math.max(1, Math.min(2048, Number(env('BOOKS_MAX_MB')) || 100)) * 1024 * 1024,
     langs: list(env('BOOKS_LANGS') || 'en'),
     lookup: !off(env('BOOKS_LOOKUP')),
+    pdfPython: env('BOOKS_PDF_PYTHON') || null,
     classics: !off(env('BOOKS_CLASSICS')),
     provider,
     urls: {

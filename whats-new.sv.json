@@ -1,4 +1,13 @@
 {
+  "2026-12-15-pdf-to-epub": {
+    "title": "PDF-böcker blir riktiga böcker",
+    "items": {
+      "PDFs become EPUBs": {
+        "title": "PDF:er blir EPUB",
+        "text": "PDF-böcker i Böcker görs nu om till EPUB av sig själva, så de öppnas i läsaren som vilken bok som helst: text som passar skärmen, din textstorlek, kapitel i Innehåll och din plats sparad. Skannade PDF:er (bilder av sidor) lämnas som de är."
+      }
+    }
+  },
   "2026-12-15-continue-reading-few": {
     "title": "Fortsätt läsa passar bättre",
     "items": {

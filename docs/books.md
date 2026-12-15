@@ -38,6 +38,16 @@ Books Apple doesn't sell get the publisher's cover for their ISBN instead (the e
 from Open Library, then Amazon's image server, as calibre does; `BOOK_ART_ISBN=off` skips it). Discover shows Open Library's cover until a card's lookup is done. `BOOK_ART=off` (or `BOOKS_LOOKUP=off`) turns
 it off; `BOOK_ART_API` points it at another iTunes-compatible address.
 
+### PDFs become EPUBs
+
+PDFs read badly on a phone, so with `BOOKS_PDF_PYTHON` set to a Python that has
+[PyMuPDF](https://pymupdf.readthedocs.io) (`python3 -m venv v && v/bin/pip install pymupdf`), Lilin turns every text
+PDF in the library into an EPUB with `tools/pdf2epub.py`, one at a time, after each scan. It drops running heads
+and page numbers, rebuilds paragraphs (mending end-of-line hyphens), keeps italics and bold, and splits chapters at
+headings ("Part Two - ...", "Chapter 3", bigger or bold type). The book keeps its id, so shelves, covers and Discover's
+link stay; the PDF moves to `BOOKS_DIR/.pdf-originals`. Scanned PDFs (no text layer) stay PDFs. You can run the
+converter by hand too: `python tools/pdf2epub.py book.pdf book.epub [--title T] [--author A]`.
+
 ## Book sources
 
 Discover talks to one **book source** at a time, picked with `BOOK_PROVIDER`. Every source implements the same

@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat } from './book-sources.js';
@@ -195,6 +196,7 @@ export function scan() {
     const books = db().prepare('SELECT COUNT(*) AS n FROM books').get().n;
     lastScan = { at: Date.now(), books, added, removed: gone.length, duplicates: dupes, error: null };
     queueCovers();
+    queueConvert();
     if (busy) scanSoon(8000);
     return lastScan;
   })().finally(() => { scanning = null; if (rescan) { rescan = false; scanSoon(1000); } });
@@ -287,7 +289,65 @@ export async function addFile(rel, extra = {}, st = null) {
   else if (!old) for (const o of ownerIds()) shelve(o, row.id); // dropped in the folder by hand: the owners' book
   queueCovers();
   queueMeta();
+  if (row.format === 'pdf' && !row.broken) queueConvert();
   return row;
+}
+
+// ---------- PDF → EPUB ----------
+// PDFs read badly on a phone (fixed pages, no font size, no place kept), so with BOOKS_PDF_PYTHON set every text PDF
+// in the library is turned into an EPUB by tools/pdf2epub.py, one at a time. The book keeps its id (shelves, cover,
+// Discover's link stay put); the PDF moves to BOOKS_DIR/.pdf-originals. Scans (no text layer) stay PDFs.
+const CONVERTER = new URL('../tools/pdf2epub.py', import.meta.url).pathname;
+const triedPdfs = new Map(); // path → size it failed at, so a broken PDF isn't retried on every scan
+let converting = null;
+export function queueConvert() {
+  if (converting || !booksConfig().pdfPython) return;
+  converting = (async () => {
+    for (;;) {
+      const row = db().prepare("SELECT * FROM books WHERE format = 'pdf' AND broken = 0 ORDER BY id").all()
+        .find((r) => triedPdfs.get(r.path) !== r.size);
+      if (!row) break;
+      triedPdfs.set(row.path, row.size);
+      await convertPdf(row).catch((e) => { lastConvert = { at: Date.now(), path: row.path, error: e.message }; });
+    }
+  })().finally(() => { converting = null; });
+}
+let lastConvert = null;
+async function convertPdf(row) {
+  const { dir, pdfPython } = booksConfig();
+  const work = path.join(dir, '.converting');
+  await fsp.mkdir(work, { recursive: true });
+  const tmp = path.join(work, `${row.id}.epub`);
+  const authors = authorsOf(row);
+  const args = ['-I', CONVERTER, abs(row.path), tmp, '--title', row.title, ...(authors.length ? ['--author', authors.join(', ')] : []), '--lang', row.language || 'en'];
+  const result = await new Promise((resolve) => {
+    execFile(pdfPython, args, { timeout: 10 * MIN, maxBuffer: 1 << 20 }, (err, stdout, stderr) => resolve({ code: err ? (err.code ?? 1) : 0, out: String(stderr || stdout || err?.message || '').trim() }));
+  });
+  if (result.code !== 0) {
+    await fsp.rm(tmp, { force: true });
+    throw new Error(result.out.split('\n').pop() || `pdf2epub exited ${result.code}`);
+  }
+  // Swap the files and the row in one go, never in the middle of a scan (which would see a new EPUB and a lost PDF).
+  while (scanning) await scanning.catch(() => {});
+  const cur = db().prepare('SELECT * FROM books WHERE id = ?').get(row.id);
+  if (!cur || cur.path !== row.path || cur.format !== 'pdf') { await fsp.rm(tmp, { force: true }); return; }
+  const folder = path.dirname(row.path) === '.' ? '' : path.dirname(row.path);
+  const stem = path.basename(row.path).replace(/\.pdf$/i, '');
+  let rel = null;
+  for (let i = 1; !rel && i < 1000; i++) {
+    const candidate = path.join(folder, i === 1 ? `${stem}.epub` : `${stem} (${i}).epub`);
+    if (!fs.existsSync(abs(candidate))) rel = candidate;
+  }
+  if (!rel) throw new Error('No free file name for the EPUB.');
+  const keep = path.join(dir, '.pdf-originals', row.path);
+  fs.mkdirSync(path.dirname(keep), { recursive: true });
+  fs.renameSync(tmp, abs(rel));
+  fs.renameSync(abs(row.path), keep);
+  const st = fs.statSync(abs(rel));
+  db().prepare("UPDATE books SET path = ?, format = 'epub', size = ?, mtime = ? WHERE id = ?").run(rel, st.size, Math.round(st.mtimeMs), row.id);
+  triedPdfs.delete(row.path);
+  await addFile(rel, { title: row.title, authors, description: row.description }, st);
+  lastConvert = { at: Date.now(), path: rel, error: null };
 }
 
 // "The Two Towers (The Lord of the Rings, #2)", "Dune (Dune Chronicles Book 1)" → { series, pos }; null otherwise.
@@ -865,5 +925,5 @@ export async function addFromCatalogue(user, id, lang) {
 
 export function summary() {
   const { dir, provider } = booksConfig();
-  return { dir, provider, ...lastScan, watching: Boolean(watcher) };
+  return { dir, provider, ...lastScan, watching: Boolean(watcher), pdfToEpub: Boolean(booksConfig().pdfPython), lastConvert };
 }

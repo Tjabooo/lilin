@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Turn a text PDF into a reflowable EPUB 3.
+
+    python3 tools/pdf2epub.py book.pdf book.epub [--title T] [--author A]
+
+Needs PyMuPDF (pip install pymupdf). Lilin's Books tab runs it on every PDF in the library when BOOKS_PDF_PYTHON
+points at a Python that has it (see docs/books.md).
+
+How it reads a page: lines come out of PyMuPDF with their position, size and font. Running heads and page numbers
+(the same text at the top or bottom of many pages) are dropped. A new paragraph starts after a bigger gap than the
+usual line spacing, at an indented first line, or after a line that stops well short of the right margin with the
+sentence done; everything else is joined, with end-of-line hyphens mended. Short lines that stand alone in bigger,
+bold or capital type, or that look like "Part Two - ...", "Chapter 3", "IV." are headings, and the strong ones start
+a new chapter. Italic and bold spans stay italic and bold.
+
+Exit codes: 0 done, 2 bad arguments or unreadable PDF, 3 no text layer worth converting (a scan: needs OCR).
+"""
+import html
+import re
+import statistics
+import sys
+import uuid
+import zipfile
+from collections import Counter
+
+try:
+    import pymupdf
+except ImportError:  # older PyMuPDF
+    import fitz as pymupdf  # type: ignore
+
+ITALIC, BOLD = 2, 16  # PyMuPDF span flags
+END = ('.', '!', '?', '"', '”', "'", '’', ':', ')', '…', ';')
+CHAPTER_RE = re.compile(
+    r'^(part|chapter|book|section|prologue|epilogue|preface|foreword|introduction|afterword|appendix|contents)\b'
+    r'|^\d{1,3}\s*[-–—.:]\s+\S'
+    r'|^[IVXLC]{1,7}([.:](\s|$)|$)|^[IVXLC]{2,7}\s', re.I)
+NUM_TITLE = re.compile(r'^\d{1,3}\s+["\u201c]?[A-Z]')  # "1 Do This And You'll Be Welcome": a number without the dash
+
+
+def chapterish(text):
+    return bool(CHAPTER_RE.search(text) or (NUM_TITLE.match(text) and title_case(text) and len(text) < 120))
+
+
+BULLETS = ('\u2022', '\u25cf', '\u25aa', '\u2013 ', '- ')
+SEPARATOR = re.compile(r'[\s*~#\-_=\u2013\u2014\u2022\u00b7.\u2042\u2234]{3,}')
+
+
+def esc(s):
+    return html.escape(s, quote=False)
+
+
+def norm_key(t):
+    return re.sub(r'\d+', '#', re.sub(r'\s+', ' ', t.strip().lower()))
+
+
+def read_lines(doc):
+    """Every page's text lines as dicts: text, html (with <i>/<b>), x0, x1, y0, y1, size, bold, page."""
+    pages = []
+    for pno, page in enumerate(doc):
+        out = []
+        d = page.get_text('dict')
+        for b in d.get('blocks', []):
+            for ln in b.get('lines', []):
+                spans = [s for s in ln.get('spans', []) if s.get('text')]
+                text = ''.join(s['text'] for s in spans)
+                if not text.strip():
+                    continue
+                parts = []
+                for s in spans:
+                    t = esc(s['text'])
+                    if s['flags'] & ITALIC and s['text'].strip():
+                        t = f'<i>{t}</i>'
+                    if s['flags'] & BOLD and s['text'].strip():
+                        t = f'<b>{t}</b>'
+                    parts.append(t)
+                chars = sum(len(s['text'].strip()) for s in spans) or 1
+                size = sum(s['size'] * len(s['text'].strip()) for s in spans) / chars
+                bold = sum(len(s['text'].strip()) for s in spans if s['flags'] & BOLD or 'bold' in s['font'].lower()) / chars > 0.6
+                x0, y0, x1, y1 = ln['bbox']
+                out.append({'text': re.sub(r'\s+', ' ', text).strip(), 'html': re.sub(r'\s+', ' ', ''.join(parts)).strip(),
+                            'x0': x0, 'x1': x1, 'y0': y0, 'y1': y1, 'size': size, 'bold': bold, 'page': pno,
+                            'pw': page.rect.width, 'ph': page.rect.height})
+        # Lines that share a baseline (a span split into two blocks) become one line, in reading order.
+        out.sort(key=lambda l: (round(l['y1'] / 3), l['x0']))
+        merged = []
+        for l in out:
+            if merged and abs(merged[-1]['y1'] - l['y1']) < 2 and l['x0'] >= merged[-1]['x1'] - 1:
+                m = merged[-1]
+                m['text'] += ' ' + l['text']
+                m['html'] += ' ' + l['html']
+                m['x1'] = l['x1']
+            else:
+                merged.append(l)
+        pages.append(merged)
+    return pages
+
+
+def drop_furniture(pages):
+    """Removes running heads, footers and page numbers."""
+    n = len(pages)
+    edge = Counter()
+    for lines in pages:
+        for l in lines[:2] + lines[-2:]:
+            edge[norm_key(l['text'])] += 1
+    common = {k for k, c in edge.items() if n >= 4 and c >= max(3, n * 0.25)}
+    for i, lines in enumerate(pages):
+        keep = []
+        for j, l in enumerate(lines):
+            at_edge = j < 2 or j >= len(lines) - 2
+            t = l['text']
+            if at_edge and (norm_key(t) in common or re.fullmatch(r'[-–—\s]*(page\s*)?[\divxlc]{1,6}[-–—\s]*', t, re.I)):
+                continue
+            keep.append(l)
+        pages[i] = keep
+    return pages
+
+
+def build_blocks(pages):
+    """Paragraphs and headings in order: [('h1'|'h2'|'p', html, text)]."""
+    lines = [l for p in pages for l in p]
+    if not lines:
+        return [], 0
+    body = statistics.median(round(l['size'], 1) for l in lines)
+    body_lines = [l for l in lines if abs(l['size'] - body) < 0.6]
+    left = Counter(round(l['x0']) for l in body_lines).most_common(1)[0][0]
+    xs = sorted(l['x1'] for l in body_lines)
+    right = xs[int(len(xs) * 0.9)] if xs else max(l['x1'] for l in lines)
+    width = max(right - left, 1)
+    gaps = [b['y0'] - a['y1'] for a, b in zip(body_lines, body_lines[1:]) if a['page'] == b['page'] and 0 <= b['y0'] - a['y1'] < body * 3]
+    gap = statistics.median(gaps) if gaps else body * 0.3
+    leading = gap + body
+
+    # Group lines into raw paragraphs.
+    paras, cur = [], []
+    prev = None
+    for l in lines:
+        new = prev is None
+        if prev is not None:
+            short = prev['x1'] < right - width * 0.22  # a short line that isn't a sentence end: a heading or a list line
+            broken = SEPARATOR.fullmatch(prev['text']) or SEPARATOR.fullmatch(l['text']) or l['text'].startswith(BULLETS)
+            indented = l['x0'] > left + body * 1.2
+            # A paragraph's lone first line that reads like "Part Two - ..." or "3 - ..." and doesn't end a sentence.
+            broken = broken or (len(cur) == 1 and chapterish(prev['text']) and not prev['text'].rstrip().endswith(END + (',',)))
+            if l['page'] != prev['page']:
+                # A page break ends a paragraph when the last line stopped short or this one starts indented.
+                new = short or broken or indented
+            else:
+                vgap = l['y0'] - prev['y1']
+                new = (vgap > gap + leading * 0.6 or short or broken
+                       or (indented and abs(l['x0'] - prev['x0']) > body * 0.8)
+                       or abs(l['size'] - prev['size']) > 1 or l['bold'] != prev['bold'])
+        if new and cur:
+            paras.append(cur)
+            cur = []
+        cur.append(l)
+        prev = l
+    if cur:
+        paras.append(cur)
+
+    blocks = []
+    for p in paras:
+        text = join_text([l['text'] for l in p])
+        markup = join_text([l['html'] for l in p])
+        if not text:
+            continue
+        if SEPARATOR.fullmatch(text):
+            blocks.append(('sep', '', text))
+            continue
+        size = max(l['size'] for l in p)
+        short = len(p) <= 3 and len(text) <= 120
+        letters = [c for c in text if c.isalpha()]
+        caps = letters and sum(c.isupper() for c in letters) / len(letters) > 0.8 and len(letters) > 3
+        centred = all(abs((l['x0'] + l['x1']) / 2 - l['pw'] / 2) < body * 2 and l['x0'] > left + body * 2 for l in p)
+        titled = short and not text.endswith(('.', ',', ';')) and title_case(text)
+        kind = 'p'
+        if short and size > body * 1.35:
+            kind = 'h1'
+        elif short and (size > body * 1.1 or (all(l['bold'] for l in p) and not text.endswith('.'))):
+            kind = 'h2'
+        elif short and chapterish(text) and (titled or caps or centred or len(text) < 40) and not text.endswith(','):
+            kind = 'h2'
+        elif short and centred and len(text) < 80 and not text.endswith(('.', ',')):
+            kind = 'h3'
+        # A heading that names a chapter is a chapter start.
+        if kind in ('h2', 'h3') and chapterish(text):
+            kind = 'h1' if re.match(r'(?i)^(part|book)\b', text) else 'h2'
+        blocks.append((kind, markup, text))
+    return blocks, len(lines)
+
+
+def title_case(text):
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z']*", text) if len(w) > 3]
+    return bool(words) and sum(w[0].isupper() for w in words) / len(words) >= 0.7
+
+
+def join_text(parts):
+    out = ''
+    for t in parts:
+        t = t.strip()
+        if not t:
+            continue
+        plain_prev = re.sub(r'<[^>]+>', '', out)
+        plain_next = re.sub(r'<[^>]+>', '', t)
+        if not out:
+            out = t
+        elif re.search(r'[a-z]-$', plain_prev) and plain_next[:1].islower():
+            out = re.sub(r'-(</[ib]>)*$', lambda m: m.group(1) or '', out) + t  # mended hyphen
+        elif plain_prev.endswith(('—', '–')) or plain_next.startswith(('—',)):
+            out += t
+        else:
+            out += ' ' + t
+    out = re.sub(r'</i>(\s*)<i>', r'\1', out)
+    return re.sub(r'</b>(\s*)<b>', r'\1', out)
+
+
+def chapters_from(blocks, toc, pages_count, title):
+    """Splits blocks into chapters at h1/h2 headings; falls back to ~25-page parts for a book with none."""
+    heads = [i for i, b in enumerate(blocks) if b[0] in ('h1', 'h2')]
+    chapters = []
+    if len(heads) >= 2:
+        if heads[0] > 0:
+            chapters.append(('Opening', blocks[:heads[0]]))
+        for a, b in zip(heads, heads[1:] + [len(blocks)]):
+            chapters.append((blocks[a][2][:120], blocks[a:b]))
+        # The book's own contents list and other tiny front pieces (a heading with next to no text before the first
+        # tenth of the book) fold into one opening chapter instead of a dozen empty ones.
+        total = sum(len(b[2]) for b in blocks) or 1
+        seen, merged = 0, []
+        for name, bl in chapters:
+            size = sum(len(b[2]) for b in bl)
+            front = seen < total * 0.06
+            seen += size
+            if merged and front and size < 600:
+                merged[-1] = (merged[-1][0], merged[-1][1] + bl, size < 600 or merged[-1][2])
+                continue
+            merged.append((name, bl, front and size < 600))
+        chapters = [(n, bl) for n, bl, _ in merged]
+    else:
+        size, chunk, n = 0, [], 1
+        for b in blocks:
+            chunk.append(b)
+            size += len(b[2])
+            if size > 60000:
+                chapters.append((f'Part {n}', chunk))
+                chunk, size, n = [], 0, n + 1
+        if chunk:
+            chapters.append((f'Part {n}' if n > 1 else title, chunk))
+    return chapters
+
+
+XHTML = '''<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{lang}" xml:lang="{lang}">
+<head><meta charset="utf-8"/><title>{title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+{body}
+</body>
+</html>
+'''
+CSS = '''p { margin: 0; text-indent: 1.4em; line-height: 1.5; }
+h1 + p, h2 + p, h3 + p, p.sep + p { text-indent: 0; }
+p.sep { text-align: center; text-indent: 0; margin: 1em 0; }
+h1, h2, h3 { text-align: center; line-height: 1.3; margin: 1.6em 0 1em; }
+h1 { font-size: 1.5em; } h2 { font-size: 1.25em; } h3 { font-size: 1.05em; }
+img.cover { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+'''
+
+
+def write_epub(dest, title, author, lang, chapters, cover_jpg):
+    book_id = f'urn:uuid:{uuid.uuid4()}'
+    files, items, spine, nav = [], [], [], []
+    if cover_jpg:
+        files.append(('OEBPS/cover.jpg', cover_jpg))
+        items.append('<item id="cover-image" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>')
+        files.append(('OEBPS/cover.xhtml', XHTML.format(lang=lang, title=esc(title), body='<img class="cover" src="cover.jpg" alt="Cover"/>')))
+        items.append('<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>')
+        spine.append('<itemref idref="cover" linear="no"/>')
+    for i, (name, bl) in enumerate(chapters, 1):
+        body = []
+        for kind, markup, _ in bl:
+            body.append('<p class="sep">* * *</p>' if kind == 'sep' else f'<{kind}>{markup}</{kind}>')
+        fn = f'ch{i:03d}.xhtml'
+        files.append((f'OEBPS/{fn}', XHTML.format(lang=lang, title=esc(name), body='\n'.join(body))))
+        items.append(f'<item id="c{i}" href="{fn}" media-type="application/xhtml+xml"/>')
+        spine.append(f'<itemref idref="c{i}"/>')
+        nav.append(f'<li><a href="{fn}">{esc(name)}</a></li>')
+    files.append(('OEBPS/style.css', CSS))
+    items.append('<item id="css" href="style.css" media-type="text/css"/>')
+    files.append(('OEBPS/nav.xhtml', XHTML.format(lang=lang, title='Contents', body='<nav epub:type="toc" id="toc"><h1>Contents</h1><ol>\n' + '\n'.join(nav) + '\n</ol></nav>')))
+    items.append('<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>')
+    opf = f'''<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="bookid">{book_id}</dc:identifier>
+<dc:title>{esc(title)}</dc:title>
+{f'<dc:creator>{esc(author)}</dc:creator>' if author else ''}
+<dc:language>{lang}</dc:language>
+<meta property="dcterms:modified">2000-01-01T00:00:00Z</meta>
+<meta name="generator" content="Lilin pdf2epub"/>
+{'<meta name="cover" content="cover-image"/>' if cover_jpg else ''}
+</metadata>
+<manifest>
+{chr(10).join(items)}
+</manifest>
+<spine>
+{chr(10).join(spine)}
+</spine>
+</package>
+'''
+    files.append(('OEBPS/content.opf', opf))
+    with zipfile.ZipFile(dest, 'w') as z:
+        z.writestr(zipfile.ZipInfo('mimetype'), 'application/epub+zip', compress_type=zipfile.ZIP_STORED)
+        z.writestr('META-INF/container.xml', '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                   '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+                   compress_type=zipfile.ZIP_DEFLATED)
+        for name, data in files:
+            z.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
+
+
+def cover_of(doc):
+    """The first page as a JPEG when it's mostly a picture (a real cover), else None."""
+    page = doc[0]
+    area = page.rect.width * page.rect.height
+    pics = 0
+    for info in page.get_image_info():
+        r = pymupdf.Rect(info['bbox']) & page.rect
+        pics += r.width * r.height
+    if pics < area * 0.5:
+        return None
+    pix = page.get_pixmap(dpi=150)
+    return pix.tobytes('jpeg', jpg_quality=85) if hasattr(pix, 'tobytes') else None
+
+
+def main(argv):
+    args = argv[1:]
+    opts = {}
+    for key in ('--title', '--author', '--lang'):
+        if key in args:
+            i = args.index(key)
+            opts[key] = args[i + 1] if i + 1 < len(args) else ''
+            del args[i:i + 2]
+    if len(args) != 2:
+        print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
+        return 2
+    src, dest = args
+    try:
+        doc = pymupdf.open(src)
+    except Exception as e:  # noqa: BLE001
+        print(f'Couldn’t open the PDF: {e}', file=sys.stderr)
+        return 2
+    if doc.needs_pass:
+        print('The PDF is password protected.', file=sys.stderr)
+        return 2
+    pages = drop_furniture(read_lines(doc))
+    chars = sum(len(l['text']) for p in pages for l in p)
+    if doc.page_count == 0 or chars / doc.page_count < 200:
+        print('No text layer to convert (a scanned book needs OCR).', file=sys.stderr)
+        return 3
+    blocks, _ = build_blocks(pages)
+    meta = doc.metadata or {}
+    title = opts.get('--title') or (meta.get('title') or '').strip() or re.sub(r'\.pdf$', '', src.rsplit('/', 1)[-1], flags=re.I)
+    author = opts.get('--author') or (meta.get('author') or '').strip()
+    lang = opts.get('--lang') or 'en'
+    chapters = chapters_from(blocks, doc.get_toc(), doc.page_count, title)
+    write_epub(dest, title, author, lang, chapters, cover_of(doc))
+    print(f'{len(chapters)} chapters, {sum(len(b) for _, b in chapters)} blocks')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
