@@ -2273,8 +2273,9 @@ function renderLibrary() {
 function libraryFoot(all) {
   const mine = state.library;
   const line = [plural(all.filter((e) => e.files.length).length, 'title'), fmtBytes(mine.reduce((n, f) => n + (f.size || 0), 0))].join(' · ');
-  return [h('p', {}, line),
-    h('p', { class: 'muted' }, T('Downloads older than a month that nobody has watched in 30 days are deleted, to keep space free. Press Play and they come back.'))];
+  // the readout on top already says how many titles and how much space (owners); the line stays for everyone else
+  return [!state.me?.isOwner && h('p', {}, line),
+    h('p', { class: 'muted' }, T('Downloads older than a month that nobody has watched in 30 days are deleted, to keep space free. Press Play and they come back.'))].filter(Boolean);
 }
 
 // ---- Downloads: everything about transfers, in one place ----
@@ -2312,7 +2313,13 @@ function renderLibraryDownloads(all) {
   const emptyKey = busy ? '' : 'empty';
   if (d.empty.dataset.key !== emptyKey) {
     d.empty.dataset.key = emptyKey;
-    d.empty.replaceChildren(busy ? '' : emptyState(T('Nothing on its way'), T('Everything people press Play on that isn’t here yet shows here while it downloads.')));
+    // Pulse's quiet panel instead of the marquee empty state (ebi 12-15 "ugly, reminds me of marquee"): a flat, unlit
+    // meter and two lines
+    d.empty.replaceChildren(busy ? '' : h('div', { class: 'dl-idle' },
+      h('span', { class: 'dl-idle-kick' }, T('Idle')),
+      h('span', { class: 'dl-idle-meter', 'aria-hidden': 'true' }),
+      h('strong', { class: 'dl-idle-word' }, T('Nothing on its way')),
+      h('p', { class: 'dl-idle-text' }, T('Everything people press Play on that isn’t here yet shows here while it downloads.'))));
   }
   const footKey = JSON.stringify([all.filter((e) => e.files.length).length, state.library.reduce((n, f) => n + (f.size || 0), 0)]);
   if (d.foot.dataset.key !== footKey) {

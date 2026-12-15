@@ -2206,3 +2206,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 #library-body .house-downloads .rn-bar i { background: var(--ph-you); }
 #library-body .house-downloads .rn-row.is-alert .rn-bar i { background: var(--alert); }
 #library-body .house-downloads .rn-thumb { border-radius: 0; }
+#library-body .dl-idle { --c: 12px; border-radius: 0; clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, linear-gradient(var(--text-3), var(--text-3)) left var(--c) / 2px calc(100% - 2 * var(--c)) no-repeat, var(--ph-pnl); }
+#library-body .dl-idle-kick { font: 700 9.5px/1 var(--body); letter-spacing: .26em; }
+#library-body .dl-idle-meter { height: 9px; border-radius: 0; -webkit-mask: var(--hx-seg); mask: var(--hx-seg); }
+#library-body .dl-idle-word { font: 760 20px/1.15 var(--display); letter-spacing: -.01em; }
