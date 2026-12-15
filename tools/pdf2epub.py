@@ -16,6 +16,7 @@ a new chapter. Italic and bold spans stay italic and bold.
 Exit codes: 0 done, 2 bad arguments or unreadable PDF, 3 no text layer worth converting (a scan: needs OCR).
 """
 import html
+import os
 import re
 import statistics
 import sys
@@ -160,8 +161,8 @@ def build_blocks(pages):
 
     blocks = []
     for p in paras:
-        text = join_text([l['text'] for l in p])
-        markup = join_text([l['html'] for l in p])
+        text = fix_ocr(unmojibake(mend_inline(join_text([l['text'] for l in p]))))
+        markup = fix_ocr(unmojibake(mend_inline(join_text([l['html'] for l in p]))))
         if not text:
             continue
         if SEPARATOR.fullmatch(text):
@@ -197,6 +198,7 @@ def title_case(text):
 # The book's own words, so a hyphen at a line end can be told apart: "some-|thing" is one word, "twenty-|five" keeps it.
 WORDS = Counter()
 HYPHENATED = set()
+HYPHENATED_SEEN_TWICE = set()
 KEEP_PREFIX = {'self', 'well', 'half', 'ill', 'all', 'ex', 'so', 'twenty', 'thirty', 'forty', 'fifty', 'sixty',
                'seventy', 'eighty', 'ninety'}
 
@@ -205,6 +207,8 @@ def learn_words(lines):
     """Counts whole words (not the halves of a word broken over two lines) and hyphenated pairs seen inside lines."""
     WORDS.clear()
     HYPHENATED.clear()
+    HYPHENATED_SEEN_TWICE.clear()
+    pairs = Counter()
     broke = False
     for l in lines:
         toks = l['text'].split()
@@ -213,11 +217,35 @@ def learn_words(lines):
                 continue
             for pair in re.findall(r'[A-Za-z]+-[A-Za-z]+', tok):
                 HYPHENATED.add(pair.lower())
+                pairs[pair.lower()] += 1
             if i == 0 and broke:
                 continue
             for w in re.findall(r'[A-Za-z]+', tok):
                 WORDS[w.lower()] += 1
         broke = bool(toks) and toks[-1].endswith('-')
+    HYPHENATED_SEEN_TWICE.update(p for p, n in pairs.items() if n >= 2)
+
+
+def load_dictionary():
+    """An English word list, one word a line, if there is one: $PDF2EPUB_WORDS, else words.txt in the Python's prefix
+    (Lilin's PDF venv). Without it the book's own words decide alone."""
+    for f in (os.environ.get('PDF2EPUB_WORDS'), os.path.join(sys.prefix, 'words.txt')):
+        if f and os.path.isfile(f):
+            with open(f, encoding='utf-8', errors='ignore') as fh:
+                return {w.strip().lower() for w in fh if w.strip()}
+    return set()
+
+
+DICT = set()
+
+
+def in_dict(w):
+    w = w.lower()
+    return bool(w) and (w in DICT or re.sub(r'(?:s|es|ed|d|ing|ly)$', '', w) in DICT)
+
+
+def known(w):
+    return in_dict(w) or WORDS[w.lower()] > 0
 
 
 def mend_hyphen(a, b):
@@ -227,11 +255,78 @@ def mend_hyphen(a, b):
         return True
     if f'{a}-{b}' in HYPHENATED:
         return False
-    if WORDS[a + b]:
+    if WORDS[a + b] or (a + b) in DICT:
         return True
     if a in KEEP_PREFIX:
         return False
+    if DICT and len(a) >= 2 and len(b) >= 2 and in_dict(a) and in_dict(b):
+        return False  # "blue-" + "eyed": two words, and "blueeyed" is none
     return not (len(a) >= 3 and len(b) >= 3 and WORDS[a] and WORDS[b])
+
+
+def mend_inline(text):
+    """A hyphen left in the middle of a line from an earlier reflow ("inau-dibly", "Ben-nington"): joined when the
+    whole is a word (in the dictionary or elsewhere in this book) and one of the halves isn't."""
+    def fix(m):
+        a, b = m.group(1), m.group(2)
+        if f'{a}-{b}'.lower() in HYPHENATED_SEEN_TWICE:
+            return m.group(0)
+        whole = (a + b).lower()
+        if DICT and (whole in DICT or WORDS[whole]) and not (in_dict(a) and in_dict(b)):
+            return a + b
+        return m.group(0)
+    return re.sub(r'(?<![\w-])([A-Za-z]{2,})-([a-z]{2,})(?![\w-])', fix, text)
+
+
+# Letters a scanner mixes up. A word fixes only when it's in no dictionary, turns up at most twice in the book, and
+# exactly one swap of these makes a dictionary word the book itself uses at least three times: "vou" → "you".
+OCR_SWAPS = (('l', 'i'), ('i', 'l'), ('v', 'y'), ('u', 'a'), ('a', 'u'), ('rn', 'm'), ('m', 'rn'), ('c', 'e'), ('e', 'c'),
+             ('cl', 'd'), ('j', 'f'), ('jc', 'fic'), ('t', 'f'), ('f', 't'), ('b', 'h'), ('h', 'b'), ('ii', 'u'), ('1', 'l'),
+             ('0', 'o'), ('o', 'a'), ('n', 'u'), ('u', 'n'), ('s', 'a'))
+OCR_FIXED = Counter()
+
+
+def ocr_fix(word):
+    lower = word.lower()
+    if not DICT or len(lower) < 4 or in_dict(lower) or WORDS[lower] > 2:
+        return word
+    found = set()
+    for bad, good in OCR_SWAPS:
+        at = lower.find(bad)
+        while at >= 0:
+            cand = lower[:at] + good + lower[at + len(bad):]
+            if in_dict(cand) and WORDS[cand] >= 3:
+                found.add(cand)
+            at = lower.find(bad, at + 1)
+    if len(found) != 1:
+        return word
+    cand = found.pop()
+    OCR_FIXED[f'{lower}→{cand}'] += 1
+    if word.isupper():
+        return cand.upper()
+    # A capital I read as l ("lnfluence") or a capital to begin with: the fix starts with a capital too.
+    if word[:1].isupper() or (word[:1] == 'l' and cand[:1] == 'i'):
+        return cand.capitalize()
+    return cand
+
+
+def fix_ocr(text):
+    # Only text, never inside a tag: split on tags and fix the word runs between them.
+    return ''.join(part if part.startswith('<') else re.sub(r"(?<![\w'’-])[A-Za-z01]{3,}(?![\w'’-])", lambda m: ocr_fix(m.group(0)), part)
+                   for part in re.split(r'(<[^>]+>)', text))
+
+
+# Text pasted through the wrong code page (Windows-1251 read as Latin-1 bytes): "Bьlow", "fiancйe" → "Bülow", "fiancée".
+MOJIBAKE = re.compile(r'(?<=[A-Za-z])[\u0400-\u04ff]|[\u0400-\u04ff](?=[A-Za-z])')
+
+
+def unmojibake(text):
+    def fix(m):
+        try:
+            return m.group(0).encode('cp1251').decode('latin-1')
+        except UnicodeError:
+            return m.group(0)
+    return MOJIBAKE.sub(fix, text)
 
 
 def join_text(parts):
@@ -413,6 +508,7 @@ def main(argv):
     if doc.page_count == 0 or chars / doc.page_count < 200:
         print('No text layer to convert (a scanned book needs OCR).', file=sys.stderr)
         return 3
+    DICT.update(load_dictionary())
     blocks, _ = build_blocks(pages)
     meta = doc.metadata or {}
     title = opts.get('--title') or (meta.get('title') or '').strip() or re.sub(r'\.pdf$', '', src.rsplit('/', 1)[-1], flags=re.I)
@@ -420,7 +516,13 @@ def main(argv):
     lang = opts.get('--lang') or 'en'
     chapters = chapters_from(blocks, doc.get_toc(), doc.page_count, title)
     write_epub(dest, title, author, lang, chapters, cover_of(doc))
-    print(f'{len(chapters)} chapters, {sum(len(b) for _, b in chapters)} blocks')
+    # How clean the text came out: the share of lower-case words the dictionary doesn't know (typos, joined words).
+    words = [w for _, t in ((k, x) for k, _, x in blocks) for w in re.findall(r"\b[a-z]{3,}\b", t)]
+    odd = sum(1 for w in words if not in_dict(w)) / len(words) * 100 if DICT and words else None
+    print(f'{len(chapters)} chapters, {sum(len(b) for _, b in chapters)} blocks'
+          + (f', {odd:.2f}% unknown words' if odd is not None else ', no dictionary'))
+    if os.environ.get('PDF2EPUB_DEBUG'):
+        print('ocr fixes: ' + ', '.join(f'{k}×{n}' if n > 1 else k for k, n in OCR_FIXED.items()), file=sys.stderr)
     return 0
 
 

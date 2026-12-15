@@ -1,4 +1,13 @@
 {
+  "2026-12-15-pdf-cleaner": {
+    "title": "Snyggare PDF-böcker",
+    "items": {
+      "PDFs convert with fewer mistakes": {
+        "title": "PDF:er blir böcker med färre fel",
+        "text": "När en PDF-bok görs om till en vanlig bok kollar Lilin nu orden mot en engelsk ordlista: sammansatta ord behåller sitt bindestreck, ord som delats på mitten sätts ihop igen, trasiga accenter som \"Bьlow\" blir \"Bülow\" och vanliga skanningsfel som \"lnfluence\" rättas. Böcker hämtas fortfarande som riktiga EPUB:er först när det finns en."
+      }
+    }
+  },
   "2026-12-15-book-cleanup": {
     "title": "Snyggare böcker",
     "items": {

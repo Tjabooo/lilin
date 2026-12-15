@@ -48,6 +48,13 @@ headings ("Part Two - ...", "Chapter 3", bigger or bold type). The book keeps it
 link stay; the PDF moves to `BOOKS_DIR/.pdf-originals`. Scanned PDFs (no text layer) stay PDFs. You can run the
 converter by hand too: `python tools/pdf2epub.py book.pdf book.epub [--title T] [--author A]`.
 
+Put an English word list (one word a line, e.g. [words_alpha.txt](https://github.com/dwyl/english-words)) at
+`words.txt` in that Python's prefix (the venv folder) or point `PDF2EPUB_WORDS` at one, and the converter cleans up
+more: a hyphen at a line end stays in real compounds ("blue-eyed", "twenty-five") and goes in split words, hyphens
+left mid-line by an earlier reflow ("inau-dibly") are joined, Windows-1251 mojibake ("Bьlow") is repaired, and
+common scanner misreads ("lnfluence", "greutest") are fixed when exactly one fix is a word the book itself uses.
+It prints the share of words the dictionary doesn't know (`PDF2EPUB_DEBUG=1` lists the misread fixes).
+
 ## Book sources
 
 Discover talks to one **book source** at a time, picked with `BOOK_PROVIDER`. Every source implements the same

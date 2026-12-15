@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-pdf-cleaner",
+  "date": "2026-12-15",
+  "title": "Cleaner PDF books",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "PDFs convert with fewer mistakes",
+      "text": "When a PDF book is turned into a normal book, Lilin now checks words against an English dictionary: compound words keep their hyphen, words split in half are joined again, scrambled accents like \"Bьlow\" become \"Bülow\", and common scanning misreads like \"lnfluence\" are fixed. Books still come as real EPUBs first whenever one exists."
+    }
+  ]
+},
+{
   "id": "2026-12-15-book-cleanup",
   "date": "2026-12-15",
   "title": "Tidier books",
