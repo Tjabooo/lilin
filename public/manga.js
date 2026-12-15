@@ -357,11 +357,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     });
     const form = h('form', { class: 'mg-search', role: 'search', onsubmit: (e) => { e.preventDefault(); clearTimeout(timer); if (input.value.trim()) runSearch(input.value.trim()); input.blur(); } },
       svg('search'), input);
-    const chips = h('div', { class: 'mg-chips mg-types', role: 'tablist', 'aria-label': T('Type') },
+    // All · Manga · Manhwa · Manhua: the site's own switch, styled per experience like the rest of Lilin (ebi 12-15)
+    const chips = h('div', { class: 'segmented mg-types', role: 'group', 'aria-label': T('Type') },
       ['', ...KINDS].map((k) => h('button', {
-        type: 'button', role: 'tab', class: `mg-chip${k ? ` mg-chip-${k.toLowerCase()}` : ''}`, 'aria-selected': String(kind === k),
+        type: 'button', class: 'mg-type', 'aria-pressed': String(kind === k),
         onclick: () => { if (kind !== k) setKind(k); },
-      }, k || T('All'))));
+      }, k ? h('i', { class: `mg-type-dot mg-type-${k.toLowerCase()}`, 'aria-hidden': 'true' }) : null, k || T('All'))));
     const cog = h('button', {
       type: 'button', class: 'icon-btn mg-cog', 'aria-label': T('Reading settings'), 'aria-expanded': String(prefsOpen),
       onclick: () => { prefsOpen = !prefsOpen; render(); },

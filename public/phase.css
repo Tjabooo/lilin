@@ -2031,16 +2031,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 /* framed chapter rows: words off the frame, a little air between rows instead of shared rules (ebi 12-14) */
 .os-units { gap: 4px; border-top: 0; margin-top: 2px; }
 .os-unit { padding: 0 10px 0 12px; border-bottom: 0; min-height: 34px; }
-.mg-types { gap: 8px; }
-.mg-types .mg-chip { padding: 0 16px; }
-.mg-types .mg-chip::after { left: 12px; right: 12px; }
-/* only the picked type wears the frame (filled), the rest are plain words: phones first (ebi 12-14), PC too (ebi 12-15:
-   framed unpicked cells with a bare picked one read as chopped) */
-.mg-types .mg-chip { --bl: transparent; }
-.mg-types .mg-chip[aria-selected="true"] { --c: 8px; --bl: var(--hairline-2); background-color: color-mix(in srgb, var(--paper, #fff) 10%, transparent); }
 @media (max-width: 699px) {
-  .mg-types .mg-chip { padding: 0 6px; }
-  .mg-types .mg-chip::after { left: 10px; right: 10px; }
   .os-hero .os-slide-cover { border-radius: 0; }
   .os-thumb { clip-path: none; }
 }

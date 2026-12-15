@@ -517,16 +517,12 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-title { font: 800 26px/1 var(--display); letter-spacing: -.015em; margin: 0; }
 .mg-head-row .mg-search { margin-left: auto; width: min(460px, 100%); }
 .mg-head-row .mg-search-input { height: 42px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--paper) 4%, transparent); border: 1px solid var(--os-line-strong); }
-.mg-types { gap: var(--s5); margin: 0; padding: 0; }
-.mg-types .mg-chip { border: 0; background: none; border-radius: 0; min-height: 44px; padding: 0; font: 600 15px/1 var(--display); color: var(--text-2); position: relative; }
-.mg-types .mg-chip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--os-accent); transform: scaleX(0); transition: transform .2s var(--ease, ease); }
-.mg-types .mg-chip:hover { color: var(--text); background: none; }
-.mg-types .mg-chip[aria-selected="true"] { color: var(--text); background: none; }
-.mg-types .mg-chip[aria-selected="true"]::after { transform: none; }
-.mg-types .mg-chip-manga::before { background: var(--hue-manga); }
-.mg-types .mg-chip-manhwa::before { background: var(--hue-manhwa); }
-.mg-types .mg-chip-manhua::before { background: var(--hue-manhua); }
-.mg-types .mg-chip[aria-selected="true"]::before { background: currentColor; }
+.mg-types { flex: none; justify-self: start; }
+/* each type keeps its colour dot inside the shared switch */
+.mg-type-dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; }
+.mg-type-manga { background: var(--hue-manga); }
+.mg-type-manhwa { background: var(--hue-manhwa); }
+.mg-type-manhua { background: var(--hue-manhua); }
 .mg-head .mg-prefs { padding: var(--s3) var(--s4); }
 @media (min-width: 900px) {
   .mg-head { display: flex; align-items: center; gap: var(--s6); }
@@ -812,12 +808,10 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-head-row .mg-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mg-cog { grid-column: 2; grid-row: 1; margin-left: 0; flex: none; width: 40px; height: 40px; }
   .mg-head .mg-prefs { grid-column: 1 / -1; margin-top: var(--s2); }
-  /* types: four cells sized to their words (equal cells squeezed Manhwa/Manhua past their frame, ebi 12-14), the picked one filled */
-  .mg-types { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: repeat(4, auto); gap: 4px; overflow: visible; margin: 0; padding: 0; }
-  .mg-types .mg-chip { justify-content: center; min-height: 36px; padding: 0 4px; font-size: 13.5px; white-space: nowrap; }
-  .mg-types .mg-chip::before { margin-right: 5px; }
-  .mg-types .mg-chip[aria-selected="true"] { background: color-mix(in srgb, var(--paper, #fff) 10%, transparent); }
-  .mg-types .mg-chip::after { left: 10px; right: 10px; }
+  /* types: the shared switch, tightened so all four fit next to the cog */
+  .mg-types { grid-column: 1; grid-row: 1; overflow-x: auto; scrollbar-width: none; }
+  .mg-types button { flex: none; height: 32px; padding: 0 9px; font-size: 13.5px; }
+  .mg-type-dot { margin-right: 5px; }
   /* dateline under the hero: smaller and tighter on phones (ebi 12-14) */
   .os-dateline-top { margin-top: 14px; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--os-line); }
   .os-cover-line { flex-direction: column; align-items: flex-start; row-gap: 1px; font-size: 12px; line-height: 1.4; }
