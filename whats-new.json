@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-book-covers",
+  "date": "2026-12-15",
+  "title": "Proper book covers",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Book covers from Discover look right",
+      "text": "Books you got from Discover sometimes showed a scanned library copy as their cover. They now show the publisher's cover like everything else."
+    }
+  ]
+},
+{
   "id": "2026-12-15-books-explore",
   "date": "2026-12-15",
   "title": "A calmer Books tab",

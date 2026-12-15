@@ -1,4 +1,13 @@
 {
+  "2026-12-15-book-covers": {
+    "title": "Riktiga bokomslag",
+    "items": {
+      "Book covers from Discover look right": {
+        "title": "Omslag från Upptäck ser rätt ut",
+        "text": "Böcker du hämtat från Upptäck visade ibland en inskannad biblioteksbok som omslag. Nu visar de förlagets omslag som allt annat."
+      }
+    }
+  },
   "2026-12-15-books-explore": {
     "title": "En lugnare Böcker-flik",
     "items": {
