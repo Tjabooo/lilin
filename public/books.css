@@ -632,7 +632,7 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 
 /* the reading card (Books + Comics): a big streak number, today/this week readouts, the week drawn as a signal trace */
 .bk-you { padding: var(--s4); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-lg); }
-.rc { --rc-acc: var(--bulb); position: relative; overflow: hidden; isolation: isolate; }
+.rc { --rc-acc: var(--bulb); position: relative; overflow: hidden; isolation: isolate; container-type: inline-size; }
 .rc.is-on::before { content: ""; position: absolute; z-index: -1; left: -60px; top: -80px; width: 280px; height: 240px; pointer-events: none;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--rc-acc) 22%, transparent), transparent); }
 .rc-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s4); }
@@ -678,13 +678,17 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 @keyframes rc-fade { from { opacity: 0; } }
 @keyframes rc-ping { from { transform: scale(1); opacity: .8; } 70%, to { transform: scale(2.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rc-line, .rc-area, .rc-dot.today::after { animation: none; } }
-@media (max-width: 560px) {
+/* narrow card (phones, or the side column next to Continue reading on desktop, ebi 12-15 "bunched up"):
+   streak + words on one row, Today / This week as a full-width row under them */
+@container (max-width: 560px) {
   .rc-top { grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); }
   .bk-streak { width: 70px; height: 70px; }
   .bk-streak b { font-size: 30px; }
-  .rc-reads { grid-column: 1 / -1; }
+  .bk-you-text b { font-size: 17px; }
+  .rc-reads { grid-column: 1 / -1; padding-top: var(--s3); border-top: 1px solid var(--hairline); }
   .rc-reads div { flex: 1; }
   .rc-plot { height: 60px; }
+}
 }
 .bk-year-top {
   position: relative; padding: calc(var(--safe-top) + 64px) var(--gutter) var(--s5);

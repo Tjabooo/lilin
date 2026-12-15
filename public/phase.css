@@ -2052,6 +2052,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .bk-streak { --ph-k: 12px; border-radius: 0; clip-path: var(--ph-cut); background: var(--ph-pnl2); box-shadow: none; }
 .bk-streak.on { background: linear-gradient(var(--ph-warn), var(--ph-warn)) 0 100% / 100% 2px no-repeat, var(--ph-pnl2); box-shadow: none; }
 .bk-streak b { font-weight: 300; font-size: 40px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+@container (max-width: 560px) { .bk-streak b { font-size: 34px; } }
 .bk-streak.on b { color: var(--ph-warn); text-shadow: 0 0 14px color-mix(in srgb, var(--ph-warn) 45%, transparent); }
 .rc-kicker::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-right: 7px; background: currentColor; vertical-align: 1px; }
 .rc-reads div { border-left: 0; padding-left: 10px; box-shadow: inset 2px 0 0 var(--ph-dim); }
