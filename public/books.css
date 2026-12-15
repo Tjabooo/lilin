@@ -51,7 +51,7 @@ a.chip, a.chip:hover { text-decoration: none; }
 /* covers: 2:3; a made-up board (title, author) under the picture for books without one */
 .bk-cover {
   --bk-hue: 20;
-  position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--r-sm);
+  position: relative; display: block; aspect-ratio: var(--bk-ar, 2 / 3); overflow: hidden; border-radius: var(--r-sm);
   background: linear-gradient(160deg, hsl(var(--bk-hue) 32% 30%), hsl(calc(var(--bk-hue) + 30) 38% 16%));
   box-shadow: var(--e1), inset 0 0 0 1px var(--hairline);
 }
@@ -642,8 +642,9 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
   background: var(--surface-1); border: 1px solid var(--hairline); cursor: pointer; transition: background-color var(--d-1), border-color var(--d-1); }
 .bk-tile:hover { background: var(--surface-2); border-color: var(--hairline-2); }
 .bk-tile:focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
-.bk-tile-stage { position: relative; display: grid; place-items: center; padding: 20px 17% 16px; }
-.bk-tile-cover { width: 100%; box-shadow: 0 12px 22px -8px rgb(0 0 0 / .6); transition: transform var(--d-2) var(--ease-out); }
+/* the stage has a fixed shape and the cover stands in it at its own width, so every tile's text lines up */
+.bk-tile-stage { position: relative; box-sizing: border-box; aspect-ratio: 1 / 1.16; display: grid; grid-template-rows: minmax(0, 1fr); place-items: end center; padding: 18px 14px 14px; }
+.bk-tile-cover { height: 100%; width: auto; max-width: 100%; box-shadow: 0 12px 22px -8px rgb(0 0 0 / .6); transition: transform var(--d-2) var(--ease-out); }
 .bk-tile:hover .bk-tile-cover { transform: translateY(-4px); }
 .bk-tile-cover .bk-cover-fake b { font-size: 12px; }
 .bk-tile > .bk-bar { flex: none; margin: 0 12px; }
@@ -660,7 +661,7 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 @media (max-width: 599px) {
   .bk-track { grid-auto-columns: 42vw; }
   .bk-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-  .bk-tile-stage { padding: 16px 16% 12px; }
+  .bk-tile-stage { padding: 14px 10px 10px; }
 }
 
 /* collections: the name over three fanned covers, a numbered mark on the card's edge, what it is underneath */

@@ -145,7 +145,13 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function cover(b, cls = 'bk-cover') {
     const box = h('span', { class: cls, style: `--bk-hue:${hueOf(b.title)}` },
       h('span', { class: 'bk-cover-fake', 'aria-hidden': 'true' }, h('b', {}, b.title), b.authors?.[0] ? h('i', {}, b.authors[0]) : null));
-    if (b.cover) box.append(h('img', { src: b.cover, alt: '', loading: 'lazy', decoding: 'async', onload: (e) => e.target.parentNode?.classList.add('has-img'), onerror: (e) => e.target.remove() }));
+    if (b.cover) box.append(h('img', { src: b.cover, alt: '', loading: 'lazy', decoding: 'async', onload: (e) => {
+      // The cover keeps its own shape (ebi 12-15: wide covers lost their titles to a 2:3 crop); odd scans stay near a book's.
+      const im = e.target, box = im.parentNode;
+      if (!box) return;
+      box.classList.add('has-img');
+      if (im.naturalWidth && im.naturalHeight) box.style.setProperty('--bk-ar', String(Math.min(.85, Math.max(.5, im.naturalWidth / im.naturalHeight))));
+    }, onerror: (e) => e.target.remove() }));
     if (b.format && b.format !== 'epub') box.append(h('b', { class: 'bk-format' }, b.format.toUpperCase()));
     return box;
   }
