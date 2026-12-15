@@ -204,12 +204,17 @@ const blurb = async (id) => { const w = await work(id); return cleanBlurb(typeof
 const FOREIGN_WORDS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'et', 'le', 'les', 'des', 'du', 'und', 'der', 'den', 'het', 'een',
   'van', 'voor', 'och', 'di', 'da', 'dos', 'com', 'para', 'por', 'sur', 'avec', 'mit', 'pour', 'au', 'aux', 'dans', 'sobre', 'en', 'im', 'zur']);
 // Common ones no ending gives away.
-const FOREIGN_ANY = new Set(['riche', 'comportement', 'magia', 'magos', 'zorros', 'novela', 'novelas', 'cuentos', 'ficcion', 'romans', 'nouvelles', 'livres']);
+const FOREIGN_ANY = new Set(['riche', 'comportement', 'magia', 'magos', 'zorros', 'novela', 'novelas', 'cuentos', 'ficcion', 'romans', 'nouvelles', 'livres', 'succes', 'exito', 'appliquee', 'humaines', 'humains']);
 const FOREIGN_END = /(?:ciones|siones|cion|idades|eza|anzas|ianza|ologie|ismos|isme|mente|icos|mentos|ijk|heid|schap|ingen|ungen|iering|issements?)$/;
 const FOREIGN_END_LATER = /(?:ada|adas|ado|ados|nales|ciales|ores|ica|icas|iva|ivo|idad|ismo|mento|elles|aux|eux|ique)$/;
+// Chinese in pinyin ("Ren ji guan xi", "Cheng gong fa"): every word a pinyin syllable.
+const PINYIN = /^(?:[bpmfdtnlgkhjqxrzcsyw]|zh|ch|sh)?(?:a|o|e|i|u|v|ai|ei|ao|ou|an|en|ang|eng|ong|er|ia|ie|iao|iu|ian|in|iang|ing|iong|ua|uo|uai|ui|uan|un|uang|ue)$/;
 export function englishSubject(s) {
   if (/[^\x00-\x7F]/.test(s) || /\blanguage(?: materials)?$/i.test(s)) return false;
+  // Library call numbers ("Bf637.s8 c37 1998", "158/.1") and accents that fell off ("Succe  s.", "applique e.").
+  if (!/[a-z]{3}/i.test(s) || /[a-z]{1,3}\d{2,}/i.test(s) || /(?:^|\s)[b-z]\.?(?:\s|$)/.test(s)) return false;
   const words = s.split(/[\s,.-]+/).filter(Boolean);
+  if (words.length >= 2 && words.every((w) => PINYIN.test(w.toLowerCase()))) return false;
   return !words.some((w, i) => {
     const l = w.toLowerCase();
     if ((i > 0 && w === l && FOREIGN_WORDS.has(l)) || FOREIGN_ANY.has(l)) return true;
