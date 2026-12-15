@@ -13,9 +13,11 @@ export function createPlayerEpisodes(ui) {
   const btn = h('button', { type: 'button', class: 'pc-btn cc-btn eps-btn', id: 'eps-btn', 'aria-label': T('Episodes (E)'), title: T('Episodes (E)'),
     'aria-haspopup': 'true', 'aria-expanded': 'false', hidden: true });
   btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="14" height="12" rx="2"/><path d="M6.5 5h12A2.5 2.5 0 0 1 21 7.5V16"/><path d="m9 11.5 4 2.5-4 2.5z"/></svg>';
-  const tray = h('div', { class: 'cc-menu eps-tray', role: 'dialog', 'aria-label': T('Episodes'), hidden: true });
+  // A drawer over the right side of the picture (a sheet from the bottom on phones). Its colours, type and corners all
+  // come from the person's experience and theme (player-episodes.css), never fixed ones.
+  const tray = h('aside', { class: 'eps-panel', role: 'dialog', 'aria-label': T('Episodes'), hidden: true });
   (playerEl.querySelector('#queue-btn') || playerEl.querySelector('#clip-btn') || playerEl.querySelector('#settings-btn'))?.before(btn);
-  playerEl.querySelector('#settings-menu')?.after(tray);
+  playerEl.append(tray);
 
   let view = null; // { show, season, seasons, token }
   const usable = (s) => Boolean(s && !ui.inRoom() && !s.live && s.kind === 'lib' && s.show && s.season != null && s.episode != null);
@@ -58,19 +60,20 @@ export function createPlayerEpisodes(ui) {
   const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 
   function head(show) {
-    return h('div', { class: 'eps-head' },
+    return h('header', { class: 'eps-head' },
       h('div', { class: 'eps-heading' },
         h('p', { class: 'eps-kick' }, T('Episodes')),
-        h('p', { class: 'eps-show' }, show.title || '')),
+        h('h2', { class: 'eps-show' }, show.title || '')),
       h('button', { type: 'button', class: 'eps-close', 'aria-label': T('Close'), onclick: () => { close(); btn.focus(); } }, ui.icon('close')));
   }
+  const seasonName = (s) => (s.number === 0 ? T('Specials') : (s.name && !/^(season|säsong)\s*\d+$/i.test(s.name) ? s.name : T('Season {0}', s.number)));
   function seasonBar() {
     if (view.seasons.length < 2) return null;
     return h('div', { class: 'eps-seasons', role: 'tablist', 'aria-label': T('Seasons') }, view.seasons.map((s) => {
       const on = s.number === view.season;
       return h('button', { type: 'button', role: 'tab', class: 'eps-season', 'aria-selected': String(on),
-        onclick: () => { if (!on) { view.season = s.number; draw({ scroll: 'top' }); } } },
-      s.number === 0 ? T('Specials') : (s.name && !/^(season|säsong)\s*\d+$/i.test(s.name) ? s.name : T('Season {0}', s.number)));
+        onclick: (e) => { if (!on) { view.season = s.number; draw({ scroll: 'top' }); e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } } },
+      seasonName(s));
     }));
   }
 
@@ -88,26 +91,29 @@ export function createPlayerEpisodes(ui) {
     if (hide) ui.spoilers.veil(art);
     if (!hide && !isNow && canPlay) art.append(h('span', { class: 'play-glyph', 'aria-hidden': 'true' }, ui.icon('play')));
     if (frac > 0.01 && !seen) art.append(h('span', { class: 'eps-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${(frac * 100).toFixed(1)}%` })));
-    const title = (!hide?.title && ep.name) || T('Episode {0}', ep.number);
-    const meta = [
+    const named = !hide?.title && ep.name;
+    const title = named || T('Episode {0}', ep.number);
+    const status = [
       isNow && h('span', { class: 'eps-now' }, T('Now playing')),
       !aired && ep.airDate && h('span', { class: 'eps-soon' }, T('Airs {0}', fmtDate(ep.airDate))),
-      ep.runtime && T('{0} min', ep.runtime),
       seen && !isNow && h('span', { class: 'eps-seen' }, ui.icon('check'), T('Watched')),
-      aired && !r && !isNow && T('Not on Lilin'),
+      aired && !r && !isNow && h('span', { class: 'eps-off' }, T('Not on Lilin')),
       aired && r === 'fetch' && !isNow && h('span', { class: 'eps-get' }, T('Downloads first')),
       aired && r === 'coming' && !isNow && h('span', { class: 'eps-get' }, T('Downloading')),
     ].filter(Boolean);
     const reveal = () => { shield.reveal(season, ep.number); draw({ keep: true }); };
-    const li = h('li', { class: `eps-row${isNow ? ' is-now' : ''}${!canPlay && !isNow ? ' is-off' : ''}` },
-      h('button', { type: 'button', class: 'eps-main', disabled: !canPlay && !isNow ? true : null, 'aria-current': isNow ? 'true' : null,
-        'aria-label': isNow ? T('{0}: now playing', `${ep.number}. ${title}`) : T('Play {0}', `${ep.number}. ${title}`),
-        onclick: () => { if (isNow) { close(); return; } close(); ui.play(show, season, ep); } },
-      h('span', { class: 'eps-num', 'aria-hidden': 'true' }, String(ep.number)),
-      h('span', { class: 'eps-art' }, art),
-      h('span', { class: 'eps-text' },
-        h('b', { class: 'eps-title' }, title),
-        meta.length > 0 && h('small', { class: 'eps-meta' }, meta.flatMap((m, i) => (i ? [h('span', { class: 'eps-dot', 'aria-hidden': 'true' }, '·'), m] : [m]))))),
+    // The whole row plays (the button's ::after covers it); the spoiler note sits above that to stay its own button.
+    const li = h('li', { class: `eps-row${isNow ? ' is-now' : ''}${!canPlay && !isNow ? ' is-off' : ''}${seen && !isNow ? ' is-seen' : ''}` },
+      h('span', { class: 'eps-art', 'aria-hidden': 'true' }, art),
+      h('div', { class: 'eps-text' },
+        h('p', { class: 'eps-line' },
+          h('span', { class: 'eps-num' }, named ? T('Episode {0}', ep.number) : ''),
+          ep.runtime && h('span', { class: 'eps-runtime' }, T('{0} min', ep.runtime))),
+        h('button', { type: 'button', class: 'eps-main', disabled: !canPlay && !isNow ? true : null, 'aria-current': isNow ? 'true' : null,
+          'aria-label': isNow ? T('{0}: now playing', `${ep.number}. ${title}`) : T('Play {0}', `${ep.number}. ${title}`),
+          onclick: () => { close(); if (!isNow) ui.play(show, season, ep); } },
+        h('span', { class: 'eps-title' }, title)),
+        status.length > 0 && h('p', { class: 'eps-status' }, status)),
       hide ? ui.spoilers.note(reveal) : ep.overview && h('p', { class: 'eps-overview' }, ep.overview));
     return li;
   }
@@ -124,11 +130,16 @@ export function createPlayerEpisodes(ui) {
     if (!view || token !== view.token) return;
     const shield = ui.spoilers.view(ui.titleKey(view.show), { current: { season: session.season, episode: session.episodeEnd ?? session.episode } });
     const ol = h('ol', { class: 'eps-list' }, eps.map((ep) => row(view.show, ep, session, shield)));
-    const content = eps.length ? ol : h('p', { class: 'eps-wait' }, T('No episodes found for this season.'));
-    if (keep) tray.querySelector('.eps-body')?.replaceChildren(content); else body.replaceChildren(content);
+    const watched = eps.filter((ep) => ui.seen(view.show, view.season, ep.number)).length;
+    const meta = eps.length > 0 && h('p', { class: 'eps-season-meta' },
+      h('span', {}, seasonName(view.seasons.find((x) => x.number === view.season) || { number: view.season })),
+      h('span', {}, eps.length === 1 ? T('1 episode') : T('{0} episodes', eps.length)),
+      watched > 0 && h('span', {}, T('{0} of {1} watched', watched, eps.length)));
+    const content = eps.length ? [meta, ol] : [h('p', { class: 'eps-wait' }, T('No episodes found for this season.'))];
+    if (keep) tray.querySelector('.eps-body')?.replaceChildren(...content); else body.replaceChildren(...content);
     if (keep) { ol.scrollTop = top; return; }
     const now = ol.querySelector('.eps-row.is-now');
-    if (scroll !== 'top' && now) ol.scrollTop = Math.max(0, now.offsetTop - ol.offsetTop - 8);
+    if (scroll !== 'top' && now) ol.scrollTop = Math.max(0, now.offsetTop - ol.offsetTop - 12);
     (now?.querySelector('.eps-main') || tray.querySelector('.eps-season[aria-selected="true"]') || ol.querySelector('.eps-main:not([disabled])'))?.focus({ preventScroll: true });
   }
 
