@@ -263,6 +263,13 @@ export class ColdStarts {
         await this.deps.startSpare(s.hash);
         this.deps.log?.info?.(`[cold] ${c.name}: ${mb(Math.min(c.rate, c.orderRate ?? c.rate))} of ${mb(c.need)} MB/s in order (${mb(c.rate)} in all), trying ${s.name} next to it`);
       } else if (act?.settle) {
+        // Why a spare that ran for comparison didn't take over (12-16 Dave's Shutter Island: the spare was dropped
+        // silently and the slow pick stayed; nothing said whether it was slower or the player was already open).
+        const ran = c.spares.find((s) => s.running);
+        if (ran) {
+          const order = (h) => mb(Math.min(h.rate, h.orderRate ?? h.rate));
+          this.deps.log?.info?.(`[cold] ${c.title || c.name}: keeping ${c.name} (${order(c)} MB/s in order, need ${mb(c.need)}${c.watching ? ', player open' : ''}) over ${ran.name} (${order(ran)} MB/s)`);
+        }
         await this.settle(c);
         // A fake with no spare to take over: the usual way (removed, and its Download runs again).
         if (c.fake) { await this.deps.fakeFound(c, c.hash, t.name, c.fake, { primary: true, retry: true }); await this.end(c); return; }
