@@ -658,6 +658,18 @@ subtitles.setOwnTracks({
 });
 // Downloaded subtitles that can't be lined up: the next best uploads are tried.
 subsync.setOtherUploads((srt, video, lang) => subtitles.otherUploads(video, infoFor(video), lang, srt));
+// Another film's subtitles (subsync.js wrongFilm): those uploads are never picked for this video again, and the
+// next best one is fetched (at most twice per file and server run, so a badly filed film can't eat the daily limit).
+const wrongRefetches = new Map();
+subsync.setWrongFilm((srt, video, lang) => {
+  const n = subtitles.rejectUpload(srt);
+  console.log(`[subtitles] ${path.basename(srt)}: another film's subtitles; ${n} upload${n === 1 ? '' : 's'} won't be picked for it again`);
+  const tries = wrongRefetches.get(srt) || 0;
+  if (tries >= 2 || !lang || !fs.existsSync(video)) return;
+  wrongRefetches.set(srt, tries + 1);
+  subtitles.ensureSubtitle(video, infoFor(video), lang, { patient: true })
+    .catch((e) => console.log(`[subtitles] ${path.basename(srt)}: no other ${lang} subtitles yet (${e.message})`));
+});
 subtitles.initSubtitles({
   dataDir: DATA_DIR,
   // Downloaded subtitles get their timing checked in the background. Even a file-hash match is checked:

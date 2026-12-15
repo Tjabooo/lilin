@@ -1,4 +1,17 @@
 {
+  "2026-12-15-wrong-film-subtitles": {
+    "title": "Rätt undertexter och 4K direkt",
+    "items": {
+      "Subtitles from another film are caught and swapped": {
+        "title": "Undertexter från en annan film upptäcks och byts ut",
+        "text": "En del nedladdade undertexter ligger under fel film, så du kunde få repliker från en annan film. Lilin kontrollerar nu varje nedladdat undertextspråk mot videons egna undertexter, tar bort en fil som hör till en annan film, väljer aldrig den uppladdningen igen och hämtar nästa."
+      },
+      "4K TVs start 4K films in 4K": {
+        "title": "4K-tv startar 4K-filmer i 4K",
+        "text": "Första gången en film spelades på en 4K-tv kunde den börja på en 1080p-kopia och byta till 4K senare. Om 4K-kopian laddas ner snabbt nog för att spela direkt startar den nu i 4K."
+      }
+    }
+  },
   "2026-12-15-bridge-stream-fit": {
     "title": "4K-filmer på en långsammare anslutning",
     "items": {

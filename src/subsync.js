@@ -75,8 +75,10 @@ export function ensureSync(srt, video) {
   // Couldn't be lined up before other uploads were tried: they are now, once.
   const untried = e?.state === 'unsure' && e.reference && !e.othersTried;
   // Failed against a video that is gone now (the upgrade's mkv, deleted by the MP4 conversion mid-check): try the file that's here.
+  // Checked against its other subtitles while the video was still on its way: now against the video.
+  const arrived = e?.state === 'waiting' && Boolean(video) && fs.existsSync(video);
   const moved = e?.state === 'failed' && Boolean(e.video) && (keyOf(e.video) !== keyOf(video || '') || !fs.existsSync(e.video));
-  if (AUTO && !e?.trusted && e?.state !== 'undone' && !e?.manual && (e?.version !== ENGINE_VERSION || blind || untried || moved)) return queueSync(srt, video);
+  if (AUTO && !e?.trusted && e?.state !== 'undone' && !e?.manual && (e?.version !== ENGINE_VERSION || blind || untried || moved || arrived)) return queueSync(srt, video);
   return stateOf(srt);
 }
 
@@ -192,7 +194,9 @@ export function queueSync(srt, video) {
   if (e?.trusted) return stateOf(srt);
   if (e?.state === 'queued' || e?.state === 'syncing') return stateOf(srt);
   // A Play now video isn't where it's kept yet: the check runs once it is (ensureSync on the next showing).
-  if (!video || !fs.existsSync(video)) {
+  const siblingReady = () => path.dirname(video) === path.dirname(srt)
+    && siblingsOf(srt).some((f) => entryFor(f)?.trusted || checkedAgainstVideo(entryFor(f)));
+  if (!video || (!fs.existsSync(video) && !siblingReady())) {
     registry[k] = { path: srt, video, state: 'waiting', stamp: stamp(srt), at: Date.now() };
     save();
     return stateOf(srt);
@@ -218,8 +222,20 @@ async function drain() {
         const result = await syncFile(srt, video, fromBackup, prior);
         // Replaced meanwhile (the video's own track, a new download): that file's record stands.
         if (registry[k]?.state !== 'syncing') continue;
-        registry[k] = { path: srt, ...result, version: ENGINE_VERSION, stamp: stamp(srt), at: Date.now() };
-        const what = result.replaced ? `replaced by another upload, shifted ${fmt(result.offset)}`
+        // Set aside: no file, no record (a new download for the same name is checked from scratch).
+        if (result.state === 'wrong') delete registry[k];
+        else registry[k] = { path: srt, ...result, version: ENGINE_VERSION, stamp: stamp(srt), at: Date.now() };
+        if (checkedAgainstVideo(registry[k])) {
+          for (const f of siblingsOf(srt)) {
+            const e = entryFor(f);
+            if (e && (e.state === 'waiting' || (e.state === 'unsure' && !e.wrongChecked))) {
+              if (e.state === 'unsure') e.wrongChecked = true;
+              setTimeout(() => queueSync(f, e.video || video), 0);
+            }
+          }
+        }
+        const what = result.state === 'wrong' ? 'another film’s subtitles, set aside'
+          : result.state === 'waiting' ? 'no confident match yet, checked again once the video is here' : result.replaced ? `replaced by another upload, shifted ${fmt(result.offset)}`
           : result.state === 'synced' ? `shifted ${fmt(result.offset)}${result.ratio !== 1 ? `, rate ×${result.ratio.toFixed(4)}` : ''}`
           : result.state === 'ok' ? 'already in sync' : 'no confident match, left unchanged';
         console.log(`[subsync] ${path.basename(srt)}: ${what} (reference: ${result.reference || 'none'})`);
@@ -292,6 +308,10 @@ async function syncFile(srt, video, fromBackup = false, prior = null) {
     const other = tracks.length ? await tryOtherUploads(srt, video, lang, text, tracks, before) : null;
     if (other) return other;
     if (stamp(srt) !== before) throw Object.assign(new Error('The subtitle file was replaced while its timing was checked.'), { superseded: true });
+    if (wrongFilm(attempts)) return setAsideWrong(srt, video, lang, attempts);
+    // The video isn't in place yet (Play now) and only its other subtitles were there to check against: checked
+    // again against the video once it is.
+    if (!fs.existsSync(video)) return { state: 'waiting', video, reference: attempts.map((a) => a.reference).join(', ') || null };
     return { state: 'unsure', reference: attempts.map((a) => a.reference).join(', ') || null, othersTried: Boolean(tracks.length && otherUploads) };
   }
 
@@ -307,6 +327,34 @@ async function syncFile(srt, video, fromBackup = false, prior = null) {
   const sections = best.sections.length > 1 ? best.sections.map((x) => ({ from: round(x.from), offset: round(x.offset) })) : null;
   await writeChecked(srt, before, retime(text, best.ratio, best.offset, sections));
   return { state: 'synced', offset: round(best.offset), ratio: best.ratio, sections, reference: best.reference, confidence: round(best.z) };
+}
+
+// ---------- another film's subtitles ----------
+// OpenSubtitles uploads are sometimes filed under the wrong film (Oliver 2026-12-15: The Death of Robin Hood got the
+// Swedish subtitles of Masters of the Universe). Against a text reference (the video's own text track, or subtitles
+// already checked against it) a wrong film's lines match nowhere: measured z 2.3-4.0 and distinct 1.01-1.11 for three
+// wrong files (made-up dialogue of other films: z 3.7-4.7, distinct 1.02-1.23), z 12 / distinct 2.9 for the right
+// one (the timing check itself wants z 10 / distinct 1.2). Bitmap
+// tracks and the audio don't count: their matches are weaker, a hard-to-time but right file must not be thrown out.
+const WRONG_Z = 5;
+const WRONG_DISTINCT = 1.3;
+const textReference = (a) => a.kind === 'subtitles' && !/bitmap/.test(a.reference || '');
+export function wrongFilm(attempts) {
+  const text = attempts.filter(textReference);
+  return text.length > 0 && text.every((a) => (a.z ?? 0) < WRONG_Z && (a.distinct ?? 0) < WRONG_DISTINCT);
+}
+// Set by the server: (srt, video, lang) → the upload is never picked for this video again, another one is fetched.
+let onWrongFilm = null;
+export function setWrongFilm(fn) { onWrongFilm = fn; }
+async function setAsideWrong(srt, video, lang, attempts) {
+  const dir = path.join(backupDir || path.dirname(srt), 'wrong-film');
+  fs.mkdirSync(dir, { recursive: true });
+  // Moved, not deleted: kept in the cache in case the verdict was wrong.
+  const kept = path.join(dir, `${Date.now()}-${path.basename(srt)}`);
+  try { fs.renameSync(srt, kept); } catch { fs.copyFileSync(srt, kept); fs.unlinkSync(srt); }
+  if (fs.existsSync(backupPath(srt))) fs.unlinkSync(backupPath(srt));
+  try { onWrongFilm?.(srt, video, lang); } catch (e) { console.warn(`[subsync] ${path.basename(srt)}: ${e.message}`); }
+  return { state: 'wrong', reference: attempts.filter(textReference).map((a) => a.reference).join(', ') };
 }
 
 // ---------- other uploads ----------
@@ -692,6 +740,19 @@ const sameLang = (iso, lang) => {
   return Boolean(lang) && (code === lang || lang.startsWith(`${code}-`));
 };
 
+// A download whose timing was confirmed against the video's own subtitles (not just its sound).
+const checkedAgainstVideo = (e) => Boolean(e && (e.state === 'ok' || e.state === 'synced')
+  && /^(embedded (?!.*bitmap)|extracted |checked |release subtitles)/.test(e.reference || ''));
+// The other subtitle files of the same video, by path.
+function siblingsOf(srt) {
+  const dir = path.dirname(srt);
+  const stem = path.basename(srt).toLowerCase().replace(/\.[a-z]{2,3}(?:-[a-z]{2})?(?:\.[\w-]+)?\.srt$/, '');
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return []; }
+  return names.filter((n) => n.toLowerCase().startsWith(`${stem}.`) && n.toLowerCase().endsWith('.srt')).map((n) => path.join(dir, n))
+    .filter((f) => keyOf(f) !== keyOf(srt));
+}
+
 // Candidate references, best first: embedded text tracks, then extracted sidecars.
 async function subtitleReferences(srt, video, lang) {
   const refs = [];
@@ -728,8 +789,9 @@ async function subtitleReferences(srt, video, lang) {
     const full = path.join(path.dirname(video), e);
     const l = e.toLowerCase();
     if (!l.startsWith(`${stem}.`) || !l.endsWith('.srt') || keyOf(full) === keyOf(srt)) continue;
-    if (!entryFor(full)?.trusted) continue;
-    refs.push({ label: `extracted ${e.slice(stem.length + 1, -4)} subtitles`, load: async () => parseCues(decode(await fs.promises.readFile(full), full)) });
+    const sibling = entryFor(full);
+    if (!sibling?.trusted && !checkedAgainstVideo(sibling)) continue;
+    refs.push({ label: `${sibling.trusted ? 'extracted' : 'checked'} ${e.slice(stem.length + 1, -4)} subtitles`, load: async () => parseCues(decode(await fs.promises.readFile(full), full)) });
   }
   // 3. Subtitles that came with the release (Subs/<video name>/*.srt, or Subs/*.srt next to a single film).
   for (const file of releaseSubtitles(video, entries).slice(0, 3)) {

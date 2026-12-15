@@ -608,6 +608,8 @@ async function download(file, info, lang, { properOnly = false } = {}) {
   const name = LANG_NAMES[lang];
   // An upload that is only a scrap of the episode (a few lines, minutes long) is skipped for the next best.
   let pool = properOnly ? results.filter(isProperUpload) : results;
+  const wrong = new Set([...(rejected.get(sidecarPath(file, lang).toLowerCase()) || []), ...(rejected.get(autoSidecarPath(file, lang).toLowerCase()) || [])]);
+  if (wrong.size) pool = pool.filter((r) => !(r.attributes?.files || []).some((f) => wrong.has(f.file_id)));
   let best, text, dl;
   for (let tries = 0; ; tries++) {
     best = selectSubtitle(pool, file, info, lang);
@@ -665,11 +667,26 @@ function notePicked(out, fileId) {
   if (picked.size > 2000) picked.delete(picked.keys().next().value);
   if (pickedFile) fs.promises.writeFile(pickedFile, JSON.stringify(Object.fromEntries(picked))).catch(() => {});
 }
+// Uploads the timing check found to be another film's subtitles (subsync.js wrongFilm), per subtitle path: never
+// picked for that video again. Every upload tried for the file counts, the other uploads didn't fit either.
+const rejected = new Map();
+let rejectedFile = null;
+export function rejectUpload(srt) {
+  const k = srt.toLowerCase();
+  const ids = picked.get(k) || [];
+  if (!ids.length) return 0;
+  rejected.set(k, [...new Set([...(rejected.get(k) || []), ...ids])]);
+  picked.delete(k);
+  if (rejected.size > 2000) rejected.delete(rejected.keys().next().value);
+  if (rejectedFile) fs.promises.writeFile(rejectedFile, JSON.stringify(Object.fromEntries(rejected))).catch(() => {});
+  if (pickedFile) fs.promises.writeFile(pickedFile, JSON.stringify(Object.fromEntries(picked))).catch(() => {});
+  return ids.length;
+}
 const OTHER_RESERVE = 5;
 export async function otherUploads(file, info, lang, srt, { limit = 2 } = {}) {
   if (!API_KEY || !info?.title) return [];
   if (downloadsLeft != null && downloadsLeft <= OTHER_RESERVE && Date.now() - downloadsLeftAt < DAY) return [];
-  const used = new Set(picked.get(srt.toLowerCase()) || []);
+  const used = new Set([...(picked.get(srt.toLowerCase()) || []), ...(rejected.get(srt.toLowerCase()) || [])]);
   const search = async (extra) => (await osFetch(query(searchParams(info, { languages: lang, ai_translated: 'exclude', ...extra })))).data || [];
   const hash = await movieHash(info.hashFile || file).catch(() => null);
   let results = [...(hash ? await search({ moviehash: hash }) : []), ...await search({})];
@@ -1021,6 +1038,8 @@ export function initSubtitles({ dataDir, onDownload }) {
   wantsFile = path.join(dataDir, '.lilin-subs.json');
   pickedFile = path.join(dataDir, '.lilin-subtitle-picks.json');
   try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(pickedFile, 'utf8')))) picked.set(k, v); } catch { /* none yet */ }
+  rejectedFile = path.join(dataDir, '.lilin-subtitle-rejects.json');
+  try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(rejectedFile, 'utf8')))) rejected.set(k, v); } catch { /* none yet */ }
   try { wants = JSON.parse(fs.readFileSync(wantsFile, 'utf8')); } catch { wants = {}; }
 }
 const saveWants = () => { try { writeStateFile(wantsFile, JSON.stringify(wants, null, 2)); } catch { /* best effort */ } };

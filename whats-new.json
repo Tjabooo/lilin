@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-15-wrong-film-subtitles",
+  "date": "2026-12-15",
+  "title": "Right subtitles, and 4K straight away",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Subtitles from another film are caught and swapped",
+      "text": "Some subtitle downloads are filed under the wrong film, so you could get another film’s lines. Lilin now checks every downloaded subtitle language against the video’s own subtitles, removes a file that belongs to another film, never picks that upload again and fetches the next one."
+    },
+    {
+      "kind": "fix",
+      "title": "4K TVs start 4K films in 4K",
+      "text": "A first watch on a 4K TV could start on a 1080p copy and switch to 4K later. If the 4K copy can download fast enough to play straight away, it now starts in 4K."
+    }
+  ]
+},
+{
   "id": "2026-12-15-bridge-stream-fit",
   "date": "2026-12-15",
   "title": "4K films on a slower connection",
