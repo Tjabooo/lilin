@@ -11842,7 +11842,7 @@ const ACTIVITY_TEXT = {
   finished: (d) => T('finished {0}', d),
   read: (d) => T('started reading {0}', d), // read: the Read tab (first page of a chapter)
   // the comic or book went quiet (src/activity.js putDown); with its "started reading" in the same card it's one sitting
-  readstop: (d, meta) => (meta?.sat ? T('was reading {0}', d) : T('stopped reading {0}', d)),
+  readstop: (d) => T('was reading {0}', d), // one reading sitting, start → end (see activitySessions)
   rewind: (d) => T('went back to {0} after dozing off', d), // doze: Go back (meta: where to, how many episodes it un-watched)
   list: (d, meta) => (meta?.list ? T('added {0} to the list {1}', d, meta.list) : T('added {0} to My list', d)),
   search: (d, meta) => (meta?.mode === 'magic' ? T('described {0} to MAGIc search', d)
@@ -12236,14 +12236,17 @@ function sessionLines(events) {
       const m = /^(.+?) subtitles for (.+)$/.exec(subject);
       if (m) { lang = m[1]; subject = named(m[2]); subs.push({ e, lang, subject }); continue; }
     }
-    if (readFrom.has(e)) { // one reading sitting: where it began → where it was put down
-      const [series, from] = String(readFrom.get(e)).split(' · ');
-      const to = String(e.detail || '').split(' · ')[1];
-      subject = from && to && from !== to ? `${series} · ${from} → ${to}` : e.detail;
+    if (action === 'readstop') { // one reading sitting: where it began → where it was put down
+      // Newer lines carry their start (meta.from / meta.fromChapter); older ones lean on the "started reading" paired above.
+      const [series, to] = String(e.detail || '').split(' · ');
+      const m = e.meta || {};
+      const from = m.from || (readFrom.has(e) ? String(readFrom.get(e)).split(' · ')[1] : null);
+      if (m.pages != null || m.comic != null || to) subject = from && to && from !== to ? `${series} · ${from} → ${to}` : e.detail;
+      else if (m.fromChapter != null && m.chapter != null && m.fromChapter !== m.chapter) subject = `${series} · ${T('Chapter {0} → {1}', m.fromChapter, m.chapter)}`;
     }
     // Each time someone left or finished a video is its own line (each has its own spot); starts are one line per episode;
     // searches stay apart per kind.
-    const own = action === 'exit' || action === 'finished';
+    const own = action === 'exit' || action === 'finished' || action === 'readstop';
     // The same video closed twice within two minutes (the player sent its exit twice, or a lost-player end landed
     // next to the real one) is one leaving: one line, the better facts.
     const twin = action === 'exit' && [...lines.values()].find((l) => l.action === 'exit' && l.subject === subject && Math.abs(l.at - e.at) <= EXIT_TWIN_MS);
@@ -12261,7 +12264,7 @@ function sessionLines(events) {
       : clip ? 'delete|clips' // a clean-up of a dozen clips is one line, not a dozen
         : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
     const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,
-      meta: readFrom.has(e) ? { ...e.meta, sat: true } : e.meta || null, lag: e.lag || null, whys: new Set(), started: startedAt.get(e) ?? null };
+      meta: e.meta || null, lag: e.lag || null, whys: new Set(), started: action === 'readstop' ? null : startedAt.get(e) ?? null };
     if (ep) line.ep.eps.push(ep.ep);
     if (action === 'finished') line.whys.add(e.meta?.auto ? 'auto' : e.meta?.why || '');
     line.titles.add(subject);
@@ -12433,10 +12436,12 @@ function endTags(l, m, tag) {
       skippedTag(m, tag), m.lost && tag(T('last known spot'), T('The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was'))]
       .filter(Boolean);
   }
-  if (l.action === 'readstop') { // where they put it down, and how long that sitting ran
-    const where = m.pages > 0 ? T('page {0} of {1}', m.page, m.pages)
-      : [m.chapters > 1 && T('Chapter {0} of {1}', m.chapter, m.chapters), m.percent != null && T('{0} % read', Math.round(m.percent))].filter(Boolean).join(' · ');
-    return [where && tag(where), Number.isFinite(m.readMs) && m.readMs >= 60000 && tag(lagSpan(m.readMs), T('How long this sitting ran, first page to last'))].filter(Boolean);
+  if (l.action === 'readstop') { // when the sitting ran, how long, and where they put it down
+    const ms = Number.isFinite(m.readMs) ? m.readMs : null;
+    const span = ms != null ? (ms >= 60000 && clock(l.at - ms) !== clock(l.at) ? `${clock(l.at - ms)}–${clock(l.at)}` : clock(l.at)) : null;
+    const where = m.pages > 0 ? T('left on page {0} of {1}', m.page, m.pages)
+      : [m.chapters > 1 && T('left in chapter {0} of {1}', m.chapter, m.chapters), m.percent != null && T('{0} % read', Math.round(m.percent))].filter(Boolean).join(' · ');
+    return [span && tag(span), ms != null && tag(lagSpan(ms), T('How long this sitting ran, first page to last')), where && tag(where)].filter(Boolean);
   }
   if (l.action === 'finished') return [...[...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w]))), skippedTag(m, tag)].filter(Boolean);
   if (l.action === 'offline') return m.size ? [tag(T(m.size))] : []; // Small / Standard / Full quality

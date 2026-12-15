@@ -232,6 +232,9 @@ export function reading(req, { kind, title, id = null, part = null, page = null,
     kind: k, title: String(title).slice(0, 300), id: Number.isFinite(Number(id)) && id !== null ? Number(id) : null,
     part: part ? String(part).slice(0, 120) : null,
     page: num(page), pages: num(pages), chapter: num(chapter), chapters: num(chapters), percent: num(percent), at, since: same ? was.since : at,
+    // where this sitting began, so its end line stands on its own (its "started reading" may be hours older or never logged)
+    fromPart: same ? (was.fromPart ?? was.part ?? null) : (part ? String(part).slice(0, 120) : null),
+    fromChapter: same ? (was.fromChapter ?? was.chapter ?? null) : num(chapter),
     device: deviceOf(req), location: locationOf(req),
   });
   readDirty = true;
@@ -254,8 +257,9 @@ export function putDownReaders(at = Date.now()) {
 function putDown(user, n) {
   const comic = n.kind === 'comic';
   const meta = comic
-    ? { comic: n.id ?? undefined, page: n.page ?? undefined, pages: n.pages ?? undefined }
-    : { book: n.id ?? undefined, chapter: n.chapter ?? undefined, chapters: n.chapters ?? undefined, percent: n.percent ?? undefined };
+    ? { comic: n.id ?? undefined, page: n.page ?? undefined, pages: n.pages ?? undefined, from: n.fromPart && n.fromPart !== n.part ? n.fromPart : undefined }
+    : { book: n.id ?? undefined, chapter: n.chapter ?? undefined, chapters: n.chapters ?? undefined, percent: n.percent ?? undefined,
+      fromChapter: n.fromChapter != null && n.fromChapter !== n.chapter ? n.fromChapter : undefined };
   meta.readMs = Math.max(0, n.at - (n.since ?? n.at));
   for (const k of Object.keys(meta)) if (meta[k] === undefined) delete meta[k];
   addEntry({ at: n.at, user, device: n.device, location: n.location || null, action: 'readstop',

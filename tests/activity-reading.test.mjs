@@ -48,7 +48,7 @@ test('stopped reading: a quiet reader or a switch to another title logs readstop
   assert.equal(stops.length, 1);
   assert.equal(stops[0].detail, 'Solo Leveling · Chapter 13');
   assert.equal(stops[0].at, lastPage);
-  assert.deepEqual(stops[0].meta, { comic: 7, page: 22, pages: 40, readMs: 5 * 60000 });
+  assert.deepEqual(stops[0].meta, { comic: 7, page: 22, pages: 40, from: 'Chapter 12', readMs: 5 * 60000 }); // the line knows where the sitting began
 
   t.mock.timers.tick(11 * 60000);
   putDownReaders();
