@@ -1,4 +1,13 @@
 {
+  "2026-12-15-room-guests-continue": {
+    "title": "Titta tillsammans sparar var du var",
+    "items": {
+      "Watched in someone's room? It's in your Continue watching": {
+        "title": "Tittat i någon annans rum? Det finns i Fortsätt titta",
+        "text": "Går du med i någon annans Titta tillsammans-rum läggs filmen eller avsnittet nu till i ditt eget bibliotek, så när rummet tar slut väntar det i Fortsätt titta precis där du slutade."
+      }
+    }
+  },
   "2026-12-15-comics-front-page": {
     "title": "En städad Manga-sida, med stämningar och din vecka",
     "items": {

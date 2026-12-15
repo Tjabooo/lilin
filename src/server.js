@@ -4286,6 +4286,25 @@ async function liveLibrary() {
   return out;
 }
 
+// A guest watching in someone's Watch Together room gets the video in their own library, so Continue watching
+// (which lists library videos) keeps their place once the room ends. Only the video the room is playing.
+function addRoomVideo(user, token, id) {
+  if (!/^[A-Za-z0-9_-]{24}$/.test(String(token || '')) || !id) return;
+  try {
+    const room = watchRooms.rooms.get(String(token));
+    if (room?.media?.kind !== 'lib' || String(room.media.id) !== String(id)) return;
+    if (![...room.members.values()].some((m) => m.userId === user.id)) return; // only people in the room
+    const full = librarySource(id);
+    if (!full || !fs.existsSync(full)) return;
+    const key = accounts.mediaKey(full);
+    if (accounts.hasEntry(user.id, key)) return;
+    if (accounts.addEntry(user.id, key, 'added')) {
+      live.publish('library', { audience: 'user', userId: user.id });
+      console.log(`[watch] ${user.name || user.id}: ${titleOf(full)} added from a room`);
+    }
+  } catch (e) { console.warn(`[watch] room library add: ${e.message}`); }
+}
+
 // What a room says about a library video.
 function roomLibraryMedia(id) {
   const full = librarySource(id);
@@ -5845,6 +5864,7 @@ async function handleApi(req, res, url) {
       // Watching a channel counts as watching (Wrapped), but only "Keep watching" makes a resume point.
       if (!onAir && time == null) noteWatchStop(user.id, ref, sentTime, duration); // previously: where they were when it ended
       if (!onAir) saveProgressAllVersions(user.id, ref, time, duration, { loose: shuffled });
+      if (!onAir && kind === 'lib' && Number(watched) > 0) addRoomVideo(user, room, id);
       // Medialog (medialog.js): Watching / progress / Completed there follow what's played here. Not waited for.
       if (!onAir && about && typeof about === 'object') medialog.track(user.id, about, { time: secondsOrNull(time), duration: secondsOrNull(duration), finished: time == null && !auto, closing: Boolean(closing) }).catch(() => {});
       // Activity: reached the credits / the end / pressed Next episode. The website says why; the TV apps don't, so for

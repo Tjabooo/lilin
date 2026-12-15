@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-room-guests-continue",
+  "date": "2026-12-15",
+  "title": "Watch Together keeps your place",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Watched in someone's room? It's in your Continue watching",
+      "text": "Joining someone else's Watch Together room now adds the film or episode to your own library, so when the room ends it waits in Continue watching right where you stopped."
+    }
+  ]
+},
+{
   "id": "2026-12-15-comics-front-page",
   "date": "2026-12-15",
   "title": "A tidier Comics page, with moods and your week",
