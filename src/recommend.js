@@ -213,10 +213,12 @@ export const streamable = (r, want = {}, kind = 'movie') => {
 
 // ---- A first-time watch: someone is waiting at Play (want.cold) ----
 // Play now has to start from a swarm nobody has measured yet, so a first watch takes a release whose picture is at most
-// COLD_RATE (25 Mbit/s: 4K web downloads and most disc encodes, never a 40-80 GB remux) on a swarm guessed at COLD_MARGIN times
+// COLD_RATE (50 Mbit/s: 4K web downloads and disc encodes up to ~45 GB, never a 60-80 GB remux) on a swarm guessed at COLD_MARGIN times
 // its bitrate, whenever one exists in 1080p or better (else nothing changes). The best picture can follow later
 // (smart-download.js). (2026-11-17: Blade Runner 2049 on Best took an 84 GB 2160p remux and never got ready.)
-export const COLD_RATE = 3 * 1024 ** 2;          // bytes/s of picture
+// Oliver 2026-12-15: 25 Mbit/s sent a 4K TV to a quick 1080p WEB-DL (Death of Robin Hood: 33 GB 4K x265 = ~33 Mbit/s)
+// while the swarm fed the 4K at 25 MB/s. The swarm check below still keeps thin 4K swarms out.
+export const COLD_RATE = 6 * 1024 ** 2;          // bytes/s of picture
 const COLD_MARGIN = 3;
 export const coldStreamable = (r, want = {}, kind = 'movie') => {
   const rate = bitrateOf(r, want, kind);
