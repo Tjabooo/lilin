@@ -2214,6 +2214,7 @@ const CONVERT_PURPOSE = {
 };
 
 // Conversion progress banner shown at the top of the library.
+let convertFailuresOpen = false;
 function renderConvertBanner() {
   const el = $('#convert-banner');
   if (!el) return;
@@ -2238,8 +2239,13 @@ function renderConvertBanner() {
   } else if (c && !c.enabled && c.reason && !/turned off/i.test(c.reason)) {
     parts.push(h('div', { class: 'dl-state' }, T('Automatic MP4 conversion is off. {0}', c.reason)));
   }
+  // The banner redraws on every poll (2 s on Downloads); skip identical redraws and keep the failures fold as it was
+  // left, it snapped shut after a few seconds (ebi 2026-12-16).
+  const key = JSON.stringify([running, c?.enabled, c?.reason, c?.queued, c?.recentFailures]);
+  if (el._key === key) return;
+  el._key = key;
   if (c?.recentFailures?.length) {
-    parts.push(h('details', { class: 'convert-failures' },
+    parts.push(h('details', { class: 'convert-failures', open: convertFailuresOpen || null, ontoggle: (e) => { convertFailuresOpen = e.currentTarget.open; } },
       h('summary', {}, (c.recentFailures.length > 1 ? T('{0} files couldn’t be converted', c.recentFailures.length) : T('{0} file couldn’t be converted', c.recentFailures.length))),
       h('ul', {}, c.recentFailures.map((f) => h('li', {}, h('strong', {}, f.name), ` ${f.error}`)))));
   }
