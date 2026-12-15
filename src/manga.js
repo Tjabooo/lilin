@@ -303,7 +303,8 @@ const db = () => {
       CREATE TABLE IF NOT EXISTS manga_rating (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, value INTEGER NOT NULL CHECK (value IN (-1, 1)),
         title TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
       CREATE INDEX IF NOT EXISTS manga_rating_series ON manga_rating (manga_id);
-      CREATE TABLE IF NOT EXISTS manga_facts (manga_id INTEGER PRIMARY KEY, year INTEGER, score REAL, at INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS manga_facts (manga_id INTEGER PRIMARY KEY, year INTEGER, score REAL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS manga_shelf_hide (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));`);
     // Misses are looked up again once per start (matching gets better: other names since 12-14).
     d.exec('DELETE FROM manga_facts WHERE year IS NULL AND score IS NULL');
     // pos: how far down the page someone was (0-1), for long strip pages that are screens tall.
@@ -416,7 +417,9 @@ async function shelf(user) {
   const ids = [...new Set([...recentRows.map((r) => r.manga_id), ...followRows.map((r) => r.manga_id), ...popRows.map((r) => r.id)])];
   const cards = await cardsFor(ids).catch(() => new Map());
   const reading = [], following = [];
+  const hidden = new Map(db().prepare('SELECT manga_id, at FROM manga_shelf_hide WHERE user_id = ?').all(user.id).map((r) => [r.manga_id, r.at]));
   for (const r of recentRows) {
+    if (hidden.get(r.manga_id) >= r.at) continue; // removed from Continue reading (reading it again brings it back)
     const c = cards.get(r.manga_id);
     if (!c) continue;
     const reads = readsOf(user.id, r.manga_id);
@@ -844,6 +847,17 @@ export async function follow(user, { mangaId, on }) {
   await syncLibrary(id);
   if (on) downloadAhead(id, user.id).catch(() => {});
   return { following: Boolean(on), followers: followers(id).length };
+}
+
+// Remove from Continue reading (Oliver 12-16): off the row on every device; history, place and stats stay. Reading
+// any chapter of it later is newer than the hide, so it comes back by itself. on: false puts it back (Undo).
+export function hideFromShelf(user, { mangaId, on = true }) {
+  const id = Number(mangaId);
+  if (!Number.isInteger(id) || id <= 0) throw fail(400, 'Which series?');
+  if (on) db().prepare(`INSERT INTO manga_shelf_hide (user_id, manga_id, at) VALUES (?, ?, ?)
+    ON CONFLICT(user_id, manga_id) DO UPDATE SET at = excluded.at`).run(user.id, id, Date.now());
+  else db().prepare('DELETE FROM manga_shelf_hide WHERE user_id = ? AND manga_id = ?').run(user.id, id);
+  return { ok: true, hidden: Boolean(on) };
 }
 
 // ---------- thumbs up/down ----------

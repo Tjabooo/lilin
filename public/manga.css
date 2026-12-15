@@ -1072,3 +1072,18 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-wk-item.out::after { left: 30px; right: auto; }
 }
 @media (max-width: 599px) { .os-streak-go-text { display: none; } }
+
+/* The ⋯ menu on a Continue reading card */
+.mg-cm {
+  position: fixed; z-index: 60; min-width: 220px; padding: 6px; display: grid; gap: 2px;
+  border: 1px solid var(--hairline-2); border-radius: 14px; background: var(--surface-2, #1a171c);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .6); animation: mg-cm-in var(--d-2, .16s) var(--ease-out, ease-out);
+}
+.mg-cm-item {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 9px;
+  background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer;
+}
+.mg-cm-item .mg-ico, .mg-cm-item svg { width: 18px; height: 18px; flex: none; color: var(--text-2); }
+.mg-cm-item:hover, .mg-cm-item:focus-visible { background: var(--hairline-2); outline: none; }
+@keyframes mg-cm-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .mg-cm { animation: none; } }

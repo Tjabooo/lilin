@@ -1,4 +1,13 @@
 {
+  "2026-12-16-comics-continue-remove": {
+    "title": "Städa Fortsätt läsa i Manga",
+    "items": {
+      "Remove a comic from Continue reading": {
+        "title": "Ta bort en serie från Fortsätt läsa",
+        "text": "⋯ på ett kort i Fortsätt läsa under Manga har nu Ta bort från Fortsätt läsa. Serien försvinner från raden på alla dina enheter, och du kan ångra direkt efteråt. Var du var och din historik finns kvar, och serien kommer tillbaka av sig själv om du läser den igen."
+      }
+    }
+  },
   "2026-12-15-faster-tabs": {
     "title": "Snabbare byte mellan flikar",
     "items": {

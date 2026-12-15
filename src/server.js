@@ -6509,6 +6509,7 @@ async function handleApi(req, res, url) {
       }
       if (p === '/api/manga/mark' && req.method === 'POST') return sendJson(res, 200, await manga.mark(user, await readJson(req)));
       if (p === '/api/manga/follow' && req.method === 'POST') return sendJson(res, 200, await manga.follow(user, await readJson(req)));
+      if (p === '/api/manga/shelf-hide' && req.method === 'POST') return sendJson(res, 200, manga.hideFromShelf(user, await readJson(req)));
       // Import from Asura Scans: started here, then polled (it looks every series up, which takes a while).
       if (p === '/api/manga/import' && req.method === 'POST') {
         const job = manga.startImport(user, await readJson(req, 3_000_000));
@@ -8385,7 +8386,7 @@ async function handleRequest(req, res) {
         || /^\/api\/live\/(?:channels|[\w-]{1,40}\/(?:tune|chat\/delete))$/.test(url.pathname)
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
-        || /^\/api\/manga\/(progress|mark|follow|import)$/.test(url.pathname) // read: the Read tab
+        || /^\/api\/manga\/(progress|mark|follow|shelf-hide|import)$/.test(url.pathname) // read: the Read tab
         || /^\/api\/books\/(upload|scan|discover\/add|catalogue\/add|\d{1,9}\/(?:progress|delete|marks|share))$/.test(url.pathname) // books: the Books tab
         || url.pathname === '/api/reading/time' // reading: time spent reading (streaks)
         || url.pathname === '/api/me/wrap/seen' // finish cards (wrap.js)

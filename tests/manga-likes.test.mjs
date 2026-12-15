@@ -56,3 +56,11 @@ test('manga readers: everyone else with their latest chapter, restricted people 
   assert.deepEqual(manga.readersOf(1, 7, name, () => null, { hide: new Set([3]) }).map((x) => x.id), [2, 4]);
   assert.deepEqual(manga.readersOf(1, 7, name, () => null, { blind: true }), []);
 });
+
+test('manga Continue reading: remove hides a series, Undo puts it back, bad ids refused', () => {
+  // the first test's database (manga.js makes its tables once per process)
+  assert.deepEqual(manga.hideFromShelf({ id: 1 }, { mangaId: 42 }), { ok: true, hidden: true });
+  assert.deepEqual(manga.hideFromShelf({ id: 1 }, { mangaId: 42 }), { ok: true, hidden: true }); // twice: still one row
+  assert.deepEqual(manga.hideFromShelf({ id: 1 }, { mangaId: 42, on: false }), { ok: true, hidden: false });
+  assert.throws(() => manga.hideFromShelf({ id: 1 }, { mangaId: 'x' }), /Which series/);
+});

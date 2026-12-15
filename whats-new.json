@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-comics-continue-remove",
+  "date": "2026-12-16",
+  "title": "Tidier Continue reading in Comics",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Remove a comic from Continue reading",
+      "text": "The ⋯ on a Continue reading card in Comics now has Remove from Continue reading. It leaves the row on all your devices, with Undo right after. Your place and history are kept, and the series comes back by itself if you read it again."
+    }
+  ]
+},
+{
   "id": "2026-12-15-faster-tabs",
   "date": "2026-12-15",
   "title": "Faster tab switching",

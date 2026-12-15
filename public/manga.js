@@ -17,6 +17,8 @@ const SVG = {
   next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
   book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>',
   bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 5.8A9.6 9.6 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-2.6 3.4M6.4 6.9C3.9 8.6 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.4-.6 4.7-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2M3.5 3.5l17 17"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   disk: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>',
   cog: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
@@ -203,7 +205,7 @@ export function asuraScript(origin) {
     + `const u=L+'/#mangaimport='+encodeURIComponent(JSON.stringify(out));if(w)w.location.href=u;else location.href=u})()`;
 }
 
-export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
+export function createManga({ h, api, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
   let active = false;
   // The front page is only rebuilt when something on it changed (ebi 12-15: tabs were slow; it rebuilt ~4,000 elements
   // on every visit and every 8 s while chapters filled in). Data that lands while the tab is hidden marks it stale.
@@ -1265,7 +1267,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function continueCard(m) {
     const r = m.resume;
     const pct = r.fresh ? 0 : r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
-    // The card itself picks up reading; the ⋯ in the corner opens the series page (a sibling, buttons can't nest).
+    // The card itself picks up reading; the ⋯ in the corner opens a small menu: the series page, or off the row
+    // (a sibling, buttons can't nest).
     return h('div', { class: 'mg-cont-wrap' },
       h('button', { type: 'button', class: 'mg-poster mg-cont', title: r.name, onclick: () => openReader(r.chapterId, { id: m.id, title: m.title, kind: m.kind }) },
       cover(m),
@@ -1274,7 +1277,61 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('span', { class: 'mg-poster-sub' }, r.fresh ? T('Up next: {0}', shortName(r.name)) : shortName(r.name)),
         !r.fresh && r.pages ? h('span', { class: 'mg-cont-page' }, `${r.page + 1}/${r.pages}`) : null),
       h('span', { class: 'mg-bar' }, h('i', { style: `width:${pct}%` }))),
-      h('button', { type: 'button', class: 'mg-cont-more', title: T('Details'), 'aria-label': T('{0}: details', m.title), onclick: () => openSeries(m) }, svg('dots')));
+      h('button', { type: 'button', class: 'mg-cont-more', title: T('More'), 'aria-label': T('{0}: more', m.title), 'aria-haspopup': 'menu', onclick: (e) => contMenu(e.currentTarget, m) }, svg('dots')));
+  }
+
+  // The ⋯ menu on a Continue reading card, anchored under the button. Closes on a pick, outside tap, Esc or scroll.
+  let contMenuEl = null;
+  function closeContMenu() {
+    if (!contMenuEl) return;
+    const { el, off } = contMenuEl; contMenuEl = null;
+    off(); el.remove();
+  }
+  function contMenu(btn, m) {
+    const wasMine = contMenuEl?.btn === btn;
+    closeContMenu();
+    if (wasMine) return;
+    const item = (ic, text, fn) => h('button', { type: 'button', role: 'menuitem', class: 'mg-cm-item', onclick: () => { closeContMenu(); fn(); } }, svg(ic), h('span', {}, text));
+    const el = h('div', { class: 'mg-cm', role: 'menu', 'aria-label': m.title },
+      item('info', T('Details'), () => openSeries(m)),
+      item('eyeOff', T('Remove from Continue reading'), () => hideFromShelf(m)));
+    document.body.append(el);
+    const r = btn.getBoundingClientRect(), w = el.offsetWidth, hh = el.offsetHeight;
+    const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
+    const top = r.bottom + 6 + hh > innerHeight - 8 ? Math.max(8, r.top - 6 - hh) : r.bottom + 6;
+    el.style.left = `${Math.round(left)}px`; el.style.top = `${Math.round(top)}px`;
+    const outside = (e) => { if (!el.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closeContMenu(); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeContMenu(); btn.focus(); } };
+    const away = () => closeContMenu();
+    setTimeout(() => document.addEventListener('pointerdown', outside, true));
+    document.addEventListener('keydown', key, true);
+    addEventListener('scroll', away, { capture: true, passive: true }); addEventListener('resize', away);
+    contMenuEl = { el, btn, off: () => {
+      document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', key, true);
+      removeEventListener('scroll', away, { capture: true }); removeEventListener('resize', away);
+    } };
+    el.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  // Off Continue reading on every device (Oliver 12-16). History, place and stats stay; reading it again brings it
+  // back. Undo puts it back straight away.
+  function hideFromShelf(m) {
+    const shelf = data?.shelf;
+    if (!shelf?.reading) return;
+    const at = shelf.reading.findIndex((x) => x.id === m.id);
+    if (at < 0) return;
+    const [card] = shelf.reading.splice(at, 1);
+    if (active && !query) render(); else stale = true;
+    const send = (on) => api('/api/manga/shelf-hide', jsonPost({ mangaId: m.id, on }));
+    const putBack = () => {
+      if (!shelf.reading.some((x) => x.id === card.id)) shelf.reading.splice(Math.min(at, shelf.reading.length), 0, card);
+      if (active && !query) render(); else stale = true;
+    };
+    const undo = () => { putBack(); send(false).catch(() => toast(T('Couldn’t save that. Try again.'))); };
+    send(true).then(() => {
+      const msg = T('Removed {0} from Continue reading.', m.title);
+      if (actionToast) actionToast(msg, T('Undo'), undo); else toast(msg);
+    }, () => { putBack(); toast(T('Couldn’t save that. Try again.')); });
   }
 
   function popularPanel() {

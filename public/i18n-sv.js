@@ -4589,4 +4589,7 @@ export default {
   "Camera height": "Kamerans höjd",
   "Camera zoom": "Kamerazoom",
   "The camera gets its own band and the game fills the rest. Drag the camera to move it in its band, scroll on it to zoom, drag the line between them to change the split. Cuts with the camera hidden show the game on the whole picture.": "Kameran får ett eget band och spelet fyller resten. Dra kameran för att flytta den i bandet, scrolla på den för att zooma, dra linjen mellan dem för att ändra fördelningen. Bitar där kameran är dold visar spelet över hela bilden.",
+  "{0}: more": "{0}: mer",
+  "Remove from Continue reading": "Ta bort från Fortsätt läsa",
+  "Removed {0} from Continue reading.": "Tog bort {0} från Fortsätt läsa.",
 };
