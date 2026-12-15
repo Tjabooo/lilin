@@ -911,13 +911,12 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 .bk-lib-top > * { min-width: 0; }
 .bk-lib-top > .bk-section { margin: 0; }
 @media (min-width: 1000px) {
-  .bk-lib-top { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); align-items: start; }
+  .bk-lib-top { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-rows: auto auto auto; gap: 0 var(--s4); align-items: start; }
   .bk-lib-top > :only-child { grid-column: 1 / -1; }
   .bk-lib-top .bk-cont { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); overflow: visible; margin: 0; padding: 0; }
-  /* one or two books: big cards (cover, title, Continue) that fill the column down to the reading card's height */
-  .bk-lib-top:has(.bk-cont.few) { align-items: stretch; }
-  .bk-lib-top > .bk-section:has(.bk-cont.few) { display: flex; flex-direction: column; }
-  .bk-lib-top .bk-cont.few { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  /* one or two books: big cards (cover, title, Continue) as tall as the reading card beside them */
+  .bk-lib-top:has(.bk-cont.few) > .rc { align-self: stretch; }
+  .bk-lib-top .bk-cont.few { align-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
   .bk-lib-top .bk-cont.n1 { grid-template-columns: minmax(0, 1fr); }
   .bk-cont.few .bk-cont-card { gap: clamp(16px, 2vw, 28px); padding: 18px; min-height: 220px; }
   /* the book's own colours glow in from the right, blurred cover art (or its hue when there's no cover) */
@@ -935,3 +934,7 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
   .bk-cont.few .bk-cont-pct { margin-top: 10px; font-size: 13px; }
   .bk-cont.few .bk-cont-go { display: inline-flex; justify-self: start; margin-top: 12px; pointer-events: none; }
 }
+  /* the reading card sits under the Continue reading heading, level with the books (ebi 12-15): the section's
+     heading / cards / Show all share the row lines with the card (subgrid), the card takes the cards' row */
+  .bk-lib-top > .bk-section:not(:only-child) { grid-row: 1 / span 3; display: grid; grid-template-rows: subgrid; }
+  .bk-lib-top > .bk-section + .rc { grid-row: 2; }
