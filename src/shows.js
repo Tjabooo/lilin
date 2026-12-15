@@ -401,6 +401,25 @@ export function episodeNameById(id, season, episode, tmdb) {
   if (!s?.episodes?.[season] && tmdb) loadDetails(id, [season], tmdb).catch(() => {});
   return s?.episodes?.[season]?.[episode]?.name || null;
 }
+// TMDB's own name (and year) for a film or show the cache already knows, by its TMDB id; null when it isn't cached.
+// Activity names every line about a video this way, so a start, its stop and its subtitles all say the same thing
+// (file names gave "percy jackson and the olympians" and "Big Stan" next to "Big Stan (2007)").
+export function knownName(type, id) {
+  const n = Number(id);
+  if (!Number.isInteger(n) || n <= 0) return null;
+  if (type === 'tv') { const s = cache.shows[n]; return s?.title ? { title: s.title, year: s.year ?? null } : null; }
+  if (type !== 'movie') return null;
+  for (const f of [...Object.values(cache.filmFiles || {}), ...Object.values(cache.films || {})]) {
+    if (f?.id === n && f.title) return { title: f.title, year: f.year ?? null };
+  }
+  return null;
+}
+// A cached show by its TMDB name (knownShow goes by the name in the file names).
+export function knownShowNamed(title) {
+  const key = showKey(title);
+  if (!key) return null;
+  return knownShow(title) || Object.values(cache.shows).find((s) => s?.title && showKey(s.title) === key) || null;
+}
 export function knownFilm(key, title, year) {
   const explicit = cache.filmFiles[key];
   if (explicit) return explicit;

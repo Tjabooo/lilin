@@ -4209,7 +4209,7 @@ async function partialLink(req, id, { audio = null, user = null } = {}) {
   const { entry, ready } = opened;
   const status = partialStreams.status(entry);
   if (!ready) return { ready: false, status };
-  if (!entry.announced) { entry.announced = true; activity.record(req, 'play', titleOf(entry.file), { quietMs: 3 * 3600 * 1000 }); }
+  if (!entry.announced) { entry.announced = true; activity.record(req, 'play', activityName(entry.file), { quietMs: 3 * 3600 * 1000 }); }
   const tracks = partialTracks(entry.info);
   let chosen = audio != null ? tracks.find((t) => t.index === Number(audio)) || null : null; // Number(null) is stream 0
   if (!chosen && audio == null && user && tracks.length > 1 && wantsDub(user, infoFor(entry.file)?.title)) chosen = tracks.find((t) => /^(en|eng|english)$/i.test(t.language || '')) || null;
@@ -4556,7 +4556,7 @@ async function handleSave(req, res, url) {
   }
   const [, kind, id] = /^(lib|dl)-(.+)$/.exec(link.target);
   const served = converter.preferConverted(await sourceFile(kind, id));
-  if (first) activity.record(req, 'offline', titleOf(served), { user: user.email, quietMs: 10 * 60000, meta: { size: 'Full quality' } });
+  if (first) activity.record(req, 'offline', activityName(served), { user: user.email, quietMs: 10 * 60000, meta: { size: 'Full quality' } });
   return sendVideo(req, res, served, { headers: { 'Content-Disposition': attachment(path.basename(served)) }, label: `Download · ${path.basename(served)}` });
 }
 
@@ -5162,18 +5162,41 @@ function titleOf(file) {
   return `${info.title}${info.year && !ep ? ` (${info.year})` : ''}${ep}`;
 }
 
-// Activity: what the player had open, named like the 'play' lines (titleOf the file) when the file can still be found,
-// otherwise from what the player says it is (Play now, the TV apps, a file that has gone since).
+// Activity's name for a video file: TMDB's name when the cache knows the film or show ("Big Stan (2007)", "Percy Jackson
+// and the Olympians S03 E08"), else titleOf the file. Every line about one video uses it (play, stop, finish, subtitles,
+// offline), so the page can put a start and its stop on one line (ebi 2026-12-15: lines said the same video three ways).
+const epTag = (season, episode) => ` S${String(season).padStart(2, '0')} E${String(episode).padStart(2, '0')}`;
+function activityName(file) {
+  try {
+    const info = parseFile(file);
+    if (info.season != null && Number.isFinite(Number(info.episode))) {
+      const show = shows.knownShow(info.title, info.year);
+      if (show?.title) return `${show.title}${epTag(info.season, info.episode)}`;
+    } else if (info.season == null) {
+      const film = shows.knownFilm(accounts.mediaKey(file), info.title, info.year);
+      if (film?.id && film.title) return `${film.title}${film.year ? ` (${film.year})` : ''}`;
+    }
+  } catch { /* named from the file below */ }
+  return titleOf(file);
+}
+
+// Activity: what the player had open, named like the 'play' lines (activityName of the file) when the file can still be
+// found, otherwise by its TMDB id (titleKey), otherwise from what the player says it is (Play now, the TV apps, a file
+// that has gone since).
 async function playedTitle({ kind, id, about } = {}) {
   if ((kind === 'lib' || kind === 'dl') && id) {
-    try { const file = await sourceFile(kind, String(id)); if (file) return titleOf(file); } catch { /* gone or not ours to name */ }
+    try { const file = await sourceFile(kind, String(id)); if (file) return activityName(file); } catch { /* gone or not ours to name */ }
   }
   const a = about && typeof about === 'object' ? about : {};
-  const name = String(a.title || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  if (!name) return null;
   const n = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   const season = n(a.season), episode = n(a.episode);
-  return season != null && episode != null ? `${name} S${String(season).padStart(2, '0')} E${String(episode).padStart(2, '0')}` : name;
+  const key = /^(movie|tv):(\d{1,9})$/.exec(String(a.titleKey || ''));
+  const known = key && shows.knownName(key[1], key[2]);
+  if (known && key[1] === 'tv' && season != null && episode != null) return `${known.title}${epTag(season, episode)}`;
+  if (known && key[1] === 'movie') return `${known.title}${known.year ? ` (${known.year})` : ''}`;
+  const name = String(a.title || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!name) return null;
+  return season != null && episode != null ? `${name}${epTag(season, episode)}` : name;
 }
 const secondsOrNull = (v) => (v == null || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Math.min(Number(v), 48 * 3600));
 // Activity: searches are logged once the person stops typing (the page searches as they type), so "d", "du", "dun"
@@ -5194,7 +5217,7 @@ function activitySeasonNames(lines) {
   for (const line of lines) {
     const m = /^(?:.* subtitles for )?(.+?) (?:S(\d+) E\d+(?:[–,-].*)?|season (\d+)(?:, .*)?)$/.exec(String(line || ''));
     if (!m || out[m[1]]) continue;
-    const seasons = shows.knownShow(m[1])?.seasons || {};
+    const seasons = shows.knownShowNamed(m[1])?.seasons || {};
     const named = Object.fromEntries(Object.entries(seasons).map(([n, x]) => [n, seasonTitle(x?.name)]).filter(([, x]) => x));
     if (Object.keys(named).length) out[m[1]] = named;
   }
@@ -7419,7 +7442,7 @@ async function handleApi(req, res, url) {
       if (!fs.existsSync(full)) continue;
       if (accounts.addEntry(user.id, accounts.mediaKey(full), 'added')) added++;
     }
-    if (added) activity.record(req, 'add', ids.length === 1 ? titleOf(librarySource(ids[0])) : `${added} videos`, { quietMs: 60000 });
+    if (added) activity.record(req, 'add', ids.length === 1 ? activityName(librarySource(ids[0])) : `${added} videos`, { quietMs: 60000 });
     return sendJson(res, 200, { added });
   }
   if ((p === '/api/downloads/add' || p === '/api/downloads/smart') && !user.canDownload) {
@@ -7574,7 +7597,7 @@ async function handleApi(req, res, url) {
         const full = librarySource(item.id);
         if (!available.has(item.id) || !full || !fs.existsSync(full)) return false;
         accounts.addEntry(u.id, accounts.mediaKey(full), 'added');
-        activity.record(req, 'add', titleOf(full), { quietMs: 60000 });
+        activity.record(req, 'add', activityName(full), { quietMs: 60000 });
         return true;
       },
     };
@@ -7625,7 +7648,7 @@ async function handleApi(req, res, url) {
     if (castSub && !tizen && q.get('audio') === null) return sendJson(res, 200, await castBurnLink(q.get('kind') || '', q.get('id') || '', castSub));
     const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1');
     // Named from the library/download file: browsers often stream a cached copy named by a hash.
-    if (link.url && q.get('audio') === null) activity.record(req, 'play', titleOf(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
+    if (link.url && q.get('audio') === null) activity.record(req, 'play', activityName(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
     if (link.url && q.get('audio') === null && q.get('kind') === 'lib' && onTv(req)) liftOnTv(req, user, q.get('id') || '').catch((e) => console.warn(`[thin] ${e.message}`));
     // Nobody picked a track: the one to start on when a dub comes first (audio-pref.js). The adaptive stream
     // carries it; a file says which language the player should switch to (the TV apps pick it themselves).
@@ -7748,7 +7771,7 @@ async function handleApi(req, res, url) {
     if (!partial) subsync.ensureSync(plain, file);
     // Read from the video while it downloads: read again (now and then, and once complete).
     subsync.refreshOwnTrack(plain, partial ? info.hashFile : file, partial).catch(() => {});
-    activity.record(req, 'subtitles', `${subtitles.LANG_NAMES[lang] || lang} subtitles for ${titleOf(file)}`, { quietMs: 24 * 3600 * 1000 });
+    activity.record(req, 'subtitles', `${subtitles.LANG_NAMES[lang] || lang} subtitles for ${activityName(file)}`, { quietMs: 24 * 3600 * 1000 });
     // Picked in a player (web, or the TV apps, which don't say): the account's subtitle language from now on, so the
     // next episode starts with them. The web player's automatic pick at the start sends remember: false.
     if (body.remember !== false && user?.id && user.settings?.subLang !== lang) {
@@ -8014,7 +8037,7 @@ async function handleApi(req, res, url) {
     const served = converter.preferConverted(await sourceFile(m[1], m[2]));
     // Logged once per download (the first request, not every range after it), like phone copies below.
     if (req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || ''))) {
-      activity.record(req, 'offline', titleOf(served), { quietMs: 10 * 60000, meta: { size: 'Full quality' } });
+      activity.record(req, 'offline', activityName(served), { quietMs: 10 * 60000, meta: { size: 'Full quality' } });
     }
     return sendVideo(req, res, served, { headers: { 'Content-Disposition': attachment(path.basename(served)) }, label: `Download · ${path.basename(served)}` });
   }

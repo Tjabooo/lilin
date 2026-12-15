@@ -11841,7 +11841,8 @@ const ACTIVITY_TEXT = {
       : T('stopped watching {0}', d)),
   finished: (d) => T('finished {0}', d),
   read: (d) => T('started reading {0}', d), // read: the Read tab (first page of a chapter)
-  readstop: (d) => T('stopped reading {0}', d), // the comic or book went quiet (src/activity.js putDown)
+  // the comic or book went quiet (src/activity.js putDown); with its "started reading" in the same card it's one sitting
+  readstop: (d, meta) => (meta?.sat ? T('was reading {0}', d) : T('stopped reading {0}', d)),
   rewind: (d) => T('went back to {0} after dozing off', d), // doze: Go back (meta: where to, how many episodes it un-watched)
   list: (d, meta) => (meta?.list ? T('added {0} to the list {1}', d, meta.list) : T('added {0} to My list', d)),
   search: (d, meta) => (meta?.mode === 'magic' ? T('described {0} to MAGIc search', d)
@@ -12101,6 +12102,7 @@ const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settin
 // Which filter an entry falls under: a book added or finished ("Title (book)") is reading too.
 const activityGroup = (e) => (/\(book\)$/.test(e.detail || '') && ['add', 'finished', 'remove', 'delete'].includes(e.action) ? 'read' : kindOf(e.action)[0]);
 const SESSION_GAP = 60 * 60000; // events further apart than this start a new card
+const SITTING_MAX = 5 * 3600000; // how far back a card reaches for the start of a film or read it has the end of
 const EXIT_TWIN_MS = 2 * 60000; // the same video closed twice this close together reads as one leaving
 const SYSTEM_USER = 'Lilin';    // clean-ups and other things the server does by itself
 
@@ -12141,21 +12143,66 @@ function viewAsStep(d) {
   return null;
 }
 
+// The same video under any of its names: case, punctuation and a "(2007)" year don't count.
+const videoKey = (title) => String(title || '').replace(/ \((?:19|20)\d\d\)(?=$| S\d+ E\d+)/, '').normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
+// Which of two names for one video a line should show: the one with a year, then the one with capitals.
+const betterName = (a, b) => {
+  const year = (t) => / \((?:19|20)\d\d\)$/.test(t);
+  if (year(a) !== year(b)) return year(a);
+  return a !== a.toLowerCase() && b === b.toLowerCase();
+};
+
 // One card's lines: repeats folded, a run of episodes in one line, subtitles as a tag on what was watched.
 function sessionLines(events) {
   const lines = new Map();
   const subs = [];
+  // One video can carry more than one name in older lines (the file's "Big Stan" next to TMDB's "Big Stan (2007)",
+  // "percy jackson…" in lower case): lines about it are matched by videoKey and all say its fullest name.
+  const VIDEO_ACTIONS = new Set(['play', 'exit', 'finished', 'offline', 'add']);
+  const fullest = new Map();
+  for (const e of events) {
+    const subject = e.action === 'subtitles' ? /^.+? subtitles for (.+)$/.exec(e.detail || '')?.[1] : VIDEO_ACTIONS.has(e.action) ? e.detail : null;
+    if (!subject) continue;
+    const k = videoKey(subject), had = fullest.get(k);
+    if (!had || betterName(subject, had)) fullest.set(k, subject);
+  }
+  const named = (subject) => fullest.get(videoKey(subject)) || subject;
+  const subjectOf = (e) => e.subjectName || (VIDEO_ACTIONS.has(e.action) ? named(e.detail) : e.detail);
+  const ridden = new Set();
   // A start that ended in this card (left or finished) rides on that end line as its start time, so each episode reads as
   // one line "03:05–03:43"; starts with no end yet keep a line of their own, one per episode.
-  const subjectOf = (e) => e.subjectName || e.detail;
   const startedAt = new Map();
   const claimed = new Set();
   const ends = events.filter((e) => e.action === 'exit' || e.action === 'finished').sort((a, b) => a.at - b.at);
-  const ridden = new Set();
   for (const p of events.filter((e) => e.action === 'play').sort((a, b) => a.at - b.at)) {
     const end = ends.find((e) => !claimed.has(e) && e.at >= p.at && subjectOf(e) === subjectOf(p));
     if (!end) continue;
     claimed.add(end); startedAt.set(end, p.at); ridden.add(p);
+  }
+  // Reading the same way: "started reading" and the "stopped reading" that ended that sitting are one line, "read Punpun ·
+  // Chapter 8 → Chapter 11", with when it began and how long it ran (ebi 2026-12-15).
+  const readFrom = new Map();
+  const seriesOf = (e) => String(e.detail || '').split(' · ')[0].toLowerCase();
+  const stops = events.filter((e) => e.action === 'readstop').sort((a, b) => a.at - b.at);
+  for (const r of events.filter((e) => e.action === 'read' && !/^EPUB: |^\d+ series from /.test(e.detail || '')).sort((a, b) => a.at - b.at)) {
+    const stop = stops.find((e) => !claimed.has(e) && e.at >= r.at - 60000 && seriesOf(e) === seriesOf(r));
+    if (!stop) continue;
+    claimed.add(stop); startedAt.set(stop, r.at); readFrom.set(stop, r.detail); ridden.add(r);
+  }
+  // Searches are logged when someone stops typing, so a slow typist leaves "the", "the de", "the death": a search that
+  // the same kind of search a little later went on from is folded into it.
+  const searches = events.filter((e) => e.action === 'search');
+  for (const e of searches) {
+    const q = String(e.detail || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (searches.some((o) => o !== e && o.at >= e.at && o.at - e.at < 5 * 60000 && (o.meta?.mode || '') === (e.meta?.mode || '')
+      && String(o.detail || '').toLowerCase().replace(/\s+/g, ' ').trim().startsWith(q) && String(o.detail || '').trim().length > q.length)) ridden.add(e);
+  }
+  // Saving an episode for a phone and its arrival there are one story: once it's on the phone, the "saved" line goes.
+  const onPhone = new Set(events.filter((e) => e.action === 'offline').map((e) => videoKey(e.detail)));
+  for (const e of events) {
+    const m = e.action === 'travel' && /^(.+?) for a phone(?: when it’s downloaded)? \((.+)\)$/.exec(e.detail || '');
+    if (m && onPhone.has(videoKey(m[1]))) ridden.add(e);
   }
   // View as: each start and its stop are one visit. One line per person looked at ("viewed Lilin as X ×3", time spent as
   // a tag) instead of a "started" line and a "stopped" line that each count on their own.
@@ -12187,7 +12234,12 @@ function sessionLines(events) {
     let action = e.action, subject = subjectOf(e), lang = null;
     if (action === 'subtitles') {
       const m = /^(.+?) subtitles for (.+)$/.exec(subject);
-      if (m) { lang = m[1]; subject = m[2]; subs.push({ e, lang, subject }); continue; }
+      if (m) { lang = m[1]; subject = named(m[2]); subs.push({ e, lang, subject }); continue; }
+    }
+    if (readFrom.has(e)) { // one reading sitting: where it began → where it was put down
+      const [series, from] = String(readFrom.get(e)).split(' · ');
+      const to = String(e.detail || '').split(' · ')[1];
+      subject = from && to && from !== to ? `${series} · ${from} → ${to}` : e.detail;
     }
     // Each time someone left or finished a video is its own line (each has its own spot); starts are one line per episode;
     // searches stay apart per kind.
@@ -12204,10 +12256,12 @@ function sessionLines(events) {
       continue;
     }
     const ep = own || action === 'play' ? null : episodeOf(subject);
+    const clip = action === 'delete' && String(e.detail || '').startsWith('the clip ');
     const key = own ? `${action}|${e.at}|${subject}` : action === 'search' ? `search|${e.meta?.mode || ''}|${subject}`
-      : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
+      : clip ? 'delete|clips' // a clean-up of a dozen clips is one line, not a dozen
+        : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
     const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,
-      meta: e.meta || null, lag: e.lag || null, whys: new Set(), started: startedAt.get(e) ?? null };
+      meta: readFrom.has(e) ? { ...e.meta, sat: true } : e.meta || null, lag: e.lag || null, whys: new Set(), started: startedAt.get(e) ?? null };
     if (ep) line.ep.eps.push(ep.ep);
     if (action === 'finished') line.whys.add(e.meta?.auto ? 'auto' : e.meta?.why || '');
     line.titles.add(subject);
@@ -12217,7 +12271,7 @@ function sessionLines(events) {
   }
   // Subtitles fetched for something played in the same card ride along with it; the rest get lines of their own.
   for (const s of subs) {
-    const owner = [...lines.values()].find((l) => (l.action === 'play' || l.started != null) && l.titles.has(s.subject));
+    const owner = [...lines.values()].find((l) => (l.action === 'play' || l.started != null) && [...l.titles].some((t) => videoKey(t) === videoKey(s.subject)));
     if (owner) { owner.langs.add(s.lang); continue; }
     const ep = episodeOf(s.subject);
     const key = `subtitles|${s.lang}|${ep ? `${ep.show}|${ep.season}` : s.subject}`;
@@ -12227,6 +12281,9 @@ function sessionLines(events) {
     line.titles.add(s.subject);
     line.n++;
     lines.set(key, line);
+  }
+  for (const l of lines.values()) {
+    if (l.action === 'delete' && l.titles.size > 1 && [...l.titles].every((t) => t.startsWith('the clip '))) { l.subject = T('{0} clips', l.titles.size); l.n = 1; }
   }
   return [...lines.values()].sort((a, b) => b.at - a.at).map((l) => {
     const label = l.ep ? `${activitySeason(l.ep.show, l.ep.season)} ${episodeRanges(l.ep.eps)}` : l.subject;
@@ -12390,14 +12447,32 @@ function endTags(l, m, tag) {
   return [];
 }
 
-// Feed cards: one per person per sitting (same day, under an hour between things).
+// Feed cards: one per person per sitting (same day, under an hour between their things). Other people's lines in
+// between don't split it: with a few people on at once, a start, its stop and its subtitles used to land on three
+// cards and none of them could be put together (ebi 2026-12-15). A card sits where its newest line is.
 function activitySessions(events) {
   const out = [];
+  const open = new Map(); // user -> their card still taking older lines
+  // A long film has nothing in between its start and its end: a card also takes older lines about a video or book it
+  // already has a line about (its start, its subtitles, an earlier stop), up to SITTING_MAX back, so they can be one line.
+  const aboutOf = (e) => {
+    if (['play', 'exit', 'finished'].includes(e.action)) return `v|${videoKey(e.detail)}`;
+    if (e.action === 'subtitles') { const m = /^.+? subtitles for (.+)$/.exec(e.detail || ''); return m ? `v|${videoKey(m[1])}` : null; }
+    if (e.action === 'read' || e.action === 'readstop') return `r|${String(e.detail || '').split(' · ')[0].toLowerCase()}`;
+    return null;
+  };
   for (const e of events) {
-    const last = out.at(-1);
-    if (last && last.user === e.user && last.from - e.at < SESSION_GAP && dayLabel(last.from) === dayLabel(e.at)) {
-      last.events.push(e); last.from = e.at;
-    } else out.push({ user: e.user, first: e, events: [e], at: e.at, from: e.at });
+    const card = open.get(e.user);
+    const about = aboutOf(e);
+    const sameDay = card && dayLabel(card.from) === dayLabel(e.at);
+    const same = sameDay && about && card.about.has(about) && card.from - e.at < SITTING_MAX;
+    if (card && sameDay && (card.from - e.at < SESSION_GAP || same)) {
+      card.events.push(e); card.from = e.at;
+    } else {
+      const fresh = { user: e.user, first: e, events: [e], at: e.at, from: e.at, about: new Set() };
+      out.push(fresh); open.set(e.user, fresh);
+    }
+    if (about) open.get(e.user).about.add(about);
   }
   return out;
 }
@@ -12426,7 +12501,7 @@ function activitySummary(events) {
   const todays = events.filter((e) => new Date(e.at).toDateString() === today && e.user !== SYSTEM_USER);
   const peopleList = (state.activity.people || []).filter((p) => p.user !== SYSTEM_USER);
   const on = peopleList.filter((p) => Date.now() - p.at < 3 * 60000).length;
-  const watched = new Set(todays.filter((e) => e.action === 'play').map((e) => e.detail)).size;
+  const watched = new Set(todays.filter((e) => e.action === 'play').map((e) => videoKey(e.detail))).size;
   const downloads = todays.filter((e) => e.action === 'download').length;
   const who = new Set(todays.map((e) => e.user)).size;
   const tile = (n, label, cls = '') => h('div', { class: `act-stat${cls}` }, h('strong', {}, String(n)), h('span', {}, label));

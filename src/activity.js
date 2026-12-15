@@ -184,6 +184,9 @@ export function lostPlayers(at = Date.now()) {
     // Its own exit or finish line already landed (a save still in flight as the player closed put it back on
     // "Watching now"): one end per leaving.
     if (endedSince(user, n.title, (n.since ?? n.at) - EXIT_TWIN_MS)) continue;
+    // A tab that slept and woke sends one more save from where it already stopped: nothing new was watched, so no second
+    // "stopped watching" at the same spot (Bleach E45 got two lost ends 52 min apart, 2026-12-15).
+    if (sameSpotEnded(user, n.title, n.time ?? 0, (n.closedAt || n.at) - 12 * 3600000)) continue;
     addEntry({ at: n.closedAt || n.at, user, device: n.device, location: n.location || null, action: 'exit', detail: n.title,
       meta: cleanMeta({ time: n.time ?? 0, duration: n.duration ?? undefined, lost: true }) });
   }
@@ -266,9 +269,20 @@ function loggedAt(user, action, mode, detail, quietMs) {
   const text = String(detail || '').slice(0, 300);
   for (let i = events.length - 1; i >= 0 && events[i].at >= since; i--) {
     const e = events[i];
-    if (e.user === user && e.action === action && e.detail === text && (e.meta?.mode || '') === (mode || '')) return e.at;
+    if (e.user === user && e.action === action && e.detail.toLowerCase() === text.toLowerCase() && (e.meta?.mode || '') === (mode || '')) return e.at;
   }
   return 0;
+}
+// The newest end line (exit or finished) for this person and video since `since` already says they stopped at `time`.
+function sameSpotEnded(user, detail, time, since) {
+  const text = String(detail || '').slice(0, 300);
+  for (let i = events.length - 1; i >= 0 && events[i].at >= since; i--) {
+    const e = events[i];
+    if (e.user !== user || e.detail !== text) continue;
+    if (e.action === 'play' || e.action === 'finished') return false; // started again or finished since: a new sitting
+    if (e.action === 'exit') return Math.abs((e.meta?.time ?? 0) - time) < 60;
+  }
+  return false;
 }
 // An exit or finish line for this person and video at or after `since`.
 function endedSince(user, detail, since) {
@@ -283,7 +297,7 @@ export function record(req, action, detail, { quietMs = 0, user: who = null, met
   if (viewing(req)) return;
   const user = who || userOf(req);
   if (action === 'exit' && endedSince(user, detail, Date.now() - EXIT_TWIN_MS)) return;
-  const key = `${user}|${action}|${meta?.mode || ''}|${detail}`; // a MAGIc search isn't a repeat of the same words typed
+  const key = `${user}|${action}|${meta?.mode || ''}|${String(detail || '').toLowerCase()}`; // a MAGIc search isn't a repeat of the same words typed
   if (quietMs && Date.now() - (recentKeys.get(key) ?? loggedAt(user, action, meta?.mode, detail, quietMs)) < quietMs) return;
   recentKeys.set(key, Date.now());
   if (recentKeys.size > 500) recentKeys.delete(recentKeys.keys().next().value);
