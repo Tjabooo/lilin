@@ -1,5 +1,10 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // House › People: the invites fold (app.js peopleInvitesFold)
+  "Invites waiting": "Väntande inbjudningar",
+  "{0} asking to invite someone": "{0} vill bjuda in någon",
+  "None right now": "Inga just nu",
+  "Makes a one-time link for someone new.": "Skapar en engångslänk till någon ny.",
   // House › People: the switch cells' hints (app.js peopleSettings)
   "Save films and episodes to their own devices.": "Spara filmer och avsnitt på sina egna enheter.",
   "Send their own invites to Lilin.": "Skicka egna inbjudningar till Lilin.",

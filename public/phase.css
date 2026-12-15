@@ -1879,6 +1879,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px); }
 /* People search + the open person (ebi 12-15 "premium"): a flat readout field with the count as a micro-label, the
    open card marked with the you-line and the panel square, each setting a cut grey cell */
+#house-body .people-invites .invite-open { --c: 8px; border: 0; background: var(--ph-pnl);
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
 #house-body .people-find-field { border: 0; background: var(--ph-pnl); box-shadow: inset 0 -1px 0 var(--hairline-2); }
 #house-body .people-find-field:hover { background: var(--ph-pnl2); }
 #house-body .people-find-field:focus-within { background: var(--ph-pnl2); box-shadow: inset 0 -2px 0 var(--ph-you); }

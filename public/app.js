@@ -11717,9 +11717,11 @@ function peopleSettings() {
   const out = [h('h3', { class: 'set-head' }, T('People'))];
   const a = state.access;
   const waiting = (a?.invites || []).filter((i) => i.state === 'open').length;
-  out.push(settingsRow(T('Invite someone to Lilin'), waiting ? T('{0} waiting', waiting) : null,
+  const asks = (a?.requests || []).length;
+  out.push(settingsRow(T('Invite someone to Lilin'), waiting || asks ? null : T('Makes a one-time link for someone new.'),
     h('button', { type: 'button', class: 'chip', onclick: (e) => invite.open({ kind: 'lilin', onChange: (data) => { state.access = data; if (settingsOpen()) renderSettingsWhenStill(); } }, e.currentTarget) },
       icon('plus'), T('Invite someone'))));
+  if (waiting || asks) out.push(peopleInvitesFold());
   if (state.peopleError) out.push(h('p', { class: 'muted' }, state.peopleError));
   else if (!state.people) out.push(h('p', { class: 'muted' }, T('Loading…')));
   else {
@@ -11782,6 +11784,27 @@ function peopleSettings() {
   if (a?.error) out.push(h('p', { class: 'muted' }, T('Couldn’t read the access list: {0}', a.error)));
   queueMicrotask(peopleFindApply); // the "Hasn't signed in yet" head and "Nobody matches." follow the kept search
   return out;
+}
+// House → People: the invites still waiting (and members asking to invite someone) fold out under the Invite row, so
+// "3 waiting" can be looked at, copied or cancelled in place instead of in You → Invite (ebi, 12-15). The body is the
+// same invite panel as the sheet (invite.js), mounted the first time it opens; the open state survives redraws.
+function peopleInvitesFold() {
+  const label = h('span', { class: 'set-label' });
+  const hint = h('span', { class: 'set-hint' });
+  const count = (data) => {
+    const waiting = (data?.invites || []).filter((i) => !i.state || i.state === 'open').length;
+    const asks = (data?.requests || []).length;
+    label.textContent = T('Invites waiting');
+    hint.textContent = [waiting && T('{0} waiting', waiting), asks && T('{0} asking to invite someone', asks)].filter(Boolean).join(' · ') || T('None right now');
+  };
+  count(state.access);
+  const body = h('div', { class: 'people-invites-body' });
+  const mount = () => invite.mount(body, { kind: 'lilin', title: false, onChange: (data) => { state.access = data; count(data); } });
+  const fold = h('details', { class: 'set-details people-invites', open: Boolean(state.peopleInvitesOpen),
+    ontoggle: () => { state.peopleInvitesOpen = fold.open; if (fold.open && !body.childNodes.length) mount(); } },
+    h('summary', {}, h('span', { class: 'set-text' }, label, hint), h('span', { class: 'set-details-chev', 'aria-hidden': 'true' })), body);
+  if (state.peopleInvitesOpen) mount();
+  return fold;
 }
 // House → People as a grid (ebi, 12-15: the long list of switches was a pain to scroll): each person is a small tile
 // (face, name, last seen); tapping one opens it full width in place with every switch, one person at a time. The

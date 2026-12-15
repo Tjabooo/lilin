@@ -3081,6 +3081,16 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
   .person-actions .chip { flex: 1 1 auto; justify-content: center; }
 }
 
+/* House › People: invites waiting fold out under the Invite row; each waiting link a quiet cell like the settings */
+.people-invites-body { padding: 2px var(--s4) 18px; }
+.people-invites .invite-people { display: grid; gap: 10px; }
+.people-invites .invite-open { padding: 10px 10px 10px 14px; background: color-mix(in srgb, var(--paper) 3.5%, transparent);
+  border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.people-invites .invite-open-what strong { font-weight: 650; }
+/* making a link is the Invite someone button right above: the fold only lists what's waiting */
+.people-invites :is(.invite-make, .invite-hint) { display: none; }
+.people-invites .invite-open-head:first-child { margin-top: 0; }
+
 /* House › People search: one quiet field with the count on the right, and a clear button once something's typed. */
 .set-stack > .people-find { padding: 14px var(--s4); }
 .people-find { display: grid; gap: 10px; }

@@ -1,4 +1,13 @@
 {
+  "2026-12-15-people-invites": {
+    "title": "Väntande inbjudningar under Personer",
+    "items": {
+      "See waiting invites right in People": {
+        "title": "Se väntande inbjudningar direkt under Personer",
+        "text": "Under Bjud in någon i Huset › Personer kan du fälla ut Väntande inbjudningar och se alla inbjudningslänkar som ingen har använt än, och alla som vill bjuda in någon. Kopiera eller avbryt en länk där, utan att gå till inbjudningsinställningarna."
+      }
+    }
+  },
   "2026-12-15-people-card": {
     "title": "En snyggare Personer-sida",
     "items": {
