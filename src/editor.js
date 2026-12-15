@@ -106,7 +106,8 @@ export function cleanProject(p, prev) {
     quality: QUALITY[p.quality] ? p.quality : 'best',
     bg: p.bg === 'black' ? 'black' : 'blur',
     clipVolume: num(p.clipVolume, 0, 2, 1), clipMuted: Boolean(p.clipMuted),
-    cam: { x: num(p.cam?.x, 0, 1, 0.73), y: num(p.cam?.y, 0, 1, 0.04), w: num(p.cam?.w, 0.05, 1, 0.24), crop: c },
+    cam: { x: num(p.cam?.x, 0, 1, 0.73), y: num(p.cam?.y, 0, 1, 0.04), w: num(p.cam?.w, 0.05, 1, 0.24), crop: c,
+      ...(Number(p.cam?.shape) >= 0.2 && Number(p.cam?.shape) <= 5 && { shape: Number(p.cam.shape) }) },
     video: (Array.isArray(p.video) ? p.video : []).filter((v) => CLIP_ID.test(v?.clip)).slice(0, 300).map((v) => {
       const start = num(v.in, 0, 86400, 0);
       const tracks = {};

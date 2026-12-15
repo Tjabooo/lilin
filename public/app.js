@@ -13386,7 +13386,7 @@ async function openTrim(c, opener) {
   // Camera overlay (clips recorded with the OBS virtual camera): a box you drag and resize on the
   // picture, burned into the copy when it's on. Hold Shift (or turn on Crop) and drag a side to crop
   // it, like in OBS. Place, crop and on/off are remembered for the next clip.
-  let cam = null;         // { offset, duration, width, height, crop? } from the server (crop = the recorder's framing)
+  let cam = null;         // { offset, duration, width, height, crop?, shape? } from the server (the recorder's framing)
   let events = [];        // [{ t, type, label, hs }] game events in the clip, from the server
   let frameW = 16, frameH = 9;
   const noCrop = () => ({ l: 0, t: 0, r: 0, b: 0 });
@@ -13537,11 +13537,13 @@ async function openTrim(c, opener) {
   // the part of the camera that's shown, in camera pixels
   const camSrcW = () => cam.width * (1 - camPlace.crop.l - camPlace.crop.r);
   const camSrcH = () => cam.height * (1 - camPlace.crop.t - camPlace.crop.b);
-  const camH = () => (cam ? (camPlace.w * frameW * camSrcH()) / camSrcW() / frameH : 0); // height as a fraction of the picture
+  // the box's width/height: stretched to the recorder's shape (OBS Stretch), else the kept part's own
+  const camAspect = () => (camPlace.shape >= 0.2 && camPlace.shape <= 5 ? camPlace.shape : camSrcW() / camSrcH());
+  const camH = () => (cam ? (camPlace.w * frameW) / camAspect() / frameH : 0); // height as a fraction of the picture
   const cropped = () => camPlace.crop.l + camPlace.crop.t + camPlace.crop.r + camPlace.crop.b > 0.0005;
   function clampCam() {
     camPlace.w = Math.min(Math.max(camPlace.w, 0.05), 1);
-    if (camH() > 1) camPlace.w = (frameH * camSrcW()) / camSrcH() / frameW;
+    if (camH() > 1) camPlace.w = (frameH * camAspect()) / frameW;
     camPlace.x = Math.min(Math.max(camPlace.x, 0), 1 - camPlace.w);
     camPlace.y = Math.min(Math.max(camPlace.y, 0), 1 - camH());
   }
@@ -13589,6 +13591,7 @@ async function openTrim(c, opener) {
     const start = { ...camPlace, crop: { ...camPlace.crop }, px: e.clientX, py: e.clientY };
     const resizing = e.target === camHandle;
     const sides = !resizing && (e.shiftKey || cropMode) ? cropSides(e) : null;
+    if (sides && camPlace.shape) { camPlace.shape = null; layoutCam(); start.w = camPlace.w; } // cropping by hand = its own shape again
     // a crop drag keeps the camera's scale and the opposite side where they are (like OBS's Alt+drag)
     const fullW = start.w / (1 - start.crop.l - start.crop.r);
     const fullH = camH() / (1 - start.crop.t - start.crop.b);
@@ -13596,7 +13599,7 @@ async function openTrim(c, opener) {
     camBox.classList.add('is-dragging');
     const move = (ev) => {
       const dx = (ev.clientX - start.px) / r.width, dy = (ev.clientY - start.py) / r.height;
-      if (resizing) camPlace.w = start.w + Math.max(dx, (dy * frameH * camSrcW()) / camSrcH() / frameW);
+      if (resizing) camPlace.w = start.w + Math.max(dx, (dy * frameH * camAspect()) / frameW);
       else if (sides) {
         const c = { ...start.crop };
         const clamp = (v, other) => Math.min(Math.max(v, 0), 1 - MIN_SHOWN - other);
@@ -13642,7 +13645,7 @@ async function openTrim(c, opener) {
           if (busy) return;
           const fullW = camPlace.w / (1 - camPlace.crop.l - camPlace.crop.r);
           camPlace.x -= camPlace.crop.l * fullW; camPlace.y -= camPlace.crop.t * (camH() / (1 - camPlace.crop.t - camPlace.crop.b));
-          camPlace.w = fullW; camPlace.crop = noCrop();
+          camPlace.w = fullW; camPlace.crop = noCrop(); camPlace.shape = null;
           rememberCam(); renderCam(); layoutCam();
         } }, T('Uncrop'))].filter(Boolean));
   }
@@ -13752,7 +13755,7 @@ async function openTrim(c, opener) {
     if (problem(list)) return;
     busy = true; render();
     try {
-      const overlay = cam && camOn ? { x: camPlace.x, y: camPlace.y, w: camPlace.w, crop: { ...camPlace.crop } } : undefined;
+      const overlay = cam && camOn ? { x: camPlace.x, y: camPlace.y, w: camPlace.w, crop: { ...camPlace.crop }, ...(camPlace.shape && { shape: camPlace.shape }) } : undefined;
       const r = await api(`/api/clips/${c.id}/trim`, jsonPost({ segments: list.map(({ start, end }) => ({ start, end })), removeTracks: [...removed], deleteOriginal: delOrig.checked, overlay }));
       if (r.job) { toast(T('Putting the camera in… “{0}” shows up in Trimmed Clips in a few minutes', c.title)); followRender(r.job); }
       else toast(T('Saved “{0}” in Trimmed Clips', r.title));
@@ -13822,7 +13825,8 @@ async function openTrim(c, opener) {
     if (k.width > 0 && k.height > 0) { frameW = k.width; frameH = k.height; }
     if (k.cam?.width > 0 && k.cam?.height > 0 && k.cam.duration > 0) {
       cam = k.cam;
-      if (cam.crop) camPlace.crop = { ...cam.crop }; // start with the framing it was recorded with
+      if (cam.crop) { camPlace.crop = { ...cam.crop }; camPlace.shape = cam.shape || null; } // start with the framing it was recorded with
+      else camPlace.shape = null;
       camVideo.src = `/api/clips/${c.id}/cam`;
       camVideo.addEventListener('loadeddata', syncCam, { once: true });
       renderCam(); layoutCam();

@@ -59,7 +59,7 @@ test('the camera is listed with its clip, burned in where it was placed, and del
     assert.equal(made.status, 0, String(made.stderr));
     // a red camera that recorded clip seconds 2..4
     made = spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:size=160x90:rate=30:duration=2',
-      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-metadata', 'comment=lilin_cam_offset=2.000 lilin_cam_crop=0.2500,0.0000,0.1000,0.0000', path.join(clipsDir, 'Kept', 'Game', 'round.cam.mp4')]);
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-metadata', 'comment=lilin_cam_offset=2.000 lilin_cam_crop=0.2500,0.0000,0.1000,0.0000 lilin_cam_shape=1.7778', path.join(clipsDir, 'Kept', 'Game', 'round.cam.mp4')]);
     assert.equal(made.status, 0, String(made.stderr));
 
     const list = (await clips.listClips()).clips;
@@ -68,6 +68,9 @@ test('the camera is listed with its clip, burned in where it was placed, and del
     const info = await clips.trimInfo(list[0].id);
     assert.deepEqual([info.cam.offset, info.cam.width, info.cam.height, info.width, info.height], [2, 160, 90, 320, 180]);
     assert.deepEqual(info.cam.crop, { l: 0.25, t: 0, r: 0.1, b: 0 }, 'the recorder’s framing reaches the editor');
+    assert.equal(info.cam.shape, 1.7778, 'and the shape it stretches the camera to');
+    const st = clips.planOverlay({ x: 0, y: 0, w: 0.5, crop: info.cam.crop, shape: 16 / 9 }, { width: 320, height: 180 }, info.cam);
+    assert.deepEqual([st.w, st.h], [160, 90], 'a stretched camera fills a box of the recorder’s shape');
 
     // bottom-right quarter of the picture
     const r = await clips.trim(list[0].id, [{ start: 0, end: 6 }], { overlay: { x: 0.5, y: 0.5, w: 0.5 } });

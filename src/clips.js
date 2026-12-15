@@ -475,7 +475,8 @@ export async function camFile(id) {
 // The camera's size, length and where it starts in the clip (seconds; negative = it started before
 // the clip). The recorder stores the start as "lilin_cam_offset=S" in the file's comment; without
 // it both are taken to end together (replay buffers saved at the same moment). "lilin_cam_crop=l,t,r,b"
-// (fractions of the camera frame) is the framing the recorder's camera scene uses: the editor starts there.
+// (fractions of the camera frame) is the framing the recorder's camera scene uses: the editor starts there;
+// "lilin_cam_shape=W/H" = that scene stretches the kept part to a box of this shape (like OBS's Stretch).
 async function camInfo(c, clipDuration) {
   if (!c.cam) return null;
   try {
@@ -487,7 +488,8 @@ async function camInfo(c, clipDuration) {
     const cm = /lilin_cam_crop=(\d*\.?\d+),(\d*\.?\d+),(\d*\.?\d+),(\d*\.?\d+)/.exec(comment);
     const fr = cm && { l: Number(cm[1]), t: Number(cm[2]), r: Number(cm[3]), b: Number(cm[4]) };
     const crop = fr && Object.values(fr).every((x) => Number.isFinite(x) && x >= 0) && fr.l + fr.r <= 0.95 && fr.t + fr.b <= 0.95 ? fr : null;
-    return { offset: Math.round(offset * 1000) / 1000, duration, width: v.width, height: v.height, ...(crop && { crop }) };
+    const sm = crop && /lilin_cam_shape=(\d*\.?\d+)/.exec(comment), shape = sm ? Number(sm[1]) : 0;
+    return { offset: Math.round(offset * 1000) / 1000, duration, width: v.width, height: v.height, ...(crop && { crop }), ...(shape >= 0.2 && shape <= 5 && { shape }) };
   } catch { return null; }
 }
 
@@ -813,9 +815,11 @@ export function planOverlay(overlay, frame, cam) {
       crop = { x: cx, y: cy, w: Math.min(even(cam.width * (1 - l - r)), cam.width - cx), h: Math.min(even(cam.height * (1 - t - b)), cam.height - cy) };
     }
   }
-  const sw = crop ? crop.w : cam.width, sh = crop ? crop.h : cam.height;
-  let cw = even(w * W), ch = even((cw * sh) / sw);
-  if (ch > H) { ch = even(H); cw = even((ch * sw) / sh); }
+  // shape = the box's width/height when the camera is stretched to it (OBS Stretch); else its own
+  const shape = Number(overlay.shape);
+  const ar = Number.isFinite(shape) && shape >= 0.2 && shape <= 5 ? shape : (crop ? crop.w : cam.width) / (crop ? crop.h : cam.height);
+  let cw = even(w * W), ch = even(cw / ar);
+  if (ch > H) { ch = even(H); cw = even(ch * ar); }
   const px = Math.min(Math.max(0, Math.round(x * W)), W - cw), py = Math.min(Math.max(0, Math.round(y * H)), H - ch);
   return { x: px, y: py, w: cw, h: ch, crop };
 }

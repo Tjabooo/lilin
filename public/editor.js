@@ -499,13 +499,15 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
     const camOf = () => { const v = P.video[cur], k = v && clipInfo(v.clip); return v && v.cam && k?.cam ? { v, k } : null; };
     const camSrcW = (k) => k.cam.width * (1 - P.cam.crop.l - P.cam.crop.r);
     const camSrcH = (k) => k.cam.height * (1 - P.cam.crop.t - P.cam.crop.b);
+    // the box's width/height: stretched to the recorder's shape (OBS Stretch), else the kept part's own
+    const camAspect = (k) => (P.cam.shape >= 0.2 && P.cam.shape <= 5 ? P.cam.shape : camSrcW(k) / camSrcH(k));
     function layoutCam() {
       const c = camOf();
       camBox.hidden = !c;
       if (!c) { if (!camVideo.paused) camVideo.pause(); return; }
       const { k, v } = c;
       if (camVideo.dataset.clip !== v.clip) { camVideo.dataset.clip = v.clip; camVideo.src = `/api/clips/${v.clip}/cam`; }
-      const hFrac = (P.cam.w * stageW * camSrcH(k)) / camSrcW(k) / stageH;
+      const hFrac = (P.cam.w * stageW) / camAspect(k) / stageH;
       const w = clamp(P.cam.w, 0.05, 1), x = clamp(P.cam.x, 0, 1 - w), y = clamp(P.cam.y, 0, Math.max(0, 1 - hFrac));
       Object.assign(camBox.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${hFrac * 100}%` });
       const { l, t, r, b } = P.cam.crop, sx = 1 - l - r, sy = 1 - t - b;
@@ -532,7 +534,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         threshold: 2,
         move: (dx, dy) => {
           if (first) { remember(); first = false; }
-          if (resizing) P.cam.w = clamp(start.w + Math.max(dx / stageW, ((dy / stageH) * stageH * camSrcW(c.k)) / camSrcH(c.k) / stageW), 0.05, 1);
+          if (resizing) P.cam.w = clamp(start.w + Math.max(dx / stageW, (dy * camAspect(c.k)) / stageW), 0.05, 1);
           else { P.cam.x = clamp(start.x + dx / stageW, 0, 1 - P.cam.w); P.cam.y = clamp(start.y + dy / stageH, 0, 1); }
           layoutCam();
         },
@@ -1132,7 +1134,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         const at = s?.kind === 'video' ? s.i + 1 : P.video.length;
         P.video.splice(at, 0, v);
         // an uncropped camera takes the framing the clip's camera was recorded with
-        if (k.cam?.crop && !['l', 't', 'r', 'b'].some((x) => P.cam.crop[x] > 0.0005)) P.cam.crop = { ...k.cam.crop };
+        if (k.cam?.crop && !['l', 't', 'r', 'b'].some((x) => P.cam.crop[x] > 0.0005)) { P.cam.crop = { ...k.cam.crop }; if (k.cam.shape) P.cam.shape = k.cam.shape; else delete P.cam.shape; }
         sel = { kind: 'video', uid: v.uid }; many = new Set([v.uid]);
         playhead = starts()[at];
       });
@@ -1433,7 +1435,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
           !k?.tracks?.length && k && h('p', { class: 'muted ed-small' }, T('This clip has no sound.'))));
         if (k?.cam) {
           const c = P.cam.crop;
-          const cropSlider = (label, key) => slider(label, c[key], { min: 0, max: 0.45, step: 0.005, fmt: pct, reset: 0, onInput: (x) => { c[key] = x; layoutCam(); } });
+          const cropSlider = (label, key) => slider(label, c[key], { min: 0, max: 0.45, step: 0.005, fmt: pct, reset: 0, onInput: (x) => { c[key] = x; delete P.cam.shape; layoutCam(); } });
           const crops = [cropSlider(T('Crop left'), 'l'), cropSlider(T('Crop right'), 'r'), cropSlider(T('Crop top'), 't'), cropSlider(T('Crop bottom'), 'b')];
           out.push(section(T('Camera'),
             seg(T('Camera in this clip'), [[true, T('Show')], [false, T('Hide')]], v.cam, (x) => { v.cam = x; try { localStorage.setItem('clip:cam:on', x ? '1' : '0'); } catch { /* private */ } }),
