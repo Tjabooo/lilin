@@ -30,3 +30,8 @@ test('plain titled chapters are counted', () => {
   assert.deepEqual(kinds(['Prologue', 'The Long Night', 'Chapter 2: Morning', 'Dawn']),
     ['named:Prologue', 'ch1:The Long Night', 'ch2:Morning', 'ch3:Dawn']);
 });
+
+test('"1 Title" numbers count when they follow on, an address does not', () => {
+  assert.deepEqual(kinds(['Preface', 'Part One - Handling People', '1 "Honey"', '2 The Big Secret', 'Part Two - Liked', '1 Do This', '2 Smile', 'Part 5 - Letters', '22 EAST 40th STREET', 'Part VI: Home', '1 Love']),
+    ['named:Preface', 'part:Part One - Handling People', 'ch1:"Honey"', 'ch2:The Big Secret', 'part:Part Two - Liked', 'ch1:Do This', 'ch2:Smile', 'named:Part 5 - Letters', 'named:22 EAST 40th STREET', 'part:Part VI: Home', 'ch1:Love']);
+});

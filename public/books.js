@@ -60,9 +60,13 @@ const roman = (r) => { const v = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 
 // "Chapter 7: The Long Night" / "CHAPTER IV" / "12. Title" / "3" → { n, rest }
 function ownNumber(label) {
   const m = label.match(/^(?:chapter|kapitel|ch\.?)\s+(\d{1,4}|[ivxlc]{1,8})\b\s*[:.\-–—]?\s*(.*)$/i) || label.match(/^(\d{1,4})(?:\s*[:.\-–—)]\s*(.+)|\s*)$/);
-  if (!m) return null;
-  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : roman(m[1]);
-  return n > 0 ? { n, rest: (m[2] || '').trim() } : null;
+  // "1 Do This And You'll Be Welcome Anywhere": a number and a space. Loose: only kept when it follows on (1, or one
+  // more than the last), so an address like "22 East 40th Street" stays a title.
+  const loose = !m && label.match(/^(\d{1,3})\s+(["“'‘A-ZÅÄÖ].+)$/);
+  const x = m || loose;
+  if (!x) return null;
+  const n = /^\d+$/.test(x[1]) ? Number(x[1]) : roman(x[1]);
+  return n > 0 ? { n, rest: (x[2] || '').trim(), loose: Boolean(loose) } : null;
 }
 export function contentsKinds(labels, bookTitle = '') {
   const flat = (x) => String(x || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -76,6 +80,12 @@ export function contentsKinds(labels, bookTitle = '') {
     const kind = PART_RE.test(label) && label.length < 60 ? 'part' : EXTRA_RE.test(label) || isTitle ? 'extra' : NAMED_RE.test(label) ? 'named' : 'ch';
     return { kind, n: null, title: label, own: kind === 'ch' ? ownNumber(label) : null };
   });
+  let prev = 0;
+  for (const r of rows) {
+    if (!r.own) continue;
+    if (r.own.loose && r.own.n !== 1 && r.own.n !== prev + 1) { r.own = null; continue; }
+    prev = r.own.n;
+  }
   const chs = rows.filter((r) => r.kind === 'ch');
   const owned = chs.filter((r) => r.own).length;
   const byOwn = owned >= 3 && owned >= chs.length * 0.5;
@@ -1002,7 +1012,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     });
     // Where you are, at a glance: one cell per numbered chapter (only when there are few enough to read as cells).
     const nums = items.map((c, i) => ({ c, i })).filter(({ i }) => kinds[i].kind === 'ch');
-    const cells = p && p.percent >= 1 && nums.length >= 3 && nums.length <= 60 ? h('ol', { class: 'bk-cells', 'aria-hidden': 'true' }, nums.map(({ c, i }) =>
+    const started = nums.some(({ c, i }) => i === hereIdx || p?.done || (reading != null && c.chapter < reading));
+    const cells = started && nums.length >= 3 && nums.length <= 40 ? h('ol', { class: 'bk-cells', 'aria-hidden': 'true' }, nums.map(({ c, i }) =>
       h('li', { class: i === hereIdx ? 'n' : (p.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)))) ? 'w' : null }))) : null;
     const list = h('ol', { class: 'bk-toc bk-s-toc bk-chs' }, rows);
     // Wide screens scroll the list inside its column: open it at the chapter you're in.
