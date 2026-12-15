@@ -65,7 +65,7 @@ export function createNotices({ h, api, jsonPost, toast, ago, rerender }) {
   }
 
   function loadOwner() {
-    owner.loading ||= api('/api/notices').then((r) => { owner.list = r.all || []; owner.people = r.people || []; })
+    owner.loading ||= api('/api/notices').then((r) => { owner.list = r.all || []; owner.people = r.people || owner.people || []; })
       .catch(() => { owner.list = owner.list || []; }).finally(() => { owner.loading = null; });
     return owner.loading;
   }
@@ -94,7 +94,7 @@ export function createNotices({ h, api, jsonPost, toast, ago, rerender }) {
           h('span', { class: 'set-label' }, T('Send a message')),
           h('span', { class: 'set-hint' }, T('To everyone, or just the people you pick. It shows once, the next time they open Lilin, and they press OK to carry on.'))),
         h('div', { class: 'notice-start-btns' },
-          h('button', { type: 'button', class: 'chip notice-dm', onclick: () => { owner.composing = true; owner.draft.to = 'some'; rerender(); } }, T('Message someone')),
+          h('button', { type: 'button', class: 'chip notice-dm', onclick: () => { owner.composing = true; owner.draft.to = 'some'; rerender(); loadOwner().then(rerender); } }, T('Message someone')),
           h('button', { type: 'button', class: 'chip primary notice-write', onclick: () => { owner.composing = true; owner.draft.to = 'all'; rerender(); } }, T('Write announcement')))));
     } else {
       const part = owner.lang;
@@ -139,32 +139,43 @@ export function createNotices({ h, api, jsonPost, toast, ago, rerender }) {
         h('span', { class: 'notice-who-label' }, T('Send to')),
         h('div', { class: 'segmented notice-to', role: 'group', 'aria-label': T('Send to') },
           [['all', T('Everyone')], ['some', T('Pick people')]].map(([key, name]) => h('button', { type: 'button', 'aria-pressed': String(d.to === key),
-            onclick: () => { if (d.to === key) return; d.to = key; rerender(); } }, name))));
+            onclick: () => { if (d.to === key) return; d.to = key; rerender(); if (key === 'some') loadOwner().then(rerender); } }, name))));
       let picker = null;
       if (some) {
         const people = owner.people || [];
+        const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
         const pills = people.map((p) => {
           const on = () => d.users.includes(p.id);
-          const b = h('button', { type: 'button', class: 'notice-person', 'data-name': (p.name || '').toLowerCase(), 'aria-pressed': String(on()),
+          const b = h('button', { type: 'button', class: 'notice-person', 'data-name': fold(p.handle ? `${p.name || ''} @${p.handle}` : p.name), 'aria-pressed': String(on()),
             title: p.restricted ? T('Restricted: only gets messages picked out for them') : null,
             onclick: () => {
               d.users = on() ? d.users.filter((x) => x !== p.id) : [...d.users, p.id];
               b.setAttribute('aria-pressed', String(on()));
               picked.textContent = d.users.length ? T('{0} picked', d.users.length) : '';
               send.textContent = sendLabel(); sync();
-            } }, h('i', { class: 'notice-person-tick', 'aria-hidden': 'true' }), p.name || T('Someone'));
+            } }, h('i', { class: 'notice-person-tick', 'aria-hidden': 'true' }), p.name || T('Someone'),
+            p.handle && fold(p.handle) !== fold(p.name) && h('span', { class: 'notice-person-handle' }, `@${p.handle}`));
           return b;
         });
         const list = h('div', { class: 'notice-people' }, pills);
         const none = h('p', { class: 'set-hint notice-people-none', hidden: true }, T('Nobody by that name.'));
         const filter = () => {
-          const q = owner.query.trim().toLowerCase();
+          const q = fold(owner.query);
           let shown = 0;
           for (const b of pills) { const hit = !q || b.dataset.name.includes(q); b.hidden = !hit; if (hit) shown++; }
           none.hidden = shown > 0 || !people.length;
         };
-        const search = h('input', { type: 'search', class: 'notice-input notice-people-search', placeholder: T('Find someone'), 'aria-label': T('Find someone'),
-          oninput: (e) => { owner.query = e.target.value; filter(); } });
+        const search = h('input', { type: 'search', class: 'notice-input notice-people-search', placeholder: T('Find someone'), 'aria-label': T('Find someone'), enterkeyhint: 'done', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',
+          oninput: (e) => { owner.query = e.target.value; filter(); },
+          // Enter picks the first match and clears the box for the next name
+          onkeydown: (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const first = owner.query.trim() && pills.find((b) => !b.hidden);
+            if (!first) return;
+            if (first.getAttribute('aria-pressed') !== 'true') first.click();
+            owner.query = ''; search.value = ''; filter();
+          } });
         search.value = owner.query;
         const picked = h('span', { class: 'notice-picked' }, d.users.length ? T('{0} picked', d.users.length) : '');
         picker = h('div', { class: 'notice-picker' },

@@ -6401,7 +6401,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/notices' || p.startsWith('/api/notices/')) {
     if (p === '/api/notices' && req.method === 'GET') {
       // people: who the owner can address a message to (the composer's "Pick people").
-      const people = user.isOwner ? accounts.listUsers().filter((u) => !u.isOwner).map((u) => ({ id: u.id, name: u.name, restricted: u.restricted, lastSeen: u.lastSeen })) : undefined;
+      const people = user.isOwner ? accounts.listUsers().filter((u) => !u.isOwner).map((u) => { let handle = null; try { handle = profiles.profileOf(u)?.handle || null; } catch { /* no profile row yet */ } return { id: u.id, name: u.name, handle, restricted: u.restricted, lastSeen: u.lastSeen }; }) : undefined;
       return sendJson(res, 200, { pending: notices.pendingFor(user, { restricted: accounts.isRestricted(user) }), all: user.isOwner ? notices.all() : undefined, people });
     }
     if ((m = p.match(/^\/api\/notices\/([a-f0-9]{8})\/seen$/)) && req.method === 'POST') {
