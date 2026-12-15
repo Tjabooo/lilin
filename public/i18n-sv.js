@@ -1870,6 +1870,7 @@ export default {
   "Most used by": "Mest använt av",
   "Nothing used yet.": "Inget använt än.",
   "Show less": "Visa mindre",
+  "Show all ({0})": "Visa alla ({0})",
   "Read more": "Läs mer",
   "Show {0} more": "Visa {0} till",
   "Screen time": "Skärmtid",

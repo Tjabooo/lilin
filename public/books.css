@@ -108,6 +108,8 @@ a.chip, a.chip:hover { text-decoration: none; }
 .bk-cont-card:hover { background: var(--surface-2); border-color: var(--hairline-2); }
 .bk-cont-text { min-width: 0; display: grid; gap: 4px; flex: 1; }
 .bk-cont-pct { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text-2); margin-top: 4px; }
+.bk-cont-go { display: none; }
+.bk-cont-more { justify-content: flex-start; margin: var(--s3) 0 0; }
 
 /* Discover */
 .bk-disc { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: var(--s3); }
@@ -912,4 +914,24 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
   .bk-lib-top { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); align-items: start; }
   .bk-lib-top > :only-child { grid-column: 1 / -1; }
   .bk-lib-top .bk-cont { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); overflow: visible; margin: 0; padding: 0; }
+  /* one or two books: big cards (cover, title, Continue) that fill the column down to the reading card's height */
+  .bk-lib-top:has(.bk-cont.few) { align-items: stretch; }
+  .bk-lib-top > .bk-section:has(.bk-cont.few) { display: flex; flex-direction: column; }
+  .bk-lib-top .bk-cont.few { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  .bk-lib-top .bk-cont.n1 { grid-template-columns: minmax(0, 1fr); }
+  .bk-cont.few .bk-cont-card { gap: clamp(16px, 2vw, 28px); padding: 18px; min-height: 220px; }
+  /* the book's own colours glow in from the right, blurred cover art (or its hue when there's no cover) */
+  .bk-cont.few .bk-cont-card { position: relative; isolation: isolate; overflow: hidden; }
+  .bk-cont.few .bk-cont-card::after { content: ""; position: absolute; z-index: -1; inset: -60px -60px -60px 35%; pointer-events: none;
+    background: var(--bk-cont-bg, none) center / cover, radial-gradient(closest-side, hsl(var(--bk-hue, 220) 45% 40%), transparent);
+    filter: blur(48px) saturate(1.2); opacity: .3; -webkit-mask-image: linear-gradient(to left, #000 30%, transparent); mask-image: linear-gradient(to left, #000 30%, transparent);
+    transition: opacity var(--d-2, .2s); }
+  .bk-cont.few .bk-cont-card:hover::after { opacity: .45; }
+  .bk-cont.few .bk-cover-sm { width: clamp(104px, 9vw, 148px); border-radius: var(--r-sm, 8px); box-shadow: var(--e2); }
+  .bk-cont.few .bk-cover-sm .bk-cover-fake b { font-size: 13px; }
+  .bk-cont.few .bk-cont-text { align-content: center; gap: 6px; max-width: 460px; }
+  .bk-cont.few .bk-card-title { font: 750 clamp(18px, 1.6vw, 22px)/1.2 var(--display); letter-spacing: -.01em; -webkit-line-clamp: 3; }
+  .bk-cont.few .bk-card-by { font-size: 14px; }
+  .bk-cont.few .bk-cont-pct { margin-top: 10px; font-size: 13px; }
+  .bk-cont.few .bk-cont-go { display: inline-flex; justify-self: start; margin-top: 12px; pointer-events: none; }
 }

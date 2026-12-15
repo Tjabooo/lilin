@@ -149,6 +149,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let filter = '';
   let openSeriesKey = null;  // a series opened from the library grid
   let shelfPick = 'all';     // the library's shelf: all | reading | unread | done
+  const CONT_MAX = 6;         // Continue reading shows this many until Show all
+  let contAll = false;
   const uploads = [];        // { name, pct, error } (files dropped on the tab)
   // Discover: Open Library's catalogue (src/book-catalogue.js). Nothing is searched until someone types.
   const cat = { home: null, err: null, busy: false, at: 0, since: 0 };
@@ -407,15 +409,24 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     }
     // What you're reading and your reading card side by side (stacked on a phone).
     const top = [];
+    // One or two books: bigger cards that fill the space beside the reading card (ebi 12-15: a half-empty row looked off).
+    // More than CONT_MAX: the first ones and a Show all.
     if (lib.reading.length && !filter) {
+      const n = lib.reading.length;
+      const shown = contAll ? lib.reading : lib.reading.slice(0, CONT_MAX);
       top.push(h('section', { class: 'bk-section' },
         h('h3', { class: 'bk-h3' }, T('Continue reading')),
-        h('div', { class: 'bk-cont' }, lib.reading.map((b) => h('button', { type: 'button', class: 'bk-cont-card', onclick: () => openReader(b) },
+        h('div', { class: `bk-cont${n <= 2 ? ` few n${n}` : ''}` }, shown.map((b) => h('button', { type: 'button', class: 'bk-cont-card', onclick: () => openReader(b),
+          style: n <= 2 ? `--bk-hue:${hueOf(b.title)}${b.cover ? `;--bk-cont-bg:url(${JSON.stringify(b.cover)})` : ''}` : null },
           cover(b, 'bk-cover bk-cover-sm'),
           h('span', { class: 'bk-cont-text' },
             h('b', { class: 'bk-card-title' }, b.title),
             h('span', { class: 'bk-card-by' }, authorLine(b)),
-            h('span', { class: 'bk-cont-pct' }, bar(b.progress.percent), T('{0} %', Math.round(b.progress.percent)))))))));
+            h('span', { class: 'bk-cont-pct' }, bar(b.progress.percent), T('{0} %', Math.round(b.progress.percent))),
+            n <= 2 ? h('span', { class: 'chip primary bk-cont-go', 'aria-hidden': 'true' }, T('Continue')) : null)))),
+        n > CONT_MAX ? h('div', { class: 'bk-more-row bk-cont-more' }, h('button', {
+          type: 'button', class: 'chip', 'aria-expanded': String(contAll), onclick: () => { contAll = !contAll; render(); },
+        }, contAll ? T('Show less') : T('Show all ({0})', n))) : null));
     }
     if (!filter) { const rc = readingCard(); if (rc) top.push(rc); }
     if (top.length) kids.push(h('div', { class: 'bk-lib-top' }, top));

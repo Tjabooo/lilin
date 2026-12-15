@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-15-continue-reading-few",
+  "date": "2026-12-15",
+  "title": "Continue reading fits better",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Bigger cards for one or two books",
+      "text": "When you're reading just one or two books, Continue reading on a computer shows them as big cards with the cover, a Continue button and a soft glow in the book's colours, so the row no longer looks half empty."
+    },
+    {
+      "kind": "new",
+      "title": "Show all in Continue reading",
+      "text": "With more than six books on the go, Continue reading shows the six you opened last and a Show all button for the rest."
+    }
+  ]
+},
+{
   "id": "2026-12-15-reading-card",
   "date": "2026-12-15",
   "title": "A new reading streak card",

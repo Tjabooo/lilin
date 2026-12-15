@@ -1,4 +1,17 @@
 {
+  "2026-12-15-continue-reading-few": {
+    "title": "Fortsätt läsa passar bättre",
+    "items": {
+      "Bigger cards for one or two books": {
+        "title": "Större kort för en eller två böcker",
+        "text": "När du bara läser en eller två böcker visar Fortsätt läsa på datorn dem som stora kort med omslaget, en Fortsätt-knapp och ett mjukt sken i bokens färger, så raden inte ser halvtom ut längre."
+      },
+      "Show all in Continue reading": {
+        "title": "Visa alla i Fortsätt läsa",
+        "text": "Har du fler än sex böcker på gång visar Fortsätt läsa de sex du öppnade senast och en Visa alla-knapp för resten."
+      }
+    }
+  },
   "2026-12-15-reading-card": {
     "title": "Nytt kort för lässviten",
     "items": {
