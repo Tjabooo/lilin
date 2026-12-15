@@ -636,6 +636,15 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 .bk-track:focus-visible { outline: 2px solid color-mix(in srgb, var(--bulb) 60%, transparent); outline-offset: -2px; }
 @media (min-width: 1500px) { .bk-track { margin: 0; padding-inline: 0; scroll-padding-inline: 0; } }
 
+/* wider screens: a whole number of tiles per row, none cut off at the edge (ebi 12-15); phones keep a peek to swipe */
+@media (min-width: 700px) {
+  .bk-track { --n: 4; grid-auto-columns: calc((100% - (var(--n) - 1) * var(--s3)) / var(--n)); }
+  .bk-track.bk-track-coll { --n: 3; }
+}
+@media (min-width: 1000px) { .bk-track { --n: 5; } .bk-track.bk-track-coll { --n: 4; } }
+@media (min-width: 1200px) { .bk-track { --n: 6; } }
+@media (min-width: 1400px) { .bk-track { --n: 7; } .bk-track.bk-track-coll { --n: 5; } }
+
 /* the tile: a cover standing on a panel, title and author centred under it */
 .bk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 14vw, 190px), 1fr)); gap: var(--s4) var(--s3); }
 .bk-tile { position: relative; width: 100%; min-width: 0; display: flex; flex-direction: column; padding: 0; text-align: center; font: inherit; color: inherit;

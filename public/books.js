@@ -550,7 +550,15 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // A shelf that slides sideways: heading on the left, arrows on the right (they grey out at either end).
   function shelfOf(kicker, title, kids, { cls = '', all = null } = {}) {
     const track = h('ul', { class: `bk-track ${cls}`.trim(), tabindex: '0', 'aria-label': title }, kids.map((x) => h('li', {}, x)));
-    const step = (d) => track.scrollBy({ left: d * Math.max(240, track.clientWidth * 0.8), behavior: 'smooth' });
+    // A page at a time: as many whole tiles as fit.
+    const step = (d) => {
+      const li = track.firstElementChild;
+      const cs = getComputedStyle(track);
+      const gap = parseFloat(cs.columnGap) || 0;
+      const per = (li?.getBoundingClientRect().width || 200) + gap;
+      const room = track.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) + gap;
+      track.scrollBy({ left: d * Math.max(1, Math.floor(room / per + 0.01)) * per, behavior: 'smooth' });
+    };
     const prev = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Previous in {0}', title), onclick: () => step(-1) }, svg('prev'));
     const next = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Next in {0}', title), onclick: () => step(1) }, svg('next'));
     const sync = () => {
