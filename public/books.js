@@ -848,6 +848,70 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return h('div', { class: `bk-desc-wrap ${cls}`.trim() }, p, more);
   };
 
+  // The book sheet's Contents, laid out like a show's episode list: big numbers, chapters you've read dimmed with a
+  // tick, the one you're in lit in your colour with Continue, minutes per chapter from its words. Front and back
+  // matter (cover, copyright, acknowledgements…) sits small and unnumbered; "Part One" lines become dividers.
+  const EXTRA_RE = /^(?:cover|front ?cover|title(?: page)?|half[- ]title|copyright(?: page)?|(?:table of )?contents|dedication|epigraph|also by.*|other (?:books|titles) by.*|books by.*|by the same author|about the (?:author|authors|publisher)|acknowledge?ments?|praise(?: for.*)?|newsletter.*|sign up.*|landmarks|front ?matter|back ?matter|colophon|imprint|index|credits|teaser|excerpt.*|preview.*|reading group guide|discussion questions|start reading|omslag|titelsida|innehåll(?:sförteckning)?|upphovsrätt|tillägnan|tack|om författaren|av samma författare)$/i;
+  const NAMED_RE = /^(?:prologue|epilogue|foreword|preface|introduction|afterword|interlude|author'?s note|a note .*|coda|prolog|epilog|förord|efterord|inledning)\b/i;
+  const PART_RE = /^(?:part|book|volume|act|del|bok)\s+(?:[ivxlc]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|ett|två|tre|fyra|fem)\b/i;
+  function contentsList(d, p) {
+    const items = d.contents;
+    const reading = p && p.percent >= 1 && !p.done ? p.chapter : null;
+    // The entry you're in: the last one that starts at or before your chapter.
+    let hereIdx = -1;
+    if (reading != null) items.forEach((c, i) => { if (c.chapter <= reading) hereIdx = i; });
+    // Minutes: the chapters from this entry up to the next entry that starts in a later chapter (sub-sections of one
+    // file share it, so only the first of them gets a time).
+    const words = (d.chapters || []).map((c) => c.words || 0);
+    const mins = items.map((c, i) => {
+      if (items[i - 1]?.chapter === c.chapter) return 0;
+      const next = items.slice(i + 1).find((x) => x.chapter > c.chapter)?.chapter ?? words.length;
+      let w = 0;
+      for (let k = c.chapter; k < next; k++) w += words[k] || 0;
+      return w ? Math.max(1, Math.round(w / 240)) : 0;
+    });
+    let num = 0;
+    const rows = items.map((c, i) => {
+      const label = String(c.label || '').trim();
+      const kind = PART_RE.test(label) && label.length < 60 ? 'part' : EXTRA_RE.test(label) ? 'extra' : NAMED_RE.test(label) ? 'named' : 'ch';
+      let title = label, n = null;
+      if (kind === 'ch') {
+        n = ++num;
+        // "Chapter 7: The Long Night" → 07 + "The Long Night" (only when the book's own number agrees with ours)
+        const m = label.match(/^(?:chapter|kapitel|ch\.?)\s*(\d+)\s*[:.\-–—]\s*(.+)$/i);
+        if (m && Number(m[1]) === n) title = m[2];
+      }
+      const isHere = i === hereIdx;
+      const isRead = p?.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)));
+      const meta = [
+        isHere ? h('span', { class: 'bk-ch-cont' }, T('Continue here')) : isRead ? h('span', { class: 'bk-ch-read' }, svg('check'), T('Read')) : null,
+        mins[i] && kind !== 'extra' ? h('span', {}, T('{0} min', mins[i])) : null,
+      ].filter(Boolean);
+      const go = () => openReader(d, { chapter: c.chapter, frag: c.frag });
+      if (kind === 'part') return h('li', { class: 'bk-ch-part' }, h('button', { type: 'button', onclick: go }, label));
+      return h('li', {}, h('button', {
+        type: 'button', class: `bk-ch is-${kind}${isHere ? ' is-here' : ''}${isRead ? ' is-read' : ''}`, 'aria-current': isHere ? 'true' : null, onclick: go,
+      },
+      h('span', { class: 'bk-ch-n', 'aria-hidden': 'true' }, n != null ? String(n).padStart(2, '0') : ''),
+      h('span', { class: 'bk-ch-body' }, h('span', { class: 'bk-ch-t' }, title), meta.length ? h('span', { class: 'bk-ch-meta' }, meta) : null)));
+    });
+    // Where you are, at a glance: one cell per numbered chapter (only when there are few enough to read as cells).
+    const nums = items.map((c, i) => ({ c, i })).filter(({ c }) => { const l = String(c.label || '').trim(); return !(PART_RE.test(l) && l.length < 60) && !EXTRA_RE.test(l) && !NAMED_RE.test(l); });
+    const cells = p && p.percent >= 1 && nums.length >= 3 && nums.length <= 60 ? h('ol', { class: 'bk-cells', 'aria-hidden': 'true' }, nums.map(({ c, i }) =>
+      h('li', { class: i === hereIdx ? 'n' : (p.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)))) ? 'w' : null }))) : null;
+    const list = h('ol', { class: 'bk-toc bk-s-toc bk-chs' }, rows);
+    // Wide screens scroll the list inside its column: open it at the chapter you're in.
+    if (hereIdx > 2) requestAnimationFrame(() => {
+      const el = list.querySelector('.is-here');
+      if (el && list.scrollHeight > list.clientHeight + 4) list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top - 56;
+    });
+    const readN = nums.filter(({ c, i }) => p?.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)))).length;
+    return h('section', { class: 'bk-s-contents' },
+      h('h3', { class: 'bk-s-label' }, T('Contents'), h('span', { class: 'bk-count' }, String(num || items.length)),
+        p && p.percent >= 1 && num ? h('span', { class: 'bk-s-label-r' }, p.done ? T('All read') : T('{0} of {1} read', readN, num)) : null),
+      cells, list);
+  }
+
   // A book in the library: what it is, Read / Continue, its contents, download, delete.
   function openBook(b) {
     let d = null, err = null;
@@ -883,14 +947,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
           d.description ? h('h3', { class: 'bk-s-label' }, T('About this book')) : null,
           descBlock(d.description),
           h('dl', { class: 'bk-s-facts' }, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v))))));
-        const here = p && !p.done && p.percent >= 1 ? p.chapter : null;
-        const toc = d.contents.length ? h('section', { class: 'bk-s-contents' },
-          h('h3', { class: 'bk-s-label' }, T('Contents'), h('span', { class: 'bk-count' }, String(d.contents.length))),
-          h('ol', { class: 'bk-toc bk-s-toc' }, d.contents.map((c, i) => h('li', {}, h('button', {
-            type: 'button', class: here === c.chapter ? 'is-here' : null, 'aria-current': here === c.chapter ? 'true' : null,
-            onclick: () => openReader(d, { chapter: c.chapter, frag: c.frag }),
-          }, h('span', { class: 'bk-toc-n' }, String(i + 1).padStart(2, '0')), h('span', { class: 'bk-toc-t' }, c.label),
-            here === c.chapter ? h('span', { class: 'bk-toc-here' }, T('You’re here')) : null))))) : null;
+        const toc = d.contents.length ? contentsList(d, p) : null;
         kids.push(readWith(book, s, st));
         kids.push(h('div', { class: `bk-s-body bk-pad${toc ? '' : ' is-single'}` }, about, toc));
       }

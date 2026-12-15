@@ -1,4 +1,13 @@
 {
+  "2026-12-15-book-contents": {
+    "title": "En snyggare innehållsförteckning",
+    "items": {
+      "Book contents look like an episode list": {
+        "title": "Bokens innehåll ser ut som en avsnittslista",
+        "text": "En boks Innehåll ser nu ut som en series avsnittslista: stora kapitelnummer, hur många minuter varje kapitel tar, lästa kapitel nedtonade med en bock och det du är i markerat med Fortsätt här. En list överst visar hur långt du har kommit. Omslag, upphovsrättssidor och liknande ligger små i början och slutet, och Del ett, Del två … delar upp listan."
+      }
+    }
+  },
   "2026-12-15-book-covers": {
     "title": "Riktiga bokomslag",
     "items": {

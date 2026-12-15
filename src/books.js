@@ -439,7 +439,9 @@ export async function details(user, id) {
   const out = { ...card(row, user), description: row.description, language: row.language, canDelete: canDelete(user, row), chapters: [], contents: [] };
   if (row.format === 'pdf' || row.broken) return out;
   const book = await load(row);
-  out.chapters = book.chapters.map((c, i) => ({ title: c.title || null, size: c.size || 0, path: c.path || `#${i}` }));
+  // Words per chapter (the same plain text Who's this? reads, cached): the Contents list shows minutes from them.
+  const words = await textsOf(row.id, Infinity).then((t) => t.map((x) => (x.match(/\S+/g) || []).length)).catch(() => []);
+  out.chapters = book.chapters.map((c, i) => ({ title: c.title || null, size: c.size || 0, path: c.path || `#${i}`, words: words[i] ?? null }));
   out.contents = row.format === 'epub' ? book.contents : book.chapters.map((c, i) => ({ label: c.title, chapter: i, frag: null })).filter((c) => c.label);
   if (row.parts !== book.chapters.length) db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id);
   return out;

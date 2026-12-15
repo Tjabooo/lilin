@@ -1,5 +1,8 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // Books: the book sheet's Contents list (books.js contentsList)
+  "Continue here": "Fortsätt här",
+  "All read": "Allt läst",
   // Owners: Download from a card's peek (app.js cardDownload / openQuickDownload)
   "Looking for {0}…": "Letar efter {0} …",
   "Looking up the seasons…": "Hämtar säsongerna …",

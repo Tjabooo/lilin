@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-15-book-contents",
+  "date": "2026-12-15",
+  "title": "A nicer contents list",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Book contents look like an episode list",
+      "text": "A book's Contents now looks like a show's episode list: big chapter numbers, how many minutes each chapter takes, chapters you've read dimmed with a tick and the one you're in highlighted with Continue here. A strip on top shows how far through you are. Covers, copyright pages and the like sit small at the ends, and Part One, Part Two… split the list."
+    }
+  ]
+},
+{
   "id": "2026-12-15-book-covers",
   "date": "2026-12-15",
   "title": "Proper book covers",
