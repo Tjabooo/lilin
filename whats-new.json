@@ -1,5 +1,42 @@
 [
 {
+  "id": "2026-12-15-comics-front-page",
+  "date": "2026-12-15",
+  "title": "A tidier Comics page, with moods and your week",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Your week",
+      "text": "Follow a series and Comics guesses which day it usually comes out. Under Following, Your week shows Monday to Sunday with each series on its day, lit once this week's chapter is out, and the series itself says \"Usually out Thursdays\"."
+    },
+    {
+      "kind": "new",
+      "title": "Reading moods",
+      "text": "New rows by feeling instead of genre: Comfy reads, Pain (Punpun tier), Revenge arc, Survive this and Second chance. The genres are still under Browse."
+    },
+    {
+      "kind": "new",
+      "title": "Read it in one sitting",
+      "text": "A row of finished, well-loved series under 50 chapters, for when you want a whole story in one evening."
+    },
+    {
+      "kind": "improved",
+      "title": "Yours first",
+      "text": "Continue reading, Following and Popular on Lilin now come before the charts. Popular on Asura Scans is gone from All (it was the same series as Trending), and the big streak card is now one slim line that only shows up once you've read something."
+    },
+    {
+      "kind": "improved",
+      "title": "Quieter covers, clearer names",
+      "text": "Covers no longer each carry a MANHWA tag: the type is a small coloured dot under the title, and only on All. Series without an English title show their English name instead of romanized Korean or Japanese, and odd capitals are fixed. Finished series show their score."
+    },
+    {
+      "kind": "fix",
+      "title": "Latest updates in order",
+      "text": "Latest updates now lists the newest chapter first. A cover story whose picture is too small for a wide screen shows the sharp cover instead of blurry pixels, and the cover story counter just says 2 / 6."
+    }
+  ]
+},
+{
   "id": "2026-12-15-player-episodes",
   "date": "2026-12-15",
   "title": "Jump between episodes in the player",

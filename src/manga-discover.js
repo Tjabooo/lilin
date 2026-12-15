@@ -10,6 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { database } from './accounts.js';
 import { anilistQuery } from './anime.js';
+import { alTitle, niceTitle } from './comic-titles.js';
 import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, cacheDirOf, readerBusy } from './manga.js';
 
 const MIN = 60000;
@@ -48,36 +49,47 @@ export const GENRES = [
   { id: 'school', name: 'School life', asura: 'school-life', al: { tags: ['School'] } },
   { id: 'sports', name: 'Sports', asura: null, al: { genre: 'Sports' } },
 ];
-const genreById = (id) => GENRES.find((g) => g.id === id) || null;
+// Reading moods (ebi 12-15): rows by feeling instead of by genre. Not chips; only rows on the front pages.
+// rank: AniList's tag rank a series needs (higher = the tag is what the story is about).
+export const MOODS = [
+  { id: 'comfy', name: 'Comfy reads', lede: 'Low stakes, warm tea, nothing bad happens', al: { tags: ['Iyashikei'] } },
+  { id: 'pain', name: 'Pain (Punpun tier)', lede: 'Bring tissues. Maybe a therapist', al: { genre: 'Psychological', tags: ['Tragedy'], rank: 85 } },
+  { id: 'vengeance', name: 'Revenge arc', lede: 'They wronged the wrong person', al: { tags: ['Revenge'], rank: 80 } },
+  { id: 'survive', name: 'Survive this', lede: 'Death games and worse odds', al: { tags: ['Death Game', 'Survival'], rank: 70 } },
+  { id: 'redo', name: 'Second chance', lede: 'Back in time, doing it right this time', al: { tags: ['Time Manipulation', 'Time Loop'] } },
+];
+const genreById = (id) => GENRES.find((g) => g.id === id) || MOODS.find((g) => g.id === id) || null;
 
 // The page per type: the Top 10, then rows (row ids are self-describing, see parseRow), then the genre chips.
 // '' = everything.
 const PLAN = {
   '': {
     top: 'al:trending:any',
-    rows: ['asura:popular', 'al:trending:JP', 'al:trending:KR', 'al:trending:CN', 'al:trending:any:isekai', 'al:trending:any:romance',
-      'al:trending:any:regression', 'al:popular:any', 'al:trending:any:action', 'al:trending:any:comedy', 'al:finished:any'],
+    // no Popular on Asura Scans here (ebi 12-15: the same manhwa as Trending); moods instead of plain genre rows,
+    // the genres still have their blocks under Browse
+    rows: ['al:trending:JP', 'al:trending:KR', 'al:trending:CN', 'al:sitting:any', 'al:popular:any:comfy', 'al:trending:any:vengeance',
+      'al:popular:any:pain', 'al:trending:any:redo', 'al:popular:any', 'al:popular:any:survive', 'al:finished:any'],
     genres: ['isekai', 'romance', 'action', 'fantasy', 'regression', 'reincarnation', 'murim', 'dungeons', 'system', 'revenge', 'villainess',
       'comedy', 'drama', 'mystery', 'psychological', 'horror', 'supernatural', 'scifi', 'slice', 'school', 'sports'],
   },
   Manhwa: {
     top: 'asura:popular',
     rows: ['asura:popular', 'asura:rating', 'al:trending:KR', 'asura:genre:regression', 'asura:genre:murim', 'asura:genre:isekai',
-      'al:trending:KR:romance', 'asura:genre:dungeons', 'asura:genre:revenge', 'al:trending:KR:villainess', 'al:popular:KR', 'al:finished:KR'],
+      'al:trending:KR:romance', 'asura:genre:dungeons', 'asura:genre:revenge', 'al:trending:KR:villainess', 'al:sitting:KR', 'al:popular:KR:survive', 'al:popular:KR', 'al:finished:KR'],
     genres: ['regression', 'murim', 'isekai', 'romance', 'dungeons', 'system', 'revenge', 'reincarnation', 'villainess', 'action', 'fantasy',
       'comedy', 'drama', 'mystery', 'psychological', 'horror', 'school', 'supernatural', 'scifi', 'slice', 'sports'],
   },
   Manga: {
     top: 'al:trending:JP',
-    rows: ['al:trending:JP', 'al:popular:JP', 'al:rated:JP', 'al:trending:JP:isekai', 'al:trending:JP:romance', 'al:trending:JP:action',
-      'al:trending:JP:comedy', 'al:trending:JP:horror', 'al:trending:JP:slice', 'al:trending:JP:sports', 'al:finished:JP'],
+    rows: ['al:trending:JP', 'al:popular:JP', 'al:sitting:JP', 'al:rated:JP', 'al:popular:JP:comfy', 'al:trending:JP:isekai', 'al:trending:JP:romance',
+      'al:popular:JP:pain', 'al:trending:JP:action', 'al:trending:JP:comedy', 'al:popular:JP:survive', 'al:trending:JP:horror', 'al:trending:JP:sports', 'al:finished:JP'],
     genres: ['action', 'romance', 'comedy', 'isekai', 'fantasy', 'horror', 'mystery', 'psychological', 'slice', 'sports', 'school', 'drama',
       'supernatural', 'scifi', 'reincarnation', 'villainess', 'system', 'revenge', 'dungeons', 'regression', 'murim'],
   },
   Manhua: {
     top: 'al:trending:CN',
     rows: ['al:trending:CN', 'al:popular:CN', 'al:trending:CN:murim', 'al:trending:CN:isekai', 'al:trending:CN:romance', 'al:trending:CN:fantasy',
-      'al:trending:CN:action', 'al:rated:CN', 'al:finished:CN'],
+      'al:trending:CN:action', 'al:rated:CN', 'al:trending:CN:redo', 'al:finished:CN'],
     genres: ['murim', 'romance', 'fantasy', 'isekai', 'reincarnation', 'action', 'comedy', 'drama', 'system', 'revenge', 'villainess',
       'mystery', 'supernatural', 'school', 'regression', 'dungeons', 'horror', 'slice', 'scifi', 'psychological', 'sports'],
   },
@@ -86,7 +98,7 @@ export const kinds = () => Object.keys(PLAN).filter(Boolean);
 const planOf = (kind) => PLAN[kind] || PLAN[''];
 
 // "al:trending:JP:isekai" → { src: 'al', sort: 'trending', country: 'JP', genre }; "asura:genre:murim"; null if not one.
-const SORTS = ['trending', 'popular', 'rated', 'finished'];
+const SORTS = ['trending', 'popular', 'rated', 'finished', 'sitting'];
 export function parseRow(id) {
   const p = String(id || '').split(':');
   if (p[0] === 'asura') {
@@ -109,6 +121,7 @@ export function rowTitle(r) {
   if (r.sort === 'trending') return kind ? `Trending ${kind.toLowerCase()}` : 'Trending everywhere';
   if (r.sort === 'popular') return 'All-time favourites';
   if (r.sort === 'rated') return 'Top rated';
+  if (r.sort === 'sitting') return 'Read it in one sitting';
   return 'Finished, read it in one go';
 }
 // The row that shows a genre for a type (a chip, or a row's See all).
@@ -140,7 +153,7 @@ export function asuraCard(x) {
   const kind = { manhwa: 'Manhwa', manhua: 'Manhua', manga: 'Manga' }[String(x.type || '').toLowerCase()] || 'Manhwa';
   const last = (x.latest_chapters || [])[0];
   return {
-    key: `asura:${x.slug}`, title: x.title, kind, cover: art(x.cover), banner: art(x.banner, true),
+    key: `asura:${x.slug}`, title: niceTitle(x.title), kind, cover: art(x.cover), banner: art(x.banner, true),
     genres: (x.genres || []).map((g) => g.name).slice(0, 4), score: x.rating ? Math.round(x.rating * 10) / 10 : null,
     rank: x.popularity_rank || null, readers: x.bookmark_count || null, chapters: x.chapter_count || null, status: asuraStatus(x.status),
     latest: last ? { name: `Chapter ${last.number}`, date: Date.parse(last.published_at) || null } : null,
@@ -157,22 +170,25 @@ async function asuraRow(r, page = 1, per = 24) {
 // ---------- AniList ----------
 
 const AL_FIELDS = 'id title { english romaji } synonyms countryOfOrigin genres averageScore popularity status chapters startDate { year } coverImage { large color } bannerImage description(asHtml: false)';
-const AL_SORT = { trending: '[TRENDING_DESC, POPULARITY_DESC]', popular: 'POPULARITY_DESC', rated: 'SCORE_DESC', finished: 'SCORE_DESC' };
+const AL_SORT = { trending: '[TRENDING_DESC, POPULARITY_DESC]', popular: 'POPULARITY_DESC', rated: 'SCORE_DESC', finished: 'SCORE_DESC', sitting: 'POPULARITY_DESC' };
 function alArgs(r) {
   const a = ['type: MANGA', 'format_in: [MANGA]', 'isAdult: false', `sort: ${AL_SORT[r.sort]}`];
   if (r.country) a.push(`countryOfOrigin: "${r.country}"`);
   if (r.sort === 'rated') a.push('popularity_greater: 8000');
   if (r.sort === 'finished') a.push('status: FINISHED', 'popularity_greater: 15000');
+  // finished, short and loved: one evening's read (ebi 12-15)
+  if (r.sort === 'sitting') a.push('status: FINISHED', 'chapters_lesser: 51', 'averageScore_greater: 79', 'popularity_greater: 3000');
   if (r.genre?.al.genre) a.push(`genre: ${JSON.stringify(r.genre.al.genre)}`);
-  if (r.genre?.al.tags) a.push(`tag_in: ${JSON.stringify(r.genre.al.tags)}`, 'minimumTagRank: 60');
+  if (r.genre?.al.tags) a.push(`tag_in: ${JSON.stringify(r.genre.al.tags)}`, `minimumTagRank: ${r.genre.al.rank || 60}`);
   return a.join(', ');
 }
 const alStatus = (s) => ({ RELEASING: 'ongoing', FINISHED: 'completed', HIATUS: 'hiatus', CANCELLED: 'cancelled' })[s] || null;
 const latin = (t) => t && /^[\x20-\x7e’‘–—×]+$/.test(t);
 export function alCard(m) {
-  const titles = [m.title?.english, m.title?.romaji, ...(m.synonyms || []).filter(latin).slice(0, 4)].filter((t, i, a) => t && a.indexOf(t) === i);
+  const title = alTitle(m);
+  const titles = [m.title?.english, m.title?.romaji, title, ...(m.synonyms || []).filter(latin).slice(0, 4)].filter((t, i, a) => t && a.indexOf(t) === i);
   return {
-    key: `al:${m.id}`, title: m.title?.english || m.title?.romaji || '', kind: COUNTRY_KIND[m.countryOfOrigin] || 'Manga',
+    key: `al:${m.id}`, title, kind: COUNTRY_KIND[m.countryOfOrigin] || 'Manga',
     cover: art(m.coverImage?.large), banner: art(m.bannerImage, true), color: m.coverImage?.color || null,
     genres: (m.genres || []).slice(0, 4), score: m.averageScore ? Math.round(m.averageScore) / 10 : null, readers: m.popularity || null,
     chapters: m.chapters || null, status: alStatus(m.status), year: m.startDate?.year || null, desc: clean(m.description), src: 'AniList', titles,
@@ -232,11 +248,13 @@ async function loadPage(kind) {
   const top = (results.get(plan.top)?.items || []).slice(0, 24);
   // Rows overlap (a trending isekai is also trending): what an earlier row already led with moves to the back.
   const seen = new Set(top.map((c) => c.key));
-  const rows = plan.rows.filter((id) => id !== plan.top && results.get(id)?.items.length).map((id) => {
+  // a row of one or two covers looks broken (Second chance had one manhua): four or more, or the row stays out
+  const rows = plan.rows.filter((id) => id !== plan.top && (results.get(id)?.items.length || 0) >= 4).map((id) => {
     const items = results.get(id).items;
     const fresh = items.filter((c) => !seen.has(c.key)), again = items.filter((c) => seen.has(c.key));
     for (const c of fresh.slice(0, 8)) seen.add(c.key);
-    return { id, title: rowTitle(parseRow(id)), items: [...fresh, ...again] };
+    const pr = parseRow(id);
+    return { id, title: rowTitle(pr), lede: pr.genre?.lede || null, items: [...fresh, ...again] };
   });
   const hero = top.filter((c) => c.banner).slice(0, 6);
   return { kind, hero: hero.length >= 3 ? hero : top.slice(0, 6), top, topId: plan.top, topTitle: rowTitle(parseRow(plan.top)), rows, genres: plan.genres.map(genreById).filter(Boolean).map((g) => ({ id: g.id, name: g.name })) };
@@ -276,7 +294,7 @@ export async function discover(kind = '') {
   return {
     kind: k, genres: d.genres, topId: d.topId, topTitle: d.topTitle,
     hero: d.hero.map((c) => out(c, links)), top: d.top.map((c) => out(c, links)),
-    rows: d.rows.map((r) => ({ id: r.id, title: r.title, items: r.items.map((c) => out(c, links)) })),
+    rows: d.rows.map((r) => ({ id: r.id, title: r.title, lede: r.lede || null, items: r.items.map((c) => out(c, links)) })),
   };
 }
 

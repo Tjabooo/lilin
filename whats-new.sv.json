@@ -1,4 +1,33 @@
 {
+  "2026-12-15-comics-front-page": {
+    "title": "En städad Manga-sida, med stämningar och din vecka",
+    "items": {
+      "Your week": {
+        "title": "Din vecka",
+        "text": "Följ en serie så gissar Manga-fliken vilken dag den brukar komma. Under Följer visar Din vecka måndag till söndag med varje serie på sin dag, tänd när veckans kapitel är ute, och serien själv säger \"Brukar komma på torsdagar\"."
+      },
+      "Reading moods": {
+        "title": "Lässtämningar",
+        "text": "Nya rader efter känsla i stället för genre: Mysläsning, Smärta (Punpun-nivå), Hämndbåge, Överlev det här och En andra chans. Genrerna finns kvar under Bläddra."
+      },
+      "Read it in one sitting": {
+        "title": "Läs i ett svep",
+        "text": "En rad med avslutade, älskade serier under 50 kapitel, för när du vill ha en hel berättelse på en kväll."
+      },
+      "Yours first": {
+        "title": "Ditt först",
+        "text": "Fortsätt läsa, Följer och Populärt på Lilin kommer nu före topplistorna. Populärt på Asura Scans är borta från Alla (det var samma serier som Populärt den här veckan), och det stora svitkortet är nu en smal rad som bara syns när du har läst något."
+      },
+      "Quieter covers, clearer names": {
+        "title": "Lugnare omslag, tydligare namn",
+        "text": "Omslagen har inte längre var sin MANHWA-etikett: typen är en liten färgad prick under titeln, och bara under Alla. Serier utan engelsk titel visar sitt engelska namn i stället för koreanska eller japanska med latinska bokstäver, och konstiga versaler är rättade. Avslutade serier visar sitt betyg."
+      },
+      "Latest updates in order": {
+        "title": "Senast uppdaterat i ordning",
+        "text": "Senast uppdaterat visar nu det nyaste kapitlet först. En omslagsberättelse vars bild är för liten för en bred skärm visar det skarpa omslaget i stället för suddiga pixlar, och räknaren säger bara 2 / 6."
+      }
+    }
+  },
   "2026-12-15-player-episodes": {
     "title": "Hoppa mellan avsnitt i spelaren",
     "items": {

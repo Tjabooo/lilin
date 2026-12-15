@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { database, userById, restrictedIds, isRestricted } from './accounts.js';
 import { anilistQuery } from './anime.js';
+import { niceTitle } from './comic-titles.js';
 
 const MIN = 60000;
 const DAY_MS = 86400000;
@@ -195,7 +196,7 @@ const sourceById = async (id) => (await sources()).find((s) => s.id === String(i
 function card(m, source) {
   const name = source?.name || '';
   return {
-    id: m.id, title: m.title, source: name, sourceId: String(m.sourceId || source?.id || ''),
+    id: m.id, title: niceTitle(m.title), source: name, sourceId: String(m.sourceId || source?.id || ''),
     kind: kindFor(m, name), status: m.status && m.status !== 'UNKNOWN' ? m.status.toLowerCase() : null,
     cover: `/api/manga/cover/${m.id}`,
     recent: recent.get(m.id)?.chapters || (m.latestUploadedChapter ? [chapterOut(m.latestUploadedChapter)] : []),
@@ -371,7 +372,7 @@ export async function titlesOf(ids) {
 }
 async function cardsFor(ids) {
   if (!ids.length) return new Map();
-  const d = await gql(`query($ids: [Int!]) { mangas(filter: { id: { in: $ids } }) { nodes { ${CARD} chapters { nodes { id sourceOrder name chapterNumber scanlator isDownloaded } } } } }`, { ids });
+  const d = await gql(`query($ids: [Int!]) { mangas(filter: { id: { in: $ids } }) { nodes { ${CARD} chapters { nodes { id sourceOrder name chapterNumber scanlator isDownloaded uploadDate } } } } }`, { ids });
   const srcs = await sources().catch(() => []);
   const out = new Map();
   for (const m of d.mangas.nodes) {
@@ -428,7 +429,7 @@ async function shelf(user) {
   for (const f of followRows) {
     const c = cards.get(f.manga_id);
     if (!c) continue;
-    following.push({ ...slim(c), unread: unreadAfter(c.chapters, readsOf(user.id, f.manga_id)), total: c.chapters.length });
+    following.push({ ...slim(c), unread: unreadAfter(c.chapters, readsOf(user.id, f.manga_id)), total: c.chapters.length, rhythm: rhythmOf(c.chapters) });
   }
   following.sort((a, b) => (b.recent[0]?.date || 0) - (a.recent[0]?.date || 0));
   // Popular on Lilin: names are the other people behind each series (who liked it first, then who read it).
@@ -445,6 +446,32 @@ async function shelf(user) {
   return { reading: reading.slice(0, 16), following, popular };
 }
 const slim = ({ chapters, ...c }) => c;
+
+// Which weekday a series usually comes out (the Comics "Your week" calendar, ebi 12-15): from the upload dates of
+// its newest chapters. Weekly only: at least 4 release days in the last 10 weeks, about a week apart, most of them on
+// the same weekday. Sources that stamp every chapter with the day they were fetched give no rhythm (too few days).
+// → { day: 0-6 (Sunday = 0, server time), sure: share of releases on it, last: ms } or null.
+export function rhythmOf(chapters, now = Date.now()) {
+  const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  const days = new Map();
+  for (const c of chapters || []) {
+    const ms = Number(c.uploadDate) || 0;
+    if (ms > now - 70 * DAY_MS && ms <= now + DAY_MS) days.set(dayKey(ms), Math.max(days.get(dayKey(ms)) || 0, ms));
+  }
+  const when = [...days.values()].sort((a, b) => a - b).slice(-8);
+  if (when.length < 4) return null;
+  const gaps = when.slice(1).map((t, i) => (t - when[i]) / DAY_MS).sort((a, b) => a - b);
+  const mid = gaps[Math.floor(gaps.length / 2)];
+  if (mid < 5 || mid > 9) return null;
+  const count = [0, 0, 0, 0, 0, 0, 0];
+  when.forEach((t) => { count[new Date(t).getDay()]++; });
+  const day = count.indexOf(Math.max(...count));
+  const sure = count[day] / when.length;
+  if (sure < 0.6) return null;
+  // gone quiet for a month: not weekly any more
+  if (now - when[when.length - 1] > 30 * DAY_MS) return null;
+  return { day, sure: Math.round(sure * 100) / 100, last: when[when.length - 1] };
+}
 
 export async function browse(sourceId, type, page) {
   const s = await sourceById(sourceId);

@@ -6,8 +6,8 @@
 // app.js passes in its helpers; this file owns its own DOM and state. The series sheet and the reader are overlays
 // (pushOverlay), so Back closes them like any other sheet.
 import { T, locale } from './i18n.js';
-import { localDay } from './book-reader.js';
-import { readingCard, yearTop, biggestDay } from './reading-card.js';
+import { localDay, duration } from './book-reader.js';
+import { yearTop, biggestDay } from './reading-card.js';
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
@@ -249,19 +249,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   const ofKind = (items) => (kind ? items.filter((m) => m.kind === kind) : items);
   const unsure = (items) => items.filter((m) => !m.kind).length;
 
-  // The comics reading card: streak, this week, this year (comic time only; books have their own on the Books tab).
+  // The comics streak (streakLine): streak, this week, this year (comic time only; books have their own on the Books tab).
   let stats = null, statsAt = 0;
   function loadStats(force = false) {
     if (!force && stats && Date.now() - statsAt < 60000) return;
     statsAt = Date.now();
     api(`/api/reading/stats?kind=comic&today=${localDay()}`).then((x) => { stats = x; if (active && !query) render(); }).catch(() => {});
-  }
-  function comicsCard() {
-    if (!stats) return null;
-    return readingCard(h, stats, {
-      sub: [stats.chapters ? (stats.chapters === 1 ? T('1 chapter in {0}', stats.year) : T('{0} chapters in {1}', stats.chapters, stats.year)) : null],
-      buttons: [h('button', { type: 'button', class: 'chip', onclick: () => openComicsYear() }, T('Your year in comics'))],
-    });
   }
   // The year in comics: time, chapters, the series read most, the longest streak and the biggest day.
   let yearEl = null;
@@ -445,7 +438,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const out = [];
     if (!e?.error) out.push(h('div', { class: 'mg-skel-hero' }));
     if (shelf.reading.length) out.push(shelfGrid('reading', T('Continue reading'), shelf.reading, (m) => continueCard(m)));
-    const rc = comicsCard(); if (rc) out.push(rc);
+    const sl = streakLine(); if (sl) out.push(sl);
     if (shelf.following.length) out.push(rail(T('Following'), shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null))));
     if (shelf.popular?.length) out.push(rail(T('Popular on Lilin'), shelf.popular.map((m) => posterCard(m, m.youLiked ? '♥' : null))));
     if (e?.error) out.push(h('p', { class: 'mg-note' }, e.error));
@@ -470,7 +463,6 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
   const osCover = (m, cls = '') => h('span', { class: `os-cover ${cls}`.trim() },
     h('span', { class: 'os-cover-empty', 'aria-hidden': 'true' }, m.title),
     m.cover ? h('img', { src: m.cover, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.remove(); } }) : null);
-  const ISSUE_ONE = Date.UTC(2026, 11, 13); // the day Comics opened: issue No. 1
   const ago = (ms) => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? T('just now') : m < 60 ? T('{0} min ago', m) : T('{0} h ago', Math.round(m / 60)); };
   const chNo = (c) => (c.number != null ? `${T('Ch')} ${c.number}` : shortName(c.name));
   const shortWhen = (ms) => {
@@ -515,19 +507,26 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const topKeys = new Set(dd.top.slice(0, TREND_MAX).map((m) => titleKey(m.title)));
     const hero = coverStories(dd, topKeys);
     if (hero?.length) out.push(osHero(hero), osDateline(hero[osHeroAt % hero.length] || hero[0]));
+    // Order (ebi 12-15): yours first (Continue, the slim streak line, Following and its week), then what people on
+    // Lilin read, then the charts every manga site has, then the moods and the rest.
     if (shelf.reading.length) {
       const r = osRail(shelf.reading.map((m) => continueCard(m)), T('Continue reading'));
       out.push(h('section', { class: 'os-sec' }, osHead('続き', T('Continue reading'), { lede: T('Right where you left off'), actions: [r.arrows] }), r.ul));
     }
-    const rc = comicsCard();
-    if (rc) out.push(h('section', { class: 'os-sec os-you' }, rc));
-    out.push(h('div', { class: 'os-split' }, osTrending(dd) || h('div'), h('aside', { class: 'os-side' }, osLatest(shelf), osFinished(dd))));
+    const streak = streakLine();
+    if (streak) out.push(streak);
     if (shelf.following.length) {
-      const r = osRail(shelf.following.map((m) => osPoster(m, { corner: m.unread ? T('{0} new', m.unread) : null, hot: Boolean(m.unread), sub: m.recent?.[0] ? chNo(m.recent[0]) : null })), T('Following'));
+      const r = osRail(shelf.following.map((m) => osPoster(m, {
+        corner: m.unread ? T('{0} new', m.unread) : null, hot: Boolean(m.unread),
+        sub: !m.unread && m.rhythm ? h('span', { class: 'os-mine' }, usually(m.rhythm.day)) : m.recent?.[0] ? chNo(m.recent[0]) : null,
+      })), T('Following'));
       out.push(h('section', { class: 'os-sec' }, osHead('愛読', T('Following'), { lede: T('New chapters download by themselves'), actions: [r.arrows] }), r.ul));
+      const wk = yourWeek(shelf.following);
+      if (wk) out.push(wk);
     }
     const pop = popularOnLilin(shelf);
     if (pop) out.push(pop);
+    out.push(h('div', { class: 'os-split' }, osTrending(dd) || h('div'), h('aside', { class: 'os-side' }, osLatest(shelf), osFinished(dd))));
     // (the ranked Top 10 row is gone: the same ten now lead the page as Trending this week)
     // A row that also has this week's top 10 (Overgeared from AniList and again from Asura) shows them last.
     const later = (r) => ({ ...r, items: [...r.items.filter((m) => !topKeys.has(titleKey(m.title))), ...r.items.filter((m) => topKeys.has(titleKey(m.title)))] });
@@ -541,9 +540,68 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return out;
   }
 
+  // The reading streak as one slim line instead of the big Books-style card (ebi 12-15: "less imposing"). Nothing
+  // at all until there's reading to show; the whole line opens Your year in comics.
+  function streakLine() {
+    if (!stats || (!stats.streak && (stats.secs || 0) < 60)) return null;
+    const week = stats.week || [];
+    const top = Math.max(600, ...week.map((x) => x.secs));
+    const mins = (secs) => Math.round((secs || 0) / 60);
+    const bits = [
+      stats.today >= 60 ? T('{0} today', duration(mins(stats.today))) : stats.streak ? T('Read a little today to keep it') : null,
+      stats.chapters ? (stats.chapters === 1 ? T('1 chapter in {0}', stats.year) : T('{0} chapters in {1}', stats.chapters, stats.year)) : null,
+    ].filter(Boolean);
+    return h('button', { type: 'button', class: `os-streak${stats.streak ? ' on' : ''}`, onclick: () => openComicsYear(), 'aria-label': T('Your year in comics') },
+      h('b', { class: 'os-streak-n' }, stats.streak ? (stats.streak === 1 ? T('1 day in a row') : T('{0} days in a row', stats.streak)) : T('No streak right now')),
+      bits.map((x) => h('span', { class: 'os-streak-bit' }, x)),
+      h('span', { class: 'os-streak-week', 'aria-hidden': 'true' }, week.map((x) => h('i', { class: x.secs >= 60 ? 'on' : null, style: `height:${Math.max(x.secs ? 25 : 12, Math.round((x.secs / top) * 100))}%` }))),
+      h('span', { class: 'os-streak-go' }, h('span', { class: 'os-streak-go-text' }, T('Your year')), svg('next')));
+  }
+
+  // Release days (ebi 12-15): the server guesses a followed series' weekday from its last chapters (src/manga.js
+  // rhythmOf). "Usually out Thursdays" under its cover, and Your week: this week Monday to Sunday with each series on
+  // its day, lit once this week's chapter is out.
+  const weekdayName = (d, style = 'long') => new Date(2026, 11, 13 + d).toLocaleDateString(locale, { weekday: style });
+  const usually = (d) => T('Usually out {0}s', weekdayName(d));
+  function yourWeek(following) {
+    const due = following.filter((m) => m.rhythm);
+    if (!due.length) return null;
+    const now = new Date();
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+    const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
+    const todayAt = (now.getDay() + 6) % 7;
+    const cells = days.map((d, i) => {
+      const here = due.filter((m) => m.rhythm.day === d.getDay());
+      const state = (m) => ((m.recent?.[0]?.date || 0) >= monday.getTime() ? 'out' : i < todayAt ? 'late' : 'due');
+      const shown = here.slice(0, 3), more = here.length - shown.length;
+      return h('li', { class: `os-wk-day${i === todayAt ? ' today' : ''}${i < todayAt ? ' past' : ''}` },
+        h('span', { class: 'os-wk-head' }, h('b', {}, weekdayName(d.getDay(), 'short')), h('small', {}, String(d.getDate()))),
+        h('span', { class: 'os-wk-list' }, shown.map((m) => {
+          const st = state(m);
+          const tip = `${m.title}: ${st === 'out' ? T('out this week') : st === 'late' ? T('not out yet') : T('expected')}`;
+          return h('button', { type: 'button', class: `os-wk-item ${st}`, title: tip, 'aria-label': tip, onclick: () => openSeries(m) }, osCover(m), h('span', { class: 'os-wk-name' }, m.title));
+        }), more > 0 ? h('small', { class: 'os-wk-more' }, `+${more}`) : null));
+    });
+    return h('section', { class: 'os-sec os-week' },
+      osHead('今週', T('Your week'), { lede: T('When the series you follow usually come out. Lit = out this week') }),
+      h('ol', { class: 'os-wk', 'aria-label': T('Your week') }, cells));
+  }
+
   // The cover story: one big slide at a time, a dock of thumbnails in the corner, turning by itself.
   // Kept across redraws (the page redraws while chapters fill in): a slide stays its full 8 s whatever happens.
   const HERO_MS = 8000;
+  // A banner much narrower than the slide is blown-up pixels (Centuria, ebi 12-15): that slide falls back to the
+  // blurred cover with the sharp cover on top, as slides without a banner do.
+  function lowRes(e) {
+    const img = e.target, slide = img.closest('.os-slide');
+    const box = slide?.getBoundingClientRect().width || 0;
+    if (!slide || !box || img.naturalWidth >= box * 0.75) return;
+    const cover = slide.querySelector('.os-slide-cover');
+    slide.classList.remove('has-banner');
+    img.onload = null;
+    img.classList.add('blur');
+    if (cover?.src) img.src = cover.src;
+  }
   let osHeroAt = 0, osHeroPaused = false, osHeroTimer = null, osHeroDue = 0;
   function osHero(items) {
     items = items.slice(0, 6);
@@ -552,7 +610,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // (a banner blown up to a phone-shaped box is just blurry pixels; ebi 12-14).
     const slides = items.map((m, i) => h('article', { class: `os-slide${m.banner ? ' has-banner' : ''}`, 'aria-hidden': String(i !== osHeroAt), 'aria-label': m.title },
       h('span', { class: 'os-slide-art' },
-        m.banner ? h('img', { class: 'os-slide-bg', src: m.banner, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' })
+        m.banner ? h('img', { class: 'os-slide-bg', src: m.banner, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async', onload: lowRes })
           : h('img', { class: 'os-slide-bg blur', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' }),
         h('img', { class: 'os-slide-cover', src: m.cover, alt: '', loading: i ? 'lazy' : 'eager', decoding: 'async' })),
       h('div', { class: 'os-slide-body' },
@@ -576,7 +634,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('div', { class: 'os-thumbs' }, thumbs),
         pause,
         h('button', { type: 'button', class: 'os-dock-btn', 'aria-label': T('Previous'), onclick: () => go(osHeroAt - 1) }, svg('prev')),
-        h('span', { class: 'os-dock-no' }, `${T('No.')} `, no),
+        h('span', { class: 'os-dock-no' }, no, h('span', {}, ` / ${items.length}`)),
         h('button', { type: 'button', class: 'os-dock-btn', 'aria-label': T('Next'), onclick: () => go(osHeroAt + 1) }, svg('next'))));
     function sync(restart = false) {
       slides.forEach((s, i) => { s.setAttribute('aria-hidden', String(i !== osHeroAt)); s.querySelectorAll('button').forEach((b) => { if (i === osHeroAt) b.removeAttribute('tabindex'); else b.tabIndex = -1; }); });
@@ -608,13 +666,12 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   function osDateline(m) {
     const now = new Date();
-    const issue = Math.max(1, Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - ISSUE_ONE) / DAY) + 1);
     const date = now.toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
     const n = data.sources.length;
     return h('div', { class: 'os-dateline-top' },
       h('p', { class: 'os-cover-line' },
         h('span', {}, h('b', {}, T('Cover story')), h('span', {}, m.title)),
-        h('span', {}, `${T('Today’s issue')} `, h('b', { class: 'os-accent' }, `${T('No.')} ${issue}`), `, ${date}`)),
+        h('span', {}, date)),
       h('p', { class: 'os-facts' },
         [n === 1 ? T('1 source') : T('{0} sources', n), T('Manga, manhwa and manhua'), T('Charts from Asura Scans and AniList'),
           data.shelf?.following?.length ? T('{0} following', data.shelf.following.length) : null].filter(Boolean).map((x) => h('span', {}, x)),
@@ -707,7 +764,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const following = new Set(shelf.following.map((m) => m.id));
     let items = ofKind([...data.latest, ...moreLatest]);
     if (osScope === 'following') items = items.filter((m) => following.has(m.id));
-    items = items.slice(0, 8);
+    // newest chapter first: the sources' own order put 1d above 7m (ebi 12-15); undated ones last, in source order
+    items = items.map((m, i) => ({ m, i, t: m.recent?.[0]?.date || 0 })).sort((a, b) => b.t - a.t || a.i - b.i).map((x) => x.m).slice(0, 8);
     const scope = h('span', { class: 'os-switch', role: 'group', 'aria-label': T('Latest updates') },
       [['all', T('Everything')], ['following', T('Following')]].map(([v, label]) => h('button', {
         type: 'button', class: 'os-switch-tab', 'aria-pressed': String(osScope === v), onclick: () => { osScope = v; render(); },
@@ -726,14 +784,15 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }))
       : h('p', { class: 'os-none' }, osScope === 'following' ? T('Nothing new from the series you follow right now.') : loading ? T('Loading…') : T('Nothing new right now.'));
     return h('section', { class: 'os-side-block' },
-      osHead('新着', T('Latest updates'), { lede: T('Updated {0}', ago(loadedAt || Date.now())), actions: [seeAll(null, () => openList({ latest: true, title: T('Latest updates') }))] }),
+      osHead('新着', T('Latest updates'), { lede: T('Newest first · checked {0}', ago(loadedAt || Date.now())), actions: [seeAll(null, () => openList({ latest: true, title: T('Latest updates') }))] }),
       h('div', { class: 'os-dateline os-side-dateline' }, scope),
       data.down?.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', data.down.join(', '))) : null,
       body);
   }
   const fresh = (c) => c?.date && Date.now() - c.date < DAY;
   function osFinished(dd) {
-    const items = pool(dd).filter((m) => m.status === 'completed' && (!kind || m.kind === kind)).slice(0, 6);
+    const short = new Set(dd.rows.filter((r) => r.id.startsWith('al:sitting:')).flatMap((r) => r.items.map((m) => titleKey(m.title))));
+    const items = pool(dd).filter((m) => m.status === 'completed' && (!kind || m.kind === kind) && !short.has(titleKey(m.title))).slice(0, 6);
     if (!items.length) return null;
     return h('section', { class: 'os-side-block' },
       osHead('完結', T('Finished series'), { lede: T('Start to finish, nothing to wait for') }),
@@ -743,7 +802,8 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
           osCover(m, 'os-texture-thumb'),
           h('span', { class: 'os-texture-text' },
             h('span', { class: 'os-texture-title' }, m.title),
-            h('span', { class: 'os-texture-meta' }, badge(m.kind), m.chapters ? T('{0} chapters', m.chapters) : m.score ? `★ ${m.score.toFixed(1)}` : null)))))));
+            h('span', { class: 'os-texture-meta' }, typeTag(m.kind),
+              [m.chapters ? T('{0} chapters', m.chapters) : null, m.score ? `★ ${m.score.toFixed(1)}` : null].filter(Boolean).map((x) => h('span', {}, x)))))))));
   }
 
   // A sideways row with its own arrows (a mouse wheel can't scroll sideways).
@@ -781,17 +841,21 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
     r.ul.classList.add('os-pop');
     return h('section', { class: 'os-sec' }, osHead('好評', T('Popular on Lilin'), { lede: T('What people here like and read'), actions: [r.arrows] }), r.ul);
   }
+  // The type used to sit on every cover as a black MANHWA tag (ebi 12-15: nine in a row said nothing). Now it's a
+  // coloured dot and the word in the grey line under the title, on All only (a type tab is all one type).
+  const typeTag = (k) => (k && !kind ? h('span', { class: `os-type os-type-${k.toLowerCase()}` }, T(k)) : null);
   function osPoster(m, { corner = null, hot = false, sub = null, plain = false } = {}) {
     const mark = shelfMark(m.id);
+    const line = [m.score ? `★ ${m.score.toFixed(1)}` : null, m.genres?.[0] ? T(m.genres[0]) : null].filter(Boolean).join(' · ');
     return h('button', { type: 'button', class: 'os-poster', title: m.title, onclick: () => openSeries(m) },
       h('span', { class: 'os-art' }, osCover(m),
-        plain ? null : h('span', { class: 'os-corner tl' }, badge(m.kind)),
         !plain && (corner || mark || m.chapters) ? h('span', { class: `os-corner br${hot ? ' hot' : ''}` }, h('b', { class: 'os-badge plain' }, corner || mark || `${T('Ch')} ${m.chapters}`)) : null),
       h('span', { class: 'os-title' }, m.title),
-      h('span', { class: 'os-sub' }, sub || [m.score ? `★ ${m.score.toFixed(1)}` : null, m.genres?.[0] ? T(m.genres[0]) : null].filter(Boolean).join(' · ') || m.source || ''));
+      h('span', { class: 'os-sub' }, sub || (line || typeTag(m.kind) ? [typeTag(m.kind), line ? h('span', {}, line) : null] : m.source || '')));
   }
-  const ROW_STAMP = (id) => (/rat/.test(id) ? '評価' : /trending/.test(id) ? '注目' : /finished/.test(id) ? '完結' : /genre|:[a-z]+$/.test(id) && !/:(JP|KR|CN|any)$/.test(id) ? '特集' : '人気');
-  const ROW_LEDE = (id) => (id.startsWith('asura:') ? T('From Asura Scans') : id.startsWith('al:') ? T('From AniList readers') : null);
+  const MOOD_STAMP = { comfy: '癒し', pain: '悲劇', vengeance: '復讐', survive: '生存', redo: '再起' };
+  const ROW_STAMP = (id) => (MOOD_STAMP[id.split(':')[3]] || (/sitting/.test(id) ? '一気' : null) || (/rat/.test(id) ? '評価' : /trending/.test(id) ? '注目' : /finished/.test(id) ? '完結' : /genre|:[a-z]+$/.test(id) && !/:(JP|KR|CN|any)$/.test(id) ? '特集' : '人気'));
+  const ROW_LEDE = (id) => (id.startsWith('al:sitting:') ? T('Finished, under 50 chapters, and loved') : id.startsWith('asura:') ? T('From Asura Scans') : id.startsWith('al:') ? T('From AniList readers') : null);
   function osRow(r, st = null, ranked = false) {
     const title = T(r.title);
     const cards = r.items.map((m, i) => (ranked
@@ -799,7 +863,7 @@ export function createManga({ h, api, jsonPost, toast, root, pushOverlay, closeT
       : osPoster(m, { sub: mineLine(m) })));
     const row = osRail(cards, title);
     return h('section', { class: 'os-sec' },
-      osHead(st || ROW_STAMP(r.id), ranked ? `${T('Top 10')} · ${title}` : title, { lede: ROW_LEDE(r.id), actions: [row.arrows, seeAll(null, () => openList({ id: r.id, title }))] }),
+      osHead(st || ROW_STAMP(r.id), ranked ? `${T('Top 10')} · ${title}` : title, { lede: r.lede ? T(r.lede) : ROW_LEDE(r.id), actions: [row.arrows, seeAll(null, () => openList({ id: r.id, title }))] }),
       row.ul);
   }
 
