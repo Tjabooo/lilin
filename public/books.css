@@ -157,6 +157,34 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 }
 .bk-s-top > .bk-sheet-close { left: max(var(--gutter), 12px, calc(50vw - 550px + var(--gutter))); }
 .bk-s-hero .bk-cover-lg { box-shadow: 0 18px 50px rgb(0 0 0 / .55), 0 2px 8px rgb(0 0 0 / .35); }
+/* Big screens: the book opens as a pop-out like a film's page (#sheet in style.css): a rounded panel over the dimmed
+   page, a picture band on top (the cover blown up) with the sharp cover and title sitting over its lower edge. Clicking
+   the dimmed page around it closes it (openSheet). Phones keep the full-screen sheet. */
+@keyframes bk-pop-in { from { opacity: 0; transform: translateY(28px) scale(.985); } }
+@keyframes bk-dim-in { from { background-color: transparent; } }
+@media (min-width: 900px) {
+  .bk-sheet { padding: 28px 0 40px; background: rgb(var(--picture-dark) / .62); animation: bk-dim-in var(--d-3) var(--ease-out); }
+  :root[data-scheme="light"] .bk-sheet { background: rgb(40 28 20 / .42); }
+  .bk-sheet-inner {
+    --bk-card-pad: clamp(28px, 4vw, 56px);
+    width: min(1180px, 94vw); max-width: none; padding-bottom: var(--s7);
+    background: var(--velvet); border-radius: var(--r-lg); box-shadow: var(--e3); overflow: clip;
+    animation: bk-pop-in var(--d-3) var(--ease-out);
+  }
+  .bk-sheet-inner .bk-pad, .bk-sheet-inner .bk-desc-wrap { padding-inline: var(--bk-card-pad); }
+  .bk-sheet-inner .bk-pad .bk-desc-wrap { padding-inline: 0; }
+  .bk-s-top { margin-inline: 0; min-height: 0; padding: min(36vh, 330px) var(--bk-card-pad) var(--s5); }
+  .bk-s-bg { filter: blur(12px) saturate(1.2) brightness(.82); -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 92%); mask-image: linear-gradient(to bottom, #000 40%, transparent 92%); }
+  .bk-s-top::after {
+    background:
+      linear-gradient(to bottom, rgb(0 0 0 / .3), transparent 25%),
+      linear-gradient(90deg, color-mix(in srgb, var(--velvet) 70%, transparent) 0%, transparent 60%),
+      linear-gradient(to bottom, transparent 40%, var(--velvet) 92%);
+  }
+  .bk-s-top > .bk-sheet-close { top: 16px; left: 16px; }
+  .bk-s-hero .bk-cover-lg { width: clamp(150px, 15vw, 200px); }
+}
+@media (min-width: 900px) and (prefers-reduced-motion: reduce) { .bk-sheet, .bk-sheet-inner { animation: none; } }
 .bk-sheet-close {
   position: absolute; z-index: 2; top: calc(var(--safe-top) + 12px); left: max(var(--gutter), 12px);
   width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
@@ -913,6 +941,10 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
 @media (min-width: 1000px) {
   .bk-lib-top { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-rows: auto auto auto; gap: 0 var(--s4); align-items: start; }
   .bk-lib-top > :only-child { grid-column: 1 / -1; }
+  /* the reading card sits under the Continue reading heading, level with the books (ebi 12-15): the section's
+     heading / cards / Show all share the row lines with the card (subgrid), the card takes the cards' row */
+  .bk-lib-top > .bk-section:not(:only-child) { grid-row: 1 / span 3; display: grid; grid-template-rows: subgrid; }
+  .bk-lib-top > .bk-section + .rc { grid-row: 2; }
   .bk-lib-top .bk-cont { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); overflow: visible; margin: 0; padding: 0; }
   /* one or two books: big cards (cover, title, Continue) as tall as the reading card beside them */
   .bk-lib-top:has(.bk-cont.few) > .rc { align-self: stretch; }
@@ -934,7 +966,3 @@ html.bk-lock, html.bk-lock body { overflow: hidden; }
   .bk-cont.few .bk-cont-pct { margin-top: 10px; font-size: 13px; }
   .bk-cont.few .bk-cont-go { display: inline-flex; justify-self: start; margin-top: 12px; pointer-events: none; }
 }
-  /* the reading card sits under the Continue reading heading, level with the books (ebi 12-15): the section's
-     heading / cards / Show all share the row lines with the card (subgrid), the card takes the cards' row */
-  .bk-lib-top > .bk-section:not(:only-child) { grid-row: 1 / span 3; display: grid; grid-template-rows: subgrid; }
-  .bk-lib-top > .bk-section + .rc { grid-row: 2; }

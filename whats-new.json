@@ -70,7 +70,7 @@
     {
       "kind": "improved",
       "title": "Book pages look like film pages",
-      "text": "Opening a book now looks like opening a film or show: its cover fills the whole top of the page as a backdrop that fades into the page, with the title and buttons over it, instead of a dim box."
+      "text": "Opening a book now looks like opening a film or show: on a computer it pops out as a panel over the page, with the cover blown up as a picture across the top and the title and buttons over it. Click outside it to close. On phones the cover fills the top of the page."
     }
   ]
 },

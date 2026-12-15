@@ -861,6 +861,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function openSheet(build) {
     closeSheetNow();
     const el = h('div', { class: 'bk-sheet', role: 'dialog', 'aria-modal': 'true' });
+    // On big screens the sheet is a pop-out panel: a click on the dimmed page around it closes it, like a film's page.
+    el.addEventListener('click', (e) => { if (e.target === el) closeTopOverlay(); });
     const s = { el, render: null };
     sheet = s;
     document.body.append(el);

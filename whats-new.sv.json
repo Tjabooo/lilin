@@ -52,7 +52,7 @@
     "items": {
       "Book pages look like film pages": {
         "title": "Boksidor ser ut som filmsidor",
-        "text": "När du öppnar en bok ser det nu ut som när du öppnar en film eller serie: omslaget fyller hela toppen av sidan som bakgrund och tonar ut i sidan, med titeln och knapparna ovanpå, i stället för en mörk ruta."
+        "text": "När du öppnar en bok ser det nu ut som när du öppnar en film eller serie: på en dator dyker den upp som en panel över sidan, med omslaget förstorat som en bild överst och titeln och knapparna ovanpå. Klicka utanför för att stänga. På mobilen fyller omslaget toppen av sidan."
       }
     }
   },
