@@ -1,0 +1,98 @@
+// Editor (src/editor.js): output sizes, Fill crops, what a saved project may hold, and the ffmpeg graph.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { outputSize, fillCrop, cleanProject, planRender, rotationOf, playableInBrowsers, TONEMAP } from '../src/editor.js';
+
+test('output sizes follow the shape, short side = the chosen size', () => {
+  assert.deepEqual(outputSize('16:9', 1080), { w: 1920, h: 1080 });
+  assert.deepEqual(outputSize('9:16', 1080), { w: 1080, h: 1920 });
+  assert.deepEqual(outputSize('1:1', 720), { w: 720, h: 720 });
+  assert.deepEqual(outputSize('4:5', 1080), { w: 1080, h: 1350 });
+  assert.deepEqual(outputSize('nonsense', 1440), { w: 2560, h: 1440 });
+});
+
+test('Fill crops the biggest piece of the shape, zoomed and slid, in even pixels', () => {
+  assert.deepEqual(fillCrop(2560, 1440, 9 / 16), { w: 810, h: 1440, x: 876, y: 0 });
+  assert.deepEqual(fillCrop(2560, 1440, 9 / 16, { zoom: 1, x: 0, y: 0.5 }), { w: 810, h: 1440, x: 0, y: 0 });
+  assert.deepEqual(fillCrop(2560, 1440, 9 / 16, { zoom: 1, x: 1, y: 0.5 }), { w: 810, h: 1440, x: 1750, y: 0 });
+  const z = fillCrop(2560, 1440, 16 / 9, { zoom: 2, x: 0.5, y: 0.5 });
+  assert.deepEqual(z, { w: 1280, h: 720, x: 640, y: 360 });
+});
+
+test('a saved project keeps only what it may hold, clamped', () => {
+  const p = cleanProject({ name: '  My edit  ', aspect: '9:16', res: 999, fps: 50, quality: 'ultra', clipVolume: 9,
+    video: [{ clip: 'bad id' }, { clip: 'AbCdEfGhIjKlMnOp', in: 5, out: 2, framing: { mode: 'fit', zoom: 40 }, tracks: { 1: 5, x: 1 }, extra: 1 }],
+    lanes: [{ items: [{ audio: 'nope' }, { audio: 'a1b2c3d4e5f6', at: -3, in: 1, out: 4, fadeIn: 99 }] }] }, { id: 'abc', created: 1 });
+  assert.equal(p.name, 'My edit');
+  assert.equal(p.aspect, '9:16');
+  assert.equal(p.res, 1080);
+  assert.equal(p.fps, 60);
+  assert.equal(p.quality, 'best');
+  assert.equal(p.clipVolume, 2);
+  assert.equal(p.video.length, 1);
+  const v = p.video[0];
+  assert.ok(v.out > v.in);
+  assert.equal(v.framing.mode, 'fit');
+  assert.equal(v.framing.zoom, 6);
+  assert.deepEqual(v.tracks, { 1: 2 });
+  assert.equal(v.extra, undefined);
+  assert.equal(p.lanes[0].items.length, 1);
+  assert.equal(p.lanes[0].items[0].at, 0);
+  assert.equal(p.lanes[0].items[0].fadeIn, 30);
+  assert.equal(p.lanes[0].name, 'Music 1');
+});
+
+test('phone videos: rotation and what browsers can play', () => {
+  assert.equal(rotationOf({ side_data_list: [{ rotation: -90 }] }), -90);
+  assert.equal(rotationOf({ tags: { rotate: '90' } }), 90);
+  assert.equal(playableInBrowsers({ codec_name: 'h264', pix_fmt: 'yuv420p' }), true);
+  assert.equal(playableInBrowsers({ codec_name: 'hevc', pix_fmt: 'yuv420p' }), false);
+  assert.equal(playableInBrowsers({ codec_name: 'av1', pix_fmt: 'yuv420p10le', color_transfer: 'arib-std-b67' }), false);
+  assert.equal(playableInBrowsers({ codec_name: 'h264', pix_fmt: 'yuv420p10le' }), false);
+});
+
+const TRACKS = [{ index: 0, mix: true, label: 'Mix' }, { index: 1, mix: false, label: 'Game' }, { index: 2, mix: false, label: 'Friends' }, { index: 3, mix: false, label: 'You', mic: true }];
+const base = (over = {}) => cleanProject({ aspect: '9:16', res: 1080, fps: 60, quality: 'high', ...over }, { id: 'abc', created: 1 });
+const graphOf = (plan) => plan.args[plan.args.indexOf('-filter_complex') + 1];
+
+test('the render: parts cut, framed and joined; the mix when nothing changed, the tracks when it did', () => {
+  const p = base({ video: [
+    { clip: 'AAAAAAAAAAAAAAAA', in: 2, out: 6, framing: { mode: 'fill', zoom: 1, x: 0.5, y: 0.5 } },
+    { clip: 'BBBBBBBBBBBBBBBB', in: 0, out: 3, framing: { mode: 'fit' }, tracks: { 3: 0 } },
+  ] });
+  const src = { file: '/c.mp4', width: 2560, height: 1440, tracks: TRACKS, cam: null, hdr: false };
+  const plan = planRender(p, { AAAAAAAAAAAAAAAA: src, BBBBBBBBBBBBBBBB: { ...src, file: '/d.mp4', hdr: true } }, {}, '/out.mp4', 'nvenc');
+  const g = graphOf(plan);
+  assert.equal(plan.total, 7);
+  assert.deepEqual([plan.width, plan.height], [1080, 1920]);
+  assert.match(g, /\[0:v:0\]setpts=PTS-STARTPTS,crop=810:1440:876:0,scale=1080:1920/);
+  assert.match(g, /\[0:a:0\]aresample/); // part 1: the recorded mix as it is
+  assert.match(g, new RegExp(`\\[1:v:0\\]setpts=PTS-STARTPTS,${TONEMAP.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')},split`)); // HDR phone video: tone-mapped
+  assert.match(g, /gblur/); // Fit on a blurred picture
+  assert.match(g, /\[1:a:1\].*\[1:a:2\]/); // part 2: Game and Friends mixed, You (0 %) left out
+  assert.doesNotMatch(g, /\[1:a:3\]/);
+  assert.match(g, /concat=n=2:v=1:a=1\[vcat\]\[acat\]/);
+  assert.ok(plan.args.includes('h264_nvenc'));
+  assert.deepEqual(plan.args.slice(plan.args.indexOf('-ss'), plan.args.indexOf('-ss') + 6), ['-ss', '2', '-t', '4', '-i', '/c.mp4']);
+});
+
+test('the render: the camera on top, songs placed, faded and cut where the video ends', () => {
+  const p = base({ video: [{ clip: 'AAAAAAAAAAAAAAAA', in: 10, out: 20, cam: true }],
+    lanes: [{ volume: 0.5, items: [{ audio: 'a1b2c3d4e5f6', at: 4, in: 30, out: 60, volume: 0.8, fadeIn: 1, fadeOut: 2 }] }, { muted: true, items: [{ audio: 'a1b2c3d4e5f6', at: 0, in: 0, out: 5 }] }] });
+  const cam = { offset: 3, duration: 30, width: 1280, height: 720 };
+  const plan = planRender(p, { AAAAAAAAAAAAAAAA: { file: '/c.mp4', width: 2560, height: 1440, tracks: TRACKS, cam, camFile: '/c.cam.mp4' } }, { a1b2c3d4e5f6: '/song.m4a' }, '/out.mp4', 'x264');
+  const g = graphOf(plan);
+  assert.ok(plan.args.includes('/c.cam.mp4'));
+  assert.match(g, /overlay=\d+:\d+:eof_action=pass/);
+  // the song: 6 s of it fit before the video ends (from 4 s to 10 s), at 0.8 × 0.5
+  const i = plan.args.indexOf('/song.m4a');
+  assert.deepEqual(plan.args.slice(i - 5, i + 1), ['-ss', '30', '-t', '6', '-i', '/song.m4a']);
+  assert.match(g, /volume=0\.4,afade=t=in:st=0:d=1,afade=t=out:st=28:d=2,adelay=4000:all=1\[m0\]/);
+  assert.match(g, /amix=inputs=2:duration=first/); // the muted lane isn't in it
+  assert.ok(plan.args.includes('libx264'));
+});
+
+test('the render refuses an empty timeline and clips that are gone', () => {
+  assert.throws(() => planRender(base(), {}, {}, '/o.mp4', 'nvenc'), /clip on the timeline/);
+  assert.throws(() => planRender(base({ video: [{ clip: 'AAAAAAAAAAAAAAAA', title: 'Ace', in: 0, out: 1 }] }), {}, {}, '/o.mp4', 'nvenc'), /Ace/);
+});

@@ -42,6 +42,7 @@ export const PLACES = [
   { id: 'machines', route: 'house/machines', syn: syn(['vpn', 'power', 'disks', 'status', 'sharing', 'overview', 'uptime'], ['maskiner', 'ström', 'diskar', 'översikt', 'delning']) },
   { id: 'notes', route: 'house/notes', syn: syn(['note', 'notebook'], ['anteckningar', 'anteckning']) },
   { id: 'clips', route: 'house/clips', syn: syn(['clips', 'game clips', 'trim', 'share a clip'], ['klipp', 'spelklipp', 'trimma']) },
+  { id: 'editor', route: 'house/editor', syn: syn(['editor', 'video editor', 'edit a video', 'montage', 'uploads'], ['redigerare', 'redigera video', 'montage', 'uppladdningar']) }, // editor
   { id: 'people', route: 'house/people', syn: syn(['who may sign in', 'users', 'members', 'permissions', 'restrict', 'can download', 'access'], ['personer', 'användare', 'behörigheter', 'begränsa', 'åtkomst']) },
   { id: 'storage', route: 'house/storage', syn: syn(['who downloaded what', 'disk space', 'space', 'files', 'delete downloads', 'server downloads'], ['lagring', 'vem laddade ner vad', 'diskutrymme', 'utrymme', 'filer', 'radera nedladdningar']) },
   { id: 'idea-inbox', route: 'house/ideas', syn: syn(['idea inbox', 'scout', 'suggestions', 'bugs'], ['idéer', 'förslag', 'buggar', 'inkorg']) },

@@ -100,7 +100,7 @@ test('You pages per role keep today’s rules', () => {
   assert.deepEqual(pages('restricted'), ['history', 'liked', 'moments', 'account', 'look', 'watching', 'taste', 'devices', 'ideas']);
   assert.deepEqual(pages('owner'), [...watching, 'friends', 'moments', 'invite', 'account', 'look', 'watching', 'taste', 'history-cleanup', 'devices', 'download-settings']);
   assert.deepEqual(pagesOf('house', ROLES.owner.me, ROLES.owner.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'pulse', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
-  assert.deepEqual(pagesOf('house', ROLES.ownerNotes.me, ROLES.ownerNotes.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'pulse', 'notes', 'clips', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
+  assert.deepEqual(pagesOf('house', ROLES.ownerNotes.me, ROLES.ownerNotes.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'pulse', 'notes', 'clips', 'editor', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
 });
 
 test('old addresses and notification links land on their new homes, or the start view when not allowed', () => {

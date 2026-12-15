@@ -34,6 +34,7 @@ import * as load from './load.js';
 import { sendFileBody, goneSignal } from './send-file.js';
 import * as screenTime from './screentime.js';
 import * as clips from './clips.js';
+import * as editor from './editor.js'; // editor: House › Editor (the people who see Clips)
 import { createStaticFiles } from './static-files.js';
 import { createAssetVersions, VERSION_LENGTH } from './asset-versions.js';
 import * as invites from './invites.js';
@@ -473,6 +474,7 @@ const androidTv = createAndroidTv({ port: () => PORT }); // the Android TV app's
 const webBuildFor = (req) => (preview.inPreview(req, PREVIEW_DIR) ? preview.previewBuild(PREVIEW_DIR) : WEB_BUILD);
 screenTime.initScreenTime({ dataDir: DATA_DIR });
 clips.initClips({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, getEncoder: () => converter.converterStatus().encoder });
+editor.initEditor({ dataDir: DATA_DIR, cacheDir: CACHE_DIR });
 clips.watchClips(() => live.publish('clips', { audience: 'clips' })); // a new clip shows up in open Clips tabs
 ideas.initIdeas({ dataDir: DATA_DIR });
 notices.initNotices({ dataDir: DATA_DIR });
@@ -685,6 +687,7 @@ const MIME = {
   '.mov': 'video/quicktime',
   '.mkv': 'video/x-matroska',
   '.webm': 'video/webm',
+  '.m4a': 'audio/mp4', // editor: songs
   '.avi': 'video/x-msvideo',
 };
 
@@ -6916,6 +6919,12 @@ async function handleApi(req, res, url) {
     }
     throw new HttpError(404, 'Unknown access route.');
   }
+  // editor: projects, songs, uploads and renders (src/editor.js); the same people as Clips
+  if (p.startsWith('/api/editor/')) {
+    if (!canSeeClips(req)) throw new HttpError(403, 'Only the server’s owner can use the editor.');
+    try { return await editor.handle(req, res, p, url, { sendJson, sendVideo, readJson }); }
+    catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
+  }
   if (p === '/api/clips' || p.startsWith('/api/clips/')) {
     if (!canSeeClips(req)) throw new HttpError(403, 'Only the server’s owner can see clips.');
     if (p === '/api/clips') {
@@ -6942,7 +6951,7 @@ async function handleApi(req, res, url) {
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
       return res.end(data);
     }
-    if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/video$/))) return sendVideo(req, res, await clips.clipFile(m[1]));
+    if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/video$/))) return sendVideo(req, res, editor.previewFile(m[1]) || await clips.clipFile(m[1])); // editor: phone videos play from their preview copy
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/download$/))) return sendClipDownload(req, res, m[1]);
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/preview(?:\/(\d{1,4})\.jpg)?$/))) return sendPreview(res, await clips.clipFile(m[1]), m[2]);
     if ((m = p.match(/^\/api\/clips\/([\w-]{16})\/keyframes$/))) return sendJson(res, 200, await clips.trimInfo(m[1]));
@@ -8294,6 +8303,7 @@ async function handleRequest(req, res) {
     const allowed = req.method === 'GET' || req.method === 'HEAD'
       || (req.method === 'POST' && (url.pathname.startsWith('/api/cast/') || url.pathname === '/api/downloads/add' || url.pathname === '/api/downloads/smart' || url.pathname === '/api/svt/add' || url.pathname === '/api/subs/fetch' || url.pathname === '/api/subs/sync' || url.pathname === '/api/subs/off' || url.pathname === '/api/library/delete' || url.pathname === '/api/library/delete-many' || url.pathname === '/api/library/delete-many-info' || /^\/api\/downloads\/\w+\/(pause|resume|retry|delete|leave)$/.test(url.pathname) || /^\/api\/media\/\w+\/[\w-]+\/sync$/.test(url.pathname)
         || /^\/api\/(house\/(report|boot|power|restore-continue)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename|favorite)$/.test(url.pathname)
+        || /^\/api\/editor\/(projects(?:\/[a-f0-9]{12}(?:\/(?:delete|render|render\/cancel))?)?|audio(?:\/[a-f0-9]{12}\/delete)?|uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?)$/.test(url.pathname) // editor
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
         || url.pathname === '/api/me/username' // Account → Switch to a username
         || url.pathname === '/api/me/fx' // nightfall (src/nightfall.js)

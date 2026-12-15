@@ -1,0 +1,1274 @@
+// Editor: House › Editor (whoever sees Clips; the server checks). An edit is game clips back to back on
+// one video track plus music lanes; src/editor.js keeps the projects, fetches songs and renders.
+// The preview plays the real clips: two <video>s take turns so the next part is ready at each cut,
+// songs and separately recorded tracks are <audio>s kept in step with the picture, and every volume
+// goes through Web Audio (so 200 % works). Framing (Fill with zoom and position, or Fit on a blurred
+// or black background) is drawn with the same maths the server crops with (fillCrop in editor.js).
+// Also here: the video uploader the Clips tab's Uploads shelf and the editor both use.
+import { T, locale } from './i18n.js';
+
+const RATIO = { '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1, '4:5': 4 / 5, '4:3': 4 / 3, '21:9': 21 / 9 };
+const RES = [[720, '720p'], [1080, '1080p'], [1440, '1440p'], [2160, '4K']];
+const MIN_LEN = 0.1;
+const EVENT_LEAD = 1;
+const even = (n) => Math.max(2, 2 * Math.round(n / 2));
+export function outputSize(aspect, res) {
+  const r = RATIO[aspect] || RATIO['16:9'];
+  return r >= 1 ? { w: even(res * r), h: even(res) } : { w: even(res), h: even(res / r) };
+}
+// The part of the clip a Fill frame shows, in clip pixels (src/editor.js fillCrop, without rounding)
+export function cropOf(sw, sh, ratio, f) {
+  let w = sw / sh > ratio ? sh * ratio : sw, hh = sw / sh > ratio ? sh : sw / ratio;
+  w /= f.zoom || 1; hh /= f.zoom || 1;
+  return { w, h: hh, x: (sw - w) * (f.x ?? 0.5), y: (sh - hh) * (f.y ?? 0.5) };
+}
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const fmtT = (t) => { const d = Math.round(Math.max(0, t || 0) * 10); return `${Math.floor(d / 600)}:${((d % 600) / 10).toFixed(1).padStart(4, '0')}`; };
+const fmtLen = (t) => { const s = Math.round(Math.max(0, t || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const pct = (v) => `${Math.round(v * 100)}%`;
+const newId = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const copy = (o) => JSON.parse(JSON.stringify(o));
+
+const ICON = {
+  split: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.5 20 18M8.6 16.5 20 6"/>',
+  start: '<path d="M5 4v16M19 12H9M13 8l-4 4 4 4"/>',
+  end: '<path d="M19 4v16M5 12h10M11 8l4 4-4 4"/>',
+  trash: '<path d="M4.5 7h15M10 4h4M6.5 7l.9 12.1a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7M10 11v6M14 11v6"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>',
+  speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  muted: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  magnet: '<path d="M6 4v7a6 6 0 0 0 12 0V4h-4v7a2 2 0 0 1-4 0V4z"/><path d="M6 8h4M14 8h4"/>',
+  zoomIn: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.6-4.6M10.5 7.5v6M7.5 10.5h6"/>',
+  zoomOut: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.6-4.6M7.5 10.5h6"/>',
+  fit: '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
+  render: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v6h16v-6"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  center: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>',
+};
+const ico = (name, cls = '') => { const s = document.createElement('span'); s.className = `ed-ico ${cls}`; s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`; return s; };
+
+// pointer drag on window listeners (the element may be redrawn meanwhile); threshold in px before it counts
+function drag(e, { move, up, threshold = 0 }) {
+  const x0 = e.clientX, y0 = e.clientY;
+  let started = threshold === 0;
+  const onMove = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    const dx = ev.clientX - x0, dy = ev.clientY - y0;
+    if (!started && Math.hypot(dx, dy) < threshold) return;
+    started = true;
+    ev.preventDefault();
+    move?.(dx, dy, ev);
+  };
+  const onUp = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    up?.(started, ev);
+  };
+  window.addEventListener('pointermove', onMove, { passive: false });
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+
+// ---------- uploads (Clips › Uploads) ----------
+// Phone videos go up in 16 MB pieces (one request may only be so big behind Cloudflare); a piece that
+// fails is sent again from where the server says it got to. The screen is kept awake while sending.
+export function createUploads({ h, api, toast, onDone }) {
+  const jobs = [];
+  let running = false, lock = null;
+  const input = h('input', { type: 'file', accept: 'video/*,.mov,.mp4,.m4v,.webm,.mkv', multiple: true, hidden: true });
+  const tray = h('div', { class: 'ed-uploads', hidden: true, 'aria-live': 'polite' });
+  input.addEventListener('change', () => { add(input.files); input.value = ''; });
+  const json = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  function draw() {
+    tray.hidden = !jobs.length;
+    tray.replaceChildren(...jobs.map((j) => h('div', { class: `ed-upload${j.error ? ' is-error' : ''}${j.done ? ' is-done' : ''}` },
+      h('span', { class: 'ed-upload-name' }, j.file.name),
+      h('span', { class: 'ed-upload-state' }, j.error ? j.error : j.done ? T('Uploaded') : j.started ? `${Math.floor(j.progress * 100)}%` : T('Waiting…')),
+      h('span', { class: 'ed-upload-bar', style: `--p:${j.done ? 1 : j.progress}` }),
+      !j.done && h('button', { type: 'button', class: 'ed-upload-x', 'aria-label': T('Cancel {0}', j.file.name), onclick: () => cancel(j) }, ico('x')))));
+  }
+  function cancel(j) {
+    j.cancelled = true; j.ctl?.abort();
+    if (j.id) api(`/api/editor/uploads/${j.id}/cancel`, json({})).catch(() => {});
+    jobs.splice(jobs.indexOf(j), 1); draw();
+  }
+  async function send(j) {
+    j.ctl = new AbortController();
+    const opts = { signal: j.ctl.signal };
+    const s = await api('/api/editor/uploads', { ...json({ name: j.file.name, size: j.file.size, type: j.file.type }), ...opts });
+    j.id = s.id; j.started = true;
+    let offset = s.offset, tries = 0;
+    while (offset < j.file.size) {
+      try {
+        offset = (await api(`/api/editor/uploads/${s.id}?offset=${offset}`, { method: 'POST', body: j.file.slice(offset, offset + s.chunkSize), headers: { 'content-type': 'application/octet-stream' }, ...opts })).offset;
+        tries = 0;
+      } catch (e) {
+        if (j.cancelled || ++tries > 6) throw e;
+        await sleep(tries * 1000);
+        offset = (await api(`/api/editor/uploads/${s.id}`, opts)).offset;
+      }
+      j.progress = offset / j.file.size; draw();
+    }
+    return api(`/api/editor/uploads/${s.id}/finish`, { ...json({}), ...opts });
+  }
+  async function pump() {
+    if (running) return;
+    running = true;
+    try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; }
+    for (let j; (j = jobs.find((x) => !x.done && !x.error && !x.cancelled));) {
+      try { const r = await send(j); j.done = true; j.clip = r.clip; draw(); onDone?.(r); }
+      catch (e) { if (!j.cancelled) { j.error = e.message; draw(); } }
+    }
+    lock?.release?.().catch(() => {}); lock = null;
+    running = false;
+    if (jobs.length && jobs.every((j) => j.done)) { toast(jobs.length === 1 ? T('Video uploaded to Clips › Uploads') : T('{0} videos uploaded to Clips › Uploads', jobs.length)); setTimeout(() => { if (!running) { jobs.splice(0); draw(); } }, 4000); }
+  }
+  function add(files) {
+    for (const file of files || []) jobs.push({ file, progress: 0 });
+    draw(); pump();
+  }
+  return { pick: () => input.click(), add, tray, input, busy: () => running };
+}
+
+// ---------- the editor ----------
+export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, closeTopOverlay, uploads, openClips }) {
+  const home = { projects: null, error: null, body: null };
+  let open = null; // the open workspace's hooks
+  const datef = (ms) => new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+
+  async function load() {
+    try { home.projects = (await api('/api/editor/projects')).projects; home.error = null; } catch (e) { home.error = e.message; }
+    render();
+  }
+  async function newProject(clipsToAdd = []) {
+    let cam = null;
+    try { cam = JSON.parse(localStorage.getItem('clip:cam:place')); } catch { /* default */ }
+    try {
+      const p = await api('/api/editor/projects', jsonPost({ name: T('Edit from {0}', datef(Date.now())), ...(cam && { cam }) }));
+      openProject(p.id, null, clipsToAdd);
+    } catch (e) { toast(e.message); }
+  }
+  function statusLine(p) {
+    const r = p.render;
+    if (!r) return '';
+    if (r.state === 'queued') return T('Waiting to render');
+    if (r.state === 'working') return T('Rendering {0}', pct(r.progress || 0));
+    if (r.state === 'done') return T('Rendered');
+    if (r.state === 'failed') return T('Render failed');
+    return '';
+  }
+  function card(p) {
+    const r = RATIO[p.aspect] || 16 / 9;
+    const art = h('span', { class: 'ed-proj-art' }, h('span', { class: 'ed-proj-shape', style: `aspect-ratio:${r}` }, p.cover && h('img', { src: `/api/clips/${p.cover}/thumb.jpg`, alt: '', loading: 'lazy' })));
+    let armed = null;
+    const del = h('button', { type: 'button', class: 'ed-proj-del', 'aria-label': T('Delete {0}', p.name), title: T('Delete') }, ico('trash'));
+    del.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!armed) { del.classList.add('is-armed'); del.append(h('span', {}, T('Delete?'))); armed = setTimeout(() => { armed = null; del.classList.remove('is-armed'); del.lastChild?.remove(); }, 3000); return; }
+      clearTimeout(armed);
+      try { await api(`/api/editor/projects/${p.id}/delete`, jsonPost({})); home.projects = home.projects.filter((x) => x.id !== p.id); render(); } catch (err) { toast(err.message); }
+    });
+    const status = statusLine(p);
+    return h('li', { class: 'ed-proj' },
+      h('button', { type: 'button', class: 'ed-proj-open', onclick: (e) => openProject(p.id, e.currentTarget) }, art,
+        h('span', { class: 'ed-proj-name' }, p.name),
+        h('span', { class: 'ed-proj-meta' }, [p.aspect, fmtLen(p.duration), p.clips === 1 ? T('1 clip') : T('{0} clips', p.clips), p.songs ? (p.songs === 1 ? T('1 song') : T('{0} songs', p.songs)) : null].filter(Boolean).join(' · ')),
+        h('span', { class: 'ed-proj-meta' }, T('Changed {0}', datef(p.updated)), status && h('b', { class: `ed-proj-status is-${p.render.state}` }, status))),
+      del);
+  }
+  function render(body = home.body) {
+    if (body) home.body = body;
+    const b = home.body;
+    if (!b) return;
+    if (home.error) { b.replaceChildren(h('p', { class: 'ed-home-empty' }, T('Couldn’t load your edits: {0}', home.error))); return; }
+    if (!home.projects) { b.replaceChildren(h('p', { class: 'ed-home-empty muted' }, T('Loading…'))); return; }
+    const head = h('div', { class: 'ed-home-head' },
+      h('p', { class: 'ed-home-line muted' }, T('Put clips back to back, frame them for any screen, add music and render a copy into Clips.')),
+      h('div', { class: 'ed-home-actions' },
+        h('button', { type: 'button', class: 'retry', onclick: () => uploads.pick() }, ico('upload'), T('Upload videos')),
+        h('button', { type: 'button', class: 'play-btn ed-new', onclick: () => newProject() }, ico('plus'), T('New edit'))));
+    b.replaceChildren(head, uploads.tray, uploads.input,
+      home.projects.length ? h('ul', { class: 'ed-projects' }, home.projects.map(card))
+        : h('div', { class: 'ed-home-empty' }, h('p', {}, T('No edits yet.')), h('p', { class: 'muted' }, T('Start one and add clips from the panel on the left.'))));
+  }
+
+  // ======================================================================
+  async function openProject(id, opener, clipsToAdd = []) {
+    let P;
+    try { P = await api(`/api/editor/projects/${id}`); } catch (e) { toast(e.message); return; }
+    const info = new Map();     // clip id -> /api/editor/clips/<id>/info (or a Promise while it loads)
+    const strips = new Map();   // clip id -> timeline preview index
+    const peakData = new Map(); // key -> { rate, peaks } (or a Promise)
+    const songs = new Map();    // song id -> song
+    let library = null;         // /api/clips
+    let sel = null;             // { kind: 'video' | 'music', uid }
+    let playhead = 0, playing = false, cur = -1, live = 0;
+    let pps = 40, snapOn = true, mediaTab = 'clips', mediaQuery = '';
+    const undo = [], redo = [];
+    let saveTimer = null, saving = false, dirty = false, again = false, closed = false;
+
+    // ---- model ----
+    const total = () => P.video.reduce((t, v) => t + (v.out - v.in), 0);
+    const starts = () => { let t = 0; return P.video.map((v) => { const s = t; t += v.out - v.in; return s; }); };
+    const videoAt = (t) => {
+      let s = 0;
+      for (let i = 0; i < P.video.length; i++) {
+        const v = P.video[i], len = v.out - v.in;
+        if (t < s + len - 1e-6 || i === P.video.length - 1) return { v, i, start: s };
+        s += len;
+      }
+      return null;
+    };
+    const selected = () => {
+      if (!sel) return null;
+      if (sel.kind === 'video') { const i = P.video.findIndex((v) => v.uid === sel.uid); return i < 0 ? null : { kind: 'video', item: P.video[i], i }; }
+      for (const lane of P.lanes) { const it = lane.items.find((x) => x.uid === sel.uid); if (it) return { kind: 'music', item: it, lane }; }
+      return null;
+    };
+    const snapshot = () => JSON.stringify({ ...P, render: undefined });
+    const remember = () => { undo.push(snapshot()); if (undo.length > 200) undo.shift(); redo.length = 0; };
+    function restore(from, to) {
+      if (!from.length) return;
+      to.push(snapshot());
+      const render = P.render;
+      P = { ...JSON.parse(from.pop()), render };
+      if (!selected()) sel = null;
+      playhead = clamp(playhead, 0, total());
+      changed();
+    }
+    // a change made with remember() before it; nothing changed = no undo step
+    function act(fn) {
+      const before = snapshot();
+      remember();
+      const msg = fn();
+      if (snapshot() === before) { undo.pop(); if (typeof msg === 'string') toast(msg); return; }
+      changed();
+    }
+    function changed({ inspector = true } = {}) {
+      playhead = clamp(playhead, 0, total());
+      drawTimeline();
+      if (inspector) drawInspector();
+      if (!playing) showFrame(playhead);
+      scheduleSave();
+      drawTop();
+    }
+
+    // ---- saving ----
+    const saveState = h('span', { class: 'ed-save', role: 'status' });
+    const drawSave = () => { saveState.textContent = saving || dirty ? T('Saving…') : T('Saved'); };
+    function scheduleSave() { dirty = true; drawSave(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
+    async function save() {
+      clearTimeout(saveTimer);
+      if (!dirty) return;
+      if (saving) { again = true; return; }
+      saving = true; dirty = false; drawSave();
+      try { const r = await api(`/api/editor/projects/${P.id}`, jsonPost({ ...P, render: undefined })); P.render = r.render; }
+      catch (e) { dirty = true; if (!closed) toast(T('Couldn’t save: {0}', e.message)); }
+      saving = false; drawSave();
+      if (again) { again = false; await save(); }
+    }
+
+    // ---- clip details, picture strips, waveforms ----
+    function clipInfo(cid) {
+      const v = info.get(cid);
+      if (v && !(v instanceof Promise)) return v;
+      if (!v) {
+        info.set(cid, api(`/api/editor/clips/${cid}/info`).then((k) => {
+          info.set(cid, k);
+          if (k.proxy) for (const el of vids) if (el.dataset.clip === cid) el.dataset.clip = ''; // loaded before we knew: load what it can play
+          if (k.proxy && !k.proxyReady) watchProxy(cid); if (!closed) { drawTimeline(); drawInspector(); if (!playing) showFrame(playhead); } return k; })
+          .catch((e) => { info.set(cid, { missing: true, error: e.message }); if (!closed) drawTimeline(); }));
+      }
+      return null;
+    }
+    const clipInfoReady = async (cid) => { clipInfo(cid); const v = info.get(cid); return v instanceof Promise ? v : v; };
+    async function watchProxy(cid) {
+      for (let i = 0; i < 400 && !closed; i++) {
+        await sleep(3000);
+        let k;
+        try { k = await api(`/api/editor/clips/${cid}/info`); } catch { continue; }
+        info.set(cid, k);
+        if (k.proxyReady || k.proxyError) {
+          for (const el of vids) if (el.dataset.clip === cid) { el.dataset.clip = ''; }
+          if (!closed) { drawTimeline(); if (!playing) showFrame(playhead); }
+          return;
+        }
+        drawStageNote();
+      }
+    }
+    function strip(cid) {
+      if (strips.has(cid)) return strips.get(cid);
+      strips.set(cid, null);
+      (async () => {
+        for (let i = 0; i < 12 && !closed; i++) {
+          try { const x = await api(`/api/clips/${cid}/preview`); strips.set(cid, x); drawTimeline(); if (x.done || x.none) return; } catch { return; }
+          await sleep(4000);
+        }
+      })();
+      return null;
+    }
+    function peaksFor(key, url) {
+      const v = peakData.get(key);
+      if (v && !(v instanceof Promise)) return v;
+      if (!v) peakData.set(key, api(url).then((d) => { peakData.set(key, d); if (!closed) drawTimeline(); }).catch(() => peakData.set(key, { rate: 40, peaks: [] })));
+      return null;
+    }
+    function drawWave(cv, d, from, to, width, height) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = Math.max(1, Math.min(16000, Math.round(width * dpr))), H = Math.max(1, Math.round(height * dpr));
+      cv.width = W; cv.height = H;
+      const c = cv.getContext('2d');
+      c.fillStyle = getComputedStyle(cv).color;
+      const n = d.peaks.length, per = (to - from) / W;
+      for (let x = 0; x < W; x++) {
+        const a = Math.floor((from + x * per) * d.rate), b = Math.max(a + 1, Math.floor((from + (x + 1) * per) * d.rate));
+        let m = 0;
+        for (let j = Math.max(0, a); j < b && j < n; j++) if (d.peaks[j] > m) m = d.peaks[j];
+        const hh = Math.max(1, (m / 100) * H);
+        c.fillRect(x, (H - hh) / 2, 1, hh);
+      }
+    }
+    const clipAudioTrack = (k) => (k?.tracks || []).find((t) => t.mix) || k?.tracks?.[0] || null;
+
+    // ---- DOM: top bar ----
+    const root = h('div', { class: 'ed', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('Editor') });
+    const nameInput = h('input', { class: 'ed-name', value: P.name, maxlength: 100, 'aria-label': T('Name of the edit'), spellcheck: 'false' });
+    nameInput.addEventListener('change', () => { const v = nameInput.value.trim(); if (!v) { nameInput.value = P.name; return; } remember(); P.name = v; scheduleSave(); });
+    nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameInput.blur(); });
+    const btn = (name, label, onclick, cls = '') => h('button', { type: 'button', class: `ed-btn ${cls}`, title: label, 'aria-label': label, onclick }, ico(name));
+    const undoBtn = btn('undo', T('Undo (Ctrl+Z)'), () => restore(undo, redo));
+    const redoBtn = btn('redo', T('Redo (Ctrl+Shift+Z)'), () => restore(redo, undo));
+    const renderBtn = h('button', { type: 'button', class: 'play-btn ed-render', onclick: () => startRender() });
+    const top = h('header', { class: 'ed-top' },
+      h('button', { type: 'button', class: 'ed-back', onclick: () => closeTopOverlay(), 'aria-label': T('Back to your edits') }, ico('back'), h('span', {}, T('Edits'))),
+      nameInput, saveState, h('span', { class: 'ed-top-gap' }), undoBtn, redoBtn, renderBtn);
+    function drawTop() {
+      undoBtn.disabled = !undo.length; redoBtn.disabled = !redo.length;
+      const r = P.render, busy = r && (r.state === 'working' || r.state === 'queued');
+      renderBtn.replaceChildren(ico('render'), h('span', {}, busy ? (r.state === 'queued' ? T('Waiting…') : T('Rendering {0}', pct(r.progress || 0))) : T('Render')));
+      renderBtn.classList.toggle('is-busy', Boolean(busy));
+      renderBtn.style.setProperty('--p', busy ? String(r.progress || 0) : '0');
+      renderBtn.disabled = !P.video.length && !busy;
+    }
+
+    // ---- DOM: preview ----
+    const mkVideo = () => { const v = h('video', { class: 'ed-v', playsinline: true, preload: 'auto' }); v.dataset.clip = ''; return v; };
+    const vids = [mkVideo(), mkVideo()];
+    const blur = h('canvas', { class: 'ed-blur', width: 96, height: 54, hidden: true });
+    const camVideo = h('video', { class: 'ed-cam-video', muted: true, playsinline: true, preload: 'auto' });
+    const camSize = h('span', { class: 'ed-cam-size', title: T('Drag to resize the camera') });
+    const camBox = h('div', { class: 'ed-cam', hidden: true, title: T('Drag to move the camera (the same spot for every clip)') }, h('div', { class: 'ed-cam-view' }, camVideo), camSize);
+    const stageNote = h('p', { class: 'ed-stage-note', hidden: true });
+    const stage = h('div', { class: 'ed-stage' }, blur, ...vids, camBox, stageNote);
+    const stageWrap = h('div', { class: 'ed-stage-wrap' }, stage);
+    const playBtn = h('button', { type: 'button', class: 'ed-play', 'aria-label': T('Play (Space)'), onclick: () => (playing ? pause() : play()) });
+    const clock = h('span', { class: 'ed-clock' });
+    const shape = h('span', { class: 'ed-shape muted' });
+    const view = h('section', { class: 'ed-view' }, stageWrap, h('div', { class: 'ed-transport' }, playBtn, clock, shape));
+    let stageW = 320, stageH = 180;
+    function sizeStage() {
+      const r = RATIO[P.aspect] || 16 / 9;
+      const bw = Math.max(80, stageWrap.clientWidth), bh = Math.max(60, stageWrap.clientHeight);
+      stageW = Math.min(bw, bh * r); stageH = stageW / r;
+      Object.assign(stage.style, { width: `${stageW}px`, height: `${stageH}px` });
+      const { w, h: hh } = outputSize(P.aspect, P.res);
+      blur.width = 96; blur.height = Math.max(8, Math.round(96 / r));
+      shape.textContent = `${P.aspect} · ${w} × ${hh} · ${P.fps} fps`;
+      layoutPreview();
+    }
+    new ResizeObserver(() => sizeStage()).observe(stageWrap);
+    function layoutEl(el, v) {
+      if (!v) return;
+      const k = clipInfo(v.clip);
+      const sw = k?.width || el.videoWidth || 16, sh = k?.height || el.videoHeight || 9;
+      let w, hh, x, y;
+      if (v.framing.mode === 'fill') {
+        const c = cropOf(sw, sh, stageW / stageH, v.framing), s = stageW / c.w;
+        w = sw * s; hh = sh * s; x = -c.x * s; y = -c.y * s;
+      } else {
+        const s = Math.min(stageW / sw, stageH / sh);
+        w = sw * s; hh = sh * s; x = (stageW - w) / 2; y = (stageH - hh) / 2;
+      }
+      Object.assign(el.style, { width: `${w}px`, height: `${hh}px`, left: `${x}px`, top: `${y}px` });
+    }
+    function layoutPreview() {
+      const v = P.video[cur];
+      vids[live].classList.add('is-on'); vids[1 - live].classList.remove('is-on');
+      layoutEl(vids[live], v);
+      layoutEl(vids[1 - live], P.video[cur + 1]);
+      blur.hidden = !(v && v.framing.mode === 'fit' && P.bg === 'blur');
+      stage.classList.toggle('is-fill', Boolean(v && v.framing.mode === 'fill'));
+      layoutCam();
+      drawBlur();
+    }
+    function drawBlur() {
+      if (blur.hidden) return;
+      const el = vids[live];
+      if (el.readyState < 2 || !el.videoWidth) return;
+      const c = blur.getContext('2d'), cw = blur.width, ch = blur.height, s = Math.max(cw / el.videoWidth, ch / el.videoHeight);
+      try { c.drawImage(el, (cw - el.videoWidth * s) / 2, (ch - el.videoHeight * s) / 2, el.videoWidth * s, el.videoHeight * s); } catch { /* not decodable yet */ }
+    }
+    function drawStageNote() {
+      const v = P.video[cur], k = v && clipInfo(v.clip);
+      let note = '';
+      if (!P.video.length) note = T('Add clips from the panel to start.');
+      else if (k?.missing) note = T('This clip isn’t in Clips any more.');
+      else if (k?.proxy && !k.proxyReady && !k.proxyError) note = T('Making a preview copy this browser can play… {0}', pct(k.proxyProgress || 0));
+      else if (k?.proxyError && cur >= 0 && vids[live].error) note = T('This video can’t play here, but it renders fine: {0}', k.proxyError);
+      stageNote.hidden = !note; stageNote.textContent = note;
+    }
+    // a <video> showing clip `cid` at `t` (a new src waits for its metadata)
+    function cue(el, cid, t) {
+      const k = clipInfo(cid);
+      const want = k?.proxy && !k.proxyReady && !k.proxyError ? '' : cid;
+      if (el.dataset.clip !== want) {
+        el.dataset.clip = want; el._want = t;
+        if (!want) { el.removeAttribute('src'); el.load(); return; }
+        el.src = `/api/editor/clips/${cid}/video${k?.proxyReady ? '?p=1' : ''}`;
+        el.addEventListener('loadedmetadata', () => { if (el._want != null) { el.currentTime = el._want; el._want = null; } layoutPreview(); }, { once: true });
+      } else if (el.readyState >= 1) { if (Math.abs(el.currentTime - t) > 0.0005) el.currentTime = t; } else el._want = t;
+    }
+    function showFrame(t) {
+      const at = videoAt(t);
+      if (!at) { cur = -1; for (const el of vids) { el.pause(); el.classList.remove('is-on'); } drawStageNote(); layoutCam(); drawClock(); return; }
+      cur = at.i;
+      cue(vids[live], at.v.clip, at.v.in + (t - at.start));
+      const next = P.video[cur + 1];
+      if (next) cue(vids[1 - live], next.clip, next.in);
+      layoutPreview(); drawStageNote(); drawClock();
+    }
+    // the picture at a source time of one item (while trimming its edges), without moving the playhead
+    function peekFrame(v, srcT) {
+      pause();
+      const i = P.video.indexOf(v);
+      if (i < 0) return;
+      cur = i; cue(vids[live], v.clip, srcT); layoutPreview();
+    }
+    for (const el of vids) {
+      el.addEventListener('seeked', () => { if (el === vids[live]) { drawBlur(); syncCam(); } });
+      el.addEventListener('loadeddata', () => { if (el === vids[live]) drawBlur(); });
+    }
+
+    // ---- camera overlay (clips recorded with the OBS camera) ----
+    const camOf = () => { const v = P.video[cur], k = v && clipInfo(v.clip); return v && v.cam && k?.cam ? { v, k } : null; };
+    const camSrcW = (k) => k.cam.width * (1 - P.cam.crop.l - P.cam.crop.r);
+    const camSrcH = (k) => k.cam.height * (1 - P.cam.crop.t - P.cam.crop.b);
+    function layoutCam() {
+      const c = camOf();
+      camBox.hidden = !c;
+      if (!c) { if (!camVideo.paused) camVideo.pause(); return; }
+      const { k, v } = c;
+      if (camVideo.dataset.clip !== v.clip) { camVideo.dataset.clip = v.clip; camVideo.src = `/api/clips/${v.clip}/cam`; }
+      const hFrac = (P.cam.w * stageW * camSrcH(k)) / camSrcW(k) / stageH;
+      const w = clamp(P.cam.w, 0.05, 1), x = clamp(P.cam.x, 0, 1 - w), y = clamp(P.cam.y, 0, Math.max(0, 1 - hFrac));
+      Object.assign(camBox.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${hFrac * 100}%` });
+      const { l, t, r, b } = P.cam.crop, sx = 1 - l - r, sy = 1 - t - b;
+      Object.assign(camVideo.style, { width: `${100 / sx}%`, height: `${100 / sy}%`, left: `${(-l / sx) * 100}%`, top: `${(-t / sy) * 100}%` });
+      syncCam();
+    }
+    function syncCam() {
+      const c = camOf();
+      if (!c || !camVideo.src) return;
+      const el = vids[live], want = el.currentTime - c.k.cam.offset;
+      const inside = want >= 0 && want < c.k.cam.duration - 0.05;
+      camBox.classList.toggle('is-empty', !inside);
+      if (!inside) { if (!camVideo.paused) camVideo.pause(); return; }
+      if (camVideo.readyState >= 1 && Math.abs(camVideo.currentTime - want) > (playing ? 0.15 : 0.02)) camVideo.currentTime = want;
+      if (!playing && !camVideo.paused) camVideo.pause();
+      if (playing && camVideo.paused) camVideo.play().catch(() => {});
+    }
+    camBox.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const c = camOf(); if (!c) return;
+      const start = { ...P.cam }, resizing = e.target === camSize;
+      let first = true;
+      drag(e, {
+        threshold: 2,
+        move: (dx, dy) => {
+          if (first) { remember(); first = false; }
+          if (resizing) P.cam.w = clamp(start.w + Math.max(dx / stageW, ((dy / stageH) * stageH * camSrcW(c.k)) / camSrcH(c.k) / stageW), 0.05, 1);
+          else { P.cam.x = clamp(start.x + dx / stageW, 0, 1 - P.cam.w); P.cam.y = clamp(start.y + dy / stageH, 0, 1); }
+          layoutCam();
+        },
+        up: (moved) => { if (moved) { try { localStorage.setItem('clip:cam:place', JSON.stringify(P.cam)); } catch { /* private */ } scheduleSave(); drawTop(); } },
+      });
+    });
+    // drag the picture (Fill) to choose what's shown; the wheel zooms
+    stage.addEventListener('pointerdown', (e) => {
+      const v = P.video[cur];
+      if (!v || v.framing.mode !== 'fill' || e.button !== 0) return;
+      const k = clipInfo(v.clip); if (!k?.width) return;
+      e.preventDefault();
+      const c = cropOf(k.width, k.height, stageW / stageH, v.framing), s = stageW / c.w;
+      const rangeX = (k.width - c.w) * s, rangeY = (k.height - c.h) * s, x0 = v.framing.x, y0 = v.framing.y;
+      let first = true;
+      stage.classList.add('is-panning');
+      drag(e, {
+        threshold: 2,
+        move: (dx, dy) => {
+          if (first) { remember(); first = false; }
+          if (rangeX > 0.5) v.framing.x = clamp(x0 - dx / rangeX, 0, 1);
+          if (rangeY > 0.5) v.framing.y = clamp(y0 - dy / rangeY, 0, 1);
+          layoutPreview();
+        },
+        up: (moved) => { stage.classList.remove('is-panning'); if (moved) { scheduleSave(); drawInspector(); drawTop(); } },
+      });
+    });
+    let wheelUndo = 0;
+    stage.addEventListener('wheel', (e) => {
+      const v = P.video[cur];
+      if (!v || v.framing.mode !== 'fill') return;
+      e.preventDefault();
+      if (Date.now() - wheelUndo > 800) remember();
+      wheelUndo = Date.now();
+      v.framing.zoom = clamp(v.framing.zoom * Math.exp(-e.deltaY * 0.0015), 1, 6);
+      layoutPreview(); scheduleSave(); drawInspector();
+    }, { passive: false });
+
+    // ---- sound: Web Audio, so volumes can go past 100 % ----
+    let ctx = null;
+    const trackEls = new Map(), songEls = new Map();
+    function ensureAudio() {
+      if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return; }
+      try { ctx = new AudioContext(); } catch { ctx = null; }
+      for (const el of vids) routeAudio(el);
+      for (const el of [...trackEls.values(), ...songEls.values()]) routeAudio(el);
+    }
+    function routeAudio(el) {
+      if (!ctx || el._gain) return;
+      try { const g = ctx.createGain(); ctx.createMediaElementSource(el).connect(g).connect(ctx.destination); el._gain = g; } catch { /* not routable: plain volume */ }
+    }
+    const setGain = (el, g) => { if (el._gain) el._gain.gain.value = g; else el.volume = clamp(g, 0, 1); };
+    const audioEl = (src) => { const a = new Audio(src); a.preload = 'auto'; routeAudio(a); return a; };
+    function syncAudio() {
+      const v = P.video[cur], k = v && clipInfo(v.clip), el = vids[live];
+      const base = P.clipMuted ? 0 : P.clipVolume * (v?.volume ?? 1);
+      const tracks = k?.tracks || [];
+      const own = tracks.filter((t) => !t.mix), mix = tracks.find((t) => t.mix);
+      const custom = own.length > 1 && (!mix || own.some((t) => (v.tracks[t.index] ?? 1) !== 1));
+      const single = !custom && !mix && own[0] ? v.tracks[own[0].index] ?? 1 : 1;
+      if (v) setGain(el, custom ? 0 : base * single);
+      setGain(vids[1 - live], 0);
+      const liveKeys = new Set();
+      if (v && custom && playing) {
+        for (const t of own) {
+          const vol = v.tracks[t.index] ?? 1;
+          if (!vol) continue;
+          const key = `${v.clip}:${t.index}`;
+          liveKeys.add(key);
+          let a = trackEls.get(key);
+          if (!a) { a = audioEl(`/api/editor/clips/${v.clip}/track/${t.index}`); trackEls.set(key, a); }
+          setGain(a, base * vol);
+          if (a.readyState >= 1) {
+            if (Math.abs(a.currentTime - el.currentTime) > 0.12) a.currentTime = el.currentTime;
+            if (a.paused && !el.paused) a.play().catch(() => {});
+          }
+        }
+      }
+      for (const [key, a] of trackEls) if (!liveKeys.has(key) && !a.paused) a.pause();
+      // songs
+      const alive = new Set();
+      for (const lane of P.lanes) {
+        for (const it of lane.items) {
+          alive.add(it.uid);
+          const song = songs.get(it.audio);
+          if (!song || song.state !== 'ready') continue;
+          const local = playhead - it.at, len = it.out - it.in;
+          let a = songEls.get(it.uid);
+          if (!playing || local < -2 || local >= len) { if (a && !a.paused) a.pause(); continue; }
+          if (!a || a._song !== it.audio) { a?.pause(); a = audioEl(`/api/editor/audio/${it.audio}/file`); a._song = it.audio; songEls.set(it.uid, a); }
+          if (local < 0) { if (a.readyState >= 1 && Math.abs(a.currentTime - it.in) > 0.05) a.currentTime = it.in; continue; } // ready for its start
+          const fade = Math.min(1, it.fadeIn > 0 ? local / it.fadeIn : 1, it.fadeOut > 0 ? (len - local) / it.fadeOut : 1);
+          setGain(a, lane.muted ? 0 : lane.volume * it.volume * clamp(fade, 0, 1));
+          const want = it.in + local;
+          if (a.readyState >= 1) {
+            if (a.paused) { a.currentTime = want; a.play().catch(() => {}); } else if (Math.abs(a.currentTime - want) > 0.15) a.currentTime = want;
+          }
+        }
+      }
+      for (const [key, a] of songEls) if (!alive.has(key)) { a.pause(); a.removeAttribute('src'); songEls.delete(key); }
+    }
+    const silence = () => { for (const a of [...trackEls.values(), ...songEls.values()]) a.pause(); };
+
+    // ---- playback ----
+    function play() {
+      if (!P.video.length) return;
+      if (playhead >= total() - 0.05) playhead = 0;
+      ensureAudio();
+      playing = true;
+      showFrame(playhead);
+      vids[live].play().catch(() => {});
+      drawPlay();
+      requestAnimationFrame(tick);
+    }
+    function pause() {
+      if (!playing) return;
+      playing = false;
+      for (const el of vids) el.pause();
+      camVideo.pause();
+      silence(); drawPlay();
+    }
+    function tick() {
+      if (!playing || closed) return;
+      const el = vids[live], v = P.video[cur];
+      if (!v) { pause(); return; }
+      const s = starts()[cur];
+      if (el._want == null && !el.seeking && el.readyState >= 2) {
+        if (el.currentTime >= v.out - 0.012 || el.ended) {
+          const next = P.video[cur + 1];
+          if (!next) { playhead = total(); pause(); drawHead(); return; }
+          playhead = s + (v.out - v.in);
+          if (next.clip === v.clip && Math.abs(next.in - v.out) < 0.03) cur++; // the same clip carries on
+          else {
+            el.pause(); live = 1 - live; cur++;
+            cue(vids[live], next.clip, next.in);
+            vids[live].play().catch(() => {});
+            const after = P.video[cur + 1];
+            if (after) cue(vids[1 - live], after.clip, after.in);
+          }
+          layoutPreview(); drawStageNote();
+        } else playhead = Math.max(s, s + (el.currentTime - v.in));
+      } else if (el.paused && el.readyState >= 2 && el._want == null) el.play().catch(() => {});
+      drawHead(true); syncAudio(); syncCam(); drawBlur();
+      requestAnimationFrame(tick);
+    }
+    function seek(t) {
+      playhead = clamp(t, 0, total());
+      showFrame(playhead);
+      if (playing) { vids[live].play().catch(() => {}); silence(); }
+      drawHead();
+    }
+    const drawPlay = () => {
+      playBtn.replaceChildren(icon(playing ? 'pause' : 'play'));
+      playBtn.setAttribute('aria-label', playing ? T('Pause (Space)') : T('Play (Space)'));
+    };
+    const drawClock = () => { clock.textContent = `${fmtT(playhead)} / ${fmtT(total())}`; };
+
+    // ---- timeline ----
+    const tlScroll = h('div', { class: 'ed-tl-scroll' });
+    const tlInner = h('div', { class: 'ed-tl-inner' });
+    const ruler = h('div', { class: 'ed-ruler' });
+    const lanesEl = h('div', { class: 'ed-lanes' });
+    const headLine = h('div', { class: 'ed-playhead' });
+    const dropMark = h('div', { class: 'ed-drop', hidden: true });
+    tlInner.append(ruler, lanesEl, headLine, dropMark);
+    tlScroll.append(tlInner);
+    const heads = h('div', { class: 'ed-tl-heads' });
+    const tlBody = h('div', { class: 'ed-tl-body' }, heads, tlScroll);
+    const zoomRange = h('input', { type: 'range', class: 'ed-zoom', min: Math.log(2), max: Math.log(600), step: 0.01, 'aria-label': T('Timeline zoom') });
+    const snapBtn = btn('magnet', T('Snap to edges and the playhead'), () => { snapOn = !snapOn; snapBtn.classList.toggle('is-on', snapOn); snapBtn.setAttribute('aria-pressed', String(snapOn)); }, 'is-on');
+    snapBtn.setAttribute('aria-pressed', 'true');
+    const toolBtn = (name, label, hint, fn) => h('button', { type: 'button', class: 'ed-tool', title: hint, onclick: fn }, ico(name), h('span', {}, label));
+    const toolbar = h('div', { class: 'ed-toolbar' },
+      toolBtn('split', T('Split'), T('Split at the playhead (S)'), () => splitHere()),
+      toolBtn('start', T('Start here'), T('Cut the part before the playhead ([)'), () => trimHere('start')),
+      toolBtn('end', T('End here'), T('Cut the part after the playhead (])'), () => trimHere('end')),
+      toolBtn('trash', T('Delete'), T('Delete the selected part (Del)'), () => deleteHere()),
+      h('span', { class: 'ed-top-gap' }),
+      snapBtn,
+      btn('zoomOut', T('Zoom out (−)'), () => zoomBy(1 / 1.4)), zoomRange, btn('zoomIn', T('Zoom in (+)'), () => zoomBy(1.4)),
+      btn('fit', T('Fit the whole edit'), () => fitZoom()));
+    const keysHint = h('p', { class: 'ed-keys muted' }, T('Space play · S split · Del delete · [ ] start or end here · ← → 1 s · , . one frame · N P game events · Ctrl+Z undo · + − zoom'));
+    const tl = h('section', { class: 'ed-tl' }, toolbar, tlBody, keysHint);
+    zoomRange.addEventListener('input', () => setZoom(Math.exp(Number(zoomRange.value))));
+
+    const x2t = (clientX) => (clientX - tlInner.getBoundingClientRect().left) / pps;
+    const contentEnd = () => Math.max(total(), ...P.lanes.flatMap((l) => l.items.map((it) => it.at + it.out - it.in)), 1);
+    function setZoom(next, anchorX) {
+      const old = pps;
+      pps = clamp(next, 2, 600);
+      zoomRange.value = String(Math.log(pps));
+      const rect = tlScroll.getBoundingClientRect();
+      const ax = anchorX ?? rect.left + Math.min(rect.width / 2, Math.max(0, playhead * old - tlScroll.scrollLeft));
+      const tAt = (ax - rect.left + tlScroll.scrollLeft) / old;
+      drawTimeline();
+      tlScroll.scrollLeft = tAt * pps - (ax - rect.left);
+    }
+    const zoomBy = (f) => setZoom(pps * f);
+    const fitZoom = () => setZoom((Math.max(200, tlScroll.clientWidth) - 30) / contentEnd(), tlScroll.getBoundingClientRect().left);
+    tlScroll.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); setZoom(pps * Math.exp(-e.deltaY * 0.002), e.clientX); }, { passive: false });
+
+    function drawRuler(width) {
+      const steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+      const step = steps.find((s) => s * pps >= 64) || 600;
+      const minor = step / (step >= 1 && step % 5 === 0 ? 5 : 2);
+      const ticks = [];
+      for (let t = 0; t * pps <= width; t += minor) {
+        const major = Math.abs(t / step - Math.round(t / step)) < 1e-6;
+        ticks.push(h('i', { class: major ? 'is-major' : '', style: `left:${t * pps}px` }));
+        if (major) ticks.push(h('b', { style: `left:${t * pps}px` }, step < 1 ? fmtT(t) : fmtLen(t)));
+      }
+      ruler.replaceChildren(...ticks);
+    }
+    function drawHead(follow = false) {
+      headLine.style.transform = `translateX(${playhead * pps}px)`;
+      drawClock();
+      if (follow) {
+        const x = playhead * pps;
+        if (x > tlScroll.scrollLeft + tlScroll.clientWidth - 40 || x < tlScroll.scrollLeft) tlScroll.scrollLeft = Math.max(0, x - 80);
+      }
+    }
+    function laneHead(label, iconName, vol, muted, onVol, onMute, extra) {
+      const r = h('input', { type: 'range', min: 0, max: 2, step: 0.01, value: vol, 'aria-label': T('{0} volume', label), title: pct(vol) });
+      let began = false;
+      r.addEventListener('input', () => { if (!began) { remember(); began = true; } onVol(Number(r.value)); r.title = pct(Number(r.value)); });
+      r.addEventListener('change', () => { began = false; scheduleSave(); drawTop(); });
+      const m = h('button', { type: 'button', class: `ed-lane-mute${muted ? ' is-on' : ''}`, 'aria-pressed': String(muted), title: muted ? T('Turn {0} back on', label) : T('Mute {0}', label), onclick: () => act(() => { onMute(); }) }, ico(muted ? 'muted' : 'speaker'));
+      return h('div', { class: 'ed-head' }, h('span', { class: 'ed-head-name' }, ico(iconName), h('span', {}, label)), h('span', { class: 'ed-head-row' }, m, r), extra);
+    }
+    function drawHeads() {
+      heads.replaceChildren(h('div', { class: 'ed-head ed-head-ruler' }),
+        laneHead(T('Clips'), 'film', P.clipVolume, P.clipMuted, (v) => { P.clipVolume = v; }, () => { P.clipMuted = !P.clipMuted; }),
+        ...P.lanes.map((lane) => laneHead(lane.name, 'music', lane.volume, lane.muted, (v) => { lane.volume = v; }, () => { lane.muted = !lane.muted; },
+          h('button', { type: 'button', class: 'ed-lane-x', title: T('Remove this lane and its songs'), 'aria-label': T('Remove {0}', lane.name), onclick: () => act(() => { P.lanes.splice(P.lanes.indexOf(lane), 1); }) }, ico('x')))),
+        h('div', { class: 'ed-head ed-head-add' }, h('button', { type: 'button', class: 'ed-add-lane', onclick: () => act(() => { P.lanes.push(newLane()); }) }, ico('plus'), T('Music lane'))));
+    }
+    const newLane = () => ({ uid: newId(), name: T('Music {0}', P.lanes.length + 1), volume: 1, muted: false, items: [] });
+
+    function videoBlock(v, s) {
+      const k = clipInfo(v.clip), len = v.out - v.in, width = len * pps;
+      const b = h('div', { class: `ed-block ed-vblock${sel?.uid === v.uid ? ' is-sel' : ''}${k?.missing ? ' is-missing' : ''}`, style: `left:${s * pps}px;width:${width}px`, 'data-uid': v.uid });
+      const tiles = h('div', { class: 'ed-tiles' });
+      const idx = strip(v.clip), ar = k?.width && k?.height ? k.width / k.height : 16 / 9;
+      const th = 46, tw = Math.max(24, th * ar), n = Math.min(400, Math.max(1, Math.ceil(width / tw)));
+      for (let i = 0; i < n; i++) {
+        const t = clamp(v.in + ((i * tw + tw / 2) / Math.max(1, width)) * len, v.in, v.out);
+        const tile = h('i', { style: `left:${i * tw}px;width:${tw}px` });
+        const per = idx ? idx.cols * idx.rows : 0;
+        if (idx?.times?.length && idx.sheets) {
+          let lo = 0, hi = idx.times.length - 1;
+          while (lo < hi) { const m = (lo + hi) >> 1; if (idx.times[m] < t) lo = m + 1; else hi = m; }
+          const j = lo > 0 && Math.abs(idx.times[lo - 1] - t) < Math.abs(idx.times[lo] - t) ? lo - 1 : lo;
+          const sheet = Math.floor(j / per), cell = j % per;
+          if (sheet < idx.sheets) {
+            tile.style.backgroundImage = `url(/api/clips/${v.clip}/preview/${sheet}.jpg)`;
+            tile.style.backgroundSize = `${idx.cols * tw}px ${idx.rows * th}px`;
+            tile.style.backgroundPosition = `${-(cell % idx.cols) * tw}px ${-Math.floor(cell / idx.cols) * th}px`;
+          }
+        }
+        if (!tile.style.backgroundImage) tile.style.backgroundImage = `url(/api/clips/${v.clip}/thumb.jpg)`;
+        tiles.append(tile);
+      }
+      const wave = h('canvas', { class: 'ed-wave' });
+      const tr = clipAudioTrack(k);
+      const pk = tr && peaksFor(`c:${v.clip}:${tr.index}`, `/api/editor/clips/${v.clip}/peaks?track=${tr.index}`);
+      if (pk) requestAnimationFrame(() => drawWave(wave, pk, v.in, v.out, width, 16));
+      const marks = (k?.events || []).filter((e) => e.t >= v.in && e.t <= v.out).map((e) => h('i', { class: `ed-ev is-${e.type === 'kill' ? 'kill' : e.type === 'death' ? 'death' : 'other'}`, style: `left:${(e.t - v.in) * pps}px`, title: `${e.label} · ${fmtT(e.t)}` }));
+      b.append(tiles, wave, ...marks,
+        h('span', { class: 'ed-block-label' }, v.cam && k?.cam ? ico('camera') : null, h('span', {}, v.title || T('Clip')), h('small', {}, fmtLen(len))),
+        h('span', { class: 'ed-handle is-l', title: T('Drag to trim the start') }), h('span', { class: 'ed-handle is-r', title: T('Drag to trim the end') }));
+      b.addEventListener('pointerdown', (e) => onVideoDown(e, v, b));
+      return b;
+    }
+    function musicBlock(it, lane) {
+      const song = songs.get(it.audio), len = it.out - it.in, width = len * pps;
+      const ready = song?.state === 'ready';
+      const b = h('div', { class: `ed-block ed-mblock${sel?.uid === it.uid ? ' is-sel' : ''}${!song ? ' is-missing' : ready ? '' : ' is-loading'}`, style: `left:${it.at * pps}px;width:${width}px`, 'data-uid': it.uid });
+      const wave = h('canvas', { class: 'ed-wave' });
+      const pk = ready && peaksFor(`a:${it.audio}`, `/api/editor/audio/${it.audio}/peaks`);
+      if (pk) requestAnimationFrame(() => drawWave(wave, pk, it.in, it.out, width, 34));
+      b.append(wave,
+        it.fadeIn > 0 && h('i', { class: 'ed-fade is-in', style: `width:${Math.min(len, it.fadeIn) * pps}px` }),
+        it.fadeOut > 0 && h('i', { class: 'ed-fade is-out', style: `width:${Math.min(len, it.fadeOut) * pps}px` }),
+        h('span', { class: 'ed-block-label' }, h('span', {}, song?.title || (song ? T('Song') : T('Song removed'))), song?.artist && h('small', {}, song.artist)),
+        h('span', { class: 'ed-handle is-l', title: T('Drag to trim the start') }), h('span', { class: 'ed-handle is-r', title: T('Drag to trim the end') }));
+      b.addEventListener('pointerdown', (e) => onMusicDown(e, it, lane, b));
+      return b;
+    }
+    function drawTimeline() {
+      const width = Math.max(tlScroll.clientWidth, (contentEnd() + 8) * pps);
+      tlInner.style.width = `${width}px`;
+      drawRuler(width);
+      const st = starts();
+      const lanes = [h('div', { class: 'ed-lane ed-lane-video' }, P.video.length ? P.video.map((v, i) => videoBlock(v, st[i])) : h('span', { class: 'ed-lane-hint' }, T('Clips you add go here, back to back.')))];
+      for (const lane of P.lanes) lanes.push(h('div', { class: `ed-lane ed-lane-music${lane.muted ? ' is-muted' : ''}`, 'data-lane': lane.uid }, lane.items.map((it) => musicBlock(it, lane))));
+      lanes.push(h('div', { class: 'ed-lane ed-lane-add' }));
+      lanesEl.replaceChildren(...lanes);
+      drawHeads();
+      drawHead();
+    }
+    const markSelected = () => { for (const b of lanesEl.querySelectorAll('.ed-block')) b.classList.toggle('is-sel', b.dataset.uid === sel?.uid); };
+    function select(kind, uid) {
+      if (sel?.uid === uid) return;
+      sel = uid ? { kind, uid } : null;
+      markSelected(); drawInspector();
+    }
+    // scrub on the ruler or an empty bit of a lane
+    function scrub(e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      if (e.currentTarget === lanesEl) select(null, null);
+      const wasPlaying = playing;
+      pause();
+      const go = (ev) => seek(snapScrub(x2t(ev.clientX)));
+      go(e);
+      drag(e, { move: (dx, dy, ev) => go(ev), up: () => { if (wasPlaying) play(); } });
+    }
+    ruler.addEventListener('pointerdown', scrub);
+    lanesEl.addEventListener('pointerdown', (e) => { if (!e.target.closest('.ed-block')) scrub(e); });
+    // (scrub reads currentTarget: the lanes deselect, the ruler keeps the selection)
+    // snapping: clip joins, song edges, the playhead, the start
+    let snapPts = [];
+    function snapPoints(skip) {
+      const pts = [0, playhead, total(), ...starts()];
+      for (const l of P.lanes) for (const it of l.items) if (it.uid !== skip) pts.push(it.at, it.at + it.out - it.in);
+      snapPts = pts;
+    }
+    function snapT(t, on = snapOn) {
+      if (!on) return t;
+      const tol = 8 / pps;
+      let best = t, bd = tol;
+      for (const p of snapPts) { const d = Math.abs(p - t); if (d < bd) { bd = d; best = p; } }
+      return best;
+    }
+    function snapScrub(t) {
+      if (!snapOn) return t;
+      snapPts = [0, total(), ...starts()];
+      for (const l of P.lanes) for (const it of l.items) snapPts.push(it.at, it.at + it.out - it.in);
+      return snapT(t);
+    }
+    function relayoutVideo() {
+      const st = starts();
+      P.video.forEach((v, i) => { const b = lanesEl.querySelector(`.ed-vblock[data-uid="${v.uid}"]`); if (b) { b.style.left = `${st[i] * pps}px`; b.style.width = `${(v.out - v.in) * pps}px`; } });
+      drawHead();
+    }
+    function onVideoDown(e, v, b) {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      select('video', v.uid);
+      const edge = e.target.classList.contains('is-l') ? 'l' : e.target.classList.contains('is-r') ? 'r' : null;
+      const k = clipInfo(v.clip), dur = k?.duration || v.out;
+      if (edge) {
+        const in0 = v.in, out0 = v.out, s0 = starts()[P.video.indexOf(v)];
+        let first = true;
+        snapPoints(null);
+        drag(e, {
+          threshold: 1,
+          move: (dx) => {
+            if (first) { remember(); first = false; }
+            const dt = dx / pps;
+            if (edge === 'l') { v.in = clamp(in0 + dt, 0, v.out - MIN_LEN); peekFrame(v, v.in); }
+            else {
+              const endT = snapT(s0 + (out0 + dt - in0));
+              v.out = clamp(in0 + (endT - s0), v.in + MIN_LEN, dur);
+              peekFrame(v, Math.max(v.in, v.out - 1 / 60));
+            }
+            relayoutVideo();
+          },
+          up: (moved) => { if (moved) changed(); else showFrame(playhead); },
+        });
+        return;
+      }
+      const i0 = P.video.indexOf(v), st = starts();
+      let target = i0;
+      drag(e, {
+        threshold: 6,
+        move: (dx, dy, ev) => {
+          b.classList.add('is-dragging'); b.style.transform = `translateX(${dx}px)`;
+          const t = x2t(ev.clientX);
+          target = P.video.filter((x, i) => i !== i0 && st[i] + (x.out - x.in) / 2 < t).length;
+          const rest = P.video.filter((_, i) => i !== i0);
+          const at = rest.slice(0, target).reduce((n, x) => n + x.out - x.in, 0);
+          dropMark.hidden = false; dropMark.style.left = `${at * pps}px`;
+        },
+        up: (moved) => {
+          dropMark.hidden = true; b.classList.remove('is-dragging'); b.style.transform = '';
+          if (moved && target !== i0) act(() => { P.video.splice(i0, 1); P.video.splice(target, 0, v); playhead = starts()[target]; });
+        },
+      });
+    }
+    function onMusicDown(e, it, lane, b) {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      select('music', it.uid);
+      const edge = e.target.classList.contains('is-l') ? 'l' : e.target.classList.contains('is-r') ? 'r' : null;
+      const song = songs.get(it.audio), dur = song?.duration || it.out + 600;
+      const at0 = it.at, in0 = it.in, out0 = it.out;
+      let first = true, owner = lane;
+      snapPoints(it.uid);
+      drag(e, {
+        threshold: edge ? 1 : 3,
+        move: (dx, dy, ev) => {
+          if (first) { remember(); first = false; }
+          const dt = dx / pps;
+          if (edge === 'l') {
+            let at = snapT(at0 + dt);
+            at = clamp(at, Math.max(0, at0 - in0), at0 + (out0 - in0) - MIN_LEN);
+            it.in = in0 + (at - at0); it.at = at;
+          } else if (edge === 'r') {
+            const endT = snapT(at0 + (out0 + dt - in0));
+            it.out = clamp(in0 + (endT - at0), it.in + MIN_LEN, dur);
+          } else {
+            let at = Math.max(0, at0 + dt);
+            const len = it.out - it.in;
+            const a = snapT(at);
+            if (a !== at) at = a; else { const z = snapT(at + len); if (z !== at + len) at = z - len; }
+            it.at = Math.max(0, at);
+            const over = document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el.dataset?.lane);
+            if (over && over.dataset.lane !== owner.uid) {
+              const next = P.lanes.find((l) => l.uid === over.dataset.lane);
+              if (next) { owner.items.splice(owner.items.indexOf(it), 1); next.items.push(it); owner = next; over.append(b); }
+            }
+          }
+          b.style.left = `${it.at * pps}px`; b.style.width = `${(it.out - it.in) * pps}px`;
+        },
+        up: (moved) => { if (moved) changed(); },
+      });
+    }
+
+    // ---- edits at the playhead ----
+    function splitHere() {
+      act(() => {
+        const s = selected();
+        if (s?.kind === 'music') {
+          const it = s.item, local = playhead - it.at, len = it.out - it.in;
+          if (local < MIN_LEN || len - local < MIN_LEN) return T('Move the playhead inside the song to split it.');
+          s.lane.items.push({ ...copy(it), uid: newId(), at: playhead, in: it.in + local, fadeIn: 0 });
+          it.out = it.in + local; it.fadeOut = 0;
+          return;
+        }
+        const at = videoAt(playhead);
+        if (!at) return T('Add a clip first.');
+        const local = playhead - at.start;
+        if (local < MIN_LEN || at.v.out - at.v.in - local < MIN_LEN) return T('Too close to a cut already');
+        const b = { ...copy(at.v), uid: newId(), in: at.v.in + local };
+        at.v.out = at.v.in + local;
+        P.video.splice(at.i + 1, 0, b);
+      });
+    }
+    function trimHere(edge) {
+      act(() => {
+        const s = selected();
+        if (s?.kind === 'music') {
+          const it = s.item, local = playhead - it.at, len = it.out - it.in;
+          if (local < MIN_LEN || len - local < MIN_LEN) return T('Move the playhead inside the song first.');
+          if (edge === 'start') { it.in += local; it.at = playhead; } else it.out = it.in + local;
+          return;
+        }
+        let at = videoAt(playhead);
+        if (s?.kind === 'video') { const st = starts()[s.i]; if (playhead >= st && playhead <= st + s.item.out - s.item.in) at = { v: s.item, i: s.i, start: st }; }
+        if (!at) return T('Add a clip first.');
+        const local = playhead - at.start;
+        if (local < MIN_LEN || at.v.out - at.v.in - local < MIN_LEN) return T('Move the playhead inside the clip first.');
+        if (edge === 'start') { at.v.in += local; playhead = at.start; } else at.v.out = at.v.in + local;
+      });
+    }
+    function deleteHere() {
+      act(() => {
+        const s = selected();
+        if (s?.kind === 'music') s.lane.items.splice(s.lane.items.indexOf(s.item), 1);
+        else if (s?.kind === 'video') P.video.splice(s.i, 1);
+        else { const at = videoAt(playhead); if (!at) return; P.video.splice(at.i, 1); }
+        sel = null;
+      });
+    }
+    function jumpEvent(dir) {
+      const st = starts(), list = [];
+      P.video.forEach((v, i) => { for (const e of clipInfo(v.clip)?.events || []) if (e.t >= v.in && e.t <= v.out) list.push(st[i] + e.t - v.in); });
+      list.sort((a, b) => a - b);
+      const t = dir > 0 ? list.find((x) => x - EVENT_LEAD > playhead + 0.05) : list.findLast((x) => x - EVENT_LEAD < playhead - 0.3);
+      if (t != null) seek(Math.max(0, t - EVENT_LEAD));
+    }
+
+    // ---- adding things ----
+    async function addClip(c) {
+      let k;
+      try { k = await clipInfoReady(c.id); } catch { k = null; }
+      if (!k || k.missing || !(k.duration > 0)) { toast(T('Couldn’t read that clip.')); return; }
+      let camOn = true;
+      try { camOn = localStorage.getItem('clip:cam:on') !== '0'; } catch { /* default */ }
+      const v = { uid: newId(), clip: c.id, title: c.title, game: c.game, in: 0, out: k.duration, framing: { mode: 'fill', zoom: 1, x: 0.5, y: 0.5 }, volume: 1, tracks: {}, cam: camOn };
+      act(() => {
+        const s = selected();
+        const at = s?.kind === 'video' ? s.i + 1 : P.video.length;
+        P.video.splice(at, 0, v);
+        sel = { kind: 'video', uid: v.uid };
+        playhead = starts()[at];
+      });
+      if (P.video.length === 1) requestAnimationFrame(fitZoom);
+    }
+    function addSong(song) {
+      const vt = total();
+      const at = playhead >= vt - 0.5 ? 0 : playhead;
+      let out = song.duration || 30, fadeOut = 0;
+      // past the end of the video it wouldn't be in the render anyway: end there, gently
+      if (vt > 1 && at + out > vt) { out = Math.max(MIN_LEN * 5, vt - at); fadeOut = Math.min(1.5, out / 4); }
+      const it = { uid: newId(), audio: song.id, at, in: 0, out, volume: 1, fadeIn: 0, fadeOut };
+      act(() => {
+        let lane = P.lanes.find((l) => l.items.every((x) => x.at >= at + out || x.at + x.out - x.in <= at));
+        if (!lane) { lane = newLane(); P.lanes.push(lane); }
+        lane.items.push(it);
+        sel = { kind: 'music', uid: it.uid };
+      });
+    }
+    // songs are audio files from this device; each lands at the playhead once it's up
+    const songInput = h('input', { type: 'file', accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus', multiple: true, hidden: true });
+    let songsSending = 0;
+    songInput.addEventListener('change', async () => {
+      const files = [...songInput.files];
+      songInput.value = '';
+      for (const f of files) {
+        if (f.size > 95 * 1024 * 1024) { toast(T('“{0}” is too big for a song (95 MB at most).', f.name)); continue; }
+        songsSending++; musicRedraw();
+        try {
+          const s = await api(`/api/editor/audio?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f, headers: { 'content-type': 'application/octet-stream' } });
+          songs.set(s.id, s);
+          if (!closed) addSong(s);
+        } catch (e) { toast(T('Couldn’t add {0}: {1}', f.name, e.message)); }
+        songsSending--; musicRedraw();
+      }
+    });
+
+    // ---- media panel: clips and songs ----
+    const media = h('aside', { class: 'ed-media' });
+    const musicRedraw = () => { if (mediaTab === 'music') drawMedia(); };
+    open = { refresh: () => loadMedia() };
+    async function loadMedia() {
+      try {
+        const [lib, au] = await Promise.all([api('/api/clips'), api('/api/editor/audio')]);
+        library = lib;
+        for (const s of au.audio) songs.set(s.id, s);
+      } catch (e) { library = { error: e.message, clips: [] }; }
+      drawMedia(); drawTimeline();
+    }
+    function drawMedia() {
+      const tab = (key, label, name) => h('button', { type: 'button', role: 'tab', class: `ed-tab${mediaTab === key ? ' is-on' : ''}`, 'aria-selected': String(mediaTab === key), onclick: () => { mediaTab = key; drawMedia(); } }, ico(name), label);
+      const tabs = h('div', { class: 'ed-tabs', role: 'tablist' }, tab('clips', T('Clips'), 'film'), tab('music', T('Music'), 'music'));
+      let body;
+      if (mediaTab === 'clips') {
+        const filter = h('input', { type: 'search', class: 'ed-filter', placeholder: T('Filter by game or name'), value: mediaQuery, 'aria-label': T('Filter clips') });
+        const listEl = h('div', { class: 'ed-clip-list' });
+        const used = new Set(P.video.map((v) => v.clip));
+        const fill = () => {
+          const q = mediaQuery.trim().toLowerCase();
+          if (!library) { listEl.replaceChildren(h('p', { class: 'muted' }, T('Loading…'))); return; }
+          if (library.error) { listEl.replaceChildren(h('p', { class: 'muted' }, library.error)); return; }
+          const games = new Map();
+          for (const c of [...library.clips].sort((a, b) => b.mtime - a.mtime)) {
+            if (q && !`${c.title} ${c.game} ${library.games?.[c.game]?.name || ''}`.toLowerCase().includes(q)) continue;
+            if (!games.has(c.game)) games.set(c.game, []);
+            games.get(c.game).push(c);
+          }
+          // Uploads first: phone videos are what you'd add to a game montage last minute
+          const order = [...games.keys()].sort((a, b) => (b === 'Uploads') - (a === 'Uploads'));
+          listEl.replaceChildren(...(order.length ? order.map((g) => h('section', { class: 'ed-clip-group' },
+            h('h4', {}, g === 'Uploads' ? T('Uploads') : library.games?.[g]?.name || g, h('span', {}, String(games.get(g).length))),
+            h('ul', {}, games.get(g).map((c) => h('li', {}, h('button', { type: 'button', class: `ed-clip${used.has(c.id) ? ' is-used' : ''}`, title: T('Add “{0}” to the timeline', c.title), onclick: () => addClip(c) },
+              h('img', { src: `/api/clips/${c.id}/thumb.jpg`, alt: '', loading: 'lazy' }),
+              h('span', { class: 'ed-clip-name' }, c.title), ico('plus', 'ed-clip-add'))))))) : [h('p', { class: 'muted' }, q ? T('Nothing matches.') : T('No clips yet.'))]));
+        };
+        filter.addEventListener('input', () => { mediaQuery = filter.value; fill(); });
+        fill();
+        body = [h('div', { class: 'ed-media-row' }, filter, h('button', { type: 'button', class: 'ed-btn', title: T('Upload videos from this device'), 'aria-label': T('Upload videos'), onclick: () => uploads.pick() }, ico('upload'))), uploads.tray, listEl];
+      } else {
+        const list = [...songs.values()].filter((s) => s.state === 'ready').sort((a, b) => b.at - a.at);
+        const add = h('button', { type: 'button', class: 'play-btn ed-song-add', disabled: songsSending > 0, onclick: () => songInput.click() }, ico('upload'), songsSending ? T('Uploading…') : T('Upload songs'));
+        body = [h('div', { class: 'ed-media-row' }, add), songInput, h('p', { class: 'ed-media-hint muted' }, T('MP3, M4A, WAV, FLAC or OGG from this device. A song lands at the playhead; drag its edges to cut it.')),
+          h('ul', { class: 'ed-songs' }, list.length ? list.map((s) => h('li', { class: `ed-song is-${s.state}` },
+            h('button', { type: 'button', class: 'ed-song-main', disabled: s.state !== 'ready', title: T('Add at the playhead'), onclick: () => addSong(s) },
+              ico('music'), h('span', { class: 'ed-song-text' }, h('b', {}, s.title || T('Song')), h('small', {}, [s.artist, fmtLen(s.duration)].filter(Boolean).join(' · ')))),
+            h('button', { type: 'button', class: 'ed-btn', title: T('Remove from your songs'), 'aria-label': T('Remove {0}', s.title || T('Song')), onclick: async () => {
+              if (P.lanes.some((l) => l.items.some((it) => it.audio === s.id)) && !confirm(T('This song is on the timeline. Remove it anyway?'))) return;
+              try { await api(`/api/editor/audio/${s.id}/delete`, jsonPost({})); songs.delete(s.id); drawMedia(); drawTimeline(); } catch (e) { toast(e.message); }
+            } }, ico('x')))) : h('li', { class: 'muted ed-media-hint' }, T('No songs yet.')))];
+      }
+      media.replaceChildren(tabs, ...body);
+    }
+
+    // ---- inspector ----
+    const insp = h('aside', { class: 'ed-insp' });
+    function slider(label, value, { min = 0, max = 2, step = 0.01, fmt = pct, reset = 1, onInput, onDone }) {
+      const out = h('output', {}, fmt(value));
+      const r = h('input', { type: 'range', min, max, step, value, 'aria-label': label, 'data-reset': reset });
+      let began = false;
+      r.addEventListener('input', () => { if (!began) { remember(); began = true; } const v = Number(r.value); onInput(v); out.textContent = fmt(v); });
+      r.addEventListener('change', () => { began = false; onDone?.(); scheduleSave(); drawTop(); });
+      r.addEventListener('dblclick', () => { remember(); const d = Number(r.dataset.reset); r.value = String(d); onInput(d); out.textContent = fmt(d); onDone?.(); scheduleSave(); });
+      return h('label', { class: 'ed-slider' }, h('span', { class: 'ed-slider-top' }, h('span', {}, label), out), r);
+    }
+    function seg(label, options, value, onPick, cls = '') {
+      return h('div', { class: `ed-field ${cls}` }, h('span', { class: 'ed-field-label' }, label),
+        h('div', { class: 'ed-seg', role: 'radiogroup', 'aria-label': label }, options.map(([v, text, extra]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === value), class: v === value ? 'is-on' : '',
+          onclick: () => { if (v !== value) act(() => { onPick(v); }); } }, extra || null, text))));
+    }
+    const section = (title, ...kids) => h('section', { class: 'ed-sec' }, title && h('h3', {}, title), ...kids);
+    const tools = () => h('div', { class: 'ed-sec-tools' },
+      toolBtn('start', T('Start here'), T('Cut the part before the playhead ([)'), () => trimHere('start')),
+      toolBtn('end', T('End here'), T('Cut the part after the playhead (])'), () => trimHere('end')),
+      toolBtn('split', T('Split'), T('Split at the playhead (S)'), () => splitHere()),
+      toolBtn('trash', T('Delete'), T('Delete (Del)'), () => deleteHere()));
+    const renderBox = h('div', { class: 'ed-render-box' });
+    function drawRenderBox() {
+      const r = P.render;
+      const out = [];
+      if (r?.state === 'working' || r?.state === 'queued') {
+        out.push(h('p', {}, r.state === 'queued' ? T('Waiting for another render to finish…') : T('Rendering… {0}', pct(r.progress || 0))),
+          h('div', { class: 'ed-bar' }, h('i', { style: `width:${(r.progress || 0) * 100}%` })),
+          h('button', { type: 'button', class: 'retry', onclick: async () => { try { await api(`/api/editor/projects/${P.id}/render/cancel`, jsonPost({})); } catch (e) { toast(e.message); } } }, T('Stop rendering')));
+      } else if (r?.state === 'done') {
+        out.push(h('p', {}, T('Saved “{0}” in Clips › Edits.', r.title)),
+          h('div', { class: 'ed-sec-tools' },
+            r.clip && h('a', { class: 'retry', href: `/api/clips/${r.clip}/download`, download: '' }, ico('download'), T('Download')),
+            openClips && h('button', { type: 'button', class: 'retry', onclick: () => { closeTopOverlay(); setTimeout(() => openClips('Edits'), 50); } }, T('Open in Clips'))));
+      } else if (r?.state === 'failed') out.push(h('p', { class: 'ed-error' }, T('The last render failed: {0}', r.error || '')));
+      else if (r?.state === 'cancelled') out.push(h('p', { class: 'muted' }, T('The last render was stopped.')));
+      const { w, h: hh } = outputSize(P.aspect, P.res);
+      out.push(h('p', { class: 'muted ed-small' }, T('{0} × {1}, {2} fps, H.264 with AAC sound. Renders land in Clips › Edits, so you can share or download them there.', w, hh, P.fps)));
+      renderBox.replaceChildren(...out);
+    }
+    function drawInspector() {
+      const s = selected();
+      const out = [];
+      if (!s) {
+        const shapeIcon = (a) => h('i', { class: 'ed-aspect', style: `aspect-ratio:${RATIO[a]}` });
+        out.push(section(T('Edit'),
+          seg(T('Shape'), Object.keys(RATIO).map((a) => [a, a, shapeIcon(a)]), P.aspect, (v) => { P.aspect = v; requestAnimationFrame(sizeStage); }, 'ed-shapes'),
+          seg(T('Size'), RES.map(([v, l]) => [v, l]), P.res, (v) => { P.res = v; sizeStage(); }),
+          seg(T('Frame rate'), [[24, '24'], [30, '30'], [60, '60']], P.fps, (v) => { P.fps = v; sizeStage(); }),
+          seg(T('Quality'), [['best', T('Best')], ['high', T('High')], ['small', T('Smaller')]], P.quality, (v) => { P.quality = v; }),
+          h('p', { class: 'muted ed-small' }, { best: T('Looks like the original clips. Big files.'), high: T('Hard to tell apart from Best, about half the size.'), small: T('For sending: a much smaller file, a little softer.') }[P.quality]),
+          seg(T('Behind Fit clips'), [['blur', T('Blurred picture')], ['black', T('Black')]], P.bg, (v) => { P.bg = v; })),
+        section(T('Render'), renderBox));
+        drawRenderBox();
+      } else if (s.kind === 'video') {
+        const v = s.item, k = clipInfo(v.clip);
+        const st = starts()[s.i];
+        out.push(section(null, h('p', { class: 'ed-insp-title' }, v.title || T('Clip')),
+          h('p', { class: 'muted ed-small' }, k?.missing ? T('This clip isn’t in Clips any more.') : T('Uses {0}–{1} of {2} · at {3} in the edit', fmtT(v.in), fmtT(v.out), fmtT(k?.duration || v.out), fmtT(st))), tools()));
+        const fr = v.framing;
+        out.push(section(T('Framing'),
+          seg(T('Picture'), [['fill', T('Fill')], ['fit', T('Fit')]], fr.mode, (m) => { fr.mode = m; }),
+          fr.mode === 'fill' && slider(T('Zoom'), fr.zoom, { min: 1, max: 6, step: 0.01, fmt: pct, onInput: (z) => { fr.zoom = z; layoutPreview(); } }),
+          fr.mode === 'fill' && h('div', { class: 'ed-sec-tools' }, h('p', { class: 'muted ed-small' }, T('Drag the picture to move it; scroll on it to zoom.')),
+            h('button', { type: 'button', class: 'ed-tool', onclick: () => act(() => { fr.x = 0.5; fr.y = 0.5; fr.zoom = 1; }) }, ico('center'), h('span', {}, T('Reset')))),
+          P.video.length > 1 && h('button', { type: 'button', class: 'retry ed-small-btn', onclick: () => act(() => { for (const x of P.video) x.framing = { ...fr }; }) }, T('Use this framing for every clip'))));
+        const own = (k?.tracks || []).filter((t) => !t.mix);
+        const trackSliders = own.length > 1 ? own.map((t) => slider(t.mic ? T('{0} (mic)', t.label) : t.label, v.tracks[t.index] ?? 1, { onInput: (x) => { v.tracks[t.index] = x; } })) : [];
+        out.push(section(T('Sound'),
+          slider(T('Clip volume'), v.volume, { onInput: (x) => { v.volume = x; } }),
+          ...trackSliders,
+          own.length > 1 && h('p', { class: 'muted ed-small' }, T('Each recorded track on its own. Double-click a slider to reset it.')),
+          !k?.tracks?.length && k && h('p', { class: 'muted ed-small' }, T('This clip has no sound.'))));
+        if (k?.cam) {
+          const c = P.cam.crop;
+          const cropSlider = (label, key) => slider(label, c[key], { min: 0, max: 0.45, step: 0.005, fmt: pct, reset: 0, onInput: (x) => { c[key] = x; layoutCam(); } });
+          const crops = [cropSlider(T('Crop left'), 'l'), cropSlider(T('Crop right'), 'r'), cropSlider(T('Crop top'), 't'), cropSlider(T('Crop bottom'), 'b')];
+          out.push(section(T('Camera'),
+            seg(T('Camera in this clip'), [[true, T('Show')], [false, T('Hide')]], v.cam, (x) => { v.cam = x; try { localStorage.setItem('clip:cam:on', x ? '1' : '0'); } catch { /* private */ } }),
+            v.cam && h('p', { class: 'muted ed-small' }, T('Drag the camera on the picture to move it, its corner to resize it. Place and crop are the same for every clip.')),
+            ...(v.cam ? crops : [])));
+        }
+        const evs = (k?.events || []).filter((e) => e.t >= v.in && e.t <= v.out);
+        if (evs.length) out.push(section(T('Game events'), h('div', { class: 'ed-events' }, evs.map((e) => h('button', { type: 'button', class: `ed-event-chip is-${e.type === 'kill' ? 'kill' : e.type === 'death' ? 'death' : 'other'}`, onclick: () => seek(Math.max(0, st + e.t - v.in - EVENT_LEAD)) }, `${e.label} · ${fmtT(e.t - v.in)}`)))));
+      } else {
+        const it = s.item, song = songs.get(it.audio), len = it.out - it.in;
+        out.push(section(null, h('p', { class: 'ed-insp-title' }, song?.title || T('Song')),
+          song?.artist && h('p', { class: 'muted' }, song.artist),
+          h('p', { class: 'muted ed-small' }, T('Plays {0}–{1} of the song · from {2} in the edit', fmtT(it.in), fmtT(it.out), fmtT(it.at))),
+          tools()));
+        out.push(section(T('Sound'),
+          slider(T('Song volume'), it.volume, { onInput: (x) => { it.volume = x; } }),
+          slider(T('Fade in'), it.fadeIn, { min: 0, max: Math.min(10, len), step: 0.1, fmt: (x) => `${x.toFixed(1)} s`, reset: 0, onInput: (x) => { it.fadeIn = x; }, onDone: drawTimeline }),
+          slider(T('Fade out'), it.fadeOut, { min: 0, max: Math.min(10, len), step: 0.1, fmt: (x) => `${x.toFixed(1)} s`, reset: 0, onInput: (x) => { it.fadeOut = x; }, onDone: drawTimeline }),
+          h('p', { class: 'muted ed-small' }, T('{0} sets the volume of the whole lane.', s.lane.name))));
+      }
+      insp.replaceChildren(...out);
+    }
+
+    // ---- render ----
+    async function startRender() {
+      const r = P.render;
+      if (r && (r.state === 'working' || r.state === 'queued')) { select(null, null); return; }
+      if (!P.video.length) return;
+      dirty = true; await save();
+      try { P.render = await api(`/api/editor/projects/${P.id}/render`, jsonPost({})); } catch (e) { toast(e.message); return; }
+      select(null, null); drawInspector(); drawTop();
+      followRender();
+    }
+    let following = false;
+    async function followRender() {
+      if (following) return;
+      following = true;
+      while (!closed && P.render && (P.render.state === 'working' || P.render.state === 'queued')) {
+        await sleep(1500);
+        try {
+          const r = (await api(`/api/editor/projects/${P.id}`)).render;
+          const was = P.render?.state;
+          P.render = r;
+          if (r?.state === 'done' && was !== 'done') toast(T('Rendered: “{0}” is in Clips › Edits', r.title), 5000);
+          if (r?.state === 'failed') toast(T('The render failed: {0}', r.error || ''), 6000);
+        } catch { /* try again */ }
+        drawTop(); if (!sel) drawRenderBox();
+      }
+      following = false;
+    }
+
+    // ---- keys ----
+    const onKey = (e) => {
+      if (closed || !root.isConnected) return;
+      if (e.target.matches?.('input:not([type=range]), textarea, select, [contenteditable]')) return;
+      const k = e.key;
+      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) restore(redo, undo); else restore(undo, redo); return; }
+      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'y') { e.preventDefault(); restore(redo, undo); return; }
+      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (k === 'Escape' && sel) { e.preventDefault(); e.stopImmediatePropagation(); select(null, null); return; }
+      if (e.target.matches?.('input[type=range]') && k.startsWith('Arrow')) return;
+      const fd = P.video[cur] && clipInfo(P.video[cur].clip)?.frame;
+      const frame = fd > 0 && fd < 1 ? fd : 1 / P.fps;
+      const step = (d) => { pause(); seek(playhead + d); };
+      const run = {
+        ' ': () => (playing ? pause() : play()), k: () => (playing ? pause() : play()),
+        s: splitHere, Delete: deleteHere, Backspace: deleteHere, x: deleteHere,
+        '[': () => trimHere('start'), ']': () => trimHere('end'),
+        ArrowLeft: () => step(e.shiftKey ? -5 : -1), ArrowRight: () => step(e.shiftKey ? 5 : 1),
+        ',': () => step(-frame), '.': () => step(frame), Home: () => seek(0), End: () => seek(total()),
+        n: () => jumpEvent(1), p: () => jumpEvent(-1), '+': () => zoomBy(1.4), '=': () => zoomBy(1.4), '-': () => zoomBy(1 / 1.4),
+      }[k.length === 1 ? k.toLowerCase() : k];
+      if (!run) return;
+      if (k === ' ' && e.target.matches?.('button')) e.target.blur();
+      e.preventDefault(); e.stopPropagation();
+      run();
+    };
+    document.addEventListener('keydown', onKey, true);
+
+    // ---- assemble ----
+    root.append(top, media, view, insp, tl);
+    document.body.append(root);
+    document.body.classList.add('ed-open');
+    pushOverlay(() => {
+      closed = true;
+      open = null;
+      pause();
+      document.removeEventListener('keydown', onKey, true);
+      for (const el of [...vids, camVideo, ...trackEls.values(), ...songEls.values()]) { el.pause(); el.removeAttribute('src'); try { el.load(); } catch { /* gone */ } }
+      ctx?.close().catch(() => {});
+      root.remove();
+      document.body.classList.remove('ed-open');
+      if (dirty || saving) save().finally(load); else load();
+      opener?.focus?.({ preventScroll: true });
+    });
+    drawPlay(); drawTop(); drawSave(); drawMedia(); drawInspector();
+    requestAnimationFrame(() => { sizeStage(); drawTimeline(); fitZoom(); showFrame(0); });
+    for (const v of P.video) clipInfo(v.clip);
+    await loadMedia();
+    for (const c of clipsToAdd) await addClip(c);
+    if (P.render?.state === 'working' || P.render?.state === 'queued') followRender();
+  }
+
+  // an upload finished: the open editor lists it straight away
+  const uploaded = () => { open?.refresh(); };
+  return { load, render, open: openProject, newProject, uploaded };
+}

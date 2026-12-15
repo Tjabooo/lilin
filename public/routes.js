@@ -62,6 +62,8 @@ export const ROUTES = {
   'house/pulse': { view: 'house', tab: 'house', sub: 'pulse', group: 'tools', label: 'Pulse' },
   'house/notes': { view: 'notes', tab: 'house', sub: 'notes', group: 'tools', label: 'Notes', allowed: (me, s) => Boolean(s?.notes) },
   'house/clips': { view: 'clips', tab: 'house', sub: 'clips', group: 'tools', label: 'Game clips', allowed: (me, s) => Boolean(s?.clips) },
+  // editor: clips back to back with music, framed for any screen (the people who see Clips)
+  'house/editor': { view: 'editor', tab: 'house', sub: 'editor', group: 'tools', label: 'Editor', allowed: (me, s) => Boolean(s?.clips) },
   'house/people': { view: 'house', tab: 'house', sub: 'people', group: 'tools', label: 'People' },
   // What each person downloaded and what the server got by itself, with Delete.
   'house/storage': { view: 'house', tab: 'house', sub: 'storage', group: 'tools', label: 'Storage' },

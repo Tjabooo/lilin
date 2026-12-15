@@ -38,6 +38,7 @@ import { createLists } from './lists.js'; // lists: shelves on profiles, with th
 import { createMoments } from './moments.js'; // friends: Moments
 import { createManga } from './manga.js'; // read: manga, manhwa and manhua
 import { createBooks } from './books.js'; // books: the Books tab
+import { createEditor, createUploads } from './editor.js'; // editor: House › Editor, and Clips › Uploads
 import { createGhosts } from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { createInvite } from './invite.js'; // one Invite sheet: Lilin, Friend, Room, Pick, Moment
@@ -8344,9 +8345,10 @@ const playerEpisodes = createPlayerEpisodes({ h, playerEl: $('#player'), icon, w
     const r = queueResolve(item);
     return r.file ? 'file' : r.copy ? 'copy' : r.coming ? 'coming' : r.fetch ? 'fetch' : null;
   },
+  // The swap itself (resetPlayerMedia) reports the old episode's exit to Activity, then saves its place for Continue
+  // watching; the new one saves like any Play.
   play: async (show, season, ep) => {
     video.pause();
-    saveProgress(true);
     if (ep.file) { stopReady({ quiet: true }); try { await loadPlayerMedia(libraryFile(ep.file)); } catch (err) { toast(err.message); } return; }
     const item = episodeItem(show, season, ep);
     if (item) await playQueued(item);
@@ -9210,7 +9212,7 @@ const PLAYER_KEYS = {
 };
 // Keys typed into a menu or a text field are left alone.
 const playerKeyTarget = (e) => !playerEl.hidden && !e.ctrlKey && !e.metaKey && !e.altKey
-  && !e.target.closest?.('.cc-menu, #up-next, #part-popup, #watch-bar, #live-chat, .ml-layer') && !e.target.matches?.('input:not([type="range"]), textarea, select');
+  && !e.target.closest?.('.cc-menu, .eps-panel, #up-next, #part-popup, #watch-bar, #live-chat, .ml-layer') && !e.target.matches?.('input:not([type="range"]), textarea, select');
 document.addEventListener('keydown', (e) => {
   if (!playerKeyTarget(e)) return;
   if (e.key === 'Tab') { showPlayerUi(); return; } // hidden controls can't take focus
@@ -10129,6 +10131,14 @@ const notesView = createNotesView({ h, icon, api, jsonPost, toast, copyText, que
   overlay: { push: pushOverlay, close: closeTopOverlay },
   clearQuery: () => clearFilter('notes') });
 
+// editor: House › Editor (the people who see Clips), and the uploader Clips › Uploads shares with it
+const clipUploads = createUploads({ h, api, toast, onDone: async () => { editorUI.uploaded(); await loadClips(); if (state.view === 'clips') renderClips(); } });
+const editorUI = createEditor({ h, icon, api, jsonPost, toast, pushOverlay, closeTopOverlay, uploads: clipUploads, openClips: (game) => openClipsAt(game) });
+async function openClipsAt(game) {
+  await setView('house/clips');
+  if (game && state.clips?.clips?.some((c) => c.game === game)) openClipShelf(game);
+}
+
 function renderView() {
   if (state.view === 'discover') renderDiscover();
   if (state.view === 'live') renderLive();
@@ -10136,6 +10146,7 @@ function renderView() {
   if (state.view === 'activity') renderActivity();
   if (state.view === 'house') renderHouse();
   if (state.view === 'clips') renderClips();
+  if (state.view === 'editor') editorUI.render($('#editor-body'));
   if (state.view === 'you') renderSettings();
   if (state.view === 'notes') { filterField('notes', T('Search notes by keyword'), () => notesView.load()); notesView.render(); }
   renderBackLink();
@@ -12833,7 +12844,7 @@ function renderHouseHub(body) {
   const active = state.downloads.filter((d) => !d.done).length;
   const newIdeas = ideasView.loaded ? (ideasView.all || []).filter((i) => i.status === 'new').length + scoutWaiting(ideasView.scout) : 0;
   const tools = [
-    ...['house/activity', 'house/pulse', 'house/notes', 'house/clips', 'house/people', 'house/ideas'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
+    ...['house/activity', 'house/pulse', 'house/notes', 'house/clips', 'house/editor', 'house/people', 'house/ideas'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
     { route: 'house/downloads', line: stuck ? T('Needs attention') : active ? T('Downloading · {0}', plural(active, 'download')) : T('What’s downloading, and what needs a look'),
       count: stuck, run: () => setView('house/downloads') },
     ...['house/storage'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
@@ -12845,6 +12856,7 @@ function renderHouseHub(body) {
     'house/pulse': pulseUI.line() || T('How playback went for everyone'),
     'house/notes': T('Notes to yourself, with files and reminders'),
     'house/clips': state.clips?.clips ? plural(state.clips.clips.length, 'clip') : T('Clips from your desktop, ready to trim and share'),
+    'house/editor': T('Cut clips together for any screen, with music'),
     'house/people': T('Who uses Lilin and what they may do'),
     'house/storage': T('Who downloaded what, and what to delete'),
     'house/ideas': newIdeas ? T('{0} new', newIdeas) : T('Ideas and bugs people sent you'),
@@ -12871,6 +12883,7 @@ const HOUSE_GLYPHS = {
   'house/pulse': '<path d="M3 20V10M7.5 20v-6M12 20V4M16.5 20v-9M21 20v-5"/>',
   'house/notes': '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 15h7M9 19h4"/>',
   'house/clips': '<rect x="3" y="5" width="18" height="14"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  'house/editor': '<rect x="3" y="3.5" width="18" height="11" rx="1.5"/><path d="m10 6.5 4.5 2.5-4.5 2.5z"/><path d="M3 18.5h18M6 16.5v4M11 16.5v4M18 16.5v4"/>',
   'house/people': '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.6 3-5.6 6-5.6s5.4 2 6 5.6"/><path d="M15.5 4.9a3.2 3.2 0 0 1 0 6.2M17.5 14.7c1.9.7 3.1 2.5 3.5 5.3"/>',
   'house/ideas': '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.3 1 2.2h5.2c0-.9.4-1.7 1-2.2A6 6 0 0 0 12 3z"/>',
   'house/downloads': '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M3 15v5h18v-5"/>',
@@ -13963,6 +13976,22 @@ function clipCard(c) {
 // Escape) returns to the shelf. The art comes from the server (clips.js gamePoster); games without any get a poster
 // drawn from their newest clip. The filter searches the open page: every clip on the shelf, one game inside it.
 const FAV_SHELF = '★';
+const UP_SHELF = 'Uploads'; // editor: videos uploaded from a phone (CLIPS_DIR/Uploads), always on the shelf
+// Upload + Editor, over the shelf and on the Uploads page
+const clipsActions = () => h('div', { class: 'clips-actions' },
+  h('button', { type: 'button', class: 'retry', onclick: () => clipUploads.pick() }, upIcon(), T('Upload videos')),
+  allowedRoute('house/editor', state.me, state.status) && h('button', { type: 'button', class: 'retry', onclick: () => setView('house/editor') }, T('Editor')));
+const upIcon = () => { const s = h('span', { class: 'ed-ico' }); s.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/></svg>'; return s; };
+function uploadsPoster(ups) {
+  const art = h('div', { class: 'clip-poster-art clip-up-art' });
+  if (ups[0]) art.append(h('img', { src: `/api/clips/${ups[0].id}/thumb.jpg`, alt: '', loading: 'lazy' }));
+  art.append(upIcon(), h('span', { class: 'clip-poster-made-name' }, T('Uploads')));
+  if (ups.length) art.append(h('span', { class: 'clip-poster-count' }, String(ups.length)));
+  return h('li', { class: ups.length ? '' : 'is-empty' },
+    h('button', { class: 'clip-poster', type: 'button', 'aria-label': T('Uploads: {0}', plural(ups.length, 'clip')), onclick: () => openClipShelf(UP_SHELF) },
+      art, h('span', { class: 'clip-poster-name' }, T('Uploads')),
+      h('span', { class: 'clip-poster-meta' }, ups.length ? plural(ups.length, 'clip') : T('Videos from your phone'))));
+}
 let clipsShelf = null; // null: the shelf; FAV_SHELF: Favorites; otherwise a game folder
 let clipsShelfBack = false; // the open game holds a history entry (pushOverlay)
 const clipGameName = (g) => state.clips?.games?.[g]?.name || g.replace(/[-_]+/g, ' ');
@@ -14028,18 +14057,19 @@ function renderClips() {
   const q = norm(pageFilters.clips);
   const all = state.clips.clips;
   const match = (c) => !q || norm(`${c.title} ${c.game} ${clipGameName(c.game)}`).includes(q);
-  if (!all.length) { body.replaceChildren(emptyState(T('No clips yet.'), T('Clips your desktop saves to the clips folder show up here, ready to trim and share.'))); return; }
+  if (!all.length) { body.replaceChildren(clipsActions(), clipUploads.tray, clipUploads.input, emptyState(T('No clips yet.'), T('Clips your desktop saves to the clips folder show up here, ready to trim and share.'))); return; }
   // One game's clips (or Favorites), newest first
-  if (clipsShelf !== null && clipsShelf !== FAV_SHELF && !all.some((c) => c.game === clipsShelf)) clipsShelf = null; // its last clip went
+  if (clipsShelf !== null && clipsShelf !== FAV_SHELF && clipsShelf !== UP_SHELF && !all.some((c) => c.game === clipsShelf)) clipsShelf = null; // its last clip went
   if (clipsShelf !== null) {
-    const fav = clipsShelf === FAV_SHELF;
+    const fav = clipsShelf === FAV_SHELF, up = clipsShelf === UP_SHELF;
     const mine = fav ? favClips() : all.filter((c) => c.game === clipsShelf).sort((a, b) => b.mtime - a.mtime);
     const list = mine.filter(match);
     const back = h('button', { type: 'button', class: 'clips-back', onclick: closeClipShelf }, icon('back'), h('span', {}, T('All games')));
     const head = h('div', { class: 'clips-game-head' }, back,
-      h('h3', { class: 'clips-head' }, fav ? T('Favorites') : clipGameName(clipsShelf), h('span', { class: 'clips-count' }, String(mine.length))));
+      h('h3', { class: 'clips-head' }, fav ? T('Favorites') : up ? T('Uploads') : clipGameName(clipsShelf), h('span', { class: 'clips-count' }, String(mine.length))));
     const out = [head];
-    if (!mine.length) out.push(emptyState(T('No favorites yet.'), T('Tap the star on a clip to keep it here.')));
+    if (up) out.push(clipsActions(), clipUploads.tray, clipUploads.input);
+    if (!mine.length) out.push(up ? emptyState(T('No uploads yet.'), T('Upload videos from your phone to trim, share or use them in the editor.')) : emptyState(T('No favorites yet.'), T('Tap the star on a clip to keep it here.')));
     else if (!list.length) out.push(notice(T('Nothing matches.'), T('Try part of a clip’s name.')));
     else out.push(h('ul', { class: 'clip-grid' }, list.map(clipCard)));
     body.replaceChildren(...out);
@@ -14062,7 +14092,10 @@ function renderClips() {
     shared ? T('{0} shared', shared) : null].filter(Boolean).join(' · '))];
   const games = new Map();
   for (const c of [...all].sort((a, b) => b.mtime - a.mtime)) { if (!games.has(c.game)) games.set(c.game, []); games.get(c.game).push(c); }
-  out.push(h('section', { class: 'clips-section' }, h('ul', { class: 'clip-shelf' }, favPoster(), [...games].map(([game, clips]) => gamePosterCard(game, clips)))));
+  const ups = games.get(UP_SHELF) || [];
+  games.delete(UP_SHELF);
+  out.push(clipsActions(), clipUploads.tray, clipUploads.input);
+  out.push(h('section', { class: 'clips-section' }, h('ul', { class: 'clip-shelf' }, favPoster(), uploadsPoster(ups), [...games].map(([game, clips]) => gamePosterCard(game, clips)))));
   const newest = [...all].sort((a, b) => b.mtime - a.mtime).slice(0, 8);
   out.push(h('section', { class: 'clips-section' }, h('h3', { class: 'clips-head' }, T('Latest')), h('ul', { class: 'clip-grid clip-latest' }, newest.map(clipCard))));
   body.replaceChildren(...out);
@@ -14327,6 +14360,7 @@ async function setView(target, { address = true } = {}) {
   if (view === 'activity') await loadActivity();
   if (view === 'house') await loadHouse();
   if (view === 'clips') await loadClips();
+  if (view === 'editor') await editorUI.load();
   if (view === 'live') await Promise.all([liveView.load(true), loadParties()]);
   if (view === 'notes') await notesView.load();
   if (view === 'you') await loadLibrary();
