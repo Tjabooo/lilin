@@ -1,6 +1,9 @@
 // What's new: short, plain-language notes about each update, shown to everyone once after it goes live
 // so nobody has to be told about new features. The notes are written by hand in whats-new.json at the
-// app root (newest first), separate from CHANGELOG.md, which is for the people running the server:
+// app root (newest first), separate from CHANGELOG.md, which is for the people running the server.
+// Keep them headlines (ebi, 2026-12-16): a new feature gets its own entry ("A Friends tab"); polish and small
+// fixes join the existing entry for that area, with fixes rolled into one "Smaller fixes in …" item. At most six
+// announced entries a day (tests/whats-new.test.mjs). Format:
 //
 //   [{ "id": "2026-11-05", "date": "2026-11-05", "title": "…",
 //      "items": [{ "kind": "new" | "improved" | "fix", "title": "…", "text": "…",

@@ -118,6 +118,16 @@ test('the shipped whats-new.json is valid and nothing in it is dropped', () => {
   assert.ok(raw.slice(0, firstAnnounced + 1).every((e) => e.announce !== false), 'a quiet history entry sits between announced ones');
 });
 
+// ebi 2026-12-16: users want a few headline updates a day ("A Friends tab"), not a pile of tiny ones. A new feature
+// gets its own entry; polish and fixes go into the existing entry for that area (or its "Smaller fixes in …" item).
+test('the shipped notes stay a few headline updates a day', () => {
+  const raw = JSON.parse(fs.readFileSync(new URL('../whats-new.json', import.meta.url), 'utf8'));
+  const perDay = {};
+  for (const e of raw) if (e.date >= '2026-12-14' && e.announce !== false) (perDay[e.date] ??= []).push(e.id);
+  const crowded = Object.entries(perDay).filter(([, ids]) => ids.length > 6).map(([d, ids]) => `${d}: ${ids.length} entries`);
+  assert.deepEqual(crowded, [], 'fold small changes into that day\'s entry for the same area (Friends, Books, Comics, Watching, ...)');
+});
+
 test('every shipped note has a Swedish version in whats-new.sv.json', () => {
   const en = JSON.parse(fs.readFileSync(new URL('../whats-new.json', import.meta.url), 'utf8'));
   const sv = JSON.parse(fs.readFileSync(new URL('../whats-new.sv.json', import.meta.url), 'utf8'));
