@@ -1637,24 +1637,26 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     return [a, bb, cc].map((v) => Math.round((v + m) * 255));
   }
 
-  // Who else on Lilin reads this, and where they are. Tap to see everyone.
+  // Who else on Lilin reads this, and where they are: one line each, the face and name open their profile. Three
+  // show; "Show all" opens the rest (ebi 12-16: the old summary line that dropped down the same names was bad).
+  const READERS_SHOWN = 3;
   function readersRow(s) {
     const d = s.data;
     const list = d.readers || [];
     if (!list.length) return null;
     const where = (r) => { const c = d.chapters.find((x) => x.id === r.chapterId); return c ? shortName(c.name) : null; };
-    const first = list[0];
-    const line = list.length === 1
-      ? (where(first) ? T('{0} is on {1}', first.name, where(first)) : T('{0} reads this too', first.name))
-      : where(first) ? T('{0} is on {1}, and {2} more read this', first.name, where(first), list.length - 1) : T('{0} and {1} more read this', first.name, list.length - 1);
-    const faces = people ? people.faces(list.map((r) => ({ id: r.id, name: r.name, avatar: r.avatar })), { size: 26, max: 4 }) : null;
-    const open = Boolean(s.readersOpen);
+    const all = Boolean(s.readersOpen) || list.length <= READERS_SHOWN + 1;
+    const shown = all ? list : list.slice(0, READERS_SHOWN);
+    const person = (r) => ({ id: r.id, name: r.name, avatar: r.avatar });
     return h('div', { class: 'mg-readers' },
-      h('button', { type: 'button', class: 'mg-readers-head', 'aria-expanded': String(open), onclick: () => { s.readersOpen = !open; s.render(); } }, faces, h('span', {}, line)),
-      open ? h('ul', { class: 'mg-readers-list' }, list.map((r) => h('li', {},
-        people ? people.faceButton({ id: r.id, name: r.name, avatar: r.avatar }, { size: 28 }) : null,
-        h('b', {}, people ? people.nameButton({ id: r.id, name: r.name, avatar: r.avatar }) : r.name),
-        h('span', {}, [where(r) && (r.done ? T('read {0}', where(r)) : T('on {0}', where(r))), shortWhen(r.at)].filter(Boolean).join(' · '))))) : null);
+      h('ul', { class: 'mg-readers-list' }, shown.map((r) => h('li', {},
+        people ? people.faceButton(person(r), { size: 28 }) : null,
+        h('b', {}, people ? people.nameButton(person(r)) : r.name),
+        h('span', {}, [where(r) && (r.done ? T('read {0}', where(r)) : T('on {0}', where(r))), shortWhen(r.at)].filter(Boolean).join(' · '))))),
+      list.length > shown.length || s.readersOpen && list.length > READERS_SHOWN + 1
+        ? h('button', { type: 'button', class: 'mg-readers-more', 'aria-expanded': String(Boolean(s.readersOpen)),
+          onclick: () => { s.readersOpen = !s.readersOpen; s.render(); } }, s.readersOpen ? T('Show less') : T('Show all {0}', list.length))
+        : null);
   }
 
   // A strip with one tick per chapter, oldest to newest: what you've read, what's on this device, where you are and
@@ -1686,7 +1688,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const marks = [];
     for (const r of (d.readers || []).slice().reverse()) {
       const x = at(r.chapterId);
-      if (x != null) marks.push(h('span', { class: 'mg-st-who', style: `left:${x}%`, title: r.name }, people ? people.face({ id: r.id, name: r.name, avatar: r.avatar }, { size: 18 }) : r.name[0]));
+      // The face opens their profile; pressing it doesn't start a drag along the strip.
+      if (x != null) marks.push(h('span', { class: 'mg-st-who', style: `left:${x}%`, title: r.name, onpointerdown: (e) => { if (e.target.closest('.face-btn')) e.stopPropagation(); } },
+        people ? people.faceButton({ id: r.id, name: r.name, avatar: r.avatar }, { size: 18 }) : r.name[0]));
     }
     const me = d.resume && at(d.resume.chapterId);
     if (me != null) marks.push(h('span', { class: 'mg-st-me', style: `left:${me}%`, title: T('You') }));

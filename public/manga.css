@@ -933,12 +933,13 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 
 /* ---- who else reads it ---- */
 .mg-readers { display: grid; gap: var(--s2); }
-.mg-readers-head { display: flex; align-items: center; gap: 10px; padding: 0; min-height: 32px; text-align: left; font-size: 13.5px; color: var(--text-2); background: none; border: 0; }
-.mg-readers-head span:last-child { min-width: 0; }
-.mg-readers-head:hover span:last-child { color: var(--text); }
-.mg-readers-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.mg-readers-list li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; font-size: 13.5px; }
+.mg-readers-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mg-readers-list li { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(6em, 1fr); align-items: center; gap: 10px; font-size: 13.5px; min-width: 0; }
+.mg-readers-list li > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .mg-readers-list li > span { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-readers-more { justify-self: start; min-height: 32px; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-2);
+  background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; cursor: pointer; }
+.mg-readers-more:hover { color: var(--text); }
 
 /* ---- chapter strip: one tick per chapter ---- */
 .mg-chstrip { position: relative; padding: 26px 0 10px; margin-bottom: var(--s3); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
@@ -954,6 +955,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-st-kept { position: absolute; bottom: -6px; height: 2px; border-radius: 1px; background: var(--text-2); opacity: .7; }
 .mg-st-me { position: absolute; top: 14px; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-top: 7px solid var(--text); pointer-events: none; }
 .mg-st-who { position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; line-height: 0; }
+.mg-st-who .face-btn { pointer-events: auto; } /* the face opens their profile; the rest of the strip still drags */
 .mg-st-who .face { box-shadow: 0 0 0 2px var(--velvet); }
 .mg-st-tip {
   position: absolute; top: 0; transform: translateX(-50%); padding: 4px 9px; white-space: nowrap; pointer-events: none;

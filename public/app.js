@@ -11007,6 +11007,9 @@ const youIcon = (name) => h('span', { class: 'you-icon', 'aria-hidden': 'true' }
 // One of Your watching's tiles: its icon, how many there are, its name. The number waits for your profile ('·').
 function youTile(id, label) {
   const sub = ROUTES[id].sub;
+  // The number counts linked Letterboxd/anime-list watching too, so the tile says Watched (ebi 12-16); the page it opens
+  // is still History, what you watched on Lilin.
+  if (sub === 'history') label = T('Watched');
   const d = profiles.mineNow();
   const st = d?.stats;
   const n = !st ? null : sub === 'history' ? (st.films || 0) + (st.episodes || 0) : sub === 'ratings' ? Math.max(d.ratings?.total || 0, st.reviews || 0) : sub === 'liked' ? st.likes || 0 : null;
