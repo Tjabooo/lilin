@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-sign-out-one-device",
+  "date": "2026-12-16",
+  "title": "Sign out one device",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Sign out a single browser",
+      "text": "You → Account → Signed in on now has a Sign out button on every other phone, browser and TV, so you can end just the one you don't use any more. The list shows your four most recent devices; Show more lists the rest."
+    }
+  ]
+},
+{
   "id": "2026-12-16-comics-descriptions",
   "date": "2026-12-16",
   "title": "Better comic descriptions",

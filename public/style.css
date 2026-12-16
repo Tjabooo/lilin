@@ -2903,6 +2903,10 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .set-text { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; }
 .set-label { font-weight: 650; }
 .set-control { flex: none; max-width: 100%; }
+/* Account → Signed in on: name and Sign out stay on one line, even on narrow phones. */
+.sign-in-row { flex-wrap: nowrap; }
+.sign-in-row .set-text { flex: 1 1 0; }
+.sign-ins-more { display: block; margin: 4px 0 12px; }
 .privacy-switch { flex-wrap: nowrap; }
 #privacy-hide-search { cursor: pointer; }
 #privacy-hide-search + .pf-search { margin-top: var(--s3); }

@@ -161,6 +161,13 @@ export function openAuthStore(dataDir) {
       agent TEXT
     );
     CREATE INDEX IF NOT EXISTS tv_sessions_email ON tv_sessions(email);
+    -- Browsers signed out one at a time from Account. Behind Cloudflare a browser keeps Cloudflare's own
+    -- sign-in after its Lilin session is gone, so its old cookie is remembered here until it would have
+    -- expired, and that browser has to sign in to Lilin again (auth.identify).
+    CREATE TABLE IF NOT EXISTS ended_sessions (
+      id TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    );
   `);
   const dropTvs = (e) => db.prepare('DELETE FROM tv_sessions WHERE email = ?').run(e).changes;
   return {
@@ -339,6 +346,13 @@ export function createAuth({
     try { return !store.db.prepare('SELECT 1 FROM users WHERE email = ?').get(email); } catch { return false; }
   };
 
+  // This browser was signed out from another device (endDevice): Cloudflare still lets it through, Lilin doesn't.
+  const endedHere = (req) => {
+    const token = sessionCookie(req);
+    if (!token || token.length > 100) return false;
+    return Boolean(store.db.prepare('SELECT 1 FROM ended_sessions WHERE id = ? AND expires_at > ?').get(tokenHash(token), now()));
+  };
+
   // Sets req.auth = { via: 'proxy' | 'session' | 'home' | null, remote, email }.
   function identify(req) {
     const remote = isRemote(req);
@@ -349,6 +363,7 @@ export function createAuth({
       req.headers[IDENTITY] = moved.email;
       return (req.auth = { via: 'session', remote, email: moved.email, session: moved.id });
     }
+    if (proxied && endedHere(req)) return (req.auth = { via: null, remote, email: null });
     if (proxied) return (req.auth = { via: 'proxy', remote, email: proxied });
     const session = sessionFor(sessionCookie(req));
     if (session) {
@@ -422,14 +437,20 @@ export function createAuth({
   }
 
   // Signs one of your own devices out. This browser signs out with Sign out (it needs its cookie cleared).
+  // A browser's cookie is remembered as ended so Cloudflare's sign-in can't carry it back in.
   function endDevice(req, id) {
     const e = normalEmail(req.auth?.email);
     const token = sessionCookie(req);
     if (!e || typeof id !== 'string' || !id) throw httpError(400, 'Choose a device.');
     if (token && tokenHash(token) === id) throw httpError(400, 'Use Sign out for this device.');
+    const browser = store.db.prepare('SELECT expires_at FROM sessions WHERE id = ? AND email = ?').get(id, e);
     let n = 0;
     for (const table of ['sessions', 'tv_sessions']) n += store.db.prepare(`DELETE FROM ${table} WHERE id = ? AND email = ?`).run(id, e).changes;
     if (!n) throw httpError(404, 'That device is already signed out.');
+    if (browser) {
+      store.db.prepare('DELETE FROM ended_sessions WHERE expires_at <= ?').run(now());
+      store.db.prepare('INSERT OR REPLACE INTO ended_sessions (id, expires_at) VALUES (?, ?)').run(id, browser.expires_at);
+    }
   }
 
   // Every other browser and TV of yours signs out; this one stays. Someone who came in through Cloudflare

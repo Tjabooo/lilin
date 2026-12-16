@@ -1,4 +1,13 @@
 {
+  "2026-12-16-sign-out-one-device": {
+    "title": "Logga ut en enhet",
+    "items": {
+      "Sign out a single browser": {
+        "title": "Logga ut en enskild webbläsare",
+        "text": "Du → Konto → Inloggad på har nu en Logga ut-knapp på varje annan telefon, webbläsare och tv, så att du kan avsluta just den du inte använder längre. Listan visar dina fyra senaste enheter; Visa fler listar resten."
+      }
+    }
+  },
   "2026-12-16-comics-descriptions": {
     "title": "Bättre seriebeskrivningar",
     "items": {

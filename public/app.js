@@ -11201,7 +11201,7 @@ const privacy = createPrivacy({ h, api, jsonPost, toast, row: settingsRow, toggl
   },
 });
 // Account → Signed in on: your browsers and TVs, loaded when the page opens.
-const signInsView = { list: null, loading: null };
+const signInsView = { list: null, loading: null, more: false };
 function loadSignIns() {
   signInsView.loading ??= api('/api/auth/devices')
     .then((d) => { signInsView.list = d.devices; })
@@ -11213,21 +11213,25 @@ function deviceName(d) {
   if (d.kind === 'tv') return /Mozilla|AppleWebKit/.test(d.agent) ? T('TV') : (d.agent === 'Lilin TV app' ? T('Lilin TV app') : d.agent || T('TV'));
   return pushDevice.deviceLabel(d.agent);
 }
+const SIGN_INS_SHOWN = 4;
 function devicesSection() {
   if (!signInsView.list && !signInsView.loading) loadSignIns();
   const list = signInsView.list;
-  const others = (list || []).filter((d) => !d.current);
-  const rows = (list || []).map((d) => h('div', { class: 'set-row' },
+  // Newest first, this device on top; past SIGN_INS_SHOWN the rest fold behind "Show N more".
+  const all = list || [];
+  const shown = signInsView.more ? all : all.slice(0, SIGN_INS_SHOWN);
+  const rows = shown.map((d) => h('div', { class: 'set-row sign-in-row' },
     h('div', { class: 'set-text' }, h('div', { class: 'set-label' }, deviceName(d)),
       h('div', { class: 'set-hint' }, d.current ? T('This device') : T('Last used {0}', fmtAgo(d.lastSeen) || T('today')))),
-    // TVs sign out one at a time; a browser that came in through Cloudflare would walk straight back in, so
-    // browsers go all together (Sign out everywhere else ends Cloudflare's sign-ins too).
-    h('div', { class: 'set-control' }, d.kind === 'tv' && !d.current && h('button', { type: 'button', class: 'chip', 'aria-label': T('Sign out {0}', deviceName(d)), onclick: async (e) => {
+    // Any other browser or TV signs out on its own; a browser behind Cloudflare is held at Lilin's sign-in.
+    h('div', { class: 'set-control' }, !d.current && h('button', { type: 'button', class: 'chip', 'aria-label': T('Sign out {0}', deviceName(d)), onclick: async (e) => {
       e.currentTarget.disabled = true;
-      try { signInsView.list = (await api('/api/auth/devices/sign-out', jsonPost({ id: d.id }))).devices; }
+      try { signInsView.list = (await api('/api/auth/devices/sign-out', jsonPost({ id: d.id }))).devices; toast(T('{0} is signed out', deviceName(d))); }
       catch (err) { toast(err.message); }
       redrawYouPage();
     } }, T('Sign out')))));
+  if (all.length > SIGN_INS_SHOWN) rows.push(h('button', { type: 'button', class: 'st-more sign-ins-more', onclick: () => { signInsView.more = !signInsView.more; redrawYouPage(); } },
+    signInsView.more ? T('Show less') : T('Show {0} more', all.length - SIGN_INS_SHOWN)));
   const everywhere = h('button', { type: 'button', class: 'chip', onclick: async (e) => {
     if (!confirm(T('Sign out every other browser and TV? They’ll need your password to get back in.'))) return;
     e.currentTarget.disabled = true;
