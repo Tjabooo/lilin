@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-comics-next-chapter",
+  "date": "2026-12-16",
+  "title": "The next chapter turns up",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Scrolling into the next chapter",
+      "text": "In Comics, when the next chapter is slow to load at the end of one, the reader now says it's loading and tries again on its own. If it still won't come, tap the card to open the next chapter."
+    }
+  ]
+},
+{
   "id": "2026-12-16-continue-follows",
   "date": "2026-12-16",
   "title": "Continue watching keeps up",

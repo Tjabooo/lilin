@@ -485,6 +485,9 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-seg { width: 100%; display: flex; flex-direction: column; align-items: center; }
 .mg-r-join { display: grid; gap: 4px; justify-items: center; padding: 34px 16px 40px; text-align: center; font-size: 13px; font-weight: 650; color: rgb(255 255 255 / .5); }
 .mg-r-join b { font: 800 17px/1.2 var(--display); color: #fff; }
+.mg-r-join { cursor: pointer; }
+.mg-r-join-note { min-height: 1.3em; margin-top: 6px; font-size: 12.5px; font-weight: 550; color: rgb(255 255 255 / .55); }
+.mg-r-join.failed .mg-r-join-note { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .mg-r-join::before { content: ""; width: 44px; height: 3px; margin-bottom: 10px; border-radius: 2px; background: var(--bulb); }
 .mg-pg { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; will-change: transform; }
 .mg-pg.two .mg-r-page { max-width: 50%; }

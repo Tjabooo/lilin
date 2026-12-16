@@ -3968,6 +3968,9 @@ export default {
   "Shuffling {0}": "Blandar {0}",
   "Next: {0}": "Nästa: {0}",
   "Nothing to shuffle here yet.": "Här finns inget att blanda än.",
+  "Loading {0}…": "Laddar {0}…",
+  "Couldn’t load it. Tap to try again.": "Gick inte att ladda. Tryck för att försöka igen.",
+  "Couldn’t load it. Tap to open {0}.": "Gick inte att ladda. Tryck för att öppna {0}.",
   "Shuffle is off": "Blandning är av",
   // finish cards (finish-card.js)
   "Across {0} days": "Under {0} dagar",

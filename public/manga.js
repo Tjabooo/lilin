@@ -2266,11 +2266,14 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       const trim = c.series.kind === 'Manga';
       const imgs = c.pages.map((src, i) => h('img', { class: 'mg-r-img', 'data-src': src, 'data-i': String(i), 'data-ch': String(c.chapter.id), 'data-trim': trim ? '1' : null, alt: T('Page {0}', i + 1), decoding: 'async' }));
       const end = c.next
-        ? h('div', { class: 'mg-r-join', 'data-ch': String(c.chapter.id) }, h('span', {}, T('End of {0}', c.chapter.name)), h('b', {}, T('Next: {0}', c.next.name)))
+        ? h('div', { class: 'mg-r-join', 'data-ch': String(c.chapter.id) }, h('span', {}, T('End of {0}', c.chapter.name)), h('b', {}, T('Next: {0}', c.next.name)), h('small', { class: 'mg-r-join-note' }))
         : endCard(c);
       end.dataset.ch = String(c.chapter.id);
       const segEl = h('div', { class: 'mg-seg', 'data-ch': String(c.chapter.id) }, imgs, end);
-      const s = { c, el: segEl, imgs, end, joining: false };
+      const s = { c, el: segEl, imgs, end, joining: false, tries: 0, retry: 0 };
+      // A join that didn't come (the source was slow or said no): the card says so and a tap tries again, or opens the
+      // next chapter on its own once it has failed twice.
+      if (c.next) end.addEventListener('click', () => { if (segs.at(-1) !== s || s.joining) return; if (s.tries >= 2) go(c.next.id); else join(s); });
       for (const img of imgs) { ahead.observe(img); where.observe(img); }
       ends.observe(end);
       nearEnd.observe(end);
@@ -2310,12 +2313,29 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       }
     }
     async function join(s) {
-      if (!s || s.joining || !s.c.next || segs.at(-1) !== s || view.mode !== 'strip') return;
+      if (!s || s.joining || !s.c.next || segs.at(-1) !== s || view.mode !== 'strip' || !s.el.isConnected) return;
       s.joining = true;
+      clearTimeout(s.retry);
+      const note = s.end.querySelector('.mg-r-join-note');
+      const say = (text, failed) => { if (note) note.textContent = text; s.end.classList.toggle('failed', Boolean(failed)); };
       const mine = token;
       let c;
-      try { c = await api(`/api/manga/chapter/${s.c.next.id}`); } catch { s.joining = false; return; }
-      if (mine !== token || view.mode !== 'strip') return;
+      // Slow sources take a while to hand over a chapter's pages: say so instead of a strip that just stops.
+      const slow = setTimeout(() => say(T('Loading {0}…', s.c.next.name)), 1200);
+      try { c = await api(`/api/manga/chapter/${s.c.next.id}`); }
+      catch {
+        clearTimeout(slow);
+        s.joining = false;
+        s.tries++;
+        if (mine !== token) return;
+        say(s.tries >= 2 ? T('Couldn’t load it. Tap to open {0}.', s.c.next.name) : T('Couldn’t load it. Tap to try again.'), true);
+        // The card stays on screen, so the observer won't ask again by itself: try once more after a pause.
+        if (s.tries < 4) s.retry = setTimeout(() => join(s), 2500 * s.tries);
+        return;
+      }
+      clearTimeout(slow);
+      if (mine !== token || view.mode !== 'strip') { s.joining = false; return; }
+      say('');
       const n = segment(c);
       segs.push(n);
       body.querySelector('.mg-strip')?.append(n.el);

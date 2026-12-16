@@ -1,4 +1,13 @@
 {
+  "2026-12-16-comics-next-chapter": {
+    "title": "Nästa kapitel dyker upp",
+    "items": {
+      "Scrolling into the next chapter": {
+        "title": "Skrolla vidare till nästa kapitel",
+        "text": "När nästa kapitel i Manga laddar långsamt i slutet av ett kapitel säger läsaren nu att det laddas och försöker igen av sig själv. Kommer det ändå inte, tryck på kortet för att öppna nästa kapitel."
+      }
+    }
+  },
   "2026-12-16-continue-follows": {
     "title": "Fortsätt titta hänger med",
     "items": {
