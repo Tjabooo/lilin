@@ -18,6 +18,11 @@
       "kind": "new",
       "title": "This week's board and friends' picks",
       "text": "Next to the feed there's a board of who watched and read the most this week, plus the films and shows your friends liked that you haven't seen yet. On a computer that column scrolls on its own."
+    },
+    {
+      "kind": "fix",
+      "title": "Smaller fixes in Friends",
+      "text": "Linking your MyAnimeList or AniList account no longer shows up as a huge day of reading. Only chapters you actually read on Lilin appear in the feed."
     }
   ],
   "push": false

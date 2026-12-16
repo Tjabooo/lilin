@@ -13,6 +13,10 @@
       "This week's board and friends' picks": {
         "title": "Veckans topplista och vännernas tips",
         "text": "Bredvid flödet finns en topplista över vem som har sett och läst mest den här veckan, plus filmerna och serierna dina vänner gillade som du inte har sett än. På en dator scrollar den kolumnen för sig själv."
+      },
+      "Smaller fixes in Friends": {
+        "title": "Mindre fixar i Vänner",
+        "text": "När du kopplar ditt MyAnimeList- eller AniList-konto syns det inte längre som en enorm läsdag. Bara kapitel du faktiskt har läst på Lilin hamnar i flödet."
       }
     }
   },

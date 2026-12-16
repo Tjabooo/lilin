@@ -108,10 +108,12 @@ function collectItems(friends, now, filter = 'all') {
       let books = [];
       try { books = db().prepare("SELECT item_id, title, at FROM read_done WHERE user_id = ? AND kind = 'book' AND at >= ? ORDER BY at DESC").all(f.user.id, since); } catch { /* nobody has read here yet: no table */ }
       for (const b of books) out.push({ id: `b|${b.item_id}`, kind: 'book', who, at: b.at, bookId: b.item_id, title: b.title, cover: `/api/books/cover/${b.item_id}` });
-      // Comics: one line per series per day, with how many chapters were finished.
+      // Comics: one line per series per day, with how many chapters were finished in the reader. Chapters with no page
+      // count weren't read here: a MyAnimeList/AniList import or "mark as read" (ebi 2026-12-16: uwu "read" 14 series,
+      // 1,613 chapters, the day her list came in).
       let rows = [];
       try {
-        rows = db().prepare(`SELECT manga_id, COUNT(*) AS n, MAX(at) AS at, MIN(at) AS first FROM manga_read WHERE user_id = ? AND done = 1 AND at >= ?
+        rows = db().prepare(`SELECT manga_id, COUNT(*) AS n, MAX(at) AS at, MIN(at) AS first FROM manga_read WHERE user_id = ? AND done = 1 AND pages > 0 AND at >= ?
           GROUP BY manga_id, date(at / 1000, 'unixepoch', 'localtime') ORDER BY at DESC`).all(f.user.id, since);
       } catch { /* Comics never set up: no table */ }
       for (const c of rows) out.push({ id: `c|${c.manga_id}|${localDay(c.at)}`, kind: 'comic', who, at: c.at, mangaId: c.manga_id, chapters: c.n, cover: `/api/manga/cover/${c.manga_id}` });
