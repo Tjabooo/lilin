@@ -1,4 +1,17 @@
 {
+  "2026-12-16-book-cards-tidy": {
+    "title": "Snyggare bokkort",
+    "items": {
+      "Writers named the English way": {
+        "title": "Författare stavas på engelska",
+        "text": "Böcker av författare som Open Library listar med sitt eget alfabet visar nu den vanliga engelska stavningen, så Brott och straff står som Fyodor Dostoevsky i stället för Фёдор Достоевский."
+      },
+      "Cleaner blurbs and titles": {
+        "title": "Renare beskrivningar och titlar",
+        "text": "Beskrivningar från Wikipedia eller bibliotekskataloger visar inte längre länkkod, fotnotsnummer eller samma stycke två gånger, läslistor låtsas inte längre vara en boks serie, och titlar behåller sina rätta versaler."
+      }
+    }
+  },
   "2026-12-16-book-popout": {
     "title": "Ny popup för böcker",
     "items": {

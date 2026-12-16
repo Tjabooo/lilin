@@ -51,12 +51,15 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
   const id = workId(d?.key);
   const ed = d?.editions?.docs?.[0] || null;
   const workTitle = String(d?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-  const title = String(ed?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300) || workTitle;
+  // An edition typed in lower case ("The Laws of human nature") takes the work's capitals when the words are the same.
+  const edTitle = String(ed?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const title = edTitle && edTitle.toLowerCase() === workTitle.toLowerCase() ? workTitle : edTitle || workTitle;
   const coverI = ed?.cover_i > 0 ? ed.cover_i : d?.cover_i;
   if (!id || !title) return null;
   const rating = Number(d.ratings_average);
   // A series only counts with a place in it ("1", "2.5"): "1-3" is the box set, not a book in the series.
   const pos = Array.isArray(d.series_position) ? d.series_position[0] : null;
+  const seriesPos = /^\d+(?:\.\d+)?$/.test(String(pos ?? '').trim()) ? posNum(pos) : null;
   return {
     id, title, workTitle: workTitle !== title ? workTitle : null,
     authors: (Array.isArray(d.author_name) ? d.author_name : []).map(String).filter(Boolean).slice(0, 4),
@@ -66,9 +69,10 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
     ratings: Number(d.ratings_count) || 0,
     readers: Number(d.readinglog_count) || 0,
     pages: Number(d.number_of_pages_median) || null,
-    series: Array.isArray(d.series_name) && d.series_name[0] ? String(d.series_name[0]).slice(0, 200) : null,
+    // Without a place it's a reading list, not a series (Crime and Punishment is in "Haycraft-Queen Cornerstones").
+    series: seriesPos != null && Array.isArray(d.series_name) && d.series_name[0] ? String(d.series_name[0]).slice(0, 200) : null,
     seriesKey: Array.isArray(d.series_key) && /^OL\d+L$/.test(d.series_key[0]) ? d.series_key[0] : null,
-    seriesPos: /^\d+(?:\.\d+)?$/.test(String(pos ?? '').trim()) ? posNum(pos) : null,
+    seriesPos,
   };
 }
 
@@ -194,7 +198,18 @@ export function search(q, page = 1, lang = 'any') {
 
 // ---------- one book ----------
 
-const cleanBlurb = (s) => String(s || '').replace(/\(\[source\]\[\d+\]\)|\[\d+\]: \S+/g, '').replace(/-{5,}[\s\S]*$/, '').replace(/\r\n?/g, '\n').trim().slice(0, 6000);
+// Open Library blurbs are Markdown, some quoted from Wikipedia: "From [wikipedia](https://…):", "[1](https://…)" and
+// "\[2\]" footnote marks, "(Russian: Преступлéние…; IPA: \[…\])". Plain text, without those.
+export const cleanBlurb = (s) => String(s || '').replace(/\(\[source\]\[\d+\]\)|\[\d+\]: \S+/g, '').replace(/-{5,}[\s\S]*$/, '').replace(/\r\n?/g, '\n')
+  .replace(/^\s*from \[?wikipedia\]?(?:\([^)]*\))?\s*:?\s*/i, '')
+  .replace(/\[\d+\]\([^)]*\)|\\\[\d+\\\]|\[\d+\]/g, '')
+  .replace(/\s*\([^()]*\bIPA:[^()]*\)/g, '')
+  .replace(/\[([^\]]+)\]\((?:https?:)?[^)\s]*\)/g, '$1')
+  .replace(/\\([[\]*_])/g, '$1')
+  // Library-catalogue summaries: '"From the #1 … self-defense"--' twice, the second a cut of the first.
+  .split(/\n\s*\n/).map((p) => p.trim().replace(/^"([\s\S]+)"\s*--\s*$/, '$1').replace(/ {2,}/g, '\n\n').trim())
+  .filter(function (p) { const k = p.slice(0, 80); return p && ![...this].some((q) => q.includes(k)) && this.add(p); }, new Set())
+  .join('\n\n').trim().slice(0, 6000);
 async function work(id) {
   if (!/^OL\d{1,12}W$/.test(String(id))) throw fail(400, 'That isn’t an Open Library book.');
   return cached(`work|${id}`, 24 * HOUR, () => getJson(`${urls().base}/works/${id}.json`));
@@ -220,7 +235,13 @@ export async function writer(id) {
   const died = Number(String(a.death_date || '').match(/\b(\d{3,4})\b/)?.[1]) || null;
   // Open Library's own name when it's Latin ("Plato": the commonest spelling in its list is "Platon").
   const own = a.name && latin(a.name) && lastOf(a.name).slice(0, 4) === surname.slice(0, 4) ? a.name : null;
-  return { name: own || (common ? all.find((n) => norm(n) === common) || common : a.name || null), names, died };
+  // Else Wikidata's English label: the commonest spelling can be Spanish ("Fiodor Dostoievski"), English Wikipedia's is
+  // "Fyodor Dostoyevsky".
+  const qid = !own && String(a.remote_ids?.wikidata || '').match(/^Q\d{1,12}$/)?.[0];
+  const en = qid ? await cached(`wikidata|${qid}`, 24 * HOUR, () => getJson(`https://www.wikidata.org/wiki/Special:EntityData/${qid}.json`, 15000))
+    .then((d) => String(d?.entities?.[qid]?.labels?.en?.value || '')).catch(() => '') : '';
+  const english = en && latin(en) && en.length < 80 ? en : null;
+  return { name: own || english || (common ? all.find((n) => norm(n) === common) || common : a.name || null), names: english ? [...new Set([english, ...names])] : names, died };
 }
 // A catalogue book to hunt copies for, with its writer's usual spelling first and every other spelling to match, and
 // no reprint year past the writer's death.
@@ -310,6 +331,11 @@ export function details(id, lang = 'any') {
     const card = hit || toCard({ key: id, title: w.title, cover_i: (w.covers || []).find((c) => c > 0) }, covers);
     if (!card) throw fail(404, 'Open Library doesn’t have that book.');
     if (lang === 'eng' || lang === 'any') Object.assign(card, await englishTitles(id, card));
+    // Open Library files some writers under their own script ("Фёдор Достоевский"): in English, the usual Latin spelling.
+    if ((lang === 'eng' || lang === 'any') && card.authors[0] && !/\p{Script=Latin}/u.test(card.authors[0])) {
+      const wr = await writer(id).catch(() => null);
+      if (wr?.name) card.authors = [wr.name, ...card.authors.slice(1)];
+    }
     const subjects = (Array.isArray(w.subjects) ? w.subjects : []).filter((s) => typeof s === 'string' && s.length < 40 && !/[:=]|^(?:nyt|new york times|fiction, general)/i.test(s))
       .filter((s) => (lang !== 'any' && lang !== 'eng') || englishSubject(s))
       // "Finance, personal" is "Personal Finance" again: one of each set of words.

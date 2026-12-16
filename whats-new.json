@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-16-book-cards-tidy",
+  "date": "2026-12-16",
+  "title": "Tidier book cards",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Writers named the English way",
+      "text": "Books by writers Open Library files under their own alphabet now show the usual English spelling, so Crime and Punishment says Fyodor Dostoevsky instead of Фёдор Достоевский."
+    },
+    {
+      "kind": "fix",
+      "title": "Cleaner blurbs and titles",
+      "text": "Blurbs copied from Wikipedia or library catalogues no longer show link code, footnote numbers or the same paragraph twice, reading lists no longer pose as a book’s series, and titles keep their proper capitals."
+    }
+  ]
+},
+{
   "id": "2026-12-16-book-popout",
   "date": "2026-12-16",
   "title": "A new book pop-out",

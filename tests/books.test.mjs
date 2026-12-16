@@ -13,7 +13,7 @@ import {
 import { openZip, parseEpub, chapterHtml, parseText, textChapterHtml, pdfString, parsePdf, nameFromFile, joinPath, usableTitle } from '../src/book-files.js';
 import { safeName, seriesFromTitle } from '../src/books.js';
 import { pickArt, normTitle, storeFor, titleForms, isbn10 } from '../src/book-art.js';
-import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES, fileIsBook } from '../src/book-catalogue.js';
+import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES, fileIsBook, cleanBlurb } from '../src/book-catalogue.js';
 import { percentOf, resolveHref, cleanPrefs, bytes, hueOf, groupSeries, seriesKey } from '../public/books.js';
 
 // A zip with stored and deflated entries (enough to stand in for an EPUB).
@@ -560,4 +560,25 @@ test('English titles: translations Open Library tags English are caught', async 
     assert.equal(englishTitle(t), true, t);
   for (const t of ['Nunca me abandones', 'Alchemik', 'O Alquimista', 'El Principito / The Little Prince', 'Le petit prince', 'πολιτεία'])
     assert.equal(englishTitle(t), false, t);
+});
+
+test('cards: a reading list is no series, a lower-case edition takes the work capitals (ebi 12-16)', () => {
+  const cp = toCard({ key: '/works/OL166894W', title: 'Crime and Punishment', series_name: ['Haycraft-Queen Cornerstones'], series_key: ['OL1L'] });
+  assert.equal(cp.series, null, 'no place in it, no series');
+  const hn = toCard({ key: '/works/OL19761410W', title: 'The Laws of Human Nature', editions: { docs: [{ title: 'The Laws of human nature' }] } });
+  assert.equal(hn.title, 'The Laws of Human Nature');
+  assert.equal(hn.workTitle, null);
+  const other = toCard({ key: '/works/OL1W', title: 'O Alquimista', editions: { docs: [{ title: 'The Alchemist' }] } });
+  assert.equal(other.title, 'The Alchemist', 'a different edition title still wins');
+});
+
+test('blurbs: Wikipedia quotes lose their Markdown and footnotes (Crime and Punishment, ebi 12-16)', () => {
+  const raw = 'From [wikipedia](https://en.wikipedia.org/wiki/Crime_and_Punishment):\n\nCrime and Punishment (Russian: Преступлéние и наказáние, tr. Prestupleniye i nakazaniye; IPA: \\[prʲɪstʊˈplʲenʲə\\]) is a novel by [Fyodor Dostoyevsky](https://en.wikipedia.org/wiki/Dostoevsky). It was published in 1866.[1](https://en.wikipedia.org/wiki/x) It is his second novel.\\[2\\]';
+  assert.equal(cleanBlurb(raw), 'Crime and Punishment is a novel by Fyodor Dostoyevsky. It was published in 1866. It is his second novel.');
+});
+
+test('blurbs: a library-catalogue summary loses its quotes, "--" and its repeat (The Laws of Human Nature, ebi 12-16)', () => {
+  const raw = '"From the author of The 48 Laws of Power comes the definitive new book.  Robert Greene is a master guide for millions of readers, distilling ancient wisdom"--\n\n"Robert Greene is a master guide for millions of readers, distilling ancient wisdom"--';
+  assert.equal(cleanBlurb(raw), 'From the author of The 48 Laws of Power comes the definitive new book.\n\nRobert Greene is a master guide for millions of readers, distilling ancient wisdom');
+  assert.equal(cleanBlurb('One.\n\nTwo.'), 'One.\n\nTwo.');
 });
