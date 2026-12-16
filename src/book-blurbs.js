@@ -12,7 +12,7 @@
 import { database } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { parseStandardEbooksSearch } from './book-sources.js';
-import { pickRecord, titleForms, normTitle } from './book-art.js';
+import { pickRecord, titleForms, normTitle, byWriter } from './book-art.js';
 import { englishBlurb } from './book-catalogue.js';
 
 const UA = 'Lilin (self-hosted media server; book blurbs)';
@@ -57,9 +57,8 @@ async function fromStandardEbooks(titles, author) {
   u.searchParams.set('query', [titles[0], author].filter(Boolean).join(' ').slice(0, 200));
   const r = await fetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
   if (!r.ok) return null;
-  const sur = lastName(author);
   const hit = parseStandardEbooksSearch(await r.text(), base)
-    .find((b) => sameTitle(b.title, titles) && (!sur || b.authors.some((a) => lastName(a) === sur)));
+    .find((b) => sameTitle(b.title, titles) && (!lastName(author) || b.authors.some((a) => byWriter(lastName(a), author))));
   if (!hit) return null;
   const p = await fetch(`${base}/ebooks/${hit.id}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
   if (!p.ok) return null;
@@ -74,13 +73,11 @@ const WORK = /\b(?:novel|novella|novelette|book|short stor(?:y|ies)|story collec
 const NOT_WORK = /\b(?:film|television|tv series|series or program|album|soundtrack|song|video game|musical|opera|episode|character)\b/i;
 // The page that is this book: a written work by this writer, under this title ("The Stranger (Camus novel)").
 export function pickWikiPage(pages, titles, author) {
-  const sur = lastName(author);
   for (const p of pages || []) {
     const desc = String(p.description || '');
     if (!WORK.test(desc) || NOT_WORK.test(desc)) continue;
     if (!sameTitle(String(p.title || '').replace(/\s*\([^)]*\)\s*$/, ''), titles)) continue;
-    const by = `${desc} ${String(p.extract || '').slice(0, 400)}`.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    if (sur && sur.length > 1 && !by.includes(sur)) continue;
+    if (!byWriter(`${desc} ${String(p.extract || '').slice(0, 400)}`, author)) continue;
     return p;
   }
   return null;
@@ -92,14 +89,19 @@ export function wikiLead(extract) {
     .replace(/\s{2,}/g, ' ').replace(/\s+([,.;])/g, '$1').trim()).filter((p) => p.length > 40).slice(0, 3).join('\n\n');
 }
 const yearOf = (desc) => Number(String(desc || '').match(/^(?:c\.\s*)?(\d{3,4})s?\b/)?.[1]) || null;
-async function fromWikipedia(titles, author) {
+async function wikiSearch(query, limit) {
   const u = new URL(WIKI);
-  u.search = new URLSearchParams({ action: 'query', format: 'json', generator: 'search', gsrsearch: [titles[0], author].filter(Boolean).join(' ').slice(0, 200),
-    gsrlimit: '5', prop: 'description|extracts', exintro: '1', explaintext: '1', redirects: '1' }).toString();
+  u.search = new URLSearchParams({ action: 'query', format: 'json', generator: 'search', gsrsearch: query.slice(0, 200),
+    gsrlimit: String(limit), prop: 'description|extracts', exintro: '1', explaintext: '1', exlimit: String(limit), redirects: '1' }).toString();
   const r = await fetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(`Wikipedia ${r.status}`); // not "no article": asked again next time
-  const pages = Object.values((await r.json())?.query?.pages || {}).sort((a, b) => a.index - b.index);
-  const p = pickWikiPage(pages, titles, author);
+  return Object.values((await r.json())?.query?.pages || {}).sort((a, b) => a.index - b.index);
+}
+async function fromWikipedia(titles, author) {
+  // Title and writer first; then the title alone, since a rare spelling of the writer ("Fiódor Dostoievski") sends
+  // the search to his biography instead of the book (the page still has to name him, in any spelling).
+  let p = pickWikiPage(await wikiSearch([titles[0], author].filter(Boolean).join(' '), 5), titles, author);
+  if (!p && author) p = pickWikiPage(await wikiSearch(titles[0], 10), titles, author);
   if (!p) return null;
   const text = wikiLead(p.extract);
   return text.length > 80 ? { text, year: yearOf(p.description) } : null;

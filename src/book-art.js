@@ -57,6 +57,18 @@ export function pickArt(results, titles, author) {
   const r = pickRecord(results, titles, author);
   return r ? String(r.artworkUrl100 || r.artworkUrl60).replace(/\/\d+x\d+(bb)?\.(jpg|png|webp)$/i, `/${SIZE}.jpg`) : null;
 }
+// Whether a byline names this writer, under any Latin spelling of a transliterated name: a file's "Fiódor Dostoievski"
+// is Wikipedia's "Dostoevsky" and Apple's "Dostoyevsky". Spellings agree on the surname's consonants (dstvsk).
+const skeleton = (w) => w[0] + w.slice(1).replace(/[aeiouyj]/g, '').replace(/(.)\1+/g, '$1');
+export function byWriter(text, author) {
+  const sur = lastName(author);
+  if (!sur || sur.length < 2) return true;
+  const by = String(text || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  if (by.includes(sur)) return true;
+  if (sur.length < 5) return false;
+  const want = skeleton(sur);
+  return by.split(/[^a-z]+/).some((w) => w.length >= 4 && skeleton(w) === want);
+}
 // The matching Apple Books record itself (book-blurbs.js reads its description).
 export function pickRecord(results, titles, author) {
   const names = (Array.isArray(titles) ? titles : [titles]).filter(Boolean);
@@ -64,8 +76,7 @@ export function pickRecord(results, titles, author) {
   const sur = lastName(author);
   if (!wants.size) return null;
   const ok = (results || []).filter((r) => {
-    const by = String(r.artistName || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    if (sur && sur.length > 1 && !by.includes(sur)) return false;
+    if (!byWriter(r.artistName, author)) return false;
     if (/summary|study guide|sparknotes|cliffsnotes|workbook|analysis|coloring book|colouring book/i.test(`${r.trackName} ${r.artistName}`)) return false;
     return /^https:\/\/[a-z0-9-]+\.mzstatic\.com\//.test(String(r.artworkUrl100 || r.artworkUrl60 || ''));
   });
