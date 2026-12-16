@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-16-friends-polish",
+  "date": "2026-12-16",
+  "title": "A better Friends feed",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Get to your friends’ posts faster",
+      "text": "The latest activity sits near the top on phones. You can load older posts in any filter, read full reviews, and save a friend’s pick straight to My list."
+    },
+    {
+      "kind": "fix",
+      "title": "Privacy and hearts in Friends",
+      "text": "The feed respects your profile visibility settings and hidden titles. Heart notifications open the activity that got the heart, and the count stays up to date."
+    }
+  ]
+},
+{
   "id": "2026-12-16-friends-join-room",
   "date": "2026-12-16",
   "title": "Join friends from the Friends tab",

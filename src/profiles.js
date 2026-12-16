@@ -491,9 +491,10 @@ function relog(userId, rows, to, clock, day) {
 // Letterboxd too (or only there, when lilin is false: then at is just noon that day).
 // offset/limit page through them; more says whether there are older ones.
 // type: 'movie' or 'tv' keeps only films or only shows (film stub numbers still count every film).
+// recentSince asks for the Friends tab's whole time window after building the normal diary lines.
 // hide: title keys left out (what they keep off their profile, for everyone but themselves).
 const dayShift = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
-export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hide = null } = {}) {
+export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hide = null, recentSince = null } = {}) {
   const lines = new Map();
   const line = (id, w) => {
     let l = lines.get(id);
@@ -534,7 +535,7 @@ export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hid
   const kept = type === 'movie' || type === 'tv' ? all.filter((l) => l.type === type) : all;
   offset = Math.max(0, Number(offset) || 0);
   limit = Math.min(60, Math.max(1, Number(limit) || DIARY_PAGE));
-  const page = kept.slice(offset, offset + limit);
+  const page = recentSince == null ? kept.slice(offset, offset + limit) : kept.filter((line) => line.at >= recentSince);
   const stars = starsFor(userId, page.map((l) => l.key));
   const liked = likedSet(userId);
   for (const l of page) {
@@ -542,7 +543,7 @@ export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hid
     l.stars = stars.get(l.key) ?? null;
     l.liked = liked.has(l.key);
   }
-  return { entries: page, more: kept.length > offset + limit, total: kept.length };
+  return { entries: page, more: recentSince == null && kept.length > offset + limit, total: kept.length };
 }
 
 function starsFor(userId, keys) {

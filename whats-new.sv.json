@@ -1,4 +1,17 @@
 {
+  "2026-12-16-friends-polish": {
+    "title": "Ett bättre vänflöde",
+    "items": {
+      "Get to your friends’ posts faster": {
+        "title": "Hitta vännernas inlägg snabbare",
+        "text": "På mobilen ligger den senaste aktiviteten nära toppen. Du kan visa äldre inlägg i alla filter, läsa hela recensioner och spara vännernas tips direkt i Min lista."
+      },
+      "Privacy and hearts in Friends": {
+        "title": "Sekretess och hjärtan i Vänner",
+        "text": "Flödet respekterar profilens synlighetsinställningar och dolda titlar. Hjärtan i notiser öppnar aktiviteten som fick hjärtat och antalet hålls uppdaterat."
+      }
+    }
+  },
   "2026-12-16-friends-join-room": {
     "title": "Gå med vänner från fliken Vänner",
     "items": {

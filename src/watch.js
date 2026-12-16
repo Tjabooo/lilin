@@ -166,7 +166,7 @@ export class WatchRooms {
   // Rooms going on right now that this viewer may join from Live (Watch with someone): a room someone is in,
   // not a channel, not a planned party still counting down (those are in parties()), one the host keeps listed,
   // and one the viewer isn't in already. `sees(room, hostId)` is the server's say on who (friends of the host).
-  openRooms(viewer, sees = () => false) {
+  openRooms(viewer, sees = () => false, titleKeyFor = null) {
     this.cleanup();
     return [...this.rooms.values()]
       .filter((r) => !r.live && r.media && r.listed && (r.startsAt == null || r.started)
@@ -177,7 +177,7 @@ export class WatchRooms {
       .map((r) => ({ token: r.token, host: r.members.get(r.host)?.name || r.creatorName || 'Family', hostId: this.hostId(r),
         hostAvatar: this.hostAvatar(r), viewers: new Set([...r.members.values()].map((m) => m.userId)).size,
         full: r.members.size >= 12, playing: r.playing, faces: this.faces(r),
-        media: { kind: r.media.kind, id: r.media.id, title: r.media.title, filmTitle: r.media.filmTitle ?? null,
+        media: { kind: r.media.kind, id: r.media.id, title: r.media.title, filmTitle: r.media.filmTitle ?? null, ...(titleKeyFor ? { titleKey: titleKeyFor(r.media) } : {}),
           season: r.media.season ?? null, episode: r.media.episode ?? null } }));
   }
 

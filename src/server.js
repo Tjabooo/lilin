@@ -2608,6 +2608,16 @@ async function withCards(list) {
   const cards = await Promise.all(list.map((x) => profileCard(x.key)));
   return list.map((x, i) => ({ ...x, card: cards[i] }));
 }
+async function feedCards(list) {
+  const comicIds = [...new Set(list.filter((x) => x.kind === 'comic').map((x) => x.mangaId))];
+  const names = comicIds.length && manga.enabled() ? await manga.titlesOf(comicIds).catch(() => new Map()) : new Map();
+  return withCards(list.map((x) => x.kind === 'comic' ? { ...x, title: names.get(x.mangaId) || null } : x));
+}
+function feedRoomKey(media) {
+  const tv = media.season != null;
+  const title = tv ? shows.knownShow(media.title, media.year) : shows.knownFilm(media.mediaKey, media.title, media.year);
+  return title?.id ? `${tv ? 'tv' : 'movie'}:${title.id}` : null;
+}
 // Letterboxd export imports run in the background (hundreds of films to look up on TMDB): userId → progress.
 const letterboxdImports = new Map();
 async function letterboxdFilm({ title, year }) {
@@ -5937,7 +5947,8 @@ async function handleApi(req, res, url) {
       else if (time != null && secondsOrNull(time) != null) {
         const known = activity.playingTitle(req, String(ref || ''));
         (known ? Promise.resolve(known) : playedTitle({ kind, id, about })).then((title) => activity.playing(req, {
-          ref: String(ref || ''), title, time: secondsOrNull(time), duration: secondsOrNull(duration), paused, live: Boolean(onAir), rate,
+          ref: String(ref || ''), title, titleKey: social.validTitleKey(about?.titleKey) ? about.titleKey : null,
+          time: secondsOrNull(time), duration: secondsOrNull(duration), paused, live: Boolean(onAir), rate,
         })).catch(() => {});
       } else if (finishWhy || Number(watched) > 0) activity.stoppedPlaying(req, String(ref || ''));
       if (!onAir && time == null && (finishWhy || (why == null && Number(watched) > 0))) {
@@ -6869,44 +6880,43 @@ async function handleApi(req, res, url) {
     try { return await pactApi.handle(req, res, url, user); }
     catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
   }
-  // The Friends tab (feed.js): GET the whole page (feed, right now, this week, friends' picks), POST /heart
-  // { owner, item, on } gives or takes back a heart on a friend's line. /now alone for the page's quick refresh.
+  // The Friends tab: one overview, paged activity, live cards, and a private link to your own reacted-to post.
   if (p === '/api/feed' || p.startsWith('/api/feed/')) {
     try {
       if (p === '/api/feed/heart' && req.method === 'POST') {
         const body = await readJson(req, 2048);
-        const r = feed.heart(user, body.owner, body.item, Boolean(body.on));
-        // label: the title the line is about, from the page; the wording goes by the line's kind (w|, r|, b|, c|)
-        if (r.fresh) {
-          const what = String(body.label || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 100) || 'it';
-          const kind = String(body.item)[0];
+        const { n, mine, names, fresh, entry } = feed.heart(user, body.owner, body.item, Boolean(body.on));
+        if (fresh) {
+          const what = entry.title || 'this';
           const name = user.name || 'A friend';
-          const title = kind === 'r' || body.review ? `${name} ♥ your review of ${what}` : kind === 'b' || kind === 'c' ? `${name} ♥ you reading ${what}` : `${name} ♥ you watching ${what}`;
-          notify([Number(body.owner)], 'comment', { title, body: 'On the Friends tab', url: '/#friends', tag: `heart-${body.item}`.slice(0, 120) });
+          const title = entry.review ? `${name} liked your review of ${what}` : entry.kind === 'comic' ? `${name} liked your reading activity`
+            : `${name} liked your ${entry.kind === 'book' ? 'reading' : 'watch'} of ${what}`;
+          const link = new URLSearchParams({ feedItem: entry.id });
+          notify([entry.who.id], 'comment', { title, body: 'On the Friends tab', url: `/?${link}#friends`, tag: `heart-${entry.id}` });
         }
-        return sendJson(res, 200, { n: r.n, mine: r.mine });
+        return sendJson(res, 200, { n, mine, names });
       }
       if (req.method !== 'GET') throw new HttpError(405, 'Not allowed.');
+      if (p === '/api/feed/item') {
+        const item = feed.ownItem(user, url.searchParams.get('item'));
+        if (!item) throw new HttpError(404, 'That activity is no longer available.');
+        return sendJson(res, 200, { item: (await feedCards([item]))[0] });
+      }
+      if (p !== '/api/feed' && p !== '/api/feed/items' && p !== '/api/feed/now') throw new HttpError(404, 'Not found.');
       const visible = feed.visibleFriends(user);
-      // Rooms on the Right now cards: the same rule as Live's Watch with someone (/api/watch/open).
-      const rooms = accounts.isRestricted(user) ? [] : watchRooms.openRooms(user, (room, hostId) => friends.areFriends(user.id, hostId) || room.people.has(user.id));
-      const nowList = feed.now(user, { friends: visible, nowFor: activity.nowFor, readingFor: activity.readingFor, rooms });
-      const nowCards = await withCards(nowList.map((x) => ({ ...x, key: x.key || '' })));
-      const right = nowCards.map(({ card, ...x }) => ({ ...x, card: x.key ? card : null }));
-      if (p === '/api/feed/now') return sendJson(res, 200, { now: right });
-      if (p !== '/api/feed') throw new HttpError(404, 'Not found.');
-      const list = feed.items(user, { friends: visible });
-      const comicIds = [...new Set(list.filter((x) => x.kind === 'comic').map((x) => x.mangaId))];
-      const names = comicIds.length && manga.enabled() ? await manga.titlesOf(comicIds).catch(() => new Map()) : new Map();
-      const kept = list.filter((x) => x.kind !== 'comic' || names.has(x.mangaId)).map((x) => (x.kind === 'comic' ? { ...x, title: names.get(x.mangaId) } : x));
-      const [withPosters, picks] = await Promise.all([
-        withCards(kept.map((x) => ({ ...x, key: x.key || '' }))),
-        withCards(feed.picks(user, { friends: visible })),
-      ]);
+      const pageOf = async () => {
+        const result = feed.page(user, { friends: visible, filter: url.searchParams.get('filter') || 'all', before: url.searchParams.get('before') });
+        return { items: await feedCards(result.items), next: result.next };
+      };
+      if (p === '/api/feed/items') return sendJson(res, 200, await pageOf());
+      const rooms = accounts.isRestricted(user) ? [] : watchRooms.openRooms(user,
+        (room, hostId) => friends.areFriends(user.id, hostId) || room.people.has(user.id), feedRoomKey);
+      const nowCards = withCards(feed.now(user, { friends: visible, nowFor: activity.nowFor, readingFor: activity.readingFor, rooms }));
+      if (p === '/api/feed/now') return sendJson(res, 200, { now: await nowCards });
+      const [right, page, picks] = await Promise.all([nowCards, pageOf(), withCards(feed.picks(user, { friends: visible }))]);
       return sendJson(res, 200, {
         friends: visible.length, hasFriends: friends.friendIds(user.id).length > 0,
-        items: withPosters.map(({ card, ...x }) => ({ ...x, card: x.key ? card : null })),
-        now: right, week: feed.week(user, { friends: visible }), picks: picks.filter((x) => x.card),
+        ...page, now: right, week: feed.week(user, { friends: visible }), picks: picks.filter((x) => x.card),
       });
     } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
   }

@@ -684,6 +684,7 @@ function refreshWatchViews() {
   document.querySelectorAll('.watch-box').forEach((box) => box._update?.());
   refreshSavedRow();
   document.querySelectorAll('.cs-save').forEach((b) => b._update?.()); // comingsoon: My list on its cards
+  document.querySelectorAll('.ff-pick-save').forEach((b) => b._update?.());
 }
 // queue: Discover's "Your queue" row follows the queue (added from a title page over it, edited in its sheet).
 function refreshQueueRow() {
@@ -8406,7 +8407,9 @@ const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, r
   openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
   openBook: (id) => booksUI.openBookById(id).catch((e) => toast(e.message || T('That book isn’t on Lilin any more.'))),
   openComic: (id) => mangaUI.openSeries(id), findFriends: () => setView('you/friends'),
-  joinRoom: (token) => offerWatchRoom(token) });
+  joinRoom: (token) => offerWatchRoom(token),
+  isSaved: (card) => Boolean(watchItem(card.type, card.id)?.saved),
+  savePick: async (card, saved) => toast(listToast(await setWatch(card, { saved }), card)) });
 // medialog: the Medialog button at the right end of the control bar opens Medialog's entry editor for what's playing
 // (a film, or the season of an episode). It pauses the video while it's open, unless in a Watch Together room.
 const medialogBtn = $('#medialog-btn');
@@ -14874,6 +14877,7 @@ async function openLink(url) {
   if (!id) return false;
   if (id === state.route) renderView(); else await setView(id);
   if (params.has('travel')) openTravelList();
+  if (params.get('feedItem')) await friendsFeed.openReaction(params.get('feedItem'));
   const note = params.get('note');
   if (note && /^\d+$/.test(note)) await notesView.focus(Number(note));
   return true;
@@ -14938,7 +14942,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   const watchToken = new URL(location.href).searchParams.get('watch');
   if (watchToken) await offerWatchRoom(watchToken);
   // Reloaded while watching: back into that video. A link that opens something else wins.
-  if (['watch', 'pick', 'play', 'friends', 'ideas', 'moment', 'travel', 'note', 'wrapped', 'signin', 'update'].some((k) => new URL(location.href).searchParams.has(k))) forgetOpenPlayer();
+  if (['watch', 'pick', 'play', 'friends', 'feedItem', 'ideas', 'moment', 'travel', 'note', 'wrapped', 'signin', 'update'].some((k) => new URL(location.href).searchParams.has(k))) forgetOpenPlayer();
   else reopenPlayerAfterReload().catch(() => forgetOpenPlayer()); // not awaited: live updates start meanwhile
   // pick: a Pick together invite (or its link) opens Lilin as ?pick=<id>
   if (new URL(location.href).searchParams.get('pick')) {
@@ -14949,9 +14953,9 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   // ?note=<id>): open where they point, then tidy the address.
   {
     const url = new URL(location.href);
-    if (['friends', 'ideas', 'moment', 'travel', 'note'].some((k) => url.searchParams.has(k))) {
+    if (['friends', 'feedItem', 'ideas', 'moment', 'travel', 'note'].some((k) => url.searchParams.has(k))) {
       const clean = new URL(location.href);
-      for (const k of ['friends', 'ideas', 'moment', 'travel', 'note']) clean.searchParams.delete(k);
+      for (const k of ['friends', 'feedItem', 'ideas', 'moment', 'travel', 'note']) clean.searchParams.delete(k);
       history.replaceState(history.state, '', clean.pathname + clean.search + clean.hash);
       await openLink(url);
     }

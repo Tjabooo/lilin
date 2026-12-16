@@ -140,7 +140,7 @@ const CLOSED_FOR = 60000;            // the player said it was closing; its own 
 let sweeper = null;
 let nowDirty = false;
 const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.round(Number(v) * 10) / 10 : null);
-export function playing(req, { ref = '', title, time, duration, paused = false, live = false, rate = 1 }) {
+export function playing(req, { ref = '', title, titleKey = null, time, duration, paused = false, live = false, rate = 1 }) {
   if (!title || viewing(req)) return;
   const user = userOf(req);
   const at = Date.now();
@@ -148,7 +148,7 @@ export function playing(req, { ref = '', title, time, duration, paused = false, 
   const same = was && was.ref === ref;
   const isPaused = Boolean(paused);
   nowPlaying.set(user, {
-    ref: String(ref).slice(0, 300), title: String(title).slice(0, 300), time: num(time) ?? 0, duration: num(duration),
+    ref: String(ref).slice(0, 300), title: String(title).slice(0, 300), titleKey: titleKey || (same ? was.titleKey : null), time: num(time) ?? 0, duration: num(duration),
     paused: isPaused, live: Boolean(live), rate: num(rate) > 0 && num(rate) <= 16 ? num(rate) : 1, at,
     since: same ? was.since : at, pausedAt: isPaused ? (same && was.paused ? was.pausedAt : at) : null,
     device: deviceOf(req), location: locationOf(req),
@@ -259,7 +259,7 @@ function readingOf(user, at = Date.now()) {
 // The Friends tab (feed.js): what one person is playing or reading right now, by their sign-in email. Live TV stays out.
 export function nowFor(email) {
   const n = nowOf(String(email || '').toLowerCase());
-  return n && !n.live ? { ref: n.ref, title: n.title, time: n.time ?? null, duration: n.duration ?? null, paused: Boolean(n.paused), at: n.at, since: n.since ?? n.at } : null;
+  return n && !n.live ? { ref: n.ref, title: n.title, titleKey: n.titleKey ?? null, time: n.time ?? null, duration: n.duration ?? null, paused: Boolean(n.paused), at: n.at, since: n.since ?? n.at } : null;
 }
 export function readingFor(email) {
   const n = readingOf(String(email || '').toLowerCase());

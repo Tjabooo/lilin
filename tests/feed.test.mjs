@@ -36,7 +36,8 @@ test('friends feed: privacy, reviews, hearts and picks', async () => {
   db.prepare("INSERT INTO ratings (user_id, title_key, value, title, updated_at) VALUES (?, 'movie:5', 1, 'Seen it', ?)").run(ebi.id, now);
   log(leon, 'movie:5', 'Seen it', now - 86400e3 * 3);
 
-  const items = feed.items(leon, { now });
+  const latest = (viewer) => feed.page(viewer, { now }).items;
+  const items = latest(leon);
   assert.deepEqual(items.map((i) => i.title), ['Dune'], 'only the open friend, hidden titles out');
   assert.equal(items[0].kind, 'watch');
   assert.equal(items[0].review.text, 'So good', 'the review joins its watch line');
@@ -45,8 +46,11 @@ test('friends feed: privacy, reviews, hearts and picks', async () => {
   assert.throws(() => feed.heart(stranger, ebi.id, items[0].id, true), /friends/i);
   assert.throws(() => feed.heart(leon, ebi.id, 'bad', true));
   assert.equal(feed.heart(leon, ebi.id, items[0].id, true).fresh, true);
+  assert.deepEqual(feed.ownItem(ebi, items[0].id, now).hearts, { n: 1, mine: false, names: ['Leon'] });
+  assert.equal(feed.ownItem(stranger, items[0].id, now), null);
+  assert.throws(() => feed.heart(leon, ebi.id, 'r|movie:99', true), /no longer available/);
   assert.equal(feed.heart(leon, ebi.id, items[0].id, true).fresh, false, 'a second heart is the same heart');
-  assert.deepEqual(feed.items(leon, { now })[0].hearts, { n: 1, mine: true, names: [] });
+  assert.deepEqual(latest(leon)[0].hearts, { n: 1, mine: true, names: [] });
   assert.equal(feed.heart(leon, ebi.id, items[0].id, false).n, 0);
 
   assert.deepEqual(feed.picks(leon).map((p) => p.title), ['Paprika', 'Dune'], 'liked or reviewed 4+ by a friend, not seen yet');
@@ -59,7 +63,7 @@ test('friends feed: privacy, reviews, hearts and picks', async () => {
 
   // A friend in a Watch Together room the viewer may join: Join on their card, even before their own playback shows.
   const room = { token: 'a'.repeat(24), host: 'ebi', hostId: ebi.id, viewers: 2, full: false, playing: true,
-    faces: [{ id: ebi.id, name: 'ebi' }, { id: stranger.id, name: 'X' }], media: { kind: 'movie', id: 1, title: 'Dune' } };
+    faces: [{ id: ebi.id, name: 'ebi' }, { id: stranger.id, name: 'X' }], media: { kind: 'lib', id: 'fixture', titleKey: 'movie:1', title: 'Dune' } };
   const inRoom = feed.now(leon, { nowFor: (email) => (email === 'ebi@f.test' ? { ref: 'm:movie:1', title: 'Dune', paused: false, at: now } : null), readingFor: () => null, rooms: [room] });
   assert.equal(inRoom[0].room.token, room.token);
   assert.equal(inRoom[0].room.viewers, 2);
@@ -67,5 +71,37 @@ test('friends feed: privacy, reviews, hearts and picks', async () => {
   assert.deepEqual(roomOnly.map((x) => [x.title, x.room?.token]), [['Dune', room.token]], 'in a room before their own playback shows');
   const shyRoom = { ...room, token: 'b'.repeat(24), hostId: shy.id, faces: [{ id: shy.id, name: 'Shy' }] };
   assert.deepEqual(feed.now(leon, { nowFor: () => null, readingFor: () => null, rooms: [shyRoom] }), [], 'private profiles still show nothing');
-  assert.equal(feed.items(stranger, { now }).length, 0);
+  const playing = (titleKey) => feed.now(leon, { nowFor: () => ({ ref: 'm:new-copy', title: 'Secret', titleKey, at: now }), readingFor: () => null });
+  assert.deepEqual(playing(null), [], 'an unresolved playback cannot bypass hidden titles');
+  assert.deepEqual(playing('movie:2'), [], 'a playback key protects the title before the first watch log entry');
+  const hiddenRoom = { ...room, media: { ...room.media, title: 'Secret', titleKey: 'movie:2' } };
+  assert.deepEqual(feed.now(leon, { nowFor: () => null, readingFor: () => null, rooms: [hiddenRoom] }), []);
+
+  const setSections = (ids) => profiles.save(ebi, { sections: profiles.profileOf(ebi).sections.map((s) => ({ ...s, on: !ids.includes(s.id) })) });
+  await setSections(['ratings', 'reviews', 'liked']);
+  db.prepare("INSERT INTO ratings (user_id, title_key, value, title, updated_at) VALUES (?, 'movie:1', 1, 'Dune', ?)").run(ebi.id, now);
+  const [unrated] = latest(leon);
+  assert.equal(unrated.stars, null);
+  assert.equal(unrated.liked, false);
+  assert.equal(unrated.review, undefined);
+  assert.deepEqual(feed.picks(leon), []);
+  await setSections([]);
+
+  db.exec('CREATE TABLE IF NOT EXISTS read_done (user_id INTEGER, kind TEXT, item_id INTEGER, title TEXT, at INTEGER)');
+  db.prepare("INSERT INTO read_done VALUES (?, 'book', 3, 'A quiet book', ?)").run(ebi.id, now - 7 * 86400e3);
+  assert.equal(feed.page(leon, { now, filter: 'read' }).items.length, 1);
+  await setSections(['recent']);
+  assert.equal(feed.page(leon, { now, filter: 'read' }).items.length, 0, 'sharing stats alone does not share individual reading activity');
+  await setSections([]);
+  for (let i = 20; i < 185; i++) log(ebi, `movie:${i}`, `Test ${i}`, now - i * 1000);
+  const first = feed.page(leon, { now });
+  assert.equal(first.items.length, 24);
+  assert.ok(first.next);
+  log(ebi, 'movie:186', 'Arrived between pages', now);
+  const second = feed.page(leon, { now, before: first.next });
+  assert.equal(second.items.length, 24);
+  assert.ok(second.items.every((it) => !first.items.some((old) => old.id === it.id)));
+  assert.equal(feed.page(leon, { now, filter: 'review' }).items[0].title, 'Dune');
+  assert.equal(feed.page(leon, { now, filter: 'read' }).items[0].title, 'A quiet book');
+  assert.equal(latest(stranger).length, 0);
 });

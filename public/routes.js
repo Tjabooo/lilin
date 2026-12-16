@@ -103,6 +103,7 @@ export const MOVED = {
 // query (?watch=, ?pick=, ?update=, ?wrapped=, ?play=) opens over whatever is showing, as before.
 export const LINK_PARAMS = {
   friends: () => 'you/friends',
+  feedItem: () => 'friends',
   moment: () => 'you/moments',
   ideas: (me) => (me?.isOwner ? 'house/ideas' : 'you/ideas'), // the inbox is the owner's; everyone else sends ideas
   travel: (me, s) => (s?.admin ? 'house/downloads' : 'discover'), // app.js opens the phone copies over it
