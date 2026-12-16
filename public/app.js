@@ -1680,9 +1680,22 @@ function continueItems(files, keep = () => true) {
   }
   return items;
 }
+const continueSig = (items) => items.map(({ f, progress }) => `${f.id}:${Math.round(progress?.time || 0)}`).join('|');
+let continueShown = '';
 function continueRow() {
-  const cards = continueItems(state.library.filter(homeType), homeType).map(({ f, progress }) => continueCard(f, progress));
+  const items = continueItems(state.library.filter(homeType), homeType);
+  continueShown = continueSig(items);
+  const cards = items.map(({ f, progress }) => continueCard(f, progress));
   return cards.length ? continueShelf(cards) : null;
+}
+// The library or a watch position changed while Discover is open: its Continue watching row follows when its cards
+// would change. Oliver 12-16: a Play now download finished as he closed the player, so it had no card yet; the
+// library copy landed 10 s later and the row only showed it after a reload.
+function followContinueShelf() {
+  const old = state.view === 'discover' && !current && $('#discover-body .discover-content > .continue-shelf');
+  if (!old || continueSig(continueItems(state.library.filter(homeType), homeType)) === continueShown) return;
+  const fresh = continueRow(), x = old.querySelector('.shelf-items')?.scrollLeft || 0;
+  if (fresh) { old.replaceWith(fresh); const list = fresh.querySelector('.shelf-items'); if (list) list.scrollLeft = x; } else old.remove();
 }
 // New episodes: shows you follow, or watch and still have in your library, whose latest episode came OUT (TMDB's
 // air date, not when Lilin got it) in the last two weeks and you haven't seen it yet. Shows already in Continue
@@ -3916,10 +3929,10 @@ async function applyLive() {
   const view = state.view;
   const jobs = [];
   if (has('library') || has('people')) {
-    jobs.push(refreshLibraryNow().then(() => (view === 'library' ? loadConvert().then(renderConvertBanner) : null)));
+    jobs.push(refreshLibraryNow().then(() => { followContinueShelf(); return view === 'library' ? loadConvert().then(renderConvertBanner) : null; }));
   }
   if (has('progress')) {
-    jobs.push(loadProgress().then(() => { invalidateLibraryProgress(); if (state.view === 'library') renderLibrary(); updateUpNext(); }));
+    jobs.push(loadProgress().then(() => { invalidateLibraryProgress(); if (state.view === 'library') renderLibrary(); else followContinueShelf(); updateUpNext(); }));
   }
   if (has('sessions')) jobs.push(loadSessions());
   if (has('watchlist')) jobs.push(loadWatchlist());
