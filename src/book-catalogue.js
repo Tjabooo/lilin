@@ -323,7 +323,7 @@ export const coreTitle = (s) => norm(String(s || '').split(/[:([\]]|\s[-–—]\
 // Words in a copy's title (beyond the book's own) that mark something other than the book itself.
 const BUNDLE = /\b(complete|collected|collection|omnibus|novels|works|trilogy|quartet|box ?set|boxed|bundle|books? \d+ ?(?:-|–|to|and) ?\d+)\b/;
 const ADAPTED_SERIES = /\b(illustrated classics|graphic|manga|comics?|bookworms|readers|graded|level \d|easy|young|junior|kids|children s|abridged|adapted|retold|study|notes|guides?|summary)\b/;
-const NOT_THE_BOOK = /\b(sample|excerpts?|extract|preview|teaser|free chapters?|summary|study|guide|analysis|sparknotes|cliffsnotes|workbook|teaching|unit|puzzle|abridged|adapted|retold|graphic|parody|annotated|companion|critical|essays?|notes|reader|journal|plays?|remade|remake|sequel|review|lessons?|quiz|unofficial)\b/;
+const NOT_THE_BOOK = /\b(issues? \d+|comics?|graphic novel|sample|excerpts?|extract|preview|teaser|free chapters?|summary|study|guide|analysis|sparknotes|cliffsnotes|workbook|teaching|unit|puzzle|abridged|adapted|retold|graphic|parody|annotated|companion|critical|essays?|notes|reader|journal|plays?|remade|remake|sequel|review|lessons?|quiz|unofficial)\b/;
 const ROLE_WORDS = new Set(['author', 'ed', 'eds', 'editor', 'by', 'mrs', 'mr', 'ms', 'dr', 'sir', 'trans', 'translator', 'review', 'illustrator']);
 // How well a copy's author list names one of the book's authors: 0 same person (surname plus a matching given name
 // or initial), 1 surname only ("Mrs. Shelley"), 2 nothing listed, -1 someone else ("Marly Shelley" for Mary Shelley).
