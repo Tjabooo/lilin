@@ -110,6 +110,19 @@ a.chip, a.chip:hover { text-decoration: none; }
 .bk-cont-pct { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text-2); margin-top: 4px; }
 .bk-cont-go { display: none; }
 .bk-cont-more { justify-content: flex-start; margin: var(--s3) 0 0; }
+@media (max-width: 599px) {
+  .bk-cont { grid-auto-columns: var(--row-poster); padding-block: 4px var(--s2); scroll-padding-inline: var(--gutter); }
+  .bk-cont-card { display: grid; grid-template-rows: auto 1fr; align-items: stretch; gap: 6px; min-width: 0; padding: 0; }
+  .bk-cont-card .bk-cover-sm { width: 100%; aspect-ratio: 2 / 3; border-radius: var(--r-sm); }
+  .bk-cont-card .bk-cover-fake b { font-size: 13px; }
+  .bk-cont-card .bk-cover-fake i { display: -webkit-box; }
+  .bk-cont-text { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto; align-items: baseline; gap: 4px var(--s2); }
+  .bk-cont-text .bk-card-title { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .bk-cont-text .bk-card-by { color: var(--text-3); }
+  .bk-cont-pct { display: contents; }
+  .bk-cont-number { font-size: 12px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .bk-cont-pct .bk-bar { grid-area: 3 / 1 / auto / -1; margin-top: 2px; }
+}
 
 /* Discover */
 .bk-disc { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: var(--s3); }
@@ -938,9 +951,18 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-tile.is-here { cursor: default; border-color: color-mix(in srgb, var(--bulb) 55%, transparent); }
 .bk-tile.is-here:hover .bk-tile-cover { transform: none; }
 @media (max-width: 599px) {
-  .bk-track { grid-auto-columns: 42vw; }
+  .bk-track { grid-auto-columns: 132px; }
   .bk-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-  .bk-tile-stage { padding: 14px 10px 10px; }
+  :is(.bk-tile, .bk-cont-card), :is(.bk-tile, .bk-cont-card):hover { background: none; border: 0; }
+  :is(.bk-tile, .bk-cont-card):focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
+  .bk-tile { gap: 8px; text-align: left; }
+  .bk-tile-stage { display: block; aspect-ratio: 2 / 3; padding: 0; }
+  .bk-tile-cover { position: absolute; inset: 0; width: 100%; box-shadow: var(--e1); }
+  .bk-tile:hover .bk-tile-cover { transform: none; }
+  .bk-tile.is-here .bk-tile-stage { outline: 1px solid var(--bulb); }
+  .bk-tile-text { flex: none; gap: 4px; padding: 0; }
+  .bk-tile-by { color: var(--text-3); }
+  .bk-tile > .bk-bar { order: 1; margin: 0; }
 }
 
 /* collections: the name over three fanned covers, a numbered mark on the card's edge, what it is underneath */
@@ -1065,6 +1087,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* the front page while it loads: empty tiles */
 .bk-skel { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(148px, 14.5vw, 200px); gap: var(--s3); overflow: hidden; }
 .bk-skel i { aspect-ratio: 1 / 1.55; background: var(--surface-1); border: 1px solid var(--hairline); animation: bk-skel 1.4s ease-in-out infinite alternate; }
+@media (max-width: 599px) { .bk-skel { grid-auto-columns: 132px; } }
 @keyframes bk-skel { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .bk-skel i { animation: none; } }
 

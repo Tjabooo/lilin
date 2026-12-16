@@ -441,7 +441,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     window.scrollTo({ top: 0 });
   }
 
-  // Library tiles: the same framed tile as Discover, with your place in the book under the cover.
+  // Library tiles: the same covers and captions as Discover, plus your reading progress.
   const placeLine = (b) => (b.progress?.done ? T('Finished') : b.progress?.percent >= 1 ? T('{0} % read', Math.round(b.progress.percent)) : undefined);
   function bookCard(b, { badge = null } = {}) {
     return tile(b, {
@@ -506,7 +506,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
           h('span', { class: 'bk-cont-text' },
             h('b', { class: 'bk-card-title' }, b.title),
             h('span', { class: 'bk-card-by' }, authorLine(b)),
-            h('span', { class: 'bk-cont-pct' }, bar(b.progress.percent), T('{0} %', Math.round(b.progress.percent))),
+            h('span', { class: 'bk-cont-pct' }, bar(b.progress.percent),
+              h('span', { class: 'bk-cont-number' }, T('{0} %', Math.round(b.progress.percent)))),
             n <= 2 ? h('span', { class: 'chip primary bk-cont-go', 'aria-hidden': 'true' }, T('Continue')) : null)))),
         n > CONT_MAX ? h('div', { class: 'bk-more-row bk-cont-more' }, h('button', {
           type: 'button', class: 'chip', 'aria-expanded': String(contAll), onclick: () => { contAll = !contAll; render(); },
@@ -695,7 +696,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // Framed tiles in sliding shelves, a pick of the week next to the all-time chart, collections as fanned covers
   // and every genre as chips. Everything comes from the one /api/books/catalogue answer.
 
-  // A framed tile: the cover standing on a panel, the title and "by …" centred under it.
+  // A book tile: the cover, title and author, with optional library badges and reading progress.
   function tile(c, { onClick = () => openWork(c), meta, badge = null, progress = null, here = false } = {}) {
     const line = meta === undefined ? [stars(c), c.year].filter(Boolean).join(' · ') : meta;
     return h('button', { type: 'button', class: `bk-tile${here ? ' is-here' : ''}`, title: c.title, onclick: onClick, 'aria-current': here ? 'true' : null },

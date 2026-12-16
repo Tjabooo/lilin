@@ -2159,6 +2159,13 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .bk-tile.is-here { box-shadow: inset 0 0 0 1px var(--ph-you); }
 .bk-tile .bk-have { --c: 6px; border-radius: 0; clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); background: var(--ph-you); }
 .bk-tile > .bk-bar { margin: 0 14px 2px; }
+@media (max-width: 599px) {
+  :is(.bk-tile, .bk-cont-card), :is(.bk-tile, .bk-cont-card):is(:hover, :focus-visible) { background: none; clip-path: none; }
+  .bk-tile:is(:focus-visible, .is-here), .bk-tile-text { box-shadow: none; }
+  .bk-tile:focus-visible { outline: 2px solid var(--bulb); }
+  .bk-cont-card .bk-cover-sm { border-radius: 0; }
+  .bk-tile > .bk-bar { margin: 0; }
+}
 :is(.bk-tile, .bk-coll):is(:hover, :focus-visible) .bk-cover { --ph-fr: rgb(255 255 255 / .9); }
 /* tiles count their books in the cover's corner, like the shelves on Home */
 :is(.bk-tiles, .bk-track) { counter-reset: ph-card; }
