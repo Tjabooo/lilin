@@ -169,7 +169,8 @@ test('EPUB: metadata, chapters in order, contents, cover; chapters lose scripts 
   assert.equal(e.series, 'Bennet Family & Co');
   assert.equal(e.seriesIndex, 2);
   assert.deepEqual(e.chapters.map((c) => [c.path, c.title]), [['OEBPS/Text/ch1.xhtml', 'Chapter 1'], ['OEBPS/Text/ch2.xhtml', 'Chapter 2']]);
-  assert.deepEqual(e.contents, [{ label: 'Chapter 1', chapter: 0, frag: null }, { label: 'Chapter 2', chapter: 1, frag: 's2' }]);
+  assert.deepEqual(e.contents, [{ label: 'Chapter 1', chapter: 0, frag: null, depth: 0, role: null }, { label: 'Chapter 2', chapter: 1, frag: 's2', depth: 0, role: null }]);
+  assert.equal(e.bodyStart, null);
   const html = chapterHtml(e.zip.text('OEBPS/Text/ch1.xhtml'));
   assert.ok(!/script|onclick|<style/i.test(html), html);
   assert.match(html, /<h1>Chapter 1<\/h1>/);

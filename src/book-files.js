@@ -124,17 +124,27 @@ export function parseEpub(buf) {
     .map((m) => manifest.get(attr(m[0], 'idref')))
     .filter((it) => it?.path && /x?html|xml/.test(it.type) && zip.has(it.path));
 
-  // The table of contents: EPUB 3's nav document, else EPUB 2's NCX.
+  // The table of contents: EPUB 3's nav document, else EPUB 2's NCX. Each entry keeps how deep it sits (a chapter
+  // under "Part One" is 1), so the Contents list can read parts and sub-sections from the book's own nesting.
   const toc = [];
+  const roleAt = new Map(); // "path#frag" → what the book's landmarks / guide call that spot ("titlepage", "bodymatter"…)
   const nav = [...manifest.values()].find((it) => it.props.split(/\s+/).includes('nav'));
   const navXml = nav?.path && zip.text(nav.path);
   if (navXml) {
     const block = navXml.match(/<nav\b[^>]*epub:type\s*=\s*["'][^"']*\btoc\b[^"']*["'][^>]*>([\s\S]*?)<\/nav>/i)?.[1] || navXml.match(/<nav\b[^>]*>([\s\S]*?)<\/nav>/i)?.[1] || '';
     const dir = path.posix.dirname(nav.path) === '.' ? '' : path.posix.dirname(nav.path);
-    for (const a of block.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
-      const href = attr(a[0], 'href');
-      const label = stripTags(a[2]).replace(/\s+/g, ' ');
-      if (href && label) toc.push({ label, path: joinPath(dir, href), frag: href.includes('#') ? href.split('#')[1] : null });
+    let depth = 0;
+    for (const t of block.matchAll(/<ol\b[^>]*>|<\/ol>|<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      if (/^<ol/i.test(t[0])) { depth++; continue; }
+      if (/^<\/ol/i.test(t[0])) { depth = Math.max(0, depth - 1); continue; }
+      const href = attr(t[0], 'href');
+      const label = stripTags(t[2]).replace(/\s+/g, ' ');
+      if (href && label) toc.push({ label, path: joinPath(dir, href), frag: href.includes('#') ? href.split('#')[1] : null, depth: Math.max(0, depth - 1) });
+    }
+    const marks = navXml.match(/<nav\b[^>]*epub:type\s*=\s*["'][^"']*\blandmarks\b[^"']*["'][^>]*>([\s\S]*?)<\/nav>/i)?.[1] || '';
+    for (const a of marks.matchAll(/<a\b[^>]*>/gi)) {
+      const href = attr(a[0], 'href'), type = attr(a[0], 'epub:type');
+      if (href && type) roleAt.set(joinPath(dir, href) + (href.includes('#') ? `#${href.split('#')[1]}` : ''), type.toLowerCase());
     }
   }
   if (!toc.length) {
@@ -142,15 +152,32 @@ export function parseEpub(buf) {
     const ncxXml = ncx?.path && zip.text(ncx.path);
     if (ncxXml) {
       const dir = path.posix.dirname(ncx.path) === '.' ? '' : path.posix.dirname(ncx.path);
-      for (const np of ncxXml.matchAll(/<navLabel>\s*<text>([\s\S]*?)<\/text>\s*<\/navLabel>\s*<content\b([^>]*)\/?>/gi)) {
-        const href = attr(np[2], 'src');
-        const label = stripTags(np[1]).replace(/\s+/g, ' ');
-        if (href && label) toc.push({ label, path: joinPath(dir, href), frag: href.includes('#') ? href.split('#')[1] : null });
+      let depth = 0;
+      for (const t of ncxXml.matchAll(/<navPoint\b[^>]*>|<\/navPoint>|<navLabel>\s*<text>([\s\S]*?)<\/text>\s*<\/navLabel>\s*<content\b([^>]*)\/?>/gi)) {
+        if (/^<navPoint/i.test(t[0])) { depth++; continue; }
+        if (/^<\/navPoint/i.test(t[0])) { depth = Math.max(0, depth - 1); continue; }
+        const href = attr(t[2], 'src');
+        const label = stripTags(t[1]).replace(/\s+/g, ' ');
+        if (href && label) toc.push({ label, path: joinPath(dir, href), frag: href.includes('#') ? href.split('#')[1] : null, depth: Math.max(0, depth - 1) });
       }
     }
   }
+  // EPUB 2's <guide>: the same landmarks under older names ("text" is where the book proper starts).
+  for (const r of opf.matchAll(/<(?:[\w-]+:)?reference\b[^>]*>/gi)) {
+    const href = attr(r[0], 'href'), type = attr(r[0], 'type');
+    if (href && type && !roleAt.has(joinPath(opfDir, href.split('#')[0]) + (href.includes('#') ? `#${href.split('#')[1]}` : ''))) {
+      roleAt.set(joinPath(opfDir, href.split('#')[0]) + (href.includes('#') ? `#${href.split('#')[1]}` : ''), type.toLowerCase() === 'text' ? 'bodymatter' : type.toLowerCase());
+    }
+  }
   const indexOf = new Map(spine.map((it, i) => [it.path, i]));
-  const contents = toc.map((t) => ({ label: t.label.slice(0, 200), chapter: indexOf.get(t.path), frag: t.frag })).filter((t) => t.chapter != null).slice(0, 2000);
+  const minDepth = toc.length ? Math.min(...toc.map((t) => t.depth)) : 0;
+  const contents = toc.map((t) => ({
+    label: t.label.slice(0, 200), chapter: indexOf.get(t.path), frag: t.frag, depth: Math.min(6, t.depth - minDepth),
+    role: entryRole(zip, t.path, t.frag, roleAt.get(t.frag ? `${t.path}#${t.frag}` : t.path) || roleAt.get(t.path)),
+  })).filter((t) => t.chapter != null).slice(0, 2000);
+  // Where the book proper starts, when it says so (a "bodymatter" landmark / guide "text").
+  let bodyStart = null;
+  for (const [k, type] of roleAt) if (/\bbodymatter\b/.test(type)) { const i = indexOf.get(k.split('#')[0]); if (i != null) { bodyStart = i; break; } }
   const chapters = spine.map((it, i) => ({ path: it.path, title: contents.find((t) => t.chapter === i)?.label || null, size: zip.size(it.path) }));
 
   // The cover: EPUB 3 marks it, EPUB 2 points at it from a <meta name="cover">, some only name it "cover".
@@ -186,8 +213,78 @@ export function parseEpub(buf) {
     cover: cover?.path && zip.has(cover.path) ? cover.path : null,
     chapters,
     contents,
+    bodyStart,
     zip,
   };
+}
+
+// What an entry of the contents points at, from the book's own markup: the landmark / guide type for that spot, else
+// the epub:type on the element it links to or the section around it, else on the file's first section or body.
+// Reduced to one word the Contents list understands: title, front, back, part, named, chapter (or null: no idea).
+const ROLE_ORDER = [
+  ['title', /\b(?:titlepage|title-page|halftitlepage|halftitle|fulltitle|cover)\b/],
+  ['front', /\b(?:copyright-page|copyright|dedication|epigraph|toc|imprint|imprimatur|colophon|acknowledgments|acknowledgements|other-credits|contributors|loi|lot|seriespage|errata|landmarks|page-list|notice)\b/],
+  ['back', /\b(?:endnotes|rearnotes|footnotes|notes|bibliography|index|glossary|backmatter)\b/],
+  ['named', /\b(?:prologue|epilogue|preface|foreword|introduction|conclusion|afterword|appendix|preamble)\b/],
+  ['part', /\b(?:part|volume|division)\b/],
+  ['chapter', /\b(?:chapter|bodymatter)\b/],
+  ['front', /\bfrontmatter\b/],
+];
+const NOTE_TYPES = /\b(?:footnotes?|endnotes?|rearnotes?|notes?|noteref|pagebreak|annotation|sidebar|pullquote)\b/i;
+const roleOf = (types) => { for (const [role, re] of ROLE_ORDER) if (re.test(types)) return role; return null; };
+function entryRole(zip, file, frag, landmark) {
+  const fromMark = landmark && roleOf(landmark);
+  if (fromMark && fromMark !== 'chapter') return fromMark;
+  const xhtml = zip.text(file) || '';
+  const types = (tag) => String((tag && attr(tag, 'epub:type')) || '').toLowerCase();
+  let found = '';
+  if (frag) {
+    const safe = frag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const at = xhtml.search(new RegExp(`<[a-z][^>]*\\bid\\s*=\\s*["']${safe}["']`, 'i'));
+    if (at >= 0) {
+      found = types(xhtml.slice(at).match(/^<[^>]+>/)?.[0]);
+      if (!found) { // the heading inside a <section epub:type="chapter">: the last section opened before it
+        const opens = [...xhtml.slice(0, at).matchAll(/<(?:section|article|div)\b[^>]*epub:type\s*=\s*["']([^"']+)["'][^>]*>/gi)].filter((m) => !NOTE_TYPES.test(m[1]));
+        found = (opens.at(-1)?.[1] || '').toLowerCase();
+      }
+    }
+  }
+  if (!found) {
+    const body = xhtml.match(/<body\b[^>]*>/i)?.[0];
+    // (skipping note blocks: a chapter can carry its footnotes in a <div epub:type="footnotes"> at the very top)
+    const first = [...xhtml.matchAll(/<(?:section|article|div)\b[^>]*epub:type\s*=\s*["']([^"']+)["'][^>]*>/gi)].find((m) => !NOTE_TYPES.test(m[1]))?.[0];
+    found = `${types(first)} ${types(body)}`.trim();
+  }
+  return roleOf(found) || fromMark || null;
+}
+
+// Words in each contents entry: from where it points to where the next one (in reading order) starts. Entries that
+// share a file are measured up to each other's anchors, so a title page split in two reads as two tiny entries.
+export function contentsWords(zip, chapters, contents) {
+  const htmlOf = new Map();
+  const html = (i) => { if (!htmlOf.has(i)) htmlOf.set(i, (zip.text(chapters[i]?.path) || '').replace(/^[\s\S]*?<body\b[^>]*>/i, '')); return htmlOf.get(i); };
+  const offset = (c) => {
+    if (!c.frag) return 0;
+    const safe = c.frag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return Math.max(0, html(c.chapter).search(new RegExp(`<[a-z][^>]*\\bid\\s*=\\s*["']${safe}["']`, 'i')));
+  };
+  const count = (s) => (stripTags(s).match(/[\p{L}\p{N}]+/gu) || []).length;
+  const starts = contents.map((c, i) => ({ i, ch: c.chapter, off: offset(c) })).sort((a, b) => a.ch - b.ch || a.off - b.off);
+  const words = new Array(contents.length).fill(0);
+  starts.forEach((s, k) => {
+    const next = starts.slice(k + 1).find((x) => x.ch > s.ch || x.off > s.off);
+    const endCh = next ? next.ch : chapters.length - 1;
+    let w = 0;
+    for (let ch = s.ch; ch <= endCh && ch < chapters.length; ch++) {
+      const h = html(ch);
+      const from = ch === s.ch ? s.off : 0;
+      const to = next && ch === next.ch ? next.off : h.length;
+      if (to > from) w += count(h.slice(from, to));
+    }
+    words[s.i] = w;
+  });
+  // entries that point at the very same spot: the first one carries the words
+  return words;
 }
 
 // One chapter's body, made safe to hand to the page: no scripts, styles, frames, forms or event handlers. The web

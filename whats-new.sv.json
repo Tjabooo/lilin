@@ -1,4 +1,13 @@
 {
+  "2026-12-16-book-contents-structure": {
+    "title": "Innehållslistor som går ihop",
+    "items": {
+      "Contents read from the book itself": {
+        "title": "Innehållet läses från själva boken",
+        "text": "En boks innehållslista följer nu hur boken faktiskt är uppbyggd i stället för att gissa från namnen: delar med sina kapitel under sig, titelsidor och dedikationer ur vägen, avsnitt inuti ett kapitel ihopvikta med det, och rubriker som delats upp på flera rader ihopsatta igen. Böcker utan en riktig innehållslista visar ingen."
+      }
+    }
+  },
   "2026-12-16-book-title-contents": {
     "title": "Snyggare innehållslista",
     "items": {

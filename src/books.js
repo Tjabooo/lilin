@@ -24,7 +24,7 @@ import { activeSource, classicsSource, metadataSource, sniffFormat, typesetSourc
 import * as catalogue from './book-catalogue.js';
 import { checkMeta, checkPdf, epubParts } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
-import { parseEpub, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
+import { parseEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { shrink } from './manga.js';
 import { markDone } from './reading.js';
 
@@ -510,7 +510,12 @@ export async function details(user, id) {
   // Words per chapter (the same plain text Who's this? reads, cached): the Contents list shows minutes from them.
   const words = await textsOf(row.id, Infinity).then((t) => t.map((x) => (x.match(/\S+/g) || []).length)).catch(() => []);
   out.chapters = book.chapters.map((c, i) => ({ title: c.title || null, size: c.size || 0, path: c.path || `#${i}`, words: words[i] ?? null }));
-  out.contents = row.format === 'epub' ? book.contents : book.chapters.map((c, i) => ({ label: c.title, chapter: i, frag: null })).filter((c) => c.label);
+  if (row.format === 'epub') {
+    // Words per contents entry (title pages and dividers are tiny), measured once per loaded book.
+    book.entryWords = book.entryWords || contentsWords(book.zip, book.chapters, book.contents);
+    out.contents = book.contents.map((c, i) => ({ ...c, words: book.entryWords[i] ?? null }));
+    out.bodyStart = book.bodyStart ?? null;
+  } else out.contents = book.chapters.map((c, i) => ({ label: c.title, chapter: i, frag: null, words: words[i] ?? null })).filter((c) => c.label);
   if (row.parts !== book.chapters.length) db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id);
   return out;
 }

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-book-contents-structure",
+  "date": "2026-12-16",
+  "title": "Book contents that make sense",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Contents read from the book itself",
+      "text": "A book’s Contents list now follows how the book is actually built instead of guessing from names: parts with their chapters under them, title pages and dedications kept out of the way, sections inside a chapter folded into it, and headings that were split over several lines joined back up. Books with no real contents list no longer show one."
+    }
+  ]
+},
+{
   "id": "2026-12-16-book-title-contents",
   "date": "2026-12-16",
   "title": "Tidier book contents",

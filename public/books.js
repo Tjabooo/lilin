@@ -70,21 +70,86 @@ function ownNumber(label) {
   const n = /^\d+$/.test(x[1]) ? Number(x[1]) : roman(x[1]);
   return n > 0 ? { n, rest: (x[2] || '').trim(), loose: Boolean(loose) } : null;
 }
-export function contentsKinds(labels, bookTitle = '') {
+// Each entry is a label, or { label, depth, role, words, chapter, frag, split } from the server: how deep the book
+// nests it, what its own markup calls it (title / front / back / named / part / chapter), how many words it holds and
+// where it points. Structure goes first; the label rules below only decide what the structure leaves open.
+// Extra kinds that aren't drawn: 'title' (the book's own title page), 'dup' (a second entry for the same spot) and
+// 'sub' (a section inside a chapter; its words count towards the chapter).
+const SHORT = 150; // words: under this, an entry is a title page, a dedication or a divider, never a chapter
+export function contentsKinds(labels, bookTitle = '', { bodyStart = null } = {}) {
   const flat = (x) => String(x || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const ft = flat(bookTitle);
-  const rows = labels.map((raw) => {
-    raw = String(raw || '').trim();
+  const es = labels.map((e) => (e && typeof e === 'object' ? e : { label: e }));
+  const seen = new Set();
+  const rows = es.map((e, i) => {
+    const raw = String(e.label || '').trim();
     const label = raw === raw.toLowerCase() ? raw.charAt(0).toUpperCase() + raw.slice(1) : raw; // "epilogue" → "Epilogue"
     const fl = flat(label);
     // the book's own title as an entry ("Frankenstein;", "or, the Modern Prometheus") is front matter too
     // (also "Frankenstein; or, The Modern Prometheus" when the library only calls it "Frankenstein").
     const isTitle = ft && fl.length >= 4 && (ft === fl || ft.startsWith(`${fl} `) || ft.endsWith(` ${fl}`) || (/^[^;:]+[;:]/.test(label) && fl.startsWith(`${ft} `)));
-    const kind = PART_RE.test(label) && label.length < 60 ? 'part' : isTitle ? 'title' : EXTRA_RE.test(label) ? 'extra' : NAMED_RE.test(label) ? 'named' : 'ch';
-    return { kind, n: null, title: label, own: kind === 'ch' ? ownNumber(label) : null };
+    const words = Number.isFinite(e.words) ? e.words : null;
+    const spot = e.chapter != null ? `${e.chapter}#${e.frag || ''}` : null;
+    const dup = spot != null && !e.split && !es[i - 1]?.split && seen.has(spot); // (a folded "Part One · I" is two on purpose)
+    if (spot != null) seen.add(spot);
+    const kind = dup ? 'dup'
+      : e.role === 'title' || (isTitle && !(words >= SHORT * 2)) ? 'title' // ("Franny" in Franny and Zooey is a story)
+      : PART_RE.test(label) && label.length < 60 ? 'part'
+      : e.role === 'front' || e.role === 'back' || EXTRA_RE.test(label) ? 'extra'
+      : e.role === 'named' || NAMED_RE.test(label) ? 'named'
+      : e.role === 'part' && (words == null || words < SHORT * 3) ? 'part' : 'ch';
+    return { kind, n: null, title: label, depth: e.depth || 0, words, chapter: e.chapter, frag: e.frag || null, own: kind === 'ch' ? ownNumber(label) : null };
   });
   // A title page split in two: "Frankenstein;" then "or, the Modern Prometheus".
   rows.forEach((r, i) => { if (i && rows[i - 1].kind === 'title' && r.kind !== 'part' && /^(?:or|eller)\b[,:]?\s/i.test(r.title)) r.kind = 'title'; });
+  // A heading a bad conversion split over several entries ("“IF YOU WANT TO GATHER" / "HONEY, DON’T KICK OVER THE" /
+  // "BEEHIVE”"): each piece holds nothing but itself, so they join into the first and the rest fold into it.
+  const caps = (t) => /\p{Lu}/u.test(t) && t === t.toUpperCase();
+  for (let i = 0; i < rows.length - 1; i++) {
+    const r = rows[i];
+    if (r.kind !== 'ch' || r.own || r.words == null || r.words > r.title.split(/\s+/).length + 2) continue;
+    let j = i + 1;
+    while (j < rows.length && rows[j].kind === 'ch' && !rows[j].own && rows[j].depth === r.depth && rows[j].title.length >= 3 && (caps(rows[j - 1].title) && caps(rows[j].title) || /^\p{Ll}/u.test(rows[j].title))) {
+      const done = rows[j].words == null || rows[j].words > rows[j].title.split(/\s+/).length + 2;
+      j++;
+      if (done) break;
+    }
+    if (j - i < 2) continue;
+    r.title = rows.slice(i, j).map((x) => x.title).join(' ');
+    for (let k = i + 1; k < j; k++) rows[k].kind = 'sub';
+    r.words = rows.slice(i, j).reduce((t, x) => t + (x.words || 0), 0);
+    i = j - 1;
+  }
+  // The book's nesting: an entry with entries under it is a part when they're chapters of their own (own files, or
+  // numbered), and a chapter with sections when they sit inside its file (those fold into it).
+  rows.forEach((r, i) => {
+    if (r.kind === 'dup' || r.kind === 'sub') return;
+    const kids = [];
+    for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) if (rows[j].depth === r.depth + 1 && rows[j].kind !== 'dup') kids.push(rows[j]);
+    if (!kids.length || r.kind === 'title' || r.kind === 'extra') return;
+    const ownFiles = kids.filter((k) => k.chapter != null && k.chapter !== r.chapter && (k.frag == null || kids.every((o) => o === k || o.chapter !== k.chapter))).length;
+    const chaptersUnder = kids.some((k) => k.kind === 'part') || ownFiles >= kids.length * 0.6 || kids.filter((k) => ownNumber(k.title)).length >= kids.length * 0.6;
+    if (chaptersUnder && (r.kind === 'ch' || r.kind === 'part') && (r.words == null || r.words < SHORT * 3)) { r.kind = 'part'; r.own = null; return; }
+    if (chaptersUnder) return;
+    for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) if (rows[j].kind !== 'dup') rows[j].kind = 'sub';
+  });
+  // Where the book proper starts. Its own landmark when it has one (and most of the words come after it), else the
+  // first entry with real text: the tiny unnumbered entries before it are title pages, dedications, epigraphs.
+  const total = rows.reduce((t, r) => t + (r.words || 0), 0);
+  const after = (ch) => rows.reduce((t, r) => t + (r.chapter != null && r.chapter >= ch ? r.words || 0 : 0), 0);
+  const trustBody = bodyStart != null && total && after(bodyStart) >= total * 0.6;
+  rows.forEach((r) => {
+    if (trustBody && r.kind === 'ch' && !r.own && r.chapter != null && r.chapter < bodyStart) r.kind = 'extra';
+  });
+  const known = rows.some((r) => r.words != null);
+  if (known) {
+    const real = (r) => (r.kind === 'ch' || r.kind === 'named' || r.kind === 'part') && (r.words >= SHORT * 2 || r.kind === 'part');
+    const first = rows.findIndex(real);
+    for (let i = 0; i < first; i++) if (rows[i].kind === 'ch' && !rows[i].own && rows[i].words != null && rows[i].words < SHORT) rows[i].kind = 'extra';
+    // and the tiny unnumbered ones after the last real one: newsletter sign-ups, "also by", a bare "The End"
+    const last = rows.findLastIndex(real);
+    for (let i = last + 1; i < rows.length; i++) if (last >= 0 && rows[i].kind === 'ch' && !rows[i].own && rows[i].words != null && rows[i].words < SHORT) rows[i].kind = 'extra';
+  }
   let prev = 0;
   for (const r of rows) {
     if (!r.own) continue;
@@ -105,7 +170,7 @@ export function contentsKinds(labels, bookTitle = '') {
     // Books with section headings between chapters have one before the first chapter too ("The Fundamentals").
     if (headings) {
       let j = firstOwn - 1;
-      while (j >= 0 && (rows[j].kind === 'extra' || rows[j].kind === 'title')) j--;
+      while (j >= 0 && ['extra', 'title', 'dup', 'sub'].includes(rows[j].kind)) j--;
       if (j >= 0 && rows[j].kind === 'named' && !NAMED_RE.test(rows[j].title)) rows[j].kind = 'part';
     }
   }
@@ -1077,20 +1142,27 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       return m && PART_RE.test(m[1]) ? [{ ...c, label: m[1], split: true }, { ...c, label: m[2] }] : [c];
     });
     const reading = p && p.percent >= 1 && !p.done ? p.chapter : null;
-    // The entry you're in: the last one that starts at or before your chapter.
+    const kinds = contentsKinds(items, d.title, { bodyStart: d.bodyStart ?? null });
+    const hidden = (i) => ['title', 'dup', 'sub'].includes(kinds[i].kind); // title pages, repeats, sections in a chapter
+    // The entry you're in: the last shown one that starts at or before your chapter.
     let hereIdx = -1;
-    if (reading != null) items.forEach((c, i) => { if (c.chapter <= reading) hereIdx = i; });
+    if (reading != null) items.forEach((c, i) => { if (c.chapter <= reading && !hidden(i)) hereIdx = i; });
     // Minutes: the chapters from this entry up to the next entry that starts in a later chapter (sub-sections of one
     // file share it, so only the first of them gets a time).
     const words = (d.chapters || []).map((c) => c.words || 0);
+    const perEntry = items.some((c) => Number.isFinite(c.words));
     const mins = items.map((c, i) => {
+      if (perEntry) { // the server measured each entry: its own words plus the sections folded into it
+        let w = c.words || 0;
+        for (let k = i + 1; k < items.length && kinds[k].kind === 'sub'; k++) w += items[k].words || 0;
+        return w ? Math.max(1, Math.round(w / 240)) : 0;
+      }
       if (items[i - 1]?.chapter === c.chapter && !items[i - 1].split) return 0;
       const next = items.slice(i + 1).find((x) => x.chapter > c.chapter)?.chapter ?? words.length;
       let w = 0;
       for (let k = c.chapter; k < next; k++) w += words[k] || 0;
       return w ? Math.max(1, Math.round(w / 240)) : 0;
     });
-    const kinds = contentsKinds(items.map((c) => c.label), d.title);
     const rows = items.map((c, i) => {
       const { kind, n, title } = kinds[i];
       const isHere = i === hereIdx;
@@ -1100,7 +1172,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         mins[i] && kind !== 'extra' ? h('span', {}, T('{0} min', mins[i])) : null,
       ].filter(Boolean);
       const go = () => openReader(d, { chapter: c.chapter, frag: c.frag });
-      if (kind === 'title') return null; // the book's own title page: nothing to jump to
+      if (hidden(i)) return null;
       if (kind === 'part') return h('li', { class: 'bk-ch-part' }, h('button', { type: 'button', onclick: go }, title));
       return h('li', {}, h('button', {
         type: 'button', class: `bk-ch is-${kind}${isHere ? ' is-here' : ''}${isRead ? ' is-read' : ''}`, 'aria-current': isHere ? 'true' : null, onclick: go,
@@ -1113,6 +1185,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const started = nums.some(({ c, i }) => i === hereIdx || p?.done || (reading != null && c.chapter < reading));
     const cells = started && nums.length >= 3 && nums.length <= 40 ? h('ol', { class: 'bk-cells', 'aria-hidden': 'true' }, nums.map(({ c, i }) =>
       h('li', { class: i === hereIdx ? 'n' : (p.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)))) ? 'w' : null }))) : null;
+    if (!rows.some(Boolean)) return null; // only a "Start" or a title page: no contents worth showing
     const list = h('ol', { class: 'bk-toc bk-s-toc bk-chs' }, rows.filter(Boolean));
     // Wide screens scroll the list inside its column: open it at the chapter you're in.
     if (hereIdx > 2) requestAnimationFrame(() => {

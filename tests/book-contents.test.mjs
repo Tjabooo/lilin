@@ -46,3 +46,37 @@ test('a title page split in two is left out, even when the library only has the 
   assert.deepEqual(kinds(['Frankenstein; or, The modern Prometheus', 'Frankenstein;', 'or, the Modern Prometheus', 'CONTENTS', 'Letter 1', 'Chapter 1', 'Chapter 2', 'Chapter 3'], 'Frankenstein'),
     ['title:Frankenstein; or, The modern Prometheus', 'title:Frankenstein;', 'title:or, the Modern Prometheus', 'extra:CONTENTS', 'named:Letter 1', 'ch1:Chapter 1', 'ch2:Chapter 2', 'ch3:Chapter 3']);
 });
+
+// The book's own structure (depth, role, words, where each entry points), as the server sends it.
+const e = (label, chapter, words, more = {}) => ({ label, chapter, words, frag: null, depth: 0, ...more });
+const kindsOf = (entries, title, opts) => contentsKinds(entries, title, opts).map((r) => `${r.kind}${r.n ?? ''}:${r.title}`);
+
+test('tiny entries before the story are front matter, whatever they are called', () => {
+  assert.deepEqual(kindsOf([e('Frankenstein;', 1, 1, { frag: 'a' }), e('or, the Modern Prometheus', 1, 9, { frag: 'b' }), e('To Mrs. Saville', 2, 12),
+    e('Letter 1', 3, 1209), e('Chapter 1', 4, 1787), e('Chapter 2', 5, 2217), e('The End', 6, 2)], 'Frankenstein'),
+  ['title:Frankenstein;', 'title:or, the Modern Prometheus', 'extra:To Mrs. Saville', 'ch1:Letter 1', 'ch2:Chapter 1', 'ch3:Chapter 2', 'extra:The End']);
+});
+
+test('nesting: chapters in their own files under a heading make it a part; sections inside a chapter fold in', () => {
+  assert.deepEqual(kindsOf([
+    e('The Cognitive Revolution', 6, 35), e('An Animal of No Significance', 7, 5381, { depth: 1 }), e('The Tree of Knowledge', 8, 6825, { depth: 1 }),
+    e('Money', 9, 900), e('Coins', 9, 2000, { depth: 1, frag: 'c' }), e('Credit', 9, 3000, { depth: 1, frag: 'd' }),
+  ]), ['part:The Cognitive Revolution', 'ch1:An Animal of No Significance', 'ch2:The Tree of Knowledge', 'ch3:Money', 'sub:Coins', 'sub:Credit']);
+});
+
+test('the same spot twice shows once; a story named like the book stays a story', () => {
+  assert.deepEqual(kindsOf([e('FRANNY AND ZOOEY', 0, 23), e('FRANNY', 1, 10749), e('Franny', 1, 10749), e('ZOOEY', 2, 41629)], 'Franny and Zooey'),
+    ['title:FRANNY AND ZOOEY', 'ch1:FRANNY', 'dup:Franny', 'ch2:ZOOEY']);
+});
+
+test('a heading split over several entries joins back into one', () => {
+  assert.deepEqual(kindsOf([e('PART ONE', 1, 3), e('“IF YOU WANT TO GATHER', 2, 5, { depth: 1 }), e('HONEY, DON’T KICK OVER THE', 3, 6, { depth: 1 }),
+    e('BEEHIVE”', 4, 4831, { depth: 1 }), e('THE BIG SECRET', 5, 3000, { depth: 1 })]),
+  ['part:PART ONE', 'ch1:“IF YOU WANT TO GATHER HONEY, DON’T KICK OVER THE BEEHIVE”', 'sub:HONEY, DON’T KICK OVER THE', 'sub:BEEHIVE”', 'ch2:THE BIG SECRET']);
+});
+
+test('the book’s own markup wins over labels, and its start-of-text mark when most words follow it', () => {
+  assert.deepEqual(kindsOf([e('Map of Westeros', 0, 400), e('Ned', 1, 5000), e('Glossary', 2, 900, { role: 'back' })], '', { bodyStart: 1 }),
+    ['extra:Map of Westeros', 'ch1:Ned', 'extra:Glossary']);
+  assert.deepEqual(kindsOf([e('Map of Westeros', 0, 400), e('Ned', 1, 5000)], '', { bodyStart: 1 }).length, 2);
+});
