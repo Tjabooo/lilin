@@ -22,7 +22,9 @@ const STOP = {
 };
 const STOPSETS = Object.fromEntries(Object.entries(STOP).map(([k, v]) => [k, new Set(v.split(' '))]));
 export function textLanguage(text) {
-  const words = (String(text).toLowerCase().match(/\p{L}+/gu) || []).slice(0, 20000);
+  return languageOf((String(text).toLowerCase().match(/\p{L}+/gu) || []).slice(0, 20000));
+}
+function languageOf(words) {
   if (words.length < 300) return null;
   const score = Object.fromEntries(Object.keys(STOPSETS).map((k) => [k, 0]));
   for (const w of words) for (const k in STOPSETS) if (STOPSETS[k].has(w)) score[k]++;
@@ -30,16 +32,58 @@ export function textLanguage(text) {
   return { lang: ranked[0][0], share: ranked[0][1] / words.length, runnerUp: ranked[1][1] / words.length, score };
 }
 
-// The words of an EPUB's chapters (enough to judge by: the whole book up to ~3 MB of markup).
-export function epubText(e) {
-  let out = '', budget = 3e6;
+// The language of each eighth of a book: a bilingual edition ("El Principito / The Little Prince") is English for
+// half of it and Spanish for the other half. → [{ lang, share }…], empty for short texts.
+export function languageParts(text, parts = 8) {
+  const words = String(text).toLowerCase().match(/\p{L}+/gu) || [];
+  if (words.length < parts * 400) return [];
+  const size = Math.floor(words.length / parts);
+  return Array.from({ length: parts }, (_, i) => languageOf(words.slice(i * size, Math.min((i + 1) * size, i * size + 5000)))).filter(Boolean);
+}
+// The verdict on a text's language for the reading language asked for: null when fine.
+function wrongLanguage(text, lang) {
+  if (lang === 'any' || !STOPSETS[lang]) return null;
+  const parts = languageParts(text);
+  const sure = parts.filter((p) => p.share > 0.08); // a part that reads clearly as some language
+  if (sure.length < 2) {
+    const t = textLanguage(text);
+    return t && t.lang !== lang && t.share > 0.12 && t.score[lang] / wordCount(text) < 0.04 ? { why: `it is in another language (${t.lang})` } : null;
+  }
+  const other = sure.filter((p) => p.lang !== lang);
+  if (other.length > sure.length / 2) return { why: `it is in another language (${other[0].lang})` };
+  if (other.length >= Math.max(2, sure.length / 4)) return { soft: true, why: `part of it is in another language (${other[0].lang}): a bilingual edition?` };
+  return null;
+}
+
+// The text of an EPUB's chapters, one string each (enough to judge by: the whole book up to ~3 MB of markup).
+export function epubParts(e) {
+  const out = [];
+  let budget = 3e6;
   for (const c of e.chapters || []) {
-    const x = e.zip?.text(c.path) || '';
-    budget -= x.length;
-    out += ' ' + x.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ');
+    const raw = e.zip?.text(c.path) || '';
+    budget -= raw.length;
+    const x = raw.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? raw;
+    out.push(x.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' '));
     if (budget < 0) break;
   }
   return out;
+}
+export const epubText = (e) => epubParts(e).join(' ');
+// How much of a book is the same text again (a "bilingual" Little Prince that was the English twice): the share of
+// words in chapters whose opening already came earlier.
+export function repeatedShare(parts) {
+  const seen = new Set();
+  let all = 0, again = 0;
+  for (const p of parts || []) {
+    const n = wordCount(p);
+    all += n;
+    // A stretch from inside the chapter: headings and running heads around it may differ between the two copies.
+    const letters = String(p).toLowerCase().replace(/[^\p{L}]+/gu, '');
+    if (letters.length < 700) continue;
+    const key = letters.slice(200, 600);
+    if (seen.has(key)) again += n; else seen.add(key);
+  }
+  return all ? again / all : 0;
 }
 export const wordCount = (text) => (String(text).match(/\p{L}[\p{L}'’-]*/gu) || []).length;
 
@@ -66,19 +110,18 @@ export async function checkMeta(meta, book, lang = 'eng', { lookup = catalogue.w
     const holdsIt = catalogue.norm(other.title).includes(catalogue.coreTitle(book.workTitle || book.title));
     if (!(sameWriter && holdsIt)) return { ok: false, why: `its ISBN is "${other.title}" by ${other.authors.join(', ') || 'someone else'}` };
   }
+  // The same text twice over: the book, in poor shape; only when nothing cleaner turns up.
+  const twice = meta.parts ? repeatedShare(meta.parts) : 0;
+  if (twice > 0.25) return { ok: false, soft: true, why: `${Math.round(twice * 100)} % of it is the same text again` };
   const words = meta.text != null ? wordCount(meta.text) : null;
   // A sample or an excerpt: far too short for the book. Picture-heavy books (comics, cookbooks) are left alone.
   const pictures = (meta.images || 0) >= 25 && words != null && words < (meta.images || 0) * 400;
   if (words != null && book.pages >= 60 && !pictures && words < book.pages * 70) {
     return { ok: false, why: `only ${words} words for a ${book.pages}-page book (a sample?)` };
   }
-  // The wrong language: clearly another language's words, hardly any of the one asked for.
-  if (meta.text != null && lang !== 'any' && STOPSETS[lang]) {
-    const t = textLanguage(meta.text);
-    if (t && t.lang !== lang && t.share > 0.12 && t.score[lang] / wordCount(meta.text) < 0.04) {
-      return { ok: false, why: `it is in another language (${t.lang})` };
-    }
-  }
+  // The wrong language: clearly another language's words, all through it or for a good part of it.
+  const wrong = meta.text != null ? wrongLanguage(meta.text, lang) : null;
+  if (wrong) return { ok: false, ...wrong };
   return { ok: true, why: isbnSays === 'same' ? 'ISBN matches' : 'title and author match' };
 }
 
@@ -101,9 +144,7 @@ export async function checkPdf(peek, book, lang = 'eng') {
   if (!(titleIn && writerIn) && !info) return { ok: false, why: `its first pages don't name ${titleIn ? 'the writer' : 'the book'}` };
   const total = peek.read && peek.pages > peek.read ? Math.round(perPage * peek.pages) : words;
   if (book.pages >= 60 && total < book.pages * 70) return { ok: false, why: `only ${total} words for a ${book.pages}-page book (a sample?)` };
-  if (lang !== 'any' && STOPSETS[lang]) {
-    const t = textLanguage(peek.text);
-    if (t && t.lang !== lang && t.share > 0.12 && t.score[lang] / wordCount(peek.text) < 0.04) return { ok: false, why: `it is in another language (${t.lang})` };
-  }
+  const wrong = wrongLanguage(peek.text || '', lang);
+  if (wrong) return { ok: false, ...wrong };
   return { ok: true, why: 'its first pages name the book and the writer' };
 }

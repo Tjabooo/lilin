@@ -22,7 +22,7 @@ import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
-import { checkMeta, checkPdf, epubText } from './book-check.js';
+import { checkMeta, checkPdf, epubParts } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { parseEpub, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { shrink } from './manga.js';
@@ -817,7 +817,7 @@ const PEEK = new URL('../tools/pdf-peek.py', import.meta.url).pathname;
 export async function fileMeta(buf) {
   try {
     const kind = sniffFormat(buf.subarray(0, 8192));
-    if (kind === 'epub') { const e = parseEpub(buf); return { kind, title: e.title, authors: e.authors, isbns: e.isbns, images: e.images, text: epubText(e) }; }
+    if (kind === 'epub') { const e = parseEpub(buf); const parts = epubParts(e); return { kind, title: e.title, authors: e.authors, isbns: e.isbns, images: e.images, parts, text: parts.join(' ') }; }
     const py = booksConfig().pdfPython;
     if (kind === 'pdf' && py) {
       await fsp.mkdir(tmpDir(), { recursive: true });

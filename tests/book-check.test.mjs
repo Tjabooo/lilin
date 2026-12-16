@@ -86,3 +86,25 @@ test('EPUB beats PDF even with an edition note in the title; bundles come last',
   assert.deepEqual(rankCopies([r('pdf', 'The Stranger', 'pdf'), r('epub', 'The Stranger Vintage International (1989)', 'epub'), r('box', 'The Stranger and The Plague', 'epub')], book).map((x) => x.r.id), ['epub', 'pdf', 'box']);
   assert.equal(wordCount('It was a bright cold day in April'), 8);
 });
+
+test('the same book twice in one file is a last resort ("El Principito / The Little Prince" was the English twice)', async () => {
+  const { repeatedShare } = await import('../src/book-check.js');
+  const ch = (n) => `Chapter ${n} ` + Array.from({ length: 120 }, (_, i) => 'abcdefghijklmnopqrstuvwxyz'[(n * 7 + i * 3) % 26] + 'abcdefghijklmnopqrstuvwxyz'[(n * 11 + i) % 26] + 'lo').join(' ') + ' ' + english(80);
+  const once = [1, 2, 3, 4].map(ch);
+  assert.equal(repeatedShare(once), 0);
+  assert.ok(repeatedShare([...once, ...once]) > 0.45);
+  const v = await checkMeta({ title: 'The Little Prince', authors: ['Antoine de Saint-Exupéry'], parts: [...once, ...once], text: [...once, ...once].join(' ') },
+    { id: 'OL10263W', title: 'The Little Prince', authors: ['Antoine de Saint-Exupéry'] }, 'eng', { lookup: works({}) });
+  assert.deepEqual([v.ok, v.soft], [false, true]);
+});
+
+test('a bilingual edition is a last resort; English all through is fine', async () => {
+  const { languageParts } = await import('../src/book-check.js');
+  const es = Array.from({ length: 400 }, () => 'el la de que y en los se del las').join(' ');
+  const en = english(400);
+  const book = { id: 'x', title: 'The Little Prince', authors: ['Antoine de Saint-Exupéry'] };
+  assert.ok(languageParts(en + ' ' + en).every((p) => p.lang === 'eng'));
+  const half = await checkMeta({ title: 'The Little Prince', authors: ['Antoine de Saint-Exupéry'], text: `${es} ${es} ${en} ${en}` }, book, 'eng', { lookup: works({}) });
+  assert.deepEqual([half.ok, half.soft], [false, true]);
+  assert.match(half.why, /bilingual/);
+});
