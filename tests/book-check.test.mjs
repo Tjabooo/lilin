@@ -108,3 +108,11 @@ test('a bilingual edition is a last resort; English all through is fine', async 
   assert.deepEqual([half.ok, half.soft], [false, true]);
   assert.match(half.why, /bilingual/);
 });
+
+test('a subtitle naming the book again is a book around it ("Dune: Tales of Dune")', () => {
+  const book = { title: 'Dune', authors: ['Frank Herbert'] };
+  const r = (id, title, format = 'epub') => ({ id, title, authors: ['Frank Herbert'], format, download_url: `http://x/${id}` });
+  assert.deepEqual(rankCopies([r('tales', 'Dune: Tales of Dune Expanded Edition'), r('novel', 'Dune', 'pdf')], book).map((x) => x.r.id), ['novel', 'tales']);
+  const hp = { title: "Harry Potter and the Philosopher's Stone", authors: ['J. K. Rowling'] };
+  assert.equal(rankCopies([{ ...r('hp', "Harry Potter and the Philosopher's Stone: Harry Potter, Book 1"), authors: ['J.K. Rowling'] }], hp)[0].k < 10, true, 'a series note is fine');
+});
