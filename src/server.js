@@ -3124,7 +3124,8 @@ async function removeNewPack(link) {
 // - body.hevc (app.js playsHevc): false = this browser waits for a converted copy of HEVC, so H.264 goes first.
 // No remux unless someone asks for the sharpest copy by hand (remuxOk). Background saves (Save for later, Follow: no
 // screen to go by) take up to 1080p; the player's "Get a sharper copy" and a TV playing it lift it.
-// Episodes stay Balanced 1080p (a first watch fetches the 24 after it); Upgrade quality is there for a soft season.
+// Episodes take Best Quality too (Oliver 2026-12-16), kept to 1080p, no remux and a per-episode cap unless the season
+// is already 4K, and back to Balanced when the media drive runs low (recommend.js overShowCap, showProfile).
 // Settings → Downloads keeps the size limit and the audio language.
 const EXACT_QUALITIES = ['2160p', '1440p', '1080p', '720p'];
 const SCREENS = ['hd', 'uhd'];
@@ -3132,7 +3133,7 @@ function downloadWant(user, body = {}, { background = false, viewer = null } = {
   const s = user.settings || {};
   const screen = viewer?.tv ? 'uhd' : SCREENS.includes(body.screen) ? body.screen : background ? 'hd' : 'uhd';
   return {
-    profile: body.type !== 'tv' ? 'best' : 'balanced',
+    profile: 'best',
     screen,
     budget: viewer?.budget > 0 ? viewer.budget : 0,
     hevc: viewer?.tv ? true : typeof body.hevc === 'boolean' ? body.hevc : null,

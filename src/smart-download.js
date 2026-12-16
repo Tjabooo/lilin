@@ -680,7 +680,8 @@ async function runUpgrade(job, spec, deps) {
   const count = aired?.length || now.episodes.length;
   const current = { name: now.names[0] || '', size: now.bytes / now.episodes.length * count, quality: now.quality || null };
   // stream false: nobody watches an upgrade while it downloads, so the picture alone decides.
-  const want = { ...spec.want, profile: 'best', stream: false, quality: spec.want?.quality || null, title: job.title, titles: showNames(job), season, type: 'tv', episodes: count, missing: count };
+  // remuxOk: Upgrade quality is asked for by hand, so the remux and a 4K season are fair game (recommend.js overShowCap).
+  const want = { ...spec.want, profile: 'best', stream: false, remuxOk: true, quality: spec.want?.quality || null, title: job.title, titles: showNames(job), season, type: 'tv', episodes: count, missing: count };
   const bar = pictureScore(current, want, 'pack') + UPGRADE_MARGIN;
   const nowText = describe(now.quality, current.name, now.bytes / now.episodes.length);
   job.step = 'Looking for a better season pack…';

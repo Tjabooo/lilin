@@ -247,16 +247,39 @@ export const isRemux = (r) => /\bremux\b/i.test(r.name) || Boolean(r.tags?.inclu
 // (Black Swan: a 5-seed AV1 copy and an 18-seed one that never sent a byte, with 282 seeders next to them.)
 // Films still never drop to 720p while a 1080p or better exists: the floor applies among 1080p and up first.
 export const MIN_SEEDERS = 10;
-const floorOf = (list) => {
-  const ok = list.filter((r) => (r.seeders || 0) >= MIN_SEEDERS);
+const floorOf = (list, min = MIN_SEEDERS) => {
+  const ok = list.filter((r) => (r.seeders || 0) >= min);
   if (ok.length || !list.length) return ok;
   const most = Math.max(...list.map((r) => r.seeders || 0));
   return list.filter((r) => (r.seeders || 0) === most);
 };
-export function seederFloor(list) {
+// min: Best Quality episodes nobody is waiting at Play for (keep-ahead, background) take HEALTHY instead (seederMin).
+export function seederFloor(list, min = MIN_SEEDERS) {
   const high = list.filter((r) => isHigh(r.quality));
-  return high.length ? [...floorOf(high), ...floorOf(list.filter((r) => !isHigh(r.quality)))] : floorOf(list);
+  return high.length ? [...floorOf(high, min), ...floorOf(list.filter((r) => !isHigh(r.quality)), min)] : floorOf(list, min);
 }
+
+// ---- Best Quality for shows, kept off the disk's back (Oliver 2026-12-16) ----
+// Episodes take Best Quality like films (House S05E15: Balanced took a 2.5 Mbit/s RxB re-encode over BRAVERY's
+// 10.7 Mbit/s Blu-ray, which the 10-seeder floor had already cut at 9 seeders). A season is 10-24 files, so Best for
+// shows keeps to what a screen shows: while anything else is left, no remux, no episode above SHOW_CAP_MBIT of
+// picture, and no 4K unless the season is already 4K or 4K was asked for. With less than TIGHT_DISK free on the media
+// drive, shows go back to Balanced (small, lively copies).
+const SHOW_CAP_MBIT = { '2160p': 30, '1440p': 20, '1080p': 16, '720p': 8 };
+export const TIGHT_DISK = 500 * 1024 ** 3;
+export const showProfile = (want = {}, kind = 'movie') => (kind !== 'movie' && want.profile === 'best' && !want.remuxOk
+  && Number.isFinite(want.freeBytes) && want.freeBytes < TIGHT_DISK ? 'balanced' : want.profile);
+export const overShowCap = (r, want = {}, kind = 'movie') => {
+  if (kind === 'movie' || want.profile !== 'best' || want.remuxOk) return false; // remuxOk: Upgrade quality, asked by hand
+  if (ABOVE_HD.has(r.quality) && want.prefer !== r.quality && want.quality !== r.quality) return true;
+  if (isRemux(r)) return true;
+  const cap = SHOW_CAP_MBIT[r.quality];
+  const rate = bitrateOf(r, want, kind);
+  return Boolean(cap && rate && rate * 8 / 1e6 > cap);
+};
+// Nobody waiting at Play (keep-ahead, Save for later): a 5-seeder Blu-ray pack fills an episode or two long before
+// anyone gets there. A first watch keeps the 10-seeder floor (Black Swan).
+const seederMin = (want = {}, kind = 'movie') => (kind !== 'movie' && want.profile === 'best' && !want.cold ? HEALTHY : MIN_SEEDERS);
 
 // ---- Bitrate floor (Oliver 2026-11-22) ----
 // A release far below what its resolution needs is that resolution in name only, and never picked while one of the same
@@ -419,6 +442,7 @@ function limits(fits, want, kind) {
 }
 
 export function choose(found, want, kind, minAlive = ALIVE) {
+  if (showProfile(want, kind) !== want.profile) want = { ...want, profile: showProfile(want, kind) };
   markHardsubTwins(found);
   const none = kind === 'pack' ? 'No complete season pack clearly matches.' : 'No release clearly matches this title.';
   // Foreign-subtitle-only releases only when there's nothing else.
@@ -427,10 +451,10 @@ export function choose(found, want, kind, minAlive = ALIVE) {
   const limited = limits(found, want, kind);
   let fits = limited.fits;
   // The seeder floor among the quality asked for (Advanced), else among everything that fits.
-  if (!(want.quality && want.quality !== 'all')) fits = bitrateFloor(seederFloor(fits), want, kind);
+  if (!(want.quality && want.quality !== 'all')) fits = bitrateFloor(seederFloor(fits, seederMin(want, kind)), want, kind);
   if (want.quality && want.quality !== 'all') {
     const any = fits.length;
-    fits = bitrateFloor(seederFloor(fits.filter((r) => r.quality === want.quality)), want, kind);
+    fits = bitrateFloor(seederFloor(fits.filter((r) => r.quality === want.quality), seederMin(want, kind)), want, kind);
     if (!fits.length) return { pick: null, why: limited.why || (found.length || any ? `No matching ${qualityName(want.quality)} release has enough seeders.` : none) };
     const healthy = fits.filter((r) => r.seeders >= HEALTHY);
     let pool = healthy.length ? healthy : fits;
@@ -448,6 +472,11 @@ export function choose(found, want, kind, minAlive = ALIVE) {
     const left = fits.filter(keep);
     if (left.length) fits = left;
   }
+  // Shows on Best: the remux, the 4K and the bloated encode step aside only for a solid copy (at least what the
+  // resolution needs), never for a starved one (House S06: REMUX vs a 2.5 Mbit/s RxB pack, the remux stays).
+  // A pack with no episode count to divide by has no known size per episode: never solid.
+  const perEpisode = (r) => kind !== 'pack' || r.packEpisodes > 0 || want.episodes > 0;
+  if (fits.some((r) => !overShowCap(r, want, kind) && perEpisode(r) && (fidelity(r, want, kind) ?? -1) >= 0)) fits = fits.filter((r) => !overShowCap(r, want, kind));
   if (want.budget > 0) {
     const rate = (r) => bitrateOf(r, want, kind);
     const within = fits.filter((r) => !overBudget(r, want, kind));

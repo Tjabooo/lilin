@@ -1,4 +1,13 @@
 {
+  "2026-12-16-sharper-episodes": {
+    "title": "Skarpare avsnitt",
+    "items": {
+      "Episodes download in better quality": {
+        "title": "Avsnitt laddas ner i bättre kvalitet",
+        "text": "Serier får nu den snyggaste kopian som är rimlig, precis som filmer, i stället för den mest populära. Det betyder en riktig Blu-ray-kopia i stället för en hårt komprimerad webbkopia. Jättestora filer och 4K hoppas fortfarande över för serier om inte säsongen redan är i 4K, så att servern inte blir full."
+      }
+    }
+  },
   "2026-12-16-comics-offline-picker": {
     "title": "Offlinekapitel som du vill",
     "items": {

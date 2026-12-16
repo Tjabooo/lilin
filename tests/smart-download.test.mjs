@@ -58,9 +58,12 @@ test('dubbed-only releases in another language are passed over; a wanted languag
 test('a season pack is judged per episode against the size limit and by its real disk use', () => {
   const show = { type: 'tv', title: 'Severance', season: 2, episodes: 10, missing: 10 };
   const rows = [['Severance.S02.2160p.WEB', 300, 80 * GB], ['Severance.S02.1080p.WEB', 200, 25 * GB]];
-  assert.equal(pick(rows, { ...show, profile: 'best' }), 'Severance.S02.2160p.WEB');
-  assert.equal(pick(rows, { ...show, profile: 'best', maxBytes: 4 * GB }), 'Severance.S02.1080p.WEB', '8 GB an episode is over a 4 GB limit');
-  assert.equal(pick(rows, { ...show, profile: 'best', missing: 2, freeBytes: 20 * GB }), 'Severance.S02.2160p.WEB', 'owned episodes are switched off, so 2 of 10 count');
+  // remuxOk (Upgrade quality, by hand): 4K episodes are fair game. By default a show stays 1080p (overShowCap).
+  assert.equal(pick(rows, { ...show, profile: 'best', remuxOk: true }), 'Severance.S02.2160p.WEB');
+  assert.equal(pick(rows, { ...show, profile: 'best' }), 'Severance.S02.1080p.WEB', 'a show stays 1080p unless the season is 4K');
+  assert.equal(pick(rows, { ...show, profile: 'best', prefer: '2160p' }), 'Severance.S02.2160p.WEB', 'a 4K season keeps going in 4K');
+  assert.equal(pick(rows, { ...show, profile: 'best', remuxOk: true, maxBytes: 4 * GB }), 'Severance.S02.1080p.WEB', '8 GB an episode is over a 4 GB limit');
+  assert.equal(pick(rows, { ...show, profile: 'best', remuxOk: true, missing: 2, freeBytes: 20 * GB }), 'Severance.S02.2160p.WEB', 'owned episodes are switched off, so 2 of 10 count');
 });
 
 test('complete-series bundles and other seasons are never taken for a season pack', () => {
@@ -226,8 +229,22 @@ const house = [
 ];
 const houseWant = { type: 'tv', title: 'House', season: 3, episodes: 24, missing: 24 };
 test('Best Quality ranks by picture, not popularity: remux, then a solid BluRay, then a tiny popular encode', () => {
-  assert.equal(pick(house, { ...houseWant, profile: 'best' }), 'House.S03.1080p.BluRay.REMUX.AVC.DTS.5.1-NOGRP');
+  assert.equal(pick(house, { ...houseWant, profile: 'best', remuxOk: true }), 'House.S03.1080p.BluRay.REMUX.AVC.DTS.5.1-NOGRP');
   assert.equal(pick(house.slice(1), { ...houseWant, profile: 'best' }), 'House.S03.1080p.BluRay.x264-SHORTBREHD');
+});
+test('Best Quality for shows (the default): a solid Blu-ray encode over a remux, never a starved web re-encode', () => {
+  assert.equal(pick(house, { ...houseWant, profile: 'best' }), 'House.S03.1080p.BluRay.x264-SHORTBREHD', 'no 175 GB remux while a solid encode exists');
+  // House S05E15 (2026-12-16): Balanced took RxB's 2.5 Mbit/s pack; BRAVERY's 9 seeders were under the 10-seeder floor.
+  const s05 = [
+    ['House.S05.1080p.BluRay.REMUX.AVC.DTS.5.1-NOGRP', 22, 184.2 * GB],
+    ['House.S05.1080p.BluRay.x264-BRAVERY', 9, 84.4 * GB],
+    ['House.S05.1080p.AMZN.WEBRip.AAC5.1.x265-RxB', 61, 20.2 * GB],
+    ['House S05 WEBRip 1080p HEVC AAC ITA ENG SUB ITA ENG - Lullozzo', 24, 22.2 * GB],
+  ];
+  const s05Want = { type: 'tv', title: 'House', season: 5, episodes: 24, missing: 2, profile: 'best', runtime: 44 };
+  assert.equal(pick(s05, s05Want), 'House.S05.1080p.BluRay.x264-BRAVERY', 'keep-ahead: nobody waits, so 9 seeders do');
+  assert.equal(pick(s05, { ...s05Want, cold: true }), 'House.S05.1080p.AMZN.WEBRip.AAC5.1.x265-RxB', 'a first watch keeps the 10-seeder floor; the remux still steps aside');
+  assert.equal(pick(s05, { ...s05Want, freeBytes: 300 * GB }), 'House.S05.1080p.AMZN.WEBRip.AAC5.1.x265-RxB', 'a nearly full drive: Balanced');
 });
 
 // Real search results, seeders and sizes (2026-11-08). Each of these went wrong, or nearly did.
@@ -247,7 +264,8 @@ test('Best Quality: a solid encode that plays directly beats a VC-1 remux; an H.
     ['House.S07.1080p.AMZN.WEBRip.AAC5.1.x265-RxB', 55, 17.7 * GB],
   ];
   assert.equal(best('House', 7, 23, s07), 'House.S07.1080p.BluRay.X264-MIXED');
-  assert.equal(best('House', 7, 23, [['House.S07.1080p.BluRay.REMUX.AVC.DTS.5.1-NOGRP', 23, 150 * GB], ...s07]), 'House.S07.1080p.BluRay.REMUX.AVC.DTS.5.1-NOGRP');
+  assert.equal(best('House', 7, 23, [['House.S07.1080p.BluRay.REMUX.AVC.DTS.5.1-NOGRP', 23, 150 * GB], ...s07], { remuxOk: true }), 'House.S07.1080p.BluRay.REMUX.AVC.DTS.5.1-NOGRP');
+  assert.equal(best('House', 7, 23, [['House.S07.1080p.BluRay.REMUX.AVC.DTS.5.1-NOGRP', 23, 150 * GB], ...s07]), 'House.S07.1080p.BluRay.X264-MIXED', 'by default a show takes the solid encode');
 });
 test('3D, AI upscales and disc images are never picked while a normal copy exists, in any profile', () => {
   const s03 = [

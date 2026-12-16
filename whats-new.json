@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-sharper-episodes",
+  "date": "2026-12-16",
+  "title": "Sharper episodes",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Episodes download in better quality",
+      "text": "Shows now get the best-looking copy that makes sense, like films do, instead of the most popular one. That means a proper Blu-ray copy over a heavily compressed web copy. Huge files and 4K are still skipped for shows unless the season is already in 4K, so the server doesn't fill up."
+    }
+  ]
+},
+{
   "id": "2026-12-16-comics-offline-picker",
   "date": "2026-12-16",
   "title": "Offline chapters, your way",
