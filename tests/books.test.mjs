@@ -13,7 +13,7 @@ import {
 import { openZip, parseEpub, chapterHtml, parseText, textChapterHtml, pdfString, parsePdf, nameFromFile, joinPath, usableTitle } from '../src/book-files.js';
 import { safeName, seriesFromTitle } from '../src/books.js';
 import { pickArt, normTitle, storeFor, titleForms, isbn10 } from '../src/book-art.js';
-import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES } from '../src/book-catalogue.js';
+import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES, fileIsBook } from '../src/book-catalogue.js';
 import { percentOf, resolveHref, cleanPrefs, bytes, hueOf, groupSeries, seriesKey } from '../public/books.js';
 
 // A zip with stored and deflated entries (enough to stand in for an EPUB).
@@ -470,4 +470,18 @@ test('blurbs: a book source’s listing line is no blurb, "SUMMARY:" comes off',
   assert.equal(blurbOf('SUMMARY: The Bell Jar is Sylvia Plath’s only novel.'), 'The Bell Jar is Sylvia Plath’s only novel.');
   assert.equal(blurbOf('Format of the book: a diary.'), 'Format of the book: a diary.');
   assert.equal(blurbOf(null), '');
+});
+
+test('the downloaded file itself must be the book (its own title and authors)', () => {
+  const book = { title: 'Nineteen Eighty-Four', authors: ['George Orwell'] };
+  assert.equal(fileIsBook({ title: 'On "Nineteen Eighty-Four"', authors: ['Nussbaum, Martha C., Gleason, Abbott, Goldsmith, Jack'] }, book), false, 'the essays about it');
+  assert.equal(fileIsBook({ title: 'Nineteen Eighty-Four', authors: ['George Orwell'] }, book), true);
+  assert.equal(fileIsBook({ title: '1984 (Penguin)', authors: ['George Orwell'] }, book), true, 'another way of writing the title, the right writer');
+  assert.equal(fileIsBook({ title: 'Nineteen Eighty-Four (SparkNotes Literature Guide)', authors: ['SparkNotes'] }, book), false);
+  assert.equal(fileIsBook({ title: 'Nineteen Eighty-Four: Study Guide', authors: ['George Orwell'] }, book), false, 'a guide is never the book');
+  assert.equal(fileIsBook({ title: 'Animal Farm', authors: ['George Orwell'] }, book), true, 'the right writer first: the listing already checked the title');
+  assert.equal(fileIsBook({ title: 'Animal Farm', authors: [] }, book), false, 'no writer named: the title must be right');
+  assert.equal(fileIsBook({ title: null, authors: [] }, book), true, 'nothing to go on');
+  assert.equal(fileIsBook({ title: 'Frankenstein; or, The Modern Prometheus', authors: ['Mary Wollstonecraft Shelley'] }, { title: 'Frankenstein', authors: ['Mary Shelley'] }), true);
+  assert.equal(fileIsBook({ title: 'Гарри Поттер и философский камень', authors: ['Роулинг Дж. К.'] }, { title: 'Гарри Поттер и философский камень', authors: ['J. K. Rowling'] }), true, 'names in another script');
 });

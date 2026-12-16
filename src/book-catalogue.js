@@ -320,6 +320,29 @@ export function rankCopies(results, book) {
   return out.sort((a, b) => a.k - b.k);
 }
 export const pickCopy = (results, book) => rankCopies(results, book)[0]?.r || null;
+// The second look, at the downloaded file itself: its own title and authors (EPUB OPF, PDF info) must be this book.
+// A search listing can lie or be thin ("Nineteen eighty-four: Orwell and our future" listed Orwell among the essayists;
+// the file said "On Nineteen Eighty-Four" by Nussbaum, Gleason, Goldsmith). The file must name the writer when it
+// names anyone, and either carry the title or have the writer first; a study guide or companion title never passes.
+// Nothing inside the file to go on: the listing's checks stand.
+export function fileIsBook(meta, book) {
+  const authors = (meta?.authors || []).map((a) => String(a || '').trim()).filter(Boolean);
+  const title = String(meta?.title || '').trim();
+  if (!title && !authors.length) return true;
+  const wants = [book.title, book.workTitle].map(coreTitle).filter(Boolean);
+  const got = coreTitle(title);
+  const titleOk = Boolean(got) && wants.some((w) => got === w || (w.length >= 5 && got.startsWith(`${w} `)));
+  const own = new Set(norm(`${book.title || ''} ${book.workTitle || ''}`).split(' '));
+  const writers = (book.authors || []).flatMap((a) => [a, ...norm(a).split(' ').filter((t) => t.length > 1)]);
+  const extra = norm(title).split(' ').filter((t) => t && !own.has(t) && !writers.includes(t)).join(' ');
+  if (title && NOT_THE_BOOK.test(extra.replace(/\bannotated\b/g, ''))) return false;
+  if (!(book.authors || []).length) return titleOk || !title;
+  if (!authors.length) return titleOk;
+  // Someone else: out, unless the title is right and the names are written in another script (Роулинг for Rowling).
+  if (authorFit(authors, book.authors) < 0) return titleOk && !authors.some((a) => /[a-z]/i.test(a));
+  const people = authors.flatMap((a) => String(a).split(/;|&|\band\b/)).filter((x) => norm(x));
+  return titleOk || authorFit([people[0]], book.authors) >= 0;
+}
 
 // Start fetching the front page a little after start, so the first visitor doesn't wait for it.
 export function warm() { home('eng').catch(() => {}); }
