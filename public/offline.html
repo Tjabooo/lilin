@@ -62,10 +62,28 @@
     .kept { margin-top: 40px; }
     .kept h2 { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--dust); margin: 0 0 12px; }
     .kept ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .kept h3 { font-size: 15px; font-weight: 700; margin: 0 0 10px; color: var(--paper); }
     .kept li button { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--curtain); border: 1px solid var(--line); color: var(--paper); }
     .kept li img { width: 36px; height: 52px; object-fit: cover; border-radius: 4px; flex: none; background: var(--seat); }
     .kept li span { display: grid; gap: 2px; min-width: 0; }
     .kept li small { color: var(--dust); font-weight: 600; font-size: 13px; }
+    .kept-sec + .kept-sec { margin-top: 28px; }
+    .kept-sum { font-size: 13px; color: var(--dust); font-weight: 600; margin: -6px 0 12px; font-variant-numeric: tabular-nums; }
+    /* Comics: one card per series (cover, name, how many chapters), opening to its chapters in reading order */
+    .kept details { border-radius: 12px; background: var(--curtain); border: 1px solid var(--line); overflow: hidden; }
+    .kept summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; }
+    .kept summary::-webkit-details-marker { display: none; }
+    .kept summary:focus-visible { outline: 2px solid var(--paper); outline-offset: -2px; border-radius: 12px; }
+    .kept summary img { width: 36px; height: 52px; object-fit: cover; border-radius: 4px; flex: none; background: var(--seat); }
+    .kept summary span { display: grid; gap: 2px; min-width: 0; flex: 1; }
+    .kept summary b, .kept li button b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kept summary small { color: var(--dust); font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .kept summary i { width: 9px; height: 9px; flex: none; margin-right: 4px; border: solid var(--dust); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
+    .kept details[open] summary i { transform: rotate(-135deg) translate(-2px, -2px); }
+    .kept .chs { list-style: none; margin: 0; padding: 4px 8px 8px; display: grid; gap: 2px; border-top: 1px solid var(--line); }
+    .kept .chs button { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 10px; border-radius: 9px; background: none; border: 0; color: var(--paper); font-weight: 600; text-align: left; }
+    .kept .chs button:hover, .kept .chs button:focus-visible { background: var(--seat); outline: none; }
+    .kept .chs small { color: var(--dust); font-size: 12.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .rd { position: fixed; inset: 0; z-index: 5; background: var(--velvet); overflow-y: auto; -webkit-overflow-scrolling: touch; }
     .rd-bar { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 16px 10px; background: color-mix(in srgb, var(--velvet) 92%, transparent); border-bottom: 1px solid var(--line); }
     .rd-bar button { padding: 8px 16px; font-size: 14px; }
@@ -75,6 +93,7 @@
     .rd-text h3 { font-size: 1.2em; text-align: center; margin: 1.4em 0 .8em; }
     .rd-pages img { display: block; width: 100%; max-width: 900px; margin: 0 auto; }
     .rd-nav { display: flex; justify-content: space-between; gap: 12px; max-width: 36em; margin: 0 auto; padding: 0 22px 60px; }
+    .rd-pages + .rd-nav { padding-top: 24px; justify-content: flex-end; }
   </style>
   <script>
     // The theme picked in Settings (the same copy index.html applies), so this page matches the app.
@@ -105,7 +124,8 @@
     </div>
     <section class="kept" id="kept" hidden>
       <h2 id="kept-title"></h2>
-      <ul id="kept-list"></ul>
+      <p class="kept-sum" id="kept-sum"></p>
+      <div id="kept-list"></div>
     </section>
   </main>
   <div class="rd" id="rd" hidden></div>
@@ -243,23 +263,51 @@
   </script>
   <script>
     // Kept on this device: books and comic chapters saved for offline open here, from sw.js's copy.
-    // Text only for books (no pictures or styles); your place isn't saved until Lilin is back.
+    // Comics are grouped by series (newest saved first), chapters in reading order inside; the comic reader goes on
+    // to the next saved chapter. Text only for books (no pictures or styles); your place isn't saved until Lilin is back.
     (() => {
       const sv = document.documentElement.lang === 'sv';
-      const L = sv ? { kept: 'Sparat på den här enheten', back: 'Tillbaka', prev: 'Föregående', next: 'Nästa', part: 'Del', ch: 'kapitel', book: 'Bok', comic: 'Serie' }
-        : { kept: 'Kept on this device', back: 'Back', prev: 'Previous', next: 'Next', part: 'Part', ch: 'chapters', book: 'Book', comic: 'Comic' };
+      const L = sv ? { kept: 'Sparat på den här enheten', back: 'Tillbaka', prev: 'Föregående', next: 'Nästa', nextCh: 'Nästa kapitel', part: 'Del', ch: 'kapitel', ch1: 'kapitel', book: 'Bok', books: 'Böcker', book1: 'bok', booksN: 'böcker', comics: 'Serier', pages: 'sidor' }
+        : { kept: 'Kept on this device', back: 'Back', prev: 'Previous', next: 'Next', nextCh: 'Next chapter', part: 'Part', ch: 'chapters', ch1: 'chapter', book: 'Book', books: 'Books', book1: 'book', booksN: 'books', comics: 'Comics', pages: 'pages' };
       const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
       const books = read('lilin:offline:books'), comics = read('lilin:offline:comics');
-      const items = [
-        ...Object.entries(books).map(([id, b]) => ({ kind: 'book', id, title: b.title, sub: (b.authors || []).join(', ') || L.book, cover: b.cover, at: b.at })),
-        ...Object.entries(comics).map(([id, c]) => ({ kind: 'comic', id, title: c.series, sub: c.name, cover: c.cover, at: c.at })),
-      ].sort((a, b) => (b.at || 0) - (a.at || 0));
-      if (!items.length || !('caches' in window)) return;
+      if ((!Object.keys(books).length && !Object.keys(comics).length) || !('caches' in window)) return;
+      const nf = new Intl.NumberFormat(sv ? 'sv-SE' : undefined, { maximumFractionDigits: 1 });
+      const size = (b) => (b >= 1e9 ? `${nf.format(b / 1e9)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+      const chs = (n) => `${n} ${n === 1 ? L.ch1 : L.ch}`;
+      // A chapter's place in the series: its number, else the number in its name ("Chapter 12.5"), else when it was saved.
+      const numOf = (c) => (Number.isFinite(c.num) ? c.num : Number((String(c.name || '').match(/(\d+(?:\.\d+)?)/) || [])[1]));
+      const series = new Map();
+      for (const [id, c] of Object.entries(comics)) {
+        const key = c.seriesId ?? c.series;
+        const g = series.get(key) || { title: c.series, cover: c.cover, at: 0, bytes: 0, chapters: [] };
+        g.chapters.push({ kind: 'comic', id, title: c.series, sub: c.name, num: numOf(c), pages: c.pages, bytes: c.bytes || 0, at: c.at || 0 });
+        g.at = Math.max(g.at, c.at || 0); g.bytes += c.bytes || 0;
+        series.set(key, g);
+      }
+      const groups = [...series.values()].sort((a, b) => b.at - a.at);
+      for (const g of groups) {
+        g.chapters.sort((a, b) => (Number.isFinite(a.num) && Number.isFinite(b.num) ? a.num - b.num : a.at - b.at));
+        g.chapters.forEach((c, i) => { c.after = g.chapters[i + 1] || null; });
+      }
+      const bookItems = Object.entries(books).map(([id, b]) => ({ kind: 'book', id, title: b.title, sub: (b.authors || []).join(', ') || L.book, cover: b.cover, at: b.at }))
+        .sort((a, b) => (b.at || 0) - (a.at || 0));
       const $ = (id) => document.getElementById(id);
       const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k) => k != null)); return e; };
+      const bytes = groups.reduce((a, g) => a + g.bytes, 0);
       $('kept-title').textContent = L.kept;
-      $('kept-list').append(...items.map((it) => el('li', {}, el('button', { type: 'button', onclick: () => open(it) },
-        it.cover ? el('img', { src: it.cover, alt: '' }) : null, el('span', {}, el('b', { textContent: it.title || '' }), el('small', { textContent: it.sub || '' }))))));
+      $('kept-sum').textContent = [groups.length ? chs(Object.keys(comics).length) : '', bookItems.length ? `${bookItems.length} ${bookItems.length === 1 ? L.book1 : L.booksN}` : '', bytes ? size(bytes) : ''].filter(Boolean).join(' · ');
+      const comicSec = groups.length && el('section', { className: 'kept-sec' }, el('h3', { textContent: L.comics }),
+        el('ul', {}, ...groups.map((g) => el('li', {}, el('details', { open: groups.length === 1 },
+          el('summary', {}, g.cover ? el('img', { src: g.cover, alt: '', onerror() { this.style.visibility = 'hidden'; } }) : null,
+            el('span', {}, el('b', { textContent: g.title || '' }), el('small', { textContent: [chs(g.chapters.length), g.bytes ? size(g.bytes) : ''].filter(Boolean).join(' · ') })),
+            el('i', { ariaHidden: 'true' })),
+          el('ul', { className: 'chs' }, ...g.chapters.map((c) => el('li', {}, el('button', { type: 'button', onclick: () => open(c) },
+            el('b', { textContent: c.sub || '' }), c.pages ? el('small', { textContent: `${c.pages} ${L.pages}` }) : null)))))))));
+      const bookSec = bookItems.length && el('section', { className: 'kept-sec' }, el('h3', { textContent: L.books }),
+        el('ul', {}, ...bookItems.map((it) => el('li', {}, el('button', { type: 'button', onclick: () => open(it) },
+          it.cover ? el('img', { src: it.cover, alt: '', onerror() { this.style.visibility = 'hidden'; } }) : null, el('span', {}, el('b', { textContent: it.title || '' }), el('small', { textContent: it.sub || '' })))))));
+      $('kept-list').append(...[comicSec, bookSec].filter(Boolean));
       $('kept').hidden = false;
       const rd = $('rd');
       const get = async (url) => { const r = await caches.match(url, { cacheName: 'lilin-reading-v1' }); if (!r) throw new Error('missing'); return r.json(); };
@@ -268,7 +316,8 @@
         rd.hidden = false;
         if (it.kind === 'comic') {
           const c = await get(`/api/manga/chapter/${it.id}`).catch(() => null);
-          rd.replaceChildren(bar(`${it.title} · ${it.sub}`), el('div', { className: 'rd-pages' }, ...(c?.pages || []).map((src) => el('img', { src, alt: '', loading: 'lazy' }))));
+          rd.replaceChildren(bar(`${it.title} · ${it.sub}`), el('div', { className: 'rd-pages' }, ...(c?.pages || []).map((src) => el('img', { src, alt: '', loading: 'lazy' }))),
+            it.after ? el('div', { className: 'rd-nav' }, el('span'), el('button', { type: 'button', textContent: `${L.nextCh} →`, onclick: () => open(it.after) })) : null);
           rd.scrollTop = 0;
           return;
         }

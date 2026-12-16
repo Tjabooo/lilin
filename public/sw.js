@@ -5,7 +5,7 @@
 // reloads once Lilin answers. Page loads always go to the network first and nothing else is cached,
 // so updates still arrive right away.
 // Bump OFFLINE_CACHE when offline.html changes: a changed sw.js makes browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v2';
+const OFFLINE_CACHE = 'lilin-offline-v3';
 const OFFLINE_URL = '/offline.html';
 const OFFLINE_ASSETS = [OFFLINE_URL, '/fonts/bricolage-grotesque-latin.woff2'];
 // What a page load gets when the server is unreachable or stopped: gateway errors and Cloudflare's 52x/530.

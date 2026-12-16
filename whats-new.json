@@ -1,5 +1,34 @@
 [
 {
+  "id": "2026-12-16-comics-offline-picker",
+  "date": "2026-12-16",
+  "title": "Offline chapters, your way",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Pick how many chapters to keep",
+      "text": "In Comics, the Offline button on a series now opens a small menu: keep the next 5, 10 or 25 chapters, or all that are left, with roughly how much space they take and how much room your phone has. The same menu removes the chapters you have read, or all of them. Tap the button while it saves to stop."
+    },
+    {
+      "kind": "improved",
+      "title": "Saved chapters grouped by series",
+      "text": "When you open Lilin without a connection, the chapters you kept sit under their series in reading order, and the reader goes on to the next saved chapter."
+    }
+  ]
+},
+{
+  "id": "2026-12-16-sharper-episodes",
+  "date": "2026-12-16",
+  "title": "Sharper episodes",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Episodes download in better quality",
+      "text": "Shows now get the best-looking copy that makes sense, like films do, instead of the most popular one. That means a proper Blu-ray copy over a heavily compressed web copy. Huge files and 4K are still skipped for shows unless the season is already in 4K, so the server doesn't fill up."
+    }
+  ]
+},
+{
   "id": "2026-12-16-comics-next-chapter",
   "date": "2026-12-16",
   "title": "The next chapter turns up",

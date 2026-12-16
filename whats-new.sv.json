@@ -1,4 +1,26 @@
 {
+  "2026-12-16-comics-offline-picker": {
+    "title": "Offlinekapitel som du vill",
+    "items": {
+      "Pick how many chapters to keep": {
+        "title": "Välj hur många kapitel du sparar",
+        "text": "I Manga öppnar Offline-knappen på en serie nu en liten meny: spara nästa 5, 10 eller 25 kapitel, eller alla som är kvar, med ungefär hur mycket plats de tar och hur mycket plats telefonen har kvar. Samma meny tar bort kapitel du har läst, eller allt. Tryck på knappen medan den sparar för att avbryta."
+      },
+      "Saved chapters grouped by series": {
+        "title": "Sparade kapitel sorterade efter serie",
+        "text": "När du öppnar Lilin utan uppkoppling ligger kapitlen du sparat under sin serie i läsordning, och läsaren går vidare till nästa sparade kapitel."
+      }
+    }
+  },
+  "2026-12-16-sharper-episodes": {
+    "title": "Skarpare avsnitt",
+    "items": {
+      "Episodes download in better quality": {
+        "title": "Avsnitt laddas ner i bättre kvalitet",
+        "text": "Serier får nu den snyggaste kopian som är rimlig, precis som filmer, i stället för den mest populära. Det betyder en riktig Blu-ray-kopia i stället för en hårt komprimerad webbkopia. Jättestora filer och 4K hoppas fortfarande över för serier om inte säsongen redan är i 4K, så att servern inte blir full."
+      }
+    }
+  },
   "2026-12-16-comics-next-chapter": {
     "title": "Nästa kapitel dyker upp",
     "items": {
