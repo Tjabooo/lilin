@@ -63,7 +63,9 @@ function ownNumber(label) {
   // "1 Do This And You'll Be Welcome Anywhere": a number and a space. Loose: only kept when it follows on (1, or one
   // more than the last), so an address like "22 East 40th Street" stays a title.
   const loose = !m && label.match(/^(\d{1,3})\s+(["“'‘A-ZÅÄÖ].+)$/);
-  const x = m || loose;
+  // A bare Roman numeral ("IV"): The Stranger's chapters are only that.
+  const bare = !m && !loose && /^(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})\.?$/i.test(label) && label.match(/^([ivxlc]{1,8})\.?$/i);
+  const x = m || loose || bare;
   if (!x) return null;
   const n = /^\d+$/.test(x[1]) ? Number(x[1]) : roman(x[1]);
   return n > 0 ? { n, rest: (x[2] || '').trim(), loose: Boolean(loose) } : null;
@@ -1066,7 +1068,11 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // tick, the one you're in lit in your colour with Continue, minutes per chapter from its words. Front and back
   // matter (cover, copyright, acknowledgements…) sits small and unnumbered; "Part One" lines become dividers.
   function contentsList(d, p) {
-    const items = d.contents;
+    // "Part One · I" (a part page folded into its first chapter): the divider, then the chapter, both opening there.
+    const items = d.contents.flatMap((c) => {
+      const m = String(c.label || '').match(/^((?:part|book|volume|del|bok)\s+\S+)\s+[·:–—-]\s+(.+)$/i);
+      return m && PART_RE.test(m[1]) ? [{ ...c, label: m[1], split: true }, { ...c, label: m[2] }] : [c];
+    });
     const reading = p && p.percent >= 1 && !p.done ? p.chapter : null;
     // The entry you're in: the last one that starts at or before your chapter.
     let hereIdx = -1;
@@ -1075,7 +1081,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // file share it, so only the first of them gets a time).
     const words = (d.chapters || []).map((c) => c.words || 0);
     const mins = items.map((c, i) => {
-      if (items[i - 1]?.chapter === c.chapter) return 0;
+      if (items[i - 1]?.chapter === c.chapter && !items[i - 1].split) return 0;
       const next = items.slice(i + 1).find((x) => x.chapter > c.chapter)?.chapter ?? words.length;
       let w = 0;
       for (let k = c.chapter; k < next; k++) w += words[k] || 0;

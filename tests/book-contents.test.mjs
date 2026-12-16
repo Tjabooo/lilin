@@ -35,3 +35,9 @@ test('"1 Title" numbers count when they follow on, an address does not', () => {
   assert.deepEqual(kinds(['Preface', 'Part One - Handling People', '1 "Honey"', '2 The Big Secret', 'Part Two - Liked', '1 Do This', '2 Smile', 'Part 5 - Letters', '22 EAST 40th STREET', 'Part VI: Home', '1 Love']),
     ['named:Preface', 'part:Part One - Handling People', 'ch1:"Honey"', 'ch2:The Big Secret', 'part:Part Two - Liked', 'ch1:Do This', 'ch2:Smile', 'named:Part 5 - Letters', 'named:22 EAST 40th STREET', 'part:Part VI: Home', 'ch1:Love']);
 });
+
+test('bare Roman numerals under parts (The Stranger, ebi 12-16)', () => {
+  assert.deepEqual(kinds(['The Stranger', 'Part One', 'I', 'II', 'III', 'Part Two', 'I', 'II', 'About the Author'], 'The Stranger'),
+    ['extra:The Stranger', 'part:Part One', 'ch1:Chapter 1', 'ch2:Chapter 2', 'ch3:Chapter 3', 'part:Part Two', 'ch1:Chapter 1', 'ch2:Chapter 2', 'extra:About the Author']);
+  assert.deepEqual(kinds(['Lil', 'Civil', 'Mix'], ''), ['ch1:Lil', 'ch2:Civil', 'ch3:Mix'], 'words made of Roman letters stay titles');
+});
