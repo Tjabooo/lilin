@@ -1,4 +1,22 @@
 {
+  "2026-12-16-comics-row-numbers": {
+    "title": "Raderna i Serier räknas rätt igen",
+    "items": {
+      "Row numbers on Comics": {
+        "title": "Radnummer i Serier",
+        "text": "Varje rad på Serier-sidan hade nummer 01. Nu räknar de uppåt igen: 01, 02, 03 och så vidare."
+      }
+    }
+  },
+  "2026-12-16-book-panes": {
+    "title": "Boksidor som får plats på skärmen",
+    "items": {
+      "No more scrolling the whole book page": {
+        "title": "Ingen mer scrollning av hela boksidan",
+        "text": "På datorn får en boks sida nu alltid plats i fönstret. Omslaget, knapparna och beskrivningen står kvar till vänster, och innehållet (eller genrer och fakta) scrollar för sig självt till höger."
+      }
+    }
+  },
   "2026-12-16-year-sheet-top": {
     "title": "Renare överkant på mobilen",
     "items": {

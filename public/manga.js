@@ -29,6 +29,7 @@ const SVG = {
   dots: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none"/></svg>',
   grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>',
   list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5h11.5M8.5 12h11.5M8.5 17.5h11.5"/><circle cx="4.75" cy="6.5" r="1"/><circle cx="4.75" cy="12" r="1"/><circle cx="4.75" cy="17.5" r="1"/></svg>',
 };
 const svg = (name, cls = 'mg-ico') => { const s = document.createElement('span'); s.className = cls; s.innerHTML = SVG[name]; return s; };
@@ -357,6 +358,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     else if (!data.sources.length) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('No sources yet')), h('p', {}, T('The server owner adds manga sources in Suwayomi (see docs/manga.md).'))));
     else kids.push(...homeBody());
     root.replaceChildren(h('div', { class: 'mg' }, kids));
+    // Row numbers (Phase draws them before each heading): written here, because each row skips layout off screen
+    // (content-visibility), which also walls off CSS counters, so every row said 01 (ebi 12-16).
+    root.querySelectorAll('.mg :is(.bk-block-title, .bk-h3, .os-h2, .mg-h3, .mg-list-title)').forEach((el, i) => { el.dataset.n = String(i + 1).padStart(2, '0'); });
   }
 
   function head() {
@@ -1287,14 +1291,19 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const { el, off } = contMenuEl; contMenuEl = null;
     off(); el.remove();
   }
+  const menuItem = (ic, text, fn, sub = null) => h('button', { type: 'button', role: 'menuitem', class: 'mg-cm-item', onclick: () => { closeContMenu(); fn(); } },
+    svg(ic), sub ? h('span', { class: 'mg-cm-two' }, h('span', {}, text), h('small', {}, sub)) : h('span', {}, text));
   function contMenu(btn, m) {
+    popMenu(btn, m.title, [
+      menuItem('info', T('Details'), () => openSeries(m)),
+      menuItem('eyeOff', T('Remove from Continue reading'), () => hideFromShelf(m))]);
+  }
+  // A small menu anchored to a button (a second tap on the same button closes it). Also the Offline picker.
+  function popMenu(btn, label, kids, cls = '') {
     const wasMine = contMenuEl?.btn === btn;
     closeContMenu();
-    if (wasMine) return;
-    const item = (ic, text, fn) => h('button', { type: 'button', role: 'menuitem', class: 'mg-cm-item', onclick: () => { closeContMenu(); fn(); } }, svg(ic), h('span', {}, text));
-    const el = h('div', { class: 'mg-cm', role: 'menu', 'aria-label': m.title },
-      item('info', T('Details'), () => openSeries(m)),
-      item('eyeOff', T('Remove from Continue reading'), () => hideFromShelf(m)));
+    if (wasMine) return null;
+    const el = h('div', { class: `mg-cm ${cls}`.trim(), role: 'menu', 'aria-label': label }, ...kids);
     document.body.append(el);
     const r = btn.getBoundingClientRect(), w = el.offsetWidth, hh = el.offsetHeight;
     const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
@@ -1311,6 +1320,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       removeEventListener('scroll', away, { capture: true }); removeEventListener('resize', away);
     } };
     el.querySelector('button')?.focus({ preventScroll: true });
+    return el;
   }
 
   // Off Continue reading on every device (Oliver 12-16). History, place and stats stay; reading it again brings it
@@ -1776,47 +1786,142 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const link = d.series.url && h('a', { class: 'icon-btn', href: d.series.url, target: '_blank', rel: 'noopener noreferrer', title: T('Open on {0}', d.series.source), 'aria-label': T('Open on {0}', d.series.source) }, svg('out'));
     const kept = Object.values(keptComics()).filter((x) => x.seriesId === d.series.id).length;
     const offline = s.offline
-      ? h('span', { class: 'chip mg-busy' }, h('span', { class: 'mg-spin' }), T('Saving {0} of {1}', s.offline.done + 1, s.offline.of))
-      : kept ? h('button', { type: 'button', class: 'chip on', title: T('{0} on this device', kept) + ' · ' + T('Remove the offline copies'), onclick: () => dropOffline(s) }, svg('check'), T('{0} saved', kept))
-        : h('button', { type: 'button', class: 'chip', title: T('Keep 5 chapters offline'), onclick: () => keepOffline(s) }, svg('disk'), T('Offline'));
+      ? h('button', { type: 'button', class: 'chip mg-busy', title: T('Stop saving'), onclick: () => { s.offline.stop = true; } },
+        h('span', { class: 'mg-spin' }), T('Saving {0} of {1}', Math.min(s.offline.done + 1, s.offline.of), s.offline.of))
+      : h('button', { type: 'button', class: `chip${kept ? ' on' : ''}`, title: T('Keep chapters on this device'), 'aria-haspopup': 'menu', onclick: (e) => offlineMenu(e.currentTarget, s) },
+        svg(kept ? 'check' : 'disk'), kept ? T('{0} saved', kept) : T('Offline'));
     return h('div', { class: 'mg-actions mg-s-actions' },
       readBtn,
       progress || latestBtn ? h('div', { class: 'mg-s-sub' }, progress, latestBtn) : null,
       h('div', { class: 'mg-s-row' }, thumbs(s), follow, 'caches' in window ? offline : null, link));
   }
 
-  // Offline: the next five chapters from your place (pages and all) kept on this device; sw.js answers from them
-  // when there's no connection, and the offline page lists them.
+  // Offline: chapters from your place on (pages and all) kept on this device; sw.js answers from them when there's
+  // no connection, and the offline page lists them by series. The Offline chip opens a picker: how many, roughly how
+  // big, how much room the phone has, and remove read/all. There's no Lilin-side cap: the browser's own storage
+  // quota is the limit (most of the free space on Chrome/Android and Safari 17+, 10 GB on Firefox).
   const OFFLINE = 'lilin-reading-v1', OFF_KEY = 'lilin:offline:comics';
+  const CH_BYTES = 9e6; // a chapter measured 6-13 MB through Lilin (12-16, 14 series, manga and manhwa alike)
+  const chN = (n) => (n === 1 ? T('1 chapter') : T('{0} chapters', n));
   function keptComics() { try { return JSON.parse(localStorage.getItem(OFF_KEY)) || {}; } catch { return {}; } }
-  async function keepOffline(s) {
-    const d = s.data;
+  const keptOf = (seriesId) => Object.entries(keptComics()).filter(([, x]) => x.seriesId === seriesId);
+  // What a chapter probably weighs: the average of what this device already saved, else the measured one.
+  function chapterBytes() {
+    const sized = Object.values(keptComics()).filter((x) => x.bytes > 0);
+    return sized.length >= 3 ? sized.reduce((a, x) => a + x.bytes, 0) / sized.length : CH_BYTES;
+  }
+  function size(bytes) {
+    const gb = bytes / 1e9;
+    if (gb >= 1) return `${gb.toLocaleString(locale, { maximumFractionDigits: gb < 10 ? 1 : 0 })} GB`;
+    return `${Math.max(1, Math.round(bytes / 1e6)).toLocaleString(locale)} MB`;
+  }
+  // Safari (not the Home Screen app) wipes a site's saved data after seven days without a visit.
+  const safariTab = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    ? !(navigator.standalone || matchMedia('(display-mode: standalone)').matches) : false;
+  // Chapters from your place on (oldest first) that aren't on this device yet.
+  function unsaved(d) {
     const list = d.chapters.slice().reverse();
     const from = d.resume?.chapterId ?? d.first?.chapterId;
-    const pick = list.slice(Math.max(0, list.findIndex((c) => c.id === from)), Math.max(0, list.findIndex((c) => c.id === from)) + 5);
+    const at = Math.max(0, list.findIndex((c) => c.id === from));
+    const kept = keptComics();
+    return list.slice(at).filter((c) => !kept[c.id]);
+  }
+
+  function offlineMenu(btn, s) {
+    const d = s.data;
+    const mine = keptOf(d.series.id);
+    const bytes = mine.reduce((a, [, x]) => a + (x.bytes || 0), 0);
+    const readIds = mine.filter(([id]) => d.chapters.find((c) => c.id === Number(id))?.read?.done).map(([id]) => id);
+    const left = unsaved(d);
+    const per = chapterBytes();
+    const counts = [5, 10, 25].filter((n) => n < left.length);
+    if (left.length && left.length <= 400) counts.push(left.length);
+    else if (left.length > 400) counts.push(100);
+    const pickLabel = (n) => (n === left.length && n > 1 ? T('All {0} left', n) : n === 1 ? T('The next chapter') : T('Next {0} chapters', n));
+    const room = h('span', {}, '\u00a0'); // filled in below; holds its line so the menu doesn't grow under the finger
+    const foot = h('div', { class: 'mg-cm-foot' }, room);
+    const el = popMenu(btn, T('Keep on this device'), [
+      h('div', { class: 'mg-cm-head' }, h('b', {}, T('Keep on this device')),
+        h('small', {}, mine.length ? `${T('{0} saved', mine.length)}${bytes ? ` · ${size(bytes)}` : ''}` : T('Read without a connection, from your place on'))),
+      ...(counts.length
+        ? counts.map((n) => menuItem('disk', pickLabel(n), () => keepOffline(s, n), `~${size(n * per)}`))
+        : [h('p', { class: 'mg-cm-note' }, T('Everything from your place on is saved.'))]),
+      mine.length ? h('hr', { class: 'mg-cm-sep' }) : null,
+      readIds.length ? menuItem('check', T('Remove read chapters'), () => dropOffline(s, readIds), String(readIds.length)) : null,
+      mine.length ? menuItem('trash', T('Remove all from this device'), () => dropOffline(s)) : null,
+      foot,
+    ].filter(Boolean), 'mg-cm-off');
+    if (!el) return;
+    // How much room there is: the browser's quota for Lilin minus what it already uses.
+    const est = navigator.storage?.estimate?.();
+    if (!est) room.remove();
+    else est.then(({ usage = 0, quota = 0 }) => {
+      if (quota) room.textContent = T('Lilin uses {0} here · {1} free', size(usage), size(Math.max(0, quota - usage)));
+      else room.remove();
+    }).catch(() => room.remove());
+    if (safariTab()) foot.append(h('span', { class: 'mg-cm-warn' }, T('Safari clears these after 7 days away. Add Lilin to your Home Screen to keep them.')));
+  }
+
+  async function keepOffline(s, n) {
+    const d = s.data;
+    const pick = unsaved(d).slice(0, n);
     if (!pick.length) return;
-    s.offline = { done: 0, of: pick.length }; s.render();
+    try {
+      const { usage = 0, quota = 0 } = (await navigator.storage?.estimate?.()) || {};
+      if (quota && quota - usage < pick.length * chapterBytes() * 1.1) {
+        toast(T('Not enough room on this device. Remove some saved chapters or pick fewer.'));
+        return;
+      }
+    } catch {}
+    // Ask the browser to keep them when the phone runs low on space (Chrome grants this to installed apps).
+    navigator.storage?.persist?.().catch(() => {});
+    s.offline = { done: 0, of: pick.length, stop: false }; s.render();
+    let saved = 0, full = false;
     try {
       const c = await caches.open(OFFLINE);
-      const put = async (url) => { const r = await fetch(url, { credentials: 'same-origin' }); if (!r.ok) throw new Error(String(r.status)); await c.put(url, r.clone()); return r; };
+      const put = async (url) => {
+        const r = await fetch(url, { credentials: 'same-origin' });
+        if (!r.ok) throw new Error(String(r.status));
+        await c.put(url, r.clone());
+        return r;
+      };
       await put(`/api/manga/cover/${d.series.id}`).catch(() => {});
       for (const chap of pick) {
-        const j = await (await put(`/api/manga/chapter/${chap.id}`)).json();
-        for (let i = 0; i < j.pages.length; i += 4) await Promise.all(j.pages.slice(i, i + 4).map((u) => put(u)));
-        const all = keptComics();
-        all[chap.id] = { series: d.series.title, seriesId: d.series.id, name: chap.name, cover: `/api/manga/cover/${d.series.id}`, at: Date.now() };
-        localStorage.setItem(OFF_KEY, JSON.stringify(all));
+        if (s.offline.stop) break;
+        let bytes = 0;
+        try {
+          const j = await (await put(`/api/manga/chapter/${chap.id}`)).json();
+          for (let i = 0; i < j.pages.length; i += 4) {
+            const got = await Promise.all(j.pages.slice(i, i + 4).map(async (u) => {
+              const r = await put(u);
+              return Number(r.headers.get('content-length')) || (await r.blob()).size;
+            }));
+            bytes += got.reduce((a, b) => a + b, 0);
+          }
+          const all = keptComics();
+          all[chap.id] = { series: d.series.title, seriesId: d.series.id, kind: d.series.kind || null, name: chap.name, num: chap.number ?? null,
+            pages: j.pages.length, bytes, cover: `/api/manga/cover/${d.series.id}`, at: Date.now() };
+          localStorage.setItem(OFF_KEY, JSON.stringify(all));
+        } catch (e) {
+          await uncache([String(chap.id)]); // no half chapters left behind
+          throw e;
+        }
+        saved++;
         s.offline.done++;
         if (sheet === s) s.render();
       }
-      toast(T('{0} chapters of {1} are on this device now.', pick.length, d.series.title));
-    } catch { toast(T('Couldn’t save it for offline. Try again with a better connection.')); }
+      toast(saved < pick.length
+        ? T('Stopped: {0} of {1} on this device.', chN(saved), d.series.title)
+        : T('{0} of {1} on this device now.', chN(saved), d.series.title));
+    } catch (e) {
+      full = e?.name === 'QuotaExceededError';
+      toast(full ? T('This device is out of room for Lilin. Saved {0}.', chN(saved))
+        : T('Couldn’t save it for offline. Try again with a better connection.'));
+    }
     s.offline = null;
     if (sheet === s) s.render();
   }
-  async function dropOffline(s) {
-    const all = keptComics();
-    const ids = Object.keys(all).filter((k) => all[k].seriesId === s.data.series.id);
+  async function uncache(ids) {
     try {
       const c = await caches.open(OFFLINE);
       for (const req of await c.keys()) {
@@ -1824,8 +1929,16 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         if (ids.some((id) => p === `/api/manga/chapter/${id}` || p.startsWith(`/api/manga/page/${id}/`))) await c.delete(req);
       }
     } catch {}
+  }
+  async function dropOffline(s, only = null) {
+    const all = keptComics();
+    const mine = keptOf(s.data.series.id).map(([id]) => id);
+    const ids = only || mine;
+    await uncache(ids);
+    if (ids.length === mine.length) caches.open(OFFLINE).then((c) => c.delete(`/api/manga/cover/${s.data.series.id}`)).catch(() => {});
     for (const id of ids) delete all[id];
     localStorage.setItem(OFF_KEY, JSON.stringify(all));
+    toast(T('Removed {0} from this device.', chN(ids.length)));
     if (sheet === s) s.render();
   }
 

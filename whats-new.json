@@ -1,5 +1,29 @@
 [
 {
+  "id": "2026-12-16-comics-row-numbers",
+  "date": "2026-12-16",
+  "title": "Comics rows count properly again",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Row numbers on Comics",
+      "text": "Every row on the Comics page was numbered 01. They count up again: 01, 02, 03 and so on."
+    }
+  ]
+},
+{
+  "id": "2026-12-16-book-panes",
+  "date": "2026-12-16",
+  "title": "Book pages that fit your screen",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "No more scrolling the whole book page",
+      "text": "On a computer, a book's page now always fits the window. The cover, buttons and blurb stay put on the left, and the contents (or genres and facts) scroll on their own on the right."
+    }
+  ]
+},
+{
   "id": "2026-12-16-year-sheet-top",
   "date": "2026-12-16",
   "title": "A cleaner top of the screen on phones",

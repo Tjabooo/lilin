@@ -1964,6 +1964,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   background: linear-gradient(var(--ph-warn), var(--ph-warn)) left bottom / 22px 6px no-repeat;
   -webkit-mask: linear-gradient(#000, #000) left top / 100% calc(100% - 6px) no-repeat, var(--ph-squiggle) left bottom / 22px 6px no-repeat;
   mask: linear-gradient(#000, #000) left top / 100% calc(100% - 6px) no-repeat, var(--ph-squiggle) left bottom / 22px 6px no-repeat; }
+/* Comics numbers its headings itself (manga.js data-n): its rows skip layout off screen, which walls off counters */
+.mg :is(.bk-block-title, .bk-h3, .os-h2, .mg-h3)[data-n]::before { content: attr(data-n); }
 .bk-block-title, .bk-h3, .os-h2 { display: flex; align-items: flex-end; }
 .bk-block-head { position: relative; padding-bottom: 10px; }
 .bk-block-head::after, .os-sec-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: var(--ph-ticks); pointer-events: none; }
