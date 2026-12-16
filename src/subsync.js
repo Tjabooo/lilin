@@ -114,6 +114,8 @@ const backupPath = (srt) => path.join(backupDir, `${crypto.createHash('sha1').up
 
 // { state, offset, ratio, reference, canUndo, canSync, error } for the viewer.
 // state: null | waiting | queued | syncing | synced | ok | unsure | failed | undone | trusted
+// Read from a video that's still downloading (useOwnTrack growing): extracted again as more of it arrives.
+export const isGrowing = (srt) => Boolean(entryFor(srt)?.growing);
 export function stateOf(srt) {
   const e = entryFor(srt);
   const busy = e?.state === 'queued' || e?.state === 'syncing';

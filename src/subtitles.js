@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf, looksEnglish } from './subfix.js';
 import { tidySigns } from './subsigns.js';
-import { unrollCaptions, unshout, fillForeignParts, languageGaps } from './subcaptions.js';
+import { unrollCaptions, unshout, fillForeignParts, languageGaps, fillFromFull } from './subcaptions.js';
 import { decodeSubtitle, normalizeSrt, sidecarLanguage } from './subtitle-text.js';
 import { writeStateFile } from './state-file.js';
 
@@ -557,6 +557,8 @@ export function ensureSubtitle(file, info, lang, { pending = false, patient = fa
         if (own === SLOW) console.log(`[subtitles] ${path.basename(file)}: its own ${lang} track is taking a while to read; it replaces what's shown meanwhile once it's ready`);
         else if (!own && growing && ownChecked.get(key) === Infinity) ownChecked.set(key, Date.now() + OWN_RETRY);
         if (own && own !== SLOW) {
+          // Still arriving: the complete stand-in is fetched now, so the player's first load already has it.
+          if (growing && lang === 'en') standInFor(file, own).catch(() => {});
           if (existing && existing !== own) await fs.promises.rm(existing, { force: true }).catch(() => {});
           return own;
         }
@@ -742,6 +744,11 @@ export async function readSubtitle(file, lang, { forced = false, dub = false } =
   // the full subtitles have nothing, or just "NURIA, IN SPANISH:".
   if (!forced && !/\.forced\./i.test(p)) {
     try { text = fillForeignParts(text, normalizeSrt(decodeText(await fs.promises.readFile(`${stem(file)}.${lang}.forced.srt`), lang))); } catch { /* no forced track */ }
+  }
+  // Read from a Play now video that's still arriving: a complete subtitle of the episode fills what hasn't (fillFromFull).
+  if (lang === 'en' && !forced && !dub && ownTracks?.growing?.(p)) {
+    const full = await standInFor(file, p, { wait: REF_WAIT_MS }).catch(() => null);
+    if (full) text = fillFromFull(text, normalizeSrt(full));
   }
   // English text that came from OCR gets its names, acronyms and I/l mix-ups fixed (see subfix.js),
   // with a human-made subtitle of the same episode as a guide when one has been fetched.
@@ -975,6 +982,64 @@ async function downloadReference(best) {
   const r = await fetch(dl.link, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw fail(502, `download failed (${r.status})`);
   return decodeText(Buffer.from(await r.arrayBuffer()));
+}
+
+// A complete English subtitle for a video whose own track is still being read from a Play now download (see
+// fillFromFull). One download per video, kept beside the references; a human-made reference already saved is used
+// as it is. wait: how long a viewer's request waits for the download (the next request has it otherwise).
+const standIns = new Map(); // stand-in path -> job
+const standInPath = (srtPath) => (refDir ? path.join(refDir, `${refKey(srtPath)}.standin.srt`) : null);
+export function hasStandIn(srtPath) {
+  const file = standInPath(srtPath);
+  return Boolean(file && (fs.existsSync(file) || cachedReference(srtPath)));
+}
+async function standInFor(video, srtPath, { wait = 0 } = {}) {
+  const file = standInPath(srtPath);
+  if (!file || !refInfo || !API_KEY || process.env.SUBTITLE_STANDIN === 'off') return null;
+  try { return decodeText(await fs.promises.readFile(file)); } catch { /* not fetched yet */ }
+  const ref = cachedReference(srtPath);
+  if (ref) return ref;
+  if (!standIns.has(file)) {
+    const none = await fs.promises.stat(`${file}.none`).catch(() => null);
+    if (none && Date.now() - none.mtimeMs < DAY) return null;
+    if (Date.now() - (refFailed.get(file) || 0) < 15 * 60 * 1000) return null;
+    const job = fetchStandIn(video, file)
+      .catch((e) => { refFailed.set(file, Date.now()); console.warn(`[subtitles] no stand-in for ${path.basename(video)}: ${e.message}`); return null; })
+      .finally(() => standIns.delete(file));
+    standIns.set(file, job);
+  }
+  if (!wait) return standIns.get(file);
+  let timer;
+  const got = await Promise.race([standIns.get(file), new Promise((r) => { timer = setTimeout(() => r(null), wait); })]);
+  clearTimeout(timer);
+  return got;
+}
+async function fetchStandIn(video, file) {
+  if (downloadsLeft != null && downloadsLeft <= refReserve() && Date.now() - downloadsLeftAt < DAY) return null;
+  const info = refInfo(video);
+  if (!info?.title) return null;
+  const episode = info.season != null;
+  const params = info.parentTmdbId
+    ? { parent_tmdb_id: info.parentTmdbId, season_number: info.season, episode_number: info.episode, type: 'episode' }
+    : searchParams(info);
+  const results = (await osFetch(query({ ...params, languages: 'en', ai_translated: 'exclude' }))).data || [];
+  const sameEpisode = (a) => !episode || (Number(a.feature_details?.season_number) === info.season
+    && (info.episode == null || Number(a.feature_details?.episode_number) === info.episode));
+  // The upload made for this release first (its name shares the most words with the file's), then the most popular.
+  const fileWords = new Set(path.basename(video).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3));
+  const releaseScore = (r) => String(r.attributes?.release || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => fileWords.has(w)).length;
+  const best = results
+    .filter((r) => isProperUpload(r) && String(r.attributes?.language).toLowerCase() === 'en' && sameEpisode(r.attributes) && r.attributes.files?.[0]?.file_id)
+    .sort((a, b) => (releaseScore(b) - releaseScore(a)) || (a.attributes.hearing_impaired - b.attributes.hearing_impaired)
+      || (b.attributes.download_count || 0) - (a.attributes.download_count || 0))[0];
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  if (!best) { await fs.promises.writeFile(`${file}.none`, ''); return null; }
+  await login().catch(() => {});
+  const text = await downloadReference(best);
+  if (!/-->/.test(text)) throw new Error('the download held no subtitles');
+  await fs.promises.writeFile(file, text, 'utf8');
+  console.log(`[subtitles] ${path.basename(video)}: a complete English subtitle stands in while its own track is still arriving (${downloadsLeft ?? '?'} downloads left today)`);
+  return text;
 }
 
 // The reference saved for this subtitle, if any.

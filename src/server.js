@@ -657,6 +657,7 @@ subtitles.setOwnTracks({
     return subsync.useOwnTrack(growing ? info.hashFile : file, subtitles.sidecarPath(file, lang), lang, { growing });
   },
   replaceable: (srt, opts) => subsync.replaceable(srt, opts),
+  growing: (srt) => subsync.isGrowing(srt),
 });
 // Downloaded subtitles that can't be lined up: the next best uploads are tried.
 subsync.setOtherUploads((srt, video, lang) => subtitles.otherUploads(video, infoFor(video), lang, srt));
@@ -7916,7 +7917,12 @@ async function handleApi(req, res, url) {
     const srt = subtitles.findSidecar(video, lang);
     if (!srt) throw new HttpError(404, 'Those subtitles aren’t on the server.');
     if (!body) await subsync.refreshOwnTrack(srt, partial ? info.hashFile : video, partial).catch(() => {});
-    if (!body) return sendJson(res, 200, partial ? { ...subsync.stateOf(srt), canSync: false } : subsync.stateOf(srt));
+    if (!body) {
+      const st = subsync.stateOf(srt);
+      // The complete stand-in that fills a growing track arriving changes what's served: the player reloads on a new stamp.
+      if (st.growing && st.stamp && subtitles.hasStandIn(srt)) st.stamp += ':full';
+      return sendJson(res, 200, partial ? { ...st, canSync: false } : st);
+    }
     if (partial && body.action === 'sync') throw new HttpError(409, 'The timing check works once the download has finished.');
     if (body.action === 'undo') return sendJson(res, 200, subsync.undoSync(srt));
     if (body.action === 'sync') return sendJson(res, 200, subsync.queueSync(srt, video));

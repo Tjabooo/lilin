@@ -162,3 +162,51 @@ export function fillForeignParts(srt, forcedSrt) {
 // Cues that introduce a speaker's foreign line and then give none ("ÁLVARO [IN SPANISH]:"). Described sound
 // ("(NEWS REPORT IN SPANISH)") isn't a gap: nobody is meant to follow it.
 export const languageGaps = (srt) => parseCues(srt).filter((c) => { const t = plain(c.lines.join(' ')); return LANGUAGE_NOTE.test(t) && /:\s*$/.test(t); }).length;
+
+// A Play now video's own subtitle track holds only the lines of the part that has arrived, read again every minute
+// or so. A viewer at the edge of a slow download saw none at all (Evangelion E01, 2026-12-16: 0.3 MB/s for a 0.9 MB/s
+// picture; Death Note E01 the same morning). A complete subtitle of the same episode fills every stretch the own track
+// doesn't cover yet, moved onto the own track's timing. Nothing is added unless 3 or more lines of both agree on one
+// offset: another cut, episode or translation is left out.
+const wordsOf = (lines) => plain(lines.join(' ')).toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
+function sameLine(a, b) {
+  if (!a.length || !b.length) return false;
+  const sa = new Set(a);
+  const sb = new Set(b);
+  let common = 0;
+  for (const w of sa) if (sb.has(w)) common++;
+  if (sa.size === 1 && sb.size === 1) return common === 1;
+  return common >= 2 && common / Math.min(sa.size, sb.size) >= 0.7;
+}
+export function fillFromFull(srt, fullSrt, { gap = 4 } = {}) {
+  const own = parseCues(srt);
+  const full = parseCues(fullSrt).filter((c) => c.end > c.start && c.lines.some((l) => plain(l)));
+  if (!own.length || !full.length) return srt;
+  const ownWords = own.map((c) => wordsOf(c.lines));
+  const fullWords = full.map((c) => wordsOf(c.lines));
+  const deltas = [];
+  own.forEach((o, j) => {
+    if (ownWords[j].length < 2) return;
+    let best = null;
+    full.forEach((f, i) => {
+      const d = o.start - f.start;
+      if (Math.abs(d) <= 60 && sameLine(ownWords[j], fullWords[i]) && (best == null || Math.abs(d) < Math.abs(best))) best = d;
+    });
+    if (best != null) deltas.push(best);
+  });
+  if (deltas.length < 3) return srt;
+  deltas.sort((a, b) => a - b);
+  const shift = deltas[Math.floor(deltas.length / 2)];
+  if (deltas.filter((d) => Math.abs(d - shift) <= 0.75).length < Math.max(3, 0.6 * deltas.length)) return srt;
+  const add = [];
+  full.forEach((f, i) => {
+    const start = f.start + shift;
+    const end = f.end + shift;
+    if (end <= 0) return;
+    if (own.some((o) => o.start < end + gap && o.end > start - gap)) return;
+    if (own.some((o, j) => Math.abs(o.start - start) < 15 && sameLine(ownWords[j], fullWords[i]))) return;
+    add.push({ start: Math.max(0, start), end, lines: f.lines });
+  });
+  if (!add.length) return srt;
+  return toSrt([...own, ...add].sort((a, b) => a.start - b.start));
+}
