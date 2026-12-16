@@ -1085,6 +1085,13 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       else s.el.style.removeProperty('--bk-tint');
     });
   }
+  // A book's pop-out as two panes: the header and blurb on the left, Contents (or genres and facts) on the right. On big
+  // screens the card never grows past the window and each pane scrolls on its own; on phones they simply stack.
+  const panes = (main, side) => [
+    h('div', { class: 'bk-s-main' }, main),
+    side ? h('div', { class: 'bk-s-side bk-pad' }, side) : null,
+    side ? h('button', { type: 'button', class: 'bk-sheet-close bk-card-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('x', 'bk-ico bk-ico-x')) : null,
+  ];
   // The header, laid out like a comic's sheet: cover on the left; kicker, title, author and the ★ line beside it; the
   // buttons under them (beside the cover on wide screens, full width under both on phones).
   const sheetTop = (b, kicker, actions, below = null) => {
@@ -1221,7 +1228,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // Wide screens scroll the list inside its column: open it at the chapter you're in.
     if (hereIdx > 2) requestAnimationFrame(() => {
       const el = list.querySelector('.is-here');
-      if (el && list.scrollHeight > list.clientHeight + 4) list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top - 56;
+      // the list scrolls on its own, or (in the big-screen card) the whole Contents pane does
+      const box = [list, list.closest('.bk-s-side')].find((x) => x && x.scrollHeight > x.clientHeight + 4);
+      if (el && box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 56;
     });
     const readN = nums.filter(({ c, i }) => p?.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)))).length;
     return h('section', { class: 'bk-s-contents' },
@@ -1272,9 +1281,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
           h('dl', { class: 'bk-s-facts' }, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v))))));
         const toc = d.contents.length ? contentsList(d, p) : null;
         kids.push(readWith(book, s, st));
-        kids.push(h('div', { class: `bk-s-body bk-pad${toc ? '' : ' is-single'}` }, about, toc));
+        kids.push(h('div', { class: 'bk-s-body bk-pad is-single' }, about));
+        return panes(kids, toc);
       }
-      return kids;
+      return panes(kids);
     });
     api(`/api/books/${b.id}`).then((x) => { d = x; }).catch((e) => { err = e.message; }).finally(() => s.render());
     if (b.format !== 'pdf') {
@@ -1326,13 +1336,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       else if (copy) actions = h('div', {}, h('p', { class: 'bk-note' }, T('Ask an owner to add it to the library.')), formatLine(copy.format));
       else actions = h('p', { class: 'bk-note' }, copyErr || T('No copy of this book in {0} right now.', sourceLabel(source)));
       const kids = [sheetTop(book, kicker, actions)];
+      let aside = null;
       if (busy) kids.push(h('p', { class: 'bk-note bk-pad bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), busySince)));
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
         const about = h('section', { class: 'bk-s-about' }, d.description ? h('h3', { class: 'bk-s-label' }, T('About this book')) : null, descBlock(d.description));
-        const aside = workAside(book, d);
-        kids.push(h('div', { class: `bk-s-body bk-pad${aside ? ' has-aside' : ' is-single'}` }, about, aside));
+        aside = workAside(book, d);
+        kids.push(h('div', { class: 'bk-s-body bk-pad is-single' }, about));
         const others = (d.seriesBooks || []).filter((x) => x.id !== c.id);
         if (others.length) {
           kids.push(h('section', { class: 'bk-pad bk-s-series' },
@@ -1343,7 +1354,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
             })))));
         }
       }
-      return kids;
+      return panes(kids, aside);
     });
     const lookCopy = () => api(`/api/books/catalogue/copy?id=${encodeURIComponent(c.id)}&${lq()}`).then((x) => { copy = x.copy; source = x.source; })
       .catch((e) => { copy = null; copyErr = e.message; }).finally(() => s.render());

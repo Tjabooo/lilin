@@ -231,6 +231,36 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   .is-book .bk-sheet-inner > .bk-tags { margin-top: var(--s2); }
 }
 @media (min-width: 900px) and (prefers-reduced-motion: reduce) { .bk-sheet, .bk-sheet-inner { animation: none; } }
+/* a book's two panes: on phones they just stack; on big screens the card fits the window and each pane scrolls itself */
+.bk-s-main { display: contents; }
+.bk-s-side { padding-top: var(--s4); }
+.bk-sheet-close.bk-card-close { display: none; }
+@media (min-width: 900px) {
+  .is-book .bk-sheet-inner:has(> .bk-s-main) { display: flex; align-items: stretch; max-height: 100%; padding-bottom: 0; position: relative; }
+  .is-book .bk-s-main, .is-book .bk-s-side {
+    min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin; scrollbar-color: var(--hairline-2) transparent;
+  }
+  .is-book .bk-s-main { scrollbar-width: none; } /* the left pane rarely scrolls; a gutter there would break the hairlines */
+  .is-book .bk-s-main { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s4); flex: 1 1 auto; padding-bottom: var(--bk-card-pad); }
+  .is-book .bk-s-side {
+    flex: 0 0 clamp(320px, 34%, 380px); padding: calc(var(--bk-card-pad) + 34px) 26px var(--bk-card-pad);
+    background: rgb(0 0 0 / .16); border-left: 1px solid var(--hairline);
+  }
+  :root[data-scheme="light"] .is-book .bk-s-side { background: rgb(0 0 0 / .035); }
+  .is-book .bk-s-side:has(> .bk-s-aside) { flex-basis: 290px; padding-inline: 30px; }
+  .is-book .bk-s-side .bk-s-contents { position: static; }
+  .is-book .bk-s-side .bk-s-toc { max-height: none; overflow: visible; }
+  /* with a side pane the × sits in the card's corner, over the pane, not in the middle of the card */
+  .is-book .bk-sheet-inner:has(> .bk-s-side) .bk-s-top > .bk-sheet-close { display: none; }
+  .is-book .bk-sheet-close.bk-card-close {
+    display: grid; top: 14px; right: 14px; left: auto; width: 38px; height: 38px;
+    color: var(--text-2); background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .1);
+    transition: color var(--d-1), background-color var(--d-1);
+  }
+  .is-book .bk-sheet-close.bk-card-close:hover { color: var(--text); background: rgb(255 255 255 / .12); }
+  .is-book .bk-card-close svg { width: 18px; height: 18px; }
+}
 .bk-sheet-close {
   position: absolute; z-index: 2; top: calc(var(--safe-top) + 12px); left: max(var(--gutter), 12px);
   width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
