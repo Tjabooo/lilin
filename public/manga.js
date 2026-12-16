@@ -1282,7 +1282,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         h('span', { class: 'mg-poster-sub' }, r.fresh ? T('Up next: {0}', shortName(r.name)) : shortName(r.name)),
         !r.fresh && r.pages ? h('span', { class: 'mg-cont-page' }, `${r.page + 1}/${r.pages}`) : null),
       h('span', { class: 'mg-bar' }, h('i', { style: `width:${pct}%` }))),
-      h('button', { type: 'button', class: 'mg-cont-more', title: T('More'), 'aria-label': T('{0}: more', m.title), 'aria-haspopup': 'menu', onclick: (e) => contMenu(e.currentTarget, m) }, svg('dots')));
+      h('button', { type: 'button', class: 'continue-more mg-cont-more', title: T('More'), 'aria-label': T('{0}: more', m.title), 'aria-haspopup': 'menu', onclick: (e) => contMenu(e.currentTarget, m) }, svg('dots')));
   }
 
   // The ⋯ menu on a Continue reading card, anchored under the button. Closes on a pick, outside tap, Esc or scroll.

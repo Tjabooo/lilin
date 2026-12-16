@@ -124,15 +124,8 @@
 .mg-cont .mg-cont-title:hover { text-decoration-color: currentColor; }
 .mg-cont-wrap { position: relative; flex: 0 0 var(--row-poster); scroll-snap-align: start; min-width: 0; }
 .mg-cont-wrap > .mg-poster { width: 100%; }
-.mg-cont-more {
-  position: absolute; top: 6px; right: 6px; z-index: 1; width: 32px; height: 32px; display: grid; place-items: center;
-  padding: 0; border: 0; border-radius: 999px; color: #fff; background: rgba(10, 8, 12, .62);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 2px 10px -2px rgba(0, 0, 0, .5);
-  transition: background var(--d-2), transform var(--d-2) var(--ease-out);
-}
-.mg-cont-more .mg-ico, .mg-cont-more svg { width: 20px; height: 20px; }
-.mg-cont-more:hover { background: rgba(10, 8, 12, .85); transform: scale(1.06); }
-.mg-cont-more:focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
+/* The ⋯ is the films' .continue-more (style.css + each skin), so Continue reading and Continue watching match */
+.mg-cont-more { transition: transform var(--d-2) var(--ease-out); }
 .mg-cont-wrap:hover .mg-cover { transform: translateY(-3px); box-shadow: var(--e2); }
 .mg-cont-wrap:hover .mg-cont-more { transform: translateY(-3px); }
 .mg-more { margin-top: var(--s3); }
