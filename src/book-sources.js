@@ -360,7 +360,7 @@ export class CustomProvider extends IBookSourceAdapter {
     u.searchParams.set('q', String(query || '').trim().slice(0, 200));
     if (page > 1) u.searchParams.set('page', String(page));
     if (lang && (lang === 'any' || /^[a-z]{2}$/.test(lang))) u.searchParams.set('lang', lang);
-    const d = await getJson(u.href, { headers: this.auth(u.href), timeout: 90000 }); // scraping catalogues can be slow
+    const d = await getJson(u.href, { headers: this.auth(u.href), timeout: 150000 }); // scraping catalogues can be slow (the LibGen wrapper tries up to five mirrors)
     const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
     const next = Array.isArray(d) ? null : d?.next ? page + 1 : null;
     return { results: list.map((x) => toBookRecord(x, `${this.base}/`)).filter(Boolean), next };
