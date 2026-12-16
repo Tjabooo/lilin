@@ -1381,6 +1381,7 @@ export default {
   "Original quality": "Originalkvalitet",
   "Slow connection: {0}": "Långsam anslutning: {0}",
   "Couldn’t change the quality.": "Kunde inte ändra kvaliteten.",
+  "This browser can’t play the lighter stream.": "Den här webbläsaren kan inte spela den lättare strömmen.",
   "Join playback (Space)": "Häng med (mellanslag)",
   "Pause (Space)": "Pausa (mellanslag)",
   "Play (Space)": "Spela upp (mellanslag)",

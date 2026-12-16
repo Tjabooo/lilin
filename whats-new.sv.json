@@ -1,4 +1,17 @@
 {
+  "2026-12-16-room-quality": {
+    "title": "Sänk kvaliteten i Watch Together",
+    "items": {
+      "Quality menu on every screen": {
+        "title": "Kvalitetsmenyn på alla skärmar",
+        "text": "Kvalitetsknappen i spelaren fungerar nu på datorer och surfplattor också, inte bara mobiler. Om ett Watch Together-rum fryser hela tiden för dig kan du välja 1080p, 720p eller 480p, och bara din bild blir lättare. Alla är fortfarande i synk."
+      },
+      "Faster switch when a room freezes": {
+        "title": "Snabbare byte när ett rum fryser",
+        "text": "När din bild fryser om och om igen i ett rum flyttar Lilin dig nu tidigare till en lättare ström, utan att köra ett hastighetstest först, och det fungerar i alla webbläsare i stället för bara Safari."
+      }
+    }
+  },
   "2026-12-16-rooms-through-updates": {
     "title": "Watch Together håller ihop",
     "items": {

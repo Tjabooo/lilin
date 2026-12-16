@@ -7,7 +7,7 @@ import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
 import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
 import { audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio } from './player-audio.js';
 import { createSeekPreview } from './seek-preview.js';
-import { measureSpeed, speedWithin, slowForUhd, versionForSpeed, streamFor, fits, noteSlowLine, rememberSpeed, HEADROOM, STREAM_KBPS } from './connection.js';
+import { measureSpeed, knownMbps, speedWithin, slowForUhd, versionForSpeed, streamFor, fits, noteSlowLine, rememberSpeed, HEADROOM, STREAM_KBPS } from './connection.js';
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
 import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js';
@@ -6821,6 +6821,33 @@ async function attachStream(session, url, onMetadata, f) {
   });
   setHlsSource(hls, url, session, onMetadata);
 }
+// A quality switch (the Quality menu, a room step-down) at the same spot. A live stream goes through hls.js where the
+// browser has no HLS of its own; the file, or a stream on Safari, straight onto the video element. hls.js from an
+// earlier switch goes first, after the spot is taken (detaching it rewinds the video).
+async function swapQualitySource(session, link, onReady) {
+  const viaHlsJs = link.ext === 'm3u8' && !playsHls();
+  const Hls = viaHlsJs ? await loadHls().catch(() => null) : null;
+  if (current !== session) return;
+  if (viaHlsJs && !Hls?.isSupported()) throw new Error(T('This browser can’t play the lighter stream.'));
+  const snapshot = session.sourceSnapshot = capturePlayback(session);
+  party?.beginSwap();
+  const old = session.hlsPlayer && session.hlsPlayer !== session.bridge?.hls ? session.hlsPlayer : null;
+  if (old) { session.hlsPlayer = null; try { old.destroy(); } catch { /* gone */ } }
+  const done = () => { session.sourceSnapshot = null; restorePlayback(snapshot); onReady?.(); };
+  if (!viaHlsJs) { setPlayerSource(link.url, session, done); return; }
+  dropBridge(session);
+  const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 60 });
+  session.hlsPlayer = hls;
+  session.abort.signal.addEventListener('abort', () => { try { hls.destroy(); } catch { /* gone */ } }, { once: true });
+  let recoveries = 0;
+  hls.on(Hls.Events.ERROR, (_, data) => {
+    if (!data.fatal || session.hlsPlayer !== hls) return;
+    if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+    else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+    else video.dispatchEvent(new Event('error'));
+  });
+  setHlsSource(hls, link.url, session, done);
+}
 // Back to what played before a failed audio switch: the plain file, or the bridge it was on.
 function restoreAudioSource(session, snapshot, bridge) {
   session.sourceSnapshot = snapshot;
@@ -8156,6 +8183,8 @@ const QUALITY_PREFS = ['auto', 'original', '1080', '720', '480'];
 let qualityPref = 'auto';
 try { const saved = localStorage.getItem('player:quality'); if (QUALITY_PREFS.includes(saved)) qualityPref = saved; } catch { /* blocked */ }
 const playsHls = () => Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
+// Plays a live stream at all: by itself (Safari) or through hls.js (Chrome, Firefox, Edge on a computer).
+const streamCapable = () => playsHls() || 'MediaSource' in window || 'ManagedMediaSource' in window;
 // Apple's WebKit (Safari, every iPhone/iPad browser) can't open MKV: the server streams one live until its MP4 copy exists.
 const noMkv = () => !video.canPlayType('video/x-matroska') && /AppleWebKit/.test(navigator.userAgent)
   && !/(Chrome|Chromium|Edg|Firefox|OPR)\//.test(navigator.userAgent);
@@ -8165,12 +8194,14 @@ const phoneScreen = () => touchScreen() && Math.min(screen.width, screen.height)
 function wantedQuality(f = current) {
   // A connection too slow for this file (connection.js): the live stream that fits, on any browser that plays HLS
   // itself or through hls.js. Only a quality picked in this sitting wins over it (a saved "Original" doesn't).
-  if (f?.speedStream && !f.manual && (playsHls() || 'MediaSource' in window || 'ManagedMediaSource' in window)) return f.speedStream;
-  if (!playsHls()) return 'original';
+  if (f?.speedStream && !f.manual && streamCapable()) return f.speedStream;
+  if (!streamCapable()) return 'original';
   if (qualityPref === 'auto') return phoneScreen() ? 'auto' : 'original';
   return qualityPref;
 }
-const qualityAvailable = (session = current) => Boolean(session && !plainMedia(session) && playsHls() && touchScreen() && !audioCasting());
+// Every screen gets the lighter streams (ebi 12-16: a room that froze on a computer or an iPad with a trackpad had no
+// way down), as long as the browser plays them one way or the other.
+const qualityAvailable = (session = current) => Boolean(session && !plainMedia(session) && streamCapable() && !audioCasting());
 const heightName = (h) => (!h ? '' : h >= 2000 ? '4K' : h >= 1400 ? '1440p' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : 'SD');
 function closeQualityMenu() { qualityMenu.hidden = true; qualityBtn.setAttribute('aria-expanded', 'false'); }
 // The episode playing looks soft: its season can be upgraded right here. Not in Watch Together, whose file is shared.
@@ -8299,7 +8330,7 @@ async function setQuality(pref) {
     session.audio = null;
     session.quality = link.quality || 'original';
     session.browserName = link.name;
-    swapSource(link.url, () => watchAudio(session, session));
+    await swapQualitySource(session, link, () => watchAudio(session, session));
     osd(phoneQuality(session) ? `${session.quality}p` : T('Original quality'));
   } catch (error) {
     if (current === session && error.name !== 'AbortError') toast(error.message || T('Couldn’t change the quality.'));
@@ -9993,7 +10024,8 @@ video.addEventListener('waiting', () => {
   if (!s || s.stepping || !s.loadedAt || now - s.loadedAt < 10_000 || video.seeking || now - lastSeekAt < 4000) return;
   s.waits = (s.waits || []).filter((t) => now - t < STALL_STEP_MS);
   s.waits.push(now);
-  if (s.waits.length >= STALL_STEP_N) { stepDownAfterStalls(s); return; }
+  // In a room the others keep playing and this viewer keeps getting pulled back: one freeze fewer is enough there.
+  if (s.waits.length >= (party ? STALL_STEP_N - 1 : STALL_STEP_N)) { stepDownAfterStalls(s); return; }
   // A line just under what the file needs (ebi 12-13: a 29 Mbps 4K copy on a 25 Mbps line) doesn't freeze often,
   // it freezes long: 3 freezes in ten minutes, one of 15 s. One freeze that lasts LONG_STALL_MS counts as enough.
   clearTimeout(longStallTimer);
@@ -10045,22 +10077,21 @@ async function stepDownAfterStalls(session) {
 // the stream itself (Safari): the room swap puts the URL straight on the video element.
 const ROOM_STEPS = { '1080': '720', '720': '480' };
 async function roomStepDown(session) {
-  if (session.kind !== 'lib' || session.live || session.manual || session.qualityBusy || castingNow() || !playsHls()) return;
+  if (session.kind !== 'lib' || session.live || session.manual || session.qualityBusy || castingNow() || !streamCapable()) return;
   const now = phoneQuality(session);
   if (now === '480') return;
   session.stepping = true;
   const stale = () => current !== session || !party;
   let next = now ? ROOM_STEPS[now] : null;
   if (!next) {
-    const [measured, rates] = await Promise.all([
-      measureSpeed({ force: true }).catch(() => null),
-      api(`/api/bitrates?ids=${encodeURIComponent(session.id)}`).then((r) => r.bitrates || {}).catch(() => ({})),
-    ]);
+    // No fresh speed test first (ebi 12-16: the switch took ages or never came): a test on a line that is already
+    // freezing takes long and says little. The last result this browser saw, capped by what the file needs.
+    const rates = await api(`/api/bitrates?ids=${encodeURIComponent(session.id)}`).then((r) => r.bitrates || {}).catch(() => ({}));
     if (stale()) return;
     const kbps = rates[session.id]?.kbps || 0;
-    const mbps = Math.min(...[measured, kbps ? (kbps / 1000 / HEADROOM) * 0.6 : 0].filter((x) => x > 0));
+    const mbps = Math.min(...[knownMbps(), kbps ? (kbps / 1000 / HEADROOM) * 0.6 : 0].filter((x) => x > 0));
     if (Number.isFinite(mbps)) noteSlowLine(mbps);
-    next = (Number.isFinite(mbps) && streamFor(kbps, mbps, session.sourceHeight || 0)) || '1080';
+    next = (Number.isFinite(mbps) && streamFor(kbps, mbps, session.sourceHeight || 0)) || '720';
   }
   session.speedStream = next;
   session.qualityBusy = true;
@@ -10075,7 +10106,7 @@ async function roomStepDown(session) {
     session.browserName = link.name;
     session.waits = [];
     swapped = true;
-    swapSource(link.url, () => { session.stepping = false; watchAudio(session, session); });
+    await swapQualitySource(session, link, () => { session.stepping = false; watchAudio(session, session); });
     osd(T('Slow connection: {0}', `${session.quality}p`));
   } catch (error) {
     if (error.name !== 'AbortError') console.warn('[connection] room step-down failed', error);

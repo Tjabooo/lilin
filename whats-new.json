@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-16-room-quality",
+  "date": "2026-12-16",
+  "title": "Lower the quality in Watch Together",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Quality menu on every screen",
+      "text": "The Quality button in the player now works on computers and tablets too, not just phones. If a Watch Together room keeps freezing for you, pick 1080p, 720p or 480p and only your picture gets lighter. Everyone stays in sync."
+    },
+    {
+      "kind": "improved",
+      "title": "Faster switch when a room freezes",
+      "text": "When your picture keeps freezing in a room, Lilin now moves you to a lighter stream sooner and without running a speed test first, and it works in every browser instead of only Safari."
+    }
+  ]
+},
+{
   "id": "2026-12-16-rooms-through-updates",
   "date": "2026-12-16",
   "title": "Watch Together stays together",
