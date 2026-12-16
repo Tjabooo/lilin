@@ -264,6 +264,20 @@ test('accept: stores a session, and a later beacon of the same sitting replaces 
   assert.equal(rows()[0].stalls, 4);
 });
 
+test('a stall reported by an open sitting holds background work for a few minutes; a finished sitting doesn’t', async () => {
+  const { req, ebi, titleOf, fileOf } = setup();
+  const r = req('ebi@x.test');
+  const T = NOW + 10 * DAY;
+  await pulse.accept(r, { sessions: [beacon({ sid: 'stallhold001' })] }, { userId: ebi.id, titleOf, fileOf, now: T });
+  assert.equal(pulse.recentStall(T), false, 'a first frame is no stall');
+  await pulse.accept(r, { sessions: [beacon({ sid: 'stallhold001', seq: 2, stalls: 1, stallMs: 7000 })] }, { userId: ebi.id, titleOf, fileOf, now: T + 1000 });
+  assert.equal(pulse.recentStall(T + 1000), true);
+  assert.equal(pulse.recentStall(T + 1000 + 3 * 60 * 1000 + 1), false, 'it lets go after a few minutes');
+  await pulse.accept(r, { sessions: [beacon({ sid: 'stallhold001', seq: 3 })] }, { userId: ebi.id, titleOf, fileOf, now: T + DAY });
+  await pulse.accept(r, { sessions: [beacon({ sid: 'stallhold002', stalls: 5, stallMs: 9000, done: true })] }, { userId: ebi.id, titleOf, fileOf, now: T + DAY });
+  assert.equal(pulse.recentStall(T + DAY), false, 'old stalls in a closing record are history');
+});
+
 test('accept: someone else can’t write over a sitting, junk is dropped, and a missing title means no row', async () => {
   const { req, ebi, titleOf, fileOf, rows } = setup();
   await pulse.accept(req('ebi@x.test'), { sessions: [beacon()] }, { userId: ebi.id, titleOf, fileOf, now: NOW });
@@ -453,8 +467,9 @@ test('recorder: one record per sitting, sent on pause when there is news and onc
   now = 120000; video.paused = true; fire('pause');
   assert.equal(sent.length, 1, 'nothing new to say: no second beacon');
   video.paused = false; now = 121000; fire('playing'); now = 130000; fire('waiting'); now = 134000; fire('playing');
+  assert.equal(sent.length, 2, 'a stall goes out as soon as it ends (the server holds background work)');
   now = 140000; video.paused = true; fire('pause');
-  assert.equal(sent.length, 2); assert.deepEqual([sent[1].sessions[0].stalls, sent[1].sessions[0].stallMs, sent[1].sessions[0].sid], [1, 4000, s.sid]);
+  assert.equal(sent.length, 2, 'and the pause after it has nothing new'); assert.deepEqual([sent[1].sessions[0].stalls, sent[1].sessions[0].stallMs, sent[1].sessions[0].sid], [1, 4000, s.sid]);
   // the next episode: the first sitting closes (done), the new one is its own record
   rec.leave(sessionA);
   const sessionB = { kind: 'lib', id: 'RR' };

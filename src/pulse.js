@@ -19,6 +19,8 @@ let resolveAvatar = null;
 let resolveId = null;
 let lastPrune = 0;
 const recent = new Map();     // identity -> times of their last beacons
+const STALL_HOLD_MS = 3 * 60 * 1000; // after a reported stall, background work stays held this long
+let stalledAt = 0;            // when an open sitting last reported a new stall
 
 export function initPulse({ nameForUser = null, avatarForUser = null, idForUser = null } = {}) {
   resolveName = nameForUser; resolveAvatar = avatarForUser; resolveId = idForUser;
@@ -80,7 +82,7 @@ export async function accept(req, body, { userId = null, titleOf, fileOf = null,
   const list = Array.isArray(body?.sessions) ? body.sessions.slice(0, PER_BEACON) : [];
   const ua = String(req.headers['user-agent'] || '');
   const away = req.headers['cf-ray'] || req.headers['cf-connecting-ip'] ? 1 : 0;
-  const existing = db().prepare('SELECT user, seq, title, started FROM playback_health WHERE sid = ?');
+  const existing = db().prepare('SELECT user, seq, title, started, stalls FROM playback_health WHERE sid = ?');
   let quota = PER_DAY - db().prepare('SELECT COUNT(*) AS n FROM playback_health WHERE started >= ? AND user = ?').get(now - DAY, who).n;
   const put = db().prepare(`INSERT INTO playback_health (sid, seq, user, user_id, started, updated, title, title_key, device, browser, away, source, height,
       start_ms, waited_ms, stalls, stall_ms, longest_ms, errors, code, fatal, recovered, played, fit, mbps, room, live, done)
@@ -111,10 +113,16 @@ export async function accept(req, body, { userId = null, titleOf, fileOf = null,
       s.startMs, s.waitedMs, s.stalls, s.stallMs, s.longestMs, s.errors, s.code, s.fatal ? 1 : 0, s.recovered, s.played, s.fit ? 1 : 0, s.mbps,
       s.room ? 1 : 0, s.live ? 1 : 0, s.done ? 1 : 0);
     written++;
+    if (!s.done && s.stalls > (old?.stalls ?? 0)) stalledAt = now;
   }
   if (written) prune(now);
   return written;
 }
+
+// Someone's video stalled in the last few minutes (the player reports right after a stall ends): background
+// conversions and downloads wait (cold-start.js `behind`), so the disk and the line are theirs. 2026-12-16: tomaskatten's
+// Evangelion stalled while Lilin remuxed nine Blu-ray episodes onto the drive he was playing from.
+export const recentStall = (now = Date.now()) => now - stalledAt < STALL_HOLD_MS;
 
 // A person's line speed lately (Mbps): the median of the speeds their last 5 measured sittings saw in 30 days, else
 // null. server.js viewerOf uses it for a TV, which doesn't measure its own.

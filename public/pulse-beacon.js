@@ -209,7 +209,9 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
   on('loadstart', (t) => t.loadstart());
   on('loadedmetadata', (t, at) => t.metadata(at, video.paused));
   on('play', (t, at) => t.play(at));
-  on('playing', (t, at) => { t.playing(at); capture(rec); });
+  // A stall just ended: tell the server now (not at the next pause), so background work makes room for this video.
+  const sentStalls = () => Number(String(rec?.sent || '').split('|')[1]) || 0;
+  on('playing', (t, at) => { t.playing(at); capture(rec); if (t.snapshot(at).stalls > sentStalls()) flush(); });
   on('waiting', (t, at) => t.waiting(at, { seeking: video.seeking, paused: video.paused }));
   on('seeking', (t, at) => t.seek(at));
   on('seeked', (t, at) => t.seek(at));

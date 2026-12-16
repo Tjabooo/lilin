@@ -136,7 +136,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes for watching",
-      "text": "Episodes you already have stay playable while the next ones download, Continue watching updates by itself, anime keeps its English dub after a better copy arrives, films your browser can't play directly no longer freeze on a slow connection, delayed films show their real release date, a film you started while it was still downloading keeps playing when Lilin updates, and a lighter stream no longer pauses for a moment when Lilin updates."
+      "text": "Episodes you already have stay playable while the next ones download, Continue watching updates by itself, anime keeps its English dub after a better copy arrives, films your browser can't play directly no longer freeze on a slow connection, delayed films show their real release date, a film you started while it was still downloading keeps playing when Lilin updates, a lighter stream no longer pauses for a moment when Lilin updates, and when your video stalls, Lilin pauses its own background work for a few minutes so your video gets the disk and the connection."
     }
   ],
   "push": false
