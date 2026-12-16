@@ -120,6 +120,8 @@
 .mg-cont-meta .mg-poster-sub { flex: 1; min-width: 0; }
 .mg-cont-page { flex: none; font-size: 12px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .mg-cont .mg-bar { margin-top: 1px; }
+.mg-cont .mg-cont-title { cursor: pointer; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color var(--d-1); }
+.mg-cont .mg-cont-title:hover { text-decoration-color: currentColor; }
 .mg-cont-wrap { position: relative; flex: 0 0 var(--row-poster); scroll-snap-align: start; min-width: 0; }
 .mg-cont-wrap > .mg-poster { width: 100%; }
 .mg-cont-more {

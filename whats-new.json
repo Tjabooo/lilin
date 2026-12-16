@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-comics-continue-name",
+  "date": "2026-12-16",
+  "title": "Comic names open their page",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Names in Continue reading",
+      "text": "In Comics, tap a series' name in Continue reading to open its page with all chapters and details. Tapping the cover still picks up where you left off, just like Continue watching."
+    }
+  ]
+},
+{
   "id": "2026-12-16-privacy-settings",
   "date": "2026-12-16",
   "title": "Privacy settings in You",

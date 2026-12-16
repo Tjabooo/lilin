@@ -1,4 +1,13 @@
 {
+  "2026-12-16-comics-continue-name": {
+    "title": "Seriernas namn öppnar deras sida",
+    "items": {
+      "Names in Continue reading": {
+        "title": "Namn i Fortsätt läsa",
+        "text": "I Manga kan du trycka på en series namn i Fortsätt läsa för att öppna dess sida med alla kapitel och detaljer. Trycker du på omslaget fortsätter du där du slutade, precis som i Fortsätt titta."
+      }
+    }
+  },
   "2026-12-16-privacy-settings": {
     "title": "Integritetsinställningar i Du",
     "items": {
