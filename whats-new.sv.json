@@ -1,4 +1,13 @@
 {
+  "2026-12-16-continue-follows": {
+    "title": "Fortsätt titta hänger med",
+    "items": {
+      "Continue watching on Discover": {
+        "title": "Fortsätt titta på Upptäck",
+        "text": "Något du nyss tittade på medan det laddades ner dyker nu upp i Fortsätt titta av sig självt när det är klart, utan att du behöver ladda om sidan."
+      }
+    }
+  },
   "2026-12-16-comics-continue-name": {
     "title": "Seriernas namn öppnar deras sida",
     "items": {

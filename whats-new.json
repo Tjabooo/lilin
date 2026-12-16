@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-continue-follows",
+  "date": "2026-12-16",
+  "title": "Continue watching keeps up",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Continue watching on Discover",
+      "text": "Something you just watched while it was still downloading now shows up in Continue watching on its own once it's finished, without reloading the page."
+    }
+  ]
+},
+{
   "id": "2026-12-16-comics-continue-name",
   "date": "2026-12-16",
   "title": "Comic names open their page",
