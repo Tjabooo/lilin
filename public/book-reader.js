@@ -1363,9 +1363,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     // Keep the sentence on screen: the page turns (or the text scrolls) along with the voice.
     if (!r) return;
     if (isPages()) {
-      const box = r.getClientRects()[0];
-      const want = box ? spreadAt(box, frame.getBoundingClientRect()) : spreadOf(r.startContainer);
-      if (want !== spread) { spread = want; place(); save(); }
+      // A sentence that runs across a page break stays on the page you're on (read aloud started at the top of
+      // page 2 used to turn back to page 1, where the sentence began).
+      const boxes = r.getClientRects(), fr = frame.getBoundingClientRect();
+      const from = boxes.length ? spreadAt(boxes[0], fr) : spreadOf(r.startContainer);
+      const to = boxes.length ? spreadAt(boxes[boxes.length - 1], fr) : from;
+      if (spread < from || spread > to) { spread = from; place(); save(); }
     } else {
       const rr = r.getBoundingClientRect(), b = body.getBoundingClientRect();
       if (rr.bottom > b.bottom - 90 || rr.top < b.top + 70) body.scrollTo({ top: body.scrollTop + rr.top - b.top - body.clientHeight * 0.3, behavior: 'smooth' });
@@ -1448,6 +1451,11 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (!page.textContent.trim() && !page.querySelector('img')) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
     // Chapter numbers as headings ("8", "Chapter IV") open the chapter in Lilin's display face (books.css [data-num]).
     for (const hd of page.querySelectorAll('h1, h2, h3')) if (/^\s*(?:chapter\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?\s*$/i.test(hd.textContent)) hd.dataset.num = '';
+    // A book that styles its own opening words (italics, small caps) keeps them: no small-caps first line on top.
+    for (const p of page.querySelectorAll(':is(h1, h2, h3) + p')) {
+      const first = [...p.childNodes].find((x) => x.nodeType !== 3 || x.nodeValue.trim());
+      if (first?.nodeType === 1 && (first.matches('em, i, b, strong, small') || /font-(style|variant|weight)/.test(first.getAttribute('style') || ''))) p.dataset.ownOpen = '';
+    }
     words = (page.textContent.match(/[\p{L}\p{N}]+/gu) || []).length;
     titleEl.lastChild.textContent = chapterLabelOf(chapterLabel());
     const last = n === d.chapters.length - 1;
