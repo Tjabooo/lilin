@@ -86,7 +86,7 @@ import * as season from './season.js';
 import * as restoreContinue from './restore-continue.js'; // rebuild everyone's Continue watching as downloads after the files are gone
 import { matchesRelease, exactFirst } from './release-match.js';
 import { parseCatalogueSearch, needsExactCatalogueFallback, mergeCatalogueResults } from './title-search.js';
-import { parseName, folderShowTitle } from './release-name.js';
+import { parseName, folderShowTitle, bareEpisode } from './release-name.js';
 import * as anime from './anime.js';
 import { createAniSkip } from './aniskip.js';
 import { downloadDestination, downloadFilePath, EXTRAS_FOLDER, promoFiles, unseenFiles } from './download-paths.js';
@@ -785,6 +785,9 @@ function parseFile(full) {
     }
   }
   if (!parsed.title) parsed.title = path.basename(full).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[._]+/g, ' ').trim();
+  // "Show 02.mp4" of a known series: episode 2 (release-name.js bareEpisode). A file someone identified as a film stays one.
+  const bare = bareEpisode(parsed, (t) => Boolean(shows.knownShow(t)) && !shows.knownFilm(accounts.mediaKey(full), parsed.title, parsed.year)?.id);
+  if (bare) Object.assign(parsed, bare);
   // Anime: "Black Clover - 176" / "Sousou no Frieren S2 - 03" on TMDB's seasons (Black Clover S02E06,
   // Frieren S01E31), under TMDB's name, once the show's anime context is cached (anime.js).
   if (parsed.anime || (parsed.season != null && parsed.episode != null)) {

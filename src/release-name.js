@@ -67,3 +67,14 @@ export function parseName(raw, { file = true, allowEmpty = false } = {}) {
 export function folderShowTitle(title) {
   return String(title || '').replace(/(?:\s+(?:S\d{1,2}|Seasons?\s?\d{1,2})(?:\s?[-–]\s?(?:S|Season\s?)?\d{1,2})?)+$/i, '').trim();
 }
+
+// "Neon Genesis Evangelion 02.mp4": a show's name and a bare number, nothing else. Read as a title of its own
+// ("Neon Genesis Evangelion 02"), the episode had no place in the show, so the one before it got no Up next and no
+// credits time (nothing to compare its ending with; Evangelion E01, 2026-12-16). When the name without the number is
+// a series Lilin knows (isShow), the number is the episode, counted from the start like "Show - 02".
+export function bareEpisode(parsed, isShow) {
+  if (!parsed || parsed.season != null || parsed.episode != null || parsed.year != null) return null;
+  const m = /^(.*\S)\s+(\d{1,3})$/.exec(String(parsed.title || ''));
+  if (!m || Number(m[2]) < 1 || !/\p{L}/u.test(m[1]) || !isShow(m[1])) return null;
+  return { title: m[1], season: 1, episode: Number(m[2]), absolute: true };
+}
