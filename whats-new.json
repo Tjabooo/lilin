@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-better-blurbs",
+  "date": "2026-12-16",
+  "title": "Better book blurbs",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Blurbs from better places",
+      "text": "English books now take their blurb from better places: classics from Standard Ebooks' editors or the book's Wikipedia article, newer books from the publisher's own blurb on Apple Books. No more French blurbs, cheap-reprint filler or empty pages when one of those knows the book."
+    }
+  ]
+},
+{
   "id": "2026-12-16-book-popout-aside",
   "date": "2026-12-16",
   "title": "Roomier book pages",

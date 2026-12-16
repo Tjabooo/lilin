@@ -54,6 +54,11 @@ function closeness(a, b) { // 1 - edit distance / longer length
 // or study guide of it. Failing that, a near-identical title ("Th1rteen R3asons Why", "F*ck") by the same author, never
 // a different number in a series. titles: the book's title and any other name it goes by.
 export function pickArt(results, titles, author) {
+  const r = pickRecord(results, titles, author);
+  return r ? String(r.artworkUrl100 || r.artworkUrl60).replace(/\/\d+x\d+(bb)?\.(jpg|png|webp)$/i, `/${SIZE}.jpg`) : null;
+}
+// The matching Apple Books record itself (book-blurbs.js reads its description).
+export function pickRecord(results, titles, author) {
   const names = (Array.isArray(titles) ? titles : [titles]).filter(Boolean);
   const wants = new Set(names.flatMap(titleForms));
   const sur = lastName(author);
@@ -64,13 +69,12 @@ export function pickArt(results, titles, author) {
     if (/summary|study guide|sparknotes|cliffsnotes|workbook|analysis|coloring book|colouring book/i.test(`${r.trackName} ${r.artistName}`)) return false;
     return /^https:\/\/[a-z0-9-]+\.mzstatic\.com\//.test(String(r.artworkUrl100 || r.artworkUrl60 || ''));
   });
-  const big = (r) => String(r.artworkUrl100 || r.artworkUrl60).replace(/\/\d+x\d+(bb)?\.(jpg|png|webp)$/i, `/${SIZE}.jpg`);
   const exact = ok.find((r) => titleForms(r.trackName).some((f) => wants.has(f)));
-  if (exact) return big(exact);
+  if (exact) return exact;
   if (!sur || sur.length < 2) return null;
   for (const r of ok) {
     const theirs = titleForms(r.trackName)[0];
-    if (names.some((n) => closeness(titleForms(n)[0], theirs) >= 0.86 && numeralsOf(n) === numeralsOf(r.trackName))) return big(r);
+    if (names.some((n) => closeness(titleForms(n)[0], theirs) >= 0.86 && numeralsOf(n) === numeralsOf(r.trackName))) return r;
   }
   return null;
 }

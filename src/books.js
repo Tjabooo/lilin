@@ -24,6 +24,7 @@ import { activeSource, classicsSource, metadataSource, sniffFormat, typesetSourc
 import * as catalogue from './book-catalogue.js';
 import { checkMeta, checkPdf, epubParts } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
+import { betterBlurb, findBlurb } from './book-blurbs.js';
 import { parseEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { shrink } from './manga.js';
 import { markDone } from './reading.js';
@@ -504,7 +505,9 @@ export function library(user) {
 
 export async function details(user, id) {
   const row = mustGet(id);
-  const out = { ...card(row, user), description: row.description, language: row.language, canDelete: canDelete(user, row), chapters: [], contents: [] };
+  // The same blurb everywhere when one is found (book-blurbs.js: Standard Ebooks, Wikipedia, Apple Books), else the file's own.
+  const better = await findBlurb(row.title, authorsOf(row)[0] || '', row.language || 'en').catch(() => null);
+  const out = { ...card(row, user), description: better || row.description, language: row.language, canDelete: canDelete(user, row), chapters: [], contents: [] };
   if (row.format === 'pdf' || row.broken) return out;
   const book = await load(row);
   // Words per chapter (the same plain text Who's this? reads, cached): the Contents list shows minutes from them.
@@ -870,7 +873,8 @@ const showAll = (list, user, lang, home = false) => { const f = shown(inLibraryB
 export async function catalogueHome(lang, user = null) {
   const d = await catalogue.home(catalogue.cleanLang(lang));
   const src = activeSource();
-  return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(d.hero, user, d.lang, true), top: showAll(d.top, user, d.lang, true), trending: showAll(d.trending, user, d.lang, true),
+  const hero = d.hero.map((c) => ({ ...c, description: betterBlurb(c.title, c.authors?.[0], d.lang, c.workTitle) || c.description }));
+  return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(hero, user, d.lang, true), top: showAll(d.top, user, d.lang, true), trending: showAll(d.trending, user, d.lang, true),
     rows: d.rows.map((r) => ({ ...r, items: showAll(r.items, user, d.lang, true) })) };
 }
 export async function catalogueGenre(id, sort, page, lang, user = null) {
@@ -885,7 +889,8 @@ export async function catalogueBook(id, lang, user = null) {
   const d = await catalogue.details(String(id || ''), catalogue.cleanLang(lang));
   const have = inLibraryByWork(user);
   const l = catalogue.cleanLang(lang);
-  return { book: { ...shown(have, l)(d), seriesBooks: d.seriesBooks.map(shown(have, l)) } };
+  const better = await findBlurb(d.title, d.authors?.[0], l, { alt: d.workTitle }).catch(() => null);
+  return { book: { ...shown(have, l)(d), ...(better ? { description: better } : {}), seriesBooks: d.seriesBooks.map(shown(have, l)) } };
 }
 
 // Is there a copy of this catalogue book at the book source? Searches the source for its title and author and

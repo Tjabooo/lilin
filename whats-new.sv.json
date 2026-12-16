@@ -1,4 +1,13 @@
 {
+  "2026-12-16-better-blurbs": {
+    "title": "Bättre bokbeskrivningar",
+    "items": {
+      "Blurbs from better places": {
+        "title": "Beskrivningar från bättre ställen",
+        "text": "Engelska böcker hämtar nu sin beskrivning från bättre ställen: klassiker från Standard Ebooks redaktörer eller bokens Wikipedia-artikel, nyare böcker från förlagets egen text på Apple Books. Inga fler franska beskrivningar, utfyllnad från billiga nytryck eller tomma sidor när någon av dem känner till boken."
+      }
+    }
+  },
   "2026-12-16-book-popout-aside": {
     "title": "Luftigare boksidor",
     "items": {

@@ -582,3 +582,21 @@ test('blurbs: a library-catalogue summary loses its quotes, "--" and its repeat 
   assert.equal(cleanBlurb(raw), 'From the author of The 48 Laws of Power comes the definitive new book.\n\nRobert Greene is a master guide for millions of readers, distilling ancient wisdom');
   assert.equal(cleanBlurb('One.\n\nTwo.'), 'One.\n\nTwo.');
 });
+
+test('book blurbs: Standard Ebooks description, Wikipedia page pick, reprint filler', async () => {
+  const { seDescription, pickWikiPage, wikiLead, fillerBlurb } = await import('../src/book-blurbs.js');
+  assert.equal(seDescription('<section id="description"><h2>Description</h2><aside class="donation"><p>Become a patron</p></aside><p>Raskolnikov plans a <i>murder</i>.</p><p>It was serialized in 1866.</p></section>'),
+    'Raskolnikov plans a murder .\n\nIt was serialized in 1866.');
+  const pages = [
+    { title: 'The Stranger (2025 film)', description: '2025 film by François Ozon', extract: 'based on Albert Camus' },
+    { title: 'Caligula (play)', description: '1944 play by Albert Camus', extract: '' },
+    { title: 'The Stranger (Camus novel)', description: '1942 French novella by Albert Camus', extract: 'The Stranger is…' },
+  ];
+  assert.equal(pickWikiPage(pages, ['The Stranger'], 'Albert Camus')?.title, 'The Stranger (Camus novel)');
+  assert.equal(pickWikiPage(pages, ['The Stranger'], 'Stephen King'), null);
+  assert.equal(wikiLead("The Stranger (French: L'Étranger [letʁɑ̃ʒe], lit. 'The Foreigner'), also published as The Outsider, is a 1942 novella by Albert Camus."),
+    'The Stranger, also published as The Outsider, is a 1942 novella by Albert Camus.');
+  assert.equal(fillerBlurb('"The Stranger" (French: "L\'Étranger") is a novel by Albert Camus, published in 1942. It is a compelling and existential work that examines the absurdity of existence.', 'The Stranger'), true);
+  assert.equal(fillerBlurb('What if you actually made progress in Polish by reading a masterpiece? This book is a bilingual edition: the complete novel in Polish and in English.', '1984'), true);
+  assert.equal(fillerBlurb('The masterpiece of Nobel Prize winner Albert Camus now in a striking American English translation. The Stranger remains vital for its unsettling insights.', 'The Stranger'), false);
+});
