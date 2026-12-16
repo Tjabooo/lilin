@@ -270,3 +270,17 @@ test('burned subtitles follow the film’s own time after a seek', () => {
   const plain = streamArgs({ input: 'in.mkv', dir: 'D', video, audio: null, quality: '1080', start: 25 });
   assert.doesNotMatch(plain[plain.indexOf('-vf') + 1], /subtitles=/);
 });
+
+test('starved: a running live stream with little ready ahead of the player holds background work', async () => {
+  const { PhoneStreams } = await import('../src/phone-stream.js');
+  const ps = new PhoneStreams({ dir: '/tmp/lilin-starved-test' });
+  const now = Date.now();
+  ps.sessions.set('a', { proc: {}, last: now, next: 12, want: 10 });
+  assert.equal(ps.starved(now), true);
+  ps.sessions.set('a', { proc: {}, last: now, next: 40, want: 10 }); // well ahead
+  assert.equal(ps.starved(now), false);
+  ps.sessions.set('a', { proc: null, last: now, next: 11, want: 10 }); // ffmpeg resting
+  assert.equal(ps.starved(now), false);
+  ps.sessions.set('a', { proc: {}, last: now - 120_000, next: 11, want: 10 }); // nobody asking any more
+  assert.equal(ps.starved(now), false);
+});

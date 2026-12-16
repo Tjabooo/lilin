@@ -4212,7 +4212,8 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     return list.filter((t) => isPickTorrent(t) || hasTag(t, LIST_TAG) || upgrades.has(t.hash.toLowerCase()) || followUps.has(t.hash.toLowerCase())).map((t) => t.hash);
   },
   // Someone is watching a download that has fallen behind: background downloads wait for it too.
-  behind: () => [...partialStreams.entries.values()].some((e) => {
+  // So is a live stream (lower quality or a phone) that has little ready ahead of the player.
+  behind: () => phoneStreams.starved() || [...partialStreams.entries.values()].some((e) => {
     if (!e.opened || !e.started || Date.now() - e.last > 60_000) return false;
     const st = partialStreams.status(e);
     return !st.done && st.keepsUp === false;
@@ -7913,7 +7914,7 @@ async function handleApi(req, res, url) {
     const { file: video, info, partial } = await subsTarget(user, kind, String(id || ''));
     const srt = subtitles.findSidecar(video, lang);
     if (!srt) throw new HttpError(404, 'Those subtitles aren’t on the server.');
-    if (!body) await subsync.refreshOwnTrack(srt, partial ? info.hashFile : video, partial, { seek: url.searchParams.get('seek') === '1' }).catch(() => {});
+    if (!body) await subsync.refreshOwnTrack(srt, partial ? info.hashFile : video, partial).catch(() => {});
     if (!body) return sendJson(res, 200, partial ? { ...subsync.stateOf(srt), canSync: false } : subsync.stateOf(srt));
     if (partial && body.action === 'sync') throw new HttpError(409, 'The timing check works once the download has finished.');
     if (body.action === 'undo') return sendJson(res, 200, subsync.undoSync(srt));

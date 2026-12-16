@@ -196,6 +196,13 @@ export class PhoneStreams {
 
   playlist(s) { return playlist(s.info.duration); }
 
+  // Someone's live stream is being made right now with little ready ahead of the player (under `low` pieces): it
+  // needs the encoder, so background conversions wait (cold-start.js holds them). 2026-12-16: willem's Rick and
+  // Morty S03E05 stalled 65 s while H.264 browser copies of 20 episodes kept the GPU encoder at 100 %.
+  starved(now = Date.now(), low = 8) {
+    return [...this.sessions.values()].some((s) => s.proc && now - s.last < 60_000 && s.next - s.want < low);
+  }
+
   // A live stream made from this file is open.
   usesFile(file) { return [...this.sessions.values()].some((s) => s.file === file); }
 
