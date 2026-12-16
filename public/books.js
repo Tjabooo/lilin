@@ -87,8 +87,11 @@ export function contentsKinds(labels, bookTitle = '', { bodyStart = null } = {})
     const fl = flat(label);
     // the book's own title as an entry ("Frankenstein;", "or, the Modern Prometheus") is front matter too
     // (also "Frankenstein; or, The Modern Prometheus" when the library only calls it "Frankenstein").
-    const isTitle = ft && fl.length >= 4 && (ft === fl || ft.startsWith(`${fl} `) || ft.endsWith(` ${fl}`) || (/^[^;:]+[;:]/.test(label) && fl.startsWith(`${ft} `)));
     const words = Number.isFinite(e.words) ? e.words : null;
+    // A piece of the title ("Franny" of Franny and Zooey) only counts when it's tiny or reads as a cut-off piece
+    // ("Frankenstein;"): with no word counts, "FRANNY" is a story.
+    const piece = (words != null && words < SHORT * 2) || /[;:,]$/.test(label) || /^(?:or|eller)\b/i.test(label);
+    const isTitle = ft && fl.length >= 4 && (ft === fl || (piece && (ft.startsWith(`${fl} `) || ft.endsWith(` ${fl}`))) || (/^[^;:]+[;:]/.test(label) && fl.startsWith(`${ft} `)));
     const spot = e.chapter != null ? `${e.chapter}#${e.frag || ''}` : null;
     const dup = spot != null && !e.split && !es[i - 1]?.split && seen.has(spot); // (a folded "Part One · I" is two on purpose)
     if (spot != null) seen.add(spot);

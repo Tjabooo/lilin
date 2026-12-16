@@ -80,3 +80,7 @@ test('the book’s own markup wins over labels, and its start-of-text mark when 
     ['extra:Map of Westeros', 'ch1:Ned', 'extra:Glossary']);
   assert.deepEqual(kindsOf([e('Map of Westeros', 0, 400), e('Ned', 1, 5000)], '', { bodyStart: 1 }).length, 2);
 });
+
+test('without word counts, stories named after parts of the title stay (Franny and Zooey, ebi 12-16)', () => {
+  assert.deepEqual(kinds(['FRANNY AND ZOOEY', 'FRANNY', 'ZOOEY'], 'Franny and Zooey'), ['title:FRANNY AND ZOOEY', 'ch1:FRANNY', 'ch2:ZOOEY']);
+});
