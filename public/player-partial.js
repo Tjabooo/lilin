@@ -387,6 +387,14 @@ export async function playPartial(session, ctx) {
         if (verdict === 'stop') {
           // The download finished and left while this played (and the server no longer has the stream): its
           // finished file is in the library, so that carries on from the same spot.
+          // One last look first: the status poll may not have heard yet (it runs every few seconds).
+          if (network && !room() && !finishedId) {
+            try {
+              const status = await api(`/api/part/status?${query}`, { signal });
+              if (status?.done && status.libraryId) finishedId = status.libraryId;
+            } catch { /* gone for good: the card below */ }
+            if (signal.aborted || !ctx.isCurrent(session) || session.hlsPlayer !== hls) return;
+          }
           const full = network && !room() && finishedId ? ctx.fullItem(finishedId) : null;
           if (full) { hidePopup(); ctx.switchToFull(full); return; }
           cantKeepPlaying();

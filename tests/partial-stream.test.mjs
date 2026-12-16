@@ -7,6 +7,7 @@ import http from 'node:http';
 import { fileLayout, tailIgnored, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
 import { BufferNotice, RebufferHold, pastDownloaded, progressLine, startLine, fmtEta, networkVerdict, hlsErrorVerdict, NETWORK_ROUNDS } from '../public/player-partial.js';
 import { PhoneStreams } from '../src/phone-stream.js';
+import { PartMemory } from '../src/part-memory.js';
 import { killTree } from './kill-tree.mjs';
 
 const PIECE = 1024;
@@ -591,4 +592,45 @@ test('Play now: an audio pick after the download finished and left goes to the f
   assert.match(partial, /ctx\.switchToFull\(item, \{ audioLanguage: language \}\)/);
   assert.match(app, /session\.carryAudio = audioLanguage\(opts\.audioLanguage\)/);
   assert.match(app, /function followCarriedAudio\(\)/);
+});
+
+test('Play now after a reload: a download that finished and left carries on from its file (dino 12-16)', { timeout: 15000 }, async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-partial-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'Film.mkv');
+  await fs.writeFile(file, Buffer.alloc(8192, 0xcd));
+  const memFile = path.join(dir, 'mem.json');
+  const id = `${'a'.repeat(40)}-0`;
+  const r = rig(t);
+  r.setStates(new Array(8).fill(2));
+  const before = new PartMemory(memFile);
+  await (await r.make(file, { memory: before })).open(id);
+  before.flush();
+  // The torrent leaves qBittorrent, then Lilin reloads: a new worker with empty maps.
+  r.torrent.gone = true;
+  const after = await r.make(file, { memory: new PartMemory(memFile) });
+  assert.equal(await after.leftFinished(id), true);
+  const { entry } = await after.open(id);
+  assert.equal(after.status(entry).done, true);
+  const got = await fetch(await after.inputUrl(entry), { headers: { Range: 'bytes=0-1023' } });
+  assert.equal(got.status, 206);
+  assert.ok((await got.bytes()).every((b) => b === 0xcd));
+  // Without a record (or with a file of another size) it is gone, as before.
+  const stranger = await r.make(file, { memory: new PartMemory(path.join(dir, 'none.json')) });
+  await assert.rejects(stranger.open(id), { status: 404 });
+  await fs.writeFile(file, Buffer.alloc(100));
+  const shrunk = await r.make(file, { memory: new PartMemory(memFile) });
+  await assert.rejects(shrunk.open(id), { status: 404 });
+});
+
+test('part aliases (a spare swapped in) survive a reload', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-partmem-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const memFile = path.join(dir, 'mem.json');
+  const m = new PartMemory(memFile);
+  m.setAlias(`${'B'.repeat(40)}-0`, `${'c'.repeat(40)}-1`);
+  m.flush();
+  assert.equal(new PartMemory(memFile).alias(`${'b'.repeat(40)}-0`), `${'c'.repeat(40)}-1`);
+  const later = new PartMemory(memFile, { now: () => Date.now() + 13 * 3600_000 });
+  assert.equal(later.alias(`${'b'.repeat(40)}-0`), null);
 });

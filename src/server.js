@@ -155,6 +155,7 @@ import { creditsSong } from '../public/credits-song.js';
 import * as historyCleanup from './history-cleanup.js'; // owners: You → Clean up history
 import { createTimePlan, tzOf } from './time-plan.js'; // timeplan: Got 40 minutes?, a show's time to finish
 import { PartialStreams, parsePartialId, roomGate } from './partial-stream.js';
+import { PartMemory } from './part-memory.js';
 import { ColdStarts, THROTTLE_BPS } from './cold-start.js';
 import { PlayheadService, playheadBinding, mergeStates } from './playhead.js';
 import { ensurePlayhead } from './setup/playhead.js';
@@ -4041,7 +4042,9 @@ const playhead = PARTIAL_ENABLED && PLAY_NOW_ENGINE !== 'qbit'
   : null;
 if (playhead) process.on('exit', () => playhead.stop());
 if (playhead) lifecycle.onDrain(() => playhead.stop(), { afterMs: 20_000 });
+const partMemory = new PartMemory(path.join(DATA_DIR, '.lilin-part-memory.json'));
 const partialStreams = new PartialStreams({
+  memory: partMemory,
   assist: playhead,
   exportTorrent: async (hash) => Buffer.from(await (await qbitRequest(`/api/v2/torrents/export?hash=${hash}`)).arrayBuffer()),
   peersOf: async (hash) => Object.keys((await qbit(`/api/v2/sync/torrentPeers?hash=${hash}&rid=0`))?.peers || {}).slice(0, 80),
@@ -4064,13 +4067,13 @@ const STREAMABLE_TORRENT = /^(?!error$|missingFiles$|checking|moving$|metaDL$|fo
 // Someone pressed Download on a film or one episode: it downloads for watching from the start, spare releases stand
 // by in case the pick can't deliver, and background downloads wait while it starts. A Play now key whose download
 // was swapped for a spare keeps working: it leads to the new one (a player already polling it just carries on).
-const partAliases = new Map(); // old part id -> { to, at }
-const PART_ALIAS_MS = 60 * 60_000;
+// (Kept in partMemory, so a reload doesn't lose them: dino 12-16's Tropic Thunder swapped to a spare at 18:21, and after
+// the 18:37 reload his player's status polls asked about the old, removed download and never heard the film was done.)
 function resolvePartId(id) {
   for (let i = 0; i < 5; i++) {
-    const next = partAliases.get(String(id).toLowerCase());
-    if (!next || Date.now() - next.at > PART_ALIAS_MS) break;
-    id = next.to;
+    const next = partMemory.alias(id);
+    if (!next) break;
+    id = next;
   }
   return id;
 }
@@ -4163,8 +4166,7 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     const order = episodeOrder.get(c.hash);
     if (order) orderEpisodes(spare.hash, order.key, order.season);
     if (/^(paused|stopped)/.test(neu.state || '')) await setPaused(spare.hash, false);
-    if (c.fileIndex != null && spare.fileIndex != null) partAliases.set(`${c.hash}-${c.fileIndex}`, { to: `${spare.hash}-${spare.fileIndex}`, at: Date.now() });
-    for (const [k, v] of partAliases) if (Date.now() - v.at > PART_ALIAS_MS) partAliases.delete(k);
+    if (c.fileIndex != null && spare.fileIndex != null) partMemory.setAlias(`${c.hash}-${c.fileIndex}`, `${spare.hash}-${spare.fileIndex}`);
     // The old pick goes, unless someone else wants it too.
     if (old) {
       const others = accounts.torrentWanters(c.hash).filter((id) => id !== user.id);

@@ -103,7 +103,7 @@
       },
       "Smaller fixes for watching": {
         "title": "Mindre rättelser för tittandet",
-        "text": "Avsnitt du redan har går att spela medan nästa laddas ner, Fortsätt titta uppdaterar sig själv, anime behåller sin engelska dubb när en bättre kopia kommer, filmer som webbläsaren inte kan spela direkt fryser inte längre på en långsam uppkoppling, och försenade filmer visar sitt riktiga premiärdatum."
+        "text": "Avsnitt du redan har går att spela medan nästa laddas ner, Fortsätt titta uppdaterar sig själv, anime behåller sin engelska dubb när en bättre kopia kommer, filmer som webbläsaren inte kan spela direkt fryser inte längre på en långsam uppkoppling, försenade filmer visar sitt riktiga premiärdatum, och en film du startade medan den laddades ner fortsätter spelas när Lilin uppdateras."
       }
     }
   },

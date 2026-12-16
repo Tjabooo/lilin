@@ -194,8 +194,8 @@ export class PartialStreams {
   // assist = a PlayheadService (or null); exportTorrent(hash) = the .torrent (Buffer) from qBittorrent;
   // peersOf(hash) / trackersOf(hash) = what qBittorrent knows, to get playhead going quickly.
   constructor({ qbit, post, filePath, finalPath = filePath, isVideo, start, probe = probeInput, log = console,
-    assist = null, exportTorrent = null, peersOf = null, trackersOf = null }) {
-    Object.assign(this, { qbit, post, filePath, finalPath, isVideo, start, probe, log, assist, exportTorrent, peersOf, trackersOf });
+    assist = null, exportTorrent = null, peersOf = null, trackersOf = null, memory = null }) {
+    Object.assign(this, { qbit, post, filePath, finalPath, isVideo, start, probe, log, assist, exportTorrent, peersOf, trackersOf, memory });
     this.entries = new Map();
     this.torrents = new Map(); // hash -> what Lilin changed, restored when the last viewer leaves
     this.token = crypto.randomBytes(24).toString('hex');
@@ -229,7 +229,11 @@ export class PartialStreams {
     const parsed = parsePartialId(id);
     if (!parsed) throw failure(400, 'Invalid video.');
     const t = await this.torrent(parsed.hash);
-    if (!t) throw failure(404, 'That download no longer exists.');
+    if (!t) {
+      const kept = await this.finishedOnDisk(id, parsed);
+      if (kept) return kept;
+      throw failure(404, 'That download no longer exists.');
+    }
     const files = await this.qbit(`/api/v2/torrents/files?hash=${parsed.hash}`);
     const file = Array.isArray(files) ? files.find((f, i) => (f.index ?? i) === parsed.index) : null;
     if (!file || file.priority === 0 || !this.isVideo(file.name)) throw failure(404, 'This download has no playable video file.');
@@ -245,7 +249,31 @@ export class PartialStreams {
       gone: false, boosted: false, started: false, enoughSince: null, holds: 0, heldMs: 0, restorePriorities: [],
       assist: null, assistTriedAt: 0, assistFailures: 0, merged: null, assisting: null };
     this.entries.set(id, entry);
+    this.memory?.rememberFile(id, { file: entry.file, finalFile: entry.finalFile, name: entry.name, size: entry.size });
     return entry;
+  }
+
+  // A stream this process never saw (a reload started it afresh) whose download has finished and left qBittorrent:
+  // the finished file is still where it went, whole, so the stream carries on from it like a gone, complete entry.
+  async finishedOnDisk(id, parsed) {
+    const rec = this.memory?.fileOf(id);
+    if (!rec) return null;
+    for (const file of [...new Set([rec.finalFile, rec.file].filter(Boolean))]) {
+      const stat = await fs.promises.stat(file).catch(() => null);
+      if (!stat?.isFile() || stat.size !== rec.size) continue;
+      const raced = this.entries.get(id);
+      if (raced) return raced;
+      const entry = { id, hash: parsed.hash, index: parsed.index, file, finalFile: file, name: rec.name, priority: 1, multiFile: false,
+        size: rec.size, layout: { offset: 0, size: rec.size, first: 0, last: 0 }, pieceSize: rec.size, states: [HAVE], statesAt: Date.now(),
+        torrent: null, last: Date.now(), info: null, probing: null, probeFailures: 0, probeError: null,
+        gone: true, boosted: true, started: false, enoughSince: null, holds: 0, heldMs: 0, restorePriorities: [],
+        assist: null, assistTriedAt: 0, assistFailures: 0, merged: null, assisting: null };
+      this.entries.set(id, entry);
+      this.memory.touch(id);
+      this.log.log?.(`[play now] ${rec.name}: carries on from the finished file (its download has left)`);
+      return entry;
+    }
+    return null;
   }
 
   // Asks for fresh piece states at most once a second, however many readers are waiting.
@@ -383,7 +411,7 @@ export class PartialStreams {
   // qBittorrent no longer has this torrent: true when it left finished while someone had it open (it is only marked
   // gone on the next look, and nothing looks while the stream reads a complete file, so look now).
   async leftFinished(id) {
-    const e = this.entries.get(id);
+    const e = this.entries.get(id) || await this.entry(id).catch(() => null);
     if (!e) return false;
     if (!e.gone) await this.refresh(e, { force: true });
     return this.finished(id);
