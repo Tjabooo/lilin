@@ -227,6 +227,8 @@ export async function writer(id) {
   const key = String(w.authors?.[0]?.author?.key || '').match(/OL\d{1,12}A$/)?.[0];
   return key ? spellings(key) : null;
 }
+// What Wikidata calls a writer ("Russian novelist and short story writer (1821–1881)").
+const WRITER = /\b(?:writer|novelist|author|poet|playwright|dramatist|essayist|philosopher|journalist|historian|screenwriter|scholar)\b/i;
 const latin = (n) => /^[\p{Script=Latin}\s.,'’-]+$/u.test(n) && /\p{L}{3}/u.test(n);
 // One Open Library writer: the name English readers know, every Latin spelling of it, and the year they died.
 // The name is Wikidata's English label ("Fyodor Dostoyevsky": Open Library's commonest spelling can be Spanish,
@@ -247,15 +249,48 @@ function spellings(key) {
     const died = Number(String(a.death_date || '').match(/\b(\d{3,4})\b/)?.[1]) || null;
     const own = a.name && latin(a.name) && sameSurname(a.name) ? a.name.replace(/\s+/g, ' ').trim() : null;
     const qid = String(a.remote_ids?.wikidata || '').match(/^Q\d{1,12}$/)?.[0];
-    const en = qid ? await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qid}&props=labels&languages=en&format=json`, 15000)
-      .then((d) => String(d?.entities?.[qid]?.labels?.en?.value || '').replace(/\s+/g, ' ').trim()).catch(() => '') : '';
-    const english = en && latin(en) && en.length < 80 && sameSurname(en) ? en : null;
+    // Wikidata not answering (it rate-limits: 429) fails the lookup, so it's asked again later rather than the
+    // fallback spelling kept for a month ("Fiodor Dostoievski", ebi 12-16).
+    const en = qid ? await englishLabel(qid) : '';
+    let english = en && latin(en) && en.length < 80 && sameSurname(en) ? en : null;
+    // No Wikidata link (Open Library has duplicate records: Dostoyevsky is also "Fiodor Dostoievski" and "Fyodor
+    // Dostoevsky", ebi 12-16): Wikidata's search for the name, its first writer sharing the surname.
+    const ask = own || (common ? all.find((n) => norm(n) === common) || common : '');
+    if (!english && ask) {
+      const hits = await getJson(`https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(ask)}&language=en&uselang=en&type=item&limit=7&format=json`, 15000)
+        .then((d) => d?.search || []);
+      const hit = hits.find((h) => WRITER.test(String(h.description || '')) && typeof h.label === 'string' && latin(h.label) && h.label.length < 80 && sameSurname(h.label));
+      if (hit) english = hit.label.replace(/\s+/g, ' ').trim();
+    }
     return { name: english || own || (common ? all.find((n) => norm(n) === common) || common : a.name || null), names: english ? [...new Set([english, ...names])] : names, died };
   });
 }
 
+// Wikidata English labels, up to 50 to a request: one request per writer got Lilin rate-limited at a front page's worth.
+const labelWait = new Map(); // qid → [{ ok, no }]
+let labelTimer = null;
+function englishLabel(qid) {
+  return new Promise((ok, no) => {
+    if (!labelWait.has(qid)) labelWait.set(qid, []);
+    labelWait.get(qid).push({ ok, no });
+    if (labelWait.size >= 50) flushLabels(); else labelTimer ||= setTimeout(flushLabels, 200);
+  });
+}
+async function flushLabels() {
+  clearTimeout(labelTimer); labelTimer = null;
+  const batch = [...labelWait].slice(0, 50);
+  for (const [q] of batch) labelWait.delete(q);
+  if (labelWait.size) labelTimer = setTimeout(flushLabels, 200);
+  try {
+    const d = await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${batch.map(([q]) => q).join('|')}&props=labels&languages=en&format=json`, 20000);
+    if (!d?.entities) throw new Error('no entities');
+    for (const [q, ws] of batch) { const v = String(d.entities[q]?.labels?.en?.value || '').replace(/\s+/g, ' ').trim(); ws.forEach((w) => w.ok(v)); }
+  } catch (e) { for (const [, ws] of batch) ws.forEach((w) => w.no(e)); }
+}
+
 // Writers' English names by Open Library author key, kept in the database (30 days; a miss for a day): a search hit
 // says whatever its edition said ("Fiódor Dostoievski", "Фёдор Достоевский"), the card says "Fyodor Dostoyevsky".
+// Keys carry the lookup's version ("v3|OL22242A"): a better lookup asks every writer again.
 const NAME_TTL = 30 * 24 * HOUR;
 let namesReady = false;
 function namesDb() {
@@ -270,7 +305,7 @@ let running = 0;
 function knownName(key) {
   let hit = known.get(key);
   if (!hit) {
-    try { const r = namesDb().prepare('SELECT name, at FROM book_writers WHERE key = ?').get(key); if (r) known.set(key, hit = { name: r.name, at: r.at }); } catch { /* no database: Open Library's spelling */ }
+    try { const r = namesDb().prepare('SELECT name, at FROM book_writers WHERE key = ?').get(`v3|${key}`); if (r) known.set(key, hit = { name: r.name, at: r.at }); } catch { /* no database: Open Library's spelling */ }
   }
   return hit && Date.now() - hit.at < (hit.name ? NAME_TTL : 24 * HOUR) ? hit : null;
 }
@@ -288,7 +323,8 @@ function pump() {
     spellings(key).then((w) => w?.name || null, () => undefined).then((name) => {
       if (name !== undefined) {
         known.set(key, { name, at: Date.now() });
-        try { namesDb().prepare('INSERT INTO book_writers (key, name, at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET name = excluded.name, at = excluded.at').run(key, name, Date.now()); } catch { /* kept in memory */ }
+        try { namesDb().prepare('INSERT INTO book_writers (key, name, at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET name = excluded.name, at = excluded.at')
+          .run(`v3|${key}`, name, Date.now()); } catch { /* kept in memory */ }
       }
       asking.delete(key); running--; done(); pump();
     });
