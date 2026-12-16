@@ -447,6 +447,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return tile(b, {
       onClick: () => openBook(b),
       meta: placeLine(b),
+      metaCls: placeLine(b) ? 'is-place' : '', // your place shows everywhere; the rating hides in a phone's library grid
       badge: badge ? h('b', { class: 'bk-pos' }, badge) : null,
       progress: b.progress && b.progress.percent >= 1 && !b.progress.done ? bar(b.progress.percent) : null,
     });
@@ -534,7 +535,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (sort === 'author') items = [...items].sort((a, b) => authorOf(a).localeCompare(authorOf(b), locale) || titleOf(a).localeCompare(titleOf(b), locale));
     const input = h('input', { class: 'bk-filter', type: 'search', placeholder: T('Filter your books'), value: filter, 'aria-label': T('Filter your books'), 'data-keep': 'filter',
       oninput: (e) => { filter = e.target.value; render(); } });
-    kids.push(h('section', { class: 'bk-section' },
+    kids.push(h('section', { class: 'bk-section bk-lib' },
       h('div', { class: 'bk-tools' },
         h('h3', { class: 'bk-h3' }, T('Library'), h('span', { class: 'bk-count' }, String(lib.books.length))),
         h('label', { class: 'bk-filter-wrap' }, svg('search'), input),
@@ -698,7 +699,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // and every genre as chips. Everything comes from the one /api/books/catalogue answer.
 
   // A book tile: the cover, title and author, with optional library badges and reading progress.
-  function tile(c, { onClick = () => openWork(c), meta, badge = null, progress = null, here = false } = {}) {
+  function tile(c, { onClick = () => openWork(c), meta, metaCls = '', badge = null, progress = null, here = false } = {}) {
     const line = meta === undefined ? [stars(c), c.year].filter(Boolean).join(' · ') : meta;
     return h('button', { type: 'button', class: `bk-tile${here ? ' is-here' : ''}`, title: c.title, onclick: onClick, 'aria-current': here ? 'true' : null },
       h('span', { class: 'bk-tile-stage' }, cover(c, 'bk-cover bk-tile-cover'), badge,
@@ -707,7 +708,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       h('span', { class: 'bk-tile-text' },
         h('b', { class: 'bk-tile-title' }, c.title),
         h('span', { class: 'bk-tile-by' }, c.authors?.[0] ? T('by {0}', c.authors[0]) : ' '),
-        line ? h('span', { class: 'bk-tile-meta' }, line) : null));
+        line ? h('span', { class: `bk-tile-meta${metaCls ? ` ${metaCls}` : ''}` }, line) : null));
   }
 
   // A shelf that slides sideways: heading on the left, arrows on the right (they grey out at either end).

@@ -1125,3 +1125,42 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   .bk-cont.few .bk-cont-pct { margin-top: 10px; font-size: 13px; }
   .bk-cont.few .bk-cont-go { display: inline-flex; justify-self: start; margin-top: 12px; pointer-events: none; }
 }
+
+/* The library on a phone (ebi 12-16: "revamp the library bit"): the heading and sort share a line with the filter under
+   them, the shelves slide sideways instead of wrapping, and the books sit three to a row like a shelf, so a screen
+   shows two rows of covers instead of one book and a half. Ratings stay on Discover; here only your place shows. */
+@media (max-width: 599px) {
+  .bk-lib .bk-tools { flex-wrap: wrap; gap: 10px; margin-bottom: var(--s3); }
+  .bk-lib .bk-tools .bk-h3 { flex: 1 1 auto; min-width: 0; }
+  .bk-section.bk-lib .bk-tools > :is(.bk-sort, .ph-sel) { order: 2; flex: none; height: 36px; font-size: 13.5px; }
+  .bk-lib .bk-tools > .bk-sort { padding: 0 12px; }
+  .bk-lib .bk-filter-wrap { order: 3; flex: 1 1 100%; max-width: none; }
+  .bk-lib .bk-filter { height: 42px; font-size: 15px; }
+  .bk-lib .bk-shelves { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter, 16px) * -1) var(--s3);
+    padding: 2px var(--gutter, 16px); scroll-padding-inline: var(--gutter, 16px); }
+  .bk-lib .bk-shelves::-webkit-scrollbar { display: none; }
+  .bk-lib .bk-gchip { flex: none; min-height: 34px; padding: 0 13px; font-size: 13px; }
+  .bk-lib .bk-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; }
+  .bk-lib .bk-tile { gap: 6px; }
+  .bk-lib .bk-tile > .bk-bar { order: 0; margin: 0; } /* your place right under the cover */
+  .bk-lib .bk-tile-text { gap: 2px; }
+  .bk-lib .bk-tile-title { font-size: 13px; line-height: 1.25; }
+  .bk-lib .bk-tile-by { font-size: 11.5px; }
+  .bk-lib .bk-tile-meta { font-size: 11px; }
+  .bk-lib .bk-tile-meta:not(.is-place) { display: none; }
+  .bk-lib .bk-tile .bk-pos { top: 5px; left: 5px; }
+  /* a series in the same three-across grid: a cover-shaped box with the covers fanned in it */
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-box { aspect-ratio: 2 / 3; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-title { padding: 10px 9px 0; font-size: 12.5px; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-fan { left: 0; width: 100%; height: 62%; bottom: -10%; transform: none; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-cover { width: 46%; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-fan > :nth-child(1) { left: 4%; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-fan > :nth-child(2) { left: 27%; bottom: 8%; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-fan > :nth-child(3) { right: 4%; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-fan[data-n="1"] > :nth-child(1) { left: 27%; bottom: 8%; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-fan[data-n="2"] > :nth-child(1) { left: 12%; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-fan[data-n="2"] > :nth-child(2) { left: auto; right: 12%; bottom: 4%; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-mark { width: 30px; height: 30px; margin-top: -15px; font-size: 11px; }
+  .bk-lib .bk-tiles > .bk-coll .bk-coll-cap { max-width: 100%; font-size: 11.5px; }
+}
+
