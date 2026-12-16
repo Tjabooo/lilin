@@ -119,7 +119,7 @@ def drop_furniture(pages):
 
 
 def build_blocks(pages):
-    """Paragraphs and headings in order: [('h1'|'h2'|'p', html, text)]."""
+    """Paragraphs and headings in order: [('h1'|'h2'|'p', html, text)], their pages (0-based), the number of lines."""
     lines = [l for p in pages for l in p]
     if not lines:
         return [], 0
@@ -165,7 +165,7 @@ def build_blocks(pages):
     if cur:
         paras.append(cur)
 
-    blocks = []
+    blocks, bpages = [], []
     for p in paras:
         text = fix_ocr(unmojibake(mend_inline(join_text([l['text'] for l in p]))))
         markup = fix_ocr(unmojibake(mend_inline(join_text([l['html'] for l in p]))))
@@ -177,6 +177,7 @@ def build_blocks(pages):
             continue
         if SEPARATOR.fullmatch(text):
             blocks.append(('sep', '', text))
+            bpages.append(p[0]['page'])
             continue
         size = max(l['size'] for l in p)
         short = len(p) <= 3 and len(text) <= 120
@@ -197,10 +198,11 @@ def build_blocks(pages):
         if kind in ('h2', 'h3') and chapterish(text):
             kind = 'h1' if re.match(r'(?i)^(part|book)\b', text) else 'h2'
         blocks.append((kind, markup, text))
+        bpages.append(p[0]['page'])
     # A "Contents" heading whose list was the dot-leader lines dropped above has nothing left under it.
-    blocks = [b for i, b in enumerate(blocks) if not (b[0] != 'p' and re.fullmatch(r'(?i)(table of )?contents', b[2].strip())
-                                                      and (i + 1 == len(blocks) or blocks[i + 1][0] in ('h1', 'h2')))]
-    return blocks, len(lines)
+    keep = [not (b[0] != 'p' and re.fullmatch(r'(?i)(table of )?contents', b[2].strip())
+                 and (i + 1 == len(blocks) or blocks[i + 1][0] in ('h1', 'h2'))) for i, b in enumerate(blocks)]
+    return [b for b, k in zip(blocks, keep) if k], [pg for pg, k in zip(bpages, keep) if k], len(lines)
 
 
 def title_case(text):
@@ -363,6 +365,100 @@ def join_text(parts):
             out += ' ' + t
     out = re.sub(r'</i>(\s*)<i>', r'\1', out)
     return re.sub(r'</b>(\s*)<b>', r'\1', out)
+
+
+def outline_key(t):
+    return re.sub(r'[^a-z0-9]+', ' ', t.lower()).strip()
+
+
+def chapters_from_outline(blocks, bpages, toc, pages_count):
+    """Chapters from the PDF's own outline (bookmarks), when it has a real one: the publisher's chapter list with
+    pages is surer than headings guessed from font sizes (The Stranger's "II"-"VI" sat at page tops and were missed).
+    Each entry starts at its heading on its page (or that page's first block); entries that start at the same place
+    share a chapter ("Part One · I"). None when the outline is missing, junk or too thin to trust."""
+    entries = [(lvl, str(t).strip(), int(pg)) for lvl, t, pg, *_ in (toc or []) if str(t).strip() and 1 <= int(pg) <= pages_count]
+    if not entries or not blocks:
+        return None
+    # The book's own contents page is dropped from the text (build_blocks): its entry too.
+    entries = [e for e in entries if not re.fullmatch(r'(table of )?contents', outline_key(e[1]))]
+    if not entries:
+        return None
+    # The outline's top levels: a deep outline (sections inside chapters) is split at its first two levels only. A
+    # lone top entry wrapping everything (Lolita's "Lolita (Vladimir Nabokov)" over Part One/Two over 1, 2, 3…) doesn't
+    # count as a level.
+    top = min(l for l, _, _ in entries)
+    while sum(1 for l, _, _ in entries if l == top) == 1 and any(l > top for l, _, _ in entries):
+        top += 1
+    entries = [e for e in entries if top - 1 <= e[0] <= top + 1]
+    titles = [outline_key(t) for _, t, _ in entries]
+    if len(entries) < 3 or len(entries) > max(8, pages_count * 0.6) or sum(1 for t in titles if re.fullmatch(r'(page )?\d+', t)) > len(entries) * 0.5 and not any(re.fullmatch(r'(part|book|chapter) .+', t) for t in titles):
+        return None
+    pages = [pg for _, _, pg in entries]
+    if any(b < a for a, b in zip(pages, pages[1:])):
+        return None  # out of order: not a reading-order outline
+    # Where each entry starts: its own heading on its page, else the first block on that page.
+    starts, last = [], 0
+    for (_, t, pg), key in zip(entries, titles):
+        on_page = [i for i in range(last, len(blocks)) if bpages[i] == pg - 1]
+        if not on_page:
+            later = [i for i in range(last, len(blocks)) if bpages[i] >= pg - 1]
+            if not later:
+                break
+            on_page = later[:1]
+        hit = next((i for i in on_page if blocks[i][0] != 'p' and outline_key(blocks[i][2]) == key), None)
+        if hit is None:
+            hit = next((i for i in on_page if outline_key(blocks[i][2]) == key or outline_key(blocks[i][2]).startswith(key + ' ')), None)
+        start = hit if hit is not None else on_page[0]
+        starts.append((max(start, last), t))
+        last = max(start, last)
+    if len(starts) < 3:
+        return None
+    # A numbered chapter the outline skipped (Lolita's Part Two goes 1, 2, 4): its heading line in the text between.
+    def num(t):
+        k = outline_key(t)
+        if re.fullmatch(r'\d{1,3}', k):
+            return int(k)
+        if re.fullmatch(r'[ivxlc]{1,7}', k):
+            v = {'i': 1, 'v': 5, 'x': 10, 'l': 50, 'c': 100}
+            return sum(-v[a] if v[a] < v.get(b, 0) else v[a] for a, b in zip(k, k[1:] + ' '))
+        return None
+    filled = []
+    for (a, t), (b, u) in zip(starts, starts[1:] + [(len(blocks), '')]):
+        filled.append((a, t))
+        na, nb = num(t), num(u)
+        if na is None or nb is None or not (na + 1 < nb <= na + 4):
+            continue
+        roman = not outline_key(t).isdigit()
+        for n in range(na + 1, nb):
+            want = str(n) if not roman else next(r for r in ('i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx').split() if num(r) == n) if n <= 20 else None
+            hit = next((i for i in range(a + 1, b) if want and outline_key(blocks[i][2]) == want and len(blocks[i][2]) < 12), None)
+            if hit is not None:
+                filled.append((hit, want.upper() if roman else want))
+                a = hit
+    starts = sorted(filled, key=lambda x: x[0])
+    # Entries that start at one place (a part page that is also its first chapter's): one chapter, both names.
+    merged = []
+    for start, t in starts:
+        if merged and merged[-1][0] == start:
+            merged[-1] = (start, f'{merged[-1][1]} · {t}')
+        else:
+            merged.append((start, t))
+    chapters = []
+    if merged[0][0] > 0:
+        chapters.append(('Opening', blocks[:merged[0][0]]))
+    for (a, t), (b, _) in zip(merged, merged[1:] + [(len(blocks), '')]):
+        if b > a:
+            chapters.append((t[:120], blocks[a:b]))
+    # A bare part page ("Part One" alone, its first chapter on the next page) opens that chapter: "Part One · I".
+    folded = []
+    for name, bl in chapters:
+        if folded and folded[-1][2]:
+            pname, pbl, _ = folded.pop()
+            name, bl = f'{pname} · {name}', pbl + bl
+        bare = re.match(r'(?i)^(part|book)\b', name) and ' · ' not in name and sum(len(b[2]) for b in bl) < 200
+        folded.append((name, bl, bare))
+    chapters = [(n, bl) for n, bl, _ in folded]
+    return chapters if len(chapters) >= 3 else None
 
 
 def chapters_from(blocks, toc, pages_count, title):
@@ -535,12 +631,12 @@ def main(argv):
         print('No text layer to convert (a scanned book needs OCR).', file=sys.stderr)
         return 3
     DICT.update(load_dictionary())
-    blocks, _ = build_blocks(pages)
+    blocks, bpages, _ = build_blocks(pages)
     meta = doc.metadata or {}
     title = opts.get('--title') or (meta.get('title') or '').strip() or re.sub(r'\.pdf$', '', src.rsplit('/', 1)[-1], flags=re.I)
     author = opts.get('--author') or (meta.get('author') or '').strip()
     lang = opts.get('--lang') or 'en'
-    chapters = chapters_from(blocks, doc.get_toc(), doc.page_count, title)
+    chapters = chapters_from_outline(blocks, bpages, doc.get_toc(), doc.page_count) or chapters_from(blocks, doc.get_toc(), doc.page_count, title)
     write_epub(dest, title, author, lang, chapters, cover_of(doc))
     # How clean the text came out: the share of lower-case words the dictionary doesn't know (typos, joined words).
     words = [w for _, t in ((k, x) for k, _, x in blocks) for w in re.findall(r"\b[a-z]{3,}\b", t)]
