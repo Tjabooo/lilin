@@ -2404,7 +2404,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
   if (lift) background = true; // nobody waits on it: no cold start, and it yields to first watches
   // Dubbed: dual-audio releases only, anime only. The choice is remembered for the player.
   const dub = Boolean(animeCtx && !upgrade && body.dub === true);
-  if (animeCtx && !upgrade && typeof body.dub === 'boolean' && !body.dubCompanion) rememberDub(user, type, tmdbId, dub);
+  if (animeCtx && !upgrade && typeof body.dub === 'boolean' && !body.dubCompanion && !body.asServer) rememberDub(user, type, tmdbId, dub);
   // Running time (minutes, a film's or an episode's): Best Quality checks a pick can play while it downloads.
   const runtime = Number(type === 'tv' ? details.episode_run_time?.[0] || details.last_episode_to_air?.runtime : details.runtime) || null;
   const want = { ...downloadWant(user, body, { background, viewer }), runtime, ...(remuxOk ? { remuxOk } : {}),
@@ -2416,6 +2416,10 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     Object.assign(want, { profile: 'save', screen: 'hd', maxBytes: want.maxBytes > 0 ? Math.min(want.maxBytes, cap) : cap });
   }
   const documentary = (details.genres || []).some((g) => g.id === 99);
+  // An owner's "Download without playing" (title ⋯, card peek): the server's download, not theirs (ebi 2026-12-16).
+  // Nobody's torrent (accounts.systemTorrent + SERVER_TAG, like Live TV picks): its files land in no library,
+  // Downloads says "Started by the server" and Activity "Lilin started downloading".
+  const forServer = Boolean(body.asServer && user.isOwner && !upgrade && !lift);
   const id = smart.startSmartJob({
     type, title, year, tmdbId, season: seasonNo, episodes: upgrade || !episodes?.length ? null : episodes, range: !upgrade && range, requester: user.id, subs, anime: upgrade ? null : animeCtx, dub, background, lift,
     liftBytes: thin ? here.bytes : null,
@@ -2424,18 +2428,25 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     want,
     preferAlternative: !upgrade && !animeCtx && details.original_language === 'sv',
     retry: body.retry === true, // a dead pick's second try (deadSwarm): a second dead pick stays
+    forServer,
   }, {
     parseName, magnetFor1337x: torrents.magnetFor1337x, titleTwin: () => tvTitleTwin(title, tmdbId),
     // Someone is waiting to watch: the sites that answer quickly decide (torrents.js, quick).
     // (opts: what settles a search, how long the slower sites may take: smart-download.js)
     searchTorrents: (q, t, opts = {}) => torrents.searchTorrents(q, t, { documentary, quick: !background && !upgrade, good: opts.good, wait: opts.wait, hurry: opts.hurry }),
-    alternative: upgrade || animeCtx ? null : svtAlternative(user, { type, title, originalTitle: original, year, tmdbId }),
-    addDownload: async (opts) => { const added = await addDownload({ ...opts, user, film, show }); if (added?.hash) { onAdded?.(added.hash); if (!body.retry) rememberPick(added.hash, user.id, body); } return added; },
-    coldStart: background || !coldStarts ? null : (start) => coldStarts.register({ ...start, userId: user.id, runtime: type === 'tv' ? runtime || 45 : runtime, title, tmdbId }),
+    alternative: upgrade || animeCtx || forServer ? null : svtAlternative(user, { type, title, originalTitle: original, year, tmdbId }),
+    addDownload: async (opts) => {
+      const early = forServer && accounts.magnetHash(opts.link);
+      if (early) accounts.systemTorrent(early, opts.name);
+      const added = await addDownload({ ...opts, ...(forServer ? { user: null, tags: SERVER_TAG } : { user }), film, show });
+      if (added?.hash) { if (forServer) accounts.systemTorrent(added.hash, opts.name); onAdded?.(added.hash); if (!body.retry) rememberPick(added.hash, user.id, body); }
+      return added;
+    },
+    coldStart: background || forServer || !coldStarts ? null : (start) => coldStarts.register({ ...start, userId: user.id, runtime: type === 'tv' ? runtime || 45 : runtime, title, tmdbId }),
     wantSubtitles: (link, list, name) => { subtitles.wantSubtitles(link, list, name); setTimeout(checkSubtitleWants, 30_000); },
-    filmHave: () => filmHave(tmdbId, user, want.quality, { dub, onTheWay: Boolean(lift) }), freeBytes: freeBytesFor,
+    filmHave: () => filmHave(tmdbId, user, want.quality, { dub, onTheWay: Boolean(lift), forServer }), freeBytes: freeBytesFor,
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
-    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, user, ctx, { dub, tmdbId }),
+    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, forServer ? null : user, ctx, { dub, tmdbId }),
     trimPack: (link, n, owned, ctx, opts = {}) => trimSeasonPack(link, n, owned, { ctx, only: opts.only ?? null }), removePack: removeNewPack,
     reopenPack: (link, n, owned, ctx) => reopenPack(link, n, owned, { ctx, key: shows.showKey(title) }),
     torrentsHere: async () => new Set((await qbit('/api/v2/torrents/info')).map((t) => t.hash.toLowerCase())),
@@ -2444,8 +2455,8 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     log: (msg) => console.log(msg),
   });
   // An anime: its English dub is fetched alongside and added to these episodes as an audio track (dub-graft.js).
-  if (animeCtx && !dub && !upgrade && !lift && !body.dubCompanion && !body.retry) queueDubFetch(user, { type, tmdbId, season: seasonNo, episodes: episodes?.length ? episodes : null, range });
-  return { id, title, type, season: seasonNo, episodes: upgrade ? null : episodes, upgrade: Boolean(upgrade || lift) };
+  if (animeCtx && !dub && !upgrade && !lift && !body.dubCompanion && !body.retry) queueDubFetch(user, { type, tmdbId, season: seasonNo, episodes: episodes?.length ? episodes : null, range, ...(forServer ? { asServer: true } : {}) });
+  return { id, title, type, season: seasonNo, episodes: upgrade ? null : episodes, upgrade: Boolean(upgrade || lift), forServer };
 }
 // The best copy of this film here, for someone who can watch it ({ quality: "1080p", bytes }: the biggest one of the
 // best quality); 409 when it isn't here or is already 4K.
@@ -2925,7 +2936,7 @@ async function freeBytesFor(type) {
 // quality: an exact resolution was asked for (Advanced). A copy in another resolution doesn't count:
 // the new one becomes a version of the film (versions.js).
 // onTheWay: only whether a copy is still downloading (a sharper copy of a film that's here: smart-download.js lift).
-async function filmHave(tmdbId, user, quality = null, { dub = false, onTheWay = false } = {}) {
+async function filmHave(tmdbId, user, quality = null, { dub = false, onTheWay = false, forServer = false } = {}) {
   const items = onTheWay ? null : await libraryVisibleItems(await scanLibrary(), user);
   if (items?.length) {
     const ids = await shows.filmInfo(items.map((i) => ({ ...i, mediaKey: accounts.mediaKey(i.full) })), null);
@@ -2937,6 +2948,7 @@ async function filmHave(tmdbId, user, quality = null, { dub = false, onTheWay = 
       if (!dub || hasDubAudio(i.full) || await probeEnglish(i.full)) matches.push(i);
     }
     if (matches.some((i) => mine.has(accounts.mediaKey(i.full)))) return 'library';
+    if (matches.length && forServer) return 'server'; // the server's download: nobody's library gets it
     if (matches.length) {
       for (const i of matches) accounts.addEntry(user.id, accounts.mediaKey(i.full), 'added');
       return 'server';
@@ -2948,7 +2960,7 @@ async function filmHave(tmdbId, user, quality = null, { dub = false, onTheWay = 
     && (!onTheWay || Number(t.progress) < 1));
   if (!active) return null;
   accounts.recordTorrent(active.hash, torrentOwner(active), active.name);
-  accounts.requestTorrent(active.hash, user.id, active.name);
+  if (!forServer) accounts.requestTorrent(active.hash, user.id, active.name);
   return 'downloading';
 }
 
@@ -3678,7 +3690,10 @@ const isPickTorrent = (t) => Boolean(tvPicks?.ownsHash(t.hash)) || String(t.tags
 // A first-time watch's spare release (cold-start.js) is nobody's until it takes over.
 const RACE_TAG = 'lilin-race';
 const isRaceTorrent = (t) => String(t.tags || '').split(',').some((tag) => tag.trim() === RACE_TAG);
-const torrentOwner = (t) => accounts.torrentRow(t.hash)?.user_id ?? (isPickTorrent(t) || isRaceTorrent(t) ? null : accounts.userFromTags(t.tags) ?? accounts.ownerUser()?.id ?? null);
+// An owner's "Download without playing": the server's own download (startSmartFor forServer), nobody's.
+const SERVER_TAG = 'lilin-server';
+const isServerTorrent = (t) => String(t.tags || '').split(',').some((tag) => tag.trim() === SERVER_TAG);
+const torrentOwner = (t) => accounts.torrentRow(t.hash)?.user_id ?? (isPickTorrent(t) || isRaceTorrent(t) || isServerTorrent(t) ? null : accounts.userFromTags(t.tags) ?? accounts.ownerUser()?.id ?? null);
 
 // The user's own downloads; `all` (the owner only) lists everyone's, with whose each one is.
 // An SVT Play copy in the shape of a torrent, so every client's download views just show it.
@@ -7594,9 +7609,10 @@ async function handleApi(req, res, url) {
   // ---- Download: one command for a film, a season or some episodes (see smart-download.js) ----
   if (p === '/api/downloads/smart' && req.method === 'POST') {
     const body = await readJson(req);
-    const { id, title, type, season: seasonNo, episodes, upgrade } = await startSmartFor(user, body, { viewer: await viewerOf(req, user, body) });
-    activity.record(req, upgrade ? 'upgrade' : 'download', type === 'tv'
-      ? `${title} season ${seasonNo}${episodes?.length ? `, ${episodes.length === 1 ? `episode ${episodes[0]}` : `${episodes.length} episodes`}` : ''}` : title);
+    const { id, title, type, season: seasonNo, episodes, upgrade, forServer } = await startSmartFor(user, body, { viewer: await viewerOf(req, user, body) });
+    // The server's download (an owner's Download without playing) is Lilin's line in Activity, not theirs.
+    activity.record(forServer ? SYSTEM : req, upgrade ? 'upgrade' : 'download', type === 'tv'
+      ? `${title} season ${seasonNo}${episodes?.length ? `, ${episodes.length === 1 ? `episode ${episodes[0]}` : `${episodes.length} episodes`}` : ''}` : title, forServer ? { user: 'Lilin' } : {});
     return sendJson(res, 202, { id });
   }
   if ((m = p.match(/^\/api\/downloads\/smart\/([a-f0-9]{12})$/))) {
@@ -9113,7 +9129,7 @@ function claimCompletedTorrents(torrents) {
       let row = accounts.torrentRow(t.hash);
       if (deletingDownloads.has(t.hash.toLowerCase())) continue;
       if (!row) {
-        accounts.recordTorrent(t.hash, isPickTorrent(t) ? null : accounts.userFromTags(t.tags) ?? accounts.ownerUser()?.id ?? null, t.name);
+        accounts.recordTorrent(t.hash, isPickTorrent(t) || isServerTorrent(t) ? null : accounts.userFromTags(t.tags) ?? accounts.ownerUser()?.id ?? null, t.name);
         row = accounts.torrentRow(t.hash);
       }
       if (tvPicks?.ownsHash(t.hash)) await notePickFiles(t);

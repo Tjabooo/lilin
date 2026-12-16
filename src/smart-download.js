@@ -355,6 +355,8 @@ async function runFilm(job, spec, deps) {
   const lift = spec.lift || null;
   const have = await deps.filmHave?.();
   if (lift && have === 'downloading') return done(job, 'queued', 'A copy of this film is already on its way.');
+  if (spec.forServer && (have === 'library' || have === 'server')) return done(job, 'have', 'Already on the server.');
+  if (spec.forServer && have === 'downloading') return done(job, 'queued', 'Already downloading on the server.');
   if (lift) { /* it's here on purpose */ } else if (have === 'library') return done(job, 'have', 'Already in your library.');
   if (have === 'server') return done(job, 'have', 'It was already on the server, so it’s in your library now.');
   if (have === 'downloading') return done(job, 'queued', 'Already on its way.');

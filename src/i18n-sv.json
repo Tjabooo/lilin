@@ -40,6 +40,8 @@
  "Airing today": "Sänds idag",
  "Already in your library.": "Finns redan i ditt bibliotek.",
  "Already on its way.": "Redan på väg.",
+ "Already on the server.": "Finns redan på servern.",
+ "Already downloading on the server.": "Laddas redan ner på servern.",
  "Apple TV can only play MP4 or MOV files this way, and this one is {0}.": "Apple TV kan bara spela MP4- eller MOV-filer på det här sättet, och den här är {0}.",
  "Apple TV can’t show separate subtitle files over AirPlay. Play it here on the phone instead, or use a smart TV.": "Apple TV kan inte visa separata undertextfiler via AirPlay. Spela på telefonen i stället, eller använd en smart-TV.",
  "Apple TV support needs pyatv. Run “pip install pyatv” on the server, then restart.": "Stöd för Apple TV kräver pyatv. Kör ”pip install pyatv” på servern och starta om.",

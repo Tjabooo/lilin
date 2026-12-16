@@ -1055,6 +1055,7 @@ export default {
   "Finding the best copy…": "Letar efter den bästa kopian…",
   "{0}: upgrading season {1}": "{0}: uppgraderar säsong {1}",
   "{0} is on its way. It’ll be ready to watch soon.": "{0} är på väg. Snart kan du titta.",
+  "The server is downloading {0}.": "Servern laddar ner {0}.",
   "download": "nedladdning",
   "downloads": "nedladdningar",
   "Downloading · {0}": "Laddar ner · {0}",

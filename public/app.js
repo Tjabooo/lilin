@@ -1483,7 +1483,7 @@ function quickAction(t) {
 const ownerDownloads = () => Boolean(state.me?.isOwner) && !viewAsUi.viewing() && canGet();
 function cardDownload(t) {
   if (!t?.id || !['movie', 'tv'].includes(t.type) || !ownerDownloads() || cardUnreleased(t)) return null;
-  if (t.type === 'movie') return { label: T('Download'), run: () => quickDownload({ type: 'movie', tmdbId: t.id }, t.title) };
+  if (t.type === 'movie') return { label: T('Download'), run: () => quickDownload({ type: 'movie', tmdbId: t.id, asServer: true }, t.title) };
   return { label: T('Download'), run: (opener) => openQuickDownload(t, opener) };
 }
 async function quickDownload(body, name) {
@@ -1513,6 +1513,7 @@ function openQuickDownload(t, opener) {
   }
   function go(body) {
     closeTopOverlay();
+    body = { ...body, asServer: true }; // the server's download, not the owner's (ebi 2026-12-16)
     quickDownload(body, body.episodes?.length === 1 ? `${t.title} S${body.season}E${body.episodes[0]}` : `${t.title} · ${T('Season {0}', body.season)}`);
   }
   function draw() {
@@ -4378,7 +4379,8 @@ async function runDownloadCommand(body) {
   await loadDownloads();
   patchUnifiedLibrary();
   refreshCommandViews();
-  if (['started', 'partial'].includes(cmd.job?.outcome)) toast(body.upgrade && body.type === 'movie' ? `${cmd.job.title}: ${cmd.job.message}`
+  if (['started', 'partial'].includes(cmd.job?.outcome) && body.asServer && cmd.job.type !== 'tv') toast(T('The server is downloading {0}.', cmd.job.title));
+  else if (['started', 'partial'].includes(cmd.job?.outcome)) toast(body.upgrade && body.type === 'movie' ? `${cmd.job.title}: ${cmd.job.message}`
     : body.upgrade ? T('{0}: upgrading season {1}', cmd.job.title, cmd.job.season) : cmd.job.type === 'tv' ? `${cmd.job.title}: ${cmd.job.message}` : T('{0} is on its way. It’ll be ready to watch soon.', cmd.job.title));
   return cmd;
 }
@@ -4566,7 +4568,8 @@ function filmActions(t, { stateOf = () => titleState(t) } = {}) {
     } catch (err) { status.textContent = err.message; } finally { playing = false; root._update(); }
   });
   let adding = false;
-  const start = () => { if (get.getAttribute('aria-disabled') !== 'true') runDownloadCommand(body()); };
+  // The owner's Download without playing is the server's download (asServer: nobody's library, "Started by the server").
+  const start = () => { if (get.getAttribute('aria-disabled') !== 'true') runDownloadCommand({ ...body(), ...(ownerDownloads() ? { asServer: true } : {}) }); };
   root.download = () => get.click(); // the owner's ⋯ Download without playing
   get.addEventListener('click', async () => {
     if (get.getAttribute('aria-disabled') === 'true') return;
