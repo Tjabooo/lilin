@@ -1,4 +1,13 @@
 {
+  "2026-12-16-comics-descriptions": {
+    "title": "Bättre seriebeskrivningar",
+    "items": {
+      "One kind of description for every series": {
+        "title": "Samma sorts beskrivning för varje serie",
+        "text": "En seriesida visar nu beskrivningen från AniList, eller från MangaUpdates eller MangaDex för mindre kända titlar, i stället för det läskällan råkade skriva. Anteckningar, källhänvisningar och länklistor tas bort, så du får själva handlingen."
+      }
+    }
+  },
   "2026-12-16-privacy-live-status": {
     "title": "Tydligare inställningar för aktivitet just nu",
     "items": {

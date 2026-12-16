@@ -1525,7 +1525,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       }, a.chapters != null ? [a.source, T('{0} chapters', a.chapters)].join(' · ') : a.source))));
     if (s.error && !d) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, s.error), h('button', { type: 'button', class: 'chip', onclick: () => { s.error = null; s.render(); loadSheet(s); } }, T('Try again'))));
     const searching = !d && !s.error && h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), s.id ? T('Loading the series…') : T('Finding it on your sources…'));
-    const descText = chart?.desc ? plainDesc(chart.desc) : d ? meta.text : '';
+    // One description for every series: AniList's (else MangaUpdates', else MangaDex's) once the series loads; the
+    // chart card's or the source's own only when none of them has one (ebi 12-16).
+    const descText = (d?.series.blurb && plainDesc(d.series.blurb)) || (chart?.desc ? plainDesc(chart.desc) : d ? meta.text : '');
     const tags = chart?.desc ? (chart.genres || []).map((g) => T(g)) : d ? d.series.genres.slice(0, 12) : [];
     if (d || chart?.desc) {
       if (tags.length) kids.push(h('ul', { class: 'mg-genres' }, tags.map((g) => h('li', {}, g))));

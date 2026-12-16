@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-comics-descriptions",
+  "date": "2026-12-16",
+  "title": "Better comic descriptions",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "One kind of description for every series",
+      "text": "A series page now shows the description from AniList, or from MangaUpdates or MangaDex for lesser-known titles, instead of whatever the reading source wrote. Notes, source credits and link lists are left out, so you get the story."
+    }
+  ]
+},
+{
   "id": "2026-12-16-privacy-live-status",
   "date": "2026-12-16",
   "title": "Clearer live activity settings",

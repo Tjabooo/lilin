@@ -205,3 +205,14 @@ test('book pages: the print margin on each side is found, art to the edge is not
   for (const y of [60, 80]) for (let x = 3; x < 8; x++) bubble[y * w + x] = 0;
   assert.deepEqual(pageMargins(bubble, w, h).left, 0.02);
 });
+
+test('series descriptions keep the story and drop notes, sources and links', async () => {
+  const { cleanBlurb, goodBlurb } = await import('../src/manga-blurb.js');
+  assert.equal(cleanBlurb('Two boys and a fujoshi.\n\n**Note**: Won the Silver Award in [the 14th award](https://x.jp).'), 'Two boys and a fujoshi.');
+  assert.equal(cleanBlurb('A hunter rises.<br><br>(Source: Yen Press)'), 'A hunter rises.');
+  assert.equal(cleanBlurb('An &quot;arrogant&quot; director.<br>\n<br>\n<i>Notes: Includes one-shots.</i>'), 'An "arrogant" director.');
+  assert.equal(cleanBlurb('A comedy.\n___\n**Alt Official Raw:** [AC.QQ](https://ac.qq.com/x)'), 'A comedy.');
+  assert.equal(cleanBlurb('Story *here*.\n\n[Original Manhua](https://manga.bilibili.com/detail/mc1)\n\n**Official Translations:**\n[English](https://x)'), 'Story here.');
+  assert.equal(cleanBlurb('[Original Webtoon](https://ac.qq.com/x)'), '');
+  assert.equal(goodBlurb('A comedy about two ordinary high school boys.'), null);
+});

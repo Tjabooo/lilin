@@ -15,6 +15,7 @@ import { Readable } from 'node:stream';
 import { database, userById, restrictedIds, isRestricted } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { niceTitle } from './comic-titles.js';
+import { cleanBlurb, goodBlurb, mangaUpdatesBlurb, mangaDex } from './manga-blurb.js';
 
 const MIN = 60000;
 const DAY_MS = 86400000;
@@ -306,7 +307,11 @@ const db = () => {
       CREATE TABLE IF NOT EXISTS manga_facts (manga_id INTEGER PRIMARY KEY, year INTEGER, score REAL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS manga_shelf_hide (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));`);
     // Misses are looked up again once per start (matching gets better: other names since 12-14).
-    d.exec('DELETE FROM manga_facts WHERE year IS NULL AND score IS NULL');
+    // blurb: the series' description from AniList, MangaUpdates or MangaDex (ebi 12-16); every row looks again once.
+    if (!d.prepare('PRAGMA table_info(manga_facts)').all().some((c) => c.name === 'blurb')) {
+      d.exec('ALTER TABLE manga_facts ADD COLUMN blurb TEXT; ALTER TABLE manga_facts ADD COLUMN blurb_src TEXT; UPDATE manga_facts SET at = 0');
+    }
+    d.exec('DELETE FROM manga_facts WHERE year IS NULL AND score IS NULL AND blurb IS NULL');
     // pos: how far down the page someone was (0-1), for long strip pages that are screens tall.
     if (!d.prepare('PRAGMA table_info(manga_read)').all().some((c) => c.name === 'pos')) d.exec('ALTER TABLE manga_read ADD COLUMN pos REAL NOT NULL DEFAULT 0');
     ready = true;
@@ -584,21 +589,25 @@ function knownIds() {
   return ids;
 }
 
-// The year and a score for the series page, from AniList (most sources don't give either), kept in manga_facts.
-// A chart card's own AniList entry when it was opened from one, else a title search that has to match exactly.
+// The year, a score and the description for the series page, from AniList (most sources don't give the first two,
+// and their descriptions differ from source to source), kept in manga_facts. A chart card's own AniList entry when it
+// was opened from one, else a title search that has to match exactly. No AniList description: MangaUpdates, then
+// MangaDex (obscure manhua), same names, same exact match.
 const factsJobs = new Map();
-export async function anilistFacts(m) {
-  const FIELDS = 'title { english romaji } synonyms startDate { year } averageScore popularity';
+export async function anilistFacts(m, { others = true } = {}) {
+  const FIELDS = 'title { english romaji } synonyms startDate { year } averageScore popularity description(asHtml: false)';
   let link = null;
   try { link = db().prepare("SELECT key FROM manga_link WHERE manga_id = ? AND key LIKE 'al:%'").get(m.id); } catch { /* no chart links yet */ }
   let hit = null;
+  let names = [];
+  let want = new Set();
   if (link) hit = (await anilistQuery(`query($id: Int) { Media(id: $id, type: MANGA) { ${FIELDS} } }`, { id: Number(link.key.slice(3)) }))?.Media;
   else {
     // The source's title first, then the other names the description lists (MangaDex: "Nanhao And Shangfeng" is
     // "Nan Hao Shang Feng" on AniList, ebi 12-14). Only names in Latin letters; at most three searches.
-    const names = [...new Set([m.title, ...altTitles(m.description)].map((t) => String(t).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim())
+    names = [...new Set([m.title, ...altTitles(m.description)].map((t) => String(t).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim())
       .filter((t) => factKey(t).length >= 3))].slice(0, 3);
-    const want = new Set(names.map(factKey));
+    want = new Set(names.map(factKey));
     for (const q of names) {
       const d = await anilistQuery(`query($q: String) { Page(perPage: 8) { media(search: $q, type: MANGA) { ${FIELDS} } } }`, { q: q.slice(0, 100) });
       // Short titles match more than one ("orange"): the best known of them.
@@ -607,7 +616,30 @@ export async function anilistFacts(m) {
       if (hit) break;
     }
   }
-  return { year: hit?.startDate?.year || null, score: hit?.averageScore ? hit.averageScore / 10 : null };
+  // Found on AniList by id: its own names are the ones to look for elsewhere.
+  if (hit && !names.length) {
+    names = [...new Set([hit.title?.english, hit.title?.romaji, ...(hit.synonyms || [])].filter((t) => t && factKey(t).length >= 3 && /^[\x20-\x7e’‘–—×]+$/.test(t)))].slice(0, 3);
+    want = new Set(names.map(factKey));
+  }
+  let blurb = goodBlurb(cleanBlurb(hit?.description));
+  let blurbSrc = blurb ? 'AniList' : null;
+  if ((!hit || !blurb) && others && names.length) {
+    // MangaDex knows the most names for obscure series: a miss on AniList searches again by those.
+    const md = await mangaDex(names, factKey, want).catch(() => null);
+    const more = (md?.titles || []).filter((t) => !want.has(factKey(t)) && factKey(t).length >= 3);
+    if (md) for (const t of md.titles) want.add(factKey(t));
+    if (!hit && more.length) {
+      const again = await anilistFacts({ id: m.id, title: more[0], description: `Alternative titles:\n${more.slice(1, 3).map((t) => `- ${t}`).join('\n')}` }, { others: false }).catch(() => null);
+      if (again?.year || again?.score || again?.blurb) return { ...again, blurb: again.blurb || null, blurbSrc: again.blurb ? 'AniList' : null, ...(again.blurb ? {} : await fallback()) };
+    }
+    return { year: hit?.startDate?.year || null, score: hit?.averageScore ? hit.averageScore / 10 : null, blurb, blurbSrc, ...(blurb ? {} : await fallback()) };
+    async function fallback() {
+      const mu = await mangaUpdatesBlurb([...names, ...more].slice(0, 4), factKey, want).catch(() => null);
+      if (mu) return { blurb: mu, blurbSrc: 'MangaUpdates' };
+      return md?.blurb ? { blurb: md.blurb, blurbSrc: 'MangaDex' } : {};
+    }
+  }
+  return { year: hit?.startDate?.year || null, score: hit?.averageScore ? hit.averageScore / 10 : null, blurb, blurbSrc };
 }
 // "Alternative titles:" and the list under it (MangaDex descriptions), markdown or plain.
 export function altTitles(desc) {
@@ -618,17 +650,18 @@ export function altTitles(desc) {
 const factKey = (t) => titleKey(String(t || '').replace(/\s*(?:&|\band\b)\s*/gi, ' '));
 async function seriesFacts(m) {
   let row = null;
-  try { row = db().prepare('SELECT year, score, at FROM manga_facts WHERE manga_id = ?').get(m.id); } catch { /* not there yet */ }
-  const fresh = row && Date.now() - row.at < (row.year || row.score ? 90 : 7) * DAY_MS;
+  try { row = db().prepare('SELECT year, score, blurb, blurb_src AS blurbSrc, at FROM manga_facts WHERE manga_id = ?').get(m.id); } catch { /* not there yet */ }
+  const fresh = row && Date.now() - row.at < (row.year || row.score || row.blurb ? 90 : 7) * DAY_MS;
   if (!fresh && !factsJobs.has(m.id)) {
     factsJobs.set(m.id, anilistFacts(m).then((f) => {
-      db().prepare('INSERT OR REPLACE INTO manga_facts (manga_id, year, score, at) VALUES (?, ?, ?, ?)').run(m.id, f.year, f.score, Date.now());
+      db().prepare('INSERT OR REPLACE INTO manga_facts (manga_id, year, score, blurb, blurb_src, at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(m.id, f.year, f.score, f.blurb || null, f.blurbSrc || null, Date.now());
       return f;
     }).catch(() => null).finally(() => factsJobs.delete(m.id)));
   }
   // The first open waits a moment for the answer; a slow AniList doesn't hold the page up.
-  const f = fresh ? row : await Promise.race([factsJobs.get(m.id), new Promise((ok) => setTimeout(() => ok(null), 2500))]) || row;
-  return { year: f?.year || null, score: f?.score || null };
+  const f = fresh ? row : await Promise.race([factsJobs.get(m.id), new Promise((ok) => setTimeout(() => ok(null), 3500))]) || row;
+  return { year: f?.year || null, score: f?.score || null, blurb: f?.blurb || null, blurbSrc: f?.blurbSrc || null };
 }
 
 // A series page: details, every chapter (newest first for the list), the person's place and Follow.
@@ -657,6 +690,8 @@ export async function series(user, id) {
       kind: kindOf(m.genre, src), status: m.status && m.status !== 'UNKNOWN' ? m.status.toLowerCase() : null,
       author: m.author || null, artist: m.artist && m.artist !== m.author ? m.artist : null, source: src, url: m.realUrl || null,
       year: facts.year || null, score: facts.score || null,
+      // The same kind of description whatever the source (description stays the source's own, for its rating/year)
+      blurb: facts.blurb || null, blurbSrc: facts.blurbSrc || null,
     },
     chapters: chapters.map((c) => ({ ...chapterOut(c), scanlator: c.scanlator || null, downloaded: c.isDownloaded, read: reads[c.id] || null })).reverse(),
     following: follows(user.id, id),
