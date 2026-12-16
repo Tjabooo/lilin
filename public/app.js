@@ -12730,14 +12730,13 @@ function endTags(l, m, tag) {
   return [];
 }
 
-// Feed cards: one per person per sitting (same day, under an hour between their things). Other people's lines in
-// between don't split it: with a few people on at once, a start, its stop and its subtitles used to land on three
-// cards and none of them could be put together (ebi 2026-12-15). A card sits where its newest line is.
+// Feed cards: a timeline again (ebi 2026-12-16: per-person cards that swallowed everyone's lines in between "flooded"
+// the feed). A card is one person's run of lines (same day, under an hour apart) and ends when someone else does
+// something. Only a line about a video or book that person already has a newer card for (its start, its subtitles, an
+// earlier stop; up to SITTING_MAX back) joins that card, so a start and its stop still become one line (ebi 2026-12-15).
 function activitySessions(events) {
   const out = [];
-  const open = new Map(); // user -> their card still taking older lines
-  // A long film has nothing in between its start and its end: a card also takes older lines about a video or book it
-  // already has a line about (its start, its subtitles, an earlier stop), up to SITTING_MAX back, so they can be one line.
+  const byAbout = new Map(); // `${user}|${about}` -> the newest card with a line about it
   const aboutOf = (e) => {
     if (['play', 'exit', 'finished'].includes(e.action)) return `v|${videoKey(e.detail)}`;
     if (e.action === 'subtitles') { const m = /^.+? subtitles for (.+)$/.exec(e.detail || ''); return m ? `v|${videoKey(m[1])}` : null; }
@@ -12745,17 +12744,17 @@ function activitySessions(events) {
     return null;
   };
   for (const e of events) {
-    const card = open.get(e.user);
     const about = aboutOf(e);
-    const sameDay = card && dayLabel(card.from) === dayLabel(e.at);
-    const same = sameDay && about && card.about.has(about) && card.from - e.at < SITTING_MAX;
-    if (card && sameDay && (card.from - e.at < SESSION_GAP || same)) {
-      card.events.push(e); card.from = e.at;
-    } else {
-      const fresh = { user: e.user, first: e, events: [e], at: e.at, from: e.at, about: new Set() };
-      out.push(fresh); open.set(e.user, fresh);
+    const last = out.at(-1);
+    const paired = about && byAbout.get(`${e.user}|${about}`);
+    let card = null;
+    if (paired && dayLabel(paired.from) === dayLabel(e.at) && paired.from - e.at < SITTING_MAX) card = paired;
+    else if (last && last.user === e.user && last.from - e.at < SESSION_GAP && dayLabel(last.from) === dayLabel(e.at)) card = last;
+    if (card) { card.events.push(e); card.from = Math.min(card.from, e.at); } else {
+      card = { user: e.user, first: e, events: [e], at: e.at, from: e.at };
+      out.push(card);
     }
-    if (about) open.get(e.user).about.add(about);
+    if (about) byAbout.set(`${e.user}|${about}`, card);
   }
   return out;
 }
