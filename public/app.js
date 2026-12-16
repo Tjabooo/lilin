@@ -7056,9 +7056,10 @@ function applySubModes() {
   renderCues();
 }
 
-// Every subtitle shows at the bottom, even a cue that asks for the top (`line:0` in a VTT, a file's own
-// track, an old cached copy): nothing is ever drawn over the top of the picture.
-const cueAtTop = () => false;
+// Signs (on-screen text the server marked: cue id "sign", srtToVtt) show at the top, dialogue at the bottom, always.
+// Nothing else can move a line up: a file's own `line:0`, an old cached copy (2026-12-08: misread fonts sent dialogue
+// to the top). Oliver 2026-12-16: signs and dialogue stacked at the bottom were hard to read.
+const cueAtTop = (c) => c?.id === 'sign';
 
 // A cue broken into three or more short lines stacks up tall and narrow. Its line breaks become
 // spaces (a dialogue line starting with "-" keeps its own line) and the text wraps across the width.

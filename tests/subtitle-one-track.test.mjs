@@ -20,7 +20,7 @@ function player({ native = false } = {}) {
       querySelectorAll: () => elements,
     },
   });
-  vm.runInContext(between('const ownTracks = ()', '// Every subtitle shows at the bottom'), context);
+  vm.runInContext(between('const ownTracks = ()', '// Signs (on-screen text the server marked'), context);
   return {
     context, inFile,
     add(language) { const el = { track: track(language) }; elements.push(el); return el.track; },

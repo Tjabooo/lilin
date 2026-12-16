@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { cleanSubtitle, wantsReference, referenceFits, titleCased, titleKeyOf, looksEnglish } from './subfix.js';
-import { tidySigns } from './subsigns.js';
-import { unrollCaptions, unshout, fillForeignParts, languageGaps, fillFromFull } from './subcaptions.js';
+import { tidySigns, SIGN_TAG } from './subsigns.js';
+import { unrollCaptions, unshout, fillForeignParts, languageGaps, fillFromFull, markCapsSigns } from './subcaptions.js';
 import { decodeSubtitle, normalizeSrt, sidecarLanguage } from './subtitle-text.js';
 import { writeStateFile } from './state-file.js';
 
@@ -758,20 +758,24 @@ export async function readSubtitle(file, lang, { forced = false, dub = false } =
   // Subtitle makers' credits and site ads.
   text = dropSubtitleCredits(text);
   // Fansub signs (text in the picture, typeset word by word or letter by letter) → one cue at the top.
-  text = tidySigns(text);
+  text = tidySigns(text, { mark: true });
   // TV captions: roll-up lines (each shown two or three times as they scroll) → plain two-line cues,
   // and ALL CAPS lowered so the English fixer can put sentence capitals and names back.
   text = unrollCaptions(text);
   let speakers = [];
   if (lang === 'en') ({ text, names: speakers } = unshout(text));
+  // On-screen text in files without fonts (ALL CAPS over the dialogue): marked as signs too.
+  text = markCapsSigns(text);
   const names = speakers.length ? [...characters, ...speakers] : characters;
   return bottomOnly(assBraces(cleanSubtitle(text, { lang, file: p, mtimeMs: st.mtimeMs, variant: 0, characters: names, reference })));
 }
 
-// Every subtitle shows at the bottom, on every client (web, TV apps, Jellyfin, casting). ASS override tags
-// that ffmpeg keeps in SRT ({\an8}, {\an7}, {\pos(...)}, {\fad(...)}) go, so nothing can move a line
-// to the top of the picture. ASS hard spaces (\h) become plain spaces; a line left empty goes, and so
-// does a cue left with nothing to read.
+// Dialogue shows at the bottom and signs (on-screen text Lilin marked with SIGN_TAG: tidySigns, markCapsSigns) at the
+// top, on every client (web, TV apps, Jellyfin, casting): a sign leaves {\an8} as its only tag. Every other ASS
+// override tag ffmpeg keeps in SRT ({\an8} on dialogue, {\an7}, {\pos(...)}, {\fad(...)}) goes, so a file's own
+// placement never moves dialogue (2026-12-08: misread fonts sent whole episodes to the top). Oliver 2026-12-16:
+// "TV subs" and the dialogue under each other at the bottom were hard to read. ASS hard spaces (\h) become plain
+// spaces; a line left empty goes, and so does a cue left with nothing to read.
 export function bottomOnly(srt) {
   const blocks = String(srt).split(/\n\s*\n/);
   const out = [];
@@ -780,12 +784,14 @@ export function bottomOnly(srt) {
     const at = lines.findIndex((l) => l.includes('-->'));
     if (at < 0) { if (block.trim()) out.push(block); continue; }
     const text = [];
+    const sign = lines.slice(at + 1).some((l) => l.includes(SIGN_TAG));
     for (const raw of lines.slice(at + 1)) {
       const l = raw.replace(/\{\\[^}]*\}/g, '').replace(/(?:\\h)+/g, ' ').replace(/ {2,}/g, ' ').replace(/[ \t]+$/, '');
       if (l.replace(/<[^>]*>/g, '').trim()) text.push(l);
       else if (text.length) text[text.length - 1] += l.trim(); // only closing tags left: keep them on the line before
     }
     if (!text.length) continue;
+    if (sign) text[0] = `{\\an8}${text[0]}`;
     out.push([...lines.slice(0, at + 1), ...text].join('\n'));
   }
   return out.join('\n\n') + '\n';
@@ -1072,6 +1078,8 @@ function prefetchNext(video, characters) {
 export function srtToVtt(srt) {
   const cues = [];
   for (const block of srt.replace(/^\s+/, '').split(/\n\s*\n/)) {
+    // A sign (bottomOnly left it {\an8}): the cue id "sign" puts it at the top in Lilin's player, line:0 in others.
+    const sign = /-->[^\n]*\n\{\\an8\}/.test(block);
     const cue = block
       .replace(/\{\\[^}]*\}/g, '')
       .replace(/(\d{1,2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
@@ -1083,11 +1091,11 @@ export function srtToVtt(srt) {
     // An arrow in the text ("beast people" --> "beastkin") would end the cue in WebVTT.
     const text = lines.slice(at + 1).join('\n').replace(/\s+$/, '').replace(/-->/g, '--&gt;');
     const prev = cues[cues.length - 1];
-    if (prev && prev.timing === timing) {
+    if (prev && prev.timing === timing && Boolean(prev.sign) === sign) {
       if (text) prev.text = prev.text ? `${prev.text}\n${text}` : text;
       continue;
     }
-    cues.push({ head: lines.slice(0, at + 1).join('\n'), timing, text });
+    cues.push(sign ? { head: `sign\n${timing} line:0`, timing, text, sign } : { head: lines.slice(0, at + 1).join('\n'), timing, text });
   }
   const body = cues.map((c) => c.raw ?? (c.text ? `${c.head}\n${c.text}` : c.head)).join('\n\n');
   return `WEBVTT\n\n${body}`;

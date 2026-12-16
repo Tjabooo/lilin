@@ -20,8 +20,9 @@ test('signs shown together become one cue; letter-by-letter pieces and layer cop
   ].join('\n\n');
   const out = bodies(tidySigns(srt)).slice(0, 5);
   assert.deepEqual(out, [say('Hello.'), say('Here.'), say('Thanks.'), '{\\an8}Club Sign-up Sheet · Hirasawa Yui', say('Hirasawa Yui...')]);
-  assert.match(srtToVtt(tidySigns(srt)), /00:00:12\.000 --> 00:00:19\.000\nClub Sign-up Sheet · Hirasawa Yui/);
-  assert.doesNotMatch(srtToVtt(tidySigns(srt)), /line:/);
+  // A sign is served at the top (cue id "sign"); dialogue carries no position.
+  assert.match(srtToVtt(tidySigns(srt)), /sign\n00:00:12\.000 --> 00:00:19\.000 line:0\nClub Sign-up Sheet · Hirasawa Yui/);
+  assert.equal((srtToVtt(tidySigns(srt)).match(/line:/g) || []).length, 1);
 });
 
 test('a sign re-sent frame after frame becomes one cue', () => {

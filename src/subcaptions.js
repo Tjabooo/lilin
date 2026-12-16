@@ -210,3 +210,27 @@ export function fillFromFull(srt, fullSrt, { gap = 4 } = {}) {
   if (!add.length) return srt;
   return toSrt([...own, ...add].sort((a, b) => a.start - b.start));
 }
+
+
+// Subtitles without fonts (Netflix, OpenSubtitles) carry on-screen text as ALL CAPS lines ("NERV HEADQUARTERS",
+// "NEXT EPISODE") shown over the dialogue. When lines of that shape come on top of dialogue at least twice in a file,
+// every line of that shape in it is a sign (SIGN_TAG): signs then always sit at the top and dialogue at the bottom,
+// never one then the other. Shouts ("SHINJI!"), speaker names ("MISATO:"), [SOUNDS] and lyrics stay dialogue, and so
+// does everything in a file that's in capitals throughout (TV captions).
+const SIGN_MARK = '{\\lilinsign}';
+function signShaped(lines) {
+  const t = plain(lines.join(' '));
+  if ([...t.replace(/[^\p{L}]/gu, '')].length < 3 || /\p{Ll}/u.test(t) || !/\p{Lu}/u.test(t)) return false;
+  return !/^[[(♪♫#*-]/.test(t) && !/[:!?♪♫)\]]\s*$/.test(t);
+}
+export function markCapsSigns(srt) {
+  const cues = parseCues(srt);
+  if (cues.length < 20 || String(srt).includes(SIGN_MARK)) return srt;
+  const mixed = cues.filter((c) => /\p{Ll}/u.test(plain(c.lines.join(' ')))).length;
+  if (mixed < cues.length * 0.6) return srt;
+  const sign = cues.map((c) => signShaped(c.lines) && !c.lines.some((l) => /\{\\an?\d/.test(l)));
+  let over = 0;
+  cues.forEach((c, i) => { if (sign[i] && cues.some((o, j) => !sign[j] && o.start < c.end && o.end > c.start)) over++; });
+  if (over < 2) return srt;
+  return toSrt(cues.map((c, i) => (sign[i] ? { ...c, lines: [`${SIGN_MARK}${c.lines[0]}`, ...c.lines.slice(1)] } : c)));
+}

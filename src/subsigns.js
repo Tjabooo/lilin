@@ -10,8 +10,8 @@
 // signs. Signs shown at the same moment become one cue, pieces joined with " · "; letter-by-letter pieces are dropped (their spaces are gone, so they'd read as one long
 // word), as are copies from extra layers. A sign repeated frame after frame becomes one cue.
 // Files without font tags (OpenSubtitles downloads, OCR) come back unchanged.
-// Sign cues are marked {\an8} so tests and tools can tell them apart; readSubtitle strips every position tag
-// before anything is served, so all subtitles show at the bottom.
+// Sign cues are marked {\an8}. With { mark: true } (readSubtitle) they also carry SIGN_TAG, the one mark that survives
+// to the served file: signs show at the top of the picture and dialogue at the bottom, always (bottomOnly, srtToVtt).
 
 const TIME = /^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})/;
 const ms = (h, m, s, f) => ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(f);
@@ -61,7 +61,9 @@ const SHORT_RUN = 3; // ... when the group has at least this many
 const KARAOKE_MIN = 8; // a sign font with at least this many syllable-length lines, half or more of its lines
 const FRAME_GAP = 60; // ms between two copies of a sign that still count as one (re-sent per frame)
 
-export function tidySigns(srt) {
+// A cue Lilin knows is on-screen text (a sign, a caption in the picture), whatever file it came from.
+export const SIGN_TAG = '{\\lilinsign}';
+export function tidySigns(srt, { mark = false } = {}) {
   const text = dropDrawings(srt);
   if (!/<font\b[^>]*\bface=/i.test(text)) return text;
   const blocks = text.replace(/^﻿/, '').replace(/^\s+/, '').split(/\n\s*\n/);
@@ -168,5 +170,5 @@ export function tidySigns(srt) {
     merged.push(c);
   }
 
-  return merged.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${c.sign ? `{\\an8}${c.sign}` : c.body}`).join('\n\n') + '\n';
+  return merged.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${c.sign ? `{\\an8}${mark ? SIGN_TAG : ''}${c.sign}` : c.body}`).join('\n\n') + '\n';
 }

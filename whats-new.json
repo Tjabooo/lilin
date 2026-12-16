@@ -131,7 +131,7 @@
     {
       "kind": "improved",
       "title": "Subtitles you can trust",
-      "text": "Subtitles that belong to another film are caught and swapped. With an anime's English dub on, the subtitles match what the dub says. Subtitles now show on the TV when you cast with AirPlay or Chromecast, and something you start while it's still downloading has subtitles all the way through, even when the download is slow."
+      "text": "Subtitles that belong to another film are caught and swapped. With an anime's English dub on, the subtitles match what the dub says. Subtitles now show on the TV when you cast with AirPlay or Chromecast, and something you start while it's still downloading has subtitles all the way through, even when the download is slow. When on-screen text (signs, notes, titles) is translated at the same time someone talks, the translation sits at the top of the picture and the dialogue stays at the bottom, every time."
     },
     {
       "kind": "fix",
