@@ -103,7 +103,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in Comics",
-      "text": "Comics fits phone screens, the reader's cog menu and Narrow width work on phones, speech bubbles at the page edge stay whole, a slow next chapter tries again by itself, read counts skip side stories, rows count 01, 02, 03 again, switching back to Comics is faster, and in the Phase Lock design the ⋯ on Continue reading, its menu, the search box and the other round leftovers now look the same as on films."
+      "text": "Comics fits phone screens, the reader's cog menu and Narrow width work on phones, speech bubbles at the page edge stay whole, a slow next chapter tries again by itself, read counts skip side stories, rows count 01, 02, 03 again, switching back to Comics is faster, the faces beside \"Liked by\" sit in one neat row again, and in the Phase Lock design the ⋯ on Continue reading, its menu, the search box and the other round leftovers now look the same as on films."
     }
   ],
   "push": false

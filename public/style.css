@@ -3809,9 +3809,12 @@ html.wrapped-on { overflow: hidden; }
 .face-btn:hover > .face, .face-btn:focus-visible > .face { box-shadow: 0 0 0 2px var(--bulb); }
 .face-btn:focus-visible { outline: none; }
 #picker, .rate-row, .party-card, .row, .profile { --ring: var(--curtain); }
-.liked-by { display: inline-flex; align-items: center; gap: 8px; }
+.liked-by { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .liked-faces:empty { display: none; }
-.liked-faces { min-width: 0; }
+/* Faces keep their natural width (they never squeeze into a column); the text takes what's left and drops under
+   them only when the faces themselves fill the line (after "+3" spreads them all out). */
+.liked-faces { flex: 0 1 auto; max-width: 100%; display: inline-flex; }
+.liked-text { flex: 1 1 10em; min-width: 0; }
 .liked-faces .faces { flex-wrap: wrap; row-gap: 4px; } /* "+3" spreads every face out; wrap rather than overflow */
 .popular-why { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .popular-why .faces { flex: none; }
