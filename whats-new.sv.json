@@ -1,10 +1,10 @@
 {
   "2026-12-16-comics-row-numbers": {
-    "title": "Raderna i Serier räknas rätt igen",
+    "title": "Raderna i Manga räknas rätt igen",
     "items": {
       "Row numbers on Comics": {
         "title": "Radnummer i Serier",
-        "text": "Varje rad på Serier-sidan hade nummer 01. Nu räknar de uppåt igen: 01, 02, 03 och så vidare."
+        "text": "Varje rad på Manga-sidan hade nummer 01. Nu räknar de uppåt igen: 01, 02, 03 och så vidare."
       }
     }
   },
