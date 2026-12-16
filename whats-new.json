@@ -5,6 +5,11 @@
   "title": "A new look for Friends",
   "items": [
     {
+      "kind": "fix",
+      "title": "Scroll the side column on its own",
+      "text": "On a computer, Friends’ picks and This week stay next to the feed and scroll by themselves when you hover them, so you no longer have to reach the bottom of the page to see the rest."
+    },
+    {
       "kind": "improved",
       "title": "More room for Watch Together",
       "text": "Open rooms get a full-width card with space for the title, viewer count and Join button. The same room only appears once, even when several friends are in it."

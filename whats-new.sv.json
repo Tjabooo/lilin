@@ -2,6 +2,10 @@
   "2026-12-16-friends-phase": {
     "title": "Ny stil för Vänner",
     "items": {
+      "Scroll the side column on its own": {
+        "title": "Sidokolumnen scrollar för sig",
+        "text": "På datorn stannar Vänners tips och Den här veckan bredvid flödet och scrollar för sig när du håller musen över dem, så du behöver inte gå längst ner på sidan för att se resten."
+      },
       "More room for Watch Together": {
         "title": "Mer plats för Titta tillsammans",
         "text": "Öppna rum får ett kort i full bredd med plats för titeln, antalet tittare och knappen Gå med. Varje rum visas bara en gång, även när flera vänner är där."
