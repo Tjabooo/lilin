@@ -81,8 +81,11 @@ export function rankHits(docs, q) {
   const words = norm(q).split(' ').filter(Boolean);
   const whole = norm(q);
   return docs.map((d, i) => {
-    const t = norm(d.title), all = `${t} ${norm((d.author_name || []).join(' '))}`;
-    const tier = t === whole ? 0 : words.every((w) => t.includes(w)) ? 1 : words.every((w) => all.includes(w)) ? 1.3 : 2.5;
+    // The work's own title and the edition the search matched: Camus's work is "L'étranger", its English edition
+    // "The Stranger" (ebi 12-16: it came 11th under four obscure "The Stranger"s).
+    const titles = [d.title, d.editions?.docs?.[0]?.title].map(norm).filter(Boolean);
+    const all = `${titles.join(' ')} ${norm((d.author_name || []).join(' '))}`;
+    const tier = titles.includes(whole) ? 0 : titles.some((t) => words.every((w) => t.includes(w))) ? 1 : words.every((w) => all.includes(w)) ? 1.3 : 2.5;
     const pop = Math.log10(1 + (Number(d.readinglog_count) || 0) + 2 * (Number(d.ratings_count) || 0));
     return { d, s: pop - tier * 1.6 - i * 0.06 + (d.cover_i > 0 ? 0.6 : -1.5) };
   }).sort((a, b) => b.s - a.s).map((x) => x.d);
@@ -183,7 +186,8 @@ export function search(q, page = 1, lang = 'any') {
   if (!query) return Promise.resolve({ query, page: 1, items: [], more: false });
   const pg = Math.max(1, Math.min(20, Number(page) || 1));
   return cached(`search|${query.toLowerCase()}|${pg}|${lang}`, HOUR, async () => {
-    const d = await searchDocs({ q: query, limit: 40, page: pg }, lang);
+    // Any language: still ask for the matched edition, so a translated classic matches (and shows) the title searched.
+    const d = await searchDocs({ q: query, limit: 40, page: pg, ...(lang === 'any' ? { fields: `${FIELDS},editions,editions.title,editions.language,editions.cover_i` } : {}) }, lang);
     return { query, page: pg, items: cards(rankHits(d.docs || [], query)), more: (d.numFound || 0) > pg * 40 };
   });
 }

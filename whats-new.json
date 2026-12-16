@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-book-search-classics",
+  "date": "2026-12-16",
+  "title": "Book search finds the famous one",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Well-known books first in search",
+      "text": "Searching Books for a translated classic now puts it first. \"The Stranger\" brings up Camus at the top instead of eleventh, under a pile of lesser-known books with the same name."
+    }
+  ]
+},
+{
   "id": "2026-12-16-book-chapters-blurbs",
   "date": "2026-12-16",
   "title": "Tidier books",

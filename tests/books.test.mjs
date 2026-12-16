@@ -493,3 +493,13 @@ test('blurbs: a French Open Library blurb is dropped when reading in English (Th
   const en = 'Winston Smith works at the Ministry of Truth in Oceania, rewriting history for Big Brother and the Party.';
   assert.equal(englishBlurb(en), en);
 });
+
+test('search: a translated classic matches on its English edition title (The Stranger, ebi 12-16)', () => {
+  const docs = [
+    { key: '/works/OL1W', title: 'The Stranger', author_name: ['Caroline B. Cooney'], readinglog_count: 46, ratings_count: 2, cover_i: 1 },
+    { key: '/works/OL2W', title: 'The Stranger', author_name: ['Chris Van Allsburg'], readinglog_count: 38, ratings_count: 4, cover_i: 1 },
+    { key: '/works/OL3W', title: 'L’étranger', author_name: ['Albert Camus'], readinglog_count: 3904, ratings_count: 163, cover_i: 1,
+      editions: { docs: [{ title: 'The Stranger' }] } },
+  ];
+  assert.equal(rankHits(docs, 'the stranger')[0].key, '/works/OL3W');
+});

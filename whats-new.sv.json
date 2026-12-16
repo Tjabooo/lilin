@@ -1,4 +1,13 @@
 {
+  "2026-12-16-book-search-classics": {
+    "title": "Boksökningen hittar den kända",
+    "items": {
+      "Well-known books first in search": {
+        "title": "Kända böcker först i sökningen",
+        "text": "Söker du efter en översatt klassiker i Böcker hamnar den nu först. \"The Stranger\" visar Camus överst i stället för som elfte, under en hög mindre kända böcker med samma namn."
+      }
+    }
+  },
   "2026-12-16-book-chapters-blurbs": {
     "title": "Snyggare böcker",
     "items": {
