@@ -23,7 +23,8 @@ test('friends feed: privacy, reviews, hearts and picks', async () => {
   for (const u of [ebi, shy]) { friends.request(leon, u.id); friends.accept(u, leon.id); }
   await profiles.save(shy, { visibility: 'private' });
   const db = accounts.database();
-  const now = Date.now();
+  const today = new Date();
+  const now = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 18).getTime();
   const log = (u, key, title, at, secs = 3000) => db.prepare(`INSERT INTO watch_log (user_id, day, ref, title_key, title, season, episode, seconds, together, finished, first_at, last_at, finished_at)
     VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, 0, 1, ?, ?, ?)`).run(u.id, localDay(at), `m:${key}`, key, title, secs, at - secs * 1000, at, at);
   log(ebi, 'movie:1', 'Dune', now - 3600e3);
@@ -41,6 +42,7 @@ test('friends feed: privacy, reviews, hearts and picks', async () => {
   assert.deepEqual(items.map((i) => i.title), ['Dune'], 'only the open friend, hidden titles out');
   assert.equal(items[0].kind, 'watch');
   assert.equal(items[0].review.text, 'So good', 'the review joins its watch line');
+  assert.equal(items[0].at, now - 3000e3, 'a combined line uses the review time');
   assert.equal(items[0].stars, 4.5);
 
   assert.throws(() => feed.heart(stranger, ebi.id, items[0].id, true), /friends/i);
@@ -132,4 +134,35 @@ test('friends feed: chapters from a MAL/AniList import or "mark as read" make no
   put.run(uwu.id, 11, 11002, 24, 25, now - 300e3);
   const comics = feed.page(leon, { now }).items.filter((i) => i.kind === 'comic');
   assert.deepEqual(comics.map((i) => [i.mangaId, i.chapters]), [[11, 2]]);
+});
+
+test('friends feed: a review stays at its original time when more episodes are watched later', () => {
+  const reader = accounts.accountFor('review-reader@f.test'), writer = accounts.accountFor('review-writer@f.test');
+  friends.request(reader, writer.id); friends.accept(writer, reader.id);
+  const db = accounts.database();
+  const reviewAt = new Date(2026, 11, 16, 0, 24).getTime();
+  const firstWatch = new Date(2026, 11, 15, 15, 23).getTime();
+  const nextWatch = new Date(2026, 11, 16, 17, 35).getTime();
+  const laterDay = new Date(2026, 11, 17, 10).getTime();
+  const watch = db.prepare(`INSERT INTO watch_log
+    (user_id, day, ref, title_key, title, season, episode, seconds, finished, first_at, last_at, finished_at)
+    VALUES (?, ?, ?, 'tv:123', 'Test Show', 1, ?, 1200, 1, ?, ?, ?)`);
+  watch.run(writer.id, localDay(firstWatch), 'x:test:5', 5, firstWatch - 1200e3, firstWatch, firstWatch);
+  db.prepare(`INSERT INTO reviews (user_id, title_key, title, text, created_at, updated_at)
+    VALUES (?, 'tv:123', 'Test Show', 'Review text', ?, ?)`).run(writer.id, reviewAt, reviewAt);
+
+  const [before] = feed.page(reader, { filter: 'review', now: reviewAt + 1 }).items;
+  assert.equal(before.kind, 'review', 'a review on a different diary day gets its own line');
+  assert.equal(before.at, reviewAt);
+  watch.run(writer.id, localDay(nextWatch), 'x:test:8', 8, nextWatch - 1200e3, nextWatch, nextWatch);
+  watch.run(writer.id, localDay(laterDay), 'x:test:9', 9, laterDay - 1200e3, laterDay, laterDay);
+  const now = laterDay + 1;
+  const all = feed.page(reader, { now }).items;
+  assert.deepEqual(all.map((it) => [it.kind, it.at]), [
+    ['watch', laterDay], ['watch', nextWatch], ['review', reviewAt], ['watch', firstWatch],
+  ]);
+  assert.equal(all[2].id, before.id);
+  assert.equal(all[2].review.text, 'Review text');
+  assert.ok(all.filter((it) => it.kind === 'watch').every((it) => it.review == null));
+  assert.deepEqual(feed.page(reader, { filter: 'review', now }).items, [all[2]]);
 });

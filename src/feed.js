@@ -66,9 +66,6 @@ export function visibleFriends(viewer) {
 }
 const personOf = (f) => ({ id: f.user.id, name: f.user.name || 'Someone', avatar: f.user.avatar || null, handle: f.handle });
 
-// A review written within this long of a watch belongs to that line ("watched and reviewed").
-const REVIEW_JOINS = 36 * 3600000;
-
 // The feed, newest first. Comic lines come back with mangaId and no title: the server names them (manga.titlesOf).
 function collectItems(friends, now, filter = 'all') {
   const since = now - FEED_DAYS * DAY;
@@ -93,8 +90,16 @@ function collectItems(friends, now, filter = 'all') {
           if (f.hide.has(r.key)) continue;
           const stars = showStars ? r.stars ?? null : null;
           const review = { text: r.text, spoiler: r.spoiler, stars };
-          const line = watched.find((w) => w.key === r.key && !w.review && Math.abs(w.at - r.created) < REVIEW_JOINS);
-          if (line) { line.review = review; line.stars = stars ?? line.stars; continue; }
+          // A diary line can grow as more episodes are watched. Only join an earlier watch on the
+          // review's diary day, and date the combined post by when the review was actually written.
+          const reviewDay = localDay(r.created);
+          const line = watched.find((w) => w.key === r.key && w.day === reviewDay && w.at <= r.created);
+          if (line) {
+            line.review = review;
+            line.stars = stars ?? line.stars;
+            line.at = r.created;
+            continue;
+          }
           if (filter === 'watch') continue;
           out.push({ id: `r|${r.key}`, kind: 'review', who, at: r.created, key: r.key, title: r.title, review, stars,
             liked: showLikes && Boolean(db().prepare('SELECT 1 FROM ratings WHERE user_id = ? AND title_key = ? AND value = 1').get(f.user.id, r.key)) });
