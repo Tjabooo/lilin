@@ -662,7 +662,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   function discoverView() {
     const input = h('input', { class: 'bk-filter', type: 'search', enterkeyhint: 'search', name: 'q', value: query, autocomplete: 'off', 'data-keep': 'search',
-      placeholder: T('Search books, authors, series'), 'aria-label': T('Search books') });
+      // phones: the long hint was cut off mid-word beside the language picker (ebi 12-16), so the short one there
+      placeholder: matchMedia('(max-width: 599px)').matches ? T('Search books') : T('Search books, authors, series'), 'aria-label': T('Search books') });
     input.addEventListener('input', () => {
       clearTimeout(searchTimer);
       const v = input.value.trim();
