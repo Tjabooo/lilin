@@ -38,6 +38,7 @@ import { createLists } from './lists.js'; // lists: shelves on profiles, with th
 import { createMoments } from './moments.js'; // friends: Moments
 import { createManga } from './manga.js'; // read: manga, manhwa and manhua
 import { createBooks } from './books.js'; // books: the Books tab
+import { createFriendsFeed } from './friends-feed.js'; // the Friends tab
 import { createEditor, createUploads } from './editor.js'; // editor: House › Editor, and Clips › Uploads
 import { createGhosts } from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
@@ -8400,6 +8401,11 @@ const mangaUI = createManga({ h, api, jsonPost, toast, actionToast, root: $('#re
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
+// The Friends tab (friends-feed.js): titles open their page, faces the profile, books and comics their sheets.
+const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, root: $('#friends-body'),
+  openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
+  openBook: (id) => booksUI.openBookById(id).catch((e) => toast(e.message || T('That book isn’t on Lilin any more.'))),
+  openComic: (id) => mangaUI.openSeries(id), findFriends: () => setView('you/friends') });
 // medialog: the Medialog button at the right end of the control bar opens Medialog's entry editor for what's playing
 // (a film, or the season of an episode). It pauses the video while it's open, unless in a Watch Together room.
 const medialogBtn = $('#medialog-btn');
@@ -14819,6 +14825,7 @@ async function setView(target, { address = true } = {}) {
   mangaUI.setActive(r.view === 'read'); // read: loads when its tab shows
   searchPlaceholder(); // "Search comics" on the Comics tab
   booksUI.setActive(r.view === 'books'); // books: loads when its tab shows
+  friendsFeed.setActive(r.view === 'friends'); // the Friends tab: loads when it shows, keeps Right now fresh
   tabStack[r.tab] = id;
   try { sessionStorage.setItem('lilin:stack', JSON.stringify(tabStack)); } catch { /* private mode: no stacks */ }
   document.querySelectorAll('.tab').forEach((t) => { if (t.dataset.view === r.tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });

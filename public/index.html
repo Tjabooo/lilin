@@ -58,6 +58,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/notes.css">
   <link rel="stylesheet" href="/friends.css">
+  <link rel="stylesheet" href="/friends-feed.css"><!-- the Friends tab -->
   <link rel="stylesheet" href="/coming-soon.css">
   <link rel="stylesheet" href="/reviews.css"><!-- reviews -->
   <link rel="stylesheet" href="/lists.css"><!-- lists -->
@@ -131,6 +132,11 @@
           <span>Books</span>
           <b class="tab-beta" aria-label="Beta">Beta</b>
         </button>
+        <!-- friends: the Friends tab (friends-feed.js), for everyone who can have friends -->
+        <button class="tab" data-view="friends" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c0-3.6 2.9-5.8 6.5-5.8s6.5 2.2 6.5 5.8"/><path d="M15.5 5.2a3.4 3.4 0 0 1 0 6.6M17.5 13.9c2.4.6 4 2.5 4 5.6"/></svg>
+          <span>Friends</span>
+        </button>
         <button class="tab" data-view="house" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>
           <span>House</span>
@@ -183,6 +189,11 @@
     <section id="view-books" class="view" aria-labelledby="books-heading" hidden>
       <h2 class="sr-only" id="books-heading">Books</h2>
       <div id="books-body"></div>
+    </section>
+
+    <!-- friends: the Friends tab (friends-feed.js draws it all) -->
+    <section id="view-friends" class="view" aria-labelledby="friends-heading" hidden>
+      <div id="friends-body"></div>
     </section>
 
     <!-- Owners: House › Downloads (it was the Library tab's view; there is no Library now, Play is the only action) -->

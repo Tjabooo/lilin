@@ -25,6 +25,7 @@ export const PLACES = [
   { id: 'house-activity', route: 'house/activity', syn: syn(['what happened', 'log', 'history of everyone'], ['aktivitet', 'logg', 'vad som hänt']) },
   { id: 'pulse', route: 'you/pulse', syn: syn(['playback health', 'stalls', 'buffering', 'stuttering', 'rough sessions', 'problems'], ['puls', 'uppspelning', 'buffring', 'hackar', 'problem', 'hälsa']) },
   { id: 'house-pulse', route: 'house/pulse', syn: syn(['playback health', 'stalls', 'buffering', 'stuttering', 'rough sessions', 'problems'], ['puls', 'uppspelning', 'buffring', 'hackar', 'problem', 'hälsa']) },
+  { id: 'friends-feed', route: 'friends', syn: syn(['feed', 'friends activity', 'social', 'what friends watched', 'this week', 'leaderboard', 'friends picks'], ['flöde', 'vänners aktivitet', 'socialt', 'vad vänner sett', 'den här veckan', 'topplista', 'vänners tips']) },
   { id: 'friends', route: 'you/friends', syn: syn(['friend requests', 'add a friend', 'find someone'], ['vänner', 'vänförfrågningar', 'lägg till en vän']) },
   { id: 'together', route: 'you/together', syn: syn(['watch together', 'rooms', 'watch party', 'parties', 'join a friend'], ['titta tillsammans', 'rum', 'tittarfest']) },
   { id: 'moments', route: 'you/moments', syn: syn(['clips from films', 'shared with you'], ['ögonblick', 'delat med dig']) },

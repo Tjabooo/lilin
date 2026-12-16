@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-16-friends-tab",
+  "date": "2026-12-16",
+  "title": "A Friends tab",
+  "items": [
+    {
+      "kind": "new",
+      "title": "See what your friends are watching",
+      "text": "The new Friends tab shows what your friends watched, rated, reviewed and read over the last month, newest first, a bit like Letterboxd. Tap a title to open it, or a face to see their profile."
+    },
+    {
+      "kind": "new",
+      "title": "Hearts",
+      "text": "Give any line on the Friends tab a heart. Your friend gets a notification, and everyone can see who loved it."
+    },
+    {
+      "kind": "new",
+      "title": "Right now, this week and friends' picks",
+      "text": "At the top you'll see who is watching or reading something right now. Next to the feed there's a board of who watched and read the most this week, plus the films and shows your friends liked that you haven't seen yet."
+    }
+  ]
+},
+{
   "id": "2026-12-16-room-quality",
   "date": "2026-12-16",
   "title": "Lower the quality in Watch Together",

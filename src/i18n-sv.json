@@ -1004,5 +1004,13 @@
   "Pick the chapters first.": "Välj kapitlen först.",
   "Your last EPUB is still being made. Try again when it has downloaded.": "Din förra EPUB görs fortfarande. Försök igen när den har laddats ner.",
   "Two EPUBs are being made right now. Try again in a minute.": "Två EPUB-filer görs just nu. Försök igen om en minut.",
-  "At most {0} chapters in one EPUB.": "Högst {0} kapitel i en EPUB."
+  "At most {0} chapters in one EPUB.": "Högst {0} kapitel i en EPUB.",
+  "{0} ♥ your review of {1}": "{0} ♥ din recension av {1}",
+  "{0} ♥ you reading {1}": "{0} ♥ att du läser {1}",
+  "{0} ♥ you watching {1}": "{0} ♥ att du tittar på {1}",
+  "On the Friends tab": "På fliken Vänner",
+  "Which line?": "Vilken rad?",
+  "That one’s yours.": "Den är din egen.",
+  "Only friends can give hearts.": "Bara vänner kan ge hjärtan.",
+  "Friends aren’t available on your account.": "Vänner finns inte på ditt konto."
 }

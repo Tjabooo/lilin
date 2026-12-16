@@ -42,6 +42,7 @@ import * as inviteRequests from './invite-requests.js'; // members ask the owner
 import * as ideas from './ideas.js';
 import * as notices from './notices.js'; // owner popups shown once on next open
 import * as friends from './friends.js'; // friends
+import * as feed from './feed.js'; // the Friends tab: friends' feed, hearts, right now, this week, picks
 import * as pacts from './pacts.js'; // together: watch-along pacts with a friend
 import { createPactApi } from './pacts-api.js'; // together: /api/pacts and its notifications
 import * as profiles from './profiles.js'; // profiles: everyone's own page
@@ -479,6 +480,7 @@ clips.watchClips(() => live.publish('clips', { audience: 'clips' })); // a new c
 ideas.initIdeas({ dataDir: DATA_DIR });
 notices.initNotices({ dataDir: DATA_DIR });
 friends.initFriends(); // friends: friend_links in .lilin.db
+feed.initFeed(); // the Friends tab: feed_hearts in .lilin.db
 pacts.initPacts(); // together: pacts and pact_notes in .lilin.db
 profiles.initProfiles(); // profiles: profiles in .lilin.db
 wraps.initWraps(); // finish: wraps (one stamp per person and finished show) in .lilin.db
@@ -6867,6 +6869,45 @@ async function handleApi(req, res, url) {
     try { return await pactApi.handle(req, res, url, user); }
     catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
   }
+  // The Friends tab (feed.js): GET the whole page (feed, right now, this week, friends' picks), POST /heart
+  // { owner, item, on } gives or takes back a heart on a friend's line. /now alone for the page's quick refresh.
+  if (p === '/api/feed' || p.startsWith('/api/feed/')) {
+    try {
+      if (p === '/api/feed/heart' && req.method === 'POST') {
+        const body = await readJson(req, 2048);
+        const r = feed.heart(user, body.owner, body.item, Boolean(body.on));
+        // label: the title the line is about, from the page; the wording goes by the line's kind (w|, r|, b|, c|)
+        if (r.fresh) {
+          const what = String(body.label || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 100) || 'it';
+          const kind = String(body.item)[0];
+          const name = user.name || 'A friend';
+          const title = kind === 'r' || body.review ? `${name} ♥ your review of ${what}` : kind === 'b' || kind === 'c' ? `${name} ♥ you reading ${what}` : `${name} ♥ you watching ${what}`;
+          notify([Number(body.owner)], 'comment', { title, body: 'On the Friends tab', url: '/#friends', tag: `heart-${body.item}`.slice(0, 120) });
+        }
+        return sendJson(res, 200, { n: r.n, mine: r.mine });
+      }
+      if (req.method !== 'GET') throw new HttpError(405, 'Not allowed.');
+      const visible = feed.visibleFriends(user);
+      const nowList = feed.now(user, { friends: visible, nowFor: activity.nowFor, readingFor: activity.readingFor });
+      const nowCards = await withCards(nowList.map((x) => ({ ...x, key: x.key || '' })));
+      const right = nowCards.map(({ card, ...x }) => ({ ...x, card: x.key ? card : null }));
+      if (p === '/api/feed/now') return sendJson(res, 200, { now: right });
+      if (p !== '/api/feed') throw new HttpError(404, 'Not found.');
+      const list = feed.items(user, { friends: visible });
+      const comicIds = [...new Set(list.filter((x) => x.kind === 'comic').map((x) => x.mangaId))];
+      const names = comicIds.length && manga.enabled() ? await manga.titlesOf(comicIds).catch(() => new Map()) : new Map();
+      const kept = list.filter((x) => x.kind !== 'comic' || names.has(x.mangaId)).map((x) => (x.kind === 'comic' ? { ...x, title: names.get(x.mangaId) } : x));
+      const [withPosters, picks] = await Promise.all([
+        withCards(kept.map((x) => ({ ...x, key: x.key || '' }))),
+        withCards(feed.picks(user, { friends: visible })),
+      ]);
+      return sendJson(res, 200, {
+        friends: visible.length, hasFriends: friends.friendIds(user.id).length > 0,
+        items: withPosters.map(({ card, ...x }) => ({ ...x, card: x.key ? card : null })),
+        now: right, week: feed.week(user, { friends: visible }), picks: picks.filter((x) => x.card),
+      });
+    } catch (e) { if (e instanceof HttpError || !e.status) throw e; throw new HttpError(e.status, e.message); }
+  }
   // friends: the friends list (friends.js). Requests need the other person's yes; restricted people have none.
   if (p === '/api/friends' || p.startsWith('/api/friends/')) {
     if (p === '/api/friends' && req.method === 'GET') return sendJson(res, 200, friends.view(user));
@@ -7104,6 +7145,7 @@ async function handleApi(req, res, url) {
       notes: activity.isAdmin(req) && Boolean(user?.canSeeNotes),
       manga: manga.enabled() && manga.allowed(user), // read: the Read tab
       books: books.enabled() && books.allowed(user), // books: the Books tab
+      feed: true, // the Friends tab (feed.js): this server has /api/feed
       clips: canSeeClips(req) && clips.clipsConfigured(),
       me: { ...meOut(user, req), hasPassword: auth.hasPassword(req.auth.email), needsPassword: needsPassword(req) },
       rules: accounts.serverSettings(),
@@ -8403,7 +8445,7 @@ async function handleRequest(req, res) {
         || url.pathname === '/api/me/fx' // nightfall (src/nightfall.js)
         || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)
         || url.pathname === '/api/pulse/beacon' // pulse: the player's playback health beacons
-        || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
+        || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/feed/heart' || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
         || /^\/api\/(me|me\/progress|me\/seen|me\/history-cleanup|me\/fits\/forget|me\/queue|me\/continue\/hide|me\/recent-search|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
         || /^\/api\/title\/(movie|tv)\/\d+\/dub$/.test(url.pathname) || /^\/api\/media\/(lib|dl|part)\/[A-Za-z0-9_-]+\/audio-language$/.test(url.pathname) || /^\/api\/watchlist(?:\/seen)?$/.test(url.pathname) || /^\/api\/travel(?:\/remove|\/wait|\/again)?$/.test(url.pathname)

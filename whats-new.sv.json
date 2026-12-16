@@ -1,4 +1,21 @@
 {
+  "2026-12-16-friends-tab": {
+    "title": "En Vänner-flik",
+    "items": {
+      "See what your friends are watching": {
+        "title": "Se vad dina vänner tittar på",
+        "text": "Den nya fliken Vänner visar vad dina vänner har sett, betygsatt, recenserat och läst den senaste månaden, med det senaste först, lite som Letterboxd. Tryck på en titel för att öppna den, eller på ett ansikte för att se profilen."
+      },
+      "Hearts": {
+        "title": "Hjärtan",
+        "text": "Ge vilken rad som helst på fliken Vänner ett hjärta. Din vän får en notis, och alla kan se vem som gillade den."
+      },
+      "Right now, this week and friends' picks": {
+        "title": "Just nu, den här veckan och vännernas tips",
+        "text": "Högst upp ser du vem som tittar på eller läser något just nu. Bredvid flödet finns en topplista över vem som har tittat och läst mest den här veckan, och filmerna och serierna dina vänner gillade som du inte har sett än."
+      }
+    }
+  },
   "2026-12-16-room-quality": {
     "title": "Sänk kvaliteten i Watch Together",
     "items": {

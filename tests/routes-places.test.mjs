@@ -56,11 +56,12 @@ test('labels and words have Swedish', () => {
   assert.deepEqual([...new Set(missing)], []);
 });
 
-test('no Library tab: Discover, Live and You for everyone; owners get House, nobody else does', () => {
+test('no Library tab: Discover, Live and You for everyone, Friends for people who can have friends; owners get House, nobody else does', () => {
   each((name, me, status) => {
-    const tabs = tabsFor(me, status);
-    assert.ok(tabs.length <= 4, `${name}: ${tabs.join(',')}`);
-    assert.deepEqual(tabs.filter((t) => t !== 'house'), ['discover', 'live', 'you'], name);
+    const tabs = tabsFor(me, { ...status, feed: true });
+    const social = Boolean(me?.email && !me.restricted);
+    assert.ok(tabs.length <= 5, `${name}: ${tabs.join(',')}`);
+    assert.deepEqual(tabs.filter((t) => t !== 'house'), social ? ['discover', 'live', 'friends', 'you'] : ['discover', 'live', 'you'], name);
     assert.equal(tabs.includes('house'), Boolean(status.admin), name);
   });
   for (const t of TABS) assert.equal(ROUTES[t].tab, t);

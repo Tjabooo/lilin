@@ -13,7 +13,7 @@ const social = (me) => Boolean(me?.email && !me.restricted);
 
 // Tab order in the bar. House only shows for owners (and members with owner rights). There is no Library: Play is
 // the only action (think of something, find it, press Play), so what's here is a filter on Discover (Instant).
-export const TABS = ['discover', 'live', 'read', 'books', 'house', 'you'];
+export const TABS = ['discover', 'live', 'read', 'books', 'friends', 'house', 'you'];
 
 export const ROUTES = {
   discover: { view: 'discover', tab: 'discover', label: 'Discover' },
@@ -25,6 +25,10 @@ export const ROUTES = {
   read: { view: 'read', tab: 'read', label: 'Comics', allowed: (me, s) => Boolean(s?.manga) },
   // books: the Books tab (library, Discover, reader); on unless BOOKS=off (docs/books.md).
   books: { view: 'books', tab: 'books', label: 'Books', allowed: (me, s) => Boolean(s?.books) },
+
+  // friends: the Friends tab (friends-feed.js): what friends watched, rated and read, who's on something right now,
+  // this week's board and friends' picks. Everyone who can have friends (not the home network, not restricted).
+  friends: { view: 'friends', tab: 'friends', label: 'Friends', allowed: (me, s) => social(me) && Boolean(s?.feed) },
 
   // You: the person's own hub (replaces Settings). The root list is the phone's index; each row opens a page.
   // Your watching is private (always your own view, also for the home network's shared account).

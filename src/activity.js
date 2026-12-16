@@ -256,6 +256,15 @@ function readingOf(user, at = Date.now()) {
   if (n && at - n.at > READING_FOR) { nowReading.delete(user); readDirty = true; putDown(user, n); return null; }
   return n || null;
 }
+// The Friends tab (feed.js): what one person is playing or reading right now, by their sign-in email. Live TV stays out.
+export function nowFor(email) {
+  const n = nowOf(String(email || '').toLowerCase());
+  return n && !n.live ? { ref: n.ref, title: n.title, time: n.time ?? null, duration: n.duration ?? null, paused: Boolean(n.paused), at: n.at, since: n.since ?? n.at } : null;
+}
+export function readingFor(email) {
+  const n = readingOf(String(email || '').toLowerCase());
+  return n ? { kind: n.kind, title: n.title, id: n.id, part: n.part, percent: n.percent, page: n.page, pages: n.pages, at: n.at } : null;
+}
 export function putDownReaders(at = Date.now()) {
   for (const user of [...nowReading.keys()]) readingOf(user, at);
 }
