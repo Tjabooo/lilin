@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-subs-after-skip",
+  "date": "2026-12-16",
+  "title": "Subtitles catch up when you skip ahead",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Subtitles while it downloads",
+      "text": "When you watch something that's still downloading and jump ahead, the subtitles for that part now show up within a few seconds instead of a few minutes."
+    }
+  ]
+},
+{
   "id": "2026-12-16-names-open-profiles",
   "date": "2026-12-16",
   "title": "Tap a name to see their profile",

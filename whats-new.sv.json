@@ -1,4 +1,13 @@
 {
+  "2026-12-16-subs-after-skip": {
+    "title": "Undertexterna hänger med när du hoppar framåt",
+    "items": {
+      "Subtitles while it downloads": {
+        "title": "Undertexter medan det laddas ner",
+        "text": "När du tittar på något som fortfarande laddas ner och hoppar framåt dyker undertexterna för den delen nu upp inom några sekunder i stället för efter några minuter."
+      }
+    }
+  },
   "2026-12-16-names-open-profiles": {
     "title": "Tryck på ett namn för att se profilen",
     "items": {
