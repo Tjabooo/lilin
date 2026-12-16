@@ -2094,7 +2094,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       const secs = activeSecs; activeSecs = 0;
       const d = new Date();
       const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      api('/api/reading/time', { ...jsonPost({ kind: 'comic', secs, day }), keepalive: leaving }).catch(() => {});
+      api('/api/reading/time', { ...jsonPost({ kind: 'comic', id: ch?.series?.id ?? hint?.id ?? null, secs, day }), keepalive: leaving }).catch(() => {});
     }
 
     async function go(id) {

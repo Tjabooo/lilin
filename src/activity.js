@@ -268,6 +268,20 @@ export function readingFor(email) {
 export function putDownReaders(at = Date.now()) {
   for (const user of [...nowReading.keys()]) readingOf(user, at);
 }
+// Clean up history (reading.forgetTime): when someone opened or put down each book / comic series, and how long the
+// sittings ran, so a removed title's share of older reading time can be worked out. [{ at, id, ms }]
+export function readTouches(email, kind) {
+  const who = String(email || '').toLowerCase();
+  const field = kind === 'comic' ? 'comic' : 'book';
+  const out = [];
+  for (const e of events) {
+    if (e.user !== who || e.meta?.[field] == null || !['read', 'readstop'].includes(e.action)) continue;
+    out.push({ at: e.at, id: Number(e.meta[field]), ms: e.action === 'readstop' ? Number(e.meta.readMs) || 0 : 0 });
+  }
+  const n = nowReading.get(who); // a sitting still going
+  if (n && n.kind === field && n.id != null) out.push({ at: n.at, id: n.id, ms: Math.max(0, n.at - (n.since ?? n.at)) });
+  return out;
+}
 // The line for a sitting that ended: comics "Series · Chapter" (like their read lines), books the bare title.
 function putDown(user, n) {
   const comic = n.kind === 'comic';

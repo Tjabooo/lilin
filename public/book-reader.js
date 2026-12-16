@@ -307,7 +307,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   function flushTime(leaving = false) {
     if (!activeSecs) return;
     const secs = activeSecs; activeSecs = 0;
-    api('/api/reading/time', { ...jsonPost({ kind: 'book', secs, day: localDay() }), keepalive: leaving }).catch(() => {});
+    api('/api/reading/time', { ...jsonPost({ kind: 'book', id: book.id, secs, day: localDay() }), keepalive: leaving }).catch(() => {});
   }
 
   // ---------- pages ----------

@@ -6,9 +6,12 @@
 //          caller clears the resume points (refs) and hides the title from Continue watching.
 //   comic  every chapter read of the series (manga_read: Continue reading, chapter ticks, profile numbers).
 //   book   where they are in the book and that they finished it (book_progress, read_done). It stays on their shelf.
+//   Both also take the title's reading time off the reading cards and week graph (reading.forgetTime; ebi 12-16).
 // Deliberate things stay: ratings, likes, follows, highlights, My list.
-import { database } from './accounts.js';
+import { database, userById } from './accounts.js';
 import { titlesOf } from './manga.js';
+import { forgetTime } from './reading.js';
+import { readTouches } from './activity.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const MAX = 2000;
@@ -65,10 +68,15 @@ export function remove(userId, key) {
     return { kind: 'watch', refs: [m[1]], hide: null };
   }
   if ((m = /^manga:(\d{1,9})$/.exec(key))) {
+    // every series' chapter saves count as touches too (comics rarely have Activity lines)
+    const saves = has('manga_read') ? db.prepare('SELECT manga_id AS id, at FROM manga_read WHERE user_id = ?').all(userId).map((r) => ({ at: r.at, id: r.id, ms: 0 })) : [];
+    forgetTime(userId, 'comic', Number(m[1]), [...readTouches(userById(userId)?.email, 'comic'), ...saves]);
     if (has('manga_read')) db.prepare('DELETE FROM manga_read WHERE user_id = ? AND manga_id = ?').run(userId, Number(m[1]));
     return { kind: 'comic', refs: [] };
   }
   if ((m = /^book:(\d{1,9})$/.exec(key))) {
+    const saves = has('book_progress') ? db.prepare('SELECT book_id AS id, at FROM book_progress WHERE user_id = ?').all(userId).map((r) => ({ at: r.at, id: r.id, ms: 0 })) : [];
+    forgetTime(userId, 'book', Number(m[1]), [...readTouches(userById(userId)?.email, 'book'), ...saves]);
     if (has('book_progress')) db.prepare('DELETE FROM book_progress WHERE user_id = ? AND book_id = ?').run(userId, Number(m[1]));
     if (has('read_done')) db.prepare("DELETE FROM read_done WHERE user_id = ? AND kind = 'book' AND item_id = ?").run(userId, Number(m[1]));
     return { kind: 'book', refs: [] };

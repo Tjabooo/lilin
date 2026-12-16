@@ -23,7 +23,13 @@ const db = () => {
         PRIMARY KEY (user_id, day, kind));
       CREATE TABLE IF NOT EXISTS read_done (user_id INTEGER NOT NULL, kind TEXT NOT NULL, item_id INTEGER NOT NULL, title TEXT NOT NULL,
         at INTEGER NOT NULL, PRIMARY KEY (user_id, kind, item_id));
-      CREATE TABLE IF NOT EXISTS manga_seen (manga_id INTEGER PRIMARY KEY, n INTEGER NOT NULL, top_id INTEGER NOT NULL, at INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS manga_seen (manga_id INTEGER PRIMARY KEY, n INTEGER NOT NULL, top_id INTEGER NOT NULL, at INTEGER NOT NULL);
+      -- the same time per book / comic series (from 2026-12-16), so Clean up history can take one title's time away
+      CREATE TABLE IF NOT EXISTS read_item_log (user_id INTEGER NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, item_id INTEGER NOT NULL,
+        secs INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day, kind, item_id));
+      -- days an earlier estimate already took a title's share off (so removing it again doesn't take it twice)
+      CREATE TABLE IF NOT EXISTS read_forgot (user_id INTEGER NOT NULL, kind TEXT NOT NULL, item_id INTEGER NOT NULL, day TEXT NOT NULL,
+        PRIMARY KEY (user_id, kind, item_id, day));`);
     ready = true;
   }
   return d;
@@ -111,7 +117,7 @@ export const forgetItem = (kind, itemId) => db().prepare('DELETE FROM read_marks
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 // The reader sends its own date (the person's midnight, not the server's); anything more than a day off is the server's.
-export function logTime(user, { kind, secs, day }) {
+export function logTime(user, { kind, secs, day, id = null }) {
   const k = kind === 'comic' ? 'comic' : 'book';
   const s = Math.max(0, Math.min(1800, Math.round(Number(secs) || 0)));
   if (!s) return { ok: true };
@@ -119,7 +125,62 @@ export function logTime(user, { kind, secs, day }) {
   if (Math.abs(Date.parse(`${d}T12:00:00Z`) - Date.now()) > 1.6 * DAY) d = dayOf(Date.now());
   db().prepare(`INSERT INTO read_log (user_id, day, kind, secs) VALUES (?, ?, ?, ?)
     ON CONFLICT (user_id, day, kind) DO UPDATE SET secs = MIN(86400, secs + excluded.secs)`).run(user.id, d, k, s);
+  const item = Number(id);
+  if (Number.isInteger(item) && item > 0) {
+    db().prepare(`INSERT INTO read_item_log (user_id, day, kind, item_id, secs) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, day, kind, item_id) DO UPDATE SET secs = MIN(86400, secs + excluded.secs)`).run(user.id, d, k, item, s);
+  }
   return { ok: true };
+}
+
+// Clean up history: take one book's (or comic series') reading time off their days, so the reading cards and the
+// week graph forget it too. Time logged per title (read_item_log) comes off exactly. Older time was only kept per day,
+// so the rest of a day is shared out between the titles they touched that day (touches: [{ at, id, ms }] for every
+// title of that kind, from Activity's open / stopped-reading lines and the place saves): all of it when this was the
+// only one, else by how long each sitting ran, else evenly. Returns the seconds taken off.
+const localDay = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Stockholm' });
+export function forgetTime(userId, kind, itemId, touches = []) {
+  const k = kind === 'comic' ? 'comic' : 'book';
+  const d = db();
+  const byDay = new Map(); // day → Map(id → ms)
+  for (const t of touches) {
+    if (!Number.isFinite(t?.at) || t.id == null) continue;
+    const day = localDay(t.at);
+    if (!byDay.has(day)) byDay.set(day, new Map());
+    const m = byDay.get(day);
+    m.set(Number(t.id), (m.get(Number(t.id)) || 0) + Math.max(0, Number(t.ms) || 0));
+  }
+  const exact = new Map(d.prepare('SELECT day, secs FROM read_item_log WHERE user_id = ? AND kind = ? AND item_id = ?').all(userId, k, itemId).map((r) => [r.day, r.secs]));
+  const days = new Set([...exact.keys(), ...[...byDay].filter(([, m]) => m.has(itemId)).map(([day]) => day)]);
+  let taken = 0;
+  d.exec('BEGIN');
+  try {
+    for (const day of days) {
+      const total = d.prepare('SELECT secs FROM read_log WHERE user_id = ? AND day = ? AND kind = ?').get(userId, day, k)?.secs || 0;
+      if (!total) continue;
+      let off = exact.get(day) || 0;
+      const who = byDay.get(day);
+      const done = d.prepare('SELECT 1 FROM read_forgot WHERE user_id = ? AND kind = ? AND item_id = ? AND day = ?').get(userId, k, itemId, day);
+      if (who?.has(itemId) && !done) {
+        const counted = d.prepare('SELECT COALESCE(SUM(secs), 0) AS s FROM read_item_log WHERE user_id = ? AND day = ? AND kind = ?').get(userId, day, k).s;
+        const loose = Math.max(0, total - counted); // the day's time no title was logged against
+        const timed = [...who.values()].filter((ms) => ms > 0);
+        const fill = timed.length ? timed.reduce((a, b) => a + b, 0) / timed.length : 1;
+        const weight = (ms) => (timed.length ? ms || fill : 1);
+        const all = [...who.values()].reduce((a, ms) => a + weight(ms), 0);
+        off += Math.round(loose * (weight(who.get(itemId)) / all));
+        d.prepare('INSERT OR IGNORE INTO read_forgot (user_id, kind, item_id, day) VALUES (?, ?, ?, ?)').run(userId, k, itemId, day);
+      }
+      off = Math.min(total, off);
+      if (!off) continue;
+      if (total - off > 0) d.prepare('UPDATE read_log SET secs = ? WHERE user_id = ? AND day = ? AND kind = ?').run(total - off, userId, day, k);
+      else d.prepare('DELETE FROM read_log WHERE user_id = ? AND day = ? AND kind = ?').run(userId, day, k);
+      taken += off;
+    }
+    d.prepare('DELETE FROM read_item_log WHERE user_id = ? AND kind = ? AND item_id = ?').run(userId, k, itemId);
+    d.exec('COMMIT');
+  } catch (e) { d.exec('ROLLBACK'); throw e; }
+  return taken;
 }
 export function markDone(user, kind, itemId, title) {
   db().prepare('INSERT OR IGNORE INTO read_done (user_id, kind, item_id, title, at) VALUES (?, ?, ?, ?, ?)').run(user.id, kind, itemId, String(title || '').slice(0, 300), Date.now());
