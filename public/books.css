@@ -256,6 +256,9 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   }
   .is-book .bk-s-main { scrollbar-width: none; } /* the left pane rarely scrolls; a gutter there would break the hairlines */
   .is-book .bk-s-main { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s4); flex: 1 1 auto; padding-bottom: var(--bk-card-pad); }
+  /* rows at full height: auto rows let the header (overflow: hidden, so no minimum) squash when the blurb runs long,
+     cutting the cover and the buttons off instead of scrolling the pane */
+  .is-book .bk-s-main { grid-auto-rows: max-content; }
   .is-book .bk-s-side {
     flex: 0 0 clamp(320px, 34%, 380px); padding: calc(var(--bk-card-pad) + 34px) 26px var(--bk-card-pad);
     background: rgb(0 0 0 / .16); border-left: 1px solid var(--hairline);
