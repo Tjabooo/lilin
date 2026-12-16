@@ -1,4 +1,13 @@
 {
+  "2026-12-16-privacy-live-status": {
+    "title": "Tydligare inställningar för aktivitet just nu",
+    "items": {
+      "See when Right now is off": {
+        "title": "Se när Just nu är av",
+        "text": "Senaste aktivitet och Tittar och läser just nu finns bredvid varandra under Integritet. Reglaget visar när dina delningsinställningar stänger av Just nu."
+      }
+    }
+  },
   "2026-12-16-sharper-episodes": {
     "title": "Skarpare avsnitt",
     "items": {

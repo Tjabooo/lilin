@@ -1,6 +1,11 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
   // You → Privacy
+  "Show your recent history on your profile and in Friends, and share your episode progress with friends.": "Visa din senaste historik på din profil och i Vänner, och dela dina avsnittsframsteg med vänner.",
+  "Show what you’re watching or reading in Friends → Right now. Listed rooms have their own setting.": "Visa vad du tittar på eller läser i Vänner → Just nu. Listade rum har en egen inställning.",
+  "Right now is off while Recent activity is off. Listed rooms can still appear.": "Just nu är av när Senaste aktivitet är av. Listade rum kan fortfarande visas.",
+  "Right now is off while your profile is set to Only me.": "Just nu är av när din profil är inställd på Bara jag.",
+  "Activity sharing and new room listings are on by default.": "Aktivitetsdelning och listning av nya rum är på som standard.",
   "Privacy": "Integritet",
   "Profile, activity and sharing": "Profil, aktivitet och delning",
   "Profile visibility": "Profilsynlighet",
@@ -9,16 +14,13 @@ export default {
   "Owners can open profiles for moderation. People with Activity access can see server activity logs.": "Ägare kan öppna profiler för moderering. Personer med tillgång till Aktivitet kan se serverns aktivitetslogg.",
   "Activity and rooms": "Aktivitet och rum",
   "Live watching and reading": "Tittar och läser just nu",
-  "Shows what you’re playing or reading in Friends → Right now when Recent activity is on. Listed rooms can still appear.": "Visar vad du tittar på eller läser i Vänner → Just nu när Senaste aktivitet är på. Listade rum kan fortfarande visas.",
   "Activity on title pages": "Aktivitet på titelsidor",
   "Show your reviews, likes and reading progress on title pages and in Popular. Profile sharing and shared highlights have their own controls.": "Visa dina recensioner, gillningar och läsframsteg på titelsidor och i Populärt. Profilen och delade markeringar har egna inställningar.",
   "List new Watch Together rooms": "Lista nya Titta tillsammans-rum",
   "Friends can find rooms you start. With this off, share the room link or invite people. You can change this for each room.": "Vänner kan hitta rum du startar. När detta är av kan du dela rumslänken eller bjuda in personer. Du kan ändra det för varje rum.",
   "Room and activity switches will appear after Lilin updates.": "Inställningar för rum och aktivitet visas när Lilin har uppdaterats.",
-  "These three switches are on by default.": "De här tre inställningarna är på som standard.",
   "On your profile": "På din profil",
   "All profile sections start on. Some also control what friends see in the Friends tab.": "Alla profilavsnitt är på från början. Vissa styr också vad vänner ser på fliken Vänner.",
-  "Your diary, Friends feed history, and shared episode progress. This also lets Right now show your activity.": "Din dagbok, historiken i vänflödet och delade avsnittsframsteg. Det här låter också Just nu visa din aktivitet.",
   "Stats on your profile and your watching and reading totals on the Friends week board.": "Statistik på din profil och din tittar- och lästid på veckotavlan i Vänner.",
   "Star ratings on your profile and Friends feed.": "Stjärnbetyg på din profil och i vänflödet.",
   "Written and pinned reviews on your profile and reviews in the Friends feed.": "Skrivna och fästa recensioner på din profil och recensioner i vänflödet.",

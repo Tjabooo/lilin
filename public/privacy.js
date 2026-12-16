@@ -1,7 +1,6 @@
 import { T } from './i18n.js';
 
 const PROFILE_SECTIONS = [
-  ['recent', 'Recent activity', 'Your diary, Friends feed history, and shared episode progress. This also lets Right now show your activity.'],
   ['stats', 'Numbers', 'Stats on your profile and your watching and reading totals on the Friends week board.'],
   ['ratings', 'Ratings', 'Star ratings on your profile and Friends feed.'],
   ['reviews', 'Reviews', 'Written and pinned reviews on your profile and reviews in the Friends feed.'],
@@ -38,19 +37,32 @@ export function createPrivacy({ h, api, jsonPost, toast, row, toggle, segmented,
     }
   }
 
-  function switchRow(label, hint, input) {
-    const node = row(T(label), T(hint), input);
+  function switchRow(id, label, hint, checked, onChange, inactive = false) {
+    const control = toggle(checked, onChange, T(label));
+    const input = control.querySelector('input');
+    input.id = id;
+    input.disabled = busy || readOnly() || inactive;
+    const node = row(T(label), T(hint), control);
     node.classList.add('privacy-switch');
+    node.querySelector('.set-hint').id = `${id}-hint`;
+    input.setAttribute('aria-describedby', `${id}-hint`);
     return node;
   }
 
-  function accountToggle(key, label, hint, fallback = true) {
-    const checked = me().settings?.[key] ?? fallback;
-    const control = toggle(checked, (on) => save(() => saveMe({ [key]: on }), `#privacy-${key}`), T(label));
-    const input = control.querySelector('input');
-    input.id = `privacy-${key}`;
-    input.disabled = busy || readOnly();
-    return switchRow(label, hint, control);
+  function accountToggle(key, label, hint, { fallback = true, inactive = false } = {}) {
+    const id = `privacy-${key}`;
+    const checked = !inactive && (me().settings?.[key] ?? fallback);
+    return switchRow(id, label, hint, checked, (on) => save(() => saveMe({ [key]: on }), `#${id}`), inactive);
+  }
+
+  function sectionToggle(data, key, label, hint, supported) {
+    const section = data.sections.find((s) => s.id === key);
+    if (!section) return null;
+    const id = `privacy-section-${key}`;
+    return switchRow(id, label, hint, section.on, (on) => {
+      const patch = supported ? { sectionVisibility: { [key]: on } } : { sections: data.sections.map((s) => s.id === key ? { ...s, on } : s) };
+      return save(() => profiles.savePrivacy(patch), `#${id}`);
+    });
   }
 
   function setHidden(key, hidden, focus) {
@@ -72,6 +84,11 @@ export function createPrivacy({ h, api, jsonPost, toast, row, toggle, segmented,
     if (!data && !loadError) profiles.mine().then(redraw, (err) => { loadError = err.message; redraw(); });
     const settings = me().settings || {};
     const supported = typeof settings.shareLiveActivity === 'boolean';
+    const liveBlocked = data?.visibility === 'private'
+      ? 'Right now is off while your profile is set to Only me.'
+      : !data?.sections.some((s) => s.id === 'recent' && s.on)
+        ? 'Right now is off while Recent activity is off. Listed rooms can still appear.'
+        : null;
     const audience = [['public', T('Everyone')], ['friends', T('Friends')], ['private', T('Only me')]];
     const visibility = data && segmented(audience, data.visibility, (value) => {
       if (value !== data.visibility) save(() => profiles.savePrivacy({ visibility: value }), '#privacy-audience [aria-pressed="true"]');
@@ -91,23 +108,17 @@ export function createPrivacy({ h, api, jsonPost, toast, row, toggle, segmented,
       !data && (loadError ? notice(T('Couldn’t load your settings'), loadError, () => { loadError = null; redraw(); }) : note('Loading…')),
 
       heading('Activity and rooms'),
-      supported ? accountToggle('shareLiveActivity', 'Live watching and reading', 'Shows what you’re playing or reading in Friends → Right now when Recent activity is on. Listed rooms can still appear.') : null,
+      data && sectionToggle(data, 'recent', 'Recent activity', 'Show your recent history on your profile and in Friends, and share your episode progress with friends.', supported),
+      supported && data && accountToggle('shareLiveActivity', 'Live watching and reading',
+        liveBlocked || 'Show what you’re watching or reading in Friends → Right now. Listed rooms have their own setting.',
+        { inactive: Boolean(liveBlocked) }),
       supported ? accountToggle('shareTitleActivity', 'Activity on title pages', 'Show your reviews, likes and reading progress on title pages and in Popular. Profile sharing and shared highlights have their own controls.') : null,
       supported ? accountToggle('listWatchRooms', 'List new Watch Together rooms', 'Friends can find rooms you start. With this off, share the room link or invite people. You can change this for each room.') : note('Room and activity switches will appear after Lilin updates.'),
-      supported && note('These three switches are on by default.'),
+      supported && note('Activity sharing and new room listings are on by default.'),
 
       data && heading('On your profile'),
       data && note('All profile sections start on. Some also control what friends see in the Friends tab.'),
-      ...(data ? PROFILE_SECTIONS.filter(([key]) => data.sections.some((s) => s.id === key)).map(([key, label, hint]) => {
-        const control = toggle(data.sections.find((s) => s.id === key).on, (on) => {
-          const patch = supported ? { sectionVisibility: { [key]: on } } : { sections: data.sections.map((s) => s.id === key ? { ...s, on } : s) };
-          return save(() => profiles.savePrivacy(patch), `#privacy-section-${key}`);
-        }, T(label));
-        const input = control.querySelector('input');
-        input.id = `privacy-section-${key}`;
-        input.disabled = busy || readOnly();
-        return switchRow(label, hint, control);
-      }) : []),
+      ...(data ? PROFILE_SECTIONS.map(([key, label, hint]) => sectionToggle(data, key, label, hint, supported)) : []),
 
       data && heading('Hidden films and shows'),
       data && note('Hide individual titles from shared activity, likes and reviews. Your own history stays available.'),
@@ -123,7 +134,7 @@ export function createPrivacy({ h, api, jsonPost, toast, row, toggle, segmented,
       heading('Other sharing'),
       row(T('Linked accounts'), T('Letterboxd, MyAnimeList and AniList are optional. Manage links and choose how much of a linked anime or manga list to show.'),
         h('button', { type: 'button', class: 'chip', disabled: readOnly(), onclick: (e) => profiles.openMine(e.currentTarget, { edit: true, focus: 'letterboxd' }) }, T('Edit profile'))),
-      me().isOwner && accountToggle('allowViewAs', 'Let owners view Lilin as me', 'Allow other owners to see your account read-only. Off by default. Each visit is recorded in Activity.', false),
+      me().isOwner && accountToggle('allowViewAs', 'Let owners view Lilin as me', 'Allow other owners to see your account read-only. Off by default. Each visit is recorded in Activity.', { fallback: false }),
     ];
   }
   return { page, saving: () => busy };

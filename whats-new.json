@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-privacy-live-status",
+  "date": "2026-12-16",
+  "title": "Clearer live activity settings",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "See when Right now is off",
+      "text": "Recent activity and live watching and reading sit together in Privacy. The live switch shows when your sharing settings turn Right now off."
+    }
+  ]
+},
+{
   "id": "2026-12-16-sharper-episodes",
   "date": "2026-12-16",
   "title": "Sharper episodes",
