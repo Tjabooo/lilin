@@ -2246,3 +2246,69 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .tdl-foot .dl-ctl, .tdl-foot .dl-del { font: 700 10.5px/1 var(--body); letter-spacing: .2em; text-transform: uppercase; }
 .tdl-foot .play-btn { font: 800 11.5px/1 var(--body); letter-spacing: .24em; text-transform: uppercase; }
 @media (max-width: 420px) { .tdl-cell b { font-size: 18px; } }
+
+/* Friends uses the Phase Lock readouts for status, time and room controls. */
+#friends-body {
+  --ff-watch: var(--ph-you);
+  --ff-pause: #e9b46b;
+  --ff-read: #bda9ef;
+  --ff-corner: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+#friends-body .ff-now-card { border-radius: 0; background-color: var(--ph-pnl); }
+#friends-body .ff-status { font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 750; letter-spacing: .055em; text-transform: uppercase; }
+#friends-body .ff-status i, #friends-body .ff-week-times small::before { border-radius: 0; }
+#friends-body .ff-room-card, #friends-body .ff-featured {
+  position: relative; isolation: isolate; border-color: transparent; background: none;
+  --ff-frame: var(--hairline-2);
+}
+#friends-body .ff-room-card { --ff-frame: color-mix(in srgb, var(--ff-watch) 46%, var(--hairline-2)); }
+#friends-body .ff-room-card.is-full { --ff-frame: color-mix(in srgb, var(--ff-pause) 46%, var(--hairline-2)); }
+#friends-body :is(.ff-room-card, .ff-featured)::before,
+#friends-body :is(.ff-room-card, .ff-featured)::after {
+  content: ""; position: absolute; pointer-events: none; clip-path: var(--ff-corner);
+}
+#friends-body :is(.ff-room-card, .ff-featured)::before { inset: 0; z-index: -2; background: var(--ff-frame); }
+#friends-body :is(.ff-room-card, .ff-featured)::after {
+  inset: 1px; z-index: -1;
+  background: var(--surface-1);
+}
+#friends-body .ff-room-card::after {
+  background:
+    linear-gradient(var(--ff-frame), var(--ff-frame)) top left 14px / 38px 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--ff-frame) 0 1px, transparent 1px 5px) right 14px bottom 7px / 26px 4px no-repeat,
+    var(--surface-1);
+}
+#friends-body .ff-featured-label { font-size: 11px; letter-spacing: .055em; text-transform: uppercase; color: var(--ph-warn); }
+#friends-body .ff-join {
+  border-radius: 0;
+  background: var(--ff-watch);
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--on-bulb) 22%, transparent);
+}
+#friends-body .ff-now-pic { border-radius: 0; }
+#friends-body .ff-day {
+  display: flex; align-items: center; gap: 9px; color: var(--ph-warn);
+}
+#friends-body .ff-day::before { content: ""; inline-size: 7px; block-size: 7px; flex: none; background: var(--ph-warn); clip-path: polygon(0 0, 100% 0, 100% 100%, 35% 100%, 0 65%); }
+#friends-body .ff-day::after {
+  content: ""; height: 5px; flex: 1;
+  background: linear-gradient(var(--hairline-2), var(--hairline-2)) center / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 7px, var(--hairline-2) 7px 8px) right / min(48px, 100%) 100% no-repeat;
+}
+#friends-body .ff-feed .ff-list { position: relative; }
+#friends-body .ff-feed .ff-list::before {
+  content: ""; position: absolute; inset: 22px auto 23px 17px; border-left: 1px solid var(--hairline-2); pointer-events: none;
+}
+#friends-body .ff-feed .ff-item > .ff-face { position: relative; }
+#friends-body .ff-clock svg { display: block; }
+#friends-body .ff-week { border-radius: 0; }
+#friends-body .ff-week-row { border-radius: 0; }
+#friends-body .ff-rank { color: var(--ph-warn); }
+#friends-body .ff-week-bar {
+  height: 6px; border-radius: 0;
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 11px);
+  mask-image: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 11px);
+}
+#friends-body .ff-week-bar::after {
+  border-radius: 0; background: linear-gradient(90deg, var(--ff-watch) calc(100% - var(--r)), var(--ff-read) calc(100% - var(--r)));
+}
+:root[data-scheme="light"] #friends-body { --ff-pause: #795019; --ff-read: #62468a; }

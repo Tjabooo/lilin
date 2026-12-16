@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-16-friends-phase",
+  "date": "2026-12-16",
+  "title": "A new look for Friends",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "More room for Watch Together",
+      "text": "Open rooms get a full-width card with space for the title, viewer count and Join button. The same room only appears once, even when several friends are in it."
+    },
+    {
+      "kind": "improved",
+      "title": "Friends in Phase Lock",
+      "text": "The Friends tab in Phase Lock has status lights, a dated activity log and segmented weekly meters. On phones, a friend’s pick now appears near the start of the feed."
+    }
+  ]
+},
+{
   "id": "2026-12-16-friends-polish",
   "date": "2026-12-16",
   "title": "A better Friends feed",

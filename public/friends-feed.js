@@ -151,50 +151,77 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
   let nowBox = null;
   function drawNow() {
     const list = st.data?.now || [];
+    const rooms = new Map(), solo = [];
+    for (const n of list) {
+      if (!n.room) { solo.push(n); continue; }
+      // A room is one card even when several friends are in it. Use the host's card if they are visible.
+      const current = rooms.get(n.room.token);
+      if (!current || n.who.id === n.room.hostId || (!current.card && n.card && current.who.id !== n.room.hostId)) {
+        rooms.set(n.room.token, n);
+      }
+    }
     const next = list.length ? h('section', { class: 'ff-now', 'aria-label': T('Right now') },
-      h('h3', { class: 'ff-head' }, h('i', { class: 'ff-live', 'aria-hidden': 'true' }), T('Right now')),
-      h('div', { class: 'ff-now-row' }, list.map(nowCard))) : h('div', { hidden: true });
+      h('h3', { class: 'ff-head' }, T('Right now')),
+      rooms.size ? h('div', { class: 'ff-room-row' }, [...rooms.values()].map(roomCard)) : null,
+      solo.length ? h('div', { class: 'ff-now-row' }, solo.map(nowCard)) : null) : h('div', { hidden: true });
     if (nowBox) {
-      const oldRow = nowBox.querySelector('.ff-now-row');
-      const focus = document.activeElement;
-      const oldControl = focus?.closest('[data-now-control]');
-      const target = oldControl && nowBox.contains(oldControl)
-        ? [...next.querySelectorAll('[data-now-control]')].find((node) => node.dataset.nowControl === oldControl.dataset.nowControl) : null;
-      nowBox.replaceWith(next);
-      if (oldRow) next.querySelector('.ff-now-row')?.scrollTo({ left: oldRow.scrollLeft });
+      const old = nowBox;
+      const focus = document.activeElement?.closest('[data-now-control]');
+      const target = focus && old.contains(focus)
+        ? [...next.querySelectorAll('[data-now-control]')].find((node) => node.dataset.nowControl === focus.dataset.nowControl) : null;
+      const positions = ['.ff-room-row', '.ff-now-row'].map((selector) => [selector, old.querySelector(selector)?.scrollLeft]);
+      old.replaceWith(next);
+      for (const [selector, left] of positions) if (left) next.querySelector(selector)?.scrollTo({ left });
       target?.focus({ preventScroll: true });
     }
     nowBox = next;
     return next;
   }
+  function status(text, state) {
+    return h('span', { class: `ff-status is-${state}` }, h('i', { 'aria-hidden': 'true' }), text);
+  }
+  function nowArt(n, symbol, control, title, { wide = false } = {}) {
+    const pic = (wide ? n.card?.backdrop || n.card?.poster : n.card?.poster || n.card?.backdrop) || n.cover;
+    const percent = n.kind === 'watch' && n.duration ? 100 * n.time / n.duration : n.percent;
+    const pct = percent != null && Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : null;
+    const clickable = n.card || n.key || (n.kind !== 'watch' && n.id != null);
+    return h(clickable ? 'button' : 'div', { class: 'ff-now-pic', ...(clickable ? {
+      type: 'button', onclick: (e) => openItem(n, e.currentTarget), 'aria-label': title, 'data-now-control': `${control}:title`,
+    } : {}) },
+    pic ? h('img', { src: pic, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.remove() }) : null,
+    h('span', { class: 'ff-now-fallback', 'aria-hidden': 'true' }, icon(symbol)),
+    pct != null ? h('i', { class: 'ff-now-bar', 'aria-hidden': 'true', style: `--p:${pct.toFixed(1)}%` }) : null);
+  }
   function nowCard(n) {
     const title = n.card?.title || n.title;
-    const pic = n.card?.backdrop || n.card?.poster || n.cover || null;
-    const room = n.kind === 'watch' ? n.room : null;
-    const verb = room ? (room.viewers > 1 ? T('Watching together') : T('In a room')) : n.kind === 'watch' ? (n.paused ? T('Paused') : T('Watching')) : T('Reading');
-    const sub = n.kind === 'watch' ? (n.card && n.title !== n.card.title ? n.title.replace(n.card.title, '').trim() : '') : n.part || (n.percent != null ? T('{0}% in', Math.round(n.percent)) : '');
-    const pct = n.kind === 'watch' && n.duration ? Math.min(100, Math.max(0, (n.time / n.duration) * 100)) : n.percent ?? null;
-    const clickable = n.card || n.key || (n.kind !== 'watch' && n.id != null);
-    const picture = clickable ? { type: 'button', onclick: (e) => openItem(n, e.currentTarget), 'aria-label': title,
-      'data-now-control': `${n.who.id}:title` } : {};
-    return h('article', { class: `ff-now-card${n.paused ? ' is-paused' : ''}` },
-      h(clickable ? 'button' : 'div', { class: 'ff-now-pic', ...picture },
-        pic ? h('img', { src: pic, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.remove() }) : null,
-        h('span', { class: 'ff-now-fallback', 'aria-hidden': 'true' }, title),
-        pct != null ? h('i', { class: 'ff-now-bar', style: `--p:${pct.toFixed(1)}%` }) : null),
-      h('div', { class: 'ff-now-who' }, faceBtn(n.who, 30, `${n.who.id}:profile`),
-        h('div', { class: 'ff-now-text' },
-          h('span', { class: 'ff-now-verb' }, `${n.who.name} · ${verb}`),
-          h('b', { class: 'ff-now-title' }, title),
-          sub ? h('small', {}, sub) : null),
-        room ? joinBtn(room, n.who) : null));
+    const reading = n.kind !== 'watch';
+    const sub = reading ? n.part || (n.percent != null ? T('{0}% in', Math.round(n.percent)) : '')
+      : (n.card && n.title !== n.card.title ? n.title.replace(n.card.title, '').trim() : '');
+    const state = reading ? 'reading' : n.paused ? 'paused' : 'watching';
+    const label = reading ? T('Reading') : n.paused ? T('Paused') : T('Watching');
+    return h('article', { class: `ff-now-card is-${state}` },
+      nowArt(n, reading ? 'book' : n.paused ? 'pause' : 'play', n.who.id, title),
+      h('div', { class: 'ff-now-text' },
+        status(label, state),
+        h('b', { class: 'ff-now-title', title }, title),
+        h('div', { class: 'ff-now-who' }, faceBtn(n.who, 22, `${n.who.id}:profile`),
+          h('small', {}, sub ? `${n.who.name} · ${sub}` : n.who.name))));
   }
-  // Join a friend's Watch Together room: the usual invite sheet (preview, then Join), as from a link.
-  function joinBtn(room, who) {
-    const others = room.viewers > 1 ? T('{0} watching', room.viewers) : T('{0}’s room', who.name);
-    if (room.full) return h('span', { class: 'ff-join is-full', title: T('This room is full') }, T('Full'));
-    return h('button', { type: 'button', class: 'ff-join', title: others, 'data-now-control': `${who.id}:join`, 'aria-label': T('Join {0}’s room', who.name),
-      onclick: () => joinRoom?.(room.token) }, icon('party'), h('span', {}, T('Join')));
+  function roomCard(n) {
+    const { room, who } = n;
+    const control = room.token;
+    const title = n.title || n.card?.title;
+    const peopleInRoom = n.paused ? T('{0} in the room', room.viewers) : T('{0} watching', room.viewers);
+    const roomState = room.full ? T('Room full') : T('Room open');
+    const whoLabel = room.hostId === who.id ? T('Hosted by {0}', who.name) : T('{0} is in this room', who.name);
+    return h('article', { class: `ff-room-card${room.full ? ' is-full' : ''}` },
+      nowArt(n, 'party', control, title, { wide: true }),
+      h('div', { class: 'ff-room-text' },
+        status(`${roomState} · ${peopleInRoom}`, room.full || n.paused ? 'paused' : 'watching'),
+        h('b', { class: 'ff-room-title' }, title),
+        h('div', { class: 'ff-room-who' }, faceBtn(who, 24, `${control}:profile`), h('span', {}, whoLabel))),
+      room.full ? null : h('button', { type: 'button', class: 'ff-join', 'data-now-control': `${control}:join`,
+        'aria-label': T('Join the room for {0}', title), onclick: () => joinRoom?.(room.token) }, icon('party'), T('Join')));
   }
 
   // ---- this week ----
@@ -203,17 +230,22 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
     if (rows.length < 2) return null; // just you: nothing to compare
     const top = Math.max(1, ...rows.map((r) => r.watched + r.read));
     const shown = st.weekAll ? rows : rows.slice(0, 5);
-    const medal = ['🥇', '🥈', '🥉'];
     const panel = h('details', { class: 'ff-week ff-panel', open: st.weekOpen ?? wide.matches },
       h('summary', { class: 'ff-week-summary', onclick: () => { st.weekOpen = !panel.open; } }, h('span', { class: 'ff-head' }, T('This week'), h('small', {}, T('hours watched and read, last 7 days')))),
       h('ol', { class: 'ff-week-list' }, shown.map((r, i) => h('li', { class: `ff-week-row${r.me ? ' is-me' : ''}` },
-        h('span', { class: 'ff-rank' }, medal[i] || String(i + 1)),
+        h('span', { class: 'ff-rank', 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')),
         r.me ? h('span', { class: 'ff-face' }, people.face(r, { size: 30 })) : faceBtn(r, 30),
         h('div', { class: 'ff-week-main' },
           h('div', { class: 'ff-week-line' }, h('b', {}, r.me ? T('You') : r.name), h('span', {}, hours(r.watched + r.read))),
-          h('i', { class: 'ff-week-bar', style: `--w:${(((r.watched + r.read) / top) * 100).toFixed(1)}%;--r:${r.watched + r.read ? ((r.read / (r.watched + r.read)) * 100).toFixed(1) : 0}%` }),
-          h('small', {}, [r.films ? (r.films === 1 ? T('1 film') : T('{0} films', r.films)) : null, r.episodes ? (r.episodes === 1 ? T('1 episode') : T('{0} episodes', r.episodes)) : null,
-            r.read >= 60 ? T('{0} reading', hours(r.read)) : null].filter(Boolean).join(' · ') || T('Nothing yet')))))),
+          h('i', { class: 'ff-week-bar', 'aria-hidden': 'true', style: `--w:${(((r.watched + r.read) / top) * 100).toFixed(1)}%;--r:${r.watched + r.read ? ((r.read / (r.watched + r.read)) * 100).toFixed(1) : 0}%` }),
+          h('div', { class: 'ff-week-times' },
+            r.watched ? h('small', { class: 'ff-week-watch' }, T('Watch time: {0}', hours(r.watched))) : null,
+            r.read ? h('small', { class: 'ff-week-read' }, T('Reading time: {0}', hours(r.read))) : null,
+            !r.watched && !r.read ? h('small', {}, T('Nothing yet')) : null),
+          r.films || r.episodes ? h('small', { class: 'ff-week-counts' }, [
+            r.films ? (r.films === 1 ? T('1 film') : T('{0} films', r.films)) : null,
+            r.episodes ? (r.episodes === 1 ? T('1 episode') : T('{0} episodes', r.episodes)) : null,
+          ].filter(Boolean).join(' · ')) : null)))),
       rows.length > 5 ? h('button', { type: 'button', class: 'ff-more', onclick: () => {
         st.weekAll = !st.weekAll;
         const next = weekBox();
@@ -224,27 +256,41 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
   }
 
   // ---- friends' picks ----
+  function pickReason(p) {
+    if (p.by.length > 1) return T('From {0} friends', p.by.length);
+    const [friend] = p.by;
+    return friend.reason === 'rated' ? T('Rated highly by {0}', friend.name) : T('Liked by {0}', friend.name);
+  }
+  function featuredPick(p, inline = false) {
+    const title = p.card.title || p.title;
+    return h('article', { class: `ff-featured ff-featured-${inline ? 'inline' : 'side'}` },
+      art(p, 'ff-pick-poster'),
+      h('div', { class: 'ff-featured-body' },
+        inline ? h('span', { class: 'ff-featured-label' }, T('Friends’ pick')) : null,
+        h('button', { class: 'ff-title', type: 'button', onclick: (e) => openItem(p, e.currentTarget) }, title),
+        h('small', {}, pickReason(p))),
+      pickSave(p.card));
+  }
   function picksBox() {
-    const list = st.data?.picks || [];
-    if (!list.length) return null;
-    const shown = st.picksAll ? list : list.slice(0, 6);
-    const panel = h('section', { class: 'ff-picks', 'aria-label': T('Friends’ picks') },
+    const [featured, ...list] = st.data?.picks || [];
+    if (!featured) return null;
+    const shown = st.picksAll ? list : list.slice(0, 5);
+    const panel = h('section', { class: `ff-picks${list.length ? '' : ' is-featured-only'}`, 'aria-label': T('Friends’ picks') },
       h('h3', { class: 'ff-head' }, T('Friends’ picks')),
-      h('div', { class: 'ff-picks-row' }, shown.map((p) => {
-        const name = p.by[0].name;
-        const reason = p.by.length > 1 ? T('From {0} friends', p.by.length)
-          : p.by[0].reason === 'rated' ? T('Rated highly by {0}', name) : T('Liked by {0}', name);
+      featuredPick(featured),
+      shown.length ? h('div', { class: 'ff-picks-row' }, shown.map((p) => {
+        const reason = pickReason(p);
         const title = p.card.title || p.title;
         return h('article', { class: 'ff-pick' }, art(p, 'ff-pick-poster'), h('b', { class: 'ff-pick-title' }, title),
           h('div', { class: 'ff-pick-faces' }, p.by.slice(0, 3).map((x) => faceBtn(x, 22)),
             h('small', { title: reason }, reason)), pickSave(p.card));
-      })),
-      list.length > 6 ? h('button', { class: 'ff-more', type: 'button', onclick: () => {
+      })) : null,
+      list.length > 5 ? h('button', { class: 'ff-more', type: 'button', onclick: () => {
         st.picksAll = !st.picksAll;
         const next = picksBox();
         panel.replaceWith(next);
         next.querySelector('.ff-more')?.focus({ preventScroll: true });
-      } }, st.picksAll ? T('Show less') : T('Show all {0}', list.length)) : null);
+      } }, st.picksAll ? T('Show less') : T('Show all {0}', list.length + 1)) : null);
     return panel;
   }
   function pickSave(card) {
@@ -311,6 +357,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
     const title = it.card?.title || it.title || (it.kind === 'comic' ? T('Comic') : T('Untitled'));
     const eps = it.type === 'tv' ? episodes(it.episodes) : '';
     const year = it.card?.year && it.type === 'movie' ? String(it.card.year) : '';
+    const typeIcon = it.kind === 'book' || it.kind === 'comic' ? 'book' : it.kind === 'review' ? 'star' : 'tv';
     const heart = own ? null : h('button', { type: 'button', class: 'ff-heart',
       onclick: (e) => toggleHeart(it, e.currentTarget) }, icon('heart'), h('span'));
     const names = h('small', { class: 'ff-hearts-by' });
@@ -326,7 +373,8 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
           it.rewatch ? h('span', { class: 'ff-tag', title: T('Rewatch') }, icon('rewatch')) : null,
           eps ? h('span', { class: 'ff-eps' }, eps) : null,
           it.letterboxd ? h('span', { class: 'ff-tag ff-lb' }, 'Letterboxd') : null,
-          h('time', { class: 'ff-when', datetime: new Date(it.at).toISOString() }, ago(it.at))),
+          h('span', { class: 'ff-clock' }, icon(typeIcon), h('time', { class: 'ff-when', datetime: new Date(it.at).toISOString(),
+            title: new Date(it.at).toLocaleString(locale) }, ago(it.at)))),
         reviewBox(it),
         h('div', { class: 'ff-acts' }, heart, names)),
       art(it));
@@ -383,12 +431,24 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
         : T('Nothing like that from your friends in the last month.')));
     }
     const out = [];
+    const featured = st.filter === 'all' ? st.data.picks?.[0] : null;
+    const firstDay = dayKey(items[0].at);
+    const dayBreak = items.findIndex((it) => dayKey(it.at) !== firstDay);
+    const featureAt = featured ? Math.min(3, dayBreak < 0 ? items.length : dayBreak) : -1;
     let day = null, ul = null;
-    for (const it of items) {
+    for (const [i, it] of items.entries()) {
       const k = dayKey(it.at);
-      if (k !== day) { day = k; ul = h('ul', { class: 'ff-list' }); out.push(h('h4', { class: 'ff-day' }, dayLabel(it.at)), ul); }
+      if (k !== day) {
+        if (i === featureAt) out.push(featuredPick(featured, true));
+        day = k;
+        ul = h('ul', { class: 'ff-list' });
+        out.push(h('h4', { class: 'ff-day' }, dayLabel(it.at)), ul);
+      } else if (i === featureAt) {
+        ul.append(h('li', { class: 'ff-featured-slot' }, featuredPick(featured, true)));
+      }
       ul.append(line(it));
     }
+    if (featureAt === items.length) out.push(featuredPick(featured, true));
     return h('div', { class: 'ff-feed' }, out);
   }
 
@@ -407,6 +467,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
     st.pageBusy ? T('Loading…') : error ? T('Try again') : T('Load older activity')) : null;
     feedBox.replaceChildren(...[error ? h('p', { class: 'ff-page-status', role: 'status' }, error.message) : null,
       !error || error.older ? feedList() : null, pageMore].filter(Boolean));
+    feedBox.closest('.ff-grid')?.classList.toggle('has-inline-pick', Boolean(feedBox.querySelector('.ff-featured-inline')));
     const firstNew = restore && previouslyShown && !error ? feedBox.querySelectorAll('.ff-item')[previouslyShown]?.querySelector('.ff-title') : null;
     if (restore) (firstNew || pageMore || feedBox).focus({ preventScroll: true });
   }
@@ -454,7 +515,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
           if (st.data.next !== undefined) st.data.next = null;
           loadPage();
         } }, T(label))));
-      const side = [weekBox(), picksBox()].filter(Boolean);
+      const side = [picksBox(), weekBox()].filter(Boolean);
       nowBox = null;
       feedBox = h('div', { class: 'ff-page', tabindex: '-1' });
       root.replaceChildren(head, reactionBox, drawNow(),

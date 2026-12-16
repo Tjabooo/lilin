@@ -1,4 +1,17 @@
 {
+  "2026-12-16-friends-phase": {
+    "title": "Ny stil för Vänner",
+    "items": {
+      "More room for Watch Together": {
+        "title": "Mer plats för Titta tillsammans",
+        "text": "Öppna rum får ett kort i full bredd med plats för titeln, antalet tittare och knappen Gå med. Varje rum visas bara en gång, även när flera vänner är där."
+      },
+      "Friends in Phase Lock": {
+        "title": "Vänner i Phase Lock",
+        "text": "Fliken Vänner i Phase Lock har statuslampor, en daterad aktivitetslogg och uppdelade veckomätare. På mobilen dyker ett tips från vänner upp tidigt i flödet."
+      }
+    }
+  },
   "2026-12-16-friends-polish": {
     "title": "Ett bättre vänflöde",
     "items": {
