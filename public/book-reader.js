@@ -11,6 +11,7 @@
 //   the evening.
 // Time spent reading goes to /api/reading/time (streaks and the year in books on the Books tab).
 import { T, locale } from './i18n.js';
+import { chapterPositions } from './book-contents.js';
 import { parseDecls, safeStyle } from './book-style.js';
 
 const SVG = {
@@ -199,6 +200,7 @@ const DAY = 86400000;
 export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, onClose, onPdf = null }) {
   let prefs = loadPrefs();
   let d = null;              // /api/books/:id (chapters, contents, progress)
+  let chapterMap = null;
   let n = 0;                 // the chapter on screen
   let ch = null;             // its /chapter answer
   let panel = null;          // 'toc' | 'marks' | 'type' | null
@@ -1020,11 +1022,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     words = (page.textContent.match(/[\p{L}\p{N}]+/gu) || []).length;
     titleEl.lastChild.textContent = chapterLabel();
     const last = n === d.chapters.length - 1;
+    const chapterNumber = chapterMap.bySection[n];
     const doneBtn = () => h('button', { type: 'button', class: 'chip primary', onclick: () => { spread = spreads - 1; save(true); closeTopOverlay(); } }, svg('check'), T('Finished'));
     if (last) page.append(h('div', { class: 'bk-done', 'data-ui': '1' }, h('p', { class: 'bk-kick' }, T('The end')), h('p', {}, d.title), doneBtn()));
     foot.replaceChildren(
       n > 0 ? h('button', { type: 'button', class: 'chip', onclick: () => go(n - 1, { end: true }) }, svg('prev'), T('Previous')) : h('span'),
-      h('span', { class: 'bk-r-where' }, T('{0} of {1}', n + 1, d.chapters.length)),
+      h('span', { class: 'bk-r-where' }, chapterNumber == null ? '' : T('{0} of {1}', chapterNumber, chapterMap.total)),
       !last ? h('button', { type: 'button', class: 'chip primary', onclick: () => go(n + 1) }, T('Next chapter'), svg('next')) : h('span'));
     renderMarks();
     el.classList.remove('bars-hidden');
@@ -1080,6 +1083,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     titleEl.firstChild.textContent = d.title;
     if (d.language) page.lang = d.language;
     if (!d.chapters.length) { body.replaceChildren(page); page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, T('Lilin couldn’t read this file. Download it to open it elsewhere.')))); return; }
+    chapterMap = chapterPositions(d);
     const p = d.progress;
     if (at) await go(at.chapter ?? 0, { frag: at.frag || null, pos: at.pos || 0, mark: at.mark ?? null });
     else if (p && !p.done) {

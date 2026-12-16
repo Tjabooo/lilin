@@ -26,6 +26,7 @@ import { checkMeta, checkPdf, epubParts } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
 import { parseEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
+import { chapterPositions } from '../public/book-contents.js';
 import { shrink } from './manga.js';
 import { markDone } from './reading.js';
 
@@ -480,6 +481,65 @@ async function load(row) {
   return book;
 }
 const epubOf = (row) => load(row);
+function contentsOf(book, words = []) {
+  if (book.zip) {
+    book.entryWords ||= contentsWords(book.zip, book.chapters, book.contents);
+    return book.contents.map((c, i) => ({ ...c, words: book.entryWords[i] ?? null }));
+  }
+  return book.chapters.map((c, i) => ({ label: c.title, chapter: i, frag: null,
+    words: words[i] ?? (String(c.text || '').match(/\S+/g) || []).length })).filter((c) => c.label);
+}
+
+// The activity report can include books that are no longer open. Keep their small chapter maps
+// without keeping the EPUB files in memory, and share the first load between concurrent reports.
+const activityOutlines = new Map();
+function activityOutline(id) {
+  const row = rowById(id);
+  if (!row || row.broken || row.format === 'pdf') return null;
+  const key = JSON.stringify([row.path, row.mtime, row.title]);
+  const cached = activityOutlines.get(id);
+  if (cached?.key === key) {
+    activityOutlines.delete(id);
+    activityOutlines.set(id, cached);
+    return cached.outline;
+  }
+  const outline = load(row).then((book) => chapterPositions({ ...book, title: row.title, contents: contentsOf(book) }))
+    .catch(() => {
+      if (activityOutlines.get(id)?.outline === outline) activityOutlines.delete(id);
+      return null;
+    });
+  activityOutlines.set(id, { key, outline });
+  if (activityOutlines.size > 64) activityOutlines.delete(activityOutlines.keys().next().value);
+  return outline;
+}
+
+// Activity logs store one-based spine indexes. Convert at read time so earlier sittings use
+// the same chapter numbers as new ones, while book progress still resumes at the exact saved spot.
+export async function activityChapters({ events, people }) {
+  const targets = [
+    ...events.filter((e) => e.action === 'readstop' && e.meta?.book != null && e.meta.chapter != null)
+      .map((e) => ({ entry: e, field: 'meta', id: e.meta.book })),
+    ...people.filter((p) => p.reading?.kind === 'book' && p.reading.id != null && p.reading.chapter != null)
+      .map((p) => ({ entry: p, field: 'reading', id: p.reading.id })),
+  ];
+  const ids = [...new Set(targets.map(({ id }) => id))];
+  const outlines = new Map();
+  // Bound simultaneous file reads when opening a report with a long reading history.
+  for (let i = 0; i < ids.length; i += 4) {
+    const pairs = await Promise.all(ids.slice(i, i + 4).map(async (id) => [id, await activityOutline(id)]));
+    for (const pair of pairs) outlines.set(...pair);
+  }
+  for (const { entry, field, id } of targets) {
+    const raw = entry[field];
+    const outline = outlines.get(id);
+    const numbers = outline && outline.bySection.length === raw.chapters ? outline.bySection : [];
+    const chapter = numbers[raw.chapter - 1] ?? null;
+    const from = numbers[raw.fromChapter - 1] ?? null;
+    entry[field] = { ...raw, chapter, chapters: chapter != null ? outline.total : null,
+      fromChapter: from !== chapter ? from : null };
+  }
+}
+
 function mustGet(id) {
   const row = rowById(id);
   if (!row) throw fail(404, 'That book isn’t in the library any more.');
@@ -513,12 +573,8 @@ export async function details(user, id) {
   // Words per chapter (the same plain text Who's this? reads, cached): the Contents list shows minutes from them.
   const words = await textsOf(row.id, Infinity).then((t) => t.map((x) => (x.match(/\S+/g) || []).length)).catch(() => []);
   out.chapters = book.chapters.map((c, i) => ({ title: c.title || null, size: c.size || 0, path: c.path || `#${i}`, words: words[i] ?? null }));
-  if (row.format === 'epub') {
-    // Words per contents entry (title pages and dividers are tiny), measured once per loaded book.
-    book.entryWords = book.entryWords || contentsWords(book.zip, book.chapters, book.contents);
-    out.contents = book.contents.map((c, i) => ({ ...c, words: book.entryWords[i] ?? null }));
-    out.bodyStart = book.bodyStart ?? null;
-  } else out.contents = book.chapters.map((c, i) => ({ label: c.title, chapter: i, frag: null, words: words[i] ?? null })).filter((c) => c.label);
+  out.contents = contentsOf(book, words);
+  if (row.format === 'epub') out.bodyStart = book.bodyStart ?? null;
   if (row.parts !== book.chapters.length) db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id);
   return out;
 }

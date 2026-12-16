@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentsKinds } from '../public/books.js';
+import { chapterPositions } from '../public/book-contents.js';
 
 const kinds = (labels, title) => contentsKinds(labels, title).map((r) => `${r.kind}${r.n ?? ''}:${r.title}`);
 
@@ -83,4 +84,20 @@ test('the book’s own markup wins over labels, and its start-of-text mark when 
 
 test('without word counts, stories named after parts of the title stay (Franny and Zooey, ebi 12-16)', () => {
   assert.deepEqual(kinds(['FRANNY AND ZOOEY', 'FRANNY', 'ZOOEY'], 'Franny and Zooey'), ['title:FRANNY AND ZOOEY', 'ch1:FRANNY', 'ch2:ZOOEY']);
+});
+
+test('reader and Activity count 20 chapters in a 30-section edition of The Bell Jar', () => {
+  const contents = [e('Foreword', 4, 2818), ...Array.from({ length: 20 }, (_, i) => e(String(i + 1), i + 6, 3000))];
+  const { total, bySection } = chapterPositions({ title: 'The Bell Jar', contents, chapters: Array(30) });
+  assert.equal(total, 20);
+  assert.deepEqual(bySection, [...Array(6).fill(null), ...Array.from({ length: 20 }, (_, i) => i + 1), ...Array(4).fill(null)]);
+});
+
+test('chapter positions handle continuations, repeated numbering and ambiguous anchors', () => {
+  const contents = [
+    e('Part One · I', 0, 900), e('II', 2, 900, { frag: 'ii' }), e('III', 2, 900, { frag: 'iii' }),
+    e('Part Two · I', 3, 900), e('II', 4, 900), e('Notes', 5, 400),
+  ];
+  assert.deepEqual(chapterPositions({ contents, chapters: Array(7) }),
+    { total: 5, bySection: [1, 1, null, 4, 5, null, null] });
 });

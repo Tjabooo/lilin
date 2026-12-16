@@ -7182,6 +7182,7 @@ async function handleApi(req, res, url) {
     if (!asOwner && !activity.isAdmin(req) && !user?.canSeeActivity) throw new HttpError(403, 'Only the server’s owner can see activity.');
     const sp = url.searchParams;
     const out = activity.report({ limit: sp.get('limit'), user: sp.get('user') || null, q: sp.get('q') || '', since: sp.get('since') });
+    await books.activityChapters(out);
     return sendJson(res, 200, { ...out, seasonNames: activitySeasonNames([...out.events.map((e) => e.detail), ...out.people.map((x) => x.now?.title)]) });
   }
 
