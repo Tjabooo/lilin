@@ -47,6 +47,9 @@ export function parseAnimeName(raw, { file = false } = {}) {
   let name = String(raw || '').trim();
   if (file) name = name.replace(/\.(mkv|mp4|m4v|avi|mov|webm|ts|wmv)$/i, '');
   name = name.replace(/_/g, ' ');
+  // A prime after an episode number marks another cut of it, not part of the number: Evangelion's Director's Cuts
+  // "[Sephirotic] Evangelion - 21' [MULTI]..." read as no episode at all (2026-12-16).
+  name = name.replace(/(\d)['’′](?=\s|[[(\]]|$)/g, '$1');
   // Only with a leading zero or an E/EP prefix: a film can be called "2012" or "300".
   const bare = /^(?:(?:E|EP|Episode\s?)(\d{1,4})|(0\d{1,3}))(?:v\d)?$/i.exec(name);
   if (file && bare) { // "05.mkv" in the show's folder

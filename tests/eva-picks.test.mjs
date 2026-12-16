@@ -25,3 +25,11 @@ test('a nearly finished pack is never held back by the episode order', () => {
   assert.ok(!plan.stop.includes('bd'), 'not stopped');
   assert.ok(plan.start.includes('bd'), 'started again');
 });
+
+test("a Director's Cut prime after the episode number still reads as that episode", async () => {
+  const { episodesIn } = await import('../src/season.js');
+  const { parseName } = await import('../src/release-name.js');
+  assert.deepEqual(episodesIn("[Sephirotic] Evangelion - 21' [MULTI][BD 1080p 8bits 5.1 AAC][D128B2D3].mkv", 1), [21]);
+  assert.equal(parseName("[Sephirotic] Evangelion - 24’ [BD 1080p].mkv", { allowEmpty: true }).episode, 24);
+  assert.equal(parseName("Ocean's Eleven (2001).mkv", { allowEmpty: true }).episode, null);
+});
