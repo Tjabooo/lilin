@@ -34,7 +34,7 @@
     "items": {
       "Join a friend's room from Right now": {
         "title": "Gå med i en väns rum från Just nu",
-        "text": "När en vän är i ett Titta tillsammans-rum har deras kort under Just nu på fliken Vänner en Gå med-knapp. Tryck för att hoppa in och titta med dem. Rum som värden bara delar via länk visar den inte. En vän som döljer Senast sett syns ändå här medan de är i ett rum du kan gå med i. Tack till ebi för idén."
+        "text": "När en vän är i ett Titta tillsammans-rum har deras kort under Just nu på fliken Vänner en Gå med-knapp. Tryck för att hoppa in och titta med dem. Rum som värden bara delar via länk visar den inte. En vän som döljer Senast sedda syns ändå här medan de är i ett rum du kan gå med i. Tack till ebi för idén."
       }
     }
   },
