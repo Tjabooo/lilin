@@ -205,7 +205,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
         status(label, state),
         h('b', { class: 'ff-now-title', title }, title),
         h('div', { class: 'ff-now-who' }, faceBtn(n.who, 22, `${n.who.id}:profile`),
-          h('small', {}, sub ? `${n.who.name} · ${sub}` : n.who.name))));
+          h('small', {}, people.nameButton(n.who), sub ? ` · ${sub}` : null))));
   }
   function roomCard(n) {
     const { room, who } = n;
@@ -213,7 +213,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
     const title = n.title || n.card?.title;
     const peopleInRoom = n.paused ? T('{0} in the room', room.viewers) : T('{0} watching', room.viewers);
     const roomState = room.full ? T('Room full') : T('Room open');
-    const whoLabel = room.hostId === who.id ? T('Hosted by {0}', who.name) : T('{0} is in this room', who.name);
+    const whoLabel = people.phrase(room.hostId === who.id ? T('Hosted by {0}', people.MARK) : T('{0} is in this room', people.MARK), who);
     return h('article', { class: `ff-room-card${room.full ? ' is-full' : ''}` },
       nowArt(n, 'party', control, title, { wide: true }),
       h('div', { class: 'ff-room-text' },
@@ -236,7 +236,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
         h('span', { class: 'ff-rank', 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')),
         r.me ? h('span', { class: 'ff-face' }, people.face(r, { size: 30 })) : faceBtn(r, 30),
         h('div', { class: 'ff-week-main' },
-          h('div', { class: 'ff-week-line' }, h('b', {}, r.me ? T('You') : r.name), h('span', {}, hours(r.watched + r.read))),
+          h('div', { class: 'ff-week-line' }, h('b', {}, r.me ? T('You') : people.nameButton(r)), h('span', {}, hours(r.watched + r.read))),
           h('i', { class: 'ff-week-bar', 'aria-hidden': 'true', style: `--w:${(((r.watched + r.read) / top) * 100).toFixed(1)}%;--r:${r.watched + r.read ? ((r.read / (r.watched + r.read)) * 100).toFixed(1) : 0}%` }),
           h('div', { class: 'ff-week-times' },
             r.watched ? h('small', { class: 'ff-week-watch' }, T('Watch time: {0}', hours(r.watched))) : null,
@@ -256,11 +256,13 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
   }
 
   // ---- friends' picks ----
-  function pickReason(p) {
+  function pickReason(p, name = null) {
     if (p.by.length > 1) return T('From {0} friends', p.by.length);
     const [friend] = p.by;
-    return friend.reason === 'rated' ? T('Rated highly by {0}', friend.name) : T('Liked by {0}', friend.name);
+    return friend.reason === 'rated' ? T('Rated highly by {0}', name ?? friend.name) : T('Liked by {0}', name ?? friend.name);
   }
+  // The same line with the friend's name opening their profile.
+  const pickReasonLinked = (p) => (p.by.length > 1 ? [pickReason(p)] : people.phrase(pickReason(p, people.MARK), p.by[0]));
   function featuredPick(p, inline = false) {
     const title = p.card.title || p.title;
     return h('article', { class: `ff-featured ff-featured-${inline ? 'inline' : 'side'}` },
@@ -268,7 +270,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
       h('div', { class: 'ff-featured-body' },
         inline ? h('span', { class: 'ff-featured-label' }, T('Friends’ pick')) : null,
         h('button', { class: 'ff-title', type: 'button', onclick: (e) => openItem(p, e.currentTarget) }, title),
-        h('small', {}, pickReason(p))),
+        h('small', {}, pickReasonLinked(p))),
       pickSave(p.card));
   }
   function picksBox() {
@@ -283,7 +285,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
         const title = p.card.title || p.title;
         return h('article', { class: 'ff-pick' }, art(p, 'ff-pick-poster'), h('b', { class: 'ff-pick-title' }, title),
           h('div', { class: 'ff-pick-faces' }, p.by.slice(0, 3).map((x) => faceBtn(x, 22)),
-            h('small', { title: reason }, reason)), pickSave(p.card));
+            h('small', { title: reason }, pickReasonLinked(p))), pickSave(p.card));
       })) : null,
       list.length > 5 ? h('button', { class: 'ff-more', type: 'button', onclick: () => {
         st.picksAll = !st.picksAll;

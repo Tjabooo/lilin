@@ -1,4 +1,13 @@
 {
+  "2026-12-16-names-open-profiles": {
+    "title": "Tryck på ett namn för att se profilen",
+    "items": {
+      "Names open profiles": {
+        "title": "Namn öppnar profiler",
+        "text": "En väns namn öppnar nu deras profil på fler ställen: veckans topplista, Just nu, Vännernas tips, vilka som läser en serie eller bok med dig, och Titta tillsammans på en series sida."
+      }
+    }
+  },
   "2026-12-16-comics-row-numbers": {
     "title": "Raderna i Manga räknas rätt igen",
     "items": {

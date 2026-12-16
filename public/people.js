@@ -18,6 +18,9 @@ export function tintOf(name) {
 const OUT = 256; // stored picture size
 const ZOOM_MAX = 4;
 
+// Stands in for a name inside T() strings so phrase() can put the name button there.
+export const MARK = '\u2063';
+
 export function createPeople({ h, api, toast, me = () => null, openProfile = null }) {
   // One face. person: { name, avatar } or a plain name. Decorative (aria-hidden) unless label is given.
   function face(person, { size = 32, label = '', cls = '' } = {}) {
@@ -39,6 +42,31 @@ export function createPeople({ h, api, toast, me = () => null, openProfile = nul
     if (!p.id || !openProfile) return face(p, opts);
     return h('button', { type: 'button', class: 'face-btn', title: p.name, 'aria-label': T('Open {0}’s profile', p.name),
       onclick: (e) => { e.stopPropagation(); openProfile(p, e.currentTarget); } }, face(p, opts));
+  }
+
+  // A person's name that opens their profile (the same rule as faceButton: only with an account id or handle).
+  // opts.text: what to show (default their name, e.g. "You"); opts.cls: extra classes; opts.tag: the element used
+  // when the name can't open anything (default span).
+  function nameButton(person, { text = null, cls = '', tag = 'span' } = {}) {
+    const p = typeof person === 'string' ? { name: person } : person || {};
+    const label = text ?? p.name ?? '';
+    if ((!p.id && !p.handle) || !openProfile) return h(tag, cls ? { class: cls } : {}, label);
+    return h('button', { type: 'button', class: `person-link${cls ? ` ${cls}` : ''}`, title: T('Open {0}’s profile', p.name),
+      onclick: (e) => { e.stopPropagation(); e.preventDefault(); openProfile(p, e.currentTarget); } }, label);
+  }
+  // An already-translated line that mentions the person by name: the first mention becomes the link.
+  function linkIn(text, person, opts = {}) {
+    const p = person || {};
+    const i = p.name ? String(text).indexOf(p.name) : -1;
+    if (i < 0) return [text];
+    const s = String(text);
+    return [s.slice(0, i), nameButton(p, opts), s.slice(i + p.name.length)].filter((x) => x !== '');
+  }
+  // A translated sentence with the person's name in it as a link: phrase(T('Hosted by {0}', MARK), p).
+  // Returns the pieces (text, button, text) for h() to spread.
+  function phrase(text, person, opts = {}) {
+    const [before, ...after] = String(text).split(MARK);
+    return after.length ? [before, nameButton(person, opts), after.join(MARK)].filter((x) => x !== '') : [text];
   }
 
   // Overlapping faces, "+2" for the rest. null when there's nobody. open: each face opens its profile.
@@ -206,5 +234,5 @@ export function createPeople({ h, api, toast, me = () => null, openProfile = nul
   const saveMine = (blob) => send('/api/me/avatar', blob);
   const saveFor = (id, blob) => send(`/api/admin/users/${Number(id)}/avatar`, blob);
 
-  return { face, faceButton, faces, choosePhoto, editor, saveMine, saveFor, me };
+  return { face, faceButton, nameButton, phrase, linkIn, MARK, faces, choosePhoto, editor, saveMine, saveFor, me };
 }

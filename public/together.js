@@ -108,8 +108,8 @@ export function createTogether(ui) {
   const chip = (text, run, cls = '') => { const b = h('button', { type: 'button', class: `chip ${cls}`.trim(), onclick: () => run(b) }, text); return b; };
   // One line of the strip: a face, what it says, a quieter line under it, and what you can do about it.
   const line = (person, title, sub, actions, cls = '') => h('div', { class: `tg-row ${cls}`.trim() },
-    people.face(person, { size: 36 }),
-    h('div', { class: 'tg-text' }, h('p', { class: 'tg-title' }, title), sub && h('p', { class: 'tg-sub' }, sub)),
+    people.faceButton(person, { size: 36 }),
+    h('div', { class: 'tg-text' }, h('p', { class: 'tg-title' }, typeof title === 'string' ? people.linkIn(title, person) : title), sub && h('p', { class: 'tg-sub' }, sub)),
     h('div', { class: 'tg-actions' }, actions));
   const where = (ep) => (ep ? epLabel(ep) : T('not started'));
   // Watch together: plays the episode in a Watch Together room and asks the friend in. A quiet chip: the page's
@@ -159,7 +159,7 @@ export function createTogether(ui) {
     const marks = track(p);
     return h('div', { class: `tg-pact is-${p.state}` },
       // the faces sit on the track; without one (TMDB didn't answer) they sit beside the name
-      h('div', { class: 'tg-head' }, !marks && people.faces([me(), p.partner], { size: 26 }), h('strong', { class: 'tg-with' }, T('Watching with {0}', name)), end),
+      h('div', { class: 'tg-head' }, !marks && people.faces([me(), p.partner], { size: 26 }), h('strong', { class: 'tg-with' }, people.linkIn(T('Watching with {0}', name), p.partner)), end),
       marks,
       h('p', { class: 'tg-where' }, T('You: {0} · {1}: {2}', where(p.me), name, where(p.them))),
       h('div', { class: 'tg-status' }, h('span', { class: 'tg-state' }, pactLine(p)), together));

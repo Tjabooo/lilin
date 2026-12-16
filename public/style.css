@@ -3794,6 +3794,10 @@ html.wrapped-on { overflow: hidden; }
 .faces > :is(.face, .face-btn) + :is(.face, .face-btn) { margin-left: calc(var(--face, 24px) * -0.3); }
 /* A face that opens a profile (people.js faceButton) */
 .face-btn { flex: none; display: inline-grid; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+/* A name that opens the person's profile (people.nameButton): looks like the text around it, underlines on hover. */
+.person-link { display: inline; min-width: 0; min-height: 0; margin: 0; padding: 0; font: inherit; letter-spacing: inherit; color: inherit; text-align: inherit; text-transform: inherit; background: none; border: 0; border-radius: 3px; box-shadow: none; cursor: pointer; overflow-wrap: anywhere; }
+.person-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.person-link:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 .faces > .face-btn > .face { box-shadow: 0 0 0 2px var(--ring, var(--velvet)); }
 .face-btn:hover > .face, .face-btn:focus-visible > .face { box-shadow: 0 0 0 2px var(--bulb); }
 .face-btn:focus-visible { outline: none; }

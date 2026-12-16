@@ -1636,7 +1636,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       h('button', { type: 'button', class: 'mg-readers-head', 'aria-expanded': String(open), onclick: () => { s.readersOpen = !open; s.render(); } }, faces, h('span', {}, line)),
       open ? h('ul', { class: 'mg-readers-list' }, list.map((r) => h('li', {},
         people ? people.faceButton({ id: r.id, name: r.name, avatar: r.avatar }, { size: 28 }) : null,
-        h('b', {}, r.name),
+        h('b', {}, people ? people.nameButton({ id: r.id, name: r.name, avatar: r.avatar }) : r.name),
         h('span', {}, [where(r) && (r.done ? T('read {0}', where(r)) : T('on {0}', where(r))), shortWhen(r.at)].filter(Boolean).join(' · '))))) : null);
   }
 

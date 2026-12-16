@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-names-open-profiles",
+  "date": "2026-12-16",
+  "title": "Tap a name to see their profile",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Names open profiles",
+      "text": "A friend's name now opens their profile in more places: This week's board, Right now, Friends' picks, who's reading a comic or book with you, and Watch Together on a show's page."
+    }
+  ]
+},
+{
   "id": "2026-12-16-comics-row-numbers",
   "date": "2026-12-16",
   "title": "Comics rows count properly again",

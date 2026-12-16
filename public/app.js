@@ -8401,6 +8401,7 @@ const mangaUI = createManga({ h, api, jsonPost, toast, actionToast, root: $('#re
   headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+  openProfile: (p, opener) => profiles.open(p, opener),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
 // The Friends tab (friends-feed.js): titles open their page, faces the profile, books and comics their sheets.
 const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, root: $('#friends-body'),

@@ -222,7 +222,7 @@ export const READ_LANGS = [['eng', 'English'], ['swe', 'Svenska'], ['spa', 'Espa
   ['ukr', 'Українська'], ['tur', 'Türkçe'], ['ara', 'العربية'], ['jpn', '日本語'], ['chi', '中文'], ['kor', '한국어']];
 const SORT_KEY = 'lilin:books:sort';
 
-export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay }) {
+export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null }) {
   let active = false;
   let lib = null;            // /api/books/library
   let libErr = null;
@@ -651,7 +651,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return h('section', { class: 'bk-s-with bk-pad' },
       readers.length ? h('div', { class: 'bk-with-row' }, h('h3', { class: 'bk-s-label' }, T('Reading with you')),
         h('ul', { class: 'bk-with' }, readers.map((r) => h('li', {}, h('span', { class: 'bk-avatar' }, r.avatar ? h('img', { src: r.avatar, alt: '' }) : (r.name || '?')[0]),
-          h('b', {}, r.name), h('span', {}, r.percent >= 99.5 ? T('finished') : T('{0} % in', Math.round(r.percent))))))) : null,
+          h('b', {}, r.id && openProfile ? h('button', { type: 'button', class: 'person-link', title: T('Open {0}’s profile', r.name), onclick: (e) => openProfile(r, e.currentTarget) }, r.name) : r.name), h('span', {}, r.percent >= 99.5 ? T('finished') : T('{0} % in', Math.round(r.percent))))))) : null,
       st.picking ? h('ul', { class: 'bk-with bk-with-pick' }, st.people.map((p) => h('li', {}, h('button', { type: 'button', disabled: p.reading, onclick: () => pick(p) },
         h('span', { class: 'bk-avatar' }, p.avatar ? h('img', { src: p.avatar, alt: '' }) : (p.name || '?')[0]), h('b', {}, p.name), h('span', {}, p.reading ? T('has it') : T('Send')))))) : null,
       st.picking ? h('p', { class: 'bk-note' }, T('It goes on their shelf. You’ll see each other’s place, and notes you share show up for them when they get there.')) : null);
