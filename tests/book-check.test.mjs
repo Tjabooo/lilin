@@ -116,3 +116,11 @@ test('a subtitle naming the book again is a book around it ("Dune: Tales of Dune
   const hp = { title: "Harry Potter and the Philosopher's Stone", authors: ['J. K. Rowling'] };
   assert.equal(rankCopies([{ ...r('hp', "Harry Potter and the Philosopher's Stone: Harry Potter, Book 1"), authors: ['J.K. Rowling'] }], hp)[0].k < 10, true, 'a series note is fine');
 });
+
+test('a thesaurus edition with the right ISBN is only a last resort', async () => {
+  const book = { id: 'OL51831W', title: 'The Republic', authors: ['Plato'] };
+  const meta = { title: "The Republic (Webster's Korean Thesaurus Edition)", authors: ['ICON Reference', 'Plato'], isbns: ['9780497259262'] };
+  const r = await checkMeta(meta, book, 'eng', { lookup: async () => [{ id: 'OL51831W', title: 'The Republic', authors: ['Plato'] }] });
+  assert.equal(r.ok, false);
+  assert.equal(r.soft, true);
+});

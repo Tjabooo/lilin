@@ -513,3 +513,11 @@ test('copies: a reprint of a dead writer is a classic, every spelling of the wri
   const pg = [{ id: '36034', title: 'White Nights and Other Stories', authors: ['Dostoyevsky, Fyodor'], format: 'epub', download_url: 'x' }];
   assert.equal(rankCopies(pg, book)[0]?.r.id, '36034');
 });
+
+test('English titles: translations Open Library tags English are caught', async () => {
+  const { englishTitle } = await import('../src/book-catalogue.js');
+  for (const t of ['Never Let Me Go', 'The Alchemist', 'Nineteen Eighty-Four', '1984', 'The Republic of Plato', 'Dune', 'Little Prince'])
+    assert.equal(englishTitle(t), true, t);
+  for (const t of ['Nunca me abandones', 'Alchemik', 'O Alquimista', 'El Principito / The Little Prince', 'Le petit prince', 'πολιτεία'])
+    assert.equal(englishTitle(t), false, t);
+});

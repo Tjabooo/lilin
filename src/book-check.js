@@ -87,6 +87,8 @@ export function repeatedShare(parts) {
 }
 export const wordCount = (text) => (String(text).match(/\p{L}[\p{L}'’-]*/gu) || []).length;
 
+const JUNK_EDITION = /\b(thesaurus|webster s|icon (?:group|reference)|vocabulary|study guide|summary|sparknotes|cliffsnotes|workbook)\b/;
+
 // meta: { title, authors, isbns, images, text } (from parseEpub + epubText); book: a catalogue book (details());
 // lang: the reading language asked for (book-catalogue.js LANGS key, or 'any'). lookup: ISBNs → works (for tests).
 export async function checkMeta(meta, book, lang = 'eng', { lookup = catalogue.worksOfIsbns } = {}) {
@@ -110,6 +112,11 @@ export async function checkMeta(meta, book, lang = 'eng', { lookup = catalogue.w
     const holdsIt = catalogue.norm(other.title).includes(catalogue.coreTitle(book.workTitle || book.title));
     if (!(sameWriter && holdsIt)) return { ok: false, why: `its ISBN is "${other.title}" by ${other.authors.join(', ') || 'someone else'}` };
   }
+  // A word-list or study edition of the book ("The Republic (Webster's Korean Thesaurus Edition)" by ICON Reference):
+  // the text is in there, between word lists; the ISBN matches, but only when nothing cleaner turns up.
+  const said = catalogue.norm([meta.title, ...(meta.authors || [])].join(' '));
+  const junk = said.match(JUNK_EDITION)?.[0];
+  if (junk && !catalogue.norm(book.title || '').includes(junk)) return { ok: false, soft: true, why: `it is a "${junk}" edition` };
   // The same text twice over: the book, in poor shape; only when nothing cleaner turns up.
   const twice = meta.parts ? repeatedShare(meta.parts) : 0;
   if (twice > 0.25) return { ok: false, soft: true, why: `${Math.round(twice * 100)} % of it is the same text again` };

@@ -218,7 +218,9 @@ export async function writer(id) {
   const names = [...new Set(all.filter((n) => latin(n) && lastOf(n).slice(0, 4) === surname.slice(0, 4)))].slice(0, 60);
   const common = [...count((n) => (lastOf(n) === surname ? norm(n) : ''))].filter(([n]) => n.split(' ').length > 1).sort((x, y) => y[1] - x[1])[0]?.[0];
   const died = Number(String(a.death_date || '').match(/\b(\d{3,4})\b/)?.[1]) || null;
-  return { name: common ? all.find((n) => norm(n) === common) || common : a.name || null, names, died };
+  // Open Library's own name when it's Latin ("Plato": the commonest spelling in its list is "Platon").
+  const own = a.name && latin(a.name) && lastOf(a.name).slice(0, 4) === surname.slice(0, 4) ? a.name : null;
+  return { name: own || (common ? all.find((n) => norm(n) === common) || common : a.name || null), names, died };
 }
 // A catalogue book to hunt copies for, with its writer's usual spelling first and every other spelling to match, and
 // no reprint year past the writer's death.
@@ -269,6 +271,35 @@ export function englishSubject(s) {
   });
 }
 
+// Open Library tags some translations English: Never Let Me Go's "English" edition was "Nunca me abandones", The
+// Alchemist's "Alchemik" (and its work title is "O Alquimista"). A copy search for those finds nothing English. In
+// English, a title must read as English: else the work's title, else the commonest English title among its editions.
+export function englishTitle(t) {
+  const parts = String(t || '').split(/\s+\/\s+|\s*=\s*/).filter(Boolean);
+  return parts.length > 0 && parts.every((p) => {
+    const words = p.replace(/'s\b/g, '').split(/[^A-Za-z0-9\u00C0-\u024F]+/).filter((x) => /\p{L}/u.test(x));
+    if (!words.length) return /^[\d\s.,:-]+$/.test(p) && /\d/.test(p); // "1984"
+    if (words.some((x) => /[^\x00-\x7F]/.test(x))) return false;
+    const english = words.filter((x) => englishWord(x)).length; // names count, but one real English word is needed
+    const ok = words.filter((x, i) => englishWord(x) || (i > 0 && /^[A-Z][a-z]/.test(x))).length;
+    return english > 0 && ok / words.length >= 0.5 && !NOT_ENGLISH.has(words[0].toLowerCase());
+  });
+}
+async function englishTitles(id, card) {
+  if (englishTitle(card.title)) return {};
+  const tidy = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (card.workTitle && englishTitle(card.workTitle)) return { title: card.workTitle, workTitle: null };
+  const eds = await cached(`editions|${id}`, 24 * HOUR, () => getJson(`${urls().base}/works/${id}/editions.json?limit=100`)).catch(() => null);
+  const count = new Map();
+  for (const e of eds?.entries || []) {
+    const langs = (e.languages || []).map((l) => String(l?.key || ''));
+    const t = tidy(e.title);
+    if (langs.includes('/languages/eng') && englishTitle(t)) count.set(t, (count.get(t) || 0) + 1);
+  }
+  const best = [...count].sort((x, y) => y[1] - x[1])[0]?.[0];
+  return best ? { title: best, workTitle: card.workTitle || card.title } : {};
+}
+
 // A book in full: blurb, genres, and the rest of its series in order.
 // In a reading language: that edition's title and cover (the work's own when it has none in that language).
 export function details(id, lang = 'any') {
@@ -278,6 +309,7 @@ export function details(id, lang = 'any') {
     const { covers } = urls();
     const card = hit || toCard({ key: id, title: w.title, cover_i: (w.covers || []).find((c) => c > 0) }, covers);
     if (!card) throw fail(404, 'Open Library doesn’t have that book.');
+    if (lang === 'eng' || lang === 'any') Object.assign(card, await englishTitles(id, card));
     const subjects = (Array.isArray(w.subjects) ? w.subjects : []).filter((s) => typeof s === 'string' && s.length < 40 && !/[:=]|^(?:nyt|new york times|fiction, general)/i.test(s))
       .filter((s) => (lang !== 'any' && lang !== 'eng') || englishSubject(s))
       // "Finance, personal" is "Personal Finance" again: one of each set of words.
