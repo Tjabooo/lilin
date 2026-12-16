@@ -3871,7 +3871,7 @@ function schedulePoll() {
     try {
       if (!document.hidden) {
         await Promise.all([refreshMediaLibrary(), loadSessions(), state.view === 'library' ? loadConvert() : null]);
-        if (state.view === 'activity' && !$('#activity-body .person-name .clip-rename-form')) { await loadActivity(); if (state.view === 'activity') renderActivity(); }
+        if (state.view === 'activity' && !$('#activity-body .person-name .clip-rename-form')) { await loadActivity(); if (state.view === 'activity') renderActivityIfChanged(); }
         if (houseLive()) { await loadHouse(); if (houseLive()) renderHouse(); }
         if (state.view === 'notes') await notesView.poll();
         if (state.view === 'clips' && clipsBusy && !$('#clips-body .clip-rename-form')) { await loadClips(); if (state.view === 'clips') renderClips(); }
@@ -3967,7 +3967,7 @@ async function applyLive() {
   if (has('clips') && view === 'clips' && !$('#clips-body .clip-rename-form')) jobs.push(loadClips().then(() => { if (state.view === 'clips') renderClips(); }));
   if (has('house') && houseLive()) jobs.push(loadHouse().then(() => { if (state.view === 'house') renderHouse(); }));
   // Every change shows up in the Activity log.
-  if (topics.size && view === 'activity') jobs.push(loadActivity().then(() => { if (state.view === 'activity') renderActivity(); }));
+  if (topics.size && view === 'activity') jobs.push(loadActivity().then(() => { if (state.view === 'activity') renderActivityIfChanged(); }));
   await Promise.allSettled(jobs);
 }
 
@@ -12813,7 +12813,7 @@ function activityCard(s) {
   const system = e.user === SYSTEM_USER;
   const lines = sessionLines(s.events);
   const span = clock(s.from) === clock(s.at) ? clock(s.at) : `${clock(s.from)}–${clock(s.at)}`;
-  return h('li', { class: `act-card${system ? ' is-system' : ''}` },
+  return h('li', { class: `act-card${system ? ' is-system' : ''}`, 'data-key': `${s.user}|${s.from}` },
     h('div', { class: 'act-card-head' },
       system ? people.face(e, { size: 34 }) : people.faceButton(e, { size: 34 }),
       h('div', { class: 'act-who' },
@@ -12971,6 +12971,29 @@ function tickWatchingNow() {
   }
 }
 
+// Background refreshes (the poll, live pushes) rebuild the page only when something in it changed, and keep the
+// reader where they were: rebuilding every few seconds used to jump the page while someone was scrolled down.
+let activityDrawn = '';
+function activitySignature() {
+  const { serverNow, ...a } = state.activity || {};
+  return JSON.stringify([a, state.activityView, state.activityError, state.activityFilter, state.activityPerson, pageFilters.activity]);
+}
+function renderActivityIfChanged() {
+  if (activitySignature() === activityDrawn && $('#activity-body').childElementCount) return;
+  renderActivity();
+}
+// The first card on screen and how far down the screen it sits, to put it back in the same spot after a rebuild.
+function activityAnchor(body) {
+  if (window.scrollY <= 0) return null; // at the top: stay at the top, so new cards show up
+  const card = [...body.querySelectorAll('.act-card[data-key]')].find((c) => c.getBoundingClientRect().bottom > 0);
+  return { key: card?.dataset.key, top: card?.getBoundingClientRect().top, x: window.scrollX, y: window.scrollY };
+}
+function restoreActivityAnchor(body, a) {
+  if (!a) return;
+  const card = a.key && [...body.querySelectorAll('.act-card[data-key]')].find((c) => c.dataset.key === a.key);
+  if (card) window.scrollBy(0, card.getBoundingClientRect().top - a.top);
+  else window.scrollTo(a.x, a.y);
+}
 function renderActivity() {
   // Rebuilding mid-typing would throw away the box being typed in (the filter).
   if (editingIn('#activity-body')) return;
@@ -13011,7 +13034,10 @@ function renderActivity() {
   if (more) out.push(h('button', { type: 'button', class: 'load-more act-earlier', onclick: (ev) => showEarlierActivity(ev.currentTarget) }, T('Show earlier')));
   // Keep the people strip where it was: tapping someone far along it used to snap it back to the start.
   const stripX = body.querySelector('.act-people')?.scrollLeft || 0;
+  const anchor = activityAnchor(body);
   body.replaceChildren(...out);
+  restoreActivityAnchor(body, anchor);
+  activityDrawn = activitySignature();
   const strip = body.querySelector('.act-people');
   if (strip) strip.scrollLeft = stripX;
   tickWatchingNow();
