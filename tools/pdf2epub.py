@@ -109,7 +109,9 @@ def drop_furniture(pages):
         for j, l in enumerate(lines):
             at_edge = j < 2 or j >= len(lines) - 2
             t = l['text']
-            if at_edge and (norm_key(t) in common or re.fullmatch(r'[-–—\s]*(page\s*)?[\divxlc]{1,6}[-–—\s]*', t, re.I)):
+            # A bold numeral at the top of a page is a chapter heading ("II" in The Stranger), not a page number.
+            folio = re.fullmatch(r'[-–—\s]*(page\s*)?[\divxlc]{1,6}[-–—\s]*', t, re.I) and not (l['bold'] and j < len(lines) - 2)
+            if at_edge and (norm_key(t) in common or folio):
                 continue
             keep.append(l)
         pages[i] = keep
@@ -150,6 +152,10 @@ def build_blocks(pages):
                 vgap = l['y0'] - prev['y1']
                 new = (vgap > gap + leading * 0.6 or short or broken
                        or (indented and abs(l['x0'] - prev['x0']) > body * 0.8)
+                       # Two indented lines in a row: the first was a one-line paragraph ("We'll meet again." /
+                       # "That's enough," ...); a paragraph's own second line goes back to the margin.
+                       or (l['x0'] > left + body * 0.6 and abs(l['x0'] - prev['x0']) < 2 and len(cur) == 1
+                           and prev['text'].rstrip().endswith(END) and prev['x1'] < right - body * 0.5)
                        or abs(l['size'] - prev['size']) > 1 or l['bold'] != prev['bold'])
         if new and cur:
             paras.append(cur)
@@ -164,6 +170,10 @@ def build_blocks(pages):
         text = fix_ocr(unmojibake(mend_inline(join_text([l['text'] for l in p]))))
         markup = fix_ocr(unmojibake(mend_inline(join_text([l['html'] for l in p]))))
         if not text:
+            continue
+        # The printed book's contents page ("Part One ........ 4"): page numbers mean nothing in a reflowed book and the
+        # reader has its own contents.
+        if re.search(r'(\.\s?){6,}\s*\d{1,4}\b', text) and text.count('.') > len(text) * 0.4:
             continue
         if SEPARATOR.fullmatch(text):
             blocks.append(('sep', '', text))
@@ -187,6 +197,9 @@ def build_blocks(pages):
         if kind in ('h2', 'h3') and chapterish(text):
             kind = 'h1' if re.match(r'(?i)^(part|book)\b', text) else 'h2'
         blocks.append((kind, markup, text))
+    # A "Contents" heading whose list was the dot-leader lines dropped above has nothing left under it.
+    blocks = [b for i, b in enumerate(blocks) if not (b[0] != 'p' and re.fullmatch(r'(?i)(table of )?contents', b[2].strip())
+                                                      and (i + 1 == len(blocks) or blocks[i + 1][0] in ('h1', 'h2')))]
     return blocks, len(lines)
 
 
@@ -380,13 +393,26 @@ def chapters_from(blocks, toc, pages_count, title):
             size = sum(len(b[2]) for b in bl)
             front = seen < total * 0.06
             seen += size
-            if merged and front and size < 600:
+            bare_part = len(bl) == 1 and bl[0][0] == 'h1' and re.match(r'(?i)^(part|book)\b', bl[0][2])
+            if merged and front and size < 600 and not bare_part:
                 merged[-1] = (merged[-1][0], merged[-1][1] + bl, size < 600 or merged[-1][2])
                 continue
             # A front piece that's mostly a list of chapter names is the book's contents page, whatever its first line.
             listy = sum(1 for b in bl if b[2].startswith(BULLETS) or chapterish(b[2])) > len(bl) * 0.5
-            merged.append(('Contents' if front and listy else name, bl, front and size < 600))
+            merged.append(('Contents' if front and listy and not bare_part else name, bl, front and size < 600))
         chapters = [(n, bl) for n, bl, _ in merged]
+        # A part page with nothing on it but "Part Two" opens the chapter after it: "Part Two · I", not an empty page.
+        folded = []
+        for name, bl in chapters:
+            if folded and folded[-1][2] and name != 'Contents':
+                pname, pbl, _ = folded.pop()
+                name, bl = f'{pname} · {name}', pbl + bl
+            bare = len(bl) == 1 and bl[0][0] == 'h1' and re.match(r'(?i)^(part|book)\b', bl[0][2]) and len(bl[0][2]) < 60
+            folded.append((name, bl, bare))
+        chapters = [(n, bl) for n, bl, _ in folded]
+        # A title page split over two lines ("THE" / "Stranger") is named after the book, not its first line.
+        if chapters and chapters[0][0].strip() and chapters[0][0].strip().lower() in title.lower() and chapters[0][0].strip().lower() != title.lower():
+            chapters[0] = (title, chapters[0][1])
     else:
         size, chunk, n = 0, [], 1
         for b in blocks:

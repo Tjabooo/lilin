@@ -1,4 +1,17 @@
 {
+  "2026-12-16-book-chapters-blurbs": {
+    "title": "Snyggare böcker",
+    "items": {
+      "Every chapter in Contents": {
+        "title": "Alla kapitel i innehållet",
+        "text": "Böcker som kommer som PDF tappar inte längre kapitelrubriker högst upp på en sida. Främlingen visar nu Del ett och Del två med alla elva kapitel, och den tryckta innehållssidan med prickade linjer är borta."
+      },
+      "Descriptions in English": {
+        "title": "Beskrivningar på engelska",
+        "text": "En bok vars enda beskrivning på nätet är på ett annat språk visar den inte längre. Främlingen hade en på franska."
+      }
+    }
+  },
   "2026-12-16-comics-chapter-count": {
     "title": "Rätt antal kapitel i Manga",
     "items": {

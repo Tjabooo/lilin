@@ -485,3 +485,11 @@ test('the downloaded file itself must be the book (its own title and authors)', 
   assert.equal(fileIsBook({ title: 'Frankenstein; or, The Modern Prometheus', authors: ['Mary Wollstonecraft Shelley'] }, { title: 'Frankenstein', authors: ['Mary Shelley'] }), true);
   assert.equal(fileIsBook({ title: 'Гарри Поттер и философский камень', authors: ['Роулинг Дж. К.'] }, { title: 'Гарри Поттер и философский камень', authors: ['J. K. Rowling'] }), true, 'names in another script');
 });
+
+test('blurbs: a French Open Library blurb is dropped when reading in English (The Stranger, ebi 12-16)', async () => {
+  const { englishBlurb } = await import('../src/book-catalogue.js');
+  const fr = "*L'Étranger* est le premier roman publié d’Albert Camus, paru en 1942. Il prend place dans la tétralogie que Camus nommera « cycle de l’absurde ».";
+  assert.equal(englishBlurb(fr), '');
+  const en = 'Winston Smith works at the Ministry of Truth in Oceania, rewriting history for Big Brother and the Party.';
+  assert.equal(englishBlurb(en), en);
+});

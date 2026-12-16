@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-16-book-chapters-blurbs",
+  "date": "2026-12-16",
+  "title": "Tidier books",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Every chapter in Contents",
+      "text": "Books that arrive as PDFs no longer lose chapter headings at the top of a page. The Stranger now lists Part One and Part Two with all eleven chapters, and the printed contents page with its dotted lines is gone."
+    },
+    {
+      "kind": "fix",
+      "title": "Descriptions in English",
+      "text": "A book whose only description online is in another language no longer shows it. The Stranger had a French one."
+    }
+  ]
+},
+{
   "id": "2026-12-16-comics-chapter-count",
   "date": "2026-12-16",
   "title": "Right chapter count in Comics",

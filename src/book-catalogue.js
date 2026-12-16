@@ -195,7 +195,16 @@ async function work(id) {
   if (!/^OL\d{1,12}W$/.test(String(id))) throw fail(400, 'That isn’t an Open Library book.');
   return cached(`work|${id}`, 24 * HOUR, () => getJson(`${urls().base}/works/${id}.json`));
 }
-const blurb = async (id) => { const w = await work(id); return cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value); };
+const blurb = async (id) => { const w = await work(id); return englishBlurb(cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value)); };
+// Open Library keeps one blurb per work, in whatever language its editor wrote: The Stranger's is French. Reading in
+// English (or any language), a blurb stays only when most of its words are English; else none, which the book sheet
+// handles (and a file's own blurb wins in the library).
+export function englishBlurb(s) {
+  const words = String(s || '').replace(/\*|_/g, '').split(/[^\p{L}']+/u).map((w) => w.replace(/^'+|'+$/g, '')).filter((w) => w.length > 1);
+  if (words.length < 6) return s || '';
+  const known = words.filter((w) => !/[^\x00-\x7F]/.test(w) && englishWord(w.replace(/'s$/i, ''))).length;
+  return known / words.length >= 0.6 ? s : '';
+}
 
 // Open Library piles every library's subjects onto a work: Rich Dad Poor Dad carries "Finanzas personales",
 // "Huishoudingen" and "Investissements" next to "Personal Finance"; How to Win Friends has "Succe  s." (an accent that
@@ -249,7 +258,8 @@ export function details(id, lang = 'any') {
         series = withCovers(cards(e?.docs)).filter((c) => c.seriesPos != null).sort((a, b) => a.seriesPos - b.seriesPos);
       }
     }
-    return { ...card, description: cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value), subjects, seriesBooks: series };
+    const about = cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value);
+    return { ...card, description: lang === 'any' || lang === 'eng' ? englishBlurb(about) : about, subjects, seriesBooks: series };
   });
 }
 
