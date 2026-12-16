@@ -7890,7 +7890,7 @@ async function handleApi(req, res, url) {
     const { file: video, info, partial } = await subsTarget(user, kind, String(id || ''));
     const srt = subtitles.findSidecar(video, lang);
     if (!srt) throw new HttpError(404, 'Those subtitles aren’t on the server.');
-    if (!body) await subsync.refreshOwnTrack(srt, partial ? info.hashFile : video, partial).catch(() => {});
+    if (!body) await subsync.refreshOwnTrack(srt, partial ? info.hashFile : video, partial, { seek: url.searchParams.get('seek') === '1' }).catch(() => {});
     if (!body) return sendJson(res, 200, partial ? { ...subsync.stateOf(srt), canSync: false } : subsync.stateOf(srt));
     if (partial && body.action === 'sync') throw new HttpError(409, 'The timing check works once the download has finished.');
     if (body.action === 'undo') return sendJson(res, 200, subsync.undoSync(srt));

@@ -620,14 +620,18 @@ export async function useOwnTrack(source, out, lang, { growing = false } = {}) {
   return out;
 }
 
-// Reads a growing track again: every two minutes while the video downloads, and once it's complete.
+// Reads a growing track again: at each of the player's checks (90 s apart) while the video downloads, and once it's
+// complete. `seek`: the viewer jumped ahead, so the lines there may have arrived since the last read (Death Note E01:
+// skipping to 4:32 three minutes into a Play now download found no subtitles until the next read): sooner.
 const growJobs = new Map();
-export function refreshOwnTrack(srt, source, partial) {
+const GROW_GAP = 80 * 1000;
+const GROW_GAP_SEEK = 15 * 1000;
+export function refreshOwnTrack(srt, source, partial, { seek = false } = {}) {
   const k = keyOf(srt);
   const e = registry[k];
   if (!e?.growing) return Promise.resolve(false);
   if (growJobs.has(k)) return growJobs.get(k);
-  if (partial && Date.now() - (e.growing.at || 0) < 120 * 1000) return Promise.resolve(false);
+  if (partial && Date.now() - (e.growing.at || 0) < (seek ? GROW_GAP_SEEK : GROW_GAP)) return Promise.resolve(false);
   const job = (async () => {
     let src = await ownTrack(partial ? [source] : sourcesOf(source), e.growing.lang, { disguised: !partial });
     // The first read may have come too early to tell a mislabelled release (Leon's Initial D 4th Stage E07 kept

@@ -7167,6 +7167,18 @@ function renderCcMenu(f, session, message) {
 // menu says so, and when the file changes the track is reloaded in place.
 let ccSync = null;
 let ccSyncTimer = null;
+// A track read from a video that's still downloading has holes where the download hadn't got to yet. Jumping there
+// (number keys, the seek bar) asks the server for a fresh read once the new spot has had a moment to arrive.
+let ccGrowing = null;
+let ccSeekTimer = null;
+video.addEventListener('seeked', () => {
+  const g = ccGrowing;
+  if (!g || current !== g.session || g.generation !== subtitleGeneration || ccActive !== g.l.code) return;
+  clearTimeout(ccSeekTimer);
+  ccSeekTimer = setTimeout(() => {
+    if (ccGrowing === g && !subSyncBusy(ccSync)) watchSubSync(g.f, g.session, g.l, false, g.stamp, true);
+  }, 4000);
+});
 const SUB_SYNC_TEXT = {
   queued: T('Checking the timing…'),
   syncing: T('Checking the timing…'),
@@ -7305,13 +7317,14 @@ async function subSyncAction(f, session, l, act) {
   } catch (err) { if (current === session && generation === subtitleGeneration && ccActive === l.code) toast(err.message); }
 }
 
-async function watchSubSync(f, session, l, wasBusy = false, lastStamp = null) {
+async function watchSubSync(f, session, l, wasBusy = false, lastStamp = null, seek = false) {
   const generation = subtitleGeneration;
   clearTimeout(ccSyncTimer);
   let s;
-  try { s = await api(`/api/subs/sync?kind=${f.kind}&id=${encodeURIComponent(mediaId(f))}&lang=${l.code}`); } catch { return; }
+  try { s = await api(`/api/subs/sync?kind=${f.kind}&id=${encodeURIComponent(mediaId(f))}&lang=${l.code}${seek ? '&seek=1' : ''}`); } catch { return; }
   if (current !== session || generation !== subtitleGeneration || ccActive !== l.code) return;
   ccSync = s;
+  ccGrowing = s.growing ? { f, session, l, generation, stamp: s.stamp } : null;
   // Read from a video that's still downloading: the server reads it again now and then; the track follows.
   const grew = lastStamp && s.stamp && s.stamp !== lastStamp;
   if (!subSyncBusy(s) && s.growing) ccSyncTimer = setTimeout(() => watchSubSync(f, session, l, false, s.stamp), 90000);
