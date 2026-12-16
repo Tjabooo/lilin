@@ -627,7 +627,7 @@ async function runSeason(job, spec, deps) {
       if (!missing && have.has(ep)) continue;
       job.step = `Looking for episode ${ep}${job.total ? ` of ${job.total}` : ''}…`;
       const found = await findEpisode(job, season, ep, { ...want, freeBytes }, deps, ctx);
-      if (chosen && !(found.pick && found.pick.seeders >= SINGLE_HEALTHY && !foreignSubs(found.pick.name, want.audioLang))) {
+      if (chosen && !(found.pick && found.pick.seeders >= SINGLE_HEALTHY && !foreignSubs(found.pick.name, want.audioLang) && !sdSingle(found.pick))) {
         packs ??= findPack(job, season, list.filter((e) => !covered.has(e)), packWant, deps, ctx)
           .catch((e) => { if (e.status === 503) throw e; return { pick: null, rest: [] }; });
         const pack = (await packs).pick;
@@ -765,7 +765,13 @@ async function findEpisode(job, season, episode, want, deps, ctx = null, hurry =
 const SINGLE_HEALTHY = 25;       // seeders: a single-episode release this lively is used as is
 const PACK_LEAD = 4;             // ...else a pack with this many times its seeders (and at least SINGLE_HEALTHY) goes first
 // A single subtitled only in another language ("VOSTFR") loses to any pack with a working swarm.
+// A 480p (or DVD) single loses to a lively 720p+ pack too (Evangelion E02, 2026-12-16: a 480p single next to a Blu-ray set).
+const HD_NAME = /\b(2160p|4k|uhd|1440p|1080p|720p)\b/i;
+const SD_NAME = /\b(480p|576p|360p|dvdrip|xvid)\b/i;
+export const sdSingle = (r) => Boolean(r) && SD_NAME.test(String(r.name || '').replace(/[._]+/g, ' ')) && !HD_NAME.test(String(r.name || '').replace(/[._]+/g, ' '));
+const hdPack = (r) => Boolean(r) && HD_NAME.test(String(r.name || '').replace(/[._]+/g, ' '));
 export const packFirst = (one, pack, lang = '') => Boolean(pack) && (!one || (foreignSubs(one.name, lang) && pack.seeders >= MIN_SEEDERS)
+  || (sdSingle(one) && hdPack(pack) && pack.seeders >= MIN_SEEDERS)
   || (one.seeders < SINGLE_HEALTHY && pack.seeders >= Math.max(SINGLE_HEALTHY, one.seeders * PACK_LEAD)));
 
 async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, covered }) {
@@ -780,7 +786,7 @@ async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, cover
   packs.catch(() => {}); // (waited for below, or only as a spare)
   const found = await findEpisode(job, season, ep, want, deps, ctx, hurried);
   hurry();
-  const healthy = found.pick && found.pick.seeders >= SINGLE_HEALTHY && !foreignSubs(found.pick.name, want.audioLang);
+  const healthy = found.pick && found.pick.seeders >= SINGLE_HEALTHY && !foreignSubs(found.pick.name, want.audioLang) && !sdSingle(found.pick);
   const pack = healthy ? null : await packs.catch((e) => { if (e.status === 503) throw e; return { pick: null, rest: [] }; });
   const asSpare = (r) => ({ ...r, pack: true });
   if (pack && packFirst(found.pick, pack.pick, want.audioLang)) {

@@ -2113,6 +2113,13 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
   for (const t of relevant) {
     try {
       const files = await torrentFileMetadata(t, { fresh: true });
+      // No file list yet (just added, still asking peers): its name says what it holds, and those episodes are on their
+      // way. Evangelion, 2026-12-16: the Blu-ray season was added at 18:23, Keep ahead looked at 18:25 before its files
+      // were known, and fetched E02 as a 480p single and E03 from a DVD batch, which then held the Blu-ray set back.
+      if (!files.length && t.progress < 1 && !/^(missingFiles|error|unknown)$/.test(t.state || '')) {
+        for (const ep of season.episodesIn(t.name, seasonNo, ctx)) { have.add(ep); queued.add(ep); }
+        continue;
+      }
       const isSet = !ctx && Boolean(season.seasonSet(t.name, key, seasonNo, parseName));
       let covered = false;
       for (const f of files) {

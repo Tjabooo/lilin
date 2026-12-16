@@ -23,6 +23,7 @@ const STALLED = /^(stalledDL|metaDL|forcedMetaDL)$/;
 const PAUSED = /^(paused|stopped)/;
 const FAILED = /^(error|missingFiles|unknown)$/;
 const MAX_RUNNING = 3;
+export const NEARLY_DONE = 0.9; // a pack this far along is never held back
 
 // group: { season, watching?: Set of hashes being played, from?: episode the order starts at, ctx? (anime context: names placed on TMDB's numbering), torrents: [{ hash, name, state, progress, wasStalled?, files: [{ index, name, progress, priority }] }] }
 // held: Set of hashes Lilin stopped itself. Returns the changes to make:
@@ -61,6 +62,9 @@ export function planEpisodeOrder(group, held = new Set()) {
     if (stalledCount < MAX_RUNNING) { running.push(u); stalledCount++; }
   }
   const runningHashes = new Set(running.map((u) => u.hash));
+  // A pack nearly done always runs: what's left is little and brings the rest of the season. Held back, the Evangelion
+  // Blu-ray set sat at 97 % for an evening while a 480p single and a DVD batch delivered its episodes (2026-12-16).
+  for (const [hash, t] of packs) if (Number(t.progress) >= NEARLY_DONE && units.some((u) => u.hash === hash && !u.done)) runningHashes.add(hash);
   const plan = { priorities: [], stop: [], start: [], running: running.map(({ hash, episode }) => ({ hash, episode })),
     healthy: running.some((u) => !u.stalled), watched: watched.length ? Math.max(...watched.map((u) => u.episode)) : null };
   for (const [hash] of packs) {
