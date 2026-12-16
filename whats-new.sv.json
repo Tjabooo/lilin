@@ -1,4 +1,13 @@
 {
+  "2026-12-16-episodes-stay-put": {
+    "title": "Avsnitt går att spela medan nästa laddas ner",
+    "items": {
+      "No more waiting on an episode you already have": {
+        "title": "Ingen väntan på ett avsnitt du redan har",
+        "text": "När nästa avsnitt kom från samma säsongspaket kunde avsnitten du redan hade vara borta i några minuter medan det laddades ner, så Spela bara väntade. Nu ligger de kvar och spelas direkt."
+      }
+    }
+  },
   "2026-12-16-library-book-page": {
     "title": "Snyggare sidor för dina böcker",
     "items": {

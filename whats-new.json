@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-episodes-stay-put",
+  "date": "2026-12-16",
+  "title": "Episodes stay playable while the next ones download",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more waiting on an episode you already have",
+      "text": "When the next episode came from the same season pack, the episodes you already had could be unavailable for a few minutes while it downloaded, so pressing Play just waited. They now stay where they are and play right away."
+    }
+  ]
+},
+{
   "id": "2026-12-16-library-book-page",
   "date": "2026-12-16",
   "title": "Tidier pages for your books",

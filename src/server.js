@@ -1967,6 +1967,16 @@ async function addDownload(opts) {
 }
 // spare: a first-time watch's spare release (cold-start.js): fetches its file list only, then qBittorrent stops it.
 // It's nobody's (tagged lilin-race, no records) until it takes over from the pick.
+// Something with this torrent's name is already in the folder it saves into (its earlier files): loose match
+// on letters and digits, so "Rick.and.Morty.S03.1080p.BluRay.x265" finds "Rick.and.Morty.S03.1080p.BluRay.x265-RARBG".
+async function filesFromBefore(dir, names) {
+  const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const want = names.map(norm).filter((n) => n.length >= 8);
+  if (!want.length) return false;
+  try {
+    return (await fs.promises.readdir(dir)).some((e) => { const n = norm(e); return want.some((w) => n.startsWith(w)); });
+  } catch { return false; }
+}
 async function addDownloadNow({ link, file, user = null, name = '', film = null, show = null, mediaType = null, tags = '', spare = false }) {
   // .torrent links are downloaded here and handed to qBittorrent as a file: its own web requests
   // may be fenced off by the torrent VPN kill switch.
@@ -2034,7 +2044,14 @@ async function addDownloadNow({ link, file, user = null, name = '', film = null,
   // Start on the scratch drive when it has plenty of room, so the data never has to be moved there
   // later (qBittorrent's files are sparse: moving a started download copies its full size). The scratch
   // round still sends it back if it turns out too big.
-  if (SCRATCH_DIR && QBIT_URL) {
+  // Not a torrent Lilin had before (a pack re-added for more episodes): its finished files are already in
+  // the library, and a download path on the scratch drive makes qBittorrent move them all there until the
+  // new ones finish, so they can't be played meanwhile (2026-12-16: willem's Rick and Morty S03 E03 waited
+  // 2 min 45 s while E04 came from the same pack).
+  const before = hash && destination ? accounts.torrentRow(hash) : null;
+  const hadBefore = Boolean(before) && await filesFromBefore(destination, [before.name, name]);
+  if (hadBefore) keepOffScratch.add(hash.toLowerCase());
+  if (SCRATCH_DIR && QBIT_URL && !hadBefore) {
     try {
       if ((await scratchRoom({ forDownloads: true })) >= SCRATCH_START_ROOM) { form.append('downloadPath', SCRATCH_DIR); form.append('useDownloadPath', 'true'); }
     } catch { /* unknown: the media drive, as before */ }
@@ -9355,6 +9372,8 @@ async function scratchRoom({ forDownloads = false } = {}) {
 let scratchBusy = false, scratchWarned = false;
 // Moves asked of qBittorrent that it hasn't finished yet: hash -> { toScratch, at } (see scratchPlan).
 const scratchMoves = new Map();
+// Torrents re-added while their earlier files sit in the library (addDownloadNow): never moved to the scratch drive.
+const keepOffScratch = new Set();
 async function scratchRound() {
   if (!SCRATCH_DIR || !QBIT_URL || scratchBusy) return;
   scratchBusy = true;
@@ -9368,7 +9387,7 @@ async function scratchRound() {
     }
     const queuedTo = (toScratch) => new Set([...scratchMoves].filter(([, m]) => m.toScratch === toScratch).map(([h]) => h));
     const plan = scratchPlan({
-      torrents, arriving: queuedTo(true), leaving: queuedTo(false), scratchDir: SCRATCH_DIR, freeBytes: await scratchFree(),
+      torrents: torrents.filter((t) => !keepOffScratch.has(t.hash)), arriving: queuedTo(true), leaving: queuedTo(false), scratchDir: SCRATCH_DIR, freeBytes: await scratchFree(),
       reserveBytes: SCRATCH_RESERVE, otherReserved: CONVERT_SHARES_SCRATCH ? converter.scratchReserved() : 0,
     });
     const move = async (hash, to) => {
