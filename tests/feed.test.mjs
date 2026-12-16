@@ -56,5 +56,16 @@ test('friends feed: privacy, reviews, hearts and picks', async () => {
 
   const right = feed.now(leon, { nowFor: (email) => (email === 'ebi@f.test' ? { ref: 'm:movie:2', title: 'Secret', paused: false, at: now } : email === 'shy@f.test' ? { ref: 'm:movie:3', title: 'Private', at: now } : null), readingFor: () => null });
   assert.deepEqual(right, [], 'a hidden title stays hidden right now too, and private profiles show nothing');
+
+  // A friend in a Watch Together room the viewer may join: Join on their card, even before their own playback shows.
+  const room = { token: 'a'.repeat(24), host: 'ebi', hostId: ebi.id, viewers: 2, full: false, playing: true,
+    faces: [{ id: ebi.id, name: 'ebi' }, { id: stranger.id, name: 'X' }], media: { kind: 'movie', id: 1, title: 'Dune' } };
+  const inRoom = feed.now(leon, { nowFor: (email) => (email === 'ebi@f.test' ? { ref: 'm:movie:1', title: 'Dune', paused: false, at: now } : null), readingFor: () => null, rooms: [room] });
+  assert.equal(inRoom[0].room.token, room.token);
+  assert.equal(inRoom[0].room.viewers, 2);
+  const roomOnly = feed.now(leon, { nowFor: () => null, readingFor: () => null, rooms: [room] });
+  assert.deepEqual(roomOnly.map((x) => [x.title, x.room?.token]), [['Dune', room.token]], 'in a room before their own playback shows');
+  const shyRoom = { ...room, token: 'b'.repeat(24), hostId: shy.id, faces: [{ id: shy.id, name: 'Shy' }] };
+  assert.deepEqual(feed.now(leon, { nowFor: () => null, readingFor: () => null, rooms: [shyRoom] }), [], 'private profiles still show nothing');
   assert.equal(feed.items(stranger, { now }).length, 0);
 });

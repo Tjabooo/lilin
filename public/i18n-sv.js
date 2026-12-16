@@ -1,5 +1,10 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // Friends tab › Right now: join a friend's Watch Together room (friends-feed.js)
+  "In a room": "I ett rum",
+  "{0}’s room": "{0}s rum",
+  "This room is full": "Rummet är fullt",
+  "Join {0}’s room": "Gå med i {0}s rum",
   "Time left": "Tid kvar",
   "Seeders": "Seedare",
   "Release and files": "Release och filer",

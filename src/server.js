@@ -6888,7 +6888,9 @@ async function handleApi(req, res, url) {
       }
       if (req.method !== 'GET') throw new HttpError(405, 'Not allowed.');
       const visible = feed.visibleFriends(user);
-      const nowList = feed.now(user, { friends: visible, nowFor: activity.nowFor, readingFor: activity.readingFor });
+      // Rooms on the Right now cards: the same rule as Live's Watch with someone (/api/watch/open).
+      const rooms = accounts.isRestricted(user) ? [] : watchRooms.openRooms(user, (room, hostId) => friends.areFriends(user.id, hostId) || room.people.has(user.id));
+      const nowList = feed.now(user, { friends: visible, nowFor: activity.nowFor, readingFor: activity.readingFor, rooms });
       const nowCards = await withCards(nowList.map((x) => ({ ...x, key: x.key || '' })));
       const right = nowCards.map(({ card, ...x }) => ({ ...x, card: x.key ? card : null }));
       if (p === '/api/feed/now') return sendJson(res, 200, { now: right });

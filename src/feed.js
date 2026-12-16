@@ -197,16 +197,27 @@ export function picks(viewer, { friends = visibleFriends(viewer), limit = 16 } =
 
 // Right now: friends with something playing or open. nowFor/readingFor come from activity.js; keyOf(userId, ref)
 // finds the title a video belongs to (its watch log), so hidden titles stay hidden and the card can open the title.
-export function now(viewer, { nowFor, readingFor, friends = visibleFriends(viewer) } = {}) {
+// rooms: the Watch Together rooms this viewer may join (watch.js openRooms, same rule as Live's Watch with someone);
+// a friend in one gets a Join on their card, and a friend in a room with no playback of their own yet still shows.
+export function now(viewer, { nowFor, readingFor, friends = visibleFriends(viewer), rooms = [] } = {}) {
   const keyOf = db().prepare('SELECT title_key FROM watch_log WHERE user_id = ? AND ref = ? AND title_key IS NOT NULL ORDER BY last_at DESC LIMIT 1');
+  const roomOf = new Map();
+  for (const r of rooms) for (const id of [r.hostId, ...(r.faces || []).map((x) => x.id)]) if (id != null && !roomOf.has(id)) roomOf.set(id, r);
+  const join = (r) => r && { token: r.token, viewers: r.viewers, full: Boolean(r.full), host: r.host, hostId: r.hostId,
+    faces: (r.faces || []).filter((x) => x.id !== viewer.id).slice(0, 4) };
   const out = [];
   for (const f of friends) {
     if (!f.on.has('recent')) continue;
     const who = personOf(f);
     const p = nowFor(f.user.email);
+    const room = roomOf.get(f.user.id);
     if (p) {
       const key = keyOf.get(f.user.id, p.ref)?.title_key || null;
-      if (!(key && f.hide.has(key))) out.push({ kind: 'watch', who, key, title: p.title, paused: p.paused, time: p.time, duration: p.duration, at: p.at, since: p.since });
+      if (!(key && f.hide.has(key))) out.push({ kind: 'watch', who, key, title: p.title, paused: p.paused, time: p.time, duration: p.duration, at: p.at, since: p.since, room: join(room) || null });
+      continue;
+    }
+    if (room) {
+      out.push({ kind: 'watch', who, key: null, title: room.media.title, paused: !room.playing, time: null, duration: null, at: Date.now(), since: null, room: join(room) });
       continue;
     }
     const r = readingFor(f.user.email);

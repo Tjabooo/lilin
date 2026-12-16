@@ -9,7 +9,7 @@ import { T, locale } from './i18n.js';
 const FILTERS = [['all', 'All'], ['watch', 'Watching'], ['review', 'Reviews'], ['read', 'Reading']];
 const NOW_EVERY = 30000;
 
-export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends }) {
+export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends, joinRoom }) {
   const st = { data: null, loading: null, error: null, filter: 'all', active: false, timer: 0, weekOpen: false };
 
   async function load() {
@@ -96,7 +96,8 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
   function nowCard(n) {
     const title = n.card?.title || n.title;
     const pic = n.card?.backdrop || n.card?.poster || n.cover || null;
-    const verb = n.kind === 'watch' ? (n.paused ? T('Paused') : T('Watching')) : T('Reading');
+    const room = n.kind === 'watch' ? n.room : null;
+    const verb = room ? (room.viewers > 1 ? T('Watching together') : T('In a room')) : n.kind === 'watch' ? (n.paused ? T('Paused') : T('Watching')) : T('Reading');
     const sub = n.kind === 'watch' ? (n.card && n.title !== n.card.title ? n.title.replace(n.card.title, '').trim() : '') : n.part || (n.percent != null ? T('{0}% in', Math.round(n.percent)) : '');
     const pct = n.kind === 'watch' && n.duration ? Math.min(100, Math.max(0, (n.time / n.duration) * 100)) : n.percent ?? null;
     const go = (e) => {
@@ -113,7 +114,15 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
         h('div', { class: 'ff-now-text' },
           h('span', { class: 'ff-now-verb' }, `${n.who.name} · ${verb}`),
           h('b', { class: 'ff-now-title' }, title),
-          sub ? h('small', {}, sub) : null)));
+          sub ? h('small', {}, sub) : null),
+        room ? joinBtn(room, n.who) : null));
+  }
+  // Join a friend's Watch Together room: the usual invite sheet (preview, then Join), as from a link.
+  function joinBtn(room, who) {
+    const others = room.viewers > 1 ? T('{0} watching', room.viewers) : T('{0}’s room', who.name);
+    if (room.full) return h('span', { class: 'ff-join is-full', title: T('This room is full') }, T('Full'));
+    return h('button', { type: 'button', class: 'ff-join', title: others, 'aria-label': T('Join {0}’s room', who.name),
+      onclick: () => joinRoom?.(room.token) }, icon('party'), h('span', {}, T('Join')));
   }
 
   // ---- this week ----

@@ -8405,7 +8405,8 @@ const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), p
 const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, root: $('#friends-body'),
   openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
   openBook: (id) => booksUI.openBookById(id).catch((e) => toast(e.message || T('That book isn’t on Lilin any more.'))),
-  openComic: (id) => mangaUI.openSeries(id), findFriends: () => setView('you/friends') });
+  openComic: (id) => mangaUI.openSeries(id), findFriends: () => setView('you/friends'),
+  joinRoom: (token) => offerWatchRoom(token) });
 // medialog: the Medialog button at the right end of the control bar opens Medialog's entry editor for what's playing
 // (a film, or the season of an episode). It pauses the video while it's open, unless in a Watch Together room.
 const medialogBtn = $('#medialog-btn');

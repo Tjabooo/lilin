@@ -35,6 +35,14 @@
 .ff-now-verb { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ff-now-title { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ff-now-text small { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Join a friend's Watch Together room, at the end of the who line */
+.ff-now-who > .ff-join { margin-left: auto; flex: none; }
+.ff-join { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 999px; border: 0; cursor: pointer;
+  font-size: 13px; font-weight: 600; line-height: 1; font-family: inherit; color: var(--on-bulb, #111); background: var(--bulb); box-shadow: 0 0 12px var(--glow-color, transparent); }
+.ff-join:hover { filter: brightness(1.08); }
+.ff-join:focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
+.ff-join svg { width: 15px; height: 15px; }
+.ff-join.is-full { cursor: default; color: var(--text-3); background: var(--surface-2); box-shadow: none; font-weight: 500; }
 
 /* ---- layout: feed + side column (stacked on phones, side first) ---- */
 .ff-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5, 24px); }
