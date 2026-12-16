@@ -117,6 +117,10 @@
       "Sign out one device": {
         "title": "Logga ut en enhet",
         "text": "Du → Konto → Inloggad på har en Logga ut-knapp på varje annan telefon, webbläsare och tv, så att du kan avsluta just den du inte använder längre."
+      },
+      "Smaller fixes in You": {
+        "title": "Mindre fixar i Du",
+        "text": "På datorn scrollar listan till vänster på Du-sidan inte längre för sig själv. Den följer med sidan och stannar i bild, så det finns bara en scroll."
       }
     }
   },

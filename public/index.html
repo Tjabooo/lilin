@@ -215,7 +215,7 @@
     <section id="view-you" class="view" aria-labelledby="you-heading" hidden>
       <h2 class="view-heading" id="you-heading">You</h2>
       <div id="you-body">
-        <div id="you-list">
+        <div id="you-list" data-ride-along>
           <div id="you-id"></div>
           <div id="you-foryou" hidden></div>
           <div id="you-rows"></div>
@@ -448,6 +448,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="/ph-select.js"></script><!-- every <select> gets the themed picker -->
+  <script type="module" src="/ride-along.js"></script><!-- tall side columns move with the page, no scroll of their own -->
   <script type="module" src="/app.js"></script>
   <script type="module">
     // the skin's motion layer: phase.js for PHASE LOCK, public/skins/NAME.js for the others

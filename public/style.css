@@ -2842,8 +2842,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 @media (max-width: 899px) { #view-you.on-page #you-list, #view-you:not(.on-page) #you-page, #you-rows > .you-me { display: none; } }
 @media (min-width: 900px) {
   #you-body { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: var(--s7); align-items: start; }
-  #you-list { position: sticky; top: calc(var(--safe-top) + var(--head-h) + var(--s5)); max-height: calc(100dvh - var(--head-h) - 64px); overflow-y: auto; scrollbar-width: none; }
-  #you-list::-webkit-scrollbar { display: none; }
+  /* sticky, no scroll of its own: ride-along.js moves a list taller than the screen with the page (ebi 12-16) */
+  #you-list { position: sticky; top: calc(var(--safe-top) + var(--head-h) + var(--s5)); }
   #you-id, #you-foryou, .you-back { display: none; }
 }
 /* You: who you are, For you, your own lists (profiles.js) */

@@ -155,6 +155,11 @@
       "kind": "new",
       "title": "Sign out one device",
       "text": "You → Account → Signed in on has a Sign out button on every other phone, browser and TV, so you can end just the one you don't use any more."
+    },
+    {
+      "kind": "fix",
+      "title": "Smaller fixes in You",
+      "text": "On a computer, the list on the left of the You page no longer scrolls on its own. It moves with the page and stays in view, so there's just one scroll."
     }
   ],
   "push": false
