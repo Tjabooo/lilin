@@ -143,9 +143,19 @@ export class WatchSession {
       const state = await this.post('heartbeat', { ...health, blocked: this.blocked, rtt: this.rtt });
       if (this.closed) return;
       this.sample(start, this.now(), state.serverNow);
-      this.online = true; this.receive(state);
+      this.online = true; this.softFails = 0; this.goneOnce = false; this.receive(state);
     } catch (err) {
       if (this.closed) return;
+      // A server stepping back for an update answers 503 ("ask again"), and one that doesn't know the room yet
+      // can say 410: ask again on a fresh connection before pausing anyone or calling the room over.
+      const soft = [502, 503, 504].includes(err.status) && (this.softFails = (this.softFails || 0) + 1) <= 3;
+      const firstGone = err.status === 410 && !this.goneOnce;
+      if (soft || firstGone) {
+        if (firstGone) this.goneOnce = true;
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(() => this.pulse(), firstGone ? 1500 : 600);
+        return;
+      }
       this.online = false; this.pauseVideo(); this.onState(this);
       if (err.status === 410) this.onEnd(err.message);
       else if (err.status === 403) {
@@ -250,7 +260,7 @@ export class WatchSession {
     if (this.closed) return;
     this.closed = true;
     this.events?.close();
-    clearInterval(this.syncTimer); clearInterval(this.pulseTimer); clearInterval(this.clockTimer); clearTimeout(this.startTimer); clearTimeout(this.swapTimer); clearTimeout(this.eventsRetry);
+    clearInterval(this.syncTimer); clearInterval(this.pulseTimer); clearInterval(this.clockTimer); clearTimeout(this.startTimer); clearTimeout(this.swapTimer); clearTimeout(this.eventsRetry); clearTimeout(this.retryTimer);
     for (const [event, callback] of this.listeners) this.video.removeEventListener(event, callback);
     this.video.playbackRate = 1;
     if (notify) this.post('leave', {}, true).catch(() => {});

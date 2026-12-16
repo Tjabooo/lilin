@@ -5538,6 +5538,13 @@ async function handleApi(req, res, url) {
 
   // Watch-room links still require the normal Cloudflare sign-in. A room grants access to this
   // one title, without adding it to every participant's library or changing anyone's subtitles.
+  // Watch rooms live in this worker's memory. A worker stepping back for an update still answers a request on a
+  // kept-alive connection, but it doesn't know rooms started on the new worker and would say "this room has ended"
+  // (ebi kicked out of a room, 2026-12-16). Send the request back: on a fresh connection it reaches the new worker.
+  if (lifecycle.isDraining() && /^\/api\/watch(?:\/|$)/.test(p)) {
+    res.setHeader('Connection', 'close'); res.setHeader('Retry-After', '1');
+    return sendJson(res, 503, { error: 'Lilin is updating. Try again in a second.', retry: true });
+  }
   if (p === '/api/watch/clock') return sendJson(res, 200, { serverNow: Date.now() });
   const watchMedia = (id) => {
     const full = librarySource(id);
