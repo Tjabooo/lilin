@@ -8892,6 +8892,13 @@ async function skippedLeftovers(t) {
       let st;
       try { st = fs.statSync(p); } catch { continue; }
       if (!st.isFile() || (addedMs && st.mtimeMs < addedMs - 60_000)) continue;
+      // In someone's library since before this download was added: a finished episode from an earlier download of
+      // the pack. A move (scratch drive and back) gives it a new mtime; Rick and Morty S03E01 was deleted that way
+      // on 2026-12-16 when the pack was added again for E05 and E06.
+      if (isVideo(p) && addedMs && accounts.inLibraryBefore(accounts.mediaKey(p), addedMs - 60_000)) {
+        console.log(`[downloads] kept ${path.basename(p)}: it's in a library from an earlier download, not this download's leftover`);
+        continue;
+      }
       // Far more on disk than this download ever wrote: the file came whole from an earlier download of the same
       // pack (and maybe its MP4 fix since), not from this one. Atlanta S02E06 was deleted that way on 2026-12-10:
       // the pack was added again for E07 minutes after E06's sound fix rewrote the file.

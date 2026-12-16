@@ -666,6 +666,8 @@ export function holders(key) {
   const direct = db.prepare('SELECT user_id FROM library WHERE media_key = ?').all(key).map((r) => r.user_id);
   return [...new Set(direct.flatMap((id) => libraryMates(id)))];
 }
+// Someone had the video in their library before this time (a file from an earlier download, not a new one).
+export const inLibraryBefore = (key, ms) => Boolean(key && db.prepare('SELECT 1 FROM library WHERE media_key = ? AND added_at < ? LIMIT 1').get(key, ms));
 // Someone outside this person's (shared) library has the video, so removing it must keep the file.
 export const heldOutside = (key, userId) => holders(key).some((id) => !sameLibrary(id, userId));
 
