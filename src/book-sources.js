@@ -121,20 +121,32 @@ export function sniffFormat(buf) {
 }
 
 // Downloads a book's file with a size cap; the format comes from the bytes, not the URL.
+const STALL_MS = 40000;
 export async function fetchBookFile(book, { maxBytes = 100 * 1024 * 1024, headers = {} } = {}) {
   if (!book?.download_url) throw fail(404, 'That book has no file Lilin can download.');
-  let r;
-  try { r = await fetch(book.download_url, { headers: { 'User-Agent': UA, ...headers }, redirect: 'follow', signal: AbortSignal.timeout(180000) }); }
-  catch { throw fail(502, 'The book’s file didn’t download. Try again in a bit.'); }
-  if (!r.ok || !r.body) throw fail(502, `The book’s file didn’t download (${r.status}).`);
-  if (Number(r.headers.get('content-length')) > maxBytes) throw fail(413, 'That book is larger than this server allows (BOOKS_MAX_MB).');
+  // A mirror that stops sending is given up on after STALL_MS without a byte (the next copy is tried), a slow one
+  // that keeps sending gets up to 5 minutes. Before the first byte, 2 minutes: a wrapper fetches the whole file first.
+  const stop = new AbortController();
+  let stall = setTimeout(() => stop.abort(), 120000);
+  const total = setTimeout(() => stop.abort(), 300000);
   const chunks = [];
-  let size = 0;
-  for await (const c of r.body) {
-    size += c.length;
-    if (size > maxBytes) throw fail(413, 'That book is larger than this server allows (BOOKS_MAX_MB).');
-    chunks.push(c);
-  }
+  try {
+    let r;
+    try { r = await fetch(book.download_url, { headers: { 'User-Agent': UA, ...headers }, redirect: 'follow', signal: stop.signal }); }
+    catch { throw fail(502, 'The book’s file didn’t download. Try again in a bit.'); }
+    if (!r.ok || !r.body) throw fail(502, `The book’s file didn’t download (${r.status}).`);
+    if (Number(r.headers.get('content-length')) > maxBytes) throw fail(413, 'That book is larger than this server allows (BOOKS_MAX_MB).');
+    let size = 0;
+    try {
+      for await (const c of r.body) {
+        clearTimeout(stall);
+        stall = setTimeout(() => stop.abort(), STALL_MS);
+        size += c.length;
+        if (size > maxBytes) throw fail(413, 'That book is larger than this server allows (BOOKS_MAX_MB).');
+        chunks.push(c);
+      }
+    } catch (e) { if (e.status) throw e; throw fail(502, 'The book’s file stopped downloading. Try again in a bit.'); }
+  } finally { clearTimeout(stall); clearTimeout(total); }
   const body = Buffer.concat(chunks);
   const format = sniffFormat(body);
   if (!FORMATS.includes(format)) throw fail(502, 'The book source sent a file that isn’t an EPUB, PDF or text.');
