@@ -281,7 +281,9 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-s-side-facts dd { margin: 0; font-size: 14.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-variant-numeric: tabular-nums; }
 .bk-s-about .bk-desc-wrap { padding: 0; max-width: 64ch; }
 .bk-s-about .bk-desc { margin: 0; font-size: 16.5px; line-height: 1.75; color: color-mix(in srgb, var(--text) 86%, transparent); white-space: normal; text-wrap: pretty; }
-.bk-s-about .bk-desc.clamp { max-height: calc(1lh * 7); }
+/* a book's blurb shows whole (ebi 12-16); only a really long one is cut, with More */
+.bk-s-about .bk-desc.clamp { max-height: calc(1lh * 9); }
+@media (min-width: 900px) { .bk-s-about .bk-desc.clamp { max-height: calc(1lh * 18); } }
 .bk-desc.is-cut { -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent); mask-image: linear-gradient(to bottom, #000 62%, transparent); }
 .bk-s-about .bk-more { min-height: 0; height: auto; margin-top: 6px; padding: 4px 0; }
 .bk-more[hidden] { display: none; }
