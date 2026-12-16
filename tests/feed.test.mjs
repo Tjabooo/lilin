@@ -92,6 +92,10 @@ test('friends feed: privacy, reviews, hearts and picks', async () => {
   assert.equal(feed.page(leon, { now, filter: 'read' }).items.length, 1);
   await setSections(['recent']);
   assert.equal(feed.page(leon, { now, filter: 'read' }).items.length, 0, 'sharing stats alone does not share individual reading activity');
+  const quiet = feed.now(leon, { nowFor: () => ({ ref: 'm:movie:1', title: 'Dune', titleKey: 'movie:1', time: 60, duration: 600, at: now }),
+    readingFor: () => ({ kind: 'book', title: 'A quiet book', id: 3, at: now }), rooms: [room] });
+  assert.deepEqual(quiet.map((x) => [x.title, x.room?.token, x.time]), [['Dune', room.token, null]], 'Recently watched off still shows their room, without their own playback');
+  assert.deepEqual(feed.now(leon, { nowFor: () => ({ ref: 'm:movie:1', title: 'Dune', at: now }), readingFor: () => ({ kind: 'book', title: 'A quiet book', at: now }) }), [], 'and nothing else');
   await setSections([]);
   for (let i = 20; i < 185; i++) log(ebi, `movie:${i}`, `Test ${i}`, now - i * 1000);
   const first = feed.page(leon, { now });

@@ -46,7 +46,7 @@
     {
       "kind": "new",
       "title": "Join a friend's room from Right now",
-      "text": "When a friend is in a Watch Together room, their card under Right now on the Friends tab has a Join button. Tap it to jump in and watch with them. Rooms the host keeps link-only don't show it. Thanks to ebi for the idea."
+      "text": "When a friend is in a Watch Together room, their card under Right now on the Friends tab has a Join button. Tap it to jump in and watch with them. Rooms the host keeps link-only don't show it. A friend who hides Recently watched still shows here while they're in a room you can join. Thanks to ebi for the idea."
     }
   ]
 },
