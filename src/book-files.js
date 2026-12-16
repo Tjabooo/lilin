@@ -90,6 +90,20 @@ function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch
 // ---------- EPUB ----------
 
 // The whole book's outline: metadata, chapters in reading order (spine), table of contents and the cover's path.
+// ISBNs among a book's identifiers ("urn:isbn:978-0-14-118776-1", "9780141187761"): real ones only (checksum).
+export function isbnsIn(list) {
+  const out = new Set();
+  for (const raw of list || []) {
+    for (const m of String(raw).replace(/[\s-]/g, '').matchAll(/(?<!\d)(97[89]\d{10}|\d{9}[\dX])(?![\dX])/gi)) {
+      const d = m[1].toUpperCase();
+      const ok = d.length === 13
+        ? [...d].reduce((t, c, i) => t + Number(c) * (i % 2 ? 3 : 1), 0) % 10 === 0
+        : [...d].reduce((t, c, i) => t + (c === 'X' ? 10 : Number(c)) * (10 - i), 0) % 11 === 0;
+      if (ok) out.add(d);
+    }
+  }
+  return [...out].slice(0, 6);
+}
 export function parseEpub(buf) {
   const zip = openZip(buf);
   const container = zip.text('META-INF/container.xml');
@@ -167,6 +181,8 @@ export function parseEpub(buf) {
     authors: dcAll(opf, 'creator').slice(0, 8),
     description: dcAll(opf, 'description')[0] || '',
     language: dcAll(opf, 'language')[0] || null,
+    isbns: isbnsIn([...dcAll(opf, 'identifier'), ...dcAll(opf, 'source')]),
+    images: images.length,
     cover: cover?.path && zip.has(cover.path) ? cover.path : null,
     chapters,
     contents,

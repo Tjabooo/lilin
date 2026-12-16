@@ -1,4 +1,17 @@
 {
+  "2026-12-16-right-book-checks": {
+    "title": "Rätt bok, varje gång",
+    "items": {
+      "Discover checks the book itself": {
+        "title": "Discover kollar själva boken",
+        "text": "Innan en bok från Discover hamnar i ditt bibliotek läser Lilin nu filen: dess egen titel och författare, ISBN, hur lång den är och vilket språk den är på. En bok om boken, en studieguide, ett gratisutdrag eller ett exemplar på fel språk avvisas och nästa exemplar provas. Nittonhundraåttiofyra hade kommit in som en samling essäer om boken."
+      },
+      "Proper e-books over PDFs": {
+        "title": "Riktiga e-böcker före PDF:er",
+        "text": "Discover väljer nu en riktig e-bok framför en PDF när det finns en, så att kapitlen blir rätt. Främlingen och Fahrenheit 451 kommer nu som e-böcker."
+      }
+    }
+  },
   "2026-12-16-book-classics-found": {
     "title": "Fler klassiker att läsa",
     "items": {

@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-16-right-book-checks",
+  "date": "2026-12-16",
+  "title": "The right book, every time",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Discover checks the book itself",
+      "text": "Before a book from Discover goes into your library, Lilin now reads the file: its own title and writer, its ISBN, how long it is and what language it's in. A book about the book, a study guide, a free sample or a copy in another language is turned away and the next copy is tried. Nineteen Eighty-Four had come in as a collection of essays about it."
+    },
+    {
+      "kind": "improved",
+      "title": "Proper e-books over PDFs",
+      "text": "Discover now picks a real e-book over a PDF whenever there is one, so chapters come out right. The Stranger and Fahrenheit 451 now arrive as e-books."
+    }
+  ]
+},
+{
   "id": "2026-12-16-book-classics-found",
   "date": "2026-12-16",
   "title": "More classics to read",

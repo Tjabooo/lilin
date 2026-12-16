@@ -54,8 +54,15 @@ export function toBookRecord(raw, base = undefined) {
     cover_url: httpUrl(raw.cover_url, base),
     download_url: download && format ? download : null, // a file Lilin can't read isn't offered
     format: download && format ? format : null,
+    // The edition's ISBNs when the source lists them (the LibGen wrapper does): Discover checks them against the book.
+    ...isbnsOf(raw.isbns),
+    ...(raw.series && typeof raw.series === 'string' ? { series: clean(raw.series, 200) } : {}),
   };
 }
+const isbnsOf = (list) => {
+  const isbns = (Array.isArray(list) ? list : []).map((i) => String(i).replace(/[\s-]/g, '').toUpperCase()).filter((i) => /^(97[89]\d{10}|\d{9}[\dX])$/.test(i)).slice(0, 6);
+  return isbns.length ? { isbns } : {};
+};
 
 // "Austen, Jane" → "Jane Austen" (Gutenberg lists authors surname first).
 export const personName = (s) => {

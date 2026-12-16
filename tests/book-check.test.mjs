@@ -1,0 +1,88 @@
+// Is the downloaded file the book? (src/book-check.js) Cases from real copies Discover met (ebi, 2026-12-16).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkMeta, checkPdf, textLanguage, wordCount } from '../src/book-check.js';
+import { rankCopies, isbnVerdicts } from '../src/book-catalogue.js';
+import { isbnsIn } from '../src/book-files.js';
+
+const orwell = { id: 'OL1168083W', title: 'Nineteen Eighty-Four', workTitle: '1984', authors: ['George Orwell'], pages: 314 };
+const english = (n) => Array.from({ length: n }, (_, i) => (i % 10 ? 'the man was in the room and he had' : 'it')).join(' ');
+const works = (map) => async (isbns) => isbns.flatMap((i) => map[i] || []);
+
+test('ISBNs: real ones only, however they are written', () => {
+  assert.deepEqual(isbnsIn(['URN:ISBN:978-0-14-118776-1', 'urn:uuid:00198400-1949-2013-0000-000019840000', '014118776x', '9780141187762']), ['9780141187761', '014118776X']);
+});
+
+test('the essays about 1984 are refused twice over: their own names and their ISBN', async () => {
+  const lookup = works({ 9781400826643: [{ id: 'OL19276404W', title: 'On nineteen eighty-four', authors: ['Abbott Gleason', 'Jack L. Goldsmith', 'Martha Nussbaum'] }] });
+  const v = await checkMeta({ title: 'On "Nineteen Eighty-Four"', authors: ['Nussbaum, Martha C., Gleason, Abbott, Goldsmith, Jack'], isbns: ['9781400826643'], text: english(12000) }, orwell, 'eng', { lookup });
+  assert.equal(v.ok, false);
+  assert.match(v.why, /ISBN is "On nineteen eighty-four"/);
+});
+
+test('the Penguin 1984: its ISBN is the book even where the title is written "1984"', async () => {
+  const lookup = works({ 9780141187761: [{ id: 'OL1168083W', title: '1984', authors: ['George Orwell'] }] });
+  const v = await checkMeta({ title: '1984 (Penguin)', authors: [], isbns: ['9780141187761'], text: english(12000) }, orwell, 'eng', { lookup });
+  assert.deepEqual(v, { ok: true, why: 'ISBN matches' });
+});
+
+test('the right name on a study guide\'s ISBN is refused; a box set holding the book is not', async () => {
+  const guide = works({ 9781411469501: [{ id: 'OL1W', title: '1984 (SparkNotes Literature Guide)', authors: ['SparkNotes'] }] });
+  assert.equal((await checkMeta({ title: 'Nineteen Eighty-Four', authors: ['George Orwell'], isbns: ['9781411469501'], text: english(12000) }, orwell, 'eng', { lookup: guide })).ok, false);
+  const box = works({ 9780451524935: [{ id: 'OL2W', title: 'Animal Farm and 1984', authors: ['George Orwell'] }] });
+  assert.equal((await checkMeta({ title: 'Nineteen Eighty-Four', authors: ['George Orwell'], isbns: ['9780451524935'], text: english(12000) }, orwell, 'eng', { lookup: box })).ok, true);
+});
+
+test('a sample is too short for the book; picture books are left alone', async () => {
+  const none = works({});
+  const sample = await checkMeta({ title: 'Nineteen Eighty-Four', authors: ['George Orwell'], text: english(600) }, orwell, 'eng', { lookup: none });
+  assert.equal(sample.ok, false);
+  assert.match(sample.why, /words for a 314-page book/);
+  const comic = await checkMeta({ title: 'Nineteen Eighty-Four', authors: ['George Orwell'], images: 200, text: english(600) }, orwell, 'eng', { lookup: none });
+  assert.equal(comic.ok, true);
+});
+
+test('a copy in another language is refused (Sapiens came back Portuguese, labelled English)', async () => {
+  const pt = Array.from({ length: 800 }, () => 'de que não uma para os com por mais como').join(' ');
+  assert.equal(textLanguage(pt).lang, 'por');
+  const v = await checkMeta({ title: 'Sapiens - História Breve da Humanidade', authors: ['Yuval Noah Harari'], text: pt }, { id: 'OL17075811W', title: 'Sapiens', authors: ['Yuval Noah Harari'], pages: 40 }, 'eng', { lookup: works({}) });
+  assert.equal(v.ok, false);
+  assert.match(v.why, /another language \(por\)/);
+  assert.equal((await checkMeta({ title: 'Sapiens', authors: ['Yuval Noah Harari'], text: pt }, { id: 'x', title: 'Sapiens', authors: ['Yuval Noah Harari'] }, 'any', { lookup: works({}) })).ok, true, 'any language: fine');
+});
+
+test('PDFs: the first pages must name the book and writer; guides, scans and samples are out', async () => {
+  const stranger = { id: 'OL1230613W', title: 'The Stranger', authors: ['Albert Camus'], pages: 143 };
+  const head = 'Albert Camus THE STRANGER THE Stranger By ALBERT CAMUS Translated from the French by Stuart Gilbert VINTAGE BOOKS';
+  assert.equal((await checkPdf({ pages: 77, read: 77, title: '', author: '', head, text: head + english(4000) }, stranger)).ok, true);
+  const guide = await checkPdf({ pages: 60, read: 60, title: '', author: '', head: 'SparkNotes The Stranger Albert Camus Study Guide', text: english(4000) }, stranger);
+  assert.match(guide.why, /guide or summary/);
+  const scan = await checkPdf({ pages: 140, read: 140, title: 'The Stranger', author: 'Albert Camus', head: '', text: '' }, stranger);
+  assert.deepEqual([scan.ok, scan.soft], [false, true]);
+  const other = await checkPdf({ pages: 200, read: 200, title: '', author: '', head: 'The Plague Albert Camus', text: english(8000) }, stranger);
+  assert.match(other.why, /don't name the book/);
+  const short = await checkPdf({ pages: 12, read: 12, title: '', author: '', head, text: english(300) }, stranger);
+  assert.match(short.why, /a sample/);
+});
+
+test('listing ISBNs: the book\'s own outranks name guesses (Wells as "Reginald Bliss"), another book\'s is out', async () => {
+  const wells = { id: 'OL52266W', title: 'The Invisible Man', authors: ['H. G. Wells'] };
+  const r = (id, title, authors, format, isbns, extra = {}) => ({ id, title, authors, format, isbns, download_url: `http://x/${id}`, ...extra });
+  const list = [
+    r('kids', 'The Invisible Man', ['H.G. Wells'], 'pdf', [], { series: 'Saddleback Illustrated Classics' }),
+    r('penguin', 'The Invisible Man', ['Bliss, Reginald(Author); Herbert George Wells'], 'epub', ['9780141973814']),
+    r('wrongisbn', 'The Invisible Man', ['H. G. Wells'], 'epub', ['9781562549107']),
+  ];
+  const lookup = works({ 9780141973814: [{ id: 'OL52266W', title: 'The Invisible Man', authors: ['H. G. Wells'] }], 9781562549107: [{ id: 'OL9W', title: 'Invisible Man', authors: ['Ralph Ellison'] }] });
+  const says = await isbnVerdicts(list, wells, { lookup });
+  assert.deepEqual([...says.entries()].sort(), [['penguin', 'same'], ['wrongisbn', 'other']]);
+  assert.deepEqual(rankCopies(list, wells, says).map((x) => x.r.id), ['penguin', 'kids']);
+  assert.ok(rankCopies(list, wells, says)[1].k >= 10000, 'an illustrated-classics adaptation only as a last resort');
+});
+
+test('EPUB beats PDF even with an edition note in the title; bundles come last', () => {
+  const book = { title: 'The Stranger', authors: ['Albert Camus'] };
+  const r = (id, title, format) => ({ id, title, authors: ['Albert Camus'], format, download_url: `http://x/${id}` });
+  assert.deepEqual(rankCopies([r('pdf', 'The Stranger', 'pdf'), r('epub', 'The Stranger Vintage International (1989)', 'epub'), r('box', 'The Stranger and The Plague', 'epub')], book).map((x) => x.r.id), ['epub', 'pdf', 'box']);
+  assert.equal(wordCount('It was a bright cold day in April'), 8);
+});

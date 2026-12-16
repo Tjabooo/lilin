@@ -22,6 +22,7 @@ import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
+import { checkMeta, checkPdf, epubText } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { parseEpub, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { shrink } from './manga.js';
@@ -779,12 +780,9 @@ function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), verify = 
     adding.set(key, (async () => {
       const got = await src.downloadBook(sid, { maxBytes: booksConfig().maxBytes });
       if (verify) {
-        const meta = fileMeta(got.body);
-        if (meta && !verify(meta)) {
-          const e = fail(422, 'That copy is another book.');
-          Object.assign(e, { code: 'wrong_copy', fileTitle: meta.title, fileAuthors: (meta.authors || []).join('; ') || 'nobody' });
-          throw e;
-        }
+        const meta = await fileMeta(got.body);
+        const verdict = meta ? await verify(meta) : { ok: true };
+        if (!verdict.ok) throw Object.assign(fail(422, 'That copy is another book.'), { code: 'wrong_copy', why: verdict.why, soft: Boolean(verdict.soft) });
       }
       // Already in the library under another name (the source saved its own copy in the folder): use that one.
       const twin = await sameFile('', got.body.length, got.body);
@@ -813,12 +811,23 @@ function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), verify = 
   return adding.get(key);
 }
 
-// What a downloaded file says it is (title, authors): an EPUB's OPF. null when it can't tell (a PDF's info fields are
-// too often "Layout 1" by "Administrator" to judge by).
-function fileMeta(buf) {
+// What a downloaded file says it is, for book-check.js: an EPUB's title, authors, ISBNs and text, or a PDF's first
+// pages and text (tools/pdf-peek.py, with the PDF converter's Python). null when it can't tell.
+const PEEK = new URL('../tools/pdf-peek.py', import.meta.url).pathname;
+export async function fileMeta(buf) {
   try {
     const kind = sniffFormat(buf.subarray(0, 8192));
-    if (kind === 'epub') { const e = parseEpub(buf); return { title: e.title, authors: e.authors }; }
+    if (kind === 'epub') { const e = parseEpub(buf); return { kind, title: e.title, authors: e.authors, isbns: e.isbns, images: e.images, text: epubText(e) }; }
+    const py = booksConfig().pdfPython;
+    if (kind === 'pdf' && py) {
+      await fsp.mkdir(tmpDir(), { recursive: true });
+      const tmp = path.join(tmpDir(), `${crypto.randomBytes(8).toString('hex')}.peek.pdf`);
+      await fsp.writeFile(tmp, buf);
+      try {
+        const out = await new Promise((resolve, reject) => execFile(py, ['-I', PEEK, tmp], { timeout: 2 * MIN, maxBuffer: 16 << 20 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
+        return { kind, peek: JSON.parse(out) };
+      } finally { await fsp.rm(tmp, { force: true }); }
+    }
   } catch { /* unreadable: the import marks it broken */ }
   return null;
 }
@@ -893,8 +902,9 @@ export async function findCopy(id, lang) {
   const pending = (async () => {
     const book = catalogue.withWriter(await catalogue.details(wid, l), await catalogue.writer(wid).catch(() => null));
     let copy = null;
-    // Out of copyright (before 1930): Project Gutenberg's proofread EPUB, when it has the book itself.
-    const pg = book.year && book.year < 1930 && src.name !== 'gutendex' ? classicsSource() : null;
+    // Out of copyright (before 1930, or no year known: Open Library has none for The Invisible Man): Project
+    // Gutenberg's proofread EPUB, when it has the book itself (same title and writer; it only holds old books).
+    const pg = (!book.year || book.year < 1930) && src.name !== 'gutendex' ? classicsSource() : null;
     if (pg) {
       const pool = new Map();
       const surname = (book.authors[0] || '').trim().split(/\s+/).pop() || '';
@@ -918,15 +928,20 @@ export async function findCopy(id, lang) {
       const tries = [...new Set([`${book.title} ${surname}`.trim(), `${book.title} ${author}`.trim(), book.title,
         book.workTitle && `${book.workTitle} ${surname}`.trim(), book.workTitle && `${book.workTitle} ${author}`.trim()].filter(Boolean))];
       const pool = new Map();
+      let answered = 0, lastErr = null;
       for (const q of tries) {
-        const r = await src.search(q, { page: 1, lang: two }).catch(() => null);
+        const r = await src.search(q, { page: 1, lang: two }).catch((e) => { lastErr = e; return null; });
+        if (r) answered++;
         for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
         if (catalogue.rankCopies([...pool.values()], book)[0]?.k < 10) break;
       }
-      const ranked = catalogue.rankCopies([...pool.values()].filter((x) => !wrongCopies.has(`${src.name}|${x.id}`)), book);
+      // The source didn't answer at all: say so, and don't remember "no copy" for a book it may well have.
+      if (!answered && !copy) throw fail(503, `The book source didn’t answer${lastErr?.message ? ` (${lastErr.message})` : ''}. Try again in a minute.`);
+      const usable = [...pool.values()].filter((x) => !wrongCopies.has(`${src.name}|${x.id}`));
+      const ranked = catalogue.rankCopies(usable, book, await catalogue.isbnVerdicts(usable, book).catch(() => null));
       const pick = ranked[0]?.r;
       // The runners-up: tried in turn when a download turns out to be another book (fileIsBook).
-      if (pick) copy = { id: pick.id, format: pick.format, about: String(pick.description || '').slice(0, 200), alts: ranked.slice(1, 5).map(({ r }) => ({ id: r.id, format: r.format })) };
+      if (pick) copy = { id: pick.id, format: pick.format, title: pick.title, about: String(pick.description || '').slice(0, 200), alts: ranked.slice(1, 5).map(({ r, k }) => ({ id: r.id, format: r.format, title: r.title, k })) };
     }
     copies.set(`${src.name}|${wid}|${l}`, { at: Date.now(), copy });
     while (copies.size > 500) copies.delete(copies.keys().next().value);
@@ -952,16 +967,24 @@ export async function addFromCatalogue(user, id, lang) {
     title: book.title, authors: book.authors, description: book.description, cover_url: book.cover_url,
     ol_id: book.id, rating: book.rating, rating_count: book.ratings, series: book.series, series_pos: book.seriesPos,
   };
-  // The file itself must be this book (its own title and authors), else the next-best copy, then give up.
-  const verify = (meta) => catalogue.fileIsBook(meta, book);
-  let row = null;
+  // The file itself must be this book (book-check.js: its title, authors, ISBN, length, language), else the next-best
+  // copy, then give up.
+  // Checked against every spelling of the writer (catalogue.writer: "Фёдор Достоевский", "Fyodor Dostoyevsky"…).
+  const sure = catalogue.withWriter(book, await catalogue.writer(wid).catch(() => null));
+  const verify = (meta) => (meta.kind === 'pdf' ? checkPdf(meta.peek, sure, catalogue.cleanLang(lang)) : checkMeta(meta, sure, catalogue.cleanLang(lang)));
+  let row = null, fallback = null, lastError = null;
   for (const c of [copy, ...(copy.alts || [])]) {
     try { row = await addFromSourceRaw(user, c.id, extra, from, verify); break; } catch (e) {
-      if (e.code !== 'wrong_copy') throw e;
+      // A copy that won't download (a mirror's 500, a timeout): the next one, not a failed add.
+      if (e.code !== 'wrong_copy') { lastError = e; console.warn(`[books] ${from.name} ${c.id} for "${book.title}" didn't download: ${e.message}`); continue; }
+      console.warn(`[books] ${from.name} ${c.id} for "${book.title}" refused: ${e.why}`);
+      // The right book in poor shape (scanned pages): kept in mind for when nothing better turns up.
+      if (e.soft) { fallback = fallback || c; continue; }
       wrongCopies.add(`${from.name}|${c.id}`);
-      console.warn(`[books] ${from.name} ${c.id} for "${book.title}" is another book ("${e.fileTitle}" by ${e.fileAuthors}): skipped`);
     }
   }
+  if (!row && fallback) row = await addFromSourceRaw(user, fallback.id, extra, from);
+  if (!row && lastError) throw lastError;
   if (!row) {
     for (const k of [...copies.keys()]) if (k.includes(`|${wid}|`)) copies.delete(k);
     throw fail(404, 'No good copy of this book was found.');

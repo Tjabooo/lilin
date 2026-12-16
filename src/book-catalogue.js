@@ -296,6 +296,16 @@ export function details(id, lang = 'any') {
   });
 }
 
+// The works these ISBNs belong to (a downloaded file's own ISBNs): [{ id, title, authors }]. [] when unknown.
+export function worksOfIsbns(isbns) {
+  const list = [...new Set((isbns || []).filter((i) => /^(97[89]\d{10}|\d{9}[\dX])$/.test(i)))].slice(0, 6);
+  if (!list.length) return Promise.resolve([]);
+  return cached(`isbn|${list.join(',')}`, 24 * HOUR, async () => {
+    const d = await searchDocs({ q: list.map((i) => `isbn:${i}`).join(' OR '), limit: 5 });
+    return (d.docs || []).map((x) => ({ id: workId(x.key), title: String(x.title || ''), authors: (x.author_name || []).map(String) })).filter((w) => w.id);
+  });
+}
+
 // For a file in the library: the Open Library work it most likely is (cover, rating, series). null when unsure.
 export async function lookup(title, author = '') {
   const t = String(title || '').replace(/[():"[\]]/g, ' ').trim();
@@ -311,7 +321,9 @@ export async function lookup(title, author = '') {
 // "The Fellowship of the Ring: Being the First Part…" → "fellowship of the ring"
 export const coreTitle = (s) => norm(String(s || '').split(/[:([\]]|\s[-–—]\s/)[0]).replace(/^(the|a|an) /, '');
 // Words in a copy's title (beyond the book's own) that mark something other than the book itself.
-const NOT_THE_BOOK = /\b(summary|study|guide|analysis|sparknotes|cliffsnotes|workbook|teaching|unit|puzzle|abridged|adapted|retold|graphic|parody|annotated|companion|critical|essays?|notes|reader|journal|plays?|remade|remake|sequel|review|lessons?|quiz|unofficial)\b/;
+const BUNDLE = /\b(complete|collected|collection|omnibus|novels|works|trilogy|quartet|box ?set|boxed|bundle|books? \d+ ?(?:-|–|to|and) ?\d+)\b/;
+const ADAPTED_SERIES = /\b(illustrated classics|graphic|manga|comics?|bookworms|readers|graded|level \d|easy|young|junior|kids|children s|abridged|adapted|retold|study|notes|guides?|summary)\b/;
+const NOT_THE_BOOK = /\b(sample|excerpts?|extract|preview|teaser|free chapters?|summary|study|guide|analysis|sparknotes|cliffsnotes|workbook|teaching|unit|puzzle|abridged|adapted|retold|graphic|parody|annotated|companion|critical|essays?|notes|reader|journal|plays?|remade|remake|sequel|review|lessons?|quiz|unofficial)\b/;
 const ROLE_WORDS = new Set(['author', 'ed', 'eds', 'editor', 'by', 'mrs', 'mr', 'ms', 'dr', 'sir', 'trans', 'translator', 'review', 'illustrator']);
 // How well a copy's author list names one of the book's authors: 0 same person (surname plus a matching given name
 // or initial), 1 surname only ("Mrs. Shelley"), 2 nothing listed, -1 someone else ("Marly Shelley" for Mary Shelley).
@@ -335,7 +347,10 @@ function authorFit(copyAuthors, bookAuthors) {
 // A book source's search results for a catalogue book, best first: same title (subtitles aside), the same author
 // (not just a shared surname), not a study guide or spin-off, EPUB before PDF before text. k: lower is better;
 // under 10 is a clean EPUB of the book itself.
-export function rankCopies(results, book) {
+// isbnSays: copy id → 'same' | 'other' (isbnVerdicts: what the copy's listed ISBNs say). An ISBN of this very book
+// outranks every guess from names (Wells's Penguin copies list his pen name "Reginald Bliss" first); one of another
+// book rules the copy out.
+export function rankCopies(results, book, isbnSays = null) {
   const wants = [book.title, book.workTitle].map(coreTitle).filter(Boolean);
   if (!wants.length) return [];
   const own = new Set(norm(`${book.title || ''} ${book.workTitle || ''}`).split(' '));
@@ -343,6 +358,15 @@ export function rankCopies(results, book) {
   const out = [];
   (results || []).forEach((r, i) => {
     if (!r?.download_url) return;
+    const said = isbnSays?.get(r.id);
+    if (said === 'other') return;
+    if (said === 'same') {
+      // The book for sure; a plain edition still beats an annotated one or a bundle ("The Annotated Lolita").
+      const words = norm(r.title).split(' ').filter((t) => !own.has(t)).join(' ');
+      const extraK = (NOT_THE_BOOK.test(words) ? 300 : 0) + (/^(?:and|with|plus)\b/.test(words) || BUNDLE.test(words) ? 500 : 0);
+      out.push({ r, k: (rank[r.format] ?? 3) * 200 + extraK + Math.min(i, 9) / 10 - 1, isbn: true });
+      return;
+    }
     const got = coreTitle(r.title);
     if (!got) return;
     const exact = wants.includes(got);
@@ -357,12 +381,34 @@ export function rankCopies(results, book) {
     const people = (r.authors || []).flatMap((a) => String(a || '').split(/;|&|\band\b/)).filter((p) => norm(p).trim());
     const led = people.length < 2 || authorFit([people[0]], book.authors) >= 0;
     if (!led && extra) return;
-    const off = NOT_THE_BOOK.test(extra) || !led ? 1 : 0;
-    out.push({ r, k: off * 10000 + (by === 1 ? 1000 : by === 2 ? 2000 : 0) + (exact ? 0 : 100) + (rank[r.format] ?? 3) * 10 + Math.min(i, 9) / 10 });
+    // The series a copy belongs to can give an adaptation away: "Saddleback Illustrated Classics", "Oxford Bookworms".
+    const off = NOT_THE_BOOK.test(extra) || !led || ADAPTED_SERIES.test(norm(r.series || '')) ? 1 : 0;
+    // Several books in one ("Animal Farm and 1984", "The Complete Novels"): it has the book, but only when nothing
+    // else does.
+    const bundle = /^(?:and|with|plus)\b/.test(extra) || BUNDLE.test(extra) ? 1 : 0;
+    // EPUB first even over a tidier title: "The Stranger Vintage International (1989)" as an EPUB beats a "The
+    // Stranger" PDF, which has to be converted and loses its chapters doing it.
+    out.push({ r, k: off * 10000 + (by === 1 ? 1000 : by === 2 ? 2000 : 0) + bundle * 500 + (rank[r.format] ?? 3) * 200 + (exact ? 0 : 100) + Math.min(i, 9) / 10 });
   });
   return out.sort((a, b) => a.k - b.k);
 }
-export const pickCopy = (results, book) => rankCopies(results, book)[0]?.r || null;
+export const pickCopy = (results, book, isbnSays = null) => rankCopies(results, book, isbnSays)[0]?.r || null;
+// What the listed ISBNs of a search's copies say about each: Map(copy id → 'same' | 'other'). Only copies whose title
+// has something to do with the book are looked up (a handful of Open Library searches, cached for a day).
+export async function isbnVerdicts(results, book, { lookup = worksOfIsbns, max = 10 } = {}) {
+  const wants = [book.title, book.workTitle].map(coreTitle).filter(Boolean);
+  const out = new Map();
+  const todo = (results || []).filter((r) => r?.isbns?.length && r.download_url && wants.some((w) => { const g = coreTitle(r.title); return g && (g.includes(w) || w.includes(g)); })).slice(0, max);
+  await Promise.all(todo.map(async (r) => {
+    const works = await lookup(r.isbns).catch(() => []);
+    if (!works.length) return;
+    // Open Library keeps duplicate works of one book: the same title (not a longer one: "Animal Farm and 1984" is a
+    // bundle) by the same writer counts as this book.
+    const same = works.some((w) => w.id === book.id || (wants.includes(coreTitle(w.title)) && fileIsBook({ title: w.title, authors: w.authors }, book)));
+    out.set(r.id, same ? 'same' : 'other');
+  }));
+  return out;
+}
 // The second look, at the downloaded file itself: its own title and authors (EPUB OPF, PDF info) must be this book.
 // A search listing can lie or be thin ("Nineteen eighty-four: Orwell and our future" listed Orwell among the essayists;
 // the file said "On Nineteen Eighty-Four" by Nussbaum, Gleason, Goldsmith). The file must name the writer when it
