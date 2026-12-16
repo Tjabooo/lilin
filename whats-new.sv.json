@@ -1,1051 +1,163 @@
 {
-  "2026-12-16-sign-out-one-device": {
-    "title": "Logga ut en enhet",
-    "items": {
-      "Sign out a single browser": {
-        "title": "Logga ut en enskild webbläsare",
-        "text": "Du → Konto → Inloggad på har nu en Logga ut-knapp på varje annan telefon, webbläsare och tv, så att du kan avsluta just den du inte använder längre. Listan visar dina fyra senaste enheter; Visa fler listar resten."
-      }
-    }
-  },
-  "2026-12-16-comics-descriptions": {
-    "title": "Bättre seriebeskrivningar",
-    "items": {
-      "One kind of description for every series": {
-        "title": "Samma sorts beskrivning för varje serie",
-        "text": "En seriesida visar nu beskrivningen från AniList, eller från MangaUpdates eller MangaDex för mindre kända titlar, i stället för det läskällan råkade skriva. Anteckningar, källhänvisningar och länklistor tas bort, så du får själva handlingen."
-      }
-    }
-  },
-  "2026-12-16-privacy-live-status": {
-    "title": "Tydligare inställningar för aktivitet just nu",
-    "items": {
-      "See when Right now is off": {
-        "title": "Se när Just nu är av",
-        "text": "Senaste aktivitet och Tittar och läser just nu finns bredvid varandra under Integritet. Reglaget visar när dina delningsinställningar stänger av Just nu."
-      }
-    }
-  },
-  "2026-12-16-sharper-episodes": {
-    "title": "Skarpare avsnitt",
-    "items": {
-      "Episodes download in better quality": {
-        "title": "Avsnitt laddas ner i bättre kvalitet",
-        "text": "Serier får nu den snyggaste kopian som är rimlig, precis som filmer, i stället för den mest populära. Det betyder en riktig Blu-ray-kopia i stället för en hårt komprimerad webbkopia. Jättestora filer och 4K hoppas fortfarande över för serier om inte säsongen redan är i 4K, så att servern inte blir full."
-      }
-    }
-  },
-  "2026-12-16-comics-offline-picker": {
-    "title": "Offlinekapitel som du vill",
-    "items": {
-      "Pick how many chapters to keep": {
-        "title": "Välj hur många kapitel du sparar",
-        "text": "I Manga öppnar Offline-knappen på en serie nu en liten meny: spara nästa 5, 10 eller 25 kapitel, eller alla som är kvar, med ungefär hur mycket plats de tar och hur mycket plats telefonen har kvar. Samma meny tar bort kapitel du har läst, eller allt. Tryck på knappen medan den sparar för att avbryta."
-      },
-      "Saved chapters grouped by series": {
-        "title": "Sparade kapitel sorterade efter serie",
-        "text": "När du öppnar Lilin utan uppkoppling ligger kapitlen du sparat under sin serie i läsordning, och läsaren går vidare till nästa sparade kapitel."
-      }
-    }
-  },
-  "2026-12-16-sharper-episodes": {
-    "title": "Skarpare avsnitt",
-    "items": {
-      "Episodes download in better quality": {
-        "title": "Avsnitt laddas ner i bättre kvalitet",
-        "text": "Serier får nu den snyggaste kopian som är rimlig, precis som filmer, i stället för den mest populära. Det betyder en riktig Blu-ray-kopia i stället för en hårt komprimerad webbkopia. Jättestora filer och 4K hoppas fortfarande över för serier om inte säsongen redan är i 4K, så att servern inte blir full."
-      }
-    }
-  },
-  "2026-12-16-comics-next-chapter": {
-    "title": "Nästa kapitel dyker upp",
-    "items": {
-      "Scrolling into the next chapter": {
-        "title": "Skrolla vidare till nästa kapitel",
-        "text": "När nästa kapitel i Manga laddar långsamt i slutet av ett kapitel säger läsaren nu att det laddas och försöker igen av sig själv. Kommer det ändå inte, tryck på kortet för att öppna nästa kapitel."
-      }
-    }
-  },
-  "2026-12-16-continue-follows": {
-    "title": "Fortsätt titta hänger med",
-    "items": {
-      "Continue watching on Discover": {
-        "title": "Fortsätt titta på Upptäck",
-        "text": "Något du nyss tittade på medan det laddades ner dyker nu upp i Fortsätt titta av sig självt när det är klart, utan att du behöver ladda om sidan."
-      }
-    }
-  },
-  "2026-12-16-comics-continue-name": {
-    "title": "Seriernas namn öppnar deras sida",
-    "items": {
-      "Names in Continue reading": {
-        "title": "Namn i Fortsätt läsa",
-        "text": "I Manga kan du trycka på en series namn i Fortsätt läsa för att öppna dess sida med alla kapitel och detaljer. Trycker du på omslaget fortsätter du där du slutade, precis som i Fortsätt titta."
-      }
-    }
-  },
-  "2026-12-16-privacy-settings": {
-    "title": "Integritetsinställningar i Du",
-    "items": {
-      "Choose what you share": {
-        "title": "Välj vad du delar",
-        "text": "Öppna Du → Integritet för att välja vem som ser din profil, hantera dolda titlar och bestämma om din aktivitet delas eller om nya Titta tillsammans-rum listas."
-      }
-    }
-  },
-  "2026-12-16-subs-after-skip": {
-    "title": "Undertexterna hänger med när du hoppar framåt",
-    "items": {
-      "Subtitles while it downloads": {
-        "title": "Undertexter medan det laddas ner",
-        "text": "När du tittar på något som fortfarande laddas ner och hoppar framåt dyker undertexterna för den delen nu upp inom några sekunder i stället för efter några minuter."
-      }
-    }
-  },
-  "2026-12-16-names-open-profiles": {
-    "title": "Tryck på ett namn för att se profilen",
-    "items": {
-      "Names open profiles": {
-        "title": "Namn öppnar profiler",
-        "text": "En väns namn öppnar nu deras profil på fler ställen: veckans topplista, Just nu, Vännernas tips, vilka som läser en serie eller bok med dig, och Titta tillsammans på en series sida."
-      }
-    }
-  },
-  "2026-12-16-comics-row-numbers": {
-    "title": "Raderna i Manga räknas rätt igen",
-    "items": {
-      "Row numbers on Comics": {
-        "title": "Radnummer i Serier",
-        "text": "Varje rad på Manga-sidan hade nummer 01. Nu räknar de uppåt igen: 01, 02, 03 och så vidare."
-      }
-    }
-  },
-  "2026-12-16-book-panes": {
-    "title": "Boksidor som får plats på skärmen",
-    "items": {
-      "No more scrolling the whole book page": {
-        "title": "Ingen mer scrollning av hela boksidan",
-        "text": "På datorn får en boks sida nu alltid plats i fönstret. Omslaget, knapparna och beskrivningen står kvar till vänster, och innehållet (eller genrer och fakta) scrollar för sig självt till höger."
-      }
-    }
-  },
-  "2026-12-16-year-sheet-top": {
-    "title": "Renare överkant på mobilen",
-    "items": {
-      "Your year in reading and comics lines up again": {
-        "title": "Ditt läsår och serieår ser rätt ut igen",
-        "text": "Årssidan gick kant i kant och tillbakaknappen låg ovanpå dina siffror. Nu har den sina marginaler igen."
-      },
-      "No more blur under the clock": {
-        "title": "Ingen suddighet under klockan",
-        "text": "På mobilen blev allt som scrollade in under klockan och batteriet till en suddig fläck. Den remsan har nu en ren, enfärgad bakgrund, och fältet högst upp blir enfärgat i stället för genomskinligt när du scrollar."
-      }
-    }
-  },
-  "2026-12-16-episodes-stay-put": {
-    "title": "Avsnitt går att spela medan nästa laddas ner",
-    "items": {
-      "No more waiting on an episode you already have": {
-        "title": "Ingen väntan på ett avsnitt du redan har",
-        "text": "När nästa avsnitt kom från samma säsongspaket kunde avsnitten du redan hade vara borta i några minuter medan det laddades ner, så Spela bara väntade. Nu ligger de kvar och spelas direkt."
-      }
-    }
-  },
-  "2026-12-16-library-book-page": {
-    "title": "Snyggare sidor för dina böcker",
-    "items": {
-      "Chapters and reading time up top": {
-        "title": "Kapitel och lästid högst upp",
-        "text": "En bok i ditt bibliotek visar nu hur många kapitel den har och ungefär hur lång tid den tar att läsa, direkt under författaren. Läs med… ligger bland de andra knapparna, och Ta bort är en liten papperskorg i slutet i stället för en stor röd knapp."
-      }
-    }
-  },
-  "2026-12-16-better-blurbs": {
-    "title": "Bättre bokbeskrivningar",
-    "items": {
-      "Blurbs from better places": {
-        "title": "Beskrivningar från bättre ställen",
-        "text": "Engelska böcker hämtar nu sin beskrivning från bättre ställen: klassiker från Standard Ebooks redaktörer eller bokens Wikipedia-artikel, nyare böcker från förlagets egen text på Apple Books. Inga fler franska beskrivningar, utfyllnad från billiga nytryck eller tomma sidor när någon av dem känner till boken."
-      }
-    }
-  },
-  "2026-12-16-book-popout-aside": {
-    "title": "Luftigare boksidor",
-    "items": {
-      "Genres and facts beside the blurb": {
-        "title": "Genrer och fakta bredvid beskrivningen",
-        "text": "På datorn visar en bok från Upptäck nu sin beskrivning i riktiga stycken, med genrerna och några fakta i en kolumn bredvid: när den kom ut, hur många sidor, ungefär hur lång tid den tar att läsa och dess betyg."
-      }
-    }
-  },
-  "2026-12-16-book-cards-tidy": {
-    "title": "Snyggare bokkort",
-    "items": {
-      "Writers named the English way": {
-        "title": "Författare stavas på engelska",
-        "text": "Böcker av författare som Open Library listar med sitt eget alfabet visar nu den vanliga engelska stavningen, så Brott och straff står som Fyodor Dostoevsky i stället för Фёдор Достоевский."
-      },
-      "Cleaner blurbs and titles": {
-        "title": "Renare beskrivningar och titlar",
-        "text": "Beskrivningar från Wikipedia eller bibliotekskataloger visar inte längre länkkod, fotnotsnummer eller samma stycke två gånger, läslistor låtsas inte längre vara en boks serie, och titlar behåller sina rätta versaler."
-      }
-    }
-  },
-  "2026-12-16-book-popout": {
-    "title": "Ny popup för böcker",
-    "items": {
-      "Book pages redesigned on computers": {
-        "title": "Boksidorna omgjorda på datorn",
-        "text": "En bok öppnas nu som ett kort mitt på skärmen i stället för att hänga från toppen. Omslaget och titeln står bredvid varandra med omslagets färg bakom, det finns en stängknapp i hörnet, och böcker utan innehållslista får ett smalare kort så inget står halvtomt."
-      }
-    }
-  },
-  "2026-12-16-book-contents-structure": {
-    "title": "Innehållslistor som går ihop",
-    "items": {
-      "Contents read from the book itself": {
-        "title": "Innehållet läses från själva boken",
-        "text": "En boks innehållslista följer nu hur boken faktiskt är uppbyggd i stället för att gissa från namnen: delar med sina kapitel under sig, titelsidor och dedikationer ur vägen, avsnitt inuti ett kapitel ihopvikta med det, och rubriker som delats upp på flera rader ihopsatta igen. Böcker utan en riktig innehållslista visar ingen."
-      }
-    }
-  },
-  "2026-12-16-book-title-contents": {
-    "title": "Snyggare innehållslista",
-    "items": {
-      "No title page in Contents": {
-        "title": "Ingen titelsida i Innehåll",
-        "text": "En boks egen titelsida, som Frankensteins ”or, the Modern Prometheus”, visas inte längre som ett kapitel i innehållslistan."
-      }
-    }
-  },
-  "2026-12-16-friends-phase": {
-    "title": "Ny stil för Vänner",
-    "items": {
-      "Scroll the side column on its own": {
-        "title": "Sidokolumnen scrollar för sig",
-        "text": "På datorn stannar Vänners tips och Den här veckan bredvid flödet och scrollar för sig när du håller musen över dem, så du behöver inte gå längst ner på sidan för att se resten."
-      },
-      "More room for Watch Together": {
-        "title": "Mer plats för Titta tillsammans",
-        "text": "Öppna rum får ett kort i full bredd med plats för titeln, antalet tittare och knappen Gå med. Varje rum visas bara en gång, även när flera vänner är där."
-      },
-      "Friends in Phase Lock": {
-        "title": "Vänner i Phase Lock",
-        "text": "Fliken Vänner i Phase Lock har statuslampor, en daterad aktivitetslogg och uppdelade veckomätare. På mobilen dyker ett tips från vänner upp tidigt i flödet."
-      }
-    }
-  },
-  "2026-12-16-friends-polish": {
-    "title": "Ett bättre vänflöde",
-    "items": {
-      "Get to your friends’ posts faster": {
-        "title": "Hitta vännernas inlägg snabbare",
-        "text": "På mobilen ligger den senaste aktiviteten nära toppen. Du kan visa äldre inlägg i alla filter, läsa hela recensioner och spara vännernas tips direkt i Min lista."
-      },
-      "Privacy and hearts in Friends": {
-        "title": "Sekretess och hjärtan i Vänner",
-        "text": "Flödet respekterar profilens synlighetsinställningar och dolda titlar. Hjärtan i notiser öppnar aktiviteten som fick hjärtat och antalet hålls uppdaterat."
-      }
-    }
-  },
-  "2026-12-16-friends-join-room": {
-    "title": "Gå med vänner från fliken Vänner",
-    "items": {
-      "Join a friend's room from Right now": {
-        "title": "Gå med i en väns rum från Just nu",
-        "text": "När en vän är i ett Titta tillsammans-rum har deras kort under Just nu på fliken Vänner en Gå med-knapp. Tryck för att hoppa in och titta med dem. Rum som värden bara delar via länk visar den inte. En vän som döljer Senast sedda syns ändå här medan de är i ett rum du kan gå med i. Tack till ebi för idén."
-      }
-    }
-  },
-  "2026-12-16-planet-ebook": {
-    "title": "Snyggare utgåvor av klassikerna",
-    "items": {
-      "Classics in their nicest edition": {
-        "title": "Klassikerna i sin finaste utgåva",
-        "text": "När du lägger till en klassiker i Böcker (Austen, Dickens, Dostojevskij, Orwells 1984, Platon, Marcus Aurelius och många fler) letar Lilin nu först hos Standard Ebooks, Planet eBook och Global Grey: noggrant satta utgåvor med riktiga kapitel. Tack till ebi för tipsen."
-      }
-    }
-  },
-  "2026-12-16-friends-tab": {
+  "2026-12-16-friends": {
     "title": "En Vänner-flik",
     "items": {
-      "See what your friends are watching": {
-        "title": "Se vad dina vänner tittar på",
-        "text": "Den nya fliken Vänner visar vad dina vänner har sett, betygsatt, recenserat och läst den senaste månaden, med det senaste först, lite som Letterboxd. Tryck på en titel för att öppna den, eller på ett ansikte för att se profilen."
+      "See what your friends are up to": {
+        "title": "Se vad dina vänner håller på med",
+        "text": "Den nya fliken Vänner visar vad dina vänner har sett, betygsatt, recenserat och läst den senaste månaden, med det senaste först. Ge vilken rad som helst ett hjärta så får din vän en notis. Läs hela recensioner, spara en väns tips direkt till Min lista och tryck på ett namn eller ansikte nästan var som helst i Lilin för att öppna profilen."
       },
-      "Hearts": {
-        "title": "Hjärtan",
-        "text": "Ge vilken rad som helst på fliken Vänner ett hjärta. Din vän får en notis, och alla kan se vem som gillade den."
+      "Right now, with a Join button": {
+        "title": "Just nu, med en Gå med-knapp",
+        "text": "Högst upp ser du vem som tittar på eller läser något just nu. När en vän är i ett Titta tillsammans-rum trycker du på Gå med på deras kort för att hoppa in och titta med dem. Tack till ebi för idén."
       },
-      "Right now, this week and friends' picks": {
-        "title": "Just nu, den här veckan och vännernas tips",
-        "text": "Högst upp ser du vem som tittar på eller läser något just nu. Bredvid flödet finns en topplista över vem som har tittat och läst mest den här veckan, och filmerna och serierna dina vänner gillade som du inte har sett än."
+      "This week's board and friends' picks": {
+        "title": "Veckans topplista och vännernas tips",
+        "text": "Bredvid flödet finns en topplista över vem som har sett och läst mest den här veckan, plus filmerna och serierna dina vänner gillade som du inte har sett än. På en dator scrollar den kolumnen för sig själv."
       }
     }
   },
-  "2026-12-16-room-quality": {
-    "title": "Sänk kvaliteten i Watch Together",
+  "2026-12-16-books": {
+    "title": "Böcker, ombyggt",
     "items": {
-      "Quality menu on every screen": {
-        "title": "Kvalitetsmenyn på alla skärmar",
-        "text": "Kvalitetsknappen i spelaren fungerar nu på datorer och surfplattor också, inte bara mobiler. Om ett Watch Together-rum fryser hela tiden för dig kan du välja 1080p, 720p eller 480p, och bara din bild blir lättare. Alla är fortfarande i synk."
+      "A bookshop front table": {
+        "title": "Ett skyltbord som i en bokhandel",
+        "text": "Upptäck i Böcker är upplagt som en bokhandel: veckans mest lästa böcker i en rad du kan svepa i, veckans val bredvid topp 10 genom tiderna, samlingar som solfjädrar av omslag och varje genre som en knapp. Ditt bibliotek är nu bara ditt, på hyllor med hur långt du har läst under varje omslag, och Fortsätt läsa visar stora lysande kort när du bara läser en eller två böcker."
       },
-      "Faster switch when a room freezes": {
-        "title": "Snabbare byte när ett rum fryser",
-        "text": "När din bild fryser om och om igen i ett rum flyttar Lilin dig nu tidigare till en lättare ström, utan att köra ett hastighetstest först, och det fungerar i alla webbläsare i stället för bara Safari."
-      }
-    }
-  },
-  "2026-12-16-rooms-through-updates": {
-    "title": "Watch Together håller ihop",
-    "items": {
-      "No more kicked out of rooms": {
-        "title": "Ingen blir utkastad ur rum längre",
-        "text": "När Lilin uppdaterade sig själv medan du var i ett Watch Together-rum kunde din spelare få höra att rummet var slut, och du åkte ut. Nu frågar den igen innan den ger upp, så du stannar kvar i rummet."
-      }
-    }
-  },
-  "2026-12-16-right-book-checks": {
-    "title": "Rätt bok, varje gång",
-    "items": {
-      "Discover checks the book itself": {
-        "title": "Discover kollar själva boken",
-        "text": "Innan en bok från Discover hamnar i ditt bibliotek läser Lilin nu filen: dess egen titel och författare, ISBN, hur lång den är och vilket språk den är på. En bok om boken, en studieguide, ett gratisutdrag eller ett exemplar på fel språk avvisas och nästa exemplar provas. Nittonhundraåttiofyra hade kommit in som en samling essäer om boken."
+      "Book pages, redone": {
+        "title": "Boksidorna, omgjorda",
+        "text": "En bok öppnas nu som ett kort med omslagets färg bakom, baksidestexten i riktiga stycken och genrer, år, sidor, lästid och betyg bredvid. På en dator får den alltid plats i fönstret: omslaget och knapparna står still och resten scrollar. Innehåll ser ut som en avsnittslista, med minuter per kapitel, en bock på det du har läst och Fortsätt här, och följer hur boken faktiskt är uppbyggd."
       },
-      "Proper e-books over PDFs": {
-        "title": "Riktiga e-böcker före PDF:er",
-        "text": "Discover väljer nu en riktig e-bok framför en PDF när det finns en, så att kapitlen blir rätt. Främlingen och Fahrenheit 451 kommer nu som e-böcker."
-      }
-    }
-  },
-  "2026-12-16-book-classics-found": {
-    "title": "Fler klassiker att läsa",
-    "items": {
-      "Old classics found under any spelling": {
-        "title": "Gamla klassiker hittas oavsett stavning",
-        "text": "Böcker av författare vars namn stavas på många sätt, som Dostojevskij, hittar nu en gratis kopia. Vita nätter sa att det inte fanns någon kopia; nu öppnas Project Gutenbergs White Nights and Other Stories."
-      }
-    }
-  },
-  "2026-12-16-book-search-classics": {
-    "title": "Boksökningen hittar den kända",
-    "items": {
-      "Well-known books first in search": {
-        "title": "Kända böcker först i sökningen",
-        "text": "Söker du efter en översatt klassiker i Böcker hamnar den nu först. \"The Stranger\" visar Camus överst i stället för som elfte, under en hög mindre kända böcker med samma namn."
-      }
-    }
-  },
-  "2026-12-16-book-chapters-blurbs": {
-    "title": "Snyggare böcker",
-    "items": {
-      "Every chapter in Contents": {
-        "title": "Alla kapitel i innehållet",
-        "text": "Böcker som kommer som PDF tappar inte längre kapitelrubriker högst upp på en sida. Främlingen visar nu Del ett och Del två med alla elva kapitel, och den tryckta innehållssidan med prickade linjer är borta."
+      "The right book, in its nicest edition": {
+        "title": "Rätt bok, i sin finaste utgåva",
+        "text": "Innan en bok från Upptäck hamnar i ditt bibliotek läser Lilin själva filen och säger nej till studiehandledningar, gratisprov, böcker om boken och kopior på fel språk. Riktiga e-böcker går före PDF:er, klassiker kommer från Standard Ebooks, Planet eBook eller Global Grey, och sökningen visar den kända först (Främlingen är Camus). Tack till ebi för tipsen."
       },
-      "Descriptions in English": {
-        "title": "Beskrivningar på engelska",
-        "text": "En bok vars enda beskrivning på nätet är på ett annat språk visar den inte längre. Främlingen hade en på franska."
-      }
-    }
-  },
-  "2026-12-16-comics-chapter-count": {
-    "title": "Rätt antal kapitel i Manga",
-    "items": {
-      "Read count matches the chapter numbers": {
-        "title": "Antalet lästa stämmer med kapitelnumren",
-        "text": "Mätaren för lästa kapitel räknar inte längre sidohistorier, meddelanden och delade kapitel som extra kapitel. En serie med sidohistorier visar nu 188 av 191 i stället för 194 av 197."
-      }
-    }
-  },
-  "2026-12-16-comics-continue-remove": {
-    "title": "Städa Fortsätt läsa i Manga",
-    "items": {
-      "Remove a comic from Continue reading": {
-        "title": "Ta bort en serie från Fortsätt läsa",
-        "text": "⋯ på ett kort i Fortsätt läsa under Manga har nu Ta bort från Fortsätt läsa. Serien försvinner från raden på alla dina enheter, och du kan ångra direkt efteråt. Var du var och din historik finns kvar, och serien kommer tillbaka av sig själv om du läser den igen."
-      }
-    }
-  },
-  "2026-12-15-faster-tabs": {
-    "title": "Snabbare byte mellan flikar",
-    "items": {
-      "Comics and Discover open faster": {
-        "title": "Manga och Upptäck öppnas snabbare",
-        "text": "När du går tillbaka till Manga byggs inte hela sidan om varje gång, och den slutade rita om sig själv med några sekunders mellanrum medan du tittade på den. Rader längre ner ritas först när du skrollar nära dem, och raderna i Upptäck mäter sig själva på en gång. Det går fortare att byta flik, framför allt på telefoner."
-      }
-    }
-  },
-  "2026-12-15-books-pick-week": {
-    "title": "Ett fylligare veckans val",
-    "items": {
-      "Pick of the week fills its card": {
-        "title": "Veckans val fyller sitt kort",
-        "text": "På breda skärmar har kortet Veckans val i Böcker ett större omslag och en rad med veckans andra högt betygsatta böcker längst ner, så det lämnar inte längre ett tomt fält bredvid Topp 10."
-      }
-    }
-  },
-  "2026-12-15-book-styling": {
-    "title": "Böcker ser ut som de gjordes",
-    "items": {
-      "Books keep their own look": {
-        "title": "Böcker behåller sitt eget utseende",
-        "text": "Läsaren behåller nu hur en bok lägger upp sin text: punktlistor med hängande indrag, centrerade rader, kapitäler, kursiva titlar, indragna citat, mindre noter och bilder i rätt storlek. Ditt typsnitt, din storlek, ditt radavstånd och ditt tema gäller fortfarande."
-      }
-    }
-  },
-  "2026-12-15-readd-removed-book": {
-    "title": "Få tillbaka en borttagen bok",
-    "items": {
-      "Removed books can be added again": {
-        "title": "Borttagna böcker kan läggas till igen",
-        "text": "När du hade tagit bort en bok trodde Upptäck fortfarande att den fanns i ditt bibliotek, så när du öppnade den försökte den läsa en bok som inte fanns kvar. Nu letar den efter ett exemplar igen och du kan lägga till den direkt."
-      }
-    }
-  },
-  "2026-12-15-book-sheet-layout": {
-    "title": "Boksidor i ny ordning",
-    "items": {
-      "Book pages laid out like Comics": {
-        "title": "Boksidor ordnade som Manga",
-        "text": "En boks sida ser nu ut som en serie under Manga: omslaget till vänster, titeln med ★ betyg, år och längd bredvid och knapparna under. Genrerna ligger ovanför beskrivningen, sidan tar en färg från bokens omslag och den tomma bildremsan överst är mindre. På mobilen sitter omslaget litet bredvid titeln och knapparna fyller bredden."
-      }
-    }
-  },
-  "2026-12-15-pdf-cleaner": {
-    "title": "Snyggare PDF-böcker",
-    "items": {
-      "PDFs convert with fewer mistakes": {
-        "title": "PDF:er blir böcker med färre fel",
-        "text": "När en PDF-bok görs om till en vanlig bok kollar Lilin nu orden mot en engelsk ordlista: sammansatta ord behåller sitt bindestreck, ord som delats på mitten sätts ihop igen, trasiga accenter som \"Bьlow\" blir \"Bülow\" och vanliga skanningsfel som \"lnfluence\" rättas. Böcker hämtas fortfarande som riktiga EPUB:er först när det finns en."
-      }
-    }
-  },
-  "2026-12-15-book-cleanup": {
-    "title": "Snyggare böcker",
-    "items": {
-      "Typos and hyphens fixed in library books": {
-        "title": "Stavfel och bindestreck rättade i böckerna",
-        "text": "Vi har gått igenom varje bok i Böcker. Skanningsfel är rättade i The Bell Jar, Mein Kampf och How to Win Friends (\"vou\" är \"you\" igen), ord som \"twenty-five\" och \"blue-eyed\" behåller sitt bindestreck i böcker som kom från PDF, och How to Win Friends visar sin innehållssida som Innehåll. Din plats i varje bok finns kvar."
+      "Better blurbs, covers and PDFs": {
+        "title": "Bättre baksidestexter, omslag och PDF:er",
+        "text": "Baksidestexterna kommer nu från Wikipedia, Standard Ebooks redaktörer eller förlaget, på engelska och utan länkkod. Omslagen är förlagets egna i stället för skanningar, och författare har sina vanliga engelska namn. PDF:er blir riktiga e-böcker av sig själva, med avstavade ord, bindestreck och accenter rättade, och varje bok behåller sina egna listor, kapitäler och centrerade rader."
       },
-      "Cleaner book details": {
-        "title": "Snyggare bokuppgifter",
-        "text": "Mein Kampf visar en riktig beskrivning och ett betyg i stället för en filstorlek, och Sunrise on the Reaping visar att den är bok 5 i The Hunger Games."
-      }
-    }
-  },
-  "2026-12-15-book-tags": {
-    "title": "Snyggare boktaggar",
-    "items": {
-      "Book tags in one language": {
-        "title": "Bokens taggar på ett språk",
-        "text": "Taggarna under en boks beskrivning upprepar sig inte längre på spanska, franska och nederländska. Du ser de engelska, var och en en gång."
-      }
-    }
-  },
-  "2026-12-15-pdf-to-epub": {
-    "title": "PDF-böcker blir riktiga böcker",
-    "items": {
-      "PDFs become EPUBs": {
-        "title": "PDF:er blir EPUB",
-        "text": "PDF-böcker i Böcker görs nu om till EPUB av sig själva, så de öppnas i läsaren som vilken bok som helst: text som passar skärmen, din textstorlek, kapitel i Innehåll och din plats sparad. Skannade PDF:er (bilder av sidor) lämnas som de är."
-      }
-    }
-  },
-  "2026-12-15-continue-reading-few": {
-    "title": "Fortsätt läsa passar bättre",
-    "items": {
-      "Bigger cards for one or two books": {
-        "title": "Större kort för en eller två böcker",
-        "text": "När du bara läser en eller två böcker visar Fortsätt läsa på datorn dem som stora kort med omslaget, en Fortsätt-knapp och ett mjukt sken i bokens färger, så raden inte ser halvtom ut längre."
-      },
-      "Show all in Continue reading": {
-        "title": "Visa alla i Fortsätt läsa",
-        "text": "Har du fler än sex böcker på gång visar Fortsätt läsa de sex du öppnade senast och en Visa alla-knapp för resten."
-      }
-    }
-  },
-  "2026-12-15-reading-card": {
-    "title": "Nytt kort för lässviten",
-    "items": {
       "Your reading streak, redrawn": {
-        "title": "Din lässvit, ritad på nytt",
-        "text": "Svitkortet på Böcker och Manga har fått ett nytt utseende: ett stort svitnummer, i dag och den här veckan i en blick, och veckan ritad som en linje med i dag markerad, så att du ser vilka dagar du läste."
-      }
-    }
-  },
-  "2026-12-15-comics-popular-type": {
-    "title": "Mangaraderna följer typen",
-    "items": {
-      "Popular on Lilin shows only the type you picked": {
-        "title": "Populärt på Lilin visar bara typen du valt",
-        "text": "På flikarna Manga, Manhwa och Manhua visar raden Populärt på Lilin nu bara den typen. Alla visar fortfarande allt."
+        "title": "Din lässvit, omritad",
+        "text": "Svitkortet har fått nytt utseende: ett stort svitnummer, i dag och den här veckan på ett ögonblick och din vecka ritad som en linje. Böcker och Manga har nu varsitt kort, så mangatiden stannar under Manga."
       },
-      "Your rows follow the type too": {
-        "title": "Dina rader följer också typen",
-        "text": "Fortsätt läsa, Följer och din vecka håller sig nu också till fliken du är på, så manga dyker inte längre upp under Manhwa."
+      "Smaller fixes in Books": {
+        "title": "Mindre rättelser i Böcker",
+        "text": "Böcker får plats på mobilskärmen utan att glida i sidled eller öppnas utzoomad, scrolläget tar tryck i kanterna, PDF:er från Upptäck öppnas, borttagna böcker kan läggas till igen, taggar visas en gång på engelska och skannerfel i biblioteksböckerna är rättade."
       }
     }
   },
-  "2026-12-15-books-no-title": {
-    "title": "Luftigare sidor för Böcker och Manga",
+  "2026-12-16-comics": {
+    "title": "Manga, en nivå upp",
     "items": {
-      "No big Books title": {
-        "title": "Ingen stor Böcker-rubrik",
-        "text": "Fliken Böcker upprepar inte längre en stor Böcker-rubrik högst upp, så dina böcker börjar högre upp. Beta-notisen ligger nu på en rad."
+      "A front page worth opening": {
+        "title": "En förstasida värd att öppna",
+        "text": "Manga öppnar som en tidning: en omslagsberättelse som växlar mellan manga, manhwa och manhua, Populärt den här veckan med nummer 1 i stort format och Senast uppdaterat där ett tryck på kapitelnumret börjar läsningen. Nya rader går efter känsla (Mysläsning, Tung läsning, Hämndbåge, Överlev det här, En andra chans) och Läs i ett svep väljer korta, färdiga serier. Växeln Alla, Manga, Manhwa och Manhua filtrerar nu varje rad."
       },
-      "No big Comics title": {
-        "title": "Ingen stor Manga-rubrik",
-        "text": "Fliken Manga visar inte heller längre en stor rubrik högst upp; typväljaren och inställningarna börjar sidan nu."
-      }
-    }
-  },
-  "2026-12-15-book-page-backdrop": {
-    "title": "Boksidor med bakgrund",
-    "items": {
-      "Book pages look like film pages": {
-        "title": "Boksidor ser ut som filmsidor",
-        "text": "När du öppnar en bok ser det nu ut som när du öppnar en film eller serie: på en dator dyker den upp som en panel över sidan, med omslaget förstorat som en bild överst och titeln och knapparna ovanpå. Klicka utanför för att stänga. På mobilen fyller omslaget toppen av sidan."
-      }
-    }
-  },
-  "2026-12-15-book-contents": {
-    "title": "En snyggare innehållsförteckning",
-    "items": {
-      "Book contents look like an episode list": {
-        "title": "Bokens innehåll ser ut som en avsnittslista",
-        "text": "En boks Innehåll ser nu ut som en series avsnittslista: stora kapitelnummer, hur många minuter varje kapitel tar, lästa kapitel nedtonade med en bock och det du är i markerat med Fortsätt här. En list överst visar hur långt du har kommit. Omslag, upphovsrättssidor och liknande ligger små i början och slutet, och Del ett, Del två … delar upp listan."
-      }
-    }
-  },
-  "2026-12-15-book-covers": {
-    "title": "Riktiga bokomslag",
-    "items": {
-      "Book covers from Discover look right": {
-        "title": "Omslag från Upptäck ser rätt ut",
-        "text": "Böcker du hämtat från Upptäck visade ibland en inskannad biblioteksbok som omslag. Nu visar de förlagets omslag som allt annat."
-      }
-    }
-  },
-  "2026-12-15-books-explore": {
-    "title": "En lugnare Böcker-flik",
-    "items": {
-      "Discover in Books has a new look": {
-        "title": "Upptäck i Böcker har fått nytt utseende",
-        "text": "Upptäck i Böcker är upplagt som bokhandelns skyltbord: veckans mest lästa böcker i en rad du kan svepa i, veckans val bredvid topp 10 genom tiderna, samlingar som solfjädrar av omslag och varje genre som en knapp."
-      },
-      "Your library has shelves": {
-        "title": "Ditt bibliotek har hyllor",
-        "text": "Dina böcker visas med samma inramade omslag, med hur långt du har läst under varje. Filtrera på Läser, Inte påbörjade eller Klar, och serier visas som en hög med omslag."
-      },
-      "The Top 10 of all time shows again": {
-        "title": "Topp 10 genom tiderna syns igen",
-        "text": "Open Library tog ofta för lång tid på topplistan genom tiderna, så Upptäck i Böcker visade veckans val ensamt. Nu frågar Lilin på ett lättare sätt och får svar på ungefär en sekund."
-      },
-      "Show more and More buttons sit where they should": {
-        "title": "Visa fler och Mer sitter där de ska",
-        "text": "Knappen Visa fler under sökresultat och genrelistor är centrerad igen, och länken Mer under en boks beskrivning har inte längre ett stort mellanrum runt sig."
-      }
-    }
-  },
-  "2026-12-15-wrong-film-subtitles": {
-    "title": "Rätt undertexter och 4K direkt",
-    "items": {
-      "Subtitles from another film are caught and swapped": {
-        "title": "Undertexter från en annan film upptäcks och byts ut",
-        "text": "En del nedladdade undertexter ligger under fel film, så du kunde få repliker från en annan film. Lilin kontrollerar nu varje nedladdat undertextspråk mot videons egna undertexter, tar bort en fil som hör till en annan film, väljer aldrig den uppladdningen igen och hämtar nästa."
-      },
-      "4K TVs start 4K films in 4K": {
-        "title": "4K-tv startar 4K-filmer i 4K",
-        "text": "Första gången en film spelades på en 4K-tv kunde den börja på en 1080p-kopia och byta till 4K senare. Om 4K-kopian laddas ner snabbt nog för att spela direkt startar den nu i 4K."
-      }
-    }
-  },
-  "2026-12-15-bridge-stream-fit": {
-    "title": "4K-filmer på en långsammare anslutning",
-    "items": {
-      "Films your browser can't play directly no longer freeze on a slow connection": {
-        "title": "Filmer som webbläsaren inte kan spela direkt fryser inte längre på en långsam anslutning",
-        "text": "När en webbläsare inte kan spela en films bild själv (ofta 4K-filer) spelar Lilin den genom en ström medan en kopia görs klar. Den strömmen var alltid 1080p, även på en anslutning som var för långsam för det. Nu väljer Lilin en storlek som din anslutning klarar, och går ner direkt om det ändå fryser."
-      }
-    }
-  },
-  "2026-12-15-delayed-film-dates": {
-    "title": "Rätt datum för försenade filmer",
-    "items": {
-      "Delayed films show their real release date": {
-        "title": "Försenade filmer visar sitt riktiga premiärdatum",
-        "text": "När en film skjuts upp behåller ibland ett land det gamla datumet i filmdatabasen, och Lilin visade det. Nu går Lilin efter datumet som nästan alla länder är överens om, så The Hunt for Gollum säger december 2027 i stället för den här veckan."
-      }
-    }
-  },
-  "2026-12-15-room-slow-line": {
-    "title": "Titta tillsammans på en långsam anslutning",
-    "items": {
-      "A slow connection no longer keeps freezing in Watch Together": {
-        "title": "En långsam anslutning fryser inte längre hela tiden i Titta tillsammans",
-        "text": "Om din video fryser gång på gång i ett Titta tillsammans-rum i Safari (iPhone, iPad, Mac) byter Lilin nu bara dig till en lättare ström av samma video, på samma sekund. Rummet fortsätter för alla andra."
-      }
-    }
-  },
-  "2026-12-15-room-guests-continue": {
-    "title": "Titta tillsammans sparar var du var",
-    "items": {
-      "Watched in someone's room? It's in your Continue watching": {
-        "title": "Tittat i någon annans rum? Det finns i Fortsätt titta",
-        "text": "Går du med i någon annans Titta tillsammans-rum läggs filmen eller avsnittet nu till i ditt eget bibliotek, så när rummet tar slut väntar det i Fortsätt titta precis där du slutade."
-      }
-    }
-  },
-  "2026-12-15-comics-front-page": {
-    "title": "En städad Manga-sida, med stämningar och din vecka",
-    "items": {
       "Your week": {
         "title": "Din vecka",
-        "text": "Följ en serie så gissar Manga-fliken vilken dag den brukar komma. Under Följer visar Din vecka måndag till söndag med varje serie på sin dag, tänd när veckans kapitel är ute, och serien själv säger \"Brukar komma på torsdagar\"."
+        "text": "Följ en serie så räknar Manga ut vilken dag den brukar komma ut. Din vecka visar måndag till söndag med varje serie på sin dag, tänd när veckans kapitel är ute, och serier du läser eller följer visar var du är direkt i topplistorna."
       },
-      "Reading moods": {
-        "title": "Lässtämningar",
-        "text": "Nya rader efter känsla i stället för genre: Mysläsning, Tung läsning, Hämndbåge, Överlev det här och En andra chans. Genrerna finns kvar under Bläddra."
+      "Series pages with colour": {
+        "title": "Seriesidor med färg",
+        "text": "En seriesida tar sina färger från omslaget. Kapitlen är ett rutnät av numrerade rutor där ditt nästa har en ring runt sig, en remsa ovanför låter dig dra till vilket kapitel som helst, och du ser vem mer på Lilin som läser den och var de är. Varje serie visar betyg, år och en riktig beskrivning."
       },
-      "Read it in one sitting": {
-        "title": "Läs i ett svep",
-        "text": "En rad med avslutade, älskade serier under 50 kapitel, för när du vill ha en hel berättelse på en kväll."
+      "Thumbs up and Popular on Lilin": {
+        "title": "Tummen upp och Populärt på Lilin",
+        "text": "Manga får tummar som filmer och serier. Manga du gillar syns på din profil, raden Populärt på Lilin visar vad folk här gillar och läser, och en tumme ner håller en serie borta från din förstasida."
       },
-      "Yours first": {
-        "title": "Ditt först",
-        "text": "Fortsätt läsa, Följer och Populärt på Lilin kommer nu före topplistorna. Populärt på Asura Scans är borta från Alla (det var samma serier som Populärt den här veckan), och det stora svitkortet är nu en smal rad som bara syns när du har läst något."
+      "Offline your way, and on your e-reader": {
+        "title": "Offline som du vill, och på din läsplatta",
+        "text": "Offline-knappen sparar nästa 5, 10 eller 25 kapitel, eller alla, och visar hur mycket plats de tar. Utan uppkoppling ligger kapitlen under sin serie och läsaren går vidare till nästa sparade. Läsplatte-ikonen på en serie gör en EPUB med upp till 30 kapitel för en Kobo, PocketBook eller Kindle."
       },
-      "Quieter covers, clearer names": {
-        "title": "Lugnare omslag, tydligare namn",
-        "text": "Omslagen har inte längre var sin MANHWA-etikett: typen är en liten färgad prick under titeln, och bara under Alla. Serier utan engelsk titel visar sitt engelska namn i stället för koreanska eller japanska med latinska bokstäver, och konstiga versaler är rättade. Avslutade serier visar sitt betyg."
+      "Continue reading, tidied": {
+        "title": "Fortsätt läsa, städat",
+        "text": "Tryck på en series namn i Fortsätt läsa för att öppna sidan, eller på omslaget för att fortsätta där du slutade. Menyn ⋯ tar bort en serie från raden, med Ångra."
       },
-      "Latest updates in order": {
-        "title": "Senast uppdaterat i ordning",
-        "text": "Senast uppdaterat visar nu det nyaste kapitlet först. En omslagsberättelse vars bild är för liten för en bred skärm visar det skarpa omslaget i stället för suddiga pixlar, och räknaren säger bara 2 / 6."
+      "Smaller fixes in Comics": {
+        "title": "Mindre rättelser i Manga",
+        "text": "Manga får plats på mobilskärmen, läsarens kugghjulsmeny och smal bredd fungerar på mobilen, pratbubblor vid sidkanten förblir hela, ett långsamt nästa kapitel försöker igen av sig självt, läsräkningen hoppar över sidohistorier, raderna räknar 01, 02, 03 igen och det går snabbare att byta tillbaka till Manga."
       }
     }
   },
-  "2026-12-15-player-episodes": {
-    "title": "Hoppa mellan avsnitt i spelaren",
+  "2026-12-16-watching": {
+    "title": "Skarpare och smidigare tittande",
     "items": {
       "Episodes in the player": {
         "title": "Avsnitt i spelaren",
-        "text": "Medan en serie spelas öppnar den nya Avsnitt-knappen bredvid inställningskugghjulet (eller E-tangenten) alla säsonger och avsnitt med bild, namn och beskrivning. Tryck på ett för att hoppa direkt dit. Avsnitt du inte har kommit till än behåller bild och beskrivning dolda om du har spoilerskyddet på."
-      }
-    }
-  },
-  "2026-12-15-best-copy-first": {
-    "title": "Bästa bilden från start",
-    "items": {
-      "Films start in their best copy": {
-        "title": "Filmer startar i sin bästa kopia",
-        "text": "När du startar en film som inte finns på Lilin än väljer den nu den skarpaste kopian din skärm kan visa och din uppkoppling klarar, direkt, i stället för en snabb lättare kopia först. En 4K-skärm eller tv får 4K, en 1080p-skärm får bästa 1080p och en långsam uppkoppling får en kopia som spelas utan avbrott."
+        "text": "Medan en serie spelas öppnar Avsnitt-knappen bredvid kugghjulet (eller E-tangenten) alla säsonger och avsnitt med bild och beskrivning. Tryck på ett för att hoppa direkt dit. Med spoilerskydd på håller avsnitt du inte kommit till sina dolda."
       },
-      "TVs get 4K": {
-        "title": "Tv-apparater får 4K",
-        "text": "När en film spelas på en tv och bara finns här i 1080p eller lägre hämtar Lilin nu en 4K-kopia i bakgrunden. Tv:n spelar den från och med då."
-      }
-    }
-  },
-  "2026-12-15-comics-trending-rows": {
-    "title": "Snyggare Populärt i Manga",
-    "items": {
-      "No lone card in Trending": {
-        "title": "Inget ensamt kort i Populärt",
-        "text": "Populärt den här veckan i Manga visar nu fler serier och slutar alltid på en hel rad, lika långt ner som listorna bredvid, i stället för att lämna ett kort ensamt på sista raden."
-      }
-    }
-  },
-  "2026-12-14-sharper-films": {
-    "title": "Skarpare filmer på stora skärmar",
-    "items": {
-      "Quality on the TV": {
-        "title": "Kvalitet på tv:n",
-        "text": "Tryck Ner i tv-appen medan en film spelas: bredvid undertexter och ljud finns nu Kvalitet. Välj en annan kopia av filmen (som 4K eller 1080p) så fortsätter den där du var, eller välj Hämta en skarpare kopia för att ladda ner en bättre."
+      "The best picture from the start": {
+        "title": "Bästa bilden från början",
+        "text": "En film som inte finns på Lilin än startar nu i den skarpaste kopian din skärm och uppkoppling klarar, i stället för en snabb lättare först. Tv-apparater får 4K, filmer som ser suddiga ut får en skarpare kopia i bakgrunden, och tv-appen har en Kvalitet-meny (tryck nedåt medan den spelar). Serier laddas nu också ner i riktig Blu-ray-kvalitet."
       },
-      "Sharper copies of small films": {
-        "title": "Skarpare kopior av små filmer",
-        "text": "Vissa filmer finns här bara som en väldigt liten kopia som ser suddig ut på en tv. När du spelar en sådan på en tv hittar Lilin nu en skarpare kopia i bakgrunden, och den spelas från nästa gång. På en dator erbjuder spelarens Kvalitet-meny Hämta en skarpare kopia för de här filmerna också, även på en 1080p-skärm."
-      }
-    }
-  },
-  "2026-12-14-subtitle-fixes": {
-    "title": "Undertextfixar",
-    "items": {
-      "Plain English on Korean shows": {
-        "title": "Vanlig engelska på koreanska serier",
-        "text": "Några koreanska serier (Dead-End Job, Love Next Door, The Remarried Empress) hade bara de engelska undertexterna för döva och hörselskadade, med [dörren öppnas] och liknande. Nu har de de vanliga engelska undertexterna, och den andra versionen finns kvar att välja."
+      "Watch Together holds up": {
+        "title": "Titta tillsammans håller",
+        "text": "Om ett rum fryser för dig flyttar Lilin bara dig till en lättare ström, i alla webbläsare, och Kvalitet-menyn fungerar på alla skärmar. Rum sparkar inte längre ut dig när Lilin uppdateras, och det du såg i någon annans rum väntar i din egen Fortsätt titta."
       },
-      "Real English subtitles for K-ON! episode 1": {
-        "title": "Riktiga engelska undertexter till K-ON! avsnitt 1",
-        "text": "K-ON! avsnitt 1 hade bara en maskinöversättning på engelska. Nu har det riktiga fansub-undertexter, tajmade efter avsnittet."
-      }
-    }
-  },
-  "2026-12-14-dub-captions": {
-    "title": "Undertexter till dubben",
-    "items": {
-      "Subtitles that match the dub": {
-        "title": "Undertexter som stämmer med dubben",
-        "text": "När en animes engelska dubb är på följer de engelska undertexterna nu det dubben faktiskt säger i stället för översättningen av japanskan, när Lilin har texter gjorda för dubben. Byt tillbaka till japanska så kommer de vanliga undertexterna tillbaka."
-      }
-    }
-  },
-  "2026-12-14-phone-download-sheet": {
-    "title": "Ny Ladda ner till telefonen",
-    "items": {
-      "Pick a size, press one button": {
-        "title": "Välj storlek, tryck på en knapp",
-        "text": "Ladda ner till telefonen är omgjord: tryck på storleken du vill ha (Standard rekommenderas), så skapar en stor knapp din kopia, visar hur långt den har kommit och hur lång tid som är kvar, och blir Ladda ner när den är klar. Varje storlek visar om din kopia är klar, skapas eller väntar i kön."
+      "Subtitles you can trust": {
+        "title": "Undertexter du kan lita på",
+        "text": "Undertexter som hör till en annan film upptäcks och byts ut. Med en animes engelska dubb på följer undertexterna det dubben säger. Undertexter syns nu på tv:n när du castar med AirPlay eller Chromecast, och de hinner ikapp på några sekunder när du hoppar framåt i något som fortfarande laddas ner."
       },
-      "Cancel a copy": {
-        "title": "Avbryt en kopia",
-        "text": "Ångrat dig? En kopia som skapas eller väntar i kön har nu Avbryt."
+      "Smaller fixes for watching": {
+        "title": "Mindre rättelser för tittandet",
+        "text": "Avsnitt du redan har går att spela medan nästa laddas ner, Fortsätt titta uppdaterar sig själv, anime behåller sin engelska dubb när en bättre kopia kommer, filmer som webbläsaren inte kan spela direkt fryser inte längre på en långsam uppkoppling, och försenade filmer visar sitt riktiga premiärdatum."
+      }
+    }
+  },
+  "2026-12-16-privacy": {
+    "title": "Din integritet och dina enheter",
+    "items": {
+      "Choose what you share": {
+        "title": "Välj vad du delar",
+        "text": "Du → Integritet samlar allt: vem som ser din profil, dolda titlar, om din aktivitet delas, om du syns under Just nu och om dina Titta tillsammans-rum listas."
       },
-      "Right words for dubbed copies": {
-        "title": "Rätt ord för dubbade kopior",
-        "text": "Storleken 1080p säger inte längre att undertexter är inbrända när du valt dubb, och en storlek som väntar i kön visar fortfarande hur stor den blir."
+      "Sign out one device": {
+        "title": "Logga ut en enhet",
+        "text": "Du → Konto → Inloggad på har en Logga ut-knapp på varje annan telefon, webbläsare och tv, så att du kan avsluta just den du inte använder längre."
       }
     }
   },
-  "2026-12-14-phone-downloads-smoother": {
-    "title": "Ladda ner till telefonen, smidigare",
+  "2026-12-14-books-comics": {
+    "title": "Lilin var nere i några timmar. Den kom tillbaka läskunnig.",
     "items": {
-      "See where you are in line": {
-        "title": "Se var du är i kön",
-        "text": "Telefonkopior som väntar på att skapas visar nu hur många som är före, och den som skapas visar ungefär hur många minuter som är kvar. När flera ber om kopior samtidigt turas Lilin om mellan dem, så en persons hela säsong håller inte längre upp någon annans enda avsnitt."
+      "Books": {
+        "title": "Böcker",
+        "text": "En ny flik, Böcker: ett bibliotek för e-böcker, med omslag, författare och baksidestext. Upptäck visar veckans populäraste böcker, en Topp 10 genom tiderna, rader per genre och betyg från Open Library. Tryck på Läs nu så hamnar boken i biblioteket och öppnas. Välj lässpråk bredvid sökrutan så visar Upptäck bara böcker som finns på det språket. Serier läggs i en hög i rätt ordning, så ingen börjar med De två tornen av misstag."
       },
-      "Ask on a computer, download on your phone": {
-        "title": "Be om den på datorn, ladda ner på telefonen",
-        "text": "På en dator har en klar telefonkopia knappen Till min telefon. Den visar en kod: rikta telefonens kamera mot den så laddas kopian ner direkt till telefonen, utan att logga in där."
+      "Comics": {
+        "title": "Manga",
+        "text": "Manga, manhwa och manhua får en egen flik. Den öppnar med riktiga topplistor från Asura Scans och AniList, en Topp 10 per typ och genrer från Isekai till Villainess till Murim, inga frågor ställda. Sökningen letar på flera sajter samtidigt och visar varje serie en gång, från sajten som har flest kapitel."
       },
-      "Find your download": {
-        "title": "Hitta din nedladdning",
-        "text": "När du trycker på Ladda ner berättar Lilin var filen hamnar på telefonen (Filer på iPhone, Nedladdningar på Android) och hur du öppnar den."
+      "Follow, import, pick up where you left off": {
+        "title": "Följ, importera, fortsätt där du slutade",
+        "text": "Följ en serie så laddas nya kapitel ner av sig själva, med en notis när ett kommer ut. Importera från Asura tar med dina bokmärken och var du är i varje serie (ditt lösenord kommer aldrig i närheten av Lilin). Lämna ett kapitel halvvägs ner så tar Lilin dig tillbaka till samma ruta, på vilken enhet som helst."
       },
-      "Copies that went missing can be made again": {
-        "title": "Kopior som försvann kan skapas igen",
-        "text": "En kopia som misslyckades, eller rensades från servern för att ge plats, har nu knappen Skapa igen som behåller din storlek och ditt val av dubb/text. Fel förklaras med vanliga ord."
+      "A reader that feels like a book": {
+        "title": "En läsare som känns som en bok",
+        "text": "Tryck eller svep för att vända blad, två sidor bredvid varandra på en bred skärm, eller scrolla om du hellre vill. Längst ner står hur många minuter som är kvar i din takt, och Aa har typsnitt, radavstånd, marginaler, ett typsnitt för dyslexi och ett varmt kvällsljus. Kommer du tillbaka efter några dagar visas dina sista rader först."
       },
-      "Dub copies stay dubbed": {
-        "title": "Dubbade kopior förblir dubbade",
-        "text": "En dubbad telefonkopia som höll på att skapas när Lilin uppdaterades kunde bli på originalspråket. Nu förblir den dubbad, och uppdateringar avbryter eller dubblerar inte längre kopior som skapas."
-      }
-    }
-  },
-  "2026-12-14-comics-cover-mix": {
-    "title": "Omslagsberättelsen i Manga blandar alla tre sorter",
-    "items": {
-      "Cover story takes turns on All": {
-        "title": "Omslagsberättelsen turas om på Alla",
-        "text": "På Mangas förstasida med Alla valt turas den stora omslagsberättelsen högst upp nu om mellan manga, manhwa och manhua, i stället för att bara visa manhwa."
-      }
-    }
-  },
-  "2026-12-14-dub-after-upgrade": {
-    "title": "Anime behåller sin engelska dubb när en bättre kopia kommer",
-    "items": {
-      "English dub comes back after an upgrade": {
-        "title": "Engelsk dubb kommer tillbaka efter en uppgradering",
-        "text": "När ett anime-avsnitt byttes mot en bättre kopia kunde det engelska ljudet försvinna på vägen. Nu hämtar Lilin dubben igen för de avsnitten, så engelska syns i Ljud-menyn och i nedladdningar till telefonen."
+      "Look up, highlight, listen": {
+        "title": "Slå upp, markera, lyssna",
+        "text": "Håll in ett ord för att se vad det betyder, eller en karaktärs namn för att se vem det är utan spoilers. Markera rader och skriv anteckningar. Hörlursknappen läser boken högt, med insomningstimer."
       },
-      "Dubbed copies picked first": {
-        "title": "Dubbade kopior väljs först",
-        "text": "Om du valt en anime dubbad och ett avsnitt finns i två kopior spelar och laddar Lilin nu ner den med engelskt ljud."
+      "Comics that flow": {
+        "title": "Manga som flyter",
+        "text": "Nästa kapitel laddas direkt under det du läser, med autoscroll om du vill. Manhwa och manhua scrollas alltid som en remsa, manga kan gå ruta för ruta eller som uppslag, och du kan nypa för att zooma."
       },
-      "Dub or Sub when you download anime": {
-        "title": "Dubb eller Text när du laddar ner anime",
-        "text": "Ladda ner till telefonen har nu ett Dubb/Text-val på anime med engelsk dubb. Dubb ger engelskt tal utan något i bilden (originalljudet följer med som ett andra spår). Text ger originalljudet med engelsk text inbränd. Valet börjar på det du valt för den animen förut och kommer ihåg det du väljer."
-      }
-    }
-  },
-  "2026-12-14-comics-own-streak": {
-    "title": "Serier får en egen lässvit",
-    "items": {
-      "Comics time stays on the Comics tab": {
-        "title": "Serietiden stannar på Manga-fliken",
-        "text": "Svitkortet på Böcker räknar nu bara tid i böcker. Manga har ett eget kort under Fortsätt läsa, med din svit, minuter i dag, veckan, kapitel i år och Ditt serieår."
-      }
-    }
-  },
-  "2026-12-14-comics-trending-first": {
-    "title": "Manga: Populärt den här veckan först",
-    "items": {
-      "One Trending row with a type switch": {
-        "title": "En Populärt-rad med typväljare",
-        "text": "Populär manga, manhwa och manhua är nu en enda rad på Manga, med en Manga | Manhwa | Manhua-väljare."
+      "Read offline": {
+        "title": "Läs offline",
+        "text": "Spara en bok eller några mangakapitel offline så öppnas de utan internet, även från sidan Lilin visar när du är offline."
       },
-      "Jump straight to a new chapter": {
-        "title": "Hoppa direkt till ett nytt kapitel",
-        "text": "Under Senast uppdaterat trycker du på kapitelnumret för att börja läsa det. Omslaget och titeln öppnar fortfarande serien."
+      "Read with a friend": {
+        "title": "Läs med en vän",
+        "text": "Läs med… lägger en bok i en väns bibliotek. Ni ser var den andra är, delade anteckningar dyker upp när de kommer till det stället, och rader du delar blir Citat på din profil."
       },
-      "Your place on the charts": {
-        "title": "Var du är, direkt på listorna",
-        "text": "Serier du läser eller följer visar det under Populärt och på raderna: \"Läser · Kapitel 40\" eller \"Följer · 3 nya\"."
-      },
-      "Genre covers on the Comics page load": {
-        "title": "Genreomslagen på Manga-sidan laddar",
-        "text": "Genreblocken längst ner på Manga kunde bli kvar som tomma grå rutor. Nu laddas omslagen i förväg, och varje genre visar olika serier i stället för samma hit tre gånger."
-      },
-      "Less repetition on the Comics page": {
-        "title": "Mindre upprepning på Manga-sidan",
-        "text": "Omslagsserien väljs nu utanför veckans topp 10, raderna längre ner visar topp 10 sist, och de stora genreblocken hoppar över genrer som redan har en rad."
-      },
-      "Trending this week leads the Comics page": {
-        "title": "Populärt den här veckan först på Manga",
-        "text": "Den stora delen under omslagsserien visar nu vad som är populärt den här veckan: nummer 1 som ett stort kort med beskrivning, sedan resten av topp 10. Senast uppdaterat har flyttat till listan bredvid, med det nyaste kapitlet och när det kom, och Allt | Följer fungerar fortfarande där."
+      "Streaks and your year in reading": {
+        "title": "Sviter och ditt läsår",
+        "text": "Fliken Böcker räknar hur många dagar i rad du har läst, och Ditt läsår visar böckerna du läste ut, hur länge du läste och vilka manga du läste mest."
       }
     }
   },
-  "2026-12-14-iphone-no-zoom": {
-    "title": "Inga mer inzoomade sidor på iPhone",
-    "items": {
-      "Pages stay at normal size after typing": {
-        "title": "Sidorna behåller sin storlek när du skriver",
-        "text": "På iPhone och iPad kunde ett tryck i en sök- eller filterruta zooma in hela sidan och lämna den så, med text som klipptes av i kanterna. Nu behåller Lilin sin vanliga storlek. Du kan fortfarande nypa för att zooma."
-      }
-    }
-  },
-  "2026-12-14-hide-manga": {
-    "title": "Dölj manga på din profil",
-    "items": {
-      "Switch off the Manga part": {
-        "title": "Stäng av mangadelen",
-        "text": "Redigera profil → Animelistor → Visa på din profil har nu en Manga-knapp. Stäng av den så försvinner mangasiffrorna, favoriterna och listan från din profil; animedelen ligger kvar."
-      }
-    }
-  },
-  "2026-12-14-comics-blurb-score": {
-    "title": "Renare beskrivningar, betyg på fler serier",
-    "items": {
-      "More on every long description": {
-        "title": "Mer på varje lång beskrivning",
-        "text": "En seriebeskrivning som är längre än några rader har nu alltid Mer så att du kan öppna den. Länkar, butikslistor och andra namn som vissa sidor lägger till på slutet visas inte längre."
-      },
-      "Score and year for more manhwa and manhua": {
-        "title": "Betyg och år för fler manhwa och manhua",
-        "text": "Serier som heter något annat på andra ställen (Nanhao And Shangfeng heter Nan Hao Shang Feng på AniList) hittar nu också sitt stjärnbetyg och år."
-      }
-    }
-  },
-  "2026-12-14-comics-bubbles-edge": {
-    "title": "Pratbubblor vid sidkanten",
-    "items": {
-      "Bubbles no longer cut off": {
-        "title": "Bubblor klipps inte längre av",
-        "text": "Mangasidor i serieläsaren får sina vita tryckmarginaler bortklippta så att bilden fyller skärmen. Ibland klipptes då pratbubblor som sticker ut förbi rutan in i marginalen. Nu slutar klippet vid första biten bläck, så bubblor och deras text blir hela."
-      }
-    }
-  },
-  "2026-12-14-reader-width-phone": {
-    "title": "Sidbredden fungerar på mobilen",
-    "items": {
-      "Narrow page width on phones": {
-        "title": "Smal sidbredd på mobilen",
-        "text": "I kugghjulsmenyn i serieläsaren lämnar Smal nu verkligen en marginal på båda sidor på mobilen, och när du byter bredd stannar du på sidan du läste i stället för att hoppa tillbaka till början. Full finns bara på större skärmar, eftersom Anpassa redan fyller mobilskärmen."
-      }
-    }
-  },
-  "2026-12-14-reader-settings-fit": {
-    "title": "Läsarens inställningar får plats på mobilen",
-    "items": {
-      "Reading settings stay on screen": {
-        "title": "Läsinställningarna stannar på skärmen",
-        "text": "Kugghjulsmenyn i serieläsaren går inte längre utanför högerkanten på mobilen: alla knappar (Automatiskt, Snabbare och resten) får plats, och menyn är helt täckande så sidan bakom inte syns igenom."
-      }
-    }
-  },
-  "2026-12-14-comics-score-year": {
-    "title": "Alla serier visar betyg och år",
-    "items": {
-      "Score and year next to the cover": {
-        "title": "Betyg och år bredvid omslaget",
-        "text": "Alla serier i Comics visar nu sitt stjärnbetyg och året de började under namnet, likadant oavsett sida. Rader som \"Rank: #13 · Rating: 9.67 · Bookmarks: 58.1K\" ligger inte längre överst i beskrivningen."
-      }
-    }
-  },
-  "2026-12-14-comics-other-names": {
-    "title": "Serier med ett annat namn",
-    "items": {
-      "Comics keep the name you tapped": {
-        "title": "Manga behåller namnet du tryckte på",
-        "text": "Vissa serier heter något annat på sidan vi läser dem från (Shadow of the Supreme heter Childhood Friend of the Zenith där). Öppnar du en från listorna behåller den nu namnet, omslaget och beskrivningen du tryckte på, med det andra namnet i liten text under, och sidan hoppar inte längre medan den laddar, så det ser inte längre ut som att fel serie öppnades."
-      }
-    }
-  },
-  "2026-12-14-comics-popular-cards": {
-    "title": "Populärt på Lilin i Manga, snyggare",
-    "items": {
-      "Popular on Lilin in Comics looks like the one for films and shows": {
-        "title": "Populärt på Lilin i Manga ser ut som den för filmer och serier",
-        "text": "Raden Populärt på Lilin i Manga har nu samma kort som Upptäck: ett rent omslag, titeln och ansiktena på dem som gillade eller läste den, med en kort rad under. Raderna i Manga tonar också ut vid kanten i stället för att klippa ett omslag på mitten."
-      }
-    }
-  },
-  "2026-12-14-comics-tiles": {
-    "title": "Kapitelrutor",
-    "items": {
-      "Chapters as tiles": {
-        "title": "Kapitel som rutor",
-        "text": "Kapitel visas nu som ett rutnät med små numrerade rutor i stället för en lång lista, så att en hel serie får plats på en skärm. Lästa kapitel är ifyllda, en tunn linje visar hur långt in i ett kapitel du är, och ditt nästa kapitel har en ring runt sig. Knappen bredvid sorteringen växlar till listan, med kapitelnamn och datum, och Lilin kommer ihåg vad du gillar."
-      },
-      "Tidier top of a comic's page": {
-        "title": "Snyggare överdel på en series sida",
-        "text": "En series betyg och år ligger nu under författaren bredvid omslaget i stället för i början av beskrivningen. Tummarna har flyttat in i raden med Följ och Offline, och när du scrollat ner visar Fortsätt-knappen längst ner också vilken sida du är på."
-      }
-    }
-  },
-  "2026-12-14-comics-page-trim": {
-    "title": "Kortare seriesidor",
-    "items": {
-      "Less clutter on a comic's page": {
-        "title": "Mindre plotter på en series sida",
-        "text": "Andra kopior av en serie göms nu bakom en länk, \"5 andra kopior\", i stället för att fylla skärmen. Beskrivningar hoppar över sina långa listor med alternativa namn, kapitel som heter \"Ch. 33 - Letter 33\" heter bara \"Ch. 33\", och översättargruppen syns bara på kapitel där den skiljer sig från resten. Kapitelremsan syns ordentligt nu, och genrerna ligger kvar på en rad som du kan svepa."
-      }
-    }
-  },
-  "2026-12-14-comics-top-search": {
-    "title": "Sök manga från toppen",
-    "items": {
-      "The search at the top finds comics on the Comics tab": {
-        "title": "Sökningen högst upp hittar manga på Manga-fliken",
-        "text": "På Manga-fliken letar sökningen högst upp på skärmen nu efter manga, manhwa och manhua, och träffarna visas direkt på sidan. Den ersätter den andra sökrutan som fanns där. Vill du ha filmer och serier också? Tryck på Sök i hela Lilin ovanför träffarna."
-      }
-    }
-  },
-  "2026-12-14-manga-lists": {
-    "title": "Din manga från MyAnimeList och AniList",
-    "items": {
-      "Manga on your profile": {
-        "title": "Manga på din profil",
-        "text": "Har du kopplat MyAnimeList eller AniList visas nu din mangalista på profilen också, under din anime: vad du läser, vad du läst ut nyligen, dina favoriter och några siffror. Visa hela min lista gäller din manga också."
-      },
-      "Your manga comes into Comics": {
-        "title": "Din manga följer med in i Lilin",
-        "text": "Lilin letar efter mangan på din lista under Manga. Där den hittar en följer din plats med (Fortsätt läsa tar vid på nästa kapitel), det du läser nu följs, och favoriter och betyget 10/10 blir en tumme upp. Den flyttar dig aldrig bakåt och ändrar aldrig en tumme du själv har gett här. Det sker i bakgrunden, så en lång lista tar en stund."
-      },
-      "Your anime scores come too": {
-        "title": "Dina animebetyg följer med",
-        "text": "Betygen på din animelista visas nu som stjärnor på serierna och filmerna Lilin har (10 är fem stjärnor). Stjärnor du själv har gett här står kvar, och tar du bort kopplingen försvinner de importerade igen."
-      },
-      "Your lists count in your reading numbers": {
-        "title": "Dina listor räknas i dina lässiffror",
-        "text": "Kapitlen och antalet manga, manhwa och manhua på din profil räknar nu med det dina listor säger att du har läst, utan att räkna något två gånger."
-      }
-    }
-  },
-  "2026-12-14-comics-colour-strip": {
-    "title": "Seriesidor får färg och en karta",
-    "items": {
-      "Colours from the cover": {
-        "title": "Färger från omslaget",
-        "text": "En series sida tar nu sin färg från omslaget: skenet bakom titeln, stapeln för hur långt du läst och genretaggarna matchar det. Svartvita omslag får en svartvit sida."
-      },
-      "A strip of every chapter": {
-        "title": "En remsa med alla kapitel",
-        "text": "Ovanför kapitellistan finns en remsa med ett streck per kapitel, från äldsta till nyaste. Kapitel du läst lyser, en liten prick visar de som är sparade på enheten och en pil visar var du är. Dra längs den för att hitta ett kapitel och släpp för att hoppa dit i listan."
-      },
-      "See who else is reading": {
-        "title": "Se vilka mer som läser",
-        "text": "Under knapparna ser du vilka mer på Lilin som läser samma serie och vilket kapitel de är på. Tryck på raden för att se alla. Deras ansikten sitter också på kapitelremsan där de är."
-      }
-    }
-  },
-  "2026-12-14-comics-front-phone": {
-    "title": "Mangas startsida på mobilen",
-    "items": {
-      "A tidier Comics front page on phones": {
-        "title": "Snyggare startsida för Manga på mobilen",
-        "text": "På mobilen tar den stora serien högst upp i Manga nu ungefär halva skärmen, så att du ser nästa rad under. Den visar det riktiga omslaget bredvid titeln i stället för en suddig närbild. Korta streck längst upp visar vilken serie du är på; svep för att se nästa. Sök och läsinställningar delar en rad, och Alla, Manga, Manhwa och Manhua får plats på en rad."
-      }
-    }
-  },
-  "2026-12-14-comics-page-phone": {
-    "title": "Snyggare seriesidor",
-    "items": {
-      "Tidier comic pages on phones": {
-        "title": "Snyggare seriesidor på mobilen",
-        "text": "En series sida passar bättre på mobilen. Omslaget ligger bredvid titeln i stället för ovanför, och märket täcker inte längre författarens namn. Fortsätt går över hela bredden, med en stapel under som visar hur mycket du har läst och en länk till senaste kapitlet. Följ och offline-sparning delar en rad. Genrerna scrollar i sidled på en rad, beskrivningen börjar kortare, och när du scrollar ner till kapitlen väntar Fortsätt längst ner på skärmen. Japanska namn visas med förnamnet först, så ASANO Inio blir Inio Asano."
-      }
-    }
-  },
-  "2026-12-14-comics-likes": {
-    "title": "Gilla serier",
-    "items": {
-      "Thumbs up on comics": {
-        "title": "Tummen upp på serier",
-        "text": "Serier får samma tummar som filmer och tv-serier. Öppna en serie och ge den tummen upp, så ser du vilka andra på Lilin som gillat den, med deras ansikten bredvid. Tummen ner ser bara du, och den håller serien borta från din Comics-startsida."
-      },
-      "Liked comics on profiles, Popular on Lilin for comics": {
-        "title": "Gillade serier på profiler, Populärt på Lilin för serier",
-        "text": "Serier du gillar syns nu under Gillat på din profil, under dina filmer och tv-serier, och trycker du på en öppnas den. Comics-startsidan har en rad Populärt på Lilin, precis som för filmer och tv-serier: serier som folk här gillat eller läst på sistone, mest populärt först."
-      }
-    }
-  },
-  "2026-12-14-comics-no-unknown": {
-    "title": "Snyggare kapitellistor",
-    "items": {
-      "No more \"Unknown\" under every chapter": {
-        "title": "Inget mer \"Unknown\" under varje kapitel",
-        "text": "Vissa serier visade \"Unknown\" bredvid datumet på varje kapitel, där översättargruppens namn står. När källan inte vet vilken grupp det är visar kapitlet nu bara datumet. Långa gruppnamn kortas av i stället för att trycka ihop datumet på två rader. En series sida glider inte längre i sidled på mobilen: långa webblänkar i beskrivningen gjorde den bredare än skärmen, och beskrivningen visas nu som vanlig text utan råa länkar."
-      }
-    }
-  },
-  "2026-12-14-comics-phone-fit": {
-    "title": "Serier passar mobilen",
-    "items": {
-      "The Comics page fits your phone screen": {
-        "title": "Seriesidan passar mobilskärmen",
-        "text": "På mobilen var seriesidan lite bredare än skärmen, så den gled i sidled och gick att zooma ut. Nu passar den precis, och raden Alla, Manga, Manhwa och Manhua högst upp guppar inte längre upp och ner när du rör vid den. Knapparna för lässtil under kugghjulet hamnar på en egen rad i stället för att gå utanför kanten."
-      }
-    }
-  },
-  "2026-12-14-books-scroll-taps": {
-    "title": "Scrolla i böcker och tryck också",
-    "items": {
-      "Scroll mode in books takes taps": {
-        "title": "Scrolläget i böcker tar emot tryck",
-        "text": "Scrollar du hellre än bläddrar? Öppna läsarens inställningar och välj Läser: Scrolla. Nu kan du också trycka på höger eller vänster kant för att flytta en skärm ner eller upp, och ett tryck i slutet av ett kapitel går vidare till nästa, så du kan svepa och trycka som du vill."
-      }
-    }
-  },
-  "2026-12-14-books-sideways": {
-    "title": "Boksidor glider inte längre i sidled",
-    "items": {
-      "Book pages stay inside your phone screen": {
-        "title": "Boksidor håller sig inom telefonskärmen",
-        "text": "När du öppnar en bok i Böcker kan sidan inte längre glida åt vänster och höger på telefoner. Långa titlar, beskrivningen och ämnestaggarna radbryts nu så att de får plats."
-      }
-    }
-  },
-  "2026-12-14-books-phone-zoom": {
-    "title": "Böcker passar telefonen igen",
-    "items": {
-      "Books page fits your phone": {
-        "title": "Böcker-sidan passar telefonen",
-        "text": "På telefoner öppnas Böcker-sidan inte längre utzoomad. Raden Fortsätt läsa var bredare än skärmen; nu får den plats och du sveper i sidled i stället."
-      }
-    }
-  },
-  "2026-12-14-anime-episodes": {
-    "title": "Din animelista räknas på profilen",
-    "items": {
-      "Anime you watched elsewhere counts": {
-        "title": "Anime du sett någon annanstans räknas",
-        "text": "Om du har kopplat MyAnimeList eller AniList till din profil räknas avsnitten du sett där nu in i Avsnitt-siffran högst upp på profilen. Sådant du också sett på Lilin räknas bara en gång."
-      },
-      "Big numbers fit their boxes": {
-        "title": "Stora siffror får plats i sina rutor",
-        "text": "Stora siffror högst upp på profilen, som tusentals avsnitt, krymper nu så att de får plats i sin ruta i stället för att flyta in i rutan bredvid."
-      },
-      "Category bar fits on phones in every design": {
-        "title": "Kategoriraden får plats på mobilen i alla designer",
-        "text": "På mobilen trycks orden i raden Alla · Filmer · Serier · Anime · Asiatiskt drama · Dokumentärer på Upptäck inte längre ihop i de nya designerna. Raden går att skrolla i sidled i stället, precis som i PHASE LOCK."
-      }
-    }
-  },
-  "2026-12-14-experiences": {
+  "2026-12-14-designs": {
     "title": "Sex designer att välja mellan",
     "items": {
       "Pick your own Lilin design": {
@@ -1054,268 +166,33 @@
       }
     }
   },
-  "2026-12-14-books-front-page": {
-    "title": "En ny förstasida för Böcker",
+  "2026-12-14-lists": {
+    "title": "Hela din MyAnimeList och AniList",
     "items": {
-      "Books, laid out side by side": {
-        "title": "Böcker, sida vid sida",
-        "text": "Upptäck i Böcker är inte längre bara rader under varandra. Veckans toppböcker står bredvid Topp 10 genom tiderna, Trendar har en utvald bok med baksidestext och en genremeny bredvid, de stora genrerna delar en hylla med flikar längs sidan, och tre korta listor plockar fram serier att börja på, snabbläst och äldre böcker. I ditt Bibliotek står det du läser bredvid din lässvit."
+      "Your manga comes too": {
+        "title": "Din manga följer med",
+        "text": "Har du kopplat MyAnimeList eller AniList visas din mangalista på profilen under din anime. Lilin hittar också serierna under Manga: din plats följer med, det du läser följs och favoriter blir en tumme upp. Vill du inte ha mangadelen på profilen? Stäng av den under Redigera profil → Animelistor."
       },
-      "Books and Comics match the rest of Lilin": {
-        "title": "Böcker och Serier ser ut som resten av Lilin",
-        "text": "Böcker och Serier ser nu ut som resten av appen: numrerade rubriker, omslag och knappar med avskurna hörn, och samma paneler och förloppsmätare."
+      "Scores, episodes and reading in your numbers": {
+        "title": "Betyg, avsnitt och läsning i dina siffror",
+        "text": "Dina animebetyg visas som stjärnor på Lilin, avsnitt du sett någon annanstans räknas i ditt avsnittsantal (bara en gång), och profilens siffror kan nu visa böcker, manga, manhwa, manhua och lästa kapitel. Välj upp till fyra under Redigera profil → Siffror."
       }
     }
   },
-  "2026-12-14-comics-epub": {
-    "title": "Serier på din läsplatta",
+  "2026-12-14-phone": {
+    "title": "Ladda ner till telefonen, omgjord",
     "items": {
-      "Download chapters as an EPUB": {
-        "title": "Ladda ner kapitel som EPUB",
-        "text": "På en series sida finns en liten läsplatte-ikon bredvid kapitelsorteringen. Där väljer du en rad kapitel (upp till 30) och laddar ner dem som en EPUB till en Kobo, PocketBook eller liknande. Manhwa och manhua delas upp i sidor som passar skärmen, vid glappen mellan rutorna. På en Kindle skickar du den med Send to Kindle."
-      }
-    }
-  },
-  "2026-12-14-reading-numbers": {
-    "title": "Läsning på din profil",
-    "items": {
-      "Books, manga, manhwa, manhua and chapters in your numbers": {
-        "title": "Böcker, manga, manhwa, manhua och kapitel bland dina siffror",
-        "text": "Siffrorna på din profil kan nu visa böcker du har läst ut, hur många manga, manhwa och manhua du har läst och utlästa seriekapitel. Välj upp till fyra under Redigera profil → Siffror."
-      }
-    }
-  },
-  "2026-12-14-webtoons-scroll": {
-    "title": "Manhwa och manhua scrollas alltid",
-    "items": {
-      "No more flipping through webtoon strips": {
-        "title": "Inget mer bläddrande genom webtoon-remsor",
-        "text": "Sidorna i manhwa och manhua är bitar av en lång remsa, så de scrollas nu alltid och deras läsare visar inte längre valet av lässtil. Lässtilen bestämmer fortfarande hur manga läses. En serie vars sidor visar sig vara remsor byter till scrollning av sig själv, på samma sida."
-      }
-    }
-  },
-  "2026-12-14-comics-front-page": {
-    "title": "Serier har fått en ny förstasida",
-    "items": {
-      "A front page like a comics magazine": {
-        "title": "En förstasida som en serietidning",
-        "text": "Serier öppnar med en stor omslagsserie som byter av sig själv (tryck på miniatyrerna eller pilarna för att bläddra), sedan Senaste uppdateringar med de tre senaste kapitlen under varje serie, Trendar den här veckan och Avslutade serier vid sidan, och en rad för allt du följer. Tryck på Börja läsa för att hoppa rakt in i kapitel 1."
+      "Pick a size, press one button": {
+        "title": "Välj storlek, tryck på en knapp",
+        "text": "Tryck på storleken du vill ha så gör en stor knapp din kopia, visar hur långt den har kommit och blir Ladda ner när den är klar. Kopior i kön visar hur många som är före, Avbryt stoppar en, och Skapa igen tar tillbaka en kopia som misslyckades eller rensades bort."
       },
-      "Browse by type and genre": {
-        "title": "Bläddra efter typ och genre",
-        "text": "Längst ner i Serier: välj manga, manhwa eller manhua från deras egna kort, se de mest lästa serierna i varje stor genre, eller öppna vilken genre som helst från innehållslistan."
+      "Dub or Sub, with subtitles that always show": {
+        "title": "Dubb eller text, med undertexter som alltid syns",
+        "text": "Anime med engelsk dubb får en växel för Dubb och Text. Text, och allt annat på ett annat språk, får de engelska undertexterna inbrända i bilden så att de syns i alla spelare, även i full 1080p. Undertexterna finns också som en .srt-fil."
       },
-      "Your reader's card": {
-        "title": "Ditt läskort",
-        "text": "Ett litet kort i slutet av sidan visar vad du läser, var du är och hur många nya kapitel som väntar. Senaste uppdateringar kan också visa bara serierna du följer."
-      }
-    }
-  },
-  "2026-12-14-reading-revamp": {
-    "title": "Böcker och Serier: ett mycket bättre sätt att läsa",
-    "items": {
-      "Turn the page like a book": {
-        "title": "Bläddra som i en bok",
-        "text": "Böcker öppnas nu som sidor: tryck till höger eller svep för att bläddra, till vänster för att gå tillbaka, i mitten för kontrollerna. På en bred skärm får du två sidor bredvid varandra. Vill du hellre scrolla? Aa → Läsning → Scrolla."
-      },
-      "Minutes left, at your pace": {
-        "title": "Minuter kvar, i din takt",
-        "text": "Längst ner på sidan står hur många minuter som är kvar av kapitlet, utifrån hur snabbt du läser. Under Innehåll ser du ungefär hur lång tid som är kvar av hela boken."
-      },
-      "Look up a word": {
-        "title": "Slå upp ett ord",
-        "text": "Håll in ett ord (eller dubbelklicka på det på en dator) för att se vad det betyder. Läser du på engelska med Lilin på svenska? Då får du också det svenska ordet."
-      },
-      "Highlights and notes": {
-        "title": "Markeringar och anteckningar",
-        "text": "Välj en färg för att markera en rad, eller skriv en anteckning. Allt finns under Innehåll → Markeringar och under Dina markeringar på fliken Böcker."
-      },
-      "Who’s this?": {
-        "title": "Vem är det här?",
-        "text": "Håll in namnet på en person i boken för att se var de dök upp första gången och hur ofta de nämns. Den letar bara i det du redan läst, så inget avslöjas."
-      },
-      "Where you left off": {
-        "title": "Där du slutade",
-        "text": "Kommer du tillbaka till en bok efter några dagar visas de sista raderna du läste först, så du minns var du var."
-      },
-      "Read aloud": {
-        "title": "Läs upp",
-        "text": "Hörlursknappen läser boken högt och lyser upp varje mening medan den läses. Du kan ändra hastighet och röst, och en insomningstimer stänger av efter en stund eller vid kapitlets slut."
-      },
-      "Easier on the eyes": {
-        "title": "Skönare för ögonen",
-        "text": "Aa har fler inställningar nu: radavstånd, marginaler, rak högerkant, ett typsnitt för dyslexi (OpenDyslexic) och ett varmt ljus som slås på på kvällen."
-      },
-      "Read with a friend": {
-        "title": "Läs med en vän",
-        "text": "Läs med… på en bok lägger den i en väns bibliotek. Ni ser var den andra är, och en anteckning du delar dyker upp för dem när de kommer till det stället. Vänners anteckningar längre fram förblir dolda."
-      },
-      "Streaks and your year in reading": {
-        "title": "Lässviter och ditt läsår",
-        "text": "Fliken Böcker håller koll på hur många dagar i rad du läst och visar din vecka. Ditt läsår visar böckerna du läst ut, tiden du läst och serierna du läst mest."
-      },
-      "Endless scrolling in Comics": {
-        "title": "Oändlig scroll i Serier",
-        "text": "När du scrollar laddas nästa kapitel direkt under det du läser, så du behöver aldrig trycka på Nästa kapitel. Spela-knappen längst ner scrollar av sig själv, och farten ställer du in under kugghjulet."
-      },
-      "Panel by panel": {
-        "title": "Ruta för ruta",
-        "text": "Slå på Ruta för ruta under kugghjulet när du bläddrar, så zoomar varje tryck till nästa ruta. Det hjälper mycket på mobilen."
-      },
-      "Two-page spreads and zoom": {
-        "title": "Uppslag och zoom",
-        "text": "När du bläddrar på en bred skärm visas två sidor bredvid varandra (i rätt ordning för manga), och en bred sida får skärmen för sig själv. Nyp eller dubbeltryck för att zooma in på en sida."
-      },
-      "Back where you stopped": {
-        "title": "Tillbaka där du slutade",
-        "text": "Öppnar du en serie du inte läst på några dagar får du en remsa med de sista sidorna du läste."
-      },
-      "New chapter alerts": {
-        "title": "Avisering om nya kapitel",
-        "text": "Serier du följer skickar en avisering när ett nytt kapitel kommer ut. Du kan stänga av det under Du → Enheter och aviseringar."
-      },
-      "Read offline": {
-        "title": "Läs offline",
-        "text": "Spara offline på en bok, eller Spara 5 kapitel offline på en serie, sparar dem på din enhet. De öppnas utan internet också, även från sidan Lilin visar när du är offline."
-      },
-      "Quotes on your profile": {
-        "title": "Citat på din profil",
-        "text": "Rader du markerar och delar med vänner visas under Citat på din profil. Bara dina vänner kan se det."
-      }
-    }
-  },
-  "2026-12-14-books-covers": {
-    "title": "Böcker: skarpare omslag",
-    "items": {
-      "Real book covers": {
-        "title": "Riktiga bokomslag",
-        "text": "Bokomslagen kommer nu från förlagets egna bild där den finns, i stället för suddiga inskanningar. Upptäck byter in dem allt eftersom de hittas, så ett omslag kan ändras nästa gång du öppnar en lista."
-      }
-    }
-  },
-  "2026-12-14-books-format-first": {
-    "title": "Böcker: se filtypen först",
-    "items": {
-      "File type before you get a book": {
-        "title": "Filtypen innan du hämtar en bok",
-        "text": "En bok i Upptäck visar nu om kopian är en EPUB eller en PDF, under Läs nu. EPUB:er öppnas i Lilins läsare; PDF:er öppnas i PDF-visaren, utan textstorlek eller teman."
-      }
-    }
-  },
-  "2026-12-14-books-pdf-read": {
-    "title": "Böcker: PDF:er öppnas igen",
-    "items": {
-      "PDF books open from Discover": {
-        "title": "PDF-böcker öppnas från Upptäck",
-        "text": "Tryckte du på Läs på en bok i Upptäck som redan låg i ditt bibliotek stod det att Lilin inte kunde läsa filen om kopian var en PDF. Nu öppnas den i PDF-läsaren."
-      }
-    }
-  },
-  "2026-12-14-books-own-library": {
-    "title": "Böcker: ett eget bibliotek",
-    "items": {
-      "Your own book library": {
-        "title": "Ditt eget bokbibliotek",
-        "text": "Ditt bibliotek under Böcker har nu bara böckerna du själv lagt till, inte allas. Om någon annan redan har en bok du lägger till dyker den upp i ditt bibliotek direkt. Ta bort tar bara bort boken från ditt bibliotek, så ingen annan blir av med sin."
-      }
-    }
-  },
-  "2026-12-14-books-right-copy": {
-    "title": "Böcker: rätt bok från Upptäck",
-    "items": {
-      "Discover gets the book you picked": {
-        "title": "Upptäck hämtar boken du valde",
-        "text": "När du hämtade en bok från Upptäck kunde du få en annan bok med liknande titel och nästan samma författarnamn, till exempel en spin-off i stället för klassikern. Nu kontrolleras författaren ordentligt, och studieguider, kommenterade utgåvor och spin-offs väljs bort."
-      },
-      "Classics come as clean editions": {
-        "title": "Klassiker kommer i rena utgåvor",
-        "text": "Gamla böcker som Frankenstein eller Stolthet och fördom hämtas nu från Project Gutenbergs korrekturlästa utgåvor i stället för skakiga skanningar med trasiga ord. Böcker du hämtar från Upptäck behåller också omslaget och titeln du såg där."
-      }
-    }
-  },
-  "2026-12-14-cast-subtitles": {
-    "title": "Undertexter på TV:n när du castar",
-    "items": {
-      "Subtitles over AirPlay and Chromecast": {
-        "title": "Undertexter via AirPlay och Chromecast",
-        "text": "Med undertexter på syns de nu på TV:n också när du castar till en Apple TV (AirPlay eller Spela på TV) eller en Chromecast. TV:n får en version med undertexterna inritade i bilden. På en Apple TV kan du byta eller stänga av dem medan den spelar. På en Chromecast castar du igen för att byta."
-      }
-    }
-  },
-  "2026-12-14-books-page": {
-    "title": "Böcker: en snyggare boksida",
-    "items": {
-      "Book page layout": {
-        "title": "Boksidans layout",
-        "text": "En boks sida visar hur långt du har läst direkt under Fortsätt. Beskrivningen står bredvid en numrerad kapitellista på bredare skärmar, och kursiv text i beskrivningar visas nu som kursiv, inte som *stjärnor*. Läsvalet för språk i Upptäck ritar inte längre jordgloben över språkets namn."
-      }
-    }
-  },
-  "2026-12-14-books-and-comics": {
-    "title": "Lilin var nere i några timmar. Den kom tillbaka läskunnig.",
-    "items": {
-      "Books": {
-        "title": "Böcker",
-        "text": "En ny flik, Böcker: ett bibliotek för e-böcker, med omslag, författare och baksidestext. Upptäck visar veckans populäraste böcker, en Topp 10 genom tiderna, rader per genre och betyg från Open Library. Tryck på Läs nu så hamnar boken i biblioteket och öppnas. Välj lässpråk bredvid sökrutan så visar Upptäck bara böcker som finns på det språket. Serier läggs i en hög i rätt ordning, så ingen börjar med De två tornen av misstag."
-      },
-      "A reader for long reads": {
-        "title": "En läsare för långa läsningar",
-        "text": "Kapitel, innehållsförteckning, större eller mindre text, med eller utan serifer, och mörkt, sepia eller ljust papper. Var du är följer med till dina andra enheter. Att hitta en bok kan ta en stund, så Lilin säger vad den gör i stället för att bara stirra tillbaka."
-      },
-      "Comics": {
-        "title": "Manga",
-        "text": "Manga, manhwa och manhua får en egen flik. Den öppnar med riktiga topplistor från Asura Scans och AniList, en Topp 10 per typ och genrer från Isekai till Villainess till Murim, inga frågor ställda. Sökningen letar på flera sajter samtidigt och visar varje serie en gång, från sajten som har flest kapitel."
-      },
-      "Follow a series": {
-        "title": "Följ en serie",
-        "text": "Följ en serie så laddas nya kapitel ner till servern av sig själva, med en räknare för vad som är nytt, så att de öppnas direkt."
-      },
-      "Bring your Asura Scans reading": {
-        "title": "Ta med din läsning från Asura Scans",
-        "text": "Importera från Asura, bakom kugghjulet på fliken Manga, tar med dina bokmärken och var du är i varje serie. Ditt Asura-lösenord kommer aldrig i närheten av Lilin."
-      },
-      "Right where you left off": {
-        "title": "Precis där du slutade",
-        "text": "Fortsätt läsa är en vägg av omslag med ditt kapitel och en förloppsindikator under varje. Lämna ett långt kapitel halvvägs ner så tar Lilin dig tillbaka till samma ruta, på vilken enhet som helst, även efter en omladdning."
-      },
-      "Pages that behave": {
-        "title": "Sidor som sköter sig",
-        "text": "Manhwa och manhua scrollas som en lång remsa, och inskannade mangasidor får marginalerna beskurna så att rutorna slutar hoppa åt vänster och höger. Kapitel som en sajt listar två gånger syns en gång, och lösa uppladdningar numrerade långt förbi det riktiga sista kapitlet ignoreras."
-      }
-    }
-  },
-  "2026-12-14-phone-full-subs": {
-    "title": "Mobilkopior i full kvalitet med undertexter",
-    "items": {
-      "Full quality with subtitles for anime": {
-        "title": "Full kvalitet med undertexter för anime",
-        "text": "Ladda ner till mobilen på något vars undertexter inte ligger i filen (det mesta av anime) erbjuder nu Full · 1080p: hela bilden med de engelska undertexterna inritade, så att de syns i mobilens egen spelare. Den vanliga filen finns kvar som Originalfilen, för spelare som läser in en .srt."
-      }
-    }
-  },
-  "2026-12-14-phone-app-downloads": {
-    "title": "Nedladdningar från iPhone-appen",
-    "items": {
-      "Download to phone in the home-screen app": {
-        "title": "Ladda ner till telefonen i hemskärmsappen",
-        "text": "På iPhone kunde Lilin-appen på hemskärmen inte ladda ner något. Ladda ner till telefonen öppnar nu filen i Safari, som sparar den i appen Filer. Kopiera länk finns också om Safari inte öppnas."
-      },
-      "Subtitles on in phone copies": {
-        "title": "Undertexter på i telefonkopior",
-        "text": "Telefonkopior av något på ett annat språk (som japansk anime) har nu de engelska undertexterna inritade i bilden, så de syns i alla spelare: Filer, Bilder, Safari, VLC och Windows. Full kvalitet säger till när undertexterna inte finns i filen, så att du vet att du ska välja Liten eller Standard."
-      },
-      "Subtitles as a file": {
-        "title": "Undertexter som fil",
-        "text": "Ladda ner till telefonen erbjuder nu också undertexterna som en .srt-fil, för spelare som inte visar dem som finns i kopian (som Windows Mediaspelare: Importera undertextfil)."
-      }
-    }
-  },
-  "2026-12-14-phone-while-downloading": {
-    "title": "Telefonkopior av avsnitt som laddas ner",
-    "items": {
-      "Download to phone before it's here": {
-        "title": "Ladda ner till telefonen innan det är här",
-        "text": "Ett avsnitt som fortfarande laddas ner har nu Ladda ner till telefonen i sin ⋯-meny. Välj Liten eller Standard så skapas telefonkopian så fort avsnittet kommer, och du får en avisering när den är klar."
+      "Ask anywhere, download on your phone": {
+        "title": "Beställ var som helst, ladda ner på telefonen",
+        "text": "På en dator visar Till min telefon en kod: rikta telefonens kamera mot den så laddas kopian ner där. Avsnitt som fortfarande laddas ner kan också köas, med en notis när din kopia är klar. Iphone-appen på hemskärmen laddar nu ner via Safari."
       }
     }
   },

@@ -1,1652 +1,161 @@
 [
 {
-  "id": "2026-12-16-sign-out-one-device",
-  "date": "2026-12-16",
-  "title": "Sign out one device",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Sign out a single browser",
-      "text": "You → Account → Signed in on now has a Sign out button on every other phone, browser and TV, so you can end just the one you don't use any more. The list shows your four most recent devices; Show more lists the rest."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-comics-descriptions",
-  "date": "2026-12-16",
-  "title": "Better comic descriptions",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "One kind of description for every series",
-      "text": "A series page now shows the description from AniList, or from MangaUpdates or MangaDex for lesser-known titles, instead of whatever the reading source wrote. Notes, source credits and link lists are left out, so you get the story."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-privacy-live-status",
-  "date": "2026-12-16",
-  "title": "Clearer live activity settings",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "See when Right now is off",
-      "text": "Recent activity and live watching and reading sit together in Privacy. The live switch shows when your sharing settings turn Right now off."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-sharper-episodes",
-  "date": "2026-12-16",
-  "title": "Sharper episodes",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Episodes download in better quality",
-      "text": "Shows now get the best-looking copy that makes sense, like films do, instead of the most popular one. That means a proper Blu-ray copy over a heavily compressed web copy. Huge files and 4K are still skipped for shows unless the season is already in 4K, so the server doesn't fill up."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-comics-offline-picker",
-  "date": "2026-12-16",
-  "title": "Offline chapters, your way",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Pick how many chapters to keep",
-      "text": "In Comics, the Offline button on a series now opens a small menu: keep the next 5, 10 or 25 chapters, or all that are left, with roughly how much space they take and how much room your phone has. The same menu removes the chapters you have read, or all of them. Tap the button while it saves to stop."
-    },
-    {
-      "kind": "improved",
-      "title": "Saved chapters grouped by series",
-      "text": "When you open Lilin without a connection, the chapters you kept sit under their series in reading order, and the reader goes on to the next saved chapter."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-sharper-episodes",
-  "date": "2026-12-16",
-  "title": "Sharper episodes",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Episodes download in better quality",
-      "text": "Shows now get the best-looking copy that makes sense, like films do, instead of the most popular one. That means a proper Blu-ray copy over a heavily compressed web copy. Huge files and 4K are still skipped for shows unless the season is already in 4K, so the server doesn't fill up."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-comics-next-chapter",
-  "date": "2026-12-16",
-  "title": "The next chapter turns up",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Scrolling into the next chapter",
-      "text": "In Comics, when the next chapter is slow to load at the end of one, the reader now says it's loading and tries again on its own. If it still won't come, tap the card to open the next chapter."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-continue-follows",
-  "date": "2026-12-16",
-  "title": "Continue watching keeps up",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Continue watching on Discover",
-      "text": "Something you just watched while it was still downloading now shows up in Continue watching on its own once it's finished, without reloading the page."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-comics-continue-name",
-  "date": "2026-12-16",
-  "title": "Comic names open their page",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Names in Continue reading",
-      "text": "In Comics, tap a series' name in Continue reading to open its page with all chapters and details. Tapping the cover still picks up where you left off, just like Continue watching."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-privacy-settings",
-  "date": "2026-12-16",
-  "title": "Privacy settings in You",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Choose what you share",
-      "text": "Open You → Privacy to change who sees your profile, manage hidden titles, and choose whether to share activity or list new Watch Together rooms."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-subs-after-skip",
-  "date": "2026-12-16",
-  "title": "Subtitles catch up when you skip ahead",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Subtitles while it downloads",
-      "text": "When you watch something that's still downloading and jump ahead, the subtitles for that part now show up within a few seconds instead of a few minutes."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-names-open-profiles",
-  "date": "2026-12-16",
-  "title": "Tap a name to see their profile",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Names open profiles",
-      "text": "A friend's name now opens their profile in more places: This week's board, Right now, Friends' picks, who's reading a comic or book with you, and Watch Together on a show's page."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-comics-row-numbers",
-  "date": "2026-12-16",
-  "title": "Comics rows count properly again",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Row numbers on Comics",
-      "text": "Every row on the Comics page was numbered 01. They count up again: 01, 02, 03 and so on."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-book-panes",
-  "date": "2026-12-16",
-  "title": "Book pages that fit your screen",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "No more scrolling the whole book page",
-      "text": "On a computer, a book's page now always fits the window. The cover, buttons and blurb stay put on the left, and the contents (or genres and facts) scroll on their own on the right."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-year-sheet-top",
-  "date": "2026-12-16",
-  "title": "A cleaner top of the screen on phones",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Your year in reading and comics lines up again",
-      "text": "The year page ran edge to edge and the back button sat on top of your numbers. It has its margins back."
-    },
-    {
-      "kind": "improved",
-      "title": "No more blur under the clock",
-      "text": "On phones, whatever scrolled under the clock and battery turned into a smeary blur. That strip is now a clean solid colour, and the bar at the top goes solid instead of see-through when you scroll."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-episodes-stay-put",
-  "date": "2026-12-16",
-  "title": "Episodes stay playable while the next ones download",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "No more waiting on an episode you already have",
-      "text": "When the next episode came from the same season pack, the episodes you already had could be unavailable for a few minutes while it downloaded, so pressing Play just waited. They now stay where they are and play right away."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-library-book-page",
-  "date": "2026-12-16",
-  "title": "Tidier pages for your books",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Chapters and reading time up top",
-      "text": "A book in your library now says how many chapters it has and about how long it takes to read, right under the author. Read with… sits with the other buttons, and Remove is a small bin icon at the end instead of a big red button."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-better-blurbs",
-  "date": "2026-12-16",
-  "title": "Better book blurbs",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Blurbs from better places",
-      "text": "English books now take their blurb from better places: classics from Standard Ebooks' editors or the book's Wikipedia article, newer books from the publisher's own blurb on Apple Books. No more French blurbs, cheap-reprint filler or empty pages when one of those knows the book."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-book-popout-aside",
-  "date": "2026-12-16",
-  "title": "Roomier book pages",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Genres and facts beside the blurb",
-      "text": "On a computer, a book from Discover now shows its blurb in proper paragraphs with the genres and a few facts in a column beside it: when it came out, how many pages, about how long it takes to read, and its rating."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-book-cards-tidy",
-  "date": "2026-12-16",
-  "title": "Tidier book cards",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Writers named the English way",
-      "text": "Books by writers Open Library files under their own alphabet now show the usual English spelling, so Crime and Punishment says Fyodor Dostoevsky instead of Фёдор Достоевский."
-    },
-    {
-      "kind": "fix",
-      "title": "Cleaner blurbs and titles",
-      "text": "Blurbs copied from Wikipedia or library catalogues no longer show link code, footnote numbers or the same paragraph twice, reading lists no longer pose as a book’s series, and titles keep their proper capitals."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-book-popout",
-  "date": "2026-12-16",
-  "title": "A new book pop-out",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Book pages redesigned on computers",
-      "text": "A book now opens as a card in the middle of the screen instead of hanging from the top. The cover and title sit side by side with the cover’s colour behind them, there’s a close button in the corner, and books without a contents list get a narrower card so nothing sits half empty."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-book-contents-structure",
-  "date": "2026-12-16",
-  "title": "Book contents that make sense",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Contents read from the book itself",
-      "text": "A book’s Contents list now follows how the book is actually built instead of guessing from names: parts with their chapters under them, title pages and dedications kept out of the way, sections inside a chapter folded into it, and headings that were split over several lines joined back up. Books with no real contents list no longer show one."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-book-title-contents",
-  "date": "2026-12-16",
-  "title": "Tidier book contents",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "No title page in Contents",
-      "text": "A book’s own title page, like Frankenstein’s “or, the Modern Prometheus”, no longer shows up as a chapter in its Contents list."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-friends-phase",
-  "date": "2026-12-16",
-  "title": "A new look for Friends",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Scroll the side column on its own",
-      "text": "On a computer, Friends’ picks and This week stay next to the feed and scroll by themselves when you hover them, so you no longer have to reach the bottom of the page to see the rest."
-    },
-    {
-      "kind": "improved",
-      "title": "More room for Watch Together",
-      "text": "Open rooms get a full-width card with space for the title, viewer count and Join button. The same room only appears once, even when several friends are in it."
-    },
-    {
-      "kind": "improved",
-      "title": "Friends in Phase Lock",
-      "text": "The Friends tab in Phase Lock has status lights, a dated activity log and segmented weekly meters. On phones, a friend’s pick now appears near the start of the feed."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-friends-polish",
-  "date": "2026-12-16",
-  "title": "A better Friends feed",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Get to your friends’ posts faster",
-      "text": "The latest activity sits near the top on phones. You can load older posts in any filter, read full reviews, and save a friend’s pick straight to My list."
-    },
-    {
-      "kind": "fix",
-      "title": "Privacy and hearts in Friends",
-      "text": "The feed respects your profile visibility settings and hidden titles. Heart notifications open the activity that got the heart, and the count stays up to date."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-friends-join-room",
-  "date": "2026-12-16",
-  "title": "Join friends from the Friends tab",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Join a friend's room from Right now",
-      "text": "When a friend is in a Watch Together room, their card under Right now on the Friends tab has a Join button. Tap it to jump in and watch with them. Rooms the host keeps link-only don't show it. A friend who hides Recently watched still shows here while they're in a room you can join. Thanks to ebi for the idea."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-planet-ebook",
-  "date": "2026-12-16",
-  "title": "Nicer copies of the classics",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Classics in their nicest edition",
-      "text": "When you add a classic in Books (Austen, Dickens, Dostoevsky, Orwell's 1984, Plato, Marcus Aurelius and many more), Lilin now looks at Standard Ebooks, Planet eBook and Global Grey first: carefully typeset editions with proper chapters. Thanks to ebi for the tips."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-friends-tab",
+  "id": "2026-12-16-friends",
   "date": "2026-12-16",
   "title": "A Friends tab",
   "items": [
     {
       "kind": "new",
-      "title": "See what your friends are watching",
-      "text": "The new Friends tab shows what your friends watched, rated, reviewed and read over the last month, newest first, a bit like Letterboxd. Tap a title to open it, or a face to see their profile."
+      "title": "See what your friends are up to",
+      "text": "The new Friends tab shows what your friends watched, rated, reviewed and read over the last month, newest first. Give any line a heart and your friend gets a notification. Read full reviews, save a friend's pick straight to My list, and tap a name or face almost anywhere on Lilin to open their profile."
     },
     {
       "kind": "new",
-      "title": "Hearts",
-      "text": "Give any line on the Friends tab a heart. Your friend gets a notification, and everyone can see who loved it."
+      "title": "Right now, with a Join button",
+      "text": "At the top you see who is watching or reading something right now. When a friend is in a Watch Together room, tap Join on their card to jump in and watch with them. Thanks to ebi for the idea."
     },
     {
       "kind": "new",
-      "title": "Right now, this week and friends' picks",
-      "text": "At the top you'll see who is watching or reading something right now. Next to the feed there's a board of who watched and read the most this week, plus the films and shows your friends liked that you haven't seen yet."
+      "title": "This week's board and friends' picks",
+      "text": "Next to the feed there's a board of who watched and read the most this week, plus the films and shows your friends liked that you haven't seen yet. On a computer that column scrolls on its own."
     }
-  ]
+  ],
+  "push": false
 },
 {
-  "id": "2026-12-16-room-quality",
+  "id": "2026-12-16-books",
   "date": "2026-12-16",
-  "title": "Lower the quality in Watch Together",
+  "title": "Books, rebuilt",
   "items": [
     {
-      "kind": "new",
-      "title": "Quality menu on every screen",
-      "text": "The Quality button in the player now works on computers and tablets too, not just phones. If a Watch Together room keeps freezing for you, pick 1080p, 720p or 480p and only your picture gets lighter. Everyone stays in sync."
+      "kind": "improved",
+      "title": "A bookshop front table",
+      "text": "Discover in Books is laid out like a bookshop: the week's most read books in a row you can slide through, a pick of the week next to the all-time Top 10, collections as fanned-out covers and every genre as a button. Your library is now only yours, on shelves with how far you've read under each cover, and Continue reading shows big glowing cards when you're on just one or two books."
     },
     {
       "kind": "improved",
-      "title": "Faster switch when a room freezes",
-      "text": "When your picture keeps freezing in a room, Lilin now moves you to a lighter stream sooner and without running a speed test first, and it works in every browser instead of only Safari."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-rooms-through-updates",
-  "date": "2026-12-16",
-  "title": "Watch Together stays together",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "No more kicked out of rooms",
-      "text": "When Lilin updated itself while you were in a Watch Together room, your player could be told the room had ended and you'd drop out. It now asks again before giving up, so you stay in the room."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-right-book-checks",
-  "date": "2026-12-16",
-  "title": "The right book, every time",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Discover checks the book itself",
-      "text": "Before a book from Discover goes into your library, Lilin now reads the file: its own title and writer, its ISBN, how long it is and what language it's in. A book about the book, a study guide, a free sample or a copy in another language is turned away and the next copy is tried. Nineteen Eighty-Four had come in as a collection of essays about it."
+      "title": "Book pages, redone",
+      "text": "A book now opens as a card with its cover's colour behind it, the blurb in proper paragraphs and the genres, year, pages, reading time and rating beside it. On a computer it always fits the window: the cover and buttons stay put and the rest scrolls. Contents looks like an episode list, with minutes per chapter, a tick on what you've read and Continue here, and matches how the book is really built."
     },
     {
       "kind": "improved",
-      "title": "Proper e-books over PDFs",
-      "text": "Discover now picks a real e-book over a PDF whenever there is one, so chapters come out right. The Stranger and Fahrenheit 451 now arrive as e-books."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-book-classics-found",
-  "date": "2026-12-16",
-  "title": "More classics to read",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Old classics found under any spelling",
-      "text": "Books by writers whose names are spelled many ways, like Dostoevsky, now find a free copy. White Nights said there was no copy; it now opens Project Gutenberg's White Nights and Other Stories."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-book-search-classics",
-  "date": "2026-12-16",
-  "title": "Book search finds the famous one",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Well-known books first in search",
-      "text": "Searching Books for a translated classic now puts it first. \"The Stranger\" brings up Camus at the top instead of eleventh, under a pile of lesser-known books with the same name."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-book-chapters-blurbs",
-  "date": "2026-12-16",
-  "title": "Tidier books",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Every chapter in Contents",
-      "text": "Books that arrive as PDFs no longer lose chapter headings at the top of a page. The Stranger now lists Part One and Part Two with all eleven chapters, and the printed contents page with its dotted lines is gone."
+      "title": "The right book, in its nicest edition",
+      "text": "Before a book from Discover goes into your library, Lilin reads the file itself and turns away study guides, free samples, books about the book and copies in the wrong language. Real e-books win over PDFs, classics come from Standard Ebooks, Planet eBook or Global Grey, and search puts the famous one first (The Stranger is Camus). Thanks to ebi for the tips."
     },
     {
-      "kind": "fix",
-      "title": "Descriptions in English",
-      "text": "A book whose only description online is in another language no longer shows it. The Stranger had a French one."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-comics-chapter-count",
-  "date": "2026-12-16",
-  "title": "Right chapter count in Comics",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Read count matches the chapter numbers",
-      "text": "The read bar on a series no longer counts side stories, notices and split parts as extra chapters. A series with side stories now says 188 of 191 instead of 194 of 197."
-    }
-  ]
-},
-{
-  "id": "2026-12-16-comics-continue-remove",
-  "date": "2026-12-16",
-  "title": "Tidier Continue reading in Comics",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Remove a comic from Continue reading",
-      "text": "The ⋯ on a Continue reading card in Comics now has Remove from Continue reading. It leaves the row on all your devices, with Undo right after. Your place and history are kept, and the series comes back by itself if you read it again."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-faster-tabs",
-  "date": "2026-12-15",
-  "title": "Faster tab switching",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Comics and Discover open faster",
-      "text": "Going back to Comics no longer rebuilds the whole page each time, and it stopped redrawing itself every few seconds while you looked at it. Rows further down the page only get drawn when you scroll near them, and Discover's rows measure themselves in one go. Switching tabs is quicker, most of all on phones."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-books-pick-week",
-  "date": "2026-12-15",
-  "title": "A fuller pick of the week",
-  "items": [
-    {
       "kind": "improved",
-      "title": "Pick of the week fills its card",
-      "text": "On wide screens the Pick of the week card in Books has a bigger cover and a row of the week's other well-rated books along the bottom, so it no longer leaves an empty block next to the Top 10."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-book-styling",
-  "date": "2026-12-15",
-  "title": "Books look the way they were made",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Books keep their own look",
-      "text": "The reader now keeps how a book lays out its text: bullet lists with hanging indents, centred lines, small capitals, italic titles, indented quotes, smaller notes and pictures at their proper size. Your font, size, spacing and theme still apply."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-readd-removed-book",
-  "date": "2026-12-15",
-  "title": "Getting a removed book back",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Removed books can be added again",
-      "text": "After you removed a book, Discover still thought it was in your library, so opening it tried to read a book that was gone. Now it looks for a copy again and you can add it right back."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-book-sheet-layout",
-  "date": "2026-12-15",
-  "title": "Book pages, rearranged",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Book pages laid out like Comics",
-      "text": "A book's page now reads like a comic's: cover on the left, the title with ★ rating, year and length right beside it, and the buttons under them. Genres sit above the blurb, the page takes a colour from the book's cover, and the empty picture band on top is smaller. On phones the cover sits small beside the title and the buttons fill the width."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-pdf-cleaner",
-  "date": "2026-12-15",
-  "title": "Cleaner PDF books",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "PDFs convert with fewer mistakes",
-      "text": "When a PDF book is turned into a normal book, Lilin now checks words against an English dictionary: compound words keep their hyphen, words split in half are joined again, scrambled accents like \"Bьlow\" become \"Bülow\", and common scanning misreads like \"lnfluence\" are fixed. Books still come as real EPUBs first whenever one exists."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-book-cleanup",
-  "date": "2026-12-15",
-  "title": "Tidier books",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Typos and hyphens fixed in library books",
-      "text": "Went through every book in Books. Scanning typos are fixed in The Bell Jar, Mein Kampf and How to Win Friends (\"vou\" is \"you\" again), words like \"twenty-five\" and \"blue-eyed\" keep their hyphen in books that came from PDFs, and How to Win Friends lists its contents page as Contents. Your place in each book is kept."
+      "title": "Better blurbs, covers and PDFs",
+      "text": "Blurbs now come from Wikipedia, Standard Ebooks' editors or the publisher, in English and without link code. Covers are the publisher's own art instead of scans, and writers have their usual English names. PDFs turn into proper e-books by themselves, with split words, hyphens and accents fixed, and every book keeps its own lists, small capitals and centred lines."
     },
-    {
-      "kind": "fix",
-      "title": "Cleaner book details",
-      "text": "Mein Kampf shows a real description and rating instead of a file size, and Sunrise on the Reaping shows it's book 5 of The Hunger Games."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-book-tags",
-  "date": "2026-12-15",
-  "title": "Cleaner book tags",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Book tags in one language",
-      "text": "The tags under a book's description no longer repeat themselves in Spanish, French and Dutch. You see the English ones, each once."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-pdf-to-epub",
-  "date": "2026-12-15",
-  "title": "PDF books turn into proper books",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "PDFs become EPUBs",
-      "text": "PDF books in Books are now turned into EPUBs by themselves, so they open in the reader like any other book: text that fits your screen, your font size, chapters in Contents and your place kept. Scanned PDFs (pictures of pages) stay as they are."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-continue-reading-few",
-  "date": "2026-12-15",
-  "title": "Continue reading fits better",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Bigger cards for one or two books",
-      "text": "When you're reading just one or two books, Continue reading on a computer shows them as big cards with the cover, a Continue button and a soft glow in the book's colours, so the row no longer looks half empty."
-    },
-    {
-      "kind": "new",
-      "title": "Show all in Continue reading",
-      "text": "With more than six books on the go, Continue reading shows the six you opened last and a Show all button for the rest."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-reading-card",
-  "date": "2026-12-15",
-  "title": "A new reading streak card",
-  "items": [
     {
       "kind": "improved",
       "title": "Your reading streak, redrawn",
-      "text": "The streak card on Books and Comics got a new look: a big streak number, today and this week at a glance, and your week drawn as a line with today marked, so you can see which days you read."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-comics-popular-type",
-  "date": "2026-12-15",
-  "title": "Comics rows follow the type",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Popular on Lilin shows only the type you picked",
-      "text": "On the Manga, Manhwa or Manhua tab in Comics, the Popular on Lilin row now only shows that type. All still shows everything."
+      "text": "The streak card got a new look: a big streak number, today and this week at a glance, and your week drawn as a line. Books and Comics each have their own card now, so comics time stays on Comics."
     },
     {
       "kind": "fix",
-      "title": "Your rows follow the type too",
-      "text": "Continue reading, Following and your week now also stick to the type tab you're on, so manga no longer shows up on Manhwa."
+      "title": "Smaller fixes in Books",
+      "text": "Books fits phone screens without sliding sideways or opening zoomed out, scroll mode takes taps at the edges, PDFs from Discover open, removed books can be added again, tags show once in English, and scanning typos in library books are fixed."
     }
-  ]
+  ],
+  "push": false
 },
 {
-  "id": "2026-12-15-books-no-title",
-  "date": "2026-12-15",
-  "title": "Tidier Books and Comics pages",
+  "id": "2026-12-16-comics",
+  "date": "2026-12-16",
+  "title": "Comics, levelled up",
   "items": [
     {
-      "kind": "improved",
-      "title": "No big Books title",
-      "text": "The Books tab no longer repeats a big Books title at the top, so your books start higher up. The Beta note now sits on one line."
+      "kind": "new",
+      "title": "A front page worth opening",
+      "text": "Comics opens like a magazine: a cover story that takes turns between manga, manhwa and manhua, Trending this week with number 1 up big, and Latest updates where tapping the chapter number starts reading. New rows go by mood (Comfy reads, Heavy reads, Revenge arc, Survive this, Second chance) and Read it in one sitting picks short finished series. The All, Manga, Manhwa and Manhua switch now filters every row."
     },
-    {
-      "kind": "improved",
-      "title": "No big Comics title",
-      "text": "The Comics tab no longer shows a big Comics title at the top either; the type switch and settings now start the page."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-book-page-backdrop",
-  "date": "2026-12-15",
-  "title": "Book pages with a backdrop",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Book pages look like film pages",
-      "text": "Opening a book now looks like opening a film or show: on a computer it pops out as a panel over the page, with the cover blown up as a picture across the top and the title and buttons over it. Click outside it to close. On phones the cover fills the top of the page."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-book-contents",
-  "date": "2026-12-15",
-  "title": "A nicer contents list",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Book contents look like an episode list",
-      "text": "A book's Contents now looks like a show's episode list: big chapter numbers, how many minutes each chapter takes, chapters you've read dimmed with a tick and the one you're in highlighted with Continue here. A strip on top shows how far through you are. Covers, copyright pages and the like sit small at the ends, and Part One, Part Two… split the list."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-book-covers",
-  "date": "2026-12-15",
-  "title": "Proper book covers",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Book covers from Discover look right",
-      "text": "Books you got from Discover sometimes showed a scanned library copy as their cover. They now show the publisher's cover like everything else."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-books-explore",
-  "date": "2026-12-15",
-  "title": "A calmer Books tab",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Discover in Books has a new look",
-      "text": "Books Discover is laid out like a bookshop's front table: this week's most read books in a row you can slide through, a pick of the week next to the all-time Top 10, collections shown as fanned-out covers, and every genre as a button."
-    },
-    {
-      "kind": "improved",
-      "title": "Your library has shelves",
-      "text": "Your books show the same framed covers, with how far you've read under each. Filter by Reading, Not started or Finished, and series show up as a stack of covers."
-    },
-    {
-      "kind": "fix",
-      "title": "The Top 10 of all time shows again",
-      "text": "Open Library often timed out on the all-time chart, so Books Discover showed the pick of the week on its own. It now asks in a lighter way and answers in about a second."
-    },
-    {
-      "kind": "fix",
-      "title": "Show more and More buttons sit where they should",
-      "text": "The Show more button under search results and genre lists is centred again, and the More link under a book's description no longer has a big gap around it."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-wrong-film-subtitles",
-  "date": "2026-12-15",
-  "title": "Right subtitles, and 4K straight away",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Subtitles from another film are caught and swapped",
-      "text": "Some subtitle downloads are filed under the wrong film, so you could get another film’s lines. Lilin now checks every downloaded subtitle language against the video’s own subtitles, removes a file that belongs to another film, never picks that upload again and fetches the next one."
-    },
-    {
-      "kind": "fix",
-      "title": "4K TVs start 4K films in 4K",
-      "text": "A first watch on a 4K TV could start on a 1080p copy and switch to 4K later. If the 4K copy can download fast enough to play straight away, it now starts in 4K."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-bridge-stream-fit",
-  "date": "2026-12-15",
-  "title": "4K films on a slower connection",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Films your browser can't play directly no longer freeze on a slow connection",
-      "text": "When a browser can't play a film's video itself (often 4K files), Lilin plays it through a stream while it gets a copy ready. That stream was always 1080p, even on a connection too slow for it. It now picks a size your connection can carry, and steps down straight away if it still freezes."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-delayed-film-dates",
-  "date": "2026-12-15",
-  "title": "Right dates for delayed films",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Delayed films show their real release date",
-      "text": "When a film gets pushed back, one country sometimes keeps the old date in the film database, and Lilin showed that one. It now goes by the date nearly every country agrees on, so The Hunt for Gollum says December 2027 instead of this week."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-room-slow-line",
-  "date": "2026-12-15",
-  "title": "Watch Together on a slow connection",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "A slow connection no longer keeps freezing in Watch Together",
-      "text": "If your video keeps freezing in a Watch Together room on Safari (iPhone, iPad, Mac), Lilin now switches just you to a lighter stream of the same video at the same second. The room keeps playing for everyone else."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-room-guests-continue",
-  "date": "2026-12-15",
-  "title": "Watch Together keeps your place",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Watched in someone's room? It's in your Continue watching",
-      "text": "Joining someone else's Watch Together room now adds the film or episode to your own library, so when the room ends it waits in Continue watching right where you stopped."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-comics-front-page",
-  "date": "2026-12-15",
-  "title": "A tidier Comics page, with moods and your week",
-  "items": [
     {
       "kind": "new",
       "title": "Your week",
-      "text": "Follow a series and Comics guesses which day it usually comes out. Under Following, Your week shows Monday to Sunday with each series on its day, lit once this week's chapter is out, and the series itself says \"Usually out Thursdays\"."
+      "text": "Follow a series and Comics works out which day it usually comes out. Your week shows Monday to Sunday with each series on its day, lit once this week's chapter is out, and series you read or follow show your place right on the charts."
     },
     {
       "kind": "new",
-      "title": "Reading moods",
-      "text": "New rows by feeling instead of genre: Comfy reads, Heavy reads, Revenge arc, Survive this and Second chance. The genres are still under Browse."
+      "title": "Series pages with colour",
+      "text": "A series page takes its colours from the cover. Chapters are a grid of numbered tiles with your next one ringed, a strip above them lets you drag to any chapter, and you can see who else on Lilin reads it and where they are. Every series shows its score, year and a proper description."
     },
     {
       "kind": "new",
-      "title": "Read it in one sitting",
-      "text": "A row of finished, well-loved series under 50 chapters, for when you want a whole story in one evening."
+      "title": "Thumbs up and Popular on Lilin",
+      "text": "Comics get thumbs like films and shows. Liked comics show on your profile, a Popular on Lilin row shows what people here like and read, and a thumbs down keeps a series off your front page."
+    },
+    {
+      "kind": "new",
+      "title": "Offline your way, and on your e-reader",
+      "text": "The Offline button keeps the next 5, 10 or 25 chapters, or all of them, and shows how much space they take. Offline, your chapters sit under their series and the reader goes on to the next saved one. The e-reader icon on a series makes an EPUB of up to 30 chapters for a Kobo, PocketBook or Kindle."
     },
     {
       "kind": "improved",
-      "title": "Yours first",
-      "text": "Continue reading, Following and Popular on Lilin now come before the charts. Popular on Asura Scans is gone from All (it was the same series as Trending), and the big streak card is now one slim line that only shows up once you've read something."
-    },
-    {
-      "kind": "improved",
-      "title": "Quieter covers, clearer names",
-      "text": "Covers no longer each carry a MANHWA tag: the type is a small coloured dot under the title, and only on All. Series without an English title show their English name instead of romanized Korean or Japanese, and odd capitals are fixed. Finished series show their score."
+      "title": "Continue reading, tidied",
+      "text": "Tap a series' name in Continue reading to open its page, or its cover to pick up where you left off. The ⋯ menu removes a series from the row, with Undo."
     },
     {
       "kind": "fix",
-      "title": "Latest updates in order",
-      "text": "Latest updates now lists the newest chapter first. A cover story whose picture is too small for a wide screen shows the sharp cover instead of blurry pixels, and the cover story counter just says 2 / 6."
+      "title": "Smaller fixes in Comics",
+      "text": "Comics fits phone screens, the reader's cog menu and Narrow width work on phones, speech bubbles at the page edge stay whole, a slow next chapter tries again by itself, read counts skip side stories, rows count 01, 02, 03 again, and switching back to Comics is faster."
     }
-  ]
+  ],
+  "push": false
 },
 {
-  "id": "2026-12-15-player-episodes",
-  "date": "2026-12-15",
-  "title": "Jump between episodes in the player",
+  "id": "2026-12-16-watching",
+  "date": "2026-12-16",
+  "title": "Sharper, smoother watching",
   "items": [
     {
       "kind": "new",
       "title": "Episodes in the player",
-      "text": "While a show plays, the new Episodes button next to the settings cog (or the E key) opens every season and episode with its picture, name and description. Tap one to jump straight to it. Episodes you haven't reached yet keep their picture and description hidden if you have spoiler protection on."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-best-copy-first",
-  "date": "2026-12-15",
-  "title": "The best picture from the start",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Films start in their best copy",
-      "text": "When you start a film that isn't on Lilin yet, it now picks the sharpest copy your screen can show and your connection can carry, straight away, instead of a quick lighter copy first. A 4K screen or TV gets 4K, a 1080p screen gets the best 1080p, and a slow connection gets a copy that plays smoothly."
+      "text": "While a show plays, the Episodes button next to the cog (or the E key) opens every season and episode with its picture and description. Tap one to jump straight there. With spoiler protection on, episodes you haven't reached keep theirs hidden."
     },
     {
       "kind": "improved",
-      "title": "TVs get 4K",
-      "text": "When a film plays on a TV and it's only here in 1080p or lower, Lilin now fetches a 4K copy in the background. The TV plays it from then on."
-    }
-  ]
-},
-{
-  "id": "2026-12-15-comics-trending-rows",
-  "date": "2026-12-15",
-  "title": "Tidier Trending in Comics",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "No lone card in Trending",
-      "text": "Trending this week in Comics now shows more series and always ends on a full row, reaching down as far as the lists beside it, instead of leaving one card alone on the last line."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-sharper-films",
-  "date": "2026-12-14",
-  "title": "Sharper films on big screens",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Quality on the TV",
-      "text": "In the TV app, press Down while a film plays: next to subtitles and audio there's now Quality. Pick another copy of the film (like 4K or 1080p) and it carries on from the same spot, or choose Get a sharper copy to have a better one downloaded."
+      "title": "The best picture from the start",
+      "text": "A film that isn't on Lilin yet now starts in the sharpest copy your screen and connection can handle, instead of a quick lighter one first. TVs get 4K, soft-looking films get a sharper copy in the background, and the TV app has a Quality menu (press Down while it plays). Shows now download in proper Blu-ray quality too."
     },
     {
       "kind": "improved",
-      "title": "Sharper copies of small films",
-      "text": "Some films are here only as a very small copy that looks soft on a TV. When you play one on a TV, Lilin now finds a sharper copy in the background, and it plays from next time. On a computer, the player's Quality menu offers Get a sharper copy for these films too, even on a 1080p screen."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-subtitle-fixes",
-  "date": "2026-12-14",
-  "title": "Subtitle fixes",
-  "items": [
+      "title": "Watch Together holds up",
+      "text": "If a room keeps freezing for you, Lilin moves just you to a lighter stream, in every browser, and the Quality menu works on every screen. Rooms no longer kick you out when Lilin updates, and whatever you watched in someone's room waits in your own Continue watching."
+    },
     {
-      "kind": "fix",
-      "title": "Plain English on Korean shows",
-      "text": "Some Korean shows (Dead-End Job, Love Next Door, The Remarried Empress) only had the English subtitles for deaf and hard of hearing, with [door opens] and similar notes. They now have the plain English subtitles, and the other version is still there to pick."
+      "kind": "improved",
+      "title": "Subtitles you can trust",
+      "text": "Subtitles that belong to another film are caught and swapped. With an anime's English dub on, the subtitles match what the dub says. Subtitles now show on the TV when you cast with AirPlay or Chromecast, and they catch up within seconds when you skip ahead in something still downloading."
     },
     {
       "kind": "fix",
-      "title": "Real English subtitles for K-ON! episode 1",
-      "text": "K-ON! episode 1 only had a machine translation in English. It now has proper fansub subtitles, timed to the episode."
+      "title": "Smaller fixes for watching",
+      "text": "Episodes you already have stay playable while the next ones download, Continue watching updates by itself, anime keeps its English dub after a better copy arrives, films your browser can't play directly no longer freeze on a slow connection, and delayed films show their real release date."
     }
-  ]
+  ],
+  "push": false
 },
 {
-  "id": "2026-12-14-dub-captions",
-  "date": "2026-12-14",
-  "title": "Dub subtitles",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Subtitles that match the dub",
-      "text": "With an anime's English dub on, English subtitles now follow what the dub actually says instead of the translation of the Japanese, when Lilin has captions made for the dub. Switch back to Japanese and the usual subtitles come back."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-phone-download-sheet",
-  "date": "2026-12-14",
-  "title": "A new Download to phone",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Pick a size, press one button",
-      "text": "Download to phone is redesigned: tap the size you want (Standard is recommended), then one big button makes your copy, shows how far along it is with the time left, and turns into Download when it's done. Each size shows whether your copy is ready, being made or waiting in line."
-    },
-    {
-      "kind": "new",
-      "title": "Cancel a copy",
-      "text": "Changed your mind? A copy being made or waiting in line now has Cancel."
-    },
-    {
-      "kind": "fix",
-      "title": "Right words for dubbed copies",
-      "text": "The 1080p size no longer says subtitles are drawn in when you've picked Dub, and a size waiting in line keeps showing how big it will be."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-phone-downloads-smoother",
-  "date": "2026-12-14",
-  "title": "Download to phone, smoother",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "See where you are in line",
-      "text": "Phone copies waiting to be made now say how many are before them, and the one being made shows about how many minutes are left. When several people ask at once, Lilin takes turns between them, so one person's whole season no longer holds up someone else's single episode."
-    },
-    {
-      "kind": "new",
-      "title": "Ask on a computer, download on your phone",
-      "text": "On a computer, a ready phone copy has a To my phone button. It shows a code: point your phone's camera at it and the copy downloads straight to the phone, no signing in there."
-    },
-    {
-      "kind": "improved",
-      "title": "Find your download",
-      "text": "After you tap Download, Lilin tells you where the file goes on your phone (Files on an iPhone, Downloads on Android) and how to open it."
-    },
-    {
-      "kind": "fix",
-      "title": "Copies that went missing can be made again",
-      "text": "A copy that failed, or was cleared off the server to make room, now has a Make again button that keeps your size and Dub/Sub choice. Failures say what went wrong in plain words."
-    },
-    {
-      "kind": "fix",
-      "title": "Dub copies stay dubbed",
-      "text": "A dubbed phone copy that was still being made when Lilin updated could come out in the original language. It now stays dubbed, and updates no longer interrupt or double up copies being made."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-cover-mix",
-  "date": "2026-12-14",
-  "title": "Comics cover story mixes all three types",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Cover story takes turns on All",
-      "text": "On the Comics front page with All picked, the big cover story at the top now takes turns between manga, manhwa and manhua instead of showing only manhwa."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-dub-after-upgrade",
-  "date": "2026-12-14",
-  "title": "Anime keeps its English dub after a better copy arrives",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "English dub comes back after an upgrade",
-      "text": "When an anime episode was swapped for a better copy, its English audio could get lost along the way. Lilin now fetches the dub again for those episodes, so English shows up in the Audio menu and in phone downloads."
-    },
-    {
-      "kind": "fix",
-      "title": "Dubbed copies picked first",
-      "text": "If you asked for an anime dubbed and an episode has two copies, Lilin now plays and downloads the one with English audio."
-    },
-    {
-      "kind": "improved",
-      "title": "Dub or Sub when you download anime",
-      "text": "Download to phone now has a Dub / Sub switch on anime with an English dub. Dub gives you English audio with nothing drawn over the picture (the original audio comes along as a second track). Sub gives you the original audio with English subtitles burned in. It starts on what you picked for that anime before, and remembers what you choose."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-own-streak",
-  "date": "2026-12-14",
-  "title": "Comics get their own reading streak",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Comics time stays on the Comics tab",
-      "text": "The streak card on Books now only counts time spent in books. Comics has its own card under Continue reading, with your streak, minutes today, this week, chapters this year and Your year in comics."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-trending-first",
-  "date": "2026-12-14",
-  "title": "Comics: Trending this week up front",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "One Trending row with a type switch",
-      "text": "Trending manga, Trending manhwa and Trending manhua are now one row on Comics, with a Manga | Manhwa | Manhua switch."
-    },
-    {
-      "kind": "new",
-      "title": "Jump straight to a new chapter",
-      "text": "In Latest updates, tap the chapter number to start reading it. The cover and title still open the series."
-    },
-    {
-      "kind": "new",
-      "title": "Your place on the charts",
-      "text": "Series you're reading or following show it on Trending and the rows: \"Reading · Chapter 40\" or \"Following · 3 new\"."
-    },
-    {
-      "kind": "fix",
-      "title": "Genre covers on the Comics page load",
-      "text": "The genre blocks near the bottom of Comics could stay as empty grey boxes. Their covers now load ahead of time, and each genre shows different series instead of the same hit three times."
-    },
-    {
-      "kind": "improved",
-      "title": "Less repetition on the Comics page",
-      "text": "The cover story now picks series outside this week's top 10, rows further down show the top 10 last, and the big genre blocks skip genres that already have a row."
-    },
-    {
-      "kind": "improved",
-      "title": "Trending this week leads the Comics page",
-      "text": "The big section under the cover story now shows what's trending this week: number 1 as a large card with its description, then the rest of the top 10. Latest updates moved into the list beside it, with the newest chapter and when it came out, and Everything | Following still works there."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-iphone-no-zoom",
-  "date": "2026-12-14",
-  "title": "No more zoomed-in pages on iPhone",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Pages stay at normal size after typing",
-      "text": "On iPhone and iPad, tapping a search or filter box could zoom the whole page in and leave it that way, with text cut off at the sides. Lilin now stays at its normal size. You can still pinch to zoom."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-hide-manga",
-  "date": "2026-12-14",
-  "title": "Hide manga on your profile",
+  "id": "2026-12-16-privacy",
+  "date": "2026-12-16",
+  "title": "Your privacy and devices",
   "items": [
     {
       "kind": "new",
-      "title": "Switch off the Manga part",
-      "text": "Edit profile → Anime lists → Show on your profile now has a Manga switch. Turn it off and the manga numbers, favourites and list leave your profile; the anime part stays."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-blurb-score",
-  "date": "2026-12-14",
-  "title": "Cleaner blurbs, scores on more series",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "More on every long description",
-      "text": "A series description that runs past a few lines now always has More to open it. Links, shop lists and other names some sites tack on at the end are left out."
-    },
-    {
-      "kind": "improved",
-      "title": "Score and year for more manhwa and manhua",
-      "text": "Series that go by another name elsewhere (Nanhao And Shangfeng is Nan Hao Shang Feng on AniList) now find their star score and year too."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-bubbles-edge",
-  "date": "2026-12-14",
-  "title": "Speech bubbles at the page edge",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Bubbles no longer cut off",
-      "text": "Manga pages in the comics reader have their white print margins trimmed so the art fills the screen. That trim sometimes cut into speech bubbles that hang past the panel into the margin. Now it stops at the first bit of ink, so bubbles and their text stay whole."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-reader-width-phone",
-  "date": "2026-12-14",
-  "title": "Page width works on phones",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Narrow page width on phones",
-      "text": "In the comics reader's cog menu, Narrow now really leaves a margin on both sides on a phone, and changing the width keeps you on the page you were reading instead of jumping back to the start. Full is only offered on bigger screens, since Fit already fills a phone."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-reader-settings-fit",
-  "date": "2026-12-14",
-  "title": "Reader settings fit on phones",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Reading settings stay on screen",
-      "text": "The cog menu in the comics reader no longer runs off the right edge on phones: every button (Automatic, Faster and the rest) fits, and the menu is solid so the page behind doesn't show through."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-score-year",
-  "date": "2026-12-14",
-  "title": "Every series shows its score and year",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Score and year next to the cover",
-      "text": "Every series in Comics now shows its star score and the year it started under the name, the same way on every site. Lines like \"Rank: #13 · Rating: 9.67 · Bookmarks: 58.1K\" no longer sit at the top of the description."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-other-names",
-  "date": "2026-12-14",
-  "title": "Series under another name",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Comics keep the name you tapped",
-      "text": "Some series go by a different name on the site we read them from (Shadow of the Supreme is Childhood Friend of the Zenith there). Opening one from the charts now keeps the name, cover and description you tapped, with the other name in small text under it, and the page no longer jumps while it loads, so it no longer looks like the wrong series opened."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-popular-cards",
-  "date": "2026-12-14",
-  "title": "Popular on Lilin in Comics, tidied",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Popular on Lilin in Comics looks like the one for films and shows",
-      "text": "The Popular on Lilin row in Comics now uses the same cards as Discover: a plain cover, the title, and the faces of who liked or read it with a short line under. Rows in Comics also fade out at the edge instead of cutting a cover in half."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-tiles",
-  "date": "2026-12-14",
-  "title": "Chapter tiles",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Chapters as tiles",
-      "text": "Chapters now show as a grid of small numbered tiles instead of a long list, so a whole series fits on one screen. Read chapters are filled in, a thin line shows how far into a chapter you are, and your next chapter has a ring around it. The button next to sort switches to the list, with chapter titles and dates, and Lilin remembers which you like."
-    },
-    {
-      "kind": "improved",
-      "title": "Tidier top of a comic's page",
-      "text": "A comic's rating and year now sit under the author next to the cover instead of at the start of the description. The thumbs moved into the row with Follow and Offline, and once you scroll down, the Continue button at the bottom also shows which page you're on."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-page-trim",
-  "date": "2026-12-14",
-  "title": "Shorter comic pages",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Less clutter on a comic's page",
-      "text": "Other copies of a comic now hide behind one \"5 other copies\" link instead of filling the screen. Descriptions skip their long lists of alternative names, chapters called \"Ch. 33 - Letter 33\" just say \"Ch. 33\", and the translation group only shows on chapters where it differs from the rest. The chapter strip shows up properly now, and genres stay in one row you can swipe."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-top-search",
-  "date": "2026-12-14",
-  "title": "Search comics from the top",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "The search at the top finds comics on the Comics tab",
-      "text": "On the Comics tab, the search at the top of the screen now looks for manga, manhwa and manhua, and the results show right on the page. That replaces the second search box that used to be there. Want films and shows too? Tap Search all of Lilin above the results."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-manga-lists",
-  "date": "2026-12-14",
-  "title": "Your manga from MyAnimeList and AniList",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Manga on your profile",
-      "text": "If you've linked MyAnimeList or AniList, your manga list now shows on your profile too, under your anime: what you're reading, what you finished lately, your favourites and a few numbers. Show my full list covers your manga as well."
+      "title": "Choose what you share",
+      "text": "You → Privacy gathers it all: who sees your profile, hidden titles, whether your activity is shared, whether you show up under Right now and whether your Watch Together rooms are listed."
     },
     {
       "kind": "new",
-      "title": "Your manga comes into Comics",
-      "text": "Lilin looks for the manga on your list in Comics. Where it finds one, your place comes over (Continue reading picks up at the next chapter), what you're reading now gets followed, and favourites and 10/10 scores become a thumbs up. It never moves you backwards or changes a thumb you gave here yourself. It runs in the background, so a long list takes a while."
-    },
-    {
-      "kind": "new",
-      "title": "Your anime scores come too",
-      "text": "Scores on your anime list now show as stars on the shows and films Lilin has (10 is five stars). Stars you gave here yourself stay as they are, and unlinking takes the imported ones away again."
-    },
-    {
-      "kind": "improved",
-      "title": "Your lists count in your reading numbers",
-      "text": "The chapters, manga, manhwa and manhua numbers on your profile now include what your lists say you've read, without counting anything twice."
+      "title": "Sign out one device",
+      "text": "You → Account → Signed in on has a Sign out button on every other phone, browser and TV, so you can end just the one you don't use any more."
     }
-  ]
+  ],
+  "push": false
 },
 {
-  "id": "2026-12-14-comics-colour-strip",
-  "date": "2026-12-14",
-  "title": "Comic pages get colour and a map",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Colours from the cover",
-      "text": "A comic's page now takes its colour from the cover: the glow behind the title, the progress bar and the genre tags all match it. Black-and-white covers get a black-and-white page."
-    },
-    {
-      "kind": "new",
-      "title": "A strip of every chapter",
-      "text": "Above the chapter list there's a strip with one mark per chapter, oldest to newest. Chapters you've read light up, a small dot shows the ones saved on your device and an arrow shows where you are. Drag along it to find a chapter and let go to jump the list there."
-    },
-    {
-      "kind": "new",
-      "title": "See who else is reading",
-      "text": "Under the buttons you can see who else on Lilin reads the same comic and which chapter they're on. Tap the line to see everyone. Their faces also sit on the chapter strip where they are."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-front-phone",
-  "date": "2026-12-14",
-  "title": "Comics front page on phones",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "A tidier Comics front page on phones",
-      "text": "On phones, the big comic at the top of Comics now takes up about half the screen, so you can see the next row underneath. It shows the real cover next to the title instead of a blurry close-up. Short bars along the top show which comic you're on; swipe to see the next one. Search and reading settings share one row, and All, Manga, Manhwa and Manhua fit on one line."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-page-phone",
-  "date": "2026-12-14",
-  "title": "Comic pages, tidied",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Tidier comic pages on phones",
-      "text": "A comic's page fits a phone screen better. The cover sits next to the title instead of above it, and the badge no longer covers the author's name. Continue fills the width, with a bar under it showing how much you've read and a link to the newest chapter. Follow and offline saving share one row. Genres scroll sideways in one line, the description starts shorter, and once you scroll down to the chapters, Continue waits at the bottom of the screen. Japanese names show first name first, so ASANO Inio becomes Inio Asano."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-likes",
-  "date": "2026-12-14",
-  "title": "Like comics",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Thumbs up on comics",
-      "text": "Comics get the same thumbs as films and shows. Open a series and give it a thumbs up, and you'll see who else on Lilin liked it, with their faces next to it. A thumbs down only you can see, and it keeps that series off your Comics front page."
-    },
-    {
-      "kind": "new",
-      "title": "Liked comics on profiles, Popular on Lilin for comics",
-      "text": "Comics you like now show up in the Liked section of your profile, under your films and shows, and tapping one opens it. The Comics front page has a Popular on Lilin row, like the one for films and shows: series people here liked or have been reading lately, most popular first."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-no-unknown",
-  "date": "2026-12-14",
-  "title": "Tidier chapter lists",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "No more \"Unknown\" under every chapter",
-      "text": "Some comics listed \"Unknown\" next to the date on every chapter, where the translation group's name goes. When a source doesn't know the group, the chapter now just shows its date. Long group names get cut short instead of squeezing the date onto two lines. A comic's page no longer slides sideways on phones: long web links in the description used to push it wider than the screen, and the description now reads as plain text without the raw links."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-phone-fit",
-  "date": "2026-12-14",
-  "title": "Comics fits your phone",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "The Comics page fits your phone screen",
-      "text": "On phones the Comics page was a little wider than the screen, so it slid sideways and you could zoom out. It now fits exactly, and the All, Manga, Manhwa and Manhua bar at the top no longer wobbles up and down when you touch it. The reading style buttons under the cog wrap onto their own line instead of running off the edge."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-scroll-taps",
-  "date": "2026-12-14",
-  "title": "Scroll books and tap too",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Scroll mode in books takes taps",
-      "text": "Prefer scrolling to turning pages? Open the reader's settings and pick Reading: Scroll. You can now also tap the right or left edge to move a screen down or up, and tapping at the end of a chapter goes on to the next one, so you can swipe and tap however you like."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-sideways",
-  "date": "2026-12-14",
-  "title": "Book pages stop sliding sideways",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Book pages stay inside your phone screen",
-      "text": "Opening a book in Books no longer lets the page slide left and right on phones. Long titles, the description and the topic tags now wrap to fit the screen."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-phone-zoom",
-  "date": "2026-12-14",
-  "title": "Books fits your phone again",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Books page fits your phone",
-      "text": "On phones, the Books page no longer opens zoomed out. The Continue reading row was wider than the screen; it now fits and you swipe it sideways instead."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-anime-episodes",
-  "date": "2026-12-14",
-  "title": "Your anime list counts on your profile",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Anime you watched elsewhere counts",
-      "text": "If you've linked MyAnimeList or AniList to your profile, the episodes you've watched there now count in the Episodes number at the top of your profile. Anything you also watched on Lilin is only counted once."
-    },
-    {
-      "kind": "fix",
-      "title": "Big numbers fit their boxes",
-      "text": "Large numbers at the top of your profile, like thousands of episodes, now shrink to fit their box instead of running into the one next to it."
-    },
-    {
-      "kind": "fix",
-      "title": "Category bar fits on phones in every design",
-      "text": "On phones, the All · Films · Shows · Anime · Asian drama · Documentaries bar on Discover no longer squeezes the words into each other in the new designs. It scrolls sideways instead, like it does in PHASE LOCK."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-experiences",
-  "date": "2026-12-14",
-  "title": "Six designs to choose from",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Pick your own Lilin design",
-      "text": "Lilin now comes in six designs, and you choose which one you see: PHASE LOCK (the look you know), Classic (calm and minimal, like Lilin used to be), Cinema (a dark theatre with big posters), Video store (shelves, rental cases and stickers), Magazine (big headlines and feature pages) and Compact (more on screen, every fact in sight). Everything works the same in all of them, and your colour theme comes along. Find them in You → Language and look → Experience. Your pick follows you to every device you sign in on."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-front-page",
-  "date": "2026-12-14",
-  "title": "A new front page for Books",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Books, laid out side by side",
-      "text": "Discover in Books isn't one row under another any more. The week's top books sit next to the Top 10 of all time, Trending has a featured book with its blurb and a genre menu beside it, the big genres share one shelf with tabs down the side, and three short lists pick out series to start, quick reads and older books. In your Library, what you're reading sits next to your reading streak."
-    },
-    {
-      "kind": "improved",
-      "title": "Books and Comics match the rest of Lilin",
-      "text": "Books and Comics now look like the rest of the app: numbered headings, cut-corner covers and buttons, and the same panels and progress meters."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-epub",
-  "date": "2026-12-14",
-  "title": "Comics on your e-reader",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Download chapters as an EPUB",
-      "text": "On a series page, the small e-reader icon next to the chapter sort lets you pick a run of chapters (up to 30) and download them as one EPUB for a Kobo, PocketBook or similar. Manhwa and manhua strips are cut into screen-sized pages at the gaps between panels. On a Kindle, send it with Send to Kindle."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-reading-numbers",
-  "date": "2026-12-14",
-  "title": "Reading on your profile",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Books, manga, manhwa, manhua and chapters in your numbers",
-      "text": "Your profile's numbers can now show books you've finished, how many manga, manhwa and manhua you've read, and comic chapters finished. Pick up to four in Edit profile → Numbers."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-webtoons-scroll",
-  "date": "2026-12-14",
-  "title": "Manhwa and manhua always scroll",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "No more flipping through webtoon strips",
-      "text": "Manhwa and manhua pages are long slices of one strip, so they now always scroll and their reader no longer shows the reading style picker. The style still decides how manga reads. A series whose pages turn out to be strips switches to scrolling by itself, on the same page."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-comics-front-page",
-  "date": "2026-12-14",
-  "title": "Comics has a new front page",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "A front page like a comics magazine",
-      "text": "Comics opens on a big cover story that turns by itself (tap the thumbnails or the arrows to flip), then Latest updates with the last three chapters under each series, Trending this week and Finished series on the side, and a row for everything you follow. Tap Start reading to jump straight into chapter 1."
-    },
-    {
-      "kind": "new",
-      "title": "Browse by type and genre",
-      "text": "At the bottom of Comics: pick manga, manhwa or manhua from their own cards, see the most read series in each big genre, or open any genre from the contents list."
-    },
-    {
-      "kind": "new",
-      "title": "Your reader's card",
-      "text": "A little card at the end of the page shows what you're reading, where you are and how many new chapters are waiting. Latest updates can also show only the series you follow."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-reading-revamp",
-  "date": "2026-12-14",
-  "title": "Books and Comics: a much better way to read",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Turn the page like a book",
-      "text": "Books open as pages now: tap the right side or swipe to turn, the left side to go back, the middle for the controls. On a wide screen you get two pages side by side. Prefer scrolling? Aa → Reading → Scroll."
-    },
-    {
-      "kind": "new",
-      "title": "Minutes left, at your pace",
-      "text": "The bottom of the page says how many minutes are left in the chapter, worked out from how fast you read. Contents shows roughly how long the whole book has left."
-    },
-    {
-      "kind": "new",
-      "title": "Look up a word",
-      "text": "Press and hold a word (or double-click it on a computer) to see what it means. Reading in English with Lilin in Swedish? You also get the Swedish word."
-    },
-    {
-      "kind": "new",
-      "title": "Highlights and notes",
-      "text": "Pick a colour to highlight a line, or add a note. They’re all under Contents → Highlights and in Your highlights on the Books tab."
-    },
-    {
-      "kind": "new",
-      "title": "Who’s this?",
-      "text": "Press and hold a character’s name to see where they first showed up and how often they come up. It only looks at what you’ve read, so nothing gets spoiled."
-    },
-    {
-      "kind": "new",
-      "title": "Where you left off",
-      "text": "Come back to a book after a few days and the last lines you read show up first, so you remember where you were."
-    },
-    {
-      "kind": "new",
-      "title": "Read aloud",
-      "text": "The headphones button reads the book aloud and lights up each sentence as it goes. You can change the speed and the voice, and a sleep timer stops it after a while or at the end of the chapter."
-    },
-    {
-      "kind": "new",
-      "title": "Easier on the eyes",
-      "text": "Aa has more settings now: line spacing, margins, justified text, a font for dyslexia (OpenDyslexic) and a warm light that turns on in the evening."
-    },
-    {
-      "kind": "new",
-      "title": "Read with a friend",
-      "text": "Read with… on a book puts it in a friend’s library. You’ll each see where the other one is, and a note you share shows up for them once they reach that part. Notes from friends further ahead stay hidden."
-    },
-    {
-      "kind": "new",
-      "title": "Streaks and your year in reading",
-      "text": "The Books tab keeps count of your reading days in a row and shows your week. Your year in reading shows the books you finished, your time spent reading and the comics you read most."
-    },
-    {
-      "kind": "new",
-      "title": "Endless scrolling in Comics",
-      "text": "When you scroll, the next chapter loads right under the one you’re on, so you never have to tap Next chapter. The Play button at the bottom scrolls on its own, and you can set the speed in the cog."
-    },
-    {
-      "kind": "new",
-      "title": "Panel by panel",
-      "text": "Turn on Panel by panel in the cog while flipping pages, and each tap zooms to the next panel. That helps a lot on a phone."
-    },
-    {
-      "kind": "new",
-      "title": "Two-page spreads and zoom",
-      "text": "Flipping pages on a wide screen shows two side by side (in the right order for manga), and a wide page gets the screen to itself. Pinch or double-tap to zoom in on a page."
-    },
-    {
-      "kind": "new",
-      "title": "Back where you stopped",
-      "text": "Open a comic you haven’t read in a few days and you get a strip with the last pages you read."
-    },
-    {
-      "kind": "new",
-      "title": "New chapter alerts",
-      "text": "Comics you follow send a notification when a new chapter comes out. You can turn this off under You → Devices and notifications."
-    },
-    {
-      "kind": "new",
-      "title": "Read offline",
-      "text": "Keep offline on a book, or Keep 5 chapters offline on a comic, saves them on your device. They open with no internet too, even from the page Lilin shows when you’re offline."
-    },
-    {
-      "kind": "new",
-      "title": "Quotes on your profile",
-      "text": "Lines you highlight and share with friends show up in a Quotes section on your profile. Only your friends can see it."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-covers",
-  "date": "2026-12-14",
-  "title": "Books: sharper covers",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Real book covers",
-      "text": "Book covers now come from the publisher’s own artwork where it exists, instead of blurry scans. Discover swaps them in as it finds them, so a cover can change the next time you open a list."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-format-first",
-  "date": "2026-12-14",
-  "title": "Books: see the file type first",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "File type before you get a book",
-      "text": "A book in Discover now shows whether its copy is an EPUB or a PDF, under Read now. EPUBs open in Lilin’s reader; PDFs open in the PDF viewer, without text size or themes."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-pdf-read",
-  "date": "2026-12-14",
-  "title": "Books: PDFs open again",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "PDF books open from Discover",
-      "text": "Pressing Read on a Discover book that’s already in your library said Lilin couldn’t read the file when the copy was a PDF. It now opens in the PDF viewer."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-own-library",
-  "date": "2026-12-14",
-  "title": "Books: a library of your own",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Your own book library",
-      "text": "Your Books library now only holds the books you added yourself, not everyone’s. If someone else already has a book you add, it shows up in your library straight away. Remove takes a book out of your library only, so nobody else loses theirs."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-right-copy",
-  "date": "2026-12-14",
-  "title": "Books: the right book from Discover",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Discover gets the book you picked",
-      "text": "Getting a book from Discover could fetch a different book with a similar title and a near-identical author name, like a spin-off instead of the classic. It now checks the author properly and passes over study guides, annotated editions and spin-offs."
-    },
-    {
-      "kind": "fix",
-      "title": "Classics come as clean editions",
-      "text": "Old books like Frankenstein or Pride and Prejudice now come from Project Gutenberg's proofread editions instead of rough scans with broken words. Books you get from Discover also keep the cover and title you saw there."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-cast-subtitles",
-  "date": "2026-12-14",
-  "title": "Subtitles on the TV when you cast",
-  "items": [
-    {
-      "kind": "new",
-      "title": "Subtitles over AirPlay and Chromecast",
-      "text": "With subtitles on, casting to an Apple TV (AirPlay, or Play on TV) or a Chromecast now shows them on the TV too. The TV gets a version with the subtitles drawn into the picture. On an Apple TV you can switch or turn them off while it plays. On a Chromecast, cast again to change them."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-page",
-  "date": "2026-12-14",
-  "title": "Books: a tidier book page",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Book page layout",
-      "text": "A book's page shows how far you've read right under Continue. The description sits next to a numbered chapter list on wider screens, and italics in descriptions now show as italics, not *stars*. The reading-language picker in Discover no longer draws its globe over the language name."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-books-and-comics",
+  "id": "2026-12-14-books-comics",
   "date": "2026-12-14",
   "title": "Lilin was down for a few hours. It came back literate.",
   "items": [
@@ -1657,81 +166,100 @@
     },
     {
       "kind": "new",
-      "title": "A reader for long reads",
-      "text": "Chapters, a contents list, bigger or smaller text, serif or sans-serif, and dark, sepia or light paper. Your place carries over to your other devices. Finding a book can take a moment, so Lilin says what it's doing instead of just staring back at you."
-    },
-    {
-      "kind": "new",
       "title": "Comics",
       "text": "Manga, manhwa and manhua get their own tab. It opens on real charts from Asura Scans and AniList with a Top 10 for each type, plus genres from Isekai to Villainess to Murim, no questions asked. Search looks through several sites at once and shows each series once, from the site that has the most chapters."
     },
     {
       "kind": "new",
-      "title": "Follow a series",
-      "text": "Follow a series and its new chapters download to the server by themselves, with a count of what's new, so they open straight away."
+      "title": "Follow, import, pick up where you left off",
+      "text": "Follow a series and new chapters download by themselves, with a notification when one comes out. Import from Asura brings over your bookmarks and place in every series (your password never comes near Lilin). Leave halfway down a chapter and Lilin brings you back to the same panel, on any device."
     },
     {
       "kind": "new",
-      "title": "Bring your Asura Scans reading",
-      "text": "Import from Asura, behind the cog on the Comics tab, brings over your bookmarks and where you are in every series. Your Asura password never comes anywhere near Lilin."
+      "title": "A reader that feels like a book",
+      "text": "Tap or swipe to turn pages, two side by side on a wide screen, or scroll if you prefer. The bottom says how many minutes are left at your pace, and Aa has fonts, spacing, margins, a dyslexia font and a warm evening light. Come back after a few days and your last lines show first."
     },
     {
       "kind": "new",
-      "title": "Right where you left off",
-      "text": "Continue reading is a wall of covers with your chapter and a progress bar under each. Leave halfway down a long chapter and Lilin brings you back to the same panel, on any device, even after a refresh."
-    },
-    {
-      "kind": "improved",
-      "title": "Pages that behave",
-      "text": "Manhwa and manhua scroll as one long strip, and scanned manga pages have their margins trimmed so panels stop jumping left and right. Chapters a site lists twice show once, and stray uploads numbered far past the real last chapter are ignored."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-phone-full-subs",
-  "date": "2026-12-14",
-  "title": "Full quality phone copies with subtitles",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Full quality with subtitles for anime",
-      "text": "Download to phone on something whose subtitles aren't inside the file (most anime) now offers Full · 1080p: the full picture with the English subtitles drawn in, so they show in your phone's own player. The plain file is still there as Original file, for players that load an .srt."
-    }
-  ]
-},
-{
-  "id": "2026-12-14-phone-app-downloads",
-  "date": "2026-12-14",
-  "title": "Downloads from the iPhone app",
-  "items": [
-    {
-      "kind": "fix",
-      "title": "Download to phone in the home-screen app",
-      "text": "On iPhone, the Lilin app on your home screen couldn't download anything. Download to phone now opens the file in Safari, which saves it to your Files app. Copy link is there too if Safari doesn't open."
-    },
-    {
-      "kind": "improved",
-      "title": "Subtitles on in phone copies",
-      "text": "Phone copies of something in another language (like Japanese anime) now have the English subtitles drawn into the picture, so they show in every player: Files, Photos, Safari, VLC and Windows. Full quality says when its subtitles aren't inside the file, so you know to pick Small or Standard."
+      "title": "Look up, highlight, listen",
+      "text": "Press and hold a word to see what it means, or a character's name to see who they are without spoilers. Highlight lines and add notes. The headphones button reads the book aloud with a sleep timer."
     },
     {
       "kind": "new",
-      "title": "Subtitles as a file",
-      "text": "Download to phone also offers the subtitles as an .srt file, for players that don't show the ones inside the copy (like Windows Media Player: Import subtitle file)."
+      "title": "Comics that flow",
+      "text": "The next chapter loads right under the one you're on, with autoscroll if you want it. Manhwa and manhua always scroll as one strip, manga can go panel by panel or as two-page spreads, and you can pinch to zoom."
+    },
+    {
+      "kind": "new",
+      "title": "Read offline",
+      "text": "Keep a book or a few comic chapters offline and they open without internet, even from the page Lilin shows when you're offline."
+    },
+    {
+      "kind": "new",
+      "title": "Read with a friend",
+      "text": "Read with… puts a book in a friend's library. You each see where the other is, shared notes show up once they reach that part, and lines you share become Quotes on your profile."
+    },
+    {
+      "kind": "new",
+      "title": "Streaks and your year in reading",
+      "text": "The Books tab counts your reading days in a row, and Your year in reading shows the books you finished, your time spent reading and the comics you read most."
     }
-  ]
+  ],
+  "push": false
 },
 {
-  "id": "2026-12-14-phone-while-downloading",
+  "id": "2026-12-14-designs",
   "date": "2026-12-14",
-  "title": "Phone copies of episodes still downloading",
+  "title": "Six designs to choose from",
   "items": [
     {
       "kind": "new",
-      "title": "Download to phone before it's here",
-      "text": "An episode that's still downloading now has Download to phone in its ⋯ menu. Pick Small or Standard and your phone copy is made as soon as the episode arrives; you get a notification when it's ready."
+      "title": "Pick your own Lilin design",
+      "text": "Lilin now comes in six designs, and you choose which one you see: PHASE LOCK (the look you know), Classic (calm and minimal, like Lilin used to be), Cinema (a dark theatre with big posters), Video store (shelves, rental cases and stickers), Magazine (big headlines and feature pages) and Compact (more on screen, every fact in sight). Everything works the same in all of them, and your colour theme comes along. Find them in You → Language and look → Experience. Your pick follows you to every device you sign in on."
     }
-  ]
+  ],
+  "push": false
+},
+{
+  "id": "2026-12-14-lists",
+  "date": "2026-12-14",
+  "title": "Your MyAnimeList and AniList, all of it",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Your manga comes too",
+      "text": "If you've linked MyAnimeList or AniList, your manga list shows on your profile under your anime. Lilin also finds those series in Comics: your place comes over, what you're reading gets followed, and favourites become a thumbs up. Don't want the manga part on your profile? Switch it off in Edit profile → Anime lists."
+    },
+    {
+      "kind": "new",
+      "title": "Scores, episodes and reading in your numbers",
+      "text": "Your anime scores show as stars on Lilin, episodes you watched elsewhere count in your Episodes number (only once), and your profile's numbers can now show books, manga, manhwa, manhua and chapters read. Pick up to four in Edit profile → Numbers."
+    }
+  ],
+  "push": false
+},
+{
+  "id": "2026-12-14-phone",
+  "date": "2026-12-14",
+  "title": "Download to phone, redone",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Pick a size, press one button",
+      "text": "Tap the size you want and one big button makes your copy, shows how far along it is and turns into Download when it's done. Copies waiting in line say how many are before them, Cancel stops one, and Make again brings back a copy that failed or was cleared."
+    },
+    {
+      "kind": "new",
+      "title": "Dub or Sub, with subtitles that always show",
+      "text": "Anime with an English dub gets a Dub / Sub switch. Sub, and anything else in another language, gets the English subtitles drawn into the picture so they show in every player, even in full 1080p. The subtitles also come as an .srt file."
+    },
+    {
+      "kind": "new",
+      "title": "Ask anywhere, download on your phone",
+      "text": "On a computer, To my phone shows a code: point your phone's camera at it and the copy downloads there. Episodes that are still downloading can be queued too, with a notification when your copy is ready. The iPhone home-screen app now downloads through Safari."
+    }
+  ],
+  "push": false
 },
 {
   "id": "2026-12-13-liklok-gone",
@@ -4401,7 +2929,7 @@
     }
   ]
 },
-  {
+{
     "id": "2026-11-20-quieter-toasts",
     "date": "2026-11-20",
     "title": "Quieter, nicer messages",
@@ -4418,7 +2946,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-no-toasts",
     "date": "2026-11-20",
     "title": "Fewer popups",
@@ -4430,7 +2958,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-up-next-while-preparing",
     "date": "2026-11-20",
     "title": "Up next while the next episode is getting ready",
@@ -4442,7 +2970,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-next-episode-watched",
     "date": "2026-11-20",
     "title": "Next episode counts as watched",
@@ -4454,7 +2982,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-white-play-labels",
     "date": "2026-11-20",
     "title": "White Play buttons",
@@ -4466,7 +2994,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-anime-categories",
     "date": "2026-11-20",
     "title": "Anime by kind",
@@ -4478,7 +3006,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-update-notice-waits",
     "date": "2026-11-20",
     "title": "No update notice mid-video",
@@ -4490,7 +3018,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-discover-anime",
     "date": "2026-11-20",
     "title": "Anime in Discover",
@@ -4502,7 +3030,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-page-ratings",
     "date": "2026-11-20",
     "title": "Ratings on every title page",
@@ -4514,7 +3042,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-profile-liked-all",
     "date": "2026-11-20",
     "title": "See everything someone liked",
@@ -4526,7 +3054,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-shared-clips-lite",
     "date": "2026-11-20",
     "title": "Shared clips on slower connections",
@@ -4538,7 +3066,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-letterboxd-match",
     "date": "2026-11-20",
     "title": "Letterboxd films land on the right title",
@@ -4550,7 +3078,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-late-night-scroll",
     "date": "2026-11-20",
     "title": "Discover scrolls smoothly late at night",
@@ -4562,7 +3090,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-tv-apps-identity",
     "date": "2026-11-20",
     "title": "Both TV apps in the new look, and now the same app",
@@ -4589,7 +3117,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-themed-tab-icon",
     "date": "2026-11-20",
     "title": "The tab icon wears your theme",
@@ -4601,7 +3129,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-new-episodes-removed",
     "date": "2026-11-20",
     "title": "New episodes listens to your library",
@@ -4613,7 +3141,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-new-look",
     "date": "2026-11-20",
     "title": "Lilin's new colours and logo",
@@ -4640,7 +3168,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-20-list-links",
     "date": "2026-11-20",
     "title": "Shared lists look good in chats",
@@ -4657,7 +3185,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-homescreen-popup",
     "date": "2026-11-19",
     "title": "Phones: watch from your Home Screen",
@@ -4669,7 +3197,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-watched-episodes",
     "date": "2026-11-19",
     "title": "See which episodes you've watched",
@@ -4681,7 +3209,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-profile-editor",
     "date": "2026-11-19",
     "title": "A cleaner Edit profile",
@@ -4698,7 +3226,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-diary-tidy",
     "date": "2026-11-19",
     "title": "A tidier diary",
@@ -4715,7 +3243,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-svt-locked",
     "date": "2026-11-19",
     "title": "Copy-protected SVT shows download anyway",
@@ -4727,7 +3255,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-signin-look",
     "date": "2026-11-19",
     "title": "A neater sign-in page",
@@ -4739,7 +3267,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-discover-keeps-place",
     "date": "2026-11-19",
     "title": "Discover remembers where you were",
@@ -4756,7 +3284,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-new-logo",
     "date": "2026-11-19",
     "title": "Lilin has a new logo",
@@ -4768,7 +3296,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-credits-card-backdrop",
     "date": "2026-11-19",
     "title": "A richer credits card",
@@ -4780,7 +3308,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-continue-next-episode",
     "date": "2026-11-19",
     "title": "Continue watching keeps the episode you just reached",
@@ -4792,7 +3320,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-tv-credits-4k",
     "date": "2026-11-19",
     "title": "Credits card and 4K switch on the TVs",
@@ -4809,7 +3337,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-tv-adaptive",
     "date": "2026-11-19",
     "title": "Steadier TV apps on slow connections",
@@ -4831,7 +3359,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-credits-mornings-static",
     "date": "2026-11-19",
     "title": "Credits, mornings and channel static",
@@ -4853,7 +3381,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-full-quality-waits-for-sound",
     "date": "2026-11-19",
     "title": "Full quality waits for its sound",
@@ -4865,7 +3393,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-lists-stubs-ghosts",
     "date": "2026-11-19",
     "title": "Lists, ticket stubs and ghost reactions",
@@ -4887,7 +3415,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-play-now-subtitles",
     "date": "2026-11-19",
     "title": "Subtitles while downloading",
@@ -4899,7 +3427,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-play-now-episode-names",
     "date": "2026-11-19",
     "title": "Episode names while downloading",
@@ -4911,7 +3439,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-autoplay-switch",
     "date": "2026-11-19",
     "title": "Autoplay switch in the player",
@@ -4923,7 +3451,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-house-machines-tile",
     "date": "2026-11-19",
     "title": "Tidier House page",
@@ -4936,7 +3464,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-sharp-continue",
     "date": "2026-11-19",
     "title": "Sharper Continue watching",
@@ -4948,7 +3476,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-fullscreen-sub-order",
     "date": "2026-11-19",
     "title": "Subtitles in fullscreen on iPad and iPhone",
@@ -4960,7 +3488,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-film-year-match",
     "date": "2026-11-19",
     "title": "Older films that wouldn’t download",
@@ -4977,7 +3505,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-ipad-fullscreen-button",
     "date": "2026-11-19",
     "title": "Fullscreen button on iPad",
@@ -4989,7 +3517,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-subtitle-menu-split",
     "date": "2026-11-19",
     "title": "A roomier subtitle menu",
@@ -5001,7 +3529,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-player-settings-cog",
     "date": "2026-11-19",
     "title": "A tidier player",
@@ -5018,7 +3546,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-19-ipad-fullscreen",
     "date": "2026-11-19",
     "title": "Fullscreen on iPad",
@@ -5030,7 +3558,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-house-windows",
     "date": "2026-11-18",
     "title": "The House tab sees Windows",
@@ -5043,7 +3571,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-tv-episode-row",
     "date": "2026-11-18",
     "title": "Episodes on the TV show page",
@@ -5055,7 +3583,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-tv-logo-fill",
     "date": "2026-11-18",
     "title": "A nicer wait on the TV",
@@ -5067,7 +3595,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-tv-slow-connection",
     "date": "2026-11-18",
     "title": "TV playback on slower internet",
@@ -5105,7 +3633,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-cinema-recordings",
     "date": "2026-11-18",
     "title": "No surprise cinema recordings",
@@ -5122,7 +3650,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-continue-remove-works",
     "date": "2026-11-18",
     "title": "Removing from Continue watching really works",
@@ -5134,7 +3662,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-tv-apps-play-first",
     "date": "2026-11-18",
     "title": "The TV apps caught up",
@@ -5171,7 +3699,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-auto-quality",
     "date": "2026-11-18",
     "title": "Quality picks itself",
@@ -5188,7 +3716,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-posters-iphone",
     "date": "2026-11-18",
     "title": "Posters are back on iPhone",
@@ -5200,7 +3728,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-whats-new-tabs",
     "date": "2026-11-18",
     "title": "What’s new, sorted",
@@ -5212,7 +3740,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-theme-speaker",
     "date": "2026-11-18",
     "title": "Theme song button moved",
@@ -5224,7 +3752,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-polish",
     "date": "2026-11-18",
     "title": "A smoother, more cinematic Lilin",
@@ -5261,7 +3789,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-start-1080p",
     "date": "2026-11-18",
     "title": "New films start faster, then sharpen",
@@ -5278,7 +3806,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-copies-wait",
     "date": "2026-11-18",
     "title": "Videos you haven’t watched before start smoother",
@@ -5290,7 +3818,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-continue-remove",
     "date": "2026-11-18",
     "title": "Removed from Continue watching stays removed",
@@ -5302,7 +3830,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-phone-depth",
     "date": "2026-11-18",
     "title": "Depth on the big picture on phones",
@@ -5314,7 +3842,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-one-search",
     "date": "2026-11-18",
     "title": "One search button on phones",
@@ -5326,7 +3854,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-18-no-stuck-wait",
     "date": "2026-11-18",
     "title": "No more endless \"Waiting to start\"",
@@ -5343,7 +3871,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-logo-fill",
     "date": "2026-11-17",
     "title": "A nicer wait",
@@ -5355,7 +3883,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-no-right-now",
     "date": "2026-11-17",
     "title": "A calmer Discover",
@@ -5367,7 +3895,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-play-first",
     "date": "2026-11-17",
     "title": "Just press Play",
@@ -5394,7 +3922,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-play-now-steadier",
     "date": "2026-11-17",
     "title": "First watches start sooner",
@@ -5411,7 +3939,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-episodes-from-packs",
     "date": "2026-11-17",
     "title": "More first watches just play",
@@ -5428,7 +3956,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-moment-subs",
     "date": "2026-11-17",
     "title": "Moments subtitles fixed",
@@ -5440,7 +3968,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-half-stars",
     "date": "2026-11-17",
     "title": "Half stars",
@@ -5452,7 +3980,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-letterboxd",
     "date": "2026-11-17",
     "title": "Bring your Letterboxd",
@@ -5469,7 +3997,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-faster-first-watch",
     "date": "2026-11-17",
     "title": "Things that aren't here yet start sooner",
@@ -5486,7 +4014,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-account-page",
     "date": "2026-11-17",
     "title": "A real Account page",
@@ -5498,7 +4026,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-continue-title-link",
     "date": "2026-11-17",
     "title": "Titles in Continue watching open the page",
@@ -5510,7 +4038,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-scan-to-sign-in",
     "date": "2026-11-17",
     "title": "Sign in by scanning a code",
@@ -5522,7 +4050,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-sharper-banners",
     "date": "2026-11-17",
     "title": "Sharper banners",
@@ -5534,7 +4062,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-activity-house",
     "date": "2026-11-17",
     "title": "Activity moved to House",
@@ -5547,7 +4075,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-fresh-hevc",
     "date": "2026-11-17",
     "title": "Just-downloaded films get ready in more browsers",
@@ -5559,7 +4087,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-password-private",
     "date": "2026-11-17",
     "title": "Your password is yours alone",
@@ -5571,7 +4099,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-revamp-2",
     "date": "2026-11-17",
     "title": "Lilin got tidied up",
@@ -5603,7 +4131,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-theme-music",
     "date": "2026-11-17",
     "title": "Theme music",
@@ -5615,7 +4143,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-profile-reload-clips-live",
     "date": "2026-11-17",
     "title": "Profiles stay put, clips arrive by themselves",
@@ -5633,7 +4161,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-fleet-fixes",
     "date": "2026-11-17",
     "title": "A round of fixes",
@@ -5700,7 +4228,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-profiles",
     "date": "2026-11-17",
     "title": "Your own profile",
@@ -5722,7 +4250,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-pack-folder-names",
     "date": "2026-11-17",
     "title": "Posters for more shows",
@@ -5734,7 +4262,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-pick-together",
     "date": "2026-11-17",
     "title": "Pick together",
@@ -5746,7 +4274,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-friend-request-popup",
     "date": "2026-11-17",
     "title": "Friend requests find you",
@@ -5758,7 +4286,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-idea-box-look",
     "date": "2026-11-17",
     "title": "A nicer idea box",
@@ -5776,7 +4304,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-likes-phone",
     "date": "2026-11-17",
     "title": "Likes on phones",
@@ -5788,7 +4316,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-moments",
     "date": "2026-11-17",
     "title": "Moments",
@@ -5800,7 +4328,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-vibes",
     "date": "2026-11-17",
     "title": "Moods",
@@ -5812,7 +4340,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-same-name-films",
     "date": "2026-11-17",
     "title": "Films with the same name",
@@ -5824,7 +4352,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-details",
     "date": "2026-11-17",
     "title": "More details",
@@ -5836,7 +4364,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-livechat",
     "date": "2026-11-17",
     "title": "Chat on live channels",
@@ -5848,7 +4376,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-reviews",
     "date": "2026-11-17",
     "title": "Reviews",
@@ -5865,7 +4393,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-scout",
     "date": "2026-11-17",
     "title": "An idea scout for the owner",
@@ -5878,7 +4406,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-activity-revamp",
     "date": "2026-11-17",
     "title": "A clearer Activity page",
@@ -5897,7 +4425,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-comingsoon",
     "date": "2026-11-17",
     "title": "Coming soon",
@@ -5914,7 +4442,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-friends",
     "date": "2026-11-17",
     "title": "Friends",
@@ -5926,7 +4454,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-friends-restrict",
     "date": "2026-11-17",
     "title": "Restrict people",
@@ -5939,7 +4467,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-smoother-scrolling",
     "date": "2026-11-17",
     "title": "Smoother scrolling",
@@ -5951,7 +4479,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-idea-box",
     "date": "2026-11-17",
     "title": "The idea box",
@@ -5963,7 +4491,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-17-trailer-volume",
     "date": "2026-11-17",
     "title": "Trailer volume",
@@ -5975,7 +4503,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-16-autoplay-asleep",
     "date": "2026-11-16",
     "title": "Fell asleep? Your place is kept",
@@ -5987,7 +4515,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-16-continue-latest",
     "date": "2026-11-16",
     "title": "Continue watching follows your latest episode",
@@ -5999,7 +4527,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-16-clip-editor-rename",
     "date": "2026-11-16",
     "title": "Rename clips in the clip editor",
@@ -6012,7 +4540,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-16-live-tv-fresh",
     "date": "2026-11-16",
     "title": "More on Live TV, and four new channels",
@@ -6039,7 +4567,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-16-play-next-episode",
     "date": "2026-11-16",
     "title": "Pick a show up where you left off",
@@ -6056,7 +4584,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-12-01-wrapped",
     "date": "2026-12-01",
     "push": false,
@@ -6079,7 +4607,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-16-live-subtitles-fix",
     "date": "2026-11-16",
     "push": false,
@@ -6092,7 +4620,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-16-live-subtitles",
     "date": "2026-11-16",
     "title": "Subtitles on Live TV",
@@ -6109,7 +4637,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-16-tab-names",
     "date": "2026-11-16",
     "push": false,
@@ -6123,7 +4651,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-live-tv",
     "date": "2026-11-15",
     "title": "Live TV: channels that are always on",
@@ -6150,7 +4678,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-signin-keeps-email",
     "date": "2026-11-15",
     "title": "A wrong password no longer wipes your email",
@@ -6162,7 +4690,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-subtitle-title-case",
     "date": "2026-11-15",
     "title": "Subtitles stop Capitalising Every Word",
@@ -6174,7 +4702,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-best-quality-streams",
     "date": "2026-11-15",
     "title": "Best Quality picks copies you can watch while they download",
@@ -6186,7 +4714,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-coming-soon-films",
     "date": "2026-11-15",
     "title": "Films that aren't out yet say Coming soon",
@@ -6198,7 +4726,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-player-reconnects",
     "date": "2026-11-15",
     "title": "Videos pick up again after a dropped connection",
@@ -6210,7 +4738,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-play-now-playhead",
     "date": "2026-11-15",
     "title": "Play now jumps ahead and stops freezing",
@@ -6233,7 +4761,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-best-quality-swarm",
     "date": "2026-11-15",
     "title": "Best Quality stops picking six-hour downloads",
@@ -6245,7 +4773,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-trailer-controls",
     "date": "2026-11-15",
     "title": "Trailer controls you can actually see",
@@ -6257,7 +4785,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-15-password-links-close",
     "date": "2026-11-15",
     "title": "Used password links tidy themselves up",
@@ -6270,7 +4798,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-clip-game-events",
     "date": "2026-11-14",
     "title": "Your CS2 moments on the clip timeline",
@@ -6283,7 +4811,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-convert-progress-card",
     "date": "2026-11-14",
     "title": "See how long a copy has left",
@@ -6295,7 +4823,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-convert-survives-restart",
     "date": "2026-11-14",
     "title": "Browser copies keep going through updates",
@@ -6307,7 +4835,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-firefox-smooth",
     "date": "2026-11-14",
     "title": "Smoother in Firefox",
@@ -6319,7 +4847,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-trailer-hd",
     "date": "2026-11-14",
     "title": "Trailers in HD",
@@ -6346,7 +4874,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-delete-cancels",
     "date": "2026-11-14",
     "title": "Deleting a season stops its download",
@@ -6358,7 +4886,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-trailer-stage",
     "date": "2026-11-14",
     "title": "Trailers fit on the screen",
@@ -6370,7 +4898,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-trailer-button",
     "date": "2026-11-14",
     "title": "Trailer button works on computers",
@@ -6382,7 +4910,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-finished-page-updates",
     "date": "2026-11-14",
     "title": "Finished downloads become playable right away",
@@ -6394,7 +4922,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-play-now-start-progress",
     "date": "2026-11-14",
     "title": "Play now shows how long until it starts",
@@ -6406,7 +4934,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-no-stuck-moving",
     "date": "2026-11-14",
     "title": "Big downloads don't stall at the start",
@@ -6418,7 +4946,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-five-tweaks",
     "date": "2026-11-14",
     "title": "Undo, thumbs down that counts, and more",
@@ -6450,7 +4978,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-no-false-text",
     "date": "2026-11-14",
     "title": "No more stray \"false\"",
@@ -6462,7 +4990,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-docs-english-only",
     "date": "2026-11-14",
     "title": "Documentaries in your language",
@@ -6474,7 +5002,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-doc-genres-phone",
     "date": "2026-11-14",
     "title": "Documentaries fit your phone",
@@ -6486,7 +5014,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-removed-card",
     "date": "2026-11-14",
     "title": "A nicer \"Removed from your library\"",
@@ -6498,7 +5026,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-extras-not-versions",
     "date": "2026-11-14",
     "title": "Bonus features aren't extra copies",
@@ -6510,7 +5038,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-film-page-after-prep",
     "date": "2026-11-14",
     "title": "Film pages stay put, X closes once",
@@ -6527,7 +5055,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-delete-while-converting",
     "date": "2026-11-14",
     "title": "Delete works on fresh downloads",
@@ -6539,7 +5067,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-play-now-waits",
     "date": "2026-11-14",
     "title": "Play now shows up when there's something to play",
@@ -6551,7 +5079,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-night-mode-quieter",
     "date": "2026-11-14",
     "title": "Night mode no longer turns the sound up",
@@ -6563,7 +5091,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-member-invites",
     "date": "2026-11-14",
     "title": "Let people you trust invite others",
@@ -6576,7 +5104,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-popular-likes",
     "date": "2026-11-14",
     "title": "Tidier likes on Popular on Lilin",
@@ -6588,7 +5116,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-14-docs-english",
     "date": "2026-11-14",
     "title": "Documentaries in English start with English titles",
@@ -6600,7 +5128,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-cam-gpu",
     "date": "2026-11-13",
     "title": "Clips: adding your camera is about 6x faster",
@@ -6613,7 +5141,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-clip-rendering-hidden",
     "date": "2026-11-13",
     "title": "Clips: edits in progress stay out of the list",
@@ -6626,7 +5154,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-tv-4k-dv",
     "date": "2026-11-13",
     "title": "4K Dolby Vision episodes play on the Samsung TV",
@@ -6638,7 +5166,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-stuck-peek",
     "date": "2026-11-13",
     "title": "Hover cards don't get stuck",
@@ -6650,7 +5178,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-add-icon",
     "date": "2026-11-13",
     "title": "Add button shows its plus",
@@ -6662,7 +5190,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-anime-signs",
     "date": "2026-11-13",
     "title": "Anime signs read properly",
@@ -6674,7 +5202,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-seasons-in-order",
     "date": "2026-11-13",
     "title": "Seasons download in order",
@@ -6686,7 +5214,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-anime-honorifics",
     "date": "2026-11-13",
     "title": "Cleaner anime subtitles",
@@ -6698,7 +5226,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-subtitle-proofread",
     "date": "2026-11-13",
     "title": "Subtitles get proofread",
@@ -6711,7 +5239,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-subtitle-reference",
     "date": "2026-11-13",
     "title": "Subtitles check their spelling of names",
@@ -6723,7 +5251,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-subtitle-names",
     "date": "2026-11-13",
     "title": "Better English subtitles",
@@ -6735,7 +5263,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-13-clip-save-again",
     "date": "2026-11-13",
     "title": "See your camera edits being made",
@@ -6748,7 +5276,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-12-clip-camera",
     "date": "2026-11-12",
     "title": "Put your camera in your clips",
@@ -6761,7 +5289,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-12-fake-downloads",
     "date": "2026-11-12",
     "title": "Fake downloads are swapped out",
@@ -6773,7 +5301,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-12-age-rating-language",
     "date": "2026-11-12",
     "title": "Age ratings in your language",
@@ -6785,7 +5313,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-12-iphone-fullscreen",
     "date": "2026-11-12",
     "title": "Fullscreen on iPhone keeps Lilin's player",
@@ -6797,7 +5325,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-12-season-batches",
     "date": "2026-11-12",
     "title": "Whole seasons download more reliably",
@@ -6814,7 +5342,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-12-lilin",
     "date": "2026-11-12",
     "title": "A new name: Lilin",
@@ -6836,7 +5364,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-11-scratch-drive",
     "date": "2026-11-11",
     "title": "Smoother playback during downloads",
@@ -6848,7 +5376,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-11-room-audio",
     "date": "2026-11-11",
     "title": "Audio language in Watch Together",
@@ -6860,7 +5388,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-11-audio-switch-fast",
     "date": "2026-11-11",
     "title": "Faster audio language switching",
@@ -6877,7 +5405,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-11-home-screen-pip",
     "date": "2026-11-11",
     "title": "Pop-out from the Home Screen app",
@@ -6889,7 +5417,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-phone-pip",
     "date": "2026-11-10",
     "title": "Picture in picture on phones",
@@ -6901,7 +5429,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-android-tv-updates",
     "date": "2026-11-10",
     "title": "Android TV app updates itself",
@@ -6918,7 +5446,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-cast-arrows",
     "date": "2026-11-10",
     "title": "Cast row arrows",
@@ -6930,7 +5458,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-clipper-rust",
     "date": "2026-11-10",
     "title": "Clipper without Python",
@@ -6943,7 +5471,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-people-list-phone",
     "date": "2026-11-10",
     "title": "People list on phones",
@@ -6956,7 +5484,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-android-tv-anywhere",
     "date": "2026-11-10",
     "title": "Android TV app from anywhere",
@@ -6968,7 +5496,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-samsung-tv-rust",
     "date": "2026-11-10",
     "title": "Faster Samsung TV app",
@@ -6981,7 +5509,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-android-tv",
     "date": "2026-11-10",
     "title": "Lilin on Android TV",
@@ -6993,7 +5521,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-people-rows",
     "date": "2026-11-10",
     "title": "Tidier People list",
@@ -7011,7 +5539,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-update-notifications",
     "date": "2026-11-10",
     "title": "Hear about new features",
@@ -7023,7 +5551,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-new-look",
     "date": "2026-11-10",
     "title": "A whole new look",
@@ -7060,7 +5588,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-lilin-passwords",
     "date": "2026-11-10",
     "title": "Sign in with your own password",
@@ -7083,7 +5611,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-watch-together-play-now",
     "date": "2026-11-10",
     "title": "Watch Together while it downloads",
@@ -7105,7 +5633,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-10-trimmed-clips-smooth-start",
     "date": "2026-11-10",
     "title": "Trimmed clips start smoothly",
@@ -7117,7 +5645,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-09-skip-intro-long-openings",
     "date": "2026-11-09",
     "title": "Skip intro after long openings",
@@ -7129,7 +5657,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-09-watch-together-steadier",
     "date": "2026-11-09",
     "title": "Watch Together stops less",
@@ -7146,7 +5674,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-play-now-smoother",
     "date": "2026-11-08",
     "title": "Play now runs more smoothly",
@@ -7163,7 +5691,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-play-now",
     "date": "2026-11-08",
     "title": "Play now: watch while it downloads",
@@ -7180,7 +5708,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-cast-links",
     "date": "2026-11-08",
     "title": "Look up the actors",
@@ -7192,7 +5720,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-cast-line",
     "date": "2026-11-08",
     "title": "See who's in it",
@@ -7204,7 +5732,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-upgrade-where-you-look",
     "date": "2026-11-08",
     "title": "Upgrade quality moved to where you need it",
@@ -7226,7 +5754,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-best-quality-picture",
     "date": "2026-11-08",
     "title": "Best Quality now really goes for the best picture",
@@ -7243,7 +5771,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-season-dates",
     "date": "2026-11-08",
     "title": "Old seasons no longer say Not released",
@@ -7255,7 +5783,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-anime-dubbed",
     "date": "2026-11-08",
     "title": "Dubbed anime",
@@ -7267,7 +5795,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-one-press-add",
     "date": "2026-11-08",
     "title": "Add a whole show in one press",
@@ -7279,7 +5807,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-ranges-and-removing",
     "date": "2026-11-08",
     "title": "Episode ranges and removing shows",
@@ -7301,7 +5829,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-tv-progress",
     "date": "2026-11-08",
     "title": "Progress bars on the TV",
@@ -7313,7 +5841,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-documentaries",
     "date": "2026-11-08",
     "title": "Documentaries, with Swedish true crime",
@@ -7335,7 +5863,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-tv-downloads",
     "date": "2026-11-08",
     "title": "See your downloads on the TV",
@@ -7352,7 +5880,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-download-alerts",
     "date": "2026-11-08",
     "title": "Fewer notifications",
@@ -7364,7 +5892,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-languages",
     "date": "2026-11-08",
     "title": "Lilin in Swedish",
@@ -7381,7 +5909,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-auto-translated-subtitles",
     "date": "2026-11-08",
     "title": "Better subtitle translations",
@@ -7393,7 +5921,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-skip-intro-ready",
     "date": "2026-11-08",
     "title": "Skip intro is ready sooner",
@@ -7405,7 +5933,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-rare-subtitles",
     "date": "2026-11-08",
     "title": "Rare subtitle languages show up",
@@ -7417,7 +5945,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-player-titles",
     "date": "2026-11-08",
     "title": "Episode names in the player",
@@ -7439,7 +5967,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-versions",
     "date": "2026-11-08",
     "title": "One title, several qualities",
@@ -7456,7 +5984,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-upgrade-quality",
     "date": "2026-11-08",
     "title": "Better picture, and an Upgrade button",
@@ -7473,7 +6001,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-subtitle-fixes",
     "date": "2026-11-08",
     "title": "Cleaner English subtitles",
@@ -7485,7 +6013,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-episode-ranges",
     "date": "2026-11-08",
     "title": "Download a range of episodes",
@@ -7502,7 +6030,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-08-stuck-episodes",
     "date": "2026-11-08",
     "title": "Stuck episodes no longer block a season",
@@ -7514,7 +6042,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-07-anime",
     "date": "2026-11-07",
     "title": "Much better anime",
@@ -7536,7 +6064,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-07-jellyfin",
     "date": "2026-11-07",
     "title": "Lilin in Jellyfin",
@@ -7548,7 +6076,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-07-phone-quality",
     "date": "2026-11-07",
     "title": "Smooth 4K on phones",
@@ -7565,7 +6093,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-07-tv-preview-browse",
     "date": "2026-11-07",
     "title": "Browse and search on the TV (Preview)",
@@ -7584,7 +6112,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-07-tv-subtitles",
     "date": "2026-11-07",
     "title": "Subtitles on the TV",
@@ -7596,7 +6124,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-06-player-feedback",
     "date": "2026-11-06",
     "title": "Player hints out of the way",
@@ -7608,7 +6136,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-06-agent-notify",
     "date": "2026-11-06",
     "title": "Agents can tap you on the shoulder",
@@ -7621,7 +6149,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-cache-space",
     "date": "2026-11-05",
     "title": "Browser copies can't fill a drive",
@@ -7640,7 +6168,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-shared-libraries",
     "date": "2026-11-05",
     "title": "Shared libraries",
@@ -7658,7 +6186,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-convert-banner-mine",
     "date": "2026-11-05",
     "title": "Only conversions you're waiting for",
@@ -7670,7 +6198,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-convert-lanes",
     "date": "2026-11-05",
     "title": "Ready to play sooner",
@@ -7687,7 +6215,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-tv-skip-next",
     "date": "2026-11-05",
     "title": "Skip intro and Next episode on the TV",
@@ -7699,7 +6227,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-convert-label",
     "date": "2026-11-05",
     "title": "Clearer conversion banner",
@@ -7711,7 +6239,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-trailers",
     "date": "2026-11-05",
     "title": "Watch the trailer",
@@ -7723,7 +6251,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-content-filter",
     "date": "2026-11-05",
     "title": "No adult downloads",
@@ -7735,7 +6263,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-download-seeders",
     "date": "2026-11-05",
     "title": "Seeders in download details",
@@ -7747,7 +6275,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-continue-arrows",
     "date": "2026-11-05",
     "title": "Arrows on Continue watching",
@@ -7759,7 +6287,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-sheet-fixes",
     "date": "2026-11-05",
     "title": "Tidier sheets",
@@ -7776,7 +6304,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-faces-room",
     "date": "2026-11-05",
     "title": "Faces, and a new Watch Together",
@@ -7799,7 +6327,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-invite-fix",
     "date": "2026-11-05",
     "title": "Invite links work again",
@@ -7812,7 +6340,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-setup-wizard",
     "date": "2026-11-05",
     "title": "Setup in a window",
@@ -7831,7 +6359,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-app-icon",
     "date": "2026-11-05",
     "title": "A new home-screen icon",
@@ -7843,7 +6371,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-phone",
     "date": "2026-11-05",
     "title": "Download to phone",
@@ -7866,7 +6394,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-seek-look",
     "date": "2026-11-05",
     "title": "A nicer timeline preview",
@@ -7878,7 +6406,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-social",
     "date": "2026-11-05",
     "title": "Likes, watch parties and Wrapped",
@@ -7910,7 +6438,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-signin",
     "date": "2026-11-05",
     "title": "Sign in to Lilin",
@@ -7933,7 +6461,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-notifications",
     "date": "2026-11-05",
     "title": "Notifications",
@@ -7960,7 +6488,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-watchlist",
     "date": "2026-11-05",
     "title": "Save for later and Follow",
@@ -7987,7 +6515,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-skip-intro",
     "date": "2026-11-05",
     "title": "Skip intro",
@@ -8004,7 +6532,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05-bedtime",
     "date": "2026-11-05",
     "title": "Bedtime and better subtitles",
@@ -8031,7 +6559,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-05",
     "date": "2026-11-05",
     "title": "Fresh this week",
@@ -8079,7 +6607,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-04",
     "date": "2026-11-04",
     "title": "Episode pictures and a tidier library",
@@ -8142,7 +6670,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-03",
     "date": "2026-11-03",
     "title": "One-press downloads",
@@ -8187,7 +6715,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-02",
     "date": "2026-11-02",
     "title": "Your own Lilin",
@@ -8243,7 +6771,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-11-01",
     "date": "2026-11-01",
     "title": "A player of our own",
@@ -8276,7 +6804,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-10-09",
     "date": "2026-10-09",
     "title": "Subtitles in sync",
@@ -8315,7 +6843,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-10-02",
     "date": "2026-10-02",
     "title": "Play on your TV",
@@ -8338,7 +6866,7 @@
       }
     ]
   },
-  {
+{
     "id": "2026-09-30",
     "date": "2026-09-30",
     "title": "Lilin opens",
