@@ -404,6 +404,8 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   .bk-s-title { font-size: clamp(22px, 6.6vw, 30px); overflow-wrap: anywhere; }
   .bk-s-do { justify-items: stretch; }
   .bk-s-do .bk-row > .chip { flex: 1 1 auto; justify-content: center; }
+  .bk-s-do .bk-row > .chip.primary { flex-basis: 100%; min-height: 44px; }
+  .bk-s-do .bk-row > .bk-icon-chip { flex: 0 0 44px; min-height: 44px; }
   .bk-s-meta .bk-s-readers { display: none; } /* the line stays one line beside a small cover */
   .bk-s-top { min-height: 0; padding-top: calc(var(--safe-top) + 72px); }
   /* genres: one row you swipe, not a block */

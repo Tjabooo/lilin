@@ -60,7 +60,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in Books",
-      "text": "Book cards on phones now match Comics, with full-size covers and captions below. Books fits phone screens without sliding sideways or opening zoomed out, scroll mode takes taps at the edges, PDFs from Discover open, removed books can be added again, tags show once in English, scanning typos in library books are fixed, and the Discover search box on phones no longer cuts its hint off mid-word."
+      "text": "Book cards on phones now match Comics, with full-size covers and captions below. Book pages also give Read its own full-width button. Books fits phone screens without sliding sideways or opening zoomed out, scroll mode takes taps at the edges, PDFs from Discover open, removed books can be added again, tags show once in English, scanning typos in library books are fixed, and the Discover search box on phones no longer cuts its hint off mid-word."
     }
   ],
   "push": false
