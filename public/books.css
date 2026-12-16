@@ -806,7 +806,6 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   .rc-reads div { flex: 1; }
   .rc-plot { height: 60px; }
 }
-}
 .bk-year-top {
   position: relative; padding: calc(var(--safe-top) + 64px) var(--gutter) var(--s5);
   background: radial-gradient(110% 90% at 0% 0%, color-mix(in srgb, var(--bulb) 24%, transparent), transparent 62%), var(--surface-1);

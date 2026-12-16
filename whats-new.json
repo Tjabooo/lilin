@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-16-year-sheet-top",
+  "date": "2026-12-16",
+  "title": "A cleaner top of the screen on phones",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Your year in reading and comics lines up again",
+      "text": "The year page ran edge to edge and the back button sat on top of your numbers. It has its margins back."
+    },
+    {
+      "kind": "improved",
+      "title": "No more blur under the clock",
+      "text": "On phones, whatever scrolled under the clock and battery turned into a smeary blur. That strip is now a clean solid colour, and the bar at the top goes solid instead of see-through when you scroll."
+    }
+  ]
+},
+{
   "id": "2026-12-16-episodes-stay-put",
   "date": "2026-12-16",
   "title": "Episodes stay playable while the next ones download",

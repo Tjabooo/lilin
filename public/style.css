@@ -132,6 +132,15 @@ body {
 }
 /* The room's light: a fixed layer of its own, so scrolling never repaints it (background-attachment: fixed would) */
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--room); pointer-events: none; }
+/* Phones: iOS smears whatever scrolls under the status bar into a blur (ebi 12-16 "really annoying"). A solid strip in the
+   page colour under the clock leaves it nothing to smear, and the header turns solid instead of glass once the page
+   scrolls. The home billboard keeps its full-bleed top until you scroll; the player stays black. */
+@media (max-width: 899px) {
+  html::after { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 9000; pointer-events: none; background: var(--velvet); }
+  html:not(.scrolled):not(.bk-lock):not(.mg-lock):has(> body.has-billboard:not(.searching):not(:has(#sheet:not([hidden]))))::after { display: none; }
+  html:has(> body.in-player)::after { background: #000; }
+  .top::before { background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 /* Firefox (html.no-glass, set in index.html): every backdrop blur is re-rendered on scroll and under moving video, which made
    Lilin lag on fast desktops. The panels keep their tinted see-through backgrounds, just without the blur. */
 html.no-glass *, html.no-glass *::before, html.no-glass *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

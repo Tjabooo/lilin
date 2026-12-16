@@ -1,4 +1,17 @@
 {
+  "2026-12-16-year-sheet-top": {
+    "title": "Renare överkant på mobilen",
+    "items": {
+      "Your year in reading and comics lines up again": {
+        "title": "Ditt läsår och serieår ser rätt ut igen",
+        "text": "Årssidan gick kant i kant och tillbakaknappen låg ovanpå dina siffror. Nu har den sina marginaler igen."
+      },
+      "No more blur under the clock": {
+        "title": "Ingen suddighet under klockan",
+        "text": "På mobilen blev allt som scrollade in under klockan och batteriet till en suddig fläck. Den remsan har nu en ren, enfärgad bakgrund, och fältet högst upp blir enfärgat i stället för genomskinligt när du scrollar."
+      }
+    }
+  },
   "2026-12-16-episodes-stay-put": {
     "title": "Avsnitt går att spela medan nästa laddas ner",
     "items": {
