@@ -2722,8 +2722,10 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         .catch(() => { saved.page = -1; });
       return saving;
     }
-    const leave = () => { if (document.visibilityState === 'hidden') { flush(true); flushTime(true); } };
-    const gone = () => { flush(true); flushTime(true); };
+    // Activity: closing ends the sitting at once ("stopped reading"); a hidden reader is "away" until it shows again.
+    const left = (how) => api('/api/reading/left', { ...jsonPost({ kind: 'comic', id: ch?.series?.id ?? hint?.id ?? null, ...how }), keepalive: true }).catch(() => {});
+    const leave = () => { if (document.visibilityState === 'hidden') { flush(true); flushTime(true); left({}); } else left({ back: true }); };
+    const gone = () => { flush(true); flushTime(true); left({ closed: true }); };
     document.addEventListener('visibilitychange', leave);
     window.addEventListener('pagehide', gone);
 
@@ -2744,6 +2746,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         stopAuto();
         const p = flush();
         flushTime(true);
+        left({ closed: true });
         clearInterval(tick);
         const last = ch && saved.page >= 0 ? { series: { ...hint, ...ch.series, cover: `/api/manga/cover/${ch.series.id}` }, chapter: { id: ch.chapter.id, name: ch.chapter.name },
           page: saved.page, pages: ch.pages.length, done: saved.page >= ch.pages.length - 1, next: ch.next } : null;

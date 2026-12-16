@@ -2372,7 +2372,7 @@ body.has-nowbar .preview-pill { bottom: calc(var(--tabs-h) + var(--safe-bottom) 
 @media (prefers-reduced-motion: reduce) { .act-now-bar i { transition: none; } }
 /* Activity → Reading now: the same cards in the informational colour; a few quiet minutes dims them */
 .act-read-card { --st: var(--info); }
-.act-read-card[data-state="idle"] { --st: var(--text-3); }
+.act-read-card[data-state="idle"], .act-read-card[data-state="away"] { --st: var(--text-3); }
 .act-person-seen.is-reading { color: var(--info); }
 .act-person-seen.is-reading.is-idle { color: var(--text-2); }
 

@@ -12842,7 +12842,7 @@ function activitySummary(events) {
         h('span', { class: `activity-dot${Date.now() - p.at < 3 * 60000 ? ' is-on' : ''}`, 'aria-hidden': 'true' })),
       h('span', { class: 'act-person-name' }, personName(p)),
       p.now ? h('span', { class: `act-person-seen is-watching${nowState(p.now).kind === 'paused' ? ' is-paused' : ''}`, title: activityTitle(p.now.title) }, icon(nowState(p.now).kind === 'paused' ? 'pause' : 'play'), activityTitle(p.now.title))
-        : p.reading ? h('span', { class: `act-person-seen is-watching is-reading${readState(p.reading) === 'idle' ? ' is-idle' : ''}`, title: p.reading.title }, icon('book'), p.reading.title)
+        : p.reading ? h('span', { class: `act-person-seen is-watching is-reading${readState(p.reading) !== 'reading' ? ' is-idle' : ''}`, title: p.reading.title }, icon('book'), p.reading.title)
         : h('span', { class: 'act-person-seen' }, lastSeenText(p.at))))),
     watchingNow(peopleList),
     readingNow(peopleList),
@@ -12895,9 +12895,10 @@ function watchingNow(peopleList) {
 }
 // ---------- Activity → Reading now: the comic or book someone has open (src/activity.js reading) ----------
 // The readers save on every page turn and send reading time about once a minute while someone keeps going; a few
-// quiet minutes is "Idle" (looking away, a long page), and the server lets it go after ten.
+// quiet minutes is "idle" (a long page, reader left open), and the server lets it go after ten. Closing the reader ends
+// it at once; switching app or tab is "away" and ends after two minutes unless they come back.
 const READ_IDLE_MS = 3 * 60000;
-const readState = (r, at = serverTime()) => (at - r.at > READ_IDLE_MS ? 'idle' : 'reading');
+const readState = (r, at = serverTime()) => (r.away ? 'away' : at - r.at > READ_IDLE_MS ? 'idle' : 'reading');
 function readingNow(peopleList) {
   const list = peopleList.filter((p) => p.reading);
   if (!list.length) return null;
@@ -12940,7 +12941,7 @@ function tickWatchingNow() {
     if (el._read) {
       const st = readState(el._read, at);
       el.dataset.state = st;
-      el.querySelector('.act-now-state').textContent = st === 'reading' ? T('Reading') : T('Idle for {0}', minsText(at - el._read.at));
+      el.querySelector('.act-now-state').textContent = st === 'reading' ? T('Reading') : st === 'away' ? T('Switched away') : T('No page turned in {0}', minsText(at - el._read.at));
       continue;
     }
     const n = el._now;

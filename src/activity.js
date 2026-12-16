@@ -224,16 +224,25 @@ function nowOf(user, at = Date.now()) {
 // kind: comic | book; comics: part (the chapter's name) and page/pages; books: chapter/chapters and percent.
 // When it goes quiet, or they open something else, the feed gets "stopped reading" (readstop, ebi 2026-12-15),
 // stamped at the last page turn, with where they were and how long the sitting ran.
+// Closing the reader puts it down at once; switching app or tab ("away") gives it AWAY_FOR to come back (ebi 2026-12-16:
+// "if you click off then it should say stopped reading"). READING_FOR stays for a reader left open and untouched.
 const READING_FOR = 10 * 60000; // nothing turned for this long: put down
+const AWAY_FOR = 2 * 60000;     // the reader was hidden this long and nothing came back: put down
+const LEAVE_SAVES = 10000;      // the place saves that ride along with closing/hiding arrive within this window
+const justClosed = new Map();   // user -> { kind, id, at }: the leave save mustn't reopen the sitting it just ended
 let readDirty = false;
 export function reading(req, { kind, title, id = null, part = null, page = null, pages = null, chapter = null, chapters = null, percent = null }) {
   if (!title || viewing(req)) return;
   const user = userOf(req);
   const at = Date.now();
-  const was = readingOf(user, at);
   const k = kind === 'book' ? 'book' : 'comic';
+  const shut = justClosed.get(user);
+  if (shut && at - shut.at < LEAVE_SAVES && shut.kind === k && (shut.id == null || Number(id) === shut.id)) return;
+  const was = readingOf(user, at);
   const same = was && was.kind === k && was.title === String(title).slice(0, 300);
   if (was && !same) putDown(user, was);
+  // a save that left with the hiding keeps the sitting "away"; a later one means they're back
+  const away = same && was.away && at - was.away < LEAVE_SAVES ? was.away : null;
   nowReading.set(user, {
     kind: k, title: String(title).slice(0, 300), id: Number.isFinite(Number(id)) && id !== null ? Number(id) : null,
     part: part ? String(part).slice(0, 120) : null,
@@ -241,7 +250,7 @@ export function reading(req, { kind, title, id = null, part = null, page = null,
     // where this sitting began, so its end line stands on its own (its "started reading" may be hours older or never logged)
     fromPart: same ? (was.fromPart ?? was.part ?? null) : (part ? String(part).slice(0, 120) : null),
     fromChapter: same ? (was.fromChapter ?? was.chapter ?? null) : num(chapter),
-    device: deviceOf(req), location: locationOf(req),
+    device: deviceOf(req), location: locationOf(req), away,
   });
   readDirty = true;
 }
@@ -251,9 +260,26 @@ export function stillReading(req, kind) {
   const n = readingOf(userOf(req));
   if (n && n.kind === (kind === 'comic' ? 'comic' : 'book')) { n.at = Date.now(); readDirty = true; }
 }
+// The reader says it was closed (closed: true), hidden (app or tab switched) or shown again (back: true).
+export function leftReader(req, { kind, id = null, closed = false, back = false } = {}) {
+  if (viewing(req)) return;
+  const user = userOf(req);
+  const at = Date.now();
+  const k = kind === 'book' ? 'book' : 'comic';
+  const n = readingOf(user, at);
+  const mine = n && n.kind === k && (id == null || n.id == null || Number(id) === n.id);
+  if (closed) {
+    justClosed.set(user, { kind: k, id: id == null || !Number.isFinite(Number(id)) ? null : Number(id), at });
+    if (mine) { nowReading.delete(user); readDirty = true; putDown(user, n); }
+    return;
+  }
+  if (!mine) return;
+  n.away = back ? null : at;
+  readDirty = true;
+}
 function readingOf(user, at = Date.now()) {
   const n = nowReading.get(user);
-  if (n && at - n.at > READING_FOR) { nowReading.delete(user); readDirty = true; putDown(user, n); return null; }
+  if (n && (at - n.at > READING_FOR || (n.away && at - n.away > AWAY_FOR))) { nowReading.delete(user); readDirty = true; putDown(user, n); return null; }
   return n || null;
 }
 // The Friends tab (feed.js): what one person is playing or reading right now, by their sign-in email. Live TV stays out.
@@ -263,7 +289,7 @@ export function nowFor(email) {
 }
 export function readingFor(email) {
   const n = readingOf(String(email || '').toLowerCase());
-  return n ? { kind: n.kind, title: n.title, id: n.id, part: n.part, percent: n.percent, page: n.page, pages: n.pages, at: n.at } : null;
+  return n ? { kind: n.kind, title: n.title, id: n.id, part: n.part, percent: n.percent, page: n.page, pages: n.pages, at: n.at, away: Boolean(n.away) } : null;
 }
 export function putDownReaders(at = Date.now()) {
   for (const user of [...nowReading.keys()]) readingOf(user, at);

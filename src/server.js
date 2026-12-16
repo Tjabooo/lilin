@@ -6586,6 +6586,11 @@ async function handleApi(req, res, url) {
         activity.stillReading(req, body?.kind);
         return sendJson(res, 200, reading.logTime(user, body));
       }
+      if (p === '/api/reading/left' && req.method === 'POST') { // the reader closed / hidden / back: Activity's "stopped reading"
+        const body = await readJson(req);
+        activity.leftReader(req, { kind: body?.kind, id: body?.id ?? null, closed: body?.closed === true, back: body?.back === true });
+        return sendJson(res, 200, { ok: true });
+      }
       if (p === '/api/reading/stats' && req.method === 'GET') {
         const today = sp.get('today');
         const year = Number(sp.get('year')) || null;
@@ -8487,7 +8492,7 @@ async function handleRequest(req, res) {
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/manga\/(progress|mark|follow|shelf-hide|import)$/.test(url.pathname) // read: the Read tab
         || /^\/api\/books\/(upload|scan|discover\/add|catalogue\/add|\d{1,9}\/(?:progress|delete|marks|share))$/.test(url.pathname) // books: the Books tab
-        || url.pathname === '/api/reading/time' // reading: time spent reading (streaks)
+        || url.pathname === '/api/reading/time' || url.pathname === '/api/reading/left' // reading: time spent reading (streaks), reader closed/hidden
         || url.pathname === '/api/me/wrap/seen' // finish cards (wrap.js)
         || /^\/api\/pacts(?:\/(?:room|seen|\d{1,12}\/(?:accept|end|ahead)))?$/.test(url.pathname) // together: watch-along pacts
         || url.pathname === '/api/me/doze' // doze: Go back / I watched them

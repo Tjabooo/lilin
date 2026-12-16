@@ -437,7 +437,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   };
   let scrollRead = 0;
   body.addEventListener('scroll', onScroll, { passive: true });
-  const leave = () => { if (document.visibilityState === 'hidden') { save(true); flushTime(true); } };
+  // Activity: closing ends the sitting at once ("stopped reading"); a hidden reader is "away" until it shows again.
+  const left = (how) => api('/api/reading/left', { ...jsonPost({ kind: 'book', id: book.id, ...how }), keepalive: true }).catch(() => {});
+  const leave = (e) => {
+    if (document.visibilityState === 'hidden') { save(true); flushTime(true); left(e?.type === 'pagehide' ? { closed: true } : {}); }
+    else if (e?.type === 'visibilitychange') left({ back: true });
+  };
   document.addEventListener('visibilitychange', leave);
   window.addEventListener('pagehide', leave);
   const keys = (e) => {
@@ -1099,6 +1104,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       closed = true;
       save(true);
       flushTime(true);
+      left({ closed: true });
       dispose();
       try { sessionStorage.removeItem('lilin:books:open'); } catch {}
       onClose();
