@@ -1470,6 +1470,20 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     try { s.data = await api(`/api/manga/series/${s.id}`); s.error = null; }
     catch (e) { s.error = e.message; }
     if (sheet === s) s.render();
+    // The description/score/year lookup was still running (first open of a series): ask once more for them, so the
+    // source's own text (often with link lists under it) doesn't stay up (ebi 12-16).
+    if (s.data?.series?.factsPending && !s.factsRetry) {
+      s.factsRetry = true;
+      setTimeout(async () => {
+        if (sheet !== s) return;
+        try {
+          const again = await api(`/api/manga/series/${s.id}`);
+          if (sheet !== s || !s.data) return;
+          const { blurb, blurbSrc, score, year } = again.series;
+          if (blurb || score || year) { Object.assign(s.data.series, { blurb, blurbSrc, score, year }); s.render(); }
+        } catch { /* the source's text stays */ }
+      }, 5000);
+    }
     // Start reading (the front page's hero): straight into the chapter, with the sheet under it for Back.
     const start = s.read && s.data && (s.data.resume || s.data.first);
     if (sheet === s && start?.chapterId) { s.read = false; openReader(start.chapterId, s.data.series); }
@@ -2015,7 +2029,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   }
 
   // Source descriptions are often Markdown ("**Links:** [Official](https://…)", "---"): show plain text, no raw URLs.
-  const plainDesc = (t) => String(t || '')
+  const plainDesc = (t) => String(t || '').replace(/\\([-*_#>`[\]()!+.])/g, '$1')
     // MangaDex puts links, shops and other names under a rule ("___"): that part goes, the story stays.
     .replace(/\n[ \t]*(?:[-*_][ \t]*){3,}\n[\s\S]*$/, (tail) => (/official|raw|buy|links?|alternative|https?:\/\//i.test(tail) ? '' : tail))
     .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, '$1')

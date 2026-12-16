@@ -660,8 +660,11 @@ async function seriesFacts(m) {
     }).catch(() => null).finally(() => factsJobs.delete(m.id)));
   }
   // The first open waits a moment for the answer; a slow AniList doesn't hold the page up.
-  const f = fresh ? row : await Promise.race([factsJobs.get(m.id), new Promise((ok) => setTimeout(() => ok(null), 3500))]) || row;
-  return { year: f?.year || null, score: f?.score || null, blurb: f?.blurb || null, blurbSrc: f?.blurbSrc || null };
+  const got = fresh ? row : await Promise.race([factsJobs.get(m.id), new Promise((ok) => setTimeout(() => ok(null), 3500))]);
+  const f = got || row;
+  // Still looking (AniList's queue, then MangaUpdates/MangaDex): the page asks again shortly for the description.
+  const pending = !got && factsJobs.has(m.id);
+  return { year: f?.year || null, score: f?.score || null, blurb: f?.blurb || null, blurbSrc: f?.blurbSrc || null, pending };
 }
 
 // A series page: details, every chapter (newest first for the list), the person's place and Follow.
@@ -691,7 +694,7 @@ export async function series(user, id) {
       author: m.author || null, artist: m.artist && m.artist !== m.author ? m.artist : null, source: src, url: m.realUrl || null,
       year: facts.year || null, score: facts.score || null,
       // The same kind of description whatever the source (description stays the source's own, for its rating/year)
-      blurb: facts.blurb || null, blurbSrc: facts.blurbSrc || null,
+      blurb: facts.blurb || null, blurbSrc: facts.blurbSrc || null, factsPending: Boolean(facts.pending),
     },
     chapters: chapters.map((c) => ({ ...chapterOut(c), scanlator: c.scanlator || null, downloaded: c.isDownloaded, read: reads[c.id] || null })).reverse(),
     following: follows(user.id, id),

@@ -10,7 +10,8 @@ const ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'',
 // HTML (AniList) or Markdown (MangaUpdates, MangaDex) → plain paragraphs: the story only. Notes, sources, links,
 // official translations, other names and shop lists after it are cut.
 export function cleanBlurb(raw) {
-  let t = String(raw || '').replace(/\r/g, '')
+  // Some sources escape their Markdown ("\\---", "\\- item", MangaFire): unescaped first so rules and lists are seen.
+  let t = String(raw || '').replace(/\r/g, '').replace(/\\([-*_#>`[\]()!+.])/g, '$1')
     .replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*/gi, '\n\n').replace(/<[^>]+>/g, '')
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))

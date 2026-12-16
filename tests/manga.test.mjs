@@ -216,3 +216,8 @@ test('series descriptions keep the story and drop notes, sources and links', asy
   assert.equal(cleanBlurb('[Original Webtoon](https://ac.qq.com/x)'), '');
   assert.equal(goodBlurb('A comedy about two ordinary high school boys.'), null);
 });
+
+test('escaped Markdown rules and lists are cut too (MangaFire)', async () => {
+  const { cleanBlurb } = await import('../src/manga-blurb.js');
+  assert.equal(cleanBlurb('Two Nanas meet.\n\n\\---\n\\- **Won the Shogakukan Manga Award**\n\n**Links:**\n- [AniList](https://anilist.co/manga/30028)'), 'Two Nanas meet.');
+});
