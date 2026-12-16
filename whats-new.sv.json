@@ -1,4 +1,13 @@
 {
+  "2026-12-16-book-popout-aside": {
+    "title": "Luftigare boksidor",
+    "items": {
+      "Genres and facts beside the blurb": {
+        "title": "Genrer och fakta bredvid beskrivningen",
+        "text": "På datorn visar en bok från Upptäck nu sin beskrivning i riktiga stycken, med genrerna och några fakta i en kolumn bredvid: när den kom ut, hur många sidor, ungefär hur lång tid den tar att läsa och dess betyg."
+      }
+    }
+  },
   "2026-12-16-book-cards-tidy": {
     "title": "Snyggare bokkort",
     "items": {

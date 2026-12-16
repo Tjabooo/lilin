@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-book-popout-aside",
+  "date": "2026-12-16",
+  "title": "Roomier book pages",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Genres and facts beside the blurb",
+      "text": "On a computer, a book from Discover now shows its blurb in proper paragraphs with the genres and a few facts in a column beside it: when it came out, how many pages, about how long it takes to read, and its rating."
+    }
+  ]
+},
+{
   "id": "2026-12-16-book-cards-tidy",
   "date": "2026-12-16",
   "title": "Tidier book cards",

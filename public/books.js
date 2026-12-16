@@ -1102,7 +1102,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   };
   // Genres as pills under the header, over the blurb (the comic sheet's order). Catalogue subjects are a pile (ebi
   // 12-15: "PSYCHOLOGY / Social Psychology" next to "psychology"): short ones, each once whatever its case, eight at most.
-  const genrePills = (subjects) => {
+  const genrePills = (subjects, cls = 'bk-pad bk-tags') => {
     const tags = [];
     for (const t of subjects || []) {
       const v = String(t).trim();
@@ -1110,7 +1110,24 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       tags.push(v === v.toUpperCase() ? v.charAt(0) + v.slice(1).toLowerCase() : v);
       if (tags.length >= 8) break;
     }
-    return tags.length ? h('ul', { class: 'bk-pad bk-tags' }, tags.map((t) => h('li', { class: 'bk-tag' }, t))) : null;
+    return tags.length ? h('ul', { class: cls }, tags.map((t) => h('li', { class: 'bk-tag' }, t))) : null;
+  };
+  // A Discover book's side column: its genres, then a few quiet facts (how long it is to read, the score, how many
+  // read it). The blurb gets the wide column beside it.
+  const workAside = (b, d) => {
+    const pages = Number(b.pages) || 0;
+    const hours = pages ? pages * 1.25 / 60 : 0; // ~300 words a page at ~240 a minute
+    const facts = [
+      b.year ? [T('Published'), String(b.year)] : null,
+      pages ? [T('Length'), T('{0} pages', pages)] : null,
+      pages ? [T('Reading time'), hours < 1 ? T('under an hour') : T('about {0} h', Math.round(hours))] : null,
+      b.rating ? [T('Rating'), `★ ${b.rating.toFixed(1)}`] : !pages && b.readers ? [T('Readers'), count(b.readers)] : null,
+    ].filter(Boolean);
+    const genres = genrePills(d.subjects, 'bk-tags bk-s-genres');
+    if (!genres && !facts.length) return null;
+    return h('aside', { class: 'bk-s-aside' },
+      genres ? h('h3', { class: 'bk-s-label' }, T('Genres')) : null, genres,
+      facts.length ? h('dl', { class: 'bk-s-side-facts' }, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))) : null);
   };
   // Blurbs from catalogues often carry Markdown: *italic*, **bold**, [links](…). Shown as text, never as HTML.
   const richText = (text) => String(text).replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1').split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_)/)
@@ -1121,7 +1138,11 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // Some files start their blurb with a label ("SUMMARY: The Bell Jar is…"): the heading above already says it.
     text = String(text || '').replace(/^\s*(?:summary|description|synopsis|about the book|book description)\s*[:–—-]\s*/i, '');
     if (!text) return null;
-    const p = h('p', { class: 'bk-desc clamp' }, richText(text));
+    // Real paragraphs (a blank line between them in the text, else each line), spaced like a book page rather than
+    // the empty line pre-line left between them.
+    const lines = String(text).replace(/\r/g, '').trim();
+    const paras = (/\n\s*\n/.test(lines) ? lines.split(/\n\s*\n+/) : lines.split(/\n+/)).map((t) => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+    const p = h('div', { class: 'bk-desc clamp' }, paras.map((t) => h('p', {}, richText(t))));
     const more = h('button', { type: 'button', class: 'bk-link bk-more', hidden: true, 'aria-expanded': 'false', onclick: () => {
       const open = p.classList.toggle('clamp') === false;
       p.classList.toggle('is-cut', !open);
@@ -1299,7 +1320,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
-        kids.push(genrePills(d.subjects), descBlock(d.description));
+        const about = h('section', { class: 'bk-s-about' }, d.description ? h('h3', { class: 'bk-s-label' }, T('About this book')) : null, descBlock(d.description));
+        const aside = workAside(book, d);
+        kids.push(h('div', { class: `bk-s-body bk-pad${aside ? ' has-aside' : ' is-single'}` }, about, aside));
         const others = (d.seriesBooks || []).filter((x) => x.id !== c.id);
         if (others.length) {
           kids.push(h('section', { class: 'bk-pad bk-s-series' },

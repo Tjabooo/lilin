@@ -4670,4 +4670,9 @@ export default {
   "Lilin is better with friends": "Lilin är roligare med vänner",
   "Add your friends to see what they watch and read, what they thought of it, and what they’re on right now. Give their picks a heart, and see who watched the most this week.": "Lägg till dina vänner för att se vad de tittar på och läser, vad de tyckte och vad de har igång just nu. Ge deras val ett hjärta och se vem som tittat mest den här veckan.",
   "Find friends": "Hitta vänner",
+  "under an hour": "under en timme",
+  "about {0} h": "cirka {0} h",
+  "Readers": "Läsare",
+  "Reading time": "Lästid",
+  "Published": "Utgiven",
 };
