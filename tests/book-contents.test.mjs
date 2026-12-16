@@ -23,7 +23,7 @@ test('the book\'s own numbers win; unnumbered entries between them are section h
 
 test('roman chapter numbers, restarting per volume, and the book title as an entry', () => {
   assert.deepEqual(kinds(['Frankenstein;', 'VOLUME I', 'TRANSLATOR’S INTRODUCTION', 'CHAPTER I: HOME', 'CHAPTER II: VIENNA', 'VOLUME II', 'CHAPTER I: PARTY', 'CHAPTER IV'], 'Frankenstein; or, the Modern Prometheus'),
-    ['extra:Frankenstein;', 'part:VOLUME I', 'named:TRANSLATOR’S INTRODUCTION', 'ch1:HOME', 'ch2:VIENNA', 'part:VOLUME II', 'ch1:PARTY', 'ch4:Chapter 4']);
+    ['title:Frankenstein;', 'part:VOLUME I', 'named:TRANSLATOR’S INTRODUCTION', 'ch1:HOME', 'ch2:VIENNA', 'part:VOLUME II', 'ch1:PARTY', 'ch4:Chapter 4']);
 });
 
 test('plain titled chapters are counted', () => {
@@ -38,6 +38,11 @@ test('"1 Title" numbers count when they follow on, an address does not', () => {
 
 test('bare Roman numerals under parts (The Stranger, ebi 12-16)', () => {
   assert.deepEqual(kinds(['The Stranger', 'Part One', 'I', 'II', 'III', 'Part Two', 'I', 'II', 'About the Author'], 'The Stranger'),
-    ['extra:The Stranger', 'part:Part One', 'ch1:Chapter 1', 'ch2:Chapter 2', 'ch3:Chapter 3', 'part:Part Two', 'ch1:Chapter 1', 'ch2:Chapter 2', 'extra:About the Author']);
+    ['title:The Stranger', 'part:Part One', 'ch1:Chapter 1', 'ch2:Chapter 2', 'ch3:Chapter 3', 'part:Part Two', 'ch1:Chapter 1', 'ch2:Chapter 2', 'extra:About the Author']);
   assert.deepEqual(kinds(['Lil', 'Civil', 'Mix'], ''), ['ch1:Lil', 'ch2:Civil', 'ch3:Mix'], 'words made of Roman letters stay titles');
+});
+
+test('a title page split in two is left out, even when the library only has the short title', () => {
+  assert.deepEqual(kinds(['Frankenstein; or, The modern Prometheus', 'Frankenstein;', 'or, the Modern Prometheus', 'CONTENTS', 'Letter 1', 'Chapter 1', 'Chapter 2', 'Chapter 3'], 'Frankenstein'),
+    ['title:Frankenstein; or, The modern Prometheus', 'title:Frankenstein;', 'title:or, the Modern Prometheus', 'extra:CONTENTS', 'named:Letter 1', 'ch1:Chapter 1', 'ch2:Chapter 2', 'ch3:Chapter 3']);
 });

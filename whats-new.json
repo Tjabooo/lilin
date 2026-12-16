@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-book-title-contents",
+  "date": "2026-12-16",
+  "title": "Tidier book contents",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No title page in Contents",
+      "text": "A book’s own title page, like Frankenstein’s “or, the Modern Prometheus”, no longer shows up as a chapter in its Contents list."
+    }
+  ]
+},
+{
   "id": "2026-12-16-friends-phase",
   "date": "2026-12-16",
   "title": "A new look for Friends",

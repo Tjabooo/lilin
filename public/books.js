@@ -49,7 +49,7 @@ export function hueOf(s) {
 
 // A book's table of contents, sorted for the Contents list: each label → { kind, n, title }.
 //   kind 'ch' (a numbered row), 'named' (prologue, epilogue, conclusion…: a dash instead of a number), 'extra' (cover,
-//   copyright, acknowledgements…: small, unnumbered) or 'part' (a "Part One" / section divider with chapters under it).
+//   copyright, acknowledgements…: small, unnumbered) 'part' (a "Part One" / section divider with chapters under it) or 'title' (the book's own title page: left out).
 // Numbers are the book's own when most chapters carry one ("1", "12: Title", "Chapter IV"); then the unnumbered
 // entries between them are section headings ("The 1st Law: Make It Obvious") and the ones after the last are back
 // matter. Otherwise chapters are counted. A part with no chapters under it (a book listing only Part 1–4) is a row.
@@ -78,10 +78,13 @@ export function contentsKinds(labels, bookTitle = '') {
     const label = raw === raw.toLowerCase() ? raw.charAt(0).toUpperCase() + raw.slice(1) : raw; // "epilogue" → "Epilogue"
     const fl = flat(label);
     // the book's own title as an entry ("Frankenstein;", "or, the Modern Prometheus") is front matter too
-    const isTitle = ft && fl.length >= 4 && (ft === fl || ft.startsWith(`${fl} `) || ft.endsWith(` ${fl}`));
-    const kind = PART_RE.test(label) && label.length < 60 ? 'part' : EXTRA_RE.test(label) || isTitle ? 'extra' : NAMED_RE.test(label) ? 'named' : 'ch';
+    // (also "Frankenstein; or, The Modern Prometheus" when the library only calls it "Frankenstein").
+    const isTitle = ft && fl.length >= 4 && (ft === fl || ft.startsWith(`${fl} `) || ft.endsWith(` ${fl}`) || (/^[^;:]+[;:]/.test(label) && fl.startsWith(`${ft} `)));
+    const kind = PART_RE.test(label) && label.length < 60 ? 'part' : isTitle ? 'title' : EXTRA_RE.test(label) ? 'extra' : NAMED_RE.test(label) ? 'named' : 'ch';
     return { kind, n: null, title: label, own: kind === 'ch' ? ownNumber(label) : null };
   });
+  // A title page split in two: "Frankenstein;" then "or, the Modern Prometheus".
+  rows.forEach((r, i) => { if (i && rows[i - 1].kind === 'title' && r.kind !== 'part' && /^(?:or|eller)\b[,:]?\s/i.test(r.title)) r.kind = 'title'; });
   let prev = 0;
   for (const r of rows) {
     if (!r.own) continue;
@@ -102,7 +105,7 @@ export function contentsKinds(labels, bookTitle = '') {
     // Books with section headings between chapters have one before the first chapter too ("The Fundamentals").
     if (headings) {
       let j = firstOwn - 1;
-      while (j >= 0 && rows[j].kind === 'extra') j--;
+      while (j >= 0 && (rows[j].kind === 'extra' || rows[j].kind === 'title')) j--;
       if (j >= 0 && rows[j].kind === 'named' && !NAMED_RE.test(rows[j].title)) rows[j].kind = 'part';
     }
   }
@@ -1097,6 +1100,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         mins[i] && kind !== 'extra' ? h('span', {}, T('{0} min', mins[i])) : null,
       ].filter(Boolean);
       const go = () => openReader(d, { chapter: c.chapter, frag: c.frag });
+      if (kind === 'title') return null; // the book's own title page: nothing to jump to
       if (kind === 'part') return h('li', { class: 'bk-ch-part' }, h('button', { type: 'button', onclick: go }, title));
       return h('li', {}, h('button', {
         type: 'button', class: `bk-ch is-${kind}${isHere ? ' is-here' : ''}${isRead ? ' is-read' : ''}`, 'aria-current': isHere ? 'true' : null, onclick: go,
@@ -1109,7 +1113,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const started = nums.some(({ c, i }) => i === hereIdx || p?.done || (reading != null && c.chapter < reading));
     const cells = started && nums.length >= 3 && nums.length <= 40 ? h('ol', { class: 'bk-cells', 'aria-hidden': 'true' }, nums.map(({ c, i }) =>
       h('li', { class: i === hereIdx ? 'n' : (p.done || (reading != null && (c.chapter < reading || (c.chapter === reading && i < hereIdx)))) ? 'w' : null }))) : null;
-    const list = h('ol', { class: 'bk-toc bk-s-toc bk-chs' }, rows);
+    const list = h('ol', { class: 'bk-toc bk-s-toc bk-chs' }, rows.filter(Boolean));
     // Wide screens scroll the list inside its column: open it at the chapter you're in.
     if (hereIdx > 2) requestAnimationFrame(() => {
       const el = list.querySelector('.is-here');

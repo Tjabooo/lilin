@@ -1,4 +1,13 @@
 {
+  "2026-12-16-book-title-contents": {
+    "title": "Snyggare innehållslista",
+    "items": {
+      "No title page in Contents": {
+        "title": "Ingen titelsida i Innehåll",
+        "text": "En boks egen titelsida, som Frankensteins ”or, the Modern Prometheus”, visas inte längre som ett kapitel i innehållslistan."
+      }
+    }
+  },
   "2026-12-16-friends-phase": {
     "title": "Ny stil för Vänner",
     "items": {
