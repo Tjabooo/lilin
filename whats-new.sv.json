@@ -1,4 +1,13 @@
 {
+  "2026-12-16-book-popout": {
+    "title": "Ny popup för böcker",
+    "items": {
+      "Book pages redesigned on computers": {
+        "title": "Boksidorna omgjorda på datorn",
+        "text": "En bok öppnas nu som ett kort mitt på skärmen i stället för att hänga från toppen. Omslaget och titeln står bredvid varandra med omslagets färg bakom, det finns en stängknapp i hörnet, och böcker utan innehållslista får ett smalare kort så inget står halvtomt."
+      }
+    }
+  },
   "2026-12-16-book-contents-structure": {
     "title": "Innehållslistor som går ihop",
     "items": {

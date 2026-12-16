@@ -160,32 +160,74 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 }
 .bk-s-top > .bk-sheet-close { left: max(var(--gutter), 12px, calc(50vw - 550px + var(--gutter))); }
 .bk-s-hero .bk-cover-lg { box-shadow: 0 18px 50px rgb(0 0 0 / .55), 0 2px 8px rgb(0 0 0 / .35); }
-/* Big screens: the book opens as a pop-out like a film's page (#sheet in style.css): a rounded panel over the dimmed
-   page, a picture band on top (the cover blown up) with the sharp cover and title sitting over its lower edge. Clicking
-   the dimmed page around it closes it (openSheet). Phones keep the full-screen sheet. */
-@keyframes bk-pop-in { from { opacity: 0; transform: translateY(28px) scale(.985); } }
+/* Big screens: every sheet opens as a pop-out over the dimmed page, centred in the window with room around it (taller
+   ones scroll inside the dim, the card never hangs from the top edge). Clicking the dim closes it (openSheet).
+   A book's sheet (.is-book, sheetTop) is a card of its own (ebi 12-16, "massive revamp"): no picture band, the
+   cover's colour washes in behind the header instead, the cover and title side by side with the buttons under the
+   title, a hairline, then About (and Contents beside it for books in the library). No Contents → a narrower card,
+   so a Discover book doesn't leave half the card empty. Phones keep the full-screen sheet. */
+@keyframes bk-pop-in { from { opacity: 0; transform: translateY(18px) scale(.98); } }
 @keyframes bk-dim-in { from { background-color: transparent; } }
+.bk-sheet-close .bk-ico-x { display: none; }
 @media (min-width: 900px) {
-  .bk-sheet { padding: 28px 0 40px; background: rgb(var(--picture-dark) / .62); animation: bk-dim-in var(--d-3) var(--ease-out); }
-  :root[data-scheme="light"] .bk-sheet { background: rgb(40 28 20 / .42); }
+  .bk-sheet {
+    display: flex; flex-direction: column; padding: clamp(28px, 7vh, 88px) 32px;
+    background: rgb(var(--picture-dark) / .74); animation: bk-dim-in var(--d-3) var(--ease-out);
+  }
+  :root[data-scheme="light"] .bk-sheet { background: rgb(40 28 20 / .5); }
   .bk-sheet-inner {
-    --bk-card-pad: clamp(28px, 4vw, 56px);
-    width: min(1180px, 94vw); max-width: none; padding-bottom: var(--s7);
-    background: var(--velvet); border-radius: var(--r-lg); box-shadow: var(--e3); overflow: clip;
+    --bk-card-pad: clamp(28px, 3.4vw, 48px);
+    width: min(1080px, 100%); max-width: none; margin: auto; padding-bottom: var(--bk-card-pad); flex: none;
+    background: var(--velvet); border-radius: var(--r-lg); overflow: clip;
+    box-shadow: 0 40px 120px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .06);
     animation: bk-pop-in var(--d-3) var(--ease-out);
   }
+  .is-book .bk-sheet-inner:not(:has(.bk-s-contents)) { width: min(880px, 100%); }
   .bk-sheet-inner .bk-pad, .bk-sheet-inner .bk-desc-wrap { padding-inline: var(--bk-card-pad); }
   .bk-sheet-inner .bk-pad .bk-desc-wrap { padding-inline: 0; }
-  .bk-s-top { margin-inline: 0; min-height: 0; padding: min(24vh, 220px) var(--bk-card-pad) var(--s5); }
-  .bk-s-bg { -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 92%); mask-image: linear-gradient(to bottom, #000 40%, transparent 92%); }
-  .bk-s-top::after {
-    background:
-      linear-gradient(to bottom, rgb(0 0 0 / .3), transparent 25%),
-      linear-gradient(90deg, color-mix(in srgb, var(--velvet) 70%, transparent) 0%, transparent 60%),
-      linear-gradient(to bottom, transparent 40%, var(--velvet) 92%);
+
+  /* the header: cover and title side by side, the cover's colour behind */
+  .is-book .bk-s-top {
+    margin-inline: 0; min-height: 0; display: block;
+    padding: calc(var(--bk-card-pad) + 8px) var(--bk-card-pad) var(--bk-card-pad);
+    border-bottom: 1px solid var(--hairline);
   }
-  .bk-s-top > .bk-sheet-close { top: 16px; left: 16px; }
-  .bk-s-hero .bk-cover-lg { width: clamp(150px, 15vw, 200px); }
+  .is-book .bk-s-bg { opacity: 0; transform: scale(1.25); -webkit-mask-image: none; mask-image: none; }
+  .is-book .bk-s-bg.is-in { opacity: .34; }
+  .is-book .bk-s-top::after {
+    background:
+      linear-gradient(100deg, color-mix(in srgb, var(--velvet) 55%, transparent) 0%, color-mix(in srgb, var(--velvet) 88%, transparent) 55%, var(--velvet) 100%),
+      linear-gradient(to bottom, transparent 35%, var(--velvet) 100%);
+  }
+  .is-book.bk-tinted .bk-s-top::before { background: radial-gradient(70% 110% at 12% 20%, rgb(var(--bk-tint) / .32), transparent 70%); }
+  .is-book .bk-s-hero {
+    grid-template-columns: clamp(170px, 17vw, 212px) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto 1fr; grid-template-areas: "art ." "art info" "art do" "art .";
+    align-items: start; column-gap: clamp(28px, 3.4vw, 48px); row-gap: var(--s5);
+  }
+  .is-book .bk-s-hero > .bk-cover-lg {
+    width: 100%; align-self: start;
+    box-shadow: 0 26px 60px rgb(0 0 0 / .6), 0 3px 10px rgb(0 0 0 / .4), 0 0 70px rgb(var(--bk-tint, 120 100 140) / .22);
+  }
+  .is-book .bk-s-info { gap: 10px; }
+  .is-book .bk-s-title { font-size: clamp(32px, 3.2vw, 46px); text-wrap: balance; }
+  .is-book .bk-s-by { font-size: 17px; }
+  .is-book .bk-s-do { gap: var(--s3); }
+
+  /* a quiet × in the corner instead of a back arrow */
+  .is-book .bk-s-top > .bk-sheet-close {
+    top: 14px; right: 14px; left: auto; width: 38px; height: 38px;
+    color: var(--text-2); background: rgb(0 0 0 / .28); border-color: rgb(255 255 255 / .1);
+    transition: color var(--d-1), background-color var(--d-1);
+  }
+  .is-book .bk-s-top > .bk-sheet-close:hover { color: var(--text); background: rgb(0 0 0 / .5); }
+  .is-book .bk-sheet-close .bk-ico-x { display: grid; }
+  .is-book .bk-sheet-close .bk-ico:not(.bk-ico-x) { display: none; }
+  .is-book .bk-sheet-close svg { width: 18px; height: 18px; }
+
+  /* tags under the header, then the body */
+  .is-book .bk-sheet-inner > .bk-tags { margin-top: var(--s2); }
+  .is-book .bk-s-body { padding-top: 0; }
 }
 @media (min-width: 900px) and (prefers-reduced-motion: reduce) { .bk-sheet, .bk-sheet-inner { animation: none; } }
 .bk-sheet-close {

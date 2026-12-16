@@ -13,6 +13,7 @@ import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
   upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4M7 9l5-5 5 5M5 19.5h14"/></svg>',
@@ -1086,9 +1087,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // buttons under them (beside the cover on wide screens, full width under both on phones).
   const sheetTop = (b, kicker, actions, below = null) => {
     tintSheet(sheet, b.cover);
+    sheet?.el.classList.add('is-book'); // the book's own pop-out card on big screens (books.css)
     return h('div', { class: 'bk-s-top', style: `--bk-hue:${hueOf(b.title)}` },
       b.cover ? softBackdrop(b.cover) : null,
-      h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
+      h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back'), svg('x', 'bk-ico bk-ico-x')),
       h('div', { class: 'bk-s-hero' },
         cover(b, 'bk-cover bk-cover-lg'),
         h('div', { class: 'bk-s-info' },

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-book-popout",
+  "date": "2026-12-16",
+  "title": "A new book pop-out",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Book pages redesigned on computers",
+      "text": "A book now opens as a card in the middle of the screen instead of hanging from the top. The cover and title sit side by side with the cover’s colour behind them, there’s a close button in the corner, and books without a contents list get a narrower card so nothing sits half empty."
+    }
+  ]
+},
+{
   "id": "2026-12-16-book-contents-structure",
   "date": "2026-12-16",
   "title": "Book contents that make sense",
