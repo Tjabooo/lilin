@@ -416,6 +416,20 @@ test('Project Gutenberg OPDS search results become book records (classics come f
   assert.deepEqual(got[1].authors, ['Jane Austen']);
 });
 
+test('Planet eBook: its one-page list becomes EPUB records, searched by every word of title or writer', async () => {
+  const { parsePlanetEbookList, PlanetEbookProvider } = await import('../src/book-sources.js');
+  const html = `<p class="pelistlinks"><a href="/1984/">1984</a><br /> by George Orwell</p><p class="pelistlinks"><a href="/a-christmas-carol/">Christmas Carol, A </a><br /> by Charles Dickens</p>
+<p><a href="https://www.planetebook.com/crime-and-punishment/">Crime and Punishment</a><br /> by Fyodor Dostoevsky</p><a href="/about/">About</a>`;
+  const list = parsePlanetEbookList(html);
+  assert.deepEqual(list.map((b) => [b.slug, b.title, b.authors[0]]), [['1984', '1984', 'George Orwell'], ['a-christmas-carol', 'A Christmas Carol', 'Charles Dickens'], ['crime-and-punishment', 'Crime and Punishment', 'Fyodor Dostoevsky']]);
+  const pe = new PlanetEbookProvider({ baseUrl: 'https://pe.example' });
+  pe.list = { at: Date.now(), books: list };
+  assert.deepEqual((await pe.search('orwell')).results.map((r) => [r.id, r.format, r.download_url]), [['1984', 'epub', 'https://pe.example/free-ebooks/1984.epub']]);
+  assert.equal((await pe.search('Christmas Carol')).results[0].id, 'a-christmas-carol');
+  assert.equal((await pe.search('Christmas Carol', { lang: 'sv' })).results.length, 0, 'English only');
+  assert.equal((await pe.search('Carol Austen')).results.length, 0);
+});
+
 test('covers from Apple Books: same title and author, never a summary, the big size', () => {
   const art = (n) => `https://is1-ssl.mzstatic.com/image/thumb/Publication${n}/x/cover.jpg/100x100bb.jpg`;
   const results = [

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-planet-ebook",
+  "date": "2026-12-16",
+  "title": "Nicer copies of the classics",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Classics in their nicest edition",
+      "text": "When you add a classic in Books (Austen, Dickens, Dostoevsky, Orwell's 1984 and about 80 more), Lilin now takes Planet eBook's carefully typeset edition, with proper chapters, before anything else. Thanks to ebi for the tip."
+    }
+  ]
+},
+{
   "id": "2026-12-16-friends-tab",
   "date": "2026-12-16",
   "title": "A Friends tab",

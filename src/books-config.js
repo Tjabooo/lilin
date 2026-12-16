@@ -14,6 +14,7 @@
 //   GUTENDEX_URL              https://gutendex.com
 //   BOOKS_CLASSICS            on | off              Discover takes books from before 1930 from Project Gutenberg first
 //   GUTENBERG_URL             https://www.gutenberg.org
+//   PLANETEBOOK_URL           https://www.planetebook.com
 //   OPENLIBRARY_URL           https://openlibrary.org
 //   OPENLIBRARY_COVERS_URL    https://covers.openlibrary.org
 //   ARCHIVE_URL               https://archive.org    where Open Library's public-domain scans download from
@@ -58,6 +59,7 @@ export function booksConfig() {
     urls: {
       gutendex: baseUrl(env('GUTENDEX_URL'), 'https://gutendex.com'),
       gutenberg: baseUrl(env('GUTENBERG_URL'), 'https://www.gutenberg.org'),
+      planetebook: baseUrl(env('PLANETEBOOK_URL'), 'https://www.planetebook.com'),
       openlibrary: baseUrl(env('OPENLIBRARY_URL'), 'https://openlibrary.org'),
       covers: baseUrl(env('OPENLIBRARY_COVERS_URL'), 'https://covers.openlibrary.org'),
       archive: baseUrl(env('ARCHIVE_URL'), 'https://archive.org'),

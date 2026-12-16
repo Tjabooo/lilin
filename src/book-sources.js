@@ -245,6 +245,63 @@ export class GutenbergProvider extends IBookSourceAdapter {
   }
 }
 
+// ---------- Planet eBook (classics, typeset) ----------
+// planetebook.com: ~80 classics (Austen, Dickens, Orwell, Dostoevsky…) as carefully typeset EPUBs with real chapter
+// lists; ebi's pick (2026-12-16). Asked before Gutenberg for English. The whole list is one page: fetched once a day
+// and searched here. The files carry a title but no writer; the listing's writer stands for it (books.js).
+// "Christmas Carol, A" → "A Christmas Carol".
+const unInvert = (t) => t.replace(/^(.+),\s*(A|An|The)$/i, '$2 $1');
+export function parsePlanetEbookList(html) {
+  const out = new Map();
+  for (const [, slug, t, by] of String(html || '').matchAll(/href="(?:https?:\/\/www\.planetebook\.com)?\/([a-z0-9-]{1,120})\/">([^<]{1,300})<\/a>\s*<br\s*\/?>\s*by\s+([^<]{1,200})/g)) {
+    if (out.has(slug)) continue;
+    const title = unInvert(xmlText(t).replace(/\s+/g, ' ').trim());
+    const authors = xmlText(by).split(/\s*(?:&|\band\b)\s*/).map((a) => a.trim()).filter(Boolean);
+    if (title) out.set(slug, { slug, title, authors });
+  }
+  return [...out.values()];
+}
+const peFold = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export class PlanetEbookProvider extends IBookSourceAdapter {
+  constructor({ baseUrl = 'https://www.planetebook.com' } = {}) {
+    super('planetebook', 'Planet eBook');
+    this.base = baseUrl;
+    this.list = null; // { at, books }
+  }
+  async catalogue() {
+    if (this.list && Date.now() - this.list.at < 24 * 3600e3) return this.list.books;
+    let r;
+    try { r = await fetch(`${this.base}/ebooks/`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }); }
+    catch { if (this.list) return this.list.books; throw fail(502, 'Planet eBook isn’t answering. Try again in a bit.'); }
+    if (!r.ok) { if (this.list) return this.list.books; throw fail(502, `Planet eBook answered ${r.status}.`); }
+    const books = parsePlanetEbookList(await r.text());
+    if (books.length) this.list = { at: Date.now(), books };
+    return books;
+  }
+  record(b) {
+    return toBookRecord({ id: b.slug, title: b.title, authors: b.authors, download_url: `${this.base}/free-ebooks/${b.slug}.epub`, format: 'epub' });
+  }
+  // Every word of the query in the title or writer (so "1984 Orwell" and "Crime and Punishment" both find theirs).
+  async search(query, { lang = null } = {}) {
+    if (lang && lang !== 'en') return { results: [], next: null };
+    const words = peFold(query).split(' ').filter((w) => w.length > 1 || /\d/.test(w));
+    if (!words.length) return { results: [], next: null };
+    const hits = (await this.catalogue()).filter((b) => {
+      const hay = ` ${peFold(`${b.title} ${b.authors.join(' ')}`)} `;
+      return words.every((w) => hay.includes(` ${w} `));
+    });
+    return { results: hits.map((b) => this.record(b)).filter(Boolean), next: null };
+  }
+  async getBookDetails(id) {
+    if (!/^[a-z0-9-]{1,120}$/.test(String(id))) throw fail(400, 'That isn’t a Planet eBook book.');
+    const b = (await this.catalogue().catch(() => [])).find((x) => x.slug === id) || { slug: String(id), title: `Planet eBook ${id}`, authors: [] };
+    return this.record(b);
+  }
+  async downloadBook(id, { maxBytes } = {}) {
+    return fetchBookFile(await this.getBookDetails(id), { maxBytes });
+  }
+}
+
 // ---------- Open Library ----------
 
 const OL_FIELDS = 'key,title,author_name,cover_i,first_sentence,ebook_access,ia,first_publish_year';
@@ -400,3 +457,11 @@ export function activeSource(cfg = booksConfig()) {
 export const metadataSource = (cfg = booksConfig()) => new OpenLibraryProvider({ baseUrl: cfg.urls.openlibrary, coversUrl: cfg.urls.covers, archiveUrl: cfg.urls.archive });
 // Project Gutenberg for out-of-copyright books, tried before BOOK_PROVIDER (BOOKS_CLASSICS=off skips it).
 export const classicsSource = (cfg = booksConfig()) => (cfg.classics && cfg.urls.gutenberg ? new GutenbergProvider({ baseUrl: cfg.urls.gutenberg }) : null);
+// Planet eBook for the English classics it typesets, tried before Gutenberg (BOOKS_CLASSICS=off skips it too). One
+// instance: it keeps the day's list.
+let planet = null;
+export function planetSource(cfg = booksConfig()) {
+  if (!cfg.classics || !cfg.urls.planetebook) return null;
+  if (!planet || planet.base !== cfg.urls.planetebook) planet = new PlanetEbookProvider({ baseUrl: cfg.urls.planetebook });
+  return planet;
+}

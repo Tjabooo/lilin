@@ -20,7 +20,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
-import { activeSource, classicsSource, metadataSource, sniffFormat } from './book-sources.js';
+import { activeSource, classicsSource, metadataSource, planetSource, sniffFormat } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
 import { checkMeta, checkPdf, epubParts } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
@@ -895,7 +895,8 @@ export async function findCopy(id, lang) {
   const two = l === 'any' ? 'any' : catalogue.LANGS[l] || null; // what the book source is asked for: 'sv', or 'any'
   if (!/^OL\d{1,12}W$/.test(wid)) throw fail(400, 'That isn’t a book from Discover.');
   const own = { name: src.name, label: src.label };
-  const label = (c) => (c?.source === 'gutenberg' ? { name: 'gutenberg', label: 'Project Gutenberg' } : own);
+  const label = (c) => (c?.source === 'gutenberg' ? { name: 'gutenberg', label: 'Project Gutenberg' }
+    : c?.source === 'planetebook' ? { name: 'planetebook', label: 'Planet eBook' } : own);
   const hit = copies.get(`${src.name}|${wid}|${l}`);
   if (hit?.pending) return hit.pending;
   if (hit && Date.now() - hit.at < (hit.copy ? HOUR : 20 * MIN)) return { source: label(hit.copy), copy: hit.copy };
@@ -904,7 +905,22 @@ export async function findCopy(id, lang) {
     let copy = null;
     // Out of copyright (before 1930, or no year known: Open Library has none for The Invisible Man): Project
     // Gutenberg's proofread EPUB, when it has the book itself (same title and writer; it only holds old books).
-    const pg = (!book.year || book.year < 1930) && src.name !== 'gutendex' ? classicsSource() : null;
+    // English classics Planet eBook typesets (Austen, Dickens, Dostoevsky, also 1984): its EPUB first, whatever the
+    // year. Its list is small and local, so the writer alone is asked too ("Orwell" finds "1984" for "Nineteen
+    // Eighty-Four"); rankCopies still has to call it the same book.
+    const pe = (two === 'en' || two === 'any') && src.name !== 'gutendex' ? planetSource() : null;
+    if (pe) {
+      const pool = new Map();
+      const surname = (book.authors[0] || '').trim().split(/\s+/).pop() || '';
+      const titles = [book.workTitle, book.title].filter(Boolean).map((t) => catalogue.coreTitle(t));
+      for (const q of [...new Set([...titles, surname].filter(Boolean))]) {
+        const r = await pe.search(q).catch(() => null);
+        for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
+      }
+      const best = catalogue.rankCopies([...pool.values()].filter((x) => !wrongCopies.has(`${pe.name}|${x.id}`)), book)[0];
+      if (best && best.k < 1000) copy = { id: best.r.id, format: best.r.format, source: pe.name, title: best.r.title, authors: best.r.authors, about: 'Planet eBook' };
+    }
+    const pg = !copy && (!book.year || book.year < 1930) && src.name !== 'gutendex' ? classicsSource() : null;
     if (pg) {
       const pool = new Map();
       const surname = (book.authors[0] || '').trim().split(/\s+/).pop() || '';
@@ -962,7 +978,7 @@ export async function addFromCatalogue(user, id, lang) {
   const { copy } = await findCopy(wid, lang);
   if (!copy) throw fail(404, 'No copy of this book was found.');
   const book = await catalogue.details(wid, catalogue.cleanLang(lang));
-  const from = copy.source === 'gutenberg' ? classicsSource() : activeSource();
+  const from = copy.source === 'gutenberg' ? classicsSource() : copy.source === 'planetebook' ? planetSource() : activeSource();
   const extra = {
     title: book.title, authors: book.authors, description: book.description, cover_url: book.cover_url,
     ol_id: book.id, rating: book.rating, rating_count: book.ratings, series: book.series, series_pos: book.seriesPos,
@@ -971,7 +987,9 @@ export async function addFromCatalogue(user, id, lang) {
   // copy, then give up.
   // Checked against every spelling of the writer (catalogue.writer: "Фёдор Достоевский", "Fyodor Dostoyevsky"…).
   const sure = catalogue.withWriter(book, await catalogue.writer(wid).catch(() => null));
-  const verify = (meta) => (meta.kind === 'pdf' ? checkPdf(meta.peek, sure, catalogue.cleanLang(lang)) : checkMeta(meta, sure, catalogue.cleanLang(lang)));
+  // Planet eBook's files name the book but not the writer: its listing's writer stands in.
+  const vouched = (meta) => (copy.source === 'planetebook' && !(meta.authors || []).length ? { ...meta, authors: copy.authors || [] } : meta);
+  const verify = (meta) => (meta.kind === 'pdf' ? checkPdf(meta.peek, sure, catalogue.cleanLang(lang)) : checkMeta(vouched(meta), sure, catalogue.cleanLang(lang)));
   let row = null, fallback = null, lastError = null;
   for (const c of [copy, ...(copy.alts || [])]) {
     try { row = await addFromSourceRaw(user, c.id, extra, from, verify); break; } catch (e) {
