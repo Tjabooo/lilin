@@ -411,15 +411,15 @@ export const partyStore = {
   save(room) {
     db().prepare(`INSERT INTO watch_parties (token, creator, media, starts_at, people, created_at) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(token) DO UPDATE SET media = excluded.media, starts_at = excluded.starts_at, people = excluded.people`)
-      .run(room.token, room.creator, JSON.stringify({ media: room.media, creatorName: room.creatorName, position: room.position }),
+      .run(room.token, room.creator, JSON.stringify({ media: room.media, creatorName: room.creatorName, position: room.position, listed: room.listed }),
         room.startsAt, JSON.stringify([...room.people]), room.created);
   },
   remove(token) { db().prepare('DELETE FROM watch_parties WHERE token = ?').run(token); },
   load() {
     return db().prepare('SELECT * FROM watch_parties').all().map((r) => {
       try {
-        const { media, creatorName, position } = JSON.parse(r.media);
-        return { token: r.token, creator: r.creator, media, creatorName, position: Number(position) || 0,
+        const { media, creatorName, position, listed } = JSON.parse(r.media);
+        return { token: r.token, creator: r.creator, media, creatorName, position: Number(position) || 0, listed,
           startsAt: r.starts_at, people: JSON.parse(r.people), created: r.created_at };
       }
       catch { return null; }

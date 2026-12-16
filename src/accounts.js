@@ -47,6 +47,7 @@ const USER_DEFAULTS = { theme: null, language: '', subLang: '', quality: 'all', 
   skin: '', skinTip: false, // experiences: the look they picked (public/skins), and whether the banner about it is done
   spoilers: 'on', recap: true, // spoilers: hide later episodes (spoilers.js); previously: the "Last time" card (previously.js)
   pushDownload: true, pushMyList: true, pushEpisode: true, pushWatch: true, pushAgent: true, pushUpdate: true, pushIdea: true,
+  shareLiveActivity: true, shareTitleActivity: true, listWatchRooms: true,
   pushFriend: true, pushShare: true, pushComment: true, pushChapter: true }; // which notifications they get (push.js)
 USER_DEFAULTS.pushPact = true; // together: watch-along pacts (pacts.js)
 // Settings → Downloads. quality is the resolution chosen before profiles existed: it maps to a profile until one is chosen.
@@ -405,6 +406,11 @@ export function restrictedIds() {
   return new Set(db.prepare('SELECT id, email FROM users WHERE restricted = 1').all().filter((r) => !admins.includes(r.email)).map((r) => r.id));
 }
 
+// Shared title pages and Popular shelves can show names and faces beside activity.
+export function privateTitleActivityIds() {
+  return new Set(db.prepare("SELECT id FROM users WHERE json_extract(settings, '$.shareTitleActivity') = 0").all().map((r) => r.id));
+}
+
 // The server's owner (first of ADMIN_EMAILS): files added outside Lilin go in their library.
 export const ownerUser = () => (admins[0] ? ensureUser(admins[0]) : null);
 
@@ -463,6 +469,9 @@ export function updateMe(user, patch) {
   for (const k of ['pushDownload', 'pushMyList', 'pushEpisode', 'pushWatch', 'pushAgent', 'pushUpdate', 'pushIdea', 'pushFriend', 'pushShare', 'pushComment', 'pushChapter']) if (k in patch) s[k] = Boolean(patch[k]);
   // view as (view-as.js): an owner lets the other owners look at Lilin as them, read-only. Off unless switched on.
   if ('allowViewAs' in patch) { if (patch.allowViewAs === true) s.allowViewAs = true; else delete s.allowViewAs; }
+  for (const key of ['shareLiveActivity', 'shareTitleActivity', 'listWatchRooms']) {
+    if (typeof patch[key] === 'boolean') s[key] = patch[key];
+  }
   if ('pushPact' in patch) s.pushPact = Boolean(patch.pushPact); // together: watch-along pacts
   const stored = Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== USER_DEFAULTS[k]));
   if (name !== null) db.prepare('UPDATE users SET name = ?, settings = ? WHERE id = ?').run(name || null, JSON.stringify(stored), user.id);

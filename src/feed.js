@@ -243,9 +243,8 @@ export function now(viewer, { nowFor, readingFor, friends = visibleFriends(viewe
     faces: (r.faces || []).filter((x) => x.id !== viewer.id).slice(0, 4) };
   const out = [];
   for (const f of friends) {
-    // Recently watched off hides what they play and read, but an open room is listed for friends anyway (Live's
-    // Watch with someone), so its card stays, without their own playback.
-    const recent = f.on.has('recent');
+    // Room listings are set by the host. Personal playback and reading also need Recent activity.
+    const recent = f.on.has('recent') && f.user.settings?.shareLiveActivity !== false;
     if (!recent && !roomOf.has(f.user.id)) continue;
     const who = personOf(f);
     const p = recent ? nowFor(f.user.email) : null;

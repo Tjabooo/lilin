@@ -605,7 +605,8 @@ export function progress(user, id, { chapter: ch, pos, percent }) {
 // Everyone else with this book on their shelf and a place in it (reading.js keeps the friends among them).
 export function readersOf(user, id) {
   return db().prepare(`SELECT p.user_id AS userId, p.chapter, p.percent, p.at FROM book_progress p
-    JOIN book_shelf s ON s.user_id = p.user_id AND s.book_id = p.book_id WHERE p.book_id = ? AND p.user_id != ?`).all(id, user.id);
+    JOIN book_shelf s ON s.user_id = p.user_id AND s.book_id = p.book_id JOIN users u ON u.id = p.user_id WHERE p.book_id = ? AND p.user_id != ?
+    AND COALESCE(json_extract(u.settings, '$.shareTitleActivity'), 1) != 0`).all(id, user.id);
 }
 // The furthest chapter this person has opened.
 export const furthestOf = (user, id) => progressOf(user.id, id)?.furthest ?? 0;

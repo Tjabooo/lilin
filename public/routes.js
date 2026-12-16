@@ -45,6 +45,7 @@ export const ROUTES = {
   'you/pulse': { view: 'you', tab: 'you', sub: 'pulse', group: 'people', label: 'Pulse', allowed: (me, s) => Boolean(!s?.admin && me?.canSeeActivity) },
   'you/invite': { view: 'you', tab: 'you', sub: 'invite', group: 'people', label: 'Invite someone to Lilin', allowed: (me, s) => Boolean(s?.admin || (me?.email && !me.restricted)) }, // no Can invite: ask the owners
   'you/account': { view: 'you', tab: 'you', sub: 'account', group: 'settings', label: 'Account' },
+  'you/privacy': { view: 'you', tab: 'you', sub: 'privacy', group: 'settings', label: 'Privacy' },
   'you/look': { view: 'you', tab: 'you', sub: 'look', group: 'settings', label: 'Language and look' },
   'you/watching': { view: 'you', tab: 'you', sub: 'watching', group: 'settings', label: 'Watching' },
   'you/taste': { view: 'you', tab: 'you', sub: 'taste', group: 'settings', label: 'Your taste', allowed: (me) => Boolean(me) }, // taste: steers For you

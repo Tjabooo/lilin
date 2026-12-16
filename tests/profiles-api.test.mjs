@@ -63,6 +63,11 @@ test('profiles: privacy, usernames and the diary', { timeout: 20000 }, async () 
     assert.equal(mine.me, true);
     assert.equal(mine.visibility, 'friends');
     assert.equal(mine.sections.length, SECTIONS.length);
+    assert.ok(mine.sections.every((s) => s.on));
+    for (const key of ['shareLiveActivity', 'shareTitleActivity', 'listWatchRooms']) assert.equal(ebi.settings[key], true);
+    const changed = await request('/api/me', { shareLiveActivity: false, shareTitleActivity: false, listWatchRooms: false }, 'ebi@p.test');
+    for (const key of ['shareLiveActivity', 'shareTitleActivity', 'listWatchRooms']) assert.equal(changed.me.settings[key], false);
+
 
     // Bo isn't a friend: locked page with name and picture only.
     let seen = await request(`/api/profiles/${ebi.id}`, undefined, 'bo@p.test');
@@ -85,6 +90,11 @@ test('profiles: privacy, usernames and the diary', { timeout: 20000 }, async () 
     assert.equal(saved.look.accent, '#e9a0c4');
     assert.equal(saved.look.font, 'serif');
     assert.equal(saved.sections[0].id, 'recent');
+    const toggled = await request('/api/profiles/me', { sectionVisibility: { stats: false, recent: 'off' } }, 'ebi@p.test');
+    assert.deepEqual(toggled.sections.map((s) => s.id), saved.sections.map((s) => s.id), 'the section order is preserved');
+    assert.deepEqual(toggled.sections.filter((s) => !s.on).map((s) => s.id), ['liked', 'stats']);
+    await request('/api/profiles/me', { sectionVisibility: { stats: true } }, 'ebi@p.test');
+
     assert.equal((await request('/api/profiles/@ebicat', undefined, 'bo@p.test')).person.id, ebi.id, 'found by username');
 
     // Watching: a finished film twice on different days would be a rewatch; here one film, one episode.

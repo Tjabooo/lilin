@@ -52,6 +52,15 @@ test('reviews API: write, read, remove, and restricted people neither write nor 
     assert.equal(forOwner.count, 1);
     assert.equal(forOwner.reviews[0].canRemove, true, 'the owner can remove anyone’s');
     assert.equal((await get('b@reviews.test')).reviews[0].canRemove, false);
+    await request('/api/me', { shareTitleActivity: false }, 'a@reviews.test');
+    assert.equal((await get('b@reviews.test')).count, 0, 'opt out hides your review on the title');
+    assert.ok((await get('a@reviews.test')).mine?.text, 'you still see your own review');
+    assert.deepEqual((await request('/api/social/title?key=movie:603', undefined, 'b@reviews.test')).likedBy, []);
+    await request('/api/me', { shareTitleActivity: true }, 'a@reviews.test');
+    await request('/api/profiles/me/hidden', { key: 'movie:603', hidden: true }, 'a@reviews.test');
+    assert.equal((await get('b@reviews.test')).count, 0, 'a hidden title also hides its review');
+    await request('/api/profiles/me/hidden', { key: 'movie:603', hidden: false }, 'a@reviews.test');
+
 
     // A thumbs up on its own disagrees with B's two stars: the stars go, the thumb stays.
     await request('/api/social/rate', { key: 'movie:603', value: 1 }, 'b@reviews.test');

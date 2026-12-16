@@ -268,7 +268,7 @@ export async function save(user, body = {}, { resolve, now = Date.now() } = {}) 
   // review or the numbers (their editor doesn't show those), and the social sections keep their place and switch.
   if (isRestricted(user)) {
     body = { ...body };
-    delete body.visibility; delete body.pinned; delete body.stats;
+    delete body.visibility; delete body.pinned; delete body.stats; delete body.sectionVisibility;
     if ('sections' in body) {
       const mine = cleanSections(body.sections).filter((x) => !SOLO_HIDDEN.has(x.id));
       body.sections = old.sections.map((x) => (SOLO_HIDDEN.has(x.id) ? x : mine.shift() || x));
@@ -315,6 +315,10 @@ export async function save(user, body = {}, { resolve, now = Date.now() } = {}) 
     next.look = look;
   }
   if ('sections' in body) next.sections = cleanSections(body.sections);
+  if (body.sectionVisibility && typeof body.sectionVisibility === 'object') {
+    // Update individual switches without losing the order or other changes from the profile editor.
+    next.sections = next.sections.map((s) => typeof body.sectionVisibility[s.id] === 'boolean' ? { ...s, on: body.sectionVisibility[s.id] } : s);
+  }
   next.extras = cleanExtras(body, old.extras, now);
   if (next.extras.pinned && next.extras.pinned !== old.extras.pinned
     && !db().prepare("SELECT 1 FROM reviews WHERE user_id = ? AND title_key = ? AND text != ''").get(user.id, next.extras.pinned)) throw fail(400, 'Pin one of your own reviews.');
@@ -661,7 +665,7 @@ export function view(viewer, target) {
     solo,
     person: { ...person, pronouns: p.pronouns, bio: p.bio, since: target.createdAt, status: liveStatus(p.extras.status) },
     statKeys: solo ? STATS_DEFAULT : p.extras.stats || STATS_DEFAULT, // solo: never the Reviews count
-    pinned: solo ? null : pinnedReview(target.id, p.extras.pinned),
+    pinned: !solo && on('reviews') && !hide?.has(p.extras.pinned) ? pinnedReview(target.id, p.extras.pinned) : null,
     // the editor needs the saved status as typed (and when it clears); others only see a live one
     extras: self ? p.extras : undefined,
     me: self, locked: false, visibility: p.visibility, friend,

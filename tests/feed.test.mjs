@@ -67,6 +67,12 @@ test('friends feed: privacy, reviews, hearts and picks', async () => {
   const inRoom = feed.now(leon, { nowFor: (email) => (email === 'ebi@f.test' ? { ref: 'm:movie:1', title: 'Dune', paused: false, at: now } : null), readingFor: () => null, rooms: [room] });
   assert.equal(inRoom[0].room.token, room.token);
   assert.equal(inRoom[0].room.viewers, 2);
+  accounts.updateMe(ebi, { shareLiveActivity: false });
+  assert.deepEqual(feed.now(leon, { nowFor: () => ({ title: 'Private session', titleKey: 'movie:1' }), readingFor: () => ({ kind: 'book', title: 'Quiet book' }) }), []);
+  assert.equal(feed.now(leon, { rooms: [room], nowFor: () => { throw Error('private live activity'); }, readingFor: () => null })[0].room.token, room.token);
+  assert.deepEqual(latest(leon).map((i) => i.title), ['Dune'], 'turning off live activity keeps history shared');
+  accounts.updateMe(ebi, { shareLiveActivity: true });
+
   const roomOnly = feed.now(leon, { nowFor: () => null, readingFor: () => null, rooms: [room] });
   assert.deepEqual(roomOnly.map((x) => [x.title, x.room?.token]), [['Dune', room.token]], 'in a room before their own playback shows');
   const shyRoom = { ...room, token: 'b'.repeat(24), hostId: shy.id, faces: [{ id: shy.id, name: 'Shy' }] };

@@ -75,6 +75,7 @@ import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the fol
 import { createGettingReady } from './getting-ready.js';
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: the owner's sheet about a title's files (its ⋯ menu)
+import { createPrivacy } from './privacy.js';
 import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
@@ -10765,7 +10766,7 @@ function renderSettings() {
   updateYouDot();
 }
 function settingsOpen() { return state.view === 'you' || (state.view === 'house' && ['people', 'ideas', 'rules'].includes(state.sub)); }
-function editingSettings() { return editingIn(state.view === 'house' ? '#house-body' : '#you-body'); }
+function editingSettings() { return (state.route === 'you/privacy' && privacy.saving()) || editingIn(state.view === 'house' ? '#house-body' : '#you-body'); }
 
 const YOU_PAGES = {
   history: () => profiles.privateList('history', redrawYouPage),
@@ -10776,6 +10777,7 @@ const YOU_PAGES = {
   moments: () => momentsUI.page(), // friends: Moments
   invite: () => invitePage(),
   account: () => accountPage(),
+  privacy: () => privacy.page(),
   look: () => appearanceSection(),
   watching: () => watchingPage(),
   taste: () => tasteUi.page(), // taste: genres and favourites for For you
@@ -10926,6 +10928,7 @@ function youRowMeta(sub) {
     case 'activity': return T('Who watched what, and when');
     case 'pulse': return T('How playback went for everyone'); // pulse
     case 'invite': return T('A one-time link for someone new');
+    case 'privacy': return T('Profile, activity and sharing');
     case 'account': return me.signIn || me.email || T('Home network');
     case 'look': {
       const key = p.theme?.preset || state.rules?.defaultTheme || 'lilin';
@@ -10983,7 +10986,7 @@ function renderYouRows() {
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
 const YOU_ICONS = { history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
-  account: 'lock', look: 'palette', 'history-cleanup': 'trash', watching: 'play', taste: 'magic', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
+  account: 'lock', privacy: 'eye-off', look: 'palette', 'history-cleanup': 'trash', watching: 'play', taste: 'magic', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
 const youIcon = (name) => h('span', { class: 'you-icon', 'aria-hidden': 'true' }, icon(name));
 // One of Your watching's tiles: its icon, how many there are, its name. The number waits for your profile ('·').
 function youTile(id, label) {
@@ -11001,7 +11004,7 @@ function youTile(id, label) {
 // where it lives; opening one shows the page, scrolls to the setting and lights it up. Settings are read from the
 // pages themselves (built off-screen once per search), so every settingsRow is searchable with no list to keep.
 const youSearch = { index: null, input: null, results: null };
-const SEARCHED_PAGES = ['account', 'look', 'watching', 'devices', 'download-settings'];
+const SEARCHED_PAGES = ['account', 'privacy', 'look', 'watching', 'devices', 'download-settings'];
 const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
 function youSearchIndex() {
   if (youSearch.index) return youSearch.index;
@@ -11166,13 +11169,21 @@ function accountPage() {
     ...(me.canSwitchToUsername ? [usernameSwitchRow()] : []),
     ...(signedIn ? [passwordRow()] : []),
     ...(signedIn ? devicesSection() : []),
-    // view as: owners are equals, so being looked at is each owner's own switch (members are always viewable by owners)
-    ...(me.isOwner ? [settingsRow(T('Let owners view Lilin as me'), T('The other owners can then see Lilin the way you see it, read-only, to help when something looks wrong. They can’t change or play anything, and every look is in Activity.'),
-      toggle(me.settings?.allowViewAs === true, (on) => saveMe({ allowViewAs: on }), T('Let owners view Lilin as me')))] : []),
     h('h3', { class: 'set-head' }, T('This device')),
     signOutRow(),
   ];
 }
+const privacy = createPrivacy({ h, api, jsonPost, toast, row: settingsRow, toggle, segmented, notice, profiles,
+  me: () => state.me, root: () => $('#you-page'), readOnly: () => viewAsUi.viewing(),
+  openPage: (route) => setView(route),
+  saveMe: async (patch) => { state.me = (await api('/api/me', jsonPost(patch))).me; },
+  redraw: () => {
+    if (state.route !== 'you/privacy') return false;
+    renderYouIdentity();
+    renderYouPage();
+    return true;
+  },
+});
 // Account → Signed in on: your browsers and TVs, loaded when the page opens.
 const signInsView = { list: null, loading: null };
 function loadSignIns() {

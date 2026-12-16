@@ -436,10 +436,13 @@ async function shelf(user) {
   }
   following.sort((a, b) => (b.recent[0]?.date || 0) - (a.recent[0]?.date || 0));
   // Popular on Lilin: names are the other people behind each series (who liked it first, then who read it).
-  const nameOf = (id) => (id === user.id ? null : userById(id)?.name);
+  const nameOf = (id) => {
+    const person = id === user.id ? null : userById(id);
+    return person?.settings.shareTitleActivity === false ? null : person?.name;
+  };
   const popular = popRows.map((r) => {
     const c = cards.get(r.id);
-    const others = [...new Set([...r.likedBy, ...r.readBy])].filter((id) => id !== user.id);
+    const others = [...new Set([...r.likedBy, ...r.readBy])].filter((id) => nameOf(id));
     return { ...(c ? slim(c) : { id: r.id, title: r.title, cover: `/api/manga/cover/${r.id}`, kind: kindMap().get(r.id) || null, recent: [] }),
       likes: r.likes, readers: r.readBy.length, likedBy: r.likedBy.map(nameOf).filter(Boolean), people: others.map(nameOf).filter(Boolean),
       // faces under the cover, as on the films and shows shelf (ebi 12-14)

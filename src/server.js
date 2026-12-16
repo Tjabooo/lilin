@@ -344,7 +344,7 @@ watchRooms.attachStore(social.partyStore); // planned watch parties survive rest
 const personName = (id) => accounts.userById(id)?.name || 'Someone';
 const avatarOf = (id) => accounts.userById(id)?.avatar || null;
 // friends: who a person may see in social spots. Restricted people see nobody else (blind); nobody sees them (hide).
-const socialSight = (user) => ({ blind: accounts.isRestricted(user), hide: accounts.restrictedIds() });
+const socialSight = (user) => ({ blind: accounts.isRestricted(user), hide: new Set([...accounts.restrictedIds(), ...accounts.privateTitleActivityIds()]) });
 const notes = new NotesStore(DATA_DIR, { fileDir: process.env.NOTES_FILES_DIR });
 const watchlist = new WatchlistStore(DATA_DIR);
 // Text in Notes images becomes search keywords. Uploads are read right away; older images catch up after startup.
@@ -2711,7 +2711,7 @@ async function profileView(viewer, target) {
     : look.banner === 'auto' && auto ? auto.replace(/\/t\/p\/w\d+\//, '/t/p/w1280/') : null;
   const [pinned] = v.pinned ? await withCards([v.pinned]) : [null];
   // quotes: book highlights with a note shared with friends (reading.js): friends and the person themself see them
-  const quotes = books.enabled() ? reading.sharedQuotes(viewer, target.id, (kind, id) => (kind === 'book' ? books.titleOf(id) : null)) : [];
+  const quotes = books.enabled() && (v.me || v.sections.some((s) => s.id === 'quotes' && s.on)) ? reading.sharedQuotes(viewer, target.id, (kind, id) => (kind === 'book' ? books.titleOf(id) : null)) : [];
   return { ...v, banner, recent, reviews: { ...v.reviews, reviews: reviewList }, liked: liked.filter((l) => l.card), match, finished, hidden, hiddenKeys: (v.hidden || []).map((x) => x.key), pinned, quotes,
     // the editor shows your uploaded banner even while the banner is set to something else
     uploadUrl: v.me ? profileBanner.bannerUrl(target.id, look.upload) : undefined,
@@ -6155,7 +6155,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/reviews' || p === '/api/reviews/delete') {
     const viewer = { id: user.id, isOwner: Boolean(user.isOwner), restricted: accounts.isRestricted(user) };
     const reviewsFor = (key, all = false) => {
-      const hide = accounts.restrictedIds();
+      const hide = new Set([...socialSight(user).hide, ...profileHidden.hiddenBy(key)]);
       return reviews.forTitle(viewer, key, { all, friends: new Set(friends.friendIds(user.id)), nameOf: personName, avatarOf, hidden: (id) => hide.has(id) });
     };
     if (req.method === 'GET') return sendJson(res, 200, reviewsFor(String(url.searchParams.get('key') || ''), url.searchParams.get('all') === '1'));
@@ -6244,7 +6244,8 @@ async function handleApi(req, res, url) {
       const details = await cachedTmdb(`/${kind}/${id}`, {}, 6 * 3600 * 1000);
       if (tab && tabTaste.tabOf(details) !== tab) return null;
       const card = mapTitle(details, kind);
-      const others = r.likedBy.filter((u) => u !== user.id && !sight.hide.has(u) && !sight.blind); // friends: Restrict
+      const hidden = profileHidden.hiddenBy(r.key);
+      const others = r.likedBy.filter((u) => u !== user.id && !sight.hide.has(u) && !hidden.has(u) && !sight.blind);
       return { ...card, likes: r.likes, viewers: r.viewers,
         likedBy: others.map(personName).slice(0, 4),
         people: others.slice(0, 4).map((u) => ({ name: personName(u), avatar: avatarOf(u) })),

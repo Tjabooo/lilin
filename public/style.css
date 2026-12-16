@@ -2903,6 +2903,9 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .set-text { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; }
 .set-label { font-weight: 650; }
 .set-control { flex: none; max-width: 100%; }
+.privacy-switch { flex-wrap: nowrap; }
+#privacy-hide-search { cursor: pointer; }
+#privacy-hide-search + .pf-search { margin-top: var(--s3); }
 /* a choice that doesn't fit beside its label (long Swedish options) goes under it, full width, instead of wrapping inside its pill */
 @media (max-width: 599px) {
   .set-control:has(> .segmented) { flex: 1 1 100%; }

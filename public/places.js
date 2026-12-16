@@ -31,6 +31,7 @@ export const PLACES = [
   { id: 'moments', route: 'you/moments', syn: syn(['clips from films', 'shared with you'], ['ögonblick', 'delat med dig']) },
   { id: 'invite', route: 'you/invite', syn: syn(['invite link', 'invite someone'], ['bjud in', 'inbjudningslänk']) },
   { id: 'account', route: 'you/account', syn: syn(['sign out', 'log out', 'password', 'change password'], ['logga ut', 'lösenord', 'byt lösenord', 'konto']) },
+  { id: 'privacy', route: 'you/privacy', syn: syn(['sharing', 'profile visibility', 'hidden titles', 'live activity', 'private rooms'], ['delning', 'profilsynlighet', 'dolda titlar', 'aktivitet', 'privata rum']) },
   { id: 'look', route: 'you/look', syn: syn(['language', 'theme', 'colours', 'colors', 'appearance', 'swedish', 'english'], ['språk', 'tema', 'färger', 'utseende', 'svenska', 'engelska']) },
   { id: 'watching', route: 'you/watching', syn: syn(['subtitles', 'intros', 'skip intro', 'theme music', 'start page', 'open lilin on', 'filler', 'skip filler', 'anime filler'], ['undertexter', 'intron', 'hoppa över intro', 'ledmotiv', 'startsida', 'öppna lilin på', 'filler', 'hoppa över filler']) },
   { id: 'taste', route: 'you/taste', syn: syn(['for you', 'recommendations', 'suggestions', 'genres', 'favourite genres', 'favorite genres', 'what i like', 'favourites', 'favorites'], ['för dig', 'rekommendationer', 'förslag', 'genrer', 'favoritgenrer', 'vad jag gillar', 'favoriter', 'din smak']) },

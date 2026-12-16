@@ -1,4 +1,13 @@
 {
+  "2026-12-16-privacy-settings": {
+    "title": "Integritetsinställningar i Du",
+    "items": {
+      "Choose what you share": {
+        "title": "Välj vad du delar",
+        "text": "Öppna Du → Integritet för att välja vem som ser din profil, hantera dolda titlar och bestämma om din aktivitet delas eller om nya Titta tillsammans-rum listas."
+      }
+    }
+  },
   "2026-12-16-subs-after-skip": {
     "title": "Undertexterna hänger med när du hoppar framåt",
     "items": {

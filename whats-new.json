@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-privacy-settings",
+  "date": "2026-12-16",
+  "title": "Privacy settings in You",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Choose what you share",
+      "text": "Open You → Privacy to change who sees your profile, manage hidden titles, and choose whether to share activity or list new Watch Together rooms."
+    }
+  ]
+},
+{
   "id": "2026-12-16-subs-after-skip",
   "date": "2026-12-16",
   "title": "Subtitles catch up when you skip ahead",

@@ -151,11 +151,11 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     return ctx;
   }
   // Your own page; edit: straight into the editor, over the page it previews on (You's Edit profile).
-  const openMine = (opener, { edit = false } = {}) => {
+  const openMine = (opener, { edit = false, focus = null } = {}) => {
     const m = me();
     if (!m) return;
     const ctx = open({ id: m.id, name: m.name, avatar: m.avatar }, opener);
-    if (edit && ctx) ctx.editOnLoad = opener;
+    if (edit && ctx) ctx.editOnLoad = { opener, focus };
   };
   // A link to a profile (/#@ebicat) opens it once Lilin has started.
   function fromHash(hash = location.hash) {
@@ -179,7 +179,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     if (top === ctx.page) history.replaceState(history.state, '', `${location.pathname}${location.search}#@${ctx.data.person.handle}`);
     paint(ctx);
     if (ctx.data.me) { own.data = ctx.data; own.at = Date.now(); }
-    if (ctx.editOnLoad !== undefined) { const opener = ctx.editOnLoad; delete ctx.editOnLoad; openEditor(ctx, opener); }
+    if (ctx.editOnLoad !== undefined) { const { opener, focus } = ctx.editOnLoad; delete ctx.editOnLoad; openEditor(ctx, opener, focus); }
   }
 
   // ---------- the page ----------
@@ -1190,13 +1190,15 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       try {
         const name = draft.name.trim();
         if (saveName && name && name !== ctx.data.person.name) await saveName(name);
-        const payload = { handle: draft.handle, pronouns: draft.pronouns, bio: draft.bio, visibility: draft.visibility,
-          favorites: draft.favorites.map(keyOf), sections: draft.sections,
+        const payload = { handle: draft.handle, pronouns: draft.pronouns, bio: draft.bio,
+          favorites: draft.favorites.map(keyOf),
           look: { accent: draft.look.accent, banner: draft.look.banner, gradient: draft.look.gradient, bannerKey: draft.look.bannerKey, font: draft.look.font,
             posters: draft.look.posters, background: draft.look.background, align: draft.look.align, bannerY: draft.look.bannerY,
             pageColor: draft.look.pageColor, pageColor2: draft.look.pageColor2, pageGradient: draft.look.pageGradient !== false,
             frame: frameOf(draft.look), pattern: patternOf(draft.look) || 'none' },
           stats: draft.stats, pinned: draft.pinned };
+        if (draft.visibility !== d.visibility) payload.visibility = draft.visibility;
+        if (JSON.stringify(draft.sections) !== JSON.stringify(d.sections)) payload.sections = draft.sections;
         // the status only goes along when it changed (sending it again would restart its "clear after")
         if (`${draft.status.trim()}|${draft.statusClear}` !== statusBefore) payload.status = { text: draft.status.trim(), clear: draft.statusClear };
         ctx.data = await api('/api/profiles/me', jsonPost(payload));
@@ -1801,6 +1803,12 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     own.loading ??= api('/api/profiles/me').then((d) => { own.data = d; own.at = Date.now(); own.lists = {}; return d; }).finally(() => { own.loading = null; });
     return own.loading;
   }
+  async function savePrivacy(patch) {
+    if (own.loading) await own.loading.catch(() => null);
+    own.data = await api('/api/profiles/me', jsonPost(patch));
+    own.at = Date.now();
+    own.lists = {};
+  }
   const mineNow = () => own.data;
   const forgetMine = () => { own.at = 0; };
   // Something on your profile changed elsewhere (Hide from my profile on a title page): drop the copy and redraw
@@ -1857,5 +1865,5 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     } catch (err) { toast(err.message); if (btn) btn.disabled = false; else ctx.likedAll = { liked: [], more: false }; }
   }
 
-  return { open, openMine, fromHash, mine, mineNow, forgetMine, refreshMine, numbers, recentLines, privateList, titleSearch };
+  return { open, openMine, fromHash, mine, mineNow, savePrivacy, forgetMine, refreshMine, numbers, recentLines, privateList, titleSearch };
 }

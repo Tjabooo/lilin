@@ -24,18 +24,18 @@ export class WatchRooms {
     for (const saved of store.load() || []) this.restore(saved);
   }
 
-  restore({ token, creator, media, startsAt, people = [], created, creatorName = '', position = 0 }) {
+  restore({ token, creator, media, startsAt, people = [], created, creatorName = '', position = 0, listed = true }) {
     if (!/^[A-Za-z0-9_-]{24}$/.test(String(token)) || !media || !Number.isFinite(startsAt)) return;
     if (this.now() > startsAt + 12 * 3600000) { this.store?.remove(token); return; }
-    this.rooms.set(token, this.blank({ token, creator, creatorName, media, position, startsAt, created, people }));
+    this.rooms.set(token, this.blank({ token, creator, creatorName, media, position, startsAt, created, people, listed }));
   }
 
   // Revisions start at the clock, so a planned party brought back after a restart counts on from above what its
   // viewers last saw: they drop older revisions, and from 0 they ignored the host's play, pause and seek.
-  blank({ token, creator, creatorName, media, position = 0, startsAt = null, created = this.now(), people = [] }) {
+  blank({ token, creator, creatorName, media, position = 0, startsAt = null, created = this.now(), people = [], listed = true }) {
     return { token, creator, creatorName: String(creatorName || '').slice(0, 80), media, members: new Map(), host: null,
       position, playing: false, wantPlay: false, at: this.now(), created, touched: this.now(), revision: this.now(),
-      startsAt, started: false, people: new Set(people), chat: [], chatSeq: 0, download: null, live: null, listed: true };
+      startsAt, started: false, people: new Set(people), chat: [], chatSeq: 0, download: null, live: null, listed };
   }
 
   // ---------- Live TV ----------
@@ -107,7 +107,7 @@ export class WatchRooms {
     this.cleanup();
     if (this.rooms.size >= 100 || [...this.rooms.values()].filter((r) => r.creator === user.id && r.members.size).length >= 3) throw fail(429, 'Too many watch rooms are open. Leave one first.');
     const room = this.blank({ token: crypto.randomBytes(18).toString('base64url'), creator: user.id, creatorName: user.name,
-      media, position: this.position(position) });
+      media, position: this.position(position), listed: user.settings?.listWatchRooms !== false });
     room.host = client;
     this.rooms.set(room.token, room);
     try { this.join(room.token, user, client); } catch (e) { this.rooms.delete(room.token); throw e; }
@@ -123,7 +123,7 @@ export class WatchRooms {
     }
     const when = this.startTime(startsAt);
     const room = this.blank({ token: crypto.randomBytes(18).toString('base64url'), creator: user.id, creatorName: user.name,
-      media, startsAt: when, people: [user.id] });
+      media, startsAt: when, people: [user.id], listed: user.settings?.listWatchRooms !== false });
     this.rooms.set(room.token, room);
     this.persist(room);
     return this.snapshot(room);
@@ -190,6 +190,7 @@ export class WatchRooms {
     if (room.live) throw fail(409, 'Everyone can tune in to a channel from the Live tab.');
     if (room.host !== client) throw fail(403, 'Only the host can change who sees this room.');
     room.listed = Boolean(listed);
+    this.persist(room);
     this.changed(room);
     return this.snapshot(room, room.members.get(client));
   }
