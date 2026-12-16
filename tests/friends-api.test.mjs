@@ -4,12 +4,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { killTree } from './kill-tree.mjs';
 
 // Friends (friends.js): search by name, requests need a yes, removing works both ways, and
 // restricted people can neither be found nor have friends.
-test('friend requests, search and restricted people', { timeout: 20000 }, async () => {
+test('Friends API', { timeout: 20000 }, async (t) => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const app = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-friends-'));
   for (const name of await fs.readdir(root)) if (name.endsWith('.js') || name === 'package.json') await fs.copyFile(path.join(root, name), path.join(app, name));
@@ -17,7 +18,7 @@ test('friend requests, search and restricted people', { timeout: 20000 }, async 
   await fs.cp(path.join(root, 'src'), path.join(app, 'src'), { recursive: true });
   let port = 0;
   const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, TEMP: process.env.TEMP, TMP: process.env.TMP,
-    PORT: '0', ADMIN_EMAILS: 'owner@f.test', CONVERT: 'off', SUBSYNC: 'off', CAST_APPLETV: 'off', NOTES_OCR: 'off', SERVER_IP: '127.0.0.1' };
+    PORT: '0', TZ: 'Europe/Stockholm', ADMIN_EMAILS: 'owner@f.test', CONVERT: 'off', SUBSYNC: 'off', CAST_APPLETV: 'off', NOTES_OCR: 'off', SERVER_IP: '127.0.0.1' };
   const child = spawn(process.execPath, ['server.js'], { cwd: app, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   const exited = new Promise((r) => child.once('exit', r));
   await new Promise((resolve, reject) => {
@@ -75,6 +76,48 @@ test('friend requests, search and restricted people', { timeout: 20000 }, async 
     await request('/api/friends/remove', { id: alva.id }, 'bo@f.test', 404);
     await request('/api/friends/request', { id: alva.id }, 'bo@f.test');
     assert.equal((await request('/api/friends/request', { id: bo.id }, 'alva@f.test')).state, 'friend');
+
+    await t.test('a late-night review keeps its date when the friend watches more episodes', async () => {
+      const key = 'tv:9001';
+      const title = 'Review Date Fixture';
+      const text = 'Review written before the next episodes.';
+      // The late-night review and the new episodes share the server's diary day, but the
+      // browser must receive the original instant to put the review under the reader's day.
+      const midnightUtc = new Date().setUTCHours(0, 0, 0, 0) - 2 * 86400e3;
+      const reviewedAt = midnightUtc - 36 * 60e3;
+      const firstWatch = midnightUtc - 9 * 3600e3;
+      const nextWatch = midnightUtc + 16 * 3600e3;
+      await request('/api/reviews', { key, title, text, stars: 4.5 }, 'bo@f.test');
+      const db = new DatabaseSync(path.join(app, '.lilin.db'));
+      try {
+        db.prepare('UPDATE reviews SET created_at = ?, updated_at = ?, text_at = ? WHERE user_id = ? AND title_key = ?')
+          .run(reviewedAt, reviewedAt, reviewedAt, bo.id, key);
+        const putWatch = db.prepare(`INSERT INTO watch_log
+          (user_id, day, ref, title_key, title, season, episode, seconds, finished, first_at, last_at, finished_at)
+          VALUES (?, ?, ?, ?, ?, 1, ?, 1200, 1, ?, ?, ?)`);
+        const watch = (ep, at) => putWatch.run(bo.id, new Date(at).toISOString().slice(0, 10), `x:date:${ep}`, key, title, ep, at - 1200e3, at, at);
+        const feed = (suffix = '') => request(`/api/feed${suffix}`, undefined, 'alva@f.test');
+        const reviewPost = { id: `r|${key}`, kind: 'review', at: reviewedAt, text };
+        const reviewSummary = ({ id, kind, at, review }) => ({ id, kind, at, text: review?.text });
+        const [before] = (await feed('/items?filter=review')).items;
+        assert.deepEqual(reviewSummary(before), reviewPost);
+
+        watch(5, firstWatch);
+        watch(8, nextWatch - 2000);
+        watch(9, nextWatch);
+        const { items } = await feed();
+        assert.deepEqual(items.map((it) => [it.kind, it.at]), [
+          ['watch', nextWatch], ['review', reviewedAt], ['watch', firstWatch],
+        ]);
+        assert.deepEqual(items[0].episodes, [[1, 8], [1, 9]]);
+        assert.equal(items[0].review, undefined);
+        assert.deepEqual(reviewSummary(items[1]), reviewPost);
+        assert.deepEqual((await feed('/items?filter=review')).items.map(reviewSummary), [reviewPost]);
+        assert.deepEqual((await feed('/items?filter=watch')).items.map((it) => [it.kind, it.at, Boolean(it.review)]), [
+          ['watch', nextWatch, false], ['watch', firstWatch, false],
+        ]);
+      } finally { db.close(); }
+    });
   } finally {
     killTree(child);
     await exited;
