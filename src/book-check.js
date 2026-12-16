@@ -103,6 +103,16 @@ export async function checkMeta(meta, book, lang = 'eng', { lookup = catalogue.w
     else if (works.length) { isbnSays = 'other'; other = works[0]; }
   }
   const named = catalogue.fileIsBook(meta, book);
+  // A card naming several works ("White Nights / Bobok"): every one of them has to be in the text.
+  const pieces = catalogue.piecesOf(book);
+  if (pieces.length > 1 && meta.text != null) {
+    const gone = pieces.filter((pc) => !catalogue.textHolds(meta.text, pc));
+    if (gone.length) return { ok: false, why: `it doesn't have ${gone.map((g) => `"${g}"`).join(' or ')} in it` };
+  }
+  // A collection ("White Nights and Other Stories") for a card that names one work, unless its ISBN is this book's.
+  if (isbnSays !== 'same' && catalogue.OTHER_PIECES.test(catalogue.norm(meta.title || '')) && !catalogue.OTHER_PIECES.test(catalogue.norm(`${book.title || ''} ${book.workTitle || ''}`))) {
+    return { ok: false, why: `it is a collection ("${meta.title}")` };
+  }
   if (isbnSays === 'other' && !named) return { ok: false, why: `its ISBN is "${other.title}" by ${other.authors.join(', ') || 'someone else'}` };
   if (!named && isbnSays !== 'same') return { ok: false, why: `it says it is "${meta.title || '?'}" by ${(meta.authors || []).join('; ') || 'nobody'}` };
   // The right name on the file but the ISBN of another book ("1984" by Orwell on a study guide's ISBN): out, unless

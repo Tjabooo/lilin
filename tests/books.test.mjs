@@ -550,8 +550,11 @@ test('copies: a reprint of a dead writer is a classic, every spelling of the wri
     { name: 'Fyodor Dostoyevsky', names: ['Fyodor Dostoyevsky', 'Fiódor Dostoievski', 'Fyodor Dostoevsky'], died: 1881 });
   assert.equal(book.year, 1881);
   assert.equal(book.authors[0], 'Fyodor Dostoyevsky');
-  const pg = [{ id: '36034', title: 'White Nights and Other Stories', authors: ['Dostoyevsky, Fyodor'], format: 'epub', download_url: 'x' }];
-  assert.equal(rankCopies(pg, book)[0]?.r.id, '36034');
+  // The Penguin two-story edition is not Garnett's White Nights and Other Stories (ebi 12-16, book-pieces.test.mjs).
+  const pg = [{ id: '36034', title: 'White Nights and Other Stories', authors: ['Dostoyevsky, Fyodor'], format: 'epub', download_url: 'x' },
+    { id: 'lbc', title: 'White Nights', authors: ['Dostoyevsky, Fyodor'], format: 'epub', download_url: 'y' }];
+  assert.equal(rankCopies(pg, book)[0]?.r.id, 'lbc');
+  assert.ok(!rankCopies(pg, book).some((x) => x.r.id === '36034'));
 });
 
 test('English titles: translations Open Library tags English are caught', async () => {

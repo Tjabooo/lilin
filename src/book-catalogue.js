@@ -425,7 +425,12 @@ export function details(id, lang = 'any') {
       }
     }
     const about = cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value);
-    return { ...card, description: lang === 'any' || lang === 'eng' ? englishBlurb(about) : about, subjects, seriesBooks: series };
+    // The works it holds, from the work's own title too (in English the card can say only "White Nights").
+    // …or from the edition the work first came out as ("White Nights / Bobock", Penguin 2016; the work says "White Nights").
+    const first = card.year ? await cached(`editions|${id}`, 24 * HOUR, () => getJson(`${urls().base}/works/${id}/editions.json?limit=100`))
+      .then((d) => (d?.entries || []).filter((e) => Number(String(e.publish_date || '').match(/\b\d{4}\b/)?.[0]) === card.year).map((e) => e.title)).catch(() => []) : [];
+    const pieces = [w.title, card.title, card.workTitle, ...first].map(titlePieces).find((x) => x.length) || [];
+    return { ...card, pieces, description: lang === 'any' || lang === 'eng' ? englishBlurb(about) : about, subjects, seriesBooks: series };
   });
 }
 
@@ -453,6 +458,29 @@ export async function lookup(title, author = '') {
 
 // "The Fellowship of the Ring: Being the First Part…" → "fellowship of the ring"
 export const coreTitle = (s) => norm(String(s || '').split(/[:([\]]|\s[-–—]\s/)[0]).replace(/^(the|a|an) /, '');
+// The works a title names, when it names several: "White Nights / Bobok" (Penguin's two-story edition), "White nights ;
+// A gentle creature ; The dream of a ridiculous man". [] for one work ("Either/Or" has no spaces round its slash).
+export const piecesOf = (book) => (book?.pieces?.length ? book.pieces : titlePieces(book?.title));
+export function titlePieces(title) {
+  const parts = String(title || '').split(/\s+\/\s+|\s*;\s*/).map((t) => coreTitle(t)).filter((t) => t.length > 1);
+  return parts.length > 1 ? [...new Set(parts)] : [];
+}
+// "… and Other Stories": a collection around the book. Only for a card that says so itself (ebi 12-16: the White
+// Nights cards all got Garnett's White Nights and Other Stories, Bobok's too).
+export const OTHER_PIECES = /\bother (?:stories|tales|writings|works|essays|poems|novellas|short stories|pieces)\b/;
+// Whether text holds a title: its words in a row, or a one-word title spelt one letter off ("Bobock" on Open
+// Library, "Bobok" in the book).
+export function textHolds(text, piece) {
+  const t = ` ${norm(text)} `;
+  if (t.includes(` ${piece} `)) return true;
+  if (piece.includes(' ') || piece.length < 5) return false;
+  const near = (a, b) => {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1);
+  };
+  return new Set(t.split(' ')).has(piece) || [...new Set(t.split(' '))].some((w) => w.length >= 4 && near(w, piece));
+}
 // Words in a copy's title (beyond the book's own) that mark something other than the book itself.
 const BUNDLE = /\b(complete|collected|collection|omnibus|novels|works|trilogy|quartet|box ?set|boxed|bundle|books? \d+ ?(?:-|–|to|and) ?\d+)\b/;
 const ADAPTED_SERIES = /\b(illustrated classics|graphic|manga|comics?|bookworms|readers|graded|level \d|easy|young|junior|kids|children s|abridged|adapted|retold|study|notes|guides?|summary)\b/;
@@ -512,6 +540,7 @@ export function rankCopies(results, book, isbnSays = null) {
     if (by === 2 && (book.authors || []).length && !exact) return; // no author to check: only the exact title will do
     if (!exact && by !== 0) return; // a longer title ("Frankenstein Remade") needs the right author for sure
     const extra = norm(r.title).split(' ').filter((t) => !own.has(t)).join(' ');
+    if (OTHER_PIECES.test(norm(r.title)) && !OTHER_PIECES.test(norm(`${book.title || ''} ${book.workTitle || ''}`))) return;
     // Other people named before the writer ("Nussbaum; Gleason; Goldsmith; Orwell" on "Nineteen Eighty-Four: Orwell
     // and Our Future") make it a book about the book: never with a subtitle, last resort without one.
     const people = (r.authors || []).flatMap((a) => String(a || '').split(/;|&|\band\b/)).filter((p) => norm(p).trim());
@@ -527,7 +556,10 @@ export function rankCopies(results, book, isbnSays = null) {
     const bundle = /^(?:and|with|plus)\b/.test(extra) || BUNDLE.test(extra) ? 1 : 0;
     // EPUB first even over a tidier title: "The Stranger Vintage International (1989)" as an EPUB beats a "The
     // Stranger" PDF, which has to be converted and loses its chapters doing it.
-    out.push({ r, k: off * 10000 + (by === 1 ? 1000 : by === 2 ? 2000 : 0) + bundle * 500 + (rank[r.format] ?? 3) * 200 + (exact ? 0 : 100) + Math.min(i, 9) / 10 });
+    // A card naming several works: a copy naming them all first (the file check still wants every one inside).
+    const pieces = piecesOf(book);
+    const allNamed = pieces.length > 1 && pieces.every((pc) => textHolds(r.title, pc));
+    out.push({ r, k: off * 10000 + (by === 1 ? 1000 : by === 2 ? 2000 : 0) + (allNamed ? 0 : bundle * 500) + (rank[r.format] ?? 3) * 200 + (exact || allNamed ? 0 : 100) + (pieces.length > 1 && !allNamed ? 50 : 0) + Math.min(i, 9) / 10 });
   });
   return out.sort((a, b) => a.k - b.k);
 }
