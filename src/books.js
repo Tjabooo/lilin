@@ -891,14 +891,16 @@ export async function findCopy(id, lang) {
   if (hit?.pending) return hit.pending;
   if (hit && Date.now() - hit.at < (hit.copy ? HOUR : 20 * MIN)) return { source: label(hit.copy), copy: hit.copy };
   const pending = (async () => {
-    const book = await catalogue.details(wid, l);
+    const book = catalogue.withWriter(await catalogue.details(wid, l), await catalogue.writer(wid).catch(() => null));
     let copy = null;
     // Out of copyright (before 1930): Project Gutenberg's proofread EPUB, when it has the book itself.
     const pg = book.year && book.year < 1930 && src.name !== 'gutendex' ? classicsSource() : null;
     if (pg) {
       const pool = new Map();
       const surname = (book.authors[0] || '').trim().split(/\s+/).pop() || '';
-      for (const q of [...new Set([book.workTitle, book.title].filter(Boolean).map((t) => `${catalogue.coreTitle(t)} ${surname}`.trim()))]) {
+      // Then the title alone: the writer's spelling here may not be Gutenberg's ("Dostoievski", "Dostoyevsky").
+      const titles = [book.workTitle, book.title].filter(Boolean).map((t) => catalogue.coreTitle(t));
+      for (const q of [...new Set([...titles.map((t) => `${t} ${surname}`.trim()), ...titles])]) {
         const r = await pg.search(q, { lang: two === 'any' ? null : two }).catch(() => null);
         for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
       }

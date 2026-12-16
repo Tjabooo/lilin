@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-book-classics-found",
+  "date": "2026-12-16",
+  "title": "More classics to read",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Old classics found under any spelling",
+      "text": "Books by writers whose names are spelled many ways, like Dostoevsky, now find a free copy. White Nights said there was no copy; it now opens Project Gutenberg's White Nights and Other Stories."
+    }
+  ]
+},
+{
   "id": "2026-12-16-book-search-classics",
   "date": "2026-12-16",
   "title": "Book search finds the famous one",

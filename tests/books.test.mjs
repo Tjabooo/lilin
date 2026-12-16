@@ -503,3 +503,13 @@ test('search: a translated classic matches on its English edition title (The Str
   ];
   assert.equal(rankHits(docs, 'the stranger')[0].key, '/works/OL3W');
 });
+
+test('copies: a reprint of a dead writer is a classic, every spelling of the writer counts (White Nights, ebi 12-16)', async () => {
+  const { withWriter, rankCopies } = await import('../src/book-catalogue.js');
+  const book = withWriter({ title: 'White Nights / Bobock', workTitle: 'White Nights', authors: ['Fiódor Dostoievski'], year: 2016 },
+    { name: 'Fyodor Dostoyevsky', names: ['Fyodor Dostoyevsky', 'Fiódor Dostoievski', 'Fyodor Dostoevsky'], died: 1881 });
+  assert.equal(book.year, 1881);
+  assert.equal(book.authors[0], 'Fyodor Dostoyevsky');
+  const pg = [{ id: '36034', title: 'White Nights and Other Stories', authors: ['Dostoyevsky, Fyodor'], format: 'epub', download_url: 'x' }];
+  assert.equal(rankCopies(pg, book)[0]?.r.id, '36034');
+});

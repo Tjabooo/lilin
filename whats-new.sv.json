@@ -1,4 +1,13 @@
 {
+  "2026-12-16-book-classics-found": {
+    "title": "Fler klassiker att läsa",
+    "items": {
+      "Old classics found under any spelling": {
+        "title": "Gamla klassiker hittas oavsett stavning",
+        "text": "Böcker av författare vars namn stavas på många sätt, som Dostojevskij, hittar nu en gratis kopia. Vita nätter sa att det inte fanns någon kopia; nu öppnas Project Gutenbergs White Nights and Other Stories."
+      }
+    }
+  },
   "2026-12-16-book-search-classics": {
     "title": "Boksökningen hittar den kända",
     "items": {

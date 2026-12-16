@@ -199,6 +199,35 @@ async function work(id) {
   if (!/^OL\d{1,12}W$/.test(String(id))) throw fail(400, 'That isn’t an Open Library book.');
   return cached(`work|${id}`, 24 * HOUR, () => getJson(`${urls().base}/works/${id}.json`));
 }
+// The writer of a work as book sources spell them: Open Library lists every spelling it has met (Dostoevsky has 170:
+// "Фёдор Достоевский", "Fiódor Dostoievski", "Fyodor Dostoyevsky"…) and the year they died. A copy search needs the
+// common Latin one (Project Gutenberg says "Dostoyevsky, Fyodor"), and a reprint's work ("White Nights / Bobock",
+// 2016) is still a classic when its writer died in 1881.
+export async function writer(id) {
+  const w = await work(id);
+  const key = String(w.authors?.[0]?.author?.key || '').match(/OL\d{1,12}A$/)?.[0];
+  if (!key) return null;
+  const a = await cached(`author|${key}`, 24 * HOUR, () => getJson(`${urls().base}/authors/${key}.json`));
+  const latin = (n) => /^[\p{Script=Latin}\s.,'’-]+$/u.test(n) && /\p{L}{3}/u.test(n);
+  const all = [a.name, a.personal_name, ...(Array.isArray(a.alternate_names) ? a.alternate_names : [])].filter((n) => typeof n === 'string')
+    .map((n) => n.replace(/\s+/g, ' ').trim()).filter((n) => n.length < 80);
+  const lastOf = (n) => norm(n).split(' ').pop() || '';
+  const count = (keyOf) => { const c = new Map(); for (const n of all.filter(latin)) { const k = keyOf(n); if (k.length > 2) c.set(k, (c.get(k) || 0) + 1); } return c; };
+  const surname = [...count(lastOf)].sort((x, y) => y[1] - x[1])[0]?.[0] || '';
+  // Only spellings of that surname (the list also holds relatives and stray merges, kept out unless they share it).
+  const names = [...new Set(all.filter((n) => latin(n) && lastOf(n).slice(0, 4) === surname.slice(0, 4)))].slice(0, 60);
+  const common = [...count((n) => (lastOf(n) === surname ? norm(n) : ''))].filter(([n]) => n.split(' ').length > 1).sort((x, y) => y[1] - x[1])[0]?.[0];
+  const died = Number(String(a.death_date || '').match(/\b(\d{3,4})\b/)?.[1]) || null;
+  return { name: common ? all.find((n) => norm(n) === common) || common : a.name || null, names, died };
+}
+// A catalogue book to hunt copies for, with its writer's usual spelling first and every other spelling to match, and
+// no reprint year past the writer's death.
+export function withWriter(book, wr) {
+  if (!wr) return book;
+  const authors = [...new Set([wr.name, ...(book.authors || []), ...wr.names].filter(Boolean))];
+  const year = wr.died && book.year && book.year > wr.died + 1 ? wr.died : book.year;
+  return { ...book, authors, year };
+}
 const blurb = async (id) => { const w = await work(id); return englishBlurb(cleanBlurb(typeof w.description === 'string' ? w.description : w.description?.value)); };
 // Open Library keeps one blurb per work, in whatever language its editor wrote: The Stranger's is French. Reading in
 // English (or any language), a blurb stays only when most of its words are English; else none, which the book sheet
