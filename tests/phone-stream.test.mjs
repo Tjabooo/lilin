@@ -284,3 +284,30 @@ test('starved: a running live stream with little ready ahead of the player holds
   ps.sessions.set('a', { proc: {}, last: now - 120_000, next: 11, want: 10 }); // nobody asking any more
   assert.equal(ps.starved(now), false);
 });
+
+test('a live update: the new server process takes the old one\'s finished pieces instead of a cold start', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-adopt-'));
+  const old = path.join(root, '111', 'k');
+  fs.mkdirSync(old, { recursive: true });
+  for (let n = 0; n < 10; n++) fs.writeFileSync(path.join(old, segmentName(n)), `old ${n}`);
+  fs.writeFileSync(path.join(old, 's00010.ts.tmp'), 'half'); // still being written: never taken
+  const starts = [];
+  const streams = new PhoneStreams({ dir: path.join(root, '222'), spawnFn: fakeFfmpeg(starts), caps: { nvenc: true, x264: true, zscale: true } });
+  const session = {
+    key: 'k', file: 'film.mkv', quality: '1080', label: '', audio: null, dir: path.join(root, '222', 'k'),
+    info: { duration: 120, video: { index: 0 }, audios: [] }, proc: null, start: 0, next: 0, last: Date.now(), want: 0, error: null,
+  };
+  fs.mkdirSync(session.dir, { recursive: true });
+  streams.sessions.set('k', session);
+  try {
+    const file = await streams.segment(session, 3);
+    assert.equal(fs.readFileSync(file, 'utf8'), 'old 3'); // served at once, from the old process's run
+    assert.ok(!fs.existsSync(path.join(session.dir, 's00010.ts.tmp')));
+    assert.deepEqual(starts, [10]); // the new run carries on where the old pieces end
+    fs.rmSync(path.join(root, '111'), { recursive: true, force: true }); // the old process is gone: its pieces stay usable
+    assert.equal(fs.readFileSync(path.join(session.dir, segmentName(5)), 'utf8'), 'old 5');
+  } finally {
+    streams.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -218,6 +218,7 @@ export class PhoneStreams {
     s.want = n;
     const file = path.join(s.dir, segmentName(n));
     const done = () => fs.existsSync(file);
+    if (!done()) this.adopt(s);
     if (done()) { this.keepAhead(s, n); return file; }
     // ffmpeg is making it (or about to): wait. Anything else: start ffmpeg right there.
     const coming = s.proc && n >= s.start && n <= s.next + JUMP;
@@ -239,6 +240,34 @@ export class PhoneStreams {
     }
     this.keepAhead(s, n);
     return file;
+  }
+
+  // A live update (supervisor.js) hands the player to a new server process mid-stream. Its pieces are in the old
+  // process's folder (<root>/<pid>/<session>, same session name: it comes from the play link), up to 5 min of them
+  // ready: link them over instead of starting a cold ffmpeg run at the player's next piece. 2026-12-16: three updates
+  // in one Evangelion episode, each a fresh encode under a playing live stream (7 s stall).
+  // Only finished pieces (ffmpeg writes .tmp and renames). -> how many were taken.
+  adopt(s) {
+    const own = path.basename(this.dir);
+    if (!/^\d+$/.test(own)) return 0;
+    const root = path.dirname(this.dir), name = path.basename(s.dir);
+    let taken = 0, others = [];
+    try { others = fs.readdirSync(root).filter((d) => /^\d+$/.test(d) && d !== own); } catch { return 0; }
+    for (const other of others) {
+      const from = path.join(root, other, name);
+      let names = [];
+      try { names = fs.readdirSync(from); } catch { continue; }
+      for (const piece of names) {
+        if (segmentIndex(piece) == null) continue;
+        const to = path.join(s.dir, piece);
+        if (fs.existsSync(to)) continue;
+        try { fs.linkSync(path.join(from, piece), to); taken++; } catch {
+          try { fs.copyFileSync(path.join(from, piece), to); taken++; } catch { /* gone meanwhile */ }
+        }
+      }
+    }
+    if (taken) this.advance(s);
+    return taken;
   }
 
   // After a request: if ffmpeg was stopped for being far enough ahead, start it again before the
