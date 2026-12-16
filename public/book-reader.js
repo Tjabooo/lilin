@@ -486,8 +486,11 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     stride = W + gap;
     const end = page.querySelector('.bk-endmark') || page.appendChild(Object.assign(document.createElement('span'), { className: 'bk-endmark', ariaHidden: 'true' }));
     end.dataset.ui = '1';
-    const x = end.offsetLeft;
-    spreads = Math.max(1, Math.floor(Math.max(0, x - 1) / stride) + 1);
+    // The mark sits at the left edge of the column the text ends in. At the very top of a column it only means the
+    // text ended with the column before; anywhere lower, that column holds the chapter's last lines and is a page
+    // (counting it as the column before left the last page unreachable).
+    const x = end.offsetLeft, atTop = end.getBoundingClientRect().top - page.getBoundingClientRect().top < 2;
+    spreads = Math.max(1, Math.floor(Math.max(0, atTop ? x - 1 : x) / stride) + 1);
     if (keep != null) spread = Math.max(0, Math.min(spreads - 1, Math.round(keep * (spreads - 1))));
     spread = Math.max(0, Math.min(spreads - 1, spread));
     place(false);
@@ -660,6 +663,10 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     resizeTimer = setTimeout(() => { if (isPages()) layout(); if (!showOffset(keep)) layout(posNow()); drawStatus(); }, 120);
   };
   window.addEventListener('resize', onResize);
+  // a font finishing its load re-lays the chapter (the open chapter sets onFonts)
+  let onFonts = null;
+  const fontsDone = () => onFonts?.();
+  document.fonts?.addEventListener('loadingdone', fontsDone);
 
   // Links in the book: other chapters (and spots in them), footnotes in this one; other sites in a new tab.
   page.addEventListener('click', (e) => {
@@ -1505,7 +1512,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       settle();
       const pinned = {}; pin = pinned;
       // Pictures that load late push text around: keep the same words on screen.
-      for (const img of page.querySelectorAll('img')) img.addEventListener('load', () => { if (pin === pinned && !g) { const keep = here; if (isPages()) layout(); if (!showOffset(keep)) settle(true); } }, { once: true });
+      // So does the book's typeface when it arrives after the first layout (a fresh visit): the fallback font sets the
+      // text shorter, so the page count came out short and the chapter's last page couldn't be reached.
+      const reflow = () => { if (pin === pinned && !g) { const keep = here; if (isPages()) layout(); if (!showOffset(keep)) settle(true); } };
+      for (const img of page.querySelectorAll('img')) img.addEventListener('load', reflow, { once: true });
+      onFonts = () => { if (pin === pinned) reflow(); else if (!g) { const keep = here; if (isPages()) layout(); showOffset(keep); drawStatus(); } };
+      if (document.fonts && document.fonts.status !== 'loaded') { const mine = onFonts; document.fonts.ready.then(() => { if (onFonts === mine) mine(); }); }
       if (keepTts && tts.on) { tts.list = sentencesFrom(null); tts.i = 0; tts.chapter = n; speak(); }
       if (jumped && back) drawBack(jumped === 'sticky');
     });
@@ -1546,6 +1558,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     document.removeEventListener('selectionchange', onSel);
     window.removeEventListener('pagehide', leave);
     window.removeEventListener('resize', onResize);
+    document.fonts?.removeEventListener('loadingdone', fontsDone);
   }
   return {
     close() {

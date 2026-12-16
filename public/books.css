@@ -1207,11 +1207,15 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* scene breaks: an ornament with even space around it (a book's own styled rule keeps its look) */
 .bk-page hr:not([style]) { width: auto; height: auto; margin: 1.5em auto; border: 0; text-align: center; overflow: visible; color: var(--bk-accent); opacity: .8; }
 .bk-page hr:not([style])::after { content: "\2042"; display: block; font-size: 1.05em; line-height: 1; }
+.bk-page p[data-gap] { height: 1lh; margin: 0; } /* a blank line between sections (book-clean.js) that adds no text */
 /* chapter openers: room above, the number in Lilin's display face, the first line in small caps */
 .bk-page [data-num] { margin: 1.6em 0 1.1em; padding-top: 6vh; font: 800 2.2em/1 var(--display); letter-spacing: .02em; color: var(--bk-accent); text-align: center; }
 .bk-reader[data-mode="pages"] .bk-page > [data-num]:first-child { margin-top: 0; }
 .bk-page :is([data-num], :is(h1, h2, h3):first-child) + p:not([data-own-open])::first-line { font-variant-caps: small-caps; letter-spacing: .03em; }
 .bk-page :is(h1, h2, h3, h4, hr) + p { text-indent: 0 !important; }
+/* a centred line standing in for a heading (older imports), a right-set dateline in a letter, or a blank line between
+   sections: the next paragraph starts flush too */
+.bk-page :is(p[style*="text-align: center"], p[style*="text-align:center"], p[style*="text-align: right"], p[style*="text-align:right"], p[data-gap]) + p:not([style*="text-align"]) { text-indent: 0 !important; }
 
 /* brightness: a dim over everything, apart from warm light */
 .bk-dim { position: absolute; inset: 0; z-index: 81; pointer-events: none; background: #000; opacity: 0; transition: opacity .2s; }
