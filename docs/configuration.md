@@ -96,6 +96,8 @@ Medialog library counts as watched here, and what they watch here updates Medial
 | `CONTENT_FILTER_WORDS` | | Extra words or phrases the filter blocks, comma-separated. |
 | `TPB_API` | `https://apibay.org` | The Pirate Bay API base. |
 | `BOOK_ART_API` | `https://itunes.apple.com/search` | The Apple Books store search (iTunes Search API, no key) used to look up better book covers. Change it only to point at a mirror or a test server. |
+| `GOOGLE_BOOKS_KEY` 🔒 | | A Google Books API key (free: a Google Cloud project with the Books API on, then Credentials → Create API key). Book blurbs then also ask Google Books, after Apple Books. Blank = Google Books is not asked. |
+| `GOOGLE_BOOKS_API` | `https://www.googleapis.com/books/v1/volumes` | The Google Books volumes search used for blurbs. Change it only to point at a mirror or a test server. |
 | `BOOK_ART_ISBN_URL` | `https://images-na.ssl-images-amazon.com/images/P/{isbn}.01._SCLZZZZZZZ_.jpg` | Where Lilin fetches a book cover by ISBN when the store search finds none. `{isbn}` is replaced. Change it only to point at a mirror or a test server. |
 | `BOOK_ART_ISBN` | `on` | `off` skips the by-ISBN cover lookup. |
 | `X1337_URL` | built-in list | 1337x mirrors, comma-separated, tried in order. |

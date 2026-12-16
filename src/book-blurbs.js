@@ -5,7 +5,8 @@
 //   2. Wikipedia: the opening of the book's article; kept for old books (written before 1960), whose Apple Books
 //      listings are mostly cheap reprints with filler blurbs.
 //   3. Apple Books: the publisher's blurb (the iTunes Search API, no key; the same match as book-art.js).
-//   4. Wikipedia's for any other book Apple doesn't have.
+//   4. Google Books: the publisher's blurb again, for books Apple lacks (needs GOOGLE_BOOKS_KEY; book-blurbs-google.js).
+//   5. Wikipedia's for any other book.
 // No answer = the blurb the book had (its file's, or Open Library's). Answers are kept in the database: a hit for
 // 90 days, a miss for 30. One lookup at a time, a few seconds apart; Apple's refusal (403/429) pauses the queue.
 // Goodreads closed its API in 2020; Hardcover (a Goodreads-like site with an API) needs a token, not set up yet.
@@ -14,6 +15,7 @@ import { booksConfig } from './books-config.js';
 import { parseStandardEbooksSearch } from './book-sources.js';
 import { pickRecord, titleForms, normTitle, byWriter } from './book-art.js';
 import { englishBlurb } from './book-catalogue.js';
+import { fromGoogleBooks } from './book-blurbs-google.js';
 
 const UA = 'Lilin (self-hosted media server; book blurbs)';
 const APPLE = process.env.BOOK_ART_API || 'https://itunes.apple.com/search';
@@ -148,6 +150,8 @@ export async function lookupBlurb(title, author, alt = null) {
   if (wiki?.year && wiki.year < CLASSIC_BEFORE) return { text: trim(wiki.text), source: 'wikipedia' };
   const apple = await fromApple(titles, author);
   if (apple) return { text: trim(apple), source: 'apple' };
+  const google = await fromGoogleBooks(titles, author).catch(() => null);
+  if (google) return { text: trim(google), source: 'google' };
   return wiki ? { text: trim(wiki.text), source: 'wikipedia' } : null;
 }
 

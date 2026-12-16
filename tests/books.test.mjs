@@ -583,6 +583,21 @@ test('blurbs: a library-catalogue summary loses its quotes, "--" and its repeat 
   assert.equal(cleanBlurb('One.\n\nTwo.'), 'One.\n\nTwo.');
 });
 
+test('book blurbs: Google Books pick skips other writers, editions and store shouting', async () => {
+  const { pickGoogleBlurb, cleanGoogleBlurb } = await import('../src/book-blurbs-google.js');
+  assert.equal(cleanGoogleBlurb('***COMING 9TH DECEMBER 2025 - THE WORKBOOK. PREORDER NOW*** THE PHENOMENAL INTERNATIONAL BESTSELLER: OVER 25 MILLION COPIES SOLD Transform your life with tiny changes.'),
+    'Transform your life with tiny changes.');
+  const blurb = 'People think that when you want to change your life, you need to think big. But world-renowned habits expert James Clear has discovered another way.';
+  const items = [
+    { volumeInfo: { title: 'Atomic Habits', authors: ['Study Guides Inc'], description: blurb, language: 'en' } },
+    { volumeInfo: { title: 'Atomic Habits', subtitle: 'Workbook', authors: ['James Clear'], description: blurb, language: 'en' } },
+    { volumeInfo: { title: 'Atomic Habits', authors: ['James Clear'], description: 'This second edition of Atomic Habits has a new translation and introduction by someone, with notes for every chapter of the book.', language: 'en' } },
+    { volumeInfo: { title: 'Atomic Habits', authors: ['James Clear'], description: `<p>${blurb}</p>`, language: 'en' } },
+  ];
+  assert.equal(pickGoogleBlurb(items, ['Atomic Habits'], 'James Clear'), blurb);
+  assert.equal(pickGoogleBlurb(items.slice(0, 3), ['Atomic Habits'], 'James Clear'), null);
+});
+
 test('book blurbs: Standard Ebooks description, Wikipedia page pick, reprint filler', async () => {
   const { seDescription, pickWikiPage, wikiLead, fillerBlurb } = await import('../src/book-blurbs.js');
   assert.equal(seDescription('<section id="description"><h2>Description</h2><aside class="donation"><p>Become a patron</p></aside><p>Raskolnikov plans a <i>murder</i>.</p><p>It was serialized in 1866.</p></section>'),
