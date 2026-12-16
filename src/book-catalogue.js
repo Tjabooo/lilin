@@ -247,7 +247,7 @@ export function englishBlurb(s) {
 // a tag stays only when its words are English: every word checked against SCOWL's English word list
 // (src/english-words.txt), except capitalised names after the first word ("Middle Earth", "Trinidad and Tobago").
 let english = null;
-const englishWords = () => english || (english = new Set(fs.readFileSync(new URL('./english-words.txt', import.meta.url), 'utf8').split('\n')
+const englishWords = () => english || (english = new Set(fs.readFileSync(new URL('./english-words.txt', import.meta.url), 'utf8').split(/\r?\n/)
   .filter(Boolean).concat(['lgbt', 'lgbtq', 'ebook', 'ebooks', 'worldbuilding', 'webcomic', 'webcomics', 'romcom', 'manhwa', 'manhua',
     'nonfiction', 'bestseller', 'bestsellers', 'thoughtcrime', 'ya', 'sci', 'fi', 'scifi'])));
 // In the list, but in a subject they're Spanish, French or pinyin.
