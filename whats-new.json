@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-library-book-page",
+  "date": "2026-12-16",
+  "title": "Tidier pages for your books",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Chapters and reading time up top",
+      "text": "A book in your library now says how many chapters it has and about how long it takes to read, right under the author. Read with… sits with the other buttons, and Remove is a small bin icon at the end instead of a big red button."
+    }
+  ]
+},
+{
   "id": "2026-12-16-better-blurbs",
   "date": "2026-12-16",
   "title": "Better book blurbs",

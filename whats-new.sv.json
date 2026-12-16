@@ -1,4 +1,13 @@
 {
+  "2026-12-16-library-book-page": {
+    "title": "Snyggare sidor för dina böcker",
+    "items": {
+      "Chapters and reading time up top": {
+        "title": "Kapitel och lästid högst upp",
+        "text": "En bok i ditt bibliotek visar nu hur många kapitel den har och ungefär hur lång tid den tar att läsa, direkt under författaren. Läs med… ligger bland de andra knapparna, och Ta bort är en liten papperskorg i slutet i stället för en stor röd knapp."
+      }
+    }
+  },
   "2026-12-16-better-blurbs": {
     "title": "Bättre bokbeskrivningar",
     "items": {

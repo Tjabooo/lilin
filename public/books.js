@@ -647,11 +647,11 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       .then(() => { toast(T('{0} has it in their library now', person.name)); st.picking = false; st.people = st.people.map((x) => (x.id === person.id ? { ...x, reading: true } : x)); s.render(); })
       .catch((e) => toast(e.message));
     const readers = st.marks?.readers || [];
+    if (!readers.length && !st.picking) return null; // (Read with… itself sits in the header's buttons)
     return h('section', { class: 'bk-s-with bk-pad' },
       readers.length ? h('div', { class: 'bk-with-row' }, h('h3', { class: 'bk-s-label' }, T('Reading with you')),
         h('ul', { class: 'bk-with' }, readers.map((r) => h('li', {}, h('span', { class: 'bk-avatar' }, r.avatar ? h('img', { src: r.avatar, alt: '' }) : (r.name || '?')[0]),
           h('b', {}, r.name), h('span', {}, r.percent >= 99.5 ? T('finished') : T('{0} % in', Math.round(r.percent))))))) : null,
-      st.people?.length ? h('button', { type: 'button', class: 'chip', 'aria-expanded': String(Boolean(st.picking)), onclick: () => { st.picking = !st.picking; s.render(); } }, T('Read with…')) : null,
       st.picking ? h('ul', { class: 'bk-with bk-with-pick' }, st.people.map((p) => h('li', {}, h('button', { type: 'button', disabled: p.reading, onclick: () => pick(p) },
         h('span', { class: 'bk-avatar' }, p.avatar ? h('img', { src: p.avatar, alt: '' }) : (p.name || '?')[0]), h('b', {}, p.name), h('span', {}, p.reading ? T('has it') : T('Send')))))) : null,
       st.picking ? h('p', { class: 'bk-note' }, T('It goes on their shelf. You’ll see each other’s place, and notes you share show up for them when they get there.')) : null);
@@ -980,6 +980,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       b.rating ? h('span', { class: 'bk-stars', title: b.ratings ? T('{0} ratings', count(b.ratings)) : null }, h('b', { 'aria-hidden': 'true' }, '★'), ` ${b.rating.toFixed(1)}`) : null,
       b.year ? h('span', {}, String(b.year)) : null,
       b.pages ? h('span', {}, T('{0} pages', b.pages)) : null,
+      b.chapterCount ? h('span', {}, T('{0} chapters', b.chapterCount)) : null,
+      b.readMins ? h('span', {}, b.readMins < 60 ? T('{0} min', b.readMins) : T('about {0} h', Math.round(b.readMins / 60))) : null,
       b.readers ? h('span', { class: 'bk-s-readers' }, T('{0} readers', count(b.readers))) : null,
     ].filter(Boolean);
     return bits.length ? h('p', { class: 'bk-s-meta' }, bits) : null;
@@ -1161,12 +1163,15 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // The book sheet's Contents, laid out like a show's episode list: big numbers, chapters you've read dimmed with a
   // tick, the one you're in lit in your colour with Continue, minutes per chapter from its words. Front and back
   // matter (cover, copyright, acknowledgements…) sits small and unnumbered; "Part One" lines become dividers.
+  // "Part One · I" (a part page folded into its first chapter): the divider, then the chapter, both opening there.
+  const contentsItems = (d) => (d.contents || []).flatMap((c) => {
+    const m = String(c.label || '').match(/^((?:part|book|volume|del|bok)\s+\S+)\s+[·:–—-]\s+(.+)$/i);
+    return m && PART_RE.test(m[1]) ? [{ ...c, label: m[1], split: true }, { ...c, label: m[2] }] : [c];
+  });
+  // How many numbered chapters the Contents list shows (the header line and the facts say the same number).
+  const chapterCountOf = (d) => contentsKinds(contentsItems(d), d.title, { bodyStart: d.bodyStart ?? null }).filter((k) => k.kind === 'ch').length || null;
   function contentsList(d, p) {
-    // "Part One · I" (a part page folded into its first chapter): the divider, then the chapter, both opening there.
-    const items = d.contents.flatMap((c) => {
-      const m = String(c.label || '').match(/^((?:part|book|volume|del|bok)\s+\S+)\s+[·:–—-]\s+(.+)$/i);
-      return m && PART_RE.test(m[1]) ? [{ ...c, label: m[1], split: true }, { ...c, label: m[2] }] : [c];
-    });
+    const items = contentsItems(d);
     const reading = p && p.percent >= 1 && !p.done ? p.chapter : null;
     const kinds = contentsKinds(items, d.title, { bodyStart: d.bodyStart ?? null });
     const hidden = (i) => ['title', 'dup', 'sub'].includes(kinds[i].kind); // title pages, repeats, sections in a chapter
@@ -1242,17 +1247,22 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
           : savedOffline()[book.id]
             ? h('button', { type: 'button', class: 'chip on', title: T('Remove the offline copy'), onclick: () => dropOffline(book, s) }, svg('check'), T('On this device'))
             : h('button', { type: 'button', class: 'chip', onclick: () => saveOffline(book, s) }, svg('download'), T('Keep offline'))) : null,
-        d?.canDelete ? h('button', { type: 'button', class: 'chip bk-danger', onclick: () => del(book) }, svg('trash'), T('Remove')) : null);
+        st.people?.length ? h('button', { type: 'button', class: `chip${st.picking ? ' on' : ''}`, 'aria-expanded': String(Boolean(st.picking)), onclick: () => { st.picking = !st.picking; s.render(); } }, T('Read with…')) : null,
+        // Remove: a quiet icon at the end of the row, not a button as loud as Read
+        d?.canDelete ? h('button', { type: 'button', class: 'chip bk-icon-chip bk-remove', title: T('Remove'), 'aria-label': T('Remove'), onclick: () => del(book) }, svg('trash')) : null);
       // Where you are, right under Continue (the header, not a line of its own further down).
       const where = p && p.percent >= 1 ? h('div', { class: 'bk-s-progress' }, bar(p.percent), p.done ? T('Finished') : T('{0} % read', Math.round(p.percent))) : null;
-      const kids = [sheetTop(book, kicker, actions, where)];
+      // The header line: ★, then how many chapters and about how long it takes (from the words in the file).
+      const words = (d?.chapters || []).reduce((t, c) => t + (c.words || 0), 0);
+      const chapterCount = d && book.format !== 'pdf' ? chapterCountOf(d) : null;
+      const kids = [sheetTop({ ...book, chapterCount, readMins: words ? Math.round(words / 240) : null }, kicker, actions, where)];
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
         // About on the left (blurb + the file's facts), contents beside it on wide screens (under it on phones).
         const facts = [
           [T('Format'), book.format?.toUpperCase()],
-          [book.format === 'pdf' ? T('Pages') : T('Chapters'), book.parts || null],
+          [book.format === 'pdf' ? T('Pages') : T('Chapters'), (book.format !== 'pdf' && chapterCountOf(d)) || book.parts || null],
           [T('Size'), bytes(book.size)],
           [T('Added'), fmtDate(d.added)],
         ].filter(([, v]) => v);

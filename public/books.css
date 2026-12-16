@@ -832,6 +832,10 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* sits right under the header: the sheet gap + the header padding were stacking into a hole */
 .bk-s-top + .bk-s-with { margin-top: calc(-1 * var(--s4)); }
 .bk-s-with .chip { justify-self: start; }
+/* Remove in the book's buttons: an icon only, quiet until hovered */
+.chip.bk-icon-chip { width: 40px; padding-inline: 0; justify-content: center; }
+.chip.bk-remove { color: var(--text-3); }
+.chip.bk-remove:hover, .chip.bk-remove:focus-visible { color: var(--bad, #ff6b5e); border-color: color-mix(in srgb, var(--bad, #ff6b5e) 50%, transparent); }
 .bk-with { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
 .bk-with li { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; font-size: 13.5px; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
 .bk-with li > span:last-child { color: var(--text-3); }
