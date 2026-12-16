@@ -928,22 +928,22 @@ const showAll = (list, user, lang, home = false) => { const f = shown(inLibraryB
 
 // lang: the reading language picked in Discover (book-catalogue.js LANGS, or 'any'; English when unknown).
 export async function catalogueHome(lang, user = null) {
-  const d = await catalogue.home(catalogue.cleanLang(lang));
+  const d = await catalogue.named(await catalogue.home(catalogue.cleanLang(lang)));
   const src = activeSource();
   const hero = d.hero.map((c) => ({ ...c, description: betterBlurb(c.title, c.authors?.[0], d.lang, c.workTitle) || c.description }));
   return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(hero, user, d.lang, true), top: showAll(d.top, user, d.lang, true), trending: showAll(d.trending, user, d.lang, true),
     rows: d.rows.map((r) => ({ ...r, items: showAll(r.items, user, d.lang, true) })) };
 }
 export async function catalogueGenre(id, sort, page, lang, user = null) {
-  const d = await catalogue.genre(String(id || ''), String(sort || 'popular'), page, catalogue.cleanLang(lang));
+  const d = await catalogue.named(await catalogue.genre(String(id || ''), String(sort || 'popular'), page, catalogue.cleanLang(lang)));
   return { ...d, items: showAll(d.items, user, catalogue.cleanLang(lang)) };
 }
 export async function catalogueSearch(q, page, lang, user = null) {
-  const d = await catalogue.search(q, page, catalogue.cleanLang(lang));
+  const d = await catalogue.named(await catalogue.search(q, page, catalogue.cleanLang(lang)));
   return { ...d, items: showAll(d.items, user, catalogue.cleanLang(lang)) };
 }
 export async function catalogueBook(id, lang, user = null) {
-  const d = await catalogue.details(String(id || ''), catalogue.cleanLang(lang));
+  const d = await catalogue.named(await catalogue.details(String(id || ''), catalogue.cleanLang(lang)));
   const have = inLibraryByWork(user);
   const l = catalogue.cleanLang(lang);
   const better = await findBlurb(d.title, d.authors?.[0], l, { alt: d.workTitle }).catch(() => null);
@@ -1050,7 +1050,8 @@ export async function addFromCatalogue(user, id, lang, tries = 0) {
   if (have) { shelve(user.id, have.id); return card(have, user); }
   const { copy } = await findCopy(wid, lang);
   if (!copy) throw fail(404, 'No copy of this book was found.');
-  const book = await catalogue.details(wid, catalogue.cleanLang(lang));
+  // The writer's English name on the shelf too ("Fyodor Dostoyevsky", not the edition's "Fiódor Dostoievski").
+  const book = await catalogue.named(await catalogue.details(wid, catalogue.cleanLang(lang)), 8000);
   const from = copy.source === 'gutenberg' ? classicsSource() : typesetSources().find((x) => x.name === copy.source) || activeSource();
   const extra = {
     title: book.title, authors: book.authors, description: book.description, cover_url: book.cover_url,

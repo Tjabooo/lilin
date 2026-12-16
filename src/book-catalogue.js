@@ -7,12 +7,13 @@ import fs from 'node:fs';
 // Open Library is free and asks for gentle use: everything is cached (lists for hours, a book for a day) and the
 // front page is fetched once in the background, not per visitor.
 import { booksConfig } from './books-config.js';
+import { database } from './accounts.js';
 
 const UA = 'Lilin (self-hosted media server; books)';
 const MIN = 60000;
 const HOUR = 60 * MIN;
 const PAGE = 24;
-const FIELDS = 'key,title,author_name,cover_i,first_publish_year,ratings_average,ratings_count,readinglog_count,series_name,series_position,series_key,number_of_pages_median';
+const FIELDS = 'key,title,author_name,author_key,cover_i,first_publish_year,ratings_average,ratings_count,readinglog_count,series_name,series_position,series_key,number_of_pages_median';
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 // The genre chips, Open Library subject keys. The first few are rows on the front page.
@@ -63,6 +64,9 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
   return {
     id, title, workTitle: workTitle !== title ? workTitle : null,
     authors: (Array.isArray(d.author_name) ? d.author_name : []).map(String).filter(Boolean).slice(0, 4),
+    // Lined up with authors (Open Library keeps both lists in one order): named() swaps in each writer's English name.
+    authorKeys: (Array.isArray(d.author_key) ? d.author_key : Array.isArray(d.authors) ? d.authors.map((a) => String(a?.author?.key || a?.key || '').split('/').pop()) : [])
+      .map(String).slice(0, 4).map((k) => (/^OL\d{1,12}A$/.test(k) ? k : null)),
     year: Number(d.first_publish_year) || null,
     cover_url: coverI > 0 ? `${coversBase}/b/id/${coverI}-L.jpg` : null,
     rating: Number.isFinite(rating) && rating > 0 ? Math.round(rating * 10) / 10 : null,
@@ -221,27 +225,98 @@ async function work(id) {
 export async function writer(id) {
   const w = await work(id);
   const key = String(w.authors?.[0]?.author?.key || '').match(/OL\d{1,12}A$/)?.[0];
-  if (!key) return null;
-  const a = await cached(`author|${key}`, 24 * HOUR, () => getJson(`${urls().base}/authors/${key}.json`));
-  const latin = (n) => /^[\p{Script=Latin}\s.,'’-]+$/u.test(n) && /\p{L}{3}/u.test(n);
-  const all = [a.name, a.personal_name, ...(Array.isArray(a.alternate_names) ? a.alternate_names : [])].filter((n) => typeof n === 'string')
-    .map((n) => n.replace(/\s+/g, ' ').trim()).filter((n) => n.length < 80);
-  const lastOf = (n) => norm(n).split(' ').pop() || '';
-  const count = (keyOf) => { const c = new Map(); for (const n of all.filter(latin)) { const k = keyOf(n); if (k.length > 2) c.set(k, (c.get(k) || 0) + 1); } return c; };
-  const surname = [...count(lastOf)].sort((x, y) => y[1] - x[1])[0]?.[0] || '';
-  // Only spellings of that surname (the list also holds relatives and stray merges, kept out unless they share it).
-  const names = [...new Set(all.filter((n) => latin(n) && lastOf(n).slice(0, 4) === surname.slice(0, 4)))].slice(0, 60);
-  const common = [...count((n) => (lastOf(n) === surname ? norm(n) : ''))].filter(([n]) => n.split(' ').length > 1).sort((x, y) => y[1] - x[1])[0]?.[0];
-  const died = Number(String(a.death_date || '').match(/\b(\d{3,4})\b/)?.[1]) || null;
-  // Open Library's own name when it's Latin ("Plato": the commonest spelling in its list is "Platon").
-  const own = a.name && latin(a.name) && lastOf(a.name).slice(0, 4) === surname.slice(0, 4) ? a.name : null;
-  // Else Wikidata's English label: the commonest spelling can be Spanish ("Fiodor Dostoievski"), English Wikipedia's is
-  // "Fyodor Dostoyevsky".
-  const qid = !own && String(a.remote_ids?.wikidata || '').match(/^Q\d{1,12}$/)?.[0];
-  const en = qid ? await cached(`wikidata|${qid}`, 24 * HOUR, () => getJson(`https://www.wikidata.org/wiki/Special:EntityData/${qid}.json`, 15000))
-    .then((d) => String(d?.entities?.[qid]?.labels?.en?.value || '')).catch(() => '') : '';
-  const english = en && latin(en) && en.length < 80 ? en : null;
-  return { name: own || english || (common ? all.find((n) => norm(n) === common) || common : a.name || null), names: english ? [...new Set([english, ...names])] : names, died };
+  return key ? spellings(key) : null;
+}
+const latin = (n) => /^[\p{Script=Latin}\s.,'’-]+$/u.test(n) && /\p{L}{3}/u.test(n);
+// One Open Library writer: the name English readers know, every Latin spelling of it, and the year they died.
+// The name is Wikidata's English label ("Fyodor Dostoyevsky": Open Library's commonest spelling can be Spanish,
+// "Fiodor Dostoievski"), as long as it shares the surname of Open Library's spellings; else Open Library's own name
+// when it's Latin ("Plato", where the list mostly says "Platon"); else the commonest Latin spelling.
+function spellings(key) {
+  return cached(`writer|${key}`, 24 * HOUR, async () => {
+    const a = await cached(`author|${key}`, 24 * HOUR, () => getJson(`${urls().base}/authors/${key}.json`));
+    const all = [a.name, a.personal_name, ...(Array.isArray(a.alternate_names) ? a.alternate_names : [])].filter((n) => typeof n === 'string')
+      .map((n) => n.replace(/\s+/g, ' ').trim()).filter((n) => n.length < 80);
+    const lastOf = (n) => norm(n).split(' ').pop() || '';
+    const count = (keyOf) => { const c = new Map(); for (const n of all.filter(latin)) { const k = keyOf(n); if (k.length > 2) c.set(k, (c.get(k) || 0) + 1); } return c; };
+    const surname = [...count(lastOf)].sort((x, y) => y[1] - x[1])[0]?.[0] || '';
+    const sameSurname = (n) => !surname || lastOf(n).slice(0, 4) === surname.slice(0, 4);
+    // Only spellings of that surname (the list also holds relatives and stray merges, kept out unless they share it).
+    const names = [...new Set(all.filter((n) => latin(n) && sameSurname(n)))].slice(0, 60);
+    const common = [...count((n) => (lastOf(n) === surname ? norm(n) : ''))].filter(([n]) => n.split(' ').length > 1).sort((x, y) => y[1] - x[1])[0]?.[0];
+    const died = Number(String(a.death_date || '').match(/\b(\d{3,4})\b/)?.[1]) || null;
+    const own = a.name && latin(a.name) && sameSurname(a.name) ? a.name.replace(/\s+/g, ' ').trim() : null;
+    const qid = String(a.remote_ids?.wikidata || '').match(/^Q\d{1,12}$/)?.[0];
+    const en = qid ? await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qid}&props=labels&languages=en&format=json`, 15000)
+      .then((d) => String(d?.entities?.[qid]?.labels?.en?.value || '').replace(/\s+/g, ' ').trim()).catch(() => '') : '';
+    const english = en && latin(en) && en.length < 80 && sameSurname(en) ? en : null;
+    return { name: english || own || (common ? all.find((n) => norm(n) === common) || common : a.name || null), names: english ? [...new Set([english, ...names])] : names, died };
+  });
+}
+
+// Writers' English names by Open Library author key, kept in the database (30 days; a miss for a day): a search hit
+// says whatever its edition said ("Fiódor Dostoievski", "Фёдор Достоевский"), the card says "Fyodor Dostoyevsky".
+const NAME_TTL = 30 * 24 * HOUR;
+let namesReady = false;
+function namesDb() {
+  const d = database();
+  if (!namesReady) { d.exec('CREATE TABLE IF NOT EXISTS book_writers (key TEXT PRIMARY KEY, name TEXT, at INTEGER NOT NULL)'); namesReady = true; }
+  return d;
+}
+const known = new Map(); // key → { name, at }
+const asking = new Map(); // key → promise
+const queue = [];
+let running = 0;
+function knownName(key) {
+  let hit = known.get(key);
+  if (!hit) {
+    try { const r = namesDb().prepare('SELECT name, at FROM book_writers WHERE key = ?').get(key); if (r) known.set(key, hit = { name: r.name, at: r.at }); } catch { /* no database: Open Library's spelling */ }
+  }
+  return hit && Date.now() - hit.at < (hit.name ? NAME_TTL : 24 * HOUR) ? hit : null;
+}
+function lookUp(key) {
+  if (asking.has(key)) return asking.get(key);
+  const p = new Promise((done) => { queue.push({ key, done }); pump(); });
+  asking.set(key, p);
+  return p;
+}
+function pump() {
+  // A few at a time: a front page has a hundred writers, and Open Library asks for gentle use.
+  while (running < 8 && queue.length) {
+    const { key, done } = queue.shift();
+    running++;
+    spellings(key).then((w) => w?.name || null, () => undefined).then((name) => {
+      if (name !== undefined) {
+        known.set(key, { name, at: Date.now() });
+        try { namesDb().prepare('INSERT INTO book_writers (key, name, at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET name = excluded.name, at = excluded.at').run(key, name, Date.now()); } catch { /* kept in memory */ }
+      }
+      asking.delete(key); running--; done(); pump();
+    });
+  }
+}
+// Every card in a page (lists, rows, a book and its series) with its writers' English names. Names not looked up yet
+// are asked for, and the page waits for them up to waitMs; the rest show as Open Library spelled them until next time.
+export async function named(data, waitMs = 2500) {
+  const cardsIn = [];
+  const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') { if (Array.isArray(v.authorKeys)) cardsIn.push(v); Object.values(v).forEach(walk); } };
+  walk(data);
+  const keys = [...new Set(cardsIn.flatMap((c) => c.authorKeys.filter(Boolean)))];
+  const missing = keys.filter((k) => !knownName(k));
+  if (missing.length) {
+    let timer;
+    await Promise.race([Promise.all(missing.map(lookUp)), new Promise((r) => { timer = setTimeout(r, waitMs); })]);
+    clearTimeout(timer);
+  }
+  const swap = (v) => {
+    if (Array.isArray(v)) return v.map(swap);
+    if (!v || typeof v !== 'object') return v;
+    const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)]));
+    if (Array.isArray(v.authorKeys) && Array.isArray(v.authors)) {
+      out.authors = [...new Set(v.authors.map((a, i) => (v.authorKeys[i] && knownName(v.authorKeys[i])?.name) || a))];
+    }
+    return out;
+  };
+  return swap(data);
 }
 // A catalogue book to hunt copies for, with its writer's usual spelling first and every other spelling to match, and
 // no reprint year past the writer's death.
@@ -498,5 +573,6 @@ export function fileIsBook(meta, book) {
 }
 
 // Start fetching the front page a little after start, so the first visitor doesn't wait for it.
-export function warm() { home('eng').catch(() => {}); }
+// The front page and its writers' names, ready before the first visitor.
+export function warm() { home('eng').then((d) => named(d, 120000)).catch(() => {}); }
 export function clearCache() { cache.clear(); }
