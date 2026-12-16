@@ -430,6 +430,31 @@ test('Planet eBook: its one-page list becomes EPUB records, searched by every wo
   assert.equal((await pe.search('Carol Austen')).results.length, 0);
 });
 
+test('Standard Ebooks search results become EPUB records; books still under copyright (no file) are left out', async () => {
+  const { parseStandardEbooksSearch } = await import('../src/book-sources.js');
+  const html = `<ol><li typeof="schema:Book" about="/ebooks/george-orwell/nineteen-eighty-four" class="ribbon not-pd"><div class="placeholder-cover"></div><p><span property="schema:name">Nineteen Eighty-Four</span></p><p class="author"><span property="schema:name">George Orwell</span></p></li>
+<li typeof="schema:Book" about="/ebooks/fyodor-dostoevsky/crime-and-punishment/constance-garnett"><img src="/images/covers/x/cover@2x.jpg" alt=""/><p><a><span property="schema:name">Crime and Punishment</span></a></p><p class="author"><a><span property="schema:name">Fyodor Dostoevsky</span></a></p><p class="author"><span property="schema:name">Constance Garnett</span></p></li></ol>`;
+  const got = parseStandardEbooksSearch(html, 'https://se.example');
+  assert.equal(got.length, 1);
+  assert.equal(got[0].id, 'fyodor-dostoevsky/crime-and-punishment/constance-garnett');
+  assert.equal(got[0].title, 'Crime and Punishment');
+  assert.equal(got[0].authors[0], 'Fyodor Dostoevsky');
+  assert.equal(got[0].download_url, 'https://se.example/ebooks/fyodor-dostoevsky/crime-and-punishment/constance-garnett/downloads/fyodor-dostoevsky_crime-and-punishment_constance-garnett.epub');
+});
+
+test('Global Grey: titles and writers read from its sitemap slugs, files at ebooks/<slug>.epub', async () => {
+  const { parseGlobalGreySitemap, GlobalGreyProvider } = await import('../src/book-sources.js');
+  const xml = `<urlset><url><loc>https://www.globalgreyebooks.com/online-ebooks/sun-tzu_art-of-war_complete-text.html</loc></url>
+<url><loc>https://www.globalgreyebooks.com/online-ebooks/anna-kingsford_edward-maitland_virgin-of-the-world-of-hermes_complete-text.html</loc></url>
+<url><loc>https://www.globalgreyebooks.com/art-of-war-ebook.html</loc></url></urlset>`;
+  const list = parseGlobalGreySitemap(xml);
+  assert.deepEqual(list.map((b) => [b.title, b.authors]), [['Art of War', ['Sun Tzu']], ['Virgin of the World of Hermes', ['Anna Kingsford', 'Edward Maitland']]]);
+  const gg = new GlobalGreyProvider({ baseUrl: 'https://gg.example' });
+  gg.list = { at: Date.now(), books: list };
+  const r = (await gg.search('The Art of War Tzu')).results;
+  assert.deepEqual([r.length, r[0].download_url], [1, 'https://gg.example/ebooks/sun-tzu_art-of-war.epub']);
+});
+
 test('covers from Apple Books: same title and author, never a summary, the big size', () => {
   const art = (n) => `https://is1-ssl.mzstatic.com/image/thumb/Publication${n}/x/cover.jpg/100x100bb.jpg`;
   const results = [

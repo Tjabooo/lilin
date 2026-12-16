@@ -261,7 +261,6 @@ export function parsePlanetEbookList(html) {
   }
   return [...out.values()];
 }
-const peFold = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export class PlanetEbookProvider extends IBookSourceAdapter {
   constructor({ baseUrl = 'https://www.planetebook.com' } = {}) {
     super('planetebook', 'Planet eBook');
@@ -281,20 +280,129 @@ export class PlanetEbookProvider extends IBookSourceAdapter {
   record(b) {
     return toBookRecord({ id: b.slug, title: b.title, authors: b.authors, download_url: `${this.base}/free-ebooks/${b.slug}.epub`, format: 'epub' });
   }
-  // Every word of the query in the title or writer (so "1984 Orwell" and "Crime and Punishment" both find theirs).
   async search(query, { lang = null } = {}) {
     if (lang && lang !== 'en') return { results: [], next: null };
-    const words = peFold(query).split(' ').filter((w) => w.length > 1 || /\d/.test(w));
-    if (!words.length) return { results: [], next: null };
-    const hits = (await this.catalogue()).filter((b) => {
-      const hay = ` ${peFold(`${b.title} ${b.authors.join(' ')}`)} `;
-      return words.every((w) => hay.includes(` ${w} `));
-    });
-    return { results: hits.map((b) => this.record(b)).filter(Boolean), next: null };
+    return { results: listSearch(await this.catalogue(), query).map((b) => this.record(b)).filter(Boolean), next: null };
   }
   async getBookDetails(id) {
     if (!/^[a-z0-9-]{1,120}$/.test(String(id))) throw fail(400, 'That isn’t a Planet eBook book.');
     const b = (await this.catalogue().catch(() => [])).find((x) => x.slug === id) || { slug: String(id), title: `Planet eBook ${id}`, authors: [] };
+    return this.record(b);
+  }
+  async downloadBook(id, { maxBytes } = {}) {
+    return fetchBookFile(await this.getBookDetails(id), { maxBytes });
+  }
+}
+
+// ---------- Standard Ebooks (classics, proofread and typeset) ----------
+// standardebooks.org: public-domain books re-edited with real chapters, a proper cover and clean metadata; the best
+// copy of an old English book there is (ebi, 2026-12-16). Searched through its own site search. A download first
+// answers with a thank-you page that moves on to the file a moment later: that move is followed, like a browser does.
+export function parseStandardEbooksSearch(html, base = 'https://standardebooks.org') {
+  const out = [];
+  const parts = String(html || '').split(/<li typeof="schema:Book"/).slice(1);
+  for (const part of parts) {
+    const about = (part.match(/^\s*about="(\/ebooks\/[a-z0-9-]+(?:\/[a-z0-9-]+){1,4})"/) || [])[1];
+    if (!about) continue;
+    const chunk = part.split('</li>')[0];
+    // Still under copyright (1984 is "public domain in 19 years"): listed with a blank cover and no file.
+    if (/^[^>]*class="[^"]*\bnot-pd\b/.test(part) || chunk.includes('placeholder-cover')) continue;
+    const names = [...chunk.matchAll(/<span property="schema:name">([^<]{1,300})<\/span>/g)].map((m) => xmlText(m[1]));
+    if (!names.length) continue;
+    const slug = about.slice('/ebooks/'.length);
+    const cover = (chunk.match(/<img src="(\/images\/covers\/[^"]+\.jpg)"/) || [])[1];
+    const rec = toBookRecord({ id: slug, title: names[0], authors: names.slice(1),
+      cover_url: cover ? `${base}${cover}` : null, download_url: `${base}${about}/downloads/${slug.replace(/\//g, '_')}.epub`, format: 'epub' });
+    if (rec) out.push(rec);
+  }
+  return out;
+}
+export class StandardEbooksProvider extends IBookSourceAdapter {
+  constructor({ baseUrl = 'https://standardebooks.org' } = {}) {
+    super('standardebooks', 'Standard Ebooks');
+    this.base = baseUrl;
+  }
+  async search(query, { lang = null } = {}) {
+    if (lang && lang !== 'en') return { results: [], next: null };
+    const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!q) return { results: [], next: null };
+    const u = new URL(`${this.base}/ebooks`);
+    u.searchParams.set('query', q);
+    let r;
+    try { r = await fetch(u.href, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) }); }
+    catch { throw fail(502, 'Standard Ebooks isn’t answering. Try again in a bit.'); }
+    if (!r.ok) throw fail(502, `Standard Ebooks answered ${r.status}.`);
+    return { results: parseStandardEbooksSearch(await r.text(), this.base), next: null };
+  }
+  async getBookDetails(id) {
+    if (!/^[a-z0-9-]+(?:\/[a-z0-9-]+){1,4}$/.test(String(id))) throw fail(400, 'That isn’t a Standard Ebooks book.');
+    return toBookRecord({ id: String(id), title: `Standard Ebooks ${id}`, download_url: `${this.base}/ebooks/${id}/downloads/${String(id).replace(/\//g, '_')}.epub`, format: 'epub' });
+  }
+  async downloadBook(id, { maxBytes } = {}) {
+    const rec = await this.getBookDetails(id);
+    let r;
+    try { r = await fetch(rec.download_url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }); }
+    catch { throw fail(502, 'Standard Ebooks isn’t answering. Try again in a bit.'); }
+    if (!r.ok) throw fail(502, `Standard Ebooks answered ${r.status}.`);
+    if (!/html/i.test(r.headers.get('content-type') || '')) return fetchBookFile(rec, { maxBytes });
+    const next = ((await r.text()).match(/http-equiv="refresh"\s+content="\d+;\s*url=([^"]+download-token=[^"]+)"/) || [])[1];
+    if (!next) throw fail(502, 'Standard Ebooks didn’t hand over the file.');
+    return fetchBookFile({ ...rec, download_url: new URL(next.replace(/&amp;/g, '&'), rec.download_url).href }, { maxBytes });
+  }
+}
+
+// ---------- Global Grey (classics, mostly philosophy, religion, history) ----------
+// globalgreyebooks.com: ~600 hand-made EPUBs, strong on the older non-fiction (Meditations, The Art of War, Plato).
+// No search of its own (it sends you to Google): its sitemap lists every book as
+// online-ebooks/<writer>[_<writer>]_<title>_complete-text.html, and the file is ebooks/<writer>_<title>.epub. Titles
+// and writers come from those slugs ("Art of War" / "Sun Tzu"); the file itself carries the real ones.
+const slugWords = (s) => s.split('-').filter(Boolean).map((w) => (w.length > 2 || /^(of|in|on|to|at|by|an|a)$/.test(w) ? w : w.toUpperCase()))
+  .map((w, i) => (i && /^(of|in|on|to|at|by|and|the|an|a|for|with|from)$/.test(w) ? w : w[0].toUpperCase() + w.slice(1))).join(' ');
+export function parseGlobalGreySitemap(xml) {
+  const out = new Map();
+  for (const [, slug] of String(xml || '').matchAll(/<loc>[^<]*\/online-ebooks\/([a-z0-9_-]{1,200})_complete-text\.html<\/loc>/g)) {
+    const bits = slug.split('_');
+    if (bits.length < 2 || out.has(slug)) continue;
+    out.set(slug, { slug, title: slugWords(bits[bits.length - 1]), authors: bits.slice(0, -1).map(slugWords) });
+  }
+  return [...out.values()];
+}
+const listFold = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Every word of the query in the title or writer (so "1984 Orwell" and "Crime and Punishment" both find theirs).
+const listSearch = (books, query) => {
+  const words = listFold(query).split(' ').filter((w) => (w.length > 1 || /\d/.test(w)) && !/^(the|an?)$/.test(w));
+  if (!words.length) return [];
+  return books.filter((b) => {
+    const hay = ` ${listFold(`${b.title} ${b.authors.join(' ')}`)} `;
+    return words.every((w) => hay.includes(` ${w} `));
+  });
+};
+export class GlobalGreyProvider extends IBookSourceAdapter {
+  constructor({ baseUrl = 'https://www.globalgreyebooks.com' } = {}) {
+    super('globalgrey', 'Global Grey');
+    this.base = baseUrl;
+    this.list = null; // { at, books }
+  }
+  async catalogue() {
+    if (this.list && Date.now() - this.list.at < 24 * 3600e3) return this.list.books;
+    let r;
+    try { r = await fetch(`${this.base}/sitemap.xml`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }); }
+    catch { if (this.list) return this.list.books; throw fail(502, 'Global Grey isn’t answering. Try again in a bit.'); }
+    if (!r.ok) { if (this.list) return this.list.books; throw fail(502, `Global Grey answered ${r.status}.`); }
+    const books = parseGlobalGreySitemap(await r.text());
+    if (books.length) this.list = { at: Date.now(), books };
+    return books;
+  }
+  record(b) {
+    return toBookRecord({ id: b.slug, title: b.title, authors: b.authors, download_url: `${this.base}/ebooks/${b.slug}.epub`, format: 'epub' });
+  }
+  async search(query, { lang = null } = {}) {
+    if (lang && lang !== 'en') return { results: [], next: null };
+    return { results: listSearch(await this.catalogue(), query).map((b) => this.record(b)).filter(Boolean), next: null };
+  }
+  async getBookDetails(id) {
+    if (!/^[a-z0-9_-]{1,200}$/.test(String(id))) throw fail(400, 'That isn’t a Global Grey book.');
+    const b = (await this.catalogue().catch(() => [])).find((x) => x.slug === id) || { slug: String(id), title: `Global Grey ${id}`, authors: [] };
     return this.record(b);
   }
   async downloadBook(id, { maxBytes } = {}) {
@@ -457,11 +565,18 @@ export function activeSource(cfg = booksConfig()) {
 export const metadataSource = (cfg = booksConfig()) => new OpenLibraryProvider({ baseUrl: cfg.urls.openlibrary, coversUrl: cfg.urls.covers, archiveUrl: cfg.urls.archive });
 // Project Gutenberg for out-of-copyright books, tried before BOOK_PROVIDER (BOOKS_CLASSICS=off skips it).
 export const classicsSource = (cfg = booksConfig()) => (cfg.classics && cfg.urls.gutenberg ? new GutenbergProvider({ baseUrl: cfg.urls.gutenberg }) : null);
-// Planet eBook for the English classics it typesets, tried before Gutenberg (BOOKS_CLASSICS=off skips it too). One
-// instance: it keeps the day's list.
-let planet = null;
-export function planetSource(cfg = booksConfig()) {
-  if (!cfg.classics || !cfg.urls.planetebook) return null;
-  if (!planet || planet.base !== cfg.urls.planetebook) planet = new PlanetEbookProvider({ baseUrl: cfg.urls.planetebook });
-  return planet;
+// The typeset English classics, best first: Standard Ebooks, Planet eBook, Global Grey; all before Gutenberg and
+// BOOK_PROVIDER (BOOKS_CLASSICS=off skips them too). One instance each: the list ones keep the day's list.
+const shelfSources = new Map();
+export function typesetSources(cfg = booksConfig()) {
+  if (!cfg.classics) return [];
+  const make = { standardebooks: StandardEbooksProvider, planetebook: PlanetEbookProvider, globalgrey: GlobalGreyProvider };
+  return Object.entries(make).filter(([k]) => cfg.urls[k]).map(([k, Cls]) => {
+    const have = shelfSources.get(k);
+    if (have && have.base === cfg.urls[k]) return have;
+    const src = new Cls({ baseUrl: cfg.urls[k] });
+    shelfSources.set(k, src);
+    return src;
+  });
 }
+export const planetSource = (cfg = booksConfig()) => typesetSources(cfg).find((x) => x.name === 'planetebook') || null;
