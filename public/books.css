@@ -156,7 +156,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   min-height: min(60vh, 540px); display: flex; flex-direction: column; justify-content: flex-end;
   background: radial-gradient(90% 120% at 75% 0%, hsl(var(--bk-hue) 45% 30% / .75), transparent 70%);
 }
-.bk-s-top:has(> .bk-s-bg.is-in) { background: none; }
+@media (min-width: 600px) { .bk-s-top:has(> .bk-s-bg.is-in) { background: none; } }
 .bk-s-bg {
   position: absolute; inset: 0; z-index: -2; background: center 30% / cover no-repeat; opacity: 0; transition: opacity var(--d-3) var(--ease-out);
   -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%); mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
@@ -407,7 +407,12 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   .bk-s-do .bk-row > .chip.primary { flex-basis: 100%; min-height: 44px; }
   .bk-s-do .bk-row > .bk-icon-chip { flex: 0 0 44px; min-height: 44px; }
   .bk-s-meta .bk-s-readers { display: none; } /* the line stays one line beside a small cover */
-  .bk-s-top { min-height: 0; padding-top: calc(var(--safe-top) + 72px); }
+  .bk-s-top {
+    min-height: 0; padding-top: calc(var(--safe-top) + 72px);
+    background: radial-gradient(120% 115% at 18% 0%, color-mix(in srgb, var(--bk-header-tint, hsl(var(--bk-hue) 60% 48%)) 44%, var(--velvet)), transparent 78%);
+  }
+  .bk-s-bg { display: none; }
+  .bk-tinted .bk-s-top { --bk-header-tint: var(--bk-accent); }
   /* genres: one row you swipe, not a block */
   .bk-sheet .bk-tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .bk-sheet .bk-tags::-webkit-scrollbar { display: none; }
@@ -529,9 +534,11 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-tinted .bk-s-info .bk-kicker { color: color-mix(in srgb, var(--bk-accent) 72%, var(--text-2)); }
 .bk-tinted .bk-tag { border-color: color-mix(in srgb, var(--bk-accent) 28%, var(--hairline)); }
 .bk-tinted .bk-s-progress .bk-bar > * { background: var(--bk-accent); }
-.bk-tinted .bk-s-top::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(120% 90% at 15% 0%, rgb(var(--bk-tint) / .26), transparent 62%);
+@media (min-width: 600px) {
+  .bk-tinted .bk-s-top::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(120% 90% at 15% 0%, rgb(var(--bk-tint) / .26), transparent 62%);
+  }
 }
 .bk-s-series { margin: 0 0 var(--s6); }
 .bk-s-row { display: grid; grid-auto-flow: column; grid-auto-columns: 112px; gap: var(--s3); overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gutter) * -1); padding: 6px var(--gutter) 6px; margin-top: -4px; }
