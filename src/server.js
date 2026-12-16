@@ -6677,6 +6677,8 @@ async function handleApi(req, res, url) {
         }
         if ((m = p.match(/^\/api\/books\/cover\/(\d{1,9})$/))) return books.cover(res, Number(m[1]));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, await books.details(user, Number(m[1])));
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/search$/))) return sendJson(res, 200, await books.search(user, Number(m[1]), sp.get('q')));
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/bookmarks$/))) return sendJson(res, 200, { bookmarks: books.bookmarks(user, Number(m[1])) });
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/chapter\/(\d{1,5})$/))) return sendJson(res, 200, await books.chapter(user, Number(m[1]), Number(m[2])));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/res$/))) return await books.resource(res, Number(m[1]), sp.get('p') || '');
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/file$/))) return books.file(req, res, Number(m[1]), { download: sp.has('download') });
@@ -6706,6 +6708,9 @@ async function handleApi(req, res, url) {
           if (r.finished) activity.record(req, 'finished', `${r.finished} (book)`, { meta: { book: r.id } });
           return sendJson(res, 200, { ok: true, done: r.done });
         }
+        // Mark as not finished / Reset progress (the book sheet, a tile's menu)
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/unfinish$/))) return sendJson(res, 200, books.unfinish(user, Number(m[1]), { reset: Boolean((await readJson(req)).reset) }));
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})\/bookmarks$/))) return sendJson(res, 200, books.saveBookmark(user, Number(m[1]), await readJson(req)));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/marks$/))) return sendJson(res, 200, reading.saveMark(user, 'book', Number(m[1]), await readJson(req)));
         // Read with…: puts the book on a friend's shelf and tells them.
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/share$/))) {
@@ -8528,7 +8533,7 @@ async function handleRequest(req, res) {
         || /^\/api\/watch(?:\/plan|\/[A-Za-z0-9_-]{24}\/(join|heartbeat|control|leave|switch|invite|chat|react|schedule|cancel|listed))?$/.test(url.pathname)
         || url.pathname === '/api/social/rate' || /^\/api\/reviews(?:\/delete)?$/.test(url.pathname) || /^\/api\/ghosts(?:\/delete)?$/.test(url.pathname) || /^\/api\/lists(?:\/[a-z0-9]{10}(?:\/(?:add|remove|delete))?)?$/.test(url.pathname) || url.pathname === '/api/client/report' || /^\/api\/tv\/pair\/(start|approve)$/.test(url.pathname) || url.pathname === '/api/tv/play'
         || /^\/api\/manga\/(progress|mark|follow|shelf-hide|import)$/.test(url.pathname) // read: the Read tab
-        || /^\/api\/books\/(upload|scan|discover\/add|catalogue\/add|\d{1,9}\/(?:progress|delete|marks|share))$/.test(url.pathname) // books: the Books tab
+        || /^\/api\/books\/(upload|scan|discover\/add|catalogue\/add|\d{1,9}\/(?:progress|delete|marks|share|unfinish|bookmarks))$/.test(url.pathname) // books: the Books tab
         || url.pathname === '/api/reading/time' || url.pathname === '/api/reading/left' // reading: time spent reading (streaks), reader closed/hidden
         || url.pathname === '/api/me/wrap/seen' // finish cards (wrap.js)
         || /^\/api\/pacts(?:\/(?:room|seen|\d{1,12}\/(?:accept|end|ahead)))?$/.test(url.pathname) // together: watch-along pacts

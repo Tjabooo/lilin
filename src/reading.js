@@ -186,6 +186,11 @@ export function markDone(user, kind, itemId, title) {
   db().prepare('INSERT OR IGNORE INTO read_done (user_id, kind, item_id, title, at) VALUES (?, ?, ?, ?, ?)').run(user.id, kind, itemId, String(title || '').slice(0, 300), Date.now());
 }
 
+// Mark as not finished (books.js unfinish): out of the finished books, and so out of the year in books.
+export function unmarkDone(user, kind, itemId) {
+  db().prepare('DELETE FROM read_done WHERE user_id = ? AND kind = ? AND item_id = ?').run(user.id, kind, itemId);
+}
+
 // Books they've finished, ever (profile numbers, profiles.js).
 export const booksFinished = (userId) => db().prepare("SELECT COUNT(*) AS n FROM read_done WHERE user_id = ? AND kind = 'book'").get(userId).n;
 

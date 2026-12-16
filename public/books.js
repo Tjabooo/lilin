@@ -20,6 +20,11 @@ const SVG = {
   next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
   upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4M7 9l5-5 5 5M5 19.5h14"/></svg>',
   download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11.5M7 10.5l5 5 5-5M5 19.5h14"/></svg>',
+  book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>',
+  info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4.5 9.5 9 5"/><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3"/></svg>',
+  restart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/></svg>',
+  md: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M6.5 15V9l2.5 3 2.5-3v6M15.5 9v6M13.5 13l2 2 2-2"/></svg>',
   list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.5" cy="6.5" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="17.5" r="1" fill="currentColor"/></svg>',
   type: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18.5 8 6l4.5 12.5M5.2 14h5.6M14.5 18.5l3-8 3 8M15.4 16h4.2"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></svg>',
@@ -299,13 +304,70 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // Library tiles: the same covers and captions as Discover, plus your reading progress.
   const placeLine = (b) => (b.progress?.done ? T('Finished') : b.progress?.percent >= 1 ? T('{0} % read', Math.round(b.progress.percent)) : undefined);
   function bookCard(b, { badge = null } = {}) {
-    return tile(b, {
-      onClick: () => openBook(b),
+    const t = tile(b, {
+      onClick: () => { if (Date.now() - (t.heldAt || 0) < 700) return; openBook(b); },
       meta: placeLine(b),
       metaCls: placeLine(b) ? 'is-place' : '', // your place shows everywhere; the rating hides in a phone's library grid
       badge: badge ? h('b', { class: 'bk-pos' }, badge) : null,
       progress: b.progress && b.progress.percent >= 1 && !b.progress.done ? bar(b.progress.percent) : null,
     });
+    // Right-click, or press and hold on a phone: the book's menu (Read, not finished, reset, download, remove).
+    t.setAttribute('aria-haspopup', 'menu');
+    t.addEventListener('contextmenu', (e) => { e.preventDefault(); bookMenu(b); });
+    let hold = null;
+    t.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      const x = e.clientX, y = e.clientY;
+      clearTimeout(hold);
+      hold = setTimeout(() => { t.heldAt = Date.now(); navigator.vibrate?.(10); bookMenu(b); }, 550);
+      const stop = (ev) => { if (ev.type !== 'pointermove' || Math.hypot(ev.clientX - x, ev.clientY - y) > 10) { clearTimeout(hold); t.removeEventListener('pointermove', stop); } };
+      t.addEventListener('pointermove', stop);
+      t.addEventListener('pointerup', stop, { once: true });
+      t.addEventListener('pointercancel', stop, { once: true });
+    });
+    return t;
+  }
+  // A library book's menu: the same things its page offers, without opening it.
+  function bookMenu(b) {
+    const p = b.progress;
+    const prev = document.activeElement;
+    const close = () => { document.removeEventListener('keydown', onKey, true); wrap.classList.add('is-closing'); setTimeout(() => wrap.remove(), 160); prev?.focus?.(); };
+    const act = (fn) => () => { close(); fn(); };
+    const items = [
+      b.format !== 'pdf' && !b.broken ? [svg('book'), p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'), act(() => openReader(b))] : null,
+      [svg('info'), T('About this book'), act(() => openBook(b))],
+      p?.done ? [svg('undo'), T('Mark as not finished'), act(() => unfinish(b, false))] : null,
+      p && (p.percent > 0 || p.done) ? [svg('restart'), T('Reset progress'), act(() => unfinish(b, true))] : null,
+      [svg('download'), T('Download'), act(() => { const a = h('a', { href: `/api/books/${b.id}/file?download=1`, download: '' }); document.body.append(a); a.click(); a.remove(); })],
+      [svg('trash'), T('Remove from your library'), act(() => del(b)), 'is-danger'],
+    ].filter(Boolean);
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      const list = [...wrap.querySelectorAll('button')];
+      const i = list.indexOf(document.activeElement);
+      if (['ArrowDown', 'ArrowUp', 'Tab'].includes(e.key)) { e.preventDefault(); list[(i + ((e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) ? -1 : 1) + list.length) % list.length].focus(); }
+    };
+    const wrap = h('div', { class: 'bk-ask-wrap', onclick: (e) => { if (e.target === wrap) close(); } },
+      h('div', { class: 'bk-ask bk-menu', role: 'menu', 'aria-label': b.title },
+        h('div', { class: 'bk-ask-item' }, cover(b, 'bk-cover bk-cover-sm bk-ask-cover'), h('div', { class: 'bk-ask-item-txt' }, h('b', {}, b.title), b.authors?.[0] ? h('span', {}, b.authors[0]) : null)),
+        h('div', { class: 'bk-menu-list' }, items.map(([ico, label, run, cls]) => h('button', { type: 'button', role: 'menuitem', class: cls || null, onclick: run }, ico, label)))));
+    document.body.append(wrap);
+    document.addEventListener('keydown', onKey, true);
+    requestAnimationFrame(() => wrap.querySelector('button')?.focus());
+  }
+  // Mark as not finished (the place stays) / Reset progress (back to the start, asked first). Returns the new progress.
+  async function unfinish(book, reset) {
+    if (reset && !(await askSure({ title: T('Reset your progress?'), item: { lead: cover(book, 'bk-cover bk-cover-sm bk-ask-cover'), name: book.title, sub: book.authors?.[0] || '' },
+      text: T('You start again from the beginning, and it leaves this year’s finished books. Highlights and bookmarks stay.'), ok: T('Reset') }))) return undefined;
+    try {
+      const r = await api(`/api/books/${book.id}/unfinish`, jsonPost({ reset }));
+      toast(reset ? T('Progress reset: {0}', book.title) : T('{0} isn’t marked finished any more', book.title));
+      book.progress = r.progress;
+      const inLib = lib?.books.find((x) => x.id === book.id);
+      if (inLib) inLib.progress = r.progress;
+      load(true); loadStats(true);
+      return r.progress;
+    } catch (e) { toast(e.message); return undefined; }
   }
   function seriesCard(g) {
     const read = g.books.filter((b) => b.progress?.done).length;
@@ -435,9 +497,38 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     });
     api(`/api/reading/stats?kind=book&today=${localDay()}`).then((x) => { y = x; stats = x; }).catch(() => {}).finally(() => s.render());
   }
-  // Every highlight and note, newest first, grouped by book; a tap opens the book at it.
+  // Every highlight and note, newest first, grouped by book; a tap opens the book at it. Filter by book and colour;
+  // export what's shown as Markdown, or as a file Anki imports (one card per highlight: the words, then book + note).
   function openQuotes() {
     let list = null, err = null;
+    const f = { book: 'all', color: 'all' };
+    const COLORS = ['yellow', 'green', 'blue', 'pink'];
+    const COLOR_NAMES = { yellow: T('Yellow'), green: T('Green'), blue: T('Blue'), pink: T('Pink') };
+    const shown = () => (list || []).filter((q) => (f.book === 'all' || String(q.itemId) === f.book) && (f.color === 'all' || q.color === f.color));
+    const save = (name, text, type) => {
+      const url = URL.createObjectURL(new Blob([text], { type }));
+      const a = h('a', { href: url, download: name });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    };
+    const groups = (items) => { const m = new Map(); for (const q of items) { if (!m.has(q.itemId)) m.set(q.itemId, { title: q.title, cover: q.cover, items: [] }); m.get(q.itemId).items.push(q); } return m; };
+    const exportMd = () => {
+      const out = [`# ${T('Your highlights')}`, ''];
+      for (const [, b] of groups(shown())) {
+        out.push(`## ${b.title}`, '');
+        for (const q of b.items.slice().sort((x, y) => x.chapter - y.chapter || x.start - y.start)) {
+          out.push(...q.text.split(/\n+/).map((l) => `> ${l}`));
+          if (q.note) out.push('', `${T('Note')}: ${q.note}`);
+          out.push('', `<sub>${COLOR_NAMES[q.color] || q.color} · ${fmtDate(q.at)}</sub>`, '');
+        }
+      }
+      save(`lilin-highlights-${localDay()}.md`, out.join('\n'), 'text/markdown');
+    };
+    const exportAnki = () => {
+      const cell = (t) => String(t || '').replace(/[\t\r]+/g, ' ').replace(/\n/g, '<br>');
+      const rows = shown().map((q) => [cell(q.text), cell(`${q.title}${q.note ? `<br><br>${q.note}` : ''}`), `lilin ${String(q.title).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '')}`].join('\t'));
+      save(`lilin-highlights-anki-${localDay()}.txt`, ['#separator:tab', '#html:true', '#tags column:3', ...rows].join('\n'), 'text/plain');
+    };
     const s = openSheet(() => {
       const top = h('div', { class: 'bk-year-top bk-quotes-top' },
         h('button', { type: 'button', class: 'bk-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
@@ -445,9 +536,19 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (err) return [top, h('p', { class: 'bk-note bk-pad' }, err)];
       if (!list) return [top, h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }))];
       if (!list.length) return [top, h('div', { class: 'bk-empty bk-pad' }, h('p', {}, T('No highlights yet.')), h('p', { class: 'bk-note' }, T('In a book, press and hold a word (or double-click it), then pick a colour.')))];
-      const byBook = new Map();
-      for (const q of list) { if (!byBook.has(q.itemId)) byBook.set(q.itemId, { title: q.title, cover: q.cover, items: [] }); byBook.get(q.itemId).items.push(q); }
-      return [top, h('div', { class: 'bk-pad' }, [...byBook].map(([id, b]) => h('section', { class: 'bk-q-book' },
+      const all = groups(list);
+      const bookSel = h('select', { class: 'bk-q-sel', 'aria-label': T('Book') }, h('option', { value: 'all' }, T('All books')),
+        [...all].map(([id, b]) => h('option', { value: String(id), selected: f.book === String(id) }, `${b.title} (${b.items.length})`)));
+      bookSel.addEventListener('change', () => { f.book = bookSel.value; s.render(); });
+      const colorChip = (c) => h('button', { type: 'button', class: `bk-q-dot${c === 'all' ? ' is-all' : ` bk-q-${c}`}`, 'aria-pressed': String(f.color === c), 'aria-label': c === 'all' ? T('All colours') : COLOR_NAMES[c], title: c === 'all' ? T('All colours') : COLOR_NAMES[c], onclick: () => { f.color = c; s.render(); } }, c === 'all' ? T('All') : null);
+      const items = shown();
+      const tools = h('div', { class: 'bk-q-tools' }, bookSel,
+        h('div', { class: 'bk-q-dots', role: 'group', 'aria-label': T('Colour') }, ['all', ...COLORS].map(colorChip)),
+        h('div', { class: 'bk-q-exports' },
+          h('button', { type: 'button', class: 'chip', disabled: !items.length, onclick: exportMd }, svg('md'), T('Markdown')),
+          h('button', { type: 'button', class: 'chip', disabled: !items.length, title: T('A file Anki imports: File › Import'), onclick: exportAnki }, svg('download'), T('Anki deck'))));
+      if (!items.length) return [top, h('div', { class: 'bk-pad' }, tools, h('p', { class: 'bk-note' }, T('No highlights in that colour here.')))];
+      return [top, h('div', { class: 'bk-pad' }, tools, [...groups(items)].map(([id, b]) => h('section', { class: 'bk-q-book' },
         h('div', { class: 'bk-q-book-head' }, cover({ id, title: b.title, cover: b.cover, authors: [] }, 'bk-cover bk-cover-sm'), h('b', {}, b.title), h('span', { class: 'bk-count' }, String(b.items.length))),
         h('ol', { class: 'bk-quotes' }, b.items.map((q) => h('li', {}, h('button', { type: 'button', class: `bk-q bk-q-${q.color}`, onclick: () => { closeTopOverlay(); openReader({ id, title: b.title, authors: [], format: 'epub' }, { chapter: q.chapter, mark: q.id }); } },
           h('q', {}, q.text.length > 400 ? `${q.text.slice(0, 400)}…` : q.text),
@@ -838,7 +939,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       b.rating ? h('span', { class: 'bk-stars', title: b.ratings ? T('{0} ratings', count(b.ratings)) : null }, h('b', { 'aria-hidden': 'true' }, '★'), ` ${b.rating.toFixed(1)}`) : null,
       b.year ? h('span', {}, String(b.year)) : null,
       b.pages ? h('span', {}, T('{0} pages', b.pages)) : null,
-      b.chapterCount ? h('span', {}, T('{0} chapters', b.chapterCount)) : null,
+      b.chapterLine || b.chapterCount ? h('span', {}, b.chapterLine || T('{0} chapters', b.chapterCount)) : null,
       b.readMins ? h('span', {}, b.readMins < 60 ? T('{0} min', b.readMins) : T('about {0} h', Math.round(b.readMins / 60))) : null,
       b.readers ? h('span', { class: 'bk-s-readers' }, T('{0} readers', count(b.readers))) : null,
     ].filter(Boolean);
@@ -1030,6 +1131,16 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // matter (cover, copyright, acknowledgements…) sits small and unnumbered; "Part One" lines become dividers.
   // How many numbered chapters the Contents list shows (the header line and the facts say the same number).
   const chapterCountOf = (d) => contentsKinds(contentsItems(d), d.title, { bodyStart: d.bodyStart ?? null }).filter((k) => k.kind === 'ch').length || null;
+  // "20 chapters + Foreword": the numbered chapters and the other rows the Contents list shows (the reader's list too).
+  const chapterSummary = (d) => {
+    const kinds = contentsKinds(contentsItems(d), d.title, { bodyStart: d.bodyStart ?? null }).filter((k) => !['title', 'dup', 'sub', 'part'].includes(k.kind));
+    const chs = kinds.filter((k) => k.kind === 'ch').length;
+    const other = kinds.filter((k) => k.kind !== 'ch');
+    if (!chs) return null;
+    const base = chs === 1 ? T('1 chapter') : T('{0} chapters', chs);
+    if (!other.length) return base;
+    return other.length === 1 ? T('{0} + {1}', base, other[0].title) : T('{0} + {1} more', base, other.length);
+  };
   function contentsList(d, p) {
     const items = contentsItems(d);
     const reading = p && p.percent >= 1 && !p.done ? p.chapter : null;
@@ -1096,6 +1207,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function openBook(b) {
     let d = null, err = null;
     const st = { marks: null, people: [], picking: false };
+    const undo = async (reset) => { const p = await unfinish(d || b, reset); if (p !== undefined) { b.progress = p; if (d) d.progress = p; s.render(); } };
     const s = openSheet(() => {
       const book = d || b;
       const p = book.progress;
@@ -1110,6 +1222,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
             ? h('button', { type: 'button', class: 'chip on', title: T('Remove the offline copy'), onclick: () => dropOffline(book, s) }, svg('check'), T('On this device'))
             : h('button', { type: 'button', class: 'chip', onclick: () => saveOffline(book, s) }, svg('download'), T('Keep offline'))) : null,
         st.people?.length ? h('button', { type: 'button', class: `chip${st.picking ? ' on' : ''}`, 'aria-expanded': String(Boolean(st.picking)), onclick: () => { st.picking = !st.picking; s.render(); } }, T('Read with…')) : null,
+        // Undo a Finished (a jump to the last page used to mark books read) or start over.
+        p?.done ? h('button', { type: 'button', class: 'chip', onclick: () => undo(false) }, svg('undo'), T('Mark as not finished')) : null,
+        p && (p.percent > 0 || p.done) ? h('button', { type: 'button', class: 'chip', onclick: () => undo(true) }, svg('restart'), T('Reset progress')) : null,
         // Remove: a quiet icon at the end of the row, not a button as loud as Read
         d?.canDelete ? h('button', { type: 'button', class: 'chip bk-icon-chip bk-remove', title: T('Remove'), 'aria-label': T('Remove'), onclick: () => del(book) }, svg('trash')) : null);
       // Where you are, right under Continue (the header, not a line of its own further down).
@@ -1117,14 +1232,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       // The header line: ★, then how many chapters and about how long it takes (from the words in the file).
       const words = (d?.chapters || []).reduce((t, c) => t + (c.words || 0), 0);
       const chapterCount = d && book.format !== 'pdf' ? chapterCountOf(d) : null;
-      const kids = [sheetTop({ ...book, chapterCount, readMins: words ? Math.round(words / 240) : null }, kicker, actions, where)];
+      const kids = [sheetTop({ ...book, chapterCount, chapterLine: d && book.format !== 'pdf' ? chapterSummary(d) : null, readMins: words ? Math.round(words / 240) : null }, kicker, actions, where)];
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
         // About on the left (blurb + the file's facts), contents beside it on wide screens (under it on phones).
         const facts = [
           [T('Format'), book.format?.toUpperCase()],
-          [book.format === 'pdf' ? T('Pages') : T('Chapters'), (book.format !== 'pdf' && chapterCountOf(d)) || book.parts || null],
+          [book.format === 'pdf' ? T('Pages') : T('Chapters'), (book.format !== 'pdf' && chapterSummary(d)) || book.parts || null],
           [T('Size'), bytes(book.size)],
           [T('Added'), fmtDate(d.added)],
         ].filter(([, v]) => v);
@@ -1265,7 +1380,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function reopen() {
     let o = null;
     try { o = JSON.parse(sessionStorage.getItem('lilin:books:open')); } catch {}
-    if (o?.id && !reader) openReader({ id: o.id, title: '', authors: [] }, { chapter: o.chapter, pos: o.pos });
+    if (o?.id && !reader) openReader({ id: o.id, title: '', authors: [] }, { chapter: o.chapter, pos: o.pos, offset: o.offset });
   }
 
   return {

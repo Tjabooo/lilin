@@ -224,7 +224,10 @@ test('the reader: percent through the book, links inside it, settings', () => {
   assert.deepEqual(resolveHref('OEBPS/Text/ch1.xhtml', '../Images/a%20b.jpg'), { path: 'OEBPS/Images/a b.jpg', frag: null });
   assert.equal(resolveHref('a.xhtml', 'https://example.test/'), null);
   assert.equal(resolveHref('a.xhtml', 'javascript:alert(1)'), null);
-  assert.deepEqual(cleanPrefs({ size: 99, face: 'comic', theme: 'sepia', mode: 'flip', warm: 'on', rate: 9 }), { size: 30, face: 'serif', theme: 'sepia', mode: 'pages', lead: 'normal', margin: 'normal', justify: false, warm: 'on', rate: 1, voice: '' });
+  assert.deepEqual(cleanPrefs({ size: 99, face: 'comic', theme: 'sepia', mode: 'flip', warm: 'on', rate: 9 }), { size: 30, face: 'serif', theme: 'sepia', mode: 'pages', lead: 'normal', margin: 'normal', justify: false, warm: 'on', rate: 1, voice: '', para: 'indent', turn: 'slide', foot: 'chapter', warmFrom: 20, warmPower: 0.5, dim: 0 });
+  assert.deepEqual((({ theme, para, turn, warmFrom, warmPower, dim }) => ({ theme, para, turn, warmFrom, warmPower, dim }))(cleanPrefs({ theme: 'black', para: 'spaced', turn: 'fade', warmFrom: 18, warmPower: 3, dim: 0.33 })),
+    { theme: 'black', para: 'spaced', turn: 'fade', warmFrom: 18, warmPower: 1, dim: 0.35 });
+  assert.equal(cleanPrefs(null, { theme: 'light' }).theme, 'light');
   assert.equal(bytes(1536), '1.5 KB');
   assert.equal(hueOf('Emma'), hueOf('Emma'));
 });
@@ -258,6 +261,19 @@ test('the library: scans the watched folder, reads chapters, saves each personâ€
     assert.equal(d.chapters.length, 2);
     const c = await books.chapter(user, pp.id, 1);
     assert.match(c.html, /Mr\. Bennet/);
+    // the last page by a jump never finishes a book; finished: true does, and Mark as not finished / Reset undo it
+    books.progress(user, pp.id, { chapter: 1, pos: 1, percent: 100, offset: 999 });
+    assert.equal(books.library(user).reading[0].id, pp.id, 'a jump to the end is not Finished');
+    assert.equal((await books.details(user, pp.id)).progress.offset, 999);
+    assert.equal(books.progress(user, pp.id, { chapter: 1, pos: 1, percent: 100, finished: true }).finished, 'Pride & Prejudice');
+    assert.equal(books.library(user).reading.length, 0);
+    books.unfinish(user, pp.id);
+    assert.equal(books.library(user).reading[0].progress.percent, 100, 'not finished keeps the place');
+    assert.equal(books.unfinish(user, pp.id, { reset: true }).progress.percent, 0);
+    // bookmarks and search
+    assert.equal(books.saveBookmark(user, pp.id, { chapter: 1, offset: 12, percent: 50, snippet: ' Mr.  Bennet ' }).bookmarks[0].snippet, 'Mr. Bennet');
+    const found = await books.search(user, pp.id, 'mr. BENNET');
+    assert.ok(found.results.length >= 1 && found.results[0].chapter === 1 && found.results[0].index === 0 && /Bennet/.test(found.results[0].match));
     books.progress(user, pp.id, { chapter: 1, pos: 0.5, percent: 75 });
     assert.equal(books.library(user).reading[0].id, pp.id);
     assert.equal(books.library({ id: user.id + 1 }).reading.length, 0, 'places are per person');

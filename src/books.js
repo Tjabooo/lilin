@@ -27,8 +27,9 @@ import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
 import { parseEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { chapterPositions } from '../public/book-contents.js';
+import { cleanChapter } from './book-clean.js';
 import { shrink } from './manga.js';
-import { markDone } from './reading.js';
+import { markDone, unmarkDone } from './reading.js';
 
 const MIN = 60000;
 const HOUR = 60 * MIN;
@@ -86,6 +87,12 @@ const db = () => {
     if (!d.prepare('PRAGMA table_info(book_progress)').all().some((c) => c.name === 'furthest')) {
       d.exec('ALTER TABLE book_progress ADD COLUMN furthest INTEGER NOT NULL DEFAULT 0; UPDATE book_progress SET furthest = chapter');
     }
+    // The exact spot (2026-12-16): a character offset into the chapter's text, so a place survives other screen sizes,
+    // fonts and devices (pos, 0-1 down the chapter, stays for older readers and the percent).
+    if (!d.prepare('PRAGMA table_info(book_progress)').all().some((c) => c.name === 'char_at')) d.exec('ALTER TABLE book_progress ADD COLUMN char_at INTEGER');
+    d.exec(`CREATE TABLE IF NOT EXISTS book_bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, book_id INTEGER NOT NULL,
+        chapter INTEGER NOT NULL, char_at INTEGER NOT NULL DEFAULT 0, percent REAL NOT NULL DEFAULT 0, snippet TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS book_bookmarks_user ON book_bookmarks (user_id, book_id);`);
     // Whose library each book is in. New on 2026-12-14: before that everyone saw every book, so the first start
     // shelves each book for whoever added it and whoever has read some of it.
     const fresh = !d.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'book_shelf'").get();
@@ -546,7 +553,7 @@ function mustGet(id) {
   return row;
 }
 const coverUrl = (row) => (row.has_cover > 0 ? `/api/books/cover/${row.id}?v=${row.has_cover}` : null);
-const progressOf = (userId, bookId) => db().prepare('SELECT chapter, pos, percent, done, at, furthest FROM book_progress WHERE user_id = ? AND book_id = ?').get(userId, bookId) || null;
+const progressOf = (userId, bookId) => db().prepare('SELECT chapter, pos, char_at AS offset, percent, done, at, furthest FROM book_progress WHERE user_id = ? AND book_id = ?').get(userId, bookId) || null;
 const card = (row, user, prog = undefined) => ({
   id: row.id, title: row.title, authors: authorsOf(row), format: row.format, cover: coverUrl(row), size: row.size, added: row.added_at,
   parts: row.parts, broken: Boolean(row.broken), source: row.source || null,
@@ -585,11 +592,25 @@ export async function chapter(user, id, n) {
   if (!Number.isInteger(n) || n < 0 || n >= book.chapters.length) throw fail(404, 'That book has no such chapter.');
   const c = book.chapters[n];
   if (row.format === 'txt') return { n, total: book.chapters.length, title: c.title, base: '', html: textChapterHtml(c.text) };
-  const xhtml = book.zip.text(c.path) || '';
-  // The book's own classes → safe inline styles (lists, centred lines, small caps), from the sheets this chapter links.
-  book.styleCache = book.styleCache || new Map();
-  const html = inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.path, xhtml, book.styleCache));
+  const html = tidyChapter(row, book, n);
   return { n, total: book.chapters.length, title: c.title, base: c.path, html };
+}
+// A chapter as the reader gets it: the book's classes as safe inline styles (lists, centred lines, small caps) and its
+// messy markup tidied (book-clean.js: fake indents, "--", empty paragraphs as breaks, plain-text chapter numbers).
+// Done once per chapter and kept (the last few hundred chapters), keyed on the file's mtime.
+const tidied = new Map();
+function tidyChapter(row, book, n) {
+  const key = `${row.id}:${row.mtime}:${n}`;
+  const hit = tidied.get(key);
+  if (hit != null) { tidied.delete(key); tidied.set(key, hit); return hit; }
+  const c = book.chapters[n];
+  const xhtml = book.zip.text(c.path) || '';
+  book.styleCache = book.styleCache || new Map();
+  const label = (book.contents || []).find((t) => t.chapter === n)?.label || c.title || '';
+  const html = cleanChapter(inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.path, xhtml, book.styleCache)), { label, source: row.source });
+  tidied.set(key, html);
+  while (tidied.size > 400) tidied.delete(tidied.keys().next().value);
+  return html;
 }
 
 // Pictures inside an EPUB (chapter images), by their path in the book.
@@ -638,22 +659,82 @@ export function file(req, res, id, { download = false } = {}) {
 }
 
 // Someone's place: chapter, how far down it (0-1) and the whole book's percent. Returns what to log, if anything.
-export function progress(user, id, { chapter: ch, pos, percent }) {
+// offset: characters into the chapter's text (the exact spot). A book is only Finished when the reader says so
+// (finished: true: paged through to the end, or the Finished button), never from a percent: a jump to the last page
+// (contents, read aloud, a misclick) used to finish books by accident (ebi 2026-12-16).
+export function progress(user, id, { chapter: ch, pos, percent, offset, finished: said }) {
   const row = mustGet(id);
   const c = Math.max(0, Math.min(Math.max(0, (row.parts || 1) - 1), Math.floor(Number(ch) || 0)));
   const p = Math.max(0, Math.min(1, Number(pos) || 0));
   const pct = Math.max(0, Math.min(100, Number(percent) || 0));
-  const done = pct >= 99.5 ? 1 : 0;
+  const off = Number.isInteger(offset) && offset >= 0 && offset < 1e8 ? offset : null;
+  const done = said === true ? 1 : 0;
   const before = progressOf(user.id, row.id);
-  db().prepare(`INSERT INTO book_progress (user_id, book_id, chapter, pos, percent, done, at, furthest) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  db().prepare(`INSERT INTO book_progress (user_id, book_id, chapter, pos, percent, done, at, furthest, char_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, book_id) DO UPDATE SET chapter = excluded.chapter, pos = excluded.pos, percent = excluded.percent,
-      done = MAX(done, excluded.done), at = excluded.at, furthest = MAX(furthest, excluded.furthest)`).run(user.id, row.id, c, p, pct, done, Date.now(), c);
+      done = MAX(done, excluded.done), at = excluded.at, furthest = MAX(furthest, excluded.furthest), char_at = excluded.char_at`).run(user.id, row.id, c, p, pct, done, Date.now(), c, off);
   // Activity: one line per sitting (the first save after 6 quiet hours), and one when the book is finished.
   const sitting = !before || Date.now() - before.at > 6 * HOUR;
   const finished = Boolean(done) && !before?.done;
   if (finished) markDone(user, 'book', row.id, row.title);
-  return { ok: true, id: row.id, done: Boolean(done), log: sitting ? row.title : null, finished: finished ? row.title : null,
+  return { ok: true, id: row.id, done: Boolean(done) || Boolean(before?.done), log: sitting ? row.title : null, finished: finished ? row.title : null,
     now: { title: row.title, chapter: c + 1, chapters: row.parts || 1, percent: pct } };
+}
+
+// Mark as not finished (the place stays) or Reset progress (back to the start): either way the book leaves the
+// year's finished books.
+export function unfinish(user, id, { reset = false } = {}) {
+  const row = mustGet(id);
+  if (reset) db().prepare('UPDATE book_progress SET chapter = 0, pos = 0, char_at = NULL, percent = 0, done = 0, furthest = 0, at = ? WHERE user_id = ? AND book_id = ?').run(Date.now(), user.id, row.id);
+  else db().prepare('UPDATE book_progress SET done = 0, at = ? WHERE user_id = ? AND book_id = ?').run(Date.now(), user.id, row.id);
+  unmarkDone(user, 'book', row.id);
+  return { ok: true, progress: progressOf(user.id, row.id) };
+}
+
+// Bookmarks: a spot (chapter + character offset) with a few words from it.
+const bookmarkOut = (r) => ({ id: r.id, chapter: r.chapter, offset: r.char_at, percent: r.percent, snippet: r.snippet, at: r.at });
+export const bookmarks = (user, id) => db().prepare('SELECT * FROM book_bookmarks WHERE user_id = ? AND book_id = ? ORDER BY chapter, char_at').all(user.id, mustGet(id).id).map(bookmarkOut);
+export function saveBookmark(user, id, body) {
+  const row = mustGet(id);
+  if (body?.op === 'delete') {
+    db().prepare('DELETE FROM book_bookmarks WHERE id = ? AND user_id = ? AND book_id = ?').run(Math.floor(Number(body.id)) || 0, user.id, row.id);
+    return { ok: true, bookmarks: bookmarks(user, row.id) };
+  }
+  const chapter = Math.floor(Number(body?.chapter));
+  const off = Math.floor(Number(body?.offset));
+  if (!Number.isInteger(chapter) || chapter < 0 || chapter >= Math.max(1, row.parts || 1) || !Number.isInteger(off) || off < 0) throw fail(400, 'Where?');
+  if (db().prepare('SELECT COUNT(*) AS n FROM book_bookmarks WHERE user_id = ? AND book_id = ?').get(user.id, row.id).n >= 500) throw fail(409, 'That’s a lot of bookmarks. Remove some first.');
+  const pct = Math.max(0, Math.min(100, Number(body?.percent) || 0));
+  db().prepare('INSERT INTO book_bookmarks (user_id, book_id, chapter, char_at, percent, snippet, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(user.id, row.id, chapter, off, pct, String(body?.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 160), Date.now());
+  return { ok: true, bookmarks: bookmarks(user, row.id) };
+}
+
+// Search in a book: every match (up to 200) with the words around it. index = which match in its chapter, so the
+// reader finds the same one in the text it draws. Quotes, dashes and spaces match their plain versions.
+export const foldText = (t) => String(t || '').replace(/[\u2018\u2019\u201b\u2032]/g, '\'').replace(/[\u201c\u201d\u201e\u2033]/g, '"')
+  .replace(/[\u2013\u2014]/g, '-').replace(/[\s\u00a0]/g, ' ').toLowerCase();
+export async function search(user, id, q) {
+  const row = mustGet(id);
+  const want = foldText(String(q || '').trim()).replace(/\s+/g, ' ');
+  if (want.length < 2) return { q: want, results: [], more: false };
+  const texts = await textsOf(row.id, Infinity);
+  const results = [];
+  let more = false;
+  texts.forEach((raw, chapter) => {
+    if (more) return;
+    const text = raw.replace(/\s+/g, ' ');
+    const folded = foldText(text);
+    let at = folded.indexOf(want), index = 0;
+    while (at >= 0) {
+      if (results.length >= 200) { more = true; return; }
+      const a = Math.max(0, at - 60), b = Math.min(text.length, at + want.length + 80);
+      results.push({ chapter, index, before: (a ? '…' : '') + text.slice(a, at).trimStart(), match: text.slice(at, at + want.length), after: text.slice(at + want.length, b).trimEnd() + (b < text.length ? '…' : '') });
+      index++;
+      at = folded.indexOf(want, at + want.length);
+    }
+  });
+  return { q: want, results, more };
 }
 
 // ---------- reading together (reading.js) ----------
@@ -692,7 +773,7 @@ export async function textsOf(id, upto) {
   const hit = textCache.get(row.id);
   if (hit && hit.mtime === row.mtime) return hit.texts.slice(0, upto + 1);
   const book = await load(row);
-  const texts = book.chapters.map((c) => (row.format === 'txt' ? String(c.text || '') : plain(chapterHtml(book.zip.text(c.path) || ''))));
+  const texts = book.chapters.map((c, i) => (row.format === 'txt' ? String(c.text || '') : plain(tidyChapter(row, book, i))));
   textCache.set(row.id, { mtime: row.mtime, texts });
   while (textCache.size > 6) textCache.delete(textCache.keys().next().value);
   return texts.slice(0, upto + 1);

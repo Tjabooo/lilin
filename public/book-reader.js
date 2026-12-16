@@ -7,11 +7,17 @@
 //   and theirs show up in the text once you get to the chapter. Friends' places show as dots on the progress line.
 // - Minutes left in the chapter (and the book), from how fast *you* read; "Where you left off" after a few days away.
 // - Read aloud with the device's own voices, the sentence lit up as it's read, a speed and a sleep timer.
-// - Text: size, serif / sans / OpenDyslexic, spacing, margins, justified, dark / sepia / white paper, warm light in
-//   the evening.
-// Time spent reading goes to /api/reading/time (streaks and the year in books on the Books tab).
+// - Text: size, Literata / Atkinson Hyperlegible / OpenDyslexic (self-hosted, the same on every device), spacing,
+//   margins (they cap the line length), justified, indented or spaced paragraphs, dark / black / Lilin / sepia / white
+//   paper, warm light (strength, start time), brightness, page-turn animation; for all books or just this one.
+// - Your place is the chapter plus a character offset into its text, so it survives other screens, fonts and devices.
+//   A book is Finished only when you page through to the end or press Finished, never after a jump; any jump
+//   (contents, search, a link, a bookmark) leaves a "Back to where you were" chip for ten seconds.
+// - Search in the book, bookmarks (tap the top-right corner, or B), footnotes in a pop-up, keyboard keys
+//   (Space, arrows, PageUp/PageDown, T contents, A text, L listen, / search, B bookmark, Esc).
+// Time spent reading (and listening) goes to /api/reading/time (streaks and the year in books on the Books tab).
 import { T, locale } from './i18n.js';
-import { chapterPositions } from './book-contents.js';
+import { chapterPositions, contentsItems, contentsKinds } from './book-contents.js';
 import { parseDecls, safeStyle } from './book-style.js';
 
 const SVG = {
@@ -33,6 +39,9 @@ const SVG = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></svg>',
   book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>',
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>',
+  mark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v17l-5-4-5 4z"/></svg>',
+  flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 21V4.5M5.5 4.5h11l-2.5 4 2.5 4h-11"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M2.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5M14 14.6c.8-.4 1.6-.6 2.5-.6 2.2 0 4 1.3 5 4"/></svg>',
 };
 const svg = (name, cls = 'bk-ico') => { const s = document.createElement('span'); s.className = cls; s.innerHTML = SVG[name]; return s; };
@@ -40,7 +49,11 @@ const svg = (name, cls = 'bk-ico') => { const s = document.createElement('span')
 // ---------- pure helpers (tests/books.test.mjs) ----------
 
 export const FONT_MIN = 14, FONT_MAX = 30;
-export const THEMES = ['dark', 'sepia', 'light'];
+export const THEMES = ['dark', 'black', 'lilin', 'sepia', 'light'];
+export const PARAS = ['indent', 'spaced'];
+export const TURNS = ['slide', 'fade', 'none'];
+export const FOOTS = ['chapter', 'book', 'booktime', 'page'];
+export const WARM_FROM = [17, 18, 19, 20, 21, 22, 23];
 export const FACES = ['serif', 'sans', 'dyslexic'];
 export const MODES = ['pages', 'scroll'];
 export const LEADS = ['tight', 'normal', 'loose'];
@@ -49,12 +62,13 @@ export const WARMS = ['off', 'auto', 'on'];
 export const RATES = [0.8, 1, 1.15, 1.3, 1.5, 1.75, 2];
 export const SLEEPS = [0, 5, 15, 30, 45, 60, -1]; // minutes; -1 = at the end of the chapter
 const one = (list, v, dflt) => (list.includes(v) ? v : dflt);
-export function cleanPrefs(p) {
+const step = (v, lo, hi, dflt, by = 0.05) => { const x = Number(v); return Number.isFinite(x) ? Math.round(Math.max(lo, Math.min(hi, x)) / by) * by : dflt; };
+export function cleanPrefs(p, { theme = 'dark' } = {}) {
   const o = p && typeof p === 'object' ? p : {};
   return {
     size: Math.max(FONT_MIN, Math.min(FONT_MAX, Math.round(Number(o.size) || 19))),
     face: one(FACES, o.face, 'serif'),
-    theme: one(THEMES, o.theme, 'dark'),
+    theme: one(THEMES, o.theme, theme),
     mode: one(MODES, o.mode, 'pages'),
     lead: one(LEADS, o.lead, 'normal'),
     margin: one(MARGINS, o.margin, 'normal'),
@@ -62,8 +76,19 @@ export function cleanPrefs(p) {
     warm: one(WARMS, o.warm, 'auto'),
     rate: one(RATES, Number(o.rate), 1),
     voice: typeof o.voice === 'string' ? o.voice.slice(0, 200) : '',
+    para: one(PARAS, o.para, 'indent'),
+    turn: one(TURNS, o.turn, 'slide'),
+    foot: one(FOOTS, o.foot, 'chapter'),
+    warmFrom: one(WARM_FROM, Number(o.warmFrom), 20),
+    warmPower: Math.round(step(o.warmPower, 0.1, 1, 0.5) * 100) / 100,
+    dim: Math.round(step(o.dim, 0, 0.7, 0) * 100) / 100,
   };
 }
+// "Microsoft Geo Online (Natural) - English (United Kingdom)" → "Geo"; "Google UK English Female" stays readable.
+export const voiceName = (name) => String(name || '').replace(/^(Microsoft|Apple|Google)\s+/i, '').replace(/\s*\(.*$/, '').replace(/\s+-\s+.*$/, '')
+  .replace(/\s+Online$/i, '').trim() || String(name || '');
+// "1" / "iv" as a contents label → "Chapter 1" / "Chapter IV" (the bare number reads like a page number).
+export const chapterLabelOf = (label) => (/^\s*(\d{1,3}|[ivxlcdm]{1,7})\.?\s*$/i.test(String(label || '')) ? T('Chapter {0}', String(label).trim().replace(/\.$/, '').toUpperCase()) : String(label || ''));
 // How far through the whole book: chapters before this one by their size, plus how far down this one is.
 export function percentOf(sizes, chapter, pos) {
   const total = sizes.reduce((a, b) => a + (b || 1), 0);
@@ -100,8 +125,8 @@ export function duration(min) {
   if (m < 60) return T('{0} min', m);
   return m % 60 ? T('{0} h {1} min', Math.floor(m / 60), m % 60) : T('{0} h', m / 60);
 }
-// Warm light in the evening: 20:00 to 06:00.
-export const warmHour = (d = new Date()) => d.getHours() >= 20 || d.getHours() < 6;
+// Warm light in the evening: from 20:00 (or the hour picked) to 06:00.
+export const warmHour = (d = new Date(), from = 20) => d.getHours() >= from || d.getHours() < 6;
 // A chapter's text → sentences [start, end) (for read aloud). Intl.Segmenter where there is one, else full stops.
 export function sentencesOf(text, lang = 'en') {
   const out = [];
@@ -118,6 +143,25 @@ export function sentencesOf(text, lang = 'en') {
   let m;
   while ((m = re.exec(s)) && m[0]) { if (m[0].trim()) out.push([m.index, m.index + m[0].length]); }
   return out;
+}
+// Search matching, the same folding as the server's (books.js foldText): curly quotes, dashes and spaces match plain ones.
+export const foldText = (t) => String(t || '').replace(/[\u2018\u2019\u201b\u2032]/g, '\'').replace(/[\u201c\u201d\u201e\u2033]/g, '"')
+  .replace(/[\u2013\u2014]/g, '-').replace(/[\s\u00a0]/g, ' ').toLowerCase();
+// text → [start, end) of the index-th match of q (whitespace runs count as one space, like the server's snippets);
+// the last match when there are fewer (the server and the page can split a paragraph differently).
+export function findMatch(text, q, index = 0) {
+  let flat = '';
+  const map = [];
+  for (let k = 0; k < text.length; k++) {
+    if (/\s/.test(text[k])) { if (flat.endsWith(' ')) continue; flat += ' '; } else flat += text[k];
+    map.push(k);
+  }
+  const folded = foldText(flat), want = foldText(q).trim().replace(/\s+/g, ' ');
+  if (!want) return null;
+  let at = -1, last = -1, from = 0;
+  for (let k = 0; (at = folded.indexOf(want, from)) >= 0; k++) { last = at; if (k === index) break; from = at + want.length; }
+  const hit = at >= 0 ? at : last;
+  return hit < 0 ? null : [map[hit], map[hit + want.length - 1] + 1];
 }
 // "lilin" → is this one name (Who's this?): one word, capital first letter, letters only.
 export const looksLikeName = (w) => /^\p{Lu}[\p{L}'’-]{1,40}$/u.test(String(w || '').trim());
@@ -157,6 +201,9 @@ export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}
       const id = n.getAttribute('id');
       if (id) el.id = `bk-${id}`;
       for (const a of ['title', 'lang', 'dir', 'colspan', 'rowspan', 'alt', 'datetime']) { const v = n.getAttribute(a); if (v != null && v.length < 500) el.setAttribute(a, v); }
+      // EPUB 3 semantics the reader uses (footnotes, notes): only plain words survive.
+      const et = n.getAttribute('epub:type') || n.getAttribute('role');
+      if (et) { const words = et.toLowerCase().replace(/doc-/g, '').split(/\s+/).filter((w) => /^(noteref|footnote|endnote|endnotes|footnotes|rearnote|rearnotes|note)$/.test(w)); if (words.length) el.dataset.epubType = words.join(' '); }
       // The book's own look (the server turned its classes into a style): only what book-style.js allows stays.
       const look = n.getAttribute('style');
       if (look && look.length < 2000) { const safe = safeStyle(parseDecls(look)); if (safe) el.setAttribute('style', safe); }
@@ -188,8 +235,13 @@ const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
-export const loadPrefs = () => { try { return cleanPrefs(JSON.parse(ls.get(PREFS_KEY))); } catch { return cleanPrefs(null); } };
-const savePrefs = (p) => ls.set(PREFS_KEY, JSON.stringify(p));
+// Prefers a light screen and never picked a theme: white paper to start with.
+const schemeTheme = () => { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; } catch { return 'dark'; } };
+const parse = (k) => { try { return JSON.parse(ls.get(k)); } catch { return null; } };
+const bookKey = (id) => `${PREFS_KEY}:book:${id}`;
+// All books' settings, or this book's own when it has them ("This book only").
+export const loadPrefs = (bookId = null) => cleanPrefs((bookId != null && parse(bookKey(bookId))) || parse(PREFS_KEY), { theme: schemeTheme() });
+const ownPrefs = (bookId) => bookId != null && Boolean(parse(bookKey(bookId)));
 const HL_COLORS = ['yellow', 'green', 'blue', 'pink'];
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption, td, th, pre, caption';
 const DAY = 86400000;
@@ -198,7 +250,9 @@ const DAY = 86400000;
 
 // el: the overlay (books.js made it); book: { id, title, authors, format }; at: { chapter, pos, frag } to open at.
 export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, onClose, onPdf = null }) {
-  let prefs = loadPrefs();
+  let bookOnly = ownPrefs(book.id); // "This book only": the settings live under this book
+  let prefs = loadPrefs(book.id);
+  const savePrefs = (p) => ls.set(bookOnly ? bookKey(book.id) : PREFS_KEY, JSON.stringify(p));
   let d = null;              // /api/books/:id (chapters, contents, progress)
   let chapterMap = null;
   let n = 0;                 // the chapter on screen
@@ -210,7 +264,14 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   let wpm = Number(ls.get(WPM_KEY)) || WPM_DEFAULT;
   let shownAt = Date.now();  // when this page (or scroll spot) came up, for the reading speed
   let marks = { mine: [], shared: [], ahead: 0, readers: [] };
-  let returnTo = null;       // Who's this? → Go there: the way back
+  let back = null, backTimer = null; // a jump's way back: { chapter, offset, label }
+  let here = null;           // the character offset at the top of the page (kept up to date, for resizes)
+  let finishedNow = false;   // marked Finished in this sitting
+  let walked = false;        // came into this chapter by turning forward (counts toward Finished)
+  let scrolledDown = 0;      // scroll mode: how far the reader scrolled down by hand in this chapter
+  let quietUntil = 0;        // scroll mode: scrolls the reader caused itself (a jump, a restore) don't count
+  let bookmarksList = [];
+  let searchState = { q: '', results: null, more: false, busy: false };
   let recapShown = false;
   const cache = new Map();   // chapter answers by number (the next one is fetched ahead)
   const lang = () => lang2(d?.language || book.language || 'en');
@@ -224,19 +285,24 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   const pctEl = h('div', { class: 'bk-r-pct' }, pctBar);
   const status = h('div', { class: 'bk-r-status', 'aria-live': 'off' });
   const titleEl = h('div', { class: 'bk-r-title' }, h('b', {}, book.title || ''), h('span', {}, ''));
-  const ttsBtn = h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Read aloud'), title: T('Read aloud'), onclick: () => (tts.on ? ttsStop() : ttsStart()) }, svg('ears'));
+  const ttsBtn = h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Read aloud (L)'), title: T('Read aloud (L)'), onclick: () => (tts.on ? ttsStop() : ttsStart()) }, svg('ears'));
   const barEl = h('div', { class: 'bk-r-bar' },
     h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back')),
     titleEl,
+    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Search in the book (/)'), title: T('Search in the book (/)'), onclick: () => togglePanel('search') }, svg('search')),
     ttsBtn,
-    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Contents and highlights'), title: T('Contents and highlights'), onclick: () => togglePanel('toc') }, svg('list')),
-    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Text and theme'), title: T('Text and theme'), onclick: () => togglePanel('type') }, svg('type')));
+    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Contents, bookmarks and highlights (T)'), title: T('Contents, bookmarks and highlights (T)'), onclick: () => togglePanel('toc') }, svg('list')),
+    h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Text and theme (A)'), title: T('Text and theme (A)'), onclick: () => togglePanel('type') }, svg('type')));
   const panelEl = h('div', { class: 'bk-r-panel', hidden: true });
+  panelEl.setAttribute('role', 'dialog');
   const pop = h('div', { class: 'bk-pop', hidden: true, role: 'dialog', 'aria-label': T('Selection') });
   const ttsEl = h('div', { class: 'bk-tts', hidden: true });
   const backEl = h('div', { class: 'bk-r-return', hidden: true });
+  // Bookmarks: the ribbon on a bookmarked page, and the corner you tap to add or take one away.
+  const ribbon = h('button', { type: 'button', class: 'bk-ribbon', 'aria-label': T('Bookmark this page (B)'), 'aria-pressed': 'false', title: T('Bookmark this page (B)'), onclick: () => toggleBookmark() }, svg('mark'));
+  const dimEl = h('div', { class: 'bk-dim', 'aria-hidden': 'true' });
   frame.append(page);
-  el.append(barEl, body, status, backEl, ttsEl, panelEl, pop, pctEl);
+  el.append(barEl, body, ribbon, status, backEl, ttsEl, panelEl, pop, pctEl, dimEl);
 
   // ---------- look ----------
   const apply = () => {
@@ -245,13 +311,24 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     el.dataset.mode = prefs.mode;
     el.dataset.lead = prefs.lead;
     el.dataset.margin = prefs.margin;
+    el.dataset.para = prefs.para;
     el.classList.toggle('is-justified', prefs.justify);
     el.style.setProperty('--bk-size', `${prefs.size}px`);
+    el.style.setProperty('--bk-warm', String(prefs.warmPower));
+    dimEl.style.opacity = String(prefs.dim);
+    preloadFace();
     warmNow();
     if (isPages()) { if (page.parentNode !== frame) frame.append(page); if (frame.parentNode !== body) body.replaceChildren(frame); }
     else if (page.parentNode !== body) { body.replaceChildren(page, foot); }
   };
-  const warmNow = () => el.classList.toggle('is-warm', prefs.warm === 'on' || (prefs.warm === 'auto' && warmHour()));
+  const warmNow = () => el.classList.toggle('is-warm', prefs.warm === 'on' || (prefs.warm === 'auto' && warmHour(new Date(), prefs.warmFrom)));
+  // The font in use, fetched first so the text doesn't jump when it arrives (font-display: swap does the rest).
+  const FACE_FILES = { serif: '/fonts/literata-normal-latin.woff2', sans: '/fonts/atkinson-hyperlegible-normal-400-latin.woff2', dyslexic: '/fonts/opendyslexic-400.woff2' };
+  const preloadFace = () => {
+    const href = FACE_FILES[prefs.face];
+    if (!href || document.head.querySelector(`link[rel="preload"][href="${href}"]`)) return;
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'font', type: 'font/woff2', href, crossOrigin: 'anonymous' }));
+  };
   const warmTimer = setInterval(warmNow, 5 * 60000);
   apply();
 
@@ -263,30 +340,108 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     return max > 0 ? Math.max(0, Math.min(1, body.scrollTop / max)) : 1;
   };
   const pctNow = () => percentOf(sizes(), n, posNow());
-  function save(now = false) {
+
+  // ---------- the exact spot: characters into the chapter's text ----------
+  // Offsets count the same text highlights do (textNodes: the book's words, none of Lilin's own bits), so a spot is
+  // the same words on a phone, a laptop and a wide screen, at any font size.
+  const TOP = 72; // scroll mode: the line under the top bar counts as the top of the page
+  const spreadAt = (box, fr) => Math.max(0, Math.min(spreads - 1, Math.floor((box.left - fr.left + spread * stride + 2) / stride)));
+  // The box of the character at o, or of the next one that has a box (spaces between paragraphs have none).
+  function charBox(nodes, o) {
+    let total = 0;
+    for (let k = 0; k < nodes.length; k++) {
+      const len = nodes[k].nodeValue.length;
+      if (o >= total + len) { total += len; continue; }
+      const r = document.createRange();
+      for (let j = k, c = o - total, tries = 0; j < nodes.length && tries < 400; j++, c = 0) {
+        const v = nodes[j].nodeValue;
+        for (; c < v.length && tries < 400; c++, tries++) {
+          if (/\s/.test(v[c])) continue;
+          r.setStart(nodes[j], c); r.setEnd(nodes[j], c + 1);
+          const b = r.getClientRects()[0];
+          if (b && (b.width || b.height)) return b;
+        }
+      }
+      return null;
+    }
+    return null;
+  }
+  // The first character on the page (pages) or under the top bar (scroll).
+  function visibleOffset() {
+    if (!ch) return 0;
+    const nodes = textNodes();
+    const total = nodes.reduce((a, t) => a + t.nodeValue.length, 0);
+    if (!total) return 0;
+    const fr = (isPages() ? frame : body).getBoundingClientRect();
+    const before = (o) => { const b = charBox(nodes, o); return !b || (isPages() ? spreadAt(b, fr) < spread : b.bottom <= fr.top + TOP); };
+    let lo = 0, hi = total;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (before(mid)) lo = mid + 1; else hi = mid; }
+    return lo >= total ? null : lo; // null: past the text (the end screen): the 0-1 position stands in
+  }
+  // Turns to (or scrolls to) the page with character o on it. False when the text isn't there.
+  function showOffset(o) {
+    if (o == null || !ch) return false;
+    const b = charBox(textNodes(), o);
+    if (!b) return false;
+    if (isPages()) { spread = spreadAt(b, frame.getBoundingClientRect()); place(false); }
+    else { quietUntil = Date.now() + 400; body.scrollTop += b.top - body.getBoundingClientRect().top - TOP + 2; }
+    here = o;
+    return true;
+  }
+  let hereTimer = null;
+  const markHere = (later = false) => { clearTimeout(hereTimer); if (later) hereTimer = setTimeout(() => { here = visibleOffset(); drawRibbon(); }, 160); else { here = visibleOffset(); drawRibbon(); } };
+
+  function save(now = false, { finished = false } = {}) {
     if (!d || !ch) return;
     clearTimeout(saveTimer);
     const go = () => {
       const pos = Math.round(posNow() * 1000) / 1000;
-      const key = `${n}:${pos}`;
+      const offset = visibleOffset();
+      here = offset;
+      const key = `${n}:${offset}:${finished}`;
       if (key === lastSaved) return;
       lastSaved = key;
-      try { sessionStorage.setItem('lilin:books:open', JSON.stringify({ id: book.id, chapter: n, pos })); } catch {}
-      api(`/api/books/${book.id}/progress`, { ...jsonPost({ chapter: n, pos, percent: pctNow() }), keepalive: true }).catch(() => {});
+      try { sessionStorage.setItem('lilin:books:open', JSON.stringify({ id: book.id, chapter: n, pos, offset })); } catch {}
+      api(`/api/books/${book.id}/progress`, { ...jsonPost({ chapter: n, pos, offset, percent: pctNow(), ...(finished ? { finished: true } : {}) }), keepalive: true }).catch(() => {});
     };
     if (now) go(); else saveTimer = setTimeout(go, 1500);
   }
+  // Finished: only from paging (or scrolling) through the end of the last chapter, or the Finished button.
+  function markFinished() {
+    if (finishedNow || d?.progress?.done) return;
+    finishedNow = true;
+    save(true, { finished: true });
+    toast(T('Finished. {0} is in your books for {1}.', d?.title || book.title, new Date().getFullYear()));
+  }
+  const atEnd = () => Boolean(d && ch && n === d.chapters.length - 1 && page.querySelector('.bk-done') && (isPages() ? spread === spreads - 1 : body.scrollTop >= body.scrollHeight - body.clientHeight - 8));
+
+  // The line at the bottom: tap it for minutes left in the chapter, % of the book, time left in the book or the page.
+  function footText() {
+    const pos = posNow();
+    if (n === d.chapters.length - 1 && pos >= 0.999) return T('The end');
+    const left = minutesLeft(words, pos, wpm);
+    const chLeft = left < 1 ? T('Under a minute left in the chapter') : T('{0} min left in the chapter', left);
+    const pageOf = isPages() ? T('Page {0} of {1}', spread + 1, spreads) : T('{0} % of the chapter', Math.round(pos * 100));
+    if (prefs.foot === 'book') return T('{0} % of the book', Math.round(pctNow()));
+    if (prefs.foot === 'booktime') { const m = bookMinutesLeft(); return m == null ? chLeft : m < 1 ? T('Almost done') : T('{0} left in the book', duration(m)); }
+    if (prefs.foot === 'page') return pageOf;
+    return isPages() ? `${chLeft} · ${T('{0} of {1}', spread + 1, spreads)}` : chLeft;
+  }
   function drawStatus() {
     if (!ch || !d) { status.replaceChildren(); return; }
-    const pos = posNow();
-    const left = minutesLeft(words, pos, wpm);
-    const label = chapterLabel();
-    const timeLeft = n === d.chapters.length - 1 && pos >= 0.999 ? T('The end')
-      : left < 1 ? T('Under a minute left in the chapter') : T('{0} min left in the chapter', left);
     status.replaceChildren(
-      h('span', { class: 'bk-r-st-l' }, label),
-      h('span', { class: 'bk-r-st-r' }, isPages() ? `${timeLeft} · ${T('{0} of {1}', spread + 1, spreads)}` : timeLeft));
+      h('span', { class: 'bk-r-st-l' }, chapterLabelOf(chapterLabel())),
+      h('button', { type: 'button', class: 'bk-r-st-r', title: T('Tap to switch: chapter, book, time left, page'), 'aria-label': `${footText()}. ${T('Tap to switch: chapter, book, time left, page')}`,
+        onclick: () => { prefs = cleanPrefs({ ...prefs, foot: FOOTS[(FOOTS.indexOf(prefs.foot) + 1) % FOOTS.length] }); savePrefs(prefs); drawStatus(); } }, footText()));
     pctBar.style.width = `${pctNow()}%`;
+  }
+  // Minutes left in the whole book at your pace (null before the chapter's words are counted).
+  function bookMinutesLeft() {
+    if (!d || !ch || !words) return null;
+    const s = sizes();
+    const size = s[n] || 1;
+    const after = s.slice(n + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
+    return (after * (words / size)) / wpm;
   }
   const chapterLabel = () => ch?.title || d?.chapters[n]?.title || (d?.contents || []).filter((t) => t.chapter <= n).at(-1)?.label || T('Part {0} of {1}', n + 1, d?.chapters.length || 1);
 
@@ -316,9 +471,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   // The chapter in columns the size of the frame; a spread is perView columns (2 on a wide, landscape screen).
   function layout(keep = null) {
     if (!isPages() || !ch) return;
+    // Two pages side by side on a wide, landscape screen; each one's line stays within the Margins setting's measure.
+    const wide = body.clientWidth >= 900 && body.clientWidth > body.clientHeight * 1.15;
+    el.classList.toggle('is-spread', wide);
     const W = frame.clientWidth, H = frame.clientHeight;
     if (!W || !H) return;
-    perView = W >= 900 && W > H * 1.15 ? 2 : 1;
+    perView = wide ? 2 : 1;
     const gap = perView === 2 ? Math.round(Math.min(96, W * 0.07)) : Math.round(Math.max(40, W * 0.1));
     page.style.setProperty('--bk-ph', `${H}px`);
     page.style.columnCount = String(perView);
@@ -334,10 +492,22 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     spread = Math.max(0, Math.min(spreads - 1, spread));
     place(false);
   }
+  const still = () => prefs.turn === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   function place(animate = true) {
-    page.style.transition = animate && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'transform .26s cubic-bezier(.2,.7,.2,1)' : 'none';
-    page.style.transform = `translateX(${-spread * stride}px)`;
+    const how = animate && !still() ? prefs.turn : 'none';
+    if (how === 'fade') {
+      // Fade: the page dims, moves while it's out, and comes back.
+      page.style.transition = 'opacity .12s ease-out';
+      page.style.opacity = '0';
+      clearTimeout(place.t);
+      place.t = setTimeout(() => { page.style.transition = 'none'; page.style.transform = `translateX(${-spread * stride}px)`; void page.offsetWidth; page.style.transition = 'opacity .16s ease-in'; page.style.opacity = '1'; }, 120);
+    } else {
+      page.style.opacity = '1';
+      page.style.transition = how === 'slide' ? 'transform .26s cubic-bezier(.2,.7,.2,1)' : 'none';
+      page.style.transform = `translateX(${-spread * stride}px)`;
+    }
     drawStatus();
+    markHere(true);
   }
   function turn(dir) {
     if (!ch || !d) return;
@@ -348,25 +518,26 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (!isPages()) {
       // Scroll mode turns too: a screen at a time, and past either end into the next or last chapter.
       const max = body.scrollHeight - body.clientHeight;
-      if (dir > 0 && body.scrollTop >= max - 4) { if (n < d.chapters.length - 1) go(n + 1); return; }
+      if (dir > 0 && body.scrollTop >= max - 4) { if (n < d.chapters.length - 1) go(n + 1, { walked: true }); else if (atEnd()) markFinished(); return; }
       if (dir < 0 && body.scrollTop <= 4) { if (n > 0) go(n - 1, { end: true }); return; }
-      body.scrollBy({ top: dir * (body.clientHeight - 80), behavior: 'smooth' });
+      body.scrollBy({ top: dir * (body.clientHeight - 80), behavior: still() ? 'auto' : 'smooth' });
       return;
     }
     const next = spread + dir;
     if (next < 0) { if (n > 0) go(n - 1, { end: true }); return; }
-    if (next >= spreads) { if (n < d.chapters.length - 1) go(n + 1); else finishBook(); return; }
+    if (next >= spreads) { if (n < d.chapters.length - 1) go(n + 1, { walked: true }); else finishBook(); return; }
     spread = next;
     if (!tts.on) el.classList.add('bars-hidden');
     place();
     save();
+    // Paged forward onto the end: that's finishing the book.
+    if (dir > 0 && atEnd()) finishBook();
   }
   function finishBook() {
-    save(true);
     hidePanels();
-    // The last page: Finished closes the book (and the server marks it read).
-    if (!page.querySelector('.bk-done')) return;
-    page.querySelector('.bk-done button')?.focus();
+    if (!atEnd()) return;
+    markFinished();
+    page.querySelector('.bk-done button')?.focus({ preventScroll: true });
   }
   // Which spread holds a node (for jumps: a footnote, a name, the voice's sentence).
   function spreadOf(node) {
@@ -413,11 +584,13 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (t.closest?.('a[data-href], a[href], .bk-hl, .bk-fr, .bk-recap, .bk-done, button')) return;
     if (!pop.hidden) { hidePop(); return; }
     if (panel) { togglePanel(null); return; }
-    // Both modes: tap the left or right edge to go back or on (scroll mode moves a screen), the middle for the bars.
+    // Both modes: the left third goes back, the right third on (scroll mode moves a screen), the middle shows or
+    // hides the bars. The top-right corner (under the bar) bookmarks the page.
     const r = body.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
-    if (x < 0.27) { turn(-1); return; }
-    if (x > 0.73) { turn(1); return; }
+    if (e.clientX > r.right - 64 && e.clientY < r.top + 64 + (el.classList.contains('bars-hidden') ? 0 : 60)) { toggleBookmark(); return; }
+    if (x < 1 / 3) { turn(-1); return; }
+    if (x > 2 / 3) { turn(1); return; }
     el.classList.toggle('bars-hidden');
   }
 
@@ -430,12 +603,17 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const moved = (y - lastY) / Math.max(1, body.scrollHeight - body.clientHeight);
     if (moved > 0) scrollRead += moved;
     if (scrollRead > 0.08) { learnSpeed(scrollRead); scrollRead = 0; }
+    // Scrolling down through the end of the last chapter by hand finishes the book (a jump there doesn't).
+    const byHand = Date.now() > quietUntil;
+    if (byHand && y > lastY) scrolledDown += y - lastY;
     lastY = y;
-    pin = null; // someone scrolled: stop holding the saved place while pictures load
+    if (byHand) pin = null; // someone scrolled: stop holding the saved place while pictures load
     touched();
     hideRecap();
     drawStatus();
+    markHere(true);
     save();
+    if (byHand && !tts.on && scrolledDown > body.clientHeight * 0.6 && atEnd()) markFinished();
   };
   let scrollRead = 0;
   body.addEventListener('scroll', onScroll, { passive: true });
@@ -447,15 +625,40 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   };
   document.addEventListener('visibilitychange', leave);
   window.addEventListener('pagehide', leave);
+  // Keys: Space / Shift+Space, arrows and PageUp/PageDown turn; T contents, A text, L listen, / search, B bookmark;
+  // Esc closes the pop-up or the panel first (then the reader, as before). Tab stays inside an open panel.
   const keys = (e) => {
-    if (e.target.closest?.('input, select, textarea')) return;
-    if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); hidePop(); return; }
-    if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && isPages())) { e.preventDefault(); turn(1); }
-    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); }
+    if (closed || !el.isConnected) return;
+    if (e.key === 'Escape') {
+      if (!pop.hidden) { e.preventDefault(); e.stopPropagation(); hidePop(); return; }
+      if (panel) { e.preventDefault(); e.stopPropagation(); togglePanel(null); return; }
+      return;
+    }
+    if (e.key === 'Tab' && panel && panelEl.contains(document.activeElement)) {
+      const f = [...panelEl.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent);
+      if (f.length && e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus(); }
+      else if (f.length && !e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus(); }
+      return;
+    }
+    if (e.target.closest?.('input, select, textarea, [contenteditable="true"]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (panel && panelEl.contains(e.target) && e.key === ' ') return; // a button in the panel
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const act = {
+      ArrowRight: () => turn(1), PageDown: () => turn(1), ArrowLeft: () => turn(-1), PageUp: () => turn(-1),
+      ' ': () => turn(e.shiftKey ? -1 : 1),
+      t: () => togglePanel('toc'), a: () => togglePanel('type'), l: () => (tts.on ? ttsStop() : ttsStart()), '/': () => togglePanel('search'), b: () => toggleBookmark(),
+    }[k];
+    if (!act) return;
+    e.preventDefault();
+    act();
   };
   document.addEventListener('keydown', keys, true);
   let resizeTimer = null;
-  const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { const keep = posNow(); layout(keep); }, 120); };
+  const onResize = () => {
+    const keep = here;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (isPages()) layout(); if (!showOffset(keep)) layout(posNow()); drawStatus(); }, 120);
+  };
   window.addEventListener('resize', onResize);
 
   // Links in the book: other chapters (and spots in them), footnotes in this one; other sites in a new tab.
@@ -468,78 +671,230 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const r = resolveHref(ch?.base || '', a.dataset.href);
     if (!r || !d) return;
     const i = d.chapters.findIndex((c) => c.path === r.path);
-    if (i < 0 || i === n) { if (r.frag) jump(r.frag); return; }
-    go(i, { frag: r.frag });
+    if (looksLikeNoteRef(a)) { showNote(a, i < 0 ? n : i, r.frag); return; }
+    rememberPlace();
+    if (i < 0 || i === n) { if (r.frag) { jump(r.frag); drawBack(); } return; }
+    go(i, { frag: r.frag, jumped: true });
   });
   function jump(frag) {
     const t = page.querySelector(`#${CSS.escape(`bk-${frag}`)}`);
     if (t) showNode(t, { block: 'start' });
   }
 
+  // ---------- footnotes ----------
+  // A note marker ("12", "*", a <sup>, epub:type="noteref") opens its note in a pop-up instead of leaving the page.
+  const looksLikeNoteRef = (a) => /\bnoteref\b/.test(a.dataset.epubType || '') || Boolean(a.closest('sup'))
+    || /^\s*[\[(]?(\d{1,3}|[*†‡§]|[ivxlc]{1,5})[\])]?\s*$/i.test(a.textContent || '');
+  async function showNote(a, chapter, frag) {
+    if (!frag) return;
+    let holder = page;
+    if (chapter !== n) {
+      try { const c = await fetchChapter(chapter); holder = document.createElement('div'); holder.append(sanitizeChapter(document, c.html, { base: c.base, resUrl: (p) => `/api/books/${book.id}/res?p=${encodeURIComponent(p)}` })); }
+      catch { return; }
+    }
+    const t = holder.querySelector(`#${CSS.escape(`bk-${frag}`)}`);
+    if (!t) { rememberPlace(); go(chapter, { frag, jumped: true }); return; }
+    // The note itself: the element, or the paragraph / list item an empty anchor sits in.
+    let note = t.textContent.trim().length > 1 ? t : t.closest('li, p, aside, div, dd') || t;
+    if (note.closest('[data-epub-type~="footnote"], [data-epub-type~="endnote"], aside')) note = note.closest('[data-epub-type~="footnote"], [data-epub-type~="endnote"], aside');
+    const copy = note.cloneNode(true);
+    copy.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+    copy.removeAttribute('id');
+    // the "back to the text" link many notes end (or start) with
+    copy.querySelectorAll('a[data-href]').forEach((x) => { if (/^\s*(↩|back|return|\^|\d{1,3}\.?)\s*$/i.test(x.textContent)) x.remove(); });
+    hidePop();
+    popFor = { kind: 'note' };
+    pop.replaceChildren(h('div', { class: 'bk-pop-note' }, ...(copy.childNodes.length ? [...copy.childNodes] : [copy.textContent])),
+      h('div', { class: 'bk-pop-row' }, h('button', { type: 'button', class: 'chip', onclick: () => { hidePop(); rememberPlace(); if (chapter === n) { jump(frag); drawBack(); } else go(chapter, { frag, jumped: true }); } }, T('Go to the note'))));
+    placePop(a.getBoundingClientRect());
+    pop.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  // ---------- jumps leave a way back ----------
+  const placeLabel = () => {
+    const num = chapterMap?.bySection[n];
+    const c = num != null ? T('Ch {0}', num) : chapterLabelOf(chapterLabel());
+    return isPages() ? T('{0}, p {1}', c, spread + 1) : T('{0}, {1} %', c, Math.round(posNow() * 100));
+  };
+  function rememberPlace() { if (ch) back = { chapter: n, offset: visibleOffset(), pos: posNow(), label: placeLabel() }; }
+  // sticky: stays until used (Who's this? → Go there); otherwise it goes after ten seconds, like a browser's back.
+  function drawBack(sticky = false) {
+    clearTimeout(backTimer);
+    backEl.hidden = !back;
+    if (!back) { backEl.replaceChildren(); return; }
+    backEl.replaceChildren(h('button', { type: 'button', class: 'chip', onclick: () => { const r = back; back = null; backEl.hidden = true; go(r.chapter, { offset: r.offset, pos: r.pos }); } },
+      svg('back'), T('Back to where you were ({0})', back.label)));
+    if (!sticky) backTimer = setTimeout(() => { back = null; backEl.hidden = true; }, 10000);
+  }
+
   // ---------- panels ----------
   function hidePanels() { if (panel) togglePanel(null); }
   function togglePanel(which) {
-    panel = panel === which ? null : which;
+    const was = panel;
+    panel = panel === which || (which === 'toc' && (panel === 'marks' || panel === 'bookmarks')) ? null : which;
     hidePop();
     renderPanel();
+    // Focus moves into the panel (and back to the page when it closes), so keys and screen readers follow.
+    if (panel && panel !== was) requestAnimationFrame(() => (panelEl.querySelector('.bk-search input') || panelEl.querySelector('[aria-selected="true"], .is-here, button'))?.focus({ preventScroll: true }));
+    else if (!panel && was) body.focus({ preventScroll: true });
   }
   const head = (title) => h('div', { class: 'bk-r-panel-head' }, h('b', {}, title), h('button', { type: 'button', class: 'bk-link', onclick: () => togglePanel(null) }, T('Done')));
+  // A jump from a panel: the panel closes, the place is remembered for the Back chip.
+  const jumpTo = (chapter, opts = {}) => { rememberPlace(); panel = null; renderPanel(); go(chapter, { ...opts, jumped: true }); };
+  function contentsRows() {
+    // The same list as the book's page (book-contents.js): title pages and repeats out, chapters numbered.
+    const items = d?.contents?.length ? contentsItems(d) : (d?.chapters || []).map((c, i) => ({ label: c.title || T('Part {0}', i + 1), chapter: i, frag: null }));
+    const kinds = d?.contents?.length ? contentsKinds(items, d.title, { bodyStart: d.bodyStart ?? null }) : items.map((c) => ({ kind: 'extra', n: null, title: c.label }));
+    let hereIdx = -1;
+    items.forEach((c, i) => { if (c.chapter <= n && !['title', 'dup', 'sub'].includes(kinds[i].kind)) hereIdx = i; });
+    const pos = posNow();
+    return items.map((c, i) => {
+      const { kind, n: num, title } = kinds[i];
+      if (['title', 'dup', 'sub'].includes(kind)) return null;
+      const label = kind === 'ch' && num != null ? (/^\s*(\d{1,3}|[ivxlcdm]{1,7})\.?\s*$/i.test(title || '') || !title ? T('Chapter {0}', num) : title) : chapterLabelOf(title || c.label);
+      const nextStart = items.slice(i + 1).find((x, k) => !['title', 'dup', 'sub'].includes(kinds[i + 1 + k].kind))?.chapter ?? (d?.chapters.length || 1);
+      // How far through this entry: done, where you are (a bar), or not yet.
+      const isHere = i === hereIdx;
+      const span = Math.max(1, nextStart - c.chapter);
+      const through = isHere ? Math.max(0, Math.min(1, (n - c.chapter + pos) / span)) : null;
+      const read = !isHere && nextStart <= n;
+      return h('li', {}, h('button', { type: 'button', class: `bk-toc-row${isHere ? ' is-here' : ''}${read ? ' is-read' : ''}`, 'aria-current': isHere ? 'true' : null, onclick: () => jumpTo(c.chapter, { frag: c.frag }) },
+        h('span', { class: 'bk-toc-t' }, label),
+        read ? h('span', { class: 'bk-toc-m', 'aria-label': T('Read') }, svg('check')) : isHere ? h('span', { class: 'bk-toc-m' }, `${Math.round(through * 100)} %`) : null,
+        isHere ? h('i', { class: 'bk-toc-bar', style: `--w:${Math.round(through * 100)}%`, 'aria-hidden': 'true' }) : null));
+    }).filter(Boolean);
+  }
+  function bookmarksPane() {
+    if (!bookmarksList.length) return h('div', { class: 'bk-r-empty' }, h('p', {}, T('No bookmarks yet.')), h('p', { class: 'bk-r-hint' }, T('Tap the top-right corner of a page (or press B) to bookmark it.')));
+    return h('ol', { class: 'bk-quotes bk-bookmarks' }, bookmarksList.map((b) => h('li', {},
+      h('button', { type: 'button', class: 'bk-q bk-q-mark', onclick: () => jumpTo(b.chapter, { offset: b.offset }) },
+        h('span', { class: 'bk-q-where' }, `${chapterLabelOf(chapterName(b.chapter))} · ${Math.round(b.percent)} %`),
+        b.snippet ? h('q', {}, b.snippet) : null),
+      h('button', { type: 'button', class: 'bk-r-btn bk-q-x', 'aria-label': T('Remove bookmark'), onclick: () => dropBookmark(b.id) }, svg('x')))));
+  }
+  function searchPane() {
+    const input = h('input', { type: 'search', enterkeyhint: 'search', placeholder: T('Search in the book'), 'aria-label': T('Search in the book'), value: searchState.q });
+    const form = h('form', { class: 'bk-search', onsubmit: (e) => { e.preventDefault(); runSearch(input.value); } }, svg('search'), input);
+    const res = searchState.results;
+    let list = null;
+    if (searchState.busy) list = h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }));
+    else if (res && !res.length) list = h('p', { class: 'bk-r-hint' }, T('Nothing found for “{0}”.', searchState.q));
+    else if (res) {
+      list = h('div', {},
+        h('p', { class: 'bk-r-hint' }, searchState.more ? T('The first {0} matches', res.length) : res.length === 1 ? T('1 match') : T('{0} matches', res.length)),
+        h('ol', { class: 'bk-quotes bk-results' }, res.map((r) => h('li', {}, h('button', { type: 'button', class: 'bk-q', onclick: () => jumpTo(r.chapter, { search: { q: searchState.q, index: r.index } }) },
+          h('span', { class: 'bk-q-where' }, chapterLabelOf(chapterName(r.chapter))),
+          h('span', { class: 'bk-q-snip' }, r.before, h('mark', {}, r.match), r.after))))));
+    }
+    return [form, list];
+  }
+  async function runSearch(q) {
+    q = String(q || '').trim();
+    if (q.length < 2) return;
+    searchState = { q, results: null, more: false, busy: true };
+    renderPanel();
+    try { const r = await api(`/api/books/${book.id}/search?q=${encodeURIComponent(q)}`); searchState = { q, results: r.results || [], more: Boolean(r.more), busy: false }; }
+    catch (e) { searchState = { q, results: [], more: false, busy: false }; toast(e.message); }
+    if (panel === 'search') renderPanel();
+  }
+  function reportPane() {
+    const text = h('textarea', { rows: 4, maxlength: 600, placeholder: T('What looks wrong? (optional)'), 'aria-label': T('What looks wrong?') });
+    const send = async (btn) => {
+      btn.disabled = true;
+      const where = `${d?.title || book.title} · ${chapterLabelOf(chapterLabel())} (book ${book.id}, part ${n}, character ${visibleOffset()}, ${isPages() ? `page ${spread + 1} of ${spreads}` : `${Math.round(posNow() * 100)} %`})`;
+      try {
+        await api('/api/ideas', jsonPost({ kind: 'fix', text: `Book formatting: ${where}${text.value.trim() ? `\n${text.value.trim()}` : ''}` }));
+        toast(T('Thanks, it’s in Feedback › Bugs.'));
+        togglePanel(null);
+      } catch (e) { btn.disabled = false; toast(e.message); }
+    };
+    return [head(T('Report a formatting issue')),
+      h('p', { class: 'bk-r-hint' }, T('Sends this book, chapter and spot to Feedback › Bugs, so it can be fixed for everyone.')),
+      text,
+      h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: (e) => send(e.currentTarget) }, T('Send')),
+        h('button', { type: 'button', class: 'chip', onclick: () => { panel = 'type'; renderPanel(); } }, T('Cancel')))];
+  }
   function renderPanel() {
     panelEl.hidden = !panel;
     el.classList.toggle('panel-open', Boolean(panel));
     if (!panel) { panelEl.replaceChildren(); return; }
-    if (panel === 'toc' || panel === 'marks') {
-      const seg = h('div', { class: 'bk-seg', role: 'tablist' },
-        h('button', { type: 'button', role: 'tab', 'aria-selected': String(panel === 'toc'), onclick: () => { panel = 'toc'; renderPanel(); } }, T('Contents')),
-        h('button', { type: 'button', role: 'tab', 'aria-selected': String(panel === 'marks'), onclick: () => { panel = 'marks'; renderPanel(); } },
-          T('Highlights'), marks.mine.length ? h('span', { class: 'bk-count' }, String(marks.mine.length)) : null));
+    panelEl.setAttribute('aria-label', { toc: T('Contents'), bookmarks: T('Bookmarks'), marks: T('Highlights'), search: T('Search'), type: T('Text and theme'), report: T('Report a formatting issue') }[panel] || '');
+    if (panel === 'toc' || panel === 'marks' || panel === 'bookmarks') {
+      const tab = (key, label, count) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(panel === key), onclick: () => { panel = key; renderPanel(); } },
+        label, count ? h('span', { class: 'bk-count' }, String(count)) : null);
+      const seg = h('div', { class: 'bk-seg', role: 'tablist' }, tab('toc', T('Contents')), tab('bookmarks', T('Bookmarks'), bookmarksList.length), tab('marks', T('Highlights'), marks.mine.length));
       if (panel === 'toc') {
-        const items = d?.contents?.length ? d.contents : (d?.chapters || []).map((c, i) => ({ label: c.title || T('Part {0}', i + 1), chapter: i, frag: null }));
-        panelEl.replaceChildren(head(T('Contents')), seg, bookLeft(),
-          h('ol', { class: 'bk-toc' }, items.map((c) => h('li', {}, h('button', { type: 'button', class: c.chapter === n ? 'is-here' : null, onclick: () => { panel = null; renderPanel(); go(c.chapter, { frag: c.frag }); } }, c.label)))));
-        panelEl.querySelector('.is-here')?.scrollIntoView({ block: 'center' });
-      } else {
-        panelEl.replaceChildren(head(T('Highlights')), seg, marksList());
-      }
+        panelEl.replaceChildren(head(T('Contents')), seg, bookLeft(), h('ol', { class: 'bk-toc' }, contentsRows()));
+        // The chapter you're in, in the middle of the list (only the list scrolls, never the page behind it).
+        const cur = panelEl.querySelector('.is-here');
+        if (cur) panelEl.scrollTop += cur.getBoundingClientRect().top - panelEl.getBoundingClientRect().top - panelEl.clientHeight / 2 + cur.offsetHeight / 2;
+      } else if (panel === 'bookmarks') panelEl.replaceChildren(head(T('Bookmarks')), seg, bookmarksPane());
+      else panelEl.replaceChildren(head(T('Highlights')), seg, marksList());
       return;
     }
+    if (panel === 'search') { panelEl.replaceChildren(head(T('Search')), ...searchPane()); return; }
+    if (panel === 'report') { panelEl.replaceChildren(...reportPane()); return; }
+    // Changes show at once (live preview); the page keeps the same words at the top.
     const set = (patch) => {
-      const keep = posNow();
+      const keep = visibleOffset(), keepPos = posNow();
       prefs = cleanPrefs({ ...prefs, ...patch }); savePrefs(prefs);
       const modeChanged = 'mode' in patch;
       apply(); renderPanel();
       if (modeChanged) { page.style.cssText = ''; renderMarks(); }
       requestAnimationFrame(() => {
-        if (isPages()) layout(keep);
-        else body.scrollTop = keep * (body.scrollHeight - body.clientHeight);
+        if (isPages()) layout();
+        if (!showOffset(keep)) { if (isPages()) layout(keepPos); else body.scrollTop = keepPos * (body.scrollHeight - body.clientHeight); }
         drawStatus();
       });
     };
     const pick = (label, key, opts) => h('div', { class: 'bk-r-set' }, h('span', {}, label),
       h('div', { class: 'bk-pick' }, opts.map(([v, l, cls]) => h('button', { type: 'button', class: cls || null, 'aria-pressed': String(prefs[key] === v), onclick: () => set({ [key]: v }) }, l))));
+    const slider = (label, key, min, max, stepBy, show) => {
+      const out = h('output', {}, show(prefs[key]));
+      const input = h('input', { type: 'range', min, max, step: stepBy, value: prefs[key], 'aria-label': label });
+      input.addEventListener('input', () => { out.textContent = show(Number(input.value)); prefs = cleanPrefs({ ...prefs, [key]: Number(input.value) }); apply(); });
+      input.addEventListener('change', () => { savePrefs(prefs); });
+      return h('div', { class: 'bk-r-set bk-r-slide' }, h('span', {}, label), input, out);
+    };
+    const scope = (only) => {
+      if (only === bookOnly) return;
+      if (only) { bookOnly = true; savePrefs(prefs); }
+      else { try { localStorage.removeItem(bookKey(book.id)); } catch {} bookOnly = false; const keep = visibleOffset(); prefs = loadPrefs(); apply(); requestAnimationFrame(() => { if (isPages()) layout(); showOffset(keep); drawStatus(); }); }
+      renderPanel();
+    };
+    const hourLabel = (hh) => new Date(2026, 0, 1, hh).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+    const fromSel = h('select', { class: 'bk-r-sel', 'data-native': true, 'aria-label': T('Warm light from') }, WARM_FROM.map((hh) => h('option', { value: String(hh), selected: prefs.warmFrom === hh }, hourLabel(hh))));
+    fromSel.addEventListener('change', () => set({ warmFrom: Number(fromSel.value) }));
     panelEl.replaceChildren(
       head(T('Text and theme')),
+      h('div', { class: 'bk-r-set' }, h('span', {}, T('Settings for')),
+        h('div', { class: 'bk-pick' }, h('button', { type: 'button', 'aria-pressed': String(!bookOnly), onclick: () => scope(false) }, T('All books')), h('button', { type: 'button', 'aria-pressed': String(bookOnly), onclick: () => scope(true) }, T('This book only')))),
       pick(T('Reading'), 'mode', [['pages', T('Turn pages')], ['scroll', T('Scroll')]]),
       h('div', { class: 'bk-r-set' }, h('span', {}, T('Size')),
         h('div', { class: 'bk-stepper' },
           h('button', { type: 'button', 'aria-label': T('Smaller text'), disabled: prefs.size <= FONT_MIN, onclick: () => set({ size: prefs.size - 1 }) }, h('span', { class: 'bk-a-sm' }, 'A')),
-          h('output', {}, String(prefs.size)),
+          h('output', { 'aria-label': T('Text size {0}', prefs.size) }, h('span', { class: 'bk-a-now', style: `font-size:${Math.min(30, prefs.size)}px` }, 'A'), h('small', {}, String(prefs.size))),
           h('button', { type: 'button', 'aria-label': T('Larger text'), disabled: prefs.size >= FONT_MAX, onclick: () => set({ size: prefs.size + 1 }) }, h('span', { class: 'bk-a-lg' }, 'A')))),
-      pick(T('Font'), 'face', [['serif', T('Serif'), 'bk-face-serif'], ['sans', T('Sans-serif'), 'bk-face-sans'], ['dyslexic', T('Dyslexic'), 'bk-face-dyslexic']]),
+      pick(T('Font'), 'face', [['serif', 'Literata', 'bk-face-serif'], ['sans', 'Atkinson', 'bk-face-sans'], ['dyslexic', T('Dyslexic'), 'bk-face-dyslexic']]),
       pick(T('Spacing'), 'lead', [['tight', T('Tight')], ['normal', T('Normal')], ['loose', T('Loose')]]),
       pick(T('Margins'), 'margin', [['narrow', T('Narrow')], ['normal', T('Normal')], ['wide', T('Wide')]]),
       pick(T('Lines'), 'justify', [[false, T('Ragged')], [true, T('Justified')]]),
-      pick(T('Theme'), 'theme', [['dark', T('Dark'), 'bk-swatch bk-swatch-dark'], ['sepia', T('Sepia'), 'bk-swatch bk-swatch-sepia'], ['light', T('White'), 'bk-swatch bk-swatch-light']]),
+      pick(T('Paragraphs'), 'para', [['indent', T('Indented')], ['spaced', T('Spaced')]]),
+      pick(T('Theme'), 'theme', [['dark', T('Dark'), 'bk-swatch bk-swatch-dark'], ['black', T('Black'), 'bk-swatch bk-swatch-black'], ['lilin', 'Lilin', 'bk-swatch bk-swatch-lilin'], ['sepia', T('Sepia'), 'bk-swatch bk-swatch-sepia'], ['light', T('White'), 'bk-swatch bk-swatch-light']]),
+      slider(T('Brightness'), 'dim', 0, 0.7, 0.05, (v) => `${Math.round((1 - v) * 100)} %`),
       pick(T('Warm light'), 'warm', [['off', T('Off')], ['auto', T('Evenings')], ['on', T('Always')]]),
-      h('p', { class: 'bk-r-hint' }, T('Warm light takes the blue out of the page from 8 in the evening, easier on the eyes before sleep.')));
+      prefs.warm !== 'off' ? slider(T('Warmth'), 'warmPower', 0.1, 1, 0.05, (v) => `${Math.round(v * 100)} %`) : null,
+      prefs.warm === 'auto' ? h('div', { class: 'bk-r-set' }, h('span', {}, T('From')), fromSel) : null,
+      pick(T('Page turn'), 'turn', [['slide', T('Slide')], ['fade', T('Fade')], ['none', T('None')]]),
+      h('p', { class: 'bk-r-hint' }, prefs.warm === 'auto' ? T('Warm light takes the blue out of the page from {0} until 6 in the morning, easier on the eyes before sleep.', hourLabel(prefs.warmFrom)) : T('Warm light takes the blue out of the page, easier on the eyes before sleep.')),
+      h('div', { class: 'bk-r-links' },
+        h('button', { type: 'button', class: 'bk-link', onclick: () => { const keep = visibleOffset(); prefs = cleanPrefs({ mode: prefs.mode, voice: prefs.voice, rate: prefs.rate }, { theme: schemeTheme() }); savePrefs(prefs); apply(); renderPanel(); requestAnimationFrame(() => { if (isPages()) layout(); showOffset(keep); drawStatus(); }); } }, T('Reset to defaults')),
+        h('button', { type: 'button', class: 'bk-link', onclick: () => { panel = 'report'; renderPanel(); } }, svg('flag'), T('Report a formatting issue'))));
   }
   // "About 3 h 20 min left in the book", from the chapters' sizes and how fast you read.
   function bookLeft() {
-    if (!d || !ch || !words) return null;
-    const s = sizes();
-    const size = s[n] || 1;
-    const after = s.slice(n + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
-    const min = ((after * (words / size)) / wpm);
+    const min = bookMinutesLeft();
+    if (min == null) return null;
     return h('p', { class: 'bk-r-left' }, svg('book'), min < 1 ? T('Almost done') : T('About {0} left in the book at your pace', duration(min)),
       marks.ahead ? h('span', {}, ` · ${marks.ahead === 1 ? T('1 note from friends further on') : T('{0} notes from friends further on', marks.ahead)}`) : null);
   }
@@ -560,9 +915,62 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       theirs.length ? h('ol', { class: 'bk-quotes' }, theirs.map((m) => row(m, true))) : null);
   }
   const chapterName = (i) => d?.chapters[i]?.title || (d?.contents || []).filter((t) => t.chapter <= i).at(-1)?.label || T('Part {0}', i + 1);
+  // Search: the match the results list pointed at, wrapped so it can be shown and flashed.
+  function searchHit({ q, index }) {
+    const m = findMatch(textNodes().map((t) => t.nodeValue).join(''), q, index);
+    return m ? wrap(m[0], m[1], () => h('span', { class: 'bk-found' })) : null;
+  }
   function goToMark(m) {
-    if (m.chapter === n) { const t = page.querySelector(`[data-mark="${m.id}"], [data-fr="${m.id}"]`); if (t) { showNode(t); flash(t); return; } }
-    go(m.chapter, { mark: m.id });
+    rememberPlace();
+    if (m.chapter === n) { const t = page.querySelector(`[data-mark="${m.id}"], [data-fr="${m.id}"]`); if (t) { showNode(t); flash(t); drawBack(); return; } }
+    go(m.chapter, { mark: m.id, jumped: true });
+  }
+
+  // ---------- bookmarks ----------
+  async function loadBookmarks() {
+    try { bookmarksList = (await api(`/api/books/${book.id}/bookmarks`)).bookmarks || []; } catch { return; }
+    if (closed) return;
+    drawRibbon();
+    if (panel === 'bookmarks' || panel === 'toc') renderPanel();
+  }
+  // The bookmarks on the page in view: from the first character on it up to the first one on the next page.
+  function marksHere() {
+    if (!ch || here == null) return [];
+    const list = bookmarksList.filter((b) => b.chapter === n && b.offset >= here);
+    if (!list.length) return [];
+    const nodes = textNodes();
+    const fr = (isPages() ? frame : body).getBoundingClientRect();
+    return list.filter((b) => { const box = charBox(nodes, b.offset); return box && (isPages() ? spreadAt(box, fr) === spread : box.top < fr.bottom - 40); });
+  }
+  function drawRibbon() {
+    const on = marksHere().length > 0;
+    ribbon.classList.toggle('on', on);
+    ribbon.setAttribute('aria-pressed', String(on));
+    ribbon.setAttribute('aria-label', on ? T('Remove the bookmark (B)') : T('Bookmark this page (B)'));
+  }
+  async function toggleBookmark() {
+    if (!ch || !d) return;
+    const on = marksHere();
+    try {
+      if (on.length) {
+        for (const b of on) bookmarksList = (await api(`/api/books/${book.id}/bookmarks`, jsonPost({ op: 'delete', id: b.id }))).bookmarks || [];
+        toast(T('Bookmark removed'));
+      } else {
+        const offset = visibleOffset();
+        const text = textNodes().map((t) => t.nodeValue).join('');
+        const snippet = text.slice(offset, offset + 140).replace(/\s+/g, ' ').trim().replace(/\s\S*$/, '…');
+        bookmarksList = (await api(`/api/books/${book.id}/bookmarks`, jsonPost({ op: 'add', chapter: n, offset, percent: pctNow(), snippet }))).bookmarks || [];
+        toast(T('Bookmarked · Contents › Bookmarks'));
+      }
+    } catch (e) { toast(e.message); }
+    here = visibleOffset();
+    drawRibbon();
+    if (panel === 'bookmarks') renderPanel();
+  }
+  async function dropBookmark(id) {
+    try { bookmarksList = (await api(`/api/books/${book.id}/bookmarks`, jsonPost({ op: 'delete', id }))).bookmarks || []; } catch (e) { toast(e.message); return; }
+    drawRibbon();
+    renderPanel();
   }
   const flash = (t) => { t.classList.remove('bk-flash'); void t.offsetWidth; t.classList.add('bk-flash'); };
 
@@ -735,7 +1143,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     catch (e) { box.replaceChildren(h('span', { class: 'bk-def-wait' }, e.message)); return; }
     if (!box.isConnected) return;
     if (!r.first) { box.replaceChildren(h('span', { class: 'bk-def-wait' }, T('{0} hasn’t come up before this chapter.', name))); return; }
-    const goThere = (spot) => { returnTo = { chapter: n, pos: posNow() }; hidePop(); getSelection().removeAllRanges(); go(spot.chapter, { find: { name: r.name, index: spot.index } }); };
+    const goThere = (spot) => { rememberPlace(); hidePop(); getSelection().removeAllRanges(); go(spot.chapter, { find: { name: r.name, index: spot.index }, jumped: 'sticky' }); };
     box.replaceChildren(
       h('p', { class: 'bk-who-head' }, h('b', {}, r.name), ' · ', r.count === 1 ? T('mentioned once so far') : T('mentioned {0} times so far', r.count)),
       h('p', { class: 'bk-who-k' }, T('First time, in {0}', chapterName(r.first.chapter))),
@@ -848,7 +1256,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   }
 
   // ---------- read aloud ----------
-  const tts = { on: false, paused: false, list: [], i: 0, sleepAt: 0, sleep: 0, chapter: -1, timer: null };
+  const tts = { on: false, paused: false, list: [], i: 0, sleepAt: 0, sleep: 0, chapter: -1, timer: null, fails: 0, empty: 0 };
   const synth = () => window.speechSynthesis;
   const voices = () => (synth()?.getVoices() || []).filter((v) => lang2(v.lang) === lang());
   if ('speechSynthesis' in window) synth().addEventListener?.('voiceschanged', () => { if (tts.on) drawTts(); });
@@ -901,8 +1309,9 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   function ttsStart(fromRange = null) {
     if (!('speechSynthesis' in window)) { toast(T('This browser can’t read aloud.')); return; }
     hidePanels();
-    tts.on = true; tts.paused = false;
-    tts.list = sentencesFrom(fromRange);
+    tts.on = true; tts.paused = false; tts.fails = 0; tts.empty = 0;
+    // From the first words on the page (not the top of the paragraph a page break cut through, nor the chapter's start).
+    tts.list = sentencesFrom(fromRange || (ch && rangeOf(visibleOffset(), visibleOffset() + 1)) || null);
     tts.i = 0; tts.chapter = n;
     el.classList.add('is-reading');
     ttsBtn.setAttribute('aria-pressed', 'true');
@@ -922,6 +1331,9 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (tts.sleep && tts.sleep > 0 && Date.now() >= tts.sleepAt) { ttsPause(true); toast(T('Sleep timer: stopped reading.')); return; }
     if (tts.i >= tts.list.length) {
       if (tts.sleep === -1) { ttsStop(); toast(T('Sleep timer: stopped at the end of the chapter.')); return; }
+      // Into the next chapter; a run of chapters with nothing to read (pictures, blank pages) stops it.
+      if (!tts.list.length && ++tts.empty > 3) { ttsStop(); return; }
+      if (tts.list.length) tts.empty = 0;
       if (n < (d?.chapters.length || 0) - 1) { go(n + 1, { tts: true }); return; }
       ttsStop();
       return;
@@ -932,8 +1344,15 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     u.rate = prefs.rate;
     const v = voices().find((x) => x.name === prefs.voice) || voices().find((x) => x.default) || voices()[0];
     if (v) u.voice = v;
-    u.onend = () => { if (!tts.on || tts.paused || tts.list[tts.i] !== s) return; tts.i++; speak(); };
-    u.onerror = (e) => { if (e.error === 'interrupted' || e.error === 'canceled') return; tts.i++; setTimeout(speak, 50); };
+    u.onend = () => { if (!tts.on || tts.paused || tts.list[tts.i] !== s) return; tts.fails = 0; tts.i++; speak(); };
+    // A voice that can't speak (none installed, an online voice offline) used to skip on a sentence at a time,
+    // racing through whole chapters, turning pages and saving the place as it went (ebi 2026-12-16: chapter 1 →
+    // chapter 8 → the end). One retry, then it stops where it is.
+    u.onerror = (e) => {
+      if (e.error === 'interrupted' || e.error === 'canceled' || !tts.on || tts.list[tts.i] !== s) return;
+      if (++tts.fails >= 2) { ttsPause(true); toast(T('Read aloud stopped: this voice isn’t working. Try another voice, or check the device’s speech settings.')); return; }
+      setTimeout(speak, 400);
+    };
     lightUp(s);
     synth().speak(u);
     touched();
@@ -944,7 +1363,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     // Keep the sentence on screen: the page turns (or the text scrolls) along with the voice.
     if (!r) return;
     if (isPages()) {
-      const want = spreadOf(r.startContainer);
+      const box = r.getClientRects()[0];
+      const want = box ? spreadAt(box, frame.getBoundingClientRect()) : spreadOf(r.startContainer);
       if (want !== spread) { spread = want; place(); save(); }
     } else {
       const rr = r.getBoundingClientRect(), b = body.getBoundingClientRect();
@@ -969,15 +1389,17 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (!tts.on) return;
     ttsEl.hidden = false;
     const vs = voices();
-    const vsel = vs.length > 1 ? h('select', { class: 'bk-tts-voice', 'data-native': true, 'aria-label': T('Voice') }, vs.map((v) => h('option', { value: v.name, selected: v.name === prefs.voice }, v.name.replace(/\s*\(.*\)$/, '')))) : null;
-    vsel?.addEventListener('change', () => { prefs = cleanPrefs({ ...prefs, voice: vsel.value }); savePrefs(prefs); speak(); });
+    const vsel = vs.length > 1 ? h('select', { class: 'bk-tts-voice', 'data-native': true, 'aria-label': T('Voice'), title: vs.find((v) => v.name === prefs.voice)?.name || '' },
+      vs.map((v) => h('option', { value: v.name, selected: v.name === prefs.voice, title: v.name }, voiceName(v.name)))) : null;
+    vsel?.addEventListener('change', () => { prefs = cleanPrefs({ ...prefs, voice: vsel.value }); savePrefs(prefs); tts.fails = 0; if (tts.paused) ttsPause(false); else speak(); drawTts(); });
+    const rsel = h('select', { class: 'bk-tts-voice bk-tts-rate', 'data-native': true, 'aria-label': T('Speed') }, RATES.map((r) => h('option', { value: String(r), selected: r === prefs.rate }, `${r.toLocaleString(locale)}×`)));
+    rsel.addEventListener('change', () => { prefs = cleanPrefs({ ...prefs, rate: Number(rsel.value) }); savePrefs(prefs); speak(); });
     const sleepLeft = tts.sleep > 0 ? Math.max(0, Math.ceil((tts.sleepAt - Date.now()) / 60000)) : 0;
     ttsEl.replaceChildren(
-      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Back a sentence'), onclick: () => { tts.i = Math.max(0, tts.i - 1); tts.paused = false; speak(); drawTts(); } }, svg('rew')),
-      h('button', { type: 'button', class: 'bk-r-btn bk-tts-play', 'aria-label': tts.paused ? T('Play') : T('Pause'), onclick: () => ttsPause(!tts.paused) }, svg(tts.paused ? 'play' : 'pause')),
+      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Back a sentence'), onclick: () => { tts.i = Math.max(0, tts.i - 1); tts.paused = false; tts.fails = 0; speak(); drawTts(); } }, svg('rew')),
+      h('button', { type: 'button', class: 'bk-r-btn bk-tts-play', 'aria-label': tts.paused ? T('Play') : T('Pause'), onclick: () => { tts.fails = 0; ttsPause(!tts.paused); } }, svg(tts.paused ? 'play' : 'pause')),
       h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Next sentence'), onclick: () => { tts.i++; tts.paused = false; speak(); drawTts(); } }, svg('fwd')),
-      h('button', { type: 'button', class: 'bk-tts-chip', 'aria-label': T('Speed'), onclick: () => { const i = RATES.indexOf(prefs.rate); prefs = cleanPrefs({ ...prefs, rate: RATES[(i + 1) % RATES.length] }); savePrefs(prefs); speak(); drawTts(); } },
-        `${prefs.rate.toLocaleString(locale)}×`),
+      rsel,
       h('button', { type: 'button', class: `bk-tts-chip${tts.sleep ? ' on' : ''}`, 'aria-label': T('Sleep timer'), onclick: () => cycleSleep() }, svg('moon'),
         tts.sleep === -1 ? T('Chapter end') : tts.sleep ? T('{0} min', sleepLeft) : T('Sleep')),
       vsel,
@@ -1002,11 +1424,16 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     return p;
   }
   let token = 0;
-  async function go(i, { pos = 0, frag = null, end = false, find = null, mark = null, tts: keepTts = false } = {}) {
+  // offset: a character in the chapter (the exact spot); pos: 0-1 down it (older saves); search: { q, index } the
+  // index-th match; walked: came here by turning forward; jumped: a jump (true: Back chip for 10 s, 'sticky': until used).
+  async function go(i, { pos = 0, offset = null, frag = null, end = false, find = null, search = null, mark = null, tts: keepTts = false, walked: byTurning = false, jumped = false } = {}) {
     if (!d) return;
     if (ch) save(true);
     if (tts.on && !keepTts) ttsStop();
     hidePop(); hideRecap();
+    if (!jumped) { clearTimeout(backTimer); if (back && !keepTts) { back = null; backEl.hidden = true; } }
+    walked = byTurning;
+    scrolledDown = 0;
     n = Math.max(0, Math.min(d.chapters.length - 1, i));
     const want = n, mine = ++token;
     if (!cache.has(n)) { page.replaceChildren(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }))); foot.replaceChildren(); }
@@ -1019,11 +1446,14 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const resUrl = (p) => `/api/books/${book.id}/res?p=${encodeURIComponent(p)}`;
     page.replaceChildren(sanitizeChapter(document, c.html, { base: c.base, resUrl }));
     if (!page.textContent.trim() && !page.querySelector('img')) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
+    // Chapter numbers as headings ("8", "Chapter IV") open the chapter in Lilin's display face (books.css [data-num]).
+    for (const hd of page.querySelectorAll('h1, h2, h3')) if (/^\s*(?:chapter\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?\s*$/i.test(hd.textContent)) hd.dataset.num = '';
     words = (page.textContent.match(/[\p{L}\p{N}]+/gu) || []).length;
-    titleEl.lastChild.textContent = chapterLabel();
+    titleEl.lastChild.textContent = chapterLabelOf(chapterLabel());
     const last = n === d.chapters.length - 1;
     const chapterNumber = chapterMap.bySection[n];
-    const doneBtn = () => h('button', { type: 'button', class: 'chip primary', onclick: () => { spread = spreads - 1; save(true); closeTopOverlay(); } }, svg('check'), T('Finished'));
+    // The end screen: Finished marks the book (if paging there hasn't already) and closes it.
+    const doneBtn = () => h('button', { type: 'button', class: 'chip primary', onclick: () => { if (isPages()) spread = spreads - 1; if (!finishedNow && !d?.progress?.done) { finishedNow = true; save(true, { finished: true }); } else save(true); closeTopOverlay(); } }, svg('check'), T('Finished'));
     if (last) page.append(h('div', { class: 'bk-done', 'data-ui': '1' }, h('p', { class: 'bk-kick' }, T('The end')), h('p', {}, d.title), doneBtn()));
     foot.replaceChildren(
       n > 0 ? h('button', { type: 'button', class: 'chip', onclick: () => go(n - 1, { end: true }) }, svg('prev'), T('Previous')) : h('span'),
@@ -1035,6 +1465,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     // The saved place, held while pictures above it load and push the text down (until someone turns or scrolls).
     const findNode = () => {
       if (mark != null) return page.querySelector(`[data-mark="${mark}"], [data-fr="${mark}"]`);
+      if (search) return searchHit(search);
       if (!find) return null;
       const esc = find.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'gu');
@@ -1046,30 +1477,34 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       return null;
     };
     const target = findNode();
-    const settle = () => {
-      if (isPages()) {
-        layout();
-        spread = end ? spreads - 1 : Math.round(Math.max(0, Math.min(1, pos)) * (spreads - 1));
-        place(false);
-      } else {
-        body.scrollTop = end ? body.scrollHeight : pos * (body.scrollHeight - body.clientHeight);
+    const settle = (again = false) => {
+      quietUntil = Date.now() + 400;
+      if (isPages()) layout();
+      if (!(offset != null && showOffset(offset))) {
+        if (isPages()) { spread = end ? spreads - 1 : Math.round(Math.max(0, Math.min(1, pos)) * (spreads - 1)); place(false); }
+        else body.scrollTop = end ? body.scrollHeight : pos * (body.scrollHeight - body.clientHeight);
       }
       if (frag) jump(frag);
-      if (target) { showNode(target); flash(target.nodeType === 1 ? target : target.parentElement); }
+      if (target) { showNode(target); if (!again) flash(target.nodeType === 1 ? target : target.parentElement); }
       lastY = body.scrollTop;
+      markHere();
       drawStatus();
+      // Turned forward onto a one-page last chapter: the end screen is the page you turned to.
+      if (walked && !again && atEnd()) finishBook();
     };
     body.scrollTop = 0;
     requestAnimationFrame(() => {
       settle();
       const pinned = {}; pin = pinned;
-      for (const img of page.querySelectorAll('img')) img.addEventListener('load', () => { if (pin === pinned && !g) { const keep = isPages() ? spread / Math.max(1, spreads - 1) : null; if (isPages()) { layout(); spread = Math.round(keep * (spreads - 1)); place(false); } else settle(); } }, { once: true });
+      // Pictures that load late push text around: keep the same words on screen.
+      for (const img of page.querySelectorAll('img')) img.addEventListener('load', () => { if (pin === pinned && !g) { const keep = here; if (isPages()) layout(); if (!showOffset(keep)) settle(true); } }, { once: true });
       if (keepTts && tts.on) { tts.list = sentencesFrom(null); tts.i = 0; tts.chapter = n; speak(); }
-      backEl.hidden = !returnTo;
-      if (returnTo) backEl.replaceChildren(h('button', { type: 'button', class: 'chip', onclick: () => { const r = returnTo; returnTo = null; backEl.hidden = true; go(r.chapter, { pos: r.pos }); } }, svg('back'), T('Back to where you were')));
+      if (jumped && back) drawBack(jumped === 'sticky');
     });
-    if (pos >= 0.999 && last) save(true); else save();
+    save();
+    // The next chapter (and the one before) ready, so turning across a chapter's edge is instant.
     if (n + 1 < d.chapters.length) setTimeout(() => fetchChapter(n + 1).catch(() => {}), 800);
+    if (n > 0) setTimeout(() => fetchChapter(n - 1).catch(() => {}), 2500);
     if (panel) renderPanel();
     return true;
   }
@@ -1085,17 +1520,18 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (!d.chapters.length) { body.replaceChildren(page); page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, T('Lilin couldn’t read this file. Download it to open it elsewhere.')))); return; }
     chapterMap = chapterPositions(d);
     const p = d.progress;
-    if (at) await go(at.chapter ?? 0, { frag: at.frag || null, pos: at.pos || 0, mark: at.mark ?? null });
+    if (at) await go(at.chapter ?? 0, { frag: at.frag || null, pos: at.pos || 0, offset: Number.isInteger(at.offset) ? at.offset : null, mark: at.mark ?? null });
     else if (p && !p.done) {
-      await go(p.chapter, { pos: p.pos });
+      await go(p.chapter, { pos: p.pos, offset: Number.isInteger(p.offset) ? p.offset : null });
       if (Date.now() - (p.at || 0) > 2 * DAY && (p.pos > 0.02 || p.chapter > 0)) requestAnimationFrame(() => requestAnimationFrame(() => showRecap(p.at)));
     } else await go(0);
     loadMarks();
+    loadBookmarks();
   })();
 
   function dispose() {
     ttsStop();
-    clearTimeout(saveTimer);
+    clearTimeout(saveTimer); clearTimeout(backTimer); clearTimeout(hereTimer);
     clearInterval(tick); clearInterval(warmTimer);
     document.removeEventListener('keydown', keys, true);
     document.removeEventListener('visibilitychange', leave);
