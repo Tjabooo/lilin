@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-16-rooms-through-updates",
+  "date": "2026-12-16",
+  "title": "Watch Together stays together",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "No more kicked out of rooms",
+      "text": "When Lilin updated itself while you were in a Watch Together room, your player could be told the room had ended and you'd drop out. It now asks again before giving up, so you stay in the room."
+    }
+  ]
+},
+{
   "id": "2026-12-16-right-book-checks",
   "date": "2026-12-16",
   "title": "The right book, every time",

@@ -1,4 +1,13 @@
 {
+  "2026-12-16-rooms-through-updates": {
+    "title": "Watch Together håller ihop",
+    "items": {
+      "No more kicked out of rooms": {
+        "title": "Ingen blir utkastad ur rum längre",
+        "text": "När Lilin uppdaterade sig själv medan du var i ett Watch Together-rum kunde din spelare få höra att rummet var slut, och du åkte ut. Nu frågar den igen innan den ger upp, så du stannar kvar i rummet."
+      }
+    }
+  },
   "2026-12-16-right-book-checks": {
     "title": "Rätt bok, varje gång",
     "items": {
