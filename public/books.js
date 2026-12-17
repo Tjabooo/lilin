@@ -339,11 +339,11 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const act = (fn) => () => { close(); fn(); };
     const ro = readOnly();
     const items = ro ? [[svg('info'), T('About this book'), act(() => openBook(b))]] : [
-      b.format !== 'pdf' && !b.broken ? [svg('book'), p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'), act(() => openReader(b))] : null,
+      b.format !== 'pdf' && !b.broken && !gone(b) ? [svg('book'), p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'), act(() => openReader(b))] : null,
       [svg('info'), T('About this book'), act(() => openBook(b))],
       p?.done ? [svg('undo'), T('Mark as not finished'), act(() => unfinish(b, false))] : null,
       p && (p.percent > 0 || p.done) ? [svg('restart'), T('Reset progress'), act(() => unfinish(b, true))] : null,
-      [svg('download'), T('Download'), act(() => { const a = h('a', { href: `/api/books/${b.id}/file?download=1`, download: '' }); document.body.append(a); a.click(); a.remove(); })],
+      b.missing ? null : [svg('download'), T('Download'), act(() => { const a = h('a', { href: `/api/books/${b.id}/file?download=1`, download: '' }); document.body.append(a); a.click(); a.remove(); })],
       [svg('trash'), T('Remove from your library'), act(() => del(b)), 'is-danger'],
     ].filter(Boolean);
     const onKey = (e) => {
@@ -1226,10 +1226,12 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const book = d || b;
       const p = book.progress;
       const kicker = seriesKicker(book);
-      const read = book.broken ? h('p', { class: 'bk-note' }, T('Lilin couldn’t read this file. Download it to open it elsewhere.'))
+      const read = gone(book) ? h('p', { class: 'bk-note' }, T('This book’s file isn’t on the server any more. Remove it from your library, or find it again in Discover.'))
+        : book.broken ? h('p', { class: 'bk-note' }, T('Lilin couldn’t read this file. Download it to open it elsewhere.'))
         : h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(book) }, book.format === 'pdf' ? T('Open') : p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'));
       const ro = readOnly();
-      const actions = ro ? h('div', { class: 'bk-row' }, read) : h('div', { class: 'bk-row' }, read,
+      const actions = ro ? h('div', { class: 'bk-row' }, read) : gone(book) ? h('div', { class: 'bk-row' }, read,
+        h('button', { type: 'button', class: 'chip primary', onclick: () => del(book) }, svg('trash'), T('Remove from your library'))) : h('div', { class: 'bk-row' }, read,
         h('a', { class: 'chip', href: `/api/books/${book.id}/file?download=1`, download: '' }, svg('download'), T('Download')),
         book.format !== 'pdf' && !book.broken ? (offlineBusy.has(book.id)
           ? h('span', { class: 'chip bk-busy' }, h('span', { class: 'bk-spin' }), T('Saving {0} %', offlineBusy.get(book.id)))
@@ -1383,7 +1385,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // ---------- the reader ----------
 
+  // The server lost the file and there's no copy saved on this device: nothing to open.
+  const gone = (b) => Boolean(b?.missing) && !savedOffline()[b.id];
   function openReader(book, at = null) {
+    if (gone(book)) { openBook(book); return; }
     if (readOnly()) { toast(T('Books don’t open while you’re viewing as someone else.')); return; }
     // Not sure what the file is (a Discover card): ask first, PDFs need the PDF viewer.
     if (!book.format) { api(`/api/books/${book.id}`).then((b) => openReader({ ...book, ...b }, at)).catch((e) => toast(e.message)); return; }

@@ -4309,6 +4309,7 @@ export default {
   "Details only": "Bara detaljer",
   "{0} pages": "{0} sidor",
   "Lilin couldn’t read this file. Download it to open it elsewhere.": "Lilin kunde inte läsa den här filen. Ladda ner den och öppna den någon annanstans.",
+  "This book’s file isn’t on the server any more. Remove it from your library, or find it again in Discover.": "Bokens fil finns inte på servern längre. Ta bort den från ditt bibliotek eller hitta den igen i Upptäck.",
   "Continue · {0} %": "Fortsätt · {0} %",
   "Read again": "Läs igen",
   "{0} % read": "{0} % läst",

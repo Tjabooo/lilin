@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-18-books-missing",
+  "date": "2026-12-18",
+  "title": "Books whose file is gone",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Remove books that can't open",
+      "text": "If a book's file isn't on the server any more, its page now says so and gives you a Remove from your library button instead of a Read button that only shows an error."
+    }
+  ]
+},
+{
   "id": "2026-12-17-books",
   "date": "2026-12-17",
   "title": "Books, checked from end to end",

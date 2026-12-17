@@ -630,7 +630,7 @@ const coverUrl = (row) => (row.has_cover > 0 ? `/api/books/cover/${row.id}?v=${r
 const progressOf = (userId, bookId) => db().prepare('SELECT chapter, pos, char_at AS offset, percent, done, at, furthest FROM book_progress WHERE user_id = ? AND book_id = ?').get(userId, bookId) || null;
 const card = (row, user, prog = undefined) => ({
   id: row.id, title: row.title, authors: authorsOf(row), format: row.format, cover: coverUrl(row), size: row.size, added: row.added_at,
-  parts: row.parts, broken: Boolean(row.broken), source: row.source || null, poorCopy: row.quality || null,
+  parts: row.parts, broken: Boolean(row.broken), missing: !fs.existsSync(abs(row.path)), source: row.source || null, poorCopy: row.quality || null,
   rating: row.rating || null, ratings: row.rating_count || 0, series: row.series || null, seriesPos: row.series_pos ?? null, olId: row.ol_id || null,
   progress: prog === undefined ? progressOf(user.id, row.id) : prog,
 });
@@ -651,7 +651,8 @@ export async function details(user, id) {
   // At most a few seconds: the reader asks for this too, and it doesn't wait on a blurb (the lookup carries on for next time).
   const better = await findBlurb(row.title, authorsOf(row)[0] || '', row.language || 'en', { wait: 3000 }).catch(() => null);
   const out = { ...card(row, user), description: better || row.description, language: row.language, canDelete: canDelete(user, row), chapters: [], contents: [] };
-  if (row.format === 'pdf' || row.broken) return out;
+  // The file is gone (a dead disk, deleted by hand): the page still opens, so it can be removed from the library.
+  if (row.format === 'pdf' || row.broken || out.missing) return out;
   const book = await load(row);
   // Words per chapter (the same plain text Who's this? reads, cached): the Contents list shows minutes from them.
   const words = await textsOf(row.id, Infinity).then((t) => t.map((x) => (x.match(/\S+/g) || []).length)).catch(() => []);

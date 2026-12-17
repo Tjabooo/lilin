@@ -1,4 +1,13 @@
 {
+  "2026-12-18-books-missing": {
+    "title": "Böcker vars fil är borta",
+    "items": {
+      "Remove books that can't open": {
+        "title": "Ta bort böcker som inte går att öppna",
+        "text": "Om en boks fil inte finns kvar på servern säger bokens sida det nu och ger dig en knapp för att ta bort den från ditt bibliotek, i stället för en Läs-knapp som bara visar ett fel."
+      }
+    }
+  },
   "2026-12-17-books": {
     "title": "Böcker, genomgånget från början till slut",
     "items": {

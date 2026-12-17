@@ -314,6 +314,18 @@ test('the library: scans the watched folder, reads chapters, saves each personâ€
     const disguised = books.library(user).books.find((b) => b.title === 'Disguised');
     assert.equal(disguised.format, 'pdf');
     assert.equal(disguised.broken, false);
+    // the file vanishes (a dead disk): the card says so, its page still opens and it can be removed
+    put('Gone.epub', EPUB());
+    await books.scan();
+    const goneId = books.library(user).books.find((b) => b.title === 'Pride & Prejudice').id;
+    assert.equal(books.library(user).books.find((b) => b.id === goneId).missing, false);
+    for (const f of ['Gone.epub', 'Catalogue/Pride and Prejudice.epub']) fs.rmSync(path.join(dir, 'Books', f), { force: true });
+    assert.equal(books.library(user).books.find((b) => b.id === goneId).missing, true);
+    const gd = await books.details(user, goneId);
+    assert.equal(gd.missing, true);
+    assert.equal(gd.canDelete, true);
+    books.remove(user, goneId);
+    assert.ok(!books.library(user).books.some((b) => b.id === goneId));
   } finally { process.env = keep; }
 });
 
