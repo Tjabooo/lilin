@@ -45,17 +45,24 @@ export function openZip(buf) {
     if (!name.endsWith('/')) entries.set(name, { method, comp, size, local });
     p = xEnd + commentLen;
   }
-  const find = (name) => entries.get(name) || entries.get(decodeURIComponent(name)) || [...entries].find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1] || null;
+  // A name with a stray "%" ("100%.png") isn't URL-encoded: decoding it would throw.
+  const find = (name) => entries.get(name) || entries.get(decodeURIComponentSafe(name)) || [...entries].find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1] || null;
   const read = (name) => {
     const e = find(name);
     if (!e) return null;
     if (e.size > MAX_ENTRY) throw fail(413, 'A part of that EPUB is too large to open.');
     const lo = e.local;
-    if (buf.readUInt32LE(lo) !== 0x04034b50) return null;
+    // A damaged file (cut short, a wrong offset) is a part that can't be read, not a crash.
+    if (!(lo >= 0 && lo + 30 <= buf.length) || buf.readUInt32LE(lo) !== 0x04034b50) return null;
     const start = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28);
     const raw = buf.subarray(start, start + e.comp);
     if (e.method === 0) return raw;
-    if (e.method === 8) return zlib.inflateRawSync(raw, { maxOutputLength: MAX_ENTRY });
+    if (e.method === 8) {
+      try { return zlib.inflateRawSync(raw, { maxOutputLength: MAX_ENTRY }); } catch (err) {
+        if (err?.code === 'ERR_BUFFER_TOO_LARGE') throw fail(413, 'A part of that EPUB is too large to open.');
+        throw fail(422, 'A part of that EPUB is damaged.');
+      }
+    }
     return null;
   };
   return { names: () => [...entries.keys()], has: (n) => Boolean(find(n)), size: (n) => find(n)?.size ?? 0, read, text: (n) => { const b = read(n); return b ? b.toString('utf8') : null; } };
@@ -439,7 +446,9 @@ export function nameFromFile(file) {
   return m ? { title: m[2].trim(), author: m[1].trim() } : { title: base || 'Untitled', author: null };
 }
 // A metadata title that's only a file name or junk ("Microsoft Word - draft.doc", "untitled") isn't a title.
-export const usableTitle = (t) => Boolean(t && t.trim().length > 1 && !/^(untitled|unknown|microsoft word|document\d*|\d+)\b|\.(docx?|pdf|indd|tex)$/i.test(t.trim()));
+export const usableTitle = (t) => Boolean(t && t.trim().length > 1 && !/^(untitled|unknown|microsoft word|document\d*|\d+)\b|\.(docx?|pdf|indd|tex)$/i.test(t.trim())
+  // a page's name, not the book's: a PDF whose Info title is "Contents" (The Stranger's), "Cover", "Title Page"
+  && !/^(?:(?:table of )?contents|cover(?: page)?|title(?: page)?|copyright(?: page)?|front ?matter|e-?book|book)$/i.test(t.trim()));
 
 // ---------- a book's own styling ----------
 

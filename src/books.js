@@ -22,7 +22,7 @@ import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat, typesetSources } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
-import { checkMeta, checkPdf, epubParts } from './book-check.js';
+import { checkMeta, checkPdf, epubParts, epubText, textLanguage } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
 import { parseEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
@@ -142,6 +142,7 @@ export function initBooks({ cacheDir } = {}) {
   db(); // the tables, now: not in the middle of someone's first read (or an owner's View as)
   const { dir } = booksConfig();
   try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { lastScan.error = e.message; return; }
+  clearLeftovers(dir);
   scanSoon(1000);
   try {
     watcher = fs.watch(dir, { recursive: true }, (event, name) => {
@@ -153,6 +154,19 @@ export function initBooks({ cacheDir } = {}) {
   setInterval(() => scanSoon(0), 15 * MIN).unref();
   setTimeout(() => catalogue.warm(), 20000).unref(); // Discover's front page, ready before the first visitor
   setTimeout(() => queueMeta(), 30000).unref();
+}
+// Half-written files from a stop mid-upload, mid-download or mid-conversion (.incoming/*.part, .converting/*.epub)
+// are never picked up again: cleared at start. Only old ones, as a worker on the previous code may still be busy
+// with its own during a live update.
+export function clearLeftovers(dir = booksConfig().dir, olderThan = 6 * HOUR) {
+  for (const sub of ['.incoming', '.converting']) {
+    let names = [];
+    try { names = fs.readdirSync(path.join(dir, sub)); } catch { continue; }
+    for (const n of names) {
+      const f = path.join(dir, sub, n);
+      try { const st = fs.statSync(f); if (st.isFile() && Date.now() - st.mtimeMs > olderThan) fs.rmSync(f, { force: true }); } catch { /* gone already */ }
+    }
+  }
 }
 function scanSoon(ms) {
   clearTimeout(scanTimer);
@@ -181,6 +195,12 @@ export function scan() {
     const { dir } = booksConfig();
     const files = await walk(dir);
     const rows = new Map(db().prepare('SELECT id, path, size, mtime, title, format FROM books').all().map((r) => [r.path, r]));
+    // Not one file where the library has books: the folder is gone or empty (a disk that didn't mount, a share that
+    // dropped). Forgetting them all would wipe everyone's places and shelves; wait for the folder to come back.
+    if (!files.length && rows.size) {
+      lastScan = { ...lastScan, at: Date.now(), error: `The Books folder (${dir}) is empty or missing; the library is kept until it's back.` };
+      return lastScan;
+    }
     const fresh = [];
     let busy = false;
     for (const rel of files) {
@@ -210,6 +230,10 @@ export function scan() {
       if (!f.row) added++;
     }
     for (const g of gone) forget(g.id);
+    // Books on nobody's shelf go to the owners: files found before the first owner signed in (a new server scans its
+    // folder before anyone has an account), or ones whose last reader's remove couldn't delete the file.
+    const orphans = db().prepare('SELECT id, added_at FROM books WHERE id NOT IN (SELECT book_id FROM book_shelf)').all();
+    for (const o of orphans.length ? ownerIds() : []) for (const b of orphans) db().prepare('INSERT OR IGNORE INTO book_shelf (user_id, book_id, added_at) VALUES (?, ?, ?)').run(o, b.id, b.added_at);
     const books = db().prepare('SELECT COUNT(*) AS n FROM books').get().n;
     lastScan = { at: Date.now(), books, added, removed: gone.length, duplicates: dupes, error: null };
     queueCovers();
@@ -262,7 +286,7 @@ export async function addFile(rel, extra = {}, st = null) {
   try {
     if (format === 'epub') {
       const e = parseEpub(await fsp.readFile(file));
-      meta = { title: e.title, authors: e.authors, description: e.description, language: e.language, parts: e.chapters.length, series: e.series, seriesIndex: e.seriesIndex };
+      meta = { title: e.title, authors: e.authors, description: e.description, language: bookLanguage(e.language, () => epubText(e)), parts: e.chapters.length, series: e.series, seriesIndex: e.seriesIndex };
     } else if (format === 'txt') {
       const t = parseText(await fsp.readFile(file));
       meta = { title: t.title, authors: t.authors, description: '', language: null, parts: t.chapters.length };
@@ -309,6 +333,26 @@ export async function addFile(rel, extra = {}, st = null) {
   if (row.format === 'pdf' && !row.broken) queueConvert();
   return row;
 }
+
+// The language a book is in, as the reader's lang attribute wants it ("en", "sv-SE"): the file's own word for it with
+// a three-letter code shortened ("eng" → "en"), unless its text plainly reads as another language. Files from book
+// sources say odd things (a Philosopher's Stone that called itself "inh", Ingush): read aloud then found no voice.
+// text: a function giving the book's text, asked only when needed.
+export function bookLanguage(declared, text = null) {
+  let code = String(declared || '').trim().toLowerCase().replace(/_/g, '-');
+  if (!/^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/.test(code)) code = '';
+  const [first, ...rest] = code.split('-');
+  if (first.length === 3 && catalogue.LANGS[first]) code = [catalogue.LANGS[first], ...rest].join('-');
+  const primary = code.split('-')[0];
+  let t = null;
+  try { t = typeof text === 'function' ? textLanguage(text()) : null; } catch { t = null; }
+  const seen = t && t.share > 0.1 && t.share > 2 * t.runnerUp ? catalogue.LANGS[t.lang] : null;
+  // The text only knows a handful of languages by their small words: a Norwegian or Danish book (which reads a lot
+  // like Swedish) keeps what it says it is; a missing, odd or plainly wrong one gives way to what the text reads as.
+  if (seen && seen !== primary && !(OTHER_LANGS.has(primary))) return seen;
+  return code || null;
+}
+const OTHER_LANGS = new Set([...Object.values(catalogue.LANGS), 'nb', 'nn', 'is', 'fo'].filter((l) => !['en', 'sv', 'de', 'fr', 'es', 'it', 'pt', 'nl'].includes(l)));
 
 // ---------- PDF → EPUB ----------
 // PDFs read badly on a phone (fixed pages, no font size, no place kept), so with BOOKS_PDF_PYTHON set every text PDF
@@ -470,7 +514,7 @@ export function cover(res, id) {
   let size;
   try { size = fs.statSync(file).size; } catch { throw fail(404, 'No cover.'); }
   res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': size, 'Cache-Control': 'private, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff' });
-  fs.createReadStream(file).pipe(res);
+  send(fs.createReadStream(file), res);
 }
 
 // ---------- reading ----------
@@ -570,10 +614,12 @@ export function library(user) {
   return { books, reading, canUpload: canUpload(user), maxBytes: booksConfig().maxBytes, source: { name: src.name, label: src.label }, scan: { at: lastScan.at, error: lastScan.error ? 'The Books folder couldn’t be read.' : null } };
 }
 
+const langChecked = new Set(); // book ids whose language details() has looked at since the start
 export async function details(user, id) {
   const row = mustGet(id);
   // The same blurb everywhere when one is found (book-blurbs.js: Standard Ebooks, Wikipedia, Apple Books), else the file's own.
-  const better = await findBlurb(row.title, authorsOf(row)[0] || '', row.language || 'en').catch(() => null);
+  // At most a few seconds: the reader asks for this too, and it doesn't wait on a blurb (the lookup carries on for next time).
+  const better = await findBlurb(row.title, authorsOf(row)[0] || '', row.language || 'en', { wait: 3000 }).catch(() => null);
   const out = { ...card(row, user), description: better || row.description, language: row.language, canDelete: canDelete(user, row), chapters: [], contents: [] };
   if (row.format === 'pdf' || row.broken) return out;
   const book = await load(row);
@@ -583,6 +629,12 @@ export async function details(user, id) {
   out.contents = contentsOf(book, words);
   if (row.format === 'epub') out.bodyStart = book.bodyStart ?? null;
   if (row.parts !== book.chapters.length) db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id);
+  // Books added before languages were checked ("inh", "eng"): put right once, when someone opens them.
+  if (row.format === 'epub' && !langChecked.has(row.id)) {
+    langChecked.add(row.id);
+    const lang = bookLanguage(row.language, () => epubText(book));
+    if (lang !== row.language) { db().prepare('UPDATE books SET language = ? WHERE id = ?').run(lang, row.id); out.language = lang; }
+  }
   return out;
 }
 
@@ -651,11 +703,18 @@ export function file(req, res, id, { download = false } = {}) {
     if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
     res.writeHead(206, { ...h, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
     if (req.method === 'HEAD') return res.end();
-    return fs.createReadStream(f, { start, end }).pipe(res);
+    return send(fs.createReadStream(f, { start, end }), res);
   }
   res.writeHead(200, { ...h, 'Content-Length': size });
   if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(f).pipe(res);
+  send(fs.createReadStream(f), res);
+}
+// A file streamed out: one that vanishes or can't be read halfway (a remove, a re-download, a disk error) ends this
+// answer, never the server (an unhandled stream error would take the whole process down).
+function send(stream, res) {
+  stream.on('error', () => res.destroy());
+  res.on('close', () => stream.destroy());
+  stream.pipe(res);
 }
 
 // Someone's place: chapter, how far down it (0-1) and the whole book's percent. Returns what to log, if anything.
@@ -980,11 +1039,13 @@ export async function fileMeta(buf) {
 
 // Discover's covers, fetched here (the page only talks to Lilin) and shrunk once into CACHE_DIR/book-art.
 export async function art(res, u) {
-  if (!artOk.has(u)) throw fail(404, 'Not found.');
-  const name = crypto.createHash('sha1').update(u).digest('hex');
+  const name = crypto.createHash('sha1').update(String(u)).digest('hex');
   const f = artDir && path.join(artDir, `${name}.jpg`);
   let buf = null;
+  // Already shrunk (only covers Discover handed out ever are): served after a restart too, when the page still holds
+  // cards from before it and the list of handed-out covers starts empty.
   try { buf = f && fs.readFileSync(f); } catch { /* not yet */ }
+  if (!buf && !artOk.has(u)) throw fail(404, 'Not found.');
   if (!buf) {
     const img = await fetchImage(u);
     if (!img) throw fail(404, 'No cover.');
