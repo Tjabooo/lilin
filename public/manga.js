@@ -2184,6 +2184,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     let at = 0;               // current page
     let saved = { page: -1, pos: 0, at: 0 };
     let pin = null;           // { page, pos } to hold the strip at while the pages above it load in
+    let quiet = false;        // landed on the last page by flipping back: not saved until a page is turned
     let saveTimer = null, saving = null;
     let observers = [];
     let bars = true;
@@ -2239,8 +2240,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       api('/api/reading/time', { ...jsonPost({ kind: 'comic', id: ch?.series?.id ?? hint?.id ?? null, secs, day }), keepalive: leaving }).catch(() => {});
     }
 
-    async function go(id) {
+    async function go(id, { fromEnd = false } = {}) {
       flush();
+      quiet = false;
       stopAuto();
       hideRecap();
       const mine = ++token;
@@ -2259,20 +2261,26 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       if (mine !== token) return;
       ch = c;
       view = viewFor({ ...c.series, kind: c.series.kind || hint?.kind });
-      const back = c.read && !c.read.done;
+      // Back where you were: an unfinished chapter, or a finished one you were partway through again (ebi 12-17: that
+      // opened at the top). Finished at its last page: from the start, for a re-read.
+      const back = Boolean(c.read) && (!c.read.done || c.read.page < c.pages.length - 1);
       saved = { page: c.read?.page ?? -1, pos: c.read?.pos || 0, at: 0 };
       at = back ? Math.min(c.read.page, c.pages.length - 1) : 0;
+      // Flipped back past the first page of the next chapter: this one's last page, like turning back a page in a book.
+      // Nothing is saved until a page is turned, so landing there never marks a chapter you haven't read as read.
+      const end = fromEnd && view.mode === 'pages';
+      if (end) { at = c.pages.length - 1; quiet = true; wantLastPanel = true; }
       // Two pages side by side: the saved page is the last one that was on screen. Start from its spread (1-2, 3-4, …
       // after the cover), so pages keep their partners instead of every spread after it shifting by one.
-      if (back && view.mode === 'pages' && twoUp() && !panelMode() && at >= 2 && at % 2 === 0) at -= 1;
-      pin =back && (at > 0 || c.read.pos > 0) ? { page: at, pos: c.read.pos || 0 } : null;
+      if ((back || end) && view.mode === 'pages' && twoUp() && !panelMode() && at >= 2 && at % 2 === 0) at -= 1;
+      pin = back && !end && (at > 0 || c.read.pos > 0) ? { page: at, pos: c.read.pos || 0 } : null;
       onOpen(c.chapter.id, { id: c.series.id, title: c.series.title, kind: c.series.kind || hint?.kind });
       el.setAttribute('aria-label', `${c.series.title} · ${c.chapter.name}`);
       draw();
       setBars(true);
       loadPicker(c);
       // Back after a few days: the last pages you read, so the story comes back.
-      if (back && at > 0 && c.read.at && Date.now() - c.read.at > 3 * DAY) showRecap(c);
+      if (back && !end && at > 0 && c.read.at && Date.now() - c.read.at > 3 * DAY) showRecap(c);
     }
 
     function draw() {
@@ -2500,6 +2508,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     function turn(d) {
       if (!ch) return;
       touched();
+      quiet = false;
       if (zoom.s > 1.01) { resetZoom(); return; }
       // Panel by panel: the next panel first, then the next page.
       if (panelMode() && panels && panels.length > 1 && at < ch.pages.length) {
@@ -2510,7 +2519,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       if (d > 0) n = at + shown.length;
       else if (at - 1 <= 0 || !twoUp() || panelMode()) n = at - 1;
       else n = !isWide(at - 1) && !isWide(at - 2) && at - 2 >= 1 ? at - 2 : at - 1;
-      if (n < 0) { if (ch.prev) go(ch.prev.id); return; }
+      if (n < 0) { if (ch.prev) go(ch.prev.id, { fromEnd: true }); return; }
       if (n > ch.pages.length) { if (ch.next) go(ch.next.id); return; }
       at = n;
       wantLastPanel = d < 0;
@@ -2750,7 +2759,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     // tab is closed or refreshed.
     function flush(leaving = false) {
       clearTimeout(saveTimer);
-      if (!ch || pin) return null; // still settling on the saved spot: nothing moved yet
+      if (!ch || pin || quiet) return null; // still settling on the saved spot (or flipped back onto it): nothing moved yet
       const ending = at >= ch.pages.length - 1;
       const spot = view.mode === 'strip' && !ending ? stripSpot() : { page: Math.min(view.mode === 'pages' ? (shown.at(-1) ?? at) : at, ch.pages.length - 1), pos: 0 };
       if (spot.page === saved.page && Math.abs(spot.pos - saved.pos) < 0.02) return saving;
