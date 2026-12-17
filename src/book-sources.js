@@ -227,7 +227,8 @@ export class GutenbergProvider extends IBookSourceAdapter {
     this.base = baseUrl;
   }
   async search(query, { lang = null } = {}) {
-    const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    // NFC: Open Library's titles can come decomposed ("Ro\u0308da rummet"), which Gutenberg's search doesn't match.
+    const q = String(query || '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 200);
     if (!q) return { results: [], next: null };
     const u = new URL(`${this.base}/ebooks/search.opds/`);
     u.searchParams.set('query', lang && /^[a-z]{2}$/.test(lang) ? `${q} l.${lang}` : q);
@@ -332,7 +333,7 @@ export class StandardEbooksProvider extends IBookSourceAdapter {
   }
   async search(query, { lang = null } = {}) {
     if (lang && lang !== 'en') return { results: [], next: null };
-    const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const q = String(query || '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 200);
     if (!q) return { results: [], next: null };
     const u = new URL(`${this.base}/ebooks`);
     u.searchParams.set('query', q);
@@ -537,7 +538,7 @@ export class CustomProvider extends IBookSourceAdapter {
   // lang: the reading language Discover asks for ('sv'), passed on as ?lang= for catalogues that understand it.
   async search(query, { page = 1, lang = null } = {}) {
     const u = new URL(`${this.base}/search`);
-    u.searchParams.set('q', String(query || '').trim().slice(0, 200));
+    u.searchParams.set('q', String(query || '').normalize('NFC').trim().slice(0, 200));
     if (page > 1) u.searchParams.set('page', String(page));
     if (lang && (lang === 'any' || /^[a-z]{2}$/.test(lang))) u.searchParams.set('lang', lang);
     const d = await getJson(u.href, { headers: this.auth(u.href), timeout: 150000 }); // scraping catalogues can be slow (the LibGen wrapper tries up to five mirrors)

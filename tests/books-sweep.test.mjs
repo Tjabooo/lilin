@@ -73,7 +73,7 @@ test('a book without its own contents gets its headings; a store review is no bl
   assert.equal(blurbOf('A boy and his dragon.'), 'A boy and his dragon.');
 });
 
-test('page names are not titles; surname-first writers are turned around', () => {
+test('page names are not titles; surname-first writers are turned around', async () => {
   for (const t of ['Contents', 'Table of Contents', 'Cover', 'Title Page', 'copyright']) assert.equal(usableTitle(t), false, t);
   for (const t of ['The Stranger', 'Contents of the Dead Man\'s Pocket', 'Covering Ground']) assert.equal(usableTitle(t), true, t);
   assert.equal(uninvert('Dahl, Roald.'), 'Roald Dahl');
@@ -86,6 +86,8 @@ test('page names are not titles; surname-first writers are turned around', () =>
   assert.equal(titleCase('Harry Potter and the Chamber of Secrets'), 'Harry Potter and the Chamber of Secrets');
   assert.equal(titleCase('Cien años de soledad'), 'Cien años de soledad', 'not English');
   assert.equal(titleCase('It'), 'It');
+  const { toCard } = await import('../src/book-catalogue.js');
+  assert.equal(toCard({ key: '/works/OL1W', title: 'Ro\u0308da rummet' }).title, 'Röda rummet', 'decomposed accents composed');
   assert.equal(titleCase('rich dad poor dad'), 'Rich Dad Poor Dad');
   assert.equal(titleCase('iPhone for dummies'), 'iPhone for dummies');
 });

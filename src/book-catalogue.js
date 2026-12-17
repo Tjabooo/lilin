@@ -140,9 +140,10 @@ const posNum = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.'));
 export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
   const id = workId(d?.key);
   const ed = d?.editions?.docs?.[0] || null;
-  const workTitle = String(d?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  // NFC: some records come decomposed ("Ro\u0308da rummet"): it looks the same but searches and matches differently.
+  const workTitle = String(d?.title || '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 300);
   // An edition typed in lower case ("The Laws of human nature") takes the work's capitals when the words are the same.
-  const edTitle = String(ed?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const edTitle = String(ed?.title || '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 300);
   // An edition named after its series ("The Hunger Games" for Catching Fire, the matched edition of a box-set style
   // printing) isn't this book's name: the work's own title is.
   const bare = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^the /, '');
@@ -162,7 +163,7 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
   const seriesPos = /^\d+(?:\.\d+)?$/.test(String(pos ?? '').trim()) ? posNum(pos) : null;
   return {
     id, title, workTitle: workTitle !== title ? workTitle : null,
-    authors: (Array.isArray(d.author_name) ? d.author_name : []).map(String).filter(Boolean).slice(0, 4).map(uninvert),
+    authors: (Array.isArray(d.author_name) ? d.author_name : []).map((a) => String(a).normalize('NFC')).filter(Boolean).slice(0, 4).map(uninvert),
     // Lined up with authors (Open Library keeps both lists in one order): named() swaps in each writer's English name.
     authorKeys: (Array.isArray(d.author_key) ? d.author_key : Array.isArray(d.authors) ? d.authors.map((a) => String(a?.author?.key || a?.key || '').split('/').pop()) : [])
       .map(String).slice(0, 4).map((k) => (/^OL\d{1,12}A$/.test(k) ? k : null)),

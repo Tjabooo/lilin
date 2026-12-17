@@ -1160,7 +1160,8 @@ export async function findCopy(id, lang) {
       const pool = new Map();
       const surname = (book.authors[0] || '').trim().split(/\s+/).pop() || '';
       // Then the title alone: the writer's spelling here may not be Gutenberg's ("Dostoievski", "Dostoyevsky").
-      const titles = [book.workTitle, book.title].filter(Boolean).map((t) => catalogue.coreTitle(t));
+      // As written: Gutenberg's search wants the accents ("roda rummet" finds nothing, "Röda rummet" finds Strindberg).
+      const titles = [...new Set([book.workTitle, book.title].filter(Boolean).map((t) => String(t).split(/[:([\]]|\s[-–—]\s/)[0].replace(/[.,;]+$/, '').trim()).filter(Boolean))];
       for (const q of [...new Set([...titles.map((t) => `${t} ${surname}`.trim()), ...titles])]) {
         const r = await pg.search(q, { lang: two === 'any' ? null : two }).catch(() => null);
         for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
