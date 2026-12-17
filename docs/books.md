@@ -23,6 +23,11 @@ The **Books** tab is an ebook library and reader. It's on by default; `BOOKS=off
 - a moved or renamed file keeps its place in the library (and everyone's reading position);
 - a deleted file leaves the library.
 
+If a scan finds no files at all while the library has books (a disk that didn't mount, a network share that
+dropped), Lilin keeps the library as it is and says so, instead of forgetting every book and everyone's place in
+them; it carries on when the files are back. Books found before the first owner has signed in go on the owners'
+shelves at the next scan. Half-written files from a stop in the middle of an upload or conversion are cleared at start.
+
 Hidden files and folders (starting with `.`) are skipped. Uploads land in `BOOKS_DIR/Uploads`, books added
 from Discover in `BOOKS_DIR/<source name>` (e.g. `Project Gutenberg`).
 
@@ -102,7 +107,16 @@ sends `Authorization: Bearer <key>`, but only to `{base}`'s own origin, never to
 
 ### Discover and the book source
 
-Discover browses Open Library (`OPENLIBRARY_URL`), cached for hours on the server. When someone opens a book,
+Discover browses Open Library (`OPENLIBRARY_URL`), cached for hours on the server.
+
+Open Library turns away an address that asks too much, so Lilin asks gently: at most 4 requests at a time and 80
+a minute, with background work (writers' English names, ratings for the library) limited to 30 a minute and always
+behind what someone is waiting for. A refused connection or a "429 Too Many Requests" makes Lilin leave it alone for
+a while (2 minutes, doubling up to 30, or what its Retry-After says) instead of knocking again. Meanwhile Discover
+shows what it last had: the front page, genres, searches, book pages and writers are kept in the database for three
+weeks, so even a restart during an outage shows them. A search Lilin has never seen goes to Google Books instead when
+`GOOGLE_BOOKS_KEY` is set (those books open and are added the same way). `BOOKS_WARM=off` stops Lilin from fetching
+Discover's front page at start (useful for test servers that start often). When someone opens a book,
 Lilin searches the book source for its title and author (in the reading language first, then the original title)
 and picks the best match: same title (subtitles aside), an author in common, EPUB before PDF before TXT. A custom
 catalogue gets the reading language as `?lang=sv` on `/search`; it may ignore it. Copies of a series and ratings
@@ -119,6 +133,7 @@ Open Library (`BOOKS_LOOKUP`).
 | `BOOKS_UPLOAD` | `everyone` | Who may upload and add from Discover: `everyone` (not restricted people), `owners` or `off`. |
 | `BOOKS_MAX_MB` | `100` | Largest upload or download, in MB. Cloudflare Tunnel allows 100 MB per request. |
 | `BOOKS_LOOKUP` | `on` | Look up missing covers and blurbs on Open Library. |
+| `BOOKS_WARM` | `on` | `off`: don't fetch Discover's front page from Open Library when Lilin starts (test servers). |
 | `BOOKS_LANGS` | `en` | Languages Discover asks Gutendex for, comma-separated (`en,sv`). |
 | `BOOK_PROVIDER` | `gutendex` | `gutendex`, `openlibrary` or `custom`. With only `CUSTOM_PROVIDER_BASE_URL` set, `custom`. |
 | `GUTENDEX_URL` | `https://gutendex.com` | A Gutendex mirror or your own (it's open source). |
@@ -165,12 +180,17 @@ All under `/api/books/` (signed in, Books tab allowed):
 | GET | `catalogue/genre?id=&sort=&page=&lang=` | a genre (`sort`: `popular`, `trending`, `rated`) |
 | GET | `catalogue/search?q=&page=&lang=` | search |
 | GET | `catalogue/book?id=&lang=` | one book: blurb, genres, its series |
-| GET | `catalogue/copy?id=&lang=` | the book source's copy of it, or `copy: null` |
-| POST | `catalogue/add` | `{ id, lang }`: download that copy into the library |
+| GET | `catalogue/copy?id=&lang=&wait=` | the book source's copy of it, or `copy: null` |
+| POST | `catalogue/add` | `{ id, lang, wait }`: download that copy into the library |
 | GET | `discover?q=&page=` | the source's own results (`pending: true` while a slow source is still answering) |
 | GET | `discover/book?id=` | one result in full |
 | POST | `discover/add` | `{ id }`: download it into the library |
 | POST | `scan` | owners: scan the folder now |
+
+Finding a copy and downloading it can take minutes (a slow mirror), longer than a proxy waits for an answer
+(Cloudflare gives up after 100 seconds). With `wait` (seconds, up to 90) `catalogue/copy` and `catalogue/add` answer
+`202 { "pending": true }` once that time is up while the work carries on; asking again with the same book joins it
+and gets the result (or the error) when it's done. Without `wait` they answer when they're done.
 
 ## Reading (book-reader.js, src/reading.js)
 

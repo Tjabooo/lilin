@@ -853,6 +853,8 @@ export function remove(user, id) {
   const kept = db().prepare('SELECT COUNT(*) AS n FROM book_shelf WHERE book_id = ?').get(row.id).n;
   if (kept) return { ok: true, title: row.title, kept: true };
   try { fs.unlinkSync(abs(row.path)); } catch (e) { if (e.code !== 'ENOENT') throw fail(500, 'Couldn’t delete that file.'); }
+  // A PDF turned EPUB left its PDF in .pdf-originals (same folder and name): it goes with the book.
+  if (row.format === 'epub') fs.rm(path.join(booksConfig().dir, '.pdf-originals', row.path.replace(/\.epub$/i, '.pdf')), { force: true }, () => {});
   forget(row.id);
   return { ok: true, title: row.title };
 }
