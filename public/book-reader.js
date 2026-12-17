@@ -785,14 +785,15 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   const onScroll = () => {
     if (isPages()) return;
     const y = body.scrollTop;
-    if (y > lastY + 12 && y > 120 && !panel) el.classList.add('bars-hidden');
-    else if (y < lastY - 12 || y < 60) el.classList.remove('bars-hidden');
+    const byHand = Date.now() > quietUntil;
+    // the bars follow the reader's own scrolling, not the text moving under a relayout (that would also move the top edge)
+    if (byHand && y > lastY + 12 && y > 120 && !panel) el.classList.add('bars-hidden');
+    else if (byHand ? y < lastY - 12 || y < 60 : y < 60 && lastY < 60) el.classList.remove('bars-hidden');
     // reading speed from steady scrolling, a screen at a time
     const moved = (y - lastY) / Math.max(1, body.scrollHeight - body.clientHeight);
     if (moved > 0) scrollRead += moved;
     if (scrollRead > 0.08) { learnSpeed(scrollRead); scrollRead = 0; }
     // Scrolling down through the end of the last chapter by hand finishes the book (a jump there doesn't).
-    const byHand = Date.now() > quietUntil;
     if (byHand && y > lastY) scrolledDown += y - lastY;
     lastY = y;
     if (byHand) pin = null; // someone scrolled: stop holding the saved place while pictures load
@@ -1646,6 +1647,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       // Nothing of this chapter is on screen, so there's no place in it to save (the last save stays as it was).
       ch = null;
       retry = () => go(want, opts);
+      if (jumped && back) drawBack(true); // the jump didn't get anywhere: the way back stays until used
       page.replaceChildren(h('div', { class: 'bk-empty', 'data-ui': '1' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => retry?.() }, T('Try again'))));
       drawStatus();
       return;
