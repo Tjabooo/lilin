@@ -169,7 +169,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in You",
-      "text": "On a computer, the list on the left of the You page no longer scrolls on its own. It moves with the page and stays in view, so there's just one scroll. The sign-in page now asks for your username and says so if you type the email you used before."
+      "text": "On a computer, the list on the left of the You page no longer scrolls on its own. It moves with the page and stays in view, so there's just one scroll. The sign-in page now asks for your username and says so if you type the email you used before. It has a new look too: an episode title card and a sync test that locks once you've filled in both boxes."
     }
   ],
   "push": false

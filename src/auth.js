@@ -543,6 +543,14 @@ export function passwordPeek() {
 })();</script>`;
 }
 
+// One sine wave for the sign-in page's sync readout: three periods of 150 across a 600-wide box, starting a period early
+// so sliding it left by one period loops without a seam.
+const SYNC_WAVE = (() => {
+  const pts = [];
+  for (let x = -150; x <= 750; x += 5) pts.push(`${x} ${(60 - 34 * Math.sin((x / 150) * Math.PI * 2)).toFixed(1)}`);
+  return `M${pts.join(' L')}`;
+})();
+
 // `action`: where the form posts (the OIDC sign-in under /c/ posts to its own path).
 // `email`: what they typed last time, kept after a wrong password so only the password needs retyping.
 // `qr`: also offer scan-to-sign-in (signin-link.js), shown on wide screens only.
@@ -553,24 +561,32 @@ export function signInPage({ next = '/', error = '', hasLogins = true, remote = 
     ? tr('Ask the server’s owner if you don’t have a password.')
     : tr('No one can sign in yet. On the server, run <code>node setup.js user add you@example.com</code> to create an account.');
   const langLink = (code, name) => (currentLanguage() === code ? `<b>${name}</b>` : `<a href="/signin?lang=${code}&amp;next=${encodeURIComponent(safeNext(next))}">${name}</a>`);
+  // The page is a synchronisation test: the stage (an episode title card and two signals, you and Lilin, that
+  // lock into one line once both fields are filled) and the form beside it, with the phone QR below on computers.
+  // pages.css draws it; the inline style is only a fallback.
   return `<!doctype html><html lang="${currentLanguage()}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#050305">
 <title>${tr('Sign in · Lilin')}</title><link rel="icon" href="/c/favicon.svg" type="image/svg+xml"><style>
-:root{color-scheme:dark;--bg:#0d0d10;--card:#17171c;--line:#2a2a33;--text:#ecebf0;--dim:#9a99a6;--accent:#f0a83a}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;padding:24px}
-main{width:100%;max-width:360px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px}
-h1{margin:0 0 4px;font-size:22px;letter-spacing:.02em}p{margin:0 0 18px;color:var(--dim);font-size:14px}
-label{display:block;font-size:13px;color:var(--dim);margin:14px 0 6px}
-input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#0f0f13;color:var(--text);font:inherit}
-input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
-button{margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#1a1205;font:600 15px system-ui,sans-serif;cursor:pointer}
-.err{color:#ff8a80;background:#2a1414;border-radius:8px;padding:10px 12px;margin:0 0 6px}code{font-size:12px;color:var(--text)}
-.foot{margin:18px 0 0;font-size:12px}.user-hint{margin:7px 0 0;padding-left:2px;font-size:12.5px;line-height:1.45}</style><link rel="stylesheet" href="${pagesCssHref()}"></head><body><main>
-<h1>${brandMark()}</h1><p>${remote ? tr('You’re connecting from outside the home network. ') : ''}${tr('Sign in to carry on.')}</p>${message}
-${qr ? `<div class="signin-split">${signInQrPanel()}<div class="pw-side">` : ''}<form method="post" action="${esc(action)}">
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#0d0d10;color:#ecebf0;font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+.si{max-width:400px;margin:0 auto;padding:24px}.si-stage{text-align:center}.si-stage .wm{height:46px}.si-sync,.si-card{display:none}
+label{display:block;font-size:13px;color:#9a99a6;margin:14px 0 6px}input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #2a2a33;background:#0f0f13;color:inherit;font:inherit}
+button{margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;background:#f0a83a;color:#1a1205;font:600 15px system-ui,sans-serif;cursor:pointer}
+.err{color:#ff8a80;background:#2a1414;border-radius:8px;padding:10px 12px}.foot,.user-hint,.si-desk>p{color:#9a99a6;font-size:13px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style><link rel="stylesheet" href="${pagesCssHref()}"></head><body class="signin si-eva"><div class="si">
+<header class="si-stage">
+<div class="si-top"><h1>${brandMark()}</h1></div>
+<div class="si-card"><p class="si-ep">${tr('Episode')}:18</p><p class="si-title"><span>${tr('Welcome')}</span> <span>${tr('back.')}</span></p></div>
+<div class="si-sync" aria-hidden="true"><div class="si-sync-head"><span class="si-key-a">${tr('You')}</span><span class="si-key-b">Lilin</span></div>
+<svg class="si-waves" viewBox="0 0 600 120" preserveAspectRatio="none"><path class="si-w si-w-a" d="${SYNC_WAVE}"/><path class="si-w si-w-b" d="${SYNC_WAVE}"/></svg>
+<p class="si-sync-read"><span><span class="si-off">${tr('Out of phase')}</span><span class="si-on">${tr('Phase locked')}</span></span><span class="si-ratio">${tr('Sync ratio')} <b class="si-off">41.3%</b><b class="si-on">400%</b></span></p></div>
+</header>
+<main class="si-desk"><div class="si-box">
+<h2>${tr('Sign in')}</h2>${remote ? `<p class="si-lede">${tr('You’re connecting from outside the home network. ')}</p>` : ''}${message}
+<form method="post" action="${esc(action)}">
 <input type="hidden" name="next" value="${esc(safeNext(next))}">
 <div class="field field-user"><label for="email">${tr('Username')}</label><input id="email" name="email" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="user-hint" required${typed ? ` value="${esc(typed)}"` : ' autofocus'}><p class="user-hint" id="user-hint">${tr('Used to sign in with an email? Lilin uses usernames now. Your password hasn’t changed.')}</p></div>
 <div class="field field-password"><label for="password">${tr('Password')}</label><div class="pw-wrap"><input id="password" name="password" type="password" autocomplete="current-password" required${typed ? ' autofocus' : ''}></div></div>
-<button type="submit" class="go">${tr('Sign in')}</button></form>${qr ? '</div></div>' : ''}
-<p class="foot">${help}</p><nav class="lang" aria-label="${tr('Language')}">${langLink('en', 'English')}${langLink('sv', 'Svenska')}</nav></main>${qr ? SIGN_IN_QR_SCRIPT : ''}${passwordPeek()}</body></html>`;
+<button type="submit" class="go">${tr('Sign in')}</button></form>
+${qr ? signInQrPanel() : ''}
+<p class="foot">${help}</p><nav class="lang" aria-label="${tr('Language')}">${langLink('en', 'English')}${langLink('sv', 'Svenska')}</nav></div></main></div>${qr ? SIGN_IN_QR_SCRIPT : ''}${passwordPeek()}</body></html>`;
 }

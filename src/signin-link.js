@@ -51,14 +51,14 @@ export function signInQrPanel() {
     done: tr('Signed in. Opening Lilin…'),
     failed: tr('Couldn’t get a code. Use your password instead.'),
   };
-  return `<section class="qr-side" id="qr-side" hidden data-words="${esc(JSON.stringify(words))}">
+  return `<div class="qr-or" id="qr-or" hidden aria-hidden="true"><span>${tr('or')}</span></div><section class="qr-side" id="qr-side" hidden data-words="${esc(JSON.stringify(words))}">
 <div class="qr-frame"><div class="qr-code" id="qr-code" aria-live="polite"></div><span class="qr-mark" aria-hidden="true">Lilin</span></div>
 <h2>${tr('Scan with your phone')}</h2>
 <p class="qr-how">${tr('Open the camera on a phone that’s signed in to Lilin and point it at the code.')}</p>
 <p class="qr-typed" id="qr-typed" hidden>${tr('No camera? In Lilin, open You → Devices and notifications and enter')} <b id="qr-letters"></b></p>
 <p class="qr-left" id="qr-left" role="status"></p>
 <button type="button" class="qr-again" id="qr-again" hidden>${tr('Show a new code')}</button>
-</section><div class="qr-or" id="qr-or" hidden aria-hidden="true"><span>${tr('or')}</span></div>`;
+</section>`;
 }
 
 // Runs on the sign-in page. Plain ES2017, no modules: the page has no other script.

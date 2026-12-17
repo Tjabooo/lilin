@@ -1121,7 +1121,9 @@ export async function handlePublic(req, res, url, { sendVideo, previews }) {
   const playerFiles = { '/c/style.css': '../public/style.css', '/c/player.js': '../public/clip-share.js', '/c/seek-preview.js': '../public/seek-preview.js',
     '/c/i18n.js': '../public/i18n.js', '/c/i18n-sv.js': '../public/i18n-sv.js', '/c/pages.css': '../public/pages.css', '/c/favicon.svg': '../public/favicon.svg',
     '/c/fonts/bricolage-grotesque-latin.woff2': '../public/fonts/bricolage-grotesque-latin.woff2',
-    '/c/fonts/bricolage-grotesque-latin-ext.woff2': '../public/fonts/bricolage-grotesque-latin-ext.woff2' };
+    '/c/fonts/bricolage-grotesque-latin-ext.woff2': '../public/fonts/bricolage-grotesque-latin-ext.woff2',
+    '/c/fonts/literata-normal-latin.woff2': '../public/fonts/literata-normal-latin.woff2',
+    '/c/fonts/literata-normal-latin-ext.woff2': '../public/fonts/literata-normal-latin-ext.woff2' };
   const fileTypes = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
   if (Object.hasOwn(playerFiles, p)) {
     const file = new URL(playerFiles[p], import.meta.url);

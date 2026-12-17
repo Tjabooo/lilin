@@ -33,7 +33,7 @@ h1 { font-family: var(--display); letter-spacing: -.025em; text-wrap: balance; }
 a { color: var(--bulb); text-underline-offset: 3px; }
 
 /* A row of lilin bulbs over the card, a few of them lit */
-.card::before, body > main:has(form[action$="/login"])::before {
+.card::before {
   content: ""; display: block; height: 10px; margin: 0 auto 22px; width: 154px;
   background:
     radial-gradient(circle, var(--bulb) 3px, rgb(251 44 22 / .35) 4px, transparent 6px) 0 50% / 22px 10px repeat-x;
@@ -78,7 +78,7 @@ button:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 /* ---- the forms on /signin and the invite page ---- */
 .card form { display: block; margin-top: 24px; }
 .field { margin: 0 0 16px; text-align: left; }
-.field label, body > main:has(form[action$="/login"]) .field label { display: block; margin: 0 0 7px; padding-left: 2px; }
+.field label { display: block; margin: 0 0 7px; padding-left: 2px; }
 .field input { padding-left: 46px; background-repeat: no-repeat; background-position: 15px 50%; background-size: 19px; }
 .field-email input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23BA9DAD' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='3'/%3E%3Cpath d='m4 7.5 8 5.5 8-5.5'/%3E%3C/svg%3E"); }
 .field-password input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23BA9DAD' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2.5'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E"); }
@@ -119,85 +119,143 @@ button.go { display: block; width: 100%; margin-top: 10px; }
 video { border: 1px solid var(--hairline-2); border-radius: 18px; box-shadow: 0 40px 100px -30px rgb(0 0 0 / .8), 0 0 80px -40px rgb(251 44 22 / .25); }
 .wait { border-color: var(--hairline-2); border-radius: 18px; background: rgb(43 23 36 / .6); }
 
-/* ---- /signin ---- */
-body > main:has(form[action$="/login"]) {
-  max-width: 400px; padding: 34px 30px 24px;
-  background:
-    linear-gradient(90deg, transparent 12%, rgb(251 44 22 / .5) 50%, transparent 88%) top / 100% 1px no-repeat,
-    linear-gradient(180deg, rgb(42 28 40 / .72), rgb(36 19 30 / .94));
-  border: 1px solid var(--hairline-2); border-radius: 26px;
-  box-shadow: 0 40px 100px -30px rgb(0 0 0 / .75), inset 0 1px 0 rgb(255 255 255 / .06);
+/* ---- /signin: a synchronisation test, kept quiet (Lilin's EVA look; ebi + Leon 12-17: subtle, clean). An episode
+   title card and two signals, you and Lilin, drifting out of phase; once both fields are filled they lock into one
+   line. The form sits beside it on computers and under it on phones, on the same dark surface. ---- */
+@font-face {
+  font-family: "Literata"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("fonts/literata-normal-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
 }
-body > main:has(form[action$="/login"]) > h1 {
-  margin: 0 0 6px; text-align: center;
-  font: 800 40px/1 var(--display); letter-spacing: -.03em; color: var(--bulb);
-  text-shadow: 0 0 28px rgb(251 44 22 / .45);
+@font-face {
+  font-family: "Literata"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("fonts/literata-normal-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+A720-A7FF;
 }
-/* the wordmark: its i-dots are the lit bulbs, so it replaces the bulb row */
 .brand-wm { display: inline-block; line-height: 0; }
-.brand-wm .wm { display: block; width: auto; height: 46px; overflow: visible; filter: drop-shadow(0 0 22px rgb(251 44 22 / .28)); }
+.brand-wm .wm { display: block; width: auto; height: 46px; overflow: visible; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--you) 28%, transparent)); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-body > main:has(form[action$="/login"]):has(.brand-wm)::before, .card:has(.card-brand)::before { display: none; }
-body > main:has(form[action$="/login"]) > h1:has(.brand-wm) { margin: 6px 0 14px; line-height: 0; }
+.card:has(.card-brand)::before { display: none; }
 .card-brand { margin: 4px 0 20px; line-height: 0; }
 .card-brand .wm { height: 34px; margin: 0 auto; }
-body > main:has(form[action$="/login"]) > p:first-of-type { text-align: center; color: var(--dust); margin-bottom: 22px; }
-body > main:has(form[action$="/login"]) form { margin-top: 4px; }
-body > main:has(form[action$="/login"]) button.go { width: 100%; margin-top: 10px; }
-body > main:has(form[action$="/login"]) .err { margin: 0 0 16px; padding: 12px 14px; color: #ffd6cc; background: rgb(255 155 133 / .12); border: 1px solid rgb(255 155 133 / .35); border-radius: 12px; }
-body > main:has(form[action$="/login"]) .foot { margin: 20px 0 0; text-align: center; }
-/* English | Svenska as a small switch */
-.lang {
-  display: flex; width: max-content; margin: 16px auto 0; padding: 3px; gap: 2px;
-  border: 1px solid var(--hairline); border-radius: 999px; background: rgb(18 9 14 / .4); font-size: 12px; font-weight: 600;
+
+body.signin {
+  --ink: #070406; --you: var(--bulb); --lilin: #E9B8A4; --on-you: #FFFFFF; --serif: "Literata", Georgia, "Times New Roman", serif;
+  --line: rgb(255 255 255 / .09); --field: rgb(255 255 255 / .045);
+  padding: 0; background: var(--ink);
 }
-.lang a, .lang b { padding: 5px 12px; border-radius: 999px; line-height: 1.2; }
+body.signin::after { display: none; }
+/* colour options (ebi 12-17): red is Lilin's own; the others are picked by a class on <body> */
+body.signin.si-p-purple { --ink: #07050B; --you: #8F5CE0; --lilin: #8FE06A; }
+body.signin.si-p-orange { --ink: #070504; --you: #F2661C; --lilin: #FFC24D; }
+body.signin.si-p-blue { --ink: #04060A; --you: #3F7EEB; --lilin: #DCE6F5; }
+.si { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(420px, .85fr); min-height: 100vh; min-height: 100dvh; max-width: none; margin: 0; padding: 0; }
+
+/* the stage: one soft light, the title card, the two signals */
+.si-stage {
+  position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; padding: 40px 56px 44px; text-align: left;
+  background: radial-gradient(70% 55% at 0% 100%, color-mix(in srgb, var(--you) 13%, transparent), transparent 70%), var(--ink);
+}
+.si-top h1 { margin: 0; line-height: 0; }
+.si-top .brand-wm .wm { height: 26px; filter: none; opacity: .9; }
+.si-card { display: block; align-self: center; }
+.si-ep { margin: 0 0 16px; font: 500 clamp(15px, 1.3vw, 18px)/1 var(--serif); letter-spacing: .02em; color: var(--dust); }
+.si-title {
+  margin: 0; font: 700 clamp(68px, 8.2vw, 132px)/.86 var(--serif); letter-spacing: -.035em; text-transform: uppercase; color: var(--paper);
+  transform: scaleX(.8); transform-origin: left; width: 125%;
+}
+.si-title span { display: block; }
+.si-sync { display: block; max-width: 560px; }
+.si-sync-head, .si-sync-read { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 12.5px; color: var(--dust); }
+.si-sync-head span { display: inline-flex; align-items: center; gap: 8px; }
+.si-sync-head span::before { content: ""; width: 14px; height: 2px; border-radius: 2px; background: currentColor; }
+.si-key-a { color: var(--you); } .si-key-b { color: var(--lilin); }
+.si-waves { display: block; width: 100%; height: 64px; margin: 10px 0 8px; overflow: hidden; }
+.si-w { fill: none; stroke-width: 1.75; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: stroke .5s, opacity .5s; }
+.si-w-a { stroke: var(--you); animation: si-drift 2.8s linear infinite; }
+.si-w-b { stroke: var(--lilin); animation: si-drift 4s linear infinite reverse; opacity: .75; }
+@keyframes si-drift { to { transform: translateX(-150px); } }
+.si-ratio { font-variant-numeric: tabular-nums; }
+.si-ratio b { font-weight: 600; color: var(--paper); }
+.si-on { display: none; }
+body.signin:has(#email:valid):has(#password:valid) .si-w { stroke: var(--paper); opacity: 1; animation: si-drift 2.8s linear infinite; }
+body.signin:has(#email:valid):has(#password:valid) .si-off { display: none; }
+body.signin:has(#email:valid):has(#password:valid) .si-on { display: inline; color: var(--paper); }
+
+/* the form: same dark surface, no panel */
+.si-desk { display: grid; align-items: center; justify-items: center; padding: 48px 56px; background: var(--ink); }
+.si-box { width: 100%; max-width: 340px; }
+.si-box > h2 { margin: 0 0 28px; font: 700 34px/1 var(--serif); letter-spacing: -.03em; text-transform: uppercase; color: var(--paper); transform: scaleX(.82); transform-origin: left; }
+.si-lede { margin: -16px 0 24px; font-size: 14px; color: var(--dust); }
+.si-desk form { margin: 0; }
+.si-desk .field { margin-bottom: 18px; }
+.si-desk .field label { margin: 0 0 8px; font: 600 13px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; color: var(--dust); }
+.si-desk input[type=text], .si-desk input[type=password] { height: 48px; border-radius: 10px; background-color: var(--field); border: 1px solid var(--line); }
+.si-desk input:focus { border-color: color-mix(in srgb, var(--you) 80%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--you) 18%, transparent); }
+.si-desk .err { margin: 0 0 20px; padding: 11px 14px; font-size: 14px; color: var(--paper); background: color-mix(in srgb, var(--you) 12%, transparent); border: 1px solid color-mix(in srgb, var(--you) 40%, transparent); border-radius: 10px; }
+.user-hint { margin: 8px 0 0; padding-left: 2px; font-size: 12.5px; line-height: 1.45; color: color-mix(in srgb, var(--dust) 80%, transparent); }
+.si-desk button.go {
+  height: 48px; margin-top: 8px; border-radius: 10px; background: var(--you); color: var(--on-you);
+  font: 650 15px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .01em; text-transform: none; box-shadow: none;
+}
+.si-desk .foot { margin: 28px 0 0; font-size: 12.5px; text-align: center; color: color-mix(in srgb, var(--dust) 80%, transparent); }
+/* English | Svenska as a small switch */
+.lang { display: flex; width: max-content; margin: 12px auto 0; gap: 14px; font-size: 12.5px; font-weight: 600; }
+.lang a, .lang b { line-height: 1.2; }
 .lang a { color: var(--dust); text-decoration: none; }
 .lang a:hover { color: var(--paper); }
-.lang b { color: var(--velvet); background: var(--bulb); }
-/* Scan to sign in (signin-link.js): on a computer the card opens up into the QR on the left, "or", and the
-   password on the right. Phones never see it (they're the device that scans). */
-body.qr-on > main:has(form[action$="/login"]) { max-width: 820px; padding: 34px 36px 24px; }
-.signin-split { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 28px; align-items: center; margin-top: 12px; }
-body:not(.qr-on) .signin-split { display: block; }
-.qr-side { text-align: center; padding: 24px 20px 22px; border: 1px solid var(--hairline); border-radius: 20px; background: rgb(18 9 14 / .38); }
+.lang b { color: var(--paper); }
+
+/* Scan to sign in (signin-link.js), computers only: "or", then the code beside a few lines.
+   Phones never see it (they're the device that scans). */
 .qr-side[hidden], .qr-or[hidden] { display: none; }
+.qr-or { display: flex; align-items: center; gap: 14px; margin: 28px 0 20px; color: var(--dust); font-size: 12.5px; }
+.qr-or::before, .qr-or::after { content: ""; flex: 1; height: 1px; background: var(--line, var(--hairline)); }
+.qr-side { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 18px; align-items: center; align-content: center; text-align: left; }
+.qr-side > :not(.qr-frame) { grid-column: 2; }
 .qr-frame {
-  position: relative; width: 208px; height: 208px; margin: 0 auto 18px; padding: 10px;
-  background: #fff; border-radius: 22px;
-  box-shadow: 0 0 0 1px rgb(251 44 22 / .35), 0 0 46px -8px rgb(251 44 22 / .45), 0 24px 60px -24px rgb(0 0 0 / .8);
-  transition: opacity .25s, filter .25s;
+  grid-column: 1; grid-row: 1 / span 6; position: relative; width: 104px; height: 104px; padding: 6px;
+  background: #fff; border-radius: 10px; transition: opacity .25s, filter .25s;
 }
 .qr-code, .qr-code svg { display: block; width: 100%; height: 100%; }
-.qr-code:empty { border-radius: 12px; background: repeating-linear-gradient(45deg, #eee 0 8px, #f7f7f7 8px 16px); }
-/* the wordmark on a small velvet tab in the middle: the code's error correction covers it */
+.qr-code:empty { border-radius: 6px; background: repeating-linear-gradient(45deg, #eee 0 6px, #f7f7f7 6px 12px); }
+/* the wordmark on a small tab in the middle: the code's error correction covers it */
 .qr-mark {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  padding: 4px 9px 5px; border-radius: 9px; background: var(--velvet); box-shadow: 0 0 0 4px #fff;
-  font: 800 15px/1 var(--display); letter-spacing: -.02em; color: var(--bulb);
+  padding: 2px 5px 3px; border-radius: 4px; background: var(--ink, var(--velvet)); box-shadow: 0 0 0 3px #fff;
+  font: 800 9px/1 var(--display); letter-spacing: -.02em; color: var(--bulb);
 }
 .qr-side.is-stale .qr-frame { opacity: .35; filter: blur(2px); }
-.qr-side.is-done .qr-frame { box-shadow: 0 0 0 2px var(--bulb), 0 0 60px -4px rgb(251 44 22 / .7); }
-.qr-side h2 { margin: 0 0 6px; font: 700 17px/1.3 var(--display); color: var(--paper); }
-.qr-side p { margin: 0 auto; max-width: 280px; font-size: 13px; color: var(--dust); }
-.qr-side .qr-how { margin-bottom: 10px; }
+.qr-side.is-done .qr-frame { box-shadow: 0 0 0 2px var(--you, var(--bulb)); }
+.qr-side h2 { margin: 0 0 4px; font: 600 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--paper); }
+.qr-side p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--dust); }
+.qr-side .qr-typed { margin-top: 6px; }
 .qr-side .qr-typed b { color: var(--paper); letter-spacing: .08em; white-space: nowrap; }
-.qr-side .qr-left {
-  display: inline-block; margin-top: 14px; padding: 6px 12px; border-radius: 999px;
-  border: 1px solid var(--hairline-2); background: rgb(18 9 14 / .5); font-size: 12px; font-weight: 600; color: var(--dust);
-  font-variant-numeric: tabular-nums;
-}
+.qr-side .qr-left { justify-self: start; margin-top: 6px; font-size: 12px; color: color-mix(in srgb, var(--dust) 80%, transparent); font-variant-numeric: tabular-nums; }
 .qr-side .qr-left:empty { display: none; }
-body > main:has(form[action$="/login"]) .qr-side .qr-again {
-  display: block; width: auto; height: 40px; margin: 12px auto 0; padding: 0 18px; font-size: 14px;
-  color: var(--paper); background: rgb(239 232 225 / .08); border: 1px solid var(--hairline-2); box-shadow: none;
+.qr-side .qr-again {
+  justify-self: start; width: auto; height: 32px; margin: 8px 0 0; padding: 0 14px; font-size: 13px; border-radius: 8px;
+  color: var(--paper); background: rgb(255 255 255 / .07); border: 1px solid var(--line, var(--hairline-2)); box-shadow: none;
 }
-body > main:has(form[action$="/login"]) .qr-side .qr-again[hidden] { display: none; }
-.qr-or { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: 12px; color: var(--dust); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-.qr-or::before, .qr-or::after { content: ""; flex: 1; width: 1px; background: linear-gradient(transparent, var(--hairline-2), transparent); }
-.qr-or span { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--hairline-2); border-radius: 50%; background: rgb(18 9 14 / .5); font-size: 10px; letter-spacing: .08em; }
-.pw-side form { margin: 0; }
-@media (max-width: 759px) { .qr-side, .qr-or { display: none !important; } body.qr-on > main:has(form[action$="/login"]) { max-width: 400px; } .signin-split { display: block; } }
-@media (prefers-reduced-motion: reduce) { .qr-frame { transition: none; } }
+.qr-side .qr-again[hidden] { display: none; }
+
+/* phones and narrow windows: the title card and the signals sit over the form */
+@media (max-width: 899px) {
+  .si { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .si-stage { position: relative; height: auto; padding: max(26px, env(safe-area-inset-top)) 24px 8px; background: var(--ink); }
+  .si-top .brand-wm .wm { height: 22px; }
+  .si-card { padding: 34px 0 26px; }
+  .si-ep { margin-bottom: 12px; font-size: 14px; }
+  .si-title { font-size: clamp(54px, 16vw, 96px); }
+  .si-waves { height: 40px; margin: 8px 0 6px; }
+  .si-sync-head, .si-sync-read { font-size: 12px; }
+  .si-desk { align-items: start; padding: 30px 24px max(30px, env(safe-area-inset-bottom)); }
+  .si-box { max-width: 420px; }
+  .si-box > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .si-lede { margin: 0 0 18px; }
+}
+@media (max-width: 759px) { .qr-side, .qr-or { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .si-w { animation: none !important; } .qr-frame { transition: none; } }
 code { padding: 1px 6px; border-radius: 6px; background: rgb(0 0 0 / .3); color: var(--paper); }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
