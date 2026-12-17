@@ -648,6 +648,11 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 @font-face { font-family: "OpenDyslexic"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/opendyslexic-400.woff2) format("woff2"); }
 @font-face { font-family: "OpenDyslexic"; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/opendyslexic-700.woff2) format("woff2"); }
 .bk-reader { --bk-mx: clamp(20px, 6vw, 48px); --bk-maxw: 34em; }
+/* Ragged lines stop short of the right edge, so that side reads emptier than the left: its margin is a little smaller
+   to balance it (ebi 12-17). Justified text fills its line, so both sides stay equal. */
+.bk-reader { --bk-mr: calc(var(--bk-mx) * .6); }
+.bk-reader.is-justified { --bk-mr: var(--bk-mx); }
+.bk-reader:not([data-mode="pages"]) .bk-page { padding-right: var(--bk-mr); }
 /* Margins set the line length too: about 30-38 characters' widths of em per column, however wide the window. */
 .bk-reader[data-margin="narrow"] { --bk-mx: clamp(14px, 3.5vw, 28px); --bk-maxw: 38em; }
 .bk-reader[data-margin="wide"] { --bk-mx: clamp(32px, 11vw, 110px); --bk-maxw: 30em; }
@@ -668,10 +673,10 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-frame-pages {
   position: absolute; overflow: hidden; font-size: var(--bk-size);
   top: calc(var(--safe-top) + 66px); bottom: calc(var(--safe-bottom) + 46px);
-  left: max(var(--bk-mx), calc((100% - var(--bk-maxw)) / 2)); right: max(var(--bk-mx), calc((100% - var(--bk-maxw)) / 2));
+  left: max(var(--bk-mx), calc((100% - var(--bk-maxw)) / 2)); right: max(var(--bk-mr), calc((100% - var(--bk-maxw)) / 2));
 }
 /* two pages side by side (book-reader.js sets is-spread): each column keeps the same measure */
-.bk-reader.is-spread .bk-r-frame-pages { left: max(var(--bk-mx), calc((100% - 2 * var(--bk-maxw) - 4em) / 2)); right: max(var(--bk-mx), calc((100% - 2 * var(--bk-maxw) - 4em) / 2)); }
+.bk-reader.is-spread .bk-r-frame-pages { left: max(var(--bk-mx), calc((100% - 2 * var(--bk-maxw) - 4em) / 2)); right: max(var(--bk-mr), calc((100% - 2 * var(--bk-maxw) - 4em) / 2)); }
 .bk-reader[data-mode="pages"] .bk-page { position: relative; max-width: none; margin: 0; padding: 0; column-fill: auto; will-change: transform; }
 .bk-reader[data-mode="pages"] .bk-page img { width: auto; max-width: 100%; max-height: calc(var(--bk-ph, 80vh) - 1.5em); object-fit: contain; break-inside: avoid; }
 .bk-reader[data-mode="pages"] .bk-page :is(h1, h2, h3, h4) { break-after: avoid; }

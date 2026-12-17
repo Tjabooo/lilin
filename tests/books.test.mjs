@@ -224,7 +224,7 @@ test('the reader: percent through the book, links inside it, settings', () => {
   assert.deepEqual(resolveHref('OEBPS/Text/ch1.xhtml', '../Images/a%20b.jpg'), { path: 'OEBPS/Images/a b.jpg', frag: null });
   assert.equal(resolveHref('a.xhtml', 'https://example.test/'), null);
   assert.equal(resolveHref('a.xhtml', 'javascript:alert(1)'), null);
-  assert.deepEqual(cleanPrefs({ size: 99, face: 'comic', theme: 'sepia', mode: 'flip', warm: 'on', rate: 9 }), { size: 30, face: 'serif', theme: 'sepia', mode: 'pages', lead: 'normal', margin: 'normal', ragged: false, warm: 'on', rate: 1, voice: '', para: 'indent', turn: 'slide', foot: 'chapter', warmFrom: 20, warmPower: 0.5, dim: 0 });
+  assert.deepEqual(cleanPrefs({ size: 99, face: 'comic', theme: 'sepia', mode: 'flip', warm: 'on', rate: 9 }), { size: 30, face: 'serif', theme: 'sepia', mode: 'pages', lead: 'normal', margin: 'normal', justify: false, warm: 'on', rate: 1, voice: '', para: 'indent', turn: 'slide', foot: 'chapter', warmFrom: 20, warmPower: 0.5, dim: 0 });
   assert.deepEqual((({ theme, para, turn, warmFrom, warmPower, dim }) => ({ theme, para, turn, warmFrom, warmPower, dim }))(cleanPrefs({ theme: 'black', para: 'spaced', turn: 'fade', warmFrom: 18, warmPower: 3, dim: 0.33 })),
     { theme: 'black', para: 'spaced', turn: 'fade', warmFrom: 18, warmPower: 1, dim: 0.35 });
   assert.equal(cleanPrefs(null, { theme: 'light' }).theme, 'light');

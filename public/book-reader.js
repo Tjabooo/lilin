@@ -72,9 +72,7 @@ export function cleanPrefs(p, { theme = 'dark' } = {}) {
     mode: one(MODES, o.mode, 'pages'),
     lead: one(LEADS, o.lead, 'normal'),
     margin: one(MARGINS, o.margin, 'normal'),
-    // Justified unless someone picks ragged lines (ebi 12-17). A new key: the old `justify: false` sat in everyone's
-    // saved settings as the earlier default, so it can't tell a choice from a default.
-    ragged: Boolean(o.ragged),
+    justify: Boolean(o.justify),
     warm: one(WARMS, o.warm, 'auto'),
     rate: one(RATES, Number(o.rate), 1),
     voice: typeof o.voice === 'string' ? o.voice.slice(0, 200) : '',
@@ -314,7 +312,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     el.dataset.lead = prefs.lead;
     el.dataset.margin = prefs.margin;
     el.dataset.para = prefs.para;
-    el.classList.toggle('is-justified', !prefs.ragged);
+    el.classList.toggle('is-justified', prefs.justify);
     el.style.setProperty('--bk-size', `${prefs.size}px`);
     el.style.setProperty('--bk-warm', String(prefs.warmPower));
     dimEl.style.opacity = String(prefs.dim);
@@ -996,7 +994,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       pick(T('Font'), 'face', [['serif', 'Literata', 'bk-face-serif'], ['sans', 'Atkinson', 'bk-face-sans'], ['dyslexic', T('Dyslexic'), 'bk-face-dyslexic']]),
       pick(T('Spacing'), 'lead', [['tight', T('Tight')], ['normal', T('Normal')], ['loose', T('Loose')]]),
       pick(T('Margins'), 'margin', [['narrow', T('Narrow')], ['normal', T('Normal')], ['wide', T('Wide')]]),
-      pick(T('Lines'), 'ragged', [[false, T('Justified')], [true, T('Ragged')]]),
+      pick(T('Lines'), 'justify', [[false, T('Ragged')], [true, T('Justified')]]),
       pick(T('Paragraphs'), 'para', [['indent', T('Indented')], ['spaced', T('Spaced')]]),
       pick(T('Theme'), 'theme', [['dark', T('Dark'), 'bk-swatch bk-swatch-dark'], ['black', T('Black'), 'bk-swatch bk-swatch-black'], ['lilin', 'Lilin', 'bk-swatch bk-swatch-lilin'], ['sepia', T('Sepia'), 'bk-swatch bk-swatch-sepia'], ['light', T('White'), 'bk-swatch bk-swatch-light']]),
       slider(T('Brightness'), 'dim', 0, 0.7, 0.05, (v) => `${Math.round((1 - v) * 100)} %`),
