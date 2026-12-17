@@ -12979,9 +12979,46 @@ function activitySignature() {
   const { serverNow, ...a } = state.activity || {};
   return JSON.stringify([a, state.activityView, state.activityError, state.activityFilter, state.activityPerson, pageFilters.activity]);
 }
+// The same, minus what moves on its own while someone watches or reads (position, last seen, page): when only that
+// changed, the cards up top are swapped in place (same size) and the feed below is left alone.
+let activityShape = '';
+function activityShapeOf() {
+  const { serverNow, people, ...a } = state.activity || {};
+  const who = (people || []).map((p) => [p.user, p.id, p.name, p.avatar, p.now?.title, p.now?.live, p.now?.rate, p.now?.duration > 0, p.now?.since,
+    p.reading?.title, p.reading?.kind, p.reading?.since, p.reading && (p.reading.pages > 0 || p.reading.percent != null)]);
+  return JSON.stringify([a, who, state.activityView, state.activityError, state.activityFilter, state.activityPerson, pageFilters.activity]);
+}
+// iPhones keep scrolling on their own after the finger lets go, and a page rebuilt (or nudged back) mid-scroll lands
+// somewhere else: background redraws wait until the page has been still for a moment (ebi 12-17, "it jumps").
+let actTouching = false, actScrolledAt = 0, actRedrawLater = null;
+addEventListener('touchstart', () => { actTouching = true; }, { passive: true, capture: true });
+for (const t of ['touchend', 'touchcancel']) addEventListener(t, () => { actTouching = false; actScrolledAt = Date.now(); }, { passive: true, capture: true });
+addEventListener('scroll', () => { actScrolledAt = Date.now(); }, { passive: true, capture: true });
+const activityStill = () => !actTouching && Date.now() - actScrolledAt > 800;
 function renderActivityIfChanged() {
-  if (activitySignature() === activityDrawn && $('#activity-body').childElementCount) return;
+  const body = $('#activity-body');
+  if (activitySignature() === activityDrawn && body.childElementCount) return;
+  if (body.childElementCount && !activityStill()) {
+    clearTimeout(actRedrawLater);
+    actRedrawLater = setTimeout(() => { if (state.view === 'activity') renderActivityIfChanged(); }, 500);
+    return;
+  }
+  if (activityShapeOf() === activityShape && body.childElementCount && !editingIn('#activity-body')) { refreshActivityTop(body); return; }
   renderActivity();
+}
+// Swaps the stats, the people strip and the Watching/Reading now cards for fresh ones; same cards, same heights.
+function refreshActivityTop(body) {
+  const fresh = activitySummary(state.activity.events);
+  const old = [...body.children].filter((el) => el.matches('.act-stats, .act-people, .act-now'));
+  if (fresh.length !== old.length || fresh.some((el, i) => el.className !== old[i].className)) { renderActivity(); return; }
+  const stripX = body.querySelector('.act-people')?.scrollLeft || 0;
+  const anchor = activityAnchor(body);
+  old.forEach((el, i) => el.replaceWith(fresh[i]));
+  restoreActivityAnchor(body, anchor);
+  const strip = body.querySelector('.act-people');
+  if (strip) strip.scrollLeft = stripX;
+  activityDrawn = activitySignature();
+  tickWatchingNow();
 }
 // The first card on screen and how far down the screen it sits, to put it back in the same spot after a rebuild.
 function activityAnchor(body) {
@@ -13039,6 +13076,7 @@ function renderActivity() {
   body.replaceChildren(...out);
   restoreActivityAnchor(body, anchor);
   activityDrawn = activitySignature();
+  activityShape = activityShapeOf();
   const strip = body.querySelector('.act-people');
   if (strip) strip.scrollLeft = stripX;
   tickWatchingNow();
