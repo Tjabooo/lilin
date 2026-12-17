@@ -114,6 +114,7 @@ import { mainVideo, otherFilm } from './same-name-film.js';
 import { isDualAudio, PLAY_MARGIN } from './recommend.js';
 import * as accounts from './accounts.js';
 import { createOwnersOnly, openPath as ownersOnlyOpen, closedClipPath } from './owners-only.js';
+import { createOnceLinks, oncePage, ONCE_PATH } from './once-link.js'; // one-time sign-in links (node once-link.js <id>)
 import { createClosedNotify } from './closed-notify.js';
 import { createPrivateMode } from './private-mode.js'; // closed to all but a few: no traces, finished = deleted // closed page: email sign-ups for when Lilin is back // owners-only: maintenance for everyone but the owners
 import * as cleanup from './cleanup.js';
@@ -8501,6 +8502,28 @@ const closedNotify = createClosedNotify({
   backupRoots: String(process.env.CLOSED_NOTIFY_BACKUPS || '').split(',').map((d) => d.trim()).filter(Boolean),
 });
 const ownersOnly = createOwnersOnly({ file: path.join(DATA_DIR, 'owners-only.json'), publicDir: PUBLIC_DIR, notify: closedNotify });
+// One-time sign-in links (once-link.js): GET shows a Sign in button, only the POST spends the link, so a chat
+// app's link preview can't use it up. While Lilin is closed only accounts on the allow list can use one.
+const onceLinks = createOnceLinks(path.join(DATA_DIR, 'once-links.json'));
+function handleOnceLink(req, res, token) {
+  const page = (status, opts, headers = {}) => {
+    res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...headers });
+    res.end(req.method === 'HEAD' ? undefined : oncePage(opts));
+  };
+  if (!['GET', 'HEAD', 'POST'].includes(req.method)) return page(405, { title: 'Sign-in link', body: 'Open the link in a browser.' }, { Allow: 'GET, POST' });
+  const why = { used: 'This link has already been used.', expired: 'This link has expired.', unknown: 'This link doesn’t work.' };
+  const look = onceLinks.check(token);
+  const user = look.ok ? accounts.userById(look.userId) : null;
+  if (!look.ok || !user?.email) return page(410, { title: 'Sign-in link', body: `${why[look.why] || why.unknown} Ask for a new one.` });
+  if (ownersOnly.active() && (ownersOnly.everyone() ? !ownersOnly.allow().includes(Number(user.id)) : !user.isOwner)) {
+    return page(403, { title: 'Lilin is closed', body: 'This account can’t sign in right now.' });
+  }
+  if (req.method !== 'POST') return page(200, { title: `Sign in as ${user.name || 'you'}`, body: 'This link works once. Press the button to sign in on this device.', button: 'Sign in' });
+  if (!onceLinks.check(token, { spend: true }).ok) return page(410, { title: 'Sign-in link', body: `${why.used} Ask for a new one.` });
+  const { setCookie } = auth.startSession(req, user.email);
+  res.writeHead(303, { Location: '/', 'Set-Cookie': setCookie, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  res.end();
+}
 var privateMode = createPrivateMode({ // var: notify() may run before this line is reached
   ownersOnly,
   queueFile: path.join(DATA_DIR, 'private-mode-deletes.json'),
@@ -8551,6 +8574,7 @@ async function handleRequest(req, res) {
     await trust.sanitize(req, { open: Boolean(req.tvGateway) }); // through the gateway only the TV's own session says who it is
     auth.guard(req, res);       // DNS rebinding, cross-site requests, security headers (auth.js)
     auth.identify(req);         // proxy identity, Lilin sign-in, or the shared home account
+    { const once = ONCE_PATH.exec(url.pathname); if (once) return handleOnceLink(req, res, once[1]); } // one-time sign-in link
     // Owners-only mode (owners-only.js): everyone but the owners gets the maintenance page; signing in stays open.
     if (ownersOnly.active()) {
       const everyone = ownersOnly.everyone(); // closed for owners too: nobody gets in…
