@@ -351,6 +351,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-r-img { width: 100%; max-width: 820px; height: auto; min-height: 60vh; background: #0b0b0b; user-select: none; -webkit-user-select: none; }
 .mg-r-img.loaded { min-height: 0; background: none; }
 .mg-r-img.broken { min-height: 30vh; background: #1a0f12; }
+.mg-r-img.slept { visibility: hidden; }
 .mg-reader[data-width="narrow"] .mg-r-img { max-width: 620px; }
 .mg-reader[data-width="full"] .mg-r-img { max-width: none; }
 /* phones: Fit fills the screen, Narrow leaves a margin either side (620px is wider than a phone, so it did nothing) */

@@ -2278,7 +2278,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     function loadImg(img) {
       if (img.src || !img.dataset.src) return;
       img.src = img.dataset.src;
-      img.addEventListener('load', () => { if (img.dataset.trim) trimSides(img); img.classList.add('loaded'); }, { once: true });
+      img.classList.remove('slept');
+      img.addEventListener('load', () => { img.style.height = ''; if (img.dataset.trim) trimSides(img); img.classList.add('loaded'); }, { once: true });
       img.addEventListener('error', () => img.classList.add('broken'), { once: true });
     }
     let ahead = null, where = null, ends = null, nearEnd = null;
@@ -2359,14 +2360,19 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       const n = segment(c);
       segs.push(n);
       body.querySelector('.mg-strip')?.append(n.el);
-      // Long sittings: the chapters far above go (the scroll position stays put).
-      while (segs.length > 4 && segs[0].c !== ch) {
-        const old = segs.shift();
-        const hgt = old.el.offsetHeight;
-        for (const img of old.imgs) { ahead.unobserve(img); where.unobserve(img); }
-        ends.unobserve(old.end); nearEnd.unobserve(old.end);
-        old.el.remove();
-        body.scrollTop -= hgt;
+      // Long sittings: the pictures of chapters far above are let go, but their room on the strip stays, so nothing
+      // under the reader moves. (Taking those chapters out and scrolling back by their height threw Safari forward a
+      // chapter at a time: mid-swipe it can drop that correction, and each jump joined on the next chapter.)
+      const here = segs.findIndex((x) => x.c === ch);
+      segs.forEach((old, i) => { if (i < segs.length - 4 && i < here) sleep(old); });
+    }
+    function sleep(s) {
+      for (const img of s.imgs) {
+        if (!img.getAttribute('src')) continue; // never loaded: still waiting for its turn
+        img.style.height = `${img.getBoundingClientRect().height}px`;
+        img.classList.add('slept');
+        img.removeAttribute('src');
+        ahead.observe(img); // scrolled back up to: loaded again
       }
     }
     // Scrolled from one chapter into another: the one left behind is saved (read, if it was left at its end), the new
