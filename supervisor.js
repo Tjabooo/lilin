@@ -8,7 +8,7 @@
 // start, the old one simply carries on.
 //
 // A worker that crashes is replaced (after a short wait if it keeps crashing). SIGTERM/SIGINT stop everything.
-import './src/env.js';
+import { FROM_ENV_FILE } from './src/env.js';
 import cluster from 'node:cluster';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,9 @@ const SCRIPT = process.env.LILIN_WORKER_SCRIPT ? path.resolve(process.env.LILIN_
 const READY_TIMEOUT_MS = Math.max(5, Number(process.env.LILIN_READY_TIMEOUT_SECONDS) || 180) * 1000;
 const SETTLE_MS = Math.max(0, Number(process.env.LILIN_SETTLE_SECONDS ?? 5)) * 1000; // new worker must stay up this long
 const UPDATE_SIGNAL = 'SIGUSR2';
+// Settings that came from .env are dropped from this process once read, so every worker reads .env itself and a
+// reload (systemctl --user reload lilin) picks up a changed .env. Real environment settings are kept.
+for (const key of FROM_ENV_FILE) delete process.env[key];
 
 const log = (msg) => console.log(`[supervisor] ${msg}`);
 cluster.setupPrimary({ exec: SCRIPT });
