@@ -53,7 +53,7 @@
       },
       "Search, bookmarks and nicer pages": {
         "title": "Sök, bokmärken och snyggare sidor",
-        "text": "Sök i en bok, bokmärk en sida genom att trycka i dess övre högra hörn och läs fotnoter i en ruta utan att lämna sidan. Texten sätts i Literata (eller Atkinson Hyperlegible eller OpenDyslexic) på alla enheter, raderna håller en behaglig längd, styckena har indrag som i en tryckt bok och scenbyten och kapitelstarter ser ut som de ska. Nytt i Text och tema: svart och Lilin-papper, ljusstyrka, värme och när det varma ljuset börjar, animation när du bläddrar, indrag eller luft mellan stycken och inställningar för en enda bok. Dina markeringar kan filtreras och sparas som Markdown eller en Anki-kortlek. Tack till ebi för den noggranna listan."
+        "text": "Sök i en bok, bokmärk en sida genom att trycka i dess övre högra hörn och läs fotnoter i en ruta utan att lämna sidan. Texten sätts i Literata (eller Atkinson Hyperlegible eller OpenDyslexic) på alla enheter, raderna håller en behaglig längd, styckena har indrag som i en tryckt bok och scenbyten och kapitelstarter ser ut som de ska. Nytt i Text och tema: svart och Lilin-papper, ljusstyrka, värme och när det varma ljuset börjar, animation när du bläddrar, indrag eller luft mellan stycken och inställningar för en enda bok. Dina markeringar kan filtreras och sparas som Markdown eller en Anki-kortlek. Tack till ebi för den noggranna listan. Texten går nu kant i kant (rak, med avstavning) om du inte väljer Ojämn under Aa, romerska kapitelnummer som I och IV sätts i bokens egen antikva i stället för ett tjockt streck, och ett inledande ord i versaler (”MOTHER died today”) matchar den första raden i kapitäler."
       }
     }
   },

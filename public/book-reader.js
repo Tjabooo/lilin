@@ -72,7 +72,9 @@ export function cleanPrefs(p, { theme = 'dark' } = {}) {
     mode: one(MODES, o.mode, 'pages'),
     lead: one(LEADS, o.lead, 'normal'),
     margin: one(MARGINS, o.margin, 'normal'),
-    justify: Boolean(o.justify),
+    // Justified unless someone picks ragged lines (ebi 12-17). A new key: the old `justify: false` sat in everyone's
+    // saved settings as the earlier default, so it can't tell a choice from a default.
+    ragged: Boolean(o.ragged),
     warm: one(WARMS, o.warm, 'auto'),
     rate: one(RATES, Number(o.rate), 1),
     voice: typeof o.voice === 'string' ? o.voice.slice(0, 200) : '',
@@ -312,7 +314,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     el.dataset.lead = prefs.lead;
     el.dataset.margin = prefs.margin;
     el.dataset.para = prefs.para;
-    el.classList.toggle('is-justified', prefs.justify);
+    el.classList.toggle('is-justified', !prefs.ragged);
     el.style.setProperty('--bk-size', `${prefs.size}px`);
     el.style.setProperty('--bk-warm', String(prefs.warmPower));
     dimEl.style.opacity = String(prefs.dim);
@@ -994,7 +996,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       pick(T('Font'), 'face', [['serif', 'Literata', 'bk-face-serif'], ['sans', 'Atkinson', 'bk-face-sans'], ['dyslexic', T('Dyslexic'), 'bk-face-dyslexic']]),
       pick(T('Spacing'), 'lead', [['tight', T('Tight')], ['normal', T('Normal')], ['loose', T('Loose')]]),
       pick(T('Margins'), 'margin', [['narrow', T('Narrow')], ['normal', T('Normal')], ['wide', T('Wide')]]),
-      pick(T('Lines'), 'justify', [[false, T('Ragged')], [true, T('Justified')]]),
+      pick(T('Lines'), 'ragged', [[false, T('Justified')], [true, T('Ragged')]]),
       pick(T('Paragraphs'), 'para', [['indent', T('Indented')], ['spaced', T('Spaced')]]),
       pick(T('Theme'), 'theme', [['dark', T('Dark'), 'bk-swatch bk-swatch-dark'], ['black', T('Black'), 'bk-swatch bk-swatch-black'], ['lilin', 'Lilin', 'bk-swatch bk-swatch-lilin'], ['sepia', T('Sepia'), 'bk-swatch bk-swatch-sepia'], ['light', T('White'), 'bk-swatch bk-swatch-light']]),
       slider(T('Brightness'), 'dim', 0, 0.7, 0.05, (v) => `${Math.round((1 - v) * 100)} %`),
@@ -1566,11 +1568,21 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     page.replaceChildren(sanitizeChapter(document, c.html, { base: c.base, resUrl }));
     if (!page.textContent.trim() && !page.querySelector('img')) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
     // Chapter numbers as headings ("8", "Chapter IV") open the chapter in Lilin's display face (books.css [data-num]).
-    for (const hd of page.querySelectorAll('h1, h2, h3')) if (/^\s*(?:chapter\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?\s*$/i.test(hd.textContent)) hd.dataset.num = '';
+    // Roman numerals get the book's serif instead (data-num="roman"): a lone "I" in a heavy sans is just a bar, and a
+    // slash once the book sets it in italics (The Stranger, ebi 12-17).
+    for (const hd of page.querySelectorAll('h1, h2, h3')) if (/^\s*(?:chapter\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?\s*$/i.test(hd.textContent)) hd.dataset.num = /\d/.test(hd.textContent) ? '' : 'roman';
     // A book that styles its own opening words (italics, small caps) keeps them: no small-caps first line on top.
     for (const p of page.querySelectorAll(':is(h1, h2, h3) + p')) {
       const first = [...p.childNodes].find((x) => x.nodeType !== 3 || x.nodeValue.trim());
-      if (first?.nodeType === 1 && (first.matches('em, i, b, strong, small') || /font-(style|variant|weight)/.test(first.getAttribute('style') || ''))) p.dataset.ownOpen = '';
+      if (first?.nodeType === 1 && (first.matches('em, i, b, strong, small') || /font-(style|variant|weight)/.test(first.getAttribute('style') || ''))) { p.dataset.ownOpen = ''; continue; }
+      // An opening word printed in capitals ("MOTHER died today.") reads as small caps with its first capital kept, so it
+      // matches the small-caps first line instead of standing a size taller than the rest of it. Same letters underneath
+      // (CSS lowercase + small caps), so search, highlights and read aloud see the book's own text.
+      const m = first?.nodeType === 3 && /^(\s*[“"‘'(]?\p{Lu})(\p{Lu}[\p{Lu}’'-]*(?:\s+\p{Lu}{2,}[\p{Lu}’'-]*)*)(?=[\s,.;:!?—–)”’]|$)/u.exec(first.nodeValue);
+      if (m && /\p{Ll}/u.test(p.textContent.slice(m[0].length, m[0].length + 200))) {
+        const rest = first.splitText(m[1].length); rest.splitText(m[2].length);
+        rest.replaceWith(h('span', { class: 'bk-capsopen' }, rest.nodeValue));
+      }
     }
     // A play set as a table (Standard Ebooks and others: speaker | speech, a blank speaker for stage directions) reads
     // like a printed script instead: the name above the speech, no grid. Data tables (short cells both sides) stay.

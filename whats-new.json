@@ -65,7 +65,7 @@
     {
       "kind": "new",
       "title": "Search, bookmarks and nicer pages",
-      "text": "Search inside a book, bookmark a page by tapping its top-right corner, and read footnotes in a pop-up without leaving the page. Text is set in Literata (or Atkinson Hyperlegible or OpenDyslexic) on every device, lines stay a comfortable length, paragraphs are indented like a printed book, and scene breaks and chapter openings look the part. New in Text and theme: Black and Lilin paper, brightness, warmth and when warm light starts, page-turn animation, indented or spaced paragraphs, and settings for just one book. Your highlights can be filtered and saved as Markdown or an Anki deck. Thanks to ebi for the detailed list."
+      "text": "Search inside a book, bookmark a page by tapping its top-right corner, and read footnotes in a pop-up without leaving the page. Text is set in Literata (or Atkinson Hyperlegible or OpenDyslexic) on every device, lines stay a comfortable length, paragraphs are indented like a printed book, and scene breaks and chapter openings look the part. New in Text and theme: Black and Lilin paper, brightness, warmth and when warm light starts, page-turn animation, indented or spaced paragraphs, and settings for just one book. Your highlights can be filtered and saved as Markdown or an Anki deck. Thanks to ebi for the detailed list. Text now runs edge to edge (justified, with hyphens) unless you pick Ragged in Aa, Roman chapter numbers like I and IV are set in the book's own serif instead of a heavy bar, and an opening word printed in capitals (“MOTHER died today”) matches the small-caps first line."
     },
     {
       "kind": "fix",
