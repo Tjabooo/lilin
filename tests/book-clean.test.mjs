@@ -244,3 +244,9 @@ test('a short title-case line under a bare chapter number is the chapter\'s name
   assert.match(cleanChapter(`<h2>Chapter 2</h2><p>“Where Are You Going”</p>${prose}`), /<p>“Where Are You Going”<\/p>/);
   assert.match(cleanChapter(`<h2>Chapter 2</h2><p>It was a cold and windy night in the town</p>${prose}`), /<p>It was a cold/);
 });
+
+test('a running head over a page that starts mid-sentence is no chapter title', () => {
+  const prose = '<p>sliding into sleep when she felt a touch no heavier than a feather but loaded, nevertheless, with desire on her arm.</p>'.repeat(20);
+  assert.match(cleanChapter(`<p>BELOVED</p>${prose}`), /^<p>BELOVED<\/p>/);
+  assert.match(cleanChapter(`<p>HALLOWEEN</p>${prose.replace(/<p>s/g, '<p>S')}`), /^<h2>HALLOWEEN<\/h2>/);
+});

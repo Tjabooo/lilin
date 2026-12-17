@@ -246,12 +246,13 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   const NUM_WORD = String.raw`(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last))`;
   const numberLine = new RegExp(String.raw`^(?:(?:(?:chapter|part|book|kapitel|chapitre)\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?|(?:chapter|part|book)\s+${NUM_WORD})$`, 'i');
   // A file without heading markup that opens on a short line in capitals ("THE BOY WHO LIVED", the chapter's name when
-  // its number sat alone on the page before) and then runs on in prose: that line is the chapter's title too.
-  const capsTitle = (x) => { const l = x.text.replace(/[^\p{L}]/gu, ''); return l.length >= 4 && l === l.toUpperCase() && l !== l.toLowerCase() && /\s/.test(x.text) && !/[.,;:!?…"”’—-]$/.test(x.text) && !/\d{4}|isbn|copyright|©/i.test(x.text); };
+  // its number sat alone on the page before) and then runs on in prose: that line is the chapter's title too. (Not
+  // when the prose under it starts mid-sentence: that's a page's running head, "BELOVED" / "sliding into sleep…".)
+  const capsTitle = (x) => { const l = x.text.replace(/[^\p{L}]/gu, ''); return l.length >= 4 && l === l.toUpperCase() && l !== l.toLowerCase() && !/[.,;:!?…"”’—-]$/.test(x.text) && !/\d{4}|isbn|copyright|©/i.test(x.text); };
   const afterFirst = first && items.slice(items.indexOf(first) + 1).filter((x) => x.kind !== 'empty');
   if (!hasHeading && first?.kind === 'text' && first.text.length <= 60
     && ((label && norm(first.text) === norm(label)) || numberLine.test(first.text)
-      || (!set && capsTitle(first) && afterFirst.length >= 3 && afterFirst[0].kind === 'text' && afterFirst[0].text.length >= 100
+      || (!set && capsTitle(first) && afterFirst.length >= 3 && afterFirst[0].kind === 'text' && !/^\p{Ll}/u.test(afterFirst[0].text)
         && afterFirst.reduce((t, x) => t + x.text.length, 0) >= 2000))) {
     first.kind = 'title';
     edits.push([first.start, first.end, `<h2>${first.anchors}${first.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</h2>`]);
@@ -278,7 +279,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   const firstText = items.find((x) => x.kind === 'text');
   // (English only: Swedish opens and closes with ” alike; the closing one comes after the speech's last mark)
   if (english && (curlQuotes || curly)) {
-    const ft = firstText && firstText === items.filter((x) => x.kind !== 'empty' && x.kind !== 'head')[0] && s.slice(firstText.start, firstText.end);
+    const ft = firstText && firstText === items.filter((x) => x.kind !== 'empty' && x.kind !== 'head' && x.kind !== 'title')[0] && s.slice(firstText.start, firstText.end);
     const inner = ft && ft.slice(firstText.open.length, ft.lastIndexOf('</'));
     const q = inner && textOf(inner).match(/[“”]/)?.[0];
     if (q === '”' && /^[\p{Lu}]/u.test(textOf(inner)) && textOf(inner).indexOf('”') < 200 && /[.,!?…—–-]\s?”/.test(textOf(inner).slice(0, textOf(inner).indexOf('”') + 1))) {
