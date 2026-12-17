@@ -6,6 +6,8 @@
 //   node maintenance.js owners [--note TEXT] [--until ...]             Lilin runs, but only owners get in (src/owners-only.js)
 //   node maintenance.js off                                            end either mode: Lilin back on for everyone
 //   node maintenance.js serve [--note TEXT] [--until ...]              run the stand-in in this terminal (any setup)
+//   Extra options for on/owners/serve: --note-sv TEXT (the note in Swedish), --closed ("Closed for now" instead of
+//   "Scheduled maintenance", for a long break with no date).
 //
 // The stand-in answers /api/health and every other /api/* with 503 {"status":"maintenance", ...}; offline.html
 // reads that, and the apps' service worker shows its stored copy of the same page. No dependencies.
@@ -52,10 +54,12 @@ export function parseUntil(text, now = new Date()) {
 }
 
 export function parseArgs(argv) {
-  const out = { command: argv[0] || 'help', note: '', until: null };
+  const out = { command: argv[0] || 'help', note: '', noteSv: '', closed: false, until: null };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--note') out.note = argv[++i] ?? '';
+    else if (a === '--note-sv') out.noteSv = argv[++i] ?? '';
+    else if (a === '--closed') out.closed = true;
     else if (a === '--until') out.until = parseUntil(argv[++i]);
     else throw new Error(`Unknown option ${a}`);
   }
@@ -63,8 +67,8 @@ export function parseArgs(argv) {
 }
 
 // The stand-in server. Returns the http.Server (tests listen on port 0).
-export function createServer({ note = '', until = null, since = new Date(), publicDir = PUBLIC } = {}) {
-  const body = JSON.stringify({ status: 'maintenance', note, until: until ? until.toISOString() : null, since: since.toISOString() });
+export function createServer({ note = '', noteSv = '', closed = false, until = null, since = new Date(), publicDir = PUBLIC } = {}) {
+  const body = JSON.stringify({ status: 'maintenance', kind: closed ? 'closed' : 'maintenance', note, note_sv: noteSv, until: until ? until.toISOString() : null, since: since.toISOString() });
   const retryAfter = () => String(until ? Math.max(30, Math.min(3600, Math.round((until - Date.now()) / 1000))) : 300);
   return http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -89,10 +93,10 @@ export function createServer({ note = '', until = null, since = new Date(), publ
   });
 }
 
-function serve({ note, until }) {
+function serve({ note, noteSv, closed, until }) {
   const port = process.env.PORT?.trim() === '0' ? 0 : Number(process.env.PORT) || 8080;
   const host = process.env.HOST || '0.0.0.0';
-  const server = createServer({ note, until });
+  const server = createServer({ note, noteSv, closed, until });
   server.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `Port ${port} is taken: stop Lilin first.` : e.message);
     process.exit(1);
@@ -109,8 +113,8 @@ const run = (cmd, { quiet = false } = {}) => {
 };
 const userUnit = () => process.platform === 'linux' && run(['systemctl', '--user', 'cat', UNIT], { quiet: true });
 
-function on({ note, until }) {
-  const args = ['serve', ...(note ? ['--note', note] : []), ...(until ? ['--until', until.toISOString()] : [])];
+function on({ note, noteSv, closed, until }) {
+  const args = ['serve', ...(note ? ['--note', note] : []), ...(noteSv ? ['--note-sv', noteSv] : []), ...(closed ? ['--closed'] : []), ...(until ? ['--until', until.toISOString()] : [])];
   if (!userUnit()) {
     console.log('Lilin isn\'t a systemd user service here. Stop Lilin your usual way, then run:');
     console.log(`  node maintenance.js ${args.map((a) => JSON.stringify(a)).join(' ')}`);
@@ -126,8 +130,8 @@ function on({ note, until }) {
 }
 
 // Owners only: the flag file is read by Lilin on every request, so a running Lilin switches without a restart.
-function owners({ note, until }) {
-  fs.writeFileSync(OWNERS_ONLY, JSON.stringify({ note, until: until ? until.toISOString() : null, since: new Date().toISOString() }, null, 2) + '\n');
+function owners({ note, noteSv, closed, until }) {
+  fs.writeFileSync(OWNERS_ONLY, JSON.stringify({ kind: closed ? 'closed' : 'maintenance', note, note_sv: noteSv, until: until ? until.toISOString() : null, since: new Date().toISOString() }, null, 2) + '\n');
   if (!userUnit()) { console.log('Owners-only is on. Start Lilin your usual way if it isn\'t running.'); return 0; }
   run(['systemctl', '--user', 'stop', `${STAND_IN}.service`], { quiet: true });
   if (!run(['systemctl', '--user', 'is-active', '--quiet', UNIT], { quiet: true }) && !run(['systemctl', '--user', 'start', UNIT])) return 1;
@@ -152,7 +156,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     else if (opts.command === 'on') process.exitCode = on(opts);
     else if (opts.command === 'owners') process.exitCode = owners(opts);
     else if (opts.command === 'off') process.exitCode = off();
-    else { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 9).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); }
+    else { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 11).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); }
   } catch (e) {
     console.error(e.message);
     process.exitCode = 2;

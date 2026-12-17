@@ -145,6 +145,7 @@
           offline: ['No connection', "You're offline", "Lilin can't be reached without internet. This page reloads by itself once you're connected again."],
           down: ['Back soon', 'Lilin is down for a moment', "The server isn't answering. Usually that's a restart that takes under a minute. This page reloads by itself when it's back."],
           maintenance: ['Scheduled maintenance', 'Lilin is getting some work done', 'Your lists, progress and downloads are safe. This page reloads by itself when Lilin is back.'],
+          closed: ['Closed for now', 'Lilin is closed for a while', 'Your lists, progress and downloads are saved and will still be here when Lilin opens again. This page reloads by itself when it does.'],
           error: ['Something went wrong', 'Lilin answered with an error', 'The server is up but this page failed to load. Try again in a moment.'],
           retry: 'Try now', retrying: 'Checking…',
           next: (s) => `Checking again in ${s} s`,
@@ -156,6 +157,7 @@
           offline: ['Ingen anslutning', 'Du är offline', 'Lilin går inte att nå utan internet. Sidan laddas om av sig själv när du är uppkopplad igen.'],
           down: ['Strax tillbaka', 'Lilin ligger nere en stund', 'Servern svarar inte. Oftast är det en omstart som tar under en minut. Sidan laddas om av sig själv när den är tillbaka.'],
           maintenance: ['Planerat underhåll', 'Lilin får lite underhåll', 'Dina listor, var du är i serier och dina nedladdningar är kvar. Sidan laddas om av sig själv när Lilin är tillbaka.'],
+          closed: ['Stängt tills vidare', 'Lilin är stängt ett tag', 'Dina listor, var du är i serier och dina nedladdningar är sparade och finns kvar när Lilin öppnar igen. Sidan laddas om av sig själv när det händer.'],
           error: ['Något gick fel', 'Lilin svarade med ett fel', 'Servern är uppe men sidan gick inte att ladda. Försök igen om en stund.'],
           retry: 'Försök nu', retrying: 'Kollar…',
           next: (s) => `Kollar igen om ${s} s`,
@@ -171,11 +173,12 @@
 
       function show(state, info = {}) {
         page.dataset.state = state;
-        const [kicker, title, body] = TEXT[state];
+        // A long break (maintenance.js --closed) says "Closed for now" instead of "Scheduled maintenance".
+        const [kicker, title, body] = TEXT[state === 'maintenance' && info.kind === 'closed' ? 'closed' : state];
         $('kicker').textContent = kicker;
         $('title').textContent = title;
         $('body').textContent = body;
-        $('note').textContent = state === 'maintenance' ? String(info.note || '') : '';
+        $('note').textContent = state === 'maintenance' ? String((lang === 'sv' && info.note_sv) || info.note || '') : '';
         let until = '';
         if (state === 'maintenance' && info.until) {
           const d = new Date(info.until);

@@ -40,7 +40,7 @@ export function createOwnersOnly({ file, publicDir }) {
     refuse(req, res, url) {
       const s = current();
       if (!s) return false;
-      const body = JSON.stringify({ status: 'maintenance', note: s.note || '', until: s.until || null, since: s.since || null });
+      const body = JSON.stringify({ status: 'maintenance', kind: s.kind === 'closed' ? 'closed' : 'maintenance', note: s.note || '', note_sv: s.note_sv || '', until: s.until || null, since: s.since || null });
       const head = headers(s);
       if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/play/') || url.pathname.startsWith('/c/') || req.method !== 'GET') {
         res.writeHead(503, { ...head, 'Content-Type': 'application/json; charset=utf-8' });

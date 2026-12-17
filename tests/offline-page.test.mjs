@@ -133,3 +133,23 @@ test('the maintenance stand-in answers pages with offline.html and the API with 
     server.close();
   }
 });
+
+test("closed mode: the stand-in says kind closed and carries the Swedish note", async () => {
+  const opts = parseArgs(["owners", "--closed", "--note", "Disk died", "--note-sv", "Disken dog"]);
+  assert.equal(opts.closed, true);
+  assert.equal(opts.noteSv, "Disken dog");
+  const server = createServer({ note: opts.note, noteSv: opts.noteSv, closed: true });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const data = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
+    assert.equal(data.kind, "closed");
+    assert.equal(data.note, "Disk died");
+    assert.equal(data.note_sv, "Disken dog");
+    assert.equal(data.until, null);
+  } finally {
+    server.close();
+  }
+  const html = fs.readFileSync(new URL("../public/offline.html", import.meta.url), "utf8");
+  assert.match(html, /Closed for now/);
+  assert.match(html, /Stängt tills vidare/);
+});
