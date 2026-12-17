@@ -113,7 +113,8 @@ import { fakeRelease } from './fake-release.js';
 import { mainVideo, otherFilm } from './same-name-film.js';
 import { isDualAudio, PLAY_MARGIN } from './recommend.js';
 import * as accounts from './accounts.js';
-import { createOwnersOnly, openPath as ownersOnlyOpen } from './owners-only.js'; // owners-only: maintenance for everyone but the owners
+import { createOwnersOnly, openPath as ownersOnlyOpen } from './owners-only.js';
+import { createClosedNotify } from './closed-notify.js'; // closed page: email sign-ups for when Lilin is back // owners-only: maintenance for everyone but the owners
 import * as cleanup from './cleanup.js';
 import * as live from './live.js';
 import { NotesStore } from './notes.js';
@@ -8478,7 +8479,11 @@ async function handleAuth(req, res, p) {
   throw new HttpError(404, 'Not found.');
 }
 
-const ownersOnly = createOwnersOnly({ file: path.join(DATA_DIR, 'owners-only.json'), publicDir: PUBLIC_DIR });
+const closedNotify = createClosedNotify({
+  file: path.join(DATA_DIR, 'closed-notify.json'),
+  backupRoots: String(process.env.CLOSED_NOTIFY_BACKUPS || '').split(',').map((d) => d.trim()).filter(Boolean),
+});
+const ownersOnly = createOwnersOnly({ file: path.join(DATA_DIR, 'owners-only.json'), publicDir: PUBLIC_DIR, notify: closedNotify });
 const server = http.createServer(lifecycle.handler((req, res) => inLanguage(languageOf(req), () => handleRequest(req, res))));
 lifecycle.attach(server);
 // Behind a reverse proxy (Cloudflare Tunnel keeps idle origin connections for 90 s), Node's default 5 s keep-alive

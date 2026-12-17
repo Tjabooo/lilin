@@ -21,8 +21,10 @@ export function closedPage(html, { note = '', note_sv: noteSv = '' } = {}, lang 
   const pick = lang === 'sv' ? 'sv' : 'en';
   const body = ['en', 'sv'].map((l) => `<p lang="${l}"${l === pick ? '' : ' hidden'}>${esc(notes[l])}</p>`).join('\n    ')
     + `\n    <script>try{var l=localStorage.getItem('lilin:lang');if(l==='sv'||l==='en'){document.documentElement.lang=l;`
-    + `document.querySelectorAll('main p[lang]').forEach(function(p){p.hidden=p.lang!==l;});}}catch(e){}</script>`;
-  return String(html).replace('<html lang="en">', `<html lang="${pick}">`).replace('<!--NOTES-->', body);
+    + `document.querySelectorAll('main [lang]').forEach(function(p){p.hidden=p.lang!==l;});}}catch(e){}</script>`;
+  const other = pick === 'sv' ? 'en' : 'sv';
+  return String(html).replace('<html lang="en">', `<html lang="${pick}">`).replace('<!--NOTES-->', body)
+    .split(`<span lang="${other}">`).join(`<span lang="${other}" hidden>`);
 }
 
 // What a non-owner may still reach: signing in and out, the sign-in page's own bits, and static files
@@ -37,7 +39,7 @@ export function openPath(p, everyone = false) {
   return Boolean(ext) && ext !== '.html';
 }
 
-export function createOwnersOnly({ file, publicDir }) {
+export function createOwnersOnly({ file, publicDir, notify = null }) {
   let mtime = null;
   let state = null;
   const current = () => {
@@ -61,6 +63,8 @@ export function createOwnersOnly({ file, publicDir }) {
     refuse(req, res, url) {
       const s = current();
       if (!s) return false;
+      // The closed page's "tell me when Lilin is back" box (closed-notify.js).
+      if (s.kind === 'closed' && notify && url.pathname === '/api/closed/notify') { notify.handle(req, res); return true; }
       const body = JSON.stringify({ status: 'maintenance', kind: s.kind === 'closed' ? 'closed' : 'maintenance', note: s.note || '', note_sv: s.note_sv || '', until: s.until || null, since: s.since || null });
       const head = headers(s);
       if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/play/') || url.pathname.startsWith('/c/') || req.method !== 'GET') {

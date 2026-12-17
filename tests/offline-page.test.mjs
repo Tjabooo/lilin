@@ -147,7 +147,8 @@ test("closed mode: the stand-in says kind closed and carries the Swedish note", 
     const text = await res.text();
     assert.match(text, /<p lang="en">Disk died<\/p>/);
     assert.match(text, /<p lang="sv" hidden>Disken dog<\/p>/);
-    assert.doesNotMatch(text, /<button/);
+    assert.doesNotMatch(text, /Try now|Scheduled/i);
+    assert.match(text, /<span lang="sv" hidden>om du vill veta när Lilin är tillbaka:<\/span>/);
     const data = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
     assert.equal(data.kind, "closed");
     assert.equal(data.note, "Disk died");
@@ -168,7 +169,7 @@ test("closed mode: the stand-in says kind closed and carries the Swedish note", 
   assert.equal(page.visitorLang({ headers: { cookie: "a=1; lilin_lang=sv" } }), "sv");
   assert.equal(page.visitorLang({ headers: { "accept-language": "sv-SE,sv;q=0.9" } }), "sv");
   assert.equal(page.visitorLang({ headers: { "accept-language": "en-GB" } }), "en");
-  assert.doesNotMatch(html, /<button|Try now|Scheduled/i);
+  assert.doesNotMatch(html, /Try now|Scheduled/i);
 });
 
 test("owners --everyone shuts sign-in too; static files stay open", async () => {

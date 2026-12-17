@@ -19,6 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { APP_DIR } from './src/env.js';
 import { DATA_DIR } from './src/paths.js';
 import { closedPage, visitorLang } from './src/owners-only.js';
+import { createClosedNotify } from './src/closed-notify.js';
 
 const UNIT = 'lilin.service';
 const STAND_IN = 'lilin-maintenance';
@@ -70,7 +71,11 @@ export function parseArgs(argv) {
 }
 
 // The stand-in server. Returns the http.Server (tests listen on port 0).
-export function createServer({ note = '', noteSv = '', closed = false, until = null, since = new Date(), publicDir = PUBLIC } = {}) {
+export function createServer({ note = '', noteSv = '', closed = false, until = null, since = new Date(), publicDir = PUBLIC, notify = null } = {}) {
+  const signups = notify || createClosedNotify({
+    file: path.join(DATA_DIR, 'closed-notify.json'),
+    backupRoots: String(process.env.CLOSED_NOTIFY_BACKUPS || '').split(',').map((d) => d.trim()).filter(Boolean),
+  });
   const body = JSON.stringify({ status: 'maintenance', kind: closed ? 'closed' : 'maintenance', note, note_sv: noteSv, until: until ? until.toISOString() : null, since: since.toISOString() });
   const retryAfter = () => String(until ? Math.max(30, Math.min(3600, Math.round((until - Date.now()) / 1000))) : 300);
   return http.createServer((req, res) => {
@@ -84,6 +89,7 @@ export function createServer({ note = '', noteSv = '', closed = false, until = n
       });
       return;
     }
+    if (closed && url.pathname === '/api/closed/notify') { signups.handle(req, res); return; }
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/c/')) {
       res.writeHead(503, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(req.method === 'HEAD' ? undefined : body);
