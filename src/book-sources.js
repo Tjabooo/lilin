@@ -125,10 +125,11 @@ const STALL_MS = 40000;
 export async function fetchBookFile(book, { maxBytes = 100 * 1024 * 1024, headers = {} } = {}) {
   if (!book?.download_url) throw fail(404, 'That book has no file Lilin can download.');
   // A mirror that stops sending is given up on after STALL_MS without a byte (the next copy is tried), a slow one
-  // that keeps sending gets up to 6 minutes. Before the first byte, 4 minutes: the LibGen wrapper fetches the whole file
-  // first (and gives up itself on a mirror that stalls), so a slow mirror means a long silence here.
+  // that keeps sending gets up to 6 minutes. Before the first byte, the same 6 minutes: the LibGen wrapper fetches the
+  // whole file first, trying up to three mirrors itself, so a slow mirror means a long silence here (12-17: Sapiens
+  // arrived at the wrapper after 4 min 10 s, just after Lilin had given up on it at 4 minutes).
   const stop = new AbortController();
-  let stall = setTimeout(() => stop.abort(), 240000);
+  let stall = setTimeout(() => stop.abort(), 360000);
   const total = setTimeout(() => stop.abort(), 360000);
   const chunks = [];
   try {

@@ -1200,7 +1200,8 @@ export async function findCopy(id, lang) {
 
 // Discover → Read now / Add to library for a catalogue book: the source's copy, saved with the catalogue's title,
 // authors, blurb, cover, rating and series.
-export async function addFromCatalogue(user, id, lang, tries = 0) {
+const ADD_BUDGET = 15 * MIN;
+export async function addFromCatalogue(user, id, lang, tries = 0, deadline = 0) {
   if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
   const wid = String(id || '');
   // Already on the server (someone else's library, or yours): the same file, now on your shelf too.
@@ -1227,7 +1228,11 @@ export async function addFromCatalogue(user, id, lang, tries = 0) {
   const vouched = (meta) => (copy.source === 'planetebook' && !(meta.authors || []).length ? { ...meta, authors: copy.authors || [] } : meta);
   const verify = (meta) => (meta.kind === 'pdf' ? checkPdf(meta.peek, sure, catalogue.cleanLang(lang)) : checkMeta(vouched(meta), sure, catalogue.cleanLang(lang)));
   let row = null, fallback = null, lastError = null;
+  // Copies tried one after another until one is the book, but not for ever: a run of slow mirrors (6 minutes each at
+  // worst) stops after ADD_BUDGET, with what failed last.
+  const until = (deadline ||= Date.now() + ADD_BUDGET);
   for (const c of [copy, ...(copy.alts || [])]) {
+    if (Date.now() > until && (lastError || fallback)) { lastError ||= fail(504, 'Getting this book is taking too long right now. Try again later.'); break; }
     try { row = await addFromSourceRaw(user, c.id, extra, from, verify); break; } catch (e) {
       // A copy that won't download (a mirror's 500, a timeout): the next one, not a failed add.
       if (e.code !== 'wrong_copy') { lastError = e; console.warn(`[books] ${from.name} ${c.id} for "${book.title}" didn't download: ${e.message}`); continue; }
@@ -1242,7 +1247,8 @@ export async function addFromCatalogue(user, id, lang, tries = 0) {
   if (!row && !fallback && copy.source && tries < 5) {
     if (!wrongCopies.has(`${from.name}|${copy.id}`)) wrongCopies.add(`${from.name}|${copy.id}`, 30 * MIN); // didn't download: for now
     for (const k of [...copies.keys()]) if (k.includes(`|${wid}|`)) copies.delete(k);
-    return addFromCatalogue(user, id, lang, tries + 1);
+    if (Date.now() > until) throw lastError || fail(504, 'Getting this book is taking too long right now. Try again later.');
+    return addFromCatalogue(user, id, lang, tries + 1, until);
   }
   if (!row && fallback) row = await addFromSourceRaw(user, fallback.id, extra, from);
   if (!row && lastError) throw lastError;
