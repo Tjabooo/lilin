@@ -123,9 +123,10 @@ export async function checkMeta(meta, book, lang = 'eng', { lookup = catalogue.w
     if (!(sameWriter && holdsIt)) return { ok: false, why: `its ISBN is "${other.title}" by ${other.authors.join(', ') || 'someone else'}` };
   }
   // Another edition's title: the text calls itself "Harry Potter and the Sorcerer's Stone" (the US title) page after
-  // page and never by the one asked for. The book, but not the edition: only when nothing better turns up.
+  // page and never by the one asked for (or, without a title page, the story calls the stone that). The book, but not
+  // the edition asked for: out, like any other wrong book (the card says Philosopher's Stone).
   const alt = meta.text != null ? otherTitle(meta.text, book.title) : null;
-  if (alt) return { ok: false, soft: true, why: `it is the edition called "${alt}"` };
+  if (alt) return { ok: false, why: `it is the edition called "${alt}"` };
   // A word-list or study edition of the book ("The Republic (Webster's Korean Thesaurus Edition)" by ICON Reference):
   // the text is in there, between word lists; the ISBN matches, but only when nothing cleaner turns up.
   const said = catalogue.norm([meta.title, ...(meta.authors || [])].join(' '));
@@ -164,6 +165,21 @@ export function otherTitle(text, title) {
     const tail = m[1].trim().split(' ');
     const diff = tail.filter((w, i) => w !== want[3 + i]).length;
     if (diff && diff <= 2 && tail.at(-1) === want.at(-1)) tails.add(tail.join(' '));
+  }
+  // A copy without a title page never names itself, but the story still does: "the Sorcerer's Stone" sixteen times,
+  // "the Philosopher's Stone" never. The asked ending with one word swapped (a real word, capitalised in the text
+  // like a name, not "a wallflower" → "the wallflower") counts the same.
+  const swaps = new Map();
+  if (!tails.size) {
+    const STOPS = new Set(['the', 'a', 'an', 'of', 'and', 's', 'in', 'on', 'to', 'at', 'for', 'with']);
+    const tailWords = want.slice(3);
+    tailWords.forEach((w, i) => {
+      if (STOPS.has(w)) return;
+      const re = new RegExp(` ${tailWords.map((x, j) => (j === i ? '([\\p{L}]{3,})' : x)).join(' ')}(?= )`, 'gu');
+      for (const m of t.matchAll(re)) if (m[1] !== w && !STOPS.has(m[1])) swaps.set(tailWords.map((x, j) => (j === i ? m[1] : x)).join(' '), m[1]);
+    });
+    const capitalised = (word) => (String(text).match(new RegExp(`(?<![\\p{L}])${word[0].toUpperCase()}${word.slice(1)}(?![\\p{L}])`, 'gu')) || []).length;
+    for (const [tail, word] of swaps) if (capitalised(word) >= 3) tails.add(tail);
   }
   const [best, k] = [...tails].map((x) => [x, count(x)]).sort((a, b) => b[1] - a[1])[0] || [];
   return k >= 3 ? `${head} ${best}` : null;

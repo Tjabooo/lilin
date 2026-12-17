@@ -132,4 +132,8 @@ test('a copy that calls itself by another edition\'s title is that edition', () 
   // other books of the series named in an "Also by" list are not this one's other title
   assert.equal(otherTitle('Also by: Harry Potter and the Chamber of Secrets. '.repeat(3), 'Harry Potter and the Goblet of Fire'), null);
   assert.equal(otherTitle('anything', 'Short Title'), null);
+  // no title page at all: the story still calls it the Sorcerer's Stone
+  const story = 'Harry looked at Ron. '.repeat(20) + 'They had to stop Snape from getting the Sorcerer’s Stone. '.repeat(3);
+  assert.equal(otherTitle(story, 'Harry Potter and the Philosopher\'s Stone'), 'harry potter and the sorcerer s stone');
+  assert.equal(otherTitle('She was such a wallflower, he said. '.repeat(2) + 'the wallflower stood. '.repeat(4), 'The Perks of Being a Wallflower'), null);
 });
