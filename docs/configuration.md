@@ -291,6 +291,7 @@ The Books tab: a watched folder of EPUB, PDF and TXT files, uploads, Discover (a
 | `BOOKS_UPLOAD` | `everyone` | Who may upload and add from Discover: `everyone`, `owners` or `off`. Restricted people never can. |
 | `BOOKS_MAX_MB` | `100` | Largest upload or download, in MB. |
 | `BOOKS_LOOKUP` | `on` | Find missing covers and blurbs on Open Library. |
+| `BOOKS_WARM` | `on` | `off` skips filling Discover's shelves and blurbs ahead at start-up (a test server, or Open Library refusing this address). |
 | `BOOK_ART` | `on` | Book covers from the Apple Books store first (publisher artwork); `off` keeps Open Library's. |
 | `BOOKS_LANGS` | `en` | Languages Discover asks Gutendex for, comma-separated. |
 | `BOOK_PROVIDER` | `gutendex` | Discover's source: `gutendex`, `openlibrary` or `custom`. |

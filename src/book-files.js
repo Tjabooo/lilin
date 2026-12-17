@@ -45,17 +45,24 @@ export function openZip(buf) {
     if (!name.endsWith('/')) entries.set(name, { method, comp, size, local });
     p = xEnd + commentLen;
   }
-  const find = (name) => entries.get(name) || entries.get(decodeURIComponent(name)) || [...entries].find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1] || null;
+  // A name with a stray "%" ("100%.png") isn't URL-encoded: decoding it would throw.
+  const find = (name) => entries.get(name) || entries.get(decodeURIComponentSafe(name)) || [...entries].find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1] || null;
   const read = (name) => {
     const e = find(name);
     if (!e) return null;
     if (e.size > MAX_ENTRY) throw fail(413, 'A part of that EPUB is too large to open.');
     const lo = e.local;
-    if (buf.readUInt32LE(lo) !== 0x04034b50) return null;
+    // A damaged file (cut short, a wrong offset) is a part that can't be read, not a crash.
+    if (!(lo >= 0 && lo + 30 <= buf.length) || buf.readUInt32LE(lo) !== 0x04034b50) return null;
     const start = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28);
     const raw = buf.subarray(start, start + e.comp);
     if (e.method === 0) return raw;
-    if (e.method === 8) return zlib.inflateRawSync(raw, { maxOutputLength: MAX_ENTRY });
+    if (e.method === 8) {
+      try { return zlib.inflateRawSync(raw, { maxOutputLength: MAX_ENTRY }); } catch (err) {
+        if (err?.code === 'ERR_BUFFER_TOO_LARGE') throw fail(413, 'A part of that EPUB is too large to open.');
+        throw fail(422, 'A part of that EPUB is damaged.');
+      }
+    }
     return null;
   };
   return { names: () => [...entries.keys()], has: (n) => Boolean(find(n)), size: (n) => find(n)?.size ?? 0, read, text: (n) => { const b = read(n); return b ? b.toString('utf8') : null; } };
@@ -202,6 +209,30 @@ export function parseEpub(buf) {
     label: t.label.slice(0, 200), chapter: indexOf.get(t.path), frag: t.frag, depth: Math.min(6, t.depth - minDepth),
     role: entryRole(zip, t.path, t.frag, roleAt.get(t.frag ? `${t.path}#${t.frag}` : t.path) || roleAt.get(t.path)),
   })).filter((t) => t.chapter != null).slice(0, 2000);
+  const ownContents = contents.length; // before headings stand in (book-check.js copyQuality: a copy's own structure)
+  // A book whose own list has one entry or none (a converter's lone "Start", a missing nav): its headings stand in,
+  // the biggest level the book uses, one entry each (a heading without an id only as its file's first).
+  if (contents.length <= 1) {
+    const found = [];
+    spine.forEach((it, i) => {
+      const x = zip.text(it.path) || '';
+      for (const h of x.matchAll(/<h([1-3])\b([^>]*)>([\s\S]*?)<\/h\1>/gi)) {
+        const label = stripTags(h[3]).replace(/\s+/g, ' ').trim();
+        if (label && label.length <= 120) found.push({ level: Number(h[1]), label, chapter: i, frag: attr(h[0], 'id') || null });
+      }
+    });
+    const top = Math.min(...found.map((f) => f.level));
+    const seen = new Set();
+    const list = found.filter((f) => f.level === top).filter((f) => {
+      if (!f.frag && seen.has(f.chapter)) return false;
+      seen.add(f.chapter);
+      return true;
+    }).slice(0, 2000);
+    if (list.length >= 2) {
+      contents.length = 0;
+      for (const f of list) contents.push({ label: f.label.slice(0, 200), chapter: f.chapter, frag: f.frag, depth: 0, role: entryRole(zip, spine[f.chapter].path, f.frag, null) });
+    }
+  }
   // Where the book proper starts, when it says so (a "bodymatter" landmark / guide "text").
   let bodyStart = null;
   for (const [k, type] of roleAt) if (/\bbodymatter\b/.test(type)) { const i = indexOf.get(k.split('#')[0]); if (i != null) { bodyStart = i; break; } }
@@ -240,6 +271,7 @@ export function parseEpub(buf) {
     cover: cover?.path && zip.has(cover.path) ? cover.path : null,
     chapters,
     contents,
+    ownContents,
     bodyStart,
     zip,
   };
@@ -439,7 +471,9 @@ export function nameFromFile(file) {
   return m ? { title: m[2].trim(), author: m[1].trim() } : { title: base || 'Untitled', author: null };
 }
 // A metadata title that's only a file name or junk ("Microsoft Word - draft.doc", "untitled") isn't a title.
-export const usableTitle = (t) => Boolean(t && t.trim().length > 1 && !/^(untitled|unknown|microsoft word|document\d*|\d+)\b|\.(docx?|pdf|indd|tex)$/i.test(t.trim()));
+export const usableTitle = (t) => Boolean(t && t.trim().length > 1 && !/^(untitled|unknown|microsoft word|document\d*|\d+)\b|\.(docx?|pdf|indd|tex)$/i.test(t.trim())
+  // a page's name, not the book's: a PDF whose Info title is "Contents" (The Stranger's), "Cover", "Title Page"
+  && !/^(?:(?:table of )?contents|cover(?: page)?|title(?: page)?|copyright(?: page)?|front ?matter|e-?book|book)$/i.test(t.trim()));
 
 // ---------- a book's own styling ----------
 
@@ -497,3 +531,147 @@ export function inlineClassStyles(html, classes) {
   });
 }
 
+
+// ---------- one file, many chapters ----------
+
+// A book that keeps many chapters in one file (Planet eBook's 1984: all 26 contents entries in one 640 KB file;
+// Gutenberg's Röda rummet: 76 in one) opens as that many pieces: cut where its own contents points, else at its
+// chapter headings ("Chapter 3", "III", "Part Two"), so the reader gets real chapters, chapter numbers and sane pages.
+// A piece keeps the file's <head> (its styles), closes what was still open at the cut and opens it again in the next
+// (without ids). Pieces under MIN_PIECE words join the next one ("Part One" right before "Chapter 1"). Piece 0 keeps
+// the file's own path; the others are "<path>~<n>", and links into a split file (or within it) are pointed at the piece
+// holding their target (relink), so the reader finds every spot by path as before.
+// Only for files of SPLIT_WORDS words or more (a whole book or a part of one, not a long chapter); the checks (book-check.js) always weigh the file as it came.
+export const SPLIT_WORDS = 40000; // (a 34 000-word chapter of It is long, but one chapter: left alone)
+const MIN_PIECE = 600;
+const CONTAINERS = new Set(['body', 'div', 'section', 'article', 'main', 'aside', 'header', 'footer', 'nav', 'blockquote', 'figure']);
+const NUMBER_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|ett|två|tre|fyra|fem|sex|sju|åtta|nio|tio';
+const NUM = `(?:\\d{1,3}|[ivxlc]{1,7}|(?:${NUMBER_WORDS})(?:[\\s-](?:${NUMBER_WORDS}))?)`;
+// "Chapter 3", "Part Two: The Return", "Kapitel 4." (a name after it allowed); "3", "III.", "Twelve" alone; in a heading
+// also "1. Stockholm i fågelperspektiv", "IV: The Storm".
+const CHAPTER_WORD = new RegExp(`^(?:chapter|part|book|kapitel|kapitlet|del|bok|chapitre|capítulo|capitolo|hoofdstuk)\\s+${NUM}\\b\\.?(?:\\s*[:.–—-]?\\s*\\S.{0,80})?$`, 'iu');
+const BARE_NUMBER = new RegExp(`^${NUM}\\.?$`, 'iu');
+const NUMBERED_NAME = new RegExp(`^${NUM}\\s*[.:–—-]\\s+\\S.{0,80}$`, 'iu');
+const chapterHead = (label, heading) => CHAPTER_WORD.test(label) || BARE_NUMBER.test(label) || (heading && NUMBERED_NAME.test(label));
+const wordsIn = (html) => (String(html).replace(/<[^>]+>/g, ' ').match(/[\p{L}\p{N}]+/gu) || []).length;
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function splitEpub(e, { minWords = SPLIT_WORDS } = {}) {
+  if (!e?.zip || !e.chapters?.length) return e;
+  const own = (e.ownContents ?? e.contents.length) > 1;
+  const pieces = []; // { path, file, title, xhtml?, start }
+  const mapped = new Map(); // file index → [{ piece, from }] (body offsets where each piece starts)
+  for (const [i, c] of e.chapters.entries()) {
+    const xhtml = e.zip.text(c.path) || '';
+    const open = xhtml.match(/<body\b[^>]*>/i);
+    const close = xhtml.search(/<\/body>/i);
+    const keep = () => { mapped.set(i, [{ piece: pieces.length, from: 0 }]); pieces.push({ ...c, file: c.path }); };
+    if (!open || close < 0) { keep(); continue; }
+    const b0 = open.index + open[0].length;
+    const body = xhtml.slice(b0, close);
+    if (wordsIn(body) < minWords) { keep(); continue; }
+    // Where to cut: the book's own contents entries into this file, else its chapter headings.
+    let cuts = [];
+    if (own) {
+      for (const t of e.contents) {
+        if (t.chapter !== i || !t.frag) continue;
+        const at = body.search(new RegExp(`<[a-z][^>]*\\bid\\s*=\\s*["']${escapeRe(t.frag)}["']`, 'i'));
+        if (at > 0) cuts.push({ at, label: t.label });
+      }
+    }
+    if (cuts.length < 2) {
+      cuts = [];
+      for (const m of body.matchAll(/<(h[1-4]|p|div)\b[^>]*>([\s\S]{0,400}?)<\/\1>/gi)) {
+        const label = decodeEntities(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+        if (label && label.length <= 90 && m.index > 0 && chapterHead(label, /^h/i.test(m[1]))) cuts.push({ at: m.index, label });
+      }
+      if (cuts.length < 3) cuts = []; // a stray "II" in the text is no chapter list
+      cuts.heads = true;
+    }
+    // Inline spots (an <a id> inside a paragraph) cut before their paragraph: the tags open at each cut.
+    cuts.sort((a, b) => a.at - b.at);
+    const tags = [...body.matchAll(/<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)\b[^>]*?(\/?)>/g)];
+    const stack = [];
+    let k = 0;
+    const at = [];
+    for (const cut of cuts) {
+      while (k < tags.length && tags[k].index < cut.at) {
+        const [all, end, name, self] = tags[k];
+        k++;
+        if (all.startsWith('<!--') || self || VOID.has(String(name).toLowerCase())) continue;
+        const n = name.toLowerCase();
+        if (end) { const j = stack.map((s) => s.name).lastIndexOf(n); if (j >= 0) stack.length = j; } else stack.push({ name: n, tag: all, at: tags[k - 1].index });
+      }
+      const inner = stack.findIndex((s) => !CONTAINERS.has(s.name));
+      const where = inner >= 0 ? stack[inner].at : cut.at;
+      const opened = (inner >= 0 ? stack.slice(0, inner) : stack).map((s) => ({ ...s }));
+      if (where > 0 && (!at.length || where > at.at(-1).at)) at.push({ at: where, label: cut.label, opened });
+    }
+    // Bits too short to be a chapter join the next one (the last one joins the one before).
+    let list = [{ at: 0, label: c.title, opened: [] }, ...at];
+    const sizeOf = (j) => wordsIn(body.slice(list[j].at, list[j + 1]?.at ?? body.length));
+    for (let j = 0; j < list.length;) {
+      if (list.length > 1 && sizeOf(j) < MIN_PIECE) {
+        if (j < list.length - 1) { list[j + 1] = { ...list[j + 1], at: list[j].at, opened: list[j].opened, label: list[j + 1].label }; list.splice(j, 1); }
+        else { list.splice(j, 1); }
+        continue;
+      }
+      j++;
+    }
+    if (list.length < (cuts.heads ? 3 : 2)) { keep(); continue; }
+    const head = xhtml.slice(0, b0);
+    const ids = new RegExp('\\sid\\s*=\\s*("[^"]*"|\'[^\']*\')', 'gi');
+    const parts = [];
+    list.forEach((p, j) => {
+      const to = list[j + 1]?.at ?? body.length;
+      const closing = (list[j + 1]?.opened || []).slice().reverse().map((s) => `</${s.name}>`).join('');
+      const reopen = p.opened.map((s) => s.tag.replace(ids, '')).join('');
+      parts.push({ piece: pieces.length, from: p.at });
+      pieces.push({
+        path: j ? `${c.path}~${j}` : c.path, file: c.path, title: j ? p.label || null : c.title || p.label || null,
+        xhtml: `${head}${reopen}${body.slice(p.at, to)}${closing}</body></html>`,
+      });
+    });
+    mapped.set(i, parts);
+  }
+  if (pieces.length === e.chapters.length) return e;
+  // Which piece holds a spot: (file index, id) → piece index.
+  const offsets = new Map(); // file index → body text, for finding ids
+  const bodyOf = (i) => {
+    if (!offsets.has(i)) { const x = e.zip.text(e.chapters[i].path) || ''; offsets.set(i, x.slice((x.match(/<body\b[^>]*>/i)?.index ?? 0) + (x.match(/<body\b[^>]*>/i)?.[0].length ?? 0))); }
+    return offsets.get(i);
+  };
+  const pieceAt = (i, frag) => {
+    const list = mapped.get(i);
+    if (!list || list.length === 1 || !frag) return list?.[0].piece ?? null;
+    const where = bodyOf(i).search(new RegExp(`<[a-z][^>]*\\bid\\s*=\\s*["']${escapeRe(frag)}["']`, 'i'));
+    if (where < 0) return list[0].piece;
+    return list.filter((p) => p.from <= where).at(-1)?.piece ?? list[0].piece;
+  };
+  const fileIndex = new Map(e.chapters.map((c, i) => [c.path, i]));
+  const contents = e.contents.map((t) => ({ ...t, chapter: pieceAt(t.chapter, t.frag) }));
+  // A piece's name: its chapter's, not the part's it opens with ("Chapter 1", not "Part One" above it).
+  const nameOf = (j) => {
+    const all = contents.filter((t) => t.chapter === j);
+    const named = all.filter((t) => !/^\s*\d+\s*$/.test(t.label)); // (Litteraturbanken lists its page numbers too)
+    // the last of the deepest: earlier ones were too short to stand alone
+    return (named.length ? named : all).reduce((a, t) => (!a || t.depth >= a.depth ? t : a), null)?.label;
+  };
+  const chapters = pieces.map((p, j) => ({ path: p.path, file: p.file, title: (p.xhtml ? nameOf(j) : contents.find((t) => t.chapter === j)?.label) || p.title || null, size: p.xhtml ? p.xhtml.length : p.size }));
+  const virtual = new Map(pieces.filter((p) => p.xhtml).map((p) => [p.path, p.xhtml]));
+  const zip = { ...e.zip, has: (n) => virtual.has(n) || e.zip.has(n), size: (n) => (virtual.has(n) ? virtual.get(n).length : e.zip.size(n)), text: (n) => (virtual.has(n) ? virtual.get(n) : e.zip.text(n)) };
+  // Links: "chapter.xhtml#spot" (or "#spot" inside the file) → the piece holding the spot, relative to the piece's file.
+  const relink = (html, from) => String(html).replace(/(\shref\s*=\s*)(["'])([^"']*)\2/gi, (all, pre, q, href) => {
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return all;
+    const [p, frag] = href.split('#');
+    const target = p ? joinPath(path.posix.dirname(from) === '.' ? '' : path.posix.dirname(from), p) : from;
+    const i = fileIndex.get(target);
+    if (i == null || !frag || (mapped.get(i)?.length ?? 1) < 2) return all;
+    const j = pieceAt(i, decodeURIComponentSafe(frag));
+    const to = pieces[j]?.path;
+    if (!to || (to === target && p)) return all;
+    const dir = path.posix.dirname(from) === '.' ? '' : path.posix.dirname(from);
+    return `${pre}${q}${path.posix.relative(dir || '.', to)}#${frag}${q}`;
+  });
+  return { ...e, chapters, contents, bodyStart: e.bodyStart == null ? null : pieceAt(e.bodyStart, null), zip, relink, split: true, files: e.chapters };
+}

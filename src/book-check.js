@@ -7,7 +7,9 @@
 // A PDF has no reliable title/author fields, so its first pages are read instead (tools/pdf-peek.py), and a PDF with
 // no text at all (scanned pages) only does when nothing better turns up (soft).
 // checkMeta / checkPdf → { ok, why, soft? }: why is a short plain reason, kept in the log when a copy is refused.
+import path from 'node:path';
 import * as catalogue from './book-catalogue.js';
+import { decodeEntities, joinPath } from './book-files.js';
 
 // Common short words per language: the text's language is the one whose words it uses most.
 const STOP = {
@@ -69,6 +71,66 @@ export function epubParts(e) {
   return out;
 }
 export const epubText = (e) => epubParts(e).join(' ');
+
+// How well made a copy is, apart from which book it is (a parsed EPUB, book-files.js parseEpub, unsplit): the signs of
+// a careless conversion that make a book hard to read, each one a short plain problem. LibGen's Hunger Games came
+// with its pictures missing and a three-entry contents; its Norwegian Wood broke paragraphs at every page end and
+// kept the printed line-end hyphens ("three- story").
+//   - pictures the text shows that aren't in the file (3 or more, and a fifth of them);
+//   - a chapter of 60 000+ words in a book of three files or fewer (the whole book on one page), unless the book's own
+//     contents points into it three times or more (Gutenberg's and Planet eBook's one-file classics: cut there to read);
+//   - a contents list of two entries or fewer in a 30 000+ word book (its own list: headings standing in don't count);
+//   - paragraphs cut mid-sentence: a long paragraph ending without punctuation and the next starting in lower case,
+//     for 4 % of them or more (poems' short lines don't count);
+//   - printed line-end hyphens left in ("three- story"), 2 or more per 10 000 words (and 15 or more);
+//   - characters lost in conversion (U+FFFD), 10 or more.
+// → { problems: [why…], words }: no problems is a good copy.
+const BREAK_LONG = 25; // words a paragraph needs before its missing full stop counts
+export function copyQuality(e, { budget = 8e6 } = {}) {
+  const problems = [];
+  if (!e?.zip || !e.chapters?.length) return { problems, words: 0 };
+  let refs = 0, missing = 0, paras = 0, cut = 0, hyphens = 0, lost = 0, words = 0, biggest = 0, big = -1;
+  for (const [i, c] of e.chapters.entries()) {
+    const raw = e.zip.text(c.path) || '';
+    budget -= raw.length;
+    const dir = path.posix.dirname(c.path) === '.' ? '' : path.posix.dirname(c.path);
+    for (const m of raw.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']|<image\b[^>]*?\bhref\s*=\s*["']([^"']+)["']/gi)) {
+      const ref = (m[1] || m[2] || '').split('#')[0];
+      if (!ref || /^(?:data|https?):/i.test(ref)) continue;
+      refs++;
+      const at = joinPath(dir, ref);
+      if (at && !e.zip.has(at)) missing++;
+    }
+    lost += (raw.match(/\uFFFD|(?<=\s)\?(?=\d)/g) || []).length; // (a "?" before a number: a £ or € that didn't survive)
+    const body = raw.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? raw;
+    const text = body.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ');
+    const n = wordCount(text);
+    words += n;
+    if (n > biggest) { biggest = n; big = i; }
+    hyphens += (text.match(/\p{Ll}{2,}- (?!(?:and|or|nor|to|und|och|et|y|e|o)\b)\p{Ll}{2,}/gu) || []).length;
+    let prev = null;
+    for (const p of body.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)) {
+      const t = decodeEntities(p[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+      if (!t) continue;
+      if (prev && wordCount(prev) >= BREAK_LONG) {
+        paras++;
+        if (/[\p{L},-]$/u.test(prev) && /^\p{Ll}/u.test(t)) cut++;
+      }
+      prev = t;
+    }
+    if (budget < 0) break;
+  }
+  if (missing >= 3 && missing >= refs * 0.2) problems.push(`${missing} of its ${refs} pictures are missing`);
+  const own = e.ownContents ?? e.contents?.length ?? 0;
+  // (one that the book's own contents points into three times or more is cut there for reading: books.js splits it)
+  const anchored = own > 1 ? (e.contents || []).filter((t) => t.chapter === big && t.frag).length : 0;
+  if (e.chapters.length <= 3 && biggest >= 60000 && anchored < 3) problems.push(`${Math.round(biggest / 1000)}k words on one page`);
+  if (words >= 30000 && own <= 2) problems.push(own ? `its contents list has ${own} ${own === 1 ? 'entry' : 'entries'}` : 'it has no contents list');
+  if (paras >= 50 && cut / paras >= 0.04) problems.push(`${Math.round((cut / paras) * 100)} % of its paragraphs break off mid-sentence`);
+  if (hyphens >= 15 && (hyphens / words) * 10000 >= 2) problems.push(`${hyphens} printed line-end hyphens ("three- story")`);
+  if (lost >= 10) problems.push(`${lost} characters lost in conversion`);
+  return { problems, words, stats: { refs, missing, paras, cut, hyphens, lost, biggest, own } };
+}
 // How much of a book is the same text again (a "bilingual" Little Prince that was the English twice): the share of
 // words in chapters whose opening already came earlier.
 export function repeatedShare(parts) {
@@ -144,6 +206,9 @@ export async function checkMeta(meta, book, lang = 'eng', { lookup = catalogue.w
   // The wrong language: clearly another language's words, all through it or for a good part of it.
   const wrong = meta.text != null ? wrongLanguage(meta.text, lang) : null;
   if (wrong) return { ok: false, ...wrong };
+  // The book, but carelessly made (copyQuality): only when nothing cleaner turns up, the fewest problems first.
+  const poor = meta.quality?.problems || [];
+  if (poor.length) return { ok: false, soft: true, poor: true, problems: poor, why: `a poor copy: ${poor.join('; ')}` };
   return { ok: true, why: isbnSays === 'same' ? 'ISBN matches' : 'title and author match' };
 }
 

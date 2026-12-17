@@ -22,10 +22,10 @@ import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat, typesetSources } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
-import { checkMeta, checkPdf, epubParts } from './book-check.js';
+import { checkMeta, checkPdf, copyQuality, epubParts, epubText, textLanguage, wordCount } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
-import { parseEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
+import { parseEpub, splitEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { chapterPositions } from '../public/book-contents.js';
 import { cleanChapter } from './book-clean.js';
 import { shrink } from './manga.js';
@@ -53,7 +53,11 @@ const canDelete = (user, row) => Boolean(user?.id) && shelfIds(user).has(row.id)
 // without a leading "SUMMARY:" some files carry.
 export const blurbOf = (s) => {
   const t = String(s || '').trim().replace(/^summary\s*:\s*/i, '');
-  return /^format\s*:\s*\w+\s*\|/i.test(t) ? '' : t;
+  if (/^format\s*:\s*\w+\s*\|/i.test(t)) return '';
+  // A store's review pasted in for a blurb ("Amazon.com Review", "From Publishers Weekly", "Starred Review"): what a
+  // critic thought, not what the book is about (library sweep 12-17).
+  if (/^(?:<[^>]+>\s*)*(?:from\s+)?(?:amazon\.com\s+review|amazon\s+review|publishers\s+weekly|kirkus(?:\s+reviews?)?|library\s+journal|school\s+library\s+journal|booklist|starred\s+review|editorial\s+reviews?)\b/i.test(t)) return '';
+  return t;
 };
 
 // ---------- database ----------
@@ -75,7 +79,7 @@ const db = () => {
       CREATE INDEX IF NOT EXISTS book_progress_recent ON book_progress (user_id, at);`);
     // Added later: the Open Library work it is, its rating, and the series it belongs to (meta_at: looked up when).
     const have = new Set(d.prepare('PRAGMA table_info(books)').all().map((c) => c.name));
-    for (const [col, type] of [['ol_id', 'TEXT'], ['rating', 'REAL'], ['rating_count', 'INTEGER'], ['series', 'TEXT'], ['series_pos', 'REAL'], ['meta_at', 'INTEGER']]) {
+    for (const [col, type] of [['ol_id', 'TEXT'], ['rating', 'REAL'], ['rating_count', 'INTEGER'], ['series', 'TEXT'], ['series_pos', 'REAL'], ['meta_at', 'INTEGER'], ['quality', 'TEXT'], ['split', 'INTEGER']]) {
       if (!have.has(col)) d.exec(`ALTER TABLE books ADD COLUMN ${col} ${type}`);
     }
     // 2026-12-14: covers come from Apple Books first now (book-art.js): make every library cover again, once.
@@ -90,6 +94,11 @@ const db = () => {
     // The exact spot (2026-12-16): a character offset into the chapter's text, so a place survives other screen sizes,
     // fonts and devices (pos, 0-1 down the chapter, stays for older readers and the percent).
     if (!d.prepare('PRAGMA table_info(book_progress)').all().some((c) => c.name === 'char_at')) d.exec('ALTER TABLE book_progress ADD COLUMN char_at INTEGER');
+    // Copies refused (2026-12-17), so the same file isn't fetched and weighed again: "sha1:<file>|<work>|<lang>" and
+    // "id:<source>|<id>|<work>|<lang>" → why, and whether only as poor (soft: kept as a last resort) or for good.
+    // (words: how long that copy was, when it was the book: a later copy far shorter is one volume or an excerpt)
+    d.exec(`CREATE TABLE IF NOT EXISTS book_rejects (key TEXT PRIMARY KEY, why TEXT NOT NULL, soft INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, words INTEGER)`);
+    if (!d.prepare('PRAGMA table_info(book_rejects)').all().some((c) => c.name === 'words')) d.exec('ALTER TABLE book_rejects ADD COLUMN words INTEGER');
     d.exec(`CREATE TABLE IF NOT EXISTS book_bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, book_id INTEGER NOT NULL,
         chapter INTEGER NOT NULL, char_at INTEGER NOT NULL DEFAULT 0, percent REAL NOT NULL DEFAULT 0, snippet TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS book_bookmarks_user ON book_bookmarks (user_id, book_id);`);
@@ -142,6 +151,7 @@ export function initBooks({ cacheDir } = {}) {
   db(); // the tables, now: not in the middle of someone's first read (or an owner's View as)
   const { dir } = booksConfig();
   try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { lastScan.error = e.message; return; }
+  clearLeftovers(dir);
   scanSoon(1000);
   try {
     watcher = fs.watch(dir, { recursive: true }, (event, name) => {
@@ -151,8 +161,23 @@ export function initBooks({ cacheDir } = {}) {
     watcher.on('error', () => { watcher = null; });
   } catch { watcher = null; /* no recursive watch here: the 15-minute scan still finds everything */ }
   setInterval(() => scanSoon(0), 15 * MIN).unref();
-  setTimeout(() => catalogue.warm(), 20000).unref(); // Discover's front page, ready before the first visitor
+  // Discover's front page, ready before the first visitor (BOOKS_WARM=off: not for a test server, which would ask
+  // Open Library for a front page's worth of books and writers every time it starts)
+  if (process.env.BOOKS_WARM !== 'off') setTimeout(() => catalogue.warm(), 20000).unref();
   setTimeout(() => queueMeta(), 30000).unref();
+}
+// Half-written files from a stop mid-upload, mid-download or mid-conversion (.incoming/*.part, .converting/*.epub)
+// are never picked up again: cleared at start. Only old ones, as a worker on the previous code may still be busy
+// with its own during a live update.
+export function clearLeftovers(dir = booksConfig().dir, olderThan = 6 * HOUR) {
+  for (const sub of ['.incoming', '.converting']) {
+    let names = [];
+    try { names = fs.readdirSync(path.join(dir, sub)); } catch { continue; }
+    for (const n of names) {
+      const f = path.join(dir, sub, n);
+      try { const st = fs.statSync(f); if (st.isFile() && Date.now() - st.mtimeMs > olderThan) fs.rmSync(f, { force: true }); } catch { /* gone already */ }
+    }
+  }
 }
 function scanSoon(ms) {
   clearTimeout(scanTimer);
@@ -181,6 +206,12 @@ export function scan() {
     const { dir } = booksConfig();
     const files = await walk(dir);
     const rows = new Map(db().prepare('SELECT id, path, size, mtime, title, format FROM books').all().map((r) => [r.path, r]));
+    // Not one file where the library has books: the folder is gone or empty (a disk that didn't mount, a share that
+    // dropped). Forgetting them all would wipe everyone's places and shelves; wait for the folder to come back.
+    if (!files.length && rows.size) {
+      lastScan = { ...lastScan, at: Date.now(), error: `The Books folder (${dir}) is empty or missing; the library is kept until it's back.` };
+      return lastScan;
+    }
     const fresh = [];
     let busy = false;
     for (const rel of files) {
@@ -210,6 +241,10 @@ export function scan() {
       if (!f.row) added++;
     }
     for (const g of gone) forget(g.id);
+    // Books on nobody's shelf go to the owners: files found before the first owner signed in (a new server scans its
+    // folder before anyone has an account), or ones whose last reader's remove couldn't delete the file.
+    const orphans = db().prepare('SELECT id, added_at FROM books WHERE id NOT IN (SELECT book_id FROM book_shelf)').all();
+    for (const o of orphans.length ? ownerIds() : []) for (const b of orphans) db().prepare('INSERT OR IGNORE INTO book_shelf (user_id, book_id, added_at) VALUES (?, ?, ?)').run(o, b.id, b.added_at);
     const books = db().prepare('SELECT COUNT(*) AS n FROM books').get().n;
     lastScan = { at: Date.now(), books, added, removed: gone.length, duplicates: dupes, error: null };
     queueCovers();
@@ -262,7 +297,7 @@ export async function addFile(rel, extra = {}, st = null) {
   try {
     if (format === 'epub') {
       const e = parseEpub(await fsp.readFile(file));
-      meta = { title: e.title, authors: e.authors, description: e.description, language: e.language, parts: e.chapters.length, series: e.series, seriesIndex: e.seriesIndex };
+      meta = { title: e.title, authors: e.authors, description: e.description, language: bookLanguage(e.language, () => epubText(e)), parts: e.chapters.length, series: e.series, seriesIndex: e.seriesIndex };
     } else if (format === 'txt') {
       const t = parseText(await fsp.readFile(file));
       meta = { title: t.title, authors: t.authors, description: '', language: null, parts: t.chapters.length };
@@ -309,6 +344,27 @@ export async function addFile(rel, extra = {}, st = null) {
   if (row.format === 'pdf' && !row.broken) queueConvert();
   return row;
 }
+
+// The language a book is in, as the reader's lang attribute wants it ("en", "sv-SE"): the file's own word for it with
+// a three-letter code shortened ("eng" → "en"), unless its text plainly reads as another language. Files from book
+// sources say odd things (a Philosopher's Stone that called itself "inh", Ingush): read aloud then found no voice.
+// text: a function giving the book's text, asked only when needed.
+export function bookLanguage(declared, text = null) {
+  let code = String(declared || '').trim().toLowerCase().replace(/_/g, '-');
+  // (not a language: "und" undetermined, "mul" several, "zxx" no text, "mis" uncoded; Catching Fire came as "UND")
+  if (!/^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/.test(code) || /^(?:und|mul|zxx|mis)(?:-|$)/.test(code)) code = '';
+  const [first, ...rest] = code.split('-');
+  if (first.length === 3 && catalogue.LANGS[first]) code = [catalogue.LANGS[first], ...rest].join('-');
+  const primary = code.split('-')[0];
+  let t = null;
+  try { t = typeof text === 'function' ? textLanguage(text()) : null; } catch { t = null; }
+  const seen = t && t.share > 0.1 && t.share > 2 * t.runnerUp ? catalogue.LANGS[t.lang] : null;
+  // The text only knows a handful of languages by their small words: a Norwegian or Danish book (which reads a lot
+  // like Swedish) keeps what it says it is; a missing, odd or plainly wrong one gives way to what the text reads as.
+  if (seen && seen !== primary && !(OTHER_LANGS.has(primary))) return seen;
+  return code || null;
+}
+const OTHER_LANGS = new Set([...Object.values(catalogue.LANGS), 'nb', 'nn', 'is', 'fo'].filter((l) => !['en', 'sv', 'de', 'fr', 'es', 'it', 'pt', 'nl'].includes(l)));
 
 // ---------- PDF → EPUB ----------
 // PDFs read badly on a phone (fixed pages, no font size, no place kept), so with BOOKS_PDF_PYTHON set every text PDF
@@ -393,7 +449,11 @@ export function queueMeta() {
           const clean = named ? row.title.replace(/\s*[([][^()[\]]*[)\]]\s*$/, '') : row.title;
           hit = await catalogue.lookup(clean, authorsOf(row)[0] || '');
         }
-      } catch { hit = null; }
+      } catch (e) {
+        // Open Library down: try again later, not "looked up, nothing found" for good.
+        if (e?.status === 503 || e?.status === 502) { setTimeout(() => queueMeta(), 15 * MIN).unref?.(); break; }
+        hit = null;
+      }
       const now = Date.now();
       if (hit) {
         db().prepare(`UPDATE books SET ol_id = ?, rating = ?, rating_count = ?, meta_at = ?,
@@ -445,7 +505,7 @@ async function makeCover(row) {
   }
   if (!img && row.cover_url) img = await fetchImage(row.cover_url);
   const cfg = booksConfig();
-  if (!img && cfg.lookup && !row.looked) {
+  if (!img && cfg.lookup && !row.looked && !catalogue.olStatus().down) { // Open Library down: asked another time
     db().prepare('UPDATE books SET looked = 1 WHERE id = ?').run(row.id);
     const hit = await metadataSource(cfg).lookup(row.title, authorsOf(row)[0] || '').catch(() => null);
     if (hit) {
@@ -470,7 +530,7 @@ export function cover(res, id) {
   let size;
   try { size = fs.statSync(file).size; } catch { throw fail(404, 'No cover.'); }
   res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': size, 'Cache-Control': 'private, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff' });
-  fs.createReadStream(file).pipe(res);
+  send(fs.createReadStream(file), res);
 }
 
 // ---------- reading ----------
@@ -481,13 +541,27 @@ async function load(row) {
   const hit = parsed.get(row.id);
   if (hit && hit.mtime === row.mtime) { parsed.delete(row.id); parsed.set(row.id, hit); return hit.book; }
   const buf = await fsp.readFile(abs(row.path)).catch(() => { throw fail(404, 'That book’s file isn’t in the Books folder any more.'); });
-  const book = row.format === 'epub' ? parseEpub(buf) : row.format === 'txt' ? parseText(buf) : null;
+  let book = row.format === 'epub' ? parseEpub(buf) : row.format === 'txt' ? parseText(buf) : null;
   if (!book) throw fail(400, 'PDFs open in the PDF viewer.');
+  if (row.format === 'epub' && splitWanted(row)) book = splitEpub(book);
+  if (row.parts !== book.chapters.length) { db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id); row.parts = book.chapters.length; }
   parsed.set(row.id, { mtime: row.mtime, book });
   while (parsed.size > 4) parsed.delete(parsed.keys().next().value);
   return book;
 }
 const epubOf = (row) => load(row);
+// Many chapters in one file open as pieces (book-files.js splitEpub). Decided once per book, the first time it opens,
+// and only when nobody has a place, bookmark or highlight in it yet: those count chapters of the file as it came, and
+// would land on other text. (A change to how books are cut must keep the old cut for books already cut: places.)
+function splitWanted(row) {
+  if (row.split != null) return row.split === 1;
+  const used = db().prepare('SELECT 1 FROM book_progress WHERE book_id = ? UNION ALL SELECT 1 FROM book_bookmarks WHERE book_id = ? LIMIT 1').get(row.id, row.id)
+    || (() => { try { return db().prepare("SELECT 1 FROM read_marks WHERE kind = 'book' AND item_id = ? LIMIT 1").get(row.id); } catch { return null; } })();
+  const split = used ? 0 : 1;
+  db().prepare('UPDATE books SET split = ? WHERE id = ? AND split IS NULL').run(split, row.id);
+  row.split = split;
+  return split === 1;
+}
 function contentsOf(book, words = []) {
   if (book.zip) {
     book.entryWords ||= contentsWords(book.zip, book.chapters, book.contents);
@@ -556,7 +630,7 @@ const coverUrl = (row) => (row.has_cover > 0 ? `/api/books/cover/${row.id}?v=${r
 const progressOf = (userId, bookId) => db().prepare('SELECT chapter, pos, char_at AS offset, percent, done, at, furthest FROM book_progress WHERE user_id = ? AND book_id = ?').get(userId, bookId) || null;
 const card = (row, user, prog = undefined) => ({
   id: row.id, title: row.title, authors: authorsOf(row), format: row.format, cover: coverUrl(row), size: row.size, added: row.added_at,
-  parts: row.parts, broken: Boolean(row.broken), source: row.source || null,
+  parts: row.parts, broken: Boolean(row.broken), source: row.source || null, poorCopy: row.quality || null,
   rating: row.rating || null, ratings: row.rating_count || 0, series: row.series || null, seriesPos: row.series_pos ?? null, olId: row.ol_id || null,
   progress: prog === undefined ? progressOf(user.id, row.id) : prog,
 });
@@ -570,10 +644,12 @@ export function library(user) {
   return { books, reading, canUpload: canUpload(user), maxBytes: booksConfig().maxBytes, source: { name: src.name, label: src.label }, scan: { at: lastScan.at, error: lastScan.error ? 'The Books folder couldn’t be read.' : null } };
 }
 
+const langChecked = new Set(); // book ids whose language details() has looked at since the start
 export async function details(user, id) {
   const row = mustGet(id);
   // The same blurb everywhere when one is found (book-blurbs.js: Standard Ebooks, Wikipedia, Apple Books), else the file's own.
-  const better = await findBlurb(row.title, authorsOf(row)[0] || '', row.language || 'en').catch(() => null);
+  // At most a few seconds: the reader asks for this too, and it doesn't wait on a blurb (the lookup carries on for next time).
+  const better = await findBlurb(row.title, authorsOf(row)[0] || '', row.language || 'en', { wait: 3000 }).catch(() => null);
   const out = { ...card(row, user), description: better || row.description, language: row.language, canDelete: canDelete(user, row), chapters: [], contents: [] };
   if (row.format === 'pdf' || row.broken) return out;
   const book = await load(row);
@@ -582,7 +658,13 @@ export async function details(user, id) {
   out.chapters = book.chapters.map((c, i) => ({ title: c.title || null, size: c.size || 0, path: c.path || `#${i}`, words: words[i] ?? null }));
   out.contents = contentsOf(book, words);
   if (row.format === 'epub') out.bodyStart = book.bodyStart ?? null;
-  if (row.parts !== book.chapters.length) db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id);
+  out.parts = book.chapters.length; // (load() keeps the row's count in step: a cut book has more)
+  // Books added before languages were checked ("inh", "eng"): put right once, when someone opens them.
+  if (row.format === 'epub' && !langChecked.has(row.id)) {
+    langChecked.add(row.id);
+    const lang = bookLanguage(row.language, () => epubText(book));
+    if (lang !== row.language) { db().prepare('UPDATE books SET language = ? WHERE id = ?').run(lang, row.id); out.language = lang; }
+  }
   return out;
 }
 
@@ -593,21 +675,22 @@ export async function chapter(user, id, n) {
   const c = book.chapters[n];
   if (row.format === 'txt') return { n, total: book.chapters.length, title: c.title, base: '', html: textChapterHtml(c.text) };
   const html = tidyChapter(row, book, n);
-  return { n, total: book.chapters.length, title: c.title, base: c.path, html };
+  return { n, total: book.chapters.length, title: c.title, base: c.file || c.path, html };
 }
 // A chapter as the reader gets it: the book's classes as safe inline styles (lists, centred lines, small caps) and its
 // messy markup tidied (book-clean.js: fake indents, "--", empty paragraphs as breaks, plain-text chapter numbers).
 // Done once per chapter and kept (the last few hundred chapters), keyed on the file's mtime.
 const tidied = new Map();
 function tidyChapter(row, book, n) {
-  const key = `${row.id}:${row.mtime}:${n}`;
+  const key = `${row.id}:${row.mtime}:${book.split ? 's' : ''}${n}`;
   const hit = tidied.get(key);
   if (hit != null) { tidied.delete(key); tidied.set(key, hit); return hit; }
   const c = book.chapters[n];
   const xhtml = book.zip.text(c.path) || '';
   book.styleCache = book.styleCache || new Map();
   const label = (book.contents || []).find((t) => t.chapter === n)?.label || c.title || '';
-  const html = cleanChapter(inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.path, xhtml, book.styleCache)), { label, source: row.source });
+  let html = cleanChapter(inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.file || c.path, xhtml, book.styleCache)), { label, source: row.source });
+  if (book.relink) html = book.relink(html, c.file || c.path); // links into a cut file: to the piece holding the spot
   tidied.set(key, html);
   while (tidied.size > 400) tidied.delete(tidied.keys().next().value);
   return html;
@@ -651,18 +734,32 @@ export function file(req, res, id, { download = false } = {}) {
     if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
     res.writeHead(206, { ...h, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
     if (req.method === 'HEAD') return res.end();
-    return fs.createReadStream(f, { start, end }).pipe(res);
+    return send(fs.createReadStream(f, { start, end }), res);
   }
   res.writeHead(200, { ...h, 'Content-Length': size });
   if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(f).pipe(res);
+  send(fs.createReadStream(f), res);
+}
+// A file streamed out: one that vanishes or can't be read halfway (a remove, a re-download, a disk error) ends this
+// answer, never the server (an unhandled stream error would take the whole process down).
+function send(stream, res) {
+  stream.on('error', () => res.destroy());
+  res.on('close', () => stream.destroy());
+  stream.pipe(res);
 }
 
 // Someone's place: chapter, how far down it (0-1) and the whole book's percent. Returns what to log, if anything.
 // offset: characters into the chapter's text (the exact spot). A book is only Finished when the reader says so
 // (finished: true: paged through to the end, or the Finished button), never from a percent: a jump to the last page
 // (contents, read aloud, a misclick) used to finish books by accident (ebi 2026-12-16).
-export function progress(user, id, { chapter: ch, pos, percent, offset, finished: said }) {
+//
+// base (optional): the place's `at` as this device last loaded or saved it. A save on an older base than the stored
+// place (a phone left open on chapter 3 while the laptop read on to chapter 9) is refused: { ok: false, stale: true,
+// progress } with the place as stored, and nothing moves (a Finished still counts). Old clients send no base and
+// always save. Every answer carries `at`, the base for the next save.
+// Reading a book that isn't in your library (opened from Activity, a friend's shelf, a link) puts it there once you
+// read past the opening (another chapter, or 2 % in), the way room guests get the film: shelved: true.
+export function progress(user, id, { chapter: ch, pos, percent, offset, finished: said, base }) {
   const row = mustGet(id);
   const c = Math.max(0, Math.min(Math.max(0, (row.parts || 1) - 1), Math.floor(Number(ch) || 0)));
   const p = Math.max(0, Math.min(1, Number(pos) || 0));
@@ -670,14 +767,27 @@ export function progress(user, id, { chapter: ch, pos, percent, offset, finished
   const off = Number.isInteger(offset) && offset >= 0 && offset < 1e8 ? offset : null;
   const done = said === true ? 1 : 0;
   const before = progressOf(user.id, row.id);
+  const b = Number(base);
+  if (before && base != null && base !== '' && Number.isFinite(b) && before.at > b) {
+    const finished = Boolean(done) && !before.done;
+    if (finished) {
+      db().prepare('UPDATE book_progress SET done = 1 WHERE user_id = ? AND book_id = ?').run(user.id, row.id);
+      markDone(user, 'book', row.id, row.title);
+    }
+    const now = progressOf(user.id, row.id);
+    return { ok: false, stale: true, id: row.id, done: Boolean(now.done), at: now.at, progress: now, log: null, finished: finished ? row.title : null, now: null };
+  }
+  const at = Math.max(Date.now(), (before?.at || 0) + 1);
   db().prepare(`INSERT INTO book_progress (user_id, book_id, chapter, pos, percent, done, at, furthest, char_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, book_id) DO UPDATE SET chapter = excluded.chapter, pos = excluded.pos, percent = excluded.percent,
-      done = MAX(done, excluded.done), at = excluded.at, furthest = MAX(furthest, excluded.furthest), char_at = excluded.char_at`).run(user.id, row.id, c, p, pct, done, Date.now(), c, off);
+      done = MAX(done, excluded.done), at = excluded.at, furthest = MAX(furthest, excluded.furthest), char_at = excluded.char_at`).run(user.id, row.id, c, p, pct, done, at, c, off);
   // Activity: one line per sitting (the first save after 6 quiet hours), and one when the book is finished.
   const sitting = !before || Date.now() - before.at > 6 * HOUR;
   const finished = Boolean(done) && !before?.done;
   if (finished) markDone(user, 'book', row.id, row.title);
-  return { ok: true, id: row.id, done: Boolean(done) || Boolean(before?.done), log: sitting ? row.title : null, finished: finished ? row.title : null,
+  const shelved = (c > 0 || pct >= 2) && !onShelf(user, row.id);
+  if (shelved) shelve(user.id, row.id);
+  return { ok: true, id: row.id, done: Boolean(done) || Boolean(before?.done), at, shelved, log: sitting ? row.title : null, finished: finished ? row.title : null,
     now: { title: row.title, chapter: c + 1, chapters: row.parts || 1, percent: pct } };
 }
 
@@ -788,6 +898,8 @@ export function remove(user, id) {
   const kept = db().prepare('SELECT COUNT(*) AS n FROM book_shelf WHERE book_id = ?').get(row.id).n;
   if (kept) return { ok: true, title: row.title, kept: true };
   try { fs.unlinkSync(abs(row.path)); } catch (e) { if (e.code !== 'ENOENT') throw fail(500, 'Couldn’t delete that file.'); }
+  // A PDF turned EPUB left its PDF in .pdf-originals (same folder and name): it goes with the book.
+  if (row.format === 'epub') fs.rm(path.join(booksConfig().dir, '.pdf-originals', row.path.replace(/\.epub$/i, '.pdf')), { force: true }, () => {});
   forget(row.id);
   return { ok: true, title: row.title };
 }
@@ -918,17 +1030,29 @@ export function addFromSource(user, id) {
 }
 // The source's file for its own id, saved in BOOKS_DIR/<source name> (once, however many ask at the same time).
 // extra: what's already known about the book (Discover's catalogue), over what the source says.
-function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), verify = null) {
+// verify: checks the downloaded file first (book-check.js), refusing it with a 422 wrong_copy (soft: the right book in
+// poor shape, the error carries the download for a last resort); scope: "<work>|<lang>" the refusal is remembered for
+// (book_rejects: another book for this work isn't another book for every work); got: an earlier download to use.
+function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), { verify = null, scope = '', got: had = null } = {}) {
   const have = db().prepare('SELECT * FROM books WHERE source = ? AND source_id = ?').get(src.name, sid);
   if (have) return Promise.resolve(have);
   const key = `${src.name}|${sid}`;
   if (!adding.has(key)) {
     adding.set(key, (async () => {
-      const got = await src.downloadBook(sid, { maxBytes: booksConfig().maxBytes });
+      const got = had || await src.downloadBook(sid, { maxBytes: booksConfig().maxBytes });
       if (verify) {
-        const meta = await fileMeta(got.body);
-        const verdict = meta ? await verify(meta) : { ok: true };
-        if (!verdict.ok) throw Object.assign(fail(422, 'That copy is another book.'), { code: 'wrong_copy', why: verdict.why, soft: Boolean(verdict.soft) });
+        const sum = crypto.createHash('sha1').update(got.body).digest('hex');
+        // The same file refused before (another source's id for it, another mirror): the same answer, unweighed.
+        const known = rejected(`sha1:${sum}|${scope}`);
+        let verdict = known && !known.soft ? { ok: false, why: `${known.why} (the same file as before)` } : null;
+        if (!verdict) { const meta = await fileMeta(got.body); verdict = meta ? await verify(meta) : { ok: true }; }
+        if (!verdict.ok) {
+          for (const k of [`sha1:${sum}|${scope}`, `id:${src.name}|${sid}|${scope}`]) reject(k, verdict);
+          throw Object.assign(fail(422, 'That copy is another book.'), {
+            code: 'wrong_copy', why: verdict.why, soft: Boolean(verdict.soft), problems: verdict.problems?.length || (verdict.soft ? 1 : 0),
+            poor: Boolean(verdict.poor), got: verdict.soft ? got : null,
+          });
+        }
       }
       // Already in the library under another name (the source saved its own copy in the folder): use that one.
       const twin = await sameFile('', got.body.length, got.body);
@@ -957,13 +1081,25 @@ function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), verify = 
   return adding.get(key);
 }
 
+// How many words a downloaded file holds (fileMeta): an EPUB's (copyQuality reads it all), a PDF's from its pages.
+function metaWords(meta) {
+  if (meta?.kind === 'epub') return meta.quality?.words || wordCount(meta.text || '');
+  const p = meta?.peek;
+  if (!p?.text) return 0;
+  const words = wordCount(p.text);
+  return p.read && p.pages > p.read ? Math.round((words / p.read) * p.pages) : words;
+}
 // What a downloaded file says it is, for book-check.js: an EPUB's title, authors, ISBNs and text, or a PDF's first
 // pages and text (tools/pdf-peek.py, with the PDF converter's Python). null when it can't tell.
 const PEEK = new URL('../tools/pdf-peek.py', import.meta.url).pathname;
 export async function fileMeta(buf) {
   try {
     const kind = sniffFormat(buf.subarray(0, 8192));
-    if (kind === 'epub') { const e = parseEpub(buf); const parts = epubParts(e); return { kind, title: e.title, authors: e.authors, isbns: e.isbns, images: e.images, parts, text: parts.join(' ') }; }
+    if (kind === 'epub') {
+      const e = parseEpub(buf);
+      const parts = epubParts(e);
+      return { kind, title: e.title, authors: e.authors, isbns: e.isbns, images: e.images, parts, text: parts.join(' '), quality: copyQuality(e) };
+    }
     const py = booksConfig().pdfPython;
     if (kind === 'pdf' && py) {
       await fsp.mkdir(tmpDir(), { recursive: true });
@@ -980,11 +1116,13 @@ export async function fileMeta(buf) {
 
 // Discover's covers, fetched here (the page only talks to Lilin) and shrunk once into CACHE_DIR/book-art.
 export async function art(res, u) {
-  if (!artOk.has(u)) throw fail(404, 'Not found.');
-  const name = crypto.createHash('sha1').update(u).digest('hex');
+  const name = crypto.createHash('sha1').update(String(u)).digest('hex');
   const f = artDir && path.join(artDir, `${name}.jpg`);
   let buf = null;
+  // Already shrunk (only covers Discover handed out ever are): served after a restart too, when the page still holds
+  // cards from before it and the list of handed-out covers starts empty.
   try { buf = f && fs.readFileSync(f); } catch { /* not yet */ }
+  if (!buf && !artOk.has(u)) throw fail(404, 'Not found.');
   if (!buf) {
     const img = await fetchImage(u);
     if (!img) throw fail(404, 'No cover.');
@@ -1034,16 +1172,34 @@ export async function catalogueBook(id, lang, user = null) {
 // Is there a copy of this catalogue book at the book source? Searches the source for its title and author and
 // picks the best match (book-catalogue.js pickCopy). Remembered for an hour, found or not.
 const copies = new Map(); // work id → { at, copy, pending }
-// Copies whose file turned out to be another book (source|id): never picked again while Lilin runs.
-const wrongCopies = new Set();
+export const forgetCopies = () => copies.clear(); // (tests: a source's list changed)
+// Copies set aside (source|id → until when): a file that turned out to be another book for as long as Lilin runs, one
+// that wouldn't download (a source down for a while, a mirror's 500) for half an hour, so a passing outage doesn't
+// cost that copy for good.
+const setAside = new Map();
+// Refusals remembered across restarts (book_rejects): for good when the file is another book, as poor (soft) when it
+// is the book in poor shape, so it's tried last next time.
+const rejected = (key) => db().prepare('SELECT why, soft FROM book_rejects WHERE key = ?').get(String(key).slice(0, 500)) || null;
+function reject(key, verdict) {
+  db().prepare(`INSERT INTO book_rejects (key, why, soft, at, words) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (key) DO UPDATE SET why = excluded.why, soft = MIN(soft, excluded.soft), at = excluded.at, words = excluded.words`)
+    .run(String(key).slice(0, 500), String(verdict.why || '').slice(0, 300), verdict.soft ? 1 : 0, Date.now(), verdict.poor && verdict.words ? verdict.words : null);
+}
+const wrongCopies = {
+  has: (k) => { const until = setAside.get(k); if (until && until < Date.now()) setAside.delete(k); return Boolean(until && until >= Date.now()); },
+  add: (k, ms = Infinity) => { setAside.set(k, Math.max(setAside.get(k) || 0, Date.now() + ms)); while (setAside.size > 2000) setAside.delete(setAside.keys().next().value); },
+};
 export async function findCopy(id, lang) {
   const src = activeSource();
   const wid = String(id || '');
   const l = catalogue.cleanLang(lang);
   const two = l === 'any' ? 'any' : catalogue.LANGS[l] || null; // what the book source is asked for: 'sv', or 'any'
-  if (!/^OL\d{1,12}W$/.test(wid)) throw fail(400, 'That isn’t a book from Discover.');
+  if (!/^OL\d{1,12}W$/.test(wid) && !catalogue.isGoogleId(wid)) throw fail(400, 'That isn’t a book from Discover.');
   const own = { name: src.name, label: src.label };
   const shelf = typesetSources();
+  // Set aside for now, or refused for good for this book (book_rejects); known: refused as poor, tried last.
+  const refused = (name, cid) => wrongCopies.has(`${name}|${cid}`) || rejected(`id:${name}|${cid}|${wid}|${l}`)?.soft === 0;
+  const poor = (name, cid) => rejected(`id:${name}|${cid}|${wid}|${l}`)?.soft === 1;
   const label = (c) => (c?.source === 'gutenberg' ? { name: 'gutenberg', label: 'Project Gutenberg' }
     : shelf.filter((x) => x.name === c?.source).map((x) => ({ name: x.name, label: x.label }))[0] || own);
   const hit = copies.get(`${src.name}|${wid}|${l}`);
@@ -1066,11 +1222,13 @@ export async function findCopy(id, lang) {
         const queries = local ? [...titles, surname] : [...titles.map((t) => `${t} ${surname}`.trim()), ...titles];
         const pool = new Map();
         for (const q of [...new Set(queries.filter(Boolean))]) {
-          const r = await ts.search(q).catch(() => null);
+          let down = false;
+          const r = await ts.search(q).catch(() => { down = true; return null; });
+          if (down) break; // not answering: its other searches would only wait out the same timeout
           for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
           if (!local && pool.size && catalogue.rankCopies([...pool.values()], book)[0]?.k < 10) break;
         }
-        const best = catalogue.rankCopies([...pool.values()].filter((x) => !wrongCopies.has(`${ts.name}|${x.id}`)), book)[0];
+        const best = catalogue.rankCopies([...pool.values()].filter((x) => !refused(ts.name, x.id)), book)[0];
         if (best && best.k < 1000) copy = { id: best.r.id, format: best.r.format, source: ts.name, title: best.r.title, authors: best.r.authors, about: ts.label };
       }
     }
@@ -1079,12 +1237,13 @@ export async function findCopy(id, lang) {
       const pool = new Map();
       const surname = (book.authors[0] || '').trim().split(/\s+/).pop() || '';
       // Then the title alone: the writer's spelling here may not be Gutenberg's ("Dostoievski", "Dostoyevsky").
-      const titles = [book.workTitle, book.title].filter(Boolean).map((t) => catalogue.coreTitle(t));
+      // As written: Gutenberg's search wants the accents ("roda rummet" finds nothing, "Röda rummet" finds Strindberg).
+      const titles = [...new Set([book.workTitle, book.title].filter(Boolean).map((t) => String(t).split(/[:([\]]|\s[-–—]\s/)[0].replace(/[.,;]+$/, '').trim()).filter(Boolean))];
       for (const q of [...new Set([...titles.map((t) => `${t} ${surname}`.trim()), ...titles])]) {
         const r = await pg.search(q, { lang: two === 'any' ? null : two }).catch(() => null);
         for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
       }
-      const best = catalogue.rankCopies([...pool.values()].filter((x) => !wrongCopies.has(`${pg.name}|${x.id}`)), book)[0];
+      const best = catalogue.rankCopies([...pool.values()].filter((x) => !refused(pg.name, x.id)), book)[0];
       if (best && best.k < 1000) copy = { id: best.r.id, format: best.r.format, source: pg.name, about: 'Project Gutenberg' };
     }
     if (copy) { /* found above */ } else if (src.name === 'openlibrary') {
@@ -1107,8 +1266,9 @@ export async function findCopy(id, lang) {
       }
       // The source didn't answer at all: say so, and don't remember "no copy" for a book it may well have.
       if (!answered && !copy) throw fail(503, `The book source didn’t answer${lastErr?.message ? ` (${lastErr.message})` : ''}. Try again in a minute.`);
-      const usable = [...pool.values()].filter((x) => !wrongCopies.has(`${src.name}|${x.id}`));
-      const ranked = catalogue.rankCopies(usable, book, await catalogue.isbnVerdicts(usable, book).catch(() => null));
+      const usable = [...pool.values()].filter((x) => !refused(src.name, x.id));
+      const ranked = catalogue.rankCopies(usable, book, await catalogue.isbnVerdicts(usable, book).catch(() => null))
+        .map((x, i) => ({ ...x, i, poor: poor(src.name, x.r.id) })).sort((a, b) => a.poor - b.poor || a.i - b.i);
       const pick = ranked[0]?.r;
       // The runners-up: tried in turn when a download turns out to be another book (fileIsBook).
       if (pick) copy = { id: pick.id, format: pick.format, title: pick.title, about: String(pick.description || '').slice(0, 200), alts: ranked.slice(1, 5).map(({ r, k }) => ({ id: r.id, format: r.format, title: r.title, k })) };
@@ -1123,11 +1283,17 @@ export async function findCopy(id, lang) {
 
 // Discover → Read now / Add to library for a catalogue book: the source's copy, saved with the catalogue's title,
 // authors, blurb, cover, rating and series.
-export async function addFromCatalogue(user, id, lang, tries = 0) {
+const ADD_BUDGET = 15 * MIN;
+// kept: the best poor copy (right book, poor shape) an earlier source turned up, for when nothing better does.
+export async function addFromCatalogue(user, id, lang, tries = 0, deadline = 0, kept = null) {
   if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
   const wid = String(id || '');
   // Already on the server (someone else's library, or yours): the same file, now on your shelf too.
-  const have = db().prepare('SELECT * FROM books WHERE ol_id = ?').get(wid);
+  // Not a file that won't open, and not another language's copy (someone's English Harry Potter isn't the Swedish one
+  // asked for); a copy whose language isn't known counts.
+  const want = catalogue.LANGS[catalogue.cleanLang(lang)] || null;
+  const have = db().prepare('SELECT * FROM books WHERE ol_id = ? AND broken = 0 ORDER BY id DESC').all(wid)
+    .find((r) => !want || catalogue.cleanLang(lang) === 'any' || !r.language || String(r.language).toLowerCase().split('-')[0] === want);
   if (have) { shelve(user.id, have.id); return card(have, user); }
   const { copy } = await findCopy(wid, lang);
   if (!copy) throw fail(404, 'No copy of this book was found.');
@@ -1144,26 +1310,53 @@ export async function addFromCatalogue(user, id, lang, tries = 0) {
   const sure = catalogue.withWriter(book, await catalogue.writer(wid).catch(() => null));
   // Planet eBook's files name the book but not the writer: its listing's writer stands in.
   const vouched = (meta) => (copy.source === 'planetebook' && !(meta.authors || []).length ? { ...meta, authors: copy.authors || [] } : meta);
-  const verify = (meta) => (meta.kind === 'pdf' ? checkPdf(meta.peek, sure, catalogue.cleanLang(lang)) : checkMeta(vouched(meta), sure, catalogue.cleanLang(lang)));
-  let row = null, fallback = null, lastError = null;
+  const scope = `${wid}|${catalogue.cleanLang(lang)}`; // what a refusal is remembered for (book_rejects)
+  const check = (meta) => (meta.kind === 'pdf' ? checkPdf(meta.peek, sure, catalogue.cleanLang(lang)) : checkMeta(vouched(meta), sure, catalogue.cleanLang(lang)));
+  // A copy far shorter than one already seen to be this book (a poor copy kept in mind): one volume of two, or an
+  // excerpt (a Norwegian Wood PDF that was Kodansha's volume 2, 61 000 words, after two 120 000-word copies). Worse
+  // than the poor ones: kept only after them.
+  let longest = Math.max(kept?.longest || 0, db().prepare("SELECT MAX(words) AS n FROM book_rejects WHERE soft = 1 AND key LIKE '%|' || ?").get(scope)?.n || 0);
+  const verify = async (meta) => {
+    const v = await check(meta);
+    const words = metaWords(meta);
+    if ((v.ok || v.poor) && words && longest && words < longest * 0.7) {
+      return { ok: false, soft: true, problems: [...(v.problems || []), 'short', 'short', 'short'], why: `only ${words} words where another copy has ${longest} (one volume of several, or an excerpt?)` };
+    }
+    if (v.poor && words) { longest = Math.max(longest, words); return { ...v, words }; }
+    return v;
+  };
+  let row = null, fallback = kept, lastError = null;
+  // Copies tried one after another until one is the book, but not for ever: a run of slow mirrors (6 minutes each at
+  // worst) stops after ADD_BUDGET, with what failed last.
+  const until = (deadline ||= Date.now() + ADD_BUDGET);
   for (const c of [copy, ...(copy.alts || [])]) {
-    try { row = await addFromSourceRaw(user, c.id, extra, from, verify); break; } catch (e) {
+    if (Date.now() > until && (lastError || fallback)) { lastError ||= fail(504, 'Getting this book is taking too long right now. Try again later.'); break; }
+    try { row = await addFromSourceRaw(user, c.id, extra, from, { verify, scope }); break; } catch (e) {
       // A copy that won't download (a mirror's 500, a timeout): the next one, not a failed add.
       if (e.code !== 'wrong_copy') { lastError = e; console.warn(`[books] ${from.name} ${c.id} for "${book.title}" didn't download: ${e.message}`); continue; }
       console.warn(`[books] ${from.name} ${c.id} for "${book.title}" refused: ${e.why}`);
-      // The right book in poor shape (scanned pages): kept in mind for when nothing better turns up.
-      if (e.soft) { fallback = fallback || c; continue; }
+      // The right book in poor shape (scanned pages, pictures missing, paragraphs cut at page ends): kept in mind for
+      // when nothing better turns up, the one with the fewest problems.
+      if (e.soft) { if (!fallback || e.problems < fallback.problems) fallback = { c, from, got: e.got, why: e.why, problems: e.problems }; continue; }
       wrongCopies.add(`${from.name}|${c.id}`);
     }
   }
   // A classics copy (Standard Ebooks, Planet eBook, Global Grey, Gutenberg) that wouldn't download or wasn't the book:
   // set aside, and the next source asked, down to BOOK_PROVIDER.
-  if (!row && !fallback && copy.source && tries < 5) {
-    wrongCopies.add(`${from.name}|${copy.id}`);
+  // A poor one too, while there's time: the next source may have it clean.
+  if (!row && copy.source && tries < 5 && !(fallback && Date.now() > until)) {
+    if (!wrongCopies.has(`${from.name}|${copy.id}`)) wrongCopies.add(`${from.name}|${copy.id}`, 30 * MIN); // didn't download: for now
     for (const k of [...copies.keys()]) if (k.includes(`|${wid}|`)) copies.delete(k);
-    return addFromCatalogue(user, id, lang, tries + 1);
+    if (Date.now() > until && !fallback) throw lastError || fail(504, 'Getting this book is taking too long right now. Try again later.');
+    if (fallback) fallback.longest = longest;
+    return addFromCatalogue(user, id, lang, tries + 1, until, fallback);
   }
-  if (!row && fallback) row = await addFromSourceRaw(user, fallback.id, extra, from);
+  // Nothing better: the poor copy after all, and the card and the log say so.
+  if (!row && fallback) {
+    console.warn(`[books] kept ${fallback.from.name} ${fallback.c.id} for "${book.title}" as a last resort: ${fallback.why}`);
+    row = await addFromSourceRaw(user, fallback.c.id, extra, fallback.from, { got: fallback.got });
+    db().prepare('UPDATE books SET quality = ? WHERE id = ?').run(String(fallback.why).slice(0, 300), row.id);
+  }
   if (!row && lastError) throw lastError;
   if (!row) {
     for (const k of [...copies.keys()]) if (k.includes(`|${wid}|`)) copies.delete(k);
@@ -1172,6 +1365,42 @@ export async function addFromCatalogue(user, id, lang, tries = 0) {
   if (!row.ol_id) db().prepare('UPDATE books SET ol_id = ?, rating = ?, rating_count = ?, meta_at = ? WHERE id = ?').run(book.id, book.rating, book.ratings, Date.now(), row.id);
   shelve(user.id, row.id);
   return card(rowById(row.id), user);
+}
+
+// Read now / Add to library through Cloudflare: a proxy gives up on an answer after 100 s (a 524 the page can only
+// show as an error), and finding, downloading and checking a copy can take minutes (the LibGen wrapper's mirrors).
+// With `wait` the request answers within that many seconds, { pending: true } (202) while the add carries on, and the
+// page asks again: the same add is joined, never started twice, and its result (or error) is handed over once.
+const addJobs = new Map(); // `${user}|${work}|${lang}` → { promise, done, book, error, at }
+export async function addFromCatalogueWaiting(user, id, lang, waitMs = Infinity) {
+  if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
+  const key = `${user.id}|${String(id || '')}|${catalogue.cleanLang(lang)}`;
+  for (const [k, j] of addJobs) if (j.done && Date.now() - j.at > 30 * MIN) addJobs.delete(k);
+  let job = addJobs.get(key);
+  if (!job) {
+    job = { done: false, at: Date.now() };
+    job.promise = addFromCatalogue(user, id, lang).then((book) => { job.book = book; }, (error) => { job.error = error; })
+      .finally(() => { job.done = true; job.at = Date.now(); });
+    addJobs.set(key, job);
+  }
+  if (!job.done && waitMs > 0) {
+    let timer;
+    await Promise.race([job.promise, new Promise((r) => { timer = setTimeout(r, Math.min(waitMs, 2 ** 31 - 1)); })]);
+    clearTimeout(timer);
+  }
+  if (!job.done) return { pending: true };
+  addJobs.delete(key);
+  if (job.error) throw job.error;
+  return { book: job.book };
+}
+// Is there a copy? The same, for the book sheet's first look (the wrapper's search can take minutes too).
+export async function findCopyWaiting(id, lang, waitMs = Infinity) {
+  const look = findCopy(id, lang);
+  if (!(waitMs < Infinity)) return look;
+  let timer;
+  const late = new Promise((r) => { timer = setTimeout(() => r({ pending: true }), waitMs); });
+  look.catch(() => {}); // asked again later: that ask gets the error
+  try { return await Promise.race([look, late]); } finally { clearTimeout(timer); }
 }
 
 export function summary() {

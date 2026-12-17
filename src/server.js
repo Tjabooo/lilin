@@ -6656,7 +6656,11 @@ async function handleApi(req, res, url) {
           return sendJson(res, 200, found);
         }
         if (p === '/api/books/catalogue/book') return sendJson(res, 200, await books.catalogueBook(sp.get('id'), sp.get('lang'), user));
-        if (p === '/api/books/catalogue/copy') return sendJson(res, 200, await books.findCopy(sp.get('id'), sp.get('lang')));
+        if (p === '/api/books/catalogue/copy') { // ?wait=60: { pending: true } after that many seconds, ask again (Cloudflare's 100 s)
+          const wait = Number(sp.get('wait')) > 0 ? Math.min(90, Number(sp.get('wait'))) * 1000 : Infinity;
+          const found = await books.findCopyWaiting(sp.get('id'), sp.get('lang'), wait);
+          return sendJson(res, found.pending ? 202 : 200, found);
+        }
         // reading.js: your highlights, a book's marks and readers, Who's this?, friends to read with
         if (p === '/api/books/quotes') return sendJson(res, 200, { quotes: reading.quotes(user, (kind, id) => (kind === 'book' ? books.titleOf(id) : null)) });
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/marks$/))) {
@@ -6694,11 +6698,13 @@ async function handleApi(req, res, url) {
           activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000, meta: { book: book.id } });
           return sendJson(res, 200, { book });
         }
-        if (p === '/api/books/catalogue/add') {
+        if (p === '/api/books/catalogue/add') { // { id, lang, wait: 60 }: { pending: true } (202) after that many seconds, POST again
           const body = await readJson(req);
-          const book = await books.addFromCatalogue(user, body.id, body.lang);
-          activity.record(req, 'add', `${book.title} (book)`, { quietMs: 60000, meta: { book: book.id } });
-          return sendJson(res, 200, { book });
+          const wait = Number(body.wait) > 0 ? Math.min(90, Number(body.wait)) * 1000 : Infinity;
+          const r = await books.addFromCatalogueWaiting(user, body.id, body.lang, wait);
+          if (r.pending) return sendJson(res, 202, { pending: true });
+          activity.record(req, 'add', `${r.book.title} (book)`, { quietMs: 60000, meta: { book: r.book.id } });
+          return sendJson(res, 200, { book: r.book });
         }
         if (p === '/api/books/scan' && user.isOwner) return sendJson(res, 200, await books.scan());
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/progress$/))) {
@@ -6706,7 +6712,9 @@ async function handleApi(req, res, url) {
           if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000, meta: { book: r.id } });
           if (r.now) activity.reading(req, { kind: 'book', id: r.id, ...r.now }); // Activity → Reading now
           if (r.finished) activity.record(req, 'finished', `${r.finished} (book)`, { meta: { book: r.id } });
-          return sendJson(res, 200, { ok: true, done: r.done });
+          // A stale save (base older than the stored place) answers 200 with the stored place: api() throws on errors.
+          if (r.stale) return sendJson(res, 200, { ok: false, stale: true, done: r.done, at: r.at, progress: r.progress });
+          return sendJson(res, 200, { ok: true, done: r.done, at: r.at, shelved: r.shelved });
         }
         // Mark as not finished / Reset progress (the book sheet, a tile's menu)
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/unfinish$/))) return sendJson(res, 200, books.unfinish(user, Number(m[1]), { reset: Boolean((await readJson(req)).reset) }));
