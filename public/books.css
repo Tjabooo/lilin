@@ -433,7 +433,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-reader[data-theme="light"] { --bk-bg: #fbfaf7; --bk-fg: #1d1b18; --bk-dim: #6f6a63; --bk-line: rgb(0 0 0 / .1); --bk-accent: #c4321d; --bk-chrome: rgb(251 250 247 / .92); color-scheme: light; }
 .bk-r-bar {
   position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 4px;
-  padding: calc(var(--safe-top) + 6px) max(var(--gutter), 8px) 6px;
+  padding: calc(var(--safe-top) + 6px) max(var(--gutter), 8px, env(safe-area-inset-right, 0px)) 6px max(var(--gutter), 8px, env(safe-area-inset-left, 0px));
   background: var(--bk-chrome); border-bottom: 1px solid var(--bk-line);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   transition: transform var(--d-2) var(--ease-out), opacity var(--d-2);
@@ -468,6 +468,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page [data-lines] br { display: none; }
 .bk-page [data-lines] > [data-blank] { height: .9em; }
 .bk-page pre[data-lines] > span { white-space: pre-wrap; }
+.bk-page img[data-missing] { display: none; } /* in the file's list but not in the file (book-reader.js) */
 .bk-page img[data-inline] { display: inline; margin: 0 .05em; border-radius: 0; vertical-align: middle; }
 .bk-page a[href], .bk-page a[data-href] { color: var(--bk-accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .bk-page blockquote { margin: 1em 0; padding: 0 0 0 1em; border-left: 3px solid var(--bk-line); color: var(--bk-dim); }
@@ -673,10 +674,11 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-frame-pages {
   position: absolute; overflow: hidden; font-size: var(--bk-size);
   top: calc(var(--safe-top) + 66px); bottom: calc(var(--safe-bottom) + 46px);
-  left: max(var(--bk-mx), calc((100% - var(--bk-maxw)) / 2)); right: max(var(--bk-mr), calc((100% - var(--bk-maxw)) / 2));
+  left: max(var(--bk-mx), calc((100% - var(--bk-maxw)) / 2), env(safe-area-inset-left, 0px) + 12px);
+  right: max(var(--bk-mr), calc((100% - var(--bk-maxw)) / 2), env(safe-area-inset-right, 0px) + 12px);
 }
 /* two pages side by side (book-reader.js sets is-spread): each column keeps the same measure */
-.bk-reader.is-spread .bk-r-frame-pages { left: max(var(--bk-mx), calc((100% - 2 * var(--bk-maxw) - 4em) / 2)); right: max(var(--bk-mr), calc((100% - 2 * var(--bk-maxw) - 4em) / 2)); }
+.bk-reader.is-spread .bk-r-frame-pages { left: max(var(--bk-mx), calc((100% - 2 * var(--bk-maxw) - 4em) / 2), env(safe-area-inset-left, 0px) + 12px); right: max(var(--bk-mr), calc((100% - 2 * var(--bk-maxw) - 4em) / 2), env(safe-area-inset-right, 0px) + 12px); }
 .bk-reader[data-mode="pages"] .bk-page { position: relative; max-width: none; margin: 0; padding: 0; column-fill: auto; will-change: transform; }
 .bk-reader[data-mode="pages"] .bk-page img { width: auto; max-width: 100%; max-height: calc(var(--bk-ph, 80vh) - 1.5em); object-fit: contain; break-inside: avoid; }
 .bk-reader[data-mode="pages"] .bk-page :is(h1, h2, h3, h4) { break-after: avoid; }
@@ -702,7 +704,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* the line at the bottom: chapter, minutes left, page */
 .bk-r-status {
   position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 14px); display: flex; justify-content: space-between; gap: 14px;
-  padding: 0 max(var(--bk-mx), 16px); font: 600 12px/1.2 var(--body); color: var(--bk-dim); pointer-events: none; font-variant-numeric: tabular-nums;
+  padding: 0 max(var(--bk-mx), 16px, env(safe-area-inset-right, 0px)) 0 max(var(--bk-mx), 16px, env(safe-area-inset-left, 0px)); font: 600 12px/1.2 var(--body); color: var(--bk-dim); pointer-events: none; font-variant-numeric: tabular-nums;
   transition: opacity var(--d-2);
 }
 .bk-r-st-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1257,7 +1259,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-dim { position: absolute; inset: 0; z-index: 81; pointer-events: none; background: #000; opacity: 0; transition: opacity .2s; }
 
 /* bookmarks: the ribbon in the top-right corner */
-.bk-ribbon { position: absolute; z-index: 2; top: calc(var(--safe-top) + 58px); right: max(var(--gutter), 6px); width: 44px; height: 48px; display: grid; place-items: start center;
+.bk-ribbon { position: absolute; z-index: 2; top: calc(var(--safe-top) + 58px); right: max(var(--gutter), 6px, env(safe-area-inset-right, 0px)); width: 44px; height: 48px; display: grid; place-items: start center;
   padding: 0; color: var(--bk-dim); background: none; border: 0; opacity: 0; transition: top var(--d-2) var(--ease-out), opacity var(--d-2); }
 .bk-ribbon .bk-ico svg { width: 24px; height: 30px; }
 .bk-reader.bars-hidden .bk-ribbon { top: var(--safe-top); opacity: 0; }

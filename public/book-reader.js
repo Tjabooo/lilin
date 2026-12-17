@@ -245,6 +245,8 @@ const bookKey = (id) => `${PREFS_KEY}:book:${id}`;
 export const loadPrefs = (bookId = null) => cleanPrefs((bookId != null && parse(bookKey(bookId))) || parse(PREFS_KEY), { theme: schemeTheme() });
 const ownPrefs = (bookId) => bookId != null && Boolean(parse(bookKey(bookId)));
 const HL_COLORS = ['yellow', 'green', 'blue', 'pink'];
+// a screen reader says which colour (four buttons all called "Highlight" said nothing)
+const colorName = (c) => ({ yellow: T('Yellow'), green: T('Green'), blue: T('Blue'), pink: T('Pink') }[c] || c);
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption, td, th, pre, caption';
 const DAY = 86400000;
 
@@ -1307,7 +1309,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const whoBox = h('div', { class: 'bk-who', hidden: true });
     pop.replaceChildren(
       h('div', { class: 'bk-pop-row' },
-        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-label': T('Highlight'), title: T('Highlight'), onclick: () => addMark(sel, { color: c }) })),
+        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-label': `${T('Highlight')}: ${colorName(c)}`, title: `${T('Highlight')}: ${colorName(c)}`, onclick: () => addMark(sel, { color: c }) })),
         h('span', { class: 'bk-pop-sep' }),
         h('button', { type: 'button', class: 'bk-pop-btn', title: T('Note'), 'aria-label': T('Note'), onclick: () => noteEditor({ sel }) }, svg('note')),
         single && looksLikeName(word) ? h('button', { type: 'button', class: 'bk-pop-btn', title: T('Who’s this?'), 'aria-label': T('Who’s this?'), onclick: () => who(word, whoBox) }, svg('who')) : null,
@@ -1394,7 +1396,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     popFor = { kind: 'mark', m };
     pop.replaceChildren(
       h('div', { class: 'bk-pop-row' },
-        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-pressed': String(m.color === c), 'aria-label': T('Colour'), onclick: () => { hidePop(); editMark(m, { color: c }); } })),
+        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-pressed': String(m.color === c), 'aria-label': `${T('Colour')}: ${colorName(c)}`, onclick: () => { hidePop(); editMark(m, { color: c }); } })),
         h('span', { class: 'bk-pop-sep' }),
         h('button', { type: 'button', class: 'bk-pop-btn', title: m.note ? T('Edit note') : T('Note'), 'aria-label': T('Note'), onclick: () => noteEditor({ mark: m }) }, svg('note')),
         h('button', { type: 'button', class: 'bk-pop-btn', title: T('Copy'), 'aria-label': T('Copy'), onclick: () => { navigator.clipboard?.writeText(m.text).then(() => toast(T('Copied'))).catch(() => {}); } }, svg('copy')),
@@ -1524,7 +1526,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   }
   function speak() {
     if (!tts.on || tts.paused) return;
-    synth().cancel();
+    // only when something is still speaking: Safari on iPhone can drop the next sentence after a needless cancel()
+    if (synth().speaking || synth().pending) synth().cancel();
     if (tts.sleep && tts.sleep > 0 && Date.now() >= tts.sleepAt) { ttsPause(true); toast(T('Sleep timer: stopped reading.')); return; }
     if (tts.i >= tts.list.length) {
       if (tts.sleep === -1) { ttsStop(); toast(T('Sleep timer: stopped at the end of the chapter.')); return; }
@@ -1646,9 +1649,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       if (mine !== token || closed) return;
       // Nothing of this chapter is on screen, so there's no place in it to save (the last save stays as it was).
       ch = null;
-      retry = () => go(want, opts);
+      // Try again only helps when the connection or the server failed; a refusal (viewing as someone, a missing book)
+      // answers the same every time.
+      const again = !(e?.status >= 400 && e.status < 500);
+      retry = again ? () => go(want, opts) : null;
       if (jumped && back) drawBack(true); // the jump didn't get anywhere: the way back stays until used
-      page.replaceChildren(h('div', { class: 'bk-empty', 'data-ui': '1' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => retry?.() }, T('Try again'))));
+      page.replaceChildren(h('div', { class: 'bk-empty', 'data-ui': '1' }, h('p', {}, e.message), again ? h('button', { type: 'button', class: 'chip', onclick: () => retry?.() }, T('Try again')) : null));
       drawStatus();
       return;
     }
@@ -1698,7 +1704,13 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       const near = (dir) => { let x = img; while (x && x !== box) { let y = x[dir]; while (y && y.nodeType === 3 && !y.nodeValue.trim()) y = y[dir]; if (y) return y.nodeType === 3 || (y.nodeType === 1 && y.localName !== 'br' && y.textContent.trim()); x = x.parentElement; } return false; };
       if (/ex\b/.test(img.getAttribute('style') || '') || near('previousSibling') || near('nextSibling')) img.dataset.inline = '';
     }
-    for (const img of page.querySelectorAll('img')) if (img.complete) inkOf(img); else img.addEventListener('load', () => inkOf(img), { once: true });
+    // A picture the file names but doesn't hold (a broken copy) would show as a broken-image box: it's left out.
+    const gone = (img) => { img.dataset.missing = ''; };
+    for (const img of page.querySelectorAll('img')) {
+      if (img.complete) { if (img.naturalWidth) inkOf(img); else gone(img); continue; }
+      img.addEventListener('load', () => inkOf(img), { once: true });
+      img.addEventListener('error', () => gone(img), { once: true });
+    }
     // Verse set in <pre> (older Gutenberg files): the book's typeface and wrapping lines, not a code block.
     // (code has braces, assignments or keywords at the start of a line; verse has semicolons, so those don't count)
     for (const pre of page.querySelectorAll('pre')) {
@@ -1768,7 +1780,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       // So does the book's typeface when it arrives after the first layout (a fresh visit): the fallback font sets the
       // text shorter, so the page count came out short and the chapter's last page couldn't be reached.
       const reflow = () => { if (pin === pinned && !g) { const keep = anchor ?? here; if (isPages()) layout(); if (!showOffset(keep)) settle(true); } };
-      for (const img of page.querySelectorAll('img')) img.addEventListener('load', reflow, { once: true });
+      for (const img of page.querySelectorAll('img')) { img.addEventListener('load', reflow, { once: true }); img.addEventListener('error', reflow, { once: true }); }
       onFonts = () => { if (pin === pinned) reflow(); else if (!g) { const keep = anchor ?? here; if (isPages()) layout(); showOffset(keep); drawStatus(); } };
       if (document.fonts && document.fonts.status !== 'loaded') { const mine = onFonts; document.fonts.ready.then(() => { if (onFonts === mine) mine(); }); }
       if (keepTts && tts.on) { tts.list = sentencesFrom(null); tts.i = 0; tts.chapter = n; speak(); }
@@ -1787,8 +1799,9 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     try { d = await api(`/api/books/${book.id}`); }
     catch (e) {
       if (closed) return;
-      retry = () => { page.replaceChildren(h('div', { class: 'bk-wait', 'data-ui': '1' }, h('span', { class: 'bk-spin' }))); start(); };
-      page.replaceChildren(h('div', { class: 'bk-empty', 'data-ui': '1' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => retry?.() }, T('Try again'))));
+      const again = !(e?.status >= 400 && e.status < 500);
+      retry = again ? () => { page.replaceChildren(h('div', { class: 'bk-wait', 'data-ui': '1' }, h('span', { class: 'bk-spin' }))); start(); } : null;
+      page.replaceChildren(h('div', { class: 'bk-empty', 'data-ui': '1' }, h('p', {}, e.message), again ? h('button', { type: 'button', class: 'chip', onclick: () => retry?.() }, T('Try again')) : null));
       body.replaceChildren(page);
       return;
     }
