@@ -8,6 +8,10 @@
 import { T, locale } from './i18n.js';
 import { localDay, duration } from './book-reader.js';
 import { yearTop, biggestDay } from './reading-card.js';
+import { plainDesc, descMeta, scoreText } from './comic-text.js';
+
+// "★ 8.2" on every card, or nothing (missing, zero or off-scale scores).
+const star = (x) => (scoreText(x) ? `★ ${scoreText(x)}` : null);
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
@@ -246,7 +250,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   let reader = null;        // the open reader
 
   const cover = (m, cls = 'mg-cover') => h('span', { class: cls },
-    h('img', { src: m.cover, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.remove(); } }),
+    m.title ? h('span', { class: 'mg-cover-empty', 'aria-hidden': 'true' }, m.title) : null,
+    m.cover ? h('img', { src: m.cover, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.remove(); } }) : null,
     m.kind && h('b', { class: `mg-kind mg-kind-${m.kind.toLowerCase()}` }, m.kind));
 
   // ---------- the Read tab ----------
@@ -455,6 +460,13 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const s = data.shelf || { reading: [], following: [] };
     return kind ? { ...s, reading: ofKind(s.reading || []), following: ofKind(s.following || []) } : s;
   };
+  // The comics server isn't answering: Continue reading and Following can't be drawn, and an empty page would look
+  // like the places were lost. Say so, with a way to look again.
+  function shelfDown() {
+    return h('div', { class: 'mg-empty mg-shelf-down', role: 'status' },
+      h('p', {}, T('The comics server isn’t answering, so Continue reading and Following can’t show right now. Your places are safe.')),
+      h('button', { type: 'button', class: 'chip', onclick: () => { loadedAt = 0; load(true); } }, T('Try again')));
+  }
   function homeBody() {
     if (discGone) return oldHomeBody();
     const e = disc.get(kind);
@@ -465,6 +477,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const out = [];
     if (!e?.error) out.push(h('div', { class: 'mg-skel-hero' }));
     if (shelf.reading.length) out.push(shelfGrid('reading', T('Continue reading'), shelf.reading, (m) => continueCard(m)));
+    else if (shelf.unreachable) out.push(shelfDown());
     const sl = streakLine(); if (sl) out.push(sl);
     if (shelf.following.length) out.push(rail(T('Following'), shelf.following.map((m) => posterCard(m, m.unread ? T('{0} new', m.unread) : null))));
     const pop = popularOf(shelf);
@@ -546,7 +559,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     if (shelf.reading.length) {
       const r = osRail(shelf.reading.map((m) => continueCard(m)), T('Continue reading'));
       out.push(h('section', { class: 'os-sec' }, osHead('続き', T('Continue reading'), { lede: T('Right where you left off'), actions: [r.arrows] }), r.ul));
-    }
+    } else if (shelf.unreachable) out.push(shelfDown());
     const streak = streakLine();
     if (streak) out.push(streak);
     if (shelf.following.length) {
@@ -653,7 +666,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       h('div', { class: 'os-slide-body' },
         h('div', { class: 'os-slide-head' },
           h('p', { class: 'os-slide-meta' }, badge(m.kind),
-            [STATUS()[m.status], m.chapters ? T('{0} chapters', m.chapters) : null, m.score ? `★ ${m.score.toFixed(1)}` : null].filter(Boolean).map((x) => h('span', {}, x))),
+            [STATUS()[m.status], m.chapters ? T('{0} chapters', m.chapters) : null, star(m.score)].filter(Boolean).map((x) => h('span', {}, x))),
           h('h2', { class: 'os-slide-title' }, m.title)),
         m.desc ? h('p', { class: 'os-slide-desc' }, plainDesc(m.desc)) : (m.genres?.length ? h('p', { class: 'os-slide-desc' }, m.genres.map((g) => T(g)).join(' · ')) : null),
         h('div', { class: 'os-slide-actions' },
@@ -795,7 +808,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       h('button', { type: 'button', class: 'os-lead-art', 'aria-label': m.title, onclick: () => openSeries(m) }, osCover(m), h('span', { class: 'os-corner tl' }, badge(m.kind))),
       h('div', { class: 'os-lead-body' },
         // short: the heading above already says Trending this week, the badge on the cover the type
-        h('p', { class: 'os-kicker' }, h('b', {}, '#1'), m.score ? ` · ★ ${m.score.toFixed(1)}` : ''),
+        h('p', { class: 'os-kicker' }, h('b', {}, '#1'), star(m.score) ? ` · ${star(m.score)}` : ''),
         h('h3', { class: 'os-lead-title' }, h('button', { type: 'button', onclick: () => openSeries(m) }, m.title)),
         h('p', { class: 'os-lead-facts' }, [STATUS()[m.status], ...(m.genres || []).slice(0, 2).map((g) => T(g))]
           .filter(Boolean).map((x) => h('span', {}, x))),
@@ -848,7 +861,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           h('span', { class: 'os-texture-text' },
             h('span', { class: 'os-texture-title' }, m.title),
             h('span', { class: 'os-texture-meta' }, typeTag(m.kind),
-              [m.chapters ? T('{0} chapters', m.chapters) : null, m.score ? `★ ${m.score.toFixed(1)}` : null].filter(Boolean).map((x) => h('span', {}, x)))))))));
+              [m.chapters ? T('{0} chapters', m.chapters) : null, star(m.score)].filter(Boolean).map((x) => h('span', {}, x)))))))));
   }
 
   // Every new rail's arrows in one frame: all measured first, then all set (measure, set, measure, set made the
@@ -909,7 +922,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   const typeTag = (k) => (k && !kind ? h('span', { class: `os-type os-type-${k.toLowerCase()}` }, T(k)) : null);
   function osPoster(m, { corner = null, hot = false, sub = null, plain = false } = {}) {
     const mark = shelfMark(m.id);
-    const line = [m.score ? `★ ${m.score.toFixed(1)}` : null, m.genres?.[0] ? T(m.genres[0]) : null].filter(Boolean).join(' · ');
+    const line = [star(m.score), m.genres?.[0] ? T(m.genres[0]) : null].filter(Boolean).join(' · ');
     return h('button', { type: 'button', class: 'os-poster', title: m.title, onclick: () => openSeries(m) },
       h('span', { class: 'os-art' }, osCover(m),
         !plain && (corner || mark || m.chapters) ? h('span', { class: `os-corner br${hot ? ' hot' : ''}` }, h('b', { class: 'os-badge plain' }, corner || mark || `${T('Ch')} ${m.chapters}`)) : null),
@@ -1106,7 +1119,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     if (data.shelf.following.some((m) => m.id === id)) return T('Following');
     return null;
   }
-  const score = (c) => (c.score ? `★ ${c.score.toFixed(1)}` : null);
+  const score = (c) => star(c.score);
   function chartCard(c) {
     const mark = shelfMark(c.id);
     const sub = [score(c), c.genres?.[0] ? T(c.genres[0]) : null].filter(Boolean).join(' · ');
@@ -1532,18 +1545,18 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const meta = d ? descMeta(d.series.description) : null;
     // Every series gets the same ★ score and year under its name: the chart card's own score (what was tapped),
     // else the source's, else AniList's; the year from the source, the chart card or AniList.
-    const num = (x) => (x == null || x === '' || !Number(x) ? null : Number(x).toFixed(1));
+    const num = scoreText;
     const score = num(chart?.score) ? { value: num(chart.score) } : num(meta?.score) ? { value: num(meta.score), votes: meta.votes } : num(d?.series.score) ? { value: num(d.series.score) } : null;
     const year = meta?.year || chart?.year || d?.series.year || null;
     const close = h('button', { type: 'button', class: 'mg-sheet-close', 'aria-label': T('Close'), onclick: () => closeTopOverlay() }, svg('back'));
     const top = h('div', { class: 'mg-s-top' },
-      h('img', { class: 'mg-s-bg', src: m.cover, alt: '', decoding: 'async' }),
+      m.cover ? h('img', { class: 'mg-s-bg', src: m.cover, alt: '', decoding: 'async', onerror: (e) => { e.target.remove(); } }) : null,
       close,
       h('div', { class: 'mg-s-hero' },
         cover(m, 'mg-cover mg-cover-lg'),
         h('div', { class: 'mg-s-info' },
           h('p', { class: 'mg-kicker' }, [m.kind, statusLabel(m.status), m.source].filter(Boolean).join(' · ')),
-          h('h2', { class: 'mg-s-title' }, chartName(s, d) || m.title),
+          titleEl(s, chartName(s, d) || m.title),
           chartName(s, d) ? h('p', { class: 'mg-s-aka' }, T('Called {0} on {1}', d.series.title, d.series.source)) : null,
           d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, samePeople([d.series.author, d.series.artist].filter(Boolean).map(personName)).join(' · ')) : null,
           score || year ? h('p', { class: 'mg-s-meta' },
@@ -1596,6 +1609,16 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       s.io = new IntersectionObserver(([e]) => s.el.classList.toggle('mg-docked', !e.isIntersecting && e.boundingClientRect.top < 0), { root: s.el });
       s.io.observe(main);
     } else s.el.classList.remove('mg-docked');
+  }
+
+  // The series name: long ones (over 60 letters) a size smaller, very long ones (over 90) cut at four lines until tapped.
+  function titleEl(s, title) {
+    const t = String(title || '');
+    const long = t.length > 60, cut = t.length > 90 && !s.titleOpen;
+    return h('h2', {
+      class: `mg-s-title${long ? ' long' : ''}${cut ? ' clamped' : ''}`, title: cut ? t : null,
+      onclick: t.length > 90 ? () => { s.titleOpen = !s.titleOpen; s.render(); } : null,
+    }, t);
   }
 
   // "Ichigo Takano" and "Takano Ichigo" are the same person (author and artist written two ways): shown once.
@@ -2058,46 +2081,6 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       }, e.busy ? T('Checking…') : n === 1 ? T('Download') : T('Download {0} chapters', n)));
   }
 
-  // Source descriptions are often Markdown ("**Links:** [Official](https://…)", "---"): show plain text, no raw URLs.
-  const plainDesc = (t) => String(t || '').replace(/\\([-*_#>`[\]()!+.])/g, '$1')
-    // MangaDex puts links, shops and other names under a rule ("___"): that part goes, the story stays.
-    .replace(/\n[ \t]*(?:[-*_][ \t]*){3,}\n[\s\S]*$/, (tail) => (/official|raw|buy|links?|alternative|https?:\/\//i.test(tail) ? '' : tail))
-    .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, '$1')
-    .replace(/(\*\*|__)(.*?)\1/g, '$2')
-    .replace(/^[ \t]*(?:alt(?:ernative)?[ \t]+)?(?:official|raw|buy|purchase)\b[^:\n]{0,30}:.*(?:\n|$)(?:[ \t]*[-*•].*(?:\n|$))*/gim, '')
-    .replace(/^\s*(?:[-*_]\s*){3,}$/gm, '')
-    .replace(/^[ \t]*(?:links|official links|where to read|read (?:it )?here)[ \t]*:?[ \t]*\n(?:[ \t]*[-*•].*(?:\n|$))*/gim, '')
-    .replace(/^[ \t]*(?:alternative|alternate|other|associated)[ \t]+(?:names?|titles?)[ \t]*:?[ \t]*\n(?:[ \t]*[-*•].*(?:\n|$))*/gim, '')
-    .replace(/^\s*from [^\n:]{1,40}:[ \t]*\n/i, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-
-  // Some sources start the description with their own rating and year ("★★★★☆ 8.4 (7)", "2012"): those go
-  // next to the cover instead, and the description starts with the story.
-  function descMeta(raw) {
-    const out = { score: null, votes: null, year: null, text: '' };
-    const lines = plainDesc(raw).split('\n');
-    while (lines.length) {
-      const l = lines[0].trim();
-      let m;
-      if (!l) lines.shift();
-      else if ((m = l.match(/^[★☆✩✭\s]*(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:\/\s*10)?\s*(?:\((\d[\d,]*)\))?$/)) && /[★☆]/.test(l)) { out.score = m[1].replace(',', '.'); out.votes = m[2] || null; lines.shift(); }
-      else if (/^(?:19|20)\d\d$/.test(l)) { out.year = l; lines.shift(); }
-      // "Rank: #13 • Rating: 9.67 • Bookmarks: 58.1K" (Asura): the rating and year are kept, the rest goes.
-      else if (/^(?:[\w ]{2,20}:\s*[^•|:]{1,24}(?:\s*[•|]\s*|$)){2,}$/.test(l) && /\b(?:rating|score|rank|year|released)\s*:/i.test(l)) {
-        for (const [, k, v] of l.matchAll(/([\w ]{2,20}):\s*([^•|]+)/g)) {
-          const n = v.trim();
-          if (/^(?:rating|score)$/i.test(k.trim()) && /^\d{1,2}(?:[.,]\d+)?$/.test(n)) out.score ??= n.replace(',', '.');
-          if (/^(?:year|released|release year)$/i.test(k.trim()) && /^(?:19|20)\d\d$/.test(n)) out.year ??= n;
-        }
-        lines.shift();
-      }
-      else break;
-    }
-    out.text = lines.join('\n').replace(/^\s*from [^\n:]{1,40}:[ \t]*\n/i, '').trim();
-    return out;
-  }
-
   // Sources fill the group field with placeholders ("Unknown", "N/A"…); only show real scanlation groups.
   const realGroup = (g) => Boolean(g) && !/^\s*(unknown|n\/?a|none|null|undefined|-+|\?+)\s*$/i.test(g);
 
@@ -2125,10 +2108,12 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   function chapterTile(s, c) {
     const r = c.read;
     const here = s.data.resume?.chapterId === c.id;
-    const num = c.number != null && c.number >= 0 ? String(c.number) : (chapterLabel(c.name).match(/[\d.]+/) || [shortName(c.name)])[0];
+    const n0 = c.number != null && c.number >= 0 ? String(c.number) : (chapterLabel(c.name).match(/[\d.]+/) || [shortName(c.name)])[0];
+    const num = c.vol != null ? `${c.vol}·${n0}` : n0; // a series numbered per volume: "2·1" is volume 2, chapter 1
     const kept = keptComics()[c.id];
     const part = r && !r.done && r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
-    return h('li', { class: `mg-tile${r?.done ? ' done' : r ? ' part' : ''}${here ? ' here' : ''}${kept ? ' kept' : ''}`, 'data-ch': String(c.id) },
+    const word = !/^[\d.·]+$/.test(num); // "Oneshot", "Extra": smaller, so it fits the square
+    return h('li', { class: `mg-tile${r?.done ? ' done' : r ? ' part' : ''}${here ? ' here' : ''}${kept ? ' kept' : ''}${word ? ' word' : ''}`, 'data-ch': String(c.id) },
       h('button', { type: 'button', title: [c.name, c.date ? when(c.date) : null].filter(Boolean).join(' · '), 'aria-label': c.name, onclick: () => openReader(c.id, s.data.series) },
         num, part ? h('i', { style: `width:${part}%` }) : null));
   }
@@ -2282,6 +2267,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       catch (e) {
         if (mine !== token) return;
         body.replaceChildren(h('div', { class: 'mg-r-wait' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => go(id) }, T('Try again'))));
+        bar.querySelector('.mg-r-ch')?.replaceChildren(); // not "Loading…" over an error
         return;
       }
       if (mine !== token) return;

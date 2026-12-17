@@ -1119,3 +1119,61 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-cm-warn { color: var(--text); }
 @keyframes mg-cm-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .mg-cm { animation: none; } }
+
+/* ---------- Thumb-sized taps (ebi 12-17 audit) ----------
+   Everything you tap in Comics is at least 44 px tall on phones and touch screens. Where the look is a thin line (the
+   hero's progress bars) the tap area grows around it, not the line. */
+@media (max-width: 699px), (pointer: coarse) {
+  #read-body .mg-types .mg-type, .os-switch-tab, .os-see-all, .os-sec-head:has(.os-lede):has(.os-sec-actions) .os-see-all { min-height: 44px; }
+  .os-switch-tab { padding-block: 0; }
+  .os-switch-tab[aria-pressed="true"]::after { bottom: 8px; }
+  .os-thumb { height: 44px; margin-block: -17px; }
+  .mg-cont-more.continue-more { width: 40px; height: 40px; top: 4px; right: 4px; } /* 40: a 44 box covers half a phone-size cover */
+  .mg-sheet .thumb, .mg-sheet .mg-s-row > .icon-btn, .mg-sheet .mg-ch-head .icon-btn { min-width: 44px; min-height: 44px; }
+  .mg-sheet .mg-s-row > .chip { min-height: 44px; }
+  .mg-sheet .mg-ch-filter { height: 44px; }
+  .mg-sheet .mg-link { min-height: 44px; min-width: 44px; padding-block: 0; margin-top: 0; }
+  .mg-sheet .mg-chip.small { min-height: 44px; }
+  .mg-sheet .mg-alts-more { min-height: 44px; }
+  #read-body .mg-types .mg-type { min-width: 44px; }
+  .os-btn, .os-streak { min-height: 44px; }
+  .os-lead-title > button { min-height: 44px; text-align: left; }
+  .os-index-row { min-height: 44px; }
+  .mg-r-menu .mg-opt { min-height: 44px; }
+  #read-body .back-link { min-height: 44px; display: inline-flex; align-items: center; }
+  #read-body .mg-cog { width: 44px; height: 44px; }
+  #read-body .mg-chip, .mg-sheet .mg-epub .btn-primary, .mg-sheet .mg-epub .ph-sel, .mg-sheet .mg-epub select { min-height: 44px; }
+  .mg-sheet .mg-readers .person-link { min-height: 44px; display: inline-flex; align-items: center; }
+  .mg-sheet .mg-readers li { min-height: 44px; }
+  /* the 18 px faces on the chapter strip are too small to aim at: a tap there lands on the strip (their chapter), and
+     the same people are in the readers list above with full-size taps */
+  .mg-chstrip .mg-st-who .face-btn, .mg-chstrip .mg-st-who button { pointer-events: none; }
+  .mg-r-bar .ph-sel, .mg-r-bar .mg-r-pick { min-height: 44px; }
+  /* Latest updates: the whole row opens the series; the chapter keeps its own 44 px tap on top. */
+  .os-news-row { position: relative; min-height: 56px; }
+  .os-news-row .os-trend-title::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+  .os-news-row .os-news-ch { position: relative; z-index: 2; min-height: 44px; padding-right: 16px; margin: -11px 0; }
+  .os-dock-btn { min-width: 44px; min-height: 44px; }
+  #read-body .os-link { min-height: 44px; }
+}
+/* The kicker over every title ("MANGA · ONGOING") reads at phone size too. */
+:root[data-skin="phase"] :is(.os-kicker, .mg-kicker, .os-lede) { font-size: 10.5px; }
+
+/* Very long names ("Demon Mama Unrivaled: Becoming the Strongest by Being Spoiled Rotten by the Demon Lord Mom! …", 180
+   letters) take a smaller size and four lines; a tap shows the rest. */
+.mg-s-title.long { font-size: clamp(19px, 4.8vw, 26px); line-height: 1.12; }
+.mg-s-title.clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+@media (max-width: 599px) { .mg-s-title.long { font-size: clamp(18px, 5vw, 22px); } }
+
+/* No cover (or one that won't load): the name on the blank card, like the front page's covers. */
+.mg-cover-empty { position: absolute; inset: auto 8px 10px; font: 800 13px/1.15 var(--display); color: var(--text-3); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.mg-cover-lg .mg-cover-empty { inset: auto 12px 14px; font-size: 15px; }
+.mg-cover-sm .mg-cover-empty { display: none; }
+.mg-cover img { position: relative; }
+/* Search results: the source line ("Asura Scans · 201 chapters · +4 sources") wraps to a second line instead of losing
+   its end on phones. */
+.mg-grid .mg-poster-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* The type switch and the cog share one line on a 375 px phone: a little less padding keeps "Manhua" in view. */
+@media (max-width: 420px) { #read-body .mg-types .mg-type { padding-inline: 9px; } #read-body .mg-types { gap: 0; } }
+.mg-tile.word button { font-size: 11px; line-height: 1.1; overflow-wrap: anywhere; padding: 0 4px; }
+.mg-tile button { min-width: 0; }

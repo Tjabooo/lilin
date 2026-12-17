@@ -76,9 +76,17 @@ export function matchKey(t) {
 //   "Ch. 475", two-page junk uploads) would show as the newest chapter and as "next" after the real last one.
 export function cleanChapters(list, keep = new Set()) {
   const num = (c) => (Number.isFinite(c.chapterNumber) && c.chapterNumber >= 0 ? c.chapterNumber : null);
+  // Series numbered per volume ("Vol.1 Ch.1-10, Vol.2 Ch.1-10"): the volume is part of the number, or volume 2
+  // would vanish as "the same chapters again". Counted within one group so two groups' copies don't look like it.
+  const restarts = restartsPerVolume(list);
+  // Per number, one copy per volume it appears under; a copy without a volume ("Ch. 1") counts as the first volume
+  // that has that number, so another group's "Vol.1 Ch.1" and "Ch.1" are still one chapter.
+  const volsOf = new Map();
+  if (restarts) for (const c of list) { const v = volOf(c.name); if (num(c) != null && v != null) volsOf.set(num(c), Math.min(volsOf.get(num(c)) ?? Infinity, v)); }
+  const key = (c) => (num(c) == null ? null : restarts ? `${volOf(c.name) ?? volsOf.get(num(c)) ?? ''}|${num(c)}` : num(c));
   const nums = [...new Set(list.map(num).filter((n) => n != null))].sort((a, b) => a - b);
   let cut = Infinity;
-  for (let i = 5; i < nums.length; i++) {
+  for (let i = 5; i < nums.length && !restarts; i++) {
     const tail = nums.length - i;
     if (nums[i] - nums[i - 1] > Math.max(30, nums[i - 1]) && tail <= Math.max(2, Math.floor(i / 10))) { cut = nums[i]; break; }
   }
@@ -91,16 +99,64 @@ export function cleanChapters(list, keep = new Set()) {
         : a.sourceOrder > b.sourceOrder);
   const pick = new Map();
   for (const c of list) {
-    const n = num(c);
-    if (n == null) continue;
-    const had = pick.get(n);
-    if (!had || better(c, had)) pick.set(n, c);
+    const k = key(c);
+    if (k == null) continue;
+    const had = pick.get(k);
+    if (!had || better(c, had)) pick.set(k, c);
   }
-  return list.filter((c) => {
+  const out = list.filter((c) => {
     const n = num(c);
     if (n == null || keep.has(c.id)) return true;
-    return n < cut && pick.get(n) === c;
+    return n < cut && pick.get(key(c)) === c;
   });
+  // Sources sometimes list chapters out of order ("5-10, then 1-4", "7.1 before 7"): numbered chapters go in number
+  // order; unnumbered ones (Oneshot, Extra) keep their place in the list. Numbering that restarts per volume keeps
+  // the source's order (the numbers alone can't say where volume 2 goes).
+  if (restarts) return out;
+  const at = [], numbered = [];
+  out.forEach((c, i) => { if (num(c) != null) { at.push(i); numbered.push(c); } });
+  const sorted = numbered.slice().sort((a, b) => num(a) - num(b) || a.sourceOrder - b.sourceOrder);
+  at.forEach((i, j) => { out[i] = sorted[j]; });
+  return out;
+}
+
+// A source's tags as genres: no types, languages, content ratings or formats ("Japanese", "Content rating: Suggestive",
+// "Long Strip", "Full Color"), one spelling each ("Boy's Love" = "Boys Love", "Sci-fi" = "Sci-Fi"), each once.
+const NOT_GENRES = /^(?:manhwa|manhua|manga|webtoons?|web ?comic|long strip|full colou?r|official colou?red|fan colou?red|user created|other|oel|adaptation|content rating\b.*|japanese|korean|chinese\b.*|english|tagalog|portuguese\b.*|french|indonesian|spanish\b.*|russian|thai|vietnamese|german|italian)$/i;
+const SAME_GENRE = { "boy's love": 'Boys Love', "girl's love": 'Girls Love', 'sci-fi': 'Sci-Fi', 'scifi': 'Sci-Fi', 'demon': 'Demons', 'gender bender': 'Genderswap', 'shounen ai': 'Boys Love', 'shoujo ai': 'Girls Love', 'yaoi': 'Boys Love', 'yuri': 'Girls Love' };
+export function niceGenres(list) {
+  const out = [], seen = new Set();
+  for (const raw of list || []) {
+    const g0 = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!g0 || g0.length > 32 || NOT_GENRES.test(g0)) continue;
+    const g = SAME_GENRE[g0.toLowerCase()] || g0;
+    const k = g.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    if (seen.has(k)) continue;
+    seen.add(k); out.push(g);
+  }
+  return out;
+}
+
+// "Vol.2 Ch.1", "Volume 2 Chapter 1", "S2 Ch. 1", "Season 2 Episode 1" → 2.
+export const volOf = (name) => {
+  const m = String(name || '').match(/\b(?:vol(?:ume)?\.?|season|s(?=\d))\s*(\d+(?:\.\d+)?)/i);
+  return m ? Number(m[1]) : null;
+};
+// One group's chapters use the same numbers again under another volume or season, three times or more.
+function restartsPerVolume(list) {
+  const seen = new Map(); // group|number → volumes
+  let repeats = 0;
+  for (const c of list) {
+    if (!(c.chapterNumber >= 0)) continue;
+    const v = volOf(c.name);
+    if (v == null) continue;
+    const k = `${c.scanlator || ''}|${c.chapterNumber}`;
+    const vols = seen.get(k) || new Set();
+    if (vols.size && !vols.has(v)) repeats++;
+    vols.add(v); seen.set(k, vols);
+    if (repeats >= 3) return true;
+  }
+  return false;
 }
 
 // Several sources' lists as one: first of each, then second of each, … The same series (by id or by title) once,
@@ -425,7 +481,9 @@ async function shelf(user) {
   const followRows = db().prepare('SELECT manga_id, at FROM manga_follow WHERE user_id = ? ORDER BY at DESC').all(user.id);
   const popRows = popularRows(user);
   const ids = [...new Set([...recentRows.map((r) => r.manga_id), ...followRows.map((r) => r.manga_id), ...popRows.map((r) => r.id)])];
-  const cards = await cardsFor(ids).catch(() => new Map());
+  // The comics server not answering: the page says so instead of showing an empty Continue reading.
+  let unreachable = false;
+  const cards = await cardsFor(ids).catch(() => { unreachable = recentRows.length + followRows.length > 0; return new Map(); });
   const reading = [], following = [];
   const hidden = new Map(db().prepare('SELECT manga_id, at FROM manga_shelf_hide WHERE user_id = ?').all(user.id).map((r) => [r.manga_id, r.at]));
   for (const r of recentRows) {
@@ -459,7 +517,7 @@ async function shelf(user) {
       faces: others.slice(0, 3).map((id) => ({ id, name: nameOf(id), avatar: userById(id)?.avatar || null })).filter((p) => p.name),
       youLiked: r.likedBy.includes(user.id) };
   }).filter((m) => m.title);
-  return { reading: reading.slice(0, 16), following, popular };
+  return { reading: reading.slice(0, 16), following, popular, unreachable };
 }
 const slim = ({ chapters, ...c }) => c;
 
@@ -687,6 +745,7 @@ export async function series(user, id) {
     refreshSeries(id, { details: detailsStale, chapters: true }).catch(() => {});
   }
   const reads = readsOf(user.id, id);
+  const perVolume = restartsPerVolume(chapters);
   const src = m.source ? sourceName(m.source.displayName) : '';
   const resume = resumeOf(chapters, reads);
   counts.set(id, { at: Date.now(), ...reach(chapters) });
@@ -694,14 +753,15 @@ export async function series(user, id) {
   return {
     series: {
       id: m.id, title: m.title, cover: `/api/manga/cover/${m.id}`, description: m.description || '',
-      genres: (m.genre || []).filter((g) => !/^(manhwa|manhua|manga|webtoons?)$/i.test(g)),
+      genres: niceGenres(m.genre),
       kind: kindOf(m.genre, src), status: m.status && m.status !== 'UNKNOWN' ? m.status.toLowerCase() : null,
       author: m.author || null, artist: m.artist && m.artist !== m.author ? m.artist : null, source: src, url: m.realUrl || null,
       year: facts.year || null, score: facts.score || null,
       // The same kind of description whatever the source (description stays the source's own, for its rating/year)
       blurb: facts.blurb || null, blurbSrc: facts.blurbSrc || null, factsPending: Boolean(facts.pending),
     },
-    chapters: chapters.map((c) => ({ ...chapterOut(c), scanlator: c.scanlator || null, downloaded: c.isDownloaded, read: reads[c.id] || null })).reverse(),
+    // numbering that starts again each volume: each chapter says its volume, so the tiles read "2·1", not "1" twice
+    chapters: chapters.map((c) => ({ ...chapterOut(c), ...(perVolume ? { vol: volOf(c.name) } : {}), scanlator: c.scanlator || null, downloaded: c.isDownloaded, read: reads[c.id] || null })).reverse(),
     following: follows(user.id, id),
     followers: followers(id).length,
     resume: resume && { ...resume, name: chapters.find((c) => c.id === resume.chapterId)?.name || '' },

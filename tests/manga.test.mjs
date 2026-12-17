@@ -242,3 +242,36 @@ test('a series or chapter that is gone is a 404 "isn’t here any more", not "co
     srv.close();
   }
 });
+
+test('chapters listed out of order by the source go in number order; Oneshots keep their place', () => {
+  const ch = (id, n, name = `Ch. ${n}`, order = id) => ({ id, chapterNumber: n, name, sourceOrder: order, scanlator: 'g' });
+  const list = [ch(1, 5), ch(2, 6), ch(3, 7.1), ch(4, 7), ch(5, -1, 'Oneshot'), ch(6, 1), ch(7, 2)];
+  assert.deepEqual(cleanChapters(list).map((c) => c.chapterNumber), [1, 2, 5, 6, -1, 7, 7.1]);
+});
+
+test('numbering that starts again each volume keeps every volume, in the source order', () => {
+  const list = [];
+  for (const v of [1, 2, 3]) for (let n = 1; n <= 4; n++) list.push({ id: v * 10 + n, chapterNumber: n, name: `Vol.${v} Ch.${n}`, sourceOrder: list.length, scanlator: 'g' });
+  const out = cleanChapters(list);
+  assert.equal(out.length, 12);
+  assert.deepEqual(out.map((c) => c.name).slice(3, 6), ['Vol.1 Ch.4', 'Vol.2 Ch.1', 'Vol.2 Ch.2']);
+  // another group's copy without a volume is still the same chapter as Vol.1's
+  list.push({ id: 99, chapterNumber: 1, name: 'Ch. 1', sourceOrder: 99, scanlator: 'other' });
+  assert.equal(cleanChapters(list).length, 12);
+});
+
+test("an extras volume numbered from 1 doesn't push out the real first chapters (Hanma Baki)", () => {
+  const list = [];
+  for (let n = 1; n <= 20; n++) list.push({ id: n, chapterNumber: n, name: `Vol.${Math.ceil(n / 8)} Ch.${n} - Story`, sourceOrder: n, scanlator: 'Wild Fang' });
+  for (let n = 1; n <= 5; n++) list.push({ id: 100 + n, chapterNumber: n, name: `Vol.10.5 Ch.${n}`, sourceOrder: 100 + n, scanlator: 'Wild Fang' });
+  const out = cleanChapters(list);
+  assert.equal(out.length, 25);
+  assert.equal(out[0].name, 'Vol.1 Ch.1 - Story');
+});
+
+test('genres: no languages, content ratings or formats; one spelling each', async () => {
+  const { niceGenres } = await import('../src/manga.js');
+  assert.deepEqual(niceGenres(['Action', 'Manhwa', 'Japanese', 'Content rating: Suggestive', 'Long Strip', 'Full Color', "Boy's Love", 'Boys Love', 'Sci-fi', 'Chinese (Hong Kong SAR China)', ' Drama ', 'drama', '', null]),
+    ['Action', 'Boys Love', 'Sci-Fi', 'Drama']);
+  assert.deepEqual(niceGenres(undefined), []);
+});

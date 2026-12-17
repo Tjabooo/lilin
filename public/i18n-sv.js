@@ -3636,6 +3636,7 @@ export default {
   "Continue reading": "Fortsätt läsa",
   "Latest updates": "Senast uppdaterat",
   "Not answering right now: {0}": "Svarar inte just nu: {0}",
+  "The comics server isn’t answering, so Continue reading and Following can’t show right now. Your places are safe.": "Mangaservern svarar inte, så Fortsätt läsa och Följer kan inte visas just nu. Dina platser är kvar.",
   "Nothing new right now.": "Inget nytt just nu.",
   "That’s everything for now.": "Det var allt för nu.",
   "Latest: {0}": "Senaste: {0}",

@@ -62,7 +62,8 @@ test('viewing as someone is read-only for them, from start to stop', { timeout: 
       const out = {};
       for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()) {
         if (SHARED_CACHES.has(name)) continue;
-        out[name] = db.prepare(`SELECT * FROM "${name}"`).all().map((row) => JSON.stringify(row)).sort();
+        const rows = db.prepare(`SELECT * FROM "${name}"`).all().map((row) => JSON.stringify(row)).sort();
+        if (rows.length) out[name] = rows; // a table some page creates empty on first use (book_blurb) holds nothing of hers
       }
       return out;
     } finally { db.close(); }
