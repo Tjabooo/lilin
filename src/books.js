@@ -152,7 +152,9 @@ export function initBooks({ cacheDir } = {}) {
     watcher.on('error', () => { watcher = null; });
   } catch { watcher = null; /* no recursive watch here: the 15-minute scan still finds everything */ }
   setInterval(() => scanSoon(0), 15 * MIN).unref();
-  setTimeout(() => catalogue.warm(), 20000).unref(); // Discover's front page, ready before the first visitor
+  // Discover's front page, ready before the first visitor (BOOKS_WARM=off: not for a test server, which would ask
+  // Open Library for a front page's worth of books and writers every time it starts)
+  if (process.env.BOOKS_WARM !== 'off') setTimeout(() => catalogue.warm(), 20000).unref();
   setTimeout(() => queueMeta(), 30000).unref();
 }
 // Half-written files from a stop mid-upload, mid-download or mid-conversion (.incoming/*.part, .converting/*.epub)
@@ -1200,7 +1202,11 @@ export async function addFromCatalogue(user, id, lang, tries = 0) {
   if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
   const wid = String(id || '');
   // Already on the server (someone else's library, or yours): the same file, now on your shelf too.
-  const have = db().prepare('SELECT * FROM books WHERE ol_id = ?').get(wid);
+  // Not a file that won't open, and not another language's copy (someone's English Harry Potter isn't the Swedish one
+  // asked for); a copy whose language isn't known counts.
+  const want = catalogue.LANGS[catalogue.cleanLang(lang)] || null;
+  const have = db().prepare('SELECT * FROM books WHERE ol_id = ? AND broken = 0 ORDER BY id DESC').all(wid)
+    .find((r) => !want || catalogue.cleanLang(lang) === 'any' || !r.language || String(r.language).toLowerCase().split('-')[0] === want);
   if (have) { shelve(user.id, have.id); return card(have, user); }
   const { copy } = await findCopy(wid, lang);
   if (!copy) throw fail(404, 'No copy of this book was found.');
