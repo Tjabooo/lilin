@@ -666,8 +666,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   }
 
   // Taps and swipes. Pages: the left quarter goes back, the right quarter forward, the middle shows the bars;
-  // a swipe turns (the page follows the finger). Scroll: swipe to scroll, edge taps move a screen, the middle shows
-  // or hides the bars. A press that selected
+  // a swipe turns (the page follows the finger). Scroll: swipe or scroll, a tap anywhere shows or hides the bars
+  // (no edge taps: they jumped a screen when you only meant to tap). A press that selected
   // words, a tap on a link or a highlight, never turns.
   let g = null;
   body.addEventListener('pointerdown', (e) => {
@@ -696,13 +696,13 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (t.closest?.('a[data-href], a[href], .bk-hl, .bk-fr, .bk-recap, .bk-done, button')) return;
     if (!pop.hidden) { hidePop(); return; }
     if (panel) { togglePanel(null); return; }
-    // Both modes: the left third goes back, the right third on (scroll mode moves a screen), the middle shows or
-    // hides the bars. The top-right corner (under the bar) bookmarks the page.
+    // Pages: the left third goes back, the right third on, the middle shows or hides the bars. Scroll: every tap
+    // shows or hides the bars (keys still move a screen). The top-right corner (under the bar) bookmarks the page.
     const r = body.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     if (e.clientX > r.right - 64 && e.clientY < r.top + 64 + (el.classList.contains('bars-hidden') ? 0 : 60)) { toggleBookmark(); return; }
-    if (x < 1 / 3) { turn(-1); return; }
-    if (x > 2 / 3) { turn(1); return; }
+    if (isPages() && x < 1 / 3) { turn(-1); return; }
+    if (isPages() && x > 2 / 3) { turn(1); return; }
     el.classList.toggle('bars-hidden');
   }
 
