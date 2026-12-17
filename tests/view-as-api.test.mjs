@@ -54,7 +54,7 @@ test('viewing as someone is read-only for them, from start to stop', { timeout: 
     return /lilin_view_as=([^;]+)/.exec(r.setCookie)[1];
   };
   // Lookups shared by everyone, no person in them (Books cover art, comics' year/score and kind): cache like TMDB's.
-  const SHARED_CACHES = new Set(['book_art', 'manga_facts', 'manga_kind']);
+  const SHARED_CACHES = new Set(['book_art', 'book_blurb', 'book_writers', 'manga_facts', 'manga_kind']); // lookups shared by everyone, not hers
   // Everything in the accounts database, table by table.
   const dump = () => {
     const db = new DatabaseSync(path.join(app, '.lilin.db'), { readOnly: true });
