@@ -128,7 +128,7 @@
 }
 :root[data-skin="cinema"] .btn-glass:hover { background: rgb(243 238 230 / .12); border-color: rgb(243 238 230 / .7); }
 :root[data-skin="cinema"] .chip { border-radius: var(--r-sm); border-color: var(--hairline-2); font-weight: 550; }
-:root[data-skin="cinema"] .chip:hover:not(:disabled) { background: color-mix(in srgb, var(--paper) 5%, transparent); border-color: color-mix(in srgb, var(--paper) 30%, transparent); }
+:root[data-skin="cinema"] .chip:hover:not(:disabled, [aria-pressed="true"]) { background: color-mix(in srgb, var(--paper) 5%, transparent); border-color: color-mix(in srgb, var(--paper) 30%, transparent); }
 :root[data-skin="cinema"] .chip[aria-pressed="true"] { color: var(--cn-house); background: var(--paper); border-color: var(--paper); }
 :root[data-skin="cinema"] .icon-btn { border-radius: 50%; background: color-mix(in srgb, var(--cn-house) 70%, transparent); border-color: var(--hairline-2); }
 :root[data-skin="cinema"] :is(.segmented, .quality-rail) { border-radius: var(--r-sm); background: transparent; border-color: var(--hairline-2); }

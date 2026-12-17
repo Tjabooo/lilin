@@ -127,7 +127,7 @@
   background: var(--cp-badge-bg); border-color: var(--cp-line-2); border-radius: var(--r-sm);
 }
 :where(:root[data-skin="compact"]) .chip svg { width: 15px; height: 15px; }
-:where(:root[data-skin="compact"]) .chip:hover:not(:disabled) { background: color-mix(in srgb, var(--paper) 10%, transparent); border-color: color-mix(in srgb, var(--paper) 30%, transparent); }
+:where(:root[data-skin="compact"]) .chip:hover:not(:disabled, [aria-pressed="true"]) { background: color-mix(in srgb, var(--paper) 10%, transparent); border-color: color-mix(in srgb, var(--paper) 30%, transparent); }
 :where(:root[data-skin="compact"]) .chip[aria-pressed="true"] { color: var(--velvet); background: var(--paper); border-color: var(--paper); }
 :where(:root[data-skin="compact"]) .icon-btn { width: 40px; height: 40px; border-radius: var(--r-sm); background: var(--cp-badge-bg); border-color: var(--cp-line-2); }
 :where(:root[data-skin="compact"]) .icon-btn svg { width: 19px; height: 19px; }

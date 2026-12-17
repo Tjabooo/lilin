@@ -198,7 +198,7 @@ h1, h2, h3, h4 { text-wrap: balance; }
   transition: background-color var(--d-1), border-color var(--d-1), color var(--d-1), transform var(--d-1) var(--ease-out);
 }
 .chip svg { width: 17px; height: 17px; flex: none; }
-.chip:hover:not(:disabled) { border-color: var(--hairline-2); background: color-mix(in srgb, var(--seat) 80%, var(--paper) 8%); }
+.chip:hover:not(:disabled, [aria-pressed="true"]) { border-color: var(--hairline-2); background: color-mix(in srgb, var(--seat) 80%, var(--paper) 8%); }
 .chip:active:not(:disabled) { transform: scale(.97); }
 .chip:disabled { opacity: .5; cursor: default; }
 .chip[aria-pressed="true"] { color: var(--velvet); background: var(--paper); border-color: var(--paper); }

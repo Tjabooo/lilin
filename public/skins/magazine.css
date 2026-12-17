@@ -98,7 +98,7 @@
   border-radius: 2px; background: transparent; border: 1px solid var(--mz-rule-2);
   font-weight: 600; color: var(--paper);
 }
-:root[data-skin="magazine"] .chip:hover:not(:disabled) { background: var(--mz-wash); border-color: var(--paper); }
+:root[data-skin="magazine"] .chip:hover:not(:disabled, [aria-pressed="true"]) { background: var(--mz-wash); border-color: var(--paper); }
 :root[data-skin="magazine"] .chip[aria-pressed="true"] { color: var(--velvet); background: var(--paper); border-color: var(--paper); }
 :root[data-skin="magazine"] .icon-btn { border-radius: 2px; background: color-mix(in srgb, var(--velvet) 80%, transparent); border-color: var(--mz-rule-2); }
 :root[data-skin="magazine"] :is(.retry, .load-more) { border-radius: 2px; background: transparent; border-color: var(--mz-rule-strong); text-transform: uppercase; letter-spacing: .06em; font-size: 14px; }

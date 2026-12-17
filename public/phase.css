@@ -1278,7 +1278,8 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 .btn-glass:hover { background-color: rgb(var(--picture-dark) / .6); }
 /* chips: hairline outlines; the pressed/on state is a bone fill */
 .chip { background-color: transparent; }
-.chip:hover:not(:disabled) { background-color: color-mix(in srgb, var(--paper) 6%, transparent); }
+/* pressed chips keep their fill under hover: phones keep :hover after a tap, so Following went dark text on dark (ebi 12-17) */
+.chip:hover:not(:disabled, [aria-pressed="true"]) { background-color: color-mix(in srgb, var(--paper) 6%, transparent); }
 .chip[aria-pressed="true"] { --bl: var(--paper); --hl: var(--velvet); }
 .chip.primary { --bl: transparent; --hl: rgb(255 255 255 / .6); }
 /* filled chips (friend Accept, profile Add friend) keep their fill: the transparent .chip above made them dark text on dark */
