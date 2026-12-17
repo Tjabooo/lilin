@@ -209,6 +209,7 @@ export function parseEpub(buf) {
     label: t.label.slice(0, 200), chapter: indexOf.get(t.path), frag: t.frag, depth: Math.min(6, t.depth - minDepth),
     role: entryRole(zip, t.path, t.frag, roleAt.get(t.frag ? `${t.path}#${t.frag}` : t.path) || roleAt.get(t.path)),
   })).filter((t) => t.chapter != null).slice(0, 2000);
+  const ownContents = contents.length; // before headings stand in (book-check.js copyQuality: a copy's own structure)
   // A book whose own list has one entry or none (a converter's lone "Start", a missing nav): its headings stand in,
   // the biggest level the book uses, one entry each (a heading without an id only as its file's first).
   if (contents.length <= 1) {
@@ -270,6 +271,7 @@ export function parseEpub(buf) {
     cover: cover?.path && zip.has(cover.path) ? cover.path : null,
     chapters,
     contents,
+    ownContents,
     bodyStart,
     zip,
   };

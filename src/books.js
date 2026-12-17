@@ -22,7 +22,7 @@ import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat, typesetSources } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
-import { checkMeta, checkPdf, epubParts, epubText, textLanguage } from './book-check.js';
+import { checkMeta, checkPdf, copyQuality, epubParts, epubText, textLanguage } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
 import { parseEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
@@ -79,7 +79,7 @@ const db = () => {
       CREATE INDEX IF NOT EXISTS book_progress_recent ON book_progress (user_id, at);`);
     // Added later: the Open Library work it is, its rating, and the series it belongs to (meta_at: looked up when).
     const have = new Set(d.prepare('PRAGMA table_info(books)').all().map((c) => c.name));
-    for (const [col, type] of [['ol_id', 'TEXT'], ['rating', 'REAL'], ['rating_count', 'INTEGER'], ['series', 'TEXT'], ['series_pos', 'REAL'], ['meta_at', 'INTEGER']]) {
+    for (const [col, type] of [['ol_id', 'TEXT'], ['rating', 'REAL'], ['rating_count', 'INTEGER'], ['series', 'TEXT'], ['series_pos', 'REAL'], ['meta_at', 'INTEGER'], ['quality', 'TEXT']]) {
       if (!have.has(col)) d.exec(`ALTER TABLE books ADD COLUMN ${col} ${type}`);
     }
     // 2026-12-14: covers come from Apple Books first now (book-art.js): make every library cover again, once.
@@ -94,6 +94,9 @@ const db = () => {
     // The exact spot (2026-12-16): a character offset into the chapter's text, so a place survives other screen sizes,
     // fonts and devices (pos, 0-1 down the chapter, stays for older readers and the percent).
     if (!d.prepare('PRAGMA table_info(book_progress)').all().some((c) => c.name === 'char_at')) d.exec('ALTER TABLE book_progress ADD COLUMN char_at INTEGER');
+    // Copies refused (2026-12-17), so the same file isn't fetched and weighed again: "sha1:<file>|<work>|<lang>" and
+    // "id:<source>|<id>|<work>|<lang>" → why, and whether only as poor (soft: kept as a last resort) or for good.
+    d.exec(`CREATE TABLE IF NOT EXISTS book_rejects (key TEXT PRIMARY KEY, why TEXT NOT NULL, soft INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)`);
     d.exec(`CREATE TABLE IF NOT EXISTS book_bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, book_id INTEGER NOT NULL,
         chapter INTEGER NOT NULL, char_at INTEGER NOT NULL DEFAULT 0, percent REAL NOT NULL DEFAULT 0, snippet TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS book_bookmarks_user ON book_bookmarks (user_id, book_id);`);
@@ -610,7 +613,7 @@ const coverUrl = (row) => (row.has_cover > 0 ? `/api/books/cover/${row.id}?v=${r
 const progressOf = (userId, bookId) => db().prepare('SELECT chapter, pos, char_at AS offset, percent, done, at, furthest FROM book_progress WHERE user_id = ? AND book_id = ?').get(userId, bookId) || null;
 const card = (row, user, prog = undefined) => ({
   id: row.id, title: row.title, authors: authorsOf(row), format: row.format, cover: coverUrl(row), size: row.size, added: row.added_at,
-  parts: row.parts, broken: Boolean(row.broken), source: row.source || null,
+  parts: row.parts, broken: Boolean(row.broken), source: row.source || null, poorCopy: row.quality || null,
   rating: row.rating || null, ratings: row.rating_count || 0, series: row.series || null, seriesPos: row.series_pos ?? null, olId: row.ol_id || null,
   progress: prog === undefined ? progressOf(user.id, row.id) : prog,
 });
@@ -1009,17 +1012,29 @@ export function addFromSource(user, id) {
 }
 // The source's file for its own id, saved in BOOKS_DIR/<source name> (once, however many ask at the same time).
 // extra: what's already known about the book (Discover's catalogue), over what the source says.
-function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), verify = null) {
+// verify: checks the downloaded file first (book-check.js), refusing it with a 422 wrong_copy (soft: the right book in
+// poor shape, the error carries the download for a last resort); scope: "<work>|<lang>" the refusal is remembered for
+// (book_rejects: another book for this work isn't another book for every work); got: an earlier download to use.
+function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), { verify = null, scope = '', got: had = null } = {}) {
   const have = db().prepare('SELECT * FROM books WHERE source = ? AND source_id = ?').get(src.name, sid);
   if (have) return Promise.resolve(have);
   const key = `${src.name}|${sid}`;
   if (!adding.has(key)) {
     adding.set(key, (async () => {
-      const got = await src.downloadBook(sid, { maxBytes: booksConfig().maxBytes });
+      const got = had || await src.downloadBook(sid, { maxBytes: booksConfig().maxBytes });
       if (verify) {
-        const meta = await fileMeta(got.body);
-        const verdict = meta ? await verify(meta) : { ok: true };
-        if (!verdict.ok) throw Object.assign(fail(422, 'That copy is another book.'), { code: 'wrong_copy', why: verdict.why, soft: Boolean(verdict.soft) });
+        const sum = crypto.createHash('sha1').update(got.body).digest('hex');
+        // The same file refused before (another source's id for it, another mirror): the same answer, unweighed.
+        const known = rejected(`sha1:${sum}|${scope}`);
+        let verdict = known && !known.soft ? { ok: false, why: `${known.why} (the same file as before)` } : null;
+        if (!verdict) { const meta = await fileMeta(got.body); verdict = meta ? await verify(meta) : { ok: true }; }
+        if (!verdict.ok) {
+          for (const k of [`sha1:${sum}|${scope}`, `id:${src.name}|${sid}|${scope}`]) reject(k, verdict);
+          throw Object.assign(fail(422, 'That copy is another book.'), {
+            code: 'wrong_copy', why: verdict.why, soft: Boolean(verdict.soft), problems: verdict.problems?.length || (verdict.soft ? 1 : 0),
+            poor: Boolean(verdict.poor), got: verdict.soft ? got : null,
+          });
+        }
       }
       // Already in the library under another name (the source saved its own copy in the folder): use that one.
       const twin = await sameFile('', got.body.length, got.body);
@@ -1054,7 +1069,11 @@ const PEEK = new URL('../tools/pdf-peek.py', import.meta.url).pathname;
 export async function fileMeta(buf) {
   try {
     const kind = sniffFormat(buf.subarray(0, 8192));
-    if (kind === 'epub') { const e = parseEpub(buf); const parts = epubParts(e); return { kind, title: e.title, authors: e.authors, isbns: e.isbns, images: e.images, parts, text: parts.join(' ') }; }
+    if (kind === 'epub') {
+      const e = parseEpub(buf);
+      const parts = epubParts(e);
+      return { kind, title: e.title, authors: e.authors, isbns: e.isbns, images: e.images, parts, text: parts.join(' '), quality: copyQuality(e) };
+    }
     const py = booksConfig().pdfPython;
     if (kind === 'pdf' && py) {
       await fsp.mkdir(tmpDir(), { recursive: true });
@@ -1131,6 +1150,14 @@ const copies = new Map(); // work id → { at, copy, pending }
 // that wouldn't download (a source down for a while, a mirror's 500) for half an hour, so a passing outage doesn't
 // cost that copy for good.
 const setAside = new Map();
+// Refusals remembered across restarts (book_rejects): for good when the file is another book, as poor (soft) when it
+// is the book in poor shape, so it's tried last next time.
+const rejected = (key) => db().prepare('SELECT why, soft FROM book_rejects WHERE key = ?').get(String(key).slice(0, 500)) || null;
+function reject(key, verdict) {
+  db().prepare(`INSERT INTO book_rejects (key, why, soft, at) VALUES (?, ?, ?, ?)
+    ON CONFLICT (key) DO UPDATE SET why = excluded.why, soft = MIN(soft, excluded.soft), at = excluded.at`)
+    .run(String(key).slice(0, 500), String(verdict.why || '').slice(0, 300), verdict.soft ? 1 : 0, Date.now());
+}
 const wrongCopies = {
   has: (k) => { const until = setAside.get(k); if (until && until < Date.now()) setAside.delete(k); return Boolean(until && until >= Date.now()); },
   add: (k, ms = Infinity) => { setAside.set(k, Math.max(setAside.get(k) || 0, Date.now() + ms)); while (setAside.size > 2000) setAside.delete(setAside.keys().next().value); },
@@ -1143,6 +1170,9 @@ export async function findCopy(id, lang) {
   if (!/^OL\d{1,12}W$/.test(wid) && !catalogue.isGoogleId(wid)) throw fail(400, 'That isn’t a book from Discover.');
   const own = { name: src.name, label: src.label };
   const shelf = typesetSources();
+  // Set aside for now, or refused for good for this book (book_rejects); known: refused as poor, tried last.
+  const refused = (name, cid) => wrongCopies.has(`${name}|${cid}`) || rejected(`id:${name}|${cid}|${wid}|${l}`)?.soft === 0;
+  const poor = (name, cid) => rejected(`id:${name}|${cid}|${wid}|${l}`)?.soft === 1;
   const label = (c) => (c?.source === 'gutenberg' ? { name: 'gutenberg', label: 'Project Gutenberg' }
     : shelf.filter((x) => x.name === c?.source).map((x) => ({ name: x.name, label: x.label }))[0] || own);
   const hit = copies.get(`${src.name}|${wid}|${l}`);
@@ -1171,7 +1201,7 @@ export async function findCopy(id, lang) {
           for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
           if (!local && pool.size && catalogue.rankCopies([...pool.values()], book)[0]?.k < 10) break;
         }
-        const best = catalogue.rankCopies([...pool.values()].filter((x) => !wrongCopies.has(`${ts.name}|${x.id}`)), book)[0];
+        const best = catalogue.rankCopies([...pool.values()].filter((x) => !refused(ts.name, x.id)), book)[0];
         if (best && best.k < 1000) copy = { id: best.r.id, format: best.r.format, source: ts.name, title: best.r.title, authors: best.r.authors, about: ts.label };
       }
     }
@@ -1186,7 +1216,7 @@ export async function findCopy(id, lang) {
         const r = await pg.search(q, { lang: two === 'any' ? null : two }).catch(() => null);
         for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
       }
-      const best = catalogue.rankCopies([...pool.values()].filter((x) => !wrongCopies.has(`${pg.name}|${x.id}`)), book)[0];
+      const best = catalogue.rankCopies([...pool.values()].filter((x) => !refused(pg.name, x.id)), book)[0];
       if (best && best.k < 1000) copy = { id: best.r.id, format: best.r.format, source: pg.name, about: 'Project Gutenberg' };
     }
     if (copy) { /* found above */ } else if (src.name === 'openlibrary') {
@@ -1209,8 +1239,9 @@ export async function findCopy(id, lang) {
       }
       // The source didn't answer at all: say so, and don't remember "no copy" for a book it may well have.
       if (!answered && !copy) throw fail(503, `The book source didn’t answer${lastErr?.message ? ` (${lastErr.message})` : ''}. Try again in a minute.`);
-      const usable = [...pool.values()].filter((x) => !wrongCopies.has(`${src.name}|${x.id}`));
-      const ranked = catalogue.rankCopies(usable, book, await catalogue.isbnVerdicts(usable, book).catch(() => null));
+      const usable = [...pool.values()].filter((x) => !refused(src.name, x.id));
+      const ranked = catalogue.rankCopies(usable, book, await catalogue.isbnVerdicts(usable, book).catch(() => null))
+        .map((x, i) => ({ ...x, i, poor: poor(src.name, x.r.id) })).sort((a, b) => a.poor - b.poor || a.i - b.i);
       const pick = ranked[0]?.r;
       // The runners-up: tried in turn when a download turns out to be another book (fileIsBook).
       if (pick) copy = { id: pick.id, format: pick.format, title: pick.title, about: String(pick.description || '').slice(0, 200), alts: ranked.slice(1, 5).map(({ r, k }) => ({ id: r.id, format: r.format, title: r.title, k })) };
@@ -1226,7 +1257,8 @@ export async function findCopy(id, lang) {
 // Discover → Read now / Add to library for a catalogue book: the source's copy, saved with the catalogue's title,
 // authors, blurb, cover, rating and series.
 const ADD_BUDGET = 15 * MIN;
-export async function addFromCatalogue(user, id, lang, tries = 0, deadline = 0) {
+// kept: the best poor copy (right book, poor shape) an earlier source turned up, for when nothing better does.
+export async function addFromCatalogue(user, id, lang, tries = 0, deadline = 0, kept = null) {
   if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
   const wid = String(id || '');
   // Already on the server (someone else's library, or yours): the same file, now on your shelf too.
@@ -1252,30 +1284,38 @@ export async function addFromCatalogue(user, id, lang, tries = 0, deadline = 0) 
   // Planet eBook's files name the book but not the writer: its listing's writer stands in.
   const vouched = (meta) => (copy.source === 'planetebook' && !(meta.authors || []).length ? { ...meta, authors: copy.authors || [] } : meta);
   const verify = (meta) => (meta.kind === 'pdf' ? checkPdf(meta.peek, sure, catalogue.cleanLang(lang)) : checkMeta(vouched(meta), sure, catalogue.cleanLang(lang)));
-  let row = null, fallback = null, lastError = null;
+  const scope = `${wid}|${catalogue.cleanLang(lang)}`;
+  let row = null, fallback = kept, lastError = null;
   // Copies tried one after another until one is the book, but not for ever: a run of slow mirrors (6 minutes each at
   // worst) stops after ADD_BUDGET, with what failed last.
   const until = (deadline ||= Date.now() + ADD_BUDGET);
   for (const c of [copy, ...(copy.alts || [])]) {
     if (Date.now() > until && (lastError || fallback)) { lastError ||= fail(504, 'Getting this book is taking too long right now. Try again later.'); break; }
-    try { row = await addFromSourceRaw(user, c.id, extra, from, verify); break; } catch (e) {
+    try { row = await addFromSourceRaw(user, c.id, extra, from, { verify, scope }); break; } catch (e) {
       // A copy that won't download (a mirror's 500, a timeout): the next one, not a failed add.
       if (e.code !== 'wrong_copy') { lastError = e; console.warn(`[books] ${from.name} ${c.id} for "${book.title}" didn't download: ${e.message}`); continue; }
       console.warn(`[books] ${from.name} ${c.id} for "${book.title}" refused: ${e.why}`);
-      // The right book in poor shape (scanned pages): kept in mind for when nothing better turns up.
-      if (e.soft) { fallback = fallback || c; continue; }
+      // The right book in poor shape (scanned pages, pictures missing, paragraphs cut at page ends): kept in mind for
+      // when nothing better turns up, the one with the fewest problems.
+      if (e.soft) { if (!fallback || e.problems < fallback.problems) fallback = { c, from, got: e.got, why: e.why, problems: e.problems }; continue; }
       wrongCopies.add(`${from.name}|${c.id}`);
     }
   }
   // A classics copy (Standard Ebooks, Planet eBook, Global Grey, Gutenberg) that wouldn't download or wasn't the book:
   // set aside, and the next source asked, down to BOOK_PROVIDER.
-  if (!row && !fallback && copy.source && tries < 5) {
+  // A poor one too, while there's time: the next source may have it clean.
+  if (!row && copy.source && tries < 5 && !(fallback && Date.now() > until)) {
     if (!wrongCopies.has(`${from.name}|${copy.id}`)) wrongCopies.add(`${from.name}|${copy.id}`, 30 * MIN); // didn't download: for now
     for (const k of [...copies.keys()]) if (k.includes(`|${wid}|`)) copies.delete(k);
-    if (Date.now() > until) throw lastError || fail(504, 'Getting this book is taking too long right now. Try again later.');
-    return addFromCatalogue(user, id, lang, tries + 1, until);
+    if (Date.now() > until && !fallback) throw lastError || fail(504, 'Getting this book is taking too long right now. Try again later.');
+    return addFromCatalogue(user, id, lang, tries + 1, until, fallback);
   }
-  if (!row && fallback) row = await addFromSourceRaw(user, fallback.id, extra, from);
+  // Nothing better: the poor copy after all, and the card and the log say so.
+  if (!row && fallback) {
+    console.warn(`[books] kept ${fallback.from.name} ${fallback.c.id} for "${book.title}" as a last resort: ${fallback.why}`);
+    row = await addFromSourceRaw(user, fallback.c.id, extra, fallback.from, { got: fallback.got });
+    db().prepare('UPDATE books SET quality = ? WHERE id = ?').run(String(fallback.why).slice(0, 300), row.id);
+  }
   if (!row && lastError) throw lastError;
   if (!row) {
     for (const k of [...copies.keys()]) if (k.includes(`|${wid}|`)) copies.delete(k);
