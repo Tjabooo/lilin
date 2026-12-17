@@ -93,6 +93,9 @@ export function contentsKinds(labels, bookTitle = '', { bodyStart = null } = {})
     if (chaptersUnder && (r.kind === 'ch' || r.kind === 'part') && (r.words == null || r.words < SHORT * 3)) { r.kind = 'part'; r.own = null; return; }
     if (chaptersUnder) return;
     for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) if (rows[j].kind !== 'dup') rows[j].kind = 'sub';
+    // A bare "Chapter 2" holding one named section and nothing of its own (It: "Chapter 2" / "Richard Tozier Takes a
+    // Powder"): that name is the chapter's.
+    if (r.kind === 'ch' && kids.length === 1 && r.words != null && r.words < 20 && (!r.own || !r.own.rest) && kids[0].words >= SHORT) r.named = kids[0].title;
   });
   // Where the book proper starts. Its own landmark when it has one (and most of the words come after it), else the
   // first entry with real text: the tiny unnumbered entries before it are title pages, dedications, epigraphs.
@@ -145,9 +148,10 @@ export function contentsKinds(labels, bookTitle = '', { bodyStart = null } = {})
   let count = 0;
   for (const r of rows) {
     if (r.kind !== 'ch') continue;
-    if (byOwn && r.own) { r.n = r.own.n; r.title = r.own.rest || T('Chapter {0}', r.own.n); continue; }
+    if (byOwn && r.own) { r.n = r.own.n; r.title = r.own.rest || r.named || T('Chapter {0}', r.own.n); continue; }
     r.n = ++count;
-    if (r.own && r.own.n === r.n) r.title = r.own.rest || T('Chapter {0}', r.n);
+    if (r.own && r.own.n === r.n) r.title = r.own.rest || r.named || T('Chapter {0}', r.n);
+    else if (r.named) r.title = r.named;
   }
   return rows.map(({ kind, n, title }) => ({ kind, n, title }));
 }

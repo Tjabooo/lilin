@@ -113,3 +113,12 @@ test('chapters numbered in words ("CHAPTER SEVENTEEN") get their numbers', () =>
   const k = contentsKinds(['INTRODUCTION', 'CHAPTER ONE', 'CHAPTER TWO', 'CHAPTER THREE: The Third', 'CHAPTER SEVENTEEN', 'Chapter Twenty-One']);
   assert.deepEqual(k.map((x) => [x.kind, x.n, x.title]), [['named', null, 'INTRODUCTION'], ['ch', 1, 'Chapter 1'], ['ch', 2, 'Chapter 2'], ['ch', 3, 'The Third'], ['ch', 17, 'Chapter 17'], ['ch', 21, 'Chapter 21']]);
 });
+
+test('a bare "Chapter 2" holding one named section takes its name', () => {
+  const k = contentsKinds([
+    { label: 'Chapter 1', depth: 0, chapter: 1, words: 8000 },
+    { label: 'Chapter 2', depth: 0, chapter: 2, words: 1 }, { label: 'Richard Tozier Takes a Powder', depth: 1, chapter: 2, frag: 'a', words: 4700 },
+    { label: 'Chapter 3', depth: 0, chapter: 3, words: 1 }, { label: 'Ben Hanscom Takes a Drink', depth: 1, chapter: 3, frag: 'b', words: 5200 },
+  ]);
+  assert.deepEqual(k.filter((x) => x.kind === 'ch').map((x) => [x.n, x.title]), [[1, 'Chapter 1'], [2, 'Richard Tozier Takes a Powder'], [3, 'Ben Hanscom Takes a Drink']]);
+});
