@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseEpub, contentsWords } from '../src/book-files.js';
-import { contentsKinds } from '../public/books.js';
+import { contentsKinds, contentsItems } from '../public/book-contents.js';
 
 const args = process.argv.slice(2);
 const full = args[0] === '--full' && args.shift();
@@ -21,7 +21,8 @@ for (const file of files) {
   let book;
   try { book = parseEpub(fs.readFileSync(file)); } catch (e) { console.log(`✗ ${path.basename(file)}: ${e.message}`); continue; }
   const words = contentsWords(book.zip, book.chapters, book.contents);
-  const items = book.contents.map((c, i) => ({ ...c, words: words[i] }));
+  // (as the sheet reads it: a "Part One · I" entry is the divider and the chapter)
+  const items = contentsItems({ contents: book.contents.map((c, i) => ({ ...c, words: words[i] })) });
   const kinds = contentsKinds(items, book.title || '', { bodyStart: book.bodyStart });
   const chs = kinds.map((k, i) => ({ ...k, words: items[i].words })).filter((k) => k.kind === 'ch');
   const shown = kinds.filter((k) => !['title', 'dup', 'sub'].includes(k.kind)).length;

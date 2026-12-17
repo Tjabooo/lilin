@@ -207,3 +207,55 @@ test('a gap next to a paragraph all in italics (a letter read out) is a blank li
   assert.equal((out.match(/data-gap/g) || []).length, 2);
   assert.equal((out.match(/<hr\/>/g) || []).length, 1);
 });
+
+// A calibre conversion of Harry Potter: "CHAPTER TWO" in words with the chapter's name under it, line breaks before
+// it; the next file opens on its name alone ("THE BOY WHO LIVED"), its number on the page before.
+test('a chapter number in words and a chapter name in capitals become headings', () => {
+  const prose = '<p>Nearly ten years had passed since the Dursleys had woken up to find their nephew on the front step, but Privet Drive had hardly changed at all.</p>'.repeat(16);
+  const two = cleanChapter(`<br/><br/><p>CHAPTER TWO</p><p><span>THE VANISHING GLASS</span></p>${prose}`);
+  assert.match(two, /^<h2>CHAPTER TWO<\/h2><h3><span>THE VANISHING GLASS<\/span><\/h3><p>Nearly/);
+  assert.match(cleanChapter('<p>Chapter Twenty-Three</p><p>Text.</p>'), /^<h2>Chapter Twenty-Three<\/h2>/);
+  assert.match(cleanChapter(`<p><span>THE BOY WHO LIVED</span></p>${prose}`), /^<h2>THE BOY WHO LIVED<\/h2><p>Nearly/);
+  // a dedication or a short page in capitals stays as it is, and so does a line ending in a stop
+  assert.match(cleanChapter(`<p>TO IDA</p>${prose.slice(0, 400)}`), /^<p>TO IDA<\/p>/);
+  assert.match(cleanChapter(`<p>STOP THAT AT ONCE!</p>${prose}`), /^<p>STOP THAT AT ONCE!<\/p>/);
+  // and a caps line under a title line that isn't a number stays a paragraph
+  assert.match(cleanChapter(`<p>PLUME</p><p>TO PROMOTE PRODUCTS OR</p>${prose}`), /<p>TO PROMOTE PRODUCTS OR<\/p>/);
+});
+
+// The 48 Laws of Power's "Image:" boxes: prose set centred with a <br> at every printed line, words split over them.
+test('a centred column broken at every printed line is joined; a centred poem keeps its lines', () => {
+  const box = '<p style="text-align: center">Image: <br/>The Limelight. The <br/>actor who steps into this bril <br/>liant light attains a heightened <br/>presence. All eyes are on him. There <br/>is room for only one actor at a time in <br/>the limelight’s narrow beam; do what <br/>ever it takes to make yourself its focus. <br/>Make your gestures so large, amus <br/>ing, and scandalous that the <br/>light stays on you.</p>';
+  const body = '<p>The ruler of the town heard about this and took no precautions to defend himself against the people around him at all.</p>'.repeat(6);
+  const out = cleanChapter(body + box);
+  assert.match(out, /this brilliant light attains a heightened presence\. All eyes/);
+  assert.match(out, /so large, amusing, and scandalous/);
+  assert.doesNotMatch(out, /<br/);
+  const poem = '<p style="text-align: center">The woods are lovely, dark and deep,<br/>But I have promises to keep,<br/>And miles to go before I sleep,<br/>And miles to go before I sleep.</p>';
+  assert.equal(cleanChapter(body + poem).match(/<br\/>/g).length, 3);
+});
+
+test('a short title-case line under a bare chapter number is the chapter\'s name', () => {
+  const prose = '<p>My dad put down the evening paper and looked at me for a long time before he said anything about it at all.</p>'.repeat(4);
+  assert.match(cleanChapter(`<h2>CHAPTER TWO</h2><p>Lesson One: The Rich Don’t Work For Money</p>${prose}`), /<h3>Lesson One: The Rich Don’t Work For Money<\/h3>/);
+  assert.match(cleanChapter(`<h2>Chapter 2</h2><p>The Worst Birthday</p>${prose}`), /<h3>The Worst Birthday<\/h3>/);
+  // not under a heading that isn't a number, not a sentence, not dialogue
+  assert.match(cleanChapter(`<h2>INTRODUCTION</h2><p>There Is a Need</p>${prose}`), /<p>There Is a Need<\/p>/);
+  assert.match(cleanChapter(`<h2>Chapter 2</h2><p>“Where Are You Going”</p>${prose}`), /<p>“Where Are You Going”<\/p>/);
+  assert.match(cleanChapter(`<h2>Chapter 2</h2><p>It was a cold and windy night in the town</p>${prose}`), /<p>It was a cold/);
+});
+
+test('a running head over a page that starts mid-sentence is no chapter title', () => {
+  const prose = '<p>sliding into sleep when she felt a touch no heavier than a feather but loaded, nevertheless, with desire on her arm.</p>'.repeat(20);
+  assert.match(cleanChapter(`<p>BELOVED</p>${prose}`), /^<p>BELOVED<\/p>/);
+  assert.match(cleanChapter(`<p>HALLOWEEN</p>${prose.replace(/<p>s/g, '<p>S')}`), /^<h2>HALLOWEEN<\/h2>/);
+});
+
+test('a question mark set off after a dash keeps to its line', () => {
+  assert.equal(cleanChapter('<p>“Petunia, you will be — ?”</p>'), '<p>“Petunia, you will be — ?”</p>');
+});
+
+test('a part\'s quoted name in capitals under its heading is its second line', () => {
+  assert.match(cleanChapter('<h1>PART I</h1><p>“THE TRIBUTES” </p><p>When I wake up, the other side of the bed is cold.</p>'), /^<h1>PART I<\/h1><h3>“THE TRIBUTES”<\/h3>/);
+  assert.match(cleanChapter('<h1>PART I</h1><p>“NO, THANKS.”</p><p>When I wake up, the other side of the bed is cold.</p>'), /<p>“NO, THANKS\.”<\/p>/);
+});

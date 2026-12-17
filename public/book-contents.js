@@ -6,21 +6,26 @@ import { T } from './i18n.js';
 // Numbers are the book's own when most chapters carry one ("1", "12: Title", "Chapter IV"); then the unnumbered
 // entries between them are section headings ("The 1st Law: Make It Obvious") and the ones after the last are back
 // matter. Otherwise chapters are counted. A part with no chapters under it (a book listing only Part 1–4) is a row.
-const EXTRA_RE = /^(?:cover|front ?cover|title(?: page)?|half[- ]title|copyright(?: page)?|(?:table of )?contents|dedication|epigraph|also by.*|other (?:books|titles) by.*|books by.*|by the same author|about the (?:author|authors|publisher|book)|acknowledge?ments?|praise(?: for.*)?|(?:critical |advance )?acclaim(?: for.*)?|reviews|about the type|a note on the type|permissions|(?:selected |select )?bibliography|further reading|maps?|notes|endnotes|footnotes|newsletter.*|sign up.*|landmarks|front ?matter|back ?matter|colophon|imprint|index|credits|.*\bteaser\b.*|.*project gutenberg.*|.*\bsneak peek\b.*|excerpts?.*|preview.*|reading group guide|discussion questions|start reading|omslag|titelsida|innehåll(?:sförteckning)?|upphovsrätt|tillägnan|tack|om författaren|av samma författare)$/i;
+const EXTRA_RE = /^(?:cover|front ?cover|title(?: page)?|half[- ]title|copyright(?: page)?|(?:table of )?contents|dedication|epigraph|also by.*|other (?:books|titles) by.*|books by.*|by the same author|about the (?:author|authors|publisher|book)|acknowledge?ments?|praise(?: for.*)?|(?:critical |advance )?acclaim(?: for.*)?|reviews|about the type|a note on the type|permissions|(?:selected |select )?bibliography|further reading|maps?|notes|endnotes|footnotes|newsletter.*|sign up.*|landmarks|front ?matter|back ?matter|colophon|imprint|index|credits|.*\bteaser\b.*|.*project gutenberg.*|.*\bsneak peek\b.*|excerpts?.*|preview.*|reading group guide|discussion questions|start reading|publication (?:info|information|details|data)|version info|omslag|titelsida|innehåll(?:sförteckning)?|upphovsrätt|tillägnan|tack|om författaren|av samma författare)$/i;
 const NAMED_RE = /^(?:prologue|epilogue|foreword|preface|introduction|conclusion|afterword|postscript|interlude|appendix|author['’]?s note|translator['’]?s (?:introduction|note|preface)|editor['’]?s (?:introduction|note|preface)|a note .*|coda|prolog|epilog|förord|efterord|inledning|slutord)\b/i;
 const PART_RE = /^(?:part|book|volume|act|del|bok)\s+(?:[ivxlc]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|ett|två|tre|fyra|fem)\b/i;
 const roman = (r) => { const v = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 }; let t = 0; const s = r.toLowerCase(); for (let i = 0; i < s.length; i++) { const a = v[s[i]], b = v[s[i + 1]] || 0; t += a < b ? -a : a; } return t; };
-// "Chapter 7: The Long Night" / "CHAPTER IV" / "12. Title" / "3" → { n, rest }
+const ONES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50 };
+const wordNumber = (w) => { const [a, b] = w.toLowerCase().split(/[- ]/); return TENS[a] ? TENS[a] + (b ? ONES.indexOf(b) + 1 : 0) : ONES.indexOf(a) + 1; };
+// "Chapter 7: The Long Night" / "CHAPTER IV" / "12. Title" / "3" / "Law 1: Never Outshine the Master" → { n, rest }
 function ownNumber(label) {
-  const m = label.match(/^(?:chapter|kapitel|ch\.?)\s+(\d{1,4}|[ivxlc]{1,8})\b\s*[:.\-–—]?\s*(.*)$/i) || label.match(/^(\d{1,4})(?:\s*[:.\-–—)]\s*(.+)|\s*)$/);
+  const m = label.match(/^(?:chapter|kapitel|ch\.?|law|rule|lesson|principle)\s+(\d{1,4}|[ivxlc]{1,8})\b\s*[:.\-–—]?\s*(.*)$/i) || label.match(/^(\d{1,4})(?:\s*[:.\-–—)]\s*(.+)|\s*)$/);
   // "1 Do This And You'll Be Welcome Anywhere": a number and a space. Loose: only kept when it follows on (1, or one
   // more than the last), so an address like "22 East 40th Street" stays a title.
   const loose = !m && label.match(/^(\d{1,3})\s+(["“'‘A-ZÅÄÖ].+)$/);
   // A bare Roman numeral ("IV"): The Stranger's chapters are only that.
   const bare = !m && !loose && /^(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})\.?$/i.test(label) && label.match(/^([ivxlc]{1,8})\.?$/i);
-  const x = m || loose || bare;
+  // "CHAPTER ONE", "Chapter Twenty-Three: Title": the number in words
+  const worded = !m && !loose && !bare && label.match(/^(?:chapter|law|lesson|principle)\s+((?:twenty|thirty|forty|fifty)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\b\s*[:.\-–—]?\s*(.*)$/i);
+  const x = m || loose || bare || worded;
   if (!x) return null;
-  const n = /^\d+$/.test(x[1]) ? Number(x[1]) : roman(x[1]);
+  const n = worded ? wordNumber(x[1]) : /^\d+$/.test(x[1]) ? Number(x[1]) : roman(x[1]);
   return n > 0 ? { n, rest: (x[2] || '').trim(), loose: Boolean(loose) } : null;
 }
 // Each entry is a label, or { label, depth, role, words, chapter, frag, split } from the server: how deep the book
@@ -88,6 +93,9 @@ export function contentsKinds(labels, bookTitle = '', { bodyStart = null } = {})
     if (chaptersUnder && (r.kind === 'ch' || r.kind === 'part') && (r.words == null || r.words < SHORT * 3)) { r.kind = 'part'; r.own = null; return; }
     if (chaptersUnder) return;
     for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) if (rows[j].kind !== 'dup') rows[j].kind = 'sub';
+    // A bare "Chapter 2" holding one named section and nothing of its own (It: "Chapter 2" / "Richard Tozier Takes a
+    // Powder"): that name is the chapter's.
+    if (r.kind === 'ch' && kids.length === 1 && r.words != null && r.words < 20 && (!r.own || !r.own.rest) && kids[0].words >= SHORT) r.named = kids[0].title;
   });
   // Where the book proper starts. Its own landmark when it has one (and most of the words come after it), else the
   // first entry with real text: the tiny unnumbered entries before it are title pages, dedications, epigraphs.
@@ -140,9 +148,10 @@ export function contentsKinds(labels, bookTitle = '', { bodyStart = null } = {})
   let count = 0;
   for (const r of rows) {
     if (r.kind !== 'ch') continue;
-    if (byOwn && r.own) { r.n = r.own.n; r.title = r.own.rest || T('Chapter {0}', r.own.n); continue; }
+    if (byOwn && r.own) { r.n = r.own.n; r.title = r.own.rest || r.named || T('Chapter {0}', r.own.n); continue; }
     r.n = ++count;
-    if (r.own && r.own.n === r.n) r.title = r.own.rest || T('Chapter {0}', r.n);
+    if (r.own && r.own.n === r.n) r.title = r.own.rest || r.named || T('Chapter {0}', r.n);
+    else if (r.named) r.title = r.named;
   }
   return rows.map(({ kind, n, title }) => ({ kind, n, title }));
 }
