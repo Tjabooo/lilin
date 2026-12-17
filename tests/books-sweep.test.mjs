@@ -136,3 +136,72 @@ test('the library: the folder gone keeps everything; orphans go to the owners; l
     await assert.rejects(books.addFromCatalogueWaiting({ id: ebi.id, restricted: true }, 'OL1W', 'eng', 1000), (e) => e.status === 403);
   } finally { process.env = keep; }
 });
+
+test('Open Library: a one-off 502 is asked again, a refusal closes the gate, kept pages and Google Books stand in', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-books-ol-'));
+  const keepEnv = { ...process.env };
+  const accounts = await import('../src/accounts.js');
+  accounts.initAccounts({ dataDir: dir, adminEmails: ['owner@example.test'], mediaDir: null });
+  const cat = await import('../src/book-catalogue.js');
+  let hits = 0, mode = 'flaky', active = 0, most = 0;
+  const doc = (n) => ({ key: `/works/OL${n}W`, title: `Book ${n}`, author_name: ['Ann Writer'], cover_i: 5, first_publish_year: 2001 });
+  const ol = http.createServer(async (req, res) => {
+    hits++; active++; most = Math.max(most, active);
+    await new Promise((r) => setTimeout(r, 30));
+    active--;
+    if (mode === 'flaky' && hits === 1) { res.writeHead(502); return res.end(); }
+    if (mode === 'busy') { res.writeHead(429, { 'retry-after': '120' }); return res.end(); }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ numFound: 1, docs: [doc(Number(new URL(req.url, 'http://x').searchParams.get('q').match(/\d+/)?.[0] || 1))] }));
+  });
+  await new Promise((r) => ol.listen(0, '127.0.0.1', r));
+  const google = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    if (/\/volumes\/abc123XYZ/.test(req.url)) return res.end(JSON.stringify({ id: 'abc123XYZ', volumeInfo: { title: 'Fallback Book', authors: ['Writer, Some'], description: '<p>A <b>good</b> book.</p>', categories: ['Fiction / General', 'Fiction / Fantasy'], imageLinks: { thumbnail: 'http://books.google.test/c.jpg&edge=curl' } } }));
+    res.end(JSON.stringify({ totalItems: 1, items: [{ id: 'abc123XYZ', volumeInfo: { title: 'Fallback Book', authors: ['Writer, Some'], publishedDate: '1999-02-01', imageLinks: { thumbnail: 'http://books.google.test/c.jpg' } } }] }));
+  });
+  await new Promise((r) => google.listen(0, '127.0.0.1', r));
+  process.env.OPENLIBRARY_URL = `http://127.0.0.1:${ol.address().port}`;
+  process.env.GOOGLE_BOOKS_API = `http://127.0.0.1:${google.address().port}/volumes`;
+  process.env.GOOGLE_BOOKS_KEY = 'test';
+  process.env.BOOKS_LOOKUP = 'off';
+  try {
+    cat.resetOpenLibraryGate();
+    const first = await cat.search('book 1', 1, 'any');
+    assert.equal(first.items[0].id, 'OL1W', 'a quick 502 is asked again once');
+    assert.equal(hits, 2);
+    // ten searches at once: never more than four at Open Library
+    mode = 'ok';
+    await Promise.all(Array.from({ length: 10 }, (_, i) => cat.search(`book ${i + 10}`, 1, 'any')));
+    assert.ok(most <= 4, `at most 4 at a time (${most})`);
+    // a 429 closes the gate: nothing more is sent, kept searches still answer, new ones go to Google Books
+    mode = 'busy';
+    cat.clearCache();
+    const before = hits;
+    const kept = await cat.search('book 1', 1, 'any');
+    assert.equal(kept.items[0].id, 'OL1W', 'the kept copy, after the 429');
+    assert.equal(cat.olStatus().down, true);
+    const g = await cat.search('something new', 1, 'any');
+    assert.equal(hits, before + 1, 'nothing more sent while the gate is closed');
+    assert.equal(g.via, 'google');
+    assert.equal(g.items[0].id, 'gb-abc123XYZ');
+    assert.deepEqual(g.items[0].authors, ['Some Writer']);
+    assert.equal(g.items[0].cover_url, 'https://books.google.test/c.jpg');
+    const d = await cat.details('gb-abc123XYZ');
+    assert.equal(d.description, 'A good book.');
+    assert.deepEqual(d.subjects, ['Fiction', 'Fantasy']);
+    assert.equal(await cat.writer('gb-abc123XYZ'), null);
+    // a refused connection closes it too
+    cat.resetOpenLibraryGate();
+    const gone = http.createServer();
+    await new Promise((r) => gone.listen(0, '127.0.0.1', r));
+    process.env.OPENLIBRARY_URL = `http://127.0.0.1:${gone.address().port}`;
+    await new Promise((r) => gone.close(r));
+    await assert.rejects(cat.details('OL999W'), (e) => e.status === 503);
+    assert.match(cat.olStatus().why, /ECONNREFUSED/);
+  } finally {
+    process.env = keepEnv;
+    ol.close(); google.close();
+    cat.resetOpenLibraryGate();
+  }
+});

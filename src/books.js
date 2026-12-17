@@ -437,7 +437,11 @@ export function queueMeta() {
           const clean = named ? row.title.replace(/\s*[([][^()[\]]*[)\]]\s*$/, '') : row.title;
           hit = await catalogue.lookup(clean, authorsOf(row)[0] || '');
         }
-      } catch { hit = null; }
+      } catch (e) {
+        // Open Library down: try again later, not "looked up, nothing found" for good.
+        if (e?.status === 503 || e?.status === 502) { setTimeout(() => queueMeta(), 15 * MIN).unref?.(); break; }
+        hit = null;
+      }
       const now = Date.now();
       if (hit) {
         db().prepare(`UPDATE books SET ol_id = ?, rating = ?, rating_count = ?, meta_at = ?,
@@ -489,7 +493,7 @@ async function makeCover(row) {
   }
   if (!img && row.cover_url) img = await fetchImage(row.cover_url);
   const cfg = booksConfig();
-  if (!img && cfg.lookup && !row.looked) {
+  if (!img && cfg.lookup && !row.looked && !catalogue.olStatus().down) { // Open Library down: asked another time
     db().prepare('UPDATE books SET looked = 1 WHERE id = ?').run(row.id);
     const hit = await metadataSource(cfg).lookup(row.title, authorsOf(row)[0] || '').catch(() => null);
     if (hit) {
@@ -1108,7 +1112,7 @@ export async function findCopy(id, lang) {
   const wid = String(id || '');
   const l = catalogue.cleanLang(lang);
   const two = l === 'any' ? 'any' : catalogue.LANGS[l] || null; // what the book source is asked for: 'sv', or 'any'
-  if (!/^OL\d{1,12}W$/.test(wid)) throw fail(400, 'That isn’t a book from Discover.');
+  if (!/^OL\d{1,12}W$/.test(wid) && !catalogue.isGoogleId(wid)) throw fail(400, 'That isn’t a book from Discover.');
   const own = { name: src.name, label: src.label };
   const shelf = typesetSources();
   const label = (c) => (c?.source === 'gutenberg' ? { name: 'gutenberg', label: 'Project Gutenberg' }

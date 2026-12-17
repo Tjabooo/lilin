@@ -33,7 +33,96 @@ export const SORTS = { popular: 'readinglog', trending: 'trending', rated: 'rati
 
 const urls = () => { const { urls: u } = booksConfig(); return { base: u.openlibrary, covers: u.covers }; };
 
-async function getJson(url, timeout = 30000) {
+// ---------- Open Library, gently ----------
+// Open Library refuses an address that asks too much (12-17: connection refused for hours after a few fresh starts
+// looked up a front page's hundred writers at once), and then Discover is gone for everyone. So every request to it
+// goes through one gate: at most OL_CONCURRENT at a time and OL_PER_MIN a minute, background work (writers' names,
+// the library's ratings) only a share of that and always after what someone is waiting for. A refusal or a 429
+// closes the gate for a while (2 minutes, doubling up to 30; a 429's Retry-After), and while it's closed requests
+// fail at once (the page serves what it had; search asks Google Books) instead of knocking again. After the wait one
+// request tries; when it gets through the gate opens.
+const OL_CONCURRENT = 4, OL_PER_MIN = 80, OL_LOW_PER_MIN = 30;
+const gate = { active: 0, queue: [], times: [], low: [], timer: null };
+const olDown = { until: 0, wait: 0, why: null, probing: false };
+export const olStatus = () => ({ down: Date.now() < olDown.until, until: olDown.until || null, why: olDown.why, active: gate.active, queued: gate.queue.length, lastMinute: gate.times.length });
+export function resetOpenLibraryGate() { Object.assign(olDown, { until: 0, wait: 0, why: null, probing: false }); gate.times = []; gate.low = []; }
+function drain() {
+  clearTimeout(gate.timer); gate.timer = null;
+  const now = Date.now();
+  gate.times = gate.times.filter((t) => now - t < 60000);
+  gate.low = gate.low.filter((t) => now - t < 60000);
+  while (gate.active < OL_CONCURRENT && gate.queue.length) {
+    const hi = gate.queue.findIndex((q) => !q.low);
+    const at = hi >= 0 ? hi : 0;
+    const q = gate.queue[at];
+    // background work leaves room (a fifth of the minute) for people
+    const lowFull = q.low && (gate.low.length >= OL_LOW_PER_MIN || gate.times.length >= OL_PER_MIN * 0.8);
+    if (gate.times.length >= OL_PER_MIN || lowFull) {
+      const oldest = lowFull && gate.low.length >= OL_LOW_PER_MIN ? gate.low[0] : gate.times[0];
+      gate.timer = setTimeout(drain, Math.max(50, 60000 - (now - oldest) + 20));
+      gate.timer.unref?.();
+      return;
+    }
+    gate.queue.splice(at, 1);
+    gate.active++;
+    gate.times.push(now);
+    if (q.low) gate.low.push(now);
+    q.go();
+  }
+}
+const enter = (low) => new Promise((go) => { gate.queue.push({ go, low }); drain(); });
+const leave = () => { gate.active--; drain(); };
+const DOWN_MSG = 'Open Library isn’t answering right now. Try again in a few minutes.';
+function trip(why, ms = null) {
+  olDown.wait = ms ?? Math.min(30 * MIN, olDown.wait ? olDown.wait * 2 : 2 * MIN);
+  olDown.until = Date.now() + olDown.wait;
+  olDown.why = why;
+  console.warn(`[books] Open Library: ${why}; leaving it alone for ${Math.round(olDown.wait / 1000)} s`);
+}
+const isOpenLibrary = (url) => { try { return new URL(url).host === new URL(urls().base).host; } catch { return false; } };
+
+// low: background work (it waits behind people's requests). Requests elsewhere (Wikidata) skip the gate.
+async function getJson(url, timeout = 30000, { low = false } = {}) {
+  if (!isOpenLibrary(url)) return getJsonOnce(url, timeout);
+  const t0 = Date.now();
+  try { return await olRequest(url, timeout, low); } catch (e) {
+    // Its search often answers 500/502/504 once and fine the next time: a quick failure is asked again once. Not a
+    // refusal, a 429 or a timeout (those close the gate or would double the wait).
+    if (!e.retry || Date.now() - t0 > Math.min(timeout / 2, 15000)) throw e;
+    await new Promise((ok) => setTimeout(ok, 800));
+    return olRequest(url, timeout, low);
+  }
+}
+async function olRequest(url, timeout, low) {
+  if (Date.now() < olDown.until || olDown.probing) throw fail(503, DOWN_MSG);
+  const probe = olDown.until > 0;
+  if (probe) olDown.probing = true;
+  await enter(low && !probe);
+  try {
+    let r;
+    try { r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(timeout) }); }
+    catch (e) {
+      const code = e?.cause?.code || e?.code || '';
+      if (/ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|EAI_AGAIN|ENOTFOUND/.test(code)) { trip(`connection ${code}`); throw fail(503, DOWN_MSG); }
+      if (probe) trip('still not answering');
+      throw fail(502, 'Open Library isn’t answering. Try again in a bit.');
+    }
+    if (r.status === 429) {
+      const after = Number(r.headers.get('retry-after'));
+      trip('429 Too Many Requests', after > 0 ? Math.min(60 * MIN, after * 1000) : Math.min(60 * MIN, olDown.wait ? olDown.wait * 2 : 5 * MIN));
+      throw fail(503, DOWN_MSG);
+    }
+    if (probe && r.status >= 500) { trip(`still ${r.status}`); throw fail(502, `Open Library answered ${r.status}.`); }
+    if (probe || olDown.until) Object.assign(olDown, { until: 0, wait: 0, why: null });
+    if (r.status === 404) throw fail(404, 'Open Library doesn’t have that book.');
+    if (!r.ok) throw Object.assign(fail(502, `Open Library answered ${r.status}.`), { retry: r.status >= 500 && r.status !== 503 });
+    try { return await r.json(); } catch { throw fail(502, 'Open Library sent something that isn’t a book list.'); }
+  } finally {
+    if (probe) olDown.probing = false;
+    leave();
+  }
+}
+async function getJsonOnce(url, timeout) {
   let r;
   try { r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(timeout) }); }
   catch { throw fail(502, 'Open Library isn’t answering. Try again in a bit.'); }
@@ -72,7 +161,7 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
   const seriesPos = /^\d+(?:\.\d+)?$/.test(String(pos ?? '').trim()) ? posNum(pos) : null;
   return {
     id, title, workTitle: workTitle !== title ? workTitle : null,
-    authors: (Array.isArray(d.author_name) ? d.author_name : []).map(String).filter(Boolean).slice(0, 4),
+    authors: (Array.isArray(d.author_name) ? d.author_name : []).map(String).filter(Boolean).slice(0, 4).map(uninvert),
     // Lined up with authors (Open Library keeps both lists in one order): named() swaps in each writer's English name.
     authorKeys: (Array.isArray(d.author_key) ? d.author_key : Array.isArray(d.authors) ? d.authors.map((a) => String(a?.author?.key || a?.key || '').split('/').pop()) : [])
       .map(String).slice(0, 4).map((k) => (/^OL\d{1,12}A$/.test(k) ? k : null)),
@@ -111,27 +200,54 @@ export function rankHits(docs, q) {
 // ---------- the cache ----------
 
 const cache = new Map(); // key → { at, data, pending }
+// What people see (the front page, genres, searches, book pages, writers) is also kept in the database, so that when
+// Open Library is down, even right after a restart, Discover shows what it last had rather than an error.
+const KEEP = /^(?:home|genre|trending|most-read|search|details|work|author|editions)\|/;
+const KEEP_DAYS = 21;
+let keptReady = false;
+function kept() {
+  const d = database();
+  if (!keptReady) {
+    d.exec('CREATE TABLE IF NOT EXISTS book_catalogue (key TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL)');
+    d.prepare('DELETE FROM book_catalogue WHERE at < ?').run(Date.now() - KEEP_DAYS * 24 * HOUR);
+    keptReady = true;
+  }
+  return d;
+}
+function keep(key, data) {
+  if (!KEEP.test(key)) return;
+  try { kept().prepare('INSERT INTO book_catalogue (key, data, at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET data = excluded.data, at = excluded.at').run(key, JSON.stringify(data), Date.now()); } catch { /* memory only */ }
+}
+function keptCopy(key) {
+  if (!KEEP.test(key)) return null;
+  try { const r = kept().prepare('SELECT data, at FROM book_catalogue WHERE key = ?').get(key); return r ? { data: JSON.parse(r.data), at: r.at } : null; } catch { return null; }
+}
 function cached(key, ttl, make) {
   const hit = cache.get(key);
   if (hit?.data && Date.now() - hit.at < ttl) return Promise.resolve(hit.data);
   if (hit?.pending) return hit.pending;
   const pending = make().then(
-    (data) => { cache.set(key, { at: Date.now(), data }); return data; },
-    (e) => { if (hit?.data) { cache.set(key, { at: hit.at, data: hit.data }); return hit.data; } cache.delete(key); throw e; });
+    (data) => { cache.set(key, { at: Date.now(), data }); keep(key, data); return data; },
+    (e) => {
+      // Stale beats nothing: what was shown last (in memory, else the database), asked for again in 5 minutes.
+      const old = hit?.data ? hit : keptCopy(key);
+      if (old?.data) { cache.set(key, { at: Math.min(old.at, Date.now() - ttl + 5 * MIN), data: old.data }); return old.data; }
+      cache.delete(key); throw e;
+    });
   cache.set(key, { ...hit, pending });
   while (cache.size > 400) cache.delete(cache.keys().next().value);
   return pending;
 }
 
 // lang: a reading language (only books with an edition in it, and that edition's title), or 'any'.
-async function searchDocs(params, lang = 'any') {
+async function searchDocs(params, lang = 'any', opts = {}) {
   const { base } = urls();
   const u = new URL(`${base}/search.json`);
   const l = LANGS[lang] ? lang : null;
   const all = { fields: l ? `${FIELDS},editions,editions.title,editions.language,editions.cover_i` : FIELDS, lang: l ? LANGS[l] : booksConfig().langs[0] || 'en', ...params };
   if (l) all.q = `${all.q} language:${l}`;
   for (const [k, v] of Object.entries(all)) if (v != null) u.searchParams.set(k, String(v));
-  return getJson(u.href, 45000);
+  return getJson(u.href, 45000, opts);
 }
 const cards = (docs) => { const { covers } = urls(); return (docs || []).map((d) => toCard(d, covers)).filter(Boolean); };
 const withCovers = (list) => list.filter((c) => c.cover_url);
@@ -232,7 +348,57 @@ export function search(q, page = 1, lang = 'any') {
     // Any language: still ask for the matched edition, so a translated classic matches (and shows) the title searched.
     const d = await searchDocs({ q: query, limit: 40, page: pg, ...(lang === 'any' ? { fields: `${FIELDS},editions,editions.title,editions.language,editions.cover_i` } : {}) }, lang);
     return { query, page: pg, items: seriesInOrder(cards(rankHits(d.docs || [], query)), query), more: (d.numFound || 0) > pg * 40 };
+  }).catch(async (e) => {
+    // Open Library down and nothing kept for this search: Google Books' catalogue stands in (with GOOGLE_BOOKS_KEY).
+    const g = await googleSearch(query, pg, lang).catch(() => null);
+    if (g) return g;
+    throw e;
   });
+}
+
+// ---------- Google Books, when Open Library is down ----------
+// Its books carry ids "gb-<volume id>": details() and the copy search (books.js) take them like a work id.
+const GOOGLE = () => process.env.GOOGLE_BOOKS_API || 'https://www.googleapis.com/books/v1/volumes';
+export const isGoogleId = (id) => /^gb-[\w-]{6,24}$/.test(String(id || ''));
+export function googleCard(v) {
+  const i = v?.volumeInfo || {};
+  if (!v?.id || !i.title) return null;
+  const img = i.imageLinks?.thumbnail || i.imageLinks?.smallThumbnail || null;
+  const rating = Number(i.averageRating);
+  return {
+    id: `gb-${v.id}`, title: String(i.title).replace(/\s+/g, ' ').trim().slice(0, 300), workTitle: null,
+    authors: (Array.isArray(i.authors) ? i.authors : []).map(String).filter(Boolean).slice(0, 4).map(uninvert), authorKeys: [],
+    year: Number(String(i.publishedDate || '').slice(0, 4)) || null,
+    cover_url: img ? img.replace(/^http:/, 'https:').replace(/&edge=curl/, '') : null,
+    rating: Number.isFinite(rating) && rating > 0 ? Math.round(rating * 10) / 10 : null, ratings: Number(i.ratingsCount) || 0,
+    readers: 0, pages: Number(i.pageCount) || null, series: null, seriesKey: null, seriesPos: null,
+  };
+}
+async function googleJson(u) {
+  const key = process.env.GOOGLE_BOOKS_KEY;
+  if (!key) return null;
+  u.searchParams.set('key', key);
+  const r = await fetch(u, { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw fail(502, `Google Books answered ${r.status}.`);
+  return r.json();
+}
+export async function googleSearch(query, page = 1, lang = 'any') {
+  const u = new URL(GOOGLE());
+  u.search = new URLSearchParams({ q: query, printType: 'books', orderBy: 'relevance', maxResults: '40', startIndex: String((page - 1) * 40) }).toString();
+  if (LANGS[lang]) u.searchParams.set('langRestrict', LANGS[lang]);
+  const d = await googleJson(u);
+  if (!d) return null;
+  const items = withCovers((d.items || []).map(googleCard).filter(Boolean)).filter((c) => !/\b(summary|study guide|sparknotes|cliffsnotes|workbook)\b/i.test(c.title));
+  return { query, page, items, more: (d.totalItems || 0) > page * 40, via: 'google' };
+}
+async function googleDetails(id) {
+  const d = await googleJson(new URL(`${GOOGLE()}/${encodeURIComponent(id.slice(3))}`));
+  const card = d && googleCard(d);
+  if (!card) throw fail(404, 'That book isn’t in the catalogue.');
+  const i = d.volumeInfo || {};
+  const about = String(i.description || '').replace(/<br\s*\/?>|<\/p>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  const subjects = [...new Set((i.categories || []).flatMap((c) => String(c).split(/\s*\/\s*/)).filter((x) => x && x.length < 40 && !/^general$/i.test(x)))].slice(0, 8);
+  return { ...card, pieces: titlePieces(card.title), description: about, subjects, seriesBooks: [] };
 }
 
 // ---------- one book ----------
@@ -258,9 +424,18 @@ async function work(id) {
 // common Latin one (Project Gutenberg says "Dostoyevsky, Fyodor"), and a reprint's work ("White Nights / Bobock",
 // 2016) is still a classic when its writer died in 1881.
 export async function writer(id) {
+  if (isGoogleId(id)) return null;
   const w = await work(id);
   const key = String(w.authors?.[0]?.author?.key || '').match(/OL\d{1,12}A$/)?.[0];
   return key ? spellings(key) : null;
+}
+// A library catalogue's "Dahl, Roald." → "Roald Dahl": surname-first names counted the given name as the surname, and
+// the card showed the inverted one (12-17). "King, Jr." and "Smith, 1902-" style tails are left as they are.
+export function uninvert(n) {
+  const m = String(n || '').match(/^([^,]{2,40}),\s*([^,]{2,40})$/);
+  if (!m || /\d/.test(m[2]) || /^(?:jr|sr|ii|iii|iv|phd|md|esq|ed|eds|editor|trans|translator)\b/i.test(m[2])) return n;
+  const given = m[2].trim().replace(/(\p{L}{2,})\.$/u, '$1'); // "Roald." loses the catalogue's full stop, "J. R. R." keeps its initials
+  return `${given} ${m[1].trim()}`;
 }
 // What Wikidata calls a writer ("Russian novelist and short story writer (1821–1881)").
 const WRITER = /\b(?:writer|novelist|author|poet|playwright|dramatist|essayist|philosopher|journalist|historian|screenwriter|scholar)\b/i;
@@ -269,11 +444,11 @@ const latin = (n) => /^[\p{Script=Latin}\s.,'’-]+$/u.test(n) && /\p{L}{3}/u.te
 // The name is Wikidata's English label ("Fyodor Dostoyevsky": Open Library's commonest spelling can be Spanish,
 // "Fiodor Dostoievski"), as long as it shares the surname of Open Library's spellings; else Open Library's own name
 // when it's Latin ("Plato", where the list mostly says "Platon"); else the commonest Latin spelling.
-function spellings(key) {
+function spellings(key, { low = false } = {}) {
   return cached(`writer|${key}`, 24 * HOUR, async () => {
-    const a = await cached(`author|${key}`, 24 * HOUR, () => getJson(`${urls().base}/authors/${key}.json`));
+    const a = await cached(`author|${key}`, 24 * HOUR, () => getJson(`${urls().base}/authors/${key}.json`, 30000, { low }));
     const all = [a.name, a.personal_name, ...(Array.isArray(a.alternate_names) ? a.alternate_names : [])].filter((n) => typeof n === 'string')
-      .map((n) => n.replace(/\s+/g, ' ').trim()).filter((n) => n.length < 80);
+      .map((n) => uninvert(n.replace(/\s+/g, ' ').trim())).filter((n) => n.length < 80);
     const lastOf = (n) => norm(n).split(' ').pop() || '';
     const count = (keyOf) => { const c = new Map(); for (const n of all.filter(latin)) { const k = keyOf(n); if (k.length > 2) c.set(k, (c.get(k) || 0) + 1); } return c; };
     const surname = [...count(lastOf)].sort((x, y) => y[1] - x[1])[0]?.[0] || '';
@@ -325,7 +500,7 @@ async function flushLabels() {
 
 // Writers' English names by Open Library author key, kept in the database (30 days; a miss for a day): a search hit
 // says whatever its edition said ("Fiódor Dostoievski", "Фёдор Достоевский"), the card says "Fyodor Dostoyevsky".
-// Keys carry the lookup's version ("v3|OL22242A"): a better lookup asks every writer again.
+// Keys carry the lookup's version ("v4|OL22242A"): a better lookup asks every writer again.
 const NAME_TTL = 30 * 24 * HOUR;
 let namesReady = false;
 function namesDb() {
@@ -340,7 +515,7 @@ let running = 0;
 function knownName(key) {
   let hit = known.get(key);
   if (!hit) {
-    try { const r = namesDb().prepare('SELECT name, at FROM book_writers WHERE key = ?').get(`v3|${key}`); if (r) known.set(key, hit = { name: r.name, at: r.at }); } catch { /* no database: Open Library's spelling */ }
+    try { const r = namesDb().prepare('SELECT name, at FROM book_writers WHERE key = ?').get(`v4|${key}`); if (r) known.set(key, hit = { name: r.name, at: r.at }); } catch { /* no database: Open Library's spelling */ }
   }
   return hit && Date.now() - hit.at < (hit.name ? NAME_TTL : 24 * HOUR) ? hit : null;
 }
@@ -355,11 +530,11 @@ function pump() {
   while (running < 8 && queue.length) {
     const { key, done } = queue.shift();
     running++;
-    spellings(key).then((w) => w?.name || null, () => undefined).then((name) => {
+    spellings(key, { low: true }).then((w) => w?.name || null, () => undefined).then((name) => {
       if (name !== undefined) {
         known.set(key, { name, at: Date.now() });
         try { namesDb().prepare('INSERT INTO book_writers (key, name, at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET name = excluded.name, at = excluded.at')
-          .run(`v3|${key}`, name, Date.now()); } catch { /* kept in memory */ }
+          .run(`v4|${key}`, name, Date.now()); } catch { /* kept in memory */ }
       }
       asking.delete(key); running--; done(); pump();
     });
@@ -470,6 +645,7 @@ async function englishTitles(id, card) {
 // A book in full: blurb, genres, and the rest of its series in order.
 // In a reading language: that edition's title and cover (the work's own when it has none in that language).
 export function details(id, lang = 'any') {
+  if (isGoogleId(id)) return cached(`details|${id}`, 24 * HOUR, () => googleDetails(String(id)));
   return cached(`details|${id}|${lang}`, 24 * HOUR, async () => {
     const [w, hit] = await Promise.all([work(id), searchDocs({ q: `key:/works/${id}`, limit: 1 }, lang).then((d) => cards(d.docs)[0] || null)
       .then((c) => c || (lang !== 'any' ? searchDocs({ q: `key:/works/${id}`, limit: 1 }).then((d) => cards(d.docs)[0] || null) : null))]);
@@ -520,7 +696,7 @@ export async function lookup(title, author = '') {
   const t = String(title || '').replace(/[():"[\]]/g, ' ').trim();
   if (!t) return null;
   const a = String(author || '').replace(/[():"[\]]/g, ' ').trim();
-  const d = await searchDocs({ q: [`title:(${t})`, a && `author:(${a})`].filter(Boolean).join(' '), limit: 5 });
+  const d = await searchDocs({ q: [`title:(${t})`, a && `author:(${a})`].filter(Boolean).join(' '), limit: 5 }, 'any', { low: true }); // the library's ratings: background
   const list = cards(rankHits(d.docs || [], t));
   return list.find((c) => norm(c.title) === norm(t)) || list.find((c) => norm(c.title).startsWith(norm(t)) || norm(t).startsWith(norm(c.title))) || null;
 }
