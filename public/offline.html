@@ -180,7 +180,7 @@
         $('kicker').textContent = kicker;
         $('title').textContent = title;
         $('body').textContent = body;
-        $('note').textContent = closed ? [info.note, info.note_sv].filter(Boolean).join('\n\n') : state === 'maintenance' ? String(info.note || '') : '';
+        $('note').textContent = state === 'maintenance' ? String((lang === 'sv' && info.note_sv) || info.note || '') : '';
         let until = '';
         if (state === 'maintenance' && info.until) {
           const d = new Date(info.until);

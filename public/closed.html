@@ -7,7 +7,7 @@
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
   <title>Lilin</title>
-  <!-- Shown while Lilin is closed (maintenance.js --closed): the Lilin header and the note, nothing else.
+  <!-- Shown while Lilin is closed (maintenance.js --closed): the Lilin header and the note in the visitor's language, nothing else.
        src/owners-only.js and maintenance.js put the note in at the NOTES marker. -->
   <style>
     @font-face {
@@ -28,7 +28,7 @@
     .mark svg { width: 34px; height: 34px; display: block; }
     .mark span { font-weight: 750; font-stretch: 80%; font-size: 20px; letter-spacing: .02em; color: var(--paper); }
     p { margin: 0; font-size: 17px; line-height: 1.55; color: var(--paper); white-space: pre-line; overflow-wrap: anywhere; }
-    p + p { margin-top: 20px; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>

@@ -18,7 +18,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { APP_DIR } from './src/env.js';
 import { DATA_DIR } from './src/paths.js';
-import { closedPage } from './src/owners-only.js';
+import { closedPage, visitorLang } from './src/owners-only.js';
 
 const UNIT = 'lilin.service';
 const STAND_IN = 'lilin-maintenance';
@@ -92,7 +92,8 @@ export function createServer({ note = '', noteSv = '', closed = false, until = n
     if (closed) {
       fs.readFile(path.join(publicDir, 'closed.html'), 'utf8', (err, data) => {
         res.writeHead(503, { ...head, 'X-Lilin-Closed': '1', 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(req.method === 'HEAD' ? undefined : (err ? [note, noteSv].filter(Boolean).join('\n\n') : closedPage(data, { note, note_sv: noteSv })));
+        const lang = visitorLang(req);
+        res.end(req.method === 'HEAD' ? undefined : (err ? String((lang === 'sv' && noteSv) || note || '') : closedPage(data, { note, note_sv: noteSv }, lang)));
       });
       return;
     }

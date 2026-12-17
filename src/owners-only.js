@@ -7,11 +7,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// The closed page (kind "closed"): closed.html with the note(s) put in, English then Swedish, exactly as written.
+// The closed page (kind "closed"): closed.html with ONE note, in the visitor's language, exactly as written.
+// The server picks by the lilin_lang cookie, then Accept-Language; a tiny script then follows the language
+// picked in the app (localStorage lilin:lang) like the rest of Lilin does. The other note stays hidden.
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-export function closedPage(html, { note = '', note_sv: noteSv = '' } = {}) {
-  const notes = [[note, 'en'], [noteSv, 'sv']].filter(([t]) => t).map(([t, l]) => `<p lang="${l}">${esc(t)}</p>`).join('\n    ');
-  return String(html).replace('<!--NOTES-->', notes);
+export function visitorLang(req) {
+  const cookie = (String(req?.headers?.cookie || '').match(/(?:^|;\s*)lilin_lang=(\w+)/) || [])[1];
+  if (cookie) return cookie === 'sv' ? 'sv' : 'en';
+  return /^\s*sv\b/i.test(String(req?.headers?.['accept-language'] || '')) ? 'sv' : 'en';
+}
+export function closedPage(html, { note = '', note_sv: noteSv = '' } = {}, lang = 'en') {
+  const notes = { en: note || noteSv, sv: noteSv || note };
+  const pick = lang === 'sv' ? 'sv' : 'en';
+  const body = ['en', 'sv'].map((l) => `<p lang="${l}"${l === pick ? '' : ' hidden'}>${esc(notes[l])}</p>`).join('\n    ')
+    + `\n    <script>try{var l=localStorage.getItem('lilin:lang');if(l==='sv'||l==='en'){document.documentElement.lang=l;`
+    + `document.querySelectorAll('main p[lang]').forEach(function(p){p.hidden=p.lang!==l;});}}catch(e){}</script>`;
+  return String(html).replace('<html lang="en">', `<html lang="${pick}">`).replace('<!--NOTES-->', body);
 }
 
 // What a non-owner may still reach: signing in and out, the sign-in page's own bits, and static files
@@ -60,7 +71,8 @@ export function createOwnersOnly({ file, publicDir }) {
       if (s.kind === 'closed') {
         fs.readFile(path.join(publicDir, 'closed.html'), 'utf8', (err, data) => {
           res.writeHead(503, { ...head, 'X-Lilin-Closed': '1', 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(err ? [s.note, s.note_sv].filter(Boolean).join('\n\n') : closedPage(data, s));
+          const lang = visitorLang(req);
+          res.end(err ? String((lang === 'sv' && s.note_sv) || s.note || '') : closedPage(data, s, lang));
         });
         return true;
       }

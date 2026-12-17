@@ -145,8 +145,8 @@ test("closed mode: the stand-in says kind closed and carries the Swedish note", 
     assert.equal(res.status, 503);
     assert.equal(res.headers.get("x-lilin-closed"), "1");
     const text = await res.text();
-    assert.match(text, /Disk died/);
-    assert.match(text, /Disken dog/);
+    assert.match(text, /<p lang="en">Disk died<\/p>/);
+    assert.match(text, /<p lang="sv" hidden>Disken dog<\/p>/);
     assert.doesNotMatch(text, /<button/);
     const data = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
     assert.equal(data.kind, "closed");
@@ -157,9 +157,17 @@ test("closed mode: the stand-in says kind closed and carries the Swedish note", 
     server.close();
   }
   const page = await import("../src/owners-only.js");
-  const html = page.closedPage(fs.readFileSync(new URL("../public/closed.html", import.meta.url), "utf8"), { note: "hi <b>x</b>", note_sv: "hej" });
+  const src = fs.readFileSync(new URL("../public/closed.html", import.meta.url), "utf8");
+  const html = page.closedPage(src, { note: "hi <b>x</b>", note_sv: "hej" }, "en");
   assert.match(html, /<p lang="en">hi &lt;b&gt;x&lt;\/b&gt;<\/p>/);
-  assert.match(html, /<p lang="sv">hej<\/p>/);
+  assert.match(html, /<p lang="sv" hidden>hej<\/p>/);
+  const sv = page.closedPage(src, { note: "hi", note_sv: "hej" }, "sv");
+  assert.match(sv, /<html lang="sv">/);
+  assert.match(sv, /<p lang="sv">hej<\/p>/);
+  assert.match(sv, /<p lang="en" hidden>hi<\/p>/);
+  assert.equal(page.visitorLang({ headers: { cookie: "a=1; lilin_lang=sv" } }), "sv");
+  assert.equal(page.visitorLang({ headers: { "accept-language": "sv-SE,sv;q=0.9" } }), "sv");
+  assert.equal(page.visitorLang({ headers: { "accept-language": "en-GB" } }), "en");
   assert.doesNotMatch(html, /<button|Try now|Scheduled/i);
 });
 
