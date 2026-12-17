@@ -22,7 +22,7 @@ import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat, typesetSources } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
-import { checkMeta, checkPdf, copyQuality, epubParts, epubText, textLanguage } from './book-check.js';
+import { checkMeta, checkPdf, copyQuality, epubParts, epubText, textLanguage, wordCount } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
 import { parseEpub, splitEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
@@ -96,7 +96,9 @@ const db = () => {
     if (!d.prepare('PRAGMA table_info(book_progress)').all().some((c) => c.name === 'char_at')) d.exec('ALTER TABLE book_progress ADD COLUMN char_at INTEGER');
     // Copies refused (2026-12-17), so the same file isn't fetched and weighed again: "sha1:<file>|<work>|<lang>" and
     // "id:<source>|<id>|<work>|<lang>" → why, and whether only as poor (soft: kept as a last resort) or for good.
-    d.exec(`CREATE TABLE IF NOT EXISTS book_rejects (key TEXT PRIMARY KEY, why TEXT NOT NULL, soft INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)`);
+    // (words: how long that copy was, when it was the book: a later copy far shorter is one volume or an excerpt)
+    d.exec(`CREATE TABLE IF NOT EXISTS book_rejects (key TEXT PRIMARY KEY, why TEXT NOT NULL, soft INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, words INTEGER)`);
+    if (!d.prepare('PRAGMA table_info(book_rejects)').all().some((c) => c.name === 'words')) d.exec('ALTER TABLE book_rejects ADD COLUMN words INTEGER');
     d.exec(`CREATE TABLE IF NOT EXISTS book_bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, book_id INTEGER NOT NULL,
         chapter INTEGER NOT NULL, char_at INTEGER NOT NULL DEFAULT 0, percent REAL NOT NULL DEFAULT 0, snippet TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS book_bookmarks_user ON book_bookmarks (user_id, book_id);`);
@@ -1079,6 +1081,14 @@ function addFromSourceRaw(user, sid, extra = {}, src = activeSource(), { verify 
   return adding.get(key);
 }
 
+// How many words a downloaded file holds (fileMeta): an EPUB's (copyQuality reads it all), a PDF's from its pages.
+function metaWords(meta) {
+  if (meta?.kind === 'epub') return meta.quality?.words || wordCount(meta.text || '');
+  const p = meta?.peek;
+  if (!p?.text) return 0;
+  const words = wordCount(p.text);
+  return p.read && p.pages > p.read ? Math.round((words / p.read) * p.pages) : words;
+}
 // What a downloaded file says it is, for book-check.js: an EPUB's title, authors, ISBNs and text, or a PDF's first
 // pages and text (tools/pdf-peek.py, with the PDF converter's Python). null when it can't tell.
 const PEEK = new URL('../tools/pdf-peek.py', import.meta.url).pathname;
@@ -1162,6 +1172,7 @@ export async function catalogueBook(id, lang, user = null) {
 // Is there a copy of this catalogue book at the book source? Searches the source for its title and author and
 // picks the best match (book-catalogue.js pickCopy). Remembered for an hour, found or not.
 const copies = new Map(); // work id → { at, copy, pending }
+export const forgetCopies = () => copies.clear(); // (tests: a source's list changed)
 // Copies set aside (source|id → until when): a file that turned out to be another book for as long as Lilin runs, one
 // that wouldn't download (a source down for a while, a mirror's 500) for half an hour, so a passing outage doesn't
 // cost that copy for good.
@@ -1170,9 +1181,9 @@ const setAside = new Map();
 // is the book in poor shape, so it's tried last next time.
 const rejected = (key) => db().prepare('SELECT why, soft FROM book_rejects WHERE key = ?').get(String(key).slice(0, 500)) || null;
 function reject(key, verdict) {
-  db().prepare(`INSERT INTO book_rejects (key, why, soft, at) VALUES (?, ?, ?, ?)
-    ON CONFLICT (key) DO UPDATE SET why = excluded.why, soft = MIN(soft, excluded.soft), at = excluded.at`)
-    .run(String(key).slice(0, 500), String(verdict.why || '').slice(0, 300), verdict.soft ? 1 : 0, Date.now());
+  db().prepare(`INSERT INTO book_rejects (key, why, soft, at, words) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (key) DO UPDATE SET why = excluded.why, soft = MIN(soft, excluded.soft), at = excluded.at, words = excluded.words`)
+    .run(String(key).slice(0, 500), String(verdict.why || '').slice(0, 300), verdict.soft ? 1 : 0, Date.now(), verdict.poor && verdict.words ? verdict.words : null);
 }
 const wrongCopies = {
   has: (k) => { const until = setAside.get(k); if (until && until < Date.now()) setAside.delete(k); return Boolean(until && until >= Date.now()); },
@@ -1299,8 +1310,21 @@ export async function addFromCatalogue(user, id, lang, tries = 0, deadline = 0, 
   const sure = catalogue.withWriter(book, await catalogue.writer(wid).catch(() => null));
   // Planet eBook's files name the book but not the writer: its listing's writer stands in.
   const vouched = (meta) => (copy.source === 'planetebook' && !(meta.authors || []).length ? { ...meta, authors: copy.authors || [] } : meta);
-  const verify = (meta) => (meta.kind === 'pdf' ? checkPdf(meta.peek, sure, catalogue.cleanLang(lang)) : checkMeta(vouched(meta), sure, catalogue.cleanLang(lang)));
-  const scope = `${wid}|${catalogue.cleanLang(lang)}`;
+  const scope = `${wid}|${catalogue.cleanLang(lang)}`; // what a refusal is remembered for (book_rejects)
+  const check = (meta) => (meta.kind === 'pdf' ? checkPdf(meta.peek, sure, catalogue.cleanLang(lang)) : checkMeta(vouched(meta), sure, catalogue.cleanLang(lang)));
+  // A copy far shorter than one already seen to be this book (a poor copy kept in mind): one volume of two, or an
+  // excerpt (a Norwegian Wood PDF that was Kodansha's volume 2, 61 000 words, after two 120 000-word copies). Worse
+  // than the poor ones: kept only after them.
+  let longest = Math.max(kept?.longest || 0, db().prepare("SELECT MAX(words) AS n FROM book_rejects WHERE soft = 1 AND key LIKE '%|' || ?").get(scope)?.n || 0);
+  const verify = async (meta) => {
+    const v = await check(meta);
+    const words = metaWords(meta);
+    if ((v.ok || v.poor) && words && longest && words < longest * 0.7) {
+      return { ok: false, soft: true, problems: [...(v.problems || []), 'short', 'short', 'short'], why: `only ${words} words where another copy has ${longest} (one volume of several, or an excerpt?)` };
+    }
+    if (v.poor && words) { longest = Math.max(longest, words); return { ...v, words }; }
+    return v;
+  };
   let row = null, fallback = kept, lastError = null;
   // Copies tried one after another until one is the book, but not for ever: a run of slow mirrors (6 minutes each at
   // worst) stops after ADD_BUDGET, with what failed last.
@@ -1324,6 +1348,7 @@ export async function addFromCatalogue(user, id, lang, tries = 0, deadline = 0, 
     if (!wrongCopies.has(`${from.name}|${copy.id}`)) wrongCopies.add(`${from.name}|${copy.id}`, 30 * MIN); // didn't download: for now
     for (const k of [...copies.keys()]) if (k.includes(`|${wid}|`)) copies.delete(k);
     if (Date.now() > until && !fallback) throw lastError || fail(504, 'Getting this book is taking too long right now. Try again later.');
+    if (fallback) fallback.longest = longest;
     return addFromCatalogue(user, id, lang, tries + 1, until, fallback);
   }
   // Nothing better: the poor copy after all, and the card and the log say so.

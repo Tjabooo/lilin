@@ -63,14 +63,17 @@ test('adding a book: a poor copy loses to a clean one, is remembered, and is kep
   const keep = { ...process.env };
   const poorBook = book({ chapters: [chapter('One', '<img src="a.jpg"/><img src="b.jpg"/><img src="c.jpg"/>'), chapter('Two')] });
   const cleanBook = book({ chapters: [chapter('One'), chapter('Two'), chapter('Three')] });
-  const files = { poor1: poorBook, clean1: cleanBook, poor2: poorBook, poor3: book({ chapters: [chapter('One', '<img src="a.jpg"/>'.repeat(5)), chapter('Two')] }) };
-  const lists = { 'The Quiet Harbour': ['poor1', 'clean1'], 'Grey Water': ['poor2', 'poor3'] };
+  const files = {
+    poor1: poorBook, clean1: cleanBook, poor2: poorBook, poor3: book({ chapters: [chapter('One', '<img src="a.jpg"/>'.repeat(5)), chapter('Two')] }),
+    poor4: book({ chapters: [chapter('One', '<img src="a.jpg"/><img src="b.jpg"/><img src="c.jpg"/>'), chapter('Two'), chapter('Three')] }), half1: book({ chapters: [chapter('One')] }),
+  };
+  const lists = { 'The Quiet Harbour': ['poor1', 'clean1'], 'Grey Water': ['poor2', 'poor3'], 'Still Water': ['poor4', 'half1'] };
   const asked = [];
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     const json = (d) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(d)); };
     const vol = u.pathname.match(/^\/gb\/volumes\/(\w+)$/);
-    if (vol) return json({ id: vol[1], volumeInfo: { title: vol[1] === 'QUIETBOOK1' ? 'The Quiet Harbour' : 'Grey Water', authors: ['Ann Writer'], publishedDate: '2001' } });
+    if (vol) return json({ id: vol[1], volumeInfo: { title: { QUIETBOOK1: 'The Quiet Harbour', GREYWATER1: 'Grey Water', STILLWATER1: 'Still Water' }[vol[1]], authors: ['Ann Writer'], publishedDate: '2001' } });
     const rec = (id, title) => ({ id, title, authors: ['Ann Writer'], format: 'epub', download_url: `http://127.0.0.1:${srv.address().port}/p/file/${id}` });
     if (u.pathname === '/p/search') {
       const t = Object.keys(lists).find((k) => (u.searchParams.get('q') || '').startsWith(k));
@@ -110,10 +113,23 @@ test('adding a book: a poor copy loses to a clean one, is remembered, and is kep
     assert.match(last.poorCopy, /^a poor copy: \d of its \d pictures are missing/);
     assert.ok(said.some((l) => /kept .* as a last resort/.test(l)));
     assert.deepEqual(asked.sort(), ['poor2', 'poor3'], 'the kept copy is not fetched twice');
+    // a clean copy a third the length of a poor one seen before: one volume, or an excerpt; the poor whole book wins
+    const whole = await books.addFromCatalogue(owner, 'gb-STILLWATER1', 'any');
+    assert.match(whole.poorCopy, /pictures are missing/);
+    assert.ok(said.some((l) => /half1 .* refused: only \d+ words where another copy has \d+/.test(l)));
     // remembered: poor1 is known as poor for this book (tried last), poor2 too, across restarts (book_rejects)
     const rejects = accounts.database().prepare('SELECT key, soft FROM book_rejects ORDER BY key').all();
     assert.ok(rejects.some((r) => r.key.startsWith('id:custom|poor1|gb-QUIETBOOK1|') && r.soft === 1));
     assert.ok(rejects.some((r) => r.key.startsWith('sha1:') && r.soft === 1));
+    // …with its length: a later run that meets the short copy first still knows the book is longer
+    const db = accounts.database();
+    db.prepare("DELETE FROM books WHERE title = 'Still Water'").run();
+    books.forgetCopies();
+    lists['Still Water'] = ['half1'];
+    said.length = 0;
+    db.prepare("DELETE FROM book_rejects WHERE key LIKE 'id:custom|half1|%' OR why LIKE 'only %'").run();
+    const again = await books.addFromCatalogue(owner, 'gb-STILLWATER1', 'any');
+    assert.match(again.poorCopy, /^only \d+ words where another copy has \d+/);
   } finally {
     console.warn = warn;
     process.env = keep;
