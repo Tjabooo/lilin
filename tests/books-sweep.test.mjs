@@ -158,6 +158,32 @@ test('the library: the folder gone keeps everything; orphans go to the owners; l
     assert.equal(r.book.id, lib[0].id);
     assert.equal(books.library(ebi).books.length, 1);
     await assert.rejects(books.addFromCatalogueWaiting({ id: ebi.id, restricted: true }, 'OL1W', 'eng', 1000), (e) => e.status === 403);
+    // a book opened from Activity: the opening pages don't shelve it, reading on does (like room guests)
+    const dave = { id: accounts.accountFor('dave@example.test').id, email: 'dave@example.test' };
+    const other = lib[1].id;
+    assert.equal(books.progress(dave, other, { chapter: 0, pos: 0.1, percent: 1 }).shelved, false);
+    assert.equal(books.onShelf(dave, other), false);
+    const first = books.progress(dave, other, { chapter: 0, pos: 0.4, percent: 3 });
+    assert.equal(first.shelved, true);
+    assert.equal(books.onShelf(dave, other), true);
+    const again = books.progress(dave, other, { chapter: 0, pos: 0.5, percent: 4, base: first.at });
+    assert.equal(again.shelved, false, 'only once');
+    // a stale device: the laptop saved on, the phone still has the older place
+    const phoneBase = first.at;
+    const laptop = books.progress(dave, other, { chapter: 0, pos: 0.9, percent: 9, base: again.at });
+    assert.equal(laptop.ok, true);
+    assert.ok(laptop.at > phoneBase, 'at always moves on');
+    const phone = books.progress(dave, other, { chapter: 0, pos: 0.45, percent: 3.5, base: phoneBase });
+    assert.equal(phone.stale, true);
+    assert.equal(phone.ok, false);
+    assert.equal(phone.progress.percent, 9, 'answers with the stored place');
+    assert.equal(phone.at, laptop.at);
+    assert.equal(books.progress(dave, other, { chapter: 0, pos: 0.95, percent: 9.5, base: phone.at }).ok, true, 'saves again once caught up');
+    assert.equal(books.progress(dave, other, { chapter: 0, pos: 0.2, percent: 2 }).ok, true, 'old clients send no base and always save');
+    const late = books.progress(dave, other, { chapter: 0, pos: 1, percent: 100, finished: true, base: 1 });
+    assert.equal(late.stale, true);
+    assert.equal(late.finished, books.library(dave).books.find((b) => b.id === other).title, 'a Finished on a stale base still counts');
+    assert.equal(late.progress.percent, 2, '…but the place stays');
   } finally { process.env = keep; }
 });
 

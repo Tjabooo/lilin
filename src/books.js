@@ -731,7 +731,14 @@ function send(stream, res) {
 // offset: characters into the chapter's text (the exact spot). A book is only Finished when the reader says so
 // (finished: true: paged through to the end, or the Finished button), never from a percent: a jump to the last page
 // (contents, read aloud, a misclick) used to finish books by accident (ebi 2026-12-16).
-export function progress(user, id, { chapter: ch, pos, percent, offset, finished: said }) {
+//
+// base (optional): the place's `at` as this device last loaded or saved it. A save on an older base than the stored
+// place (a phone left open on chapter 3 while the laptop read on to chapter 9) is refused: { ok: false, stale: true,
+// progress } with the place as stored, and nothing moves (a Finished still counts). Old clients send no base and
+// always save. Every answer carries `at`, the base for the next save.
+// Reading a book that isn't in your library (opened from Activity, a friend's shelf, a link) puts it there once you
+// read past the opening (another chapter, or 2 % in), the way room guests get the film: shelved: true.
+export function progress(user, id, { chapter: ch, pos, percent, offset, finished: said, base }) {
   const row = mustGet(id);
   const c = Math.max(0, Math.min(Math.max(0, (row.parts || 1) - 1), Math.floor(Number(ch) || 0)));
   const p = Math.max(0, Math.min(1, Number(pos) || 0));
@@ -739,14 +746,27 @@ export function progress(user, id, { chapter: ch, pos, percent, offset, finished
   const off = Number.isInteger(offset) && offset >= 0 && offset < 1e8 ? offset : null;
   const done = said === true ? 1 : 0;
   const before = progressOf(user.id, row.id);
+  const b = Number(base);
+  if (before && base != null && base !== '' && Number.isFinite(b) && before.at > b) {
+    const finished = Boolean(done) && !before.done;
+    if (finished) {
+      db().prepare('UPDATE book_progress SET done = 1 WHERE user_id = ? AND book_id = ?').run(user.id, row.id);
+      markDone(user, 'book', row.id, row.title);
+    }
+    const now = progressOf(user.id, row.id);
+    return { ok: false, stale: true, id: row.id, done: Boolean(now.done), at: now.at, progress: now, log: null, finished: finished ? row.title : null, now: null };
+  }
+  const at = Math.max(Date.now(), (before?.at || 0) + 1);
   db().prepare(`INSERT INTO book_progress (user_id, book_id, chapter, pos, percent, done, at, furthest, char_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, book_id) DO UPDATE SET chapter = excluded.chapter, pos = excluded.pos, percent = excluded.percent,
-      done = MAX(done, excluded.done), at = excluded.at, furthest = MAX(furthest, excluded.furthest), char_at = excluded.char_at`).run(user.id, row.id, c, p, pct, done, Date.now(), c, off);
+      done = MAX(done, excluded.done), at = excluded.at, furthest = MAX(furthest, excluded.furthest), char_at = excluded.char_at`).run(user.id, row.id, c, p, pct, done, at, c, off);
   // Activity: one line per sitting (the first save after 6 quiet hours), and one when the book is finished.
   const sitting = !before || Date.now() - before.at > 6 * HOUR;
   const finished = Boolean(done) && !before?.done;
   if (finished) markDone(user, 'book', row.id, row.title);
-  return { ok: true, id: row.id, done: Boolean(done) || Boolean(before?.done), log: sitting ? row.title : null, finished: finished ? row.title : null,
+  const shelved = (c > 0 || pct >= 2) && !onShelf(user, row.id);
+  if (shelved) shelve(user.id, row.id);
+  return { ok: true, id: row.id, done: Boolean(done) || Boolean(before?.done), at, shelved, log: sitting ? row.title : null, finished: finished ? row.title : null,
     now: { title: row.title, chapter: c + 1, chapters: row.parts || 1, percent: pct } };
 }
 

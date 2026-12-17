@@ -6712,7 +6712,9 @@ async function handleApi(req, res, url) {
           if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000, meta: { book: r.id } });
           if (r.now) activity.reading(req, { kind: 'book', id: r.id, ...r.now }); // Activity → Reading now
           if (r.finished) activity.record(req, 'finished', `${r.finished} (book)`, { meta: { book: r.id } });
-          return sendJson(res, 200, { ok: true, done: r.done });
+          // A stale save (base older than the stored place) answers 200 with the stored place: api() throws on errors.
+          if (r.stale) return sendJson(res, 200, { ok: false, stale: true, done: r.done, at: r.at, progress: r.progress });
+          return sendJson(res, 200, { ok: true, done: r.done, at: r.at, shelved: r.shelved });
         }
         // Mark as not finished / Reset progress (the book sheet, a tile's menu)
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/unfinish$/))) return sendJson(res, 200, books.unfinish(user, Number(m[1]), { reset: Boolean((await readJson(req)).reset) }));
