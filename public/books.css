@@ -1356,7 +1356,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   #books-body .back-link { min-height: 44px; display: inline-flex; align-items: center; }
   #books-body .bk-arrow { min-width: 44px; min-height: 44px; }
   .bk-sheet .bk-desc-wrap .bk-more { min-height: 44px; min-width: 44px; padding-block: 0; margin-top: 0; }
-  .bk-sheet .bk-q-sel { height: 44px; }
+  .bk-sheet .bk-q-sel, .bk-sheet .bk-q-tools .ph-sel { min-height: 44px; }
   .bk-sheet .bk-q-dot { position: relative; }
   .bk-sheet .bk-q-dot::after { content: ""; position: absolute; inset: -9px -5px; }
 }

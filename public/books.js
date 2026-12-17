@@ -1294,7 +1294,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function openWork(c) {
     let d = null, err = null, busy = false;
     let copy, copyErr = null, source = null; // copy: undefined while looking, null when there's none
-    const lookSince = Date.now();
+    let lookSince = Date.now();
     let busySince = 0;
     // Long waits are asked in rounds (a big book from a slow mirror takes minutes; behind Cloudflare one request may
     // not last 100 s): the server answers {pending} after `wait` seconds and the next ask joins the same job. Closing
@@ -1327,7 +1327,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
           h('button', { type: 'button', class: 'chip', disabled: busy, onclick: () => add(false) }, svg('plus'), T('Add to library'))),
         formatLine(copy.format));
       else if (copy) actions = h('div', {}, h('p', { class: 'bk-note' }, T('Ask an owner to add it to the library.')), formatLine(copy.format));
-      else actions = h('p', { class: 'bk-note' }, copyErr || T('No copy of this book in {0} right now.', sourceLabel(source)));
+      // a failed lookup (the source or the connection) can be asked again; "no copy" is an answer
+      else actions = h('div', {}, h('p', { class: 'bk-note' }, copyErr || T('No copy of this book in {0} right now.', sourceLabel(source))),
+        copyErr ? h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip', onclick: () => { copy = undefined; copyErr = null; lookSince = Date.now(); s.render(); lookCopy(); } }, T('Try again'))) : null);
       const kids = [sheetTop(book, kicker, actions)];
       let aside = null;
       if (busy) kids.push(h('p', { class: 'bk-note bk-pad bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), busySince)));
