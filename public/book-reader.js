@@ -546,6 +546,22 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     el.dataset.lines = pre ? 'pre' : 'text';
   }
 
+  // Empty paragraphs, line breaks and page-break boxes after a chapter's last words (Word exports end on a dozen of them)
+  // only push the end screen a screen further down, or onto a blank page: they go. Only trailing ones, so every
+  // character before them keeps its offset (places, highlights, bookmarks).
+  function trimEnd(box) {
+    for (let x = box.lastChild; x;) {
+      const prev = x.previousSibling;
+      if (x.nodeType === 3) { if (x.nodeValue.trim()) return; x.remove(); }
+      else if (x.nodeType === 1) {
+        if (x.matches('img, svg, hr, table, video') || x.querySelector('img, svg, hr, table, video')) return;
+        if (x.textContent.replace(/[\s\u00a0\u200b]/g, '')) { trimEnd(x); return; } // words inside: trim its own end
+        x.remove();
+      } else x.remove();
+      x = prev;
+    }
+  }
+
   // How far right (in the unscrolled page) the last visible thing sits: the last letter, picture or end screen.
   function lastInk() {
     const left = page.getBoundingClientRect().left;
@@ -1663,6 +1679,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     lastSaved = '';
     const resUrl = (p) => `/api/books/${book.id}/res?p=${encodeURIComponent(p)}`;
     page.replaceChildren(sanitizeChapter(document, c.html, { base: c.base, resUrl }));
+    trimEnd(page);
     if (!page.textContent.trim() && !page.querySelector('img')) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
     // Chapter numbers as headings ("8", "Chapter IV") open the chapter in Lilin's display face (books.css [data-num]).
     // Roman numerals get the book's serif instead (data-num="roman"): a lone "I" in a heavy sans is just a bar, and a
