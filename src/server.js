@@ -1965,6 +1965,13 @@ function assertDownloadNotDeleting(hash) {
   if (hash && deletingDownloads.has(hash.toLowerCase())) throw new HttpError(409, 'This download is being removed. Wait for it to finish, then try again.');
 }
 async function addDownload(opts) {
+  // Private mode (private-mode.js): the disk is only for the allowed accounts. Nothing starts for anyone else or for
+  // the server itself (background dub fetches, list re-queues), only an allowed account's own downloads and the
+  // spare releases racing their first watch (cold-start.js).
+  if (privateMode?.on() && !opts.spare && !(opts.user && privateMode.allowed(opts.user.id))) {
+    console.log(`[private] not downloading ${String(opts.name || 'a torrent').slice(0, 120)}: private mode`);
+    throw new HttpError(403, 'Lilin is closed right now.');
+  }
   const hash = accounts.magnetHash(opts.link);
   if (!hash) return addDownloadNow(opts);
   const task = (downloadAdds.get(hash) || Promise.resolve()).catch(() => {}).then(() => addDownloadNow(opts));
