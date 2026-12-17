@@ -339,7 +339,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-s-facts div { min-width: 0; }
 @media (max-width: 599px) { .bk-s-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .bk-s-facts dt { font: 700 11px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
-.bk-s-facts dd { margin: 7px 0 0; font-size: 15px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-s-facts dd { margin: 7px 0 0; font-size: 15px; font-weight: 650; line-height: 1.3; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } /* "20 chapters + Foreword" wraps, not "20 chapters + Forew…" */
 /* contents: laid out like a show's episode list. Big condensed numbers, a hairline between rows, chapters you've read
    dimmed with a tick, the one you're in lit in your colour; front/back matter small and unnumbered; "Part One" a divider */
 .bk-s-contents { min-width: 0; }
@@ -402,7 +402,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 @media (max-width: 599px) {
   .bk-s-hero { grid-template-rows: auto auto; grid-template-areas: "art info" "do do"; column-gap: var(--s4); row-gap: var(--s4); }
   .bk-s-meta { font-size: 13px; }
-  .bk-s-meta > span + span::before { margin: 0 6px; }
+  .bk-s-meta { --bk-dot: 16px; }
   .bk-s-hero .bk-cover-lg { width: 112px; }
   .bk-s-title { font-size: clamp(22px, 6.6vw, 30px); overflow-wrap: anywhere; }
   .bk-s-do { justify-items: stretch; }
@@ -540,8 +540,10 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-credit { display: flex; justify-content: center; margin: var(--s4) 0 var(--s6); }
 
 /* the book sheet: rating, series, genres, the rest of the series */
-.bk-s-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
-.bk-s-meta > span + span::before { content: "·"; margin: 0 9px; color: var(--text-3); }
+/* Every bit has its dot in front; the line is pulled one dot to the left and that strip clipped, so a wrapped line
+   never starts with a stray "·". */
+.bk-s-meta { --bk-dot: 22px; margin: 0 0 0 calc(-1 * var(--bk-dot)); clip-path: inset(-8px -8px -8px var(--bk-dot)); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+.bk-s-meta > span::before { content: "·"; display: inline-block; width: var(--bk-dot); text-align: center; color: var(--text-3); }
 .bk-s-meta .bk-stars { color: var(--text); }
 .bk-s-meta .bk-stars b { color: var(--warn, #f5b942); font-weight: inherit; }
 .bk-stars { color: var(--warn, #f5b942); font-variant-numeric: tabular-nums; }
@@ -1360,3 +1362,21 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-q-dot.is-all[aria-pressed="true"] { color: var(--text); border-color: var(--bulb); }
 .bk-q-exports { display: flex; gap: 8px; margin-left: auto; }
 .bk-q-exports .bk-ico svg { width: 17px; height: 17px; }
+
+/* ---------- Thumb-sized taps (12-17 Books sweep; the same rule as Comics) ----------
+   Everything you tap in Books (outside the reader) is at least 44 px on phones and touch screens. Highlight colour dots
+   keep their look: the tap area grows around them. */
+@media (max-width: 699px), (pointer: coarse) {
+  #books-body .bk-tabs button, #books-body .bk-gchip, #books-body .mg-chip.small, #books-body .btn-primary { min-height: 44px; }
+  :is(#books-body, .bk-sheet, .bk-ask) :is(button.chip, a.chip) { min-height: 44px; }
+  #books-body .bk-lib .bk-filter { height: 44px; }
+  #books-body :is(.bk-sort, .ph-sel) { min-height: 44px; }
+  #books-body .back-link { min-height: 44px; display: inline-flex; align-items: center; }
+  #books-body .bk-arrow { min-width: 44px; min-height: 44px; }
+  .bk-sheet .bk-desc-wrap .bk-more { min-height: 44px; min-width: 44px; padding-block: 0; margin-top: 0; }
+  .bk-sheet .bk-q-sel, .bk-sheet .bk-q-tools .ph-sel { min-height: 44px; }
+  .bk-sheet .bk-q-dot { position: relative; }
+  .bk-sheet .bk-q-dot::after { content: ""; position: absolute; inset: -9px -5px; }
+}
+/* a weak copy (the server's poorCopy), said quietly under the buttons */
+.bk-s-do .bk-poor { display: block; max-width: 46ch; margin: var(--s1) 0 0; font-size: 13px; line-height: 1.4; color: var(--text-3); }

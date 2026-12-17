@@ -11,6 +11,7 @@ import { contentsItems, contentsKinds } from './book-contents.js';
 export { contentsKinds } from './book-contents.js';
 import { createReader, localDay, resolveHref } from './book-reader.js';
 import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
+import { viewingAs } from './view-as.js';
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
@@ -108,6 +109,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let reader = null;
 
   const authorLine = (b) => (b.authors || []).join(', ');
+  // View as (an owner seeing someone's Books, read-only): the server refuses the text, files and changes, so the
+  // buttons for them stay away instead of opening an error or a raw 403 download.
+  const readOnly = () => Boolean(viewingAs());
   const fmtDate = (ms) => new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const stars = (b) => (b.rating ? `★ ${b.rating.toFixed(1)}` : null);
   const count = (n) => new Intl.NumberFormat(locale, { notation: n >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(n);
@@ -333,7 +337,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const prev = document.activeElement;
     const close = () => { document.removeEventListener('keydown', onKey, true); wrap.classList.add('is-closing'); setTimeout(() => wrap.remove(), 160); prev?.focus?.(); };
     const act = (fn) => () => { close(); fn(); };
-    const items = [
+    const ro = readOnly();
+    const items = ro ? [[svg('info'), T('About this book'), act(() => openBook(b))]] : [
       b.format !== 'pdf' && !b.broken ? [svg('book'), p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'), act(() => openReader(b))] : null,
       [svg('info'), T('About this book'), act(() => openBook(b))],
       p?.done ? [svg('undo'), T('Mark as not finished'), act(() => unfinish(b, false))] : null,
@@ -379,7 +384,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   function seriesView(key) {
     const g = groupSeries(lib.books).get(key);
-    if (!g) { openSeriesKey = null; return libraryView(); }
+    if (!g) { openSeriesKey = null; closeTopOverlay(); return libraryView(); }
     const next = g.books.find((b) => b.progress && !b.progress.done && b.progress.percent >= 1) || g.books.find((b) => !b.progress?.done);
     const read = g.books.filter((b) => b.progress?.done).length;
     return [h('section', { class: 'bk-section' },
@@ -405,7 +410,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       kids.push(h('div', { class: 'bk-empty' },
         svg('list', 'bk-empty-ico'),
         h('h3', {}, T('No books yet')),
-        h('p', {}, T('Find something in Discover, or drop EPUB, PDF or TXT files in the server’s Books folder.')),
+        // Only people who may add files hear about the server's folder; everyone else starts in Discover.
+        h('p', {}, lib.canUpload ? T('Find something in Discover, or drop EPUB, PDF or TXT files in the server’s Books folder.') : T('Find something to read in Discover.')),
         h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => setTab('discover') }, T('Discover')))));
       return kids;
     }
@@ -446,12 +452,19 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     }, label, h('span', { class: 'bk-count' }, String(counts[k]))))) : null;
     if (pick !== 'all') list = list.filter((b) => stateOf(b) === pick);
     const titleOf = (x) => (x.books ? x.name : x.title);
-    const authorOf = (x) => (x.books ? x.authors[0] : x.authors[0]) || '￿';
+    const authorOf = (x) => x.authors?.[0] || '￿';
     let items = libraryItems(list);
     if (sort === 'title') items = [...items].sort((a, b) => titleOf(a).localeCompare(titleOf(b), locale));
     if (sort === 'author') items = [...items].sort((a, b) => authorOf(a).localeCompare(authorOf(b), locale) || titleOf(a).localeCompare(titleOf(b), locale));
     const input = h('input', { class: 'bk-filter', type: 'search', placeholder: T('Filter your books'), value: filter, 'aria-label': T('Filter your books'), 'data-keep': 'filter',
-      oninput: (e) => { filter = e.target.value; render(); } });
+      oninput: (e) => {
+        // Filtering hides Continue reading and the reading card above the box: keep the box where it was on screen
+        // (it jumped up out of view on phones, under the keyboard's typing).
+        const y0 = e.target.getBoundingClientRect().top;
+        filter = e.target.value; render();
+        const dy = (root.querySelector('[data-keep="filter"]')?.getBoundingClientRect().top ?? y0) - y0;
+        if (Math.abs(dy) > 1) window.scrollBy(0, dy);
+      } });
     kids.push(h('section', { class: 'bk-section bk-lib' },
       h('div', { class: 'bk-tools' },
         h('h3', { class: 'bk-h3' }, T('Library'), h('span', { class: 'bk-count' }, String(lib.books.length))),
@@ -645,7 +658,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     readLang = v;
     try { localStorage.setItem(LANG_KEY, v); } catch { /* private mode */ }
     cat.home = null; cat.err = null; cat.at = 0;
-    if (list) { Object.assign(list, { items: [], page: 0, more: true, error: null, busy: false }); loadList(); }
+    if (list?.fixed) closeTopOverlay();
+    else if (list) { Object.assign(list, { items: [], page: 0, more: true, error: null, busy: false }); loadList(); }
     if (query) { const q = query; query = ''; runSearch(q); } else render();
     loadHome(true);
   }
@@ -1214,7 +1228,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const kicker = seriesKicker(book);
       const read = book.broken ? h('p', { class: 'bk-note' }, T('Lilin couldn’t read this file. Download it to open it elsewhere.'))
         : h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(book) }, book.format === 'pdf' ? T('Open') : p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'));
-      const actions = h('div', { class: 'bk-row' }, read,
+      const ro = readOnly();
+      const actions = ro ? h('div', { class: 'bk-row' }, read) : h('div', { class: 'bk-row' }, read,
         h('a', { class: 'chip', href: `/api/books/${book.id}/file?download=1`, download: '' }, svg('download'), T('Download')),
         book.format !== 'pdf' && !book.broken ? (offlineBusy.has(book.id)
           ? h('span', { class: 'chip bk-busy' }, h('span', { class: 'bk-spin' }), T('Saving {0} %', offlineBusy.get(book.id)))
@@ -1229,10 +1244,13 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         d?.canDelete ? h('button', { type: 'button', class: 'chip bk-icon-chip bk-remove', title: T('Remove'), 'aria-label': T('Remove'), onclick: () => del(book) }, svg('trash')) : null);
       // Where you are, right under Continue (the header, not a line of its own further down).
       const where = p && p.percent >= 1 ? h('div', { class: 'bk-s-progress' }, bar(p.percent), p.done ? T('Finished') : T('{0} % read', Math.round(p.percent))) : null;
+      // Only a weak copy could be found (the server's poorCopy: pictures missing, cut paragraphs…): said once, quietly,
+      // here on its page, never as a badge on the cover.
+      const rough = book.poorCopy ? h('p', { class: 'bk-note bk-poor' }, T('This copy has some rough edges (missing pictures or odd line breaks).')) : null;
       // The header line: ★, then how many chapters and about how long it takes (from the words in the file).
       const words = (d?.chapters || []).reduce((t, c) => t + (c.words || 0), 0);
       const chapterCount = d && book.format !== 'pdf' ? chapterCountOf(d) : null;
-      const kids = [sheetTop({ ...book, chapterCount, chapterLine: d && book.format !== 'pdf' ? chapterSummary(d) : null, readMins: words ? Math.round(words / 240) : null }, kicker, actions, where)];
+      const kids = [sheetTop({ ...book, chapterCount, chapterLine: d && book.format !== 'pdf' ? chapterSummary(d) : null, readMins: words ? Math.round(words / 240) : null }, kicker, actions, where || rough ? [where, rough].filter(Boolean) : null)];
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
@@ -1254,6 +1272,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }
       return panes(kids);
     });
+    s.bookId = b.id;
     api(`/api/books/${b.id}`).then((x) => { d = x; }).catch((e) => { err = e.message; }).finally(() => s.render());
     if (b.format !== 'pdf') {
       api(`/api/books/${b.id}/marks`).then((x) => { st.marks = x; s.render(); }).catch(() => {});
@@ -1267,7 +1286,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       await api(`/api/books/${book.id}/delete`, jsonPost({}));
       forgetHave(book.id);
       toast(T('Removed {0} from your library', book.title));
-      closeTopOverlay();
+      // From the book's page: back to where it was opened. From a cover's menu there's no page to close (closing the
+      // top screen then left an open series or list behind).
+      if (sheet?.bookId === book.id) closeTopOverlay();
       load(true);
     } catch (e) { toast(e.message); }
   }
@@ -1276,18 +1297,25 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function openWork(c) {
     let d = null, err = null, busy = false;
     let copy, copyErr = null, source = null; // copy: undefined while looking, null when there's none
-    const lookSince = Date.now();
+    let lookSince = Date.now();
     let busySince = 0;
+    // Long waits are asked in rounds (a big book from a slow mirror takes minutes; behind Cloudflare one request may
+    // not last 100 s): the server answers {pending} after `wait` seconds and the next ask joins the same job. Closing
+    // the sheet stops asking; a book that still arrives turns up in the library on its own.
+    const alive = () => sheet === s;
     const add = async (thenRead) => {
       busy = true; busySince = Date.now(); s.render();
       try {
-        const r = await api('/api/books/catalogue/add', jsonPost({ id: c.id, lang: readLang }));
+        let r;
+        do r = await api('/api/books/catalogue/add', jsonPost({ id: c.id, lang: readLang, wait: 60 })); while (r?.pending && alive());
+        if (r?.pending) return; // closed while it was still coming
         c.inLibrary = r.book.id; if (d) d.inLibrary = r.book.id;
-        toast(T('Added {0} to the library', r.book.title));
+        markHave(c.id, r.book.id);
         load(true);
-        if (cat.home) for (const x of [...cat.home.hero, ...cat.home.top, ...cat.home.trending, ...cat.home.rows.flatMap((row) => row.items)]) if (x.id === c.id) x.inLibrary = r.book.id;
+        if (!alive()) return;
+        toast(T('Added {0} to the library', r.book.title));
         if (thenRead) { closeTopOverlay(); setTimeout(() => openReader(r.book), 50); return; }
-      } catch (e) { toast(e.message); }
+      } catch (e) { if (alive()) toast(e.message); }
       busy = false; s.render();
     };
     const s = openSheet(() => {
@@ -1302,7 +1330,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
           h('button', { type: 'button', class: 'chip', disabled: busy, onclick: () => add(false) }, svg('plus'), T('Add to library'))),
         formatLine(copy.format));
       else if (copy) actions = h('div', {}, h('p', { class: 'bk-note' }, T('Ask an owner to add it to the library.')), formatLine(copy.format));
-      else actions = h('p', { class: 'bk-note' }, copyErr || T('No copy of this book in {0} right now.', sourceLabel(source)));
+      // a failed lookup (the source or the connection) can be asked again; "no copy" is an answer
+      else actions = h('div', {}, h('p', { class: 'bk-note' }, copyErr || T('No copy of this book in {0} right now.', sourceLabel(source))),
+        copyErr ? h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip', onclick: () => { copy = undefined; copyErr = null; lookSince = Date.now(); s.render(); lookCopy(); } }, T('Try again'))) : null);
       const kids = [sheetTop(book, kicker, actions)];
       let aside = null;
       if (busy) kids.push(h('p', { class: 'bk-note bk-pad bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), busySince)));
@@ -1324,8 +1354,15 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }
       return panes(kids, aside);
     });
-    const lookCopy = () => api(`/api/books/catalogue/copy?id=${encodeURIComponent(c.id)}&${lq()}`).then((x) => { copy = x.copy; source = x.source; })
-      .catch((e) => { copy = null; copyErr = e.message; }).finally(() => s.render());
+    const lookCopy = async () => {
+      try {
+        let x;
+        do x = await api(`/api/books/catalogue/copy?id=${encodeURIComponent(c.id)}&${lq()}&wait=60`); while (x?.pending && alive());
+        if (!alive()) return;
+        copy = x.copy; source = x.source;
+      } catch (e) { if (!alive()) return; copy = null; copyErr = e.message; }
+      s.render();
+    };
     // The server has the last word on "in your library": a card from before you removed the book still says it is.
     api(`/api/books/catalogue/book?id=${encodeURIComponent(c.id)}&${lq()}`).then((x) => {
       d = x.book;
@@ -1335,14 +1372,19 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!c.inLibrary) lookCopy();
   }
   // A removed book's Discover cards stop saying "In library" (the home rows and search results are kept between visits).
+  const discCards = () => [results?.items, list?.items, ...(cat.home ? [cat.home.hero, cat.home.top, cat.home.trending, ...(cat.home.rows || []).map((row) => row.items)] : [])];
   function forgetHave(id) {
-    const lists = [results?.items, ...(cat.home ? [cat.home.hero, cat.home.top, cat.home.trending, ...(cat.home.rows || []).map((row) => row.items)] : [])];
-    for (const list of lists) for (const x of list || []) if (x && x.inLibrary === id) x.inLibrary = null;
+    for (const xs of discCards()) for (const x of xs || []) if (x && x.inLibrary === id) x.inLibrary = null;
+  }
+  // An added book's cards everywhere in Discover (the same book is a separate card in search, a list and the front page).
+  function markHave(workId, id) {
+    for (const xs of discCards()) for (const x of xs || []) if (x && x.id === workId) x.inLibrary = id;
   }
 
   // ---------- the reader ----------
 
   function openReader(book, at = null) {
+    if (readOnly()) { toast(T('Books don’t open while you’re viewing as someone else.')); return; }
     // Not sure what the file is (a Discover card): ask first, PDFs need the PDF viewer.
     if (!book.format) { api(`/api/books/${book.id}`).then((b) => openReader({ ...book, ...b }, at)).catch((e) => toast(e.message)); return; }
     if (reader) reader.close();
