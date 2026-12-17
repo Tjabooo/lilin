@@ -9,7 +9,7 @@
     "start": "node server.js",
     "setup": "node setup.js",
     "doctor": "node setup.js doctor",
-    "test": "node --test --test-concurrency=8 tests/*.test.mjs"
+    "test": "node scripts/test.mjs"
   },
   "engines": {
     "node": ">=22.16"

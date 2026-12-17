@@ -108,15 +108,22 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     let t = p;
     if (atStart) { t = t.replace(LEAD, ''); if (t) atStart = false; }
     if (!t) { parts[i] = t; continue; }
+    // "--" is never right in running text, typeset file or not (a typeset one just doesn't have any)
+    t = t.replace(/(?<!-)-{2,3}(?!-)/g, '—');
     if (!set) {
-      t = t.replace(/(?<!-)-{2,3}(?!-)/g, '—')
+      t = t
         .replace(new RegExp(`${SPACE}+([)\\]])`, 'g'), '$1')
         .replace(new RegExp(`([(\\[])${SPACE}+`, 'g'), '$1')
+        // a plain space next to a no-break one ("those &nbsp;Cunninghams"): one plain space (the pair started the
+        // next line with a stray indent)
+        .replace(/(?:[ \t\r\n]+(?:&nbsp;|&#160;|\u00a0)|(?:&nbsp;|&#160;|\u00a0)[ \t\r\n])(?:[ \t\r\n]|&nbsp;|&#160;|\u00a0)*/g, ' ')
         // "weekend— the": a space after a dash but none before it is a leftover from the import
         .replace(/(?<=[\p{L},;])— (?=\p{Ll})/gu, '—')
         // spaced ellipses (". . .") stay in one piece and with the word before them
         .replace(/(?:(?<=[\p{L}\p{N},;:!?’”)]) )?\.(?: \.){2,}/gu, (m) => m.replace(/ /g, '\u00a0'));
-      if (english) t = joinSplitWords(t);
+      if (english) t = joinSplitWords(t)
+        // "state’ s generosity", "It’ s real nice": a contraction split by a stray space
+        .replace(/(?<=\p{L}[’'])(?:\s|&nbsp;|&#160;)+(?=(?:s|t|re|ll|ve|d|m)(?![\p{L}\p{N}]))/gu, '');
       if (curlQuotes) t = curl(t.replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, '\''), prev, nextChar(parts, i));
     }
     parts[i] = t;
@@ -133,6 +140,21 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   // A <br> between two blocks only adds a gap the reader doesn't want.
   s = s.replace(/(<\/?(?:div|p|h[1-6]|blockquote|section)\b[^>]*>)\s*(?:<br\b[^>]*>\s*)+(?=<(?:p|div|h[1-6]|blockquote)\b)/gi, '$1');
 
+  // A paragraph broken with <br> at every printed line ("held anybody off. It was just a nest<br>of those
+  // Cunninghams…"): when most of its breaks fall mid-sentence it's prose, and the breaks become spaces. Verse keeps them.
+  if (!set) s = s.replace(/<p\b([^>]*)>((?:(?!<\/p>)[\s\S])*?<br\b(?:(?!<\/p>)[\s\S])*?)<\/p>/gi, (all, attrs, inner) => {
+    const segs = inner.split(/<br\b[^>]*>/i).map(textOf);
+    if (segs.length < 3 || /text-align:\s*(center|right)/i.test(attrs)) return all;
+    const breaks = segs.length - 1;
+    let on = 0;
+    for (let k = 0; k < breaks; k++) if (segs[k] && segs[k + 1] && !/[.!?…"”’)\]:;,*]$/.test(segs[k]) && /^\p{Ll}/u.test(segs[k + 1])) on++;
+    const avg = segs.reduce((a, t) => a + t.length, 0) / segs.length;
+    // prose set line by line has sentences ending mid-line ("…off. It was just a nest"); verse almost never does
+    const inside = segs.filter((t) => /[.!?]["”’)]?\s+["“‘]?\p{Lu}/u.test(t)).length;
+    if (on < breaks * 0.5 || avg < 30 || inside < Math.max(1, segs.length * 0.15)) return all;
+    return `<p${attrs}>${inner.replace(new RegExp(`(?:${SPACE})*<br\\b[^>]*>(?:${SPACE})*`, 'gi'), ' ')}</p>`;
+  });
+
   // Paragraphs and headings in order, to decide what empty ones and the first line are.
   const items = [];
   for (const m of s.matchAll(/<(p|h[1-6])\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)) {
@@ -142,6 +164,9 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     const kind = /^h/i.test(m[1]) ? 'head' : pic ? 'pic' : !text ? 'empty'
       : /^(?:[*∗•·~#§⁂✻❦◆◇○]\s*){1,7}$/.test(text) ? 'break' : 'text';
     items.push({ start: m.index, end: m.index + m[0].length, kind, text, tag: m[1], open: m[0].slice(0, m[0].indexOf('>') + 1),
+      innerEnd: m.index + m[0].lastIndexOf('</'),
+      // an italic lead-in: a diary date ("<i>17 June.</i>—This morning…"), a speaker, a term being defined
+      italLead: /^\s*(?:<a\b[^>]*>\s*<\/a>\s*)*<(i|em)\b[^>]*>[^<]{1,40}<\/\1>\s*[—–.:,]/i.test(inner),
       lead: /^\s*(?:<a\b[^>]*>\s*<\/a>\s*)*(?:<(?:span|a|i|em)\b[^>]*>\s*){0,3}(?:<(?:b|strong)\b|<span\b[^>]*(?:font-weight:\s*(?:bold|[6-9]00)|class="[^"]*\bbold\b))/i.test(inner),
       lines: /<br\b/i.test(inner), anchors: (inner.match(/<a\b(?![^>]*\bhref)[^>]*>\s*<\/a>/gi) || []).join('') });
   }
@@ -164,30 +189,92 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   const last = items.findLast((x) => x.kind !== 'empty');
   // (Only after running text: in a contents page of bare numbers the last one is a chapter.)
   const beforeLast = last && items.slice(0, items.indexOf(last)).findLast((x) => x.kind !== 'empty');
-  if (last && last !== first && last.kind === 'text' && /^\d{1,4}$/.test(last.text) && texts > 3
-    && beforeLast?.kind === 'text' && beforeLast.text.length >= 60) edits.push([last.start, last.end, '']);
+  // (Not a year signing off a story or essay: "1848", set right.)
+  if (last && last !== first && last.kind === 'text' && /^\d{1,3}$/.test(last.text) && texts > 3 && !/text-align/i.test(last.open)
+    && beforeLast?.kind === 'text' && beforeLast.text.length >= 60) { last.kind = 'pagenum'; edits.push([last.start, last.end, '']); }
+  const labelled = (x) => /^[A-Z][A-Za-z’' ]{0,24}:\s/.test(x.text) || /^(?:[A-Z][a-z’'-]+ ){1,4}[A-Z][a-z’'-]+\.\s/.test(x.text);
+  const shouty = (x) => { const l = x.text.replace(/[^A-Za-z]/g, ''); return l.length >= 8 && x.text.length < 240 && (l.match(/[A-Z]/g) || []).length / l.length > 0.7; };
+  // Files made from print or PDF split text where the page did. Two shapes, told apart by how often a paragraph
+  // stops mid-sentence ("…on either side of the" / "Battle of Hastings."): a line ending without a full stop and the
+  // next one going on in lower case.
+  //  - one paragraph per printed line, real paragraphs marked by empty ones (How to Win Friends): the lines between
+  //    two empty paragraphs are joined into one, the empty ones go;
+  //  - empty paragraphs where the printed page turned (often mid-sentence): they go, and a sentence they cut is joined.
+  const plain = (x) => x?.kind === 'text' && !/text-align:\s*(center|right)/i.test(x.open) && !x.lines && x.tag.toLowerCase() === 'p';
+  // (never after a number, an index entry's page "218–19", or before a web address or an ISBN: lists, not sentences)
+  // (nor before "b)" in a lettered list, nor for prose written without full stops on purpose: Molly Bloom's
+  // paragraphs run on for pages and each one is meant)
+  const goesOn = (a, b) => !/[.!?…"”’)\]:;*\d]$/.test(a.text) && /^[\p{Ll}]/u.test(b.text) && !/^(?:www\.|https?:|e-?isbn|[a-z][).]\s)/i.test(b.text)
+    && !(a.text.length > 300 && !/[.!?]/.test(a.text.slice(-600)));
+  const between = (i, j) => s.slice(items[i].end, items[j].start);
+  // nothing but empty paragraphs between them: no box edge, no picture or verse, no loose text outside a <p>
+  const sameBox = (i, j) => { const g = between(i, j); return !/<\/?(?:div|section|blockquote|table|ul|ol|li|figure|aside|article|pre|img|svg|hr|h[1-6])\b/i.test(g) && !textOf(g); };
+  let pairs = 0, cut = 0, gapRuns = 0, gapCuts = 0;
+  for (let i = 0; i + 1 < items.length; i++) {
+    if (plain(items[i]) && plain(items[i + 1]) && sameBox(i, i + 1)) { pairs++; if (goesOn(items[i], items[i + 1])) cut++; }
+    if (items[i].kind === 'empty' && items[i - 1]?.kind === 'text') {
+      let b = i; while (b < items.length && items[b].kind === 'empty') b++;
+      if (plain(items[i - 1]) && plain(items[b])) { gapRuns++; if (items[i - 1].text.length >= 50 && goesOn(items[i - 1], items[b])) gapCuts++; }
+    }
+  }
+  // an index or a list of page numbers is many short lines by design: never joined
+  const lens = items.filter((x) => x.kind === 'text').map((x) => x.text.length).sort((x, y) => x - y);
+  const numbered = items.filter((x) => x.kind === 'text' && /\d$/.test(x.text)).length >= texts * 0.3
+    || (lens.length >= 10 && lens[lens.length >> 1] < 40); // (or mostly short lines: an index, a list, a poem)
+  const perLine = !numbered && cut >= 5 && cut >= pairs * 0.25;
+  const pageGaps = !perLine && !numbered && gapCuts >= 2 && gapCuts >= gapRuns * 0.3;
+  // a paragraph cut in two with nothing between happens all through a converted file, not once: a lone pair of lines
+  // (a memo, a verse epigraph, a copyright page) stays as it is
+  const cutsHere = !numbered && cut >= 3 && cut >= pairs * 0.04;
+  const joined = new Set(); // empty items swallowed by a join
+  const join = (i, j) => {
+    const a = items[i], b = items[j];
+    const hyph = /\p{L}-$/u.test(a.text) && /^\p{Ll}/u.test(b.text);
+    edits.push([a.innerEnd, b.start + b.open.length, hyph ? '' : ' ']);
+    for (let k = i + 1; k < j; k++) joined.add(k);
+  };
+  if (perLine && gapRuns >= 3) {
+    // within each run of lines: join every line onto the one before (empty paragraphs and headings end a run)
+    for (let i = 0; i + 1 < items.length; i++) if (plain(items[i]) && plain(items[i + 1]) && sameBox(i, i + 1)) join(i, i + 1);
+  } else {
+    if (cutsHere) for (let i = 0; i + 1 < items.length; i++) {
+      const a = items[i], b = items[i + 1];
+      if (plain(a) && plain(b) && a.open === b.open && sameBox(i, i + 1) && goesOn(a, b) && a.text.length >= 50) join(i, i + 1);
+    }
+  }
   let lastBreak = -1;
   items.forEach((x, i) => {
     if (x.kind === 'break') { edits.push([x.start, x.end, '<hr/>']); lastBreak = i; return; }
-    if (x.kind !== 'empty') return;
-    if (spacing) { edits.push([x.start, x.end, '']); return; }
+    if (x.kind !== 'empty' || joined.has(i)) return;
     let a = i - 1; while (a >= 0 && items[a].kind === 'empty') a--;
     let b = i + 1; while (b < items.length && items[b].kind === 'empty') b++;
+    if (i !== a + 1) return; // the first empty paragraph of a run decides for the run
+    // a gap in the middle of a sentence is where a printed page turned: the sentence is joined up again
+    // (not under the chapter's first line when it's short: that's a title without heading markup)
+    const midSentence = a >= 0 && b < items.length && plain(items[a]) && plain(items[b]) && sameBox(a, b) && !(items[a] === first && first.text.length <= 80)
+      && !numbered && items[a].open === items[b].open && items[a].text.length >= 50 && !shouty(items[a]) && !shouty(items[b]) && !labelled(items[b])
+      && (goesOn(items[a], items[b]) || (pageGaps && items[a].text.length >= 40 && !/[.!?…"”’)\]:;—*\d]$/.test(items[a].text) && /^[\p{L}"“‘']/u.test(items[b].text)));
+    if (!(perLine && gapRuns >= 3) && midSentence) { join(a, b); return; }
+    if (spacing || (perLine && gapRuns >= 3) || pageGaps) { for (let k = i; k < b; k++) edits.push([items[k].start, items[k].end, '']); return; }
+    const gapEdit = (r) => { for (let k = i; k < b; k++) edits.push([items[k].start, items[k].end, k === i ? r : '']); };
     // Only between two lines of running text: a byline, a subtitle or a centred line before the gap is a title block
     // with spacing under it (The Bell Jar's foreword: "by Frances McCullough", then an empty line), not a scene break.
     const body = (x) => x?.kind === 'text' && !/text-align:\s*(center|right)/i.test(x.open) && (x.text.length >= 100 || /[.!?…:;"”’)\]]$/.test(x.text));
     // Non-fiction sets its parts apart with a blank line, not a scene break: a paragraph that opens with a short
     // "Label:" or a run-in head ("The Bargain Demon. …") or an all-caps source line ("FABLES, AESOP …") marks a
     // section, not a pause in a story.
-    const labelled = (x) => /^[A-Z][A-Za-z’' ]{0,24}:\s/.test(x.text) || /^(?:[A-Z][a-z’'-]+ ){1,4}[A-Z][a-z’'-]+\.\s/.test(x.text);
-    const shouty = (x) => { const l = x.text.replace(/[^A-Za-z]/g, ''); return l.length >= 8 && x.text.length < 240 && (l.match(/[A-Z]/g) || []).length / l.length > 0.7; };
-    const between = body(items[a]) && body(items[b]) && lastBreak < a;
-    // A gap before a bold lead-in ("Find the Helpless Child. Most weaknesses…"), after a line that introduces
-    // something ("keep these principles in mind:") or after lines of verse / an epigraph spaces out sections:
-    // a blank line, no ornament.
-    if (between && (items[b].lead || items[a].lines || /:$/.test(items[a].text) || labelled(items[a]) || labelled(items[b]) || shouty(items[b]))) { lastBreak = i; edits.push([x.start, x.end, '<p data-gap=""></p>']); }
-    else if (between) { lastBreak = i; edits.push([x.start, x.end, '<hr/>']); } else edits.push([x.start, x.end, '']);
+    const dated = (x) => /^(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Z][a-z]+|[A-Z][a-z]+\.?\s+\d{1,2}(?:st|nd|rd|th)?)\b[^.]{0,30}[.,]/.test(x.text) || /^(?:Same|The same)\s+(?:day|night|evening|morning)\b/i.test(x.text);
+    const story = body(items[a]) && body(items[b]) && lastBreak < a;
+    // A gap before a bold or italic lead-in ("Find the Helpless Child. Most weaknesses…", a diary entry's
+    // "17 June.—"), after a line that introduces something ("keep these principles in mind:"), after lines of verse
+    // / an epigraph, or one that steps in or out of a box (a centred theorem block) spaces out sections: a blank line,
+    // no ornament.
+    if (story && (items[b].lead || items[b].italLead || dated(items[b]) || items[a].lines || /:$/.test(items[a].text) || labelled(items[a]) || labelled(items[b]) || shouty(items[b]) || !sameBox(a, b))) { lastBreak = i; gapEdit('<p data-gap=""></p>'); }
+    else if (story) { lastBreak = i; gapEdit('<hr/>'); } else gapEdit('');
   });
-  for (const [a, b, r] of edits.sort((x, y) => y[0] - x[0])) s = s.slice(0, a) + r + s.slice(b);
-  return s;
+  // one pass, front to back (a chapter can have thousands of edits)
+  const out = []; let at = 0;
+  for (const [a, b, r] of edits.sort((x, y) => x[0] - y[0])) { if (a < at) continue; out.push(s.slice(at, a), r); at = b; }
+  out.push(s.slice(at));
+  return out.join('');
 }

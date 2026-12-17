@@ -33,10 +33,11 @@ test('anchors: empty ones go, link targets move into the next paragraph or the t
   assert.equal(cleanChapter('<a id="top"></a><p>IV</p><p>Text.</p>'), '<h2><a id="top"></a>IV</h2><p>Text.</p>');
 });
 
-test('typeset books keep their words; code is never touched', () => {
+test('typeset books keep their quotes; code is never touched', () => {
   const se = '<section epub:type="chapter"><h2 epub:type="ordinal">I</h2><p>He said "no" -- twice.</p></section>';
   assert.ok(isTypeset(se));
-  assert.equal(cleanChapter(se), se);
+  // its quotes stay as they are; a "--" left in a file that only looks typeset still becomes a dash
+  assert.equal(cleanChapter(se), se.replace(' -- ', ' — '));
   assert.equal(cleanChapter('<p>Text.</p><pre>a -- b "c"</pre>', { typeset: false }), '<p>Text.</p><pre>a -- b "c"</pre>');
   assert.ok(isTypeset('<p>x</p>', 'standardebooks'));
 });
@@ -94,4 +95,57 @@ test('a page number left at the end of a chapter goes', () => {
   assert.equal(cleanChapter('<h2>XV</h2><p>One.</p><p>Two.</p><p>Three.</p><p>Sacrifices demanded of them may not be justified by the possibilities of success.</p><p>525</p>'), '<h2>XV</h2><p>One.</p><p>Two.</p><p>Three.</p><p>Sacrifices demanded of them may not be justified by the possibilities of success.</p>');
   const toc = '<p>Contents</p><p>Foreword</p><p>1</p><p>2</p><p>3</p><p>4</p>';
   assert.equal(cleanChapter(toc), toc);
+});
+
+const prose = 'They had to preserve but to expand their unprecedented wealth, and that was the law of the land in those years. ';
+test('a sentence cut by an empty paragraph where the printed page turned is joined, no ornament', () => {
+  const out = cleanChapter(`<p>${prose}We had no recorded ancestors on either side of the</p><p>&nbsp;</p><p>Battle of Hastings. ${prose}</p><p>${prose}</p><p>${prose} Atticus</p><p>&nbsp;</p><p>had urged them to accept. ${prose}</p><p>${prose} We were far too old to settle an</p><p> </p><p>argument with a fist-fight. ${prose}</p>`);
+  assert.ok(out.includes('either side of the Battle of Hastings.'), out);
+  assert.ok(out.includes('Atticus had urged them'), out);
+  assert.ok(!out.includes('<hr'));
+  // one gap before a capitalised line is no page turn: an epigraph and its source stay apart
+  const epi = cleanChapter(`<p>${prose}</p><p>It takes great talent and skill to conceal one’s talent and skill</p><p> </p><p>LA ROCHEFOUCAULD, 1613-1680</p><p>${prose}</p><p>${prose}</p>`);
+  assert.ok(!epi.includes('skill LA ROCHEFOUCAULD'), epi);
+});
+
+test('one paragraph per printed line, empty ones between real paragraphs: lines join, paragraphs stay', () => {
+  const lines = ['There is only one way under high heaven to get anybody', 'to do anything. Did you ever stop to think of that? Yes,', 'just one way. And that is by making the other person want to do it.'];
+  const para = lines.map((l) => `<p>${l}</p>`).join('');
+  const html = Array.from({ length: 4 }, () => para).join('<p> </p>');
+  const out = cleanChapter(html);
+  assert.equal((out.match(/<p>/g) || []).length, 4, out);
+  assert.ok(out.includes('to get anybody to do anything. Did you ever stop to think of that? Yes, just one way.'));
+  assert.ok(!out.includes('<hr'));
+});
+
+test('text outside a paragraph between two paragraphs is never swallowed by a join', () => {
+  const html = `<p>${prose}and then the</p>A loose line of text<p>rest of it.</p><p>${prose}</p>`;
+  assert.ok(cleanChapter(html).includes('A loose line of text'));
+});
+
+test('a diary entry after a gap gets a blank line, not an ornament', () => {
+  const out = cleanChapter(`<p>${prose}</p><p>This looked like some new scheme of villainy....</p><p> </p><p><i>17 June.</i>—This morning, as I was sitting on the edge of my bed.</p><p>${prose}</p><p>${prose}</p>`);
+  assert.ok(!out.includes('<hr') && out.includes('data-gap'), out);
+});
+
+test('a contraction split by a stray space closes up', () => {
+  assert.ok(cleanChapter(`<p>${prose.repeat(3)} It’ s real nice, and the state’&nbsp;s generosity.</p>`).includes('It’s real nice, and the state’s generosity'));
+});
+
+test('a year signing off a story is not a page number', () => {
+  const html = `<p>${prose}</p><p>${prose}</p><p>${prose}</p><p>${prose}</p><p style="text-align: right"><em>1848</em></p>`;
+  assert.ok(cleanChapter(html).includes('1848'));
+});
+
+test('prose broken with <br> at every printed line runs on again; verse keeps its lines', () => {
+  const prose = '<p>held anybody off. It was just a nest<br/>of those Cunninghams, drunk<br/>and disorderly. “Aw, Aunty, that’s just Dill’s<br/>way,” said Jem.</p>';
+  assert.equal(cleanChapter(prose), '<p>held anybody off. It was just a nest of those Cunninghams, drunk and disorderly. “Aw, Aunty, that’s just Dill’s way,” said Jem.</p>');
+  const verse = '<p>Awake! for Morning in the Bowl of Night<br/>Has flung the Stone that puts the Stars to Flight:<br/>And Lo! the Hunter of the East has caught<br/>The Sultan’s Turret in a Noose of Light.</p>';
+  assert.equal(cleanChapter(verse), verse);
+  const enjambed = '<p>El rugir del león, del lobo fiero<br/>el temeroso aullido, el silbo horrendo<br/>de escamosa serpiente, el espantable<br/>baladro de algún monstruo, el agorero</p>';
+  assert.equal(cleanChapter(enjambed), enjambed);
+});
+
+test('a plain space beside a no-break space becomes one plain space', () => {
+  assert.equal(cleanChapter('<p>It was just a nest of those &nbsp;Cunninghams, drunk.&nbsp; “Aw.”</p>'), '<p>It was just a nest of those Cunninghams, drunk. “Aw.”</p>');
 });

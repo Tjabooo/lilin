@@ -467,6 +467,116 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     api('/api/reading/time', { ...jsonPost({ kind: 'book', id: book.id, secs, day: localDay() }), keepalive: leaving }).catch(() => {});
   }
 
+  // Verse, one line per <br> (poems, plays, songs, letters' addresses): each line becomes its own box with a hanging
+  // indent, so a line too long for a phone wraps in under itself instead of looking like the next line.
+  function markVerse() {
+    for (const el of page.querySelectorAll('p, td, div, blockquote, dd')) {
+      if (el.closest('[data-ui], pre') || el.dataset.lines != null) continue;
+      const kids = [...el.childNodes].filter((x) => !(x.nodeType === 3 && !x.nodeValue.trim()));
+      if (kids.length < 3) continue;
+      // lines already in their own spans (Standard Ebooks, Gutenberg poems): <span>line</span><br/>…
+      const spans = kids.filter((x) => x.nodeType === 1 && x.localName === 'span');
+      if (spans.length >= 2 && kids.every((x) => x.nodeType === 1 && /^(span|br|a)$/.test(x.localName))
+        && el.querySelectorAll('br').length >= spans.length - 1 && spans.every((x) => x.textContent.length <= 140)) { el.dataset.lines = 'spans'; continue; }
+      // lines as plain text between <br>s: each run goes in its own span
+      const brs = kids.filter((x) => x.nodeType === 1 && x.localName === 'br').length;
+      if (brs < 2 || kids.some((x) => x.nodeType === 1 && /^(p|div|table|ul|ol|blockquote|h\d|img|figure)$/.test(x.localName))) continue;
+      const runs = [[]];
+      for (const x of [...el.childNodes]) { if (x.nodeType === 1 && x.localName === 'br') runs.push([]); else runs.at(-1).push(x); }
+      const texts = runs.map((r) => r.map((x) => x.textContent).join('').trim()).filter(Boolean);
+      if (texts.length < 3 || texts.reduce((a, t) => a + t.length, 0) / texts.length > 90) continue;
+      lineUp(el);
+    }
+  }
+  // the runs between <br>s → one span each (an empty run between two <br>s is a stanza break: a blank line)
+  function lineUp(el, pre = false) {
+    const runs = [[]];
+    for (const x of [...el.childNodes]) { if (x.nodeType === 1 && x.localName === 'br') runs.push([]); else runs.at(-1).push(x); }
+    const has = (r) => r.some((x) => x.textContent.trim() || (x.nodeType === 1 && x.localName === 'img'));
+    while (runs.length && !has(runs[0])) runs.shift();
+    while (runs.length && !has(runs.at(-1))) runs.pop();
+    el.replaceChildren(...runs.map((r) => { const sp = document.createElement('span'); sp.className = 'bk-line'; sp.append(...r); if (!has(r)) sp.dataset.blank = ''; return sp; }));
+    el.dataset.lines = pre ? 'pre' : 'text';
+  }
+
+  // How far right (in the unscrolled page) the last visible thing sits: the last letter, picture or end screen.
+  function lastInk() {
+    const left = page.getBoundingClientRect().left;
+    const done = page.querySelector('.bk-done');
+    if (done) return done.getBoundingClientRect().left - left + 1;
+    const rg = document.createRange();
+    for (let x = page.lastChild; x;) {
+      if (x.nodeType === 1 && (x.hasAttribute('data-ui') || x.classList.contains('bk-endmark'))) { x = prevNode(x); continue; }
+      if (x.nodeType === 3 && x.nodeValue.trim()) {
+        rg.selectNodeContents(x);
+        const rs = [...rg.getClientRects()].filter((r) => r.width || r.height);
+        if (rs.length) return rs.at(-1).left - left + 1;
+      } else if (x.nodeType === 1 && /^(img|svg|hr|video|canvas|iframe)$/.test(x.localName)) {
+        const r = x.getBoundingClientRect();
+        if (r.width || r.height) return r.left - left + 1;
+      }
+      x = x.nodeType === 1 && x.lastChild ? x.lastChild : prevNode(x);
+    }
+    return 0;
+  }
+  const prevNode = (x) => { while (x && x !== page) { if (x.previousSibling) return x.previousSibling; x = x.parentNode; } return null; };
+
+  // A heading with a word longer than the column ("INTRODUCTION." set huge, on a phone) shrinks until the word fits,
+  // instead of breaking mid-word.
+  function fitHeadings() {
+    for (const hd of page.querySelectorAll('h1, h2, h3, h4')) {
+      if (hd.dataset.fs0 != null) hd.style.fontSize = hd.dataset.fs0;
+      if (hd.scrollWidth <= hd.clientWidth + 1) continue;
+      if (hd.dataset.fs0 == null) hd.dataset.fs0 = hd.style.fontSize;
+      const fs = parseFloat(getComputedStyle(hd).fontSize);
+      hd.style.fontSize = `${Math.max(fs * 0.55, Math.floor(fs * hd.clientWidth / hd.scrollWidth * 0.97))}px`;
+    }
+  }
+
+  // Line art and formulas drawn in dark ink on a see-through background vanish on a dark page: such a picture gets
+  // data-ink="dark" and the dark themes turn it light (books.css). Photos and pictures with their own background
+  // are left alone.
+  function inkOf(img) {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 24;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, 24, 24);
+      const px = x.getImageData(0, 0, 24, 24).data;
+      let clear = 0, ink = 0, dark = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 24) { clear++; continue; }
+        ink++; if ((0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) < 90) dark++;
+      }
+      if (clear >= 576 * 0.3 && ink && dark >= ink * 0.6) img.dataset.ink = 'dark';
+    } catch { /* a picture from elsewhere can't be read: leave it */ }
+  }
+
+  // Some files set all their running text at 1.33em or 0.8em (sized for their own base, or a span wrapped round every
+  // paragraph): the size picked in Text would be off by that much. The size most of the chapter's words are set in
+  // becomes the picked size; headings, notes and epigraphs keep their size relative to it.
+  function fitTextSize() {
+    const base = parseFloat(getComputedStyle(page).fontSize) || 16;
+    const weight = new Map(); let total = 0;
+    for (const p of page.querySelectorAll('p')) {
+      if (p.closest('[data-ui], table, blockquote, aside, figure')) continue;
+      const len = p.textContent.trim().length;
+      if (len < 40) continue;
+      const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      let t = w.nextNode(); while (t && !t.nodeValue.trim()) t = w.nextNode();
+      if (!t) continue;
+      const r = Math.round(parseFloat(getComputedStyle(t.parentElement).fontSize) / base * 50) / 50;
+      weight.set(r, (weight.get(r) || 0) + len); total += len;
+    }
+    let mode = 1, most = 0;
+    for (const [r, n] of weight) if (n > most) { most = n; mode = r; }
+    if (!(total >= 400 && most >= total * 0.5 && Math.abs(mode - 1) > 0.06 && mode > 0.4 && mode < 2.5)) return;
+    // one wrapper scales it all (headings and margins keep their proportions); the page's own measure is untouched
+    const flow = h('div', { class: 'bk-flow' });
+    flow.style.fontSize = `${(100 / mode).toFixed(2)}%`;
+    flow.append(...[...page.childNodes].filter((x) => !(x.nodeType === 1 && x.hasAttribute('data-ui'))));
+    page.prepend(flow);
+  }
+
   // ---------- pages ----------
   // The chapter in columns the size of the frame; a spread is perView columns (2 on a wide, landscape screen).
   function layout(keep = null) {
@@ -484,13 +594,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     page.style.width = `${W}px`;
     page.style.height = `${H}px`;
     stride = W + gap;
-    const end = page.querySelector('.bk-endmark') || page.appendChild(Object.assign(document.createElement('span'), { className: 'bk-endmark', ariaHidden: 'true' }));
-    end.dataset.ui = '1';
-    // The mark sits at the left edge of the column the text ends in. At the very top of a column it only means the
-    // text ended with the column before; anywhere lower, that column holds the chapter's last lines and is a page
-    // (counting it as the column before left the last page unreachable).
-    const x = end.offsetLeft, atTop = end.getBoundingClientRect().top - page.getBoundingClientRect().top < 2;
-    spreads = Math.max(1, Math.floor(Math.max(0, atTop ? x - 1 : x) / stride) + 1);
+    fitHeadings();
+    // The last page is the one holding the chapter's last words or picture (or the end screen). Counting from a mark
+    // after the text was off by one both ways: a page short when the last lines began a new column (Frankenstein's
+    // farewell), a blank page extra when only trailing space spilled over (The Martian).
+    const x = lastInk();
+    spreads = Math.max(1, Math.floor(Math.max(0, x) / stride) + 1);
     if (keep != null) spread = Math.max(0, Math.min(spreads - 1, Math.round(keep * (spreads - 1))));
     spread = Math.max(0, Math.min(spreads - 1, spread));
     place(false);
@@ -660,7 +769,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   const onResize = () => {
     const keep = here;
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { if (isPages()) layout(); if (!showOffset(keep)) layout(posNow()); drawStatus(); }, 120);
+    resizeTimer = setTimeout(() => { if (isPages()) layout(); else fitHeadings(); if (!showOffset(keep)) layout(posNow()); drawStatus(); }, 120);
   };
   window.addEventListener('resize', onResize);
   // a font finishing its load re-lays the chapter (the open chapter sets onFonts)
@@ -1463,6 +1572,46 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       const first = [...p.childNodes].find((x) => x.nodeType !== 3 || x.nodeValue.trim());
       if (first?.nodeType === 1 && (first.matches('em, i, b, strong, small') || /font-(style|variant|weight)/.test(first.getAttribute('style') || ''))) p.dataset.ownOpen = '';
     }
+    // A play set as a table (Standard Ebooks and others: speaker | speech, a blank speaker for stage directions) reads
+    // like a printed script instead: the name above the speech, no grid. Data tables (short cells both sides) stay.
+    for (const t of page.querySelectorAll('table')) {
+      const rows = [...t.rows].filter((r) => r.cells.length === 2);
+      if (rows.length < 4 || rows.length < t.rows.length * 0.8) continue;
+      const who = rows.map((r) => r.cells[0].textContent.trim()), said = rows.map((r) => r.cells[1].textContent.trim());
+      const avg = (a) => a.reduce((x, y) => x + y.length, 0) / a.length;
+      if (who.every((x) => x.length <= 40) && avg(who) <= 20 && avg(said) >= 30) t.classList.add('bk-script');
+    }
+    // A table used to lay out an equation or a figure (many empty cells): no grid lines
+    for (const t of page.querySelectorAll('table:not(.bk-script)')) {
+      const cells = [...t.querySelectorAll('td, th')];
+      if (cells.length >= 4 && cells.filter((c) => !c.textContent.trim() && !c.querySelector('img, svg')).length >= cells.length * 0.25) t.classList.add('bk-plain');
+    }
+    // A picture inside a line of text (a formula, a symbol, a decorated letter) stays in the line; a picture on its
+    // own is a centred block (books.css).
+    for (const img of page.querySelectorAll('img')) {
+      const box = img.parentElement?.closest('p, li, td, th, dd, dt, h1, h2, h3, h4, h5, h6, figcaption, blockquote');
+      if (!box || !box.textContent.trim()) continue;
+      // text right beside it on the same line (a <br> between them means a picture with a caption under it)
+      const near = (dir) => { let x = img; while (x && x !== box) { let y = x[dir]; while (y && y.nodeType === 3 && !y.nodeValue.trim()) y = y[dir]; if (y) return y.nodeType === 3 || (y.nodeType === 1 && y.localName !== 'br' && y.textContent.trim()); x = x.parentElement; } return false; };
+      if (/ex\b/.test(img.getAttribute('style') || '') || near('previousSibling') || near('nextSibling')) img.dataset.inline = '';
+    }
+    for (const img of page.querySelectorAll('img')) if (img.complete) inkOf(img); else img.addEventListener('load', () => inkOf(img), { once: true });
+    // Verse set in <pre> (older Gutenberg files): the book's typeface and wrapping lines, not a code block.
+    // (code has braces, assignments or keywords at the start of a line; verse has semicolons, so those don't count)
+    for (const pre of page.querySelectorAll('pre')) {
+      if (/[{}<>$]|\s=\s|;\s*$|^\s*(?:def|function|class|import|return|#include|var|let|const|if|for|while)\b/m.test(pre.textContent)) continue;
+      pre.dataset.verse = '';
+      // each line its own box (hanging indent for a wrap), its leading spaces kept
+      const w = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT); const nodes = []; for (let t; (t = w.nextNode());) nodes.push(t);
+      for (const t of nodes) if (t.nodeValue.includes('\n')) {
+        const parts = t.nodeValue.split('\n');
+        t.replaceWith(...parts.flatMap((x, k) => (k ? [document.createElement('br'), x] : [x])));
+      }
+      lineUp(pre, true);
+    }
+    markVerse();
+    fitTextSize();
+    fitHeadings();
     words = (page.textContent.match(/[\p{L}\p{N}]+/gu) || []).length;
     titleEl.lastChild.textContent = chapterLabelOf(chapterLabel());
     const last = n === d.chapters.length - 1;

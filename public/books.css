@@ -461,12 +461,21 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page h1 { font-size: 1.6em; } .bk-page h2 { font-size: 1.35em; } .bk-page h3 { font-size: 1.15em; } .bk-page h4, .bk-page h5, .bk-page h6 { font-size: 1em; }
 .bk-page :is(h1, h2, h3):first-child { margin-top: .4em; }
 .bk-page img { display: block; max-width: 100%; height: auto; margin: 1em auto; border-radius: 3px; }
+.bk-reader:is([data-theme="dark"], [data-theme="black"], [data-theme="lilin"]) .bk-page img[data-ink="dark"] { filter: invert(.88) hue-rotate(180deg); }
+.bk-page :is(h1, h2, h3, h4) { overflow-wrap: normal; hyphens: manual; -webkit-hyphens: manual; } /* fitHeadings in book-reader.js */
+.bk-page pre[data-verse] { font-family: inherit; font-size: inherit; line-height: inherit; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; background: none; padding: 0; margin: .9em 0 .9em .4em; tab-size: 4; }
+.bk-page [data-lines] > :is(span, a) { display: block; padding-left: 1.5em; text-indent: -1.5em; }
+.bk-page [data-lines] br { display: none; }
+.bk-page [data-lines] > [data-blank] { height: .9em; }
+.bk-page pre[data-lines] > span { white-space: pre-wrap; }
+.bk-page img[data-inline] { display: inline; margin: 0 .05em; border-radius: 0; vertical-align: middle; }
 .bk-page a[href], .bk-page a[data-href] { color: var(--bk-accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .bk-page blockquote { margin: 1em 0; padding: 0 0 0 1em; border-left: 3px solid var(--bk-line); color: var(--bk-dim); }
 .bk-page hr { margin: 2em auto; width: 30%; border: 0; border-top: 1px solid var(--bk-line); }
 .bk-page pre, .bk-page code { font-size: .85em; white-space: pre-wrap; }
 .bk-page table { border-collapse: collapse; margin: 1em 0; max-width: 100%; font-size: .9em; }
 .bk-page td, .bk-page th { padding: .3em .6em; border: 1px solid var(--bk-line); }
+.bk-page table.bk-plain :is(td, th) { padding: .1em .3em; border: 0; }
 .bk-page sup, .bk-page sub { line-height: 0; }
 .bk-page .bk-note, .bk-page .bk-empty, .bk-page .bk-wait { font-family: var(--body); color: var(--bk-dim); }
 .bk-page .bk-spin { border-color: var(--bk-line); border-top-color: var(--bk-accent); }
@@ -667,7 +676,15 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-reader[data-mode="pages"] .bk-page img { width: auto; max-width: 100%; max-height: calc(var(--bk-ph, 80vh) - 1.5em); object-fit: contain; break-inside: avoid; }
 .bk-reader[data-mode="pages"] .bk-page :is(h1, h2, h3, h4) { break-after: avoid; }
 .bk-reader[data-mode="pages"] .bk-page > :first-child, .bk-reader[data-mode="pages"] .bk-page > :first-child :is(h1, h2, h3):first-child { margin-top: 0; }
-.bk-reader[data-mode="pages"] .bk-page :is(figure, table, pre) { break-inside: avoid; }
+.bk-reader[data-mode="pages"] .bk-page figure { break-inside: avoid; }
+/* tables and preformatted verse can run longer than a page: they split between rows / lines rather than leaving a blank page */
+.bk-reader[data-mode="pages"] .bk-page tr { break-inside: avoid; }
+/* a play set as a table (book-reader.js marks it): read like a script, the speaker's name above the speech */
+.bk-page table.bk-script, .bk-page .bk-script :is(tbody, thead, tr) { display: block; border: 0; margin: 0; font-size: inherit; }
+.bk-page .bk-script td { display: block; padding: 0; border: 0; text-align: start; }
+.bk-page .bk-script td:first-child { margin-top: .75em; font-variant-caps: all-small-caps; letter-spacing: .04em; font-size: .95em; color: var(--bk-accent); break-after: avoid; }
+.bk-page .bk-script td:first-child:empty { display: none; }
+.bk-page .bk-script tr:has(> td:first-child:empty) > td:last-child { margin-top: .6em; }
 .bk-endmark { display: inline-block; width: 1px; height: 1px; }
 .bk-done { display: grid; justify-items: center; gap: 12px; padding: var(--s7) 0; text-align: center; font-family: var(--body); }
 .bk-done p { margin: 0; text-indent: 0; }
@@ -1199,6 +1216,11 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 
 /* text: paragraphs, lines that don't strand, justified with hyphens and tighter spaces */
 .bk-page p { text-wrap: pretty; orphans: 2; widows: 2; }
+/* Right-to-left books (Hebrew, Arabic, Persian, Urdu, Yiddish): the text runs right to left inside each block while the
+   page's columns still advance left to right (the paging maths counts on it). Any paragraph in another book that
+   starts in a right-to-left script finds its own direction too. */
+.bk-page:is(:lang(he), :lang(iw), :lang(ar), :lang(fa), :lang(ur), :lang(yi), :lang(ps), :lang(syr), :lang(dv)) :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption, td, th, div, ul, ol) { direction: rtl; }
+.bk-page :is(p, h1, h2, h3, h4, h5, h6, li, dd, dt, figcaption) { unicode-bidi: plaintext; }
 .bk-reader[data-para="indent"] .bk-page p { margin: 0; }
 .bk-reader[data-para="indent"] .bk-page p + p:not([style*="text-align"]) { text-indent: 1.5em; }
 .bk-reader[data-para="indent"] .bk-page p + :is(div, blockquote, ul, ol, table, figure, pre) { margin-top: .9em; }
@@ -1210,9 +1232,11 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page p[data-gap] { height: 1lh; margin: 0; } /* a blank line between sections (book-clean.js) that adds no text */
 /* chapter openers: room above, the number in Lilin's display face, the first line in small caps */
 .bk-page [data-num] { margin: 1.6em 0 1.1em; padding-top: 6vh; font: 800 2.2em/1 var(--display); letter-spacing: .02em; color: var(--bk-accent); text-align: center; }
-.bk-reader[data-mode="pages"] .bk-page > [data-num]:first-child { margin-top: 0; }
+.bk-reader[data-mode="pages"] .bk-page > [data-num]:first-child, .bk-reader[data-mode="pages"] .bk-page > .bk-flow:first-child > [data-num]:first-child { margin-top: 0; }
 .bk-page :is([data-num], :is(h1, h2, h3):first-child) + p:not([data-own-open])::first-line { font-variant-caps: small-caps; letter-spacing: .03em; }
 .bk-page :is(h1, h2, h3, h4, hr) + p { text-indent: 0 !important; }
+/* lines inside a centred block (a theorem's heading, a title page) aren't indented either */
+.bk-page :is(div, blockquote, section)[style*="text-align: center"] p { text-indent: 0 !important; }
 /* a centred line standing in for a heading (older imports), a right-set dateline in a letter, or a blank line between
    sections: the next paragraph starts flush too */
 .bk-page :is(p[style*="text-align: center"], p[style*="text-align:center"], p[style*="text-align: right"], p[style*="text-align:right"], p[data-gap]) + p:not([style*="text-align"]) { text-indent: 0 !important; }
