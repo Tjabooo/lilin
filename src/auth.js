@@ -551,6 +551,41 @@ const SYNC_WAVE = (() => {
   return `M${pts.join(' L')}`;
 })();
 
+// Moves the sign-in page's two signals. Both flow the same way; Lilin's drifts slowly in and out of phase with
+// yours but never lines up, until both fields are filled: then it eases into one line (and back out if emptied).
+// Plain inline script; without it the waves just stand still.
+const SYNC_SCRIPT = `<script>(function () {
+  var svg = document.querySelector('.si-waves'); if (!svg) return;
+  var a = svg.querySelector('.si-w-a'), b = svg.querySelector('.si-w-b');
+  var user = document.getElementById('email'), pass = document.getElementById('password');
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var K = Math.PI * 2 / 150, PI = Math.PI;
+  function wave(shift, amp) {
+    var d = '';
+    for (var x = 0; x <= 600; x += 6) d += (x ? ' L' : 'M') + x + ' ' + (60 - amp * Math.sin(x * K - shift)).toFixed(1);
+    return d;
+  }
+  function locked() { return !!(user && pass && user.value !== '' && pass.value !== ''); }
+  var phase = PI, ampB = 24, start = 0, last = 0;
+  function draw(flow) { a.setAttribute('d', wave(flow, 34)); b.setAttribute('d', wave(flow + phase, ampB)); }
+  if (still) {
+    var settle = function () { var on = locked(); phase = on ? 0 : PI * .6; ampB = on ? 34 : 24; draw(0); };
+    document.addEventListener('input', settle); settle(); return;
+  }
+  function frame(now) {
+    if (!start) start = last = now;
+    var t = (now - start) / 1000, dt = Math.min(.05, (now - last) / 1000); last = now;
+    var on = locked();
+    // apart: Lilin wanders between a quarter and three quarters of a wave behind you, never in step
+    var target = on ? 0 : PI + PI * .5 * Math.sin(t * .31) + PI * .08 * Math.sin(t * .83);
+    var k = 1 - Math.exp(-dt * (on ? 2.6 : 1.1));
+    phase += (target - phase) * k; ampB += ((on ? 34 : 24) - ampB) * k;
+    draw(t * 1.25);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();</script>`;
+
 // `action`: where the form posts (the OIDC sign-in under /c/ posts to its own path).
 // `email`: what they typed last time, kept after a wrong password so only the password needs retyping.
 // `qr`: also offer scan-to-sign-in (signin-link.js), shown on wide screens only.
@@ -572,7 +607,7 @@ export function signInPage({ next = '/', error = '', hasLogins = true, remote = 
 label{display:block;font-size:13px;color:#9a99a6;margin:14px 0 6px}input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #2a2a33;background:#0f0f13;color:inherit;font:inherit}
 button{margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;background:#f0a83a;color:#1a1205;font:600 15px system-ui,sans-serif;cursor:pointer}
 .err{color:#ff8a80;background:#2a1414;border-radius:8px;padding:10px 12px}.foot,.user-hint,.si-desk>p{color:#9a99a6;font-size:13px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-</style><link rel="stylesheet" href="${pagesCssHref()}"></head><body class="signin si-eva"><div class="si">
+</style><link rel="stylesheet" href="${pagesCssHref()}"></head><body class="signin si-eva si-p-purple"><div class="si">
 <header class="si-stage">
 <div class="si-top"><h1>${brandMark()}</h1></div>
 <div class="si-card"><p class="si-ep">${tr('Episode')}:18</p><p class="si-title"><span>${tr('Welcome')}</span> <span>${tr('back.')}</span></p></div>
@@ -581,12 +616,12 @@ button{margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;backg
 <p class="si-sync-read"><span><span class="si-off">${tr('Out of phase')}</span><span class="si-on">${tr('Phase locked')}</span></span><span class="si-ratio">${tr('Sync ratio')} <b class="si-off">41.3%</b><b class="si-on">400%</b></span></p></div>
 </header>
 <main class="si-desk"><div class="si-box">
-<h2>${tr('Sign in')}</h2>${remote ? `<p class="si-lede">${tr('You’re connecting from outside the home network. ')}</p>` : ''}${message}
+<h2>${tr('Sign in')}</h2>${message}
 <form method="post" action="${esc(action)}">
 <input type="hidden" name="next" value="${esc(safeNext(next))}">
 <div class="field field-user"><label for="email">${tr('Username')}</label><input id="email" name="email" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="user-hint" required${typed ? ` value="${esc(typed)}"` : ' autofocus'}><p class="user-hint" id="user-hint">${tr('Used to sign in with an email? Lilin uses usernames now. Your password hasn’t changed.')}</p></div>
 <div class="field field-password"><label for="password">${tr('Password')}</label><div class="pw-wrap"><input id="password" name="password" type="password" autocomplete="current-password" required${typed ? ' autofocus' : ''}></div></div>
 <button type="submit" class="go">${tr('Sign in')}</button></form>
 ${qr ? signInQrPanel() : ''}
-<p class="foot">${help}</p><nav class="lang" aria-label="${tr('Language')}">${langLink('en', 'English')}${langLink('sv', 'Svenska')}</nav></div></main></div>${qr ? SIGN_IN_QR_SCRIPT : ''}${passwordPeek()}</body></html>`;
+<p class="foot">${help}</p><nav class="lang" aria-label="${tr('Language')}">${langLink('en', 'English')}${langLink('sv', 'Svenska')}</nav></div></main></div>${qr ? SIGN_IN_QR_SCRIPT : ''}${passwordPeek()}${SYNC_SCRIPT}</body></html>`;
 }

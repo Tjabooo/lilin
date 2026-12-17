@@ -173,13 +173,12 @@ body.signin.si-p-blue { --ink: #04060A; --you: #3F7EEB; --lilin: #DCE6F5; }
 .si-key-a { color: var(--you); } .si-key-b { color: var(--lilin); }
 .si-waves { display: block; width: 100%; height: 64px; margin: 10px 0 8px; overflow: hidden; }
 .si-w { fill: none; stroke-width: 1.75; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: stroke .5s, opacity .5s; }
-.si-w-a { stroke: var(--you); animation: si-drift 2.8s linear infinite; }
-.si-w-b { stroke: var(--lilin); animation: si-drift 4s linear infinite reverse; opacity: .75; }
-@keyframes si-drift { to { transform: translateX(-150px); } }
+.si-w-a { stroke: var(--you); }
+.si-w-b { stroke: var(--lilin); opacity: .75; }
 .si-ratio { font-variant-numeric: tabular-nums; }
 .si-ratio b { font-weight: 600; color: var(--paper); }
 .si-on { display: none; }
-body.signin:has(#email:valid):has(#password:valid) .si-w { stroke: var(--paper); opacity: 1; animation: si-drift 2.8s linear infinite; }
+body.signin:has(#email:valid):has(#password:valid) .si-w { stroke: var(--paper); opacity: 1; }
 body.signin:has(#email:valid):has(#password:valid) .si-off { display: none; }
 body.signin:has(#email:valid):has(#password:valid) .si-on { display: inline; color: var(--paper); }
 
@@ -187,7 +186,6 @@ body.signin:has(#email:valid):has(#password:valid) .si-on { display: inline; col
 .si-desk { display: grid; align-items: center; justify-items: center; padding: 48px 56px; background: var(--ink); }
 .si-box { width: 100%; max-width: 340px; }
 .si-box > h2 { margin: 0 0 28px; font: 700 34px/1 var(--serif); letter-spacing: -.03em; text-transform: uppercase; color: var(--paper); transform: scaleX(.82); transform-origin: left; }
-.si-lede { margin: -16px 0 24px; font-size: 14px; color: var(--dust); }
 .si-desk form { margin: 0; }
 .si-desk .field { margin-bottom: 18px; }
 .si-desk .field label { margin: 0 0 8px; font: 600 13px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; color: var(--dust); }
@@ -253,9 +251,8 @@ body.signin:has(#email:valid):has(#password:valid) .si-on { display: inline; col
   .si-desk { align-items: start; padding: 30px 24px max(30px, env(safe-area-inset-bottom)); }
   .si-box { max-width: 420px; }
   .si-box > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .si-lede { margin: 0 0 18px; }
 }
 @media (max-width: 759px) { .qr-side, .qr-or { display: none !important; } }
-@media (prefers-reduced-motion: reduce) { .si-w { animation: none !important; } .qr-frame { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .si-w { transition: none; } .qr-frame { transition: none; } }
 code { padding: 1px 6px; border-radius: 6px; background: rgb(0 0 0 / .3); color: var(--paper); }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
