@@ -429,11 +429,11 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   --bk-size: 19px;
   position: fixed; inset: 0; z-index: 65; background: var(--bk-bg); color: var(--bk-fg); color-scheme: dark;
 }
-.bk-reader[data-theme="sepia"] { --bk-bg: #f2e8d5; --bk-fg: #3b2e22; --bk-dim: #7b6852; --bk-line: rgb(59 46 34 / .14); --bk-accent: #b5481f; --bk-chrome: rgb(242 232 213 / .92); color-scheme: light; }
+.bk-reader[data-theme="sepia"] { --bk-bg: #f2e8d5; --bk-fg: #3b2e22; --bk-dim: #735f49; --bk-line: rgb(59 46 34 / .14); --bk-accent: #b5481f; --bk-chrome: rgb(242 232 213 / .92); color-scheme: light; }
 .bk-reader[data-theme="light"] { --bk-bg: #fbfaf7; --bk-fg: #1d1b18; --bk-dim: #6f6a63; --bk-line: rgb(0 0 0 / .1); --bk-accent: #c4321d; --bk-chrome: rgb(251 250 247 / .92); color-scheme: light; }
 .bk-r-bar {
   position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 4px;
-  padding: calc(var(--safe-top) + 6px) max(var(--gutter), 8px) 6px;
+  padding: calc(var(--safe-top) + 6px) max(var(--gutter), 8px, env(safe-area-inset-right, 0px)) 6px max(var(--gutter), 8px, env(safe-area-inset-left, 0px));
   background: var(--bk-chrome); border-bottom: 1px solid var(--bk-line);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   transition: transform var(--d-2) var(--ease-out), opacity var(--d-2);
@@ -468,6 +468,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page [data-lines] br { display: none; }
 .bk-page [data-lines] > [data-blank] { height: .9em; }
 .bk-page pre[data-lines] > span { white-space: pre-wrap; }
+.bk-page img[data-missing] { display: none; } /* in the file's list but not in the file (book-reader.js) */
 .bk-page img[data-inline] { display: inline; margin: 0 .05em; border-radius: 0; vertical-align: middle; }
 .bk-page a[href], .bk-page a[data-href] { color: var(--bk-accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .bk-page blockquote { margin: 1em 0; padding: 0 0 0 1em; border-left: 3px solid var(--bk-line); color: var(--bk-dim); }
@@ -484,8 +485,16 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   display: flex; align-items: center; justify-content: space-between; gap: var(--s3); border-top: 1px solid var(--bk-line);
 }
 .bk-r-foot .chip { gap: 6px; color: var(--bk-fg); background: transparent; border-color: var(--bk-line); }
-.bk-r-foot .chip.primary { color: #fff; background: var(--bk-accent); border-color: var(--bk-accent); }
+.bk-r-foot .chip.primary { color: var(--bk-on-accent, #fff); background: var(--bk-accent); border-color: var(--bk-accent); }
 .bk-r-where { font-size: 12.5px; font-weight: 700; color: var(--bk-dim); }
+
+/* The reader's chips keep the paper's colours in every design: a skin's .chip (same specificity, loaded later) is
+   made for Lilin's own pages and left white text on white paper, or light ink on a light accent. [role] lifts these
+   one step above it. --bk-on-accent (book-reader.js) is black or white, whichever reads on the accent. */
+.bk-reader[role] :is(.bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-return, .bk-r-panel) .chip { color: var(--bk-fg); background-color: transparent; border-color: var(--bk-line); }
+.bk-reader[role] :is(.bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-panel) .chip.primary { color: var(--bk-on-accent, #fff); background-color: var(--bk-accent); border-color: var(--bk-accent); }
+.bk-reader[role] .bk-r-return .chip { background-color: var(--bk-chrome); }
+.bk-reader[role] :is(.bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-return, .bk-r-panel) .chip:not(.primary):hover:not(:disabled) { color: var(--bk-fg); background-color: color-mix(in srgb, var(--bk-fg) 8%, transparent); }
 
 /* contents and the Aa panel */
 .bk-r-panel {
@@ -673,10 +682,11 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-frame-pages {
   position: absolute; overflow: hidden; font-size: var(--bk-size);
   top: calc(var(--safe-top) + 66px); bottom: calc(var(--safe-bottom) + 46px);
-  left: max(var(--bk-mx), calc((100% - var(--bk-maxw)) / 2)); right: max(var(--bk-mr), calc((100% - var(--bk-maxw)) / 2));
+  left: max(var(--bk-mx), calc((100% - var(--bk-maxw)) / 2), env(safe-area-inset-left, 0px) + 12px);
+  right: max(var(--bk-mr), calc((100% - var(--bk-maxw)) / 2), env(safe-area-inset-right, 0px) + 12px);
 }
 /* two pages side by side (book-reader.js sets is-spread): each column keeps the same measure */
-.bk-reader.is-spread .bk-r-frame-pages { left: max(var(--bk-mx), calc((100% - 2 * var(--bk-maxw) - 4em) / 2)); right: max(var(--bk-mr), calc((100% - 2 * var(--bk-maxw) - 4em) / 2)); }
+.bk-reader.is-spread .bk-r-frame-pages { left: max(var(--bk-mx), calc((100% - 2 * var(--bk-maxw) - 4em) / 2), env(safe-area-inset-left, 0px) + 12px); right: max(var(--bk-mr), calc((100% - 2 * var(--bk-maxw) - 4em) / 2), env(safe-area-inset-right, 0px) + 12px); }
 .bk-reader[data-mode="pages"] .bk-page { position: relative; max-width: none; margin: 0; padding: 0; column-fill: auto; will-change: transform; }
 .bk-reader[data-mode="pages"] .bk-page img { width: auto; max-width: 100%; max-height: calc(var(--bk-ph, 80vh) - 1.5em); object-fit: contain; break-inside: avoid; }
 .bk-reader[data-mode="pages"] .bk-page :is(h1, h2, h3, h4) { break-after: avoid; }
@@ -695,14 +705,14 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-done p { margin: 0; text-indent: 0 !important; } /* not the book's paragraph indent (p + p): the title sat off-centre */
 .bk-done p:not(.bk-kick) { font: 800 1.3em/1.2 var(--display); text-wrap: balance; }
 .bk-reader[data-mode="pages"] .bk-done { break-before: column; padding-top: 30%; }
-.bk-done .chip.primary, .bk-pop .chip.primary, .bk-recap .chip.primary { color: #fff; background: var(--bk-accent); border-color: var(--bk-accent); }
+.bk-done .chip.primary, .bk-pop .chip.primary, .bk-recap .chip.primary { color: var(--bk-on-accent, #fff); background: var(--bk-accent); border-color: var(--bk-accent); }
 .bk-done .chip, .bk-pop .chip, .bk-recap .chip, .bk-r-return .chip { color: var(--bk-fg); background: transparent; border-color: var(--bk-line); }
 .bk-kick { margin: 0; font: 700 11px/1.3 var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--bk-accent, var(--bulb)); }
 
 /* the line at the bottom: chapter, minutes left, page */
 .bk-r-status {
   position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 14px); display: flex; justify-content: space-between; gap: 14px;
-  padding: 0 max(var(--bk-mx), 16px); font: 600 12px/1.2 var(--body); color: var(--bk-dim); pointer-events: none; font-variant-numeric: tabular-nums;
+  padding: 0 max(var(--bk-mx), 16px, env(safe-area-inset-right, 0px)) 0 max(var(--bk-mx), 16px, env(safe-area-inset-left, 0px)); font: 600 12px/1.2 var(--body); color: var(--bk-dim); pointer-events: none; font-variant-numeric: tabular-nums;
   transition: opacity var(--d-2);
 }
 .bk-r-st-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -731,7 +741,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-note-dot { display: inline-grid; place-items: center; width: .85em; height: .85em; margin-left: 2px; vertical-align: super; color: var(--bk-accent); }
 .bk-note-dot svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; }
 .bk-fr { cursor: pointer; text-decoration: underline dotted var(--bk-accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.bk-fr-dot { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-left: 3px; padding: 0 .3em; vertical-align: super; border-radius: 999px; background: var(--bk-accent); color: #fff; font: 800 .5em/1 var(--body); text-decoration: none; }
+.bk-fr-dot { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-left: 3px; padding: 0 .3em; vertical-align: super; border-radius: 999px; background: var(--bk-accent); color: var(--bk-on-accent, #fff); font: 800 .5em/1 var(--body); text-decoration: none; }
 .bk-flash { animation: bk-flash 1.8s ease-out; border-radius: 3px; }
 @keyframes bk-flash { 0%, 35% { background-color: color-mix(in srgb, var(--bk-accent) 40%, transparent); } }
 ::highlight(bk-tts) { background-color: rgb(251 120 60 / .3); }
@@ -791,6 +801,14 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 }
 .bk-r-return { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 48px); }
 .bk-r-return[hidden] { display: none; }
+/* "You read further on another device": under the bar, a chip and its × (book-reader.js offerAhead) */
+.bk-r-ahead { position: absolute; z-index: 4; top: calc(var(--safe-top) + 66px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px);
+  display: flex; align-items: center; gap: 2px; padding: 3px 3px 3px 4px; border-radius: 999px; background: var(--bk-chrome); border: 1px solid var(--bk-line);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .25); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: bk-sheet-in var(--d-2) var(--ease-out); }
+.bk-r-ahead[hidden] { display: none; }
+.bk-reader[role] .bk-r-ahead .chip { min-width: 0; white-space: normal; text-align: left; color: var(--bk-fg); background-color: transparent; border-color: transparent; }
+.bk-r-ahead .bk-r-btn { width: 36px; height: 36px; }
+.bk-r-ahead .bk-r-btn svg { width: 18px; height: 18px; }
 .bk-r-return .chip { gap: 6px; background: var(--bk-chrome); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .bk-tts {
   position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 42px); max-width: calc(100% - 16px);
@@ -801,7 +819,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-tts[hidden] { display: none; }
 .bk-tts .bk-r-btn { width: 40px; height: 40px; }
 .bk-tts .bk-r-btn svg { width: 20px; height: 20px; }
-.bk-tts .bk-tts-play { color: #fff; background: var(--bk-accent); }
+.bk-tts .bk-tts-play { color: var(--bk-on-accent, #fff); background: var(--bk-accent); }
 .bk-tts-chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; flex: none; white-space: nowrap; color: var(--bk-fg); background: none; border: 1px solid var(--bk-line); border-radius: 999px; font: 700 12.5px/1 var(--body); }
 .bk-tts-chip .bk-ico svg { width: 15px; height: 15px; }
 .bk-tts-chip.on { color: var(--bk-accent); border-color: var(--bk-accent); }
@@ -811,7 +829,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* the panel: Contents | Highlights, and the longer Aa list */
 .bk-r-panel .bk-seg { display: flex; width: 100%; margin: 0 0 10px; padding: 3px; background: var(--bk-line); border: 0; }
 .bk-r-panel .bk-seg button { flex: 1; height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--bk-fg); background: none; border: 0; border-radius: 999px; font: 700 13.5px/1 var(--body); }
-.bk-r-panel .bk-seg button[aria-selected="true"] { color: #fff; background: var(--bk-accent); }
+.bk-r-panel .bk-seg button[aria-selected="true"] { color: var(--bk-on-accent, #fff); background: var(--bk-accent); }
 .bk-r-panel .bk-seg button[aria-selected="true"] .bk-count { color: inherit; opacity: .8; }
 .bk-r-panel .bk-r-set { grid-template-columns: 86px 1fr; }
 .bk-r-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; font-size: 13px; font-weight: 600; color: var(--bk-dim); }
@@ -1257,7 +1275,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-dim { position: absolute; inset: 0; z-index: 81; pointer-events: none; background: #000; opacity: 0; transition: opacity .2s; }
 
 /* bookmarks: the ribbon in the top-right corner */
-.bk-ribbon { position: absolute; z-index: 2; top: calc(var(--safe-top) + 58px); right: max(var(--gutter), 6px); width: 44px; height: 48px; display: grid; place-items: start center;
+.bk-ribbon { position: absolute; z-index: 2; top: calc(var(--safe-top) + 58px); right: max(var(--gutter), 6px, env(safe-area-inset-right, 0px)); width: 44px; height: 48px; display: grid; place-items: start center;
   padding: 0; color: var(--bk-dim); background: none; border: 0; opacity: 0; transition: top var(--d-2) var(--ease-out), opacity var(--d-2); }
 .bk-ribbon .bk-ico svg { width: 24px; height: 30px; }
 .bk-reader.bars-hidden .bk-ribbon { top: var(--safe-top); opacity: 0; }
@@ -1271,8 +1289,8 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-status .bk-r-st-r:hover { color: var(--bk-fg); }
 
 /* focus you can see, on every control in the reader */
-.bk-reader :is(button, a, select, input, textarea, [tabindex]):focus-visible { outline: 2px solid var(--bk-accent); outline-offset: 2px; }
-.bk-reader .bk-r-body:focus-visible { outline: none; }
+.bk-reader[role][aria-modal] :is(button, a, select, input, textarea, [tabindex]):focus-visible { /* [role]: above a design's own (white) ring */ outline: 2px solid var(--bk-accent); outline-offset: 2px; }
+.bk-reader[role][aria-modal] .bk-r-body:focus-visible { outline: none; }
 
 /* panels: themed scrollbar, contents with how far you are, search, sliders */
 .bk-r-panel { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--bk-fg) 25%, transparent) transparent; overscroll-behavior: contain; }
@@ -1280,7 +1298,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-panel::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--bk-fg) 22%, transparent); border-radius: 8px; border: 2px solid var(--bk-bg); }
 .bk-r-panel .bk-seg { display: flex; margin-bottom: var(--s2); background: transparent; border-color: var(--bk-line); }
 .bk-r-panel .bk-seg button { flex: 1; min-height: 34px; padding: 0 8px; font: 650 13px/1 var(--body); color: var(--bk-dim); background: none; border: 0; border-radius: 999px; white-space: nowrap; }
-.bk-r-panel .bk-seg button[aria-selected="true"] { color: #fff; background: var(--bk-accent); }
+.bk-r-panel .bk-seg button[aria-selected="true"] { color: var(--bk-on-accent, #fff); background: var(--bk-accent); }
 .bk-r-panel .bk-toc button.bk-toc-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
 .bk-toc-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bk-toc-m { flex: none; display: inline-flex; font: 650 12px/1 var(--body); color: var(--bk-dim); font-variant-numeric: tabular-nums; }
@@ -1315,7 +1333,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-panel textarea { width: 100%; box-sizing: border-box; margin: 6px 0 10px; padding: 10px 12px; font: 500 14px/1.4 var(--body); color: var(--bk-fg); background: none; border: 1px solid var(--bk-line); border-radius: 10px; resize: vertical; }
 .bk-r-panel .bk-row { display: flex; gap: 8px; }
 .bk-r-panel .chip { color: var(--bk-fg); background: transparent; border-color: var(--bk-line); }
-.bk-r-panel .chip.primary { color: #fff; background: var(--bk-accent); border-color: var(--bk-accent); }
+.bk-r-panel .chip.primary { color: var(--bk-on-accent, #fff); background: var(--bk-accent); border-color: var(--bk-accent); }
 /* footnotes in the pop-up */
 .bk-pop-note { max-height: 40vh; overflow-y: auto; font-family: "Literata", Georgia, serif; font-size: 15px; line-height: 1.5; }
 .bk-pop-note p { margin: 0 0 .5em; }

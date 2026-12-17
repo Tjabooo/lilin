@@ -48,6 +48,24 @@ const svg = (name, cls = 'bk-ico') => { const s = document.createElement('span')
 
 // ---------- pure helpers (tests/books.test.mjs) ----------
 
+// WCAG contrast of two [r, g, b] colours (1-21).
+export function contrastOf(a, b) {
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const x = lum(a), y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+// Any CSS colour → [r, g, b] (the browser parses it on a 1-px canvas), null when it can't.
+let colorCanvas = null;
+function rgbOf(css) {
+  if (!css || typeof document === 'undefined') return null;
+  try {
+    colorCanvas ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    colorCanvas.clearRect(0, 0, 1, 1); colorCanvas.fillStyle = '#000'; colorCanvas.fillStyle = css; colorCanvas.fillRect(0, 0, 1, 1);
+    const d = colorCanvas.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  } catch { return null; }
+}
+
 export const FONT_MIN = 14, FONT_MAX = 30;
 export const THEMES = ['dark', 'black', 'lilin', 'sepia', 'light'];
 export const PARAS = ['indent', 'spaced'];
@@ -245,6 +263,8 @@ const bookKey = (id) => `${PREFS_KEY}:book:${id}`;
 export const loadPrefs = (bookId = null) => cleanPrefs((bookId != null && parse(bookKey(bookId))) || parse(PREFS_KEY), { theme: schemeTheme() });
 const ownPrefs = (bookId) => bookId != null && Boolean(parse(bookKey(bookId)));
 const HL_COLORS = ['yellow', 'green', 'blue', 'pink'];
+// a screen reader says which colour (four buttons all called "Highlight" said nothing)
+const colorName = (c) => ({ yellow: T('Yellow'), green: T('Green'), blue: T('Blue'), pink: T('Pink') }[c] || c);
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption, td, th, pre, caption';
 const DAY = 86400000;
 
@@ -267,7 +287,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   let shownAt = Date.now();  // when this page (or scroll spot) came up, for the reading speed
   let marks = { mine: [], shared: [], ahead: 0, readers: [] };
   let back = null, backTimer = null; // a jump's way back: { chapter, offset, label }
-  let here = null;           // the character offset at the top of the page (kept up to date, for resizes)
+  let here = null;           // the character offset at the top of the page (kept up to date)
+  // The reader's own place: the first character of the page they turned (or scrolled, or jumped) to. A relayout (the
+  // phone turned, Safari's address bar showing or hiding, a font change, a picture loading) shows this same character
+  // again and leaves it alone. Taking the new page's first character instead fell back a page on every relayout: a
+  // phone turned sideways and back lost a page each time.
+  let anchor = null;
   let finishedNow = false;   // marked Finished in this sitting
   let walked = false;        // came into this chapter by turning forward (counts toward Finished)
   let scrolledDown = 0;      // scroll mode: how far the reader scrolled down by hand in this chapter
@@ -300,11 +325,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   const pop = h('div', { class: 'bk-pop', hidden: true, role: 'dialog', 'aria-label': T('Selection') });
   const ttsEl = h('div', { class: 'bk-tts', hidden: true });
   const backEl = h('div', { class: 'bk-r-return', hidden: true });
+  const aheadEl = h('div', { class: 'bk-r-ahead', hidden: true, role: 'status' });
   // Bookmarks: the ribbon on a bookmarked page, and the corner you tap to add or take one away.
   const ribbon = h('button', { type: 'button', class: 'bk-ribbon', 'aria-label': T('Bookmark this page (B)'), 'aria-pressed': 'false', title: T('Bookmark this page (B)'), onclick: () => toggleBookmark() }, svg('mark'));
   const dimEl = h('div', { class: 'bk-dim', 'aria-hidden': 'true' });
   frame.append(page);
-  el.append(barEl, body, ribbon, status, backEl, ttsEl, panelEl, pop, pctEl, dimEl);
+  el.append(barEl, body, ribbon, status, backEl, aheadEl, ttsEl, panelEl, pop, pctEl, dimEl);
 
   // ---------- look ----------
   const apply = () => {
@@ -320,8 +346,21 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     dimEl.style.opacity = String(prefs.dim);
     preloadFace();
     warmNow();
+    tintBars();
     if (isPages()) { if (page.parentNode !== frame) frame.append(page); if (frame.parentNode !== body) body.replaceChildren(frame); }
     else if (page.parentNode !== body) { body.replaceChildren(page, foot); }
+  };
+  // Safari tints its bars (and the strip round the notch) with theme-color: the paper's colour while a book is open.
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  const themeWas = themeMeta?.content;
+  const tintBars = () => {
+    const cs = getComputedStyle(el);
+    const bg = cs.getPropertyValue('--bk-bg').trim();
+    if (themeMeta && bg) themeMeta.content = bg;
+    // Text on the accent (Next chapter, Finished, the selected tab): black or white, whichever reads. The dark papers take
+    // the design's own accent, which is a light green in PHASE LOCK: white on it was 1.6:1.
+    const acc = rgbOf(cs.getPropertyValue('--bk-accent').trim());
+    if (acc) el.style.setProperty('--bk-on-accent', contrastOf(acc, [255, 255, 255]) >= contrastOf(acc, [20, 17, 20]) ? '#fff' : '#141114');
   };
   const warmNow = () => el.classList.toggle('is-warm', prefs.warm === 'on' || (prefs.warm === 'auto' && warmHour(new Date(), prefs.warmFrom)));
   // The font in use, fetched first so the text doesn't jump when it arrives (font-display: swap does the rest).
@@ -346,7 +385,11 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   // ---------- the exact spot: characters into the chapter's text ----------
   // Offsets count the same text highlights do (textNodes: the book's words, none of Lilin's own bits), so a spot is
   // the same words on a phone, a laptop and a wide screen, at any font size.
-  const TOP = 72; // scroll mode: the line under the top bar counts as the top of the page
+  // Scroll mode: the text starts under the top bar (taller under a notch), or under the notch alone while the bars
+  // are hidden. A line whose bottom is within 15 px of that edge counts as already read.
+  const safeTop = () => Math.max(0, parseFloat(getComputedStyle(barEl).paddingTop) - 6 || 0);
+  const topEdge = () => (el.classList.contains('bars-hidden') ? safeTop() : barEl.offsetHeight || 57);
+  const topLine = () => topEdge() + 15;
   const spreadAt = (box, fr) => Math.max(0, Math.min(spreads - 1, Math.floor((box.left - fr.left + spread * stride + 2) / stride)));
   // The box of the character at o, or of the next one that has a box (spaces between paragraphs have none).
   function charBox(nodes, o) {
@@ -375,7 +418,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const total = nodes.reduce((a, t) => a + t.nodeValue.length, 0);
     if (!total) return 0;
     const fr = (isPages() ? frame : body).getBoundingClientRect();
-    const before = (o) => { const b = charBox(nodes, o); return !b || (isPages() ? spreadAt(b, fr) < spread : b.bottom <= fr.top + TOP); };
+    const before = (o) => { const b = charBox(nodes, o); return !b || (isPages() ? spreadAt(b, fr) < spread : b.bottom <= fr.top + topLine()); };
     let lo = 0, hi = total;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (before(mid)) lo = mid + 1; else hi = mid; }
     return lo >= total ? null : lo; // null: past the text (the end screen): the 0-1 position stands in
@@ -385,29 +428,89 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (o == null || !ch) return false;
     const b = charBox(textNodes(), o);
     if (!b) return false;
-    if (isPages()) { spread = spreadAt(b, frame.getBoundingClientRect()); place(false); }
-    else { quietUntil = Date.now() + 400; body.scrollTop += b.top - body.getBoundingClientRect().top - TOP + 2; }
-    here = o;
+    if (isPages()) { spread = spreadAt(b, frame.getBoundingClientRect()); place(false, false); }
+    else { quietUntil = Date.now() + 400; body.scrollTop += b.top - body.getBoundingClientRect().top - topEdge() - 4; } // the line before ends under the edge
+    here = o; anchor = o;
     return true;
   }
   let hereTimer = null;
-  const markHere = (later = false) => { clearTimeout(hereTimer); if (later) hereTimer = setTimeout(() => { here = visibleOffset(); drawRibbon(); }, 160); else { here = visibleOffset(); drawRibbon(); } };
+  // moved: the reader went somewhere (a turn, a scroll by hand, a jump), so the place is the page's first character now
+  const markHere = (later = false, moved = true) => {
+    clearTimeout(hereTimer);
+    const mark = () => { here = visibleOffset(); if (moved) anchor = here; drawRibbon(); };
+    if (later) hereTimer = setTimeout(mark, 160); else mark();
+  };
+  // The place to save and come back to: the anchor while it's still on the page in view, else the page's first character.
+  function placeNow() {
+    const v = visibleOffset();
+    if (anchor == null || v == null || anchor < v || !ch) return v;
+    const b = charBox(textNodes(), anchor);
+    if (!b) return v;
+    const fr = (isPages() ? frame : body).getBoundingClientRect();
+    return (isPages() ? spreadAt(b, fr) === spread : b.top < fr.bottom - 20) ? anchor : v;
+  }
 
   function save(now = false, { finished = false } = {}) {
     if (!d || !ch) return;
     clearTimeout(saveTimer);
     const go = () => {
       const pos = Math.round(posNow() * 1000) / 1000;
-      const offset = visibleOffset();
-      here = offset;
+      const offset = placeNow();
       const key = `${n}:${offset}:${finished}`;
       if (key === lastSaved) return;
       lastSaved = key;
       try { sessionStorage.setItem('lilin:books:open', JSON.stringify({ id: book.id, chapter: n, pos, offset })); } catch {}
-      api(`/api/books/${book.id}/progress`, { ...jsonPost({ chapter: n, pos, offset, percent: pctNow(), ...(finished ? { finished: true } : {}) }), keepalive: true }).catch(() => {});
+      sendPlace({ chapter: n, pos, offset, percent: pctNow(), ...(finished ? { finished: true } : {}) });
     };
     if (now) go(); else saveTimer = setTimeout(go, 1500);
   }
+  // Offline (a train, a tunnel), the place can't be sent: it waits on this device and goes once the connection is
+  // back, or the next time the book opens here (unless a newer place came from another device meanwhile).
+  const UNSENT_KEY = `lilin:books:unsent:${book.id}`;
+  // base: the place's `at` as this device last loaded or saved it. A save on an older base (this phone left open on
+  // chapter 3 while the laptop read on to chapter 9) is refused by the server, which answers with the newer place: that
+  // becomes an offer to go there, never a jump under someone's eyes. Either way its `at` is the next base, so reading on
+  // here saves from then on.
+  let base = null;
+  const sent = []; // the last places this device sent (a refusal naming one of them is our own earlier save racing)
+  const placeKey = (q) => `${q?.chapter}:${q?.offset ?? ''}`;
+  function sendPlace(p) {
+    sent.push(placeKey(p)); if (sent.length > 6) sent.shift();
+    return api(`/api/books/${book.id}/progress`, { ...jsonPost({ ...p, ...(base != null ? { base } : {}) }), keepalive: true })
+      .then((r) => {
+        try { localStorage.removeItem(UNSENT_KEY); } catch {}
+        if (Number.isFinite(r?.at)) base = Math.max(base ?? 0, r.at);
+        if (r?.stale && r.progress) {
+          if (sent.includes(placeKey(r.progress))) { if (!closed && ch) { lastSaved = ''; save(true); } } // our own: send this place again
+          else if (!closed) offerAhead(r.progress);
+        }
+        if (r?.shelved && !closed) toast(T('Added to your library'));
+      })
+      .catch((e) => { if (e?.offline) ls.set(UNSENT_KEY, JSON.stringify({ ...p, t: Date.now() })); });
+  }
+  // "You read further on another device": a chip under the bar for half a minute, Go there or ×.
+  let aheadTimer = null;
+  function offerAhead(q) {
+    if (!d || !Number.isInteger(q.chapter) || q.done) return;
+    const num = chapterMap?.bySection[q.chapter];
+    const where = `${num != null ? T('Ch {0}', num) : chapterLabelOf(chapterName(q.chapter))} · ${T('{0} % of the book', Math.round(q.percent || 0))}`;
+    clearTimeout(aheadTimer);
+    aheadEl.replaceChildren(
+      h('button', { type: 'button', class: 'chip', onclick: () => { hideAhead(); rememberPlace(); go(q.chapter, { offset: Number.isInteger(q.offset) ? q.offset : null, pos: q.pos || 0, jumped: true }); } },
+        T('You read further on another device ({0}). Go there', where)),
+      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Dismiss'), onclick: () => hideAhead() }, svg('x')));
+    aheadEl.hidden = false;
+    aheadTimer = setTimeout(hideAhead, 30000);
+  }
+  function hideAhead() { clearTimeout(aheadTimer); aheadEl.hidden = true; aheadEl.replaceChildren(); }
+  const unsent = () => { const u = parse(UNSENT_KEY); return u && Number.isInteger(u.chapter) ? u : null; };
+  const onOnline = () => {
+    if (closed) return;
+    const u = unsent();
+    if (u) { const { t, ...p } = u; sendPlace(p); }
+    if (retry) retry();
+  };
+  window.addEventListener('online', onOnline);
   // Finished: only from paging (or scrolling) through the end of the last chapter, or the Finished button.
   function markFinished() {
     if (finishedNow || d?.progress?.done) return;
@@ -499,6 +602,22 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     while (runs.length && !has(runs.at(-1))) runs.pop();
     el.replaceChildren(...runs.map((r) => { const sp = document.createElement('span'); sp.className = 'bk-line'; sp.append(...r); if (!has(r)) sp.dataset.blank = ''; return sp; }));
     el.dataset.lines = pre ? 'pre' : 'text';
+  }
+
+  // Empty paragraphs, line breaks and page-break boxes after a chapter's last words (Word exports end on a dozen of them)
+  // only push the end screen a screen further down, or onto a blank page: they go. Only trailing ones, so every
+  // character before them keeps its offset (places, highlights, bookmarks).
+  function trimEnd(box) {
+    for (let x = box.lastChild; x;) {
+      const prev = x.previousSibling;
+      if (x.nodeType === 3) { if (x.nodeValue.trim()) return; x.remove(); }
+      else if (x.nodeType === 1) {
+        if (x.matches('img, svg, hr, table, video') || x.querySelector('img, svg, hr, table, video')) return;
+        if (x.textContent.replace(/[\s\u00a0\u200b]/g, '')) { trimEnd(x); return; } // words inside: trim its own end
+        x.remove();
+      } else x.remove();
+      x = prev;
+    }
   }
 
   // How far right (in the unscrolled page) the last visible thing sits: the last letter, picture or end screen.
@@ -632,10 +751,10 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     spreads = Math.max(1, Math.floor(Math.max(0, x) / stride) + 1);
     if (keep != null) spread = Math.max(0, Math.min(spreads - 1, Math.round(keep * (spreads - 1))));
     spread = Math.max(0, Math.min(spreads - 1, spread));
-    place(false);
+    place(false, false);
   }
   const still = () => prefs.turn === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function place(animate = true) {
+  function place(animate = true, moved = true) {
     const how = animate && !still() ? prefs.turn : 'none';
     if (how === 'fade') {
       // Fade: the page dims, moves while it's out, and comes back.
@@ -649,9 +768,11 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       page.style.transform = `translateX(${-spread * stride}px)`;
     }
     drawStatus();
-    markHere(true);
+    markHere(true, moved);
   }
   function turn(dir) {
+    // a chapter that couldn't load (offline): turning still moves on to the chapters either side
+    if (!ch && retry && d) { if (dir < 0 && n > 0) go(n - 1, { end: true }); else if (dir > 0 && n < d.chapters.length - 1) go(n + 1, { walked: true }); return; }
     if (!ch || !d) return;
     hidePop(); touched();
     if (dir > 0) learnSpeed(1 / spreads);
@@ -692,7 +813,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (isPages()) { spread = spreadOf(node); place(false); return; }
     const t = node.nodeType === 1 ? node : node.parentElement;
     const r = t.getBoundingClientRect(), b = body.getBoundingClientRect();
-    body.scrollTop += r.top - b.top - (block === 'center' ? body.clientHeight * 0.35 : 70);
+    body.scrollTop += r.top - b.top - (block === 'center' ? body.clientHeight * 0.35 : topLine() - 2);
   }
 
   // Taps and swipes. Pages: the left quarter goes back, the right quarter forward, the middle shows the bars;
@@ -716,7 +837,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const s = g; g = null;
     if (!s || e.pointerId !== s.id) return;
     const dx = e.clientX - s.x, dy = e.clientY - s.y, long = Date.now() - s.t > 450;
-    if (s.drag) { if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1); else place(); return; }
+    // a long drag, or a quick flick of the thumb, turns; anything else springs back
+    if (s.drag) { if (Math.abs(dx) > 50 || (Math.abs(dx) > 24 && Date.now() - s.t < 280)) turn(dx < 0 ? 1 : -1); else place(); return; }
     if (long || Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
     setTimeout(() => tapAt(e), 0); // after the browser has settled any selection
   });
@@ -739,21 +861,22 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   const onScroll = () => {
     if (isPages()) return;
     const y = body.scrollTop;
-    if (y > lastY + 12 && y > 120 && !panel) el.classList.add('bars-hidden');
-    else if (y < lastY - 12 || y < 60) el.classList.remove('bars-hidden');
+    const byHand = Date.now() > quietUntil;
+    // the bars follow the reader's own scrolling, not the text moving under a relayout (that would also move the top edge)
+    if (byHand && y > lastY + 12 && y > 120 && !panel) el.classList.add('bars-hidden');
+    else if (byHand ? y < lastY - 12 || y < 60 : y < 60 && lastY < 60) el.classList.remove('bars-hidden');
     // reading speed from steady scrolling, a screen at a time
     const moved = (y - lastY) / Math.max(1, body.scrollHeight - body.clientHeight);
     if (moved > 0) scrollRead += moved;
     if (scrollRead > 0.08) { learnSpeed(scrollRead); scrollRead = 0; }
     // Scrolling down through the end of the last chapter by hand finishes the book (a jump there doesn't).
-    const byHand = Date.now() > quietUntil;
     if (byHand && y > lastY) scrolledDown += y - lastY;
     lastY = y;
     if (byHand) pin = null; // someone scrolled: stop holding the saved place while pictures load
     touched();
     hideRecap();
     drawStatus();
-    markHere(true);
+    markHere(true, byHand);
     save();
     if (byHand && !tts.on && scrolledDown > body.clientHeight * 0.6 && atEnd()) markFinished();
   };
@@ -784,6 +907,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     }
     if (e.target.closest?.('input, select, textarea, [contenteditable="true"]') || e.ctrlKey || e.metaKey || e.altKey) return;
     if (panel && panelEl.contains(e.target) && e.key === ' ') return; // a button in the panel
+    // Space on a control reached with the keyboard presses it (a mouse click leaves focus there too: Space reads on)
+    if (e.key === ' ' && e.target.closest?.('button, a[href], [role="button"], [role="tab"]') && e.target.matches?.(':focus-visible')) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const act = {
       ArrowRight: () => turn(1), PageDown: () => turn(1), ArrowLeft: () => turn(-1), PageUp: () => turn(-1),
@@ -797,9 +922,9 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   document.addEventListener('keydown', keys, true);
   let resizeTimer = null;
   const onResize = () => {
-    const keep = here;
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { if (isPages()) layout(); else fitHeadings(); if (!showOffset(keep)) layout(posNow()); drawStatus(); }, 120);
+    quietUntil = Date.now() + 1000; // the text reflowing scrolls it (scroll mode): not the reader's doing
+    clearTimeout(resizeTimer); clearTimeout(hereTimer);
+    resizeTimer = setTimeout(() => { const keep = anchor ?? here; quietUntil = Date.now() + 600; if (isPages()) layout(); else fitHeadings(); if (!showOffset(keep)) layout(posNow()); drawStatus(); }, 120);
   };
   window.addEventListener('resize', onResize);
   // a font finishing its load re-lays the chapter (the open chapter sets onFonts)
@@ -862,7 +987,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const c = num != null ? T('Ch {0}', num) : chapterLabelOf(chapterLabel());
     return isPages() ? T('{0}, p {1}', c, spread + 1) : T('{0}, {1} %', c, Math.round(posNow() * 100));
   };
-  function rememberPlace() { if (ch) back = { chapter: n, offset: visibleOffset(), pos: posNow(), label: placeLabel() }; }
+  function rememberPlace() { if (ch) back = { chapter: n, offset: placeNow(), pos: posNow(), label: placeLabel() }; }
   // sticky: stays until used (Who's this? → Go there); otherwise it goes after ten seconds, like a browser's back.
   function drawBack(sticky = false) {
     clearTimeout(backTimer);
@@ -982,7 +1107,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (panel === 'report') { panelEl.replaceChildren(...reportPane()); return; }
     // Changes show at once (live preview); the page keeps the same words at the top.
     const set = (patch) => {
-      const keep = visibleOffset(), keepPos = posNow();
+      const keep = placeNow(), keepPos = posNow();
+      quietUntil = Date.now() + 800; clearTimeout(hereTimer);
       prefs = cleanPrefs({ ...prefs, ...patch }); savePrefs(prefs);
       const modeChanged = 'mode' in patch;
       apply(); renderPanel();
@@ -1005,7 +1131,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const scope = (only) => {
       if (only === bookOnly) return;
       if (only) { bookOnly = true; savePrefs(prefs); }
-      else { try { localStorage.removeItem(bookKey(book.id)); } catch {} bookOnly = false; const keep = visibleOffset(); prefs = loadPrefs(); apply(); requestAnimationFrame(() => { if (isPages()) layout(); showOffset(keep); drawStatus(); }); }
+      else { try { localStorage.removeItem(bookKey(book.id)); } catch {} bookOnly = false; const keep = placeNow(); quietUntil = Date.now() + 800; prefs = loadPrefs(); apply(); requestAnimationFrame(() => { if (isPages()) layout(); showOffset(keep); drawStatus(); }); }
       renderPanel();
     };
     const hourLabel = (hh) => new Date(2026, 0, 1, hh).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
@@ -1034,7 +1160,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       pick(T('Page turn'), 'turn', [['slide', T('Slide')], ['fade', T('Fade')], ['none', T('None')]]),
       h('p', { class: 'bk-r-hint' }, prefs.warm === 'auto' ? T('Warm light takes the blue out of the page from {0} until 6 in the morning, easier on the eyes before sleep.', hourLabel(prefs.warmFrom)) : T('Warm light takes the blue out of the page, easier on the eyes before sleep.')),
       h('div', { class: 'bk-r-links' },
-        h('button', { type: 'button', class: 'bk-link', onclick: () => { const keep = visibleOffset(); prefs = cleanPrefs({ mode: prefs.mode, voice: prefs.voice, rate: prefs.rate }, { theme: schemeTheme() }); savePrefs(prefs); apply(); renderPanel(); requestAnimationFrame(() => { if (isPages()) layout(); showOffset(keep); drawStatus(); }); } }, T('Reset to defaults')),
+        h('button', { type: 'button', class: 'bk-link', onclick: () => { const keep = placeNow(); quietUntil = Date.now() + 800; prefs = cleanPrefs({ mode: prefs.mode, voice: prefs.voice, rate: prefs.rate }, { theme: schemeTheme() }); savePrefs(prefs); apply(); renderPanel(); requestAnimationFrame(() => { if (isPages()) layout(); showOffset(keep); drawStatus(); }); } }, T('Reset to defaults')),
         h('button', { type: 'button', class: 'bk-link', onclick: () => { panel = 'report'; renderPanel(); } }, svg('flag'), T('Report a formatting issue'))));
   }
   // "About 3 h 20 min left in the book", from the chapters' sizes and how fast you read.
@@ -1192,9 +1318,10 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   async function loadMarks() {
     try { marks = await api(`/api/books/${book.id}/marks`); } catch { return; }
     if (closed) return;
-    const keep = posNow();
+    const keep = posNow(), at0 = anchor;
     renderMarks();
     if (isPages()) layout(keep);
+    if (at0 != null) showOffset(at0);
     drawReaders();
     if (panel === 'marks' || panel === 'toc') renderPanel();
   }
@@ -1256,7 +1383,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const whoBox = h('div', { class: 'bk-who', hidden: true });
     pop.replaceChildren(
       h('div', { class: 'bk-pop-row' },
-        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-label': T('Highlight'), title: T('Highlight'), onclick: () => addMark(sel, { color: c }) })),
+        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-label': `${T('Highlight')}: ${colorName(c)}`, title: `${T('Highlight')}: ${colorName(c)}`, onclick: () => addMark(sel, { color: c }) })),
         h('span', { class: 'bk-pop-sep' }),
         h('button', { type: 'button', class: 'bk-pop-btn', title: T('Note'), 'aria-label': T('Note'), onclick: () => noteEditor({ sel }) }, svg('note')),
         single && looksLikeName(word) ? h('button', { type: 'button', class: 'bk-pop-btn', title: T('Who’s this?'), 'aria-label': T('Who’s this?'), onclick: () => who(word, whoBox) }, svg('who')) : null,
@@ -1320,9 +1447,9 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     } catch (e) { toast(e.message); }
   }
   function refreshMarks() {
-    const keep = spread;
+    const keep = spread, at0 = anchor;
     renderMarks();
-    if (isPages()) { layout(); spread = Math.min(keep, spreads - 1); place(false); }
+    if (isPages()) { layout(); spread = Math.min(keep, spreads - 1); place(false, false); if (at0 != null) showOffset(at0); }
     if (panel) renderPanel();
   }
   // A highlight was tapped: its note, colour, sharing; a friend's: what they wrote.
@@ -1343,7 +1470,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     popFor = { kind: 'mark', m };
     pop.replaceChildren(
       h('div', { class: 'bk-pop-row' },
-        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-pressed': String(m.color === c), 'aria-label': T('Colour'), onclick: () => { hidePop(); editMark(m, { color: c }); } })),
+        HL_COLORS.map((c) => h('button', { type: 'button', class: `bk-dot bk-dot-${c}`, 'aria-pressed': String(m.color === c), 'aria-label': `${T('Colour')}: ${colorName(c)}`, onclick: () => { hidePop(); editMark(m, { color: c }); } })),
         h('span', { class: 'bk-pop-sep' }),
         h('button', { type: 'button', class: 'bk-pop-btn', title: m.note ? T('Edit note') : T('Note'), 'aria-label': T('Note'), onclick: () => noteEditor({ mark: m }) }, svg('note')),
         h('button', { type: 'button', class: 'bk-pop-btn', title: T('Copy'), 'aria-label': T('Copy'), onclick: () => { navigator.clipboard?.writeText(m.text).then(() => toast(T('Copied'))).catch(() => {}); } }, svg('copy')),
@@ -1383,7 +1510,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (recapShown) return;
     recapShown = true;
     const blocks = [...page.querySelectorAll(BLOCKS)].filter((b) => !b.querySelector(BLOCKS) && b.textContent.trim().length > 30);
-    const top = body.getBoundingClientRect().top + (isPages() ? 0 : 70);
+    const top = body.getBoundingClientRect().top + (isPages() ? 0 : topLine());
     const frameLeft = frame.getBoundingClientRect().left;
     const before = blocks.filter((b) => {
       const r = b.getBoundingClientRect();
@@ -1414,7 +1541,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     let firstVisible = null;
     if (!startRange) {
       const fr = (isPages() ? frame : body).getBoundingClientRect();
-      firstVisible = blocks.find((b) => { const r = b.getBoundingClientRect(); return isPages() ? r.right > fr.left + 4 && r.left < fr.right : r.bottom > fr.top + 70; });
+      firstVisible = blocks.find((b) => { const r = b.getBoundingClientRect(); return isPages() ? r.right > fr.left + 4 && r.left < fr.right : r.bottom > fr.top + topLine(); });
       started = false;
     }
     for (const b of blocks) {
@@ -1473,7 +1600,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   }
   function speak() {
     if (!tts.on || tts.paused) return;
-    synth().cancel();
+    // only when something is still speaking: Safari on iPhone can drop the next sentence after a needless cancel()
+    if (synth().speaking || synth().pending) synth().cancel();
     if (tts.sleep && tts.sleep > 0 && Date.now() >= tts.sleepAt) { ttsPause(true); toast(T('Sleep timer: stopped reading.')); return; }
     if (tts.i >= tts.list.length) {
       if (tts.sleep === -1) { ttsStop(); toast(T('Sleep timer: stopped at the end of the chapter.')); return; }
@@ -1517,7 +1645,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       if (spread < from || spread > to) { spread = from; place(); save(); }
     } else {
       const rr = r.getBoundingClientRect(), b = body.getBoundingClientRect();
-      if (rr.bottom > b.bottom - 90 || rr.top < b.top + 70) body.scrollTo({ top: body.scrollTop + rr.top - b.top - body.clientHeight * 0.3, behavior: 'smooth' });
+      if (rr.bottom > b.bottom - 90 || rr.top < b.top + topLine()) body.scrollTo({ top: body.scrollTop + rr.top - b.top - body.clientHeight * 0.3, behavior: 'smooth' });
     }
   }
   function ttsPause(p) {
@@ -1575,8 +1703,11 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   let token = 0;
   // offset: a character in the chapter (the exact spot); pos: 0-1 down it (older saves); search: { q, index } the
   // index-th match; walked: came here by turning forward; jumped: a jump (true: Back chip for 10 s, 'sticky': until used).
-  async function go(i, { pos = 0, offset = null, frag = null, end = false, find = null, search = null, mark = null, tts: keepTts = false, walked: byTurning = false, jumped = false } = {}) {
+  let retry = null; // the chapter that couldn't load: Try again (or the connection coming back) loads it
+  async function go(i, opts = {}) {
+    const { pos = 0, offset = null, frag = null, end = false, find = null, search = null, mark = null, tts: keepTts = false, walked: byTurning = false, jumped = false } = opts;
     if (!d) return;
+    retry = null;
     if (ch) save(true);
     if (tts.on && !keepTts) ttsStop();
     hidePop(); hideRecap();
@@ -1588,13 +1719,27 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (!cache.has(n)) { page.replaceChildren(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }))); foot.replaceChildren(); }
     let c;
     try { c = await fetchChapter(n); }
-    catch (e) { if (mine === token && !closed) page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, e.message), h('button', { type: 'button', class: 'chip', onclick: () => go(want, { pos, frag, end }) }, T('Try again')))); return; }
+    catch (e) {
+      if (mine !== token || closed) return;
+      // Nothing of this chapter is on screen, so there's no place in it to save (the last save stays as it was).
+      ch = null;
+      // Try again only helps when the connection or the server failed; a refusal (viewing as someone, a missing book)
+      // answers the same every time.
+      const again = !(e?.status >= 400 && e.status < 500);
+      retry = again ? () => go(want, opts) : null;
+      if (jumped && back) drawBack(true); // the jump didn't get anywhere: the way back stays until used
+      page.replaceChildren(h('div', { class: 'bk-empty', 'data-ui': '1' }, h('p', {}, e.message), again ? h('button', { type: 'button', class: 'chip', onclick: () => retry?.() }, T('Try again')) : null));
+      drawStatus();
+      return;
+    }
     if (mine !== token || closed) return;
     ch = c;
     lastSaved = '';
     const resUrl = (p) => `/api/books/${book.id}/res?p=${encodeURIComponent(p)}`;
     page.replaceChildren(sanitizeChapter(document, c.html, { base: c.base, resUrl }));
-    if (!page.textContent.trim() && !page.querySelector('img')) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
+    trimEnd(page);
+    // (an empty last part, as some converted files end, is just the end screen: no "empty" note before it)
+    if (!page.textContent.trim() && !page.querySelector('img') && n < d.chapters.length - 1) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
     // Chapter numbers as headings ("8", "Chapter IV") open the chapter in Lilin's display face (books.css [data-num]).
     // Roman numerals get the book's serif instead (data-num="roman"): a lone "I" in a heavy sans is just a bar, and a
     // slash once the book sets it in italics (The Stranger, ebi 12-17).
@@ -1635,7 +1780,13 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       const near = (dir) => { let x = img; while (x && x !== box) { let y = x[dir]; while (y && y.nodeType === 3 && !y.nodeValue.trim()) y = y[dir]; if (y) return y.nodeType === 3 || (y.nodeType === 1 && y.localName !== 'br' && y.textContent.trim()); x = x.parentElement; } return false; };
       if (/ex\b/.test(img.getAttribute('style') || '') || near('previousSibling') || near('nextSibling')) img.dataset.inline = '';
     }
-    for (const img of page.querySelectorAll('img')) if (img.complete) inkOf(img); else img.addEventListener('load', () => inkOf(img), { once: true });
+    // A picture the file names but doesn't hold (a broken copy) would show as a broken-image box: it's left out.
+    const gone = (img) => { img.dataset.missing = ''; };
+    for (const img of page.querySelectorAll('img')) {
+      if (img.complete) { if (img.naturalWidth) inkOf(img); else gone(img); continue; }
+      img.addEventListener('load', () => inkOf(img), { once: true });
+      img.addEventListener('error', () => gone(img), { once: true });
+    }
     // Verse set in <pre> (older Gutenberg files): the book's typeface and wrapping lines, not a code block.
     // (code has braces, assignments or keywords at the start of a line; verse has semicolons, so those don't count)
     for (const pre of page.querySelectorAll('pre')) {
@@ -1684,14 +1835,15 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const settle = (again = false) => {
       quietUntil = Date.now() + 400;
       if (isPages()) layout();
-      if (!(offset != null && showOffset(offset))) {
+      const exact = offset != null && showOffset(offset);
+      if (!exact) {
         if (isPages()) { spread = end ? spreads - 1 : Math.round(Math.max(0, Math.min(1, pos)) * (spreads - 1)); place(false); }
         else body.scrollTop = end ? body.scrollHeight : pos * (body.scrollHeight - body.clientHeight);
       }
       if (frag) jump(frag);
       if (target) { showNode(target); if (!again) flash(target.nodeType === 1 ? target : target.parentElement); }
       lastY = body.scrollTop;
-      markHere();
+      markHere(false, !exact || Boolean(frag || target)); // opened at a saved character: that character stays the place
       drawStatus();
       // Turned forward onto a one-page last chapter: the end screen is the page you turned to.
       if (walked && !again && atEnd()) finishBook();
@@ -1703,9 +1855,9 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       // Pictures that load late push text around: keep the same words on screen.
       // So does the book's typeface when it arrives after the first layout (a fresh visit): the fallback font sets the
       // text shorter, so the page count came out short and the chapter's last page couldn't be reached.
-      const reflow = () => { if (pin === pinned && !g) { const keep = here; if (isPages()) layout(); if (!showOffset(keep)) settle(true); } };
-      for (const img of page.querySelectorAll('img')) img.addEventListener('load', reflow, { once: true });
-      onFonts = () => { if (pin === pinned) reflow(); else if (!g) { const keep = here; if (isPages()) layout(); showOffset(keep); drawStatus(); } };
+      const reflow = () => { if (pin === pinned && !g) { const keep = anchor ?? here; if (isPages()) layout(); if (!showOffset(keep)) settle(true); } };
+      for (const img of page.querySelectorAll('img')) { img.addEventListener('load', reflow, { once: true }); img.addEventListener('error', reflow, { once: true }); }
+      onFonts = () => { if (pin === pinned) reflow(); else if (!g) { const keep = anchor ?? here; if (isPages()) layout(); showOffset(keep); drawStatus(); } };
       if (document.fonts && document.fonts.status !== 'loaded') { const mine = onFonts; document.fonts.ready.then(() => { if (onFonts === mine) mine(); }); }
       if (keepTts && tts.on) { tts.list = sentencesFrom(null); tts.i = 0; tts.chapter = n; speak(); }
       if (jumped && back) drawBack(jumped === 'sticky');
@@ -1718,9 +1870,17 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     return true;
   }
 
-  (async () => {
+  const start = async () => {
+    retry = null;
     try { d = await api(`/api/books/${book.id}`); }
-    catch (e) { page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, e.message))); body.replaceChildren(page); return; }
+    catch (e) {
+      if (closed) return;
+      const again = !(e?.status >= 400 && e.status < 500);
+      retry = again ? () => { page.replaceChildren(h('div', { class: 'bk-wait', 'data-ui': '1' }, h('span', { class: 'bk-spin' }))); start(); } : null;
+      page.replaceChildren(h('div', { class: 'bk-empty', 'data-ui': '1' }, h('p', {}, e.message), again ? h('button', { type: 'button', class: 'chip', onclick: () => retry?.() }, T('Try again')) : null));
+      body.replaceChildren(page);
+      return;
+    }
     if (closed) return;
     // Whoever opened this guessed wrong and it's a PDF: hand over to the PDF viewer, never "couldn't read".
     if (d.format === 'pdf' && onPdf) { closed = true; dispose(); el.className = 'bk-reader'; el.removeAttribute('data-theme'); el.replaceChildren(); onPdf(d); return; }
@@ -1728,7 +1888,14 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (d.language) page.lang = d.language;
     if (!d.chapters.length) { body.replaceChildren(page); page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, T('Lilin couldn’t read this file. Download it to open it elsewhere.')))); return; }
     chapterMap = chapterPositions(d);
-    const p = d.progress;
+    let p = d.progress;
+    base = Number.isFinite(p?.at) ? p.at : null;
+    // a place saved here while offline that the server never got (and nothing newer since): that's where to open
+    const u = unsent();
+    if (u && !at) {
+      if (!p || !(p.at > u.t)) { p = { ...u, done: 0, at: u.t }; const { t, ...q } = u; sendPlace(q); }
+      else { try { localStorage.removeItem(UNSENT_KEY); } catch {} }
+    }
     if (at) await go(at.chapter ?? 0, { frag: at.frag || null, pos: at.pos || 0, offset: Number.isInteger(at.offset) ? at.offset : null, mark: at.mark ?? null });
     else if (p && !p.done) {
       await go(p.chapter, { pos: p.pos, offset: Number.isInteger(p.offset) ? p.offset : null });
@@ -1736,18 +1903,24 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     } else await go(0);
     loadMarks();
     loadBookmarks();
-  })();
+  };
+  // Keyboard and screen-reader focus goes into the reader (and back to the button that opened it on close).
+  const opener = document.activeElement;
+  requestAnimationFrame(() => { if (!closed && !el.contains(document.activeElement)) body.focus({ preventScroll: true }); });
+  start();
 
   function dispose() {
     ttsStop();
-    clearTimeout(saveTimer); clearTimeout(backTimer); clearTimeout(hereTimer);
+    clearTimeout(saveTimer); clearTimeout(backTimer); clearTimeout(hereTimer); clearTimeout(aheadTimer);
     clearInterval(tick); clearInterval(warmTimer);
     document.removeEventListener('keydown', keys, true);
     document.removeEventListener('visibilitychange', leave);
     document.removeEventListener('selectionchange', onSel);
     window.removeEventListener('pagehide', leave);
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('online', onOnline);
     document.fonts?.removeEventListener('loadingdone', fontsDone);
+    if (themeMeta && themeWas) themeMeta.content = themeWas;
   }
   return {
     close() {
@@ -1758,6 +1931,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       dispose();
       try { sessionStorage.removeItem('lilin:books:open'); } catch {}
       onClose();
+      if (opener?.isConnected && opener !== document.body) opener.focus?.({ preventScroll: true });
     },
   };
 }

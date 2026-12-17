@@ -4835,4 +4835,6 @@ export default {
   "is reading": "läser",
   "Liked by": "Gillad av",
   "Liked it": "Gillade den",
+  // Books reader, sweep (2026-12-17)
+  "You read further on another device ({0}). Go there": "Du har läst längre på en annan enhet ({0}). Gå dit",
 };
