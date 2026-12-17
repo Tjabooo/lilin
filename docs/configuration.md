@@ -231,6 +231,15 @@ only when something happened or needs you.
 | `NOTES_OCR` | on | Text in Notes images becomes searchable: Windows OCR on Windows, Tesseract elsewhere when installed. `off` disables it. |
 | `TESSERACT` | `tesseract` on PATH | Full path to Tesseract. |
 
+## Closed page
+
+While Lilin is closed (`node maintenance.js owners --closed --everyone`), the page can take email addresses from people
+who want to hear when it is back.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `CLOSED_NOTIFY_BACKUPS` | | Comma-separated mount points. Each sign-up is saved in `<DATA_DIR>/closed-notify.json` and copied to `<mount>/lilin-backup/` on every one of these that is mounted (unmounted ones are skipped). |
+
 ## House
 
 | Setting | Default | Purpose |

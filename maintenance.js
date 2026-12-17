@@ -7,7 +7,10 @@
 //   node maintenance.js off                                            end either mode: Lilin back on for everyone
 //   node maintenance.js serve [--note TEXT] [--until ...]              run the stand-in in this terminal (any setup)
 //   Extra options for on/owners/serve: --note-sv TEXT (the note in Swedish), --closed ("Closed for now" instead of
-//   "Scheduled maintenance", for a long break with no date). owners --everyone: owners are shut out too (nobody gets in).
+//   "Scheduled maintenance", for a long break with no date). owners --everyone: owners are shut out too (nobody gets in);
+//   add --allow 1,2 to still let those account ids in (sign-in then works from the home network only). They use it
+//   privately (src/private-mode.js); --delete-finished also deletes what they finish. `off` clears their watch log
+//   from the private days, so nothing shows once Lilin opens again.
 //
 // The stand-in answers /api/health and every other /api/* with 503 {"status":"maintenance", ...}; offline.html
 // reads that, and the apps' service worker shows its stored copy of the same page. No dependencies.
@@ -57,13 +60,15 @@ export function parseUntil(text, now = new Date()) {
 }
 
 export function parseArgs(argv) {
-  const out = { command: argv[0] || 'help', note: '', noteSv: '', closed: false, everyone: false, until: null };
+  const out = { command: argv[0] || 'help', note: '', noteSv: '', closed: false, everyone: false, allow: [], deleteFinished: false, until: null };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--note') out.note = argv[++i] ?? '';
     else if (a === '--note-sv') out.noteSv = argv[++i] ?? '';
     else if (a === '--closed') out.closed = true;
     else if (a === '--everyone') out.everyone = true;
+    else if (a === '--delete-finished') out.deleteFinished = true;
+    else if (a === '--allow') out.allow = String(argv[++i] ?? '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
     else if (a === '--until') out.until = parseUntil(argv[++i]);
     else throw new Error(`Unknown option ${a}`);
   }
@@ -147,8 +152,12 @@ function on({ note, noteSv, closed, until }) {
 }
 
 // Owners only: the flag file is read by Lilin on every request, so a running Lilin switches without a restart.
-function owners({ note, noteSv, closed, everyone, until }) {
-  fs.writeFileSync(OWNERS_ONLY, JSON.stringify({ kind: closed ? 'closed' : 'maintenance', ...(everyone ? { everyone: true } : {}), note, note_sv: noteSv, until: until ? until.toISOString() : null, since: new Date().toISOString() }, null, 2) + '\n');
+function owners({ note, noteSv, closed, everyone, allow = [], deleteFinished = false, until }) {
+  // Private mode keeps the day it began across later `owners` runs (a new note), so `off` clears all of it.
+  let privateSince = null;
+  try { const prev = JSON.parse(fs.readFileSync(OWNERS_ONLY, 'utf8')); if (prev?.allow?.length) privateSince = prev.privateSince || prev.since || null; } catch { /* first time */ }
+  if (everyone && allow.length && !privateSince) privateSince = new Date().toISOString();
+  fs.writeFileSync(OWNERS_ONLY, JSON.stringify({ kind: closed ? 'closed' : 'maintenance', ...(everyone ? { everyone: true } : {}), ...(everyone && allow.length ? { allow } : {}), ...(everyone && allow.length && deleteFinished ? { deleteFinished: true } : {}), ...(everyone && allow.length ? { privateSince } : {}), note, note_sv: noteSv, until: until ? until.toISOString() : null, since: new Date().toISOString() }, null, 2) + '\n');
   if (!userUnit()) { console.log('Owners-only is on. Start Lilin your usual way if it isn\'t running.'); return 0; }
   run(['systemctl', '--user', 'stop', `${STAND_IN}.service`], { quiet: true });
   if (!run(['systemctl', '--user', 'is-active', '--quiet', UNIT], { quiet: true }) && !run(['systemctl', '--user', 'start', UNIT])) return 1;
@@ -157,8 +166,27 @@ function owners({ note, noteSv, closed, everyone, until }) {
   return 0;
 }
 
+// Private mode ended: the allowed accounts' watch log from those days goes (it would show on profiles and Friends).
+export function forgetPrivateDays(state, dbFile = path.join(DATA_DIR, '.lilin.db')) {
+  const ids = Array.isArray(state?.allow) ? state.allow.map(Number).filter(Number.isInteger) : [];
+  const since = Date.parse(state?.privateSince || state?.since || '');
+  if (!state?.everyone || !ids.length || !Number.isFinite(since) || !fs.existsSync(dbFile)) return 0;
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(dbFile);
+  try {
+    const r = db.prepare(`DELETE FROM watch_log WHERE user_id IN (${ids.map(() => '?').join(',')}) AND first_at >= ?`).run(...ids, since);
+    return Number(r.changes) || 0;
+  } finally { db.close(); }
+}
+
 function off() {
   const wasOwnersOnly = fs.existsSync(OWNERS_ONLY);
+  if (wasOwnersOnly) {
+    try {
+      const n = forgetPrivateDays(JSON.parse(fs.readFileSync(OWNERS_ONLY, 'utf8')));
+      if (n) console.log(`Cleared ${n} watch log row(s) from the private days.`);
+    } catch (e) { console.error(`Couldn't clear the private days' watch log: ${e.message}`); }
+  }
   fs.rmSync(OWNERS_ONLY, { force: true });
   if (!userUnit()) { console.log('Stop the maintenance page (Ctrl+C where it runs), then start Lilin your usual way.'); return 1; }
   run(['systemctl', '--user', 'stop', `${STAND_IN}.service`], { quiet: true });
@@ -174,7 +202,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     else if (opts.command === 'on') process.exitCode = on(opts);
     else if (opts.command === 'owners') process.exitCode = owners(opts);
     else if (opts.command === 'off') process.exitCode = off();
-    else { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 11).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); }
+    else { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 13).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); }
   } catch (e) {
     console.error(e.message);
     process.exitCode = 2;

@@ -181,3 +181,9 @@ test("owners --everyone shuts sign-in too; static files stay open", async () => 
   assert.equal(openPath("/fonts/bricolage-grotesque-latin.woff2", true), true);
   assert.equal(openPath("/api/health", true), false);
 });
+
+test("owners --everyone --allow keeps a list of account ids", () => {
+  const o = parseArgs(["owners", "--closed", "--everyone", "--allow", "1, 7,x"]);
+  assert.deepEqual(o.allow, [1, 7]);
+  assert.equal(o.everyone, true);
+});

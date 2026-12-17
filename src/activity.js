@@ -73,6 +73,10 @@ function userOf(req) {
 // identity, marked. It leaves no trace under their name (last seen, Watching now, the log) and is never an owner's.
 // The mark is also a header, so it survives where only a request's headers are kept (server.js noteSearch).
 const viewing = (req) => Boolean(req?.viewAs || req?.headers?.['x-lilin-viewing-as']);
+// Private mode (private-mode.js): those accounts leave no trace either, but stay owners.
+let quietFor = () => false;
+export function setQuiet(fn) { quietFor = typeof fn === 'function' ? fn : () => false; }
+const untraced = (req) => viewing(req) || Boolean(quietFor(userOf(req)));
 
 export const isAdmin = (req) => !viewing(req) && ADMINS.includes(userOf(req));
 export const adminEmails = () => [...ADMINS];
@@ -123,7 +127,7 @@ export function locationOf(req) {
 
 // Called for every API request.
 export function seen(req) {
-  if (viewing(req)) return;
+  if (untraced(req)) return;
   lastSeen.set(userOf(req), { at: Date.now(), device: deviceOf(req), location: locationOf(req) });
 }
 
@@ -141,7 +145,7 @@ let sweeper = null;
 let nowDirty = false;
 const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.round(Number(v) * 10) / 10 : null);
 export function playing(req, { ref = '', title, titleKey = null, time, duration, paused = false, live = false, rate = 1 }) {
-  if (!title || viewing(req)) return;
+  if (!title || untraced(req)) return;
   const user = userOf(req);
   const at = Date.now();
   const was = nowOf(user, at);
@@ -163,14 +167,14 @@ export function anyonePlaying(at = Date.now(), freshMs = 90000) {
 }
 // ref: the video that was closed; another one started since (Next episode) keeps its line.
 export function stoppedPlaying(req, ref = null) {
-  if (viewing(req)) return;
+  if (untraced(req)) return;
   const user = userOf(req);
   if (ref == null || nowPlaying.get(user)?.ref === ref) { nowPlaying.delete(user); nowDirty = true; }
 }
 // The player's last save said it was closing. Its exit line (/api/activity/exit, which calls stoppedPlaying) usually
 // follows at once; if that request never arrives (tab killed, laptop shut), lostPlayers logs the end from this save.
 export function closingPlayer(req, ref, { time, duration } = {}) {
-  if (viewing(req)) return;
+  if (untraced(req)) return;
   const n = nowPlaying.get(userOf(req));
   if (!n || n.ref !== String(ref || '')) return;
   if (num(time) != null) n.time = num(time);
@@ -232,7 +236,7 @@ const LEAVE_SAVES = 10000;      // the place saves that ride along with closing/
 const justClosed = new Map();   // user -> { kind, id, at }: the leave save mustn't reopen the sitting it just ended
 let readDirty = false;
 export function reading(req, { kind, title, id = null, part = null, page = null, pages = null, chapter = null, chapters = null, percent = null }) {
-  if (!title || viewing(req)) return;
+  if (!title || untraced(req)) return;
   const user = userOf(req);
   const at = Date.now();
   const k = kind === 'book' ? 'book' : 'comic';
@@ -256,13 +260,13 @@ export function reading(req, { kind, title, id = null, part = null, page = null,
 }
 // Reading time came in: they're still at it (only moves the clock; the place comes with the next save).
 export function stillReading(req, kind) {
-  if (viewing(req)) return;
+  if (untraced(req)) return;
   const n = readingOf(userOf(req));
   if (n && n.kind === (kind === 'comic' ? 'comic' : 'book')) { n.at = Date.now(); readDirty = true; }
 }
 // The reader says it was closed (closed: true), hidden (app or tab switched) or shown again (back: true).
 export function leftReader(req, { kind, id = null, closed = false, back = false } = {}) {
-  if (viewing(req)) return;
+  if (untraced(req)) return;
   const user = userOf(req);
   const at = Date.now();
   const k = kind === 'book' ? 'book' : 'comic';
@@ -353,7 +357,7 @@ function endedSince(user, detail, since) {
   return false;
 }
 export function record(req, action, detail, { quietMs = 0, user: who = null, meta = null } = {}) {
-  if (viewing(req)) return;
+  if (untraced(req)) return;
   const user = who || userOf(req);
   if (action === 'exit' && endedSince(user, detail, Date.now() - EXIT_TWIN_MS)) return;
   const key = `${user}|${action}|${meta?.mode || ''}|${String(detail || '').toLowerCase()}`; // a MAGIc search isn't a repeat of the same words typed

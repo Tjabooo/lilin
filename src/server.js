@@ -114,7 +114,8 @@ import { mainVideo, otherFilm } from './same-name-film.js';
 import { isDualAudio, PLAY_MARGIN } from './recommend.js';
 import * as accounts from './accounts.js';
 import { createOwnersOnly, openPath as ownersOnlyOpen } from './owners-only.js';
-import { createClosedNotify } from './closed-notify.js'; // closed page: email sign-ups for when Lilin is back // owners-only: maintenance for everyone but the owners
+import { createClosedNotify } from './closed-notify.js';
+import { createPrivateMode } from './private-mode.js'; // closed to all but a few: no traces, finished = deleted // closed page: email sign-ups for when Lilin is back // owners-only: maintenance for everyone but the owners
 import * as cleanup from './cleanup.js';
 import * as live from './live.js';
 import { NotesStore } from './notes.js';
@@ -142,7 +143,7 @@ import { svg as qrSvg } from './qr.js';
 import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, validQuality } from './travel.js';
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
-import { createAuth, signInPage, safeNext, clientAddress, TV_HEADER } from './auth.js';
+import { createAuth, signInPage, safeNext, clientAddress, TV_HEADER, isRemote } from './auth.js';
 import { osOf } from './device.js';
 import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: everything known about a title's files, for the owner
@@ -308,7 +309,7 @@ function inviteRequestsView(req, list) {
 }
 // Sends `kind` to each person who has it switched on, in the background.
 function notify(userIds, kind, message) {
-  const ids = [...new Set(userIds)].filter((id) => id != null && push.hasDevice(id)
+  const ids = [...new Set(userIds)].filter((id) => id != null && (!privateMode?.on() || privateMode.allowed(id)) && push.hasDevice(id)
     && (kind === 'test' || accounts.userById(id)?.settings?.[PUSH_KINDS[kind]] !== false));
   if (!ids.length) return Promise.resolve(0);
   // Each person gets it in their own language (Settings → Language).
@@ -5881,6 +5882,7 @@ async function handleApi(req, res, url) {
   // pulse: playback health (pulse.js). Everyone's player reports how each sitting went (start time, stalls, errors);
   // the page reading them is for owners and whoever may see Activity.
   if (p === '/api/pulse/beacon' && req.method === 'POST') {
+    if (privateMode.allowed(user.id)) { await readJson(req, 16 * 1024); return sendJson(res, 200, { ok: true }); } // private mode: no sittings
     await pulse.accept(req, await readJson(req, 16 * 1024), { userId: user.id, titleOf: playedTitle, fileOf: sourceFile });
     return sendJson(res, 200, { ok: true });
   }
@@ -6018,6 +6020,10 @@ async function handleApi(req, res, url) {
         }
         if (finished && about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
         if (finished) queue.dropPlayed(user.id, about, /^m:(.+)$/.exec(String(ref || ''))?.[1] || null); // queue: finished = out of the queue
+        if (finished && privateMode.deleting() && privateMode.allowed(user.id)) { // private mode: finished = off the disk soon
+          finishedIds(user, { id: kind === 'lib' ? id : null, ref }).then((ids) => privateMode.finished(user.id, { ids, ref, label: about?.title || '' }))
+            .catch((e) => console.warn(`[private-mode] ${e.message}`));
+        }
         if (finished && about.season != null) pactApi.finished(user, about); // together: the partner's page, "is waiting for you", done together
         if (!onAir && !shuffled && about.season != null && (time == null || Number(time) >= 120)) { // a shuffled episode isn't a reason to fetch the ones after it
           // A two-episode library file ("S01E01-E02"): keep ahead from its second episode.
@@ -6069,6 +6075,10 @@ async function handleApi(req, res, url) {
     const at = Date.now();
     list.map(Number).sort((a, b) => a - b).forEach((e, i) => social.markEpisode(user.id, { key: String(key || ''), season, episode: e, seen: Boolean(seen), title, now: at + i }));
     if (seen) dropStaleEpisodeProgress(user.id, String(key || ''));
+    if (seen && privateMode.deleting() && privateMode.allowed(user.id)) { // private mode: marked watched = off the disk soon
+      finishedIds(user, { show: String(key || ''), season, episodes: list }).then((ids) => privateMode.finished(user.id, { ids, label: String(title || key || '') }))
+        .catch((e) => console.warn(`[private-mode] ${e.message}`));
+    }
     if (seen) for (const e of list) queue.dropPlayed(user.id, { titleKey: String(key || ''), season, episode: e }); // queue
     pactApi.finished(user, { titleKey: String(key || '') }, { quiet: true }); // together: marked by hand moves your place, without a nudge
     try { doze.marked(user.id, key, season, list); } catch (e) { console.warn(`[doze] ${e.message}`); } // doze: ticking them by hand answers a "You dozed off" offer about them
@@ -8484,6 +8494,32 @@ const closedNotify = createClosedNotify({
   backupRoots: String(process.env.CLOSED_NOTIFY_BACKUPS || '').split(',').map((d) => d.trim()).filter(Boolean),
 });
 const ownersOnly = createOwnersOnly({ file: path.join(DATA_DIR, 'owners-only.json'), publicDir: PUBLIC_DIR, notify: closedNotify });
+var privateMode = createPrivateMode({ // var: notify() may run before this line is reached
+  ownersOnly,
+  queueFile: path.join(DATA_DIR, 'private-mode-deletes.json'),
+  rewatching: (userId, ref) => Boolean(accounts.progressOf(userId)?.[ref]),
+  remove: async (userId, ids) => {
+    const user = accounts.userById(userId);
+    if (!user) throw new Error('no such account');
+    for (const id of ids) {
+      for (const file of await deleteMedia(id, 'file', { user, everyone: false })) {
+        const k = accounts.mediaKey(file);
+        if (k) { accounts.removeAll(k); accounts.markGone(k); }
+      }
+    }
+  },
+});
+activity.setQuiet((email) => { const id = email ? accounts.idForEmail(email) : null; return id != null && privateMode.allowed(id); });
+setInterval(() => privateMode.tick().catch((e) => console.warn(`[private-mode] ${e.message}`)), 60 * 1000).unref();
+// The library ids (every version) of what a finish or a "Mark as watched" points at, for private-mode.js.
+async function finishedIds(user, { id = null, ref = null, show = null, season = null, episodes = [] } = {}) {
+  const { items } = await libraryView(user);
+  const key = /^m:(.+)$/.exec(String(ref || ''))?.[1] || null;
+  const showId = show ? String(show).replace(/^tv:/, 'tv-') : null;
+  const hits = items.filter((i) => (id && i.id === id) || (key && i.mediaKey === key)
+    || (showId && i.show === showId && Number(i.season) === Number(season) && episodes.map(Number).includes(Number(i.episode))));
+  return hits.flatMap((i) => [i.id, ...(Array.isArray(i.versions) ? i.versions.map((v) => v?.id) : [])]).filter(Boolean);
+}
 const server = http.createServer(lifecycle.handler((req, res) => inLanguage(languageOf(req), () => handleRequest(req, res))));
 lifecycle.attach(server);
 // Behind a reverse proxy (Cloudflare Tunnel keeps idle origin connections for 90 s), Node's default 5 s keep-alive
@@ -8510,13 +8546,19 @@ async function handleRequest(req, res) {
     auth.identify(req);         // proxy identity, Lilin sign-in, or the shared home account
     // Owners-only mode (owners-only.js): everyone but the owners gets the maintenance page; signing in stays open.
     if (ownersOnly.active()) {
-      const everyone = ownersOnly.everyone(); // closed for owners too: nobody gets in
+      const everyone = ownersOnly.everyone(); // closed for owners too: nobody gets in…
+      const allow = ownersOnly.allow();       // …except the accounts listed in owners-only.json "allow"
       let owner = false;
-      try { owner = !everyone && Boolean(req.auth.via && accounts.userFor(req).isOwner); } catch { owner = false; }
+      try {
+        const user = req.auth.via ? accounts.userFor(req) : null;
+        owner = everyone ? Boolean(user && allow.includes(Number(user.id))) : Boolean(user?.isOwner);
+      } catch { owner = false; }
       // An owner's signed download link opened in Safari (no sign-in there): theirs, so it's let through.
       if (!everyone && !owner && url.pathname.startsWith('/play/save/')) owner = Boolean(accounts.userById(verifiedSaveLink(url.pathname)?.userId ?? -1)?.isOwner);
       if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
-      if (!owner && !ownersOnlyOpen(url.pathname, everyone) && ownersOnly.refuse(req, res, url)) return;
+      // With an allow list, signing in stays possible from the home network only; from outside it stays shut.
+      const homeSignIn = everyone && allow.length > 0 && !isRemote(req);
+      if (!owner && !ownersOnlyOpen(url.pathname, everyone && !homeSignIn) && ownersOnly.refuse(req, res, url)) return;
     }
     if (url.pathname === '/signin' || url.pathname.startsWith('/c/')) preview.previewPageStyles(req, res, PREVIEW_DIR);
     if (url.pathname === '/signin' && (req.method === 'GET' || req.method === 'HEAD')) return sendSignIn(req, res, url);
