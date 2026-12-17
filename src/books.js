@@ -1095,8 +1095,14 @@ export async function catalogueBook(id, lang, user = null) {
 // Is there a copy of this catalogue book at the book source? Searches the source for its title and author and
 // picks the best match (book-catalogue.js pickCopy). Remembered for an hour, found or not.
 const copies = new Map(); // work id → { at, copy, pending }
-// Copies whose file turned out to be another book (source|id): never picked again while Lilin runs.
-const wrongCopies = new Set();
+// Copies set aside (source|id → until when): a file that turned out to be another book for as long as Lilin runs, one
+// that wouldn't download (a source down for a while, a mirror's 500) for half an hour, so a passing outage doesn't
+// cost that copy for good.
+const setAside = new Map();
+const wrongCopies = {
+  has: (k) => { const until = setAside.get(k); if (until && until < Date.now()) setAside.delete(k); return Boolean(until && until >= Date.now()); },
+  add: (k, ms = Infinity) => { setAside.set(k, Math.max(setAside.get(k) || 0, Date.now() + ms)); while (setAside.size > 2000) setAside.delete(setAside.keys().next().value); },
+};
 export async function findCopy(id, lang) {
   const src = activeSource();
   const wid = String(id || '');
@@ -1127,7 +1133,9 @@ export async function findCopy(id, lang) {
         const queries = local ? [...titles, surname] : [...titles.map((t) => `${t} ${surname}`.trim()), ...titles];
         const pool = new Map();
         for (const q of [...new Set(queries.filter(Boolean))]) {
-          const r = await ts.search(q).catch(() => null);
+          let down = false;
+          const r = await ts.search(q).catch(() => { down = true; return null; });
+          if (down) break; // not answering: its other searches would only wait out the same timeout
           for (const x of r?.results || []) if (x?.id && !pool.has(x.id)) pool.set(x.id, x);
           if (!local && pool.size && catalogue.rankCopies([...pool.values()], book)[0]?.k < 10) break;
         }
@@ -1220,7 +1228,7 @@ export async function addFromCatalogue(user, id, lang, tries = 0) {
   // A classics copy (Standard Ebooks, Planet eBook, Global Grey, Gutenberg) that wouldn't download or wasn't the book:
   // set aside, and the next source asked, down to BOOK_PROVIDER.
   if (!row && !fallback && copy.source && tries < 5) {
-    wrongCopies.add(`${from.name}|${copy.id}`);
+    if (!wrongCopies.has(`${from.name}|${copy.id}`)) wrongCopies.add(`${from.name}|${copy.id}`, 30 * MIN); // didn't download: for now
     for (const k of [...copies.keys()]) if (k.includes(`|${wid}|`)) copies.delete(k);
     return addFromCatalogue(user, id, lang, tries + 1);
   }
@@ -1233,6 +1241,42 @@ export async function addFromCatalogue(user, id, lang, tries = 0) {
   if (!row.ol_id) db().prepare('UPDATE books SET ol_id = ?, rating = ?, rating_count = ?, meta_at = ? WHERE id = ?').run(book.id, book.rating, book.ratings, Date.now(), row.id);
   shelve(user.id, row.id);
   return card(rowById(row.id), user);
+}
+
+// Read now / Add to library through Cloudflare: a proxy gives up on an answer after 100 s (a 524 the page can only
+// show as an error), and finding, downloading and checking a copy can take minutes (the LibGen wrapper's mirrors).
+// With `wait` the request answers within that many seconds, { pending: true } (202) while the add carries on, and the
+// page asks again: the same add is joined, never started twice, and its result (or error) is handed over once.
+const addJobs = new Map(); // `${user}|${work}|${lang}` → { promise, done, book, error, at }
+export async function addFromCatalogueWaiting(user, id, lang, waitMs = Infinity) {
+  if (!canUpload(user)) throw fail(403, 'Adding books is turned off for you on this server.');
+  const key = `${user.id}|${String(id || '')}|${catalogue.cleanLang(lang)}`;
+  for (const [k, j] of addJobs) if (j.done && Date.now() - j.at > 30 * MIN) addJobs.delete(k);
+  let job = addJobs.get(key);
+  if (!job) {
+    job = { done: false, at: Date.now() };
+    job.promise = addFromCatalogue(user, id, lang).then((book) => { job.book = book; }, (error) => { job.error = error; })
+      .finally(() => { job.done = true; job.at = Date.now(); });
+    addJobs.set(key, job);
+  }
+  if (!job.done && waitMs > 0) {
+    let timer;
+    await Promise.race([job.promise, new Promise((r) => { timer = setTimeout(r, Math.min(waitMs, 2 ** 31 - 1)); })]);
+    clearTimeout(timer);
+  }
+  if (!job.done) return { pending: true };
+  addJobs.delete(key);
+  if (job.error) throw job.error;
+  return { book: job.book };
+}
+// Is there a copy? The same, for the book sheet's first look (the wrapper's search can take minutes too).
+export async function findCopyWaiting(id, lang, waitMs = Infinity) {
+  const look = findCopy(id, lang);
+  if (!(waitMs < Infinity)) return look;
+  let timer;
+  const late = new Promise((r) => { timer = setTimeout(() => r({ pending: true }), waitMs); });
+  look.catch(() => {}); // asked again later: that ask gets the error
+  try { return await Promise.race([look, late]); } finally { clearTimeout(timer); }
 }
 
 export function summary() {

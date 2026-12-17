@@ -1,0 +1,138 @@
+// Books server sweep (2026-12-17): the folder vanishing, orphan books, damaged EPUBs, page-name titles, languages,
+// surname-first writers, leftovers, a book source that's down, Open Library's one-off 502s, and the waiting add.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import zlib from 'node:zlib';
+import { openZip, usableTitle } from '../src/book-files.js';
+import { uninvert } from '../src/book-catalogue.js';
+import { PlanetEbookProvider } from '../src/book-sources.js';
+
+function makeZip(files) {
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const [name, content, deflate] of files) {
+    const data = Buffer.from(content);
+    const body = deflate ? zlib.deflateRawSync(data) : data;
+    const n = Buffer.from(name);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(deflate ? 8 : 0, 8);
+    lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(n.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(deflate ? 8 : 0, 10);
+    ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(n.length, 28); ch.writeUInt32LE(offset, 42);
+    locals.push(lh, n, body); centrals.push(ch, n);
+    offset += 30 + n.length + body.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+const ENGLISH = 'It was the best of times and it was the worst of times, and he said that she had not been there with them. '.repeat(40);
+const EPUB = (lang = 'inh', title = 'A Tale', text = ENGLISH) => makeZip([
+  ['mimetype', 'application/epub+zip', false],
+  ['META-INF/container.xml', '<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>', true],
+  ['c.opf', `<package><metadata><dc:title>${title}</dc:title><dc:creator>Someone Writer</dc:creator><dc:language>${lang}</dc:language></metadata>
+    <manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>`, true],
+  ['a.xhtml', `<html><body><p>${text}</p></body></html>`, true],
+]);
+
+test('damaged EPUB parts are a missing or damaged part, never a crash', () => {
+  const zip = openZip(makeZip([['100%.png', 'png', false], ['ok.txt', 'hello', true]]));
+  assert.equal(zip.read('100%.png').toString(), 'png');
+  assert.equal(zip.read('a%zz.png'), null, 'a stray % is a name, not an encoding');
+  // deflate data that isn't
+  const bad = makeZip([['x.xhtml', 'hello hello hello', true]]);
+  const at = bad.indexOf(Buffer.from('x.xhtml')) + 7;
+  bad.fill(0xff, at, at + 4);
+  assert.throws(() => openZip(bad).read('x.xhtml'), (e) => e.status === 422);
+  // a local header offset past the end of the file
+  const cut = makeZip([['y.txt', 'yy', false]]);
+  cut.writeUInt32LE(0x7fffffff, cut.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 42);
+  assert.equal(openZip(cut).read('y.txt'), null);
+});
+
+test('page names are not titles; surname-first writers are turned around', () => {
+  for (const t of ['Contents', 'Table of Contents', 'Cover', 'Title Page', 'copyright']) assert.equal(usableTitle(t), false, t);
+  for (const t of ['The Stranger', 'Contents of the Dead Man\'s Pocket', 'Covering Ground']) assert.equal(usableTitle(t), true, t);
+  assert.equal(uninvert('Dahl, Roald.'), 'Roald Dahl');
+  assert.equal(uninvert('McCarthy, Patrick'), 'Patrick McCarthy');
+  assert.equal(uninvert('Tolkien, J. R. R.'), 'J. R. R. Tolkien');
+  assert.equal(uninvert('King, Jr.'), 'King, Jr.');
+  assert.equal(uninvert('Austen, Jane, 1775-1817'), 'Austen, Jane, 1775-1817');
+  assert.equal(uninvert('Plato'), 'Plato');
+});
+
+test('a book source that is down is said at once, not after another timeout per search', async () => {
+  const s = http.createServer((req, res) => { res.socket.destroy(); });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const src = new PlanetEbookProvider({ baseUrl: `http://127.0.0.1:${s.address().port}` });
+  await assert.rejects(src.search('1984 Orwell'), (e) => e.status === 502);
+  s.close();
+  const t = Date.now();
+  await assert.rejects(src.search('Animal Farm'), (e) => e.status === 502);
+  assert.ok(Date.now() - t < 50, 'remembered as down');
+});
+
+test('the library: the folder gone keeps everything; orphans go to the owners; languages; leftovers; waiting adds', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-books-sweep-'));
+  const keep = { ...process.env };
+  process.env.BOOKS_DIR = path.join(dir, 'Books');
+  process.env.BOOKS_LOOKUP = 'off';
+  try {
+    const accounts = await import('../src/accounts.js');
+    accounts.initAccounts({ dataDir: dir, adminEmails: ['owner@example.test'], mediaDir: null });
+    const books = await import('../src/books.js');
+    fs.mkdirSync(path.join(dir, 'Books'), { recursive: true });
+    const old = Date.now() / 1000 - 60;
+    const put = (rel, buf) => { const f = path.join(dir, 'Books', rel); fs.writeFileSync(f, buf); fs.utimesSync(f, old, old); };
+    put('tale.epub', EPUB('inh'));
+    put('swedish.epub', EPUB('swe', 'En saga', 'Det var en gång en flicka som inte hade något hem och hon var så ensam att det inte går att säga. '.repeat(40)));
+    put('norsk.epub', EPUB('nb', 'Et eventyr', 'Det var en gang en jente som ikke hadde noe hjem og hun var så alene at det ikke går an å si det. '.repeat(40)));
+    // scanned before anyone has an account: nobody's shelf yet
+    assert.equal((await books.scan()).books, 3);
+    const owner = { id: accounts.accountFor('owner@example.test').id, email: 'owner@example.test', isOwner: true };
+    assert.equal(books.library(owner).books.length, 0);
+    await books.scan();
+    const lib = books.library(owner).books;
+    assert.equal(lib.length, 3, 'the next scan shelves them for the owner');
+    const lang = async (title) => (await books.details(owner, lib.find((b) => b.title === title).id)).language;
+    assert.equal(await lang('A Tale'), 'en', '"inh" on an English text');
+    assert.equal(await lang('En saga'), 'sv', '"swe" shortened');
+    assert.equal(await lang('Et eventyr'), 'nb', 'Norwegian stays Norwegian');
+    assert.equal(books.bookLanguage('eng-GB'), 'en-gb');
+    assert.equal(books.bookLanguage(''), null);
+    // a place, then the disk goes away: nothing is forgotten
+    books.progress(owner, lib[0].id, { chapter: 0, pos: 0.5, percent: 50 });
+    const moved = path.join(dir, 'Books-away');
+    fs.renameSync(path.join(dir, 'Books'), moved);
+    fs.mkdirSync(path.join(dir, 'Books'));
+    const gone = await books.scan();
+    assert.match(gone.error, /empty or missing/);
+    assert.equal(books.library(owner).books.length, 3);
+    assert.equal(books.library(owner).reading.length, 1);
+    fs.rmSync(path.join(dir, 'Books'), { recursive: true });
+    fs.renameSync(moved, path.join(dir, 'Books'));
+    assert.equal((await books.scan()).error, null);
+    assert.equal(books.library(owner).reading[0].progress.percent, 50);
+    // half-written files from before a stop
+    fs.mkdirSync(path.join(dir, 'Books', '.incoming'));
+    const stale = path.join(dir, 'Books', '.incoming', 'a.part'), fresh = path.join(dir, 'Books', '.incoming', 'b.part');
+    fs.writeFileSync(stale, 'x'); fs.writeFileSync(fresh, 'y');
+    fs.utimesSync(stale, old - 86400, old - 86400);
+    books.clearLeftovers(path.join(dir, 'Books'));
+    assert.ok(!fs.existsSync(stale) && fs.existsSync(fresh));
+    // the waiting add: a book already on the server comes back at once; nobody without upload rights gets one
+    accounts.database().prepare("UPDATE books SET ol_id = 'OL1W' WHERE id = ?").run(lib[0].id);
+    const ebi = { id: accounts.accountFor('ebi@example.test').id, email: 'ebi@example.test' };
+    const r = await books.addFromCatalogueWaiting(ebi, 'OL1W', 'eng', 1000);
+    assert.equal(r.book.id, lib[0].id);
+    assert.equal(books.library(ebi).books.length, 1);
+    await assert.rejects(books.addFromCatalogueWaiting({ id: ebi.id, restricted: true }, 'OL1W', 'eng', 1000), (e) => e.status === 403);
+  } finally { process.env = keep; }
+});

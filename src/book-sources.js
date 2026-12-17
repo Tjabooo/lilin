@@ -267,15 +267,22 @@ export class PlanetEbookProvider extends IBookSourceAdapter {
     this.base = baseUrl;
     this.list = null; // { at, books }
   }
-  async catalogue() {
-    if (this.list && Date.now() - this.list.at < 24 * 3600e3) return this.list.books;
-    let r;
-    try { r = await fetch(`${this.base}/ebooks/`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }); }
-    catch { if (this.list) return this.list.books; throw fail(502, 'Planet eBook isn’t answering. Try again in a bit.'); }
-    if (!r.ok) { if (this.list) return this.list.books; throw fail(502, `Planet eBook answered ${r.status}.`); }
-    const books = parsePlanetEbookList(await r.text());
-    if (books.length) this.list = { at: Date.now(), books };
-    return books;
+  catalogue() {
+    if (this.list && Date.now() - this.list.at < 24 * 3600e3) return Promise.resolve(this.list.books);
+    // Down: said at once for a few minutes, not after another 20 s wait for every search of every book looked up.
+    if (this.down && Date.now() - this.down.at < 5 * 60e3) return this.list ? Promise.resolve(this.list.books) : Promise.reject(this.down.err);
+    this.asking ||= (async () => {
+      let r;
+      try { r = await fetch(`${this.base}/ebooks/`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }); }
+      catch { throw fail(502, 'Planet eBook isn’t answering. Try again in a bit.'); }
+      if (!r.ok) throw fail(502, `Planet eBook answered ${r.status}.`);
+      const books = parsePlanetEbookList(await r.text());
+      if (books.length) this.list = { at: Date.now(), books };
+      this.down = null;
+      return books;
+    })().catch((err) => { this.down = { at: Date.now(), err }; if (this.list) return this.list.books; throw err; })
+      .finally(() => { this.asking = null; });
+    return this.asking;
   }
   record(b) {
     return toBookRecord({ id: b.slug, title: b.title, authors: b.authors, download_url: `${this.base}/free-ebooks/${b.slug}.epub`, format: 'epub' });
@@ -383,15 +390,22 @@ export class GlobalGreyProvider extends IBookSourceAdapter {
     this.base = baseUrl;
     this.list = null; // { at, books }
   }
-  async catalogue() {
-    if (this.list && Date.now() - this.list.at < 24 * 3600e3) return this.list.books;
-    let r;
-    try { r = await fetch(`${this.base}/sitemap.xml`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }); }
-    catch { if (this.list) return this.list.books; throw fail(502, 'Global Grey isn’t answering. Try again in a bit.'); }
-    if (!r.ok) { if (this.list) return this.list.books; throw fail(502, `Global Grey answered ${r.status}.`); }
-    const books = parseGlobalGreySitemap(await r.text());
-    if (books.length) this.list = { at: Date.now(), books };
-    return books;
+  catalogue() {
+    if (this.list && Date.now() - this.list.at < 24 * 3600e3) return Promise.resolve(this.list.books);
+    // Down: said at once for a few minutes, not after another 20 s wait for every search of every book looked up.
+    if (this.down && Date.now() - this.down.at < 5 * 60e3) return this.list ? Promise.resolve(this.list.books) : Promise.reject(this.down.err);
+    this.asking ||= (async () => {
+      let r;
+      try { r = await fetch(`${this.base}/sitemap.xml`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) }); }
+      catch { throw fail(502, 'Global Grey isn’t answering. Try again in a bit.'); }
+      if (!r.ok) throw fail(502, `Global Grey answered ${r.status}.`);
+      const books = parseGlobalGreySitemap(await r.text());
+      if (books.length) this.list = { at: Date.now(), books };
+      this.down = null;
+      return books;
+    })().catch((err) => { this.down = { at: Date.now(), err }; if (this.list) return this.list.books; throw err; })
+      .finally(() => { this.asking = null; });
+    return this.asking;
   }
   record(b) {
     return toBookRecord({ id: b.slug, title: b.title, authors: b.authors, download_url: `${this.base}/ebooks/${b.slug}.epub`, format: 'epub' });
