@@ -8,7 +8,7 @@ import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { openZip, usableTitle } from '../src/book-files.js';
-import { uninvert } from '../src/book-catalogue.js';
+import { uninvert, titleCase } from '../src/book-catalogue.js';
 import { PlanetEbookProvider } from '../src/book-sources.js';
 
 function makeZip(files) {
@@ -66,6 +66,10 @@ test('page names are not titles; surname-first writers are turned around', () =>
   assert.equal(uninvert('King, Jr.'), 'King, Jr.');
   assert.equal(uninvert('Austen, Jane, 1775-1817'), 'Austen, Jane, 1775-1817');
   assert.equal(uninvert('Plato'), 'Plato');
+  assert.equal(titleCase('One hundred years of solitude'), 'One Hundred Years of Solitude');
+  assert.equal(titleCase('Harry Potter and the Chamber of Secrets'), 'Harry Potter and the Chamber of Secrets');
+  assert.equal(titleCase('Cien años de soledad'), 'Cien años de soledad', 'not English');
+  assert.equal(titleCase('It'), 'It');
 });
 
 test('a book source that is down is said at once, not after another timeout per search', async () => {

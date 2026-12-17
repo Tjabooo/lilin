@@ -152,7 +152,8 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
   // it's "Harry Potter and the Philosopher's Stone", not the US "Sorcerer's Stone" or "… (Harry Potter, #1)". A work
   // titled in another language ("L'étranger") still shows its English edition's title ("The Stranger").
   const bothEnglish = edTitle && workTitle && bare(edTitle) !== bare(workTitle) && (ed?.language || []).includes('eng') && englishTitle(workTitle) && englishTitle(edTitle);
-  const title = (edTitle && edTitle.toLowerCase() === workTitle.toLowerCase()) || namedForSeries || bothEnglish ? workTitle : edTitle || workTitle;
+  const picked = (edTitle && edTitle.toLowerCase() === workTitle.toLowerCase()) || namedForSeries || bothEnglish ? workTitle : edTitle || workTitle;
+  const title = titleCase(picked);
   const coverI = ed?.cover_i > 0 ? ed.cover_i : d?.cover_i;
   if (!id || !title) return null;
   const rating = Number(d.ratings_average);
@@ -176,6 +177,15 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
     seriesKey: Array.isArray(d.series_key) && /^OL\d+L$/.test(d.series_key[0]) ? d.series_key[0] : null,
     seriesPos,
   };
+}
+
+// A library catalogue's sentence case for an English title ("One hundred years of solitude", 12-17) in the capitals a
+// cover has. Only a title with no capital after its first letter, three words or more, in English words.
+const SMALL = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'from', 'in', 'into', 'nor', 'of', 'on', 'or', 'the', 'to', 'with']);
+export function titleCase(t) {
+  const words = String(t || '').split(' ');
+  if (words.length < 3 || !/^\p{Lu}/u.test(t) || /.\p{Lu}/u.test(t.slice(1).replace(/^\S*/, '')) || !englishTitle(t)) return t;
+  return words.map((w, i) => (i && SMALL.has(w) && !/[:.!?]$/.test(words[i - 1]) ? w : w.replace(/^(\P{L}*)(\p{Ll})/u, (_, pre, c) => pre + c.toUpperCase()))).join(' ');
 }
 
 // Words for matching: lower case, no accents or punctuation.
@@ -675,7 +685,11 @@ export function details(id, lang = 'any') {
     // The works it holds, from the work's own title too (in English the card can say only "White Nights").
     // …or from the edition the work first came out as ("White Nights / Bobock", Penguin 2016; the work says "White Nights").
     const first = card.year ? await cached(`editions|${id}`, 24 * HOUR, () => getJson(`${urls().base}/works/${id}/editions.json?limit=100`))
-      .then((d) => (d?.entries || []).filter((e) => Number(String(e.publish_date || '').match(/\b\d{4}\b/)?.[0]) === card.year).map((e) => e.title)).catch(() => []) : [];
+      .then((d) => (d?.entries || []).filter((e) => Number(String(e.publish_date || '').match(/\b\d{4}\b/)?.[0]) === card.year)
+        // …in the language read: a Spanish "Eso / It" isn't It holding two works (12-17: every copy of It was refused for
+        // not having "Eso" in it).
+        .filter((e) => !(e.languages || []).length || (e.languages || []).some((l) => String(l?.key || '') === `/languages/${lang === 'any' ? 'eng' : lang}`))
+        .map((e) => e.title)).catch(() => []) : [];
     const pieces = [w.title, card.title, card.workTitle, ...first].map(titlePieces).find((x) => x.length) || [];
     return { ...card, pieces, description: lang === 'any' || lang === 'eng' ? englishBlurb(about) : about, subjects, seriesBooks: series };
   });
