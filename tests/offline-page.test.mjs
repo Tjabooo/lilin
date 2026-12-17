@@ -141,9 +141,15 @@ test("closed mode: the stand-in says kind closed and carries the Swedish note", 
   const server = createServer({ note: opts.note, noteSv: opts.noteSv, closed: true });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
-    const res = await fetch(`http://127.0.0.1:${server.address().port}/title/5`);
-    assert.equal(res.status, 503);
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const res = await fetch(`${base}/title/5`);
+    assert.equal(res.status, 403); // not a 503: old service workers would swap it for their maintenance page
     assert.equal(res.headers.get("x-lilin-closed"), "1");
+    // An old maintenance page polling with ?t= is told to reload; TV apps (no ?t=) keep the 503.
+    assert.equal((await fetch(`${base}/api/health?t=1`)).status, 403);
+    const tv = await fetch(`${base}/api/health`);
+    assert.equal(tv.status, 503);
+    assert.equal((await tv.json()).kind, "closed");
     const text = await res.text();
     assert.match(text, /<p lang="en">Disk died<\/p>/);
     assert.match(text, /<p lang="sv" hidden>Disken dog<\/p>/);

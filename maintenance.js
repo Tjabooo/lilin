@@ -21,7 +21,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { APP_DIR } from './src/env.js';
 import { DATA_DIR } from './src/paths.js';
-import { closedPage, visitorLang } from './src/owners-only.js';
+import { closedPage, visitorLang, CLOSED_STATUS, stalePagePoll } from './src/owners-only.js';
 import { createClosedNotify } from './src/closed-notify.js';
 
 const UNIT = 'lilin.service';
@@ -96,13 +96,13 @@ export function createServer({ note = '', noteSv = '', closed = false, until = n
     }
     if (closed && url.pathname === '/api/closed/notify') { signups.handle(req, res); return; }
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/c/')) {
-      res.writeHead(503, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(closed && stalePagePoll(url) ? CLOSED_STATUS : 503, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(req.method === 'HEAD' ? undefined : body);
       return;
     }
     if (closed) {
       fs.readFile(path.join(publicDir, 'closed.html'), 'utf8', (err, data) => {
-        res.writeHead(503, { ...head, 'X-Lilin-Closed': '1', 'Content-Type': 'text/html; charset=utf-8' });
+        res.writeHead(CLOSED_STATUS, { ...head, 'X-Lilin-Closed': '1', 'Content-Type': 'text/html; charset=utf-8' });
         const lang = visitorLang(req);
         res.end(req.method === 'HEAD' ? undefined : (err ? String((lang === 'sv' && noteSv) || note || '') : closedPage(data, { note, note_sv: noteSv }, lang)));
       });

@@ -31,6 +31,14 @@ export function closedPage(html, { note = '', note_sv: noteSv = '' } = {}, lang 
 // (the app shell and the maintenance page's font and icons; no media).
 // With { everyone: true } in the flag file (maintenance.js owners --everyone) owners are refused too and sign-in
 // is shut: only static files stay reachable, so the closed page can load its font and icons.
+// The closed page goes out as a 403, not a 503: service workers from before the closed page (sw.js, every version
+// until lilin-offline-v4) swap any 503 page load for their cached maintenance page, which has no Swedish note.
+// A 403 passes through every one of them. /api/* keeps its 503 {"status":"maintenance"} (TV apps read it).
+export const CLOSED_STATUS = 403;
+// A maintenance page already open from such a worker polls /api/health?t=… and reloads on a 403: while Lilin is
+// closed it gets one, reloads, and lands on the closed page. (tv-rs/host.js asks without ?t= and keeps its 503.)
+export const stalePagePoll = (url) => url.pathname === '/api/health' && url.searchParams.has('t');
+
 export function openPath(p, everyone = false) {
   if (!everyone && (p === '/signin' || p.startsWith('/api/auth/'))) return true;
   if (!everyone && (/^\/c\/(oidc|qr)\//.test(p) || /^\/c\/icons\/[\w-]+\.png$/.test(p) || p === '/c/favicon.svg')) return true;
@@ -72,13 +80,13 @@ export function createOwnersOnly({ file, publicDir, notify = null }) {
       const body = JSON.stringify({ status: 'maintenance', kind: s.kind === 'closed' ? 'closed' : 'maintenance', note: s.note || '', note_sv: s.note_sv || '', until: s.until || null, since: s.since || null });
       const head = headers(s);
       if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/play/') || url.pathname.startsWith('/c/') || req.method !== 'GET') {
-        res.writeHead(503, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(s.kind === 'closed' && stalePagePoll(url) ? CLOSED_STATUS : 503, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(req.method === 'HEAD' ? undefined : body);
         return true;
       }
       if (s.kind === 'closed') {
         fs.readFile(path.join(publicDir, 'closed.html'), 'utf8', (err, data) => {
-          res.writeHead(503, { ...head, 'X-Lilin-Closed': '1', 'Content-Type': 'text/html; charset=utf-8' });
+          res.writeHead(CLOSED_STATUS, { ...head, 'X-Lilin-Closed': '1', 'Content-Type': 'text/html; charset=utf-8' });
           const lang = visitorLang(req);
           res.end(err ? String((lang === 'sv' && s.note_sv) || s.note || '') : closedPage(data, s, lang));
         });
