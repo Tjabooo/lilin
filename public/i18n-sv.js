@@ -4814,4 +4814,6 @@ export default {
   "What looks wrong? (optional)": "Vad ser fel ut? (frivilligt)",
   "Yellow": "Gul",
   "You start again from the beginning, and it leaves this year’s finished books. Highlights and bookmarks stay.": "Du börjar om från början och boken försvinner från årets utlästa. Markeringar och bokmärken finns kvar.",
+  // Books reader, sweep (2026-12-17)
+  "You read further on another device ({0}). Go there": "Du har läst längre på en annan enhet ({0}). Gå dit",
 };

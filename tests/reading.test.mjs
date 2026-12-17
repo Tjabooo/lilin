@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { streakOf, sensesFrom, translationsFrom, mentions, cleanMark, langCode } from '../src/reading.js';
-import { nextWpm, minutesLeft, sentencesOf, looksLikeName, lang2, warmHour, WPM_DEFAULT, contrastOf } from '../public/book-reader.js';
+import { nextWpm, minutesLeft, sentencesOf, looksLikeName, lang2, warmHour, WPM_DEFAULT, contrastOf, resolveHref } from '../public/book-reader.js';
 import { panelsFromLum } from '../public/manga.js';
 
 test('streaks: days in a row up to today (or yesterday), and the longest run', () => {
@@ -86,4 +86,11 @@ test('contrastOf: WCAG ratios for the text on the reader accent', () => {
   // a light green accent: black reads on it, white doesn't (PHASE LOCK's dark papers)
   const green = [163, 230, 53];
   assert.ok(contrastOf(green, [20, 17, 20]) > 4.5 && contrastOf(green, [255, 255, 255]) < 2);
+});
+
+test('resolveHref: split chapters ("<path>~n") resolve like any other path', () => {
+  assert.deepEqual(resolveHref('OEBPS/Text/ch02.xhtml~3', '../Images/a b.jpg'), { path: 'OEBPS/Images/a b.jpg', frag: null });
+  assert.deepEqual(resolveHref('OEBPS/Text/ch02.xhtml~3', 'ch02.xhtml~4#x'), { path: 'OEBPS/Text/ch02.xhtml~4', frag: 'x' });
+  assert.deepEqual(resolveHref('OEBPS/Text/ch02.xhtml~3', '#n1'), { path: 'OEBPS/Text/ch02.xhtml~3', frag: 'n1' });
+  assert.deepEqual(resolveHref('Text/c~1.xhtml~2', 'c~1.xhtml#q'), { path: 'Text/c~1.xhtml', frag: 'q' });
 });

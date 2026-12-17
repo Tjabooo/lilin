@@ -325,11 +325,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   const pop = h('div', { class: 'bk-pop', hidden: true, role: 'dialog', 'aria-label': T('Selection') });
   const ttsEl = h('div', { class: 'bk-tts', hidden: true });
   const backEl = h('div', { class: 'bk-r-return', hidden: true });
+  const aheadEl = h('div', { class: 'bk-r-ahead', hidden: true, role: 'status' });
   // Bookmarks: the ribbon on a bookmarked page, and the corner you tap to add or take one away.
   const ribbon = h('button', { type: 'button', class: 'bk-ribbon', 'aria-label': T('Bookmark this page (B)'), 'aria-pressed': 'false', title: T('Bookmark this page (B)'), onclick: () => toggleBookmark() }, svg('mark'));
   const dimEl = h('div', { class: 'bk-dim', 'aria-hidden': 'true' });
   frame.append(page);
-  el.append(barEl, body, ribbon, status, backEl, ttsEl, panelEl, pop, pctEl, dimEl);
+  el.append(barEl, body, ribbon, status, backEl, aheadEl, ttsEl, panelEl, pop, pctEl, dimEl);
 
   // ---------- look ----------
   const apply = () => {
@@ -466,11 +467,42 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   // Offline (a train, a tunnel), the place can't be sent: it waits on this device and goes once the connection is
   // back, or the next time the book opens here (unless a newer place came from another device meanwhile).
   const UNSENT_KEY = `lilin:books:unsent:${book.id}`;
+  // base: the place's `at` as this device last loaded or saved it. A save on an older base (this phone left open on
+  // chapter 3 while the laptop read on to chapter 9) is refused by the server, which answers with the newer place: that
+  // becomes an offer to go there, never a jump under someone's eyes. Either way its `at` is the next base, so reading on
+  // here saves from then on.
+  let base = null;
+  const sent = []; // the last places this device sent (a refusal naming one of them is our own earlier save racing)
+  const placeKey = (q) => `${q?.chapter}:${q?.offset ?? ''}`;
   function sendPlace(p) {
-    return api(`/api/books/${book.id}/progress`, { ...jsonPost(p), keepalive: true })
-      .then(() => { try { localStorage.removeItem(UNSENT_KEY); } catch {} })
+    sent.push(placeKey(p)); if (sent.length > 6) sent.shift();
+    return api(`/api/books/${book.id}/progress`, { ...jsonPost({ ...p, ...(base != null ? { base } : {}) }), keepalive: true })
+      .then((r) => {
+        try { localStorage.removeItem(UNSENT_KEY); } catch {}
+        if (Number.isFinite(r?.at)) base = Math.max(base ?? 0, r.at);
+        if (r?.stale && r.progress) {
+          if (sent.includes(placeKey(r.progress))) { if (!closed && ch) { lastSaved = ''; save(true); } } // our own: send this place again
+          else if (!closed) offerAhead(r.progress);
+        }
+        if (r?.shelved && !closed) toast(T('Added to your library'));
+      })
       .catch((e) => { if (e?.offline) ls.set(UNSENT_KEY, JSON.stringify({ ...p, t: Date.now() })); });
   }
+  // "You read further on another device": a chip under the bar for half a minute, Go there or ×.
+  let aheadTimer = null;
+  function offerAhead(q) {
+    if (!d || !Number.isInteger(q.chapter) || q.done) return;
+    const num = chapterMap?.bySection[q.chapter];
+    const where = `${num != null ? T('Ch {0}', num) : chapterLabelOf(chapterName(q.chapter))} · ${T('{0} % of the book', Math.round(q.percent || 0))}`;
+    clearTimeout(aheadTimer);
+    aheadEl.replaceChildren(
+      h('button', { type: 'button', class: 'chip', onclick: () => { hideAhead(); rememberPlace(); go(q.chapter, { offset: Number.isInteger(q.offset) ? q.offset : null, pos: q.pos || 0, jumped: true }); } },
+        T('You read further on another device ({0}). Go there', where)),
+      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Dismiss'), onclick: () => hideAhead() }, svg('x')));
+    aheadEl.hidden = false;
+    aheadTimer = setTimeout(hideAhead, 30000);
+  }
+  function hideAhead() { clearTimeout(aheadTimer); aheadEl.hidden = true; aheadEl.replaceChildren(); }
   const unsent = () => { const u = parse(UNSENT_KEY); return u && Number.isInteger(u.chapter) ? u : null; };
   const onOnline = () => {
     if (closed) return;
@@ -1857,6 +1889,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (!d.chapters.length) { body.replaceChildren(page); page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, T('Lilin couldn’t read this file. Download it to open it elsewhere.')))); return; }
     chapterMap = chapterPositions(d);
     let p = d.progress;
+    base = Number.isFinite(p?.at) ? p.at : null;
     // a place saved here while offline that the server never got (and nothing newer since): that's where to open
     const u = unsent();
     if (u && !at) {
@@ -1878,7 +1911,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
 
   function dispose() {
     ttsStop();
-    clearTimeout(saveTimer); clearTimeout(backTimer); clearTimeout(hereTimer);
+    clearTimeout(saveTimer); clearTimeout(backTimer); clearTimeout(hereTimer); clearTimeout(aheadTimer);
     clearInterval(tick); clearInterval(warmTimer);
     document.removeEventListener('keydown', keys, true);
     document.removeEventListener('visibilitychange', leave);

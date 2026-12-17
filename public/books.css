@@ -801,6 +801,14 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 }
 .bk-r-return { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 48px); }
 .bk-r-return[hidden] { display: none; }
+/* "You read further on another device": under the bar, a chip and its × (book-reader.js offerAhead) */
+.bk-r-ahead { position: absolute; z-index: 4; top: calc(var(--safe-top) + 66px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px);
+  display: flex; align-items: center; gap: 2px; padding: 3px 3px 3px 4px; border-radius: 999px; background: var(--bk-chrome); border: 1px solid var(--bk-line);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .25); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: bk-sheet-in var(--d-2) var(--ease-out); }
+.bk-r-ahead[hidden] { display: none; }
+.bk-reader[role] .bk-r-ahead .chip { min-width: 0; white-space: normal; text-align: left; color: var(--bk-fg); background-color: transparent; border-color: transparent; }
+.bk-r-ahead .bk-r-btn { width: 36px; height: 36px; }
+.bk-r-ahead .bk-r-btn svg { width: 18px; height: 18px; }
 .bk-r-return .chip { gap: 6px; background: var(--bk-chrome); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .bk-tts {
   position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 42px); max-width: calc(100% - 16px);
