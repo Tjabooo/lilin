@@ -1,5 +1,32 @@
 [
 {
+  "id": "2026-12-17-books",
+  "date": "2026-12-17",
+  "title": "Books, checked from end to end",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Your page stays put",
+      "text": "Turning your phone, Safari's address bar sliding away or changing the text size no longer moves you back a page. Pages you read without a connection are saved and sent once you're back online, and if you've read further on another device, the reader offers to take you there instead of losing your place."
+    },
+    {
+      "kind": "improved",
+      "title": "Better copies, real chapters",
+      "text": "When Lilin fetches a book it now checks the copy first: missing pictures, sentences broken across lines and one-chapter blobs send it on to a better copy. Books that arrive as one huge file are split into their real chapters, chapter titles in converted books read as proper headings, and Contents shows the right numbers. The Hunger Games has been swapped for a clean copy. If only a rough copy exists anywhere, its page says so."
+    },
+    {
+      "kind": "improved",
+      "title": "Discover keeps working",
+      "text": "If Open Library is down, Discover shows the pages it already knows and searches Google Books instead of giving an error. Slow books no longer end in an error while they're still on their way, a failed search for a copy gets a Try again button, and classics in Swedish are found."
+    },
+    {
+      "kind": "fix",
+      "title": "Smaller fixes in Books",
+      "text": "Everything you tap in Books is thumb-sized on phones, buttons read clearly in every design and paper colour, broken pictures and blank last pages are gone, removing a book from a series no longer closes the page behind it, the language switch on collections works, and the library filter box stays put while you type."
+    }
+  ]
+},
+{
   "id": "2026-12-16-friends",
   "date": "2026-12-16",
   "title": "A Friends tab",

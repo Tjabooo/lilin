@@ -1,4 +1,25 @@
 {
+  "2026-12-17-books": {
+    "title": "Böcker, genomgånget från början till slut",
+    "items": {
+      "Your page stays put": {
+        "title": "Din sida stannar kvar",
+        "text": "Att vrida telefonen, att Safaris adressfält glider undan eller att ändra textstorleken flyttar dig inte längre tillbaka en sida. Sidor du läser utan uppkoppling sparas och skickas när du är uppkopplad igen, och har du läst längre på en annan enhet erbjuder läsaren att ta dig dit i stället för att tappa din plats."
+      },
+      "Better copies, real chapters": {
+        "title": "Bättre kopior, riktiga kapitel",
+        "text": "När Lilin hämtar en bok kontrolleras kopian först: saknade bilder, meningar som bryts mitt i och böcker som är ett enda jättekapitel gör att den letar vidare efter en bättre kopia. Böcker som kommer som en enda stor fil delas upp i sina riktiga kapitel, kapitelrubriker i konverterade böcker ser ut som riktiga rubriker och Innehåll visar rätt nummer. Hungerspelen har bytts mot en ren kopia. Finns bara en sämre kopia någonstans står det på bokens sida."
+      },
+      "Discover keeps working": {
+        "title": "Upptäck fortsätter fungera",
+        "text": "Om Open Library ligger nere visar Upptäck sidorna den redan känner till och söker i Google Books i stället för att visa ett fel. Långsamma böcker slutar inte längre med ett fel medan de fortfarande är på väg, en misslyckad sökning efter en kopia får en Försök igen-knapp och klassiker på svenska hittas."
+      },
+      "Smaller fixes in Books": {
+        "title": "Mindre fixar i Böcker",
+        "text": "Allt du trycker på i Böcker är tumstort på telefoner, knappar syns tydligt i alla designer och pappersfärger, trasiga bilder och tomma sista sidor är borta, att ta bort en bok ur en serie stänger inte längre sidan bakom, språkvalet på samlingar fungerar och filterrutan i biblioteket stannar kvar medan du skriver."
+      }
+    }
+  },
   "2026-12-16-friends": {
     "title": "En Vänner-flik",
     "items": {
