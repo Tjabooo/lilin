@@ -234,3 +234,13 @@ test('a centred column broken at every printed line is joined; a centred poem ke
   const poem = '<p style="text-align: center">The woods are lovely, dark and deep,<br/>But I have promises to keep,<br/>And miles to go before I sleep,<br/>And miles to go before I sleep.</p>';
   assert.equal(cleanChapter(body + poem).match(/<br\/>/g).length, 3);
 });
+
+test('a short title-case line under a bare chapter number is the chapter\'s name', () => {
+  const prose = '<p>My dad put down the evening paper and looked at me for a long time before he said anything about it at all.</p>'.repeat(4);
+  assert.match(cleanChapter(`<h2>CHAPTER TWO</h2><p>Lesson One: The Rich Don’t Work For Money</p>${prose}`), /<h3>Lesson One: The Rich Don’t Work For Money<\/h3>/);
+  assert.match(cleanChapter(`<h2>Chapter 2</h2><p>The Worst Birthday</p>${prose}`), /<h3>The Worst Birthday<\/h3>/);
+  // not under a heading that isn't a number, not a sentence, not dialogue
+  assert.match(cleanChapter(`<h2>INTRODUCTION</h2><p>There Is a Need</p>${prose}`), /<p>There Is a Need<\/p>/);
+  assert.match(cleanChapter(`<h2>Chapter 2</h2><p>“Where Are You Going”</p>${prose}`), /<p>“Where Are You Going”<\/p>/);
+  assert.match(cleanChapter(`<h2>Chapter 2</h2><p>It was a cold and windy night in the town</p>${prose}`), /<p>It was a cold/);
+});

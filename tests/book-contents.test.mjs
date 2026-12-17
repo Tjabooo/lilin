@@ -108,3 +108,8 @@ test('"Law 1: …" rows use the law\'s number; publication info is back matter',
   const catcher = contentsKinds(['Chapter 1', 'Chapter 2', 'Chapter 3', 'Publication Info', 'Version Info']);
   assert.deepEqual(catcher.slice(3).map((k) => k.kind), ['extra', 'extra']);
 });
+
+test('chapters numbered in words ("CHAPTER SEVENTEEN") get their numbers', () => {
+  const k = contentsKinds(['INTRODUCTION', 'CHAPTER ONE', 'CHAPTER TWO', 'CHAPTER THREE: The Third', 'CHAPTER SEVENTEEN', 'Chapter Twenty-One']);
+  assert.deepEqual(k.map((x) => [x.kind, x.n, x.title]), [['named', null, 'INTRODUCTION'], ['ch', 1, 'Chapter 1'], ['ch', 2, 'Chapter 2'], ['ch', 3, 'The Third'], ['ch', 17, 'Chapter 17'], ['ch', 21, 'Chapter 21']]);
+});

@@ -260,10 +260,16 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   // sentence end, in capitals or matching the contents label, right after a heading that opens the chapter → <h3>,
   // so it reads as the heading's second line instead of a stray first paragraph.
   const opener = items.find((x) => x.kind !== 'empty');
+  // (or, under a bare chapter number, a short line in title case: "CHAPTER TWO" / "Lesson One: The Rich Don’t Work For
+  // Money"; a question mark may end it, a quote may not open it)
+  const titleLine = (t) => {
+    const ws = t.split(/\s+/), big = ws.filter((w) => /^\p{L}{4,}/u.test(w));
+    return ws.length >= 2 && ws.length <= 10 && !/^["“‘'(]/.test(t) && !/[.,;:!…"”’]$/.test(t) && big.length && big.filter((w) => /^\p{Lu}/u.test(w)).length >= big.length * 0.75;
+  };
   // (a title line found above counts as the heading when it's a number: "CHAPTER TWO" / "THE VANISHING GLASS")
   const sub = (opener?.kind === 'head' || (opener?.kind === 'title' && numberLine.test(opener.text))) && items.slice(items.indexOf(opener) + 1).find((x) => x.kind !== 'empty');
   if (!set && sub?.kind === 'text' && sub.tag.toLowerCase() === 'p' && sub.text.length <= 80 && !/[.,;:!?…"”’]$/.test(sub.text)
-    && !textOf(s.slice(opener.end, sub.start)) && !/<(?:table|tr|td|th|ul|ol|li|blockquote|figure)\b/i.test(s.slice(opener.end, sub.start)) && !/\d{5}|isbn|copyright|©/i.test(sub.text) && (shoutyLine(sub.text) || (label && norm(sub.text) === norm(label) && norm(label) !== norm(opener.text)))) {
+    && !textOf(s.slice(opener.end, sub.start)) && !/<(?:table|tr|td|th|ul|ol|li|blockquote|figure)\b/i.test(s.slice(opener.end, sub.start)) && !/\d{5}|isbn|copyright|©/i.test(sub.text) && (shoutyLine(sub.text) || (label && norm(sub.text) === norm(label) && norm(label) !== norm(opener.text)) || (numberLine.test(opener.text) && titleLine(sub.text)))) {
     sub.kind = 'head';
     edits.push([sub.start, sub.end, `<h3>${s.slice(sub.start + sub.open.length, sub.innerEnd).trim()}</h3>`]);
   }

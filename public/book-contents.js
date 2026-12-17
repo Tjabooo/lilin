@@ -10,6 +10,9 @@ const EXTRA_RE = /^(?:cover|front ?cover|title(?: page)?|half[- ]title|copyright
 const NAMED_RE = /^(?:prologue|epilogue|foreword|preface|introduction|conclusion|afterword|postscript|interlude|appendix|author['’]?s note|translator['’]?s (?:introduction|note|preface)|editor['’]?s (?:introduction|note|preface)|a note .*|coda|prolog|epilog|förord|efterord|inledning|slutord)\b/i;
 const PART_RE = /^(?:part|book|volume|act|del|bok)\s+(?:[ivxlc]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|ett|två|tre|fyra|fem)\b/i;
 const roman = (r) => { const v = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 }; let t = 0; const s = r.toLowerCase(); for (let i = 0; i < s.length; i++) { const a = v[s[i]], b = v[s[i + 1]] || 0; t += a < b ? -a : a; } return t; };
+const ONES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50 };
+const wordNumber = (w) => { const [a, b] = w.toLowerCase().split(/[- ]/); return TENS[a] ? TENS[a] + (b ? ONES.indexOf(b) + 1 : 0) : ONES.indexOf(a) + 1; };
 // "Chapter 7: The Long Night" / "CHAPTER IV" / "12. Title" / "3" / "Law 1: Never Outshine the Master" → { n, rest }
 function ownNumber(label) {
   const m = label.match(/^(?:chapter|kapitel|ch\.?|law|rule|lesson|principle)\s+(\d{1,4}|[ivxlc]{1,8})\b\s*[:.\-–—]?\s*(.*)$/i) || label.match(/^(\d{1,4})(?:\s*[:.\-–—)]\s*(.+)|\s*)$/);
@@ -18,9 +21,11 @@ function ownNumber(label) {
   const loose = !m && label.match(/^(\d{1,3})\s+(["“'‘A-ZÅÄÖ].+)$/);
   // A bare Roman numeral ("IV"): The Stranger's chapters are only that.
   const bare = !m && !loose && /^(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})\.?$/i.test(label) && label.match(/^([ivxlc]{1,8})\.?$/i);
-  const x = m || loose || bare;
+  // "CHAPTER ONE", "Chapter Twenty-Three: Title": the number in words
+  const worded = !m && !loose && !bare && label.match(/^(?:chapter|law|lesson|principle)\s+((?:twenty|thirty|forty|fifty)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\b\s*[:.\-–—]?\s*(.*)$/i);
+  const x = m || loose || bare || worded;
   if (!x) return null;
-  const n = /^\d+$/.test(x[1]) ? Number(x[1]) : roman(x[1]);
+  const n = worded ? wordNumber(x[1]) : /^\d+$/.test(x[1]) ? Number(x[1]) : roman(x[1]);
   return n > 0 ? { n, rest: (x[2] || '').trim(), loose: Boolean(loose) } : null;
 }
 // Each entry is a label, or { label, depth, role, words, chapter, frag, split } from the server: how deep the book
