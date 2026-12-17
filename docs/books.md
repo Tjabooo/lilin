@@ -123,6 +123,16 @@ catalogue gets the reading language as `?lang=sv` on `/search`; it may ignore it
 for files in the folder come from the EPUB's own series metadata (calibre or EPUB 3), a "(Series, #2)" title, or
 Open Library (`BOOKS_LOOKUP`).
 
+Every downloaded copy is read before it goes into the library (`src/book-check.js`): it has to be the book (title,
+writer, ISBN, length, language), and it should be well made. A copy that is the book but carelessly converted (3 or
+more of its pictures missing, a 60 000-word page in a book of three files or fewer, a contents list of two entries
+or fewer in a 30 000-word book, paragraphs cut off mid-sentence at page ends, printed line-end hyphens like
+"three- story", characters lost in conversion) or far shorter than a copy already seen (one volume, an excerpt) is
+set aside while the next copy, and the next source, is tried. When nothing better turns up, the one with the fewest
+problems is kept anyway: the log says `kept … as a last resort: …` and the library card carries `poorCopy` (the
+reason). Refusals are remembered in `book_rejects` (by source id and by the file's SHA-1, for that book and reading
+language), so a copy that was another book isn't fetched again and a poor one is tried last.
+
 ## Settings
 
 | Variable | Default | What it does |
@@ -192,7 +202,22 @@ Finding a copy and downloading it can take minutes (a slow mirror), longer than 
 `202 { "pending": true }` once that time is up while the work carries on; asking again with the same book joins it
 and gets the result (or the error) when it's done. Without `wait` they answer when they're done.
 
+`{id}/progress` also takes `base`: the place's `at` as this device last loaded it (`progress.at` from `/api/books/{id}`,
+then the `at` of each save's answer). When the stored place is newer (another device read on), the save is refused
+with `200 { "ok": false, "stale": true, "at", "progress" }` (the stored place; a `finished: true` still counts) and
+the page can offer to jump there. Without `base` a save always wins, as before. Each answer carries `at` for the next
+save, and `shelved: true` when reading past the opening (another chapter, or 2 %) put the book on the reader's shelf
+(a book opened from Activity or a friend's shelf).
+
 ## Reading (book-reader.js, src/reading.js)
+
+A file holding many chapters (Planet eBook's 1984: all 26 contents entries in one 100 000-word file) is read as
+those chapters: files of 40 000 words or more are cut where the book's own contents points into them, else at their
+chapter headings ("Chapter 3", "III", "Part Two"; three or more), pieces under 600 words joining the next
+(`splitEpub` in `src/book-files.js`). Piece 0 keeps the file's path, the others are `<path>~<n>`; links into the
+file are pointed at the piece holding their target, and chapter answers keep the real file as `base` for pictures.
+Places, bookmarks and highlights count chapters, so a book is cut only if nobody has any of them in it when it first
+opens (`books.split`: 1 cut, 0 kept whole); that decision then stays. The copy checks always weigh the file as it came.
 
 The reader turns pages by default (CSS columns, a spread of two on a wide landscape screen; tap the sides or swipe)
 and can scroll instead (Aa → Reading). Around the text:
