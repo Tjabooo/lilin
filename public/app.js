@@ -763,7 +763,8 @@ function markShowSeen(tmdbId) {
 
 // A small menu behind a ⋯ button (a <details>, so it works without script tricks); closes on outside clicks and Escape.
 function rowMenu(label, items) {
-  const summary = h('summary', { class: 'row-more-btn', 'aria-label': label, title: label }, icon('more'));
+  // The summary is a 44 px tap area; the visible ⋯ is the span inside it (ebi 12-17: every ⋯ the same).
+  const summary = h('summary', { class: 'hit44 row-more-hit', 'aria-label': label, title: label }, h('span', { class: 'row-more-btn', 'aria-hidden': 'true' }, icon('more')));
   const menu = h('details', { class: 'row-more' }, summary, h('div', { class: 'row-menu' },
     items.filter(Boolean).map(([ic, text, run, cls]) => h('button', { type: 'button', class: `row-menu-item ${cls || ''}`.trim(), onclick: (e) => {
       e.stopPropagation();
@@ -2396,7 +2397,7 @@ function downloadRow(e) {
     h('button', { type: 'button', class: 'rn-open', 'data-library-focus': `dl-${e.key}`, onclick: (ev) => openUnifiedTitle(row._entry, ev.currentTarget) },
       h('span', { class: 'rn-thumb' }), h('span', { class: 'rn-text' }, h('strong', { class: 'rn-title' }), h('span', { class: 'rn-sub' }))),
     h('b', { class: 'rn-pct', 'aria-hidden': 'true' }),
-    h('button', { type: 'button', class: 'icon-btn rn-more', 'data-library-focus': `dl-more-${e.key}`, onclick: (ev) => openTransferDetails(row._entry, ev.currentTarget) }, icon('more')),
+    h('button', { type: 'button', class: 'hit44 rn-more', 'data-library-focus': `dl-more-${e.key}`, onclick: (ev) => openTransferDetails(row._entry, ev.currentTarget) }, h('span', { class: 'icon-btn rn-more-face', 'aria-hidden': 'true' }, icon('more'))),
     h('span', { class: 'rn-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')));
   return row;
 }
@@ -2518,7 +2519,7 @@ function continueCard(f, progress) {
   if (progress) art.append(h('span', { class: 'poster-progress', 'aria-label': T('{0}% watched', Math.round(pct)) }, h('i', { style: `width:${pct}%` })));
   if (progress?.time > 20 && f.id) stoppedFrame(f.id, progress.time, art);
   return dozeUI.note(h('li', { class: `continue-card${progress ? '' : ' is-up-next'}` }, // doze: "You may have fallen asleep in…" under the card
-    h('button', { type: 'button', class: 'continue-more', 'aria-label': T('More for {0}', name), title: T('More'), onclick: (e) => openContinueMenu(f, progress, name, e.currentTarget) }, icon('more')),
+    h('button', { type: 'button', class: 'hit44 continue-hit', 'aria-label': T('More for {0}', name), title: T('More'), onclick: (e) => openContinueMenu(f, progress, name, e.currentTarget) }, h('span', { class: 'continue-more', 'aria-hidden': 'true' }, icon('more'))),
     h('button', { type: 'button', class: 'title-card', 'data-library-focus': `play-${f.id || f.key}`, onclick: () => openPlayer(f.playNow ? f : libraryFile(f)) },
       art, h('div', { class: 'name' }, h('span', { class: 'continue-title', title: T('Details'),
         // The name opens the title page instead of playing (the rest of the card still resumes).

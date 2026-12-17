@@ -1279,14 +1279,15 @@ html.has-vt .view { animation: none; }
 
 /* ⋯ menus on rows: the less common actions, with words */
 .row-more { position: relative; flex: none; }
-.row-more > summary {
-  list-style: none; width: 42px; height: 42px; display: grid; place-items: center; cursor: pointer;
+.row-more > summary { list-style: none; --face: 42px; }
+.row-more > summary > .row-more-btn {
+  width: 42px; height: 42px; display: grid; place-items: center;
   color: var(--text); background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 50%;
   transition: background-color var(--d-1), color var(--d-1);
 }
 .row-more > summary::-webkit-details-marker { display: none; }
 .row-more > summary svg { width: 20px; height: 20px; }
-.row-more[open] > summary { color: var(--velvet); background: var(--paper); }
+.row-more[open] > summary > .row-more-btn { color: var(--velvet); background: var(--paper); }
 .row-menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 230px; padding: 6px;
   background: var(--surface-solid-glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
@@ -3230,7 +3231,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .rn-title { font-size: 14.5px; font-weight: 700; }
 .rn-sub { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .rn-chip { flex: none; min-height: 36px; }
-.rn-hide, .rn-more { flex: none; width: 36px; height: 36px; }
+.rn-hide, .rn-more-face { flex: none; width: 36px; height: 36px; }
+.rn-more { --face: 36px; }
 .rn-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--surface-2); }
 .rn-bar i { display: block; height: 100%; background: var(--bulb); }
 .rn-row.is-paused .rn-bar i { background: var(--dust); }
@@ -3358,6 +3360,25 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 }
 .continue-more svg { width: 18px; height: 18px; }
 .continue-more:active { transform: scale(.92); }
+
+/* ⋯ buttons (ebi 12-17): the button is a 44 px see-through square, the ⋯ you see (--face) sits in its middle, and
+   negative margins keep the layout as if it were the ⋯'s own size. The look stays on the inner span, so skins that cut
+   the corners with clip-path (which also cuts the tap area) still get a full 44 px tap. */
+.hit44 {
+  --face: 32px; position: relative; flex: none; display: inline-grid; place-items: center; box-sizing: border-box;
+  width: 44px; height: 44px; margin: calc((var(--face-h, var(--face)) - 44px) / 2) calc((var(--face-w, var(--face)) - 44px) / 2);
+  padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; clip-path: none; color: inherit; font: inherit;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+summary.hit44 { list-style: none; }
+summary.hit44::-webkit-details-marker { display: none; }
+.hit44 > * { pointer-events: none; }
+.hit44:active > * { transform: scale(.92); }
+.hit44:focus-visible { outline: none; }
+.hit44:focus-visible > * { outline: 2px solid var(--text); outline-offset: 1px; }
+/* Continue watching/reading: the ⋯ sits in the card's corner where it always did */
+.continue-hit { position: absolute; top: 7px; right: 7px; z-index: 3; }
+.hit44 > .continue-more { position: static; }
 
 /* Up next: the next episode's still beside the label and title (hidden in the short landscape layout). */
 .up-next-copy { display: flex; align-items: center; gap: 12px; }

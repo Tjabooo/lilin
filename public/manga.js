@@ -440,7 +440,20 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const all = results?.items || [];
     const items = ofKind(all);
     const down = results?.down?.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', results.down.join(', '))) : null;
-    if (!all.length) return h('div', { class: 'mg-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('No source has anything called “{0}”.', query)), down);
+    // No results (weak matches are dropped on the server): a hint, and the loose matches one tap away in case the
+    // series goes by a name the check can't see (ebi 12-17).
+    const loose = results?.loose || [];
+    if (!all.length && results?.showLoose && loose.length) {
+      return h('section', { class: 'mg-results' },
+        h('h3', { class: 'mg-h3' }, T('Loose matches'), h('span', { class: 'mg-count' }, String(loose.length))),
+        h('p', { class: 'mg-note' }, T('None of these is called “{0}”, but the sources matched them.', query)),
+        h('div', { class: 'mg-grid' }, loose.map((m) => posterCard(m, null, resultSub(m)))));
+    }
+    if (!all.length) return h('div', { class: 'mg-empty mg-noresults', role: 'status' }, h('h3', {}, T('No results')),
+      h('p', {}, T('Nothing on any source is called “{0}”.', query)),
+      h('p', { class: 'mg-hint' }, T('Check the spelling, or try the English or the original title.')),
+      loose.length ? h('button', { type: 'button', class: 'chip', onclick: () => { results.showLoose = true; render(); } }, loose.length === 1 ? T('Show 1 loose match') : T('Show {0} loose matches', loose.length)) : null,
+      down);
     if (!items.length) return h('div', { class: 'mg-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('No {0} called “{1}”.', kind, query)), h('button', { type: 'button', class: 'chip', onclick: () => setKind('') }, T('Show all types')));
     return h('section', { class: 'mg-results' },
       h('h3', { class: 'mg-h3' }, T('Results'), h('span', { class: 'mg-count' }, String(items.length))),
@@ -1338,7 +1351,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         h('span', { class: 'mg-poster-sub' }, r.fresh ? T('Up next: {0}', shortName(r.name)) : shortName(r.name)),
         !r.fresh && r.pages ? h('span', { class: 'mg-cont-page' }, `${r.page + 1}/${r.pages}`) : null),
       h('span', { class: 'mg-bar' }, h('i', { style: `width:${pct}%` }))),
-      h('button', { type: 'button', class: 'continue-more mg-cont-more', title: T('More'), 'aria-label': T('{0}: more', m.title), 'aria-haspopup': 'menu', onclick: (e) => contMenu(e.currentTarget, m) }, svg('dots')));
+      h('button', { type: 'button', class: 'hit44 continue-hit mg-cont-hit', title: T('More'), 'aria-label': T('{0}: more', m.title), 'aria-haspopup': 'menu', onclick: (e) => contMenu(e.currentTarget, m) },
+        h('span', { class: 'continue-more mg-cont-more', 'aria-hidden': 'true' }, svg('dots'))));
   }
 
   // The ⋯ menu on a Continue reading card, anchored under the button. Closes on a pick, outside tap, Esc or scroll.
@@ -1602,10 +1616,15 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     // chart card's or the source's own only when none of them has one (ebi 12-16).
     const descText = (d?.series.blurb && plainDesc(d.series.blurb)) || (chart?.desc ? plainDesc(chart.desc) : d ? meta.text : '');
     const tags = chart?.desc ? (chart.genres || []).map((g) => T(g)) : d ? d.series.genres.slice(0, 12) : [];
+    // No English description anywhere (AniList, MangaUpdates, MangaDex, Kitsu, the source): the source's own text with
+    // its language named; nothing at all: a line saying so, so the page doesn't look broken (ebi 12-17).
+    const foreign = !descText && d && meta.foreign ? meta : null;
     if (d || chart?.desc) {
       if (tags.length) kids.push(h('ul', { class: 'mg-genres' }, tags.map((g) => h('li', {}, g))));
-      if (descText) {
-        const desc = descText;
+      if (!descText && !foreign && d) kids.push(h('p', { class: 'mg-desc-none' }, d.series.factsPending ? T('Looking for a description…') : T('No description yet')));
+      if (descText || foreign) {
+        const desc = descText || foreign.foreign;
+        const lang = foreign ? h('p', { class: 'mg-desc-lang' }, foreign.lang && foreign.lang !== 'other' ? T('Description in {0}', langName(foreign.lang)) : T('Description in another language')) : null;
         const p = h('p', { class: 'mg-desc clamp' }, desc);
         const more = h('button', { type: 'button', class: 'mg-link', onclick: () => { p.classList.toggle('clamp'); more.textContent = p.classList.contains('clamp') ? T('More') : T('Less'); } }, T('More'));
         // More whenever the text is longer than the clamp shows: measured once it's on screen (a short text on
@@ -1613,7 +1632,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         const cut = (v) => { more.hidden = !v; p.classList.toggle('cut', v); };
         cut(desc.length > 240 || desc.split('\n').length > 3);
         requestAnimationFrame(() => { if (p.isConnected && p.classList.contains('clamp')) cut(p.scrollHeight > p.clientHeight + 2); });
-        kids.push(h('div', { class: 'mg-desc-wrap' }, p, more));
+        kids.push(h('div', { class: 'mg-desc-wrap' }, lang, p, more));
       }
     }
     // The spinner sits where the chapters will appear, so loading adds below instead of shifting the page.
@@ -1630,6 +1649,11 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       s.io.observe(main);
     } else s.el.classList.remove('mg-docked');
   }
+
+  const langName = (code) => ({
+    ko: T('Korean'), ja: T('Japanese'), zh: T('Chinese'), ru: T('Russian'), th: T('Thai'), ar: T('Arabic'), es: T('Spanish'), pt: T('Portuguese'),
+    fr: T('French'), id: T('Indonesian'), de: T('German'), vi: T('Vietnamese'), pl: T('Polish'), tr: T('Turkish'),
+  })[code] || code;
 
   // The series name: long ones (over 60 letters) a size smaller, very long ones (over 90) cut at four lines until tapped.
   function titleEl(s, title) {

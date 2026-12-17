@@ -20,9 +20,11 @@ body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
 @media (hover: hover) { .note-action:hover { border-color: color-mix(in srgb, var(--bulb) 55%, transparent); } }
 .note-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .note-menu { position: relative; flex: none; }
-.note-menu summary { list-style: none; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid transparent; border-radius: 50%; font-size: 22px; line-height: 1; cursor: pointer; color: var(--text-2); }
+.note-menu summary { list-style: none; }
+.note-menu-hit { --face: 38px; }
+.note-menu summary > .note-menu-face { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid transparent; border-radius: 50%; font-size: 22px; line-height: 1; cursor: pointer; color: var(--text-2); }
 .note-menu summary::-webkit-details-marker { display: none; }
-.note-menu summary:hover, .note-menu[open] summary { color: var(--text); background: var(--surface-2); border-color: var(--hairline); }
+.note-menu summary:hover > .note-menu-face, .note-menu[open] summary > .note-menu-face { color: var(--text); background: var(--surface-2); border-color: var(--hairline); }
 .note-menu-panel { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; min-width: 200px; max-width: min(320px, 85vw); padding: 6px; display: grid; gap: 2px;
   border: 1px solid var(--hairline-2); border-radius: var(--r-md); background: var(--surface-solid-glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: var(--e3); }
 .note-menu-panel .note-action { text-align: left; min-height: 42px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: none; }
@@ -112,9 +114,10 @@ body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
 @media (max-width: 479px) { .note-reminder-label { display: none; } .note-reminder-toggle { width: 40px; padding: 0; } }
 
 /* Per-note actions: always shown with a mouse; on touch screens they open from ⋯ or a tap on the note. */
-.note-more { display: none; }
+.note-more-hit { display: none; }
 @media (hover: none) and (pointer: coarse) {
-  .note-more { display: grid; place-items: center; margin: -6px -6px -6px auto; width: 40px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--dust); font-size: 20px; line-height: 1; }
+  .note-more-hit { display: inline-grid; --face-w: 40px; --face-h: 32px; margin: -12px -8px -12px auto; }
+  .note-more { display: grid; place-items: center; width: 40px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--dust); font-size: 20px; line-height: 1; }
   .note-message.is-open .note-more { color: var(--paper); background: var(--seat); }
   .note-message > .note-actions { display: none; }
   .note-message.is-open > .note-actions { display: flex; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }

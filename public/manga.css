@@ -1148,7 +1148,9 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .os-switch-tab { padding-block: 0; }
   .os-switch-tab[aria-pressed="true"]::after { bottom: 8px; }
   .os-thumb { height: 44px; margin-block: -17px; }
-  .mg-cont-more.continue-more { width: 40px; height: 40px; top: 4px; right: 4px; } /* 40: a 44 box covers half a phone-size cover */
+  /* the ⋯ looks 40 px here (44 would cover half a phone-size cover); its tap area is 44 like every ⋯ */
+  .mg-cont-hit { --face: 40px; top: 4px; right: 4px; }
+  .mg-cont-hit > .mg-cont-more { width: 40px; height: 40px; }
   .mg-sheet .thumb, .mg-sheet .mg-s-row > .icon-btn, .mg-sheet .mg-ch-head .icon-btn { min-width: 44px; min-height: 44px; }
   .mg-sheet .mg-s-row > .chip { min-height: 44px; }
   .mg-sheet .mg-ch-filter { height: 44px; }
@@ -1197,3 +1199,6 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 @media (max-width: 420px) { #read-body .mg-types .mg-type { padding-inline: 9px; } #read-body .mg-types { gap: 0; } }
 .mg-tile.word button { font-size: 11px; line-height: 1.1; overflow-wrap: anywhere; padding: 0 4px; }
 .mg-tile button { min-width: 0; }
+/* A description only in another language says which; no description says so in one quiet line (ebi 12-17). */
+.mg-desc-lang { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.mg-desc-none { margin: 0; padding: var(--s4) var(--gutter) 0; font-size: 14px; color: var(--text-3); font-style: italic; }

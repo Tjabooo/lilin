@@ -15,7 +15,7 @@ import { Readable } from 'node:stream';
 import { database, userById, restrictedIds, isRestricted } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { niceTitle } from './comic-titles.js';
-import { cleanBlurb, goodBlurb, mangaUpdatesBlurb, mangaDex } from './manga-blurb.js';
+import { cleanBlurb, goodBlurb, mangaUpdatesBlurb, mangaDex, kitsuBlurb } from './manga-blurb.js';
 
 const MIN = 60000;
 const DAY_MS = 86400000;
@@ -561,6 +561,61 @@ export async function browse(sourceId, type, page) {
 // same series once (matchKey: "Flower of Allure" on one site is "Flowers of Allure" on another); when two sources
 // have it, the card is the copy with the most chapters, the others ride along as `alts` for the series sheet.
 // Closest titles first. Types fill in on a second look a few seconds later.
+// Does a title answer the search? (ebi 12-17: "zzqxv nothing here" brought 29 loose matches.) Each word that means
+// something in the query has to be in the title, allowing a typo (one letter off, two for long words, swapped
+// letters count as one), the last word may be half typed ("solo lev"), and initials count ("jjk" = Jujutsu Kaisen).
+// One word in four may be missing (long searches with a word the title doesn't have). Queries with no Latin letters
+// or digits (Korean, Japanese) can't be judged here: everything the sources found stays.
+const QUIET = new Set(['the', 'a', 'an', 'of', 'and', 'or', 'to', 'in', 'on', 'at', 'for', 'with', 'by', 'is', 'no', 'wo', 'ni', 'ga', 'wa', 'de', 'ka', 'x', 's']);
+const wordsOf = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+function typoDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+export const relevant = (query, titles) => relevance(query, titles) > 0;
+// How well a title answers the search, 0 (not at all) to 1 (the same words): exact words count fully, half-typed and
+// one-letter-off ones a little less, and a title with many words besides the query's a little less again.
+export function relevance(query, titles) {
+  const q = wordsOf(query);
+  const meaningful = q.filter((w) => !QUIET.has(w));
+  if (!/[a-z0-9]/.test(q.join('')) || !meaningful.length) return 0.5;
+  const qKey = matchKey(query);
+  let best = 0;
+  for (const title of titles) {
+    const tw = wordsOf(title);
+    if (!tw.length) continue;
+    const tKey = matchKey(title);
+    if (qKey.length >= 4 && tKey === qKey) return 1;
+    let score = 0;
+    if (qKey.length >= 4 && tKey.includes(qKey)) score = 0.9;
+    if (meaningful.length === 1 && /^[a-z]{2,6}$/.test(meaningful[0]) && tw.filter((w) => !QUIET.has(w)).map((w) => w[0]).join('') === meaningful[0]) score = Math.max(score, 0.8);
+    const last = q.at(-1);
+    let got = 0, hits = 0;
+    for (const w of meaningful) {
+      const lim = w.length >= 8 ? 2 : 1;
+      const v = Math.max(0, ...tw.map((t) => (t === w ? 1
+        : (w === last && w.length >= 2 && t.startsWith(w)) || (w.length >= 4 && t.startsWith(w)) ? 0.85
+          : w.length >= 4 && typoDistance(w, t, lim) <= lim ? 0.8 : 0)));
+      if (v) hits++;
+      got += v;
+    }
+    if (hits >= Math.ceil(meaningful.length * 0.75)) {
+      const extra = Math.max(0, tw.filter((t) => !QUIET.has(t)).length - meaningful.length);
+      score = Math.max(score, (got / meaningful.length) * (1 - Math.min(0.3, extra * 0.04)));
+    }
+    best = Math.max(best, score);
+  }
+  return best;
+}
+
 export async function search(q, sourceId = null) {
   const query = String(q || '').trim().slice(0, 120);
   if (!query) return { query, items: [], down: [] };
@@ -594,9 +649,28 @@ export async function search(q, sourceId = null) {
     best.alts = g.filter((m) => m !== best).map((m) => ({ id: m.id, title: m.title, source: m.source, chapters: m.reach?.n ?? null }));
   }));
   const mixed = roundRobin(lists.map((l) => l.filter((m) => winners.has(m.id))), 120);
-  const items = mixed.map((m, i) => ({ m, i, r: rank(m) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.m);
+  // Weak matches go (a source's search matches any word, or a single letter); a series whose other names (in the
+  // source's description) answer the search stays, so the original or English title still finds it.
+  const titled = (m) => [m.title, ...(m.alts || []).map((a) => a.title)];
+  const score = new Map(mixed.map((m) => [m.id, relevance(query, titled(m))]));
+  const doubt = mixed.filter((m) => !score.get(m.id));
+  if (doubt.length) {
+    // found under another name: it answers the search, but its own title ranks it after the ones called that
+    const names = await otherNames(doubt.map((m) => m.id)).catch(() => new Map());
+    for (const m of doubt) score.set(m.id, relevance(query, names.get(m.id) || []) * 0.9);
+  }
+  const keep = mixed.filter((m) => score.get(m.id) > 0);
+  const loose = mixed.filter((m) => !score.get(m.id)).slice(0, 30);
+  const items = keep.map((m, i) => ({ m, i, r: rank(m), s: score.get(m.id) })).sort((a, b) => a.r - b.r || b.s - a.s || a.i - b.i).map((x) => x.m);
   warm(items.map((m) => m.id), { chapters: false });
-  return { query, items, down: results.filter((r) => r.down).map((r) => r.s.name) };
+  return { query, items, loose, down: results.filter((r) => r.down).map((r) => r.s.name) };
+}
+
+// The other names a source lists for some series (from descriptions Suwayomi already has; nothing is fetched).
+async function otherNames(ids) {
+  if (!ids.length) return new Map();
+  const d = await gql('query($ids: [Int!]) { mangas(filter: { id: { in: $ids } }) { nodes { id description } } }', { ids });
+  return new Map(d.mangas.nodes.map((m) => [m.id, altTitles(m.description)]));
 }
 
 // Which of a few copies of one series to show: the one that goes furthest (a site that only carries the first
@@ -699,7 +773,9 @@ export async function anilistFacts(m, { others = true } = {}) {
     async function fallback() {
       const mu = await mangaUpdatesBlurb([...names, ...more].slice(0, 4), factKey, want).catch(() => null);
       if (mu) return { blurb: mu, blurbSrc: 'MangaUpdates' };
-      return md?.blurb ? { blurb: md.blurb, blurbSrc: 'MangaDex' } : {};
+      if (md?.blurb) return { blurb: md.blurb, blurbSrc: 'MangaDex' };
+      const kitsu = await kitsuBlurb([...names, ...more].slice(0, 4), factKey, want).catch(() => null);
+      return kitsu ? { blurb: kitsu, blurbSrc: 'Kitsu' } : {};
     }
   }
   return { year: hit?.startDate?.year || null, score: hit?.averageScore ? hit.averageScore / 10 : null, blurb, blurbSrc };

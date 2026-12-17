@@ -60,6 +60,25 @@ export async function mangaUpdatesBlurb(names, key, want) {
   return null;
 }
 
+// Kitsu (ebi 12-17: one more place for an English description before a sheet shows another language): title search,
+// only a series whose own names match; its synopsis is English.
+export async function kitsuBlurb(names, key, want) {
+  for (const q of names) {
+    const u = new URL('https://kitsu.io/api/edge/manga');
+    u.searchParams.set('filter[text]', q.slice(0, 100));
+    u.searchParams.set('page[limit]', '10');
+    const d = await getJson(u, { headers: { accept: 'application/vnd.api+json' } });
+    for (const r of d.data || []) {
+      const a = r.attributes || {};
+      const titles = [a.canonicalTitle, ...Object.values(a.titles || {}), ...(a.abbreviatedTitles || [])].filter(Boolean);
+      if (!titles.some((t) => want.has(key(t)))) continue;
+      const text = goodBlurb(cleanBlurb(a.synopsis || a.description));
+      if (text) return text;
+    }
+  }
+  return null;
+}
+
 // MangaDex: title search; the English description (no English one = nothing, not another language), and the
 // series' other names in Latin letters: AniList and MangaUpdates know "Nanhao And Shangfeng" as "Nan Hao & Shang Feng".
 const latin = (t) => /^[\x20-\x7e’‘–—×]+$/.test(t);

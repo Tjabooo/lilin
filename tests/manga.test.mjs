@@ -275,3 +275,14 @@ test('genres: no languages, content ratings or formats; one spelling each', asyn
     ['Action', 'Boys Love', 'Sci-Fi', 'Drama']);
   assert.deepEqual(niceGenres(undefined), []);
 });
+
+test('search keeps titles that answer the query (typos too) and drops loose matches', async () => {
+  const { relevant } = await import('../src/manga.js');
+  const yes = [['solo leveling', 'Solo Leveling'], ['solo levling', 'Solo Leveling: Ragnarok'], ['one peice', 'One Piece'], ['solo lev', 'Solo Leveling'],
+    ['punpun', 'Oyasumi Punpun'], ['kaiju no 8', 'Kaiju No. 8'], ['omniscent reader', 'Omniscient Reader'], ['onepiece', 'One Piece'],
+    ['chainsawman', 'Chainsaw Man'], ['나 혼자만 레벨업', 'Solo Leveling'], ['the', 'Anything']];
+  for (const [q, t] of yes) assert.ok(relevant(q, [t]), `${q} → ${t}`);
+  const no = [['zzqxv nothing here', 'There Is Nothing, Nothing to Worry About'], ['zzqxv nothing here', 'Nothing'], ['blue lock', 'Blue Box'], ['tower god', 'The God of High School']];
+  for (const [q, t] of no) assert.ok(!relevant(q, [t]), `${q} ↛ ${t}`);
+  assert.ok(relevant('ore dake level up na ken', ['Solo Leveling', 'Ore dake Level Up na Ken']), 'another name the source lists counts');
+});

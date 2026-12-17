@@ -111,11 +111,36 @@ export function isEnglish(text) {
   return !(o >= 4 && o > e * 1.5);
 }
 
+// Which language a non-English text is in, as a code for the "Description in …" label: by script first (Hangul is
+// Korean, kana Japanese, other Han Chinese…), then by the little words of the common Latin-letter languages.
+// null = English (or too short to tell); 'other' = not English, but not one we can name.
+const LATIN_LANGS = {
+  es: /\b(?:el|los|las|una|que|por|para|con|pero|del|como|está|ella|sus)\b/gi,
+  pt: /\b(?:não|uma|você|ele|ela|mas|com|seu|sua|após|então|muito|do|da|em|um)\b/gi,
+  fr: /\b(?:les|des|une|est|dans|avec|pour|qui|sur|pas|ses|aux|du|au)\b/gi,
+  id: /\b(?:yang|dan|untuk|dengan|ini|itu|tidak|dia|ke|dari|akan|pada)\b/gi,
+  de: /\b(?:der|die|das|und|ist|nicht|mit|sie|ein|eine|auf|sich|den)\b/gi,
+  vi: /\b(?:của|và|là|không|một|những|người|cô|anh|trong)\b/gi,
+  pl: /\b(?:się|nie|jest|że|na|jak|ale|jego|jej|ich)\b/gi,
+  tr: /\b(?:bir|ve|için|ile|bu|onu|ama|gibi|olan|çok)\b/gi,
+};
+export function languageOf(text) {
+  const t = String(text || '');
+  if (isEnglish(t)) return null;
+  const count = (re) => (t.match(re) || []).length;
+  const scripts = [['ko', /\p{Script=Hangul}/gu], ['ja', /[\p{Script=Hiragana}\p{Script=Katakana}]/gu], ['zh', /\p{Script=Han}/gu], ['ru', /\p{Script=Cyrillic}/gu],
+    ['th', /\p{Script=Thai}/gu], ['ar', /\p{Script=Arabic}/gu]];
+  const letters = t.replace(/[^\p{L}]/gu, '').length || 1;
+  for (const [code, re] of scripts) if (count(re) / letters > 0.15) return code === 'zh' && count(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) ? 'ja' : code;
+  const best = Object.entries(LATIN_LANGS).map(([code, re]) => [code, count(re)]).sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= 3 ? best[0] : 'other';
+}
+
 // Some sources start the description with their own rating and year ("★★★★☆ 8.4 (7)", "2012"): those go
 // next to the cover instead, and the description starts with the story. A rating from fewer than three votes is
 // dropped (one person's 1 ★ isn't a score).
 export function descMeta(raw) {
-  const out = { score: null, votes: null, year: null, text: '' };
+  const out = { score: null, votes: null, year: null, text: '', foreign: '', lang: null };
   const lines = plainDesc(raw).split('\n');
   while (lines.length) {
     const l = lines[0].trim();
@@ -142,6 +167,9 @@ export function descMeta(raw) {
   const paras = out.text.split(/\n{2,}/);
   const en = paras.filter((p) => isEnglish(p));
   out.text = en.length && isEnglish(en.join('\n\n')) ? en.join('\n\n') : '';
+  // No English at all: the original stays at hand (the page shows it with "Description in Korean" when nothing better
+  // is found), as does its language.
+  if (!out.text && paras.join('').trim()) { out.foreign = paras.join('\n\n'); out.lang = languageOf(out.foreign) || 'other'; }
   return out;
 }
 

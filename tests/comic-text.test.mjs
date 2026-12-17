@@ -48,3 +48,14 @@ test('an advert for the studio’s other series before the story goes', () => {
   assert.equal(plainDesc('[By the Studio that brought you <Copying Skills with Affinity!> Kim Gwang-oh had it all.'), 'Kim Gwang-oh had it all.');
   assert.equal(plainDesc('From the creators of Shokugeki no Soma, comes the tales of Sanji.'), 'From the creators of Shokugeki no Soma, comes the tales of Sanji.');
 });
+
+test('a description only in another language is kept aside with its language named', async () => {
+  const { languageOf } = await import('../public/comic-text.js');
+  const ko = descMeta('세상 모두가 내공을 가질 수 있는 시대. 아직까진 고수라는 존재의 의미가 없지만');
+  assert.equal(ko.text, ''); assert.equal(ko.lang, 'ko'); assert.match(ko.foreign, /^세상/);
+  assert.equal(descMeta('労働は、ほどほどに。令和のおサボり様・カナデと愉快な仲間たちが送る').lang, 'ja');
+  assert.equal(descMeta('Vicky Tan es una chica dócil y con ansiedad social que vive en la sombra de su hermana, pero un día todo cambia para ella.').lang, 'es');
+  assert.equal(descMeta('Um espadachim conhecido como o Imortal fecha os olhos após executar sua missão, mas acorda em um mundo novo.').lang, 'pt');
+  assert.equal(descMeta('A story in English.').foreign, '');
+  assert.equal(languageOf('A perfectly ordinary English sentence about a boy and his dog.'), null);
+});

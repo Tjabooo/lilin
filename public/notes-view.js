@@ -50,10 +50,10 @@ export function createNotesView({ h, icon, api, jsonPost, toast, query, clearQue
     const open = state.open === id ? null : id;
     state.open = open;
     for (const other of list.querySelectorAll('.note-message.is-open')) {
-      other.classList.remove('is-open'); other.querySelector('.note-more')?.setAttribute('aria-expanded', 'false');
+      other.classList.remove('is-open'); other.querySelector('.note-more-hit')?.setAttribute('aria-expanded', 'false');
     }
     if (!open) return;
-    el.classList.add('is-open'); el.querySelector('.note-more')?.setAttribute('aria-expanded', 'true');
+    el.classList.add('is-open'); el.querySelector('.note-more-hit')?.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => el.querySelector(':scope > .note-actions')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   }
   // Share links: Discord shows a preview card; opening the link still needs a Lilin sign-in.
@@ -97,8 +97,8 @@ export function createNotesView({ h, icon, api, jsonPost, toast, query, clearQue
         note.shareToken && !note.deletedAt && h('span', { class: 'note-tag is-shared', title: T('Anyone with the link sees a preview; opening it needs Lilin access') }, T('Shared')),
         !note.sourceId && note.editedAt && h('span', { title: date(note.editedAt) }, T('edited')),
         note.sourceId && h('span', { class: 'note-tag', title: T('Original Discord message {0}', note.sourceId) }, 'Discord'),
-        !editing && h('button', { type: 'button', class: 'note-more', 'aria-label': T('Note actions'), 'aria-expanded': String(state.open === note.id),
-          onclick: () => toggleOpen(note.id, row) }, '⋯')));
+        !editing && h('button', { type: 'button', class: 'hit44 note-more-hit', 'aria-label': T('Note actions'), 'aria-expanded': String(state.open === note.id),
+          onclick: () => toggleOpen(note.id, row) }, h('span', { class: 'note-more', 'aria-hidden': 'true' }, '⋯'))));
     if (!editing) row.addEventListener('click', (e) => {
       if (!touch() || e.target.closest('a, button, video, audio, input, textarea, select, label') || document.getSelection()?.toString()) return;
       toggleOpen(note.id, row);
@@ -247,7 +247,7 @@ export function createNotesView({ h, icon, api, jsonPost, toast, query, clearQue
       [['all', T('All notes')], ['pinned', T('Pinned')], ['due', T('Due')], ['trash', T('Trash')]].map(([key,label]) => h('option', { value:key }, label)));
     filterSelect.addEventListener('change', () => { state.filter = filterSelect.value; state.edit = null; state.anchor = null; load(); });
     const menu = h('details', { class: 'note-menu' });
-    menu.append(h('summary', { 'aria-label': T('Notes menu'), title: T('Notes menu') }, '⋯'),
+    menu.append(h('summary', { class: 'hit44 note-menu-hit', 'aria-label': T('Notes menu'), title: T('Notes menu') }, h('span', { class: 'note-menu-face', 'aria-hidden': 'true' }, '⋯')),
       h('div', { class: 'note-menu-panel' },
         button(T('Refresh'), () => { menu.open = false; if (state.edit) { showError(T('Finish editing before refreshing.')); return; } load(); }),
         button(T('Import Discord'), () => { menu.open = false; fileInput.click(); })));
