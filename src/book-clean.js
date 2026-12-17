@@ -185,21 +185,32 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     s = s.replace(/(<a\b(?![^>]*\bhref)[^>]*>\s*<\/a>)\s*(<(?:p|h[1-6]|li|blockquote)\b[^>]*>)/gi, '$2$1');
   }
   // A <br> between two blocks only adds a gap the reader doesn't want.
-  s = s.replace(/(<\/?(?:div|p|h[1-6]|blockquote|section)\b[^>]*>)\s*(?:<br\b[^>]*>\s*)+(?=<(?:p|div|h[1-6]|blockquote)\b)/gi, '$1');
+  s = s.replace(/(<\/?(?:div|p|h[1-6]|blockquote|section)\b[^>]*>)\s*(?:<br\b[^>]*>\s*)+(?=<(?:p|div|h[1-6]|blockquote)\b)/gi, '$1')
+    // and so do line breaks before the chapter's first block (a converter's "<br/><br/><p>CHAPTER ONE</p>")
+    .replace(/^(\s*)(?:<br\b[^>]*>\s*)+(?=<(?:p|div|h[1-6]|blockquote)\b)/i, '$1');
 
   // A paragraph broken with <br> at every printed line ("held anybody off. It was just a nest<br>of those
   // Cunninghams…"): when most of its breaks fall mid-sentence it's prose, and the breaks become spaces. Verse keeps them.
   if (!set) s = s.replace(/<p\b([^>]*)>((?:(?!<\/p>)[\s\S])*?<br\b(?:(?!<\/p>)[\s\S])*?)<\/p>/gi, (all, attrs, inner) => {
     const segs = inner.split(/<br\b[^>]*>/i).map(textOf);
-    if (segs.length < 3 || /text-align:\s*(center|right)/i.test(attrs)) return all;
+    if (segs.length < 3) return all;
     const breaks = segs.length - 1;
     let on = 0;
     for (let k = 0; k < breaks; k++) if (segs[k] && segs[k + 1] && !/[.!?…"”’)\]:;,*]$/.test(segs[k]) && /^\p{Ll}/u.test(segs[k + 1])) on++;
     const avg = segs.reduce((a, t) => a + t.length, 0) / segs.length;
     // prose set line by line has sentences ending mid-line ("…off. It was just a nest"); verse almost never does
     const inside = segs.filter((t) => /[.!?]["”’)]?\s+["“‘]?\p{Lu}/u.test(t)).length;
-    if (on < breaks * 0.5 || avg < 30 || inside < Math.max(1, segs.length * 0.15)) return all;
-    return `<p${attrs}>${inner.replace(new RegExp(`(?:${SPACE})*<br\\b[^>]*>(?:${SPACE})*`, 'gi'), ' ')}</p>`;
+    // A centred one is a poem or a title block, unless it is a printed column set centred (The 48 Laws of Power's
+    // "Image:" and "Authority:" boxes): a word cut across two of its lines ("this bril" / "liant light"), or five
+    // lines or more that nearly all run on, with two sentences ending mid-line.
+    const cutWord = (k) => { const a = segs[k].match(/(\p{Ll}{2,})$/u)?.[1], b = segs[k + 1].match(/^(\p{Ll}{2,})/u)?.[1]; const w = englishWords(); return a && b && !w.has(a) && !w.has(b) && w.has(a + b); };
+    const cut = english && segs.slice(0, -1).some((x, k) => cutWord(k));
+    if (/text-align:\s*(center|right)/i.test(attrs) && !cut && !(english && segs.length >= 5 && on >= breaks * 0.7 && inside >= 2)) return all;
+    // (a narrow column has short lines, but nearly all of them run on, or a word runs over: "grati" / "tude is threadbare")
+    if (on < breaks * 0.5 || avg < (cut ? 10 : on >= breaks * 0.7 ? 18 : 30) || inside < Math.max(1, segs.length * 0.15)) return all;
+    const joined = inner.replace(new RegExp(`(?:${SPACE})*<br\\b[^>]*>(?:${SPACE})*`, 'gi'), ' ');
+    // the words a line end split ("amus ing") join up, as in running text
+    return `<p${attrs}>${english ? joined.split(/(<[^>]*>)/).map((x, k) => (k % 2 ? x : joinSplitWords(x))).join('') : joined}</p>`;
   });
 
   // Paragraphs and headings in order, to decide what empty ones and the first line are.
@@ -231,8 +242,17 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   const first = items.find((x) => x.kind !== 'empty');
   const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const shoutyLine = (t) => { const l = t.replace(/[^A-Za-z]/g, ''); return l.length >= 3 && l === l.toUpperCase(); };
+  // (also a number in words: "CHAPTER ONE", "Chapter Twenty-Three", "Part the Second")
+  const NUM_WORD = String.raw`(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last))`;
+  const numberLine = new RegExp(String.raw`^(?:(?:(?:chapter|part|book|kapitel|chapitre)\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?|(?:chapter|part|book)\s+${NUM_WORD})$`, 'i');
+  // A file without heading markup that opens on a short line in capitals ("THE BOY WHO LIVED", the chapter's name when
+  // its number sat alone on the page before) and then runs on in prose: that line is the chapter's title too.
+  const capsTitle = (x) => { const l = x.text.replace(/[^\p{L}]/gu, ''); return l.length >= 4 && l === l.toUpperCase() && l !== l.toLowerCase() && /\s/.test(x.text) && !/[.,;:!?…"”’—-]$/.test(x.text) && !/\d{4}|isbn|copyright|©/i.test(x.text); };
+  const afterFirst = first && items.slice(items.indexOf(first) + 1).filter((x) => x.kind !== 'empty');
   if (!hasHeading && first?.kind === 'text' && first.text.length <= 60
-    && ((label && norm(first.text) === norm(label)) || /^(?:(?:chapter|part|book|kapitel|chapitre)\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?$/i.test(first.text))) {
+    && ((label && norm(first.text) === norm(label)) || numberLine.test(first.text)
+      || (!set && capsTitle(first) && afterFirst.length >= 3 && afterFirst[0].kind === 'text' && afterFirst[0].text.length >= 100
+        && afterFirst.reduce((t, x) => t + x.text.length, 0) >= 2000))) {
     first.kind = 'title';
     edits.push([first.start, first.end, `<h2>${first.anchors}${first.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</h2>`]);
   }
@@ -240,7 +260,8 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   // sentence end, in capitals or matching the contents label, right after a heading that opens the chapter → <h3>,
   // so it reads as the heading's second line instead of a stray first paragraph.
   const opener = items.find((x) => x.kind !== 'empty');
-  const sub = opener?.kind === 'head' && items.slice(items.indexOf(opener) + 1).find((x) => x.kind !== 'empty');
+  // (a title line found above counts as the heading when it's a number: "CHAPTER TWO" / "THE VANISHING GLASS")
+  const sub = (opener?.kind === 'head' || (opener?.kind === 'title' && numberLine.test(opener.text))) && items.slice(items.indexOf(opener) + 1).find((x) => x.kind !== 'empty');
   if (!set && sub?.kind === 'text' && sub.tag.toLowerCase() === 'p' && sub.text.length <= 80 && !/[.,;:!?…"”’]$/.test(sub.text)
     && !textOf(s.slice(opener.end, sub.start)) && !/<(?:table|tr|td|th|ul|ol|li|blockquote|figure)\b/i.test(s.slice(opener.end, sub.start)) && !/\d{5}|isbn|copyright|©/i.test(sub.text) && (shoutyLine(sub.text) || (label && norm(sub.text) === norm(label) && norm(label) !== norm(opener.text)))) {
     sub.kind = 'head';
