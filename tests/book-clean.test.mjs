@@ -254,3 +254,8 @@ test('a running head over a page that starts mid-sentence is no chapter title', 
 test('a question mark set off after a dash keeps to its line', () => {
   assert.equal(cleanChapter('<p>“Petunia, you will be — ?”</p>'), '<p>“Petunia, you will be — ?”</p>');
 });
+
+test('a part\'s quoted name in capitals under its heading is its second line', () => {
+  assert.match(cleanChapter('<h1>PART I</h1><p>“THE TRIBUTES” </p><p>When I wake up, the other side of the bed is cold.</p>'), /^<h1>PART I<\/h1><h3>“THE TRIBUTES”<\/h3>/);
+  assert.match(cleanChapter('<h1>PART I</h1><p>“NO, THANKS.”</p><p>When I wake up, the other side of the bed is cold.</p>'), /<p>“NO, THANKS\.”<\/p>/);
+});

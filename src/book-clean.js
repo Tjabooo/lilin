@@ -271,7 +271,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   };
   // (a title line found above counts as the heading when it's a number: "CHAPTER TWO" / "THE VANISHING GLASS")
   const sub = (opener?.kind === 'head' || (opener?.kind === 'title' && numberLine.test(opener.text))) && items.slice(items.indexOf(opener) + 1).find((x) => x.kind !== 'empty');
-  if (!set && sub?.kind === 'text' && sub.tag.toLowerCase() === 'p' && sub.text.length <= 80 && !/[.,;:!?…"”’]$/.test(sub.text)
+  if (!set && sub?.kind === 'text' && sub.tag.toLowerCase() === 'p' && sub.text.length <= 80 && (!/[.,;:!?…"”’]$/.test(sub.text) || /^[“"][^.,;:!?…“”"]+[”"]$/.test(sub.text))
     && !textOf(s.slice(opener.end, sub.start)) && !/<(?:table|tr|td|th|ul|ol|li|blockquote|figure)\b/i.test(s.slice(opener.end, sub.start)) && !/\d{5}|isbn|copyright|©/i.test(sub.text) && (shoutyLine(sub.text) || (label && norm(sub.text) === norm(label) && norm(label) !== norm(opener.text)) || (numberLine.test(opener.text) && titleLine(sub.text)))) {
     sub.kind = 'head';
     edits.push([sub.start, sub.end, `<h3>${s.slice(sub.start + sub.open.length, sub.innerEnd).trim()}</h3>`]);
