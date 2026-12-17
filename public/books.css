@@ -1360,3 +1360,5 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   .bk-sheet .bk-q-dot { position: relative; }
   .bk-sheet .bk-q-dot::after { content: ""; position: absolute; inset: -9px -5px; }
 }
+/* a weak copy (the server's poorCopy), said quietly under the buttons */
+.bk-s-do .bk-poor { display: block; max-width: 46ch; margin: var(--s1) 0 0; font-size: 13px; line-height: 1.4; color: var(--text-3); }

@@ -4340,6 +4340,7 @@ export default {
   "Finding what people read…": "Kollar vad folk läser…",
   "Find something in Discover, or drop EPUB, PDF or TXT files in the server’s Books folder.": "Hitta något i Upptäck, eller lägg EPUB-, PDF- eller TXT-filer i serverns Böcker-mapp.",
   "Find something to read in Discover.": "Hitta något att läsa i Upptäck.",
+  "This copy has some rough edges (missing pictures or odd line breaks).": "Den här kopian har vissa skavanker (bilder saknas eller radbrytningar hamnar konstigt).",
   "Books don’t open while you’re viewing as someone else.": "Böcker öppnas inte medan du visar Lilin som någon annan.",
   "Getting the book…": "Hämtar boken…",
   "In library": "I biblioteket",

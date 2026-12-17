@@ -1244,10 +1244,13 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         d?.canDelete ? h('button', { type: 'button', class: 'chip bk-icon-chip bk-remove', title: T('Remove'), 'aria-label': T('Remove'), onclick: () => del(book) }, svg('trash')) : null);
       // Where you are, right under Continue (the header, not a line of its own further down).
       const where = p && p.percent >= 1 ? h('div', { class: 'bk-s-progress' }, bar(p.percent), p.done ? T('Finished') : T('{0} % read', Math.round(p.percent))) : null;
+      // Only a weak copy could be found (the server's poorCopy: pictures missing, cut paragraphs…): said once, quietly,
+      // here on its page, never as a badge on the cover.
+      const rough = book.poorCopy ? h('p', { class: 'bk-note bk-poor' }, T('This copy has some rough edges (missing pictures or odd line breaks).')) : null;
       // The header line: ★, then how many chapters and about how long it takes (from the words in the file).
       const words = (d?.chapters || []).reduce((t, c) => t + (c.words || 0), 0);
       const chapterCount = d && book.format !== 'pdf' ? chapterCountOf(d) : null;
-      const kids = [sheetTop({ ...book, chapterCount, chapterLine: d && book.format !== 'pdf' ? chapterSummary(d) : null, readMins: words ? Math.round(words / 240) : null }, kicker, actions, where)];
+      const kids = [sheetTop({ ...book, chapterCount, chapterLine: d && book.format !== 'pdf' ? chapterSummary(d) : null, readMins: words ? Math.round(words / 240) : null }, kicker, actions, where || rough ? [where, rough].filter(Boolean) : null)];
       if (err) kids.push(h('p', { class: 'bk-note bk-pad' }, err));
       else if (!d) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' })));
       else {
