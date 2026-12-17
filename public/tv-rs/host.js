@@ -11,7 +11,60 @@
   var ATLAS = 2048, ATLAS_PAGES = 2;
   var FLOATS = 13; // per vertex, see gfx.rs
 
+  // Lilin closed (maintenance.js --closed): before anything else starts, the TV shows the Lilin header and the
+  // owner's note in the TV's language, nothing else. Checked again every minute; once the server answers
+  // normally, the app starts as usual. Unreachable or any other answer: the app starts as before.
+  var LOGO = '<svg width="72" height="72" viewBox="0 0 1024 1024"><path fill="currentColor" opacity=".18" d="M160 0H1024V864L864 1024H0V160Z"/><path fill="#EFE8E1" d="M168 176H292V788H168Z M128 176H332V206H128Z M291 758L418 758L488 648L488 788L291 788Z M488 176H518V788H488Z M488 176L632 176L848 852L704 852Z M818 176H848V852H818Z M788 176H878V206H788Z M458 176H498V206H458Z"/><rect x="128" y="836" width="300" height="52" fill="#FB2C16"/><rect x="452" y="836" width="52" height="52" fill="#FB2C16"/></svg>';
+  function closedHealth(server) {
+    return fetch(server + '/api/health', { credentials: 'omit', cache: 'no-store' }).then(function (r) {
+      if (r.ok) return 'open';
+      if (r.status !== 503) return null;
+      return r.json().then(function (d) { return d && d.status === 'maintenance' && d.kind === 'closed' ? d : null; }, function () { return null; });
+    }, function () { return null; });
+  }
+  function closedScreen(server, lang, info) {
+    var app = document.getElementById('app');
+    if (app) app.innerHTML = '';
+    var box = document.getElementById('lilin-tv-closed');
+    if (!box) {
+      try {
+        var css = document.createElement('style');
+        css.textContent = '@font-face{font-family:"Bricolage Grotesque";font-weight:200 800;src:url("' + server + '/fonts/bricolage-grotesque-latin.woff2") format("woff2")}';
+        document.head.appendChild(css);
+      } catch (e) { /* system font then */ }
+      box = document.createElement('div');
+      box.id = 'lilin-tv-closed';
+      box.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:9;display:flex;align-items:center;'
+        + 'justify-content:center;background:#140A14;color:#EFE8E1;font-family:"Bricolage Grotesque",sans-serif';
+      box.innerHTML = '<div style="width:1100px"><div style="display:flex;align-items:center;margin-bottom:64px">'
+        + '<span style="display:block;width:72px;height:72px;margin-right:26px;color:#B8AAB2">' + LOGO + '</span>'
+        + '<span style="font-weight:750;font-size:44px;letter-spacing:.02em">Lilin</span></div>'
+        + '<p id="lilin-tv-closed-note" style="margin:0;font-size:40px;line-height:1.5;font-weight:400"></p></div>';
+      document.body.appendChild(box);
+    }
+    var note = lang === 'sv' ? (info.note_sv || info.note) : (info.note || info.note_sv);
+    document.getElementById('lilin-tv-closed-note').textContent = String(note || '');
+  }
   function start(opts) {
+    var server = String(opts.server || '').replace(/\/+$/, '');
+    var lang = opts.lang || 'sv';
+    closedHealth(server).then(function (state) {
+      if (!state || state === 'open') return startApp(opts);
+      closedScreen(server, lang, state);
+      var poll = setInterval(function () {
+        closedHealth(server).then(function (now) {
+          if (!now) return; // unreachable for a moment: keep the note up
+          if (now !== 'open') { closedScreen(server, lang, now); return; }
+          clearInterval(poll);
+          var box = document.getElementById('lilin-tv-closed');
+          if (box && box.parentNode) box.parentNode.removeChild(box);
+          startApp(opts);
+        });
+      }, 60000);
+    });
+  }
+
+  function startApp(opts) {
     var server = String(opts.server || '').replace(/\/+$/, '');
     // There's no other TV app to fall back on (the JavaScript one is gone): when this one stops, it tells the
     // server why (logged as "[client] … tv-app failed: …"), says so on screen and hands back to the shell, whose
