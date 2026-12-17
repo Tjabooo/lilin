@@ -192,3 +192,11 @@ test('edits still rendering (<name>.lilin-tmp.mp4) are not listed as clips', asy
     await fs.rm(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test("a rebuilt head drops an RGB matrix tag on 4:2:0 video (SVT-AV1 refuses it) and keeps every other tag", async () => {
+  const { headColor } = await import("../src/clips.js");
+  const tagged = { pix_fmt: "yuv420p", color_range: "pc", color_space: "gbr", color_primaries: "bt709", color_transfer: "iec61966-2-1" };
+  assert.deepEqual(headColor(tagged), ["-color_range", "pc", "-color_primaries", "bt709", "-color_trc", "iec61966-2-1"]);
+  assert.ok(headColor({ ...tagged, pix_fmt: "yuv444p" }).includes("gbr"));
+  assert.deepEqual(headColor({ pix_fmt: "yuv420p", color_space: "bt709", color_range: "unknown" }), ["-colorspace", "bt709"]);
+});

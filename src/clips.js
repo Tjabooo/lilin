@@ -587,6 +587,19 @@ export function mixTrack(audio) {
   return null;
 }
 
+// The colour tags a rebuilt head carries: the source's own, so it joins the copied frames seamlessly. Except an
+// RGB matrix ("gbr") on 4:2:0 video, which no encoder takes (SVT-AV1 refuses to start: "Invalid argument"). Some
+// recorders tag every clip that way (players ignore it); those heads go out without the matrix tag.
+export function headColor(v = {}) {
+  const color = [];
+  const known = (x) => x && x !== 'unknown';
+  if (known(v.color_range)) color.push('-color_range', v.color_range);
+  if (known(v.color_space) && (v.color_space !== 'gbr' || /^(gbr|yuv444)/.test(v.pix_fmt || ''))) color.push('-colorspace', v.color_space);
+  if (known(v.color_primaries)) color.push('-color_primaries', v.color_primaries);
+  if (known(v.color_transfer)) color.push('-color_trc', v.color_transfer);
+  return color;
+}
+
 // Everything the editor and trim() need about a clip. Times are relative to the first keyframe
 // (the container's start offset), like the browser's currentTime; in a clip with a hidden lead-in
 // (an edit list, see above) to the first frame that's shown, and the hidden frames are before 0.
@@ -689,11 +702,7 @@ async function exactCut(src, parts, info, work, out) {
   const { v, packets, first, start: fileStart, audio } = info;
   const n = packets.length;
   const abs = (i) => (i < n ? packets[i].t : info.end + first);
-  const color = [];
-  if (v.color_range && v.color_range !== 'unknown') color.push('-color_range', v.color_range);
-  if (v.color_space && v.color_space !== 'unknown') color.push('-colorspace', v.color_space);
-  if (v.color_primaries && v.color_primaries !== 'unknown') color.push('-color_primaries', v.color_primaries);
-  if (v.color_transfer && v.color_transfer !== 'unknown') color.push('-color_trc', v.color_transfer);
+  const color = headColor(v);
   const timescale = v.time_base.split('/')[1];
   const videoList = [];
   const audioSrc = path.join(work, 'audio.mp4');
