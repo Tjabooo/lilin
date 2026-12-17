@@ -1296,16 +1296,23 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     let copy, copyErr = null, source = null; // copy: undefined while looking, null when there's none
     const lookSince = Date.now();
     let busySince = 0;
+    // Long waits are asked in rounds (a big book from a slow mirror takes minutes; behind Cloudflare one request may
+    // not last 100 s): the server answers {pending} after `wait` seconds and the next ask joins the same job. Closing
+    // the sheet stops asking; a book that still arrives turns up in the library on its own.
+    const alive = () => sheet === s;
     const add = async (thenRead) => {
       busy = true; busySince = Date.now(); s.render();
       try {
-        const r = await api('/api/books/catalogue/add', jsonPost({ id: c.id, lang: readLang }));
+        let r;
+        do r = await api('/api/books/catalogue/add', jsonPost({ id: c.id, lang: readLang, wait: 60 })); while (r?.pending && alive());
+        if (r?.pending) return; // closed while it was still coming
         c.inLibrary = r.book.id; if (d) d.inLibrary = r.book.id;
-        toast(T('Added {0} to the library', r.book.title));
-        load(true);
         markHave(c.id, r.book.id);
+        load(true);
+        if (!alive()) return;
+        toast(T('Added {0} to the library', r.book.title));
         if (thenRead) { closeTopOverlay(); setTimeout(() => openReader(r.book), 50); return; }
-      } catch (e) { toast(e.message); }
+      } catch (e) { if (alive()) toast(e.message); }
       busy = false; s.render();
     };
     const s = openSheet(() => {
@@ -1342,8 +1349,15 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }
       return panes(kids, aside);
     });
-    const lookCopy = () => api(`/api/books/catalogue/copy?id=${encodeURIComponent(c.id)}&${lq()}`).then((x) => { copy = x.copy; source = x.source; })
-      .catch((e) => { copy = null; copyErr = e.message; }).finally(() => s.render());
+    const lookCopy = async () => {
+      try {
+        let x;
+        do x = await api(`/api/books/catalogue/copy?id=${encodeURIComponent(c.id)}&${lq()}&wait=60`); while (x?.pending && alive());
+        if (!alive()) return;
+        copy = x.copy; source = x.source;
+      } catch (e) { if (!alive()) return; copy = null; copyErr = e.message; }
+      s.render();
+    };
     // The server has the last word on "in your library": a card from before you removed the book still says it is.
     api(`/api/books/catalogue/book?id=${encodeURIComponent(c.id)}&${lq()}`).then((x) => {
       d = x.book;
