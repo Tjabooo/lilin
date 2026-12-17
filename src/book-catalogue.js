@@ -377,7 +377,7 @@ export function googleCard(v) {
   const img = i.imageLinks?.thumbnail || i.imageLinks?.smallThumbnail || null;
   const rating = Number(i.averageRating);
   return {
-    id: `gb-${v.id}`, title: String(i.title).replace(/\s+/g, ' ').trim().slice(0, 300), workTitle: null,
+    id: `gb-${v.id}`, title: titleCase(String(i.title).replace(/\s+/g, ' ').trim().slice(0, 300)), workTitle: null,
     authors: (Array.isArray(i.authors) ? i.authors : []).map(String).filter(Boolean).slice(0, 4).map(uninvert), authorKeys: [],
     year: Number(String(i.publishedDate || '').slice(0, 4)) || null,
     cover_url: img ? img.replace(/^http:/, 'https:').replace(/&edge=curl/, '') : null,
@@ -664,6 +664,7 @@ export function details(id, lang = 'any') {
     const card = hit || toCard({ key: id, title: w.title, cover_i: (w.covers || []).find((c) => c > 0) }, covers);
     if (!card) throw fail(404, 'Open Library doesn’t have that book.');
     if (lang === 'eng' || lang === 'any') Object.assign(card, await englishTitles(id, card));
+    card.title = titleCase(card.title); // (an English edition's title can be as lower-case as the work's)
     // Open Library files some writers under their own script ("Фёдор Достоевский"): in English, the usual Latin spelling.
     if ((lang === 'eng' || lang === 'any') && card.authors[0] && !/\p{Script=Latin}/u.test(card.authors[0])) {
       const wr = await writer(id).catch(() => null);

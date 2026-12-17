@@ -349,7 +349,8 @@ export async function addFile(rel, extra = {}, st = null) {
 // text: a function giving the book's text, asked only when needed.
 export function bookLanguage(declared, text = null) {
   let code = String(declared || '').trim().toLowerCase().replace(/_/g, '-');
-  if (!/^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/.test(code)) code = '';
+  // (not a language: "und" undetermined, "mul" several, "zxx" no text, "mis" uncoded; Catching Fire came as "UND")
+  if (!/^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/.test(code) || /^(?:und|mul|zxx|mis)(?:-|$)/.test(code)) code = '';
   const [first, ...rest] = code.split('-');
   if (first.length === 3 && catalogue.LANGS[first]) code = [catalogue.LANGS[first], ...rest].join('-');
   const primary = code.split('-')[0];

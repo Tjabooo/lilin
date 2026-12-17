@@ -131,6 +131,8 @@ test('the library: the folder gone keeps everything; orphans go to the owners; l
     assert.equal(await lang('Et eventyr'), 'nb', 'Norwegian stays Norwegian');
     assert.equal(books.bookLanguage('eng-GB'), 'en-gb');
     assert.equal(books.bookLanguage(''), null);
+    assert.equal(books.bookLanguage('UND'), null, 'undetermined is no language');
+    assert.equal(books.bookLanguage('und', () => ENGLISH), 'en');
     // a place, then the disk goes away: nothing is forgotten
     books.progress(owner, lib[0].id, { chapter: 0, pos: 0.5, percent: 50 });
     const moved = path.join(dir, 'Books-away');
