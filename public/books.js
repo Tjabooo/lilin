@@ -11,6 +11,7 @@ import { contentsItems, contentsKinds } from './book-contents.js';
 export { contentsKinds } from './book-contents.js';
 import { createReader, localDay, resolveHref } from './book-reader.js';
 import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
+import { viewingAs } from './view-as.js';
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
@@ -108,6 +109,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   let reader = null;
 
   const authorLine = (b) => (b.authors || []).join(', ');
+  // View as (an owner seeing someone's Books, read-only): the server refuses the text, files and changes, so the
+  // buttons for them stay away instead of opening an error or a raw 403 download.
+  const readOnly = () => Boolean(viewingAs());
   const fmtDate = (ms) => new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const stars = (b) => (b.rating ? `★ ${b.rating.toFixed(1)}` : null);
   const count = (n) => new Intl.NumberFormat(locale, { notation: n >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(n);
@@ -333,7 +337,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const prev = document.activeElement;
     const close = () => { document.removeEventListener('keydown', onKey, true); wrap.classList.add('is-closing'); setTimeout(() => wrap.remove(), 160); prev?.focus?.(); };
     const act = (fn) => () => { close(); fn(); };
-    const items = [
+    const ro = readOnly();
+    const items = ro ? [[svg('info'), T('About this book'), act(() => openBook(b))]] : [
       b.format !== 'pdf' && !b.broken ? [svg('book'), p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'), act(() => openReader(b))] : null,
       [svg('info'), T('About this book'), act(() => openBook(b))],
       p?.done ? [svg('undo'), T('Mark as not finished'), act(() => unfinish(b, false))] : null,
@@ -405,7 +410,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       kids.push(h('div', { class: 'bk-empty' },
         svg('list', 'bk-empty-ico'),
         h('h3', {}, T('No books yet')),
-        h('p', {}, T('Find something in Discover, or drop EPUB, PDF or TXT files in the server’s Books folder.')),
+        // Only people who may add files hear about the server's folder; everyone else starts in Discover.
+        h('p', {}, lib.canUpload ? T('Find something in Discover, or drop EPUB, PDF or TXT files in the server’s Books folder.') : T('Find something to read in Discover.')),
         h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => setTab('discover') }, T('Discover')))));
       return kids;
     }
@@ -1222,7 +1228,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const kicker = seriesKicker(book);
       const read = book.broken ? h('p', { class: 'bk-note' }, T('Lilin couldn’t read this file. Download it to open it elsewhere.'))
         : h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(book) }, book.format === 'pdf' ? T('Open') : p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'));
-      const actions = h('div', { class: 'bk-row' }, read,
+      const ro = readOnly();
+      const actions = ro ? h('div', { class: 'bk-row' }, read) : h('div', { class: 'bk-row' }, read,
         h('a', { class: 'chip', href: `/api/books/${book.id}/file?download=1`, download: '' }, svg('download'), T('Download')),
         book.format !== 'pdf' && !book.broken ? (offlineBusy.has(book.id)
           ? h('span', { class: 'chip bk-busy' }, h('span', { class: 'bk-spin' }), T('Saving {0} %', offlineBusy.get(book.id)))
@@ -1358,6 +1365,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // ---------- the reader ----------
 
   function openReader(book, at = null) {
+    if (readOnly()) { toast(T('Books don’t open while you’re viewing as someone else.')); return; }
     // Not sure what the file is (a Discover card): ask first, PDFs need the PDF viewer.
     if (!book.format) { api(`/api/books/${book.id}`).then((b) => openReader({ ...book, ...b }, at)).catch((e) => toast(e.message)); return; }
     if (reader) reader.close();

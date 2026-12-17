@@ -4339,6 +4339,8 @@ export default {
   "Fetching the file can take a minute.": "Det kan ta en minut att hämta filen.",
   "Finding what people read…": "Kollar vad folk läser…",
   "Find something in Discover, or drop EPUB, PDF or TXT files in the server’s Books folder.": "Hitta något i Upptäck, eller lägg EPUB-, PDF- eller TXT-filer i serverns Böcker-mapp.",
+  "Find something to read in Discover.": "Hitta något att läsa i Upptäck.",
+  "Books don’t open while you’re viewing as someone else.": "Böcker öppnas inte medan du visar Lilin som någon annan.",
   "Getting the book…": "Hämtar boken…",
   "In library": "I biblioteket",
   "Looking in {0}…": "Letar i {0}…",
