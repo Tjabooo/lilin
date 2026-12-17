@@ -551,25 +551,37 @@ const SYNC_WAVE = (() => {
   return `M${pts.join(' L')}`;
 })();
 
-// Moves the sign-in page's two signals. Both flow the same way; Lilin's drifts slowly in and out of phase with
-// yours but never lines up, until both fields are filled: then it eases into one line (and back out if emptied).
-// Plain inline script; without it the waves just stand still.
+// Moves the sign-in page's two signals like a sync-test monitor: while the fields are empty they are two restless
+// traces, Lilin's out of phase with yours and roughened by overtones and jitter (yours a little), drifting but never in
+// step. Once both fields are filled they calm into one clean line (and come apart again if one is emptied).
+// Plain inline script; without it the waves stand still. Reduced motion draws the calm or the restless state, still.
 const SYNC_SCRIPT = `<script>(function () {
   var svg = document.querySelector('.si-waves'); if (!svg) return;
   var a = svg.querySelector('.si-w-a'), b = svg.querySelector('.si-w-b');
   var user = document.getElementById('email'), pass = document.getElementById('password');
   var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var K = Math.PI * 2 / 150, PI = Math.PI;
-  function wave(shift, amp) {
+  // one trace: the carrier, then overtones and a fine jitter scaled by how restless it is (c, 0..1)
+  function trace(flow, phase, amp, c, t, seed) {
     var d = '';
-    for (var x = 0; x <= 600; x += 6) d += (x ? ' L' : 'M') + x + ' ' + (60 - amp * Math.sin(x * K - shift)).toFixed(1);
+    for (var x = 0; x <= 600; x += 4) {
+      var y = Math.sin(x * K - flow - phase) * (1 - .3 * c)
+        + c * (.42 * Math.sin(x * K * 2.6 - flow * 1.7 + t * (.9 + seed) + seed * 5)
+             + .26 * Math.sin(x * K * 4.4 + t * (2.1 - seed) + seed * 11)
+             + .16 * Math.sin(x * .23 + t * 8.3 + seed * 3) * Math.sin(x * .041 - t * 3.9 + seed));
+      d += (x ? ' L' : 'M') + x + ' ' + (60 - amp * y).toFixed(1);
+    }
     return d;
   }
   function locked() { return !!(user && pass && user.value !== '' && pass.value !== ''); }
-  var phase = PI, ampB = 24, start = 0, last = 0;
-  function draw(flow) { a.setAttribute('d', wave(flow, 34)); b.setAttribute('d', wave(flow + phase, ampB)); }
+  var on0 = locked(), phase = on0 ? 0 : PI, calm = on0 ? 1 : 0, start = 0, last = 0;
+  function draw(t) {
+    var c = 1 - calm;
+    a.setAttribute('d', trace(t * 1.25, 0, 32, .35 * c, t, .17));
+    b.setAttribute('d', trace(t * 1.25, phase, 32 - 6 * c, c, t, .61));
+  }
   if (still) {
-    var settle = function () { var on = locked(); phase = on ? 0 : PI * .6; ampB = on ? 34 : 24; draw(0); };
+    var settle = function () { var on = locked(); phase = on ? 0 : PI * .6; calm = on ? 1 : 0; draw(0); };
     document.addEventListener('input', settle); settle(); return;
   }
   function frame(now) {
@@ -578,9 +590,9 @@ const SYNC_SCRIPT = `<script>(function () {
     var on = locked();
     // apart: Lilin wanders between a quarter and three quarters of a wave behind you, never in step
     var target = on ? 0 : PI + PI * .5 * Math.sin(t * .31) + PI * .08 * Math.sin(t * .83);
-    var k = 1 - Math.exp(-dt * (on ? 2.6 : 1.1));
-    phase += (target - phase) * k; ampB += ((on ? 34 : 24) - ampB) * k;
-    draw(t * 1.25);
+    var k = 1 - Math.exp(-dt * (on ? 2.4 : 1.1));
+    phase += (target - phase) * k; calm += ((on ? 1 : 0) - calm) * k;
+    draw(t);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
