@@ -6940,7 +6940,7 @@ async function handleApi(req, res, url) {
         const offset = Number(url.searchParams.get('offset')) || 0;
         if (m[3] === 'diary') {
           if (!shown('recent')) throw new HttpError(403, 'This diary is private.');
-          const d = profiles.diary(target.id, { offset, type: url.searchParams.get('type'), hide: sight === 'self' ? null : profileHidden.hiddenKeys(target.id) });
+          const d = profiles.diary(target.id, { offset, type: url.searchParams.get('type'), hide: sight === 'self' ? null : profileHidden.hiddenKeys(target.id), quiet: sight !== 'self' });
           return sendJson(res, 200, { ...d, entries: await withCards(d.entries) });
         }
         if (m[3] === 'liked') { // You → Liked: 24 at a time
@@ -8540,6 +8540,7 @@ var privateMode = createPrivateMode({ // var: notify() may run before this line 
   },
 });
 activity.setQuiet((email) => { const id = email ? accounts.idForEmail(email) : null; return id != null && privateMode.allowed(id); });
+profiles.setQuietSince((userId) => privateMode.quietSince(userId)); // Friends tab + profiles: their private-mode watching stays hidden
 setInterval(() => privateMode.tick().catch((e) => console.warn(`[private-mode] ${e.message}`)), 60 * 1000).unref();
 // The library ids (every version) of what a finish or a "Mark as watched" points at, for private-mode.js.
 async function finishedIds(user, { id = null, ref = null, show = null, season = null, episodes = [] } = {}) {

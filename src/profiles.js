@@ -498,7 +498,13 @@ function relog(userId, rows, to, clock, day) {
 // recentSince asks for the Friends tab's whole time window after building the normal diary lines.
 // hide: title keys left out (what they keep off their profile, for everyone but themselves).
 const dayShift = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
-export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hide = null, recentSince = null } = {}) {
+// Private mode (private-mode.js): from this time on, an allowed account's watching stays out of what others see.
+let quietSince = () => null;
+export function setQuietSince(fn) { quietSince = typeof fn === 'function' ? fn : () => null; }
+export const quietFrom = (userId) => quietSince(userId) ?? null;
+
+// quiet: the diary as someone else sees it (private mode hides what was watched since it began).
+export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hide = null, recentSince = null, quiet = false } = {}) {
   const lines = new Map();
   const line = (id, w) => {
     let l = lines.get(id);
@@ -506,7 +512,8 @@ export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hid
     l.title = w.title || l.title;
     return l;
   };
-  const ws = watches(userId);
+  const hush = quiet ? quietFrom(userId) : null;
+  const ws = hush == null ? watches(userId) : watches(userId).filter((w) => w.at < hush);
   // What was watched here first: a film's line takes the real time it was watched.
   for (const w of ws) {
     if (w.letterboxd) continue;
@@ -561,12 +568,12 @@ function starsFor(userId, keys) {
 const likedSet = (userId) => new Set(db().prepare('SELECT title_key FROM ratings WHERE user_id = ? AND value = 1').all(userId).map((r) => r.title_key));
 
 // Recently watched titles for the profile's row: the newest line of each title, newest first.
-export function recent(userId, limit = 8, hide = null) {
+export function recent(userId, limit = 8, hide = null, quiet = false) {
   const seen = new Set();
   const out = [];
   let offset = 0;
   for (;;) {
-    const { entries, more } = diary(userId, { offset, limit: 60, hide });
+    const { entries, more } = diary(userId, { offset, limit: 60, hide, quiet });
     for (const e of entries) {
       if (seen.has(e.key)) continue;
       seen.add(e.key);
@@ -672,7 +679,7 @@ export function view(viewer, target) {
     // an owner looking at a page that isn't shared with them (private, or friends-only and not friends)
     ownerPeek: !self && Boolean(viewer?.isOwner) && p.visibility !== 'public' && !(p.visibility === 'friends' && areFriends(viewer.id, target.id)), look: p.look, sections: solo ? p.sections.filter((x) => !SOLO_HIDDEN.has(x.id)) : p.sections,
     favorites: on('favorites') ? p.favorites : [],
-    recent: on('recent') ? recent(target.id, 8, hide) : [],
+    recent: on('recent') ? recent(target.id, 8, hide, !self) : [],
     stats: on('stats') ? stats(target.id) : null,
     ratings: on('ratings') ? ratings(target.id) : null,
     reviews: on('reviews') ? reviewsBy(target.id, { others: !self }) : { reviews: [], more: false },

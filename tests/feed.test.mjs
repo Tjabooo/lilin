@@ -166,3 +166,28 @@ test('friends feed: a review stays at its original time when more episodes are w
   assert.ok(all.filter((it) => it.kind === 'watch').every((it) => it.review == null));
   assert.deepEqual(feed.page(reader, { filter: 'review', now }).items, [all[2]]);
 });
+
+test('friends feed: private mode keeps what a quiet account watched or read since it began out of the feed, week and profile', () => {
+  const viewer = accounts.accountFor('quiet-viewer@f.test'), quiet = accounts.accountFor('quiet-one@f.test');
+  friends.request(viewer, quiet.id); friends.accept(quiet, viewer.id);
+  const db = accounts.database();
+  const now = Date.now();
+  const began = now - 3 * 3600e3;
+  const watch = db.prepare(`INSERT INTO watch_log (user_id, day, ref, title_key, title, season, episode, seconds, finished, first_at, last_at, finished_at)
+    VALUES (?, ?, ?, ?, ?, NULL, NULL, 3000, 1, ?, ?, ?)`);
+  const before = began - 86400e3, during = now - 3600e3;
+  watch.run(quiet.id, localDay(before), 'm:q1', 'movie:701', 'Before', before - 3000e3, before, before);
+  watch.run(quiet.id, localDay(during), 'm:q2', 'movie:702', 'During', during - 3000e3, during, during);
+  const titles = () => feed.page(viewer, { now }).items.filter((i) => i.who.id === quiet.id).map((i) => i.title);
+  assert.deepEqual(titles(), ['During', 'Before']);
+  profiles.setQuietSince((id) => (id === quiet.id ? began : null));
+  try {
+    assert.deepEqual(titles(), ['Before'], 'nothing from since private mode began');
+    const row = feed.week(viewer, { now }).find((w) => w.id === quiet.id);
+    assert.ok(!row || row.watched === 3000, 'their week stops at when it began');
+    assert.deepEqual(profiles.diary(quiet.id, { quiet: true }).entries.map((e) => e.title), ['Before'], 'others see the old diary only');
+    assert.deepEqual(profiles.diary(quiet.id).entries.map((e) => e.title), ['During', 'Before'], 'they still see their own');
+    assert.deepEqual(feed.week(quiet, { now }).find((w) => w.me).films >= 1, true, 'their own numbers stay whole');
+  } finally { profiles.setQuietSince(null); }
+  assert.deepEqual(titles(), ['During', 'Before'], 'back when it ends');
+});

@@ -74,6 +74,7 @@ export function createOwnersOnly({ file, publicDir, notify = null }) {
     everyone: () => Boolean(current()?.everyone),
     deleteFinished: () => Boolean(current()?.deleteFinished), // private-mode.js: finished films/episodes leave the disk
     since: () => current()?.since || null,
+    privateSince: () => current()?.privateSince || current()?.since || null, // private-mode.js: when the quiet began
     // Account ids still let in while everyone else is shut out (owners --everyone --allow 1,2).
     allow: () => (Array.isArray(current()?.allow) ? current().allow.map(Number).filter(Number.isFinite) : []),
     // true when the request was answered with the maintenance page (the caller stops there).

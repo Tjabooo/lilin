@@ -72,10 +72,11 @@ function collectItems(friends, now, filter = 'all') {
   const out = [];
   for (const f of friends) {
     const who = personOf(f);
+    const until = profiles.quietFrom(f.user.id) ?? Infinity; // private mode: nothing from since it began
     const watched = [];
     const showStars = f.on.has('ratings'), showLikes = f.on.has('liked');
     if (filter !== 'read' && f.on.has('recent')) {
-      const { entries } = profiles.diary(f.user.id, { hide: f.hide, recentSince: since });
+      const { entries } = profiles.diary(f.user.id, { hide: f.hide, recentSince: since, quiet: true });
       for (const e of entries) {
         watched.push({ id: `w|${e.key}|${e.day}`, kind: 'watch', who, at: e.at, key: e.key, type: e.type, title: e.title, day: e.day,
           episodes: e.episodes, rewatch: e.rewatch, stars: showStars ? e.stars ?? null : null, liked: showLikes && Boolean(e.liked), letterboxd: e.letterboxd && !e.lilin });
@@ -112,7 +113,7 @@ function collectItems(friends, now, filter = 'all') {
     if ((filter === 'all' || filter === 'read') && f.on.has('recent')) {
       let books = [];
       try { books = db().prepare("SELECT item_id, title, at FROM read_done WHERE user_id = ? AND kind = 'book' AND at >= ? ORDER BY at DESC").all(f.user.id, since); } catch { /* nobody has read here yet: no table */ }
-      for (const b of books) out.push({ id: `b|${b.item_id}`, kind: 'book', who, at: b.at, bookId: b.item_id, title: b.title, cover: `/api/books/cover/${b.item_id}` });
+      for (const b of books) if (b.at < until) out.push({ id: `b|${b.item_id}`, kind: 'book', who, at: b.at, bookId: b.item_id, title: b.title, cover: `/api/books/cover/${b.item_id}` });
       // Comics: one line per series per day, with how many chapters were finished in the reader. Chapters with no page
       // count weren't read here: a MyAnimeList/AniList import or "mark as read" (ebi 2026-12-16: uwu "read" 14 series,
       // 1,613 chapters, the day her list came in).
@@ -121,7 +122,7 @@ function collectItems(friends, now, filter = 'all') {
         rows = db().prepare(`SELECT manga_id, COUNT(*) AS n, MAX(at) AS at, MIN(at) AS first FROM manga_read WHERE user_id = ? AND done = 1 AND pages > 0 AND at >= ?
           GROUP BY manga_id, date(at / 1000, 'unixepoch', 'localtime') ORDER BY at DESC`).all(f.user.id, since);
       } catch { /* Comics never set up: no table */ }
-      for (const c of rows) out.push({ id: `c|${c.manga_id}|${localDay(c.at)}`, kind: 'comic', who, at: c.at, mangaId: c.manga_id, chapters: c.n, cover: `/api/manga/cover/${c.manga_id}` });
+      for (const c of rows) if (c.at < until) out.push({ id: `c|${c.manga_id}|${localDay(c.at)}`, kind: 'comic', who, at: c.at, mangaId: c.manga_id, chapters: c.n, cover: `/api/manga/cover/${c.manga_id}` });
     }
   }
   return out.sort(compareItems);
@@ -205,12 +206,14 @@ export function heart(viewer, ownerId, item, on, now = Date.now()) {
 // This week: the viewer and each friend who shows their numbers, by time watched + read in the last 7 days.
 export function week(viewer, { now = Date.now(), friends = visibleFriends(viewer) } = {}) {
   const from = localDay(now - 6 * DAY);
-  const row = (u, handle) => {
-    const w = db().prepare('SELECT COALESCE(SUM(seconds), 0) AS s FROM watch_log WHERE user_id = ? AND day >= ?').get(u.id, from).s;
-    const films = db().prepare("SELECT COUNT(DISTINCT title_key) AS n FROM watch_log WHERE user_id = ? AND day >= ? AND title_key LIKE 'movie:%' AND (seconds >= 2400 OR finished = 1)").get(u.id, from).n;
-    const eps = db().prepare("SELECT COUNT(DISTINCT ref) AS n FROM watch_log WHERE user_id = ? AND day >= ? AND title_key LIKE 'tv:%' AND (seconds >= 900 OR finished = 1)").get(u.id, from).n;
+  // Private mode: a friend's numbers stop at when it began (the viewer still sees their own).
+  const row = (u, handle, until = u.id === viewer.id ? null : profiles.quietFrom(u.id)) => {
+    const end = until ?? 8.64e15, endDay = until == null ? '9999-12-31' : localDay(until);
+    const w = db().prepare('SELECT COALESCE(SUM(seconds), 0) AS s FROM watch_log WHERE user_id = ? AND day >= ? AND last_at < ?').get(u.id, from, end).s;
+    const films = db().prepare("SELECT COUNT(DISTINCT title_key) AS n FROM watch_log WHERE user_id = ? AND day >= ? AND title_key LIKE 'movie:%' AND (seconds >= 2400 OR finished = 1) AND last_at < ?").get(u.id, from, end).n;
+    const eps = db().prepare("SELECT COUNT(DISTINCT ref) AS n FROM watch_log WHERE user_id = ? AND day >= ? AND title_key LIKE 'tv:%' AND (seconds >= 900 OR finished = 1) AND last_at < ?").get(u.id, from, end).n;
     let read = 0;
-    try { read = db().prepare('SELECT COALESCE(SUM(secs), 0) AS s FROM read_log WHERE user_id = ? AND day >= ?').get(u.id, from).s; } catch { /* no reading yet */ }
+    try { read = db().prepare('SELECT COALESCE(SUM(secs), 0) AS s FROM read_log WHERE user_id = ? AND day >= ? AND day < ?').get(u.id, from, endDay).s; } catch { /* no reading yet */ }
     return { id: u.id, name: u.name || 'Someone', avatar: u.avatar || null, handle, me: u.id === viewer.id, watched: Math.round(w), read: Math.round(read), films, episodes: eps };
   };
   const rows = [row(viewer, profiles.profileOf(viewer).handle), ...friends.filter((f) => f.on.has('stats')).map((f) => row(f.user, f.handle))];

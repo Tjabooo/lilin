@@ -14,6 +14,12 @@ export function createPrivateMode({ ownersOnly, queueFile, remove, rewatching = 
   const on = () => ownersOnly.active() && ownersOnly.everyone() && ownersOnly.allow().length > 0;
   const allowed = (userId) => on() && ownersOnly.allow().includes(Number(userId));
   const deleting = () => on() && ownersOnly.deleteFinished();
+  // From when an allowed account's watching and reading is kept from everyone else (Friends tab, profiles), or null.
+  const quietSince = (userId) => {
+    if (!allowed(userId)) return null;
+    const t = Date.parse(ownersOnly.privateSince?.() || '');
+    return Number.isFinite(t) ? t : 0;
+  };
 
   let queue = [];
   try { queue = JSON.parse(fs.readFileSync(queueFile, 'utf8')); if (!Array.isArray(queue)) queue = []; } catch { queue = []; }
@@ -60,5 +66,5 @@ export function createPrivateMode({ ownersOnly, queueFile, remove, rewatching = 
     } finally { busy = false; save(); }
   }
 
-  return { on, allowed, deleting, finished, tick, pending: () => queue.slice() };
+  return { on, allowed, deleting, quietSince, finished, tick, pending: () => queue.slice() };
 }
