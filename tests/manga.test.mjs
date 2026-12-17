@@ -221,3 +221,24 @@ test('escaped Markdown rules and lists are cut too (MangaFire)', async () => {
   const { cleanBlurb } = await import('../src/manga-blurb.js');
   assert.equal(cleanBlurb('Two Nanas meet.\n\n\\---\n\\- **Won the Shogakukan Manga Award**\n\n**Links:**\n- [AniList](https://anilist.co/manga/30028)'), 'Two Nanas meet.');
 });
+
+test('a series or chapter that is gone is a 404 "isn’t here any more", not "couldn’t be reached"', async () => {
+  const http = await import('node:http');
+  // Suwayomi answers a missing id with a "non-null field returned null" error; anything else stays a 502.
+  const nonNull = (field) => ({ message: `The field at path '/${field}' was declared as a non null type, but the code involved in retrieving data has wrongly returned a null value.`, path: [field] });
+  let answer = null;
+  const srv = http.createServer((req, res) => { req.resume(); req.on('end', () => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(answer)); }); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const before = process.env.MANGA_URL;
+  process.env.MANGA_URL = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const { chapter } = await import('../src/manga.js');
+    answer = { errors: [nonNull('chapter')] };
+    await assert.rejects(chapter({ id: 1 }, 999999), (e) => e.status === 404 && /isn’t here any more/.test(e.message));
+    answer = { errors: [{ message: 'java.net.SocketTimeoutException', path: ['chapter'] }] };
+    await assert.rejects(chapter({ id: 1 }, 999999), (e) => e.status === 502);
+  } finally {
+    if (before === undefined) delete process.env.MANGA_URL; else process.env.MANGA_URL = before;
+    srv.close();
+  }
+});

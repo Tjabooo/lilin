@@ -160,6 +160,11 @@ async function gql(query, variables = {}, { timeout = 25000 } = {}) {
     throw fail(502, e.name === 'TimeoutError' ? 'The manga source took too long to answer.' : 'The manga server isn’t answering.');
   }
   const body = await r.json().catch(() => ({}));
+  // A series or chapter that isn't there (removed, an old link): Suwayomi answers with a "non-null field returned
+  // null" error instead of null. Handed back as null, so the caller says "isn't here any more" (404), not that the
+  // source couldn't be reached.
+  const gone = (e) => /non.?null type/i.test(e?.message || '') && /returned a null value/i.test(e?.message || '') && e.path?.length === 1;
+  if (r.ok && body.errors?.length && body.errors.every(gone)) return Object.fromEntries(body.errors.map((e) => [e.path[0], null]));
   if (!r.ok || body.errors?.length) {
     const msg = String(body.errors?.[0]?.message || `HTTP ${r.status}`);
     console.warn(`[manga] ${msg.slice(0, 300)}`);

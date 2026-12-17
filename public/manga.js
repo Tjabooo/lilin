@@ -2209,6 +2209,14 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         const fwd = view.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight', bwd = view.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
         if (k === fwd || k === ' ' || k === 'PageDown') { e.preventDefault(); e.stopPropagation(); turn(1); }
         else if (k === bwd || k === 'PageUp') { e.preventDefault(); e.stopPropagation(); turn(-1); }
+      } else if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' '].includes(k) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        // The strip scrolls from the keyboard straight away: focus stays on whatever opened the reader, so the browser's
+        // own Space/PageDown never reached it until the strip was clicked.
+        e.preventDefault(); e.stopPropagation();
+        pin = null; touched();
+        const page = body.clientHeight * 0.85, step = body.clientHeight * 0.15;
+        const dy = { ' ': e.shiftKey ? -page : page, PageDown: page, PageUp: -page, ArrowDown: step, ArrowUp: -step }[k];
+        body.scrollBy({ top: dy, behavior: e.repeat ? 'auto' : 'smooth' });
       } else if (k === 'ArrowRight' && ch.next) { e.preventDefault(); e.stopPropagation(); go(ch.next.id); }
       else if (k === 'ArrowLeft' && ch.prev) { e.preventDefault(); e.stopPropagation(); go(ch.prev.id); }
     };
@@ -2254,7 +2262,10 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       const back = c.read && !c.read.done;
       saved = { page: c.read?.page ?? -1, pos: c.read?.pos || 0, at: 0 };
       at = back ? Math.min(c.read.page, c.pages.length - 1) : 0;
-      pin = back && (at > 0 || c.read.pos > 0) ? { page: at, pos: c.read.pos || 0 } : null;
+      // Two pages side by side: the saved page is the last one that was on screen. Start from its spread (1-2, 3-4, …
+      // after the cover), so pages keep their partners instead of every spread after it shifting by one.
+      if (back && view.mode === 'pages' && twoUp() && !panelMode() && at >= 2 && at % 2 === 0) at -= 1;
+      pin =back && (at > 0 || c.read.pos > 0) ? { page: at, pos: c.read.pos || 0 } : null;
       onOpen(c.chapter.id, { id: c.series.id, title: c.series.title, kind: c.series.kind || hint?.kind });
       el.setAttribute('aria-label', `${c.series.title} · ${c.chapter.name}`);
       draw();
@@ -2684,6 +2695,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         const pos = cur ? Math.max(0, (top - cur.offsetTop) / (cur.offsetHeight || 1)) : 0;
         el.dataset.width = w;
         if (cur) body.scrollTop = Math.max(0, posTop(cur, pos));
+        lastY = body.scrollTop; // that jump isn't the reader scrolling: the bars (and this menu) stay
         drawBar();
       };
       // On a phone Fit already fills the screen, so Full would do nothing: it isn't offered there.
