@@ -8376,7 +8376,7 @@ function drawSignIn(req, res, url) {
   const switching = req.auth.via === 'home' && url.searchParams.has('own');
   if (req.auth.via && !switching) { res.writeHead(303, { Location: next, 'Cache-Control': 'no-store' }); return res.end(); }
   const byEmail = String(url.searchParams.get('email') || '').includes('@');
-  const errors = { wrong: byEmail ? 'That email and password don’t match.' : 'That username and password don’t match.', wait: 'Too many tries. Wait a few minutes and try again.', missing: 'Enter your username and password.' };
+  const errors = { wrong: byEmail ? 'That email didn’t work. Lilin uses usernames now: sign in with your username and the same password.' : 'That username and password don’t match.', wait: 'Too many tries. Wait a few minutes and try again.', missing: 'Enter your username and password.' };
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(req.method === 'HEAD' ? undefined : signInPage({ next, error: errors[url.searchParams.get('error')] || '', hasLogins: auth.hasLogins(), remote: req.auth.remote, email: url.searchParams.get('email') || '', qr: auth.hasLogins() }));
 }

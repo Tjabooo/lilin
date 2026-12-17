@@ -389,7 +389,7 @@ export function createAuth({
     if (wait) throw httpError(429, `Too many tries. Wait ${Math.ceil(wait / 60_000)} min and try again.`, { retryAfter: Math.ceil(wait / 1000) });
     const login = validEmail(e) ? store.login(e) : null;
     const ok = login ? await verifyPassword(password, login.password) : (await verifyPassword(password, await decoy), false);
-    if (!ok) { limiter.fail(key, address); throw httpError(401, byEmail ? 'That email and password don’t match.' : 'That username and password don’t match.'); }
+    if (!ok) { limiter.fail(key, address); throw httpError(401, byEmail ? 'That email didn’t work. Lilin uses usernames now: sign in with your username and the same password.' : 'That username and password don’t match.'); }
     limiter.success(key);
     return startSession(req, e);
   }
@@ -565,11 +565,11 @@ input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--lin
 input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
 button{margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#1a1205;font:600 15px system-ui,sans-serif;cursor:pointer}
 .err{color:#ff8a80;background:#2a1414;border-radius:8px;padding:10px 12px;margin:0 0 6px}code{font-size:12px;color:var(--text)}
-.foot{margin:18px 0 0;font-size:12px}</style><link rel="stylesheet" href="${pagesCssHref()}"></head><body><main>
+.foot{margin:18px 0 0;font-size:12px}.user-hint{margin:7px 0 0;padding-left:2px;font-size:12.5px;line-height:1.45}</style><link rel="stylesheet" href="${pagesCssHref()}"></head><body><main>
 <h1>${brandMark()}</h1><p>${remote ? tr('You’re connecting from outside the home network. ') : ''}${tr('Sign in to carry on.')}</p>${message}
 ${qr ? `<div class="signin-split">${signInQrPanel()}<div class="pw-side">` : ''}<form method="post" action="${esc(action)}">
 <input type="hidden" name="next" value="${esc(safeNext(next))}">
-<div class="field field-user"><label for="email">${tr('Username or email')}</label><input id="email" name="email" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required${typed ? ` value="${esc(typed)}"` : ' autofocus'}></div>
+<div class="field field-user"><label for="email">${tr('Username')}</label><input id="email" name="email" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="user-hint" required${typed ? ` value="${esc(typed)}"` : ' autofocus'}><p class="user-hint" id="user-hint">${tr('Used to sign in with an email? Lilin uses usernames now. Your password hasn’t changed.')}</p></div>
 <div class="field field-password"><label for="password">${tr('Password')}</label><div class="pw-wrap"><input id="password" name="password" type="password" autocomplete="current-password" required${typed ? ' autofocus' : ''}></div></div>
 <button type="submit" class="go">${tr('Sign in')}</button></form>${qr ? '</div></div>' : ''}
 <p class="foot">${help}</p><nav class="lang" aria-label="${tr('Language')}">${langLink('en', 'English')}${langLink('sv', 'Svenska')}</nav></main>${qr ? SIGN_IN_QR_SCRIPT : ''}${passwordPeek()}</body></html>`;

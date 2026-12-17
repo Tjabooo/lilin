@@ -115,7 +115,7 @@ test('without a session the sign-in form is shown, and signing in there returns 
   const next = authorizeUrl();
   const wrong = await call({ method: 'POST', url: '/c/oidc/login', body: new URLSearchParams({ email: 'friend@example.com', password: 'nope nope nope', next }).toString() });
   assert.equal(wrong.status, 200);
-  assert.match(wrong.body, /don’t match/);
+  assert.match(wrong.body, /didn’t work\. Lilin uses usernames now/);
   const ok = await call({ method: 'POST', url: '/c/oidc/login', body: new URLSearchParams({ email: 'friend@example.com', password: 'popcorn and films', next }).toString() });
   assert.equal(ok.status, 302);
   assert.ok(new URL(ok.headers.location).searchParams.get('code'));

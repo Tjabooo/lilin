@@ -128,7 +128,7 @@
       },
       "Smaller fixes in You": {
         "title": "Mindre fixar i Du",
-        "text": "På datorn scrollar listan till vänster på Du-sidan inte längre för sig själv. Den följer med sidan och stannar i bild, så det finns bara en scroll."
+        "text": "På datorn scrollar listan till vänster på Du-sidan inte längre för sig själv. Den följer med sidan och stannar i bild, så det finns bara en scroll. Inloggningssidan ber nu om ditt användarnamn och säger till om du skriver e-postadressen du använde förut."
       }
     }
   },
