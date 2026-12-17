@@ -250,3 +250,7 @@ test('a running head over a page that starts mid-sentence is no chapter title', 
   assert.match(cleanChapter(`<p>BELOVED</p>${prose}`), /^<p>BELOVED<\/p>/);
   assert.match(cleanChapter(`<p>HALLOWEEN</p>${prose.replace(/<p>s/g, '<p>S')}`), /^<h2>HALLOWEEN<\/h2>/);
 });
+
+test('a question mark set off after a dash keeps to its line', () => {
+  assert.equal(cleanChapter('<p>“Petunia, you will be — ?”</p>'), '<p>“Petunia, you will be — ?”</p>');
+});

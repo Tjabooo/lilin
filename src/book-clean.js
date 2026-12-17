@@ -167,7 +167,9 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         // spaced ellipses (". . .") stay in one piece and with the word before them
         .replace(/(?:(?<=[\p{L}\p{N},;:!?’”)]) )?\.(?: \.){2,}/gu, (m) => m.replace(/ /g, '\u00a0'))
         // and so does a spaced "…" ("into the Orb … take your time"): it never starts a line
-        .replace(/(?<=[\p{L}\p{N},;:!?’”)]) (?=…)/gu, '\u00a0');
+        .replace(/(?<=[\p{L}\p{N},;:!?’”)]) (?=…)/gu, '\u00a0')
+        // a "?" or "!" set off after a dash or an ellipsis ("you will be — ?”") never starts a line either
+        .replace(/(?<=[—…]) (?=[?!])/g, '\u00a0');
       if (english) t = joinSplitWords(t)
         // "state’ s generosity", "It’ s real nice": a contraction split by a stray space
         .replace(/(?<=\p{L}[’'])(?:\s|&nbsp;|&#160;)+(?=(?:s|t|re|ll|ve|d|m)(?![\p{L}\p{N}]))/gu, '');
