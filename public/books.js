@@ -379,7 +379,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   function seriesView(key) {
     const g = groupSeries(lib.books).get(key);
-    if (!g) { openSeriesKey = null; return libraryView(); }
+    if (!g) { openSeriesKey = null; closeTopOverlay(); return libraryView(); }
     const next = g.books.find((b) => b.progress && !b.progress.done && b.progress.percent >= 1) || g.books.find((b) => !b.progress?.done);
     const read = g.books.filter((b) => b.progress?.done).length;
     return [h('section', { class: 'bk-section' },
@@ -446,12 +446,19 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     }, label, h('span', { class: 'bk-count' }, String(counts[k]))))) : null;
     if (pick !== 'all') list = list.filter((b) => stateOf(b) === pick);
     const titleOf = (x) => (x.books ? x.name : x.title);
-    const authorOf = (x) => (x.books ? x.authors[0] : x.authors[0]) || '￿';
+    const authorOf = (x) => x.authors?.[0] || '￿';
     let items = libraryItems(list);
     if (sort === 'title') items = [...items].sort((a, b) => titleOf(a).localeCompare(titleOf(b), locale));
     if (sort === 'author') items = [...items].sort((a, b) => authorOf(a).localeCompare(authorOf(b), locale) || titleOf(a).localeCompare(titleOf(b), locale));
     const input = h('input', { class: 'bk-filter', type: 'search', placeholder: T('Filter your books'), value: filter, 'aria-label': T('Filter your books'), 'data-keep': 'filter',
-      oninput: (e) => { filter = e.target.value; render(); } });
+      oninput: (e) => {
+        // Filtering hides Continue reading and the reading card above the box: keep the box where it was on screen
+        // (it jumped up out of view on phones, under the keyboard's typing).
+        const y0 = e.target.getBoundingClientRect().top;
+        filter = e.target.value; render();
+        const dy = (root.querySelector('[data-keep="filter"]')?.getBoundingClientRect().top ?? y0) - y0;
+        if (Math.abs(dy) > 1) window.scrollBy(0, dy);
+      } });
     kids.push(h('section', { class: 'bk-section bk-lib' },
       h('div', { class: 'bk-tools' },
         h('h3', { class: 'bk-h3' }, T('Library'), h('span', { class: 'bk-count' }, String(lib.books.length))),
@@ -645,7 +652,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     readLang = v;
     try { localStorage.setItem(LANG_KEY, v); } catch { /* private mode */ }
     cat.home = null; cat.err = null; cat.at = 0;
-    if (list) { Object.assign(list, { items: [], page: 0, more: true, error: null, busy: false }); loadList(); }
+    if (list?.fixed) closeTopOverlay();
+    else if (list) { Object.assign(list, { items: [], page: 0, more: true, error: null, busy: false }); loadList(); }
     if (query) { const q = query; query = ''; runSearch(q); } else render();
     loadHome(true);
   }
@@ -1254,6 +1262,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       }
       return panes(kids);
     });
+    s.bookId = b.id;
     api(`/api/books/${b.id}`).then((x) => { d = x; }).catch((e) => { err = e.message; }).finally(() => s.render());
     if (b.format !== 'pdf') {
       api(`/api/books/${b.id}/marks`).then((x) => { st.marks = x; s.render(); }).catch(() => {});
@@ -1267,7 +1276,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       await api(`/api/books/${book.id}/delete`, jsonPost({}));
       forgetHave(book.id);
       toast(T('Removed {0} from your library', book.title));
-      closeTopOverlay();
+      // From the book's page: back to where it was opened. From a cover's menu there's no page to close (closing the
+      // top screen then left an open series or list behind).
+      if (sheet?.bookId === book.id) closeTopOverlay();
       load(true);
     } catch (e) { toast(e.message); }
   }
@@ -1285,7 +1296,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         c.inLibrary = r.book.id; if (d) d.inLibrary = r.book.id;
         toast(T('Added {0} to the library', r.book.title));
         load(true);
-        if (cat.home) for (const x of [...cat.home.hero, ...cat.home.top, ...cat.home.trending, ...cat.home.rows.flatMap((row) => row.items)]) if (x.id === c.id) x.inLibrary = r.book.id;
+        markHave(c.id, r.book.id);
         if (thenRead) { closeTopOverlay(); setTimeout(() => openReader(r.book), 50); return; }
       } catch (e) { toast(e.message); }
       busy = false; s.render();
@@ -1335,9 +1346,13 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!c.inLibrary) lookCopy();
   }
   // A removed book's Discover cards stop saying "In library" (the home rows and search results are kept between visits).
+  const discCards = () => [results?.items, list?.items, ...(cat.home ? [cat.home.hero, cat.home.top, cat.home.trending, ...(cat.home.rows || []).map((row) => row.items)] : [])];
   function forgetHave(id) {
-    const lists = [results?.items, ...(cat.home ? [cat.home.hero, cat.home.top, cat.home.trending, ...(cat.home.rows || []).map((row) => row.items)] : [])];
-    for (const list of lists) for (const x of list || []) if (x && x.inLibrary === id) x.inLibrary = null;
+    for (const xs of discCards()) for (const x of xs || []) if (x && x.inLibrary === id) x.inLibrary = null;
+  }
+  // An added book's cards everywhere in Discover (the same book is a separate card in search, a list and the front page).
+  function markHave(workId, id) {
+    for (const xs of discCards()) for (const x of xs || []) if (x && x.id === workId) x.inLibrary = id;
   }
 
   // ---------- the reader ----------
