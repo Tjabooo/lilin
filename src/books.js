@@ -25,7 +25,7 @@ import * as catalogue from './book-catalogue.js';
 import { checkMeta, checkPdf, copyQuality, epubParts, epubText, textLanguage } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
-import { parseEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
+import { parseEpub, splitEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { chapterPositions } from '../public/book-contents.js';
 import { cleanChapter } from './book-clean.js';
 import { shrink } from './manga.js';
@@ -79,7 +79,7 @@ const db = () => {
       CREATE INDEX IF NOT EXISTS book_progress_recent ON book_progress (user_id, at);`);
     // Added later: the Open Library work it is, its rating, and the series it belongs to (meta_at: looked up when).
     const have = new Set(d.prepare('PRAGMA table_info(books)').all().map((c) => c.name));
-    for (const [col, type] of [['ol_id', 'TEXT'], ['rating', 'REAL'], ['rating_count', 'INTEGER'], ['series', 'TEXT'], ['series_pos', 'REAL'], ['meta_at', 'INTEGER'], ['quality', 'TEXT']]) {
+    for (const [col, type] of [['ol_id', 'TEXT'], ['rating', 'REAL'], ['rating_count', 'INTEGER'], ['series', 'TEXT'], ['series_pos', 'REAL'], ['meta_at', 'INTEGER'], ['quality', 'TEXT'], ['split', 'INTEGER']]) {
       if (!have.has(col)) d.exec(`ALTER TABLE books ADD COLUMN ${col} ${type}`);
     }
     // 2026-12-14: covers come from Apple Books first now (book-art.js): make every library cover again, once.
@@ -539,13 +539,27 @@ async function load(row) {
   const hit = parsed.get(row.id);
   if (hit && hit.mtime === row.mtime) { parsed.delete(row.id); parsed.set(row.id, hit); return hit.book; }
   const buf = await fsp.readFile(abs(row.path)).catch(() => { throw fail(404, 'That book’s file isn’t in the Books folder any more.'); });
-  const book = row.format === 'epub' ? parseEpub(buf) : row.format === 'txt' ? parseText(buf) : null;
+  let book = row.format === 'epub' ? parseEpub(buf) : row.format === 'txt' ? parseText(buf) : null;
   if (!book) throw fail(400, 'PDFs open in the PDF viewer.');
+  if (row.format === 'epub' && splitWanted(row)) book = splitEpub(book);
+  if (row.parts !== book.chapters.length) { db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id); row.parts = book.chapters.length; }
   parsed.set(row.id, { mtime: row.mtime, book });
   while (parsed.size > 4) parsed.delete(parsed.keys().next().value);
   return book;
 }
 const epubOf = (row) => load(row);
+// Many chapters in one file open as pieces (book-files.js splitEpub). Decided once per book, the first time it opens,
+// and only when nobody has a place, bookmark or highlight in it yet: those count chapters of the file as it came, and
+// would land on other text. (A change to how books are cut must keep the old cut for books already cut: places.)
+function splitWanted(row) {
+  if (row.split != null) return row.split === 1;
+  const used = db().prepare('SELECT 1 FROM book_progress WHERE book_id = ? UNION ALL SELECT 1 FROM book_bookmarks WHERE book_id = ? LIMIT 1').get(row.id, row.id)
+    || (() => { try { return db().prepare("SELECT 1 FROM read_marks WHERE kind = 'book' AND item_id = ? LIMIT 1").get(row.id); } catch { return null; } })();
+  const split = used ? 0 : 1;
+  db().prepare('UPDATE books SET split = ? WHERE id = ? AND split IS NULL').run(split, row.id);
+  row.split = split;
+  return split === 1;
+}
 function contentsOf(book, words = []) {
   if (book.zip) {
     book.entryWords ||= contentsWords(book.zip, book.chapters, book.contents);
@@ -642,7 +656,7 @@ export async function details(user, id) {
   out.chapters = book.chapters.map((c, i) => ({ title: c.title || null, size: c.size || 0, path: c.path || `#${i}`, words: words[i] ?? null }));
   out.contents = contentsOf(book, words);
   if (row.format === 'epub') out.bodyStart = book.bodyStart ?? null;
-  if (row.parts !== book.chapters.length) db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id);
+  out.parts = book.chapters.length; // (load() keeps the row's count in step: a cut book has more)
   // Books added before languages were checked ("inh", "eng"): put right once, when someone opens them.
   if (row.format === 'epub' && !langChecked.has(row.id)) {
     langChecked.add(row.id);
@@ -659,21 +673,22 @@ export async function chapter(user, id, n) {
   const c = book.chapters[n];
   if (row.format === 'txt') return { n, total: book.chapters.length, title: c.title, base: '', html: textChapterHtml(c.text) };
   const html = tidyChapter(row, book, n);
-  return { n, total: book.chapters.length, title: c.title, base: c.path, html };
+  return { n, total: book.chapters.length, title: c.title, base: c.file || c.path, html };
 }
 // A chapter as the reader gets it: the book's classes as safe inline styles (lists, centred lines, small caps) and its
 // messy markup tidied (book-clean.js: fake indents, "--", empty paragraphs as breaks, plain-text chapter numbers).
 // Done once per chapter and kept (the last few hundred chapters), keyed on the file's mtime.
 const tidied = new Map();
 function tidyChapter(row, book, n) {
-  const key = `${row.id}:${row.mtime}:${n}`;
+  const key = `${row.id}:${row.mtime}:${book.split ? 's' : ''}${n}`;
   const hit = tidied.get(key);
   if (hit != null) { tidied.delete(key); tidied.set(key, hit); return hit; }
   const c = book.chapters[n];
   const xhtml = book.zip.text(c.path) || '';
   book.styleCache = book.styleCache || new Map();
   const label = (book.contents || []).find((t) => t.chapter === n)?.label || c.title || '';
-  const html = cleanChapter(inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.path, xhtml, book.styleCache)), { label, source: row.source });
+  let html = cleanChapter(inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.file || c.path, xhtml, book.styleCache)), { label, source: row.source });
+  if (book.relink) html = book.relink(html, c.file || c.path); // links into a cut file: to the piece holding the spot
   tidied.set(key, html);
   while (tidied.size > 400) tidied.delete(tidied.keys().next().value);
   return html;
