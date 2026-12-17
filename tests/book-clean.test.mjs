@@ -158,3 +158,45 @@ test('plain-text underlined headings become headings, a row of dashes a rule', (
   // a short line followed by a rule of a very different length is a line and a rule, not a heading
   assert.equal(cleanChapter(`${body}<p>Fin.</p><p>------------------------------</p>`), `${body}<p>Fin.</p><hr/>`);
 });
+
+// Harry Potter as LibGen has it: a PDF conversion with every chapter's drop cap cut off, the chapter's name as a plain
+// line, verse one paragraph per line and the first quote lost with the drop cap.
+const lines = (n) => Array.from({ length: n }, (_, i) => `<p class="b">He walked along the road for a while, thinking about everything that had happened that day ${i}.</p>`).join('');
+test('a drop cap cut off its word joins it again; A, I and O only when that makes the word', () => {
+  const out = cleanChapter(`<p class="b">M\n    r. and Mrs. Dursley were proud to say that they were perfectly normal.</p>${lines(12)}`
+    + '<p class="b">A\n s they entered November, the weather turned cold.</p><p class="b">I\n am not sure.</p><p class="b">B\n OOM. They knocked again.</p>');
+  assert.match(out, />Mr\. and Mrs\./);
+  assert.match(out, />As they entered/);
+  assert.match(out, />I\n am not sure/);
+  assert.match(out, />BOOM\. They/);
+});
+test('the chapter\'s name as a plain line under its heading becomes a second heading line', () => {
+  const out = cleanChapter(`<h2>CHAPTER ONE</h2><p class="b"> </p><p class="b">THE BOY WHO LIVED</p><p class="b"> </p>${lines(12)}`);
+  assert.match(out, /<\/h2><h3>THE BOY WHO LIVED<\/h3>/);
+  // not an ISBN, nor a sentence
+  assert.doesNotMatch(cleanChapter(`<h2>Copyright</h2><p>ISBN-13: 9780545229937</p>${lines(12)}`), /<h3>/);
+  assert.doesNotMatch(cleanChapter(`<h2>ONE</h2><p class="b">IT WAS LATE.</p>${lines(12)}`), /<h3>/);
+});
+test('verse set one paragraph per line in prose becomes stanzas with line breaks; dialogue stays', () => {
+  const song = ['“Oh, you may not think I’m pretty,', 'But don’t judge on what you see,', 'I’ll eat myself if you can find', 'A smarter hat than me.',
+    'You can keep your bowlers black,', 'Your top hats sleek and tall,'].map((l) => `<p class="b">${l}</p>`);
+  const out = cleanChapter(`${lines(6)}<p class="b">And the hat began to sing:</p><p class="b"> </p>${song.slice(0, 4).join('')}<p class="b"> </p>${song.slice(4).join('')}<p class="b"> </p>${lines(6)}`);
+  assert.match(out, /pretty,<br\/>But don’t judge on what you see,<br\/>I’ll eat myself if you can find<br\/>A smarter hat than me\.<\/p><p data-gap=""><\/p><p class="b">You can keep your bowlers black,<br\/>Your top hats/);
+  assert.doesNotMatch(out, /<hr\/>/);
+  const talk = ['“Where?”', '“There, by the door.”', '“I don’t see it.”', '“Look again.”', '“Oh. Right.”'].map((l) => `<p class="b">${l}</p>`).join('');
+  assert.doesNotMatch(cleanChapter(`${lines(6)}<p class="b"> </p>${talk}<p class="b"> </p>${lines(6)}`), /<br\/>/);
+  // a file that styles its verse itself keeps it as it is
+  assert.doesNotMatch(cleanChapter(`${lines(12)}<p class="b"> </p>${song.join('').replace(/class="b"/g, 'class="verse"')}<p class="b"> </p>`), /<br\/>/);
+});
+test('a chapter\'s first paragraph that lost its opening quote gets it back', () => {
+  const out = cleanChapter(`<h2>8</h2><p class="b">There, look.” “Where?” said Ron, looking around the hall for him.</p>${lines(12)}`);
+  assert.match(out, /<p class="b">“There, look\.”/);
+  assert.match(cleanChapter(`<h2>8</h2><p class="b">There, look. Nothing else.</p>${lines(12)}`), /<p class="b">There, look\./);
+});
+test('a side margin on nearly every paragraph is a page margin and goes; one only some have stays', () => {
+  const body = Array.from({ length: 8 }, (_, i) => `<p style="margin-left: 1em; margin-right: 1em; text-align: justify">Line ${i}.</p>`).join('');
+  const out = cleanChapter(`${body}<p style="margin-left: 3em">A letter.</p>`);
+  assert.match(out, /<p style="text-align: justify">Line 0\.<\/p>/);
+  assert.match(out, /<p style="margin-left: 3em">A letter\.<\/p>/);
+  assert.match(cleanChapter('<p style="margin-left: 1em">a</p><p>b</p><p>c</p><p>d</p><p>e</p>'), /margin-left: 1em/);
+});

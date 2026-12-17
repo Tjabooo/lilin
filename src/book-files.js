@@ -120,9 +120,35 @@ export function parseEpub(buf) {
     manifest.set(id, { id, path: joinPath(opfDir, href), type: (attr(m[0], 'media-type') || '').toLowerCase(), props: (attr(m[0], 'properties') || '').toLowerCase() });
   }
   const spineTag = opf.match(/<(?:[\w-]+:)?spine\b[^>]*>/i)?.[0] || '';
-  const spine = [...opf.matchAll(/<(?:[\w-]+:)?itemref\b[^>]*>/gi)]
+  const listed = [...opf.matchAll(/<(?:[\w-]+:)?itemref\b[^>]*>/gi)]
     .map((m) => manifest.get(attr(m[0], 'idref')))
     .filter((it) => it?.path && /x?html|xml/.test(it.type) && zip.has(it.path));
+  // The book's title repeated all through it (a converter that put the title page before every chapter: "HP 1 - Harry
+  // Potter…" alone on a page, then the chapter): a page whose only text is the book's title (or its own <title>), no
+  // picture, three times or more. The copies go (all of them: the first is no title page either, it sits before
+  // chapter one), and a contents entry that pointed at one points at the file after it. (Repeated pages that say
+  // something else stay: "PRINCIPLE 1" opens a section in every part of How to Win Friends.)
+  const squash = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const bookTitle = squash(stripTags(opf.match(/<dc:title\b[^>]*>([\s\S]*?)<\/dc:title>/i)?.[1]));
+  const shortText = (it) => {
+    if (zip.size(it.path) > 4000) return null;
+    const x = zip.text(it.path) || '';
+    const body = x.replace(/^[\s\S]*?<body\b[^>]*>|<\/body>[\s\S]*$/gi, '');
+    if (/<(?:img|image|svg)\b/i.test(body)) return null;
+    const t = squash(stripTags(body));
+    return t && (t === bookTitle || t === squash(stripTags(x.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]))) ? t : null;
+  };
+  const texts = listed.map(shortText);
+  const seen = new Map();
+  for (const t of texts) if (t) seen.set(t, (seen.get(t) || 0) + 1);
+  const movedTo = new Map(); // path of a dropped copy → the next file kept
+  const spine = listed.filter((it, i) => {
+    const t = texts[i];
+    if (!t || seen.get(t) < 3) return true;
+    const next = listed.slice(i + 1).find((x, k) => !(texts[i + 1 + k] === t));
+    if (next) movedTo.set(it.path, next.path);
+    return !next;
+  });
 
   // The table of contents: EPUB 3's nav document, else EPUB 2's NCX. Each entry keeps how deep it sits (a chapter
   // under "Part One" is 1), so the Contents list can read parts and sub-sections from the book's own nesting.
@@ -169,6 +195,7 @@ export function parseEpub(buf) {
       roleAt.set(joinPath(opfDir, href.split('#')[0]) + (href.includes('#') ? `#${href.split('#')[1]}` : ''), type.toLowerCase() === 'text' ? 'bodymatter' : type.toLowerCase());
     }
   }
+  for (const t of toc) if (movedTo.has(t.path)) { t.path = movedTo.get(t.path); t.frag = null; }
   const indexOf = new Map(spine.map((it, i) => [it.path, i]));
   const minDepth = toc.length ? Math.min(...toc.map((t) => t.depth)) : 0;
   const contents = toc.map((t) => ({

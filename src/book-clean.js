@@ -94,6 +94,36 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         return words(t) && Math.abs(len - t.length) <= Math.max(3, t.length * 0.3) ? `<h3${at}>${t}</h3>` : m;
       })
     .replace(new RegExp(`<p\\b[^>]*>${UNDER}([-=_*])\\1{7,}${UNDER}</p>`, 'gi'), '<hr/>');
+  // A side margin on (nearly) every paragraph is the file's page margin, not an indent ("margin-left: 1em;
+  // margin-right: 1em" on all of Harry Potter): the reader has margins of its own, so on a phone it only narrowed the
+  // text. It goes from those paragraphs; a margin only some paragraphs have (a quotation, a letter) stays.
+  {
+    const ps = [...s.matchAll(/<p\b[^>]*>/gi)].map((m) => m[0]);
+    const side = (tag) => (tag.match(/\bstyle="([^"]*)"/i)?.[1].match(/margin-(?:left|right):\s*[^;"]+/gi) || []).map((d) => d.replace(/\s+/g, '')).sort().join(';');
+    const count = new Map();
+    for (const t of ps) { const k = side(t); if (k) count.set(k, (count.get(k) || 0) + 1); }
+    const [top, n] = [...count].sort((a, b) => b[1] - a[1])[0] || [];
+    if (top && n >= 5 && n >= ps.length * 0.6 && !/margin-(?:left|right):-/.test(top)) {
+      s = s.replace(/<p\b[^>]*>/gi, (t) => (side(t) === top ? t.replace(/\bstyle="([^"]*)"/i, (m, st) => {
+        const rest = st.split(';').map((d) => d.trim()).filter((d) => d && !/^margin-(?:left|right)\s*:/i.test(d)).join('; ');
+        return rest ? `style="${rest}"` : '';
+      }).replace(/\s+>$/, '>') : t));
+    }
+  }
+  const english = !set && isEnglish(textOf(s));
+  // A drop cap a PDF conversion cut off its word: "M⏎    r. and Mrs. Dursley", "H⏎ arry". The letter is joined back
+  // when a line break sits between it and the rest at the start of a paragraph; A, I and O are words of their own,
+  // so "A⏎ s" / "I⏎ t" join only when the halves make a word and the rest isn't one (or is one letter); a capital
+  // rest ("B⏎ OOM") joins when the whole is a word.
+  if (english) {
+    const w = englishWords();
+    s = s.replace(/(<p\b[^>]*>(?:\s|&nbsp;|&#160;)*(?:<(?:span|b|strong|big|font)\b[^>]*>)?)([A-Z])((?:<\/(?:span|b|strong|big|font)>)?)[ \t\u00a0]*\r?\n\s*(?=([A-Za-z]+))/g,
+      (m, open, cap, close, rest) => {
+        const whole = w.has((cap + rest).toLowerCase());
+        const ok = /^[A-Z]+$/.test(rest) ? whole && rest.length > 1 : /^[a-z]+$/.test(rest) && (!/[AIO]/.test(cap) || (whole && (rest.length === 1 || !w.has(rest))));
+        return ok ? `${open}${cap}${close}` : m;
+      });
+  }
   const parts = s.split(/(<!--[\s\S]*?-->|<[^>]*>)/);
 
   // Quotes: any straight quote left in an import gets curled from its context, also the strays in a file that
@@ -107,7 +137,6 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     }
   }
   const curlQuotes = !set && straight > 0;
-  const english = !set && isEnglish(textOf(s));
 
   let atStart = true, skip = 0, prev = ' ';
   for (let i = 0; i < parts.length; i++) {
@@ -194,10 +223,34 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   // The chapter's first line as its title.
   const first = items.find((x) => x.kind !== 'empty');
   const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const shoutyLine = (t) => { const l = t.replace(/[^A-Za-z]/g, ''); return l.length >= 3 && l === l.toUpperCase(); };
   if (!hasHeading && first?.kind === 'text' && first.text.length <= 60
     && ((label && norm(first.text) === norm(label)) || /^(?:(?:chapter|part|book|kapitel|chapitre)\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?$/i.test(first.text))) {
     first.kind = 'title';
     edits.push([first.start, first.end, `<h2>${first.anchors}${first.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</h2>`]);
+  }
+  // A chapter's name set as a plain line under its heading ("CHAPTER ONE" / "THE BOY WHO LIVED"): a short line with no
+  // sentence end, in capitals or matching the contents label, right after a heading that opens the chapter → <h3>,
+  // so it reads as the heading's second line instead of a stray first paragraph.
+  const opener = items.find((x) => x.kind !== 'empty');
+  const sub = opener?.kind === 'head' && items.slice(items.indexOf(opener) + 1).find((x) => x.kind !== 'empty');
+  if (!set && sub?.kind === 'text' && sub.tag.toLowerCase() === 'p' && sub.text.length <= 80 && !/[.,;:!?…"”’]$/.test(sub.text)
+    && !textOf(s.slice(opener.end, sub.start)) && !/<(?:table|tr|td|th|ul|ol|li|blockquote|figure)\b/i.test(s.slice(opener.end, sub.start)) && !/\d{5}|isbn|copyright|©/i.test(sub.text) && (shoutyLine(sub.text) || (label && norm(sub.text) === norm(label) && norm(label) !== norm(opener.text)))) {
+    sub.kind = 'head';
+    edits.push([sub.start, sub.end, `<h3>${s.slice(sub.start + sub.open.length, sub.innerEnd).trim()}</h3>`]);
+  }
+  // A chapter whose first paragraph lost its opening quote with the drop cap ("There, look.” / “Where?”): the
+  // first quote in it closes with none opened before → an opening one goes back in front.
+  const firstText = items.find((x) => x.kind === 'text');
+  // (English only: Swedish opens and closes with ” alike; the closing one comes after the speech's last mark)
+  if (english && (curlQuotes || curly)) {
+    const ft = firstText && firstText === items.filter((x) => x.kind !== 'empty' && x.kind !== 'head')[0] && s.slice(firstText.start, firstText.end);
+    const inner = ft && ft.slice(firstText.open.length, ft.lastIndexOf('</'));
+    const q = inner && textOf(inner).match(/[“”]/)?.[0];
+    if (q === '”' && /^[\p{Lu}]/u.test(textOf(inner)) && textOf(inner).indexOf('”') < 200 && /[.,!?…—–-]\s?”/.test(textOf(inner).slice(0, textOf(inner).indexOf('”') + 1))) {
+      const at = firstText.start + firstText.open.length + (inner.match(/^(?:\s|<[^>]*>)*/)?.[0].length || 0);
+      edits.push([at, at, '“']);
+    }
   }
   // A bare number as the chapter's last line is the printed page number a conversion kept ("…of success." / "525").
   const last = items.findLast((x) => x.kind !== 'empty');
@@ -214,7 +267,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   //  - one paragraph per printed line, real paragraphs marked by empty ones (How to Win Friends): the lines between
   //    two empty paragraphs are joined into one, the empty ones go;
   //  - empty paragraphs where the printed page turned (often mid-sentence): they go, and a sentence they cut is joined.
-  const plain = (x) => x?.kind === 'text' && !/text-align:\s*(center|right)/i.test(x.open) && !x.lines && x.tag.toLowerCase() === 'p';
+  const plain = (x) => x?.kind === 'text' && !x.verse && !/text-align:\s*(center|right)/i.test(x.open) && !x.lines && x.tag.toLowerCase() === 'p';
   // (never after a number, an index entry's page "218–19", or before a web address or an ISBN: lists, not sentences)
   // (nor before "b)" in a lettered list, nor for prose written without full stops on purpose: Molly Bloom's
   // paragraphs run on for pages and each one is meant)
@@ -223,6 +276,57 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   const between = (i, j) => s.slice(items[i].end, items[j].start);
   // nothing but empty paragraphs between them: no box edge, no picture or verse, no loose text outside a <p>
   const sameBox = (i, j) => { const g = between(i, j); return !/<\/?(?:div|section|blockquote|table|ul|ol|li|figure|aside|article|pre|img|svg|hr|h[1-6])\b/i.test(g) && !textOf(g); };
+  // Verse set one line per paragraph inside prose (the Sorting Hat's song, an inscription over a door, in a converted
+  // file): four or more short lines in capitals at the start, most of them ending without a full stop (dialogue
+  // always ends in one). Each stanza becomes one paragraph with a <br> per line, which the reader sets as verse; the
+  // empty paragraphs between stanzas and around the poem become blank lines, not scene breaks.
+  const lensAll = items.filter((x) => x.kind === 'text').map((x) => x.text.length).sort((x, y) => x - y);
+  if (!set && lensAll.length >= 10 && lensAll[lensAll.length >> 1] >= 45) {
+    // (a line inside a stanza may start in lower case, a slip of the conversion: "Or yet in wise old Ravenclaw, /
+    // if you've a ready mind"; a stanza after a blank line needs two lines, so a short line of narration under the
+    // poem stays prose)
+    // (only lines set like the body text: a file that gives its verse a style of its own has set it already; never a
+    // line of dialogue opened by a dash or «, and a lower-case line only after one that runs on)
+    const opens = new Map();
+    for (const x of items) if (x.kind === 'text') opens.set(x.open, (opens.get(x.open) || 0) + 1);
+    const bodyOpen = [...opens].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const short = (x) => plain(x) && x.text.length <= 72 && x.open === bodyOpen && !/^[—–\-«»„]/.test(x.text);
+    const capital = (x) => /^["“‘']?\p{Lu}/u.test(x.text);
+    const runsOn = (x) => /[\p{L},;]$/u.test(x.text);
+    const stanzaAt = (k) => {
+      if (!short(items[k]) || !capital(items[k])) return [];
+      const st = [k];
+      for (let n = k + 1; short(items[n]) && sameBox(n - 1, n) && (capital(items[n]) || runsOn(items[n - 1])); n++) st.push(n);
+      return st;
+    };
+    for (let i = 0; i < items.length;) {
+      let lines = stanzaAt(i);
+      if (!lines.length) { i++; continue; }
+      for (;;) {
+        let k = lines.at(-1) + 1; while (items[k]?.kind === 'empty') k++;
+        if (k >= items.length || k === lines.at(-1) + 1 || !sameBox(lines.at(-1), k)) break;
+        const next = stanzaAt(k);
+        if (next.length < 2) break;
+        lines = lines.concat(next);
+      }
+      const open = lines.filter((k) => runsOn(items[k])).length;
+      const caps = lines.filter((k) => capital(items[k])).length;
+      // (prose cut into lines has sentences ending mid-line: "…of the Ch`i State. His ART OF")
+      const midEnds = lines.filter((k) => /[.!?]["”’)]?\s+["“‘(]?\p{Lu}/u.test(items[k].text)).length;
+      // set off from the prose: a blank line or a line ending in a colon before it ("…words engraved upon them:"),
+      // a blank line or the chapter's end after it (Plato's "True." / "Then we shall approve…" runs straight on)
+      const before = lines[0] - 1, after = lines.at(-1) + 1;
+      const setOff = (before < 0 || items[before].kind === 'empty' || items[before].kind === 'head' || /:$/.test(items[before].text))
+        && (after >= items.length || items[after].kind === 'empty' || items[after].kind === 'head');
+      if (lines.length < 4 || open < lines.length * 0.6 || caps < lines.length * 0.7 || midEnds > 1 || !setOff) { i++; continue; }
+      for (const k of lines) items[k].verse = true;
+      for (let n = 0; n + 1 < lines.length; n++) {
+        const a = items[lines[n]], b = items[lines[n + 1]];
+        if (lines[n + 1] === lines[n] + 1) edits.push([a.innerEnd, b.start + b.open.length, '<br/>']);
+      }
+      i = lines.at(-1) + 1;
+    }
+  }
   let pairs = 0, cut = 0, gapRuns = 0, gapCuts = 0;
   for (let i = 0; i + 1 < items.length; i++) {
     if (plain(items[i]) && plain(items[i + 1]) && sameBox(i, i + 1)) { pairs++; if (goesOn(items[i], items[i + 1])) cut++; }
@@ -283,7 +387,8 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     // "17 June.—"), after a line that introduces something ("keep these principles in mind:"), after lines of verse
     // / an epigraph, or one that steps in or out of a box (a centred theorem block) spaces out sections: a blank line,
     // no ornament.
-    if (story && (items[b].lead || items[b].italLead || dated(items[b]) || items[a].lines || /:$/.test(items[a].text) || labelled(items[a]) || labelled(items[b]) || shouty(items[b]) || !sameBox(a, b))) { lastBreak = i; gapEdit('<p data-gap=""></p>'); }
+    if ((items[a]?.verse || items[b]?.verse) && items[a]?.kind === 'text' && items[b]?.kind === 'text') { lastBreak = i; gapEdit('<p data-gap=""></p>'); }
+    else if (story && (items[b].lead || items[b].italLead || dated(items[b]) || items[a].lines || /:$/.test(items[a].text) || labelled(items[a]) || labelled(items[b]) || shouty(items[b]) || !sameBox(a, b))) { lastBreak = i; gapEdit('<p data-gap=""></p>'); }
     else if (story) { lastBreak = i; gapEdit('<hr/>'); } else gapEdit('');
   });
   // one pass, front to back (a chapter can have thousands of edits)

@@ -205,6 +205,8 @@ export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}
       const et = n.getAttribute('epub:type') || n.getAttribute('role');
       if (et) { const words = et.toLowerCase().replace(/doc-/g, '').split(/\s+/).filter((w) => /^(noteref|footnote|endnote|endnotes|footnotes|rearnote|rearnotes|note)$/.test(w)); if (words.length) el.dataset.epubType = words.join(' '); }
       // The book's own look (the server turned its classes into a style): only what book-style.js allows stays.
+      // a blank line book-clean.js put between sections (an empty <p> has no height of its own)
+      if (n.hasAttribute('data-gap') && tag === 'p') el.dataset.gap = '';
       const look = n.getAttribute('style');
       if (look && look.length < 2000) { const safe = safeStyle(parseDecls(look)); if (safe) el.setAttribute('style', safe); }
       if (tag === 'img') {
@@ -534,21 +536,49 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   }
 
   // Line art and formulas drawn in dark ink on a see-through background vanish on a dark page: such a picture gets
-  // data-ink="dark" and the dark themes turn it light (books.css). Photos and pictures with their own background
-  // are left alone.
+  // data-ink="dark" and the dark themes turn it light (books.css). Grey line art printed on white paper (a chapter
+  // number in a circle, a heading drawn as a picture, a diagram) would sit on a dark page as a white box: its paper
+  // is made see-through (paperToInk) and it's treated the same. Photos (colour, or grey without a white page round
+  // them) are left alone.
   function inkOf(img) {
     try {
-      const c = document.createElement('canvas'); c.width = c.height = 24;
+      const N = 32;
+      const c = document.createElement('canvas'); c.width = c.height = N;
       const x = c.getContext('2d', { willReadFrequently: true });
-      x.drawImage(img, 0, 0, 24, 24);
-      const px = x.getImageData(0, 0, 24, 24).data;
-      let clear = 0, ink = 0, dark = 0;
+      x.drawImage(img, 0, 0, N, N);
+      const px = x.getImageData(0, 0, N, N).data;
+      let clear = 0, ink = 0, dark = 0, white = 0, grey = 0, edge = 0, edgeWhite = 0;
       for (let i = 0; i < px.length; i += 4) {
         if (px[i + 3] < 24) { clear++; continue; }
-        ink++; if ((0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) < 90) dark++;
+        ink++;
+        const lum = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+        if (lum < 90) dark++;
+        if (lum > 232) white++;
+        if (Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]) < 28) grey++;
+        const p = i / 4, cx = p % N, cy = (p / N) | 0;
+        if (cx === 0 || cy === 0 || cx === N - 1 || cy === N - 1) { edge++; if (lum > 232) edgeWhite++; }
       }
-      if (clear >= 576 * 0.3 && ink && dark >= ink * 0.6) img.dataset.ink = 'dark';
+      if (clear >= N * N * 0.3 && ink && dark >= ink * 0.6) img.dataset.ink = 'dark';
+      else if (!clear && grey >= ink * 0.97 && white >= ink * 0.5 && edgeWhite >= edge * 0.9) paperToInk(img);
     } catch { /* a picture from elsewhere can't be read: leave it */ }
+  }
+  // grey on white → black ink on nothing (how dark a pixel is becomes how opaque): no white box on sepia or a dark
+  // page, and the dark themes turn the ink light like any other line art
+  function paperToInk(img) {
+    const w = img.naturalWidth, hh = img.naturalHeight;
+    if (!w || !hh || w * hh > 4e6) return;
+    const c = document.createElement('canvas'); c.width = w; c.height = hh;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, w, hh), px = d.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const lum = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+      px[i + 3] = Math.max(0, Math.min(255, Math.round((255 - lum) * 1.08)));
+      px[i] = px[i + 1] = px[i + 2] = 0;
+    }
+    x.putImageData(d, 0, 0);
+    img.dataset.ink = 'dark';
+    img.src = c.toDataURL('image/png');
   }
 
   // Some files set all their running text at 1.33em or 0.8em (sized for their own base, or a span wrapped round every

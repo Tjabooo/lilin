@@ -634,3 +634,27 @@ test('book blurbs: Standard Ebooks description, Wikipedia page pick, reprint fil
   assert.equal(fillerBlurb('What if you actually made progress in Polish by reading a masterpiece? This book is a bilingual edition: the complete novel in Polish and in English.', '1984'), true);
   assert.equal(fillerBlurb('The masterpiece of Nobel Prize winner Albert Camus now in a striking American English translation. The Stranger remains vital for its unsettling insights.', 'The Stranger'), false);
 });
+
+test('a title page repeated before every chapter is dropped; contents point at the chapter after it', () => {
+  const T = '<html><head><title>HP 1 - The Stone</title></head><body><div><h1>HP 1 - The Stone</h1></div></body></html>';
+  const files = [], items = [], refs = [], nav = [];
+  for (let n = 1; n <= 3; n++) {
+    files.push([`t${n}.xhtml`, T, false], [`c${n}.xhtml`, `<html><body><h2>CHAPTER ${n}</h2><p>Text ${n}.</p></body></html>`, false]);
+    items.push(`<item id="t${n}" href="t${n}.xhtml" media-type="application/xhtml+xml"/><item id="c${n}" href="c${n}.xhtml" media-type="application/xhtml+xml"/>`);
+    refs.push(`<itemref idref="t${n}"/><itemref idref="c${n}"/>`);
+    nav.push(`<navPoint><navLabel><text>CHAPTER ${n}</text></navLabel><content src="t${n}.xhtml"/></navPoint>`);
+  }
+  // "PRINCIPLE 1" opening a section in every part is the book's own: it stays
+  const p = '<html><head><title>How to Win</title></head><body><h2>PRINCIPLE 1</h2></body></html>';
+  for (let n = 1; n <= 3; n++) { files.push([`p${n}.xhtml`, p, false]); items.push(`<item id="p${n}" href="p${n}.xhtml" media-type="application/xhtml+xml"/>`); refs.push(`<itemref idref="p${n}"/>`); }
+  const zip = makeZip([
+    ['mimetype', 'application/epub+zip', false],
+    ['META-INF/container.xml', '<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>', false],
+    ['c.opf', `<package><metadata><dc:title>Harry Potter and the Stone</dc:title></metadata><manifest>${items.join('')}<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine toc="ncx">${refs.join('')}</spine></package>`, false],
+    ['toc.ncx', `<ncx><navMap>${nav.join('')}</navMap></ncx>`, false],
+    ...files,
+  ]);
+  const e = parseEpub(zip);
+  assert.deepEqual(e.chapters.map((c) => c.path), ['c1.xhtml', 'c2.xhtml', 'c3.xhtml', 'p1.xhtml', 'p2.xhtml', 'p3.xhtml']);
+  assert.deepEqual(e.contents.map((c) => [c.label, c.chapter]), [['CHAPTER 1', 0], ['CHAPTER 2', 1], ['CHAPTER 3', 2]]);
+});
