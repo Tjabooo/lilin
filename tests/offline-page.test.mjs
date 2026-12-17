@@ -193,3 +193,11 @@ test("owners --everyone --allow keeps a list of account ids", () => {
   assert.deepEqual(o.allow, [1, 7]);
   assert.equal(o.everyone, true);
 });
+
+test("closed: shared clip pages and their player files stay open, the rest of /c/ doesn't", async () => {
+  const { closedClipPath } = await import("../src/owners-only.js");
+  for (const p of ["/c/AbCdEfGhIjKlMnOp", "/c/AbCdEfGhIjKlMnOp/video.mp4", "/c/AbCdEfGhIjKlMnOp/thumb.jpg", "/c/AbCdEfGhIjKlMnOp/preview/3.jpg",
+    "/c/player.js", "/c/style.css", "/c/i18n-sv.js", "/c/fonts/literata-normal-latin.woff2", "/c/lilin.jpg"]) assert.equal(closedClipPath(p), true, p);
+  for (const p of ["/c", "/c/", "/c/m/AbCdEfGhIjKlMnOp", "/c/oidc/login", "/c/jf/v1/pair/start", "/c/AbCdEfGhIjKlMnOp/../x", "/c/short", "/api/clips", "/"])
+    assert.equal(closedClipPath(p), false, p);
+});

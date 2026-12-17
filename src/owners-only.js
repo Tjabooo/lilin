@@ -39,6 +39,11 @@ export const CLOSED_STATUS = 403;
 // closed it gets one, reloads, and lands on the closed page. (tv-rs/host.js asks without ?t= and keeps its 503.)
 export const stalePagePoll = (url) => url.pathname === '/api/health' && url.searchParams.has('t');
 
+// What of /c/ a closed Lilin still serves to everyone (Oliver 2026-12-17): shared clips (clips.js handlePublic) and
+// the files their page loads. Notes, lists, moments and invites under /c/ stay shut.
+const CLOSED_CLIP_PATH = /^\/c\/(?:[A-Za-z0-9_-]{16}(?:\/(?:video\.mp4|video-1080\.mp4|thumb\.jpg|preview\.json|preview\/\d{1,4}\.jpg))?\/?|style\.css|player\.js|seek-preview\.js|i18n\.js|i18n-sv\.js|pages\.css|favicon\.svg|fonts\/[\w-]+\.woff2|lilin\.jpg|lilin\.png)$/;
+export const closedClipPath = (p) => CLOSED_CLIP_PATH.test(String(p || ''));
+
 export function openPath(p, everyone = false) {
   if (!everyone && (p === '/signin' || p.startsWith('/api/auth/'))) return true;
   if (!everyone && (/^\/c\/(oidc|qr)\//.test(p) || /^\/c\/icons\/[\w-]+\.png$/.test(p) || p === '/c/favicon.svg')) return true;

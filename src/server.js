@@ -113,7 +113,7 @@ import { fakeRelease } from './fake-release.js';
 import { mainVideo, otherFilm } from './same-name-film.js';
 import { isDualAudio, PLAY_MARGIN } from './recommend.js';
 import * as accounts from './accounts.js';
-import { createOwnersOnly, openPath as ownersOnlyOpen } from './owners-only.js';
+import { createOwnersOnly, openPath as ownersOnlyOpen, closedClipPath } from './owners-only.js';
 import { createClosedNotify } from './closed-notify.js';
 import { createPrivateMode } from './private-mode.js'; // closed to all but a few: no traces, finished = deleted // closed page: email sign-ups for when Lilin is back // owners-only: maintenance for everyone but the owners
 import * as cleanup from './cleanup.js';
@@ -8565,6 +8565,10 @@ async function handleRequest(req, res) {
       if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
       // With an allow list, signing in stays possible from the home network only; from outside it stays shut.
       const homeSignIn = everyone && allow.length > 0 && !isRemote(req);
+      // Shared clips stay watchable while Lilin is closed (Oliver 2026-12-17): the clip pages (/c/<token>), their
+      // video, thumbnail and seek previews, and the player's own files. Nothing else under /c/ (notes, lists, invites).
+      if (!owner && (req.method === 'GET' || req.method === 'HEAD') && closedClipPath(url.pathname)
+        && await clips.handlePublic(req, res, url, { sendVideo, previews })) return;
       if (!owner && !ownersOnlyOpen(url.pathname, everyone && !homeSignIn) && ownersOnly.refuse(req, res, url)) return;
     }
     if (url.pathname === '/signin' || url.pathname.startsWith('/c/')) preview.previewPageStyles(req, res, PREVIEW_DIR);
