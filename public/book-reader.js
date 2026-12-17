@@ -48,6 +48,24 @@ const svg = (name, cls = 'bk-ico') => { const s = document.createElement('span')
 
 // ---------- pure helpers (tests/books.test.mjs) ----------
 
+// WCAG contrast of two [r, g, b] colours (1-21).
+export function contrastOf(a, b) {
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const x = lum(a), y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+// Any CSS colour → [r, g, b] (the browser parses it on a 1-px canvas), null when it can't.
+let colorCanvas = null;
+function rgbOf(css) {
+  if (!css || typeof document === 'undefined') return null;
+  try {
+    colorCanvas ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    colorCanvas.clearRect(0, 0, 1, 1); colorCanvas.fillStyle = '#000'; colorCanvas.fillStyle = css; colorCanvas.fillRect(0, 0, 1, 1);
+    const d = colorCanvas.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  } catch { return null; }
+}
+
 export const FONT_MIN = 14, FONT_MAX = 30;
 export const THEMES = ['dark', 'black', 'lilin', 'sepia', 'light'];
 export const PARAS = ['indent', 'spaced'];
@@ -334,7 +352,15 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   // Safari tints its bars (and the strip round the notch) with theme-color: the paper's colour while a book is open.
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   const themeWas = themeMeta?.content;
-  const tintBars = () => { const bg = getComputedStyle(el).getPropertyValue('--bk-bg').trim(); if (themeMeta && bg) themeMeta.content = bg; };
+  const tintBars = () => {
+    const cs = getComputedStyle(el);
+    const bg = cs.getPropertyValue('--bk-bg').trim();
+    if (themeMeta && bg) themeMeta.content = bg;
+    // Text on the accent (Next chapter, Finished, the selected tab): black or white, whichever reads. The dark papers take
+    // the design's own accent, which is a light green in PHASE LOCK: white on it was 1.6:1.
+    const acc = rgbOf(cs.getPropertyValue('--bk-accent').trim());
+    if (acc) el.style.setProperty('--bk-on-accent', contrastOf(acc, [255, 255, 255]) >= contrastOf(acc, [20, 17, 20]) ? '#fff' : '#141114');
+  };
   const warmNow = () => el.classList.toggle('is-warm', prefs.warm === 'on' || (prefs.warm === 'auto' && warmHour(new Date(), prefs.warmFrom)));
   // The font in use, fetched first so the text doesn't jump when it arrives (font-display: swap does the rest).
   const FACE_FILES = { serif: '/fonts/literata-normal-latin.woff2', sans: '/fonts/atkinson-hyperlegible-normal-400-latin.woff2', dyslexic: '/fonts/opendyslexic-400.woff2' };

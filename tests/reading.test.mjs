@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { streakOf, sensesFrom, translationsFrom, mentions, cleanMark, langCode } from '../src/reading.js';
-import { nextWpm, minutesLeft, sentencesOf, looksLikeName, lang2, warmHour, WPM_DEFAULT } from '../public/book-reader.js';
+import { nextWpm, minutesLeft, sentencesOf, looksLikeName, lang2, warmHour, WPM_DEFAULT, contrastOf } from '../public/book-reader.js';
 import { panelsFromLum } from '../public/manga.js';
 
 test('streaks: days in a row up to today (or yesterday), and the longest run', () => {
@@ -78,4 +78,12 @@ test('panel by panel: gutters split a page into panels in reading order', () => 
   assert.ok(rtl[2].y > 0.4, 'the bottom row last');
   // A page that's all art (no gutters at the edge): shown whole.
   assert.deepEqual(panelsFromLum(new Uint8Array(w * h).fill(120), w, h), []);
+});
+
+test('contrastOf: WCAG ratios for the text on the reader accent', () => {
+  assert.equal(Math.round(contrastOf([255, 255, 255], [0, 0, 0]) * 10) / 10, 21);
+  assert.equal(contrastOf([128, 128, 128], [128, 128, 128]), 1);
+  // a light green accent: black reads on it, white doesn't (PHASE LOCK's dark papers)
+  const green = [163, 230, 53];
+  assert.ok(contrastOf(green, [20, 17, 20]) > 4.5 && contrastOf(green, [255, 255, 255]) < 2);
 });

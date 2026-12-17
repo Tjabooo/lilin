@@ -429,7 +429,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   --bk-size: 19px;
   position: fixed; inset: 0; z-index: 65; background: var(--bk-bg); color: var(--bk-fg); color-scheme: dark;
 }
-.bk-reader[data-theme="sepia"] { --bk-bg: #f2e8d5; --bk-fg: #3b2e22; --bk-dim: #7b6852; --bk-line: rgb(59 46 34 / .14); --bk-accent: #b5481f; --bk-chrome: rgb(242 232 213 / .92); color-scheme: light; }
+.bk-reader[data-theme="sepia"] { --bk-bg: #f2e8d5; --bk-fg: #3b2e22; --bk-dim: #735f49; --bk-line: rgb(59 46 34 / .14); --bk-accent: #b5481f; --bk-chrome: rgb(242 232 213 / .92); color-scheme: light; }
 .bk-reader[data-theme="light"] { --bk-bg: #fbfaf7; --bk-fg: #1d1b18; --bk-dim: #6f6a63; --bk-line: rgb(0 0 0 / .1); --bk-accent: #c4321d; --bk-chrome: rgb(251 250 247 / .92); color-scheme: light; }
 .bk-r-bar {
   position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 4px;
@@ -485,8 +485,16 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
   display: flex; align-items: center; justify-content: space-between; gap: var(--s3); border-top: 1px solid var(--bk-line);
 }
 .bk-r-foot .chip { gap: 6px; color: var(--bk-fg); background: transparent; border-color: var(--bk-line); }
-.bk-r-foot .chip.primary { color: #fff; background: var(--bk-accent); border-color: var(--bk-accent); }
+.bk-r-foot .chip.primary { color: var(--bk-on-accent, #fff); background: var(--bk-accent); border-color: var(--bk-accent); }
 .bk-r-where { font-size: 12.5px; font-weight: 700; color: var(--bk-dim); }
+
+/* The reader's chips keep the paper's colours in every design: a skin's .chip (same specificity, loaded later) is
+   made for Lilin's own pages and left white text on white paper, or light ink on a light accent. [role] lifts these
+   one step above it. --bk-on-accent (book-reader.js) is black or white, whichever reads on the accent. */
+.bk-reader[role] :is(.bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-return, .bk-r-panel) .chip { color: var(--bk-fg); background-color: transparent; border-color: var(--bk-line); }
+.bk-reader[role] :is(.bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-panel) .chip.primary { color: var(--bk-on-accent, #fff); background-color: var(--bk-accent); border-color: var(--bk-accent); }
+.bk-reader[role] .bk-r-return .chip { background-color: var(--bk-chrome); }
+.bk-reader[role] :is(.bk-r-foot, .bk-done, .bk-pop, .bk-recap, .bk-r-return, .bk-r-panel) .chip:not(.primary):hover:not(:disabled) { color: var(--bk-fg); background-color: color-mix(in srgb, var(--bk-fg) 8%, transparent); }
 
 /* contents and the Aa panel */
 .bk-r-panel {
@@ -697,7 +705,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-done p { margin: 0; text-indent: 0 !important; } /* not the book's paragraph indent (p + p): the title sat off-centre */
 .bk-done p:not(.bk-kick) { font: 800 1.3em/1.2 var(--display); text-wrap: balance; }
 .bk-reader[data-mode="pages"] .bk-done { break-before: column; padding-top: 30%; }
-.bk-done .chip.primary, .bk-pop .chip.primary, .bk-recap .chip.primary { color: #fff; background: var(--bk-accent); border-color: var(--bk-accent); }
+.bk-done .chip.primary, .bk-pop .chip.primary, .bk-recap .chip.primary { color: var(--bk-on-accent, #fff); background: var(--bk-accent); border-color: var(--bk-accent); }
 .bk-done .chip, .bk-pop .chip, .bk-recap .chip, .bk-r-return .chip { color: var(--bk-fg); background: transparent; border-color: var(--bk-line); }
 .bk-kick { margin: 0; font: 700 11px/1.3 var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--bk-accent, var(--bulb)); }
 
@@ -733,7 +741,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-note-dot { display: inline-grid; place-items: center; width: .85em; height: .85em; margin-left: 2px; vertical-align: super; color: var(--bk-accent); }
 .bk-note-dot svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; }
 .bk-fr { cursor: pointer; text-decoration: underline dotted var(--bk-accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.bk-fr-dot { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-left: 3px; padding: 0 .3em; vertical-align: super; border-radius: 999px; background: var(--bk-accent); color: #fff; font: 800 .5em/1 var(--body); text-decoration: none; }
+.bk-fr-dot { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-left: 3px; padding: 0 .3em; vertical-align: super; border-radius: 999px; background: var(--bk-accent); color: var(--bk-on-accent, #fff); font: 800 .5em/1 var(--body); text-decoration: none; }
 .bk-flash { animation: bk-flash 1.8s ease-out; border-radius: 3px; }
 @keyframes bk-flash { 0%, 35% { background-color: color-mix(in srgb, var(--bk-accent) 40%, transparent); } }
 ::highlight(bk-tts) { background-color: rgb(251 120 60 / .3); }
@@ -803,7 +811,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-tts[hidden] { display: none; }
 .bk-tts .bk-r-btn { width: 40px; height: 40px; }
 .bk-tts .bk-r-btn svg { width: 20px; height: 20px; }
-.bk-tts .bk-tts-play { color: #fff; background: var(--bk-accent); }
+.bk-tts .bk-tts-play { color: var(--bk-on-accent, #fff); background: var(--bk-accent); }
 .bk-tts-chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; flex: none; white-space: nowrap; color: var(--bk-fg); background: none; border: 1px solid var(--bk-line); border-radius: 999px; font: 700 12.5px/1 var(--body); }
 .bk-tts-chip .bk-ico svg { width: 15px; height: 15px; }
 .bk-tts-chip.on { color: var(--bk-accent); border-color: var(--bk-accent); }
@@ -813,7 +821,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* the panel: Contents | Highlights, and the longer Aa list */
 .bk-r-panel .bk-seg { display: flex; width: 100%; margin: 0 0 10px; padding: 3px; background: var(--bk-line); border: 0; }
 .bk-r-panel .bk-seg button { flex: 1; height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--bk-fg); background: none; border: 0; border-radius: 999px; font: 700 13.5px/1 var(--body); }
-.bk-r-panel .bk-seg button[aria-selected="true"] { color: #fff; background: var(--bk-accent); }
+.bk-r-panel .bk-seg button[aria-selected="true"] { color: var(--bk-on-accent, #fff); background: var(--bk-accent); }
 .bk-r-panel .bk-seg button[aria-selected="true"] .bk-count { color: inherit; opacity: .8; }
 .bk-r-panel .bk-r-set { grid-template-columns: 86px 1fr; }
 .bk-r-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; font-size: 13px; font-weight: 600; color: var(--bk-dim); }
@@ -1273,8 +1281,8 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-status .bk-r-st-r:hover { color: var(--bk-fg); }
 
 /* focus you can see, on every control in the reader */
-.bk-reader :is(button, a, select, input, textarea, [tabindex]):focus-visible { outline: 2px solid var(--bk-accent); outline-offset: 2px; }
-.bk-reader .bk-r-body:focus-visible { outline: none; }
+.bk-reader[role][aria-modal] :is(button, a, select, input, textarea, [tabindex]):focus-visible { /* [role]: above a design's own (white) ring */ outline: 2px solid var(--bk-accent); outline-offset: 2px; }
+.bk-reader[role][aria-modal] .bk-r-body:focus-visible { outline: none; }
 
 /* panels: themed scrollbar, contents with how far you are, search, sliders */
 .bk-r-panel { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--bk-fg) 25%, transparent) transparent; overscroll-behavior: contain; }
@@ -1282,7 +1290,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-panel::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--bk-fg) 22%, transparent); border-radius: 8px; border: 2px solid var(--bk-bg); }
 .bk-r-panel .bk-seg { display: flex; margin-bottom: var(--s2); background: transparent; border-color: var(--bk-line); }
 .bk-r-panel .bk-seg button { flex: 1; min-height: 34px; padding: 0 8px; font: 650 13px/1 var(--body); color: var(--bk-dim); background: none; border: 0; border-radius: 999px; white-space: nowrap; }
-.bk-r-panel .bk-seg button[aria-selected="true"] { color: #fff; background: var(--bk-accent); }
+.bk-r-panel .bk-seg button[aria-selected="true"] { color: var(--bk-on-accent, #fff); background: var(--bk-accent); }
 .bk-r-panel .bk-toc button.bk-toc-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
 .bk-toc-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bk-toc-m { flex: none; display: inline-flex; font: 650 12px/1 var(--body); color: var(--bk-dim); font-variant-numeric: tabular-nums; }
@@ -1317,7 +1325,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-r-panel textarea { width: 100%; box-sizing: border-box; margin: 6px 0 10px; padding: 10px 12px; font: 500 14px/1.4 var(--body); color: var(--bk-fg); background: none; border: 1px solid var(--bk-line); border-radius: 10px; resize: vertical; }
 .bk-r-panel .bk-row { display: flex; gap: 8px; }
 .bk-r-panel .chip { color: var(--bk-fg); background: transparent; border-color: var(--bk-line); }
-.bk-r-panel .chip.primary { color: #fff; background: var(--bk-accent); border-color: var(--bk-accent); }
+.bk-r-panel .chip.primary { color: var(--bk-on-accent, #fff); background: var(--bk-accent); border-color: var(--bk-accent); }
 /* footnotes in the pop-up */
 .bk-pop-note { max-height: 40vh; overflow-y: auto; font-family: "Literata", Georgia, serif; font-size: 15px; line-height: 1.5; }
 .bk-pop-note p { margin: 0 0 .5em; }
