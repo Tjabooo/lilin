@@ -7,7 +7,7 @@
 //   node maintenance.js off                                            end either mode: Lilin back on for everyone
 //   node maintenance.js serve [--note TEXT] [--until ...]              run the stand-in in this terminal (any setup)
 //   Extra options for on/owners/serve: --note-sv TEXT (the note in Swedish), --closed ("Closed for now" instead of
-//   "Scheduled maintenance", for a long break with no date).
+//   "Scheduled maintenance", for a long break with no date). owners --everyone: owners are shut out too (nobody gets in).
 //
 // The stand-in answers /api/health and every other /api/* with 503 {"status":"maintenance", ...}; offline.html
 // reads that, and the apps' service worker shows its stored copy of the same page. No dependencies.
@@ -54,12 +54,13 @@ export function parseUntil(text, now = new Date()) {
 }
 
 export function parseArgs(argv) {
-  const out = { command: argv[0] || 'help', note: '', noteSv: '', closed: false, until: null };
+  const out = { command: argv[0] || 'help', note: '', noteSv: '', closed: false, everyone: false, until: null };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--note') out.note = argv[++i] ?? '';
     else if (a === '--note-sv') out.noteSv = argv[++i] ?? '';
     else if (a === '--closed') out.closed = true;
+    else if (a === '--everyone') out.everyone = true;
     else if (a === '--until') out.until = parseUntil(argv[++i]);
     else throw new Error(`Unknown option ${a}`);
   }
@@ -130,12 +131,13 @@ function on({ note, noteSv, closed, until }) {
 }
 
 // Owners only: the flag file is read by Lilin on every request, so a running Lilin switches without a restart.
-function owners({ note, noteSv, closed, until }) {
-  fs.writeFileSync(OWNERS_ONLY, JSON.stringify({ kind: closed ? 'closed' : 'maintenance', note, note_sv: noteSv, until: until ? until.toISOString() : null, since: new Date().toISOString() }, null, 2) + '\n');
+function owners({ note, noteSv, closed, everyone, until }) {
+  fs.writeFileSync(OWNERS_ONLY, JSON.stringify({ kind: closed ? 'closed' : 'maintenance', ...(everyone ? { everyone: true } : {}), note, note_sv: noteSv, until: until ? until.toISOString() : null, since: new Date().toISOString() }, null, 2) + '\n');
   if (!userUnit()) { console.log('Owners-only is on. Start Lilin your usual way if it isn\'t running.'); return 0; }
   run(['systemctl', '--user', 'stop', `${STAND_IN}.service`], { quiet: true });
   if (!run(['systemctl', '--user', 'is-active', '--quiet', UNIT], { quiet: true }) && !run(['systemctl', '--user', 'start', UNIT])) return 1;
-  console.log('Lilin is on for its owners only; everyone else sees the maintenance page. End it with: node maintenance.js off');
+  console.log(everyone ? 'Lilin keeps running but nobody gets in, owners included. End it with: node maintenance.js off'
+    : 'Lilin is on for its owners only; everyone else sees the maintenance page. End it with: node maintenance.js off');
   return 0;
 }
 

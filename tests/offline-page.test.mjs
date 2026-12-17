@@ -153,3 +153,13 @@ test("closed mode: the stand-in says kind closed and carries the Swedish note", 
   assert.match(html, /Closed for now/);
   assert.match(html, /Stängt tills vidare/);
 });
+
+test("owners --everyone shuts sign-in too; static files stay open", async () => {
+  const { openPath } = await import("../src/owners-only.js");
+  assert.equal(parseArgs(["owners", "--everyone"]).everyone, true);
+  assert.equal(openPath("/signin"), true);
+  assert.equal(openPath("/signin", true), false);
+  assert.equal(openPath("/api/auth/login", true), false);
+  assert.equal(openPath("/fonts/bricolage-grotesque-latin.woff2", true), true);
+  assert.equal(openPath("/api/health", true), false);
+});

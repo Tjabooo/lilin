@@ -9,9 +9,11 @@ import path from 'node:path';
 
 // What a non-owner may still reach: signing in and out, the sign-in page's own bits, and static files
 // (the app shell and the maintenance page's font and icons; no media).
-export function openPath(p) {
-  if (p === '/signin' || p.startsWith('/api/auth/')) return true;
-  if (/^\/c\/(oidc|qr)\//.test(p) || /^\/c\/icons\/[\w-]+\.png$/.test(p) || p === '/c/favicon.svg') return true;
+// With { everyone: true } in the flag file (maintenance.js owners --everyone) owners are refused too and sign-in
+// is shut: only static files stay reachable, so the closed page can load its font and icons.
+export function openPath(p, everyone = false) {
+  if (!everyone && (p === '/signin' || p.startsWith('/api/auth/'))) return true;
+  if (!everyone && (/^\/c\/(oidc|qr)\//.test(p) || /^\/c\/icons\/[\w-]+\.png$/.test(p) || p === '/c/favicon.svg')) return true;
   if (p.startsWith('/api/') || p.startsWith('/play/') || p === '/c' || p.startsWith('/c/')) return false;
   const ext = path.extname(p).toLowerCase();
   return Boolean(ext) && ext !== '.html';
@@ -36,6 +38,7 @@ export function createOwnersOnly({ file, publicDir }) {
   };
   return {
     active: () => Boolean(current()),
+    everyone: () => Boolean(current()?.everyone),
     // true when the request was answered with the maintenance page (the caller stops there).
     refuse(req, res, url) {
       const s = current();

@@ -8505,12 +8505,13 @@ async function handleRequest(req, res) {
     auth.identify(req);         // proxy identity, Lilin sign-in, or the shared home account
     // Owners-only mode (owners-only.js): everyone but the owners gets the maintenance page; signing in stays open.
     if (ownersOnly.active()) {
+      const everyone = ownersOnly.everyone(); // closed for owners too: nobody gets in
       let owner = false;
-      try { owner = Boolean(req.auth.via && accounts.userFor(req).isOwner); } catch { owner = false; }
+      try { owner = !everyone && Boolean(req.auth.via && accounts.userFor(req).isOwner); } catch { owner = false; }
       // An owner's signed download link opened in Safari (no sign-in there): theirs, so it's let through.
-      if (!owner && url.pathname.startsWith('/play/save/')) owner = Boolean(accounts.userById(verifiedSaveLink(url.pathname)?.userId ?? -1)?.isOwner);
+      if (!everyone && !owner && url.pathname.startsWith('/play/save/')) owner = Boolean(accounts.userById(verifiedSaveLink(url.pathname)?.userId ?? -1)?.isOwner);
       if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
-      if (!owner && !ownersOnlyOpen(url.pathname) && ownersOnly.refuse(req, res, url)) return;
+      if (!owner && !ownersOnlyOpen(url.pathname, everyone) && ownersOnly.refuse(req, res, url)) return;
     }
     if (url.pathname === '/signin' || url.pathname.startsWith('/c/')) preview.previewPageStyles(req, res, PREVIEW_DIR);
     if (url.pathname === '/signin' && (req.method === 'GET' || req.method === 'HEAD')) return sendSignIn(req, res, url);
