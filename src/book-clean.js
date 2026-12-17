@@ -80,6 +80,20 @@ function nextChar(parts, i) {
 export function cleanChapter(html, { label = '', typeset = null, source = null } = {}) {
   let s = String(html || '');
   const set = typeset ?? isTypeset(s, source);
+  // Plain-text headings ("The Commentators" with a row of dashes or equals under it, in the same paragraph or the
+  // next one) become headings; a paragraph that is only a row of dashes is a rule.
+  // (only real words: not a line of an ASCII diagram, "Job----->|Income |")
+  const words = (t) => /\p{L}{2}/u.test(t) && !/[|+]|[-=_]{2}|&[lg]t;/.test(t);
+  const UNDER = String.raw`(?:\s|&nbsp;|&#160;|<br\s*\/?>)*`;
+  s = s
+    .replace(new RegExp(`<p\\b([^>]*)>${UNDER}([^<>]{1,80}?)${UNDER}([-=])\\3{3,}${UNDER}</p>`, 'gi'),
+      (m, at, text) => (words(text) ? `<h3${at}>${text.trim()}</h3>` : m))
+    .replace(new RegExp(`<p\\b([^>]*)>${UNDER}([^<>]{1,80}?)${UNDER}</p>(\\s*(?:<br\\s*/?>\\s*)*)<p\\b[^>]*>${UNDER}([-=])\\4{3,}${UNDER}</p>`, 'gi'),
+      (m, at, text) => {
+        const len = m.match(/([-=])\1{3,}/)[0].length, t = text.trim();
+        return words(t) && Math.abs(len - t.length) <= Math.max(3, t.length * 0.3) ? `<h3${at}>${t}</h3>` : m;
+      })
+    .replace(new RegExp(`<p\\b[^>]*>${UNDER}([-=_*])\\1{7,}${UNDER}</p>`, 'gi'), '<hr/>');
   const parts = s.split(/(<!--[\s\S]*?-->|<[^>]*>)/);
 
   // Quotes: any straight quote left in an import gets curled from its context, also the strays in a file that

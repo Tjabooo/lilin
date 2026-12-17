@@ -1599,7 +1599,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     // Verse set in <pre> (older Gutenberg files): the book's typeface and wrapping lines, not a code block.
     // (code has braces, assignments or keywords at the start of a line; verse has semicolons, so those don't count)
     for (const pre of page.querySelectorAll('pre')) {
-      if (/[{}<>$]|\s=\s|;\s*$|^\s*(?:def|function|class|import|return|#include|var|let|const|if|for|while)\b/m.test(pre.textContent)) continue;
+      if (/[{}<>$]|\s=\s|^\s*(?:def|function|class|import|return|#include|var|let|const|if|for|while)\b/m.test(pre.textContent)) continue;
       pre.dataset.verse = '';
       // each line its own box (hanging indent for a wrap), its leading spaces kept
       const w = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT); const nodes = []; for (let t; (t = w.nextNode());) nodes.push(t);

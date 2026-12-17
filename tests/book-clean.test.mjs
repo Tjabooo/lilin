@@ -149,3 +149,12 @@ test('prose broken with <br> at every printed line runs on again; verse keeps it
 test('a plain space beside a no-break space becomes one plain space', () => {
   assert.equal(cleanChapter('<p>It was just a nest of those &nbsp;Cunninghams, drunk.&nbsp; “Aw.”</p>'), '<p>It was just a nest of those Cunninghams, drunk. “Aw.”</p>');
 });
+
+test('plain-text underlined headings become headings, a row of dashes a rule', () => {
+  const body = '<p>Long enough paragraph of ordinary running text to sit before the heading line here.</p>';
+  assert.equal(cleanChapter(`${body}<p>The Commentators ----------------</p>${body}`), `${body}<h3>The Commentators</h3>${body}`);
+  assert.equal(cleanChapter(`${body}<p>Chapter One</p><p>===========</p>${body}`), `${body}<h3>Chapter One</h3>${body}`);
+  assert.equal(cleanChapter(`${body}<p>------------------------------</p>${body}`), `${body}<hr/>${body}`);
+  // a short line followed by a rule of a very different length is a line and a rule, not a heading
+  assert.equal(cleanChapter(`${body}<p>Fin.</p><p>------------------------------</p>`), `${body}<p>Fin.</p><hr/>`);
+});
