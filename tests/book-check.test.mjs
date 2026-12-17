@@ -1,7 +1,7 @@
 // Is the downloaded file the book? (src/book-check.js) Cases from real copies Discover met (ebi, 2026-12-16).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMeta, checkPdf, textLanguage, wordCount } from '../src/book-check.js';
+import { checkMeta, checkPdf, textLanguage, wordCount, otherTitle } from '../src/book-check.js';
 import { rankCopies, isbnVerdicts } from '../src/book-catalogue.js';
 import { isbnsIn } from '../src/book-files.js';
 
@@ -123,4 +123,13 @@ test('a thesaurus edition with the right ISBN is only a last resort', async () =
   const r = await checkMeta(meta, book, 'eng', { lookup: async () => [{ id: 'OL51831W', title: 'The Republic', authors: ['Plato'] }] });
   assert.equal(r.ok, false);
   assert.equal(r.soft, true);
+});
+
+test('a copy that calls itself by another edition\'s title is that edition', () => {
+  const us = 'Harry Potter and the Sorcerer\'s Stone. Chapter one. ' + 'He looked at the Sorcerer\'s Stone again. '.repeat(4);
+  assert.equal(otherTitle(us, 'Harry Potter and the Philosopher\'s Stone'), 'harry potter and the sorcerer s stone');
+  assert.equal(otherTitle(`${us} the Philosopher's Stone`, 'Harry Potter and the Philosopher\'s Stone'), null);
+  // other books of the series named in an "Also by" list are not this one's other title
+  assert.equal(otherTitle('Also by: Harry Potter and the Chamber of Secrets. '.repeat(3), 'Harry Potter and the Goblet of Fire'), null);
+  assert.equal(otherTitle('anything', 'Short Title'), null);
 });

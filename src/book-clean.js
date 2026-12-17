@@ -96,19 +96,21 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     .replace(new RegExp(`<p\\b[^>]*>${UNDER}([-=_*])\\1{7,}${UNDER}</p>`, 'gi'), '<hr/>');
   // A side margin on (nearly) every paragraph is the file's page margin, not an indent ("margin-left: 1em;
   // margin-right: 1em" on all of Harry Potter): the reader has margins of its own, so on a phone it only narrowed the
-  // text. It goes from those paragraphs; a margin only some paragraphs have (a quotation, a letter) stays.
-  {
+  // text. A typeface on (nearly) every paragraph is the file's body font (a Word conversion's Calibri, now "sans"):
+  // it would override the font picked in Text. Either goes from those paragraphs; one only some paragraphs have (a
+  // quotation's margin, a letter in a sans face) stays.
+  for (const prop of [/margin-(?:left|right)/, /font-family/]) {
     const ps = [...s.matchAll(/<p\b[^>]*>/gi)].map((m) => m[0]);
-    const side = (tag) => (tag.match(/\bstyle="([^"]*)"/i)?.[1].match(/margin-(?:left|right):\s*[^;"]+/gi) || []).map((d) => d.replace(/\s+/g, '')).sort().join(';');
+    const decl = new RegExp(`(?:^|;)\\s*(${prop.source})\\s*:\\s*[^;]+`, 'gi');
+    const key = (tag) => (tag.match(/\bstyle="([^"]*)"/i)?.[1].match(decl) || []).map((d) => d.replace(/^;/, '').replace(/\s+/g, '')).sort().join(';');
     const count = new Map();
-    for (const t of ps) { const k = side(t); if (k) count.set(k, (count.get(k) || 0) + 1); }
+    for (const t of ps) { const k = key(t); if (k) count.set(k, (count.get(k) || 0) + 1); }
     const [top, n] = [...count].sort((a, b) => b[1] - a[1])[0] || [];
-    if (top && n >= 5 && n >= ps.length * 0.6 && !/margin-(?:left|right):-/.test(top)) {
-      s = s.replace(/<p\b[^>]*>/gi, (t) => (side(t) === top ? t.replace(/\bstyle="([^"]*)"/i, (m, st) => {
-        const rest = st.split(';').map((d) => d.trim()).filter((d) => d && !/^margin-(?:left|right)\s*:/i.test(d)).join('; ');
-        return rest ? `style="${rest}"` : '';
-      }).replace(/\s+>$/, '>') : t));
-    }
+    if (!top || n < 5 || n < ps.length * 0.6 || /margin-(?:left|right):-/.test(top)) continue;
+    s = s.replace(/<p\b[^>]*>/gi, (t) => (key(t) === top ? t.replace(/\s*\bstyle="([^"]*)"/i, (m, st) => {
+      const rest = st.split(';').map((d) => d.trim()).filter((d) => d && !new RegExp(`^(?:${prop.source})\\s*:`, 'i').test(d)).join('; ');
+      return rest ? ` style="${rest}"` : '';
+    }) : t));
   }
   const english = !set && isEnglish(textOf(s));
   // A drop cap a PDF conversion cut off its word: "M⏎    r. and Mrs. Dursley", "H⏎ arry". The letter is joined back
@@ -163,7 +165,9 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         // "weekend— the": a space after a dash but none before it is a leftover from the import
         .replace(/(?<=[\p{L},;])— (?=\p{Ll})/gu, '—')
         // spaced ellipses (". . .") stay in one piece and with the word before them
-        .replace(/(?:(?<=[\p{L}\p{N},;:!?’”)]) )?\.(?: \.){2,}/gu, (m) => m.replace(/ /g, '\u00a0'));
+        .replace(/(?:(?<=[\p{L}\p{N},;:!?’”)]) )?\.(?: \.){2,}/gu, (m) => m.replace(/ /g, '\u00a0'))
+        // and so does a spaced "…" ("into the Orb … take your time"): it never starts a line
+        .replace(/(?<=[\p{L}\p{N},;:!?’”)]) (?=…)/gu, '\u00a0');
       if (english) t = joinSplitWords(t)
         // "state’ s generosity", "It’ s real nice": a contraction split by a stray space
         .replace(/(?<=\p{L}[’'])(?:\s|&nbsp;|&#160;)+(?=(?:s|t|re|ll|ve|d|m)(?![\p{L}\p{N}]))/gu, '');
@@ -211,6 +215,9 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
       // an italic lead-in: a diary date ("<i>17 June.</i>—This morning…"), a speaker, a term being defined
       italLead: /^\s*(?:<a\b[^>]*>\s*<\/a>\s*)*<(i|em)\b[^>]*>[^<]{1,40}<\/\1>\s*[—–.:,]/i.test(inner),
       lead: /^\s*(?:<a\b[^>]*>\s*<\/a>\s*)*(?:<(?:span|a|i|em)\b[^>]*>\s*){0,3}(?:<(?:b|strong)\b|<span\b[^>]*(?:font-weight:\s*(?:bold|[6-9]00)|class="[^"]*\bbold\b))/i.test(inner),
+      // the whole paragraph in italics (a letter, a note, a song): bits outside the italics are only punctuation
+      italic: /font-style:\s*italic/i.test(m[0].slice(0, m[0].indexOf('>'))) || (/<(?:i|em)\b|font-style:\s*italic/i.test(inner) && /^[\s\p{P}]*$/u.test(textOf(inner
+        .replace(/<(i|em)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/<span\b[^>]*font-style:\s*italic[^>]*>[^<]*<\/span>/gi, '')))),
       lines: /<br\b/i.test(inner), anchors: (inner.match(/<a\b(?![^>]*\bhref)[^>]*>\s*<\/a>/gi) || []).join('') });
   }
   const texts = items.filter((x) => x.kind === 'text').length;
@@ -384,11 +391,11 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     const dated = (x) => /^(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Z][a-z]+|[A-Z][a-z]+\.?\s+\d{1,2}(?:st|nd|rd|th)?)\b[^.]{0,30}[.,]/.test(x.text) || /^(?:Same|The same)\s+(?:day|night|evening|morning)\b/i.test(x.text);
     const story = body(items[a]) && body(items[b]) && lastBreak < a;
     // A gap before a bold or italic lead-in ("Find the Helpless Child. Most weaknesses…", a diary entry's
-    // "17 June.—"), after a line that introduces something ("keep these principles in mind:"), after lines of verse
+    // "17 June.—"), next to a paragraph all in italics (a letter or a note read out), after a line that introduces something ("keep these principles in mind:"), after lines of verse
     // / an epigraph, or one that steps in or out of a box (a centred theorem block) spaces out sections: a blank line,
     // no ornament.
     if ((items[a]?.verse || items[b]?.verse) && items[a]?.kind === 'text' && items[b]?.kind === 'text') { lastBreak = i; gapEdit('<p data-gap=""></p>'); }
-    else if (story && (items[b].lead || items[b].italLead || dated(items[b]) || items[a].lines || /:$/.test(items[a].text) || labelled(items[a]) || labelled(items[b]) || shouty(items[b]) || !sameBox(a, b))) { lastBreak = i; gapEdit('<p data-gap=""></p>'); }
+    else if (story && (items[b].lead || items[b].italLead || items[a].italic || items[b].italic || dated(items[b]) || items[a].lines || /:$/.test(items[a].text) || labelled(items[a]) || labelled(items[b]) || shouty(items[b]) || !sameBox(a, b))) { lastBreak = i; gapEdit('<p data-gap=""></p>'); }
     else if (story) { lastBreak = i; gapEdit('<hr/>'); } else gapEdit('');
   });
   // one pass, front to back (a chapter can have thousands of edits)

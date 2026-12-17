@@ -658,3 +658,16 @@ test('a title page repeated before every chapter is dropped; contents point at t
   assert.deepEqual(e.chapters.map((c) => c.path), ['c1.xhtml', 'c2.xhtml', 'c3.xhtml', 'p1.xhtml', 'p2.xhtml', 'p3.xhtml']);
   assert.deepEqual(e.contents.map((c) => [c.label, c.chapter]), [['CHAPTER 1', 0], ['CHAPTER 2', 1], ['CHAPTER 3', 2]]);
 });
+
+test('English edition titles give way to the work\'s own; a series searched by name comes in reading order', async () => {
+  const { seriesInOrder } = await import('../src/book-catalogue.js');
+  const c = toCard({ key: '/works/OL82563W', title: "Harry Potter and the Philosopher's Stone", author_name: ['J. K. Rowling'], cover_i: 10, series_name: ['Harry Potter'], series_position: ['1'],
+    editions: { docs: [{ title: "Harry Potter and the Sorcerer's Stone", language: ['eng'], cover_i: 99 }] } });
+  assert.equal(c.title, "Harry Potter and the Philosopher's Stone");
+  const cf = toCard({ key: '/works/OL5735363W', title: 'Catching Fire', cover_i: 1, series_name: ['The Hunger Games'], series_position: ['2'], editions: { docs: [{ title: 'The Hunger Games', language: ['eng'] }] } });
+  assert.equal(cf.title, 'Catching Fire');
+  const card = (title, series, seriesPos) => ({ title, series, seriesPos });
+  const hits = [card('Book 3', 'Harry Potter', 3), card('Poster book', null, null), card('Book 1', 'Harry Potter', 1), card('Box set', null, null), card('Book 2', 'Harry Potter', 2), card('Book 1 again', 'Harry Potter', 1)];
+  assert.deepEqual(seriesInOrder(hits, 'harry potter').map((x) => x.title), ['Book 1', 'Book 2', 'Book 3', 'Poster book', 'Box set', 'Book 1 again']);
+  assert.deepEqual(seriesInOrder(hits, 'philosopher').map((x) => x.title), hits.map((x) => x.title), 'not a series search');
+});

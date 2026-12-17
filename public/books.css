@@ -692,7 +692,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page .bk-script tr:has(> td:first-child:empty) > td:last-child { margin-top: .6em; }
 .bk-endmark { display: inline-block; width: 1px; height: 1px; }
 .bk-done { display: grid; justify-items: center; gap: 12px; padding: var(--s7) 0; text-align: center; font-family: var(--body); }
-.bk-done p { margin: 0; text-indent: 0; }
+.bk-done p { margin: 0; text-indent: 0 !important; } /* not the book's paragraph indent (p + p): the title sat off-centre */
 .bk-done p:not(.bk-kick) { font: 800 1.3em/1.2 var(--display); text-wrap: balance; }
 .bk-reader[data-mode="pages"] .bk-done { break-before: column; padding-top: 30%; }
 .bk-done .chip.primary, .bk-pop .chip.primary, .bk-recap .chip.primary { color: #fff; background: var(--bk-accent); border-color: var(--bk-accent); }

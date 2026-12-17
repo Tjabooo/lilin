@@ -122,6 +122,10 @@ export async function checkMeta(meta, book, lang = 'eng', { lookup = catalogue.w
     const holdsIt = catalogue.norm(other.title).includes(catalogue.coreTitle(book.workTitle || book.title));
     if (!(sameWriter && holdsIt)) return { ok: false, why: `its ISBN is "${other.title}" by ${other.authors.join(', ') || 'someone else'}` };
   }
+  // Another edition's title: the text calls itself "Harry Potter and the Sorcerer's Stone" (the US title) page after
+  // page and never by the one asked for. The book, but not the edition: only when nothing better turns up.
+  const alt = meta.text != null ? otherTitle(meta.text, book.title) : null;
+  if (alt) return { ok: false, soft: true, why: `it is the edition called "${alt}"` };
   // A word-list or study edition of the book ("The Republic (Webster's Korean Thesaurus Edition)" by ICON Reference):
   // the text is in there, between word lists; the ISBN matches, but only when nothing cleaner turns up.
   const said = catalogue.norm([meta.title, ...(meta.authors || [])].join(' '));
@@ -140,6 +144,29 @@ export async function checkMeta(meta, book, lang = 'eng', { lookup = catalogue.w
   const wrong = meta.text != null ? wrongLanguage(meta.text, lang) : null;
   if (wrong) return { ok: false, ...wrong };
   return { ok: true, why: isbnSays === 'same' ? 'ISBN matches' : 'title and author match' };
+}
+
+// The title an edition gives itself when it isn't the one asked for: the asked title's first three words followed by
+// as many words as the title has, at most two of them different and the last one the same ("harry potter and | the
+// sorcerer s stone" for "… | the philosopher s stone"), where that other ending shows three times or more in the text
+// (the stone is the Sorcerer's Stone all through the story) and the asked one never does. null when the asked title
+// shows, or for titles too short to tell (four words or fewer).
+export function otherTitle(text, title) {
+  const want = catalogue.coreTitle(title).split(' ').filter(Boolean);
+  if (want.length < 5) return null;
+  const t = ` ${catalogue.norm(text)} `;
+  const count = (p) => t.split(` ${p} `).length - 1;
+  const wantTail = want.slice(3).join(' ');
+  if (t.includes(` ${want.join(' ')} `) || count(wantTail)) return null;
+  const head = want.slice(0, 3).join(' '), n = want.length - 3;
+  const tails = new Set();
+  for (const m of t.matchAll(new RegExp(` ${head} ((?:\\S+ ){${n}})`, 'g'))) {
+    const tail = m[1].trim().split(' ');
+    const diff = tail.filter((w, i) => w !== want[3 + i]).length;
+    if (diff && diff <= 2 && tail.at(-1) === want.at(-1)) tails.add(tail.join(' '));
+  }
+  const [best, k] = [...tails].map((x) => [x, count(x)]).sort((a, b) => b[1] - a[1])[0] || [];
+  return k >= 3 ? `${head} ${best}` : null;
 }
 
 // Study guides and summaries say so on their first pages.

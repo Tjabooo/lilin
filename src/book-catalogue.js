@@ -54,7 +54,16 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
   const workTitle = String(d?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
   // An edition typed in lower case ("The Laws of human nature") takes the work's capitals when the words are the same.
   const edTitle = String(ed?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-  const title = edTitle && edTitle.toLowerCase() === workTitle.toLowerCase() ? workTitle : edTitle || workTitle;
+  // An edition named after its series ("The Hunger Games" for Catching Fire, the matched edition of a box-set style
+  // printing) isn't this book's name: the work's own title is.
+  const bare = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^the /, '');
+  const seriesName = Array.isArray(d?.series_name) ? d.series_name[0] : null;
+  const namedForSeries = seriesName && bare(edTitle) === bare(seriesName) && bare(workTitle) !== bare(seriesName);
+  // Both titles English: the work's own (the book's first title) over an edition's regional or decorated one, so
+  // it's "Harry Potter and the Philosopher's Stone", not the US "Sorcerer's Stone" or "… (Harry Potter, #1)". A work
+  // titled in another language ("L'étranger") still shows its English edition's title ("The Stranger").
+  const bothEnglish = edTitle && workTitle && bare(edTitle) !== bare(workTitle) && (ed?.language || []).includes('eng') && englishTitle(workTitle) && englishTitle(edTitle);
+  const title = (edTitle && edTitle.toLowerCase() === workTitle.toLowerCase()) || namedForSeries || bothEnglish ? workTitle : edTitle || workTitle;
   const coverI = ed?.cover_i > 0 ? ed.cover_i : d?.cover_i;
   if (!id || !title) return null;
   const rating = Number(d.ratings_average);
@@ -188,6 +197,32 @@ export function home(lang = 'any') {
   });
 }
 
+// A search for a series by its name ("harry potter", "lord of the rings") lists the series' books in reading order,
+// together, where the best-ranked of them came; everything else keeps its place around them. Only a series whose name
+// holds every word searched, with two books or more in the results.
+export function seriesInOrder(items, q) {
+  const words = norm(q).split(' ').filter((w) => w && w !== 'the');
+  if (!words.length) return items;
+  const groups = new Map();
+  for (const c of items) {
+    if (!c.series || c.seriesPos == null) continue;
+    const name = ` ${norm(c.series)} `;
+    if (words.every((w) => name.includes(` ${w} `))) { const k = norm(c.series); groups.set(k, [...(groups.get(k) || []), c]); }
+  }
+  let out = items;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const inSeries = new Set(list);
+    const at = out.findIndex((c) => inSeries.has(c));
+    // one book per place (the best-ranked hit for it), the rest after the run
+    const seen = new Set(), run = [], extra = [];
+    for (const c of [...list].sort((a, b) => a.seriesPos - b.seriesPos)) (seen.has(c.seriesPos) ? extra : run).push(c), seen.add(c.seriesPos);
+    const rest = out.filter((c) => !inSeries.has(c));
+    out = [...rest.slice(0, at), ...run, ...rest.slice(at), ...extra];
+  }
+  return out;
+}
+
 // Search: Open Library's matches, then ranked so the well-known books come first.
 export function search(q, page = 1, lang = 'any') {
   const query = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -196,7 +231,7 @@ export function search(q, page = 1, lang = 'any') {
   return cached(`search|${query.toLowerCase()}|${pg}|${lang}`, HOUR, async () => {
     // Any language: still ask for the matched edition, so a translated classic matches (and shows) the title searched.
     const d = await searchDocs({ q: query, limit: 40, page: pg, ...(lang === 'any' ? { fields: `${FIELDS},editions,editions.title,editions.language,editions.cover_i` } : {}) }, lang);
-    return { query, page: pg, items: cards(rankHits(d.docs || [], query)), more: (d.numFound || 0) > pg * 40 };
+    return { query, page: pg, items: seriesInOrder(cards(rankHits(d.docs || [], query)), query), more: (d.numFound || 0) > pg * 40 };
   });
 }
 

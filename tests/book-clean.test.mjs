@@ -200,3 +200,10 @@ test('a side margin on nearly every paragraph is a page margin and goes; one onl
   assert.match(out, /<p style="margin-left: 3em">A letter\.<\/p>/);
   assert.match(cleanChapter('<p style="margin-left: 1em">a</p><p>b</p><p>c</p><p>d</p><p>e</p>'), /margin-left: 1em/);
 });
+test('a gap next to a paragraph all in italics (a letter read out) is a blank line, not a scene break', () => {
+  const p = (t) => `<p class="b">${t}</p>`;
+  const body = 'He bent down, recognized the handwriting, then tore open the envelope and read it twice over.';
+  const out = cleanChapter([p(body), p(body), p(' '), p('<i>Harry — Dad got the tickets — Ireland versus Bulgaria, Monday night</i>.'), p(' '), p(body), p(body), p(' '), p(body), p(body)].join(''));
+  assert.equal((out.match(/data-gap/g) || []).length, 2);
+  assert.equal((out.match(/<hr\/>/g) || []).length, 1);
+});
