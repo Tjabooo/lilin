@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#140A14">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <title>Lilin</title>
+  <!-- Shown while Lilin is closed (maintenance.js --closed): the Lilin header and the note, nothing else.
+       src/owners-only.js and maintenance.js put the note in at the NOTES marker. -->
+  <style>
+    @font-face {
+      font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 200 800; font-stretch: 75% 100%; font-display: swap;
+      src: url(/fonts/bricolage-grotesque-latin.woff2) format("woff2");
+    }
+    :root { --velvet: #140A14; --paper: #EFE8E1; --dust: #B8AAB2; --bulb: #FB2C16; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--velvet); color: var(--paper);
+      font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+      display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+      -webkit-font-smoothing: antialiased;
+    }
+    main { width: 100%; max-width: 440px; }
+    .mark { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; color: var(--dust); }
+    .mark svg { width: 34px; height: 34px; display: block; }
+    .mark span { font-weight: 750; font-stretch: 80%; font-size: 20px; letter-spacing: .02em; color: var(--paper); }
+    p { margin: 0; font-size: 17px; line-height: 1.55; color: var(--paper); white-space: pre-line; overflow-wrap: anywhere; }
+    p + p { margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 1024 1024"><path fill="currentColor" opacity=".18" d="M160 0H1024V864L864 1024H0V160Z"/><path fill="var(--paper)" d="M168 176H292V788H168Z M128 176H332V206H128Z M291 758L418 758L488 648L488 788L291 788Z M488 176H518V788H488Z M488 176L632 176L848 852L704 852Z M818 176H848V852H818Z M788 176H878V206H788Z M458 176H498V206H458Z"/><rect x="128" y="836" width="300" height="52" fill="var(--bulb)"/><rect x="452" y="836" width="52" height="52" fill="var(--bulb)"/></svg>
+      <span>Lilin</span>
+    </div>
+    <!--NOTES-->
+  </main>
+</body>
+</html>

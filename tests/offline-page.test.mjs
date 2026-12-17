@@ -141,6 +141,13 @@ test("closed mode: the stand-in says kind closed and carries the Swedish note", 
   const server = createServer({ note: opts.note, noteSv: opts.noteSv, closed: true });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/title/5`);
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get("x-lilin-closed"), "1");
+    const text = await res.text();
+    assert.match(text, /Disk died/);
+    assert.match(text, /Disken dog/);
+    assert.doesNotMatch(text, /<button/);
     const data = await (await fetch(`http://127.0.0.1:${server.address().port}/api/health`)).json();
     assert.equal(data.kind, "closed");
     assert.equal(data.note, "Disk died");
@@ -149,9 +156,11 @@ test("closed mode: the stand-in says kind closed and carries the Swedish note", 
   } finally {
     server.close();
   }
-  const html = fs.readFileSync(new URL("../public/offline.html", import.meta.url), "utf8");
-  assert.match(html, /Closed for now/);
-  assert.match(html, /Stängt tills vidare/);
+  const page = await import("../src/owners-only.js");
+  const html = page.closedPage(fs.readFileSync(new URL("../public/closed.html", import.meta.url), "utf8"), { note: "hi <b>x</b>", note_sv: "hej" });
+  assert.match(html, /<p lang="en">hi &lt;b&gt;x&lt;\/b&gt;<\/p>/);
+  assert.match(html, /<p lang="sv">hej<\/p>/);
+  assert.doesNotMatch(html, /<button|Try now|Scheduled/i);
 });
 
 test("owners --everyone shuts sign-in too; static files stay open", async () => {

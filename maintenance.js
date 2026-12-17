@@ -18,6 +18,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { APP_DIR } from './src/env.js';
 import { DATA_DIR } from './src/paths.js';
+import { closedPage } from './src/owners-only.js';
 
 const UNIT = 'lilin.service';
 const STAND_IN = 'lilin-maintenance';
@@ -26,6 +27,7 @@ const PUBLIC = path.join(APP_DIR, 'public');
 // Files the maintenance page itself needs. Everything else gets the page (or JSON under /api/).
 const FILES = {
   '/offline.html': 'text/html; charset=utf-8',
+  '/closed.html': 'text/html; charset=utf-8',
   '/fonts/bricolage-grotesque-latin.woff2': 'font/woff2',
   '/favicon.svg': 'image/svg+xml',
   '/icon-192.png': 'image/png',
@@ -74,7 +76,7 @@ export function createServer({ note = '', noteSv = '', closed = false, until = n
   return http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     const head = { 'Cache-Control': 'no-store', 'Retry-After': retryAfter(), 'X-Lilin-Maintenance': '1' };
-    if (url.pathname in FILES && url.pathname !== '/offline.html') {
+    if (url.pathname in FILES && url.pathname !== '/offline.html' && url.pathname !== '/closed.html') {
       fs.readFile(path.join(publicDir, url.pathname), (err, data) => {
         if (err) { res.writeHead(404, head); res.end(); return; }
         res.writeHead(200, { 'Content-Type': FILES[url.pathname], 'Cache-Control': 'no-cache' });
@@ -85,6 +87,13 @@ export function createServer({ note = '', noteSv = '', closed = false, until = n
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/c/')) {
       res.writeHead(503, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(req.method === 'HEAD' ? undefined : body);
+      return;
+    }
+    if (closed) {
+      fs.readFile(path.join(publicDir, 'closed.html'), 'utf8', (err, data) => {
+        res.writeHead(503, { ...head, 'X-Lilin-Closed': '1', 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(req.method === 'HEAD' ? undefined : (err ? [note, noteSv].filter(Boolean).join('\n\n') : closedPage(data, { note, note_sv: noteSv })));
+      });
       return;
     }
     fs.readFile(path.join(publicDir, 'offline.html'), (err, data) => {

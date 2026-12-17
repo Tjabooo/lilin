@@ -7,6 +7,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// The closed page (kind "closed"): closed.html with the note(s) put in, English then Swedish, exactly as written.
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export function closedPage(html, { note = '', note_sv: noteSv = '' } = {}) {
+  const notes = [[note, 'en'], [noteSv, 'sv']].filter(([t]) => t).map(([t, l]) => `<p lang="${l}">${esc(t)}</p>`).join('\n    ');
+  return String(html).replace('<!--NOTES-->', notes);
+}
+
 // What a non-owner may still reach: signing in and out, the sign-in page's own bits, and static files
 // (the app shell and the maintenance page's font and icons; no media).
 // With { everyone: true } in the flag file (maintenance.js owners --everyone) owners are refused too and sign-in
@@ -48,6 +55,13 @@ export function createOwnersOnly({ file, publicDir }) {
       if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/play/') || url.pathname.startsWith('/c/') || req.method !== 'GET') {
         res.writeHead(503, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(req.method === 'HEAD' ? undefined : body);
+        return true;
+      }
+      if (s.kind === 'closed') {
+        fs.readFile(path.join(publicDir, 'closed.html'), 'utf8', (err, data) => {
+          res.writeHead(503, { ...head, 'X-Lilin-Closed': '1', 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(err ? [s.note, s.note_sv].filter(Boolean).join('\n\n') : closedPage(data, s));
+        });
         return true;
       }
       fs.readFile(path.join(publicDir, 'offline.html'), (err, data) => {
