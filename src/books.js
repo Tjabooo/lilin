@@ -53,7 +53,11 @@ const canDelete = (user, row) => Boolean(user?.id) && shelfIds(user).has(row.id)
 // without a leading "SUMMARY:" some files carry.
 export const blurbOf = (s) => {
   const t = String(s || '').trim().replace(/^summary\s*:\s*/i, '');
-  return /^format\s*:\s*\w+\s*\|/i.test(t) ? '' : t;
+  if (/^format\s*:\s*\w+\s*\|/i.test(t)) return '';
+  // A store's review pasted in for a blurb ("Amazon.com Review", "From Publishers Weekly", "Starred Review"): what a
+  // critic thought, not what the book is about (library sweep 12-17).
+  if (/^(?:<[^>]+>\s*)*(?:from\s+)?(?:amazon\.com\s+review|amazon\s+review|publishers\s+weekly|kirkus(?:\s+reviews?)?|library\s+journal|school\s+library\s+journal|booklist|starred\s+review|editorial\s+reviews?)\b/i.test(t)) return '';
+  return t;
 };
 
 // ---------- database ----------

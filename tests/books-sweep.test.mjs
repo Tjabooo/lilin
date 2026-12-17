@@ -57,6 +57,22 @@ test('damaged EPUB parts are a missing or damaged part, never a crash', () => {
   assert.equal(openZip(cut).read('y.txt'), null);
 });
 
+test('a book without its own contents gets its headings; a store review is no blurb', async () => {
+  const { parseEpub } = await import('../src/book-files.js');
+  const { blurbOf } = await import('../src/books.js');
+  const e = parseEpub(makeZip([
+    ['mimetype', 'application/epub+zip', false],
+    ['META-INF/container.xml', '<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>', true],
+    ['c.opf', '<package><metadata><dc:title>T</dc:title></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>', true],
+    ['a.xhtml', '<html><body><h1 id="c1">Chapter One</h1><h2>Part</h2><p>x</p><h1 id="c2">Chapter Two</h1><p>y</p></body></html>', true],
+    ['b.xhtml', '<html><body><h1>Chapter Three</h1><p>z</p></body></html>', true],
+  ]));
+  assert.deepEqual(e.contents.map((c) => [c.label, c.chapter, c.frag]), [['Chapter One', 0, 'c1'], ['Chapter Two', 0, 'c2'], ['Chapter Three', 1, null]]);
+  assert.equal(blurbOf('Amazon.com Review Every so often a book…'), '');
+  assert.equal(blurbOf('From Publishers Weekly: Starred Review. A…'), '');
+  assert.equal(blurbOf('A boy and his dragon.'), 'A boy and his dragon.');
+});
+
 test('page names are not titles; surname-first writers are turned around', () => {
   for (const t of ['Contents', 'Table of Contents', 'Cover', 'Title Page', 'copyright']) assert.equal(usableTitle(t), false, t);
   for (const t of ['The Stranger', 'Contents of the Dead Man\'s Pocket', 'Covering Ground']) assert.equal(usableTitle(t), true, t);
@@ -70,6 +86,8 @@ test('page names are not titles; surname-first writers are turned around', () =>
   assert.equal(titleCase('Harry Potter and the Chamber of Secrets'), 'Harry Potter and the Chamber of Secrets');
   assert.equal(titleCase('Cien años de soledad'), 'Cien años de soledad', 'not English');
   assert.equal(titleCase('It'), 'It');
+  assert.equal(titleCase('rich dad poor dad'), 'Rich Dad Poor Dad');
+  assert.equal(titleCase('iPhone for dummies'), 'iPhone for dummies');
 });
 
 test('a book source that is down is said at once, not after another timeout per search', async () => {

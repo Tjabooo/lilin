@@ -184,7 +184,7 @@ export function toCard(d, coversBase = 'https://covers.openlibrary.org') {
 const SMALL = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'from', 'in', 'into', 'nor', 'of', 'on', 'or', 'the', 'to', 'with']);
 export function titleCase(t) {
   const words = String(t || '').split(' ');
-  if (words.length < 3 || !/^\p{Lu}/u.test(t) || /.\p{Lu}/u.test(t.slice(1).replace(/^\S*/, '')) || !englishTitle(t)) return t;
+  if (words.length < 3 || /\p{Lu}/u.test(t.slice(1)) || !englishTitle(t)) return t; // "rich dad poor dad" too
   return words.map((w, i) => (i && SMALL.has(w) && !/[:.!?]$/.test(words[i - 1]) ? w : w.replace(/^(\P{L}*)(\p{Ll})/u, (_, pre, c) => pre + c.toUpperCase()))).join(' ');
 }
 

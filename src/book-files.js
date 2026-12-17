@@ -209,6 +209,29 @@ export function parseEpub(buf) {
     label: t.label.slice(0, 200), chapter: indexOf.get(t.path), frag: t.frag, depth: Math.min(6, t.depth - minDepth),
     role: entryRole(zip, t.path, t.frag, roleAt.get(t.frag ? `${t.path}#${t.frag}` : t.path) || roleAt.get(t.path)),
   })).filter((t) => t.chapter != null).slice(0, 2000);
+  // A book whose own list has one entry or none (a converter's lone "Start", a missing nav): its headings stand in,
+  // the biggest level the book uses, one entry each (a heading without an id only as its file's first).
+  if (contents.length <= 1) {
+    const found = [];
+    spine.forEach((it, i) => {
+      const x = zip.text(it.path) || '';
+      for (const h of x.matchAll(/<h([1-3])\b([^>]*)>([\s\S]*?)<\/h\1>/gi)) {
+        const label = stripTags(h[3]).replace(/\s+/g, ' ').trim();
+        if (label && label.length <= 120) found.push({ level: Number(h[1]), label, chapter: i, frag: attr(h[0], 'id') || null });
+      }
+    });
+    const top = Math.min(...found.map((f) => f.level));
+    const seen = new Set();
+    const list = found.filter((f) => f.level === top).filter((f) => {
+      if (!f.frag && seen.has(f.chapter)) return false;
+      seen.add(f.chapter);
+      return true;
+    }).slice(0, 2000);
+    if (list.length >= 2) {
+      contents.length = 0;
+      for (const f of list) contents.push({ label: f.label.slice(0, 200), chapter: f.chapter, frag: f.frag, depth: 0, role: entryRole(zip, spine[f.chapter].path, f.frag, null) });
+    }
+  }
   // Where the book proper starts, when it says so (a "bodymatter" landmark / guide "text").
   let bodyStart = null;
   for (const [k, type] of roleAt) if (/\bbodymatter\b/.test(type)) { const i = indexOf.get(k.split('#')[0]); if (i != null) { bodyStart = i; break; } }
