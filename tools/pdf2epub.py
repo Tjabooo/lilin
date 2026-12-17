@@ -11,7 +11,8 @@ How it reads a page: lines come out of PyMuPDF with their position, size and fon
 usual line spacing, at an indented first line, or after a line that stops well short of the right margin with the
 sentence done; everything else is joined, with end-of-line hyphens mended. Short lines that stand alone in bigger,
 bold or capital type, or that look like "Part Two - ...", "Chapter 3", "IV." are headings, and the strong ones start
-a new chapter. Italic and bold spans stay italic and bold.
+a new chapter. Sections without headings that open with an epigraph and its "-from ..." source line (Dune) start
+new chapters too, numbered within each part. Italic and bold spans stay italic and bold.
 
 Exit codes: 0 done, 2 bad arguments or unreadable PDF, 3 no text layer worth converting (a scan: needs OCR).
 """
@@ -77,9 +78,10 @@ def read_lines(doc):
                 chars = sum(len(s['text'].strip()) for s in spans) or 1
                 size = sum(s['size'] * len(s['text'].strip()) for s in spans) / chars
                 bold = sum(len(s['text'].strip()) for s in spans if s['flags'] & BOLD or 'bold' in s['font'].lower()) / chars > 0.6
+                italic = sum(len(s['text'].strip()) for s in spans if s['flags'] & ITALIC or re.search(r'italic|oblique', s['font'], re.I)) / chars > 0.6
                 x0, y0, x1, y1 = ln['bbox']
                 out.append({'text': re.sub(r'\s+', ' ', text).strip(), 'html': re.sub(r'\s+', ' ', ''.join(parts)).strip(),
-                            'x0': x0, 'x1': x1, 'y0': y0, 'y1': y1, 'size': size, 'bold': bold, 'page': pno,
+                            'x0': x0, 'x1': x1, 'y0': y0, 'y1': y1, 'size': size, 'bold': bold, 'italic': italic, 'page': pno,
                             'pw': page.rect.width, 'ph': page.rect.height})
         # Lines that share a baseline (a span split into two blocks) become one line, in reading order.
         out.sort(key=lambda l: (round(l['y1'] / 3), l['x0']))
@@ -145,9 +147,12 @@ def build_blocks(pages):
             indented = l['x0'] > left + body * 1.2
             # A paragraph's lone first line that reads like "Part Two - ..." or "3 - ..." and doesn't end a sentence.
             broken = broken or (len(cur) == 1 and chapterish(prev['text']) and not prev['text'].rstrip().endswith(END + (',',)))
+            # An epigraph's source line ("-from "Manual of Muad'Dib" by …") in italics stands on its own.
+            broken = broken or (l.get('italic') and ATTRIBUTION.match(l['text']) and prev.get('italic') and prev['text'].rstrip().endswith(END))
             if l['page'] != prev['page']:
-                # A page break ends a paragraph when the last line stopped short or this one starts indented.
-                new = short or broken or indented
+                # A page break ends a paragraph when the last line stopped short, this one starts indented, or the type
+                # changes (Dune's epigraphs, set larger, start at the top of a page after the last line of a section).
+                new = short or broken or indented or abs(l['size'] - prev['size']) > 1
             else:
                 vgap = l['y0'] - prev['y1']
                 new = (vgap > gap + leading * 0.6 or short or broken
@@ -165,8 +170,22 @@ def build_blocks(pages):
     if cur:
         paras.append(cur)
 
+    epi = epigraphs(paras, body)
     blocks, bpages = [], []
-    for p in paras:
+    for k, p in enumerate(paras):
+        if k in epi:
+            # A section that opens with an epigraph and has no heading of its own (Dune): the quote, its source, and
+            # a section start before them (chapters_from cuts there), unless a chapter heading just came.
+            kind = epi[k]
+            if kind == 'epi-start':
+                if not (blocks and blocks[-1][0] == 'h2'):
+                    blocks.append(('sec', '', ''))
+                    bpages.append(p[0]['page'])
+                kind = 'epi'
+            markup = fix_ocr(unmojibake(mend_inline(join_text([l['html'] for l in p]))))
+            blocks.append((kind, markup, fix_ocr(unmojibake(mend_inline(join_text([l['text'] for l in p]))))))
+            bpages.append(p[0]['page'])
+            continue
         text = fix_ocr(unmojibake(mend_inline(join_text([l['text'] for l in p]))))
         markup = fix_ocr(unmojibake(mend_inline(join_text([l['html'] for l in p]))))
         if not text:
@@ -203,6 +222,39 @@ def build_blocks(pages):
     keep = [not (b[0] != 'p' and re.fullmatch(r'(?i)(table of )?contents', b[2].strip())
                  and (i + 1 == len(blocks) or blocks[i + 1][0] in ('h1', 'h2'))) for i, b in enumerate(blocks)]
     return [b for b, k in zip(blocks, keep) if k], [pg for pg, k in zip(bpages, keep) if k], len(lines)
+
+
+ATTRIBUTION = re.compile(r'^[-\u2013\u2014]{1,2}\s*\S')
+
+
+def epigraphs(paras, body):
+    """Epigraphs: a quote in italics (or set apart in its own type size) ending in an attribution line ("-from
+    "Manual of Muad'Dib" by the Princess Irulan"). {paragraph index: 'epi-start' | 'epi' | 'attr'}."""
+    out = {}
+    italic = lambda p: sum(1 for l in p if l.get('italic')) >= len(p) * 0.8
+    apart = lambda p: italic(p) or all(abs(l['size'] - body) > 1 for l in p)
+    for k, p in enumerate(paras):
+        text = ' '.join(l['text'] for l in p)
+        if not (len(p) <= 3 and len(text) <= 160 and ATTRIBUTION.match(text) and apart(p)):
+            continue
+        size = statistics.median(l['size'] for l in p)
+        j, lines = k, 0
+        # the quote: the paragraphs before it in the same type, up to ~40 lines
+        while j > 0 and k - j < 12 and lines < 40 and (j - 1) not in out:
+            q = paras[j - 1]
+            if not (apart(q) and all(abs(l['size'] - size) < 0.6 for l in q)) or ATTRIBUTION.match(' '.join(l['text'] for l in q)):
+                break
+            if chapterish(' '.join(l['text'] for l in q)) and len(q) == 1:
+                break
+            j -= 1
+            lines += len(q)
+        if j == k:
+            continue
+        out[j] = 'epi-start'
+        for i in range(j + 1, k):
+            out[i] = 'epi'
+        out[k] = 'attr'
+    return out
 
 
 def title_case(text):
@@ -462,13 +514,20 @@ def chapters_from_outline(blocks, bpages, toc, pages_count):
 
 
 def chapters_from(blocks, toc, pages_count, title):
-    """Splits blocks into chapters at h1/h2 headings; falls back to ~25-page parts for a book with none."""
-    heads = [i for i, b in enumerate(blocks) if b[0] in ('h1', 'h2')]
+    """Splits blocks into chapters at h1/h2 headings and section starts; falls back to ~25-page parts for a book with
+    none. Sections that open with an epigraph and have no heading (three or more: Dune's 48) are numbered from 1 in
+    each part ("Book 1 - Dune · 1"); one or two epigraphs are just epigraphs."""
+    if sum(1 for b in blocks if b[0] == 'sec') < 3:
+        blocks = [b for b in blocks if b[0] != 'sec']
+    heads = [i for i, b in enumerate(blocks) if b[0] in ('h1', 'h2', 'sec')]
     chapters = []
     # A numbered heading far out of step with the last one ("22 EAST 40th STREET" after chapter 9) is a line in
     # the text (an address, a year), not a chapter.
     last, kept = None, []
     for i in heads:
+        if blocks[i][0] == 'sec':
+            kept.append(i)
+            continue
         num = re.match(r'(\d{1,3})\b', blocks[i][2])
         if num and last is not None and int(num.group(1)) not in (last + 1, 1):
             continue
@@ -479,8 +538,13 @@ def chapters_from(blocks, toc, pages_count, title):
     if len(heads) >= 2:
         if heads[0] > 0:
             chapters.append(('Opening', blocks[:heads[0]]))
+        n, part = 0, ''
         for a, b in zip(heads, heads[1:] + [len(blocks)]):
-            chapters.append((blocks[a][2][:120], blocks[a:b]))
+            if blocks[a][0] == 'h1':
+                n, part = 0, blocks[a][2][:120]
+            if blocks[a][0] == 'sec':
+                n += 1
+            chapters.append((f'{part} · {n}' if part else str(n), numbered(blocks[a:b], n)) if blocks[a][0] == 'sec' else (blocks[a][2][:120], blocks[a:b]))
         # The book's own contents list and other tiny front pieces (a heading with next to no text before the first
         # tenth of the book) fold into one opening chapter instead of a dozen empty ones.
         total = sum(len(b[2]) for b in blocks) or 1
@@ -502,7 +566,7 @@ def chapters_from(blocks, toc, pages_count, title):
         for name, bl in chapters:
             if folded and folded[-1][2] and name != 'Contents':
                 pname, pbl, _ = folded.pop()
-                name, bl = f'{pname} · {name}', pbl + bl
+                name, bl = (name if name.startswith(f'{pname} · ') else f'{pname} · {name}'), pbl + bl
             bare = len(bl) == 1 and bl[0][0] == 'h1' and re.match(r'(?i)^(part|book)\b', bl[0][2]) and len(bl[0][2]) < 60
             folded.append((name, bl, bare))
         chapters = [(n, bl) for n, bl, _ in folded]
@@ -522,6 +586,47 @@ def chapters_from(blocks, toc, pages_count, title):
     return chapters
 
 
+def numbered(bl, n):
+    """A section's start marker carries its number: the section opens under a small "n" heading."""
+    return [('sec', str(n), str(n)) if b[0] == 'sec' else b for b in bl]
+
+
+BACK_MATTER = re.compile(r'(?i)^(appendix|glossary|terminology|afterword|epilogue|cartographic notes)\b')
+
+
+def split_sections(chapters):
+    """The PDF's outline chapters cut again where a section opens with an epigraph (Dune's outline has its three Books
+    only; each holds a dozen or more sections, each led by a quote from the Princess Irulan): "Book 1 - Dune · 1".
+    The appendices after the last one keep their own headings. A Book's opening with a real section in it (an
+    epigraph Lilin can't tell from text: Dune's Book Two opens with one set in plain type) is its section 1."""
+    if sum(1 for _, bl in chapters for b in bl if b[0] == 'sec') < 3:
+        return chapters
+    out = []
+    for name, bl in chapters:
+        cuts = [i for i, b in enumerate(bl) if b[0] == 'sec' or (b[0] in ('h1', 'h2') and i and BACK_MATTER.match(b[2]))]
+        if not cuts:
+            out.append((name, bl))
+            continue
+        head, pieces = bl[:cuts[0]], [bl[a:b] for a, b in zip(cuts, cuts[1:] + [len(bl)])]
+        n = 0
+        size = sum(len(b[2]) for b in head)
+        if size < 600 and pieces[0][0][0] == 'sec':  # the Book's heading opens its first section
+            pieces[0] = head + pieces[0]
+        elif size >= 3000:
+            n = 1
+            at = 1 if head[0][0] == 'h1' else 0
+            out.append((f'{name} · 1', head[:at] + [('sec', '1', '1')] + head[at:]))
+        else:
+            out.append((name, head))
+        for p in pieces:
+            if not (p[0][0] in ('h1', 'h2') and BACK_MATTER.match(p[0][2])) and any(b[0] == 'sec' for b in p[:3]):
+                n += 1
+                out.append((f'{name} · {n}', numbered(p, n)))
+            else:
+                out.append((p[0][2][:120], p))
+    return out
+
+
 XHTML = '''<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{lang}" xml:lang="{lang}">
@@ -536,6 +641,9 @@ h1 + p, h2 + p, h3 + p, p.sep + p { text-indent: 0; }
 p.sep { text-align: center; text-indent: 0; margin: 1em 0; }
 h1, h2, h3 { text-align: center; line-height: 1.3; margin: 1.6em 0 1em; }
 h1 { font-size: 1.5em; } h2 { font-size: 1.25em; } h3 { font-size: 1.05em; }
+p.epigraph { text-indent: 0; margin: 0 2em; }
+p.attribution { text-indent: 0; margin: 0.4em 2em 1.6em; text-align: right; }
+p.attribution + p { text-indent: 0; }
 img.cover { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 '''
 
@@ -552,6 +660,13 @@ def write_epub(dest, title, author, lang, chapters, cover_jpg):
     for i, (name, bl) in enumerate(chapters, 1):
         body = []
         for kind, markup, _ in bl:
+            if kind == 'sec':
+                if markup:
+                    body.append(f'<h2 class="section">{markup}</h2>')
+                continue
+            if kind in ('epi', 'attr'):
+                body.append(f'<p class="{"epigraph" if kind == "epi" else "attribution"}">{markup}</p>')
+                continue
             body.append('<p class="sep">* * *</p>' if kind == 'sep' else f'<{kind}>{markup}</{kind}>')
         fn = f'ch{i:03d}.xhtml'
         files.append((f'OEBPS/{fn}', XHTML.format(lang=lang, title=esc(name), body='\n'.join(body))))
@@ -636,7 +751,8 @@ def main(argv):
     title = opts.get('--title') or (meta.get('title') or '').strip() or re.sub(r'\.pdf$', '', src.rsplit('/', 1)[-1], flags=re.I)
     author = opts.get('--author') or (meta.get('author') or '').strip()
     lang = opts.get('--lang') or 'en'
-    chapters = chapters_from_outline(blocks, bpages, doc.get_toc(), doc.page_count) or chapters_from(blocks, doc.get_toc(), doc.page_count, title)
+    chapters = chapters_from_outline(blocks, bpages, doc.get_toc(), doc.page_count)
+    chapters = split_sections(chapters) if chapters else chapters_from(blocks, doc.get_toc(), doc.page_count, title)
     write_epub(dest, title, author, lang, chapters, cover_of(doc))
     # How clean the text came out: the share of lower-case words the dictionary doesn't know (typos, joined words).
     words = [w for _, t in ((k, x) for k, _, x in blocks) for w in re.findall(r"\b[a-z]{3,}\b", t)]

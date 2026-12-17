@@ -60,6 +60,12 @@ left mid-line by an earlier reflow ("inau-dibly") are joined, Windows-1251 mojib
 common scanner misreads ("lnfluence", "greutest") are fixed when exactly one fix is a word the book itself uses.
 It prints the share of words the dictionary doesn't know (`PDF2EPUB_DEBUG=1` lists the misread fixes).
 
+A book whose sections have no headings but each open with an epigraph (a quote in italics or its own type size, then
+a source line starting with a dash: Dune's "-from "Manual of Muad'Dib" by the Princess Irulan") is cut at every one of
+them, three or more, also inside the chapters of the PDF's own outline: "Book 1 - Dune · 1" … "· 22", each opening
+under a small number heading with the quote set apart (`p.epigraph`, `p.attribution`). Appendices after the last
+section keep their own headings.
+
 ## Book sources
 
 Discover talks to one **book source** at a time, picked with `BOOK_PROVIDER`. Every source implements the same
