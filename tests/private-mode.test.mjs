@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createPrivateMode } from "../src/private-mode.js";
+import { initActivity, record, setQuiet } from "../src/activity.js";
 import { forgetPrivateDays, parseArgs } from "../maintenance.js";
 
 const gate = (state) => ({
@@ -59,4 +60,17 @@ test("off clears the allowed accounts watch log from the private days only", () 
   assert.equal(forgetPrivateDays({ everyone: true, allow: [] , since: new Date(since).toISOString() }, file), 0);
   assert.equal(parseArgs(["owners", "--delete-finished"]).deleteFinished, true);
   fs.rmSync(dir, { recursive: true });
+});
+
+test("activity keeps nothing for an allowed account, also lines Lilin writes for them itself", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lilin-quiet-"));
+  initActivity({ dataDir: dir });
+  setQuiet((email) => email === "me@example.com");
+  try {
+    record({ headers: {} }, "slow", "A Film (no seeders)", { user: "me@example.com" });
+    record({ headers: {} }, "slow", "Other Film (no seeders)", { user: "you@example.com" });
+    const text = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("");
+    assert.doesNotMatch(text, /A Film/);
+    assert.match(text, /Other Film/);
+  } finally { setQuiet(null); fs.rmSync(dir, { recursive: true, force: true }); }
 });

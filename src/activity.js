@@ -371,6 +371,8 @@ export function record(req, action, detail, { quietMs = 0, user: who = null, met
   addEntry(entry);
 }
 function addEntry(entry) {
+  // Private mode: nothing about an allowed account, also not what Lilin logs for them itself (a slow download).
+  if (quietFor(entry.user)) return;
   if (!entry.meta) delete entry.meta;
   // Kept in time order (the feed reads from the end): a late end line stamped in the past goes in its place.
   let i = events.length;
