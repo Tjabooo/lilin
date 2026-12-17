@@ -101,3 +101,10 @@ test('chapter positions handle continuations, repeated numbering and ambiguous a
   assert.deepEqual(chapterPositions({ contents, chapters: Array(7) }),
     { total: 5, bySection: [1, 1, null, 4, 5, null, null] });
 });
+
+test('"Law 1: …" rows use the law\'s number; publication info is back matter', () => {
+  const laws = contentsKinds(['Preface', 'Law 1: Never Outshine the Master', 'Law 2: Never Put Too Much Trust in Friends', 'Law 3: Conceal Your Intentions', 'Index']);
+  assert.deepEqual(laws.slice(1, 4).map((k) => [k.kind, k.n, k.title]), [['ch', 1, 'Never Outshine the Master'], ['ch', 2, 'Never Put Too Much Trust in Friends'], ['ch', 3, 'Conceal Your Intentions']]);
+  const catcher = contentsKinds(['Chapter 1', 'Chapter 2', 'Chapter 3', 'Publication Info', 'Version Info']);
+  assert.deepEqual(catcher.slice(3).map((k) => k.kind), ['extra', 'extra']);
+});
