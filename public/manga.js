@@ -501,6 +501,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     if (m < 7 * 1440) return `${Math.round(m / 1440)}d`;
     return new Date(ms).toLocaleDateString(locale, { month: 'short', day: 'numeric', ...(Date.now() - ms > 300 * DAY ? { year: 'numeric' } : {}) });
   };
+  const onPhone = () => Boolean(window.matchMedia?.('(max-width: 699px)').matches);
   const STATUS = () => ({ ongoing: T('Ongoing'), completed: T('Finished'), hiatus: T('On hiatus'), cancelled: T('Cancelled') });
   // Everything the page knows about, for the format fans and the finished list.
   function pool(dd) {
@@ -565,8 +566,11 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const later = (r) => ({ ...r, items: [...r.items.filter((m) => !topKeys.has(titleKey(m.title))), ...r.items.filter((m) => topKeys.has(titleKey(m.title)))] });
     // Trending manga, manhwa and manhua: one row with a switch instead of three sections (ebi 12-14)
     const byType = dd.rows.filter((r) => TYPE_ROW[r.id]);
+    // Phones get the five mood rows as one row with a switch (ebi 12-17: the page was too long on a phone)
+    const moods = onPhone() ? dd.rows.filter((r) => MOOD_STAMP[r.id.split(':')[3]]) : [];
     dd.rows.forEach((r) => {
       if (byType.length > 1 && TYPE_ROW[r.id]) { if (r === byType[0]) out.push(osTypeRow(byType.map(later))); return; }
+      if (moods.length > 1 && moods.includes(r)) { if (r === moods[0]) out.push(osMoodRow(moods.map(later))); return; }
       out.push(osRow(later(r)));
     });
     out.push(osBrowse(dd), osCard(shelf));
@@ -729,6 +733,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         h('b', {}, today),
         h('span', { class: 'os-live' }, T('This week')),
         h('span', { class: 'os-scope' }, kind || T('Every type'))),
+      // on a phone: #1 as the big card, the rest as one sideways row instead of five rows of two (ebi 12-17)
+      onPhone() ? [h('ul', { class: 'os-grid', 'aria-label': T('Trending this week') }, osTopLead(items[0])),
+        osRail(items.slice(1).map((m, i) => osPoster(m, { corner: `#${i + 2}`, hot: i < 2, sub: mineLine(m) })), T('Trending this week')).ul] :
       fitRows(h('ul', { class: 'os-grid', 'aria-label': T('Trending this week') }, items.map((m, i) => (i === 0
         ? osTopLead(m)
         : h('li', { class: 'os-card' }, osPoster(m, { corner: `#${i + 1}`, hot: i < 3, sub: mineLine(m) })))))));
@@ -938,6 +945,25 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   }
 
   // Browse by type and genre: a fan of covers per type, a few big genres with their top three, then the index.
+  // The mood rows as one, phones only: the picked mood's lede and covers, the others a tap away.
+  let osMoodAt = null;
+  function osMoodRow(rows) {
+    const at = rows.find((r) => r.id === osMoodAt) || rows[0];
+    const title = T(at.title);
+    const row = osRail(at.items.map((m) => osPoster(m, { sub: mineLine(m) })), title);
+    const sw = h('span', { class: 'os-switch os-mood-switch', role: 'group', 'aria-label': T('Moods') }, rows.map((r) => h('button', {
+      type: 'button', class: 'os-switch-tab', 'aria-pressed': String(r === at), onclick: () => { osMoodAt = r.id; render(); },
+    }, T(r.title))));
+    // the page redraws on a pick: keep the picked mood in view in its row
+    requestAnimationFrame(() => {
+      const b = sw.querySelector('[aria-pressed="true"]');
+      if (b && sw.scrollWidth > sw.clientWidth) sw.scrollLeft = b.offsetLeft - sw.offsetLeft - (sw.clientWidth - b.offsetWidth) / 2;
+    });
+    return h('section', { class: 'os-sec os-sec-moods' },
+      osHead(MOOD_STAMP[at.id.split(':')[3]] || '気分', T('Moods'), { lede: at.lede ? T(at.lede) : ROW_LEDE(at.id), actions: [row.arrows, seeAll(null, () => openList({ id: at.id, title }))] }),
+      sw, row.ul);
+  }
+
   const FORMAT = () => [
     { k: 'Manga', word: 'マンガ', lede: T('Comics from Japan') },
     { k: 'Manhwa', word: '만화', lede: T('Comics and webtoons from Korea') },
