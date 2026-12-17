@@ -902,9 +902,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   function popularOnLilin(shelf) {
     const list = popularOf(shelf);
     if (!list.length) return null;
-    // Who's behind each card (ebi 12-17, "premium"): their faces ride the cover's bottom edge (the ones
-    // who liked it get a pink ring, readers a plain one, +N past three), and one plain sentence under the title says what they did,
-    // names in bold: "ebi + 2 liked it", "Leon is reading", "You liked it". Just you: your own face.
+    // Who's behind each card (ebi 12-17): covers stay clean (faces hanging off the cover "looks really ugly on phone");
+    // under the title up to three faces, then two short lines: who in bold (pink when they liked it) over what they did,
+    // "ebi + 2 / liked it", "Leon / is reading", "You / liked it". Just you: your own face.
     const and = (names, rest) => (rest > 0 ? T('{0} + {1}', names[0], rest) : names.length > 1 ? T('{0} & {1}', names[0], names[1]) : names[0]);
     const say = (m) => {
       const liked = m.likedBy || [], readers = (m.people || []).filter((n) => !liked.includes(n));
@@ -917,23 +917,20 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     };
     const crowd = (m) => {
       if (!people) return null;
-      const liked = new Set(m.likedBy || []);
       const shown = (m.faces || []).slice(0, 3);
       const me = people.me?.();
-      if (!shown.length && me) shown.push({ ...me, mine: true }); // only you: your own face
+      if (!shown.length && me) shown.push(me); // only you: your own face
       if (!shown.length) return null;
-      const rest = (m.people || []).length - shown.filter((p) => !p.mine).length;
-      return h('span', { class: 'pop-crowd', 'aria-hidden': 'true' },
-        shown.map((p, i) => h('span', { class: `pop-face${liked.has(p.name) || (p.mine && m.youLiked) ? ' liked' : ''}`, style: `z-index:${4 - i}` }, people.face(p, { size: 28 }))),
-        rest > 0 ? h('span', { class: 'pop-face' }, h('span', { class: 'face more', style: '--face:28px' }, `+${rest}`)) : null);
+      return h('span', { class: 'pop-crowd', 'aria-hidden': 'true' }, shown.map((p, i) => h('span', { class: 'pop-face', style: `z-index:${4 - i}` }, people.face(p, { size: 24 }))));
     };
     const why = (m) => {
       const s = say(m);
-      const all = [(m.likedBy || []).length ? `${T('Liked by')} ${m.likedBy.join(', ')}` : null,
-        (m.people || []).filter((n) => !(m.likedBy || []).includes(n)).length ? `${T('Reading')}: ${(m.people || []).filter((n) => !(m.likedBy || []).includes(n)).join(', ')}` : null].filter(Boolean).join(' · ');
-      return h('span', { class: `pop-says${s.heart ? ' liked' : ''}`, title: all || null }, h('b', {}, s.who), ' ', s.what);
+      const liked = m.likedBy || [], readers = (m.people || []).filter((n) => !liked.includes(n));
+      const all = [liked.length ? `${T('Liked by')} ${liked.join(', ')}` : null, readers.length ? `${T('Reading')}: ${readers.join(', ')}` : null].filter(Boolean).join(' · ');
+      return h('span', { class: `pop-who${s.heart ? ' liked' : ''}`, title: all || null }, crowd(m),
+        h('span', { class: 'pop-says' }, h('b', {}, s.who), h('span', {}, s.what)));
     };
-    const r = osRail(list.map((m) => osPoster(m, { plain: true, sub: why(m), art: crowd(m) })), T('Popular on Lilin'));
+    const r = osRail(list.map((m) => osPoster(m, { plain: true, sub: why(m) })), T('Popular on Lilin'));
     r.ul.classList.add('os-pop');
     return h('section', { class: 'os-sec' }, osHead('好評', T('Popular on Lilin'), { lede: T('What people here like and read'), actions: [r.arrows] }), r.ul);
   }
@@ -1579,6 +1576,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           titleEl(s, chartName(s, d) || m.title),
           chartName(s, d) ? h('p', { class: 'mg-s-aka' }, T('Called {0} on {1}', d.series.title, d.series.source)) : null,
           d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, samePeople([d.series.author, d.series.artist].filter(Boolean).map(personName)).join(' · ')) : null,
+          // Loading: hold the writer and ★ lines' places so the title doesn't jump when they arrive (ebi 12-17 recording).
+          !d && !s.error ? h('p', { class: 'mg-s-by mg-skel', 'aria-hidden': 'true' }, '\u00a0') : null,
+          !d && !s.error && !(score || year) ? h('p', { class: 'mg-s-meta mg-skel short', 'aria-hidden': 'true' }, '\u00a0') : null,
           score || year ? h('p', { class: 'mg-s-meta' },
             score ? h('span', { class: 'mg-s-score', title: score.votes ? T('{0} from {1} ratings', score.value, score.votes) : null }, '★ ', score.value) : null,
             year ? h('span', {}, year) : null) : null),
@@ -1706,12 +1706,16 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     return [a, bb, cc].map((v) => Math.round((v + m) * 255));
   }
 
-  // Who else on Lilin reads this, and where they are: one line each, the face and name open their profile. Three
-  // show; "Show all" opens the rest (ebi 12-16: the old summary line that dropped down the same names was bad).
+  // Who else on Lilin reads or liked this: one line each, everyone once, the face and name open their profile. A pink
+  // heart after the name = they liked it; then where they are, or "liked it" (ebi 12-17: likers had their own "Liked by"
+  // line above, so a reader who liked it showed twice). Three show; "Show all" opens the rest (ebi 12-16).
   const READERS_SHOWN = 3;
+  const heart = () => { const i = h('i', { class: 'mg-liked', role: 'img', 'aria-label': T('Liked it'), title: T('Liked it') }); i.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-8-4.9-8-10.6A4.4 4.4 0 0 1 12 7.4a4.4 4.4 0 0 1 8 2.5c0 5.7-8 10.6-8 10.6z"/></svg>'; return i; };
   function readersRow(s) {
     const d = s.data;
-    const list = d.readers || [];
+    const likers = s.likers || [];
+    const likes = (r) => likers.some((p) => (p.id && p.id === r.id) || p.name === r.name);
+    const list = [...(d.readers || []), ...likers.filter((p) => !(d.readers || []).some((r) => (p.id && p.id === r.id) || p.name === r.name)).map((p) => ({ ...p, likedOnly: true }))];
     if (!list.length) return null;
     const where = (r) => { const c = d.chapters.find((x) => x.id === r.chapterId); return c ? shortName(c.name) : null; };
     const all = Boolean(s.readersOpen) || list.length <= READERS_SHOWN + 1;
@@ -1721,7 +1725,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       h('ul', { class: 'mg-readers-list' }, shown.map((r) => h('li', {},
         people ? people.faceButton(person(r), { size: 28 }) : null,
         h('b', {}, people ? people.nameButton(person(r)) : r.name),
-        h('span', {}, [where(r) && (r.done ? T('read {0}', where(r)) : T('on {0}', where(r))), shortWhen(r.at)].filter(Boolean).join(' · '))))),
+        likes(r) ? heart() : null,
+        h('span', {}, r.likedOnly ? T('liked it') : [where(r) && (r.done ? T('read {0}', where(r)) : T('on {0}', where(r))), shortWhen(r.at)].filter(Boolean).join(' · '))))),
       list.length > shown.length || s.readersOpen && list.length > READERS_SHOWN + 1
         ? h('button', { type: 'button', class: 'mg-readers-more', 'aria-expanded': String(Boolean(s.readersOpen)),
           onclick: () => { s.readersOpen = !s.readersOpen; s.render(); } }, s.readersOpen ? T('Show less') : T('Show all {0}', list.length))
@@ -1798,7 +1803,15 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   function thumbs(s) {
     if (!rateRow) return null;
     const id = s.data.series.id;
-    if (s.rate?.id !== id) s.rate = { id, el: rateRow(`manga:${id}`, s.data.series.title) };
+    // Likers join the readers list below (ebi 12-17: "Liked by perry" and then "perry read Ch 143.5" said perry twice).
+    const onPaint = (r) => {
+      const likers = r.people || (r.likedBy || []).map((name) => ({ name }));
+      const sig = likers.map((p) => p.name).join('\n');
+      if (s.likersSig === sig) return;
+      s.likers = likers; s.likersSig = sig;
+      if (sheet === s && s.data) s.render();
+    };
+    if (s.rate?.id !== id) s.rate = { id, el: rateRow(`manga:${id}`, s.data.series.title, { onPaint }) };
     return s.rate.el;
   }
 

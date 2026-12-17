@@ -8428,7 +8428,7 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
 // friends: Moments (moments.js): player scissors button (next to the cog) → Clip a moment, and Settings → Moments.
 // read: manga, manhwa and manhua (manga.js). The series sheet and the reader are overlays, so Back closes them.
 const mangaUI = createManga({ h, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
-  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title) => social.rateRow(key, title), people, // thumbs on a series, as on a title; faces of who else reads it
+  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
   headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),

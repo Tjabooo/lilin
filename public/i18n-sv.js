@@ -4819,4 +4819,5 @@ export default {
   "are reading": "läser",
   "is reading": "läser",
   "Liked by": "Gillad av",
+  "Liked it": "Gillade den",
 };

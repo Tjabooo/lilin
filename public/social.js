@@ -89,7 +89,8 @@ export function createSocial({ h, api, jsonPost, toast, icon, people }) {
   // Thumbs up/down plus who else liked it. Rendered empty, then filled in when the server answers.
   const openRows = new Set();
   const cache = new Map(); // key -> last answer, so a re-rendered sheet doesn't flicker
-  function rateRow(key, title) {
+  // onPaint (Comics): told every answer, so the series page can fold likers into its readers list.
+  function rateRow(key, title, { onPaint = null } = {}) {
     if (!key) return null;
     const up = h('button', { type: 'button', class: 'thumb', 'aria-pressed': 'false', 'aria-label': T('I like this') }, thumbSvg(false));
     const down = h('button', { type: 'button', class: 'thumb', 'aria-pressed': 'false', 'aria-label': T('Not for me') }, thumbSvg(true));
@@ -109,6 +110,7 @@ export function createSocial({ h, api, jsonPost, toast, icon, people }) {
       const drawFaces = (max) => whoFaces.replaceChildren(...[faces(list, { size: 26, max, open: true, onMore: () => drawFaces(list.length) })].filter(Boolean));
       drawFaces(4);
       down.title = r.mine === -1 ? T('Only you see this') : T('Not for me (only you see this)');
+      onPaint?.(r);
     };
     const send = async (value) => {
       const before = current;

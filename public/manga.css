@@ -213,7 +213,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-s-do { grid-area: do; min-width: 0; display: grid; gap: var(--s3); }
 .mg-s-row .rate-row { display: contents; } /* thumbs sit in the Follow row (social.js rateRow) */
 .mg-s-row .liked-by { flex-basis: 100%; order: 9; min-width: 0; }
-.mg-s-row .liked-by:has(.liked-text:empty) { display: none; }
+.mg-s-row .liked-by { display: none; } /* likers are in the readers list instead (readersRow) */
 .mg-s-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
 .mg-s-score { color: var(--text); }
 .mg-s-actions { flex-direction: column; align-items: flex-start; margin: 0; }
@@ -953,8 +953,17 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 
 /* ---- who else reads it ---- */
 .mg-readers { display: grid; gap: var(--s2); }
+.mg-skel { width: 9em; max-width: 60%; color: transparent; border-radius: 4px; background: color-mix(in srgb, var(--paper) 9%, transparent); animation: mg-skel 1.4s ease-in-out infinite alternate; }
+.mg-skel.short { width: 5.5em; }
+@keyframes mg-skel { to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .mg-skel { animation: none; } }
 .mg-readers-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.mg-readers-list li { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(6em, 1fr); align-items: center; gap: 10px; font-size: 13.5px; min-width: 0; }
+.mg-readers-list li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; min-width: 0; }
+.mg-readers-list li > b { flex: 0 1 auto; }
+.mg-readers-list li > span { flex: 1 1 6em; min-width: 0; }
+/* liked it: a small pink heart right after the name (ebi 12-17) */
+.mg-liked { flex: none; display: inline-grid; margin-left: -5px; width: 14px; height: 14px; }
+.mg-liked svg { width: 100%; height: 100%; fill: #ff3d71; }
 .mg-readers-list li > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .mg-readers-list li > span { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-readers-more { justify-self: start; min-height: 32px; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-2);
@@ -1030,18 +1039,18 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 /* Popular on Lilin: plain covers, titles keep two lines' room so the faces line up across the row */
 .os-pop .os-title { min-height: 2.6em; }
 .os-pop .os-sub { overflow: visible; }
-/* Popular on Lilin (ebi 12-17): faces ride the cover's bottom edge, a pink ring on the ones who liked it, then one
-   sentence under the title with the names in bold. The title always clears the faces so every card lines up. */
-.os-pop .os-title { margin-top: 12px; }
-.pop-crowd { position: absolute; left: 8px; bottom: -14px; z-index: 2; display: flex; align-items: center; pointer-events: none; }
-.pop-face { position: relative; display: inline-grid; flex: none; }
-.pop-face + .pop-face { margin-left: -6px; }
-.pop-face > .face { box-shadow: 0 0 0 2.5px var(--velvet), 0 4px 10px -4px rgb(0 0 0 / .7); }
-.pop-face > .face.more { background: var(--seat); color: var(--paper); font-size: 11px; letter-spacing: -.02em; }
-.pop-face.liked > .face { box-shadow: 0 0 0 2px #ff3d71, 0 0 0 4.5px var(--velvet), 0 4px 10px -4px rgb(0 0 0 / .7); }
-.pop-says { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 12.5px; font-weight: 500; }
-.pop-says b { color: var(--text); font-weight: 650; }
-.pop-says.liked b { color: color-mix(in srgb, #ff3d71 55%, var(--text)); }
+/* Popular on Lilin (ebi 12-17): clean covers; under the title, faces then two short lines (who over what), the who in
+   pink when they liked it. Every card has both lines, so the row lines up. */
+.pop-who { display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 1px; }
+.pop-crowd { display: flex; flex: none; }
+.pop-face { position: relative; display: inline-grid; }
+.pop-face + .pop-face { margin-left: -7px; }
+.pop-face > .face { box-shadow: 0 0 0 2px var(--velvet); }
+.pop-says { display: grid; min-width: 0; line-height: 1.25; }
+.pop-says > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop-says b { color: var(--text); font-weight: 650; font-size: 12.5px; }
+.pop-says span { color: var(--text-3); font-weight: 500; font-size: 12px; }
+.pop-who.liked b { color: color-mix(in srgb, #ff3d71 60%, var(--text)); }
 
 /* ---------- Comics front page, ebi 12-15 ---------- */
 /* The type as a coloured dot + word in the grey line under a cover (was a black MANHWA tag on every cover). */
