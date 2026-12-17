@@ -1680,7 +1680,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const resUrl = (p) => `/api/books/${book.id}/res?p=${encodeURIComponent(p)}`;
     page.replaceChildren(sanitizeChapter(document, c.html, { base: c.base, resUrl }));
     trimEnd(page);
-    if (!page.textContent.trim() && !page.querySelector('img')) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
+    // (an empty last part, as some converted files end, is just the end screen: no "empty" note before it)
+    if (!page.textContent.trim() && !page.querySelector('img') && n < d.chapters.length - 1) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
     // Chapter numbers as headings ("8", "Chapter IV") open the chapter in Lilin's display face (books.css [data-num]).
     // Roman numerals get the book's serif instead (data-num="roman"): a lone "I" in a heavy sans is just a bar, and a
     // slash once the book sets it in italics (The Stranger, ebi 12-17).
