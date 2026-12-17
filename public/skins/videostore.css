@@ -245,7 +245,7 @@
 :root[data-skin="videostore"] :is(.vibe-blurb, .magic-why, .pick-why, .crd-why) {
   font-family: var(--vs-hand); font-weight: 600; font-size: 1.22em; line-height: 1.15; letter-spacing: 0;
 }
-:root[data-skin="videostore"] .popular-why > span:last-child { font-family: var(--vs-hand); font-weight: 600; font-size: 1.2em; }
+:root[data-skin="videostore"] :is(.popular-why > span:last-child, .pop-says) { font-family: var(--vs-hand); font-weight: 600; font-size: 1.2em; }
 /* taglines: a staff-pick note taped across the case */
 :root[data-skin="videostore"] .page-tagline {
   position: relative; display: inline-block; width: fit-content; max-width: min(34ch, 100%);

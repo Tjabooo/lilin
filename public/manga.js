@@ -896,36 +896,56 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     return { ul, arrows: h('span', { class: 'os-arrows' }, prev, next) };
   }
   // Popular on Lilin: series people liked or read lately (manga.js popularRows), as on the films and shows pages.
-  // Under each cover, who's behind it (one name, two names, or a count); a heart in the corner when you liked it too.
+  // Under each cover, who's behind it: faces on the cover's edge and one sentence (see why() below).
   // On a type tab only that type (ebi 12-15: Manhua showed manga too); the server sends enough for 24 of each.
   const popularOf = (shelf) => ofKind(shelf.popular || []).slice(0, 24);
   function popularOnLilin(shelf) {
     const list = popularOf(shelf);
     if (!list.length) return null;
-    // Same card as the films and shows shelf (social.popularShelf): plain cover, title, then faces + one short line in
-    // the accent colour (ebi 12-14: the badges, heart corner and long grey "Read by …" lines looked chopped).
-    const note = (m) => {
-      const n = m.people.length;
-      if (m.likedBy.length) return m.likes > 1 ? `♥ ${m.likes}` : `♥ ${m.likedBy[0]}`;
-      if (n > 1) return T('{0} people', n);
-      if (n === 1) return m.people[0];
-      return m.youLiked ? T('♥ You liked this') : T('You read this');
+    // Who's behind each card (ebi 12-17, "premium"): their faces ride the cover's bottom edge (the ones
+    // who liked it get a pink ring, readers a plain one, +N past three), and one plain sentence under the title says what they did,
+    // names in bold: "ebi + 2 liked it", "Leon is reading", "You liked it". Just you: your own face.
+    const and = (names, rest) => (rest > 0 ? T('{0} + {1}', names[0], rest) : names.length > 1 ? T('{0} & {1}', names[0], names[1]) : names[0]);
+    const say = (m) => {
+      const liked = m.likedBy || [], readers = (m.people || []).filter((n) => !liked.includes(n));
+      if (liked.length) {
+        const who = m.youLiked ? [T('You'), ...liked] : liked;
+        return { who: and(who, who.length > 2 ? who.length - 1 : 0), what: T('liked it'), heart: true };
+      }
+      if (readers.length) return { who: and(readers, readers.length > 2 ? readers.length - 1 : 0), what: readers.length > 1 ? T('are reading') : T('is reading') };
+      return m.youLiked ? { who: T('You'), what: T('liked it'), heart: true } : { who: T('You'), what: T('are reading'), me: true };
     };
-    const why = (m) => h('span', { class: 'popular-why', title: m.people.length ? m.people.join(', ') : null },
-      people && m.faces?.length ? people.faces(m.faces, { size: 18, max: 3 }) : null, h('span', {}, note(m)));
-    const r = osRail(list.map((m) => osPoster(m, { plain: true, sub: why(m) })), T('Popular on Lilin'));
+    const crowd = (m) => {
+      if (!people) return null;
+      const liked = new Set(m.likedBy || []);
+      const shown = (m.faces || []).slice(0, 3);
+      const me = people.me?.();
+      if (!shown.length && me) shown.push({ ...me, mine: true }); // only you: your own face
+      if (!shown.length) return null;
+      const rest = (m.people || []).length - shown.filter((p) => !p.mine).length;
+      return h('span', { class: 'pop-crowd', 'aria-hidden': 'true' },
+        shown.map((p, i) => h('span', { class: `pop-face${liked.has(p.name) || (p.mine && m.youLiked) ? ' liked' : ''}`, style: `z-index:${4 - i}` }, people.face(p, { size: 28 }))),
+        rest > 0 ? h('span', { class: 'pop-face' }, h('span', { class: 'face more', style: '--face:28px' }, `+${rest}`)) : null);
+    };
+    const why = (m) => {
+      const s = say(m);
+      const all = [(m.likedBy || []).length ? `${T('Liked by')} ${m.likedBy.join(', ')}` : null,
+        (m.people || []).filter((n) => !(m.likedBy || []).includes(n)).length ? `${T('Reading')}: ${(m.people || []).filter((n) => !(m.likedBy || []).includes(n)).join(', ')}` : null].filter(Boolean).join(' · ');
+      return h('span', { class: `pop-says${s.heart ? ' liked' : ''}`, title: all || null }, h('b', {}, s.who), ' ', s.what);
+    };
+    const r = osRail(list.map((m) => osPoster(m, { plain: true, sub: why(m), art: crowd(m) })), T('Popular on Lilin'));
     r.ul.classList.add('os-pop');
     return h('section', { class: 'os-sec' }, osHead('好評', T('Popular on Lilin'), { lede: T('What people here like and read'), actions: [r.arrows] }), r.ul);
   }
   // The type used to sit on every cover as a black MANHWA tag (ebi 12-15: nine in a row said nothing). Now it's a
   // coloured dot and the word in the grey line under the title, on All only (a type tab is all one type).
   const typeTag = (k) => (k && !kind ? h('span', { class: `os-type os-type-${k.toLowerCase()}` }, T(k)) : null);
-  function osPoster(m, { corner = null, hot = false, sub = null, plain = false } = {}) {
+  function osPoster(m, { corner = null, hot = false, sub = null, plain = false, art = null } = {}) {
     const mark = shelfMark(m.id);
     const line = [star(m.score), m.genres?.[0] ? T(m.genres[0]) : null].filter(Boolean).join(' · ');
     return h('button', { type: 'button', class: 'os-poster', title: m.title, onclick: () => openSeries(m) },
       h('span', { class: 'os-art' }, osCover(m),
-        !plain && (corner || mark || m.chapters) ? h('span', { class: `os-corner br${hot ? ' hot' : ''}` }, h('b', { class: 'os-badge plain' }, corner || mark || `${T('Ch')} ${m.chapters}`)) : null),
+        !plain && (corner || mark || m.chapters) ? h('span', { class: `os-corner br${hot ? ' hot' : ''}` }, h('b', { class: 'os-badge plain' }, corner || mark || `${T('Ch')} ${m.chapters}`)) : null, art),
       h('span', { class: 'os-title' }, m.title),
       h('span', { class: 'os-sub' }, sub || (line || typeTag(m.kind) ? [typeTag(m.kind), line ? h('span', {}, line) : null] : m.source || '')));
   }

@@ -4814,4 +4814,9 @@ export default {
   "What looks wrong? (optional)": "Vad ser fel ut? (frivilligt)",
   "Yellow": "Gul",
   "You start again from the beginning, and it leaves this year’s finished books. Highlights and bookmarks stay.": "Du börjar om från början och boken försvinner från årets utlästa. Markeringar och bokmärken finns kvar.",
+  "{0} & {1}": "{0} & {1}",
+  "liked it": "gillade den",
+  "are reading": "läser",
+  "is reading": "läser",
+  "Liked by": "Gillad av",
 };

@@ -1030,7 +1030,18 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 /* Popular on Lilin: plain covers, titles keep two lines' room so the faces line up across the row */
 .os-pop .os-title { min-height: 2.6em; }
 .os-pop .os-sub { overflow: visible; }
-.os-pop .popular-why { font-size: 12.5px; }
+/* Popular on Lilin (ebi 12-17): faces ride the cover's bottom edge, a pink ring on the ones who liked it, then one
+   sentence under the title with the names in bold. The title always clears the faces so every card lines up. */
+.os-pop .os-title { margin-top: 12px; }
+.pop-crowd { position: absolute; left: 8px; bottom: -14px; z-index: 2; display: flex; align-items: center; pointer-events: none; }
+.pop-face { position: relative; display: inline-grid; flex: none; }
+.pop-face + .pop-face { margin-left: -6px; }
+.pop-face > .face { box-shadow: 0 0 0 2.5px var(--velvet), 0 4px 10px -4px rgb(0 0 0 / .7); }
+.pop-face > .face.more { background: var(--seat); color: var(--paper); font-size: 11px; letter-spacing: -.02em; }
+.pop-face.liked > .face { box-shadow: 0 0 0 2px #ff3d71, 0 0 0 4.5px var(--velvet), 0 4px 10px -4px rgb(0 0 0 / .7); }
+.pop-says { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 12.5px; font-weight: 500; }
+.pop-says b { color: var(--text); font-weight: 650; }
+.pop-says.liked b { color: color-mix(in srgb, #ff3d71 55%, var(--text)); }
 
 /* ---------- Comics front page, ebi 12-15 ---------- */
 /* The type as a coloured dot + word in the grey line under a cover (was a black MANHWA tag on every cover). */
