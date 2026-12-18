@@ -62,3 +62,7 @@ __pycache__/
 owners-only.json
 once-links.json
 once-links.json.tmp
+
+# runtime data (emails, private-mode bookkeeping)
+closed-notify.json
+private-mode-deletes.json
