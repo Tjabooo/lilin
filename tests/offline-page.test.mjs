@@ -201,3 +201,11 @@ test("closed: shared clip pages and their player files stay open, the rest of /c
   for (const p of ["/c", "/c/", "/c/m/AbCdEfGhIjKlMnOp", "/c/oidc/login", "/c/jf/v1/pair/start", "/c/AbCdEfGhIjKlMnOp/../x", "/c/short", "/api/clips", "/"])
     assert.equal(closedClipPath(p), false, p);
 });
+
+test('a closed Lilin with an allow list still lets a TV ask for its sign-in code', async () => {
+  const { closedTvSignIn } = await import('../src/owners-only.js');
+  assert.equal(closedTvSignIn('/api/tv/pair/start'), true);
+  assert.equal(closedTvSignIn('/api/tv/pair/poll'), true);
+  assert.equal(closedTvSignIn('/api/tv/pair/approve'), false);
+  assert.equal(closedTvSignIn('/api/library'), false);
+});

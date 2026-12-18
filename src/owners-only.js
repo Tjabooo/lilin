@@ -44,6 +44,9 @@ export const stalePagePoll = (url) => url.pathname === '/api/health' && url.sear
 const CLOSED_CLIP_PATH = /^\/c\/(?:[A-Za-z0-9_-]{16}(?:\/(?:video\.mp4|video-1080\.mp4|thumb\.jpg|preview\.json|preview\/\d{1,4}\.jpg))?\/?|style\.css|player\.js|seek-preview\.js|i18n\.js|i18n-sv\.js|pages\.css|favicon\.svg|fonts\/[\w-]+\.woff2|lilin\.jpg|lilin\.png)$/;
 export const closedClipPath = (p) => CLOSED_CLIP_PATH.test(String(p || ''));
 
+// A TV's sign-in code (tv pairing), let through while closed with an allow list; the routes keep their own checks.
+export const closedTvSignIn = (p) => /^\/api\/tv\/pair\/(start|poll)$/.test(String(p || ''));
+
 export function openPath(p, everyone = false) {
   if (!everyone && (p === '/signin' || p.startsWith('/api/auth/'))) return true;
   if (!everyone && (/^\/c\/(oidc|qr)\//.test(p) || /^\/c\/icons\/[\w-]+\.png$/.test(p) || p === '/c/favicon.svg')) return true;

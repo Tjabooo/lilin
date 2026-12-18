@@ -15,8 +15,12 @@
   // owner's note in the TV's language, nothing else. Checked again every minute; once the server answers
   // normally, the app starts as usual. Unreachable or any other answer: the app starts as before.
   var LOGO = '<svg width="72" height="72" viewBox="0 0 1024 1024"><path fill="currentColor" opacity=".18" d="M160 0H1024V864L864 1024H0V160Z"/><path fill="#EFE8E1" d="M168 176H292V788H168Z M128 176H332V206H128Z M291 758L418 758L488 648L488 788L291 788Z M488 176H518V788H488Z M488 176L632 176L848 852L704 852Z M818 176H848V852H818Z M788 176H878V206H788Z M458 176H498V206H458Z"/><rect x="128" y="836" width="300" height="52" fill="#FB2C16"/><rect x="452" y="836" width="52" height="52" fill="#FB2C16"/></svg>';
+  // With the TV's own session (an account still let in while closed) the server answers 200 and the app starts.
   function closedHealth(server) {
-    return fetch(server + '/api/health', { credentials: 'omit', cache: 'no-store' }).then(function (r) {
+    var headers = {}, tok = null;
+    try { tok = root.localStorage.getItem('lilin:tv-session'); } catch (e) { /* blocked */ }
+    if (tok && tok !== 'home') headers['X-Lilin-Session'] = tok;
+    return fetch(server + '/api/health', { credentials: 'omit', cache: 'no-store', headers: headers }).then(function (r) {
       if (r.ok) return 'open';
       if (r.status !== 503) return null;
       return r.json().then(function (d) { return d && d.status === 'maintenance' && d.kind === 'closed' ? d : null; }, function () { return null; });
@@ -39,11 +43,17 @@
       box.innerHTML = '<div style="width:1100px"><div style="display:flex;align-items:center;margin-bottom:64px">'
         + '<span style="display:block;width:72px;height:72px;margin-right:26px;color:#B8AAB2">' + LOGO + '</span>'
         + '<span style="font-weight:750;font-size:44px;letter-spacing:.02em">Lilin</span></div>'
-        + '<p id="lilin-tv-closed-note" style="margin:0;font-size:40px;line-height:1.5;font-weight:400"></p></div>';
+        + '<p id="lilin-tv-closed-note" style="margin:0;font-size:40px;line-height:1.5;font-weight:400"></p>'
+        // Accounts still let in (owners-only.json "allow") sign the TV in from here: OK opens the app's sign-in code.
+        + '<div id="lilin-tv-closed-signin" style="display:inline-block;margin-top:72px;padding:20px 44px;border-radius:999px;'
+        + 'background:#EFE8E1;color:#140A14;font-size:32px;font-weight:650;box-shadow:0 0 0 6px rgba(239,232,225,.28)"></div>'
+        + '<p id="lilin-tv-closed-hint" style="margin:22px 0 0;font-size:24px;color:#B8AAB2"></p></div>';
       document.body.appendChild(box);
     }
     var note = lang === 'sv' ? (info.note_sv || info.note) : (info.note || info.note_sv);
     document.getElementById('lilin-tv-closed-note').textContent = String(note || '');
+    document.getElementById('lilin-tv-closed-signin').textContent = lang === 'sv' ? 'Logga in' : 'Sign in';
+    document.getElementById('lilin-tv-closed-hint').textContent = lang === 'sv' ? 'Tryck OK på fjärrkontrollen' : 'Press OK on the remote';
   }
   function start(opts) {
     var server = String(opts.server || '').replace(/\/+$/, '');
@@ -51,14 +61,30 @@
     closedHealth(server).then(function (state) {
       if (!state || state === 'open') return startApp(opts);
       closedScreen(server, lang, state);
-      var poll = setInterval(function () {
+      var gone = false, poll = null;
+      function leave() {
+        if (gone) return;
+        gone = true;
+        clearInterval(poll);
+        document.removeEventListener('keydown', onKey, true);
+        var box = document.getElementById('lilin-tv-closed');
+        if (box && box.parentNode) box.parentNode.removeChild(box);
+        startApp(opts);
+      }
+      // OK (Enter) or a click: into the app, which shows its sign-in code when this TV isn't signed in.
+      function onKey(e) {
+        if (e.keyCode !== 13) return;
+        e.preventDefault(); e.stopPropagation();
+        leave();
+      }
+      document.addEventListener('keydown', onKey, true);
+      var btn = document.getElementById('lilin-tv-closed-signin');
+      if (btn) btn.onclick = leave;
+      poll = setInterval(function () {
         closedHealth(server).then(function (now) {
-          if (!now) return; // unreachable for a moment: keep the note up
+          if (!now || gone) return; // unreachable for a moment: keep the note up
           if (now !== 'open') { closedScreen(server, lang, now); return; }
-          clearInterval(poll);
-          var box = document.getElementById('lilin-tv-closed');
-          if (box && box.parentNode) box.parentNode.removeChild(box);
-          startApp(opts);
+          leave();
         });
       }, 60000);
     });

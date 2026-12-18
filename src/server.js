@@ -113,7 +113,7 @@ import { fakeRelease } from './fake-release.js';
 import { mainVideo, otherFilm } from './same-name-film.js';
 import { isDualAudio, PLAY_MARGIN } from './recommend.js';
 import * as accounts from './accounts.js';
-import { createOwnersOnly, openPath as ownersOnlyOpen, closedClipPath } from './owners-only.js';
+import { createOwnersOnly, openPath as ownersOnlyOpen, closedClipPath, closedTvSignIn } from './owners-only.js';
 import { createOnceLinks, oncePage, ONCE_PATH } from './once-link.js'; // one-time sign-in links (node once-link.js <id>)
 import { createClosedNotify } from './closed-notify.js';
 import { createPrivateMode } from './private-mode.js'; // closed to all but a few: no traces, finished = deleted // closed page: email sign-ups for when Lilin is back // owners-only: maintenance for everyone but the owners
@@ -8598,7 +8598,14 @@ async function handleRequest(req, res) {
       // video, thumbnail and seek previews, and the player's own files. Nothing else under /c/ (notes, lists, invites).
       if (!owner && (req.method === 'GET' || req.method === 'HEAD') && closedClipPath(url.pathname)
         && await clips.handlePublic(req, res, url, { sendVideo, previews })) return;
-      if (!owner && !ownersOnlyOpen(url.pathname, everyone && !homeSignIn) && ownersOnly.refuse(req, res, url)) return;
+      // Signing in a TV while closed with an allow list (ebi 2026-12-18): the TV app asks /api/status first; a 401 makes
+      // it show its sign-in code instead of "can't reach Lilin". The code (pair/start, pair/poll) keeps its own
+      // home-network-or-TV-gateway check, and only a signed-in phone can approve it, so only allowed accounts get in.
+      if (!owner && everyone && allow.length > 0) {
+        if (url.pathname === '/api/status' && req.method === 'GET') return sendJson(res, 401, { error: 'Sign in first.' });
+        if (closedTvSignIn(url.pathname)) { /* through to the pairing routes */ }
+        else if (!ownersOnlyOpen(url.pathname, !homeSignIn) && ownersOnly.refuse(req, res, url)) return;
+      } else if (!owner && !ownersOnlyOpen(url.pathname, everyone && !homeSignIn) && ownersOnly.refuse(req, res, url)) return;
     }
     if (url.pathname === '/signin' || url.pathname.startsWith('/c/')) preview.previewPageStyles(req, res, PREVIEW_DIR);
     if (url.pathname === '/signin' && (req.method === 'GET' || req.method === 'HEAD')) return sendSignIn(req, res, url);
