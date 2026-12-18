@@ -2441,7 +2441,8 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
   // An owner's "Download without playing" (title ⋯, card peek): the server's download, not theirs (ebi 2026-12-16).
   // Nobody's torrent (accounts.systemTorrent + SERVER_TAG, like Live TV picks): its files land in no library,
   // Downloads says "Started by the server" and Activity "Lilin started downloading".
-  const forServer = Boolean(body.asServer && user.isOwner && !upgrade && !lift);
+  // Private mode refuses the server's own downloads, so there it's the owner's own (ebi 2026-12-18: Download refused).
+  const forServer = Boolean(body.asServer && user.isOwner && !upgrade && !lift && !privateMode?.allowed(user.id));
   const id = smart.startSmartJob({
     type, title, year, tmdbId, season: seasonNo, episodes: upgrade || !episodes?.length ? null : episodes, range: !upgrade && range, requester: user.id, subs, anime: upgrade ? null : animeCtx, dub, background, lift,
     liftBytes: thin ? here.bytes : null,
