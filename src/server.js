@@ -8348,6 +8348,15 @@ function sendJson(res, status, body) {
 // Reachable without an identity: the sign-in page and API, health, public share links (/c),
 // signed video links (/play), the token-protected House/Screen Time agents, subtitles for TVs at
 // home, and the app's static files (code and styles only; the page itself needs an identity).
+// While closed (owners-only gate): what a request without a session may still reach because it proves itself another
+// way, the same rules publicPath applies when Lilin is open. Never pages, media lists or anyone's data.
+function closedMachinePath(req, p) {
+  if (p.startsWith('/api/subs/file/')) return !req.auth.remote;
+  if (isAndroidPath(p)) return !req.auth.remote || Boolean(req.tvGateway);
+  if (/^\/api\/(house\/(report|summary|load|boot)|screentime|agent\/notify)$/.test(p)) return true; // token routes
+  return /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(p);
+}
+
 function publicPath(req, url) {
   const p = url.pathname;
   if (p.startsWith('/api/auth/') || p === '/c' || p.startsWith('/c/') || p.startsWith('/play/')) return true;
@@ -8597,6 +8606,9 @@ async function handleRequest(req, res) {
       if (!owner && url.pathname.startsWith('/play/') && !url.pathname.startsWith('/play/save/')) {
         try { owner = verifiedPlayPath(url.pathname).exp * 1000 > Date.now(); } catch { owner = false; }
       }
+      // What players and home machines fetch without anyone's session, each with its own check, same as when open:
+      // subtitles for TVs/cast on the home network, the Android TV app's update (home or /c/tv), and the token routes.
+      if (!owner && closedMachinePath(req, url.pathname)) owner = true;
       if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
       // With an allow list, signing in stays possible from the home network only; from outside it stays shut.
       const homeSignIn = everyone && allow.length > 0 && !isRemote(req);
