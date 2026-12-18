@@ -110,6 +110,7 @@ export function cleanProject(p, prev) {
     quality: QUALITY[p.quality] ? p.quality : 'best',
     bg: p.bg === 'black' ? 'black' : 'blur',
     clipVolume: num(p.clipVolume, 0, 2, 1), clipMuted: Boolean(p.clipMuted),
+    saturation: num(p.saturation, 0, 2, 1), // colour for the whole edit; each cut has its own on top (eq=saturation)
     cam: { x: num(p.cam?.x, 0, 1, 0.73), y: num(p.cam?.y, 0, 1, 0.04), w: num(p.cam?.w, 0.05, 1, 0.24), crop: c,
       ...(Number(p.cam?.shape) >= 0.2 && Number(p.cam?.shape) <= 5 && { shape: Number(p.cam.shape) }) },
     layout: p.layout === 'stack' ? 'stack' : 'overlay',
@@ -121,7 +122,7 @@ export function cleanProject(p, prev) {
       for (const [k, val] of Object.entries(v.tracks && typeof v.tracks === 'object' ? v.tracks : {})) if (/^\d{1,2}$/.test(k)) tracks[k] = num(val, 0, 2, 1);
       return { uid: uid(v.uid), clip: v.clip, title: str(v.title, 160), game: str(v.game, 100), in: start, out: num(v.out, start + 0.05, 86400, start + 1),
         framing: { mode: v.framing?.mode === 'fit' ? 'fit' : 'fill', zoom: num(v.framing?.zoom, 1, 6, 1), x: num(v.framing?.x, 0, 1, 0.5), y: num(v.framing?.y, 0, 1, 0.5) },
-        volume: num(v.volume, 0, 2, 1), tracks, cam: v.cam !== false,
+        volume: num(v.volume, 0, 2, 1), tracks, cam: v.cam !== false, saturation: num(v.saturation, 0, 2, 1),
         // merged cuts share a group id; the editor keeps them together (no effect on the render)
         ...(typeof v.group === 'string' && /^[\w-]{1,24}$/.test(v.group) ? { group: v.group } : {}) };
     }),
@@ -491,6 +492,8 @@ export function camSpan(v, cam) {
 const NORM = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS';
 // The whole ffmpeg command for a project. sources: clip id -> { file, width, height, tracks, cam, camFile };
 // songs: song id -> file. Pure, so the tests can read the graph.
+// How colourful a cut renders: the edit's saturation times the cut's own (1 = as recorded, 0 = grey, 2 = double).
+export const clipSaturation = (p, v) => Math.max(0, Math.min(3, (p.saturation ?? 1) * (v.saturation ?? 1)));
 export function planRender(p, sources, songs, out, encoder) {
   const { w: W, h: H } = outputSize(p.aspect, p.res);
   const args = ['-hide_banner', '-nostdin', '-y', '-progress', 'pipe:1', '-nostats'];
@@ -509,7 +512,8 @@ export function planRender(p, sources, songs, out, encoder) {
     const bands = p.layout === 'stack' && span ? stackBoxes(p, W, H) : null;
     const GW = W, GH = bands ? bands.gameH : H;
     // picture: framed, scaled, camera on top, then one frame rate and limited range for everyone
-    const start = `[${k}:v:0]setpts=PTS-STARTPTS,${s.hdr ? `${TONEMAP},` : ''}`;
+    const sat = clipSaturation(p, v);
+    const start = `[${k}:v:0]setpts=PTS-STARTPTS,${s.hdr ? `${TONEMAP},` : ''}${Math.abs(sat - 1) > 0.005 ? `eq=saturation=${sat.toFixed(3)},` : ''}`;
     if (v.framing.mode === 'fill') {
       const c = fillCrop(s.width, s.height, GW / GH, v.framing);
       graph.push(`${start}crop=${c.w}:${c.h}:${c.x}:${c.y},scale=${GW}:${GH}:flags=lanczos,setsar=1[p${i}]`);

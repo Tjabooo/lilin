@@ -8586,7 +8586,11 @@ async function handleRequest(req, res) {
         owner = everyone ? Boolean(user && allow.includes(Number(user.id))) : Boolean(user?.isOwner);
       } catch { owner = false; }
       // An owner's signed download link opened in Safari (no sign-in there): theirs, so it's let through.
-      if (!everyone && !owner && url.pathname.startsWith('/play/save/')) owner = Boolean(accounts.userById(verifiedSaveLink(url.pathname)?.userId ?? -1)?.isOwner);
+      // Closed with an allow list: the same goes for an allowed account's link (Oliver 2026-12-18, clip download on iPhone).
+      if (!owner && url.pathname.startsWith('/play/save/')) {
+        const linkUser = accounts.userById(verifiedSaveLink(url.pathname)?.userId ?? -1);
+        owner = Boolean(linkUser && (everyone ? allow.includes(Number(linkUser.id)) : linkUser.isOwner));
+      }
       if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
       // With an allow list, signing in stays possible from the home network only; from outside it stays shut.
       const homeSignIn = everyone && allow.length > 0 && !isRemote(req);

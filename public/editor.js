@@ -444,6 +444,11 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       return st.top === 'game' ? { camY: 1 - c, camH: c, gameY: 0, gameH: 1 - c } : { camY: 0, camH: c, gameY: c, gameH: 1 - c };
     }
     const gameSize = (v) => { const b = bandsFor(v); return { gw: stageW, gh: stageH * (b ? b.gameH : 1) }; };
+    // the preview shows the render's colour: edit saturation × the cut's own (same sum as clipSaturation on the server)
+    function tint(el, v) {
+      const s = (P.saturation ?? 1) * (v?.saturation ?? 1);
+      el.style.filter = Math.abs(s - 1) > 0.005 ? `saturate(${Math.min(3, s).toFixed(3)})` : '';
+    }
     function layoutEl(el, v) {
       if (!v) return;
       const k = clipInfo(v.clip);
@@ -470,6 +475,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
       const bh = Math.max(8, Math.round(96 / gr));
       if (blur.height !== bh) blur.height = bh;
       vids[live].classList.add('is-on'); vids[1 - live].classList.remove('is-on');
+      tint(vids[live], v); tint(vids[1 - live], P.video[cur + 1]); tint(blur, v);
       layoutEl(vids[live], v);
       layoutEl(vids[1 - live], P.video[cur + 1]);
       blur.hidden = !(v && v.framing.mode === 'fit' && P.bg === 'blur');
@@ -1516,6 +1522,9 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
           seg(T('Quality'), [['best', T('Best')], ['high', T('High')], ['small', T('Smaller')]], P.quality, (v) => { P.quality = v; }),
           h('p', { class: 'muted ed-small' }, { best: T('Looks like the original clips. Big files.'), high: T('Hard to tell apart from Best, about half the size.'), small: T('For sending: a much smaller file, a little softer.') }[P.quality]),
           seg(T('Behind Fit clips'), [['blur', T('Blurred picture')], ['black', T('Black')]], P.bg, (v) => { P.bg = v; })),
+        section(T('Colour'),
+          slider(T('Saturation'), P.saturation ?? 1, { onInput: (x) => { P.saturation = x; layoutPreview(); } }),
+          h('p', { class: 'muted ed-small' }, T('For every clip. 100% is as recorded; drag right for more colour. Each clip can add its own on top. Double-click to reset.'))),
         ...(anyCam() ? [section(T('Camera'), ...layoutControls())] : []),
         section(T('Render'), renderBox));
         drawRenderBox();
@@ -1544,7 +1553,8 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         const first = list[0];
         out.push(section(T('All of these'),
           seg(T('Picture'), [['fill', T('Fill')], ['fit', T('Fit')]], list.every((v) => v.framing.mode === first.framing.mode) ? first.framing.mode : null, (m) => { for (const v of list) v.framing.mode = m; }),
-          slider(T('Clip volume'), first.volume, { onInput: (x) => { for (const v of list) v.volume = x; } })));
+          slider(T('Clip volume'), first.volume, { onInput: (x) => { for (const v of list) v.volume = x; } }),
+          slider(T('Saturation'), first.saturation ?? 1, { onInput: (x) => { for (const v of list) v.saturation = x; layoutPreview(); } })));
       } else if (s.kind === 'video') {
         const v = s.item, k = clipInfo(v.clip);
         const st = starts()[s.i];
@@ -1555,6 +1565,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         out.push(section(T('Framing'),
           seg(T('Picture'), [['fill', T('Fill')], ['fit', T('Fit')]], fr.mode, (m) => { fr.mode = m; }),
           fr.mode === 'fill' && slider(T('Zoom'), fr.zoom, { min: 1, max: 6, step: 0.01, fmt: pct, onInput: (z) => { fr.zoom = z; layoutPreview(); } }),
+          slider(T('Saturation'), v.saturation ?? 1, { onInput: (x) => { v.saturation = x; layoutPreview(); } }),
           fr.mode === 'fill' && h('div', { class: 'ed-sec-tools' }, h('p', { class: 'muted ed-small' }, T('Drag the picture to move it; scroll on it to zoom.')),
             h('button', { type: 'button', class: 'ed-tool', onclick: () => act(() => { fr.x = 0.5; fr.y = 0.5; fr.zoom = 1; }) }, ico('center'), h('span', {}, T('Reset')))),
           P.video.length > 1 && h('button', { type: 'button', class: 'retry ed-small-btn', onclick: () => act(() => { for (const x of P.video) x.framing = { ...fr }; }) }, T('Use this framing for every clip'))));
