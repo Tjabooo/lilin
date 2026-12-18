@@ -8591,6 +8591,12 @@ async function handleRequest(req, res) {
         const linkUser = accounts.userById(verifiedSaveLink(url.pathname)?.userId ?? -1);
         owner = Boolean(linkUser && (everyone ? allow.includes(Number(linkUser.id)) : linkUser.isOwner));
       }
+      // Signed play links (/play/lib|dl|part/…, 12 h): a TV's player (Fire TV, Samsung AVPlay) fetches the video without
+      // the TV's session, so it got the closed 503 (ebi 2026-12-18). Only someone let in can get a link while closed, and
+      // every link from before closing has long expired, so a valid, unexpired signature is enough.
+      if (!owner && url.pathname.startsWith('/play/') && !url.pathname.startsWith('/play/save/')) {
+        try { owner = verifiedPlayPath(url.pathname).exp * 1000 > Date.now(); } catch { owner = false; }
+      }
       if (owner && url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { status: 'ok', version: VERSION });
       // With an allow list, signing in stays possible from the home network only; from outside it stays shut.
       const homeSignIn = everyone && allow.length > 0 && !isRemote(req);
