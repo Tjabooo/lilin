@@ -90,7 +90,7 @@ async function until(check, ms = 10_000) {
   }
 }
 
-test('supervisor: a live update hands over without failed requests or a cut stream', { timeout: 30_000 }, async (t) => {
+test('supervisor: a live update hands over without failed requests or a cut stream', { timeout: 30_000, skip: process.platform === 'win32' && 'SIGUSR2 does not exist on Windows' }, async (t) => {
   const port = await freePort();
   const sup = supervise(t, { PORT: String(port) });
   const first = await until(() => pidOf(port));
@@ -118,7 +118,7 @@ test('supervisor: a live update hands over without failed requests or a cut stre
   assert.equal(after.draining, false);
 });
 
-test('supervisor: an update that fails to start leaves the old worker running', { timeout: 30_000 }, async (t) => {
+test('supervisor: an update that fails to start leaves the old worker running', { timeout: 30_000, skip: process.platform === 'win32' && 'SIGUSR2 does not exist on Windows' }, async (t) => {
   const port = await freePort();
   const flag = path.join(os.tmpdir(), `lilin-handover-fail-${process.pid}-${port}`);
   t.after(() => fs.rmSync(flag, { force: true }));

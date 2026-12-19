@@ -55,7 +55,9 @@ test("off clears the allowed accounts watch log from the private days only", () 
   put.run(11, "d", "hers", since + 1000, since + 1000);
   db.close();
   assert.equal(forgetPrivateDays({ everyone: true, allow: [1], privateSince: new Date(since).toISOString() }, file), 1);
-  const left = new DatabaseSync(file).prepare("SELECT ref FROM watch_log ORDER BY ref").all().map((r) => r.ref);
+  const check = new DatabaseSync(file);
+  const left = check.prepare("SELECT ref FROM watch_log ORDER BY ref").all().map((r) => r.ref);
+  check.close();
   assert.deepEqual(left, ["hers", "old"]);
   assert.equal(forgetPrivateDays({ everyone: true, allow: [] , since: new Date(since).toISOString() }, file), 0);
   assert.equal(parseArgs(["owners", "--delete-finished"]).deleteFinished, true);

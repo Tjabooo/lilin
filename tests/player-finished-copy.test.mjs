@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 // A Play now video whose download finished and moved to the library opens the library copy (pulse 12-13: an iPhone
 // reloaded mid-film and got "That download no longer exists").
-const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const src = app.match(/function finishedCopyOf\(f\) \{[\s\S]*?\n\}\n/)[0];
 const make = (state) => new Function('state', `${src}; return finishedCopyOf;`)(state);
 
