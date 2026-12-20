@@ -7487,8 +7487,12 @@ const playsHevc = () => !/\bFirefox\//.test(navigator.userAgent) && Boolean(vide
 const baseVariant = () => (playsHevc() ? 'browser-hevc' : 'browser');
 // While the phone-quality stream plays, follow-up links (audio choice, back from AirPlay) stay on it.
 const phoneQuality = (session = current) => (['1080', '720', '480'].includes(session?.quality) ? session.quality : null);
-function browserVariant() { const q = phoneQuality(); return q ? `phone${q}` : baseVariant(); }
-const extraPlayable = () => [...Object.keys(CODEC_MIME).filter(browserPlays), playsHevc() && 'hevc', phoneQuality() && 'phone'].filter(Boolean).join(',');
+// A computer's live stream of a file this browser can't play as it is (the server's LIVE_BROWSER_STREAMS, in place of a
+// browser copy): "copy" = the picture as it is with the sound made live, "hd" = H.264 made live, up to 1080p. Like a
+// phone stream, follow-up links (an audio choice, back from AirPlay) stay on it, and the audio check knows it plays.
+const liveStream = (session = current) => (['copy', 'hd'].includes(session?.quality) ? session.quality : null);
+function browserVariant() { const q = phoneQuality() || liveStream(); return q ? `phone${q}` : baseVariant(); }
+const extraPlayable = () => [...Object.keys(CODEC_MIME).filter(browserPlays), playsHevc() && 'hevc', (phoneQuality() || liveStream()) && 'phone'].filter(Boolean).join(',');
 
 // ---- audio selection ----
 const audioBtn = $('#sync-btn');
@@ -7744,14 +7748,44 @@ function switchAudioSource(session, a, generation, link, valid) {
     video.addEventListener('canplay', commit);
     timer = setTimeout(failed, 15000);
     party?.beginSwap();
-    setPlayerSource(link.url, session, () => {
+    const ready = () => {
       if (!valid() || a.swap !== swap) return;
       metadataReady = true;
       restorePlayback(snapshot);
       if (video.readyState >= 3) commit();
-    });
+    };
+    // A live stream (a phone stream, or the live stream this browser gets for a file it can't play as it is) carries
+    // the chosen track: through hls.js where the browser has no HLS of its own, and the session stays on that stream.
+    if (link.ext === 'm3u8') {
+      if (link.quality && link.quality !== session.quality && ['copy', 'hd', '1080', '720', '480'].includes(link.quality)) session.quality = link.quality;
+      if (!playsHls()) { attachLiveAudio(session, link.url, ready).then((ok) => { if (!ok) failed(); }, failed); renderAudioControls(); return; }
+    }
+    const old = session.hlsPlayer && session.hlsPlayer !== session.bridge?.hls ? session.hlsPlayer : null;
+    if (old && link.ext !== 'm3u8') { session.hlsPlayer = null; try { old.destroy(); } catch { /* gone */ } }
+    setPlayerSource(link.url, session, ready);
     renderAudioControls();
   });
+}
+// The stream with another audio track, through hls.js (no HLS of its own in this browser): replaces the hls.js player
+// of the stream that played before. False when hls.js can't run here.
+async function attachLiveAudio(session, url, onMetadata) {
+  const Hls = await loadHls().catch(() => null);
+  if (current !== session || !Hls?.isSupported()) return false;
+  const old = session.hlsPlayer && session.hlsPlayer !== session.bridge?.hls ? session.hlsPlayer : null;
+  if (old) { session.hlsPlayer = null; try { old.destroy(); } catch { /* gone */ } }
+  dropBridge(session);
+  const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 60 });
+  session.hlsPlayer = hls;
+  session.abort.signal.addEventListener('abort', () => { try { hls.destroy(); } catch { /* gone */ } }, { once: true });
+  let recoveries = 0;
+  hls.on(Hls.Events.ERROR, (_, data) => {
+    if (!data.fatal || session.hlsPlayer !== hls) return;
+    if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+    else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+    else video.dispatchEvent(new Event('error'));
+  });
+  setHlsSource(hls, url, session, onMetadata);
+  return true;
 }
 
 // Plays the chosen language from the live stream (see attachBridge) while its full-quality copy is made.
@@ -7975,6 +8009,12 @@ async function watchAudio(f, session) {
     if (current !== session || audioWatch !== token || session.audio?.userChoice || !a.known) return;
     installAudioMetadata(session, a);
     const videoOk = a.videoSafe !== false;
+    // The server streams files this browser can't play live instead of converting them (LIVE_BROWSER_STREAMS): this one
+    // started on the file itself (a version switch, an older link), so it moves to its live stream at the same spot.
+    if (a.live && !(a.browserSafe && a.aligned && videoOk)) {
+      if (!liveStream(session) && !phoneQuality(session) && !session.liveTried && !party) { session.liveTried = true; switchToLive(session); }
+      return;
+    }
     if (a.browserSafe && a.aligned && videoOk) {
       if (changed) switchToFixedAudio(session, videoFixing ? T('Ready to play') : T('Audio fixed'));
       else {
@@ -8031,6 +8071,24 @@ async function watchAudio(f, session) {
     note.hidden = Boolean(session.noteClosed);
     changed = session.compatibilityPending = true;
     await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+
+// A file the server streams live for this browser (watchAudio, a.live): the play link with this browser's codecs is
+// that live stream; it takes over at the same spot, like a quality switch. Not in Watch Together, whose members get
+// theirs when they join (the room's own play link).
+async function switchToLive(session) {
+  try {
+    const link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${baseVariant()}&quality=original&plays=${extraPlayable()}`, { signal: session.abort.signal });
+    if (current !== session || party || !link?.live) return;
+    resetAudioSelection(session);
+    session.audio = null;
+    session.quality = link.quality;
+    session.browserName = link.name;
+    await swapQualitySource(session, link, () => watchAudio(session, session));
+    renderQualityMenu();
+  } catch (error) {
+    if (current === session && error.name !== 'AbortError') console.warn('[player] live stream failed', error);
   }
 }
 
@@ -8256,6 +8314,7 @@ function wantedQuality(f = current) {
 const qualityAvailable = (session = current) => Boolean(session && !plainMedia(session) && streamCapable() && !audioCasting());
 const heightName = (h) => (!h ? '' : h >= 2000 ? '4K' : h >= 1400 ? '1440p' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : 'SD');
 function closeQualityMenu() { qualityMenu.hidden = true; qualityBtn.setAttribute('aria-expanded', 'false'); }
+const liveLabel = (live) => (live === 'hd' ? T('Up to 1080p, made live for this browser') : T('Original picture, sound made live for this browser'));
 // The episode playing looks soft: its season can be upgraded right here. Not in Watch Together, whose file is shared.
 function playerUpgrade(session) {
   if (!party && session?.kind === 'lib' && session.season == null && session.tmdbId) return filmUpgrade(session);
@@ -8273,8 +8332,10 @@ function renderQualityMenu() {
   qualityBtn.hidden = !stream && !vers && !upgrade;
   if (qualityBtn.hidden) { closeQualityMenu(); return; }
   const phone = stream ? phoneQuality(session) : null;
+  const live = liveStream(session);
   const source = heightName(session.sourceHeight);
-  const playing = phone ? T('{0}p, made live from the {1} file', phone, source || T('original')) : T('Original{0}', source ? ` (${source})` : '');
+  const playing = phone ? T('{0}p, made live from the {1} file', phone, source || T('original'))
+    : live ? liveLabel(live) : T('Original{0}', source ? ` (${source})` : '');
   const choices = [
     ['auto', T('Auto'), phoneScreen() ? T('Lighter stream when a file is too big for a phone') : T('The original file on this screen')],
     ['original', T('Original'), T('Full quality, the file as it is')],
@@ -8313,7 +8374,7 @@ function renderQualityMenu() {
   if (focused && !qualityMenu.hidden) qualityMenu.querySelector(`[data-choice="${focused}"]`)?.focus({ preventScroll: true });
   const badge = $('#quality-badge');
   const height = session.sourceHeight || ({ '2160p': 2160, '1440p': 1440, '1080p': 1080, '720p': 720, SD: 480 }[session.versionQuality] || 0);
-  badge.textContent = phone || (height >= 2000 ? '4K' : height && height < 700 ? T('SD') : T('HD'));
+  badge.textContent = phone || (live === 'hd' ? T('HD') : height >= 2000 ? '4K' : height && height < 700 ? T('SD') : T('HD'));
   badge.style.fontSize = badge.textContent.length > 3 ? '6px' : '';
   qualityBtn.classList.toggle('is-on', Boolean(phone));
   qualityBtn.setAttribute('aria-label', T('Quality: {0}', vers && !stream ? session.versionLabel : playing));
@@ -8372,8 +8433,8 @@ async function setQuality(pref) {
   session.qualityBusy = true;
   renderQualityMenu();
   try {
-    const link = await api(party ? `${party.base}/play-link?clientId=${encodeURIComponent(watchClient)}&variant=${baseVariant()}&quality=${wantedQuality()}`
-      : `/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${baseVariant()}&quality=${wantedQuality()}`, { signal: session.abort.signal });
+    const link = await api(party ? `${party.base}/play-link?clientId=${encodeURIComponent(watchClient)}&variant=${baseVariant()}&quality=${wantedQuality()}&plays=${extraPlayable()}`
+      : `/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${baseVariant()}&quality=${wantedQuality()}&plays=${extraPlayable()}`, { signal: session.abort.signal });
     if (current !== session) return;
     session.sourceHeight = link.sourceHeight || session.sourceHeight;
     if ((link.quality || 'original') === (session.quality || 'original')) return;
@@ -8383,7 +8444,7 @@ async function setQuality(pref) {
     session.quality = link.quality || 'original';
     session.browserName = link.name;
     await swapQualitySource(session, link, () => watchAudio(session, session));
-    osd(phoneQuality(session) ? `${session.quality}p` : T('Original quality'));
+    osd(phoneQuality(session) ? `${session.quality}p` : liveStream(session) ? liveLabel(liveStream(session)) : T('Original quality'));
   } catch (error) {
     if (current === session && error.name !== 'AbortError') toast(error.message || T('Couldn’t change the quality.'));
   } finally {
@@ -9480,7 +9541,8 @@ function resetPlayerMedia() {
 }
 
 async function preparePlayerSource(f, watchSession, signal) {
-  const ask = `variant=${baseVariant()}&quality=${wantedQuality(f)}${noMkv() ? '&nomkv=1' : ''}`;
+  // plays: what this browser decodes, so the server can hand it a live stream of a file it can't play as it is.
+  const ask = `variant=${baseVariant()}&quality=${wantedQuality(f)}${noMkv() ? '&nomkv=1' : ''}&plays=${extraPlayable()}`;
   const link = await api(watchSession ? `${watchSession.base}/play-link?clientId=${encodeURIComponent(watchClient)}&${ask}`
     : `/api/play-link?kind=${f.kind}&id=${encodeURIComponent(mediaId(f))}&${ask}`, { signal });
   const response = await fetch(link.url, { headers: { Range: 'bytes=0-0' }, signal });

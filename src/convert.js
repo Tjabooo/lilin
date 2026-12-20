@@ -36,6 +36,11 @@ const gbSetting = (value, fallback) => { const n = Number(value ?? fallback); re
 const COPIES_MAX_BYTES = gbSetting(process.env.BROWSER_COPIES_MAX_GB, 150);
 const MIN_FREE_BYTES = gbSetting(process.env.MIN_FREE_GB, 20);
 const RECENT_USE_MS = 3 * 3600 * 1000;
+// LIVE_BROWSER_STREAMS=1: no browser copies at all (audio-fixed or H.264). A browser that can't play a file as it is
+// gets a live stream of it instead (phone-stream.js: the picture copied with the sound made live, or H.264 made live),
+// and the copies already in the cache are deleted by the next scan. Off = browser copies as before.
+// Read each time, so tests can switch it.
+export const liveBrowserStreams = () => /^(1|on|true|yes)$/i.test(String(process.env.LIVE_BROWSER_STREAMS || '').trim());
 
 const status = {
   enabled: false,
@@ -49,6 +54,7 @@ const status = {
 };
 
 let stateFile = null;
+let liveCleanupLogged = false;
 let failures = {};     // key -> { error, at }
 // The recorded failure for a file key, or null. A transient one (see ffmpegError) is forgotten once its retryAt
 // has passed, so the next scan or Play queues the file again.
@@ -215,9 +221,12 @@ const canFix = (file) => FIX_EXT.has(path.extname(file).toLowerCase()) && !isTem
 // Returns the best file to stream: the MP4 copy if one exists, and for browsers the audio-fixed copy.
 // TVs receive the original so surround audio is preserved.
 // hevc: the browser plays HEVC itself, so it gets the HEVC file (full quality), never the H.264 copy.
+// With LIVE_BROWSER_STREAMS on, browser copies are never served (even ones still in the cache, which the next scan
+// deletes): every browser gets the file itself or a live stream of it (see liveNeed).
 export function preferConverted(file, { browser = false, hevc = false } = {}) {
+  const live = liveBrowserStreams();
   const h264 = (f) => {
-    const copy = browser && !hevc && h264Path(f);
+    const copy = !live && browser && !hevc && h264Path(f);
     return copy && fs.existsSync(copy) ? copy : null;
   };
   if (needsConversion(file)) {
@@ -225,7 +234,7 @@ export function preferConverted(file, { browser = false, hevc = false } = {}) {
     if (!fs.existsSync(twin)) return file;
     return h264(twin) || twin; // the MP4 copy already has browser audio
   }
-  if (canFix(file) && (browser || syncShift[failureKey(file)])) { // TVs too when a manual correction exists
+  if (!live && canFix(file) && (browser || syncShift[failureKey(file)])) { // TVs too when a manual correction exists
     const copy = h264(file);
     if (copy) return copy;
     const fixed = fixPath(file);
@@ -494,6 +503,23 @@ export function describeProbe(info) {
 }
 // hevc: whether the browser asking can decode HEVC at all (Firefox usually can't).
 export const videoBrowserSafe = (v, { hevc = true } = {}) => !v || (v.codec === 'h264' && !v.tenBit) || (hevc && v.codec === 'hevc' && v.tag === 'hvc1');
+
+// LIVE_BROWSER_STREAMS: which live stream a browser needs for a file it can't play as it is, where a browser copy used
+// to be made. vid = probeVideo, tracks = probeAudio of the file; hevc = the browser plays HEVC; plays = the extra
+// audio codecs it decodes (Edge: ac3, eac3...).
+// - 'hd': a picture it can't decode (HEVC without HEVC, AV1, VP9, 10-bit H.264...): H.264 made live, up to 1080p.
+// - 'copy': a picture it decodes with sound it doesn't (AC-3, E-AC-3, DTS, TrueHD), or sound that doesn't start with
+//   the picture: the picture copied as it is, the sound made live as stereo AAC. HEVC labelled hev1 in a browser
+//   that plays HEVC is copied too, relabelled hvc1 (what its browser copy did).
+// - null: the file plays as it is.
+// The server turns 'copy' into 'hd' when the file has no keyframe index to cut at (anything but MP4/MOV).
+export function liveNeed(vid, tracks, { hevc = false, plays = new Set() } = {}) {
+  if (!videoBrowserSafe(vid, { hevc })) return vid.codec === 'hevc' && hevc ? 'copy' : 'hd';
+  const main = tracks?.[0]?.codec;
+  if (main && !(BROWSER_AUDIO.has(main) || plays.has(main))) return 'copy';
+  if (tracks?.length && !isAligned(tracks)) return 'copy';
+  return null;
+}
 // The original whose MP4 copy is being made right now (library items can't play until it's done).
 export const convertingFile = () => activeJobs().find((j) => kindOf(j) === 'mp4')?.file || null;
 export const VIDEO_NAMES = { hevc: 'HEVC (H.265)', h264: 'H.264', av1: 'AV1', vp9: 'VP9', mpeg4: 'MPEG-4' };
@@ -534,6 +560,7 @@ function runFirst(job) {
 // downloaded MP4). TVs keep getting the original.
 export function requestBrowserVideo(file) {
   if (!status.enabled) return { fixable: false, error: status.reason };
+  if (liveBrowserStreams()) return { fixable: false }; // streamed live instead (liveNeed)
   const target = needsConversion(file) ? twinPath(file) : file;
   if (canFix(target) && !fs.existsSync(target) && target !== file) {
     // Just downloaded: its MP4 copy (which the H.264 copy is made from) is still being made. Say so
@@ -552,7 +579,7 @@ export function requestBrowserVideo(file) {
 // episodes of a show ready while one is being watched in a browser without HEVC, so pressing Play on
 // the next one starts right away instead of waiting for its copy. Returns true when one was queued.
 export function queueBrowserVideo(file) {
-  if (!status.enabled) return false;
+  if (!status.enabled || liveBrowserStreams()) return false;
   const target = needsConversion(file) ? twinPath(file) : file;
   if (!canFix(target) || !fs.existsSync(target)) return false; // not converted yet: that comes first
   const copy = h264Path(target);
@@ -571,6 +598,7 @@ export function queueBrowserAudio(file) {
   if (!status.enabled) return false;
   const job = browserJob(file);
   if (!job || failedFor(failureKey(job.file))) return false;
+  if (job.fix && liveBrowserStreams()) return false; // a browser copy: streamed live instead
   const kind = kindOf(job);
   if (activeJobs().some((j) => j.file === job.file && kindOf(j) === kind)) return false;
   const i = queue.findIndex((q) => q.file === job.file && kindOf(q) === kind);
@@ -592,9 +620,13 @@ export function requestMp4Copy(file) {
   return Boolean(runFirst({ file }).fixable);
 }
 
+// With LIVE_BROWSER_STREAMS on, only an MKV's own MP4 copy (which replaces it) is still made; a downloaded MP4's
+// browser copy isn't (the browser gets a live stream). That includes the relabelled copy a Samsung TV waits for
+// (server.js tizenLink): it then gets the file as it is.
 export function requestBrowserAudio(file) {
   if (!status.enabled) return { fixable: false, error: status.reason };
   const job = browserJob(file);
+  if (job?.fix && liveBrowserStreams()) return { fixable: false };
   return job ? runFirst(job) : { fixable: false };
 }
 
@@ -603,6 +635,8 @@ export function setSync(file, shift) {
   if (!status.enabled) return { fixable: false, error: status.reason };
   const job = browserJob(file);
   if (!job) return { fixable: false, error: 'This file type can’t be corrected.' };
+  // A downloaded MP4's correction lives in its browser copy, which LIVE_BROWSER_STREAMS turns off.
+  if (job.fix && liveBrowserStreams()) return { fixable: false, error: 'Audio corrections need browser copies, which are turned off (LIVE_BROWSER_STREAMS).' };
   syncShift[failureKey(job.file)] = Math.round(shift * 1000) / 1000;
   saveFailures();
   const result = runFirst(job);
@@ -1794,7 +1828,15 @@ export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'c
       }
       // Downloaded MP4s with browser-incompatible audio.
       const keep = new Set();
+      // LIVE_BROWSER_STREAMS: no browser copies are made, and none are kept: cleanFixDir deletes the ones in the cache.
+      const live = liveBrowserStreams();
+      if (live) {
+        const old = cachedCopies().filter((c) => Date.now() - (copyUsed[c.name] || 0) > 60 * 60 * 1000);
+        if (old.length && !liveCleanupLogged) console.log(`[convert] LIVE_BROWSER_STREAMS is on: deleting ${old.length} browser copies (${(old.reduce((n, c) => n + c.size, 0) / GB).toFixed(1)} GB)`);
+        liveCleanupLogged = true;
+      }
       for (const c of candidates) { // H.264 browser copies of MP4 copies
+        if (live) break;
         const twin = needsConversion(c.file) && twinPath(c.file);
         const fixed = twin && fixPath(twin);
         if (!fixed) continue;
@@ -1805,6 +1847,7 @@ export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'c
         if (job) queue.push(job);
       }
       for (const c of candidates) {
+        if (live) break;
         if (!canFix(c.file) || originalFor(c.file)) continue;
         const fixed = fixPath(c.file);
         if (!fixed) continue;
@@ -1818,6 +1861,16 @@ export async function startConverter({ dataDir, cacheDir = path.join(dataDir, 'c
         if (await audioNeedsFix(c.file)) queue.push({ file: c.file, fix: true });
       }
       cleanFixDir(keep);
+      // Single-audio copies (requestAudioTrack) were cleaned up by the next one being made; with live streams none are
+      // made, so the last ones would stay. A stream of one keeps it touched (server.js streamFile).
+      if (live) {
+        try {
+          for (const name of fs.readdirSync(audioTrackDir)) {
+            const f = path.join(audioTrackDir, name);
+            try { if (Date.now() - fs.statSync(f).mtimeMs > 6 * 3600 * 1000) fs.rmSync(f, { force: true }); } catch { /* in use */ }
+          }
+        } catch { /* none */ }
+      }
       let pruned = false;
       for (const name of Object.keys(copyEvicted)) if (!keep.has(name)) { delete copyEvicted[name]; pruned = true; }
       if (pruned) saveFailures();

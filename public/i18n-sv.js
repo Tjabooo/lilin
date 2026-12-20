@@ -1418,6 +1418,8 @@ export default {
   "connected": "ansluten",
   "reconnecting": "ansluter igen",
   "Original{0}": "Original{0}",
+  "Up to 1080p, made live for this browser": "Upp till 1080p, skapad live för den här webbläsaren",
+  "Original picture, sound made live for this browser": "Originalbild, ljudet skapat live för den här webbläsaren",
   "Auto": "Auto",
   "Lighter stream when a file is too big for a phone": "Lättare ström när en fil är för stor för en telefon",
   "The original file on this screen": "Originalfilen på den här skärmen",

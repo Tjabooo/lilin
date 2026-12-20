@@ -1,0 +1,104 @@
+// LIVE_BROWSER_STREAMS through the server: a browser that says what it plays gets a live stream of a file it can't
+// play as it is, in place of a browser copy; with the setting off, the same request gets the file as before.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { killTree } from './kill-tree.mjs';
+
+const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+const hasFfmpeg = (() => { try { execFileSync(FFMPEG, ['-version'], { stdio: 'ignore' }); execFileSync(process.env.FFPROBE || 'ffprobe', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+
+async function startServer(t, live) {
+  const app = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-live-api-'));
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const media = path.join(app, 'media'); await fs.mkdir(media);
+  // E-AC-3 sound (Chrome and Firefox can't play it) and plain AAC, both with an H.264 picture.
+  const make = (name, audio) => execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=160x90:r=25:d=12', '-f', 'lavfi', '-i', 'sine=f=440:d=12',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '50', '-c:a', audio, '-y', path.join(media, name)]);
+  make('Loud.Film.2020.mp4', 'eac3');
+  make('Quiet.Film.2021.mp4', 'aac');
+  for (const entry of await fs.readdir(root)) if (entry.endsWith('.js') || entry === 'package.json') await fs.copyFile(path.join(root, entry), path.join(app, entry));
+  await fs.cp(path.join(root, 'public'), path.join(app, 'public'), { recursive: true });
+  await fs.cp(path.join(root, 'src'), path.join(app, 'src'), { recursive: true });
+  const child = spawn(process.execPath, ['server.js'], { cwd: app, env: {
+    PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, TEMP: process.env.TEMP, TMP: process.env.TMP,
+    PORT: '0', MEDIA_DIR: media, ADMIN_EMAILS: 'owner@test.local', LIVE_BROWSER_STREAMS: live ? '1' : '0',
+    CONVERT: 'off', SUBSYNC: 'off', TORRENTS: 'off', CAST_APPLETV: 'off', SERVER_IP: '127.0.0.1', PREPARE_NEXT_EPISODES: '0',
+  }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  let logs = ''; child.stdout.on('data', (c) => { logs += c; }); child.stderr.on('data', (c) => { logs += c; });
+  t.after(async () => {
+    killTree(child); await new Promise((r) => child.exitCode !== null ? r() : child.once('exit', r));
+    await fs.rm(app, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  });
+  const port = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Startup timeout: ' + logs)), 60000);
+    child.stdout.on('data', (c) => { const ready = /Lilin is running: http:\/\/localhost:(\d+)/.exec(String(c)); if (ready) { clearTimeout(timer); resolve(Number(ready[1])); } });
+    child.once('error', reject); child.once('exit', () => { clearTimeout(timer); reject(new Error(logs)); });
+  });
+  const base = `http://127.0.0.1:${port}`;
+  const headers = { 'cf-access-authenticated-user-email': 'owner@test.local' };
+  const api = async (url) => { const r = await fetch(base + url, { headers }); const data = await r.json(); assert.equal(r.status, 200, JSON.stringify(data)); return data; };
+  return { base, api, headers };
+}
+const id = (name) => Buffer.from(name).toString('base64url');
+
+test('LIVE_BROWSER_STREAMS=1: a file whose sound this browser can\'t play streams live with its own picture', { skip: !hasFfmpeg, timeout: 120000 }, async (t) => {
+  const { base, api } = await startServer(t, true);
+  const loud = id('Loud.Film.2020.mp4'), quiet = id('Quiet.Film.2021.mp4');
+  // Chrome (no E-AC-3): the copy stream, named as such.
+  const link = await api(`/api/play-link?kind=lib&id=${loud}&variant=browser&quality=original&plays=`);
+  assert.equal(link.live, 'copy');
+  assert.equal(link.quality, 'copy');
+  assert.equal(link.ext, 'm3u8');
+  assert.match(link.url, /\/phonecopy\/\d+\/[\w-]+\/index\.m3u8$/);
+  const list = await (await fetch(base + link.url)).text();
+  assert.match(list, /#EXT-X-MAP:URI="init\.mp4"/);
+  const dirUrl = base + link.url.replace(/index\.m3u8$/, '');
+  const init = await fetch(`${dirUrl}init.mp4`);
+  assert.equal(init.status, 200);
+  assert.equal(init.headers.get('content-type'), 'video/mp4');
+  await init.arrayBuffer();
+  const piece = await fetch(`${dirUrl}s00000.m4s`);
+  assert.equal(piece.status, 200);
+  assert.ok((await piece.arrayBuffer()).byteLength > 1000);
+  assert.equal((await fetch(`${dirUrl}s00000.ts`)).status, 404, 'a copy stream has no MPEG-TS pieces');
+  // Edge plays E-AC-3 itself: the file. So does a file with AAC sound, and a player that doesn't say what it plays (a TV).
+  assert.match((await api(`/api/play-link?kind=lib&id=${loud}&variant=browser&quality=original&plays=ac3,eac3`)).url, /Loud\.Film\.2020\.mp4$/);
+  assert.match((await api(`/api/play-link?kind=lib&id=${quiet}&variant=browser&quality=original&plays=`)).url, /Quiet\.Film\.2021\.mp4$/);
+  assert.match((await api(`/api/play-link?kind=lib&id=${loud}&variant=browser`)).url, /Loud\.Film\.2020\.mp4$/);
+  assert.match((await api(`/api/play-link?kind=lib&id=${loud}&variant=tv`)).url, /Loud\.Film\.2020\.mp4$/);
+  // The audio check makes nothing and says to move to the live stream.
+  const audio = await api(`/api/media/lib/${loud}/audio?plays=`);
+  assert.equal(audio.live, true);
+  assert.equal(audio.fixable, false);
+  assert.equal(audio.job, null);
+  // On the live stream ("phone"), everything plays; a picked track stays on a live stream (no single-language copy).
+  const onStream = await api(`/api/media/lib/${loud}/audio?plays=phone`);
+  assert.equal(onStream.browserSafe, true);
+  const track = onStream.tracks[0].index;
+  const picked = await api(`/api/play-link?kind=lib&id=${loud}&variant=browser&audio=${track}&audioSource=${onStream.audioSource}`);
+  assert.equal(picked.ready, true);
+  assert.equal(picked.track, track);
+  assert.match(picked.url, new RegExp(`/phonecopy-a${track}/`));
+  const following = await api(`/api/play-link?kind=lib&id=${loud}&variant=phonecopy&audio=${track}&audioSource=${onStream.audioSource}`);
+  assert.match(following.url, new RegExp(`/phonecopy-a${track}/`));
+  // Stats for nerds says what it is.
+  const info = await api(`/api/stream-info?src=${encodeURIComponent(link.url)}`);
+  assert.match(info.served, /Live stream for this browser/);
+});
+
+test('LIVE_BROWSER_STREAMS off: the same requests get the file, as before', { skip: !hasFfmpeg, timeout: 120000 }, async (t) => {
+  const { api } = await startServer(t, false);
+  const loud = id('Loud.Film.2020.mp4');
+  const link = await api(`/api/play-link?kind=lib&id=${loud}&variant=browser&quality=original&plays=`);
+  assert.equal(link.live, undefined);
+  assert.equal(link.quality, 'original');
+  assert.match(link.url, /Loud\.Film\.2020\.mp4$/);
+  const audio = await api(`/api/media/lib/${loud}/audio?plays=`);
+  assert.equal(audio.live, false);
+  assert.equal(audio.browserSafe, false);
+});

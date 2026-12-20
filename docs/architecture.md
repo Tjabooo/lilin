@@ -43,6 +43,8 @@ Subtitle selection uses the original release's file hash when a converted copy i
 
 Downloaded MP4s are never modified, since qBittorrent may still be seeding them. When one won't play in browsers, a browser copy is made in `cache/audio/` and played instead; TVs still get the original. That happens when the audio isn't AAC or MP3 or starts out of sync, and when the video won't play in Safari: HEVC labelled `hev1` (relabelled to `hvc1`, which is quick and keeps the quality), 10-bit H.264, AV1 or other codecs (re-encoded to H.264). Opening such a file in the player moves it to the front of the queue, and playback switches to the copy by itself when it's ready.
 
+With `LIVE_BROWSER_STREAMS=1` no browser copies are made. A browser that says what it decodes gets a live HLS stream of such a file instead, from the same engine as the phone streams (`src/phone-stream.js`): when only the sound (or its timing) is the problem, the picture is copied as it is and the sound made live as stereo AAC, in fMP4 pieces cut at the MP4's own keyframes (read from its index, `src/mp4-keyframes.js`); when the picture won't play, H.264 is made live at up to 1080p on the GPU encoder. Watch Together members each get the stream their own browser needs, on the file's timeline.
+
 HEVC episodes keep their HEVC video in the MP4 copy: that's lossless and quick, and TVs, iPhones, Safari and Chrome play it. Firefox (and browsers built on it, like Zen) can't, so those get an H.264 copy, which takes a minute or two per episode. When that happens, the next episodes of the show (`PREPARE_NEXT_EPISODES`, default 2) get their copies made in the background, so the next one starts right away.
 
 ## Download: what, not how
@@ -280,7 +282,7 @@ src/
   trust.js           which proxy/identity headers are believed
   config-check.js    setting checks shared by startup and doctor
   accounts.js        people, libraries, progress (SQLite)
-  convert.js         MP4 conversion, browser audio, browser copies
+  convert.js         MP4 conversion, browser audio, browser copies (or none: LIVE_BROWSER_STREAMS)
   torrents.js, smart-download.js, season.js, release-match.js, recommend.js, download-paths.js, torrent-fetch.js, finished-downloads.js
   documentaries.js (Discover's documentary categories), vibes.js (Discover's Moods), svtplay.js + svt-queue.js (SVT Play catalogue, saved copies)
   subtitles.js, subsync.js

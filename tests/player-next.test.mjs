@@ -127,7 +127,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     pictureZoom: { forTitle() {} }, nightKey: () => null, // player-zoom: picture size per show / film (tests/player-zoom.test.mjs)
     rememberOpenPlayer() {}, // page-reload memory (sessionStorage)
     setupPlayerSubs() {}, watchAudio() {}, watchCastTargets() {}, canCastFromBrowser: false, browserVariant: () => 'browser',
-    baseVariant: () => 'browser', wantedQuality: () => 'original', noMkv: () => false, renderQualityMenu() {}, closeQualityMenu() {}, closeFsGuide() {}, qualityBtn: { hidden: true },
+    baseVariant: () => 'browser', wantedQuality: () => 'original', extraPlayable: () => '', noMkv: () => false, renderQualityMenu() {}, closeQualityMenu() {}, closeFsGuide() {}, qualityBtn: { hidden: true },
     fsElement: () => false, inPip: () => false, exitPip() {}, setTheme() {}, pageThemeColor: '#000', renderLibrary() {},
     pushOverlay: () => logs.push({ overlay: 'push' }), swapTopOverlay: () => logs.push({ overlay: 'swap' }),
     sleep: null, closeNightMenu() {}, renderNightMenu() {}, clearSleep() {}, sleepPause() {}, nightWanted: false, nightAvailable: () => false, night: { on: false, set() {} },

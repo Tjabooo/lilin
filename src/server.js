@@ -153,7 +153,7 @@ import { storedMarkers } from './credits.js'; // title doctor: intro / recap / c
 import { checkConfig } from './config-check.js';
 import { raiseServer } from './priority.js';
 import { startPlaybackGuard } from './playback-guard.js';
-import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone } from './phone-stream.js';
+import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone, copyKeyframes, PHONE_QUALITIES } from './phone-stream.js';
 import { preferredAudio, audioCode } from './audio-pref.js';
 import { creditsSong } from '../public/credits-song.js';
 import * as historyCleanup from './history-cleanup.js'; // owners: You → Clean up history
@@ -4038,7 +4038,9 @@ const BROWSER_VARIANTS = ['browser', 'browser-hevc'];
 // the best file there is (phone-stream.js). The file itself is never changed.
 // "-s<lang>" draws that language's subtitles into the picture: casting (AirPlay, Chromecast) can't carry the page's own
 // subtitle tracks, so a TV gets them burned in (castBurnLink).
-const PHONE_VARIANT = /^phone(1080|720|480)(?:-a(\d{1,5}))?(?:-s([a-z]{2,3}(?:-[a-z]{2})?))?$/;
+// "phonecopy" / "phonehd": the live streams a computer's browser gets in place of a browser copy (LIVE_BROWSER_STREAMS,
+// see liveChoice): the picture as it is with the sound made live, or H.264 up to 1080p. Same engine, same limits.
+const PHONE_VARIANT = /^phone(1080|720|480|copy|hd)(?:-a(\d{1,5}))?(?:-s([a-z]{2,3}(?:-[a-z]{2})?))?$/;
 // Each server process has its own folder: during a live update (supervisor.js) the old process may still be
 // making pieces for the same play links. Folders of processes that are gone (and the old flat layout) go.
 const PHONE_ROOT = path.join(CACHE_DIR, 'phone');
@@ -4480,6 +4482,35 @@ async function phoneLink(kind, id, variant, audio, audioSource) {
   };
 }
 
+// The codecs a browser says it plays (?plays=ac3,eac3,hevc...), or null when it doesn't say.
+const playsParam = (q) => (q.has('plays') ? new Set(String(q.get('plays') || '').split(',').filter(Boolean)) : null);
+
+// LIVE_BROWSER_STREAMS: the live stream a browser gets for a file it can't play as it is, where it used to get (or wait
+// for) a browser copy: 'copy' (the picture as it is, the sound made live) or 'hd' (H.264 made live, up to 1080p), see
+// converter.liveNeed. null = the file plays as it is, or the setting is off. plays = what the browser reported; null
+// = only the picture counts (a language picked in the Audio menu, whose sound is made live anyway).
+// 'copy' needs the file's keyframes (an MP4's index, phone-stream.js copyKeyframes); anything else gets 'hd'.
+// Rooms: every member asks for their own link, so each browser gets what it plays; the live stream keeps the file's
+// timeline, so the room still syncs on the same seconds.
+async function liveChoice(kind, id, variant, plays) {
+  if (!converter.liveBrowserStreams() || !BROWSER_VARIANTS.includes(variant) || !['lib', 'dl'].includes(kind)) return null;
+  const file = await streamFile(kind, id, variant);
+  let tracks = null, vid = null;
+  try { [tracks, vid] = await Promise.all([converter.probeAudio(file), converter.probeVideo(file)]); } catch { return null; }
+  const hevc = variant === 'browser-hevc';
+  let need = plays ? converter.liveNeed(vid, tracks, { hevc, plays }) : converter.liveNeed(vid, null, { hevc }) || 'copy';
+  if (!need) return null;
+  if (need === 'copy') {
+    const info = await probePhone(file).catch(() => null);
+    if (!info || !(await copyKeyframes(file, info))) need = 'hd';
+  }
+  // An MKV streamed live because its MP4 copy isn't there yet: the copy (which replaces it) moves up the queue.
+  if (kind === 'lib' && converter.needsConversion(file) && converter.requestMp4Copy(await sourceFile(kind, id))) {
+    console.log(`[convert] ${path.basename(file)}: streamed live to a browser, its MP4 copy moved up`);
+  }
+  return need;
+}
+
 // While a single-audio copy is made (minutes for a film on the media disk), the player bridges with the live
 // phone stream of the same video in the chosen language, which starts in a second or two. `audio` refers to the
 // browser file's tracks (audioSource); the phone stream is made from the HEVC-capable pick, which can be another
@@ -4502,6 +4533,7 @@ async function bridgeLink(kind, id, variant, audio, audioSource) {
 // PLAYER_ERROR_NOT_SUPPORTED_FORMAT. Such a TV gets the H.264 copy when one exists (and the relabelled HEVC
 // copy is queued for next time), else the relabelled copy is made now (a stream copy, a minute or two)
 // while the TV's request waits on its "Loading" screen.
+// Both are browser copies: with LIVE_BROWSER_STREAMS on there are none, and the TV gets the hev1 file as it is.
 const TIZEN_FIX_WAIT_MS = 10 * 60 * 1000;
 async function tizenLink(req, kind, id) {
   const served = await streamFile(kind, id, 'browser-hevc');
@@ -4518,8 +4550,16 @@ async function tizenLink(req, kind, id) {
   return playLink(kind, id, 'browser-hevc');
 }
 
-async function playLink(kind, id, variant, audio = null, audioSource = null, retry = false, quality = null, bridge = false) {
+// plays: the extra codecs the browser reported (playsParam), or null for players that don't say (TV apps, older pages).
+// Only a browser that says what it plays is ever given a live stream in place of the file (LIVE_BROWSER_STREAMS).
+async function playLink(kind, id, variant, audio = null, audioSource = null, retry = false, quality = null, bridge = false, plays = null) {
   if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new HttpError(400, 'Invalid file.');
+  // A language picked in the Audio menu: with live streams on, no single-language copy is made either; the live stream
+  // carries that track (copied picture where this browser plays it).
+  if (audio !== null && BROWSER_VARIANTS.includes(variant) && converter.liveBrowserStreams() && ['lib', 'dl'].includes(kind)) {
+    const need = await liveChoice(kind, id, variant, null);
+    if (need) return { ...(await phoneLink(kind, id, `phone${need}`, audio, audioSource)), live: need };
+  }
   if (bridge && audio !== null && !PHONE_VARIANT.test(variant)) return bridgeLink(kind, id, variant, audio, audioSource);
   if (audio === null && quality === 'abr') {
     if (!['lib', 'dl'].includes(kind)) throw new HttpError(400, 'Unknown media type.');
@@ -4529,7 +4569,12 @@ async function playLink(kind, id, variant, audio = null, audioSource = null, ret
   }
   if (audio === null && quality) {
     // The player's quality menu names the original's resolution ("made live from the 4K file").
-    const link = await playLink(kind, id, await phoneChoice(kind, id, variant, quality), null, null, retry);
+    let chosen = await phoneChoice(kind, id, variant, quality);
+    // A file this browser can't play as it is: its live stream, where a browser copy used to be waited for.
+    const need = plays && BROWSER_VARIANTS.includes(chosen) ? await liveChoice(kind, id, chosen, plays) : null;
+    if (need) chosen = `phone${need}`;
+    const link = await playLink(kind, id, chosen, null, null, retry);
+    if (need) link.live = need;
     try { link.sourceHeight = (await probePhone(await streamFile(kind, id, 'browser-hevc'))).height || null; } catch { /* unknown */ }
     return link;
   }
@@ -4595,7 +4640,7 @@ async function convertStatusFor(user, plays) {
 
 // The file a signed /play/ path names, once its signature checks out (expiry is the caller's business).
 function verifiedPlayPath(pathname) {
-  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tv|abr(?:-a\d{1,5})?|phone(?:1080|720|480)(?:-a\d{1,5})?(?:-s[a-z]{2,3}(?:-[a-z]{2})?)?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
+  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tv|abr(?:-a\d{1,5})?|phone(?:1080|720|480|copy|hd)(?:-a\d{1,5})?(?:-s[a-z]{2,3}(?:-[a-z]{2})?)?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
   if (!m) throw new HttpError(404, 'Not found.');
   const [, kind, id, variant, exp, sig] = m;
   const expected = signPlay(kind, id, variant, exp);
@@ -4661,7 +4706,7 @@ async function handlePlay(req, res, url) {
   const abr = /^abr(?:-a(\d{1,5}))?$/.exec(variant);
   if (abr) return sendAdaptiveMaster(req, res, url, { kind, id, exp, audio: abr[1] != null ? Number(abr[1]) : null });
   if (kind === 'part') {
-    if (!PHONE_VARIANT.test(variant)) throw new HttpError(404, 'Not found.');
+    if (!PHONE_QUALITIES.includes(PHONE_VARIANT.exec(variant)?.[1])) throw new HttpError(404, 'Not found.');
     return sendPartialPiece(req, res, url, { id, variant });
   }
   if (PHONE_VARIANT.test(variant)) return sendPhonePiece(req, res, url, { kind, id, variant });
@@ -4761,8 +4806,10 @@ async function sendPhonePiece(req, res, url, { kind, id, variant }) {
   const name = parts.pop();
   const sig = parts.pop();
   const [, quality, audio, burnLang] = PHONE_VARIANT.exec(variant);
+  if (burnLang && quality === 'copy') throw new HttpError(400, 'Subtitles can’t be drawn into a copied picture.');
   const file = await streamFile(kind, id, variant);
-  const label = `${kind === 'lib' ? streamLabel(librarySource(id)) : streamLabel(file)} · ${quality}p${burnLang ? ` · ${burnLang} subtitles` : ''}`;
+  const kindLabel = quality === 'copy' ? 'browser stream, sound made live' : quality === 'hd' ? 'browser stream up to 1080p' : `${quality}p`;
+  const label = `${kind === 'lib' ? streamLabel(librarySource(id)) : streamLabel(file)} · ${kindLabel}${burnLang ? ` · ${burnLang} subtitles` : ''}`;
   const burn = burnLang && !phoneStreams.sessions.has(sig) ? await burnSubtitle(kind, id, burnLang) : null;
   let session;
   try { session = await phoneStreams.open(sig, { file, quality, audioIndex: audio == null ? null : Number(audio), label, burn }); }
@@ -4774,15 +4821,17 @@ async function sendPhonePiece(req, res, url, { kind, id, variant }) {
     res.writeHead(200, { ...headers, 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': Buffer.byteLength(body) });
     return res.end(req.method === 'HEAD' ? undefined : body);
   }
+  // A "copy" stream is fMP4: its init segment, then pieces named .m4s (phone-stream.js copyPlaylist).
   const n = segmentIndex(name);
-  if (n == null) throw new HttpError(404, 'Not found.');
+  if (n == null && !(name === 'init.mp4' && session.copy)) throw new HttpError(404, 'Not found.');
+  if (n != null && /\.m4s$/.test(name) !== Boolean(session.copy)) throw new HttpError(404, 'Not found.');
   // A player that seeks away drops this request: stop waiting for a piece nobody will read.
   const stop = goneSignal(res);
   let piece;
-  try { piece = await phoneStreams.segment(session, n, { signal: stop.signal }); }
+  try { piece = n == null ? await phoneStreams.init(session, { signal: stop.signal }) : await phoneStreams.segment(session, n, { signal: stop.signal }); }
   catch (e) { throw new HttpError(e.status || 500, e.message); }
   const size = (await fs.promises.stat(piece)).size;
-  res.writeHead(200, { ...headers, 'Content-Type': 'video/mp2t', 'Content-Length': size });
+  res.writeHead(200, { ...headers, 'Content-Type': session.copy ? 'video/mp4' : 'video/mp2t', 'Content-Length': size });
   if (req.method === 'HEAD') return res.end();
   // One stream per session in House → Sharing (keyed by its folder, which has no bitrate of its own).
   sendFileBody(res, piece, { highWaterMark: STREAM_READ_BYTES, track: () => trackStream(req, session.dir, size, label) });
@@ -4852,7 +4901,9 @@ async function streamInfo(req, src) {
     const first = converter.originalFor(source) || source;
     const selected = link.variant.match(/^browser-a(\d+)-/);
     const phone = PHONE_VARIANT.exec(link.variant);
-    served = phone ? translate(`Phone quality: ${phone[1]}p H.264, made live from this file`)
+    served = phone?.[1] === 'copy' ? translate('Live stream for this browser: the picture as it is, the sound made live')
+      : phone?.[1] === 'hd' ? translate('Live stream for this browser: up to 1080p H.264, made live from this file')
+      : phone ? translate(`Phone quality: ${phone[1]}p H.264, made live from this file`)
       : link.variant === 'tv' ? 'TV version (original audio)'
       : selected ? `Single-audio copy (audio track ${Number(selected[1])})`
         : translate(file === first ? 'Original file' : 'Browser copy');
@@ -5079,7 +5130,7 @@ async function readJson(req, maxBytes = 100_000) {
 const NEXT_EPISODES = Math.max(0, Number(process.env.PREPARE_NEXT_EPISODES ?? 2) || 0);
 const nextPrepared = new Map();
 async function prepareNextEpisodes(source, plays) {
-  if (!NEXT_EPISODES) return;
+  if (!NEXT_EPISODES || converter.liveBrowserStreams()) return; // live streams need nothing made ahead
   const seenKey = `${source}|${[...plays].sort().join(',')}`;
   if (Date.now() - (nextPrepared.get(seenKey) || 0) < 10 * 60_000) return;
   nextPrepared.set(seenKey, Date.now());
@@ -5771,7 +5822,9 @@ async function handleApi(req, res, url) {
     if (action === 'play-link') {
       const asked = String(url.searchParams.get('variant') || '');
       const variant = asked === 'browser-hevc' || /^phone(1080|720|480)$/.test(asked) ? asked : 'browser';
-      return sendJson(res, 200, await playLink(room.media.kind, room.media.id, variant, null, null, false, url.searchParams.get('quality')));
+      // Each member's own browser: one that can't play the room's file as it is gets the live stream of it (liveChoice).
+      // Its timeline is the file's, so the room keeps everyone at the same second as before.
+      return sendJson(res, 200, await playLink(room.media.kind, room.media.id, variant, null, null, false, url.searchParams.get('quality'), false, playsParam(url.searchParams)));
     }
     if (action === 'events' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform',
@@ -7828,7 +7881,7 @@ async function handleApi(req, res, url) {
     // Casting with subtitles on (the browser's AirPlay / Chromecast button): the stream with them burned in.
     const castSub = String(q.get('sub') || '').toLowerCase();
     if (castSub && !tizen && q.get('audio') === null) return sendJson(res, 200, await castBurnLink(q.get('kind') || '', q.get('id') || '', castSub));
-    const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1');
+    const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1', playsParam(q));
     // Named from the library/download file: browsers often stream a cached copy named by a hash.
     if (link.url && q.get('audio') === null) activity.record(req, 'play', activityName(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
     if (link.url && q.get('audio') === null && q.get('kind') === 'lib' && onTv(req)) liftOnTv(req, user, q.get('id') || '').catch((e) => console.warn(`[thin] ${e.message}`));
@@ -8116,9 +8169,12 @@ async function handleApi(req, res, url) {
     const main = tracks[0]?.codec || null;
     const browserSafe = !main || converter.BROWSER_AUDIO.has(main) || plays.has(main);
     const aligned = converter.isAligned(tracks);
+    // LIVE_BROWSER_STREAMS: nothing is converted for this browser; `live` tells the player to move to the live stream
+    // (a play link asked with ?plays= gives it), e.g. after a version switch that landed on a file it can't play.
+    const live = converter.liveBrowserStreams() && Boolean(converter.liveNeed(vid, tracks, { hevc: plays.has('hevc'), plays }));
     // Unplayable video or audio, or out-of-sync audio: move this file to the front of the conversion queue.
     // HEVC in a browser without HEVC (Firefox) needs an H.264 copy; everything else goes through the usual browser copy.
-    const fix = browserSafe && aligned && videoSafe ? {}
+    const fix = (browserSafe && aligned && videoSafe) || live ? {}
       : !videoSafe && vid?.codec === 'hevc' && !plays.has('hevc') ? converter.requestBrowserVideo(source)
         : converter.requestBrowserAudio(source);
     // Get the next episodes ready for this browser now: picture and sound (see prepareNextEpisodes).
@@ -8128,7 +8184,7 @@ async function handleApi(req, res, url) {
       preferAudio, known: true, codec: main, tracks, browserSafe, aligned,
       audioSource: converter.audioSourceKey(served), defaultAudio: tracks[0]?.index ?? null,
       videoSafe, videoCodec: vid ? (vid.codec === 'hevc' ? (/^(hvc1|hev1)$/.test(vid.tag || '') ? `HEVC (${vid.tag})` : 'HEVC (H.265)') : `${converter.VIDEO_NAMES[vid.codec] || vid.codec}${vid.tenBit ? ' 10-bit' : ''}`) : null,
-      fixable: Boolean(fix.fixable), job: fix.state || sync.state || null,
+      fixable: Boolean(fix.fixable), job: fix.state || sync.state || null, live,
       percent: fix.percent ?? (sync.state === 'converting' ? converter.converterStatus().current?.percent ?? 0 : null),
       error: fix.error || null,
       sync: { shift: sync.shift, applied: sync.applied },

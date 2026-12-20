@@ -14,12 +14,22 @@
 // are. A stream played from the start therefore overlapped the pieces of its next run by that much.
 //
 // Measured on the server (i5-14600KF, GTX 1650, CPU decode + NVENC): a 2160p HEVC film at ~10x realtime.
+//
+// The same engine also streams to computers whose browser can't play a file as it is (LIVE_BROWSER_STREAMS, in place of
+// the browser copies convert.js used to keep): quality "hd" is the H.264 stream above at up to 1080p and a higher
+// bitrate; quality "copy" keeps the picture exactly as it is and only makes the sound (stereo AAC) live, for files
+// whose picture plays but whose sound (AC-3, E-AC-3, DTS, TrueHD) or timing doesn't. Measured on the server: first data
+// after 0.15-0.35 s, 35-57x realtime, no GPU encoder session. A copied picture can only be cut at the file's own
+// keyframes, so a "copy" stream works differently (see copyArgs and assemble): its pieces are fMP4 (hls.js can't read
+// HEVC from MPEG-TS, and Safari only plays HEVC in fMP4) and their edges come from the MP4's index (mp4-keyframes.js).
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isHdr, capabilities, burnFilter } from './travel.js';
 import { trackChild } from './load.js';
 import { mediaLength, interlaced } from './convert.js';
+import { pauseProcess } from './priority.js';
+import { mp4Keyframes, copyPieces } from './mp4-keyframes.js';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE || 'ffprobe';
@@ -43,8 +53,14 @@ export const QUALITIES = {
   1080: { height: 1080, cq: 23, video: 6000, max: 10000, audio: 160 },
   720: { height: 720, cq: 25, video: 2500, max: 4000, audio: 128 },
   480: { height: 480, cq: 27, video: 950, max: 1500, audio: 96 },
+  // Computers (LIVE_BROWSER_STREAMS): the picture a browser can't decode (HEVC in Firefox, AV1, 10-bit H.264) at its own
+  // size up to 1080p, sharper than a phone's 1080p; and the picture as it is with only the sound made live.
+  hd: { height: 1080, cq: 21, video: 10000, max: 16000, audio: 192 },
+  copy: { copy: true, audio: 192 },
 };
 export const validQuality = (q) => Object.hasOwn(QUALITIES, String(q));
+// The qualities a phone (or the Quality menu) picks; the other two are only chosen by the server.
+export const PHONE_QUALITIES = ['1080', '720', '480'];
 
 // What counts as "too heavy for a phone": above 1080p, or a bitrate that stutters on mobile data.
 export const HEAVY_HEIGHT = 1100;
@@ -65,8 +81,20 @@ export function playlist(duration) {
   lines.push('#EXT-X-ENDLIST', '');
   return lines.join('\n');
 }
-export const segmentName = (n) => `s${String(n).padStart(5, '0')}.ts`;
-export const segmentIndex = (name) => { const m = /^s(\d{5})\.ts$/.exec(name); return m ? Number(m[1]) : null; };
+export const segmentName = (n, ext = 'ts') => `s${String(n).padStart(5, '0')}.${ext}`;
+export const segmentIndex = (name) => { const m = /^s(\d{5})\.(?:ts|m4s)$/.exec(name); return m ? Number(m[1]) : null; };
+
+// A "copy" stream's playlist: its pieces start on keyframes (copyPieces), so their lengths vary; fMP4 needs the init
+// segment (EXT-X-MAP, version 7).
+export function copyPlaylist(pieces, duration) {
+  const lens = pieces.map((p, n) => Math.max(0.001, (n === pieces.length - 1 ? duration : pieces[n + 1].start) - p.start));
+  const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.max(SEGMENT + 1, Math.ceil(Math.max(...lens)))}`,
+    '#EXT-X-MEDIA-SEQUENCE:0', '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-INDEPENDENT-SEGMENTS', '#EXT-X-MAP:URI="init.mp4"'];
+  lens.forEach((len, n) => lines.push(`#EXTINF:${len.toFixed(3)},`, segmentName(n, 'm4s')));
+  lines.push('#EXT-X-ENDLIST', '');
+  return lines.join('\n');
+}
+export const gopName = (k) => `g${String(k).padStart(6, '0')}.m4s`;
 
 // Never upscale, square pixels, even sizes; HDR tone-mapped to SDR (phones get BT.709 H.264).
 export function videoFilter(video, height, { tonemap = true } = {}) {
@@ -113,6 +141,48 @@ export function streamArgs({ input, dir, video, audio, quality, start = 0, encod
   return args;
 }
 
+// ffmpeg arguments for a "copy" stream from piece `piece` on. ffmpeg's HLS muxer with hls_time 0 cuts at every keyframe,
+// so each part it writes (gNNNNNN.m4s) is one keyframe's group of pictures, numbered by that keyframe's place in the
+// file (-start_number): any run that starts on a keyframe names the same part the same way, wherever it started.
+// assemble() joins the parts into the playlist's pieces.
+// - The seek lands half a millisecond after the keyframe: ffmpeg seeks to the keyframe at or before the time asked
+//   (by presentation time), so the keyframe itself, never the one before it. A run from the start seeks too: tested on
+//   the server, a run from 0 without it put its pieces 1 ms off the same pieces from a seeking run.
+// - -copyts with frag_discont: every fragment carries the file's own time (+ TS_BASE). Without them the fMP4 muxer
+//   starts each run's fragments at 0 and moves the real start into that run's init segment, so pieces of different
+//   runs couldn't share one init segment (the player only loads one). With them every run's init is byte-identical.
+// at: the piece's first keyframe, in seconds from the start of the file (as ffmpeg's -ss counts).
+export function copyArgs({ input, dir, video, audio, gop, at }) {
+  const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', '-ss', (Math.max(0, at) + 0.0005).toFixed(6), '-copyts',
+    '-i', input, '-map', `0:${video.index}`];
+  if (audio) args.push('-map', `0:${audio.index}`);
+  args.push('-sn', '-dn', '-map_metadata', '-1', '-map_chapters', '-1', '-c:v', 'copy');
+  // Safari and Chrome want HEVC labelled hvc1 (many downloads say hev1); the browser copies were relabelled the same way.
+  if (video.codec_name === 'hevc') args.push('-tag:v', 'hvc1');
+  if (audio) args.push('-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', `${QUALITIES.copy.audio}k`);
+  args.push('-f', 'hls', '-hls_time', '0', '-hls_list_size', '0', '-hls_flags', 'temp_file', '-hls_segment_type', 'fmp4',
+    '-hls_segment_options', 'movflags=+frag_discont', '-hls_fmp4_init_filename', `i${gop}.mp4`, '-start_number', String(gop),
+    '-output_ts_offset', String(TS_BASE), '-hls_segment_filename', path.join(dir, 'g%06d.m4s'), path.join(dir, 'ffmpeg.m3u8'));
+  return args;
+}
+
+// The boxes of an fMP4 part that go into a piece: everything but its styp and sidx (a piece joins several parts, and
+// a segment index in the middle of one would point at the wrong bytes).
+export function fragmentBoxes(buf) {
+  const keep = [];
+  let at = 0;
+  while (at + 8 <= buf.length) {
+    let size = buf.readUInt32BE(at);
+    if (size === 1 && at + 16 <= buf.length) size = Number(buf.readBigUInt64BE(at + 8));
+    else if (size === 0) size = buf.length - at;
+    if (size < 8 || at + size > buf.length) return null;
+    const type = buf.toString('latin1', at + 4, at + 8);
+    if (type !== 'styp' && type !== 'sidx') keep.push(buf.subarray(at, at + size));
+    at += size;
+  }
+  return at === buf.length ? keep : null;
+}
+
 const probeCache = new Map();
 function runProbe(input, { size, timeout = 60000, linear = false }) {
   return new Promise((resolve, reject) => {
@@ -129,7 +199,8 @@ function runProbe(input, { size, timeout = 60000, linear = false }) {
           const duration = mediaLength(info) || Number(video?.duration) || 0;
           const bitrate = Number(info.format?.bit_rate) || (duration > 0 ? (size * 8) / duration : 0);
           if (!video || !(duration > 0)) return reject(new Error('Couldn’t read this video.'));
-          resolve({ duration, height: Number(video.height) || 0, width: Number(video.width) || 0, bitrate, video, audios });
+          // start: where ffmpeg's -ss counts from (the earliest stream's start), for "copy" streams' keyframe times.
+          resolve({ duration, height: Number(video.height) || 0, width: Number(video.width) || 0, bitrate, video, audios, start: Number(info.format?.start_time) || 0 });
         } catch { reject(new Error('Couldn’t read this video.')); }
       });
   });
@@ -154,6 +225,35 @@ export function probe(file) {
 export function pickAudio(audios, index = null) {
   if (index != null) { const chosen = audios.find((a) => a.index === index); if (chosen) return chosen; }
   return audios.find((a) => a.disposition?.default) || audios[0] || null;
+}
+
+// The keyframes (seconds) of a file a "copy" stream can be made from, or null: an MP4/MOV whose index lists them
+// (mp4-keyframes.js), its first one where ffprobe says the picture starts. Cached per file version.
+const keyframeCache = new Map();
+export function copyKeyframes(file, info) {
+  if (!/\.(mp4|m4v|mov)$/i.test(file) || !info?.video) return Promise.resolve(null);
+  let stat;
+  try { stat = fs.statSync(file); } catch { return Promise.resolve(null); }
+  const key = `${file}|${stat.size}|${stat.mtimeMs}|${info.video.index}`;
+  if (!keyframeCache.has(key)) {
+    if (keyframeCache.size > 100) keyframeCache.clear();
+    keyframeCache.set(key, mp4Keyframes(file, info.video.index).then((r) => {
+      if (!r) return null;
+      const first = Number(info.video.start_time);
+      // Not where ffmpeg starts the picture: the edit list was read differently, so the cuts would be too.
+      if (Number.isFinite(first) && Math.abs(r.times[0] - first) > 0.05) return null;
+      const frames = Number(info.video.nb_frames);
+      if (frames > 0 && frames !== r.samples) return null;
+      return r.times;
+    }).catch(() => null));
+  }
+  return keyframeCache.get(key);
+}
+// The piece a keyframe's part belongs to.
+export function pieceOfGop(pieces, gop) {
+  let lo = 0, hi = pieces.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (pieces[mid].gop <= gop) lo = mid; else hi = mid - 1; }
+  return lo;
 }
 
 export class PhoneStreams {
@@ -182,19 +282,25 @@ export class PhoneStreams {
     if (s) { s.last = Date.now(); return s; }
     if (!validQuality(quality)) throw Object.assign(new Error('Unknown quality.'), { status: 400 });
     const info = known || await probe(file);
+    // A copied picture needs the file's keyframes (only read from an MP4's index; never for a file still downloading).
+    const copy = Boolean(QUALITIES[quality].copy);
+    const keyframes = copy && !known ? await copyKeyframes(file, info) : null;
+    if (copy && !keyframes) throw Object.assign(new Error('This video can’t be streamed with its own picture.'), { status: 409 });
     s = this.sessions.get(key); // opened meanwhile
     if (s) return s;
     const safe = key.replace(/[^\w-]/g, '').slice(0, 40);
     s = {
       key, file, quality: String(quality), label, info, audio: pickAudio(info.audios, audioIndex), linear, burn,
       dir: path.join(this.dir, safe), proc: null, start: 0, next: 0, last: Date.now(), want: 0, error: null,
+      ...(copy && { copy: true, keyframes, pieces: copyPieces(keyframes, info.duration), paused: false }),
     };
     fs.mkdirSync(s.dir, { recursive: true });
     this.sessions.set(key, s);
     return s;
   }
 
-  playlist(s) { return playlist(s.info.duration); }
+  playlist(s) { return s.copy ? copyPlaylist(s.pieces, s.info.duration) : playlist(s.info.duration); }
+  pieceName(s, n) { return segmentName(n, s.copy ? 'm4s' : 'ts'); }
 
   // Someone's live stream is being made right now with little ready ahead of the player (under `low` pieces): it
   // needs the encoder, so background conversions wait (cold-start.js holds them). 2026-12-16: willem's Rick and
@@ -206,7 +312,32 @@ export class PhoneStreams {
   // A live stream made from this file is open.
   usesFile(file) { return [...this.sessions.values()].some((s) => s.file === file); }
 
-  count(s) { return pieceCount(s.info.duration); }
+  count(s) { return s.copy ? s.pieces.length : pieceCount(s.info.duration); }
+
+  // A "copy" stream's init segment (EXT-X-MAP): written by ffmpeg at the start of every run. Every run's is the same
+  // (copyArgs); the first one is kept for the whole session, so a player reading it never meets one being rewritten.
+  async init(s, { signal = null } = {}) {
+    const file = path.join(s.dir, 'init.mp4');
+    if (!s.copy) throw Object.assign(new Error('Not found.'), { status: 404 });
+    s.last = Date.now();
+    const until = Date.now() + WAIT_MS;
+    let restarted = false;
+    while (!fs.existsSync(file)) {
+      if (signal?.aborted) throw Object.assign(new Error('The player stopped asking for this piece.'), { status: 499 });
+      this.adopt(s);
+      this.advance(s);
+      if (fs.existsSync(file)) break;
+      if (s.error && !s.proc) throw Object.assign(new Error(s.error), { status: 503 });
+      if (!s.proc) {
+        if (restarted) throw Object.assign(new Error('The server couldn’t make this part of the video.'), { status: 503 });
+        restarted = true;
+        await this.restart(s, Math.min(s.want, this.count(s) - 1));
+      }
+      if (Date.now() > until) throw Object.assign(new Error('The stream is taking too long.'), { status: 504 });
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return file;
+  }
 
   // The path of finished piece n, made now if needed. `patient`: for a file still downloading, the piece
   // arrives when the download reaches it, so wait for as long as the player is still asking (`signal`).
@@ -216,13 +347,14 @@ export class PhoneStreams {
     if (signal?.aborted) throw Object.assign(new Error('The player stopped asking for this piece.'), { status: 499 });
     s.last = Date.now();
     s.want = n;
-    const file = path.join(s.dir, segmentName(n));
+    const file = path.join(s.dir, this.pieceName(s, n));
     const done = () => fs.existsSync(file);
-    if (!done()) this.adopt(s);
+    if (!done()) { this.adopt(s); this.advance(s); }
     if (done()) { this.keepAhead(s, n); return file; }
     // ffmpeg is making it (or about to): wait. Anything else: start ffmpeg right there.
     const coming = s.proc && n >= s.start && n <= s.next + JUMP;
-    if (!coming) await this.restart(s, n);
+    if (coming) this.resume(s);
+    else await this.restart(s, n);
     const until = Date.now() + WAIT_MS;
     let restarts = 0;
     while (!done()) {
@@ -258,7 +390,7 @@ export class PhoneStreams {
       let names = [];
       try { names = fs.readdirSync(from); } catch { continue; }
       for (const piece of names) {
-        if (segmentIndex(piece) == null) continue;
+        if (segmentIndex(piece) == null && piece !== 'init.mp4') continue;
         const to = path.join(s.dir, piece);
         if (fs.existsSync(to)) continue;
         try { fs.linkSync(path.join(from, piece), to); taken++; } catch {
@@ -272,21 +404,76 @@ export class PhoneStreams {
 
   // After a request: if ffmpeg was stopped for being far enough ahead, start it again before the
   // player catches up with the last piece.
+  // A "copy" run that was paused for being far enough ahead carries on instead (see pause).
   keepAhead(s, n) {
-    if (s.proc || s.error) return;
+    if (s.error) return;
+    if (s.proc && !s.paused) return;
     let edge = n;
-    while (edge < this.count(s) && fs.existsSync(path.join(s.dir, segmentName(edge)))) edge++;
-    if (edge < this.count(s) && edge - n < AHEAD / 2) this.restart(s, edge).catch(() => {});
+    while (edge < this.count(s) && fs.existsSync(path.join(s.dir, this.pieceName(s, edge)))) edge++;
+    if (edge >= this.count(s) || edge - n >= AHEAD / 2) return;
+    if (s.proc) this.resume(s);
+    else this.restart(s, edge).catch(() => {});
   }
 
   advance(s) {
-    while (s.next < this.count(s) && fs.existsSync(path.join(s.dir, segmentName(s.next)))) s.next++;
+    if (s.copy) this.assemble(s);
+    while (s.next < this.count(s) && fs.existsSync(path.join(s.dir, this.pieceName(s, s.next)))) s.next++;
+  }
+
+  // A "copy" run writes one part per keyframe (copyArgs); a piece is made of the parts from its first keyframe to the
+  // next piece's, joined once they're all there. The run's init segment becomes the session's (see init).
+  assemble(s) {
+    const init = path.join(s.dir, 'init.mp4');
+    if (!fs.existsSync(init)) {
+      const made = path.join(s.dir, `i${s.pieces[s.start]?.gop ?? 0}.mp4`);
+      // Written before the run's first part is finished: once that part is there, the init file is whole.
+      if (fs.existsSync(made) && fs.existsSync(path.join(s.dir, gopName(s.pieces[s.start].gop)))) {
+        try { fs.copyFileSync(made, `${init}.tmp`); fs.renameSync(`${init}.tmp`, init); } catch { /* next time */ }
+      }
+    }
+    for (let n = s.next; n < this.count(s); n++) {
+      const piece = path.join(s.dir, this.pieceName(s, n));
+      if (fs.existsSync(piece)) continue;
+      const from = s.pieces[n].gop, to = n + 1 < s.pieces.length ? s.pieces[n + 1].gop : s.keyframes.length;
+      const parts = [];
+      for (let k = from; k < to; k++) parts.push(path.join(s.dir, gopName(k)));
+      if (!parts.every((f) => fs.existsSync(f))) return;
+      try {
+        const boxes = [];
+        for (const f of parts) {
+          const kept = fragmentBoxes(fs.readFileSync(f));
+          if (!kept) throw new Error(`unreadable part ${path.basename(f)}`);
+          boxes.push(...kept);
+        }
+        fs.writeFileSync(`${piece}.tmp`, Buffer.concat(boxes));
+        fs.renameSync(`${piece}.tmp`, piece);
+        for (const f of parts) fs.rm(f, { force: true }, () => {});
+      } catch (e) {
+        console.warn(`[phone] ${s.label}: couldn’t join piece ${n}: ${e.message}`);
+        return;
+      }
+    }
+  }
+
+  // A "copy" run far enough ahead is paused rather than stopped: it holds no GPU encoder, and a fresh run joining the
+  // last one would start its sound exactly on the keyframe, while the last run's sound stops where the keyframe is
+  // written (a few frames earlier with B-frames): a small hole in the sound every five minutes.
+  pause(s) {
+    if (!s.proc || s.paused) return;
+    s.paused = true;
+    pauseProcess(s.proc.pid, true);
+  }
+  resume(s) {
+    if (!s.proc || !s.paused) return;
+    s.paused = false;
+    pauseProcess(s.proc.pid, false);
   }
 
   stop(s) {
     if (!s.proc) return;
     const p = s.proc;
     s.proc = null;
+    s.paused = false;
     // SIGKILL, not SIGTERM: on SIGTERM ffmpeg finishes the piece it is writing and saves it under its real name, cut
     // short (0.5 s of a 4 s piece). The next run starts after it, so every pause (far enough ahead, a paused player)
     // left a hole of up to 4 s in the stream: a stall and a Chrome media error (larry 12-12, The Body at 720p).
@@ -299,12 +486,17 @@ export class PhoneStreams {
     // server start, while the capabilities are read) can't both start an ffmpeg and leave one running untracked.
     const caps = await this.capabilities();
     this.stop(s);
-    // Too many at once (the GPU has a few encoder sessions): stop the one nobody asked for longest.
-    const running = [...this.sessions.values()].filter((x) => x.proc);
-    if (running.length >= MAX_RUNNING) this.stop(running.sort((a, b) => a.last - b.last)[0]);
-    const encoder = caps.nvenc && Date.now() >= this.nvencRetryAt ? 'nvenc' : 'x264';
-    const args = streamArgs({ input: s.file, dir: s.dir, video: s.info.video, audio: s.audio, quality: s.quality, start: n, encoder, tonemap: caps.zscale,
-      linear: n === 0 && Boolean(s.linear?.()), burn: s.burn });
+    // Too many at once (the GPU has a few encoder sessions, PHONE_STREAMS_MAX): stop the one nobody asked for longest.
+    // Live browser streams in "hd" count like phone streams; "copy" runs hold no encoder session and don't.
+    if (!s.copy) {
+      const running = [...this.sessions.values()].filter((x) => x.proc && !x.copy);
+      if (running.length >= MAX_RUNNING) this.stop(running.sort((a, b) => a.last - b.last)[0]);
+    }
+    const encoder = s.copy ? 'copy' : caps.nvenc && Date.now() >= this.nvencRetryAt ? 'nvenc' : 'x264';
+    const args = s.copy
+      ? copyArgs({ input: s.file, dir: s.dir, video: s.info.video, audio: s.audio, gop: s.pieces[n].gop, at: s.keyframes[s.pieces[n].gop] - (s.info.start || 0) })
+      : streamArgs({ input: s.file, dir: s.dir, video: s.info.video, audio: s.audio, quality: s.quality, start: n, encoder, tonemap: caps.zscale,
+        linear: n === 0 && Boolean(s.linear?.()), burn: s.burn });
     let child;
     try { child = this.spawnFn(this.ffmpeg, args, { windowsHide: true }); } catch (e) { s.error = e.message; return; }
     s.proc = child;
@@ -317,7 +509,8 @@ export class PhoneStreams {
     const watch = setInterval(() => {
       if (s.proc !== child) return clearInterval(watch);
       this.advance(s);
-      if (s.next - s.want > AHEAD) this.stop(s); // far enough ahead: rest until the player catches up
+      // Far enough ahead: rest until the player catches up.
+      if (s.next - s.want > AHEAD) { if (s.copy) this.pause(s); else this.stop(s); }
     }, 250);
     watch.unref?.();
     child.on('error', (e) => { if (s.proc === child) { s.proc = null; s.error = e.message; } clearInterval(watch); });
@@ -334,7 +527,10 @@ export class PhoneStreams {
         this.restart(s, n).catch(() => {});
         return;
       }
-      if (s.next === n) s.error = 'The server couldn’t make a phone-quality version of this video.';
+      if (s.next === n) {
+        s.error = s.copy ? 'The server couldn’t stream this video.' : 'The server couldn’t make a phone-quality version of this video.';
+        if (s.copy) console.warn(`[phone] ${s.label}: ffmpeg failed (${err.trim().split(/\r?\n/).pop()?.slice(0, 160) || code})`);
+      }
     });
   }
 
@@ -351,16 +547,20 @@ export class PhoneStreams {
       if (idle > STOP_IDLE_MS) this.stop(s);
       let names = [];
       try { names = fs.readdirSync(s.dir); } catch { continue; }
+      const far = (n) => n != null && (n < s.want - BEHIND || n > s.want + AHEAD * 2);
       for (const name of names) {
-        const n = segmentIndex(name);
-        if (n != null && (n < s.want - BEHIND || n > s.want + AHEAD * 2)) fs.rm(path.join(s.dir, name), { force: true }, () => {});
+        if (far(segmentIndex(name))) fs.rm(path.join(s.dir, name), { force: true }, () => {});
+        // A "copy" run's parts of a piece it never finished (stopped mid-piece).
+        const gop = s.copy && /^g(\d{6})\.m4s$/.exec(name);
+        if (gop && far(pieceOfGop(s.pieces, Number(gop[1])))) fs.rm(path.join(s.dir, name), { force: true }, () => {});
       }
     }
   }
 
   // For House → Sharing / stats: what is running.
   status() {
-    return [...this.sessions.values()].map((s) => ({ label: s.label, quality: s.quality, running: Boolean(s.proc), at: s.want * SEGMENT }));
+    return [...this.sessions.values()].map((s) => ({ label: s.label, quality: s.quality, running: Boolean(s.proc) && !s.paused,
+      at: s.copy ? s.pieces[Math.min(s.want, s.pieces.length - 1)].start : s.want * SEGMENT }));
   }
 
   close() {
