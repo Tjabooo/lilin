@@ -82,11 +82,13 @@ export function record(label, { at, used, size }) {
 }
 
 export async function sampleDisks(now = Date.now()) {
-  for (const { label, dir } of dirs) {
+  for (const { label, dir, onSample } of dirs) {
     const last = db().prepare('SELECT MAX(at) AS at FROM disk_usage WHERE label = ?').get(label)?.at || 0;
     if (now - last < FRESH_MS) continue;
     const u = await usage(dir);
-    if (u) record(label, { at: now, ...u });
+    if (!u) continue;
+    record(label, { at: now, ...u });
+    try { await onSample?.(dir); } catch { /* optional diagnostics must not stop later readings */ }
   }
   db().prepare('DELETE FROM disk_usage WHERE at < ?').run(now - KEEP_MS);
 }

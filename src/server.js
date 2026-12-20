@@ -119,6 +119,7 @@ import { createClosedNotify } from './closed-notify.js';
 import { createPrivateMode } from './private-mode.js'; // closed to all but a few: no traces, finished = deleted // closed page: email sign-ups for when Lilin is back // owners-only: maintenance for everyone but the owners
 import * as cleanup from './cleanup.js';
 import * as pressure from './disk-pressure.js';
+import { storageReport, pressureReturns } from './storage-report.js';
 import { freeBytes as diskFreeBytes, mediaFreeTarget, sameDrive } from './disk-space.js';
 import * as moviePark from './movie-park.js'; // films started and left for a day: off the disk, places kept
 import * as live from './live.js';
@@ -394,7 +395,7 @@ house.initHouse({
 });
 // pulse: playback health beacons and the drives' fill forecast (own tables in the accounts database)
 pulse.initPulse({ nameForUser: accounts.displayNameFor, avatarForUser: accounts.avatarForEmail, idForUser: accounts.idForEmail });
-diskForecast.initDiskForecast({ dirs: [{ label: 'Media', dir: MEDIA_DIR }, { label: 'Clips', dir: process.env.CLIPS_DIR ? path.resolve(process.env.CLIPS_DIR) : null }] });
+diskForecast.initDiskForecast({ dirs: [{ label: 'Media', dir: MEDIA_DIR, onSample: reportStorage }, { label: 'Clips', dir: process.env.CLIPS_DIR ? path.resolve(process.env.CLIPS_DIR) : null }] });
 load.initLoad({
   dataDir: DATA_DIR,
   mediaDir: MEDIA_DIR,
@@ -2992,6 +2993,17 @@ async function pendingBytes(dir) {
   return pending;
 }
 
+const pressureHistory = pressureReturns();
+async function reportStorage(dir) {
+  if (!mediaFreeTarget() || !libraryCache.scannedAt) return;
+  // Reuse a completed scan. A read-only sample must never invoke mediaBudget
+  // (which can evict), trigger a new scan or take the admission lock.
+  const pending = await pendingBytes(dir).catch(() => null);
+  const files = libraryCache.all.map(i => ({ key: accounts.mediaKey(i.full), size: i.size }));
+  const counts = storageReport(accounts.database(), files);
+  console.log('[storage-sample] ' + JSON.stringify({ pending, scanAgeMs: Date.now() - libraryCache.scannedAt, ...counts }));
+}
+
 async function mediaBudget(dir, need = 0) {
   const target = mediaFreeTarget();
   const st = await fs.promises.statfs(dir);
@@ -3038,7 +3050,8 @@ async function mediaBudget(dir, need = 0) {
       accounts.removeAll(key);
       accounts.markGone(key);
       activity.record(SYSTEM, 'cleanup', titleOf(item.full), { user: 'Lilin' });
-      console.log('[disk-pressure] removed ' + item.file);
+      pressureHistory.removed(key);
+      console.log('[disk-pressure] removed one download');
       return true;
     },
   });
@@ -5528,6 +5541,9 @@ async function justAired(info) {
   return age >= -1 && age <= NEW_EPISODE_DAYS ? show.id : null;
 }
 async function announceArrivals(hash, arrived, claimants) {
+  for (const files of arrived.values()) for (const file of files) {
+    if (pressureHistory.returned(accounts.mediaKey(file))) console.log('[disk-pressure] one download fetched again');
+  }
   const follows = new Map(); // person -> show keys they follow (shows on My list, watchlist.js)
   for (const r of watchlist.followers()) {
     if (!follows.has(r.user_id)) follows.set(r.user_id, new Set());
