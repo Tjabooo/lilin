@@ -284,11 +284,20 @@ impl Screen for Search {
                     self.results(cx, all, res.error());
                     return;
                 }
-                for t in arr(&res.json, "svt") {
-                    all.push(browse::svt_card(cx, t, true));
-                }
+                // Films and shows first, SVT Play after (like the web app). SVT's search is loose ("true" brings
+                // 36 Swedish programmes), so a TV not in Swedish only gets the SVT titles that really match, a few.
                 for t in arr(&res.json, "results") {
                     all.push(browse::title_card(cx, t));
+                }
+                let swedish = crate::platform::swedish();
+                let q = search_key(&query);
+                let mut svt = 0;
+                for t in arr(&res.json, "svt") {
+                    if !swedish && (svt >= 6 || !search_key(s(t, "title")).contains(&q)) {
+                        continue;
+                    }
+                    svt += 1;
+                    all.push(browse::svt_card(cx, t, true));
                 }
                 let label = if all.is_empty() { t!("Nothing found for “{0}”", query) } else { t!("Results for “{0}”", query) };
                 self.results(cx, all, label);

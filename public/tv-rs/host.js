@@ -398,16 +398,28 @@
         // A picture an <img> once loaded (the old JS TV app) sits in the WebView's cache without CORS headers: TMDB
         // only sends them when asked and doesn't Vary on Origin, so that copy fails this fetch. Then fetch it again
         // past the cache, which also stores a copy with the headers for next time.
+        // Only six pictures load at once (img.rs), so a connection that stalls must not hold its slot for good:
+        // each try gets 15 s, then it counts as failed.
         function get(cache) {
-          return fetch(url, { credentials: 'omit', headers: headers, cache: cache }).then(function (r) {
+          var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+          var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+          var done = function (x) { clearTimeout(timer); return x; };
+          var p = fetch(url, { credentials: 'omit', headers: headers, cache: cache, signal: ctrl ? ctrl.signal : undefined }).then(function (r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.blob();
           });
+          if (!ctrl) p = Promise.race([p, new Promise(function (ok, bad) { setTimeout(function () { bad(new Error('timeout')); }, 15000); })]);
+          return p.then(done, function (err) { done(); throw err; });
         }
-        get('default').catch(function (err) {
-          if (!loading[id] || /^HTTP /.test(err && err.message)) throw err;
-          return get('reload');
-        }).then(decode).then(guard(function (pic) {
+        // A dropped connection or a busy CDN (5xx, 429) gets two more tries, a moment apart; a 404 doesn't.
+        function retry(n, err) {
+          var m = /^HTTP (\d+)/.exec(err && err.message);
+          if (!loading[id] || n >= 2 || (m && !/^(5\d\d|429|408)$/.test(m[1]))) throw err;
+          return new Promise(function (ok) { setTimeout(ok, 1500 * (n + 1)); }).then(function () {
+            return get('reload').catch(function (e) { return retry(n + 1, e); });
+          });
+        }
+        get('default').catch(function (err) { return retry(0, err); }).then(decode).then(guard(function (pic) {
           if (!loading[id]) { if (pic.close) pic.close(); return; }
           delete loading[id];
           var t = newTexture();

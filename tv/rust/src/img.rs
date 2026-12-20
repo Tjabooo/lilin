@@ -20,6 +20,10 @@ struct Pic {
     h: f32,
     ready_at: f64,
     used: u64,
+    /// Failed loads so far, and when the last one failed: a picture that failed once (a slow or dropped
+    /// connection) is asked for again a little later instead of staying blank for good.
+    tries: u8,
+    failed_at: f64,
 }
 
 pub struct Images {
@@ -44,6 +48,9 @@ pub struct Got {
 const MAX_INFLIGHT: u32 = 6;
 const BUDGET: f64 = 110.0 * 1024.0 * 1024.0;
 const FADE_MS: f64 = 260.0;
+/// Loads before a picture counts as broken; the wait before another try grows with each one.
+const TRIES: u8 = 4;
+const RETRY_MS: f64 = 4000.0;
 
 fn key(url: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -75,12 +82,16 @@ impl Images {
                     }
                     return Some(Got { id: p.id, w: p.w, h: p.h, fade });
                 }
+                if p.st == St::Failed && p.tries < TRIES && now - p.failed_at > RETRY_MS * p.tries as f64 {
+                    p.st = St::Queued;
+                    self.queue.push(k);
+                }
                 None
             }
             None => {
                 let id = self.next;
                 self.next += 1;
-                self.pics.insert(k, Pic { id, url: String::from(url), st: St::Queued, w: 0.0, h: 0.0, ready_at: 0.0, used: frame });
+                self.pics.insert(k, Pic { id, url: String::from(url), st: St::Queued, w: 0.0, h: 0.0, ready_at: 0.0, used: frame, tries: 0, failed_at: 0.0 });
                 self.ids.insert(id, k);
                 self.queue.push(k);
                 None
@@ -89,7 +100,7 @@ impl Images {
     }
     /// Is it known to be broken (so a placeholder can say so instead of waiting)?
     pub fn failed(&self, url: &str) -> bool {
-        self.pics.get(&key(url)).map(|p| p.st == St::Failed).unwrap_or(false)
+        self.pics.get(&key(url)).map(|p| p.st == St::Failed && p.tries >= TRIES).unwrap_or(false)
     }
     /// Asks for what was wanted this frame, newest wishes first; wishes nobody drew lately are dropped.
     pub fn pump(&mut self) {
@@ -135,6 +146,8 @@ impl Images {
                 self.bytes += (w * h * 4.0) as f64;
             } else {
                 p.st = St::Failed;
+                p.tries = p.tries.saturating_add(1);
+                p.failed_at = now;
             }
         }
     }

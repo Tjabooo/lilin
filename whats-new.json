@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-21-tv",
+  "date": "2026-12-21",
+  "title": "The TV app",
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Smaller fixes in the TV app",
+      "text": "Posters that are slow to load no longer stay blank: the TV app tries them again instead of giving up. Search on the TV now shows films and shows first, with SVT Play titles after them, and a TV that isn’t set to Swedish only gets the SVT titles that really match what you typed."
+    }
+  ]
+},
+{
   "id": "2026-12-20-books",
   "push": false,
   "date": "2026-12-20",
