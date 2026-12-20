@@ -20,7 +20,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in Comics",
-      "text": "If a page address has changed, Lilin tries the new address before giving up. Opening several pages at once now needs only one chapter lookup."
+      "text": "If a page address has changed, Lilin tries the new address before giving up. Opening several pages at once now needs only one chapter lookup. The Comics page also opens faster when one source is slow, and its loading placeholder no longer squeezes into a thin strip."
     }
   ]
 },

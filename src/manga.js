@@ -20,6 +20,7 @@ import { cleanBlurb, goodBlurb, mangaUpdatesBlurb, mangaDex, kitsuBlurb } from '
 const MIN = 60000;
 const DAY_MS = 86400000;
 const HOUR = 60 * MIN;
+const HOME_WAIT_MS = 4000;       // longest the Comics front page waits on any one source
 const LIST_TTL = 20 * MIN;       // a source's Latest/Popular page
 const SEARCH_TTL = 10 * MIN;
 const DETAILS_TTL = 12 * HOUR;   // a series' description, genres, status
@@ -466,10 +467,19 @@ export async function home(user, sourceId = null) {
   const all = await sources();
   if (!all.length) return { sources: [], latest: [], popular: [], down: [], shelf: await shelf(user), empty: true };
   const picked = sourceId ? all.filter((s) => s.id === String(sourceId)) : all;
+  // One slow source mustn't hold the page (Oliver 12-20: Weeb Central's Popular took 18 s after a restart and Comics
+  // sat on its skeleton). A list that misses the deadline is left out of this answer and keeps loading into the cache;
+  // `slow` tells the page to ask again shortly, when it's there.
+  const slow = new Set();
+  const inTime = (s, p) => {
+    let timer;
+    const late = new Promise((ok) => { timer = setTimeout(() => { slow.add(s.name); ok({ items: [] }); }, HOME_WAIT_MS); });
+    return Promise.race([p, late]).finally(() => clearTimeout(timer));
+  };
   const results = await Promise.all(picked.map(async (s) => {
     const [latest, popular] = await Promise.all([
-      s.latest ? listing(s.id, 'LATEST').catch((e) => ({ items: [], error: e.message })) : { items: [] },
-      listing(s.id, 'POPULAR').catch((e) => ({ items: [], error: e.message })),
+      s.latest ? inTime(s, listing(s.id, 'LATEST').catch((e) => ({ items: [], error: e.message }))) : { items: [] },
+      inTime(s, listing(s.id, 'POPULAR').catch((e) => ({ items: [], error: e.message }))),
     ]);
     return { s, latest: latest.items.map((m) => card(m, s)), popular: popular.items.map((m) => card(m, s)), down: Boolean(latest.error && popular.error) };
   }));
@@ -478,7 +488,7 @@ export async function home(user, sourceId = null) {
   const popular = roundRobin(results.map((r) => r.popular.filter((m) => !gone.has(m.id))), 100);
   warm(latest.map((m) => m.id));
   warm(popular.map((m) => m.id), { chapters: false });
-  return { sources: all, latest, popular, down: results.filter((r) => r.down).map((r) => r.s.name), shelf: await shelf(user) };
+  return { sources: all, latest, popular, down: results.filter((r) => r.down).map((r) => r.s.name), slow: [...slow], shelf: await shelf(user) };
 }
 
 // Continue reading + Following, for the top of the Read tab.

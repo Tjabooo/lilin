@@ -321,7 +321,9 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       if (changed) { if (active && !query) render(); else stale = true; }
       // Chapters and types fill in on the server over the first minute or so: look again a few times meanwhile.
       const pending = data && (data.latest.some((m) => m.recent.length < 2) || unsure(data.latest) + unsure(data.popular) > 0);
-      if (active && pending && fills < 12 && quiet < 3) { fills++; setTimeout(() => { if (active && !query) load(true); }, 8000); }
+      // A source that missed the server's deadline (data.slow) is still loading there: ask again soon for its rows.
+      const late = Boolean(data?.slow?.length);
+      if (active && (pending || late) && fills < 12 && (quiet < 3 || late)) { fills++; setTimeout(() => { if (active && !query) load(true); }, late ? 2000 : 8000); }
     })();
     return loading;
   }
@@ -1591,8 +1593,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           chartName(s, d) ? h('p', { class: 'mg-s-aka' }, T('Called {0} on {1}', d.series.title, d.series.source)) : null,
           d && (d.series.author || d.series.artist) ? h('p', { class: 'mg-s-by' }, samePeople([d.series.author, d.series.artist].filter(Boolean).map(personName)).join(' · ')) : null,
           // Loading: hold the writer and ★ lines' places so the title doesn't jump when they arrive (ebi 12-17 recording).
-          !d && !s.error ? h('p', { class: 'mg-s-by mg-skel', 'aria-hidden': 'true' }, '\u00a0') : null,
-          !d && !s.error && !(score || year) ? h('p', { class: 'mg-s-meta mg-skel short', 'aria-hidden': 'true' }, '\u00a0') : null,
+          !d && !s.error ? h('p', { class: 'mg-s-by mg-skel-line', 'aria-hidden': 'true' }, '\u00a0') : null,
+          !d && !s.error && !(score || year) ? h('p', { class: 'mg-s-meta mg-skel-line short', 'aria-hidden': 'true' }, '\u00a0') : null,
           score || year ? h('p', { class: 'mg-s-meta' },
             score ? h('span', { class: 'mg-s-score', title: score.votes ? T('{0} from {1} ratings', score.value, score.votes) : null }, '★ ', score.value) : null,
             year ? h('span', {}, year) : null) : null),

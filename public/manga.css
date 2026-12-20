@@ -953,10 +953,11 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 
 /* ---- who else reads it ---- */
 .mg-readers { display: grid; gap: var(--s2); }
-.mg-skel { width: 9em; max-width: 60%; color: transparent; border-radius: 4px; background: color-mix(in srgb, var(--paper) 9%, transparent); animation: mg-skel 1.4s ease-in-out infinite alternate; }
-.mg-skel.short { width: 5.5em; }
+/* a text line still loading (not .mg-skel: that's the whole page's skeleton, which this squashed to 9em, 12-20) */
+.mg-skel-line { width: 9em; max-width: 60%; color: transparent; border-radius: 4px; background: color-mix(in srgb, var(--paper) 9%, transparent); animation: mg-skel 1.4s ease-in-out infinite alternate; }
+.mg-skel-line.short { width: 5.5em; }
 @keyframes mg-skel { to { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .mg-skel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mg-skel-line { animation: none; } }
 .mg-readers-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .mg-readers-list li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; min-width: 0; }
 .mg-readers-list li > b { flex: 0 1 auto; }
