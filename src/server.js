@@ -4358,7 +4358,7 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     const episodes = Array.from({ length: FOLLOW_EPISODES }, (_, i) => c.episode + 1 + i);
     // A first watch that got 4K (a sharp screen asked for it): the next episodes come in the same quality, not the
     // background 1080p (12-20: a 4K viewer's E04-E06 came as a 1080p pack, and the player took its E03 as well).
-    const pickQuality = parseName(c.name, { file: false }).quality;
+    const pickQuality = parseName(c.sharpName || c.name, { file: false }).quality; // sharpName: a 4K that gave way to a 1080p
     const sharp = ['2160p', '1440p'].includes(pickQuality) ? { screen: 'uhd', prefer: pickQuality } : {};
     await startSmartFor(user, { type: 'tv', tmdbId: show.id, season: c.season, episodes, range: true, ...sharp },
       { background: true, onAdded: addFollowUp });

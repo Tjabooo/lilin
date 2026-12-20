@@ -405,3 +405,13 @@ test('race: a spare that can’t keep up either makes way for the next one while
   assert.deepEqual(raceStep(c, T0 + 30_000 + SPARE_TRIAL), { start: 'b', stop: 'a' });
   assert.deepEqual(raceStep(c, T0 + RACE_MAX), { settle: true }, 'out of time: settles');
 });
+
+test('race: a 4K pick that gave way to a 1080p one still sets the quality of the next episodes', async () => {
+  const cs = new ColdStarts({ swap: async () => true, removeSpare: async () => {}, fakeFound: async () => {}, partial: { drop: async () => {} } });
+  const c = pick({ hash: 'uhd', name: 'Show.S02E03.2160p.WEB.H265-GRP', fileIndex: null, swaps: 0, spares: [] });
+  const hd = spare({ hash: 'hd', name: 'Show.S02E03.1080p.WEB.H264-GRP', running: true, startedAt: T0 });
+  c.spares.push(hd);
+  await cs.swapTo(c, hd, 'keeps up');
+  assert.equal(c.name, 'Show.S02E03.1080p.WEB.H264-GRP');
+  assert.equal(c.sharpName, 'Show.S02E03.2160p.WEB.H265-GRP');
+});

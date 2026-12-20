@@ -328,6 +328,8 @@ export class ColdStarts {
     if (was.fake) await this.deps.fakeFound(c, was.hash, oldT?.name || was.name, was.fake, { primary: true });
     if (was.fileIndex != null) await this.deps.partial.drop(`${was.hash}-${was.fileIndex}`);
     c.spares = c.spares.filter((s) => s !== spare);
+    // The sharp copy that gave way: the next episodes still come in its quality (server.js followUp), downloaded ahead.
+    if (why === 'keeps up' && aboveHd(was.name)) c.sharpName ||= was.name;
     Object.assign(c, { hash: spare.hash, name: spare.name, metaAt: spare.metaAt, fake: false, fileIndex: spare.fileIndex, rate: spare.rate || 0,
       orderRate: spare.orderRate, samples: spare.samples || 0, swaps: c.swaps + 1, watching: false, edge: null, kicks: 0,
       pack: Boolean(spare.pack), prepared: Boolean(spare.prepared), missing: false });
