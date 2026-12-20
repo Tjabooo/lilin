@@ -571,7 +571,8 @@ export class PhoneStreams {
       }
       if (s.next === n) {
         s.error = s.copy ? 'The server couldn’t stream this video.' : 'The server couldn’t make a phone-quality version of this video.';
-        if (s.copy) console.warn(`[phone] ${s.label}: ffmpeg failed (${err.trim().split(/\r?\n/).pop()?.slice(0, 160) || code})`);
+        // Every kind, not just "copy" (12-21: a TV stuck at 0:00 on a Play now episode left nothing in the log).
+        console.warn(`[phone] ${s.label}${s.copy ? '' : ' (live encode)'}: ffmpeg failed (${err.trim().split(/\r?\n/).pop()?.slice(0, 160) || code})`);
       }
     });
   }
