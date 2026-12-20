@@ -118,6 +118,12 @@ test('viewing as someone is read-only for them, from start to stop', { timeout: 
 
     // ---- everything that changes something, fired while viewing ----
     await new Promise((r) => setTimeout(r, 300)); // let any write from the setup above land
+    // Model an installed library. The first background claimFiles round can
+    // otherwise write its one-time marker halfway through slower test runs.
+    // Seed only this fixture and still compare the entire meta table below.
+    const fixture = new DatabaseSync(path.join(app, '.lilin.db'));
+    try { fixture.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('migrated', '1')"); }
+    finally { fixture.close(); }
     const before = { db: dump(), activity: fileText('.lilin-activity.jsonl'), playing: fileText('.lilin-now-playing.json') };
     const lastSeenBefore = (await ok('GET', '/api/activity')).data.people.find((p) => p.user === EBI)?.at;
     assert.ok(lastSeenBefore, 'she has been seen (by herself)');
