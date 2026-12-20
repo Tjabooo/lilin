@@ -6844,6 +6844,23 @@ function setHlsSource(hls, url, session, onMetadata) {
   hls.attachMedia(video);
 }
 
+// startLoad resumes segment downloads. It cannot recover an initial manifest that never loaded.
+// Once hls.js has exhausted its own playlist retries, let the player reconnect or roll back the swap.
+function watchStreamErrors(Hls, hls, session) {
+  let recoveries = 0;
+  hls.on(Hls.Events.ERROR, (_, data) => {
+    if (!data.fatal || current !== session || session.hlsPlayer !== hls || session.abort.signal.aborted) return;
+    const details = Hls.ErrorDetails;
+    const manifestFailed = data.details && [details.MANIFEST_LOAD_ERROR, details.MANIFEST_LOAD_TIMEOUT,
+      details.MANIFEST_PARSING_ERROR, details.MANIFEST_INCOMPATIBLE_CODECS_ERROR].includes(data.details);
+    if (!manifestFailed && recoveries++ < 3) {
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) return hls.startLoad();
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) return hls.recoverMediaError();
+    }
+    video.dispatchEvent(new CustomEvent('error', { detail: { hls } }));
+  });
+}
+
 function capturePlayback(session = current) {
   if (!session?.ready && session?.sourceSnapshot) return { ...session.sourceSnapshot };
   return { url: video.currentSrc || video.src, time: video.currentTime || 0, playing: !video.paused && !video.ended,
@@ -6900,13 +6917,7 @@ async function attachBridge(session, url, onMetadata, valid = () => true) {
     const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 60 });
     session.bridge = { url, hls, track: null };
     session.hlsPlayer = hls;
-    let recoveries = 0;
-    hls.on(Hls.Events.ERROR, (_, data) => {
-      if (!data.fatal || session.bridge?.hls !== hls) return;
-      if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-      else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-      else if (current === session && session.hlsPlayer === hls) video.dispatchEvent(new CustomEvent('error', { detail: { hls } }));
-    });
+    watchStreamErrors(Hls, hls, session);
     setHlsSource(hls, url, session, onMetadata);
     return true;
   }
@@ -6931,13 +6942,7 @@ async function attachStream(session, url, onMetadata, f) {
   const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 60 });
   session.hlsPlayer = hls;
   session.abort.signal.addEventListener('abort', () => { try { hls.destroy(); } catch { /* gone */ } }, { once: true });
-  let recoveries = 0;
-  hls.on(Hls.Events.ERROR, (_, data) => {
-    if (!data.fatal || session.hlsPlayer !== hls) return;
-    if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-    else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-    else if (current === session && session.hlsPlayer === hls) video.dispatchEvent(new CustomEvent('error', { detail: { hls } }));
-  });
+  watchStreamErrors(Hls, hls, session);
   setHlsSource(hls, url, session, onMetadata);
 }
 // A quality switch (the Quality menu, a room step-down) at the same spot. A live stream goes through hls.js where the
@@ -6958,13 +6963,7 @@ async function swapQualitySource(session, link, onReady) {
   const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 60 });
   session.hlsPlayer = hls;
   session.abort.signal.addEventListener('abort', () => { try { hls.destroy(); } catch { /* gone */ } }, { once: true });
-  let recoveries = 0;
-  hls.on(Hls.Events.ERROR, (_, data) => {
-    if (!data.fatal || session.hlsPlayer !== hls) return;
-    if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-    else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-    else if (current === session && session.hlsPlayer === hls) video.dispatchEvent(new CustomEvent('error', { detail: { hls } }));
-  });
+  watchStreamErrors(Hls, hls, session);
   setHlsSource(hls, link.url, session, done);
 }
 // A destroyed hls.js player revokes its blob. Reopen its playlist to recover the previous audio.
@@ -7880,13 +7879,7 @@ async function attachLiveAudio(session, url, onMetadata, valid) {
   const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 60 });
   session.hlsPlayer = hls;
   session.abort.signal.addEventListener('abort', () => { try { hls.destroy(); } catch { /* gone */ } }, { once: true });
-  let recoveries = 0;
-  hls.on(Hls.Events.ERROR, (_, data) => {
-    if (!data.fatal || session.hlsPlayer !== hls) return;
-    if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-    else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-    else if (current === session && session.hlsPlayer === hls) video.dispatchEvent(new CustomEvent('error', { detail: { hls } }));
-  });
+  watchStreamErrors(Hls, hls, session);
   setHlsSource(hls, url, session, onMetadata);
   return true;
 }

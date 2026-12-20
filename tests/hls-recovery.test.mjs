@@ -18,6 +18,8 @@ async function player(url) {
     static isSupported() { return true; }
     static Events = { ERROR: 'error' };
     static ErrorTypes = { NETWORK_ERROR: 'network', MEDIA_ERROR: 'media' };
+    static ErrorDetails = { MANIFEST_LOAD_ERROR: 'manifestLoadError', MANIFEST_LOAD_TIMEOUT: 'manifestLoadTimeOut',
+      MANIFEST_PARSING_ERROR: 'manifestParsingError', MANIFEST_INCOMPATIBLE_CODECS_ERROR: 'manifestIncompatibleCodecsError' };
     on(_, cb) { this.error = cb; }
     loadSource() {}
     attachMedia() {}
@@ -35,6 +37,17 @@ async function player(url) {
   video.dispatchEvent(new Event('loadedmetadata'));
   return { ctx, session, video, recover };
 }
+
+test('fatal manifest failures reach player recovery even before the first frame', async () => {
+  for (const details of ['manifestLoadError', 'manifestLoadTimeOut', 'manifestParsingError', 'manifestIncompatibleCodecsError']) {
+    const { session, recover } = await player('/test/index.m3u8');
+    session.ready = false;
+    const hls = session.hlsPlayer;
+    hls.error(null, { fatal: true, type: 'network', details });
+    assert.deepEqual(recover, ['retry'], details);
+    assert.equal(hls.retries, undefined);
+  }
+});
 
 test('resume renews an expired hls.js playlist once at the saved second, outside rooms', async () => {
   const { ctx, video, recover } = await player('/play/lib/id/phonehd/1000000000/sig/index.m3u8');

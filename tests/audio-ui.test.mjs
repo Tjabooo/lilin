@@ -92,16 +92,46 @@ function liveAudioHarness() {
   const h = harness({ request: () => ({ ...ready(3), url: '/new/index.m3u8', ext: 'm3u8', quality: 'hd' }) });
   const loads = [];
   h.context.playsHls = () => false;
+  h.context.CustomEvent = CustomEvent;
+  h.video.dispatchEvent = event => h.video.dispatch(event.type, { detail: event.detail });
   h.context.loadHls = async () => class Hls {
     static isSupported() { return true; }
     static Events = { ERROR: 'error' };
-    on() {}
+    static ErrorTypes = { NETWORK_ERROR: 'network', MEDIA_ERROR: 'media' };
+    static ErrorDetails = { MANIFEST_LOAD_ERROR: 'manifestLoadError' };
+    on(_, cb) { this.error = cb; }
+    startLoad() { this.retries = (this.retries || 0) + 1; }
     loadSource(url) { loads.push(url); }
     attachMedia(v) { v.src = 'blob:fixture-' + loads.length; }
     destroy() {}
   };
   return { ...h, loads };
 }
+
+test('a missing audio playlist rolls back before the swap timeout and ignores late errors', async () => {
+  const h = liveAudioHarness();
+  Object.assign(h.current, { quality: 'copy', hlsPlayer: { destroy() {} }, hlsSourceUrl: '/prior/index.m3u8', sourceUrl: null });
+  const change = h.run('selectAudioTrack(3)');
+  await flush();
+  const failed = h.current.hlsPlayer;
+  const error = { type: 'network', details: 'manifestLoadError', response: { code: 404 } };
+  failed.error(null, { ...error, fatal: false });
+  assert.ok(h.current.audio.swap);
+  failed.error(null, { ...error, fatal: true });
+  await flush();
+  assert.deepEqual(h.loads, ['/new/index.m3u8', '/prior/index.m3u8']);
+  assert.equal(failed.retries, undefined);
+  await change;
+  h.metadata(); h.canplay();
+  failed.error(null, { ...error, fatal: true });
+  h.tick(15000);
+  await flush();
+  assert.equal(h.loads.length, 2);
+  assert.equal(h.current.quality, 'copy');
+  assert.equal(h.current.audio.actual, 1);
+  assert.equal(h.video.currentTime, 17);
+  assert.equal(h.video.paused, false);
+});
 
 test('a failed live audio switch restores the signed playlist, quality and position', async () => {
   const h = liveAudioHarness();
