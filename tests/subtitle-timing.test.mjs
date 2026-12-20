@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bitmapCues, retime, shiftAt, solve } from '../src/subsync.js';
+import { bitmapCues, parseCues, retime, shiftAt, solve } from '../src/subsync.js';
 import { selectSubtitle } from '../src/subtitles.js';
 
 test('bitmap subtitle pictures have usable display times even with indefinite duration', () => {
@@ -80,6 +80,22 @@ const track = (cues) => {
   return { step: 0.01, values: v.map((x) => x - mean) };
 };
 const placed = (r, cues) => cues.map((c) => c.start * r.ratio + shiftAt(r.sections, c.start));
+
+test('early and late SRT tracks stay aligned after parsing, correction and serialization', t => {
+  const truth = dialogue(12);
+  const stamp = seconds => new Date(Math.round(seconds * 1000)).toISOString().slice(11, 23).replace('.', ',');
+  for (const delay of [-1.75, 2.4]) {
+    const text = truth.map(({ start, end }, i) =>
+      `${i + 1}\n${stamp(start + delay)} --> ${stamp(end + delay)}\nTest line ${i + 1}\n`).join('\n');
+    const result = solve(parseCues(text), track(truth));
+    assert.ok(result.confident);
+    const fixed = parseCues(retime(text, result.ratio, result.offset, result.sections));
+    assert.equal(fixed.length, truth.length);
+    const worst = Math.max(...fixed.flatMap((c, i) => [Math.abs(c.start - truth[i].start), Math.abs(c.end - truth[i].end)]));
+    t.diagnostic(`${truth.length} cues at ${delay}s, largest residual ${(worst * 1000).toFixed(2)} ms`);
+    assert.ok(worst < 0.02);
+  }
+});
 
 test('a plain offset is found as a single part', () => {
   const truth = dialogue(20);
