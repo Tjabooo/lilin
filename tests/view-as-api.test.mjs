@@ -55,13 +55,15 @@ test('viewing as someone is read-only for them, from start to stop', { timeout: 
   };
   // Lookups shared by everyone, no person in them (Books cover art, comics' year/score and kind): cache like TMDB's.
   const SHARED_CACHES = new Set(['book_art', 'book_blurb', 'book_catalogue', 'book_writers', 'manga_facts', 'manga_kind']); // lookups shared by everyone, not hers
+  // The hourly drive-usage sample (first one 15 s after start-up) is the server's own reading, not hers; slow CI runners reach it mid-test.
+  const SERVER_OWN = new Set(['disk_usage']);
   // Everything in the accounts database, table by table.
   const dump = () => {
     const db = new DatabaseSync(path.join(app, '.lilin.db'), { readOnly: true });
     try {
       const out = {};
       for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()) {
-        if (SHARED_CACHES.has(name)) continue;
+        if (SHARED_CACHES.has(name) || SERVER_OWN.has(name)) continue;
         const rows = db.prepare(`SELECT * FROM "${name}"`).all().map((row) => JSON.stringify(row)).sort();
         if (rows.length) out[name] = rows; // a table some page creates empty on first use (book_blurb) holds nothing of hers
       }
