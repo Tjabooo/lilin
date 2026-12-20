@@ -51,6 +51,14 @@ export function progressLine(status) {
   return eta ? T('{0}% downloaded · about {1} left', pct, eta) : T('{0}% downloaded · waiting for sources', pct);
 }
 
+// Just the time left, for the buffering popup's readout (its percentage is shown beside it).
+export function etaLine(status) {
+  if (status?.paused) return T('Paused');
+  if (Number.isFinite(status?.eta) && status.eta < 60) return T('{0} left', T('{0} s', Math.max(1, Math.round(status.eta))));
+  const eta = fmtEta(status?.eta);
+  return eta ? T('{0} left', eta) : progressLine(status);
+}
+
 // Before playback starts: progress toward the start it needs (not the whole file).
 export function startLine(status) {
   if (status?.paused) return T('download paused');
@@ -71,11 +79,11 @@ export function clock(seconds) {
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
-export function wavePath(wavelength, amp = 7, width = 480, mid = 13) {
-  const half = wavelength / 2;
-  let d = `M0 ${mid} q${half / 2} ${-amp} ${half} 0`;
-  for (let x = half; x < width; x += half) d += ` t${half} 0`;
-  return d;
+// A smooth sine trace one period wider on each side than the 600-wide box, so sliding it by one period loops.
+export function wavePath(period, amp, mid = 60, width = 600) {
+  const pts = [];
+  for (let x = -period; x <= width + period; x += 5) pts.push(`${x} ${(mid - amp * Math.sin((x / period) * Math.PI * 2)).toFixed(1)}`);
+  return `M${pts.join(' L')}`;
 }
 
 let hlsLoading = null;
@@ -174,6 +182,7 @@ export async function playPartial(session, ctx) {
     $('#part-popup-progress').textContent = progressLine(status);
     $('#pps-at').textContent = clock(video.currentTime);
     $('#pps-pct').textContent = `${pct}%`;
+    $('#pps-eta').textContent = etaLine(status);
   };
   const showBufferPopup = () => {
     if (!ctx.isCurrent(session) || popupKind || room()) return;
@@ -194,7 +203,7 @@ export async function playPartial(session, ctx) {
     $('#pps-you-label').textContent = T('You');
     $('#pps-dl-label').textContent = T('Downloaded');
     const waves = popup.querySelectorAll('.pps-w');
-    if (waves.length === 2 && !waves[0].getAttribute('d')) { waves[0].setAttribute('d', wavePath(40)); waves[1].setAttribute('d', wavePath(56, 5)); }
+    if (waves.length === 2 && !waves[0].getAttribute('d')) { waves[0].setAttribute('d', wavePath(150, 34)); waves[1].setAttribute('d', wavePath(96, 24)); }
     paintSync(session.part);
     const primary = $('#part-popup-primary'), secondary = $('#part-popup-secondary');
     primary.textContent = T('Keep waiting');
