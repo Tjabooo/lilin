@@ -82,3 +82,30 @@ test('a worker booting with the limits on keeps them through the start-up grace'
   assert.ok(!q.calls.some((c) => c.startsWith('POST')));
   g.stop();
 });
+
+// floreo 2026-12-20: the global alternative limit (5 MB/s, left over from a manual throttle) capped the Dune
+// download she was watching as it came in → 57 s start and two stalls.
+test('someone watching a download as it comes in: limits stay off, and come off if ours', async () => {
+  process.env.PLAYBACK_IDLE_SECONDS = '60';
+  let streaming = true;
+  const q = fakeQbit(false);
+  const g = startPlaybackGuard({ watching: () => true, streamingDownload: () => streaming, qbit: q.qbit, startGraceMs: 0, log: () => {} });
+  await g.round();
+  assert.equal(q.alt(), false, 'never turned on while a download is watched');
+  streaming = false;
+  await g.round();
+  assert.equal(q.alt(), true, 'library playback still gets them');
+  streaming = true;
+  await g.round();
+  assert.equal(q.alt(), false, 'ours come off once a download is watched');
+  g.stop();
+  delete process.env.PLAYBACK_IDLE_SECONDS;
+});
+
+test('limits turned on by hand stay on even while a download is watched', async () => {
+  const q = fakeQbit(true);
+  const g = startPlaybackGuard({ watching: () => true, streamingDownload: () => true, qbit: q.qbit, startGraceMs: 0, log: () => {} });
+  await g.round();
+  assert.equal(q.alt(), true);
+  g.stop();
+});

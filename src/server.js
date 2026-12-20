@@ -414,6 +414,8 @@ load.initLoad({
 raiseServer();
 startPlaybackGuard({
   watching: () => load.watching() || activity.anyonePlaying(), // a live update: the video may still come from the old worker
+  // someone watching a torrent while it downloads: global limits would cap that torrent too
+  streamingDownload: () => [...partialStreams.entries.values()].some((e) => e.opened && Date.now() - e.last < 60_000 && !partialStreams.status(e).done),
   qbit: QBIT_URL ? (endpoint, init) => qbitRequest(endpoint, init) : null,
   stateFile: path.join(DATA_DIR, '.lilin-playback.json'),
 });
