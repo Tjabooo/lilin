@@ -634,3 +634,34 @@ test('part aliases (a spare swapped in) survive a reload', async (t) => {
   const later = new PartMemory(memFile, { now: () => Date.now() + 13 * 3600_000 });
   assert.equal(later.alias(`${'b'.repeat(40)}-0`), null);
 });
+
+test('Play Now returns a fast probe with buffered data in the first open response', async (t) => {
+  const r = rig(t);
+  r.setStates(new Array(8).fill(2));
+  let probes = 0;
+  const streams = await r.make('/sample.mkv', { probe: async () => {
+    probes++;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    return { duration: 60, bitrate: 1000, height: 720 };
+  } });
+  const result = await streams.open('a'.repeat(40) + '-0');
+  assert.equal(result.ready, true, 'avoid waiting for the next 1500 ms player poll');
+  assert.equal(probes, 1);
+});
+
+test('Play Now waits only once for a slow probe and never bypasses the verified lead', { timeout: 3000 }, async (t) => {
+  const r = rig(t);
+  r.setStates(new Array(8).fill(2));
+  let probes = 0, release;
+  const streams = await r.make('/sample.mkv', { probe: () => {
+    probes++;
+    return new Promise((resolve) => { release = resolve; });
+  } });
+  const id = 'a'.repeat(40) + '-0';
+  assert.equal((await streams.open(id)).ready, false);
+  assert.equal((await streams.open(id)).ready, false);
+  assert.equal(probes, 1);
+  release({ duration: 60, bitrate: 1000, height: 720 });
+  await streams.entries.get(id).probing;
+  assert.equal((await streams.open(id)).ready, true);
+});

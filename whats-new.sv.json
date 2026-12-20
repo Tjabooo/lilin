@@ -5,6 +5,10 @@
       "Fewer interruptions when the server is busy": {
         "title": "Färre avbrott när servern är upptagen",
         "text": "När flera tittar samtidigt kan Lilin vänta med att förbereda mer video så att ingen annans uppspelning avbryts."
+      },
+      "Play Now starts sooner": {
+        "title": "Spela nu startar snabbare",
+        "text": "Om början redan har laddats ner kan uppspelningen starta så snart Lilin har kontrollerat videon."
       }
     }
   },

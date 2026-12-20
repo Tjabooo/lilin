@@ -33,6 +33,7 @@ const START_GOAL_SECONDS = 45;   // start with this much when the download bring
 const START_GRACE_MS = 20_000;   // how long to wait for the goal after having the minimum
 const EARLIER_LEFT_BYTES = 256 * 1024 * 1024; // extras before the video in a pack: not worth reordering for
 const MIN_START_BYTES = 8 * 1024 * 1024;
+const QUICK_PROBE_MS = 250;      // shorter than the player's 1.5 s wait between open requests
 const PROBE_MS = 10 * 60_000;    // reading the start and end of the file can wait for the download
 const MAX_PROBE_FAILURES = 2;
 const SHORT_READ_MS = 30_000;    // a verified piece that isn't readable yet (still being written)
@@ -577,6 +578,15 @@ export class PartialStreams {
     // The first time, give playhead a moment to start, so the probe (start and end of the file) reads through it.
     if (!e.info && !e.probing && e.assisting) await Promise.race([e.assisting, sleep(ASSIST_WAIT_MS)]);
     await this.startProbe(e);
+    // When the start is already here, a short metadata read can finish before this response.
+    // Wait just once per probe. Slow or incomplete downloads still get progress immediately
+    // on subsequent polls, and checkStart remains the only gate for the actual lead.
+    if (e.probing && e.waitedProbe !== e.probing && this.readable(e, 0) >= Math.min(e.size, MIN_START_BYTES)) {
+      e.waitedProbe = e.probing;
+      const timer = new AbortController();
+      try { await Promise.race([e.probing, sleep(QUICK_PROBE_MS, timer.signal)]); }
+      finally { timer.abort(); }
+    }
     this.checkStart(e);
     return { ready: Boolean(e.info) && e.started, entry: e };
   }
