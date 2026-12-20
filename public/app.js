@@ -6728,6 +6728,7 @@ function setPlayerSource(url, session, onMetadata) {
   if (current !== session) return;
   if (sourceMetadataHandler) video.removeEventListener('loadedmetadata', sourceMetadataHandler);
   session.ready = false;
+  session.hlsSourceUrl = null;
   const expected = session.sourceUrl = new URL(url, location.href).href;
   const handler = () => {
     if (sourceMetadataHandler !== handler || current !== session || video.currentSrc !== expected || video.readyState < 1) return;
@@ -6750,6 +6751,7 @@ function setHlsSource(hls, url, session, onMetadata) {
   if (sourceMetadataHandler) video.removeEventListener('loadedmetadata', sourceMetadataHandler);
   session.ready = false;
   session.sourceUrl = null;
+  session.hlsSourceUrl = url; // currentSrc is a blob, keep the signed playlist for renewal
   const handler = () => {
     if (sourceMetadataHandler !== handler || current !== session || video.readyState < 1) return;
     video.removeEventListener('loadedmetadata', handler);
@@ -6824,7 +6826,7 @@ async function attachBridge(session, url, onMetadata) {
       if (!data.fatal || session.bridge?.hls !== hls) return;
       if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
       else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-      else video.dispatchEvent(new Event('error'));
+      else if (current === session && session.hlsPlayer === hls) video.dispatchEvent(new CustomEvent('error', { detail: { hls } }));
     });
     setHlsSource(hls, url, session, onMetadata);
     return true;
@@ -6855,7 +6857,7 @@ async function attachStream(session, url, onMetadata, f) {
     if (!data.fatal || session.hlsPlayer !== hls) return;
     if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
     else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-    else video.dispatchEvent(new Event('error'));
+    else if (current === session && session.hlsPlayer === hls) video.dispatchEvent(new CustomEvent('error', { detail: { hls } }));
   });
   setHlsSource(hls, url, session, onMetadata);
 }
@@ -6882,7 +6884,7 @@ async function swapQualitySource(session, link, onReady) {
     if (!data.fatal || session.hlsPlayer !== hls) return;
     if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
     else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-    else video.dispatchEvent(new Event('error'));
+    else if (current === session && session.hlsPlayer === hls) video.dispatchEvent(new CustomEvent('error', { detail: { hls } }));
   });
   setHlsSource(hls, link.url, session, done);
 }
@@ -7790,7 +7792,7 @@ async function attachLiveAudio(session, url, onMetadata) {
     if (!data.fatal || session.hlsPlayer !== hls) return;
     if (recoveries++ < 3 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
     else if (recoveries < 4 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-    else video.dispatchEvent(new Event('error'));
+    else if (current === session && session.hlsPlayer === hls) video.dispatchEvent(new CustomEvent('error', { detail: { hls } }));
   });
   setHlsSource(hls, url, session, onMetadata);
   return true;
@@ -9618,7 +9620,7 @@ async function loadPlayerMedia(f, opts = {}) {
   }
   fitToken++;
   resetPlayerMedia();
-  const session = current = { ...f, origin: f.origin || f, ready: false, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
+  const session = current = { ...f, origin: f.origin || f, ready: false, renewing: false, sourceUrl: null, hlsSourceUrl: null, hlsPlayer: null, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
   if (opts.manual) session.manual = true; // a version picked while watching: step-downs leave it alone
   playbackPulse.begin(session, opts); // pulse: a sitting begins (or carries on after Try again / a reconnect)
@@ -10384,14 +10386,22 @@ const playLinkExpiresAt = (url) => {
 };
 video.addEventListener('play', () => {
   const session = current;
-  if (!session?.sourceUrl || party || !session.ready || video.currentSrc !== session.sourceUrl) return;
-  const expires = playLinkExpiresAt(session.sourceUrl);
+  if (!session?.ready || party || session.renewing || session.audio?.swap) return;
+  if (session.sourceUrl ? video.currentSrc !== session.sourceUrl : !session.hlsPlayer || !session.hlsSourceUrl) return;
+  const expires = session.sourceUrl ? playLinkExpiresAt(session.sourceUrl) : playLinkExpiresAt(session.hlsSourceUrl);
   if (expires != null && expires - Date.now() < 60_000 && startReconnect(session)) session.renewing = true;
 });
-video.addEventListener('error', () => {
-  if (!current?.sourceUrl || video.currentSrc !== current.sourceUrl || current.kind === 'part') return;
+video.addEventListener('error', (event) => {
+  if (!current || current.kind === 'part' || current.audio?.swap) return;
+  // hls.js owns network/media retries. Only its final error for the active
+  // playlist should enter the normal recovery path. Ignore blob load events.
+  const hls = event.detail?.hls;
+  if (hls ? hls !== current.hlsPlayer || !current.hlsSourceUrl : !current.sourceUrl || video.currentSrc !== current.sourceUrl) return;
   if (current.renewing) return; // the old link failing while the new one loads (above)
-  if (!party && !plainMedia(current) && current.ready && (video.error?.code === 2 || video.currentTime > 0) && startReconnect(current)) return;
+  if (!party && !plainMedia(current) && current.ready && (hls || video.error?.code === 2 || video.currentTime > 0) && startReconnect(current)) {
+    if (hls) current.renewing = true;
+    return;
+  }
   // Safari sometimes refuses the first load of an episode that plays fine when tried again: try once by itself
   // before asking (per video, once a minute, so a file that really can't play still gets the message).
   const key = mediaId(current);
