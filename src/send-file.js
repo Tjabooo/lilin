@@ -8,11 +8,19 @@ import { pipeline } from 'node:stream';
 // could end: the stream stayed "open" for good, so House → Sharing kept showing it and "someone is watching"
 // never ended (downloads stayed on qBittorrent's slow limits until the next restart).
 // Returns whether anything is being sent.
-export function sendFileBody(res, file, { start, end, highWaterMark, track }) {
+export function sendFileBody(res, file, { start, end, highWaterMark, track, patch }) {
   if (res.destroyed || res.writableEnded) return false;
   const meter = track();
   const read = fs.createReadStream(file, { start, end, highWaterMark });
-  read.on('data', (chunk) => meter.add(chunk.length));
+  // This listener runs before the pipe writes the chunk. A range or read can split the replacement.
+  let at = start ?? 0;
+  read.on('data', (chunk) => {
+    if (patch && at < patch.at + patch.bytes.length && at + chunk.length > patch.at) {
+      patch.bytes.copy(chunk, Math.max(0, patch.at - at), Math.max(0, at - patch.at));
+    }
+    at += chunk.length;
+    meter.add(chunk.length);
+  });
   try {
     pipeline(read, res, () => meter.done()); // also ends the count when the player stops mid-way (a seek)
   } catch {

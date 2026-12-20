@@ -52,13 +52,50 @@ async function readMoov(file) {
       if (type === 'moov') {
         if (len > MAX_MOOV) return null;
         const buf = Buffer.alloc(len);
-        await fh.read(buf, 0, len, at);
-        return { buf, box: { type, start: header, end: len } };
+        if ((await fh.read(buf, 0, len, at)).bytesRead !== len) return null;
+        return { buf, box: { type, start: header, end: len }, offset: at };
       }
       at += len;
     }
     return null;
   } finally { await fh.close(); }
+}
+
+// Only the sample entry's four-character code may be relabelled for Tizen. Never search for
+// "hev1" in the video bytes, compatible brands, captions or other tracks. Require one plain
+// video description with decoder configuration, otherwise use the H.264 fallback.
+async function hev1Offset(file) {
+  const moov = await readMoov(file);
+  if (!moov) return null;
+  const { buf, box, offset } = moov;
+  if (child(buf, box, 'mvex')) return null;
+  const video = boxes(buf, box.start, box.end).filter(trak => {
+    if (trak.type !== 'trak') return false;
+    const h = path_(buf, trak, 'mdia', 'hdlr');
+    return h && h.start + 12 <= h.end && buf.toString('latin1', h.start + 8, h.start + 12) === 'vide';
+  });
+  if (video.length !== 1) return null;
+  const stsd = path_(buf, video[0], 'mdia', 'minf', 'stbl', 'stsd');
+  if (!stsd || stsd.start + 8 > stsd.end || buf.readUInt32BE(stsd.start + 4) !== 1) return null;
+  const [entry] = boxes(buf, stsd.start + 8, stsd.end);
+  if (entry?.type !== 'hev1' || entry.end !== stsd.end) return null;
+  const config = boxes(buf, entry.start + 78, entry.end).find(b => b.type === 'hvcC');
+  if (!config || config.end - config.start < 23 || buf[config.start] !== 1) return null;
+  return offset + stsd.start + 12;
+}
+
+// Keep only the byte position, keyed to this version of the file. Range requests share the read.
+const tags = new Map();
+export async function tizenHevcTag(file) {
+  if (!/\.(mp4|m4v|mov)$/i.test(file)) return null;
+  const stat = await fs.promises.stat(file).catch(() => null);
+  if (!stat) return null;
+  const key = `${file}|${stat.ino}|${stat.size}|${stat.mtimeMs}`;
+  if (!tags.has(key)) {
+    if (tags.size >= 128) tags.delete(tags.keys().next().value);
+    tags.set(key, hev1Offset(file).catch(() => null));
+  }
+  return tags.get(key);
 }
 
 // The track's sample tables -> presentation times (seconds) of its keyframes, in file order.

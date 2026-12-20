@@ -32,6 +32,7 @@ import { startWeb as startWebSignIn, tvExtras as tvSignInExtras, placeOf as sign
 import { createJellyfin } from './jellyfin.js';
 import * as load from './load.js';
 import { sendFileBody, goneSignal } from './send-file.js';
+import { tizenHevcTag } from './mp4-keyframes.js';
 import * as screenTime from './screentime.js';
 import * as clips from './clips.js';
 import * as editor from './editor.js'; // editor: House › Editor (the people who see Clips)
@@ -4704,8 +4705,8 @@ async function bridgeLink(kind, id, variant, audio, audioSource) {
 // PLAYER_ERROR_NOT_SUPPORTED_FORMAT. Such a TV gets the H.264 copy when one exists (and the relabelled HEVC
 // copy is queued for next time), else the relabelled copy is made now (a stream copy, a minute or two)
 // while the TV's request waits on its "Loading" screen.
-// In live mode the indexed HEVC picture can be remuxed as hvc1 without
-// a second file on disk. A file without usable cut points needs a live encode.
+// AVPlay can time out preparing HEVC fMP4 HLS even when the same video plays directly.
+// In live mode change only the MP4 sample entry in responses for this TV. No second file.
 const TIZEN_FIX_WAIT_MS = 10 * 60 * 1000;
 async function tizenLink(req, kind, id, user) {
   const served = await streamFile(kind, id, 'browser-hevc');
@@ -4713,11 +4714,10 @@ async function tizenLink(req, kind, id, user) {
   try { vid = await converter.probeVideo(served); } catch { /* unreadable: try it as is */ }
   if (!vid || vid.codec !== 'hevc' || vid.tag === 'hvc1') return playLink(kind, id, 'browser-hevc');
   if (converter.liveBrowserStreams() && vid.tag === 'hev1') {
+    if (await tizenHevcTag(served) != null) return filePlayLink(kind, id, 'tizen-hevc', served);
     const info = await probePhone(served).catch(() => null);
-    const copy = info && await copyKeyframes(served, info);
     const pref = info && await audioPreference(user, served, info.audios || []).catch(() => null);
-    const variant = copy ? 'phonecopy' : 'phonehd';
-    return phoneLink(kind, id, variant, pref?.index, converter.audioSourceKey(served));
+    return phoneLink(kind, id, 'phonehd', pref?.index, converter.audioSourceKey(served));
   }
   const source = await sourceFile(kind, id);
   const fix = converter.requestBrowserAudio(source);
@@ -4770,6 +4770,10 @@ async function playLink(kind, id, variant, audio = null, audioSource = null, ret
     file = result.file;
     variant = `${variant}-a${track}-${audioSource}`;
   }
+  return filePlayLink(kind, id, variant, file, selection);
+}
+
+function filePlayLink(kind, id, variant, file, selection = {}) {
   if (!fs.existsSync(file)) throw new HttpError(404, 'That file is no longer on the server.');
   const exp = Math.floor(Date.now() / 1000) + PLAY_LINK_HOURS * 3600;
   const name = path.basename(file);
@@ -4819,7 +4823,7 @@ async function convertStatusFor(user, plays) {
 
 // The file a signed /play/ path names, once its signature checks out (expiry is the caller's business).
 function verifiedPlayPath(pathname) {
-  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tv|abr(?:-a\d{1,5})?|phone(?:1080|720|480|copy|hd)(?:-a\d{1,5})?(?:-s[a-z]{2,3}(?:-[a-z]{2})?)?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
+  const m = pathname.match(/^\/play\/(lib|dl|part)\/([A-Za-z0-9_-]+)\/(browser(?:-hevc)?(?:-a\d+-[a-f0-9]{24})?|tizen-hevc|tv|abr(?:-a\d{1,5})?|phone(?:1080|720|480|copy|hd)(?:-a\d{1,5})?(?:-s[a-z]{2,3}(?:-[a-z]{2})?)?)\/(\d+)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?$/);
   if (!m) throw new HttpError(404, 'Not found.');
   const [, kind, id, variant, exp, sig] = m;
   const expected = signPlay(kind, id, variant, exp);
@@ -4889,14 +4893,17 @@ async function handlePlay(req, res, url) {
     return sendPartialPiece(req, res, url, { id, variant });
   }
   if (PHONE_VARIANT.test(variant)) return sendPhonePiece(req, res, url, { kind, id, variant });
-  let file = await streamFile(kind, id, variant);
+  const tizen = variant === 'tizen-hevc';
+  let file = await streamFile(kind, id, tizen ? 'browser-hevc' : variant);
   // A link keeps serving the file it was made for: an MP4 or browser copy finishing mid-playback would otherwise
   // answer the player's next range requests from a file with another size and layout (until it switches over).
   let named = null;
   try { named = decodeURIComponent(url.pathname.split('/').pop() || ''); } catch { /* not a name */ }
   if (named && path.basename(file) !== named) file = (await linkedPlayFile(kind, id, named)) || file;
   // Library files name their stream for House → Sharing (cheap); downloads keep the file's own name.
-  return sendVideo(req, res, file, { label: kind === 'lib' ? streamLabel(librarySource(id)) : null });
+  const at = tizen ? await tizenHevcTag(file) : null;
+  const patch = at == null ? null : { at, bytes: Buffer.from('hvc1') };
+  return sendVideo(req, res, file, { patch, label: kind === 'lib' ? streamLabel(librarySource(id)) : null });
 }
 // The version of a video named `name` that a play link was made for (the original, its MP4 copy or a browser
 // copy of either), if it's still there.
@@ -5183,7 +5190,7 @@ function trackStream(req, file, size, label) {
   });
 }
 
-async function sendVideo(req, res, file, { captionUrl, headers = {}, label = null } = {}) {
+async function sendVideo(req, res, file, { captionUrl, headers = {}, label = null, patch = null } = {}) {
   let stat;
   try { stat = await fs.promises.stat(file); } catch { throw new HttpError(404, 'That file is no longer on the server.'); }
   converter.noteServed(file); // cached browser copies watched recently are kept when room is needed
@@ -5223,7 +5230,7 @@ async function sendVideo(req, res, file, { captionUrl, headers = {}, label = nul
 
   res.writeHead(status, { ...base, 'Content-Length': end - start + 1 });
   if (req.method === 'HEAD' || size === 0) return res.end(); // nothing to read (an empty file can't be read from byte 0 to -1)
-  sendFileBody(res, file, { start, end, highWaterMark: STREAM_READ_BYTES, track: () => trackStream(req, file, size, label) });
+  sendFileBody(res, file, { start, end, highWaterMark: STREAM_READ_BYTES, patch, track: () => trackStream(req, file, size, label) });
 }
 
 // ---------- casting ----------

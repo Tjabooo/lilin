@@ -28,8 +28,9 @@ async function startServer(t, live, vp9 = false, hevc = false) {
     const file = path.join(media, 'Tagged.2020.mp4');
     execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:r=10:d=10',
       '-f', 'lavfi', '-i', 'sine=d=10', '-c:v', 'libx265', '-x265-params', 'log-level=error:pools=1', '-g', '20',
-      '-tag:v', 'hev1', '-c:a', 'aac', file]);
+      '-tag:v', 'hev1', '-c:a', 'aac', '-movflags', '+faststart', file]);
     execFileSync(FFMPEG, ['-v', 'error', '-i', file, '-c', 'copy', '-tag:v', 'hvc1', path.join(media, 'Native.2020.mp4')]);
+    execFileSync(FFMPEG, ['-v', 'error', '-i', file, '-c', 'copy', '-tag:v', 'hev1', '-movflags', 'frag_keyframe+empty_moov', path.join(media, 'Fragmented.2020.mp4')]);
   }
   for (const entry of await fs.readdir(root)) if (entry.endsWith('.js') || entry === 'package.json') await fs.copyFile(path.join(root, entry), path.join(app, entry));
   await fs.cp(path.join(root, 'public'), path.join(app, 'public'), { recursive: true });
@@ -152,17 +153,29 @@ test('Tizen in live mode gets hvc1 without re-encoding HEVC, compatible files st
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   const link = await tv('Tagged');
-  assert.match(link.url, /\/phonecopy\//);
+  assert.match(link.url, /\/tizen-hevc\//);
+  assert.equal(link.quality, 'original');
+  assert.match((await tv('Fragmented')).url, /\/phonehd\//);
   assert.match((await tv('Native')).url, /Native\.2020\.mp4$/);
-  assert.match((await api(url('Tagged'))).url, /Tagged\.2020\.mp4$/);
-  const chunks = [];
-  for (const piece of ['init.mp4', 's00000.m4s']) {
-    const r = await fetch(new URL(piece, base + link.url));
-    assert.equal(r.status, 200);
-    chunks.push(Buffer.from(await r.arrayBuffer()));
+  const normal = (await api(url('Tagged'))).url;
+  assert.match(normal, /\/browser-hevc\//);
+  const bytes = async path => Buffer.from(await (await fetch(base + path)).arrayBuffer());
+  const original = await bytes(normal);
+  const tvFile = await bytes(link.url);
+  const tag = original.indexOf('hev1');
+  assert.ok(tag > 0);
+  const expected = Buffer.from(original);
+  expected.write('hvc1', tag);
+  assert.ok(expected.equals(tvFile), 'only the sample entry changes');
+  for (const [start, end] of [[tag - 8, tag + 1], [tag + 1, tag + 2], [tag + 2, tag + 20], [0, 7]]) {
+    const r = await fetch(base + link.url, { headers: { Range: `bytes=${start}-${end}` } });
+    assert.equal(r.status, 206);
+    assert.equal(r.headers.get('content-range'), `bytes ${start}-${end}/${original.length}`);
+    assert.deepEqual(Buffer.from(await r.arrayBuffer()), expected.subarray(start, end + 1));
   }
+  assert.ok((await bytes(normal)).equals(original), 'the source and other players are untouched');
   const streams = JSON.parse(execFileSync(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-of', 'json',
-    '-show_entries', 'stream=codec_name,codec_tag_string', '-i', 'pipe:0'], { input: Buffer.concat(chunks) })).streams;
+    '-show_entries', 'stream=codec_name,codec_tag_string', '-i', 'pipe:0'], { input: tvFile })).streams;
   assert.ok(streams.some(s => s.codec_name === 'hevc' && s.codec_tag_string === 'hvc1'));
   assert.ok(streams.some(s => s.codec_name === 'aac'));
 });
