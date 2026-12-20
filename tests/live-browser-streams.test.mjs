@@ -224,16 +224,9 @@ test('copy streams hold no GPU encoder session: they never push a phone stream o
   assert.equal(c.paused, false);
 });
 
-test('over the limit with everyone still watching: nobody is stopped, the extra streams run on the CPU', async (t) => {
+test('over the limit: a stream nobody has asked anything of for a minute goes before one still being watched', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lbs-over-'));
-  const spawned = [], killed = [];
-  const spawnFn = (cmd, args) => {
-    const child = new EventEmitter();
-    child.stderr = new EventEmitter(); child.stdout = new EventEmitter();
-    child.kill = () => { killed.push(child); };
-    child.args = args; spawned.push(child);
-    return child;
-  };
+  const spawnFn = () => { const c = new EventEmitter(); c.stderr = new EventEmitter(); c.stdout = new EventEmitter(); c.kill = () => {}; return c; };
   const streams = new PhoneStreams({ dir: path.join(dir, 'phone'), spawnFn, caps: { nvenc: true, x264: true, zscale: true } });
   t.after(() => { streams.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const session = (key) => {
@@ -244,17 +237,11 @@ test('over the limit with everyone still watching: nobody is stopped, the extra 
     return s;
   };
   const max = Math.max(1, Number(process.env.PHONE_STREAMS_MAX) || 3);
-  const watching = [];
-  for (let i = 0; i < max; i++) { const s = session(`w${i}`); await streams.restart(s, 0); watching.push(s); }
-  const gpu = (c) => c.args.includes('h264_nvenc');
-  assert.ok(spawned.every(gpu));
-  const extra = [session('x0'), session('x1')];
-  for (const s of extra) await streams.restart(s, 0);
-  assert.equal(killed.length, 0, 'nobody still watching is stopped');
-  assert.ok(watching.every((s) => s.proc) && extra.every((s) => s.proc && s.overflow));
-  assert.ok(spawned.slice(-2).every((c) => !gpu(c)), 'the extra streams run on the CPU');
-  // Beyond that, it's the old rule again: the one asked least recently makes room.
-  watching[0].last = Date.now() - 30_000;
-  await streams.restart(session('x2'), 0);
-  assert.equal(watching[0].proc, null);
+  const list = [];
+  for (let i = 0; i < max; i++) { const s = session(`w${i}`); await streams.restart(s, 0); list.push(s); }
+  list[0].last = Date.now() - 20_000;           // asked least recently, still watching
+  list[max - 1].last = Date.now() - 90_000;     // gone
+  await streams.restart(session('new'), 0);
+  assert.equal(list[max - 1].proc, null, 'the abandoned one made room');
+  assert.ok(list[0].proc, 'the one still watching kept its stream');
 });
