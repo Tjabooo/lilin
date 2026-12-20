@@ -4107,7 +4107,8 @@ function resolvePartId(id) {
   return id;
 }
 const followUps = new Map(); // hash -> when: the episodes after one someone started watching
-const FOLLOW_EPISODES = 24;
+// Part of a pack (SEASON_WINDOW_EPISODES): only as far ahead as the window, not a binge's worth that may never be watched.
+const FOLLOW_EPISODES = SEASON_WINDOW > 0 ? Math.max(KEEP_AHEAD, SEASON_WINDOW - 1) : 24;
 // The file someone will watch: the film's main video, or the episode's.
 function coldFile(c, t, files) {
   const videos = files.map((f, i) => ({ ...f, index: f.index ?? i })).filter((f) => f.priority !== 0 && isVideo(f.name));

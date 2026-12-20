@@ -488,7 +488,10 @@ async function runSeason(job, spec, deps) {
   // A chosen range (episodes 150-200 of a long anime season): a batch still serves it, with the
   // episodes outside the range switched off like ones you already have.
   const outside = only && aired ? aired.filter((e) => !only.includes(e)) : [];
-  const ranged = Boolean(spec.range && only && missing && missing.length >= PACK_FROM && aired);
+  // A window (part of a pack) is a range too: the season pack serves it with everything else switched off, so Keep ahead
+  // later switches the next files of the same pack on. (Searched episode by episode instead, Breaking Bad S02 came as
+  // four 6 GB 2160p single episodes on 2026-12-20, where the season's 1080p pack was right there.)
+  const ranged = Boolean((spec.range || job.window) && only && missing && missing.length >= PACK_FROM && aired);
   const inRange = (e) => !only || only.includes(e);
   let freeBytes = await deps.freeBytes?.('tv');
   const want = { ...spec.want, title: job.title, titles: showNames(job), season, anime: Boolean(ctx) };
