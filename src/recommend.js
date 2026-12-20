@@ -266,7 +266,9 @@ export function seederFloor(list, min = MIN_SEEDERS) {
 // picture, and no 4K unless the season is already 4K or 4K was asked for. With less than TIGHT_DISK free on the media
 // drive, shows go back to Balanced (small, lively copies).
 const SHOW_CAP_MBIT = { '2160p': 30, '1440p': 20, '1080p': 16, '720p': 8 };
-export const TIGHT_DISK = 500 * 1024 ** 3;
+// TIGHT_DISK_GB: 500 suited the 8 TB drive; a 1 TB media drive wants ~100 or shows sit on Balanced most of the time.
+const tightGb = Number(process.env.TIGHT_DISK_GB);
+export const TIGHT_DISK = (Number.isFinite(tightGb) && tightGb >= 0 ? tightGb : 500) * 1024 ** 3;
 export const showProfile = (want = {}, kind = 'movie') => (kind !== 'movie' && want.profile === 'best' && !want.remuxOk
   && Number.isFinite(want.freeBytes) && want.freeBytes < TIGHT_DISK ? 'balanced' : want.profile);
 export const overShowCap = (r, want = {}, kind = 'movie') => {

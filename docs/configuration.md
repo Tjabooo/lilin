@@ -177,6 +177,7 @@ that is a hard disk shared with downloads and conversions.
 | `BROWSER_H264_DAYS` | `14` | HEVC files added within this many days get an H.264 copy for browsers without HEVC right away; older ones when first played. `0` = off. |
 | `PREPARE_NEXT_EPISODES` | `2` | Browser copies prepared ahead for the next episodes. `0` = off. |
 | `KEEP_AHEAD_EPISODES` | `2` | Episodes downloaded ahead of the one being watched (two minutes in, into the next season too; anime follow the dub choice). `0` = off, max `5`. |
+| `TIGHT_DISK_GB` | `500` | Episodes download on Best Quality until the media drive has less than this many GB free; below it, shows take Balanced (smaller) copies. Films are not affected. `0` = always Best. |
 | `SEASON_WINDOW_EPISODES` | `0` | Download season asks for this many episodes (the one the person is up to and the next ones, switched on inside the season pack); Keep ahead brings the rest as they watch. `0` = the whole season. |
 | `FFMPEG`, `FFPROBE` | on PATH | Full paths to ffmpeg and ffprobe. |
 | `AUDIO_FIX_DIR` | `audio` in `CACHE_DIR` | Where browser copies (audio-fixed and H.264) are kept. |
