@@ -2650,7 +2650,10 @@ function targetTransfers(x) {
 // Several transfers can carry it (the episode's own download and a season pack fetched for the next ones): the copy
 // this person already started stays, else the sharpest this screen shows, never just the newest transfer (a 4K
 // viewer was moved to a 1080p pack's copy on reopening the player).
-function targetPart(x) {
+const PLAYS_THROUGH_S = 45 * 60; // a transfer whose whole rest arrives within about an episode plays without waiting
+const playsThrough = (d) => Boolean(d.done || d.transferComplete || (d.eta != null && d.eta <= PLAYS_THROUGH_S));
+function targetPart(x) { return targetPartChoice(x)?.item || null; }
+function targetPartChoice(x) {
   const found = [];
   for (const d of targetTransfers(x)) {
     if (!d.canPlayNow) continue;
@@ -2661,11 +2664,20 @@ function targetPart(x) {
     const main = playNowCandidate(d);
     if (main && (!isEpisodeTarget(x) || d.episode === x.episode)) found.push({ d, item: playNowItem(d, main, isEpisodeTarget(x) ? x : null), progress: Number(main.progress) || 0 });
   }
-  if (found.length < 2) return found[0]?.item || null;
+  if (found.length < 2) return found[0] || null;
   const started = (c) => (c.item.mediaKey && state.progress[progressRef(c.item)]?.time > 0 ? 1 : 0);
   const sharp = sharpScreen();
   const fit = (c) => { const q = COPY_QUALITY[c.d.quality] || 3; return sharp ? q : q > 3 ? 0 : q; };
-  return found.sort((a, b) => started(b) - started(a) || fit(b) - fit(a) || b.progress - a.progress)[0].item;
+  // One that arrives in time beats a sharper one that would keep buffering (a 4K fetched ahead on a slow swarm gets a
+  // 1080p next to it: server.js lightFollowUps).
+  const through = (c) => (playsThrough(c.d) ? 1 : 0);
+  return found.sort((a, b) => started(b) - started(a) || through(b) - through(a) || fit(b) - fit(a) || b.progress - a.progress)[0];
+}
+// A library copy below what this screen shows, while a sharper transfer of it is about to be whole: that one plays.
+function sharperPart(x, mine) {
+  if (!sharpScreen() || (COPY_QUALITY[mine?.versionQuality] || 3) >= COPY_QUALITY['2160p']) return null;
+  const c = targetPartChoice(x);
+  return c && (COPY_QUALITY[c.d.quality] || 0) > (COPY_QUALITY[mine?.versionQuality] || 3) && playsThrough(c.d) ? c.item : null;
 }
 async function addAndPlay(copy, opts = {}) {
   await api('/api/library/add', jsonPost({ ids: [copy.id] }));
@@ -2679,7 +2691,7 @@ async function addAndPlay(copy, opts = {}) {
 async function playTitle(x, opener, { body = null, dub = false } = {}) {
   if (viewAsUi.noPlay()) return; // view as: read-only, nothing plays
   const mine = targetFile(x);
-  if (mine) return openPlayer(libraryFile(mine));
+  if (mine) return openPlayer(sharperPart(x, mine) || libraryFile(mine));
   const copy = targetServerCopy(x, { dub });
   if (copy) { try { await addAndPlay(copy); } catch (err) { toast(err.message); } return; }
   const fetch = body || (canGet() && x.t.id != null ? (isEpisodeTarget(x)
@@ -9731,7 +9743,14 @@ async function loadPlayerMedia(f, opts = {}) {
         // A browser that won't start the sound by itself this long after the tap (iPhone): the player's own Play shows.
         if (ready) setTimeout(() => { if (current === session && gettingReady.active() && video.paused) { readyRun = null; gettingReady.hide(); showPlayerUi(); } }, 6000);
       },
-      showError: (text) => showPlayerError(text, { title: T('Can’t play this yet') }),
+      // The download was removed (by its owner, or swapped for a better copy): another copy of the same title plays
+      // instead of a dead end (12-20: "That download no longer exists" after a broken copy was cleared).
+      showError: (text, { gone = false } = {}) => {
+        const fail = () => { if (current === session) showPlayerError(text, { title: T('Can’t play this yet') }); };
+        if (!gone || session.goneTried) return fail();
+        session.goneTried = true;
+        replayGone(session).then((ok) => { if (!ok) fail(); }, fail);
+      },
       fullItem: (id) => state.library.find((x) => x.id === id && !x.converting) || null,
       // The Audio menu for a video that's still downloading (player-partial.js remakes the stream on a pick).
       partAudio: (s, tracks, actual, pick) => {
@@ -10358,6 +10377,25 @@ function showPlayerError(text, { title = T('Something went wrong'), retry = retr
   if (!busy) err.querySelector('button')?.focus({ preventScroll: true });
 }
 // Start the same video again from where it stopped (or tune the channel in again).
+// A Play now stream whose download is gone: the same film or episode from the library, the server, another transfer,
+// or a new download (Getting it ready, in this player). False when there's nothing to go on (the error card stays).
+async function replayGone(s) {
+  const id = Number(s.tmdbId);
+  if (!Number.isSafeInteger(id) || id <= 0) return false;
+  await Promise.all([loadDownloads(), loadLibrary()]).catch(() => {});
+  if (current !== s) return true;
+  if (s.hash && (state.downloads || []).some((d) => d.hash === s.hash)) return false; // still there: not gone
+  const tv = s.season != null && s.episode != null;
+  const x = { t: { type: tv ? 'tv' : 'movie', id, title: s.filmTitle || s.title, poster: s.poster || null, backdrop: s.backdrop || null },
+    ...(tv ? { season: s.season, episode: s.episode } : {}) };
+  const mine = targetFile(x);
+  if (mine) { loadPlayerMedia(sharperPart(x, mine) || libraryFile(mine)); return true; }
+  const part = targetPart(x);
+  if (part) { loadPlayerMedia(part); return true; }
+  if (!canGet()) return false;
+  getReady(x, tv ? { type: 'tv', tmdbId: id, season: x.season, episodes: [x.episode] } : { type: 'movie', tmdbId: id }, null, { inShell: true });
+  return true;
+}
 function retryPlayer() {
   const session = current;
   if (!session) return;

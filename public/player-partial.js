@@ -119,7 +119,7 @@ const sleep = (ms, signal) => new Promise((resolve) => {
 
 // ctx: video, playerEl, seekEl, api, $, isCurrent(session), setSource(url, session, onMetadata),
 // setHlsSource(hls, url, session, onMetadata), onMetadata(session), setSpinner(on), showNote(text), hideNote(),
-// showError(text), fullItem(libraryId), switchToFull(item, { audioLanguage }), leave(), toast(text), starting(status, ready) (optional),
+// showError(text, { gone }), fullItem(libraryId), switchToFull(item, { audioLanguage }), leave(), toast(text), starting(status, ready) (optional),
 // fullPlays(libraryId) (optional): resolves true once the finished file plays here as it is (its sound converted).
 // In Watch Together: room() = the WatchSession (or null); the room starts playback, not this.
 // The room then decides when everyone plays and waits (the server holds it for the download), so the hold and
@@ -294,9 +294,10 @@ export async function playPartial(session, ctx) {
     ctx.hideNote();
   }, { once: true });
 
-  const cantKeepPlaying = (message = T('This video can’t keep playing right now. Press Play again in a few minutes.')) => {
+  // gone: the download itself was removed (404/410); the app then looks for another copy of the same title first.
+  const cantKeepPlaying = (message = T('This video can’t keep playing right now. Press Play again in a few minutes.'), { gone = false } = {}) => {
     ctx.setSpinner(false);
-    ctx.showError(message);
+    ctx.showError(message, { gone: gone && !room() });
   };
   // A new signed link for the stream being played (same audio track); null when it isn't ready. Throws when the
   // download is gone.
@@ -322,7 +323,7 @@ export async function playPartial(session, ctx) {
       let url = sourceUrl;
       try { url = (await freshLink()) || sourceUrl; } catch (error) {
         if (signal.aborted || !ctx.isCurrent(session)) return;
-        if (error.status === 403 || error.status === 404) { cantKeepPlaying(error.message); return; }
+        if (error.status === 403 || error.status === 404) { cantKeepPlaying(error.message, { gone: error.status === 404 }); return; }
       }
       if (signal.aborted || !ctx.isCurrent(session)) return;
       sourceUrl = url;
@@ -353,7 +354,7 @@ export async function playPartial(session, ctx) {
     if (signal.aborted || !ctx.isCurrent(session)) return;
     ctx.hideNote();
     ctx.setSpinner(false);
-    ctx.showError(error.message);
+    ctx.showError(error.message, { gone: (error.status === 404 || error.status === 410) && !room() });
     return;
   }
   ctx.hideNote();

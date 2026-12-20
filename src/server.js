@@ -2121,13 +2121,15 @@ async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', f
 const ofShowItem = (i, key, tmdbId = null) => season.sameShow(i.title, key)
   || (Boolean(tmdbId) && Number(shows.knownShow(i.title, i.year)?.id) === Number(tmdbId));
 // tmdbId: the show's, so files and downloads under another name of it count too.
-async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = false, tmdbId = null } = {}) {
+// except: hashes that don't count (a lighter copy fetched next to a slow 4K one: lightFollowUps).
+async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = false, tmdbId = null, except = null } = {}) {
   const have = new Set();
   const queued = new Set(); // in `have` because a download has them, not yet playable
   have.queued = queued;
   let list = [];
   try { list = await qbit('/api/v2/torrents/info'); } catch { /* qBittorrent down: library only */ }
   const relevant = list.filter((t) => {
+    if (except?.has(String(t.hash).toLowerCase())) return false;
     if (dub && !isDualAudio(t.name)) return false;
     // Anime: a torrent Lilin downloaded for this show, or any name the context places in this season.
     if (ctx && (shows.showDownload(t.hash)?.id === ctx.id || season.episodesIn(t.name, seasonNo, ctx).length)) return true;
@@ -2400,7 +2402,7 @@ function notOutMessage(title, rel) {
 // background: nobody is about to watch it (Save for later / Follow, the episodes after one being watched); else a
 // film or single episode is a first-time watch (cold-start.js). onAdded(hash): each torrent the job adds.
 // viewer (viewerOf): who it's for, from the request that asked; null for background work (no budget).
-async function startSmartFor(user, body, { background = false, onAdded = null, viewer = null } = {}) {
+async function startSmartFor(user, body, { background = false, onAdded = null, viewer = null, besides = null } = {}) {
   if (!QBIT_URL) throw new HttpError(503, 'Downloads aren’t connected. Add QBIT_URL to .env and restart.');
   const type = body.type === 'tv' ? 'tv' : 'movie';
   const tmdbId = Number(body.tmdbId);
@@ -2489,7 +2491,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     wantSubtitles: (link, list, name) => { subtitles.wantSubtitles(link, list, name); setTimeout(checkSubtitleWants, 30_000); },
     filmHave: () => filmHave(tmdbId, user, want.quality, { dub, onTheWay: Boolean(lift), forServer }), freeBytes: freeBytesFor,
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
-    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, forServer ? null : user, ctx, { dub, tmdbId }),
+    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, forServer ? null : user, ctx, { dub, tmdbId, except: besides ? new Set([String(besides).toLowerCase()]) : null }),
     finishedEpisodes: (n) => new Set(accounts.database().prepare('SELECT DISTINCT episode FROM watch_log WHERE user_id = ? AND title_key = ? AND season = ? AND finished = 1 AND episode IS NOT NULL')
       .all(user.id, `tv:${tmdbId}`, n).map((r) => Number(r.episode))),
     trimPack: (link, n, owned, ctx, opts = {}) => trimSeasonPack(link, n, owned, { ctx, only: opts.only ?? null }), removePack: removeNewPack,
@@ -4264,6 +4266,39 @@ async function followPack(c, user, show) {
   if (!episodeOrder.has(c.hash)) orderEpisodes(c.hash, shows.showKey(show.name || c.title || ''), c.season);
   console.log(`[cold] ${show.name || c.title} S${String(c.season).padStart(2, '0')}: ${on.length} more episode(s) of ${c.name} switched on`);
 }
+// A 4K (or 1440p) episode fetched ahead for someone (a follow-up) that comes down slower than an episode plays: at
+// its average speed the rest won't be here within LIGHT_WITHIN, so pressing Play on it would buffer. A 1080p copy of
+// that episode comes too (another version: the 4K still plays once it's whole, the 1080p meanwhile). Oliver 12-20:
+// "the same thing happens for the next episode and so on". Once per download; single episodes only (a pack's files
+// share one speed and a 1080p pack is what the follow-up would have fetched anyway).
+const LIGHT_WITHIN = 45 * 60;   // s: about an episode
+const LIGHT_AFTER = 5 * 60;     // s of downloading before its speed counts
+const lightened = new Set();
+async function lightFollowUps() {
+  if (!followUps.size || !QBIT_URL) return;
+  const list = await qbit(`/api/v2/torrents/info?hashes=${[...followUps.keys()].join('|')}`).catch(() => []);
+  for (const t of list) {
+    const hash = String(t.hash).toLowerCase();
+    if (lightened.has(hash) || t.progress >= 1 || /^(paused|stopped|error|missingFiles)/.test(t.state || '')) continue;
+    const p = parseName(t.name, { file: false });
+    if (!['2160p', '1440p'].includes(p.quality) || p.season == null || p.episode == null) continue;
+    const active = Number(t.time_active) || 0;
+    if (active < LIGHT_AFTER) continue;
+    const speed = (Number(t.downloaded) || 0) / active;
+    const left = (Number(t.size) || 0) * (1 - (Number(t.progress) || 0));
+    if (speed > 0 && left / speed <= LIGHT_WITHIN) continue;
+    const show = shows.showDownload(t.hash);
+    const user = accounts.userById(accounts.torrentRow(t.hash)?.user_id);
+    if (!show?.id || !user?.canDownload) continue;
+    lightened.add(hash);
+    const ep = `S${String(p.season).padStart(2, '0')}E${String(p.episode).padStart(2, '0')}`;
+    console.log(`[cold] ${show.name || p.title} ${ep}: ${t.name} comes at ${(speed / 1024 ** 2).toFixed(1)} MB/s, ${Math.round(left / Math.max(speed, 1) / 60)} min to go; a 1080p copy comes too`);
+    startSmartFor(user, { type: 'tv', tmdbId: show.id, season: p.season, episodes: [p.episode], screen: 'hd', quality: '1080p' },
+      { background: true, onAdded: addFollowUp, besides: hash })
+      .catch((e) => console.warn(`[cold] ${show.name || p.title} ${ep}: no 1080p copy (${e.message})`));
+  }
+}
+setInterval(() => { lightFollowUps().catch((e) => console.warn(`[cold] lighter copies: ${e.message}`)); }, 60_000).unref();
 // A film's Best Quality copy, too heavy for a first watch (smart-download.js, betterCopy): downloaded in the background
 // as another version of the film (versions.js) once the quick copy plays well.
 async function betterCopyFollows(c, user) {
