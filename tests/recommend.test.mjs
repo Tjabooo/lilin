@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickBest, foreignSubs, choose } from '../src/recommend.js';
+import { pickBest, foreignSubs, choose, dropSuperseded } from '../src/recommend.js';
 import { packFirst } from '../src/smart-download.js';
 import { parseTpb } from '../src/torrents.js';
 import { startSmartJob, smartJob } from '../src/smart-download.js';
@@ -256,4 +256,23 @@ test('an episode stays 1080p unless the season is 4K (keep-ahead prefer), then a
   assert.equal(ep(rows, { prefer: '2160p' }), rows[1][0], 'a 4K season: 4K');
   assert.equal(ep([rows[0], ['Severance.S02E03.2160p.WEB.H265', 3, 8 * GB]], { prefer: '2160p' }), rows[0][0],
     'a thin 4K loses to a healthy 1080p');
+});
+
+test('a REPACK / PROPER replaces the broken upload it fixes, even when the original has more seeders', () => {
+  const ep = (rows) => choose(results(rows), { profile: 'best' }, 'episode', 1).pick?.name ?? null;
+  const broken = 'The.Lord.of.the.Rings.The.Rings.of.Power.S02E03.1080p.WEB.H264-SuccessfulCrab[TGx]';
+  const repack = 'The.Lord.of.the.Rings.The.Rings.of.Power.S02E03.REPACK.1080p.WEB.H264-SuccessfulCrab[EZTVx.to]';
+  assert.equal(ep([[broken, 900], [repack, 40]]), repack);
+  const names = (rows) => dropSuperseded(results(rows)).map((r) => r.name);
+  assert.deepEqual(names([['Show.S01E01.1080p.WEB.H264-GRP', 50], ['Show.S01E01.PROPER.1080p.WEB.H264-GRP', 5], ['Show.S01E01.1080p.WEB.H264-OTHER', 9]]),
+    ['Show.S01E01.PROPER.1080p.WEB.H264-GRP', 'Show.S01E01.1080p.WEB.H264-OTHER'], 'only the same group and release is dropped');
+  assert.deepEqual(names([['Show.S01E01.1080p.WEB.H264-GRP', 50]]), ['Show.S01E01.1080p.WEB.H264-GRP'], 'no repack: nothing changes');
+});
+
+test('episodes: 4K for someone pressing Play on a 4K screen, 1080p for background fetches and 1080p screens', async () => {
+  const { overShowCap } = await import('../src/recommend.js');
+  const uhd = { name: 'Show.S01E01.2160p.WEB.H265-GRP', quality: '2160p', size: 6 * GB, seeders: 100 };
+  assert.equal(overShowCap(uhd, { profile: 'best', cold: true, screen: 'uhd' }, 'episode'), false);
+  assert.equal(overShowCap(uhd, { profile: 'best', cold: false, screen: 'uhd' }, 'episode'), true, 'keep-ahead: the season decides');
+  assert.equal(overShowCap(uhd, { profile: 'best', cold: true, screen: 'hd' }, 'episode'), true);
 });

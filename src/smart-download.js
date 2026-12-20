@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import { showKey } from './shows.js';
 import { sameShow, episodesIn, episodeQueries, seasonSet } from './season.js';
-import { pickBest, pickEpisode, choose, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
+import { pickBest, pickEpisode, choose, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
 import { seasonPacks, packQueries, episodeQueriesAnime } from './anime.js';
 
 const jobs = new Map();          // id -> job
@@ -301,7 +301,7 @@ async function add(r, mediaType, spec, deps, need = null, bytes = r.size) {
 function nextPicks(pool, pick, choosePick, n = 2) {
   const out = [];
   const same = (a, b) => a === b || a.name === b.name || (hashOf(a) && hashOf(a) === hashOf(b));
-  let left = pool.filter((r) => !same(r, pick));
+  let left = dropSuperseded(pool).filter((r) => !same(r, pick)); // never a broken original as the spare for its own REPACK
   for (let i = 0; i < n && left.length; i++) {
     const next = choosePick(left).pick;
     if (!next) break;

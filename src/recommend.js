@@ -273,7 +273,10 @@ export const showProfile = (want = {}, kind = 'movie') => (kind !== 'movie' && w
   && Number.isFinite(want.freeBytes) && want.freeBytes < TIGHT_DISK ? 'balanced' : want.profile);
 export const overShowCap = (r, want = {}, kind = 'movie') => {
   if (kind === 'movie' || want.profile !== 'best' || want.remuxOk) return false; // remuxOk: Upgrade quality, asked by hand
-  if (ABOVE_HD.has(r.quality) && want.prefer !== r.quality && want.quality !== r.quality) return true;
+  // Someone pressing Play on a 1440p/4K screen (or a TV) gets 4K episodes like films (Oliver 2026-12-20: a friend on a 4K
+  // monitor with a fast line got 1080p). Background fetches (keep-ahead, Save for later) follow the season's quality.
+  const sharpWatch = want.cold && want.screen === 'uhd';
+  if (ABOVE_HD.has(r.quality) && want.prefer !== r.quality && want.quality !== r.quality && !sharpWatch) return true;
   if (isRemux(r)) return true;
   const cap = SHOW_CAP_MBIT[r.quality];
   const rate = bitrateOf(r, want, kind);
@@ -443,8 +446,22 @@ function limits(fits, want, kind) {
   return { fits, why };
 }
 
+// A REPACK / PROPER / RERIP is the group re-releasing the same thing because the first upload was broken (2026-12-20:
+// Rings of Power S02E03 1080p WEB SuccessfulCrab went silent after the Prime intro; the REPACK fixed it, and Lilin kept
+// the broken one because it downloaded faster). The original never runs while its fix is there.
+const FIX_TOKEN = /^(?:repack\d?|proper\d?|real|rerip)$/;
+const releaseTokens = (name) => String(name).toLowerCase().replace(/(?:\s*\[[^\]]*\])+\s*$/, '').replace(/\.(?:mkv|mp4)$/, '')
+  .split(/[\s._\-[\]()]+/).filter(Boolean);
+export function dropSuperseded(list) {
+  const fixed = new Set();
+  for (const r of list) { const t = releaseTokens(r.name); if (t.some((x) => FIX_TOKEN.test(x))) fixed.add(t.filter((x) => !FIX_TOKEN.test(x)).join('.')); }
+  if (!fixed.size) return list;
+  return list.filter((r) => { const t = releaseTokens(r.name); return t.some((x) => FIX_TOKEN.test(x)) || !fixed.has(t.join('.')); });
+}
+
 export function choose(found, want, kind, minAlive = ALIVE) {
   if (showProfile(want, kind) !== want.profile) want = { ...want, profile: showProfile(want, kind) };
+  found = dropSuperseded(found);
   markHardsubTwins(found);
   const none = kind === 'pack' ? 'No complete season pack clearly matches.' : 'No release clearly matches this title.';
   // Foreign-subtitle-only releases only when there's nothing else.
