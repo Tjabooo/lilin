@@ -2820,7 +2820,7 @@ async function keepAhead(user, about) {
   const prefer = await seasonQuality(user, details.name, tmdbId, seasonNo, episode).catch(() => null);
   for (const [n, episodes] of wanted) {
     const body = { type: 'tv', tmdbId, season: n, episodes, ...(prefer ? { prefer } : {}), ...(dub ? { dub: true, dubCompanion: true } : {}) };
-    await startSmartFor(user, body, { background: true })
+    await startSmartFor(user, body, { background: true, onAdded: addFollowUp })
       .then(() => console.log(`[keep-ahead] ${details.name} S${String(n).padStart(2, '0')} E${episodes.join(',')} for ${user.name || user.id}${dub ? ' (dub)' : ''}`))
       .catch((err) => console.warn(`[keep-ahead] ${details.name} S${n}: ${err.message}`));
   }
@@ -4222,7 +4222,13 @@ function resolvePartId(id) {
   }
   return id;
 }
-const followUps = new Map(); // hash -> when: the episodes after one someone started watching
+// hash -> when: the episodes after one someone started watching (cold-start follow-ups and keep-ahead). Saved so a reload
+// doesn't forget them: they're what gets held back while someone's video stalls (nona 12-20: a keep-ahead pack kept
+// writing at full speed through her stalls after a reload).
+const FOLLOW_FILE = path.join(DATA_DIR, '.lilin-follow-ups.json');
+const followUps = new Map((() => { try { return Object.entries(JSON.parse(fs.readFileSync(FOLLOW_FILE, 'utf8'))); } catch { return []; } })());
+const saveFollowUps = () => { try { writeStateFile(FOLLOW_FILE, JSON.stringify(Object.fromEntries(followUps))); } catch (e) { console.warn(`[cold] ${e.message}`); } };
+function addFollowUp(hash) { if (hash) { followUps.set(String(hash).toLowerCase(), Date.now()); saveFollowUps(); } }
 // Part of a pack (SEASON_WINDOW_EPISODES): only as far ahead as the window, not a binge's worth that may never be watched.
 const FOLLOW_EPISODES = SEASON_WINDOW > 0 ? Math.max(KEEP_AHEAD, SEASON_WINDOW - 1) : 24;
 // The file someone will watch: the film's main video, or the episode's.
@@ -4267,7 +4273,7 @@ async function betterCopyFollows(c, user) {
   if (!hash || hash === c.hash) return;
   const film = shows.filmDownload(c.hash);
   const added = await addDownload({ link, user, name: c.better.name, film, mediaType: 'movie' });
-  if (added?.hash) followUps.set(String(added.hash).toLowerCase(), Date.now());
+  if (added?.hash) addFollowUp(added.hash);
   console.log(`[cold] ${c.title || c.name}: the better copy follows in the background (${c.better.name})`);
 }
 const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
@@ -4347,7 +4353,7 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     if (!user || !show?.id || c.season == null || c.episode == null || !user.canDownload) return;
     const episodes = Array.from({ length: FOLLOW_EPISODES }, (_, i) => c.episode + 1 + i);
     await startSmartFor(user, { type: 'tv', tmdbId: show.id, season: c.season, episodes, range: true },
-      { background: true, onAdded: (hash) => followUps.set(String(hash).toLowerCase(), Date.now()) });
+      { background: true, onAdded: addFollowUp });
     console.log(`[cold] ${show.name || c.title} S${String(c.season).padStart(2, '0')}: the episodes after ${c.episode} are on their way too`);
   },
   dropPick: async (c, why = `no episode ${c.episode} in it`) => {
@@ -4359,9 +4365,13 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     console.log(`[cold] ${c.title || c.name}: removed ${c.name} (${why})${retried ? ', looking again' : ''}`);
   },
   background: async () => {
-    for (const [h, at] of followUps) if (Date.now() - at > 24 * 3600e3) followUps.delete(h);
+    let pruned = false;
+    for (const [h, at] of followUps) if (Date.now() - at > 24 * 3600e3) { followUps.delete(h); pruned = true; }
+    if (pruned) saveFollowUps();
+    // A follow-up someone is watching through Play now right now is theirs, not background.
+    const watched = new Set([...partialStreams.entries.values()].filter((e) => e.opened && Date.now() - e.last < 60_000).map((e) => String(e.hash).toLowerCase()));
     const list = await qbit('/api/v2/torrents/info?filter=downloading');
-    return list.filter((t) => isPickTorrent(t) || hasTag(t, LIST_TAG) || upgrades.has(t.hash.toLowerCase()) || followUps.has(t.hash.toLowerCase())).map((t) => t.hash);
+    return list.filter((t) => !watched.has(t.hash.toLowerCase()) && (isPickTorrent(t) || hasTag(t, LIST_TAG) || upgrades.has(t.hash.toLowerCase()) || followUps.has(t.hash.toLowerCase()))).map((t) => t.hash);
   },
   // Someone is watching a download that has fallen behind: background downloads wait for it too.
   // So is a live stream (lower quality or a phone) that has little ready ahead of the player.
