@@ -276,3 +276,41 @@ test('make again keeps the size and Dub/Sub; a missing file says so in words', a
   fs.rmSync(src);
   await assert.rejects(store.request(1, [{ kind: 'lib', id: 'a', title: 'A' }], 'small'), (e) => e.status === 404 && /isn’t on the server any more/.test(e.message) && !e.message.includes(dir));
 });
+
+test('startup skips delivered copies and keeps missing requests retryable without probing absent files', async (t) => {
+  const dir = tmp();
+  let now = Date.now();
+  const store = new TravelStore({ dataDir: dir, dir: path.join(dir, 'phone'), now: () => now,
+    resolve: async (_kind, id) => ({ source: path.join(dir, id) }) });
+  t.after(() => { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const drain = store.drain.bind(store);
+  store.drain = async () => {};
+  const request = async (user, id) => {
+    fs.writeFileSync(path.join(dir, id), 'fixture');
+    return (await store.request(user, [{ kind: 'lib', id }], 'small'))[0];
+  };
+  const sent = await request(1, 'sent');
+  const gone = await request(1, 'gone');
+  now++;
+  store.markDownloaded(1, sent.copy_key);
+  store.jobs.clear(); store.queue = [];
+  fs.unlinkSync(path.join(dir, 'gone'));
+  store.resume();
+  assert.deepEqual(store.queue.map((j) => j.id), ['gone']);
+  store.caps = {};
+  const warnings = t.mock.method(console, 'warn', () => {});
+  await drain();
+  assert.equal(warnings.mock.callCount(), 0, 'a missing source is not an encoder failure');
+  assert.match(store.copyState(gone.copy_key).error, /isn’t on the server/);
+  assert.equal(store.rowsFor(1).length, 2, 'both requests are retained');
+  now++;
+  await store.again(1, 'lib', 'sent', 'small');
+  store.jobs.clear(); store.queue = [];
+  store.resume();
+  assert.ok(store.queue.some((j) => j.id === 'sent'), 'a newer explicit request survives a reload');
+  fs.writeFileSync(store.filePath(sent.copy_key), 'new copy');
+  store.maxBytes = 10;
+  assert.equal(store.makeRoom(10), false, 'the previous download does not make a new copy evictable');
+  await request(1, 'gone');
+  assert.ok(store.queue.some((j) => j.id === 'gone'));
+});

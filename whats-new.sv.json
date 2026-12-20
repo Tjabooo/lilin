@@ -13,6 +13,10 @@
       "Smaller fixes in Watching": {
         "title": "Mindre rättningar i uppspelningen",
         "text": "När du byter ljudspråk behålls originalbilden på fler enheter som stöder AV1 eller VP9."
+      },
+      "Clearer phone downloads": {
+        "title": "Tydligare nedladdningar till mobilen",
+        "text": "Om en video inte längre finns kvar visar nedladdningslistan hur du kan be om den igen. Rensade kopior som du redan har hämtat skapas först när du ber om dem."
       }
     }
   },

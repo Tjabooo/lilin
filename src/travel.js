@@ -148,7 +148,10 @@ export function progressSeconds(chunk) {
   return secs;
 }
 
-function probe(file) {
+async function probe(file) {
+  // A queued request can outlive its source. Preserve ENOENT for the translated retry
+  // message instead of launching ffprobe and reporting a corrupt or unreadable video.
+  await fs.promises.access(file);
   return new Promise((resolve, reject) => {
     execFile(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file],
       { timeout: 60000, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
@@ -423,7 +426,7 @@ export class TravelStore {
     }
     let used = [...sizes.values()].reduce((a, b) => a + b, 0);
     if (used + need <= this.maxBytes) return true;
-    const done = this.db.prepare(`SELECT copy_key, MIN(COALESCE(downloaded_at, 0)) AS got, MAX(requested_at) AS asked
+    const done = this.db.prepare(`SELECT copy_key, MIN(CASE WHEN downloaded_at >= requested_at THEN downloaded_at ELSE 0 END) AS got, MAX(requested_at) AS asked
       FROM travel GROUP BY copy_key HAVING got > 0 ORDER BY asked`).all();
     for (const r of done) {
       if (!sizes.has(r.copy_key)) continue;
@@ -476,7 +479,7 @@ export class TravelStore {
           // Removed while being made, or handed over to a new server: not a failure.
           if (!job.cancelled) {
             this.failed.set(job.key, friendlyError(e));
-            console.warn(`[travel] ${job.title}: ${e.message || e}`);
+            if (e.code !== 'ENOENT') console.warn(`[travel] ${job.title}: ${e.message || e}`);
           }
           this.onChange(this.usersOf(job.key));
         } finally { this.current = null; this.order = null; }
@@ -569,7 +572,9 @@ export class TravelStore {
   // Startup: copies that were waiting when the server stopped are queued again (dub copies stay dub copies).
   resume() {
     this.sweep();
-    for (const r of this.db.prepare('SELECT * FROM travel ORDER BY requested_at').all()) {
+    // A copy cleared after everyone collected it stays gone. A new Make again request
+    // or another person still waiting for that shared copy takes precedence.
+    for (const r of this.db.prepare('SELECT * FROM travel WHERE downloaded_at IS NULL OR requested_at > downloaded_at ORDER BY requested_at').all()) {
       if (!this.ready(r.copy_key)) this.enqueue({ key: r.copy_key, kind: r.kind, id: r.media_id, quality: r.quality, title: r.title, dub: Boolean(r.dub) });
     }
     this.drain();

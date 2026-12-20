@@ -18,6 +18,11 @@
       "kind": "fix",
       "title": "Smaller fixes in Watching",
       "text": "Switching audio languages keeps the original picture on more devices that support AV1 or VP9."
+    },
+    {
+      "kind": "improved",
+      "title": "Clearer phone downloads",
+      "text": "If a video is no longer available, your download list tells you how to request it again. Copies you already collected stay cleared until you ask for them."
     }
   ],
   "push": false
