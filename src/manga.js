@@ -236,6 +236,7 @@ const CHAPTER = 'id name chapterNumber uploadDate scanlator sourceOrder isDownlo
 // ---------- caches ----------
 
 const lists = new Map();    // `${source}|${type}|${page}|${query}` → { at, data, pending }
+const failedLists = new Map(); // cold failures have no stale page to carry the retry deadline
 const recent = new Map();   // mangaId → { at, chapters: [3 newest] }
 const pagesOf = new Map();  // chapterId → { at, urls }
 const counts = new Map();   // mangaId → { at, n, top }: chapters after cleanChapters (how many, furthest number)
@@ -290,9 +291,21 @@ export async function listing(sourceId, type, page = 1, query = '') {
     return hit.data;
   }
   if (hit?.pending) return hit.pending;
+  const failure = failedLists.get(key);
+  if (failure?.retryAt > Date.now()) throw fail(failure.status, failure.message);
+  failedLists.delete(key);
   const entry = { at: 0, data: null, pending: load() };
   lists.set(key, entry);
-  try { return await entry.pending; } catch (e) { lists.delete(key); throw e; } finally { entry.pending = null; }
+  try { return await entry.pending; } catch (e) {
+    if (lists.get(key) === entry) {
+      lists.delete(key);
+      // Repeated visits during an outage share the same brief backoff as stale refreshes.
+      // A broken source must never push a working source's cached pages out of the list.
+      failedLists.set(key, { retryAt: Date.now() + MIN, status: e.status || 502, message: e.message });
+      if (failedLists.size > 400) failedLists.delete(failedLists.keys().next().value);
+    }
+    throw e;
+  } finally { entry.pending = null; }
 }
 
 // Manga, manhwa or manhua per series. Sources' lists rarely say (only Asura-like webtoon sites are obvious), but a

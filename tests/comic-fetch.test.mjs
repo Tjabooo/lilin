@@ -81,6 +81,29 @@ test('a stale listing survives a source outage with bounded refreshes and recove
   assert.equal((await load()).items[0].id, 3);
 });
 
+test('a cold listing failure backs off by source and page, then shares a single retry', async t => {
+  let now = Date.now(), calls = 0, down = true;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const { s, t: type, p } = JSON.parse(options.body).variables;
+    if (s === '51' && type === 'POPULAR' && p === 1) {
+      calls++;
+      if (down) throw new Error('unavailable');
+    }
+    return Response.json({ data: { fetchSourceManga: { mangas: [{ id: 1 }], hasNextPage: false } } });
+  });
+  const load = () => listing('51', 'POPULAR');
+  for (let i = 0; i < 10; i++) await assert.rejects(load(), { status: 502 });
+  assert.equal(calls, 1);
+  for (const other of [listing('52', 'POPULAR'), listing('51', 'LATEST'), listing('51', 'POPULAR', 2)]) {
+    assert.equal((await other).items.length, 1);
+  }
+  now += 61000;
+  down = false;
+  assert.ok((await Promise.all(Array.from({ length: 10 }, load))).every(result => result.items.length === 1));
+  assert.equal(calls, 2);
+});
+
 test('leaving during the chapter lookup releases the image response', async (t) => {
   let cancelled = 0;
   t.mock.method(globalThis, 'fetch', async (url) => url.endsWith('graphql') ? manifest('/gone')
