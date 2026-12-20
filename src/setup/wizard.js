@@ -111,6 +111,8 @@ export async function wizardInfo({ envFile }) {
       // Lilin as Access's login: on when it's set up, and suggested for new Cloudflare setups.
       accessSignIn: oidcConfigured(all) || !all.CF_ACCESS_TEAM_DOMAIN ? 'lilin' : 'access',
       CLIPS_DIR: all.CLIPS_DIR || clipper.defaultClipsDir({ MEDIA_DIR: mediaDefault }),
+      // Books: blank keeps them in the data folder (BOOKS_DIR's default); a new install suggests one beside the media.
+      BOOKS_DIR: all.BOOKS_DIR || (fs.existsSync(path.join(dataDir, '.lilin.db')) ? '' : path.join(path.dirname(path.resolve(mediaDefault)), 'Books')),
     },
     running: running ? { version: running.version || null } : null,
     portFree: running ? true : await portFree(port),

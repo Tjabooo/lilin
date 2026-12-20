@@ -511,6 +511,13 @@ function Find-Winget {
               <Button x:Name="MediaDirBtn" Grid.Column="1" Style="{StaticResource Small}" Content="Browse..." Margin="8,0,0,0"/>
             </Grid>
             <TextBlock Style="{StaticResource Hint}" Text="Lilin plays what's in here and saves new downloads to it. It's created if it doesn't exist. A big drive is best."/>
+            <TextBlock Style="{StaticResource Label}" Text="Books folder"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="BooksDir"/>
+              <Button x:Name="BooksDirBtn" Grid.Column="1" Style="{StaticResource Small}" Content="Browse..." Margin="8,0,0,0"/>
+            </Grid>
+            <TextBlock Style="{StaticResource Hint}" Text="EPUB, PDF and TXT files in here make up the Books tab, and books you add in Lilin are saved to it. Leave empty to keep them in Lilin's data folder."/>
             <StackPanel x:Name="DataBox">
               <TextBlock Style="{StaticResource Label}" Text="Database and settings folder (optional)"/>
               <Grid>
@@ -1065,6 +1072,7 @@ function Fill-FromInfo {
   $U.MediaDir.Text = $d.MEDIA_DIR
   $U.DataDir.Text = $d.DATA_DIR
   $U.CacheDir.Text = [string]$d.CACHE_DIR
+  $U.BooksDir.Text = [string]$d.BOOKS_DIR
   $U.ContentFilter.SelectedIndex = [Math]::Max(0, [array]::IndexOf(@('on', 'members', 'off'), [string]$d.CONTENT_FILTER))
   $U.DataBox.Visibility = if ($i.freshInstall) { 'Visible' } else { 'Collapsed' }
   if ($i.ffmpeg) {
@@ -1187,6 +1195,8 @@ function Validate-Page([string]$key) {
       if ($dd -and -not [IO.Path]::IsPathRooted($dd)) { return Field-Error 'Use a full path for the database folder, or leave it empty.' $U.DataDir }
       $cd = $U.CacheDir.Text.Trim()
       if ($cd -and -not [IO.Path]::IsPathRooted($cd)) { return Field-Error 'Use a full path for the cache folder, or leave it empty.' $U.CacheDir }
+      $bd = $U.BooksDir.Text.Trim()
+      if ($bd -and -not [IO.Path]::IsPathRooted($bd)) { return Field-Error 'Use a full path for the books folder, like D:\Books, or leave it empty.' $U.BooksDir }
     }
     'PNetwork' {
       $p = 0
@@ -1245,6 +1255,7 @@ function Answers {
   $a = [ordered]@{}
   $a.MEDIA_DIR = $U.MediaDir.Text.Trim()
   if ($S.Info.freshInstall) { $a.DATA_DIR = $U.DataDir.Text.Trim(); $a.CACHE_DIR = $U.CacheDir.Text.Trim() }
+  $a.BOOKS_DIR = $U.BooksDir.Text.Trim()
   $a.PORT = $U.Port.Text.Trim()
   $a.HOST = if ($U.HostLocal.IsChecked) { '127.0.0.1' } else { '0.0.0.0' }
   $a.HOME_NETWORK_ACCESS = if ($U.HomeSignin.IsChecked) { 'signin' } else { 'shared' }
@@ -1296,6 +1307,7 @@ function Fill-Review {
   Review-Row 'Library' $a.MEDIA_DIR
   if ($a.DATA_DIR) { Review-Row 'Database' $a.DATA_DIR }
   if ($a.CACHE_DIR) { Review-Row 'Cache' $a.CACHE_DIR }
+  Review-Row 'Books' $(if ($a.BOOKS_DIR) { $a.BOOKS_DIR } else { 'In the data folder' })
   if ($U.FfInstall.IsChecked -and $U.FfInstall.Visibility -eq 'Visible') { Review-Row 'FFmpeg' 'Install with winget' }
   Review-Row 'Address' ("Port $($a.PORT), " + $(if ($a.HOST -eq '127.0.0.1') { 'this computer only' } else { 'whole home network' }) + ', ' + $(if ($a.HOME_NETWORK_ACCESS -eq 'signin') { 'everyone signs in' } else { 'no sign-in at home' }))
   $owner = if ($a.ADMIN_EMAILS) { ($a.ADMIN_EMAILS -split ',')[0] } else { 'none' }
@@ -1772,8 +1784,10 @@ $U.InstallDir.add_TextChanged({ Fill-InstallDirHint })
 $U.MediaDirBtn.add_Click({ Pick-Folder $U.MediaDir 'Folder with your films and shows' })
 $U.DataDirBtn.add_Click({ Pick-Folder $U.DataDir 'Folder for Lilin''s database' })
 $U.CacheDirBtn.add_Click({ Pick-Folder $U.CacheDir 'Folder for Lilin''s cache' })
+$U.BooksDirBtn.add_Click({ Pick-Folder $U.BooksDir 'Folder for your books' })
 $U.ClipsDirBtn.add_Click({ Pick-Folder $U.ClipsDir 'Folder for game clips'; Refresh-ClipPlan })
 $U.MediaDir.add_LostFocus({ if ($S.Info -and -not $S.Info.values.CLIPS_DIR -and $U.MediaDir.Text.Trim()) { try { $U.ClipsDir.Text = Join-Path (Split-Path ([IO.Path]::GetFullPath($U.MediaDir.Text.Trim())) -Parent) 'Clips' } catch { } } })
+$U.MediaDir.add_LostFocus({ if ($S.Info -and $S.Info.freshInstall -and -not $S.Info.values.BOOKS_DIR -and $U.MediaDir.Text.Trim()) { try { $U.BooksDir.Text = Join-Path (Split-Path ([IO.Path]::GetFullPath($U.MediaDir.Text.Trim())) -Parent) 'Books' } catch { } } })
 $U.Port.add_LostFocus({ Check-Port })
 $U.TestBtn.add_Click({ Test-Services })
 foreach ($n in 'RemoteNone', 'RemoteTailscale', 'RemoteCloudflare', 'RemoteProxy', 'WhereHere', 'WhereWindows', 'WhereLinux', 'WhereNone') {
@@ -1877,7 +1891,7 @@ if ($SelfTest -or $Screenshot) {
   if ($missing) { Write-Output "Missing elements: $($missing -join ', ')"; exit 1 }
   $S.Node = [pscustomobject]@{ Path = 'node.exe'; Version = [version]'22.22.0'; Ok = $true }
   $sample = '{"version":"1.1.0","appDir":"C:\\Users\\you\\lilin","envFile":"C:\\Users\\you\\lilin\\.env","envExists":false,"freshInstall":true,"lan":["192.168.1.20"],
-    "values":{},"secrets":{"TMDB_TOKEN":true},"defaults":{"MEDIA_DIR":"D:\\Media","DATA_DIR":"","PORT":"8080","HOST":"0.0.0.0","HOME_NETWORK_ACCESS":"shared","remoteAccess":"none","CLIPS_DIR":"D:\\Clips"},
+    "values":{},"secrets":{"TMDB_TOKEN":true},"defaults":{"MEDIA_DIR":"D:\\Media","DATA_DIR":"","PORT":"8080","HOST":"0.0.0.0","HOME_NETWORK_ACCESS":"shared","remoteAccess":"none","CLIPS_DIR":"D:\\Clips","BOOKS_DIR":"D:\\Books"},
     "running":null,"portFree":true,"ffmpeg":null,"winget":true,"logins":[],"ownerHasLogin":false,"autostart":false,
     "clipper":{"commit":"30cd2d10cf18a9bac18d5439512407eb276273d9","source":"https://github.com/Tjabooo/clipper","installs":{},"installedHere":false,
     "quality":[{"value":"balanced","label":"balanced: 60 fps, quality-based bitrate (default)"},{"value":"high","label":"high: 60 fps, 60 Mbit/s at 1440p, sharp in fast motion"},{"value":"bench:quality","label":"benchmark for quality: measure the PC, pick the lowest bitrate that looks lossless"}]}}'

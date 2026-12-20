@@ -22,7 +22,7 @@ SETUP=1
 YES=""
 UNINSTALL=0
 PURGE=0
-APP_ITEMS="server.js setup.js package.json src public agents scripts tools docs start-lilin.cmd .env.example README.md CHANGELOG.md Dockerfile docker-compose.yml docker install.sh install.ps1"
+APP_ITEMS="server.js supervisor.js setup.js maintenance.js once-link.js package.json whats-new.json whats-new.sv.json src public agents scripts tools docs start-lilin.cmd .env.example README.md CHANGELOG.md LICENSE SECURITY.md Dockerfile docker-compose.yml docker install.sh install.ps1"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }

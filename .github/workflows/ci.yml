@@ -74,6 +74,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows/build-setup-exe.ps1 -Version v0.0.0 -Out "$env:RUNNER_TEMP\LilinSetup.exe"
+      - name: The wizard builds its window
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File scripts/windows/setup-wizard.ps1 -SelfTest
       - name: Check shell scripts
         if: runner.os == 'Linux'
         run: |

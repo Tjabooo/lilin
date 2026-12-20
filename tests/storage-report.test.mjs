@@ -39,7 +39,8 @@ test('one pressure refetch per removal across multiple claimants, within a week'
 
 test('optional storage sampling is hourly and cannot break other drive readings', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'storage-check-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Windows can't delete an open database file: close it first.
+  t.after(() => { try { accounts.database().close(); } catch {} fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   accounts.initAccounts({ dataDir: dir, adminEmails: [], mediaDir: null });
   const calls = [];
   disks.initDiskForecast({ sample: false, dirs: [{ label: 'Media', dir, onSample: async () => { calls.push(1); throw Error(); } },

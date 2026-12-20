@@ -52,7 +52,8 @@ test('no safe files or no confirmed space gain stops eviction', async () => {
 
 test('all libraries contribute protection, including a save during the torrent lookup', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-pressure-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Windows can't delete an open database file: close it first.
+  t.after(() => { try { accounts.database().close(); } catch {} fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   accounts.initAccounts({ dataDir: dir, adminEmails: ['owner@example.test'], mediaDir: null });
   const user = email => accounts.userFor({ headers: { 'cf-access-authenticated-user-email': email } }).id;
   const owner = user('owner@example.test'), guest = user('guest@example.test');

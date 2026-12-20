@@ -18,6 +18,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
 import { activeSource, classicsSource, metadataSource, sniffFormat, typesetSources } from './book-sources.js';
@@ -370,7 +371,7 @@ const OTHER_LANGS = new Set([...Object.values(catalogue.LANGS), 'nb', 'nn', 'is'
 // PDFs read badly on a phone (fixed pages, no font size, no place kept), so with BOOKS_PDF_PYTHON set every text PDF
 // in the library is turned into an EPUB by tools/pdf2epub.py, one at a time. The book keeps its id (shelves, cover,
 // Discover's link stay put); the PDF moves to BOOKS_DIR/.pdf-originals. Scans (no text layer) stay PDFs.
-const CONVERTER = new URL('../tools/pdf2epub.py', import.meta.url).pathname;
+const CONVERTER = fileURLToPath(new URL('../tools/pdf2epub.py', import.meta.url));
 const triedPdfs = new Map(); // path → size it failed at, so a broken PDF isn't retried on every scan
 let converting = null;
 export function queueConvert() {
@@ -1092,7 +1093,7 @@ function metaWords(meta) {
 }
 // What a downloaded file says it is, for book-check.js: an EPUB's title, authors, ISBNs and text, or a PDF's first
 // pages and text (tools/pdf-peek.py, with the PDF converter's Python). null when it can't tell.
-const PEEK = new URL('../tools/pdf-peek.py', import.meta.url).pathname;
+const PEEK = fileURLToPath(new URL('../tools/pdf-peek.py', import.meta.url));
 export async function fileMeta(buf) {
   try {
     const kind = sniffFormat(buf.subarray(0, 8192));

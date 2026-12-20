@@ -23,8 +23,9 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Repo = 'Tjabooo/lilin'
-$AppItems = 'server.js', 'setup.js', 'package.json', 'src', 'public', 'agents', 'scripts', 'tools', 'docs', 'start-lilin.cmd',
-  '.env.example', 'README.md', 'CHANGELOG.md', 'Dockerfile', 'docker-compose.yml', 'docker', 'install.sh', 'install.ps1'
+$AppItems = 'server.js', 'supervisor.js', 'setup.js', 'maintenance.js', 'once-link.js', 'package.json', 'whats-new.json', 'whats-new.sv.json', 'src', 'public', 'agents', 'scripts', 'tools', 'docs', 'start-lilin.cmd',
+  '.env.example', 'README.md', 'CHANGELOG.md', 'Dockerfile', 'docker-compose.yml', 'docker', 'install.sh', 'install.ps1',
+  'LICENSE', 'SECURITY.md'
 
 function Step([string]$text, [scriptblock]$action) {
   if ($DryRun) { Write-Host "  would: $text" } else { & $action }

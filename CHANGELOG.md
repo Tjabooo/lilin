@@ -4,6 +4,48 @@ All notable changes to Lilin. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-20
+
+Four weeks and about 950 commits after 2.1.0: Lilin now reads as well as it plays. Books and Comics are full tabs,
+there is a Friends tab, servers update without going offline, and the Windows installer is fixed and does more.
+
+### Highlights
+
+- **Books.** A bookshop-style front table, book pages, a reader that keeps your place (chapters, contents, search,
+  bookmarks, highlights, read aloud, offline), streaks and a year in reading. Text PDFs become EPUBs when
+  `BOOKS_PDF_PYTHON` points at a Python with PyMuPDF. Downloads are checked against the book asked for.
+- **Comics.** Manga, manhwa and manhua: follow series, import from MyAnimeList and AniList, a vertical strip and a
+  page reader, read offline or send to an e-reader, Continue reading and Popular on Lilin.
+- **Friends.** What your friends watch and read, who is watching right now (with Join), the week's board and their
+  picks. You → Privacy picks what you share.
+- **Watching.** An Episodes drawer in the player, the best copy for each screen from the start, steadier Watch
+  Together, Still watching?, queue and Shuffle, finish cards, and many subtitle fixes.
+- **Downloads that fit the server.** Free space is managed for you: seasons arrive a few episodes at a time,
+  finished items can be removed, paused films keep your place.
+- **Your design.** Six designs and 17 more colour themes.
+- **Sign out one device** from You, instead of everywhere.
+
+### Changed
+
+- **Windows installer.** `install.ps1` and `install.sh` now carry every program file: `supervisor.js`,
+  `maintenance.js`, `once-link.js`, `whats-new.json` and `whats-new.sv.json` were left out, so an update kept stale
+  copies and a fresh install had none (no live updates, no What's new). `LICENSE` and `SECURITY.md` come along too,
+  and a test keeps both lists complete. The setup wizard (`LilinSetup.exe`) asks for a **Books folder** (a new install
+  suggests one beside the media folder rather than on C:), shows it on Review and writes `BOOKS_DIR`. CI now runs the
+  wizard's self-test on Windows for every push, not only on release.
+- **Upgrading from 2.x on Linux:** re-run `node setup.js service install` so the systemd unit starts `supervisor.js`;
+  `node setup.js service update` then updates without a restart.
+- The Docker image includes `maintenance.js`, `once-link.js` and the Swedish What's new notes.
+
+### Removed
+
+- The LikLok tab.
+
+### Fixed
+
+- PDF conversion and PDF checks on Windows (the converter path came out as `/C:/...`).
+- Two tests that couldn't delete their temporary database on Windows.
+
 ### Added
 
 - **Live updates.** `supervisor.js` holds the port and runs the server in a worker process; `node setup.js service
