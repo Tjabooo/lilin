@@ -6187,6 +6187,8 @@ async function handleApi(req, res, url) {
       // A film's kept place (movie-park.js) has done its job once any copy of it is played again or it's finished.
       const filmId = /^movie:(\d+)$/.exec(String(about?.titleKey || ''))?.[1];
       if (!onAir && filmId && (time == null || Number(time) > 0)) moviePark.unpark(user.id, filmId);
+      const parkedShowId = /^tv:(\d+)$/.exec(String(about?.titleKey || ''))?.[1];
+      if (!onAir && parkedShowId && (time == null || Number(time) > 0)) moviePark.unparkShow(user.id, parkedShowId);
       if (!onAir && kind === 'lib' && Number(watched) > 0) addRoomVideo(user, room, id);
       // Medialog (medialog.js): Watching / progress / Completed there follow what's played here. Not waited for.
       if (!onAir && about && typeof about === 'object') medialog.track(user.id, about, { time: secondsOrNull(time), duration: secondsOrNull(duration), finished: time == null && !auto, closing: Boolean(closing) }).catch(() => {});
@@ -6241,6 +6243,7 @@ async function handleApi(req, res, url) {
       seen: social.finishedEpisodes(user.id),
       hidden: accounts.continueHiddenOf(user.id),
       parked: moviePark.parkedOf(user.id), // films off the disk with their place kept (movie-park.js)
+      parkedShows: moviePark.parkedShowsOf(user.id), // shows off the disk, with the episode to go on from
       doze: doze.offersOf(user.id) }); // doze: "You dozed off" offers, per show
   }
   // doze (doze.js): "You may have fallen asleep in E5 around 23:40". GET: this person's open offers ({ offers, undone }).
@@ -6300,6 +6303,8 @@ async function handleApi(req, res, url) {
     const { key, at } = await readJson(req);
     const filmId = /^movie:(\d+)$/.exec(String(key || ''))?.[1];
     if (filmId) moviePark.unpark(user.id, filmId); // a kept place (movie-park.js) goes with its card
+    const showId = /^tv:(\d+)$/.exec(String(key || ''))?.[1];
+    if (showId) moviePark.unparkShow(user.id, showId);
     return sendJson(res, 200, { ok: true, at: accounts.hideFromContinue(user.id, key, at) });
   }
   // Recent searches and titles opened from search, the same on every device this person signs in on.

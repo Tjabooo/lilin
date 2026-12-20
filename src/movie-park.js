@@ -74,6 +74,22 @@ function db() {
       parked_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, tmdb_id)
     )`);
+    // Shows the same way: the episode someone was partway through (position > 0) or the one up next (position 0), with
+    // the show's art, for a show whose files are gone (2026-12-20: everyone's Continue watching after the 8 TB drive died).
+    d.exec(`CREATE TABLE IF NOT EXISTS parked_shows (
+      user_id INTEGER NOT NULL,
+      tmdb_id INTEGER NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      poster TEXT,
+      backdrop TEXT,
+      season INTEGER NOT NULL,
+      episode INTEGER NOT NULL,
+      position REAL NOT NULL DEFAULT 0,
+      duration REAL NOT NULL DEFAULT 0,
+      at INTEGER NOT NULL,
+      parked_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, tmdb_id)
+    )`);
     ready = true;
   }
   return d;
@@ -130,4 +146,24 @@ export function parkedOf(userId) {
 // Played again, finished or taken off Continue watching: the kept place has done its job.
 export function unpark(userId, tmdbId) {
   return db().prepare('DELETE FROM parked_films WHERE user_id = ? AND tmdb_id = ?').run(userId, Number(tmdbId)).changes > 0;
+}
+
+// Shows whose files are gone, with the episode to go on from (see parked_shows above).
+export function parkedShowsOf(userId) {
+  return db().prepare('SELECT * FROM parked_shows WHERE user_id = ? ORDER BY at DESC LIMIT 50').all(userId).map((r) => ({
+    tmdbId: r.tmdb_id, title: r.title, poster: r.poster, backdrop: r.backdrop, season: r.season, episode: r.episode,
+    time: r.position, duration: r.duration, at: r.at,
+  }));
+}
+export function parkShow(userId, show, now = Date.now()) {
+  db().prepare(`INSERT INTO parked_shows (user_id, tmdb_id, title, poster, backdrop, season, episode, position, duration, at, parked_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, tmdb_id) DO UPDATE SET title = excluded.title, poster = excluded.poster,
+    backdrop = excluded.backdrop, season = excluded.season, episode = excluded.episode, position = excluded.position,
+    duration = excluded.duration, at = excluded.at, parked_at = excluded.parked_at WHERE excluded.at >= parked_shows.at`)
+    .run(userId, Number(show.tmdbId), String(show.title || ''), show.poster || null, show.backdrop || null, Number(show.season),
+      Number(show.episode), Number(show.time) || 0, Number(show.duration) || 0, show.at || now, now);
+}
+// Any episode of the show played again, or its card taken off Continue watching.
+export function unparkShow(userId, tmdbId) {
+  return db().prepare('DELETE FROM parked_shows WHERE user_id = ? AND tmdb_id = ?').run(userId, Number(tmdbId)).changes > 0;
 }

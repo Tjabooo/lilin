@@ -664,6 +664,10 @@ function savedProgress(f) {
   // A film taken off the disk after a day untouched (server movie-park.js): any new copy starts at the kept place.
   const parked = f.season == null && f.tmdbId != null && (state.parked || []).find((p) => p.tmdbId === Number(f.tmdbId));
   if (parked) return { time: parked.time, duration: parked.duration, at: parked.at };
+  // The same for an episode of a show whose files went (the place someone had in it, kept on the server).
+  const keptEp = f.season != null && (state.parkedShows || []).find((p) => p.time > 0 && p.season === f.season && p.episode === f.episode
+    && (f.show === `tv-${p.tmdbId}` || Number(f.tmdbId) === p.tmdbId));
+  if (keptEp) return { time: keptEp.time, duration: keptEp.duration, at: keptEp.at };
   if (viewAsUi.viewing()) return null; // view as: this browser's own resume points aren't theirs
   // doze: Go back (here or on another device) took this resume point away: this browser's own copy goes too
   if (dozeUndone.has(progressRef(f))) { try { localStorage.removeItem(resumeKey(f)); } catch { /* blocked */ } return null; }
@@ -671,7 +675,7 @@ function savedProgress(f) {
 }
 let dozeUndone = new Set();
 async function loadProgress() {
-  try { const data = await api('/api/me/progress'); state.progress = data.progress || {}; state.parked = data.parked || []; state.finished = data.finished || {}; state.seen = data.seen || {}; state.hidden = data.hidden || {};
+  try { const data = await api('/api/me/progress'); state.progress = data.progress || {}; state.parked = data.parked || []; state.parkedShows = data.parkedShows || []; state.finished = data.finished || {}; state.seen = data.seen || {}; state.hidden = data.hidden || {};
     dozeUndone = new Set(dozeUI.load(data.doze)); } catch { /* local copy only */ } // doze: "You dozed off" offers
 }
 
@@ -1681,6 +1685,17 @@ function parkedContinue(keep) {
       title: p.title, filmTitle: p.title, poster: p.poster || null, backdrop: p.backdrop || null, season: null, episode: null };
     const progress = { time: p.time, duration: p.duration, at: p.at };
     if (keep(f) && !hiddenFromContinue(f, progress)) out.push({ f, progress, at: p.at || 0 });
+  }
+  // Shows whose files went: the episode they were partway through, or the one up next. Gone once any of it is here.
+  const shows = new Set([...(state.library || []), ...(state.server || [])].filter((f) => f.season != null).map((f) => f.show).filter(Boolean));
+  for (const d of state.downloads || []) if (d.tmdbId != null && d.mediaType === 'tv') shows.add(`tv-${d.tmdbId}`);
+  for (const p of state.parkedShows || []) {
+    const show = `tv-${p.tmdbId}`;
+    if (shows.has(show)) continue;
+    const f = { parked: true, playNow: true, kind: 'parked', key: `parked-tv-${p.tmdbId}`, show, tmdbId: p.tmdbId, isShow: true,
+      title: p.title, filmTitle: p.title, poster: p.poster || null, backdrop: p.backdrop || null, season: p.season, episode: p.episode };
+    const progress = p.time > 0 ? { time: p.time, duration: p.duration, at: p.at } : null; // null: Up next
+    if (keep(f) && !hiddenFromContinue(f, progress || { at: p.at })) out.push({ f, progress, at: p.at || 0 });
   }
   return out;
 }
