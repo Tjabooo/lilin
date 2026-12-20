@@ -48,6 +48,8 @@ pub mod key {
     pub const BACK: i32 = 10009;
     pub const BACKSPACE: i32 = 8;
     pub const ESC: i32 = 27;
+    /// Android's DPAD_CENTER (the Fire TV remote's Select) when a WebView passes it on as it is: OK.
+    pub const SELECT: i32 = 23;
     pub const PLAYPAUSE: i32 = 10252;
     pub const PLAY: i32 = 415;
     pub const PAUSE: i32 = 19;
@@ -290,6 +292,8 @@ pub struct Cx {
     pub top: u32,
     /// When someone last pressed a key or the screen changed (screens/screensaver.rs).
     pub idle: screens::screensaver::Idle,
+    /// When Back on the first screen last asked "Press Back again to leave Lilin" (0 = not asked).
+    leave_asked: f64,
 }
 
 impl Cx {
@@ -481,7 +485,14 @@ impl App {
             Nav::Push(s) => self.stack.push(s),
             Nav::Back => {
                 if self.stack.len() <= 1 {
-                    host::quit();
+                    // Leaving is deliberate: a stray Back on the first screen only asks, the second one leaves.
+                    if self.cx.leave_asked > 0.0 && self.cx.now - self.cx.leave_asked < 3600.0 {
+                        self.cx.leave_asked = 0.0;
+                        host::quit();
+                    } else {
+                        self.cx.leave_asked = self.cx.now;
+                        self.cx.toast(t!("Press Back again to leave Lilin"));
+                    }
                     return;
                 }
                 let mut passive = false;
@@ -692,6 +703,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         hidden: false,
         top: 0,
         idle: Default::default(),
+        leave_asked: 0.0,
     };
     unsafe {
         APP = Some(App { cx, stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false });
@@ -714,7 +726,14 @@ pub extern "C" fn key(code: i32, ch: u32) -> i32 {
     a.cx.auto_chain = 0; // someone is there: Up next may chain again
     a.cx.now = host::time();
     a.cx.idle.from = a.cx.now; // and the screensaver waits again
-    let norm = if code == key::BACKSPACE || code == key::ESC { key::BACK } else { code };
+    let norm = match code {
+        key::BACKSPACE | key::ESC => key::BACK,
+        key::SELECT => key::ENTER,
+        _ => code,
+    };
+    if norm != key::BACK {
+        a.cx.leave_asked = 0.0; // only Back twice in a row leaves
+    }
     let k = Key { code: norm, raw: code, ch: if ch > 0 { char::from_u32(ch) } else { None } };
     let handled = match a.stack.last_mut() {
         Some(s) => s.key(&mut a.cx, k),

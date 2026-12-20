@@ -6,7 +6,7 @@ use crate::gfx::{rect};
 use crate::text::{body, display};
 use crate::ui::{self, Ambient, Ease, Lit};
 use crate::util::{arr, s};
-use crate::{key, t, Cx, Key, Nav, Res, Screen};
+use crate::{key, t, Cx, Key, Res, Screen};
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -427,8 +427,8 @@ impl Screen for Discover {
                     }
                     Tab::Switch => {
                         let list = super::profiles::load();
-                        let p = super::profiles::Picker::new(cx, list, true);
-                        cx.nav.push(Nav::Reset(Box::new(p)));
+                        let p = super::profiles::Picker::switching(cx, list);
+                        cx.push(Box::new(p));
                     }
                     Tab::Type(n) => {
                         let ty = types()[n].0;
@@ -455,6 +455,12 @@ impl Screen for Discover {
             }
             key::LEFT => self.rows.side(-1),
             key::RIGHT => self.rows.side(1),
+            // The first screen: Back climbs to the bar on top (from there, Back twice leaves the app: lib.rs).
+            key::BACK if self.root => {
+                self.rows.r = 0;
+                self.at_top = true;
+                self.ti = self.type_tab();
+            }
             key::ENTER => {
                 if let Some(c) = self.rows.current().cloned() {
                     if !browse::open(cx, &c) {

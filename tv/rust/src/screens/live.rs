@@ -336,6 +336,9 @@ impl Screen for Guide {
         self.loaded = true;
         self.note = String::from(if cx.state.live.channels.is_empty() {
             t!("No channels yet. They fill themselves from the library.")
+        } else if crate::platform::android() {
+            // Fire TV and most Android TV remotes have no number keys.
+            t!("Up / Down: channel · OK: watch")
         } else {
             t!("Up / Down: channel · OK: watch · numbers: go to a channel")
         });

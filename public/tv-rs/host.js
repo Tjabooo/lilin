@@ -55,6 +55,9 @@
     document.getElementById('lilin-tv-closed-signin').textContent = lang === 'sv' ? 'Logga in' : 'Sign in';
     document.getElementById('lilin-tv-closed-hint').textContent = lang === 'sv' ? 'Tryck OK på fjärrkontrollen' : 'Press OK on the remote';
   }
+  // Back on the remote (Samsung and the Android shell: 10009), or Backspace/Escape on a keyboard.
+  function isBack(code) { return code === 10009 || code === 8 || code === 27; }
+  function quitApp() { try { tizen.application.getCurrentApplication().exit(); } catch (e) { /* a desktop browser */ } }
   function start(opts) {
     var server = String(opts.server || '').replace(/\/+$/, '');
     var lang = opts.lang || 'sv';
@@ -71,9 +74,11 @@
         if (box && box.parentNode) box.parentNode.removeChild(box);
         startApp(opts);
       }
-      // OK (Enter) or a click: into the app, which shows its sign-in code when this TV isn't signed in.
+      // OK (Enter, or Select on an Android remote) or a click: into the app, which shows its sign-in code when this
+      // TV isn't signed in. Back leaves the app (nothing else on this screen to go back to).
       function onKey(e) {
-        if (e.keyCode !== 13) return;
+        if (isBack(e.keyCode)) { e.preventDefault(); e.stopPropagation(); quitApp(); return; }
+        if (e.keyCode !== 13 && e.keyCode !== 23) return;
         e.preventDefault(); e.stopPropagation();
         leave();
       }
@@ -114,6 +119,11 @@
         + 'align-items:center;justify-content:center;background:#0b0b0d;color:#e9e4da;font:500 40px sans-serif';
       box.textContent = (opts.lang || 'sv') === 'sv' ? 'Lilin kunde inte starta. Försöker igen…' : 'Lilin couldn’t start. Trying again…';
       document.body.appendChild(box);
+      // While it waits, Back still leaves the app instead of doing nothing.
+      document.addEventListener('keydown', function (e) {
+        if (!box.parentNode || !isBack(e.keyCode)) return;
+        e.preventDefault(); e.stopPropagation(); quitApp();
+      }, true);
       // Longer each time in a row (up to a minute), so a broken update doesn't spin the TV.
       var again = opts.onFail || function () { root.location.reload(); };
       setTimeout(again, Math.min(60000, 2000 * Math.pow(2, Math.min(crashes, 5))));
@@ -544,6 +554,11 @@
       'ChannelUp', 'ChannelDown', 'PreviousChannel', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
     function onKey(e) {
       if (failed || !ex) return;
+      // The Android shell's update offer is up over the app: its keys are the dialog's, not the screen's beneath.
+      if (document.querySelector('.lil-update')) return;
+      // A held OK or Back repeats: only the first press counts, or holding OK on a card would open it and then press
+      // the next screen's first button too (Play), and holding Back would run through every screen and out.
+      if (e.repeat && (e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 10009 || e.keyCode === 27)) { e.preventDefault(); return; }
       var ch = e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey ? e.key.charCodeAt(0) : 0;
       var handled = 0;
       try { handled = ex.key(e.keyCode, ch); } catch (err) { giveUp('key: ' + (err && err.message || err)); return; }

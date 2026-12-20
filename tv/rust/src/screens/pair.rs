@@ -349,7 +349,7 @@ impl Screen for Pair {
                 true
             }
             key::ENTER if self.home_on => {
-                self.signed_in(cx, None, "Home network");
+                self.signed_in(cx, None, t!("Home network"));
                 true
             }
             _ => false,
