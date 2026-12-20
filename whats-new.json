@@ -30,9 +30,15 @@
 },
 {
   "id": "2026-12-20-space",
+  "push": false,
   "date": "2026-12-20",
   "title": "Downloads that fit the server",
   "items": [
+    {
+      "kind": "improved",
+      "title": "Room for new downloads",
+      "text": "When space runs low, Lilin removes older downloads nobody has started first. If one disappears from your library, you can download it again. Anything you’re partway through stays for at least a week after you last watched."
+    },
     {
       "kind": "improved",
       "title": "Seasons come a few episodes at a time",
@@ -41,12 +47,12 @@
     {
       "kind": "improved",
       "title": "Films you paused keep your place",
-      "text": "A film you started but haven't played for a day leaves the server to make room. Its card stays in Continue watching: press play and it downloads again and starts where you stopped."
+      "text": "A film you started but haven't played for a week can leave the server to make room. Its card stays in Continue watching: press play and it downloads again and starts where you stopped."
     },
     {
       "kind": "improved",
       "title": "Finished means gone",
-      "text": "A film or episode you downloaded leaves the server a few minutes after you finish it, unless someone else is partway through it. Anything nobody has watched for two weeks goes too."
+      "text": "A film or episode you downloaded leaves the server a few minutes after you finish it, unless someone else is partway through it. Other downloads can go after a week without a watch."
     }
   ]
 },

@@ -118,6 +118,8 @@ import { createOnceLinks, oncePage, ONCE_PATH } from './once-link.js'; // one-ti
 import { createClosedNotify } from './closed-notify.js';
 import { createPrivateMode } from './private-mode.js'; // closed to all but a few: no traces, finished = deleted // closed page: email sign-ups for when Lilin is back // owners-only: maintenance for everyone but the owners
 import * as cleanup from './cleanup.js';
+import * as pressure from './disk-pressure.js';
+import { freeBytes as diskFreeBytes, mediaFreeTarget, sameDrive } from './disk-space.js';
 import * as moviePark from './movie-park.js'; // films started and left for a day: off the disk, places kept
 import * as live from './live.js';
 import { NotesStore } from './notes.js';
@@ -2000,7 +2002,7 @@ async function filesFromBefore(dir, names) {
     return (await fs.promises.readdir(dir)).some((e) => { const n = norm(e); return want.some((w) => n.startsWith(w)); });
   } catch { return false; }
 }
-async function addDownloadNow({ link, file, user = null, name = '', film = null, show = null, mediaType = null, tags = '', spare = false }) {
+async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', film = null, show = null, mediaType = null, tags = '', spare = false }) {
   // .torrent links are downloaded here and handed to qBittorrent as a file: its own web requests
   // may be fenced off by the torrent VPN kill switch.
   if (!file && /^https?:\/\//i.test(String(link || '').trim())) {
@@ -2008,7 +2010,7 @@ async function addDownloadNow({ link, file, user = null, name = '', film = null,
     try { got = await fetchTorrentFile(String(link).trim()); } catch (e) {
       throw new HttpError(400, e instanceof TorrentFetchError ? e.message : 'Couldn’t download the .torrent file.');
     }
-    if (got.magnet) return addDownload({ link: got.magnet, user, name, film, show, mediaType, tags });
+    if (got.magnet) return addDownload({ link: got.magnet, bytes, user, name, film, show, mediaType, tags, spare });
     file = got.file;
   }
   // Adult content never reaches qBittorrent: the name, the magnet's dn, the .torrent's own file names
@@ -2079,10 +2081,17 @@ async function addDownloadNow({ link, file, user = null, name = '', film = null,
       if ((await scratchRoom({ forDownloads: true })) >= SCRATCH_START_ROOM) { form.append('downloadPath', SCRATCH_DIR); form.append('useDownloadPath', 'true'); }
     } catch { /* unknown: the media drive, as before */ }
   }
-  const r = await qbitRequest('/api/v2/torrents/add', { method: 'POST', body: form });
+  // Only after duplicate detection and content checks. For a season, bytes is the
+  // selected window, not the size of every file in the release.
+  const reserve = !spare && destination && mediaFreeTarget() && Number.isFinite(bytes) && bytes > 0;
+  if (reserve) await reserveDownload(destination, bytes, hash);
+  let r;
+  try { r = await qbitRequest('/api/v2/torrents/add', { method: 'POST', body: form }); }
+  catch (e) { if (reserve && hash) reservations.delete(hash); throw e; }
   const text = (await r.text()).trim();
   // Rejected input: "Fails." on older versions, 415 on newer ones.
   if (r.status === 415 || /^fails/i.test(text)) {
+    if (reserve && hash) reservations.delete(hash);
     throw new HttpError(400, file ? 'qBittorrent couldn’t read that .torrent file.' : 'qBittorrent couldn’t use that link.');
   }
   if (spare) { torrentInventory.at = 0; return { existing: false, hash }; }
@@ -2950,23 +2959,111 @@ setTimeout(checkWatchlist, 60 * 1000).unref();
 // Space left for new downloads on the disk a film or show goes to: free space, minus what queued
 // downloads still have to write there, minus a reserve so the disk never fills up completely.
 const DISK_RESERVE = 5 * 1024 ** 3;
-async function freeBytesFor(type) {
-  const dir = MEDIA_DIR ? downloadDestination(MEDIA_DIR, { mediaType: type }) || MEDIA_DIR : null;
-  if (!dir) return Infinity;
-  let free;
-  try {
-    const target = fs.existsSync(dir) ? dir : MEDIA_DIR;
-    const st = await fs.promises.statfs(target);
-    free = Number(st.bavail) * Number(st.bsize);
-  } catch { return Infinity; } // unknown: the size limit from Settings still applies
+const reservations = new Map(); // magnet hash -> selected bytes until metadata and pack priorities settle
+let pressureTail = Promise.resolve();
+function withDiskLock(fn) {
+  const task = pressureTail.then(fn);
+  pressureTail = task.catch(() => {});
+  return task;
+}
+
+async function pendingBytes(dir) {
   let pending = 0;
-  try {
-    const root = path.parse(path.resolve(dir)).root.toLowerCase();
-    for (const t of await qbit('/api/v2/torrents/info?filter=downloading')) {
-      if (path.parse(path.resolve(t.save_path || dir)).root.toLowerCase() === root) pending += Number(t.amount_left) || 0;
+  const now = Date.now();
+  const unseen = new Map(reservations);
+  for (const [hash, r] of reservations) {
+    if (now >= r.until) { reservations.delete(hash); unseen.delete(hash); }
+  }
+  if (QBIT_URL) {
+    for (const t of await qbit('/api/v2/torrents/info')) {
+      const hash = t.hash?.toLowerCase();
+      const r = reservations.get(hash);
+      unseen.delete(hash);
+      if (!sameDrive(dir, t.save_path || dir)) continue;
+      // Before trimPack finishes, amount_left may briefly describe the whole
+      // season. Once bytes land, count only the part still to be written.
+      const left = Math.max(0, Number(t.amount_left) || 0);
+      if (r && t.progress >= 1) reservations.delete(hash);
+      else if (r) pending += left ? Math.min(left, r.bytes) : r.bytes;
+      else if (!/^(stopped|paused|error|missingFiles)/i.test(t.state || '')) pending += left;
     }
-  } catch { /* qBittorrent down: free space alone */ }
-  return free - pending - DISK_RESERVE;
+  }
+  for (const r of unseen.values()) if (sameDrive(dir, r.dir)) pending += r.bytes;
+  return pending;
+}
+
+async function mediaBudget(dir, need = 0) {
+  const target = mediaFreeTarget();
+  const st = await fs.promises.statfs(dir);
+  const capacity = Number(st.blocks) * Number(st.bsize);
+  const available = Number(st.bavail) * Number(st.bsize);
+  let pending;
+  try { pending = await pendingBytes(dir); }
+  catch {
+    // A missing queue cannot justify eviction or a new reservation.
+    return need ? 0 : available - DISK_RESERVE;
+  }
+  const budget = available - pending - DISK_RESERVE;
+  if (!target || available - pending - need >= target) return budget;
+  if (target + pending + need >= capacity) return 0; // impossible request or bad configuration
+  let byKey;
+  const left = await pressure.makeRoom({
+    target: target + pending + need,
+    free: () => diskFreeBytes(dir),
+    list: async () => {
+      const items = await scanLibrary();
+      byKey = new Map(items.map(i => [accounts.mediaKey(i.full), i]));
+      return pressure.candidates(accounts).filter(key => byKey.has(key));
+    },
+    remove: async key => {
+      const item = byKey.get(key);
+      if (!sameDrive(dir, item.full)) return false;
+      const plan = await deletePlan(item.id);
+      const { original, torrent } = plan;
+      if (accounts.mediaKey(original) !== key || !sameDrive(dir, original) || converter.isBusy(original)
+          || load.watchingFile(original) || watchRooms.protects(key) || !pressure.canEvict(accounts.database(), key)) return false;
+      if (torrent && (!torrent.complete || accounts.torrentClaimants(torrent.hash).length
+          || deletingDownloads.has(torrent.hash.toLowerCase()))) return false;
+      try {
+        await deleteMedia(item.id, 'file', { everyone: true, checkedPlan: plan });
+      } catch (e) {
+        console.warn('[disk-pressure] ' + e.message);
+        return false;
+      }
+      // qBittorrent accepts a delete before unlinking the file. Do not spend
+      // those bytes twice or evict the next file while this one is still here.
+      if (torrent && torrent.videos.length <= 1) {
+        for (let n = 0; n < 10 && fs.existsSync(original); n++) await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      accounts.removeAll(key);
+      accounts.markGone(key);
+      activity.record(SYSTEM, 'cleanup', titleOf(item.full), { user: 'Lilin' });
+      console.log('[disk-pressure] removed ' + item.file);
+      return true;
+    },
+  });
+  return left == null ? 0 : left - pending - DISK_RESERVE;
+}
+
+function reserveDownload(dir, bytes, hash) {
+  return withDiskLock(async () => {
+    const budget = await mediaBudget(dir, bytes);
+    if (budget < bytes + Math.max(0, mediaFreeTarget() - DISK_RESERVE)) {
+      throw new HttpError(507, 'Not enough free space for a suitable download (' + Math.max(0, Math.floor(budget / 1024 ** 3)) + ' GB free).');
+    }
+    if (hash) reservations.set(hash, { dir, bytes, until: Date.now() + 60000 });
+  });
+}
+
+async function freeBytesFor(type) {
+  if (!MEDIA_DIR) return Infinity;
+  const dir = downloadDestination(MEDIA_DIR, { mediaType: type }) || MEDIA_DIR;
+  const target = fs.existsSync(dir) ? dir : MEDIA_DIR;
+  try { return await withDiskLock(() => mediaBudget(target)); }
+  catch (e) {
+    if (mediaFreeTarget()) console.warn('[disk-pressure] ' + e.message);
+    return Infinity; // unknown: the size limit from Settings still applies
+  }
 }
 
 // A film you already have, can have (someone else's copy on the server joins your library), or that
@@ -8624,6 +8721,11 @@ var privateMode = createPrivateMode({ // var: notify() may run before this line 
     if (open) await scanLibrary();
     for (const id of ids) {
       if (open && !finishDeletes(user, id)) continue;
+      if (mediaFreeTarget()) {
+        const key = accounts.mediaKey(librarySource(id));
+        if (!key || accounts.playedWithin(key, 7 * 86400e3)
+            || accounts.database().prepare("SELECT 1 FROM library WHERE media_key = ? AND source = 'existing'").get(key)) continue;
+      }
       for (const file of await deleteMedia(id, 'file', { user, everyone: open })) {
         const k = accounts.mediaKey(file);
         if (k) { accounts.removeAll(k); accounts.markGone(k); }
@@ -8881,7 +8983,7 @@ async function torrentFor(file) {
     // Deselected videos may still exist and belong to another viewer; deleting a torrent removes
     // those bytes too, so include them in sharing/conversion/room safety checks.
     const videos = all.filter((f) => isVideo(f.full) && fs.existsSync(f.full));
-    return { hash: t.hash, name: t.name, size: t.size, fileIndex: me.index, videos };
+    return { hash: t.hash, name: t.name, size: t.size, fileIndex: me.index, videos, complete: t.progress >= 1 && !BUSY_STATES.test(t.state || '') };
   }
   return null;
 }
@@ -8951,7 +9053,7 @@ async function deleteInfo(id) {
 }
 
 async function deleteMedia(id, scope, context = {}) {
-  const plan = await deletePlan(id), hash = plan.torrent?.hash.toLowerCase();
+  const plan = context.checkedPlan || await deletePlan(id), hash = plan.torrent?.hash.toLowerCase();
   assertDownloadNotDeleting(hash);
   if (hash) deletingDownloads.add(hash);
   try { return await deleteMediaPlan(plan, scope, context); }
@@ -9613,6 +9715,8 @@ async function parkFilms() {
     const item = byKey.get(f.key);
     const film = item && info.get(item.id);
     if (!film?.tmdbId || film.movieAmbiguous) continue;
+    if (watchRooms.protects(f.key) || load.watchingFile(item.full) || accounts.playedWithin(f.key, moviePark.rules().idleHours * 3600e3)
+        || accounts.database().prepare("SELECT 1 FROM library WHERE media_key = ? AND source = 'existing'").get(f.key)) continue;
     moviePark.park(f, { tmdbId: Number(film.tmdbId), title: film.filmTitle || item.title, poster: film.poster, backdrop: film.backdrop });
     accounts.removeAll(f.key);
     accounts.markDeleting(f.key);
@@ -9635,6 +9739,11 @@ async function libraryRound() {
     if (Date.now() - lastCleanup > 10 * 60 * 1000) {
       lastCleanup = Date.now();
       await cleanupLibrary().catch((e) => console.warn(`[cleanup] ${e.message}`));
+    }
+    if (MEDIA_DIR && mediaFreeTarget()) {
+      await freeBytesFor('movie');
+      const tv = downloadDestination(MEDIA_DIR, { mediaType: 'tv' });
+      if (fs.existsSync(tv) && !sameDrive(MEDIA_DIR, tv)) await freeBytesFor('tv');
     }
   } finally {
     libraryBusy = false;

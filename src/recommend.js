@@ -375,7 +375,7 @@ export const perItemSize = (r, want, kind) => (kind === 'pack' && r.packEpisodes
   : kind === 'pack' && want.episodes > 0 && r.size ? r.size / want.episodes : r.size || 0);
 // The space a download really takes: a pack with owned episodes deselected only downloads the rest.
 // Anime packs: only the episodes of this season it covers (the rest are switched off too).
-const diskSize = (r, want) => (r.packEpisodes > 0 && r.size ? r.size / r.packEpisodes * Math.min(r.covers || r.packEpisodes, want.missing || r.covers || r.packEpisodes)
+export const diskSize = (r, want) => (r.packEpisodes > 0 && r.size ? r.size / r.packEpisodes * Math.min(r.covers || r.packEpisodes, want.missing || r.covers || r.packEpisodes)
   : want.type === 'tv' && want.episodes > 0 && want.missing > 0 && r.size
   ? r.size * Math.min(1, want.missing / want.episodes) : r.size || 0);
 

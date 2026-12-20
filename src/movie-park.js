@@ -13,6 +13,7 @@
 // The place is dropped once they play the film again (any copy: server.js on the next save), finish it, or take it
 // off Continue watching.
 import { database } from './accounts.js';
+import { mediaFreeTarget } from './disk-space.js';
 import { groupOf } from './cleanup.js';
 
 const HOUR = 3600e3;
@@ -21,10 +22,13 @@ const FINISHED_SHARE = 0.9;   // public/app.js: watched this far = finished
 const STARTED_SECONDS = 60;   // less than a minute in is trying it out, not watching it
 const num = (v, fallback) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : fallback; };
 
-export const rules = () => ({
-  idleHours: Math.max(0, Number(process.env.MOVIE_PARK_HOURS) || 0), // 0 / unset: off
-  graceDays: num(process.env.CLEANUP_IDLE_DAYS, 30),
-});
+export function rules() {
+  const hours = num(process.env.MOVIE_PARK_HOURS, 0);
+  return {
+    idleHours: hours && mediaFreeTarget() ? Math.max(7 * 24, hours) : hours,
+    graceDays: num(process.env.CLEANUP_IDLE_DAYS, 30),
+  };
+}
 
 const started = (p) => p.duration > 0 && p.position >= STARTED_SECONDS && p.position / p.duration < FINISHED_SHARE;
 const isFilm = (key) => groupOf(key) === key; // an episode's group is its show

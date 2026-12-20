@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { killTree } from './kill-tree.mjs';
 
 const HASH = 'd'.repeat(40);
-async function fixture(t, { authenticated = false, missingMedia = false, inspectCandidates = false } = {}) {
+async function fixture(t, { authenticated = false, missingMedia = false, inspectCandidates = false, pressure = false } = {}) {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const app = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-delete-many-'));
   const media = path.join(app, 'media'); await fs.mkdir(media);
@@ -67,6 +67,17 @@ async function fixture(t, { authenticated = false, missingMedia = false, inspect
   for (const name of await fs.readdir(root)) if (name.endsWith('.js') || name === 'package.json') await fs.copyFile(path.join(root, name), path.join(app, name));
   await fs.cp(path.join(root, 'src'), path.join(app, 'src'), { recursive: true });
   let source = await fs.readFile(path.join(app, 'src', 'server.js'), 'utf8');
+  if (pressure) source = source.replace("  if (p === '/api/library') return", `
+    if (p === '/api/test-pressure') {
+      // Only this disposable server sees a synthetic drive. Deletion and SQLite are real.
+      process.env.MEDIA_FREE_GB = '100';
+      fs.promises.statfs = async () => ({ blocks: 916, bsize: 1024 ** 3,
+        bavail: fs.existsSync(path.join(MEDIA_DIR, 'old.mp4')) ? 108 : 120 });
+      invalidateLibrary();
+      await reserveDownload(MEDIA_DIR, 6 * 1024 ** 3, 'new');
+      return sendJson(res, 200, { ok: true });
+    }
+  if (p === '/api/library') return`);
   if (inspectCandidates) source = source.replace("  if (p === '/api/library') return", "  if (p === '/api/test-candidates') return sendJson(res, 200, { items: await conversionCandidates() });\n  if (p === '/api/library') return");
   await fs.writeFile(path.join(app, 'src', 'server.js'), source.replace('https://api.themoviedb.org/3', mockBase));
   await fs.cp(path.join(root, 'public'), path.join(app, 'public'), { recursive: true });
@@ -197,4 +208,27 @@ test('Storage lists what each person downloaded and what nobody did; the owner d
   const r = await request('/api/library/delete-many', { ids: member.groups[0].seasons[0].ids, everyone: true }, 'owner@test.local');
   assert.equal(r.deleted, 3);
   assert.equal(state.deletes.length, 1, 'the whole download goes from qBittorrent');
+});
+
+test('disk pressure counts queued and incoming bytes and removes only the oldest safe download', { timeout: 45000 }, async t => {
+  const { app, media, state, request, file } = await fixture(t, { pressure: true });
+  const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+  const db = new DatabaseSync(path.join(app, '.lilin.db'));
+  try {
+    const { id } = db.prepare('SELECT id FROM users LIMIT 1').get();
+    const keys = ['manual', 'watching', 'old', 'newer'];
+    for (const [i, key] of keys.entries()) {
+      await file(key + '.mp4');
+      db.prepare('INSERT INTO library (user_id, media_key, source, added_at) VALUES (?, ?, ?, ?)')
+        .run(id, key, key === 'manual' ? 'existing' : 'download', Date.now() - (5 - i) * 86400e3);
+      db.prepare('INSERT INTO media (key, first_seen) VALUES (?, ?)').run(key, Date.now());
+    }
+    db.prepare("INSERT INTO progress (user_id, ref, position, duration, updated_at) VALUES (?, 'm:watching', 90, 900, ?)").run(id, Date.now());
+    state.torrents = [{ hash: HASH, name: 'Other', save_path: media, amount_left: 5 * 1024 ** 3, progress: 0.1 }];
+    await request('/api/test-pressure', undefined, 'owner@test.local');
+    assert.deepEqual((await fs.readdir(media)).filter(f => f.endsWith('.mp4')).sort(), ['manual.mp4', 'newer.mp4', 'watching.mp4']);
+    assert.equal(db.prepare("SELECT state FROM media WHERE key = 'old'").get().state, 'gone');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM library').get().n, 3);
+    assert.equal(db.prepare("SELECT position FROM progress WHERE ref = 'm:watching'").get().position, 90);
+  } finally { db.close(); }
 });

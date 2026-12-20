@@ -1,4 +1,4 @@
-// Clean-up: the one rule for what Lilin deletes by itself. A download goes once it's been on the server for
+// Ordinary age-based clean-up, separate from disk-pressure.js. A download goes once it's been on the server for
 // over a month (CLEANUP_MIN_AGE_DAYS) and nobody has watched it in the last 30 days (CLEANUP_IDLE_DAYS).
 // Shows count as one: an episode stays while anyone has watched any episode of that show in the window, so
 // nobody loses the rest of a season they're in the middle of. Videos that were on the server before Lilin
@@ -12,11 +12,12 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseName, folderShowTitle } from './release-name.js';
+import { mediaFreeTarget } from './disk-space.js';
 import { showKey } from './shows.js';
 
 const DAY = 86400000;
 const days = (v, fallback) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : fallback; };
-export const rules = () => ({ minAgeDays: days(process.env.CLEANUP_MIN_AGE_DAYS, 30), idleDays: days(process.env.CLEANUP_IDLE_DAYS, 30) });
+export const rules = () => ({ minAgeDays: days(process.env.CLEANUP_MIN_AGE_DAYS, 30), idleDays: Math.max(mediaFreeTarget() ? 7 : 0, days(process.env.CLEANUP_IDLE_DAYS, 30)) });
 
 // A media key's group: 'show:<name>' for an episode (by the file's name, else its folders'), else the key itself.
 export function groupOf(key) {
@@ -55,7 +56,13 @@ export function findStale(videos, watched, { now = Date.now(), minAgeDays = 30, 
 // mark them for deletion. Returns what it found.
 export function sweep(accounts, { now = Date.now(), run = false } = {}) {
   const { videos, watched } = accounts.cleanupFacts();
-  const stale = findStale(videos, watched, { now, ...rules() });
+  let stale = findStale(videos, watched, { now, ...rules() });
+  // With a seven-day floor, films can reach ordinary expiry and parking together.
+  // Leave their places to movie-park, even if a film couldn't be identified yet.
+  if (mediaFreeTarget() && Number(process.env.MOVIE_PARK_HOURS) > 0 && stale.length) {
+    const places = accounts.database().prepare('SELECT 1 FROM progress WHERE ref = ? AND position >= 60 AND position < duration * 0.9 LIMIT 1');
+    stale = stale.filter(v => groupOf(v.key) !== v.key || !places.get('m:' + v.key));
+  }
   if (run) for (const v of stale) { accounts.removeAll(v.key); accounts.markDeleting(v.key); }
   return stale;
 }

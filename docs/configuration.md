@@ -191,10 +191,19 @@ the CPU. See [hardware-acceleration.md](hardware-acceleration.md).
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `CLEANUP_MIN_AGE_DAYS` | `30` | A download is only cleaned up once it has been on the server this many days. |
+| `MEDIA_FREE_GB` | `0` | Free space to keep on the media drive, in GiB. Set a positive target to enable disk-pressure eviction. `0` disables it. |
+| `CLEANUP_MIN_AGE_DAYS` | `30` | Minimum age for ordinary clean-up. Disk pressure can remove younger downloads. |
 | `CLEANUP_IDLE_DAYS` | `30` | ...and only when nobody has watched it (or, for a show, any of its episodes) in this many days. `node src/cleanup.js` lists what would go; `--run` deletes it now. |
 | `MOVIE_PARK_HOURS` | `0` | A film someone started that nobody has played for this many hours leaves the disk; each person's place is kept, their Continue watching card stays, and Play now fetches it again from that place. `0` = off. |
 | `DELETE_FINISHED` | `0` | `1`: a film or episode leaves the disk 10 minutes after the person who downloaded it finishes it (or marks it watched), unless someone else is partway through it or it was copied in by hand. |
+
+### Making room for downloads
+
+On a 916 GiB drive, `MEDIA_FREE_GB=100` aims to keep usage below 90%. Lilin checks the drive every minute and before choosing a download. It counts queued writes and checks the chosen size again before adding a smart download. For a season pack this estimate covers only the requested episodes (`SEASON_WINDOW_EPISODES`). `TIGHT_DISK_GB` still controls quality independently.
+
+Lilin removes unopened downloads oldest first, leaving unopened episodes of recently watched shows until other unopened titles run out. Next come videos watched longest ago. It checks free space after each removal and stops at the target. Only downloads on the affected drive qualify. A manual copy (`existing` in any library), a saved place, playback in the past seven days, an active stream, a Watch Together room or a busy conversion rules a file out. Removing a shared download takes it out of every library. Watch history and progress stay in place.
+
+While enabled, ordinary clean-up waits at least seven idle days and film parking, if enabled, waits at least 168 hours. Paused films keep their Continue watching cards through parking. `DELETE_FINISHED` can still remove a finished download when nobody else is partway through it. If safe files run out, a download may still have to wait. The target is a reserve, not a hard quota. Actual file sizes, outside writes and downloads with unknown sizes can change free space between checks.
 
 ## Nightly janitor
 

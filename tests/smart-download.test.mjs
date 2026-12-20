@@ -493,12 +493,12 @@ test('part of a pack: a whole season brings the episode they are up to and the n
   const added = [], trims = [];
   const job = await wait(startSmartJob({ type: 'tv', title: 'Severance', season: 2, window: 4, want: {} }, seasonDeps({
     finishedEpisodes: async () => new Set([1, 2]),
-    addDownload: async (d) => { added.push(d.name); return { existing: false }; },
+    addDownload: async (d) => { added.push([d.name, d.bytes]); return { existing: false }; },
     searchTorrents: async (q) => ({ results: /E\d/.test(q) ? results([[`Severance.${q.split(' ')[1]}.2160p.WEB`, 80, 6 * GB]]) : pack('Severance.S02.1080p.WEB') }),
     trimPack: async (link, season, have) => { trims.push([...have].sort((a, b) => a - b)); return { covered: new Set([1, 2, 3, 4, 5, 6, 7, 8].filter((e) => !have.has(e))), skipped: have.size }; },
   })));
   assert.deepEqual(job.window, { from: 3, to: 6, of: 8 });
-  assert.deepEqual(added, ['Severance.S02.1080p.WEB'], 'the season pack, not lively 4K single episodes');
+  assert.deepEqual(added, [['Severance.S02.1080p.WEB', 10 * GB]], 'reserve four of eight episodes in the 20 GB pack');
   assert.deepEqual(trims, [[1, 2, 7, 8]], 'everything outside episodes 3-6 switched off');
   assert.deepEqual(job.added[0].episodes, [3, 4, 5, 6]);
   assert.match(job.message, /the rest follow as you watch/);

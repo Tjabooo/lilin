@@ -4,6 +4,12 @@ import fs from 'node:fs';
 
 export const GB = 1024 ** 3;
 
+// Off by default. This is the reserve on the media drive, separate from cache caps.
+export function mediaFreeTarget() {
+  const gb = Number(process.env.MEDIA_FREE_GB);
+  return Number.isFinite(gb) && gb > 0 ? gb * GB : 0;
+}
+
 // Free bytes on the drive holding `dir`, or null when the system can't tell.
 export async function freeBytes(dir) {
   try {

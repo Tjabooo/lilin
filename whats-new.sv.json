@@ -24,17 +24,21 @@
   "2026-12-20-space": {
     "title": "Nedladdningar som får plats på servern",
     "items": {
+      "Room for new downloads": {
+        "title": "Plats för nya nedladdningar",
+        "text": "När utrymmet börjar ta slut tar Lilin först bort äldre nedladdningar som ingen har börjat titta på. Om något försvinner från ditt bibliotek kan du ladda ner det igen. Det du har börjat titta på finns kvar i minst en vecka efter att du senast tittade."
+      },
       "Seasons come a few episodes at a time": {
         "title": "Säsonger kommer några avsnitt i taget",
         "text": "När du laddar ner en säsong kommer nu avsnittet du är på och de tre efter. Resten kommer av sig själva medan du tittar, så en serie på 60 avsnitt fyller inte längre servern i samma stund som du trycker på Ladda ner."
       },
       "Films you paused keep your place": {
         "title": "Filmer du pausat minns var du var",
-        "text": "En film du har börjat på men inte spelat på ett dygn tas bort från servern för att göra plats. Kortet ligger kvar i Fortsätt titta: tryck på spela så laddas den ner igen och börjar där du slutade."
+        "text": "En film du har börjat på men inte sett på en vecka kan tas bort från servern för att göra plats. Kortet ligger kvar i Fortsätt titta: tryck på spela så laddas den ner igen och börjar där du slutade."
       },
       "Finished means gone": {
         "title": "Färdigtittat försvinner",
-        "text": "En film eller ett avsnitt du laddat ner tas bort från servern några minuter efter att du sett klart, om inte någon annan är mitt i den. Det som ingen har tittat på på två veckor försvinner också."
+        "text": "En film eller ett avsnitt du laddat ner tas bort från servern några minuter efter att du sett klart, om inte någon annan är mitt i den. Andra nedladdningar kan tas bort om ingen har tittat på en vecka."
       }
     }
   },

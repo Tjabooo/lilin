@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import { showKey } from './shows.js';
 import { sameShow, episodesIn, episodeQueries, seasonSet } from './season.js';
-import { pickBest, pickEpisode, choose, foreignSubs, pictureScore, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
+import { pickBest, pickEpisode, choose, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
 import { seasonPacks, packQueries, episodeQueriesAnime } from './anime.js';
 
 const jobs = new Map();          // id -> job
@@ -276,11 +276,11 @@ const patience = (job, good) => ({ good, wait: Math.max(0, job.started + SEARCH_
 // Someone is about to watch what this Download brings (not a background job, not an upgrade, not nobody's).
 const watchingNow = (spec, deps) => spec.requester != null && !spec.background && !spec.upgrade && Boolean(deps.coldStart);
 
-async function add(r, mediaType, spec, deps, need = null) {
+async function add(r, mediaType, spec, deps, need = null, bytes = r.size) {
   const link = r.magnet || await deps.magnetFor1337x(r.ref);
   if (!link) throw new Error('No download link was available.');
   try {
-    const result = await deps.addDownload({ link, name: r.name, mediaType });
+    const result = await deps.addDownload({ link, name: r.name, mediaType, bytes });
     const hash = hashOfLink(link);
     if (hash && !result?.existing) {
       origins.set(hash, { spec, deps: deps.undubbed || deps, ref: r.magnet ? null : r.ref || null, at: Date.now(),
@@ -537,7 +537,7 @@ async function runSeason(job, spec, deps) {
       if (!best.pick) { if (!round) packWhy = best.why; break; }
       job.step = 'Starting download…';
       try {
-        const added = await add(best.pick, 'tv', spec, deps, needOf(best.pick, packWant, 'pack'));
+        const added = await add(best.pick, 'tv', spec, deps, needOf(best.pick, packWant, 'pack'), diskSize(best.pick, packWant));
         deps.inOrder?.(added, season);
         const owned = new Set([...have, ...covered, ...outside]);
         const trim = added.existing ? await deps.reopenPack?.(added.link, season, owned, ctx) : await deps.trimPack?.(added.link, season, owned, ctx);
@@ -581,7 +581,8 @@ async function runSeason(job, spec, deps) {
     if (best.pick) {
       job.step = 'Starting download…';
       try {
-        const added = await add(best.pick, 'tv', spec, deps, needOf(best.pick, { ...want, type: 'tv', episodes: aired?.length || 0 }, 'pack'));
+        const packWant = { ...want, type: 'tv', episodes: aired?.length || 0, missing: missing?.length || 0 };
+        const added = await add(best.pick, 'tv', spec, deps, needOf(best.pick, packWant, 'pack'), diskSize(best.pick, packWant));
         deps.inOrder?.(added, season);
         // The pack's file list: which episodes it really has. Unknown (no metadata yet) counts as all.
         const owned = new Set([...have, ...outside]);
@@ -805,7 +806,7 @@ async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, cover
   const asSpare = (r) => ({ ...r, pack: true });
   if (pack && packFirst(found.pick, pack.pick, want.audioLang)) {
     try {
-      const added = await add(pack.pick, 'tv', spec, deps, needOf(pack.pick, packWant, 'pack'));
+      const added = await add(pack.pick, 'tv', spec, deps, needOf(pack.pick, packWant, 'pack'), diskSize(pack.pick, packWant));
       deps.inOrder?.(added, season);
       const others = new Set((aired || []).filter((e) => e !== ep));
       job.added.push({ episode: ep, episodes: [ep], pack: true, name: pack.pick.name, quality: pack.pick.quality, seeders: pack.pick.seeders,
@@ -855,7 +856,7 @@ async function episodesFromPack(job, spec, deps, { season, pack, list, aired, pa
   const eps = list.map((x) => x.ep);
   let held = [], why = null;
   try {
-    const added = await add(pack, 'tv', spec, deps, needOf(pack, packWant, 'pack'));
+    const added = await add(pack, 'tv', spec, deps, needOf(pack, packWant, 'pack'), diskSize(pack, { ...packWant, missing: eps.length }));
     deps.inOrder?.(added, season);
     const others = new Set(aired.filter((e) => !eps.includes(e)));
     // Someone else's download of the same pack: these episodes are switched on in it, nothing off.
