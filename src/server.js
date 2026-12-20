@@ -4599,7 +4599,7 @@ function roomLibraryMedia(id) {
 
 async function streamFile(kind, id, variant) {
   if (kind === 'part') throw new HttpError(409, 'This video hasn’t finished downloading yet.');
-  if (PHONE_VARIANT.test(variant)) return streamFile(kind, id, 'browser-hevc');
+  if (PHONE_VARIANT.test(variant) || variant === 'tizen-hevc') return streamFile(kind, id, 'browser-hevc');
   const selected = variant.match(/^(browser(?:-hevc)?)-a(\d+)-([a-f0-9]{24})$/);
   if (selected) {
     const base = await streamFile(kind, id, selected[1]);
@@ -4895,7 +4895,7 @@ async function handlePlay(req, res, url) {
   }
   if (PHONE_VARIANT.test(variant)) return sendPhonePiece(req, res, url, { kind, id, variant });
   const tizen = variant === 'tizen-hevc';
-  let file = await streamFile(kind, id, tizen ? 'browser-hevc' : variant);
+  let file = await streamFile(kind, id, variant);
   // A link keeps serving the file it was made for: an MP4 or browser copy finishing mid-playback would otherwise
   // answer the player's next range requests from a file with another size and layout (until it switches over).
   let named = null;
