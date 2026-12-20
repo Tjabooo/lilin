@@ -30,6 +30,11 @@
   "title": "Watching and downloads",
   "items": [
     {
+      "kind": "improved",
+      "title": "A calmer buffering card",
+      "text": "When Play now has to wait for a part that hasn’t downloaded yet, the card is quieter, in the sign-in’s look. It also shows where you are next to how much has downloaded, so you can see how far the download has to go."
+    },
+    {
       "kind": "fix",
       "title": "Continue watching is back",
       "text": "What you were partway through, and the next episode of what you were watching, are back on Continue watching. Press play and Lilin downloads it again, starting where you left off."

@@ -64,6 +64,20 @@ export function startLine(status) {
 // Past the download's reach? Then the wait lasts until the download gets there.
 export const pastDownloaded = (time, status) => Boolean(status?.duration) && time > (status.inOrder || 0) * status.duration + 5;
 
+// The buffering popup's readout: a clock for "you" (where the picture waits) and two signal lines (PHASE LOCK draws them;
+// other skins hide the block).
+export function clock(seconds) {
+  const t = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+export function wavePath(wavelength, amp = 7, width = 480, mid = 13) {
+  const half = wavelength / 2;
+  let d = `M0 ${mid} q${half / 2} ${-amp} ${half} 0`;
+  for (let x = half; x < width; x += half) d += ` t${half} 0`;
+  return d;
+}
+
 let hlsLoading = null;
 export function loadHls() {
   hlsLoading ||= new Promise((resolve, reject) => {
@@ -147,10 +161,19 @@ export async function playPartial(session, ctx) {
     session.part = status;
     seekEl.style.setProperty('--dl', `${Math.max(0, Math.min(1, status.inOrder || 0)) * 100}%`);
     $('#seek-downloaded').hidden = false;
-    if (popupKind === 'buffer') {
-      $('#part-popup-bar').style.setProperty('--p', `${Math.floor((status.progress || 0) * 100)}%`);
-      $('#part-popup-progress').textContent = progressLine(status);
-    }
+    if (popupKind === 'buffer') paintSync(status);
+  };
+  // Where the picture waits against how much has downloaded (the bar's fill and its marker).
+  const paintSync = (status) => {
+    const pct = Math.floor((status?.progress || 0) * 100);
+    const duration = Number(status?.duration) || (Number.isFinite(video.duration) ? video.duration : 0);
+    const at = duration ? Math.max(0, Math.min(1, video.currentTime / duration)) : 0;
+    const bar = $('#part-popup-bar');
+    bar.style.setProperty('--p', `${pct}%`);
+    bar.style.setProperty('--at', `${(at * 100).toFixed(2)}%`);
+    $('#part-popup-progress').textContent = progressLine(status);
+    $('#pps-at').textContent = clock(video.currentTime);
+    $('#pps-pct').textContent = `${pct}%`;
   };
   const showBufferPopup = () => {
     if (!ctx.isCurrent(session) || popupKind || room()) return;
@@ -167,8 +190,12 @@ export async function playPartial(session, ctx) {
         : T('It’s playing while it downloads, so it has to stop now and then to catch up. If you want it to stop buffering and play in full quality, wait for the download to finish.');
     $('#part-popup-bar').hidden = false;
     $('#part-popup-progress').hidden = false;
-    $('#part-popup-bar').style.setProperty('--p', `${Math.floor((session.part?.progress || 0) * 100)}%`);
-    $('#part-popup-progress').textContent = progressLine(session.part);
+    $('#part-popup-sync').hidden = false;
+    $('#pps-you-label').textContent = T('You');
+    $('#pps-dl-label').textContent = T('Downloaded');
+    const waves = popup.querySelectorAll('.pps-w');
+    if (waves.length === 2 && !waves[0].getAttribute('d')) { waves[0].setAttribute('d', wavePath(40)); waves[1].setAttribute('d', wavePath(56, 5)); }
+    paintSync(session.part);
     const primary = $('#part-popup-primary'), secondary = $('#part-popup-secondary');
     primary.textContent = T('Keep waiting');
     secondary.textContent = T('Watch it later');
@@ -186,6 +213,7 @@ export async function playPartial(session, ctx) {
     $('#part-popup-body').textContent = T('Switch now to carry on from this spot in full quality, with subtitles and every audio track.');
     $('#part-popup-bar').hidden = true;
     $('#part-popup-progress').hidden = true;
+    $('#part-popup-sync').hidden = true;
     const primary = $('#part-popup-primary'), secondary = $('#part-popup-secondary');
     primary.textContent = T('Switch now');
     secondary.textContent = T('Keep watching');

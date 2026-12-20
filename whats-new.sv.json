@@ -20,6 +20,10 @@
   "2026-12-20-watching": {
     "title": "Uppspelning och nedladdningar",
     "items": {
+      "A calmer buffering card": {
+        "title": "Ett lugnare buffringskort",
+        "text": "När Spela nu måste vänta på en del som inte har laddats ner än är kortet lugnare, i samma stil som inloggningen. Det visar också var du är bredvid hur mycket som har laddats ner, så att du ser hur långt nedladdningen har kvar."
+      },
       "Fewer interruptions when the server is busy": {
         "title": "Färre avbrott när servern är upptagen",
         "text": "När flera tittar samtidigt kan Lilin vänta med att förbereda mer video så att ingen annans uppspelning avbryts."
