@@ -2383,3 +2383,26 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .part-popup-actions { margin-top: 20px; }
 @media (max-width: 480px) { .part-popup h2 { font-size: 26px; } }
 @media (prefers-reduced-motion: reduce) { .pps-w { animation: none; } }
+
+/* ---------- the last marquee bulbs, in PHASE LOCK's language (ebi 12-20) ----------
+   The watch party countdown: its bulb strips become a key dash on the left and two small signals on the right (you
+   and the support colour) drifting like the sign-in's, and the count loses its glow. The Feedback box's string of
+   bulbs becomes one key dash; the timeline preview's little bulbs go. */
+.party-countdown .room-sign { --sig-a: var(--ph-accent-pic); --sig-b: var(--ph-support-pic); gap: 10px; }
+.party-countdown .room-bulbs { height: 12px; background: none; filter: none; opacity: 1; }
+.party-countdown .room-bulbs:first-child { flex: none; width: 14px; min-width: 0; height: 2px; background: var(--sig-a); }
+.party-countdown .room-kicker { font: 600 11px/1 var(--body); letter-spacing: .16em; color: var(--sig-b); }
+.party-countdown .room-bulbs:last-child { position: relative; }
+.party-countdown .room-bulbs:last-child::before, .party-countdown .room-bulbs:last-child::after {
+  content: ""; position: absolute; inset: 0; -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; -webkit-mask-position: 0 50%; mask-position: 0 50%; }
+.party-countdown .room-bulbs:last-child::before { background: var(--sig-a); -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='12'%3E%3Cpath d='M0 6.00 L1 5.53 L2 5.07 L3 4.62 L4 4.20 L5 3.81 L6 3.45 L7 3.14 L8 2.88 L9 2.67 L10 2.52 L11 2.43 L12 2.40 L13 2.43 L14 2.52 L15 2.67 L16 2.88 L17 3.14 L18 3.45 L19 3.81 L20 4.20 L21 4.62 L22 5.07 L23 5.53 L24 6.00 L25 6.47 L26 6.93 L27 7.38 L28 7.80 L29 8.19 L30 8.55 L31 8.86 L32 9.12 L33 9.33 L34 9.48 L35 9.57 L36 9.60 L37 9.57 L38 9.48 L39 9.33 L40 9.12 L41 8.86 L42 8.55 L43 8.19 L44 7.80 L45 7.38 L46 6.93 L47 6.47 L48 6.00' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='12'%3E%3Cpath d='M0 6.00 L1 5.53 L2 5.07 L3 4.62 L4 4.20 L5 3.81 L6 3.45 L7 3.14 L8 2.88 L9 2.67 L10 2.52 L11 2.43 L12 2.40 L13 2.43 L14 2.52 L15 2.67 L16 2.88 L17 3.14 L18 3.45 L19 3.81 L20 4.20 L21 4.62 L22 5.07 L23 5.53 L24 6.00 L25 6.47 L26 6.93 L27 7.38 L28 7.80 L29 8.19 L30 8.55 L31 8.86 L32 9.12 L33 9.33 L34 9.48 L35 9.57 L36 9.60 L37 9.57 L38 9.48 L39 9.33 L40 9.12 L41 8.86 L42 8.55 L43 8.19 L44 7.80 L45 7.38 L46 6.93 L47 6.47 L48 6.00' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E");
+  animation: sig-drift-a 4s linear infinite; }
+.party-countdown .room-bulbs:last-child::after { background: var(--sig-b); opacity: .85; -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='12'%3E%3Cpath d='M0 6.00 L1 5.53 L2 5.08 L3 4.67 L4 4.30 L5 4.00 L6 3.78 L7 3.65 L8 3.60 L9 3.65 L10 3.78 L11 4.00 L12 4.30 L13 4.67 L14 5.08 L15 5.53 L16 6.00 L17 6.47 L18 6.92 L19 7.33 L20 7.70 L21 8.00 L22 8.22 L23 8.35 L24 8.40 L25 8.35 L26 8.22 L27 8.00 L28 7.70 L29 7.33 L30 6.92 L31 6.47 L32 6.00' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='12'%3E%3Cpath d='M0 6.00 L1 5.53 L2 5.08 L3 4.67 L4 4.30 L5 4.00 L6 3.78 L7 3.65 L8 3.60 L9 3.65 L10 3.78 L11 4.00 L12 4.30 L13 4.67 L14 5.08 L15 5.53 L16 6.00 L17 6.47 L18 6.92 L19 7.33 L20 7.70 L21 8.00 L22 8.22 L23 8.35 L24 8.40 L25 8.35 L26 8.22 L27 8.00 L28 7.70 L29 7.33 L30 6.92 L31 6.47 L32 6.00' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E");
+  animation: sig-drift-b 3.1s linear infinite; }
+@keyframes sig-drift-a { to { -webkit-mask-position: -48px 50%; mask-position: -48px 50%; } }
+@keyframes sig-drift-b { to { -webkit-mask-position: -32px 50%; mask-position: -32px 50%; } }
+.party-countdown-time { text-shadow: none; }
+.seek-tip.has-frame .seek-time::before, .seek-tip.has-frame .seek-time::after { display: none; }
+.idea-box::before, .scout::before { top: 0; left: 18px; right: 18px; height: 2px; opacity: 1; -webkit-mask: none; mask: none;
+  background: linear-gradient(var(--ph-you), var(--ph-you)) 0 0 / 14px 2px no-repeat; }
+@media (prefers-reduced-motion: reduce) { .party-countdown .room-bulbs:last-child::before, .party-countdown .room-bulbs:last-child::after { animation: none; } }
