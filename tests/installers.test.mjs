@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const root = new URL('../', import.meta.url);
-const read = (f) => fs.readFileSync(new URL(f, root), 'utf8');
+// Windows checkouts may have CRLF line endings.
+const read = (f) => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n');
 
 // install.sh and install.ps1 move a fixed list of application files on update (everything else in the folder is
 // data: .env, the database, state files). A program file missing from the list stays at the old version, or is

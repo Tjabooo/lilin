@@ -35,7 +35,7 @@ there is a Friends tab, servers update without going offline, and the Windows in
   wizard's self-test on Windows for every push, not only on release.
 - **Upgrading from 2.x on Linux:** re-run `node setup.js service install` so the systemd unit starts `supervisor.js`;
   `node setup.js service update` then updates without a restart.
-- The Docker image includes `maintenance.js`, `once-link.js` and the Swedish What's new notes.
+- The Docker image includes the Swedish What's new notes.
 
 ### Removed
 
