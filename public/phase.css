@@ -1788,6 +1788,42 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 #house-body .tool:focus-visible::before { transform: scaleY(1); }
 @media (prefers-reduced-motion: reduce) { #house-body .tool::before { transition: none; } }
 
+/* House hub (house-hub.js): On now, Since you looked, quick actions, Arrange */
+#house-body .hub-head { margin: 28px 0 12px; }
+#house-body .hub-head > .set-head { margin: 0; }
+#house-body .hub-sec > .set-head { margin-top: 0; }
+#house-body .hub-now, #house-body .hub-since, #house-body .hub-edit { --c: 12px; border: 0; border-radius: 0; background: var(--ph-pnl);
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+#house-body .hub-now { box-shadow: inset 2px 0 0 var(--ok); }
+#house-body .hub-now.is-paused { box-shadow: inset 2px 0 0 var(--text-3); }
+@media (hover: hover) { #house-body .hub-now:hover { background: var(--ph-pnl2); } }
+#house-body .hub-now:focus-visible { box-shadow: inset 0 0 0 2px var(--text); }
+#house-body .hub-now-name { font: 700 9.5px/1.2 var(--body); letter-spacing: .2em; text-transform: uppercase; }
+#house-body .hub-now-name::before { border-radius: 0; }
+#house-body .hub-now-title { font: 760 15px/1.25 var(--display); letter-spacing: -.005em; }
+#house-body .hub-now-meta { font-size: 12px; font-variant-numeric: tabular-nums; }
+#house-body .hub-now-bar { height: 4px; background: var(--hairline-2); -webkit-mask: var(--hx-seg); mask: var(--hx-seg); }
+#house-body .hub-now-bar i { background: var(--ph-you); }
+#house-body .hub-since { --c: 16px; padding: 20px 18px 8px 22px;
+  background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, linear-gradient(var(--ph-you), var(--ph-you)) left var(--c) / 3px calc(100% - 2 * var(--c)) no-repeat, var(--ph-pnl); }
+#house-body .hub-since.is-quiet { padding-bottom: 20px; background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, linear-gradient(var(--text-3), var(--text-3)) left var(--c) / 3px calc(100% - 2 * var(--c)) no-repeat, var(--ph-pnl); }
+#house-body .hub-hello { font: 760 clamp(20px, 17px + 1vw, 26px)/1.1 var(--display); letter-spacing: -.015em; }
+#house-body .hub-when { font: 650 10px/1.3 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-2); }
+#house-body .hub-row { border-top-color: var(--hairline); }
+#house-body .hub-row-name { font: 700 13.5px/1.3 var(--body); }
+@media (hover: hover) { #house-body .hub-row:hover .hub-row-name { color: var(--ph-you); } }
+#house-body .hub-row-glyph { border-radius: 0; background: var(--ph-pnl2); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+#house-body .tool.hub-more { background: transparent; --bl: var(--hairline-2); }
+#house-body .tool.hub-more::after { box-shadow: none; outline: 1px dashed var(--hairline-2); outline-offset: -1px; }
+#house-body .hub-more-glyph { font: 300 24px/.8 var(--display); }
+#house-body .hub-edit { --c: 10px; padding-left: 16px; }
+#house-body .hub-edit.is-tucked { background: transparent; outline: 1px dashed var(--hairline-2); outline-offset: -1px; }
+#house-body .hub-edit-name { font: 700 11px/1.25 var(--body); letter-spacing: .16em; text-transform: uppercase; }
+#house-body .hub-edit-name small { font: 500 11.5px/1.2 var(--body); letter-spacing: 0; text-transform: none; }
+#house-body .hub-btn { border-radius: 0; border-color: var(--hairline-2); }
+#house-body .hub-tuck.is-on { color: var(--ph-you); }
+#house-body .hub-tick { margin-top: -3px; }
+
 /* machines, VPN, sharing, power: panels */
 #view-house :is(.house-card, .st-card) { --c: 12px; position: relative; gap: 10px; margin-bottom: 8px; padding: 18px 16px 16px; border: 0; border-radius: 0; box-shadow: none;
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl); }

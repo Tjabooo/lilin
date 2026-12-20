@@ -78,6 +78,7 @@ import { createTitleDoctor } from './title-doctor.js'; // title doctor: the owne
 import { createPrivacy } from './privacy.js';
 import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
+import { createHouseHub } from './house-hub.js'; // House hub for owners: On now, Since you looked, quick actions, Arrange
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -4784,6 +4785,19 @@ const friendsUI = createFriends({ h, api, jsonPost, toast, icon, people, me: () 
   addFriend: (opener) => invite.open({ kind: 'friend' }, opener),
   rerender: () => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); invite.refresh('friend'); } });
 // One Invite sheet (invite.js): Lilin and Friend open in the picker; Room, Pick and Moment draw where they're used.
+// House hub extras (house-hub.js): On now, Since you looked, quick actions, tools in the owner's own order.
+const houseHub = createHouseHub({ h, api, toast: (t) => toast(t), people: { face: (...a) => people.face(...a) }, icon: (n) => icon(n), me: () => state.me,
+  saveMe: async (patch) => { state.me = (await api('/api/me', jsonPost(patch))).me; },
+  rerender: () => { if (state.view === 'house' && !state.sub) renderHouse(); },
+  openPerson: (user) => { state.activityPerson = user; setView('house/activity'); },
+  go: (route) => setView(route),
+  invite: (el) => invite.open({ kind: 'lilin', onChange: (data) => { state.access = data; } }, el),
+  compose: async (to) => {
+    notices.compose(to);
+    await setView('house/rules');
+    requestAnimationFrame(() => { const p = $('#house-body .notice-panel'); p?.scrollIntoView({ block: 'center', behavior: 'smooth' }); p?.querySelector('textarea, input')?.focus({ preventScroll: true }); });
+  },
+  ago: (ms) => ago(ms), span: (ms) => fmtFor(ms) });
 const invite = createInvite({ h, api, jsonPost, toast, icon, people, me: () => state.me, admin: () => Boolean(state.status?.admin), copyWithToast, friendsUI,
   sheet: { open: (nodes, opener, onClosed) => {
     $('#picker-body').replaceChildren(...nodes);
@@ -13588,10 +13602,10 @@ function sharingSection(L) {
       loadChart('CPU', hist, { value: (p) => p.cpu, peak: (p) => p.cpuMax, max: 100, fmt: (v) => `${Math.round(v || 0)} %`, empty: T('History builds up a minute at a time ({0}).', span) }))));
 
   const streams = L.streams || [];
-  out.push(h('div', { class: 'house-card' },
+  out.push(h('div', { class: 'house-card', 'data-anchor': 'house-streams' },
     h('div', { class: 'house-card-head' }, h('span', { class: 'row-title' }, streams.length ? T('Streaming now · {0}', streams.length) : T('Streaming now')),
       h('span', { class: 'muted house-seen' }, T('checked {0}', clock(L.at)))),
-    !streams.length ? h('p', { class: 'muted' }, T('Nothing is being watched.'))
+    !streams.length ? h('p', { class: 'muted house-empty' }, T('Nothing is being watched.'))
       : h('ul', { class: 'load-list' }, streams.map((s) => {
         const slow = s.behind;
         return h('li', {},
@@ -13611,7 +13625,7 @@ function sharingSection(L) {
   const jobs = L.jobs || [];
   out.push(h('div', { class: 'house-card' },
     h('div', { class: 'house-card-head' }, h('span', { class: 'row-title' }, jobs.length ? T('Encoding now · {0}', jobs.length) : T('Encoding now'))),
-    !jobs.length ? h('p', { class: 'muted' }, T('No clip copies, conversions or previews are being made.'))
+    !jobs.length ? h('p', { class: 'muted house-empty' }, T('No clip copies, conversions or previews are being made.'))
       : h('ul', { class: 'load-list' }, jobs.map((j) => h('li', {},
         h('span', { class: 'activity-dot is-on', 'aria-hidden': 'true' }),
         h('div', { class: 'load-item' },
@@ -13675,7 +13689,7 @@ function diskRows(disks, label = (d) => (d.label ? T(d.label) : d.mount)) {
 // The House tab: the owner's tools as tiles, each opening its own page (#house/<tool>). Machines is what the House
 // tab used to show (server, VPN, sharing, power, machines); Notes and Game clips keep their own views; People, Ideas
 // and Server rules came out of Settings. setHouseDot(n) lights the tab.
-function houseLive() { return state.view === 'house' && (!state.sub || state.sub === 'machines' || state.sub === 'screen-time'); }
+function houseLive() { return state.view === 'house' && (!state.sub || state.sub === 'machines' || state.sub === 'screen-time') && !(!state.sub && houseHub.arranging()); }
 function setHouseDot(n) { const dot = $('.tab[data-view="house"] .tab-dot'); dot.hidden = !n; dot.textContent = n > 9 ? '9+' : n ? String(n) : ''; }
 function renderHouse() {
   const body = $('#house-body');
@@ -13724,32 +13738,42 @@ function renderHouseHub(body) {
     { route: 'house/downloads', line: stuck ? T('Needs attention') : active ? T('Downloading · {0}', plural(active, 'download')) : T('What’s downloading, and what needs a look'),
       count: stuck, run: () => setView('house/downloads') },
     ...['house/storage'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
-    ...(liveOn() ? [{ label: T('Your channels'), line: T('What plays on Live'), run: (e) => PLACE_ACTIONS.channels(e.currentTarget) }] : []),
+    ...(liveOn() ? [{ key: 'channels', label: T('Your channels'), line: T('What plays on Live'), run: (e) => PLACE_ACTIONS.channels(e.currentTarget) }] : []),
     ...['house/rules', 'house/screen-time'].filter((id) => allowedRoute(id, state.me, state.status)).map((id) => ({ route: id, run: () => setView(id) })),
-  ];
+  ].map((t) => ({ ...t, key: t.key || t.route, label: t.label || T(ROUTES[t.route].label) }));
+  // The Media drive (else the first) on the Storage tile: what's free, and when it fills at this week's rate.
+  const drive = (state.house?.server?.disks || []).find((d) => d.label === 'Media') || state.house?.server?.disks?.[0];
+  const storageLine = drive && (drive.forecast?.state === 'filling' && drive.forecast.days < 60
+    ? T('{0} free · full in about {1} days', fmtBytes(drive.size - drive.used), Math.max(1, Math.round(drive.forecast.days)))
+    : T('{0} free', fmtBytes(drive.size - drive.used)));
   const lines = {
-    'house/activity': T('Who watched what, and when'),
+    'house/activity': houseHub.toolLine('house/activity') || T('Who watched what, and when'),
     'house/pulse': pulseUI.line() || T('How playback went for everyone'),
     'house/notes': T('Notes to yourself, with files and reminders'),
     'house/clips': state.clips?.clips ? plural(state.clips.clips.length, 'clip') : T('Clips from your desktop, ready to trim and share'),
     'house/editor': T('Cut clips together for any screen, with music'),
-    'house/people': T('Who uses Lilin and what they may do'),
-    'house/storage': T('Who downloaded what, and what to delete'),
+    'house/people': houseHub.toolLine('house/people') || T('Who uses Lilin and what they may do'),
+    'house/storage': storageLine || T('Who downloaded what, and what to delete'),
     'house/ideas': newIdeas ? T('{0} new', newIdeas) : T('Ideas and bugs people sent you'),
     'house/rules': T('Announcements, new people, clean-up'),
     'house/screen-time': T('Time on your devices'),
   };
   const counts = { 'house/ideas': newIdeas };
-  const tile = ({ label, line, run, route, count }, i) => h('button', { type: 'button', class: 'tool', 'data-route': route, onclick: run },
-    h('span', { class: 'tool-top', 'aria-hidden': 'true' }, document.documentElement.dataset.skin === 'phase' && h('span', { class: 'tool-ix' }, String(i + 1).padStart(2, '0')), houseGlyph(route || 'channels')),
-    h('span', { class: 'set-label' }, label || T(ROUTES[route].label)), h('span', { class: 'set-hint' }, line || lines[route]),
+  const tile = ({ label, line, run, route, key, count }, i, cls = '') => h('button', { type: 'button', class: `tool${cls ? ` ${cls}` : ''}`, 'data-route': route || null, 'data-key': key, onclick: run },
+    h('span', { class: 'tool-top', 'aria-hidden': 'true' }, document.documentElement.dataset.skin === 'phase' && h('span', { class: 'tool-ix' }, String(i + 1).padStart(2, '0')), houseGlyph(key)),
+    h('span', { class: 'set-label' }, label), h('span', { class: 'set-hint' }, line || lines[route]),
     (count ?? counts[route]) ? h('b', { class: 'tab-badge' }, String(count ?? counts[route])) : null);
-  body.replaceChildren(
+  body.replaceChildren(...[
     houseReadout(),
     needs.length > 0 && h('section', { class: 'house-needs', 'aria-labelledby': 'house-needs-head' }, h('h3', { class: 'set-head', id: 'house-needs-head' }, T('Needs you')),
       h('div', { class: 'set-stack' }, needs.map((n) => navRow(n)))),
-    h('div', { class: 'tool-grid' }, tools.map(tile)),
-    h('section', { class: 'house-machines', 'data-anchor': 'house-machines' }, machinesContent()));
+    houseHub.nowStrip(),
+    houseHub.digestCard(),
+    houseHub.actions(),
+    houseHub.toolsSection(tools, tile, houseGlyph),
+    h('section', { class: 'house-machines', 'data-anchor': 'house-machines' }, machinesContent())].filter(Boolean));
+  // On now, Since you looked and the live tile lines read Activity (every 30 s at most while the hub is open).
+  houseHub.load().then((fresh) => { if (fresh && state.view === 'house' && !state.sub && !houseHub.arranging()) renderHouse(); });
   // New ideas count here and in the dot: the inbox is read once the hub is open.
   if (!ideasView.loaded && !ideasView.loading) loadIdeas().then(() => { if (state.view === 'house' && !state.sub) renderHouse(); else updateHouseDot(); });
 }
@@ -13778,8 +13802,11 @@ function houseReadout() {
   const bad = r.issues.length;
   const up = r.machines.filter((m) => !m.away).length;
   const ideas = ideasView.loaded ? (ideasView.all || []).filter((i) => i.status === 'new').length + scoutWaiting(ideasView.scout) : null;
-  const cell = (n, label, hot, route) => h(route ? 'button' : 'div', { class: `hx-cell${hot ? ' is-hot' : ''}`, type: route ? 'button' : null, onclick: route ? () => setView(route) : null },
+  // route: a page to open, or a function (Streams scrolls to "Streaming now" further down the same page).
+  const cell = (n, label, hot, route) => h(route ? 'button' : 'div', { class: `hx-cell${hot ? ' is-hot' : ''}`, type: route ? 'button' : null, onclick: route ? (typeof route === 'function' ? route : () => setView(route)) : null },
     h('b', {}, n == null ? '·' : String(n)), h('small', {}, label));
+  const streams = state.houseLoad ? (state.houseLoad.streams || []).length : null;
+  const toStreams = () => $('[data-anchor="house-streams"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   return h('div', { class: `hx-read${bad ? ' has-issues' : ''}` },
     h('div', { class: 'hx-state' },
       h('span', { class: 'hx-kick' }, h('i', { class: 'hx-lamp', 'aria-hidden': 'true' }), T('Status')),
@@ -13788,7 +13815,7 @@ function houseReadout() {
     h('div', { class: 'hx-cells' },
       cell(r.agents ? `${up}/${r.machines.length}` : '–', T('Machines'), r.agents && up < r.machines.length, state.sub ? null : 'house/machines'),
       cell(state.downloads.filter((d) => !d.done).length, T('Downloads'), state.downloads.some(transferAttention), 'house/downloads'),
-      cell(state.houseLoad ? (state.houseLoad.streams || []).length : null, T('Streams')),
+      cell(streams, T('Streams'), false, streams ? toStreams : null),
       allowedRoute('house/ideas', state.me, state.status) && cell(ideas, T('Feedback'), ideas > 0, 'house/ideas')),
     state.sub === 'machines' && bad > 0 && h('ul', { class: 'hx-issues' }, r.issues.map((i) => h('li', {}, i))));
 }

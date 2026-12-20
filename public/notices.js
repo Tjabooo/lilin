@@ -215,5 +215,12 @@ export function createNotices({ h, api, jsonPost, toast, ago, rerender }) {
     return panel;
   }
 
-  return { showPending, ownerCard, showOne };
+  // House's quick actions: open the composer straight away, to everyone ('all') or to people picked in it ('some').
+  function compose(to) {
+    owner.composing = true;
+    owner.draft.to = to === 'some' ? 'some' : 'all';
+    if (to === 'some') loadOwner().then(rerender);
+  }
+
+  return { showPending, ownerCard, showOne, compose };
 }

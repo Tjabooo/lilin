@@ -437,6 +437,12 @@ export function renameUser(email, name, previousName) {
   return userById(user.id);
 }
 
+// House tool keys ('house/pulse', 'channels'): known shape only, no repeats, at most 24.
+function cleanHouseTools(list) {
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.map(String).filter((k) => /^(house\/[a-z-]{1,24}|channels)$/.test(k)))].slice(0, 24);
+}
+
 export function updateMe(user, patch) {
   const s = { ...user.settings };
   let name = null;
@@ -476,6 +482,11 @@ export function updateMe(user, patch) {
     if (typeof patch[key] === 'boolean') s[key] = patch[key];
   }
   if ('pushPact' in patch) s.pushPact = Boolean(patch.pushPact); // together: watch-along pacts
+  // House (owners): their own tool order, the tools they tucked under "More tools", and when they last pressed
+  // "Caught up" on the hub's "Since you looked" card. Synced so a phone and a computer agree.
+  if ('houseOrder' in patch) s.houseOrder = cleanHouseTools(patch.houseOrder);
+  if ('houseHidden' in patch) s.houseHidden = cleanHouseTools(patch.houseHidden);
+  if ('houseSeen' in patch) { const t = Math.floor(Number(patch.houseSeen)); if (t > 0 && t <= Date.now() + 60_000) s.houseSeen = t; }
   const stored = Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== USER_DEFAULTS[k]));
   if (name !== null) db.prepare('UPDATE users SET name = ?, settings = ? WHERE id = ?').run(name || null, JSON.stringify(stored), user.id);
   else db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify(stored), user.id);
