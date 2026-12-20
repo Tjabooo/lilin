@@ -1508,6 +1508,11 @@ function openQuickDownload(t, opener) {
   let seasons = null, season = null, error = null;
   const episodes = new Map(); // season -> [{ number, name, airDate }] | 'loading' | 'failed'
   const picked = new Set();
+  // For: the server (nobody's library) or a person (theirs, as if they had pressed Download). 4K: the season's 4K
+  // when there is one, instead of the 1080p episodes default to.
+  let forWho = '', sharp = false;
+  if (!quickDl.people) quickDl.people = api('/api/notices').then((r) => (r.people || []).toSorted((a, b) => String(a.name).localeCompare(String(b.name))), () => []);
+  quickDl.people.then((list) => { quickDl.list = list; redraw(); });
   const aired = (e) => Boolean(e.airDate) && e.airDate <= today;
   const redraw = () => { if (quickDl.open === draw) draw(); };
   function pickSeason(n) {
@@ -1521,8 +1526,11 @@ function openQuickDownload(t, opener) {
   }
   function go(body) {
     closeTopOverlay();
-    body = { ...body, asServer: true }; // the server's download, not the owner's (ebi 2026-12-16)
-    quickDownload(body, body.episodes?.length === 1 ? `${t.title} S${body.season}E${body.episodes[0]}` : `${t.title} · ${T('Season {0}', body.season)}`);
+    const who = forWho && (quickDl.list || []).find((p) => String(p.id) === forWho);
+    // the server's download, not the owner's (ebi 2026-12-16); or someone's own
+    body = { ...body, ...(who ? { forUser: who.id } : { asServer: true }), ...(sharp ? { prefer: '2160p' } : {}) };
+    const name = body.episodes?.length === 1 ? `${t.title} S${body.season}E${body.episodes[0]}` : `${t.title} · ${T('Season {0}', body.season)}`;
+    quickDownload(body, who ? T('{0} for {1}', name, who.name) : name);
   }
   function draw() {
     const eps = episodes.get(season);
@@ -1548,6 +1556,12 @@ function openQuickDownload(t, opener) {
           onclick: () => { if (!picked.delete(e.number)) picked.add(e.number); draw(); } }, got ? icon('check') : String(e.number)));
       })) : null,
       status && h('p', { class: 'muted', role: 'status' }, status),
+      h('div', { class: 'qd-for' },
+        h('label', { for: 'qd-for' }, T('For')),
+        h('select', { class: 'sub-select', id: 'qd-for', onchange: (e) => { forWho = e.target.value; draw(); } },
+          h('option', { value: '', selected: !forWho }, T('The server')),
+          (quickDl.list || []).map((p) => h('option', { value: String(p.id), selected: forWho === String(p.id) }, p.handle ? `${p.name} (@${p.handle})` : p.name))),
+        h('button', { type: 'button', class: 'chip', 'aria-pressed': String(sharp), title: T('The season’s 4K copy when there is one'), onclick: () => { sharp = !sharp; draw(); } }, '4K')),
       h('div', { class: 'qd-actions' },
         h('button', { type: 'button', class: 'play-btn', disabled: !body || !missing.length, onclick: () => go(body) }, icon('download'),
           h('span', {}, !chosen.length ? T('Whole season') : chosen.length === 1 ? T('Episode {0}', chosen[0]) : T('{0} episodes', chosen.length))),

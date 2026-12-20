@@ -7914,10 +7914,20 @@ async function handleApi(req, res, url) {
   // ---- Download: one command for a film, a season or some episodes (see smart-download.js) ----
   if (p === '/api/downloads/smart' && req.method === 'POST') {
     const body = await readJson(req);
-    const { id, title, type, season: seasonNo, episodes, upgrade, forServer } = await startSmartFor(user, body, { viewer: await viewerOf(req, user, body) });
+    // An owner downloading for someone (ebi/Oliver 12-20): the download is theirs (their library, their Continue
+    // watching), as if they had pressed Download, with nobody watching yet. Owners only; Activity says who asked.
+    const forId = body.forUser == null ? null : Number(body.forUser);
+    const target = forId != null && user.isOwner ? accounts.userById(forId) : null;
+    if (forId != null && (!user.isOwner || !target)) throw new HttpError(user.isOwner ? 404 : 403, user.isOwner ? 'That person isn’t on Lilin.' : 'Only an owner can download for someone else.');
+    // Not the owner's screen or line: 4K when asked for (prefer), else what a background download takes.
+    const { asServer, forUser, hevc, mbps, screen, ...rest } = body;
+    const { id, title, type, season: seasonNo, episodes, upgrade, forServer } = target
+      ? await startSmartFor(target, { ...rest, ...(rest.prefer ? { screen: 'uhd' } : {}) }, { background: true, onAdded: addFollowUp })
+      : await startSmartFor(user, body, { viewer: await viewerOf(req, user, body) });
+    const what = type === 'tv'
+      ? `${title} season ${seasonNo}${episodes?.length ? `, ${episodes.length === 1 ? `episode ${episodes[0]}` : `${episodes.length} episodes`}` : ''}` : title;
     // The server's download (an owner's Download without playing) is Lilin's line in Activity, not theirs.
-    activity.record(forServer ? SYSTEM : req, upgrade ? 'upgrade' : 'download', type === 'tv'
-      ? `${title} season ${seasonNo}${episodes?.length ? `, ${episodes.length === 1 ? `episode ${episodes[0]}` : `${episodes.length} episodes`}` : ''}` : title, forServer ? { user: 'Lilin' } : {});
+    activity.record(forServer ? SYSTEM : req, upgrade ? 'upgrade' : 'download', target ? `${what} for ${target.name}` : what, forServer ? { user: 'Lilin' } : {});
     return sendJson(res, 202, { id });
   }
   if ((m = p.match(/^\/api\/downloads\/smart\/([a-f0-9]{12})$/))) {
