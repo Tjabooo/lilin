@@ -205,12 +205,12 @@ test('copy streams hold no GPU encoder session: they never push a phone stream o
   };
   const max = Math.max(1, Number(process.env.PHONE_STREAMS_MAX) || 3);
   const phones = [];
-  for (let i = 0; i < max; i++) { const s = session(`p${i}`); s.last = Date.now() - (max - i) * 1000; await streams.restart(s, 0); phones.push(s); }
+  for (let i = 0; i < max; i++) { const s = session(`p${i}`); await streams.restart(s, 0); s.last = Date.now() - (max - i) * 1000 - (i === 0 ? 120_000 : 0); phones.push(s); }
   const copies = [session('c0', true), session('c1', true)];
   for (const c of copies) await streams.restart(c, 0);
   assert.equal(killed.length, 0, 'copy runs don\'t count towards PHONE_STREAMS_MAX');
   assert.ok(phones.every((s) => s.proc) && copies.every((s) => s.proc));
-  // One more phone stream: the phone stream idle longest makes room, never a copy run.
+  // One more phone stream: the phone stream nobody has asked anything of for minutes makes room, never a copy run.
   const extra = session('extra');
   await streams.restart(extra, 0);
   assert.equal(phones[0].proc, null);
@@ -222,4 +222,39 @@ test('copy streams hold no GPU encoder session: they never push a phone stream o
   assert.ok(c.proc, 'still running, only paused');
   streams.resume(c);
   assert.equal(c.paused, false);
+});
+
+test('over the limit with everyone still watching: nobody is stopped, the extra streams run on the CPU', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lbs-over-'));
+  const spawned = [], killed = [];
+  const spawnFn = (cmd, args) => {
+    const child = new EventEmitter();
+    child.stderr = new EventEmitter(); child.stdout = new EventEmitter();
+    child.kill = () => { killed.push(child); };
+    child.args = args; spawned.push(child);
+    return child;
+  };
+  const streams = new PhoneStreams({ dir: path.join(dir, 'phone'), spawnFn, caps: { nvenc: true, x264: true, zscale: true } });
+  t.after(() => { streams.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const session = (key) => {
+    const s = { key, file: 'f.mp4', quality: '1080', label: key, audio: null, dir: path.join(dir, 'phone', key),
+      info: { duration: 600, video: { index: 0, codec_name: 'h264' }, audios: [], start: 0 }, proc: null, start: 0, next: 0, last: Date.now(), want: 0, error: null };
+    fs.mkdirSync(s.dir, { recursive: true });
+    streams.sessions.set(key, s);
+    return s;
+  };
+  const max = Math.max(1, Number(process.env.PHONE_STREAMS_MAX) || 3);
+  const watching = [];
+  for (let i = 0; i < max; i++) { const s = session(`w${i}`); await streams.restart(s, 0); watching.push(s); }
+  const gpu = (c) => c.args.includes('h264_nvenc');
+  assert.ok(spawned.every(gpu));
+  const extra = [session('x0'), session('x1')];
+  for (const s of extra) await streams.restart(s, 0);
+  assert.equal(killed.length, 0, 'nobody still watching is stopped');
+  assert.ok(watching.every((s) => s.proc) && extra.every((s) => s.proc && s.overflow));
+  assert.ok(spawned.slice(-2).every((c) => !gpu(c)), 'the extra streams run on the CPU');
+  // Beyond that, it's the old rule again: the one asked least recently makes room.
+  watching[0].last = Date.now() - 30_000;
+  await streams.restart(session('x2'), 0);
+  assert.equal(watching[0].proc, null);
 });

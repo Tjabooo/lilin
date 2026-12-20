@@ -42,6 +42,8 @@ const STOP_IDLE_MS = 90_000;       // nobody asked for a piece: stop ffmpeg (a p
 const DROP_IDLE_MS = 20 * 60_000;  // ...and forget the session and its pieces
 const WAIT_MS = 45_000;
 const MAX_RUNNING = Math.max(1, Number(process.env.PHONE_STREAMS_MAX) || 3);
+const ABANDONED_MS = 60_000; // a player that hasn't asked for anything in a minute has gone (playing ones ask every few seconds)
+const OVERFLOW_RUNS = 2;     // over PHONE_STREAMS_MAX with everyone still watching: this many more, on the CPU
 // The GPU refused an encode (out of encoder sessions while conversions and other streams hold them, out of
 // memory): streams use x264 for this long, then try the GPU again. It used to stay on the CPU, silently,
 // until the next restart.
@@ -488,11 +490,24 @@ export class PhoneStreams {
     this.stop(s);
     // Too many at once (the GPU has a few encoder sessions, PHONE_STREAMS_MAX): stop the one nobody asked for longest.
     // Live browser streams in "hd" count like phone streams; "copy" runs hold no encoder session and don't.
+    // Only a stream nobody has asked anything of for ABANDONED_MS goes, though: every running stream rests when it's far
+    // enough ahead and starts again later, so with more viewers than the limit, stopping the one asked least recently
+    // stopped someone still watching, who then stopped the next one, until two of them got "couldn't make this part"
+    // (load test 2026-12-20: 10 live streams at once, limit 8, two viewers failed). Over the limit with everyone still
+    // watching, up to OVERFLOW_RUNS more run on the CPU (x264): slower to start, but nobody's stream is taken away.
+    let overflow = false;
     if (!s.copy) {
       const running = [...this.sessions.values()].filter((x) => x.proc && !x.copy);
-      if (running.length >= MAX_RUNNING) this.stop(running.sort((a, b) => a.last - b.last)[0]);
+      if (running.length >= MAX_RUNNING) {
+        const now = Date.now();
+        const abandoned = running.filter((x) => now - x.last > ABANDONED_MS).sort((a, b) => a.last - b.last)[0];
+        if (abandoned) this.stop(abandoned);
+        else if (running.filter((x) => x.overflow).length < OVERFLOW_RUNS) overflow = true;
+        else this.stop(running.sort((a, b) => a.last - b.last)[0]);
+      }
     }
-    const encoder = s.copy ? 'copy' : caps.nvenc && Date.now() >= this.nvencRetryAt ? 'nvenc' : 'x264';
+    s.overflow = overflow;
+    const encoder = s.copy ? 'copy' : !overflow && caps.nvenc && Date.now() >= this.nvencRetryAt ? 'nvenc' : 'x264';
     const args = s.copy
       ? copyArgs({ input: s.file, dir: s.dir, video: s.info.video, audio: s.audio, gop: s.pieces[n].gop, at: s.keyframes[s.pieces[n].gop] - (s.info.start || 0) })
       : streamArgs({ input: s.file, dir: s.dir, video: s.info.video, audio: s.audio, quality: s.quality, start: n, encoder, tonemap: caps.zscale,
