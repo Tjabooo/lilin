@@ -125,3 +125,11 @@ test('files numbered only by position read as that episode (Angel Beats kuchikir
   assert.deepEqual(packFileEpisodes('Pack/Angel Beats! OVA 1 (2010) [BD 1080p Hi10P AAC dual-audio ][kuchikirukia].mkv', 1), []);
   assert.deepEqual(packFileEpisodes('Pack/1080p.sample.mkv', 1), []);
 });
+
+test('a number in the episode title after a spaced dash is not another episode', () => {
+  assert.deepEqual(episodesIn('Breaking Bad (2008) - S02E09 - 4 Days Out (1080p BluRay x265 Silence).mkv', 2), [9]);
+  assert.deepEqual(episodesIn('Show - S02E05 - 10 Things I Hate.mkv', 2), [5]);
+  assert.deepEqual(episodesIn('Show.S02E01-E03.1080p.mkv', 2), [1, 2, 3]);
+  assert.deepEqual(episodesIn('Show S02E01-03 1080p', 2), [1, 2, 3]);
+  assert.deepEqual(episodesIn('Show S02E01 - E02 1080p', 2), [1, 2]);
+});

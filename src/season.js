@@ -44,6 +44,10 @@ function standardEpisodes(name, season) {
     const next = /^\s*(-\s*E?|E)\s*(\d{1,3})(?![\dp]|\s?bit)/i.exec(tail); // not "S01E09-10bit"
     if (!next) break;
     const ep = Number(next[2]), previous = episodes.at(-1);
+    // " - 4 Days Out", " - 10 Things": a number in the episode's title after a spaced dash, not more episodes
+    // (2026-12-20: Breaking Bad S02E09 "4 Days Out" was taken for episode 4 too, and switched on in a pack).
+    const spaced = /\s-|-\s/.test(next[1]) || /^\s+-/.test(next[0]);
+    if (spaced && !/E/i.test(next[1]) && (ep <= previous || /^\s+\p{L}/u.test(tail.slice(next[0].length)))) break;
     if (next[1].trim().startsWith('-') && ep > previous && ep - previous <= 100) {
       for (let n = previous + 1; n <= ep; n++) episodes.push(n);
     } else episodes.push(ep);
