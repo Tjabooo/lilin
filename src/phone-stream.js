@@ -263,6 +263,7 @@ export class PhoneStreams {
     this.ffmpeg = ffmpeg;
     this.spawnFn = spawnFn;
     this.sessions = new Map();
+    this.closed = false;
     this.caps = caps; // { nvenc, x264, zscale }; probed on first use
     this.nvencRetryAt = 0; // the GPU refused an encode: x264 until then
     fs.rmSync(dir, { recursive: true, force: true }); // pieces from before a restart are useless
@@ -334,7 +335,7 @@ export class PhoneStreams {
       if (!s.proc) {
         if (restarted) throw Object.assign(new Error('The server couldn’t make this part of the video.'), { status: 503 });
         restarted = true;
-        await this.restart(s, Math.min(s.want, this.count(s) - 1));
+        await this.restart(s, Math.min(s.want, this.count(s) - 1), { signal });
       }
       if (Date.now() > until) throw Object.assign(new Error('The stream is taking too long.'), { status: 504 });
       await new Promise((r) => setTimeout(r, 50));
@@ -361,7 +362,7 @@ export class PhoneStreams {
     // ffmpeg is making it (or about to): wait. Anything else: start ffmpeg right there.
     const coming = s.proc && n >= s.start && n <= s.next + JUMP;
     if (coming) this.resume(s);
-    else await this.restart(s, n);
+    else await this.restart(s, n, { signal });
     const until = Date.now() + WAIT_MS;
     let restarts = 0;
     while (!done()) {
@@ -372,7 +373,7 @@ export class PhoneStreams {
       // A seek elsewhere replaced this run, or it ended without this piece: start again for it (twice at most).
       if (!s.proc || n < s.start) {
         if (++restarts > 2) throw Object.assign(new Error('The server couldn’t make this part of the video.'), { status: 503 });
-        await this.restart(s, n);
+        await this.restart(s, n, { signal });
       }
       await new Promise((r) => setTimeout(r, 100));
       await this.advance(s);
@@ -502,10 +503,14 @@ export class PhoneStreams {
     try { p.kill('SIGKILL'); } catch { /* already gone */ }
   }
 
-  async restart(s, n, { prefetch = false } = {}) {
+  async restart(s, n, { prefetch = false, signal = null } = {}) {
     // Asked first: from here to the spawn nothing waits, so two requests restarting at once (the first stream after a
     // server start, while the capabilities are read) can't both start an ffmpeg and leave one running untracked.
     const caps = await this.capabilities();
+    // The viewer may already have scrubbed back, or this worker handed the stream over,
+    // while discovering the encoder. Neither can take over a newer run or claim a slot.
+    if (signal?.aborted) throw Object.assign(new Error('The player stopped asking for this piece.'), { status: 499 });
+    if (this.closed) throw Object.assign(new Error('This stream has moved to a new worker. Retry this piece.'), { status: 503 });
     // A real request can take over while a speculative start is waiting for capabilities.
     if (prefetch && (s.proc || this.sessions.get(s.key) !== s)) return;
     this.stop(s);
@@ -601,6 +606,7 @@ export class PhoneStreams {
   }
 
   close() {
+    this.closed = true;
     clearInterval(this.timer);
     for (const s of this.sessions.values()) this.stop(s);
   }

@@ -251,6 +251,42 @@ test('a piece request the player already dropped starts nothing', async (t) => {
   assert.equal(session.want, 3, 'and the player is still where it was');
 });
 
+test('a far seek abandoned during encoder discovery cannot displace the return seek', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-scrub-'));
+  const starts = [];
+  const streams = new PhoneStreams({ dir, spawnFn: fakeFfmpeg(starts), caps: { x264: true } });
+  t.after(() => { streams.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const s = await streams.open('scrub', { file: 'partial', quality: '720', info: { duration: 120, video: { index: 0 }, audios: [] } });
+  let release, entered;
+  const waiting = new Promise(resolve => { entered = resolve; });
+  streams.capabilities = () => new Promise(resolve => { release = () => resolve(streams.caps); entered(); });
+  const gone = new AbortController();
+  const forward = streams.segment(s, 22, { patient: true, signal: gone.signal });
+  await waiting;
+  gone.abort();
+  streams.capabilities = async () => streams.caps;
+  const back = streams.segment(s, 1, { patient: true });
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  await assert.rejects(forward, { status: 499 });
+  assert.equal(path.basename(await back), 's00001.ts');
+  assert.deepEqual(starts, [1]);
+});
+
+test('a waiting Play Now request cannot restart an encoder after worker handover', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-handover-'));
+  const starts = [];
+  const streams = new PhoneStreams({ dir, spawnFn: fakeFfmpeg(starts), caps: { x264: true } });
+  t.after(() => { streams.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const s = await streams.open('waiting', { file: 'partial', quality: '720', info: { duration: 120, video: { index: 0 }, audios: [] } });
+  const pending = streams.segment(s, 15, { patient: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(starts, [15]);
+  streams.close();
+  await assert.rejects(pending, { status: 503 });
+  assert.deepEqual(starts, [15]);
+});
+
 test('a run stopped on purpose is killed outright, so its unfinished piece is never saved cut short', () => {
   const signals = [];
   const streams = new PhoneStreams({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'phone-stop-')), spawnFn: () => null, caps: { nvenc: true } });
