@@ -1324,7 +1324,10 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 /* Found by grepping every stylesheet index.html loads for interactive selectors with a radius ≥ 8 px / 50 % / 999 px
    (list + exceptions in README). Same recipe as the main buttons: cut corners, hairline along the cut, top highlight,
    one frame of the accent on press. Fills stay the app's. */
-:is(.thumb, .rate-review, .load-more, .news-btn, .search-clear, .trailer-btn, .row-more > summary > .row-more-btn, .part-popup-actions button,
+/* The ⋯ in a row menu sits outside the :is(): inside it its (0,2,1) became the whole list's specificity and beat every
+   state rule below (review links grew a frame, pressed thumbs/swatches lost their colour). */
+.row-more > summary > .row-more-btn,
+:is(.thumb, .rate-review, .load-more, .news-btn, .search-clear, .trailer-btn, .part-popup-actions button,
   .up-next-actions button, .stats-btn, .cast-btn, .skip-btn, .toggle-btn, .stop-btn, .cc-choices button, .toast-action, .preview-pill,
   .cc-nudge-buttons button, .edit-chip, .continue-more, .st-pill, .wr-chip, .watch-start, .room-pill, .reaction-btn, .live-more, .live-pill,
   .hs-nudge-actions button, .note-action, .note-reminder-toggle, .note-reminder-chip, .note-more, .note-viewer-close, .moment-close,
