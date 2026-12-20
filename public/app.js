@@ -1504,7 +1504,9 @@ function openQuickDownload(t, opener) {
   const today = isoToday();
   const s = titleState(t);
   const have = [...s.files, ...s.onServer].filter((f) => f.season != null && f.episode != null);
-  const here = (n, e) => have.some((f) => f.season === n && f.episode === e);
+  // With 4K on, only a 4K copy counts as here: a 1080p one gets upgraded (Upgrade quality, for them or the server).
+  const here = (n, e) => have.some((f) => f.season === n && f.episode === e && (!sharp || f.versionQuality === '2160p'));
+  const soft = (n) => have.some((f) => f.season === n && f.versionQuality !== '2160p');
   let seasons = null, season = null, error = null;
   const episodes = new Map(); // season -> [{ number, name, airDate }] | 'loading' | 'failed'
   const picked = new Set();
@@ -1528,7 +1530,9 @@ function openQuickDownload(t, opener) {
     closeTopOverlay();
     const who = forWho && (quickDl.list || []).find((p) => String(p.id) === forWho);
     // the server's download, not the owner's (ebi 2026-12-16); or someone's own
-    body = { ...body, ...(who ? { forUser: who.id } : { asServer: true }), ...(sharp ? { prefer: '2160p' } : {}) };
+    // 4K over episodes that are here in 1080p: the season's Upgrade quality (it replaces them episode by episode).
+    if (sharp && soft(body.season)) body = { type: 'tv', tmdbId: body.tmdbId, season: body.season, upgrade: true };
+    body = { ...body, ...(who ? { forUser: who.id } : body.upgrade ? {} : { asServer: true }), ...(sharp ? { prefer: '2160p' } : {}) };
     const name = body.episodes?.length === 1 ? `${t.title} S${body.season}E${body.episodes[0]}` : `${t.title} · ${T('Season {0}', body.season)}`;
     quickDownload(body, who ? T('{0} for {1}', name, who.name) : name);
   }
