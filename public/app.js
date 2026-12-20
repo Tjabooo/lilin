@@ -577,6 +577,29 @@ function notice(title, text, retry) {
     retry && h('button', { class: 'retry', onclick: retry }, T('Try again')));
 }
 
+// The signal panel (PHASE LOCK draws it, other skins hide it): two traces, you and the other side, out of phase on a
+// grid, with keys above and a readout under them. The invite and the password step use it.
+const signalTrace = (period, amp) => {
+  const pts = [];
+  for (let x = -period; x <= 600 + period; x += 5) pts.push(`${x} ${(60 - amp * Math.sin((x / period) * Math.PI * 2)).toFixed(1)}`);
+  return `M${pts.join(' L')}`;
+};
+function signalPanel(keyA, keyB, read) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'sigp-waves');
+  svg.setAttribute('viewBox', '0 0 600 120');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  for (const [cls, period, amp] of [['sigp-a', 150, 34], ['sigp-b', 96, 24]]) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('class', cls);
+    path.setAttribute('d', signalTrace(period, amp));
+    svg.append(path);
+  }
+  return h('div', { class: 'sigp', 'aria-hidden': 'true' },
+    h('p', { class: 'sigp-keys' }, h('span', { class: 'sigp-ka' }, keyA), h('span', { class: 'sigp-kb' }, keyB)),
+    svg, h('p', { class: 'sigp-read' }, read));
+}
+
 // An empty state with personality: a lilin sign with a few bulbs lit, a line, and one way forward.
 function emptyState(title, text, action) {
   return h('div', { class: 'notice empty-state' },
@@ -6299,6 +6322,7 @@ async function offerWatchRoom(token) {
         h('div', {},
           h('p', { class: 'room-ticket-title' }, [preview.media.title, episodeLabel(preview.media)].filter(Boolean).join(' · ')),
           h('p', { class: 'room-ticket-by' }, T('{0} is hosting', preview.host)))),
+      signalPanel(T('You'), preview.host, h('span', {}, T('Out of phase'))),
       preview.startsAt && h('p', { class: 'room-ticket-when' }, T('Starts {0}', startLabel(preview.startsAt)), h('small', {}, countdownText(preview.startsAt - Date.now()))),
       here.length > 0 && h('p', { class: 'room-ticket-here' }, people.faces(here, { size: 26, max: 5 }),
         h('span', {}, T('{0} {1} already here', namesText(here.map((f) => f.name)), here.length === 1 ? T('is') : T('are')))));
@@ -11990,6 +12014,7 @@ function showPasswordGate() {
   });
   const form = h('form', { class: 'password-gate-card' },
     h('div', { class: 'password-gate-bulbs', 'aria-hidden': 'true' }),
+    signalPanel(T('You'), 'Lilin', [h('span', { class: 'sigp-off' }, T('Out of phase')), h('span', { class: 'sigp-on' }, T('Phase locked'))]),
     h('h2', { id: 'gate-title' }, T('Pick a password for Lilin')),
     h('p', {}, T('Lilin now signs you in with your own password instead of codes sent by email. Pick one to carry on.')),
     email && h('p', { class: 'password-gate-email' }, email),

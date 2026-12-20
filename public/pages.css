@@ -260,3 +260,38 @@ body.signin:has(#email:valid):has(#password:valid) .si-on { display: inline; col
 @media (prefers-reduced-motion: reduce) { .si-w { transition: none; } .qr-frame { transition: none; } }
 code { padding: 1px 6px; border-radius: 6px; background: rgb(0 0 0 / .3); color: var(--paper); }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+/* ---- the default theme's colours and PHASE LOCK's language for the share pages (ebi 12-20: no more marquee) ----
+   The colours are the default Lilin theme's (phase.js PAL.lilin). A message card is a square panel with a soft light in
+   one corner: a key dash and LILIN where the row of bulbs was, the title in condensed caps, and "Open Lilin" as a
+   cut-corner button. The sign-in page draws itself (body.signin) and the invite card keeps its wordmark. */
+:root {
+  --velvet: #15112B; --curtain: #1E1939; --seat: #29234A; --paper: #F1EEFA; --dust: #B6AFCF; --bulb: #A0DE59; --support: #A976C3;
+  --on-bulb: #15112B; --hairline: rgb(241 238 250 / .1); --hairline-2: rgb(241 238 250 / .18);
+}
+body:not(.signin) {
+  background:
+    radial-gradient(70% 45% at 0% 100%, color-mix(in srgb, var(--bulb) 8%, transparent), transparent 70%),
+    repeating-linear-gradient(90deg, rgb(241 238 250 / .025) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(0deg, rgb(241 238 250 / .025) 0 1px, transparent 1px 48px),
+    var(--velvet);
+}
+body:not(.signin) .card {
+  border-radius: 0; text-align: left;
+  background: radial-gradient(90% 60% at 0 0, color-mix(in srgb, var(--bulb) 9%, transparent), transparent 70%), color-mix(in srgb, var(--velvet) 55%, var(--curtain));
+  border: 1px solid var(--hairline-2); box-shadow: 0 30px 70px -24px rgb(0 0 0 / .8);
+}
+body:not(.signin) .card:not(:has(.card-brand))::before {
+  content: "Lilin"; width: auto; height: auto; margin: 0 0 16px; padding-left: 24px; filter: none; animation: none;
+  font: 600 11px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .24em; text-transform: uppercase; color: var(--support);
+  background: linear-gradient(var(--bulb), var(--bulb)) 0 50% / 14px 2px no-repeat;
+}
+body:not(.signin) .card:not(:has(.card-brand)) h1 {
+  width: calc(100% / .78); margin: 0 0 12px; font: 800 32px/.95 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: -.01em; text-transform: uppercase; transform: scaleX(.78); transform-origin: 0 0; text-wrap: pretty;
+}
+body:not(.signin) .card p { font-size: 15px; }
+body:not(.signin) .card .brand {
+  margin-top: 10px; padding: 12px 20px; color: var(--on-bulb); background: var(--bulb);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}

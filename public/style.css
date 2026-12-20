@@ -1505,6 +1505,7 @@ html:has(> body.in-player), body.in-player { overflow: hidden; overscroll-behavi
 .part-popup-actions button:focus-visible { outline: 2px solid var(--on-image); outline-offset: 2px; }
 .has-part-popup .player-spinner { opacity: 0; }
 .part-popup-sync { display: none; } /* PHASE LOCK draws it (phase.css) */
+.sigp { display: none; } /* the signal panel on the invite and the password step: PHASE LOCK draws it (phase.css) */
 @media (prefers-reduced-motion: reduce) { .part-popup { animation: none; } }
 /* Skip intro sits where Up next does and, like it, stays while the other controls fade. */
 .skip-intro {

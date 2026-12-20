@@ -32,7 +32,7 @@
     {
       "kind": "improved",
       "title": "A calmer buffering card",
-      "text": "When Play now has to wait for a part that hasn’t downloaded yet, the card is quieter, in the sign-in’s look. It also shows where you are next to how much has downloaded, so you can see how far the download has to go."
+      "text": "When Play now has to wait for a part that hasn’t downloaded yet, the card is quieter, in the sign-in’s look. It also shows where you are next to how much has downloaded, so you can see how far the download has to go. The Watch Together invite, the watch party countdown, empty pages, loading and download bars and shared links lost their marquee bulbs too."
     },
     {
       "kind": "fix",

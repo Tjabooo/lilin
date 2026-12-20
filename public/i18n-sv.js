@@ -1220,6 +1220,8 @@ export default {
   "Keep watching": "Fortsätt titta",
   "Keep waiting": "Fortsätt vänta",
   "Watch it later": "Titta senare",
+  "Out of phase": "Ur fas",
+  "Phase locked": "Faslåst",
   "Watch on demand": "Titta utanför kanalen",
   "Leaves the channel and keeps your spot": "Lämnar kanalen och behåller din plats",
   "TV volume": "TV-volym",
