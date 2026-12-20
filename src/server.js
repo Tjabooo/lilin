@@ -4651,13 +4651,21 @@ async function bridgeLink(kind, id, variant, audio, audioSource) {
 // PLAYER_ERROR_NOT_SUPPORTED_FORMAT. Such a TV gets the H.264 copy when one exists (and the relabelled HEVC
 // copy is queued for next time), else the relabelled copy is made now (a stream copy, a minute or two)
 // while the TV's request waits on its "Loading" screen.
-// Both are browser copies: with LIVE_BROWSER_STREAMS on there are none, and the TV gets the hev1 file as it is.
+// In live mode the indexed HEVC picture can be remuxed as hvc1 without
+// a second file on disk. A file without usable cut points needs a live encode.
 const TIZEN_FIX_WAIT_MS = 10 * 60 * 1000;
-async function tizenLink(req, kind, id) {
+async function tizenLink(req, kind, id, user) {
   const served = await streamFile(kind, id, 'browser-hevc');
   let vid = null;
   try { vid = await converter.probeVideo(served); } catch { /* unreadable: try it as is */ }
   if (!vid || vid.codec !== 'hevc' || vid.tag === 'hvc1') return playLink(kind, id, 'browser-hevc');
+  if (converter.liveBrowserStreams() && vid.tag === 'hev1') {
+    const info = await probePhone(served).catch(() => null);
+    const copy = info && await copyKeyframes(served, info);
+    const pref = info && await audioPreference(user, served, info.audios || []).catch(() => null);
+    const variant = copy ? 'phonecopy' : 'phonehd';
+    return phoneLink(kind, id, variant, pref?.index, converter.audioSourceKey(served));
+  }
   const source = await sourceFile(kind, id);
   const fix = converter.requestBrowserAudio(source);
   if ((await streamFile(kind, id, 'browser')) !== served) return playLink(kind, id, 'browser');
@@ -8003,7 +8011,7 @@ async function handleApi(req, res, url) {
     // Casting with subtitles on (the browser's AirPlay / Chromecast button): the stream with them burned in.
     const castSub = String(q.get('sub') || '').toLowerCase();
     if (castSub && !tizen && q.get('audio') === null) return sendJson(res, 200, await castBurnLink(q.get('kind') || '', q.get('id') || '', castSub));
-    const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '') : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1', playsParam(q));
+    const link = tizen ? await tizenLink(req, q.get('kind') || '', q.get('id') || '', user) : await playLink(q.get('kind') || '', q.get('id') || '', q.get('variant') || 'browser', q.get('audio'), q.get('audioSource'), q.get('audioRetry') === '1', quality, q.get('bridge') === '1', playsParam(q));
     // Named from the library/download file: browsers often stream a cached copy named by a hash.
     if (link.url && q.get('audio') === null) activity.record(req, 'play', activityName(await sourceFile(q.get('kind'), q.get('id'))), { quietMs: 3 * 3600 * 1000 });
     if (link.url && q.get('audio') === null && q.get('kind') === 'lib' && onTv(req)) liftOnTv(req, user, q.get('id') || '').catch((e) => console.warn(`[thin] ${e.message}`));

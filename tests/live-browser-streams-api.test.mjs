@@ -12,7 +12,7 @@ import { killTree } from './kill-tree.mjs';
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const hasFfmpeg = (() => { try { execFileSync(FFMPEG, ['-version'], { stdio: 'ignore' }); execFileSync(process.env.FFPROBE || 'ffprobe', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
-async function startServer(t, live, vp9 = false) {
+async function startServer(t, live, vp9 = false, hevc = false) {
   const app = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-live-api-'));
   const root = fileURLToPath(new URL('../', import.meta.url));
   const media = path.join(app, 'media'); await fs.mkdir(media);
@@ -24,13 +24,20 @@ async function startServer(t, live, vp9 = false) {
   if (vp9) execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:r=10:d=6',
     '-f', 'lavfi', '-i', 'sine=d=6', '-map', '0:v', '-map', '1:a', '-map', '1:a',
     '-c:v', 'libvpx-vp9', '-speed', '8', '-g', '20', '-c:a', 'aac', path.join(media, 'sample.mp4')]);
+  if (hevc) {
+    const file = path.join(media, 'Tagged.2020.mp4');
+    execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:r=10:d=10',
+      '-f', 'lavfi', '-i', 'sine=d=10', '-c:v', 'libx265', '-x265-params', 'log-level=error:pools=1', '-g', '20',
+      '-tag:v', 'hev1', '-c:a', 'aac', file]);
+    execFileSync(FFMPEG, ['-v', 'error', '-i', file, '-c', 'copy', '-tag:v', 'hvc1', path.join(media, 'Native.2020.mp4')]);
+  }
   for (const entry of await fs.readdir(root)) if (entry.endsWith('.js') || entry === 'package.json') await fs.copyFile(path.join(root, entry), path.join(app, entry));
   await fs.cp(path.join(root, 'public'), path.join(app, 'public'), { recursive: true });
   await fs.cp(path.join(root, 'src'), path.join(app, 'src'), { recursive: true });
   const child = spawn(process.execPath, ['server.js'], { cwd: app, env: {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, TEMP: process.env.TEMP, TMP: process.env.TMP,
     PORT: '0', MEDIA_DIR: media, ADMIN_EMAILS: 'owner@test.local', LIVE_BROWSER_STREAMS: live ? '1' : '0',
-    CONVERT: vp9 ? 'on' : 'off', SUBSYNC: 'off', TORRENTS: 'off', CAST_APPLETV: 'off', SERVER_IP: '127.0.0.1', PREPARE_NEXT_EPISODES: '0',
+    CONVERT: vp9 || hevc ? 'on' : 'off', SUBSYNC: 'off', TORRENTS: 'off', CAST_APPLETV: 'off', SERVER_IP: '127.0.0.1', PREPARE_NEXT_EPISODES: '0',
   }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   let logs = ''; child.stdout.on('data', (c) => { logs += c; }); child.stderr.on('data', (c) => { logs += c; });
   t.after(async () => {
@@ -128,4 +135,34 @@ test('VP9 playback capability survives an audio change and auto quality', { skip
   assert.match(picked.url, /phonecopy-a2/);
   assert.equal((await fetch(base + picked.url.replace('index.m3u8', 's00000.m4s'))).status, 200);
   assert.equal((await api(path + '&quality=auto&plays=vp9')).quality, 'original');
+});
+
+test('Tizen in live mode gets hvc1 without re-encoding HEVC, compatible files still play directly', { skip: !hasFfmpeg, timeout: 60000 }, async t => {
+  if (!execFileSync(FFMPEG, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).includes('libx265')) return t.skip('No HEVC encoder');
+  const { base, api, headers } = await startServer(t, true, false, true);
+  const url = name => '/api/play-link?kind=lib&variant=browser-hevc&id=' + id(name + '.2020.mp4');
+  const tv = async name => {
+    const r = await fetch(base + url(name), { headers: { ...headers, 'user-agent': 'SMART-TV Linux Tizen 5.5' } });
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  // Wait for converter initialisation, not a particular TV result.
+  for (let i = 0; i < 50; i++) {
+    if ((await api(url('Tagged') + '&quality=original&plays=hevc')).live === 'copy') break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const link = await tv('Tagged');
+  assert.match(link.url, /\/phonecopy\//);
+  assert.match((await tv('Native')).url, /Native\.2020\.mp4$/);
+  assert.match((await api(url('Tagged'))).url, /Tagged\.2020\.mp4$/);
+  const chunks = [];
+  for (const piece of ['init.mp4', 's00000.m4s']) {
+    const r = await fetch(new URL(piece, base + link.url));
+    assert.equal(r.status, 200);
+    chunks.push(Buffer.from(await r.arrayBuffer()));
+  }
+  const streams = JSON.parse(execFileSync(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-of', 'json',
+    '-show_entries', 'stream=codec_name,codec_tag_string', '-i', 'pipe:0'], { input: Buffer.concat(chunks) })).streams;
+  assert.ok(streams.some(s => s.codec_name === 'hevc' && s.codec_tag_string === 'hvc1'));
+  assert.ok(streams.some(s => s.codec_name === 'aac'));
 });
