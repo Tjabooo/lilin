@@ -6847,6 +6847,7 @@ function setHlsSource(hls, url, session, onMetadata) {
 function capturePlayback(session = current) {
   if (!session?.ready && session?.sourceSnapshot) return { ...session.sourceSnapshot };
   return { url: video.currentSrc || video.src, time: video.currentTime || 0, playing: !video.paused && !video.ended,
+    hlsSourceUrl: session?.hlsSourceUrl, quality: session?.quality,
     muted: video.muted, volume: video.volume, rate: video.playbackRate || 1 };
 }
 function restorePlayback(snapshot) {
@@ -6886,14 +6887,15 @@ function dropBridge(session) {
   if (session.hlsPlayer === bridge.hls) session.hlsPlayer = null;
   try { bridge.hls.destroy(); } catch { /* already gone */ }
 }
-async function attachBridge(session, url, onMetadata) {
+async function attachBridge(session, url, onMetadata, valid = () => true) {
   const Hls = appleHls() ? null : await loadHls().catch(() => null);
-  if (current !== session) return false;
+  if (current !== session || !valid()) return false;
   if (!session.bridgeCleanup) {
     session.bridgeCleanup = true;
     session.abort.signal.addEventListener('abort', () => dropBridge(session), { once: true });
   }
   if (Hls?.isSupported()) {
+    dropLiveAudio(session);
     dropBridge(session);
     const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 60 });
     session.bridge = { url, hls, track: null };
@@ -6965,13 +6967,23 @@ async function swapQualitySource(session, link, onReady) {
   });
   setHlsSource(hls, link.url, session, done);
 }
-// Back to what played before a failed audio switch: the plain file, or the bridge it was on.
+// A destroyed hls.js player revokes its blob. Reopen its playlist to recover the previous audio.
 function restoreAudioSource(session, snapshot, bridge) {
   session.sourceSnapshot = snapshot;
+  session.quality = snapshot.quality;
   party?.beginSwap();
+  const valid = () => current === session && session.sourceSnapshot === snapshot;
   const back = () => { session.sourceSnapshot = null; restorePlayback(snapshot); $('#player-error').hidden = true; };
-  if (!bridge) { setPlayerSource(snapshot.url, session, back); return; }
-  attachBridge(session, bridge.url, back).then((ok) => { if (ok && session.bridge) session.bridge.track = bridge.track; });
+  if (bridge) {
+    attachBridge(session, bridge.url, back, valid).then((ok) => { if (ok && session.bridge) session.bridge.track = bridge.track; });
+  } else if (snapshot.hlsSourceUrl) {
+    attachLiveAudio(session, snapshot.hlsSourceUrl, back, valid).catch(() => false).then(ok => {
+      if (!ok && valid()) showPlayerError(T('This browser can’t play the lighter stream.'));
+    });
+  } else {
+    dropLiveAudio(session);
+    setPlayerSource(snapshot.url, session, back);
+  }
 }
 
 // AirPlay/Chromecast ended and the video carries on here. The connection is only checked when Play is pressed, so
@@ -7845,21 +7857,25 @@ function switchAudioSource(session, a, generation, link, valid) {
     // the chosen track: through hls.js where the browser has no HLS of its own, and the session stays on that stream.
     if (link.ext === 'm3u8') {
       if (link.quality && link.quality !== session.quality && ['copy', 'hd', '1080', '720', '480'].includes(link.quality)) session.quality = link.quality;
-      if (!playsHls()) { attachLiveAudio(session, link.url, ready).then((ok) => { if (!ok) failed(); }, failed); renderAudioControls(); return; }
+      if (!playsHls()) {
+        attachLiveAudio(session, link.url, ready, () => valid() && a.swap === swap).then((ok) => { if (!ok) failed(); }, failed);
+        renderAudioControls(); return;
+      }
     }
-    const old = session.hlsPlayer && session.hlsPlayer !== session.bridge?.hls ? session.hlsPlayer : null;
-    if (old && link.ext !== 'm3u8') { session.hlsPlayer = null; try { old.destroy(); } catch { /* gone */ } }
+    dropLiveAudio(session);
     setPlayerSource(link.url, session, ready);
     renderAudioControls();
   });
 }
-// The stream with another audio track, through hls.js (no HLS of its own in this browser): replaces the hls.js player
-// of the stream that played before. False when hls.js can't run here.
-async function attachLiveAudio(session, url, onMetadata) {
-  const Hls = await loadHls().catch(() => null);
-  if (current !== session || !Hls?.isSupported()) return false;
+function dropLiveAudio(session) {
   const old = session.hlsPlayer && session.hlsPlayer !== session.bridge?.hls ? session.hlsPlayer : null;
   if (old) { session.hlsPlayer = null; try { old.destroy(); } catch { /* gone */ } }
+}
+// Only the latest choice can replace the current stream, even if hls.js was still loading when it changed.
+async function attachLiveAudio(session, url, onMetadata, valid) {
+  const Hls = await loadHls().catch(() => null);
+  if (current !== session || !valid() || !Hls?.isSupported()) return false;
+  dropLiveAudio(session);
   dropBridge(session);
   const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 60 });
   session.hlsPlayer = hls;
@@ -7919,7 +7935,7 @@ async function bridgeAudio(session, a, index, valid) {
       metadataReady = true;
       restorePlayback(snapshot);
       if (video.readyState >= 3) commit();
-    }).then(ok => { if (!ok) failed(); }, failed);
+    }, () => valid() && a.swap === swap).then(ok => { if (!ok) failed(); }, failed);
     renderAudioControls();
   });
 }

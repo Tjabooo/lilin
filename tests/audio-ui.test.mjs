@@ -88,6 +88,71 @@ function harness({ native, request, autoplayBlocked = false, kind = 'lib', bridg
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 const ready = index => ({ ready: true, url: `https://example.test/audio-${index}.mp4`, track: index, audioSource: info.audioSource });
 
+function liveAudioHarness() {
+  const h = harness({ request: () => ({ ...ready(3), url: '/new/index.m3u8', ext: 'm3u8', quality: 'hd' }) });
+  const loads = [];
+  h.context.playsHls = () => false;
+  h.context.loadHls = async () => class Hls {
+    static isSupported() { return true; }
+    static Events = { ERROR: 'error' };
+    on() {}
+    loadSource(url) { loads.push(url); }
+    attachMedia(v) { v.src = 'blob:fixture-' + loads.length; }
+    destroy() {}
+  };
+  return { ...h, loads };
+}
+
+test('a failed live audio switch restores the signed playlist, quality and position', async () => {
+  const h = liveAudioHarness();
+  Object.assign(h.current, { quality: 'copy', hlsPlayer: { destroy() {} }, hlsSourceUrl: '/prior/index.m3u8', sourceUrl: null });
+  h.video.currentSrc = 'blob:old';
+  const change = h.run('selectAudioTrack(3)');
+  await flush();
+  h.video.dispatch('error');
+  await change;
+  await flush();
+  h.metadata(); h.canplay();
+  assert.deepEqual(h.loads, ['/new/index.m3u8', '/prior/index.m3u8']);
+  assert.equal(h.current.quality, 'copy');
+  assert.equal(h.current.audio.actual, 1);
+  assert.equal(h.video.currentTime, 17);
+  assert.equal(h.video.paused, false);
+});
+
+test('cancelling while hls.js loads cannot replace the restored file later', async () => {
+  const h = liveAudioHarness();
+  const pending = deferred(), load = h.context.loadHls;
+  h.context.loadHls = () => pending.promise;
+  const change = h.run('selectAudioTrack(3)');
+  await flush();
+  assert.ok(h.current.audio.swap);
+  h.run('cancelAudioIntent(current)');
+  await change;
+  pending.resolve(await load());
+  await flush();
+  h.metadata(); h.canplay();
+  assert.deepEqual(h.loads, []);
+  assert.equal(h.video.currentSrc, 'https://example.test/original.mp4');
+  assert.equal(h.video.currentTime, 17);
+});
+
+test('a failed live track releases its player before returning to a direct file', async () => {
+  const h = liveAudioHarness();
+  const change = h.run('selectAudioTrack(3)');
+  await flush();
+  let destroyed = 0;
+  h.current.hlsPlayer.destroy = () => { destroyed++; };
+  h.video.dispatch('error');
+  await change;
+  h.metadata(); h.canplay();
+  assert.equal(destroyed, 1);
+  assert.equal(h.current.hlsPlayer, null);
+  assert.equal(h.current.hlsSourceUrl, null);
+  assert.equal(h.video.currentSrc, 'https://example.test/original.mp4');
+  assert.equal(h.video.currentTime, 17);
+});
+
 test('verified native switching changes only the audio track and keeps menu rows stable through updates', async () => {
   const h = harness({ native: nativeTracks() });
   const menu = h.$('#sync-menu'); const replacements = menu.replacements;
