@@ -619,9 +619,22 @@ test('disk readings: one an hour per drive, kept in the database, forecast by la
   const [media, other] = disks.withForecasts([{ label: 'Media', size: 8000 * GB, used: 7448 * GB }, { label: 'Backup', size: 1, used: 0 }], NOW);
   assert.equal(media.forecast.state, 'filling'); assert.equal(other.forecast, undefined, 'only drives that are sampled get one');
   const main = await disks.mainDisk(NOW);
-  assert.equal(main.label, 'Media'); assert.ok(main.size > 0); assert.equal(main.forecast.days, 23);
+  assert.equal(main.label, 'Media'); assert.ok(main.size > 0); assert.equal(main.forecast.state, main.size === 8000 * GB ? 'filling' : 'learning',
+    'before the next hourly sample a new drive cannot inherit the old forecast');
   // readings older than 90 days go with the next sample
   disks.record('Media', { at: NOW - 100 * DAY, used: 1, size: 2 });
   await disks.sampleDisks(NOW + 2 * 3600000);
   assert.equal(accounts.database().prepare('SELECT COUNT(*) AS n FROM disk_usage WHERE at < ?').get(NOW - 91 * DAY).n, 0);
+});
+
+test('disk forecast starts a new trend after a drive change, even if a previous capacity returns', () => {
+  const older = hourly(72, () => 2700 * GB, 7450 * GB, NOW - 3 * DAY);
+  const recent = hourly(48, (i) => (50 + i) * GB, 916 * GB);
+  const switched = [...older, ...recent];
+  assert.deepEqual(disks.forecast(switched, NOW), disks.forecast(recent, NOW));
+  assert.equal(disks.forecast(switched, NOW).perDay, 24 * GB);
+  assert.deepEqual(disks.forecast([...switched, { at: NOW + 1, size: 7450 * GB, used: 2800 * GB }], NOW + 1),
+    { state: 'learning' });
+  assert.deepEqual(disks.forecast(switched, NOW, 915 * GB), { state: 'learning' });
+  assert.equal(switched.length, 122, 'the input history is preserved');
 });

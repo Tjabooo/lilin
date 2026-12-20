@@ -21,8 +21,13 @@ const db = () => database();
 //   { state: 'filling', days, perDay, spanDays }           days until full at the rate of the readings
 // The rate is the least-squares slope through the last 7 days of readings: one big delete or one big download
 // doesn't swing it the way "first reading to last" would. spanDays says how much history it rests on.
-export function forecast(samples, now = Date.now()) {
+export function forecast(samples, now = Date.now(), currentSize = null) {
   const list = (samples || []).filter((s) => s && s.at > now - WINDOW_MS && s.at <= now && Number.isFinite(s.used) && s.size > 0).sort((a, b) => a.at - b.at);
+  // Labels follow folders across drive changes. Only fit the latest uninterrupted capacity,
+  // even when a folder moves back to a drive it used earlier. Keep the historical rows.
+  const size = currentSize ?? list.at(-1)?.size;
+  const boundary = list.findLastIndex((s) => s.size !== size);
+  if (boundary >= 0) list.splice(0, boundary + 1);
   if (list.length < MIN_SAMPLES || list.at(-1).at - list[0].at < MIN_SPAN_MS) return { state: 'learning' };
   const n = list.length;
   const t0 = list[0].at;
@@ -86,14 +91,14 @@ export async function sampleDisks(now = Date.now()) {
   db().prepare('DELETE FROM disk_usage WHERE at < ?').run(now - KEEP_MS);
 }
 
-export function forecastFor(label, now = Date.now()) {
+export function forecastFor(label, now = Date.now(), currentSize = null) {
   if (!db()) return { state: 'learning' };
-  return forecast(db().prepare('SELECT at, used, size FROM disk_usage WHERE label = ? AND at > ? ORDER BY at').all(String(label), now - WINDOW_MS), now);
+  return forecast(db().prepare('SELECT at, used, size FROM disk_usage WHERE label = ? AND at > ? ORDER BY at').all(String(label), now - WINDOW_MS), now, currentSize);
 }
 
 // House's drives ([{ label, size, used, … }]) with a forecast on each one that has readings.
 export function withForecasts(disks, now = Date.now()) {
-  return (disks || []).map((d) => (d?.label && dirs.some((x) => x.label === d.label) ? { ...d, forecast: forecastFor(d.label, now) } : d));
+  return (disks || []).map((d) => (d?.label && dirs.some((x) => x.label === d.label) ? { ...d, forecast: forecastFor(d.label, now, d.size) } : d));
 }
 
 // The first folder's drive (Media) as it is now, for the Storage page. null without a media folder.
@@ -101,5 +106,5 @@ export async function mainDisk(now = Date.now()) {
   const d = dirs[0];
   if (!d) return null;
   const u = await usage(d.dir);
-  return u ? { label: d.label, ...u, forecast: forecastFor(d.label, now) } : null;
+  return u ? { label: d.label, ...u, forecast: forecastFor(d.label, now, u.size) } : null;
 }
