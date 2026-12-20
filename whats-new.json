@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-20-books",
+  "date": "2026-12-20",
+  "title": "Browsing books",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Books opens sooner",
+      "text": "You can start browsing while slow book descriptions load. Lilin also keeps showing the last available results when the catalogue is busy."
+    }
+  ]
+},
+{
   "id": "2026-12-20-comics",
   "date": "2026-12-20",
   "title": "Reading comics",

@@ -67,7 +67,7 @@ function drain() {
     gate.active++;
     gate.times.push(now);
     if (q.low) gate.low.push(now);
-    q.go();
+    q.go(true);
   }
 }
 const enter = (low) => new Promise((go) => { gate.queue.push({ go, low }); drain(); });
@@ -77,6 +77,10 @@ function trip(why, ms = null) {
   olDown.wait = ms ?? Math.min(30 * MIN, olDown.wait ? olDown.wait * 2 : 2 * MIN);
   olDown.until = Date.now() + olDown.wait;
   olDown.why = why;
+  // Release even the low-priority requests waiting on the minute budget. They
+  // haven't taken an active slot and can fall back to their last good data.
+  clearTimeout(gate.timer); gate.timer = null;
+  for (const q of gate.queue.splice(0)) q.go(false);
   console.warn(`[books] Open Library: ${why}; leaving it alone for ${Math.round(olDown.wait / 1000)} s`);
 }
 const isOpenLibrary = (url) => { try { return new URL(url).host === new URL(urls().base).host; } catch { return false; } };
@@ -97,8 +101,12 @@ async function olRequest(url, timeout, low) {
   if (Date.now() < olDown.until || olDown.probing) throw fail(503, DOWN_MSG);
   const probe = olDown.until > 0;
   if (probe) olDown.probing = true;
-  await enter(low && !probe);
+  if (!await enter(low && !probe)) {
+    if (probe) olDown.probing = false;
+    throw fail(503, DOWN_MSG);
+  }
   try {
+    if (Date.now() < olDown.until) throw fail(503, DOWN_MSG);
     let r;
     try { r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(timeout) }); }
     catch (e) {
@@ -113,7 +121,7 @@ async function olRequest(url, timeout, low) {
       throw fail(503, DOWN_MSG);
     }
     if (probe && r.status >= 500) { trip(`still ${r.status}`); throw fail(502, `Open Library answered ${r.status}.`); }
-    if (probe || olDown.until) Object.assign(olDown, { until: 0, wait: 0, why: null });
+    if (probe && Date.now() >= olDown.until) Object.assign(olDown, { until: 0, wait: 0, why: null });
     if (r.status === 404) throw fail(404, 'Open Library doesn’t have that book.');
     if (!r.ok) throw Object.assign(fail(502, `Open Library answered ${r.status}.`), { retry: r.status >= 500 && r.status !== 503 });
     try { return await r.json(); } catch { throw fail(502, 'Open Library sent something that isn’t a book list.'); }
@@ -235,14 +243,14 @@ function keptCopy(key) {
 }
 function cached(key, ttl, make) {
   const hit = cache.get(key);
-  if (hit?.data && Date.now() - hit.at < ttl) return Promise.resolve(hit.data);
+  if (hit?.data && (hit.retryAt ? Date.now() < hit.retryAt : Date.now() - hit.at < ttl)) return Promise.resolve(hit.data);
   if (hit?.pending) return hit.pending;
   const pending = make().then(
     (data) => { cache.set(key, { at: Date.now(), data }); keep(key, data); return data; },
     (e) => {
       // Stale beats nothing: what was shown last (in memory, else the database), asked for again in 5 minutes.
       const old = hit?.data ? hit : keptCopy(key);
-      if (old?.data) { cache.set(key, { at: Math.min(old.at, Date.now() - ttl + 5 * MIN), data: old.data }); return old.data; }
+      if (old?.data) { cache.set(key, { at: old.at, retryAt: Date.now() + 5 * MIN, data: old.data }); return old.data; }
       cache.delete(key); throw e;
     });
   cache.set(key, { ...hit, pending });
@@ -311,14 +319,29 @@ export function home(lang = 'any') {
     // A part Open Library didn't answer comes back sooner than the page's 3 hours (the Top 10 was gone for hours).
     if ([tr, top, ...rows].some((r) => r.status === 'rejected')) setTimeout(() => { if (cache.get(`home|${lang}`)?.data) cache.delete(`home|${lang}`); }, 10 * 60000).unref?.();
     const trend = tr.status === 'fulfilled' ? tr.value : [];
-    const hero = await Promise.all(trend.slice(0, 6).map(async (c) => ({ ...c, description: await blurb(c.id).catch(() => '') })));
+    // Give optional descriptions one shared budget. Keep already available ones
+    // and let a slow response improve the cached page on the next visit.
+    const hero = trend.slice(0, 6).map((c) => ({ ...c, description: '' }));
+    const filled = Promise.all(hero.map(async (c, i) => {
+      hero[i] = { ...c, description: await blurb(c.id).catch(() => '') };
+    }));
+    let timer;
+    try { await Promise.race([filled, new Promise((ok) => { timer = setTimeout(ok, 350); })]); }
+    finally { clearTimeout(timer); }
     const out = {
-      hero,
+      hero: hero.slice(),
       genres: GENRES, lang,
       top: top.status === 'fulfilled' ? top.value.slice(0, 10) : [],
       trending: trend.slice(0, 24),
       rows: rows.filter((r) => r.status === 'fulfilled' && r.value.items.length).map((r) => ({ id: r.value.id, title: r.value.title, items: r.value.items })),
     };
+    filled.then(() => {
+      const key = `home|${lang}`;
+      const entry = cache.get(key);
+      if (entry?.data !== out || entry.pending || hero.every((c, i) => c === out.hero[i])) return;
+      entry.data = { ...out, hero };
+      keep(key, entry.data);
+    });
     if (!out.hero.length && !out.top.length && !out.rows.length && [tr, top, ...rows].every((r) => r.status === 'rejected')) throw fail(502, 'Open Library isn’t answering. Try again in a bit.');
     return out;
   });

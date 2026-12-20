@@ -1,4 +1,13 @@
 {
+  "2026-12-20-books": {
+    "title": "Bläddra bland böcker",
+    "items": {
+      "Books opens sooner": {
+        "title": "Böcker öppnas snabbare",
+        "text": "Du kan börja bläddra även om en bokbeskrivning dröjer. Lilin fortsätter också att visa de senaste resultaten när katalogen är överbelastad."
+      }
+    }
+  },
   "2026-12-20-comics": {
     "title": "Läsa serier",
     "items": {
