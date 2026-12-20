@@ -24,8 +24,11 @@ def render(svg, out, w, h):
         os.unlink(f.name)
 
 
-# Launcher: a rounded square (22.4 % corners), LN on signal red.
-icon = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="229" fill="#fb2c16"/><path fill="#140a14" d="{ln}"/></svg>'
+# Launcher: LN in bone on a see-through square, shrunk into the middle. Fire TV ignores android:banner for apps
+# not from its store and puts this square icon in its wide app-row tile instead; a red square sat in that tile
+# with bars beside it, a see-through one lets the tile itself be the background.
+icon = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+        f'<g transform="translate(143.36 143.36) scale(0.72)"><path fill="#efe8e1" d="{ln}"/></g></svg>')
 render(icon, os.path.join(res, 'mipmap-xhdpi', 'ic_launcher.png'), 96, 96)
 render(icon, os.path.join(res, 'mipmap-xxxhdpi', 'ic_launcher.png'), 192, 192)
 
