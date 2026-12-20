@@ -32,7 +32,7 @@ const isFilm = (key) => groupOf(key) === key; // an episode's group is its show
 // films: [{ key, existing }]; holders: Map(key -> [{ userId, addedAt }]); progress: Map(key -> [{ userId, position,
 // duration, at }]); lastPlayed: Map(key -> ms, a saved position or a day of watch time by anyone).
 // Returns [{ key, lastPlayed, places: [{ userId, position, duration, at }] }].
-export function findParkable({ films, holders, progress, lastPlayed, now = Date.now(), idleHours = 24, graceDays = 30, isFilmKey = isFilm }) {
+export function findParkable({ films, holders, progress, lastPlayed, watchedBy = new Map(), now = Date.now(), idleHours = 24, graceDays = 30, isFilmKey = isFilm }) {
   const out = [];
   for (const f of films) {
     if (f.existing || !isFilmKey(f.key)) continue;
@@ -41,7 +41,9 @@ export function findParkable({ films, holders, progress, lastPlayed, now = Date.
     if (!places.length) continue;
     const last = Math.max(lastPlayed.get(f.key) || 0, ...rows.map((r) => r.at || 0));
     if (now - last < idleHours * HOUR) continue;
-    const touched = new Set(rows.filter((r) => r.position >= STARTED_SECONDS).map((r) => r.userId));
+    // Someone who finished it has no place any more (finishing clears it) but is in the watch log: they've watched it,
+    // they aren't still waiting to start it.
+    const touched = new Set([...rows.filter((r) => r.position >= STARTED_SECONDS).map((r) => r.userId), ...(watchedBy.get(f.key) || [])]);
     const waiting = (holders.get(f.key) || []).some((h) => !touched.has(h.userId) && now - h.addedAt < graceDays * DAY);
     if (waiting) continue;
     out.push({ key: f.key, lastPlayed: last, places: places.map((p) => ({ userId: p.userId, position: p.position, duration: p.duration, at: p.at })) });
@@ -88,7 +90,13 @@ export function facts(accounts) {
     if (!progress.has(key)) progress.set(key, []);
     progress.get(key).push({ userId: r.user_id, position: r.position, duration: r.duration, at: Number(r.updated_at) });
   }
-  return { films: videos, holders, progress, lastPlayed: watched };
+  const watchedBy = new Map();
+  for (const r of d.prepare("SELECT DISTINCT user_id, ref FROM watch_log WHERE ref LIKE 'm:%'").all()) {
+    const key = r.ref.slice(2);
+    if (!watchedBy.has(key)) watchedBy.set(key, new Set());
+    watchedBy.get(key).add(r.user_id);
+  }
+  return { films: videos, holders, progress, lastPlayed: watched, watchedBy };
 }
 
 // The films to take off the disk now (server.js deletes them through the clean-up queue).
