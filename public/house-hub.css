@@ -3,14 +3,14 @@
 .hub-sec { margin: 0 0 var(--s5, 24px); }
 
 /* ---------- layout ----------
-   Phones: the house card, the tools, the machines card, one under the other.
-   Wide screens: the house card and the machines card side by side at the same height (their feet line up), the tools
-   across the full width underneath, four to a row. */
+   Phones: the tools, the house card, the machines card, one under the other.
+   Wide screens: the tools across the full width, four to a row; under them the house card and the machines card side
+   by side at the same height (their feet line up). */
 .hub-grid { display: grid; gap: 16px; }
 .hub-grid > * { min-width: 0; margin-bottom: 0; }
-.hub-grid > .hub-tools { margin-top: 8px; }
+.hub-grid > .hub-tools { margin-bottom: 8px; }
 @media (min-width: 1000px) {
-  .hub-grid { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); grid-template-areas: "home mach" "tools tools"; align-items: stretch; }
+  .hub-grid { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); grid-template-areas: "tools tools" "home mach"; align-items: stretch; }
   .hub-grid > .hub-home { grid-area: home; }
   .hub-grid > .hub-mach { grid-area: mach; }
   .hub-grid > .hub-tools { grid-area: tools; }

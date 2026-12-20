@@ -13773,15 +13773,15 @@ function renderHouseHub(body) {
     h('span', { class: 'tool-top', 'aria-hidden': 'true' }, document.documentElement.dataset.skin === 'phase' && h('span', { class: 'tool-ix' }, String(i + 1).padStart(2, '0')), houseGlyph(key)),
     h('span', { class: 'set-label' }, label), h('span', { class: 'set-hint' }, line || lines[route]),
     (count ?? counts[route]) ? h('b', { class: 'tab-badge' }, String(count ?? counts[route])) : null);
-  // Phones: one column (the house card, tools, machines). Wide screens: the house card and the machines card side by
-  // side at the same height, the tools across underneath (house-hub.css).
+  // Tools first (ebi 12-20: "put tools higher up"), then the house card and the machines card: one column on phones,
+  // side by side at the same height on wide screens (house-hub.css).
   body.replaceChildren(...[
     houseReadout(),
     needs.length > 0 && h('section', { class: 'house-needs', 'aria-labelledby': 'house-needs-head' }, h('h3', { class: 'set-head', id: 'house-needs-head' }, T('Needs you')),
       h('div', { class: 'set-stack' }, needs.map((n) => navRow(n)))),
     h('div', { class: 'hub-grid' }, ...[
-      houseHub.homeCard(),
       houseHub.toolsSection(tools, tile, houseGlyph),
+      houseHub.homeCard(),
       machinesGlance()].filter(Boolean))].filter(Boolean));
   // On now, Since you looked and the live tile lines read Activity (every 30 s at most while the hub is open).
   houseHub.load().then((fresh) => { if (fresh && state.view === 'house' && !state.sub && !houseHub.arranging()) renderHouse(); });
