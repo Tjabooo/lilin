@@ -24,6 +24,10 @@
         "title": "Ett lugnare buffringskort",
         "text": "När Spela nu måste vänta på en del som inte har laddats ner än är kortet lugnare, i samma stil som inloggningen. Det visar också var du är bredvid hur mycket som har laddats ner, så att du ser hur långt nedladdningen har kvar. Inbjudan till Titta tillsammans, nedräkningen före en tittarfest, tomma sidor, laddnings- och nedladdningsstaplar och delade länkar har också blivit av med sina marquee-lampor."
       },
+      "Pop-ups in the same look": {
+        "title": "Popup-rutor i samma stil",
+        "text": "Små popup-rutor som Bjud in någon, Radera, Betygsätt, Lägg till i en lista, Spela på TV och Ladda ner till telefonen ser nu ut som buffringskortet: ett mörkt kort, tydliga rubriker, filmens namn under dem och Radera i rött bredvid Behåll."
+      },
       "Fewer interruptions when the server is busy": {
         "title": "Färre avbrott när servern är upptagen",
         "text": "När flera tittar samtidigt kan Lilin vänta med att förbereda mer video så att ingen annans uppspelning avbryts."

@@ -35,6 +35,11 @@
       "text": "When Play now has to wait for a part that hasn’t downloaded yet, the card is quieter, in the sign-in’s look. It also shows where you are next to how much has downloaded, so you can see how far the download has to go. The Watch Together invite, the watch party countdown, empty pages, loading and download bars and shared links lost their marquee bulbs too."
     },
     {
+      "kind": "improved",
+      "title": "Pop-ups in the same look",
+      "text": "Small pop-ups like Invite someone, Delete, Rate it, Add to a list, Play on TV and Download to phone now match the buffering card: a dark card, clear titles, the film's name under them, and Delete in red beside Keep it."
+    },
+    {
       "kind": "fix",
       "title": "Continue watching is back",
       "text": "What you were partway through, and the next episode of what you were watching, are back on Continue watching. Press play and Lilin downloads it again, starting where you left off."

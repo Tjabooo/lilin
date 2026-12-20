@@ -2551,3 +2551,113 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 
 @media (prefers-reduced-motion: reduce) {
   .sigp-waves path, .room-head .room-bulbs:last-child::before, .room-head .room-bulbs:last-child::after, .lilin-sign-bulbs { animation: none; } }
+
+/* ---------- small dialogs (#picker) in the buffering card's language (ebi 12-20: "UGLY", "like the buffering pop up") ----------
+   One ink card instead of a flat purple slab: square, a hairline frame, a soft accent light in the bottom-left corner;
+   the title in the system font's condensed caps; the line under it (what it's about) as a key: accent dash + tracked
+   caps in the support colour. Buttons are the card's cut buttons: accent fill for the main one, a hairline for the
+   rest, an alert-tinted one for Delete. Option lists are hairline-split rows with an accent notch on the chosen one,
+   fields are dark wells with an underline that lights on focus. Applies to every dialog in the picker sheet. */
+:root .picker-backdrop { background: rgb(var(--picture-dark) / .72); -webkit-backdrop-filter: blur(6px) saturate(.8); backdrop-filter: blur(6px) saturate(.8); }
+:root #picker.sheet.picker {
+  border-radius: 0; clip-path: none;
+  background:
+    radial-gradient(80% 55% at 0% 100%, color-mix(in srgb, var(--ph-accent-pic) 9%, transparent), transparent 70%),
+    radial-gradient(60% 40% at 100% 0%, color-mix(in srgb, var(--ph-support-pic) 6%, transparent), transparent 70%),
+    color-mix(in srgb, var(--ph-black) 96%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline-2), 0 30px 80px -24px rgb(0 0 0 / .85); }
+/* what the dialogs' own parts paint with (sticky tabs and save bars, Customize rows): the card's ink, not purple */
+:root #picker { --surface-1: rgb(var(--picture-dark)); --surface-2: color-mix(in srgb, rgb(var(--picture-dark)) 94%, var(--paper)); }
+:root #picker .sheet-handle { width: 28px; height: 2px; margin-left: -14px; border-radius: 0; background: color-mix(in srgb, var(--paper) 40%, transparent); }
+:root #picker > .sheet-content, :root #picker .sheet-content .sheet-content { padding-top: 26px; }
+:root #picker .sheet-content .sheet-content { padding-left: 0; padding-right: 0; }
+@media (min-width: 900px) { :root #picker > .sheet-content { padding: 28px 30px 6px; } }
+
+/* close: a small square hairline box */
+:root #picker .sheet-close { width: 38px; height: 38px; margin: 14px 14px -52px auto; border-radius: 0; clip-path: none;
+  background: transparent; box-shadow: inset 0 0 0 1px var(--hairline-2); color: color-mix(in srgb, var(--paper) 75%, transparent); }
+:root #picker .sheet-close svg { width: 16px; height: 16px; }
+@media (hover: hover) { :root #picker .sheet-close:hover { color: var(--ph-lock); box-shadow: inset 0 0 0 1px var(--ph-accent-pic); } }
+
+/* title: condensed caps; the subject line under it is the card's key */
+:root #picker h2, :root #picker h2.cm-title, :root #picker h2.pf-ed-heading {
+  width: calc(100% / var(--ph-sx)); padding-right: calc(54px / var(--ph-sx)); margin: 0 0 10px;
+  font: 800 30px/.98 var(--body); letter-spacing: -.02em; text-transform: uppercase; text-wrap: balance; color: var(--ph-lock);
+  transform: scaleX(var(--ph-sx)); transform-origin: 0 0; }
+@media (max-width: 480px) { :root #picker h2, :root #picker h2.cm-title, :root #picker h2.pf-ed-heading { font-size: 26px; } }
+:root #picker :is(.picker-sub, .del-name) { display: flex; align-items: center; gap: 8px; margin: 0 0 16px;
+  font: 600 11px/1.3 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--ph-support-pic); }
+:root #picker :is(.picker-sub, .del-name)::before { content: ""; flex: none; width: 14px; height: 2px; background: var(--ph-accent-pic); }
+:root #picker .sheet-content > p.muted:not(.picker-sub), :root #picker .muted.hl-lead, :root #picker .travel-hint, :root #picker .invite-hint {
+  font-size: 14.5px; line-height: 1.5; color: color-mix(in srgb, var(--paper) 72%, transparent); }
+
+/* section heads inside (Waiting to be used, Or from this phone): the same key, smaller and quieter */
+:root #picker :is(.invite-open-head, .nearby-label, .ff-label, .friends-label) { display: flex; align-items: center; gap: 8px; margin: 22px 0 6px;
+  font: 600 10.5px/1.2 var(--body); letter-spacing: .16em; text-transform: uppercase; color: color-mix(in srgb, var(--paper) 55%, transparent); }
+:root #picker :is(.invite-open-head, .nearby-label)::before { content: ""; width: 10px; height: 2px; background: var(--ph-support-pic); }
+
+/* buttons: the buffering card's cut buttons */
+:root #picker :is(.play-btn, .btn-primary, .del-confirm, .del-cancel, .retry, .compose-save) {
+  --c: 8px; min-height: 48px; height: auto; padding: 0 20px; border: 0; border-radius: 0 !important;
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  font: 700 15px/1 var(--body); letter-spacing: 0; text-transform: none; box-shadow: none; }
+:root #picker :is(.play-btn, .btn-primary, .compose-save):not(:disabled) { background: var(--ph-accent-pic); color: var(--on-bulb); }
+:root #picker :is(.del-cancel, .retry, .del-confirm.del-secondary) {
+  background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--hairline-2) calc(50% - .5px), var(--hairline-2) calc(50% + .5px), transparent calc(50% + 1px)) right bottom / var(--c) var(--c) no-repeat,
+    rgb(255 255 255 / .03);
+  box-shadow: inset 0 0 0 1px var(--hairline-2); color: var(--ph-lock); }
+/* Delete: not a salmon slab; the alert colour as a tinted cut button */
+:root #picker .del-confirm:not(.del-secondary) { background: color-mix(in srgb, var(--alert) 16%, transparent); color: var(--alert);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--alert) 55%, transparent); }
+:root #picker .del-confirm.del-secondary { color: var(--alert); }
+@media (hover: hover) {
+  :root #picker :is(.play-btn, .btn-primary, .compose-save):not(:disabled):hover { filter: brightness(1.08); }
+  :root #picker .del-confirm:not(.del-secondary):not(:disabled):hover { background: color-mix(in srgb, var(--alert) 26%, transparent); }
+  :root #picker :is(.del-cancel, .retry):hover { background-color: rgb(255 255 255 / .07); }
+}
+/* two answers side by side, like Keep waiting / Watch it later; three or more stack */
+:root #picker .del-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 22px 0 10px; }
+:root #picker .del-actions:has(> :nth-child(3)) { grid-template-columns: 1fr; }
+
+/* chips in a dialog (Search, I like it, Copy link, Cancel): small hairline cut buttons */
+:root #picker .chip:not(.travel-get) { border-radius: 0 !important; background-color: rgb(255 255 255 / .03); }
+
+/* fields: dark wells, an underline that lights on focus */
+:root #picker :is(input[type="text"], input[type="search"], input:not([type]), textarea, .invite-note):not(.pf-editor *) {
+  border: 0; border-radius: 0; outline: none; min-height: 46px; padding: 12px 14px;
+  background: rgb(255 255 255 / .045); color: var(--ph-lock); font: 400 15px/1.35 var(--body);
+  box-shadow: inset 0 -1px 0 var(--hairline-2); transition: box-shadow var(--d-1), background-color var(--d-1); }
+:root #picker :is(input, textarea)::placeholder { color: color-mix(in srgb, var(--paper) 42%, transparent); }
+:root #picker :is(input[type="text"], input[type="search"], input:not([type]), textarea, .invite-note):not(.pf-editor *):focus {
+  background: rgb(255 255 255 / .07); box-shadow: inset 0 -2px 0 var(--ph-accent-pic); outline: none; }
+
+/* option lists (sizes, TVs, lists, identify results, open invites): hairline-split rows, an accent notch on the chosen one */
+:root #picker .nearby .device { border-top: 1px solid var(--hairline); }
+:root #picker :is(.travel-sizes, .ls-add-list, .identity-results, .invite-open-list) { gap: 0; border-top: 1px solid var(--hairline); }
+:root #picker :is(.travel-size, .device, .ls-add-row, .identity-result, .invite-open) {
+  position: relative; border: 0; border-radius: 0 !important; clip-path: none; background: transparent; box-shadow: none;
+  border-bottom: 1px solid var(--hairline); padding: 14px 4px 14px 14px; }
+:root #picker .invite-open { padding: 12px 0 12px 14px; }
+:root #picker :is(.travel-size, .device, .ls-add-row, .identity-result, .invite-open)::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 2px;
+  background: transparent; transition: background-color var(--d-1); }
+@media (hover: hover) {
+  :root #picker :is(.travel-size, .device:not(:disabled), .ls-add-row, .identity-result:not(:disabled)):hover { background: rgb(255 255 255 / .04); }
+  :root #picker :is(.travel-size, .device:not(:disabled), .ls-add-row, .identity-result:not(:disabled)):hover::before { background: var(--hairline-2); }
+}
+:root #picker .travel-size[aria-checked="true"] { background: linear-gradient(90deg, color-mix(in srgb, var(--ph-accent-pic) 10%, transparent), transparent 70%); }
+:root #picker .travel-size[aria-checked="true"]::before, :root #picker .invite-open::before { background: var(--ph-accent-pic); }
+:root #picker .travel-size::after { border-radius: 0; width: 14px; height: 14px; }
+:root #picker .travel-size[aria-checked="true"]::after { background: radial-gradient(var(--ph-accent-pic) 0 0) center / 6px 6px no-repeat; border-color: var(--ph-accent-pic); }
+:root #picker .travel-size-rec { color: var(--ph-accent-pic); letter-spacing: .14em; }
+:root #picker :is(.device-icon, .ls-add-poster) { border-radius: 0; background: rgb(255 255 255 / .04); box-shadow: inset 0 0 0 1px var(--hairline-2); color: var(--ph-accent-pic); }
+:root #picker .identity-result img { border-radius: 0; }
+:root #picker .invite-open-list:not(.invite-asks) .invite-open-what strong { font: 800 16px/1.2 var(--body); text-transform: uppercase; letter-spacing: -.01em; }
+:root #picker .invite-open-what small { font-variant-numeric: tabular-nums; }
+:root #picker .invite-make { gap: 8px; flex-wrap: nowrap; margin-top: 16px; }
+:root #picker .invite-asks .invite-open::before { background: var(--ph-support-pic); }
+@media (max-width: 480px) { :root #picker .invite-make { flex-wrap: wrap; } :root #picker .invite-make .play-btn { flex: 1 1 100%; } }
+
+/* Delete's key dash is the alert colour */
+:root #picker:has(.del-confirm) .del-name::before { background: var(--alert); }
+/* stars: no boxes, just the stars */
+:root #picker .compose-star { background: none !important; background-image: none !important; clip-path: none !important; box-shadow: none !important; }
