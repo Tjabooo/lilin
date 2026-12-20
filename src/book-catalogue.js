@@ -313,7 +313,41 @@ export function genre(id, sort = 'popular', page = 1, lang = 'any') {
 
 // The front page: a hero of this week's top books (with their blurbs), the genres, Top 10 of all time, trending,
 // and a row per main genre. Parts that fail are left out; the page never waits on all of them failing.
-export function home(lang = 'any') {
+function frontPage(lang, trend, top, rows, hero = trend.slice(0, 6).map(c => ({ ...c, description: '' }))) {
+  return { hero, genres: GENRES, lang, top: top.slice(0, 10), trending: trend.slice(0, 24),
+    rows: rows.filter(r => r?.items.length).map(({ id, title, items }) => ({ id, title, items })) };
+}
+
+// Only the complete request populates the home cache. A single slow row has
+// up to 45 seconds to answer upstream. While that runs the reader can already
+// use the previous page or any rows that arrived within the initial budget.
+export async function home(lang = 'any') {
+  const full = completeHome(lang);
+  const key = `home|${lang}`;
+  if (!cache.get(key)?.pending) return full;
+  const previous = cache.get(key)?.data || keptCopy(key)?.data;
+  if (previous) { full.catch(() => {}); return previous; }
+  let timer;
+  try {
+    return await Promise.race([full, new Promise(resolve => {
+      timer = setTimeout(() => {
+        const keys = [`trending|${lang}`, `most-read|${lang}`, ...HOME_ROWS.map(id => `genre|${id}|popular|1|${lang}`)];
+        const ready = () => {
+          const [trend, top, ...rows] = keys.map(k => cache.get(k)?.data);
+          const page = frontPage(lang, trend || [], top || [], rows);
+          if (!page.trending.length && !page.top.length && !page.rows.length) return false;
+          resolve(page);
+          return true;
+        };
+        // If every row was slow, the first useful answer after the budget
+        // still wins. The full promise handles empty results and total failure.
+        if (!ready()) for (const k of keys) cache.get(k)?.pending?.then(ready, () => {});
+      }, 750);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+function completeHome(lang) {
   return cached(`home|${lang}`, 3 * HOUR, async () => {
     const [tr, top, ...rows] = await Promise.allSettled([trending(lang), mostRead(lang), ...HOME_ROWS.map((g) => genre(g, 'popular', 1, lang))]);
     // A part Open Library didn't answer comes back sooner than the page's 3 hours (the Top 10 was gone for hours).
@@ -328,13 +362,7 @@ export function home(lang = 'any') {
     let timer;
     try { await Promise.race([filled, new Promise((ok) => { timer = setTimeout(ok, 350); })]); }
     finally { clearTimeout(timer); }
-    const out = {
-      hero: hero.slice(),
-      genres: GENRES, lang,
-      top: top.status === 'fulfilled' ? top.value.slice(0, 10) : [],
-      trending: trend.slice(0, 24),
-      rows: rows.filter((r) => r.status === 'fulfilled' && r.value.items.length).map((r) => ({ id: r.value.id, title: r.value.title, items: r.value.items })),
-    };
+    const out = frontPage(lang, trend, top.value || [], rows.map(r => r.value), hero.slice());
     filled.then(() => {
       const key = `home|${lang}`;
       const entry = cache.get(key);
@@ -890,7 +918,8 @@ export function fileIsBook(meta, book) {
   return titleOk || authorFit([people[0]], book.authors) >= 0;
 }
 
-// Start fetching the front page a little after start, so the first visitor doesn't wait for it.
+// Discover can use the spelling on the card while the writer queue finishes.
+export const namedHome = data => named(data, 150);
 // The front page and its writers' names, ready before the first visitor.
-export function warm() { home('eng').then((d) => named(d, 120000)).catch(() => {}); }
+export function warm() { completeHome('eng').then((d) => named(d, 120000)).catch(() => {}); }
 export function clearCache() { cache.clear(); }

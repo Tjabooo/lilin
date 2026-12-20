@@ -1,13 +1,14 @@
 [
 {
   "id": "2026-12-20-books",
+  "push": false,
   "date": "2026-12-20",
   "title": "Browsing books",
   "items": [
     {
       "kind": "improved",
       "title": "Books opens sooner",
-      "text": "You can start browsing while slow book descriptions load. Lilin also keeps showing the last available results when the catalogue is busy."
+      "text": "You can start browsing while slower shelves, writer names and descriptions load. Lilin also keeps showing the last available results when the catalogue is busy."
     }
   ]
 },

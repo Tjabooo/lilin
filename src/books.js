@@ -1148,7 +1148,7 @@ const showAll = (list, user, lang, home = false) => { const f = shown(inLibraryB
 
 // lang: the reading language picked in Discover (book-catalogue.js LANGS, or 'any'; English when unknown).
 export async function catalogueHome(lang, user = null) {
-  const d = await catalogue.named(await catalogue.home(catalogue.cleanLang(lang)));
+  const d = await catalogue.namedHome(await catalogue.home(catalogue.cleanLang(lang)));
   const src = activeSource();
   const hero = d.hero.map((c) => ({ ...c, description: betterBlurb(c.title, c.authors?.[0], d.lang, c.workTitle) || c.description }));
   return { source: { name: src.name, label: src.label }, genres: d.genres, lang: d.lang, hero: showAll(hero, user, d.lang, true), top: showAll(d.top, user, d.lang, true), trending: showAll(d.trending, user, d.lang, true),

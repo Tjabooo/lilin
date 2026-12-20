@@ -67,3 +67,60 @@ test('slow optional descriptions do not hold up the whole catalogue and enrich t
   assert.deepEqual(second.hero.map((c) => c.description), ['A new book', 'A new book']);
   assert.equal(requests, before);
 });
+
+test('one stalled genre cannot hold the other rows, and its result is reused', async t => {
+  const slow = Promise.withResolvers();
+  let genreRequests = 0;
+  const docs = Array.from({ length: 10 }, (_, n) => ({ key: '/works/OL' + (8500 + n) + 'W', title: 'Fixture ' + n, cover_i: n + 1 }));
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.includes('/trending/')) return Response.json({ works: docs });
+    if (url.includes('/works/')) return Response.json({ description: 'Fixture text' });
+    if (new URL(url).searchParams.get('q')?.includes('subject_key:mystery')) { genreRequests++; await slow.promise; }
+    return Response.json({ docs });
+  });
+  const start = performance.now();
+  const fallback = setTimeout(slow.resolve, 2200);
+  let page;
+  try { page = await home(); } finally { clearTimeout(fallback); slow.resolve(); }
+  t.diagnostic('cold catalogue with one stalled genre = ' + Math.round(performance.now() - start) + ' ms');
+  assert.equal(page.rows.length, 4);
+  assert.equal(page.top.length, 10);
+  assert.equal(page.trending.length, 10);
+  assert.equal((await home()).rows.length, 5);
+  assert.equal(genreRequests, 1);
+});
+
+test('the front page gives a slow writer a short head start then uses the catalogue spelling', async t => {
+  const slow = Promise.withResolvers();
+  const { named, namedHome } = await import('../src/book-catalogue.js');
+  const data = { rows: [{ items: [{ authorKeys: ['OL9300A'], authors: ['Initial'] }] }] };
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.includes('/authors/')) { await slow.promise; return Response.json({ name: 'Updated' }); }
+    return Response.json({ search: [] });
+  });
+  const start = performance.now();
+  const fallback = setTimeout(slow.resolve, 1700);
+  let page;
+  try { page = await namedHome(data); } finally { clearTimeout(fallback); slow.resolve(); }
+  t.diagnostic('front page writer wait = ' + Math.round(performance.now() - start) + ' ms');
+  assert.equal(page.rows[0].items[0].authors[0], 'Initial');
+  assert.equal((await named(data)).rows[0].items[0].authors[0], 'Updated');
+});
+
+test('if all rows miss the deadline the first useful one wins, without caching an empty result', async t => {
+  const lag = Promise.withResolvers(), last = Promise.withResolvers();
+  const fallback = setTimeout(last.resolve, 2400);
+  const first = setTimeout(lag.resolve, 900);
+  const docs = [{ key: '/works/OL9420W', title: 'Fixture', cover_i: 1 }];
+  t.mock.method(globalThis, 'fetch', async url => {
+    const q = new URL(url).searchParams.get('q');
+    if (q?.includes('subject_key:fantasy')) await lag.promise;
+    else await last.promise;
+    return Response.json({ docs });
+  });
+  let firstPage;
+  try { firstPage = await home(); }
+  finally { clearTimeout(first); clearTimeout(fallback); lag.resolve(); last.resolve(); }
+  assert.deepEqual(firstPage.rows.map(r => r.id), ['fantasy']);
+  assert.equal((await home()).rows.length, 5);
+});
