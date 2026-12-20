@@ -281,7 +281,13 @@ export async function listing(sourceId, type, page = 1, query = '') {
     return data;
   };
   if (hit?.data && Date.now() - hit.at < ttl) return hit.data;
-  if (hit?.data) { if (!hit.pending) hit.pending = load().catch(() => null).finally(() => { hit.pending = null; }); return hit.data; }
+  if (hit?.data) {
+    // Serve the last good page during an outage without retrying on every tab refresh.
+    if (!hit.pending && !(hit.retryAt > Date.now())) {
+      hit.pending = load().catch(() => { hit.retryAt = Date.now() + MIN; }).finally(() => { hit.pending = null; });
+    }
+    return hit.data;
+  }
   if (hit?.pending) return hit.pending;
   const entry = { at: 0, data: null, pending: load() };
   lists.set(key, entry);
@@ -873,9 +879,17 @@ export async function chapter(user, id) {
   };
 }
 
+const pageLoads = new Map();
 async function pageUrls(chapterId) {
   const hit = pagesOf.get(chapterId);
   if (hit && Date.now() - hit.at < PAGES_TTL) return hit.urls;
+  if (!pageLoads.has(chapterId)) {
+    const pending = loadPageUrls(chapterId).finally(() => pageLoads.delete(chapterId));
+    pageLoads.set(chapterId, pending);
+  }
+  return pageLoads.get(chapterId);
+}
+async function loadPageUrls(chapterId) {
   const d = await gql('mutation($id: Int!) { fetchChapterPages(input: { chapterId: $id }) { pages } }', { id: chapterId }, { timeout: 45000 });
   const urls = d.fetchChapterPages.pages || [];
   if (!urls.length) throw fail(502, 'The source didn’t give any pages for this chapter.');
@@ -885,24 +899,45 @@ async function pageUrls(chapterId) {
 }
 
 // Page images and covers, passed through from Suwayomi (which caches them, or reads them from its downloads).
-async function pipe(res, path, cache) {
+async function imageResponse(path, timeout = 60000) {
   let r;
-  try { r = await fetch(`${baseUrl()}${path}`, { headers: headers(), signal: AbortSignal.timeout(60000) }); }
+  try { r = await fetch(`${baseUrl()}${path}`, { headers: headers(), signal: AbortSignal.timeout(timeout) }); }
   catch { throw fail(502, 'The manga server isn’t answering.'); }
-  if (!r.ok || !r.body) throw fail(r.status === 404 ? 404 : 502, 'Couldn’t load that image.');
   const type = r.headers.get('content-type') || 'image/jpeg';
-  if (!/^image\//.test(type)) throw fail(502, 'Couldn’t load that image.');
-  const h = { 'Content-Type': type, 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' };
+  if (!r.ok || !r.body || !/^image\//i.test(type)) {
+    await r.body?.cancel().catch(() => {});
+    throw fail(r.status === 404 || r.status === 410 ? 404 : 502, 'Couldn’t load that image.');
+  }
+  return r;
+}
+function pipeImage(res, r, cache) {
+  if (res.destroyed) return r.body.cancel().catch(() => {});
+  const h = { 'Content-Type': r.headers.get('content-type') || 'image/jpeg', 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' };
   const len = r.headers.get('content-length');
   if (len) h['Content-Length'] = len;
   res.writeHead(200, h);
-  Readable.fromWeb(r.body).on('error', () => res.destroy()).pipe(res);
+  const stream = Readable.fromWeb(r.body);
+  res.once('close', () => stream.destroy());
+  stream.on('error', () => res.destroy()).pipe(res);
+}
+
+// A source can replace its page paths before their six-hour cache expires. Refresh a
+// stale list once, before sending headers. Concurrent readers reuse the replacement.
+async function chapterImage(chapterId, n, timeout) {
+  if (!Number.isSafeInteger(n) || n < 0) throw fail(404, 'No such page.');
+  const cached = pagesOf.get(chapterId)?.urls;
+  const urls = await pageUrls(chapterId);
+  if (n < urls.length) {
+    try { return await imageResponse(urls[n], timeout); }
+    catch (e) { if (e.status !== 404 || urls !== cached) throw e; }
+  } else if (urls !== cached) throw fail(404, 'No such page.');
+  if (pagesOf.get(chapterId)?.urls === urls) pagesOf.delete(chapterId);
+  const fresh = await pageUrls(chapterId);
+  if (n >= fresh.length) throw fail(404, 'No such page.');
+  return imageResponse(fresh[n], timeout);
 }
 export async function page(res, chapterId, n) {
-  let urls = await pageUrls(chapterId);
-  if (n < 0 || n >= urls.length) { pagesOf.delete(chapterId); urls = await pageUrls(chapterId); }
-  if (n < 0 || n >= urls.length) throw fail(404, 'No such page.');
-  return pipe(res, urls[n], 'private, max-age=2592000, immutable');
+  return pipeImage(res, await chapterImage(chapterId, n), 'private, max-age=2592000, immutable');
 }
 
 // For the EPUB download (manga-epub.js): a run of chapters of one series, oldest first, and their page images.
@@ -925,10 +960,7 @@ export async function chapterRun(fromId, toId) {
 export const pageCount = async (chapterId) => (await pageUrls(chapterId)).length;
 export async function pageBytes(chapterId, n) {
   readAt = Date.now();
-  const urls = await pageUrls(chapterId);
-  if (n < 0 || n >= urls.length) throw fail(404, 'No such page.');
-  const r = await fetch(`${baseUrl()}${urls[n]}`, { headers: headers(), signal: AbortSignal.timeout(90000) });
-  if (!r.ok) throw fail(502, 'Couldn’t load that image.');
+  const r = await chapterImage(chapterId, n, 90000);
   return Buffer.from(await r.arrayBuffer());
 }
 
@@ -966,7 +998,7 @@ async function coverFile(mangaId) {
   catch { return { buf: small, type: 'image/jpeg' }; }
 }
 export async function cover(res, mangaId) {
-  if (!coverDir) return pipe(res, `/api/v1/manga/${mangaId}/thumbnail`, 'private, max-age=86400');
+  if (!coverDir) return pipeImage(res, await imageResponse(`/api/v1/manga/${mangaId}/thumbnail`), 'private, max-age=86400');
   let job = coverJobs.get(mangaId);
   if (!job) { job = coverFile(mangaId).finally(() => coverJobs.delete(mangaId)); coverJobs.set(mangaId, job); }
   const got = await job;

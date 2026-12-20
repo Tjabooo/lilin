@@ -1,4 +1,13 @@
 {
+  "2026-12-20-comics": {
+    "title": "Läsa serier",
+    "items": {
+      "Smaller fixes in Comics": {
+        "title": "Mindre rättningar i Serier",
+        "text": "Om en sida har fått en ny adress försöker Lilin hämta den igen. När flera sidor öppnas samtidigt behöver kapitlet bara slås upp en gång."
+      }
+    }
+  },
   "2026-12-20-watching": {
     "title": "Uppspelning och nedladdningar",
     "items": {
