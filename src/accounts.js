@@ -79,7 +79,10 @@ export function initAccounts({ dataDir, adminEmails, notesEmails: notes = [], cl
   mediaDir = dir;
   avatarDir = path.join(dataDir, '.lilin-avatars');
   db = new DatabaseSync(path.join(dataDir, '.lilin.db'));
+  // Other connections and a draining worker may be committing at the same time. Allow a
+  // brief overlap, but keep the wait small because this connection runs on the HTTP thread.
   db.exec(`
+    PRAGMA busy_timeout = 150;
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS users (
