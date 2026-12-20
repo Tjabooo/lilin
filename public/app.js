@@ -7800,7 +7800,7 @@ async function attachLiveAudio(session, url, onMetadata) {
 // Resolves true once it plays from the same spot; on failure the previous source comes back and the wait goes on.
 async function bridgeAudio(session, a, index, valid) {
   let link;
-  try { link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${browserVariant()}&audio=${index}&audioSource=${encodeURIComponent(a.source)}&bridge=1`, { signal: a.abort?.signal }); }
+  try { link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${browserVariant()}&plays=${extraPlayable()}&audio=${index}&audioSource=${encodeURIComponent(a.source)}&bridge=1`, { signal: a.abort?.signal }); }
   catch { return false; }
   if (!valid() || !link?.url || link.track !== index) return false;
   return new Promise(resolve => {
@@ -7920,7 +7920,7 @@ async function selectAudioTrack(index) {
     while (valid()) {
       let link;
       try {
-        link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${browserVariant()}${original ? '' : `&audio=${index}&audioSource=${encodeURIComponent(a.source)}${retry ? '&audioRetry=1' : ''}`}`, { signal: controller.signal });
+        link = await api(`/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${browserVariant()}&plays=${extraPlayable()}${original ? '&quality=original' : `&audio=${index}&audioSource=${encodeURIComponent(a.source)}${retry ? '&audioRetry=1' : ''}`}`, { signal: controller.signal });
         if (original && link) Object.assign(link, { ready: true, original: true, track: index, audioSource: a.source });
       } catch (error) {
         if (error.status === 409 && session.bridge?.track === index && remaps++ < 2 && valid()) {

@@ -9,6 +9,10 @@
       "Play Now starts sooner": {
         "title": "Spela nu startar snabbare",
         "text": "Om början redan har laddats ner kan uppspelningen starta så snart Lilin har kontrollerat videon."
+      },
+      "Smaller fixes in Watching": {
+        "title": "Mindre rättningar i uppspelningen",
+        "text": "När du byter ljudspråk behålls originalbilden på fler enheter som stöder AV1 eller VP9."
       }
     }
   },

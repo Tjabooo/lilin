@@ -13,6 +13,11 @@
       "kind": "improved",
       "title": "Play Now starts sooner",
       "text": "If the beginning has already downloaded, playback can start as soon as Lilin finishes checking the video."
+    },
+    {
+      "kind": "fix",
+      "title": "Smaller fixes in Watching",
+      "text": "Switching audio languages keeps the original picture on more devices that support AV1 or VP9."
     }
   ],
   "push": false

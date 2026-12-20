@@ -12,7 +12,7 @@ import { killTree } from './kill-tree.mjs';
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const hasFfmpeg = (() => { try { execFileSync(FFMPEG, ['-version'], { stdio: 'ignore' }); execFileSync(process.env.FFPROBE || 'ffprobe', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
-async function startServer(t, live) {
+async function startServer(t, live, vp9 = false) {
   const app = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-live-api-'));
   const root = fileURLToPath(new URL('../', import.meta.url));
   const media = path.join(app, 'media'); await fs.mkdir(media);
@@ -21,13 +21,16 @@ async function startServer(t, live) {
     '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '50', '-c:a', audio, '-y', path.join(media, name)]);
   make('Loud.Film.2020.mp4', 'eac3');
   make('Quiet.Film.2021.mp4', 'aac');
+  if (vp9) execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:r=10:d=6',
+    '-f', 'lavfi', '-i', 'sine=d=6', '-map', '0:v', '-map', '1:a', '-map', '1:a',
+    '-c:v', 'libvpx-vp9', '-speed', '8', '-g', '20', '-c:a', 'aac', path.join(media, 'sample.mp4')]);
   for (const entry of await fs.readdir(root)) if (entry.endsWith('.js') || entry === 'package.json') await fs.copyFile(path.join(root, entry), path.join(app, entry));
   await fs.cp(path.join(root, 'public'), path.join(app, 'public'), { recursive: true });
   await fs.cp(path.join(root, 'src'), path.join(app, 'src'), { recursive: true });
   const child = spawn(process.execPath, ['server.js'], { cwd: app, env: {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, TEMP: process.env.TEMP, TMP: process.env.TMP,
     PORT: '0', MEDIA_DIR: media, ADMIN_EMAILS: 'owner@test.local', LIVE_BROWSER_STREAMS: live ? '1' : '0',
-    CONVERT: 'off', SUBSYNC: 'off', TORRENTS: 'off', CAST_APPLETV: 'off', SERVER_IP: '127.0.0.1', PREPARE_NEXT_EPISODES: '0',
+    CONVERT: vp9 ? 'on' : 'off', SUBSYNC: 'off', TORRENTS: 'off', CAST_APPLETV: 'off', SERVER_IP: '127.0.0.1', PREPARE_NEXT_EPISODES: '0',
   }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   let logs = ''; child.stdout.on('data', (c) => { logs += c; }); child.stderr.on('data', (c) => { logs += c; });
   t.after(async () => {
@@ -101,4 +104,28 @@ test('LIVE_BROWSER_STREAMS off: the same requests get the file, as before', { sk
   const audio = await api(`/api/media/lib/${loud}/audio?plays=`);
   assert.equal(audio.live, false);
   assert.equal(audio.browserSafe, false);
+});
+
+test('VP9 playback capability survives an audio change and auto quality', { skip: !hasFfmpeg, timeout: 60000 }, async (t) => {
+  if (!execFileSync(FFMPEG, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).includes('libvpx-vp9')) return t.skip('No VP9 encoder');
+  const { api, base } = await startServer(t, true, true);
+  const sample = id('sample.mp4');
+  const path = `/api/play-link?kind=lib&id=${sample}&variant=browser`;
+  // The converter detects its capabilities asynchronously on startup.
+  let fallback;
+  for (let i = 0; i < 50; i++) {
+    fallback = await api(path + '&quality=original&plays=');
+    if (fallback.live === 'hd') break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(fallback.live, 'hd');
+  const audio = await api(`/api/media/lib/${sample}/audio?plays=vp9`);
+  const select = path + '&audio=2&audioSource=' + audio.audioSource;
+  assert.equal((await api(select)).live, 'hd', 'older clients still get compatible video');
+  const picked = await api(select + '&plays=vp9');
+  assert.equal(picked.live, 'copy');
+  assert.equal(picked.track, 2);
+  assert.match(picked.url, /phonecopy-a2/);
+  assert.equal((await fetch(base + picked.url.replace('index.m3u8', 's00000.m4s'))).status, 200);
+  assert.equal((await api(path + '&quality=auto&plays=vp9')).quality, 'original');
 });

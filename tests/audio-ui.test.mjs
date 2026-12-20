@@ -61,7 +61,7 @@ function harness({ native, request, autoplayBlocked = false, kind = 'lib', bridg
   const current = { id: 'episode', kind, ready: true, sourceUrl, abort: new AbortController() };
   const context = vm.createContext({ T: englishT, $, video, current, document, Node: Element, audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio, AbortController, URL, location: { href: 'https://example.test/' },
     party: null, nativeSubs: false, onTvVersion: false, hasRemotePlayback: false, canSetVolume: true,
-    closeCcMenu() {}, followDubSubs() {}, extraPlayable: () => '', browserVariant: () => 'browser', mediaId: f => f.id,
+    closeCcMenu() {}, followDubSubs() {}, extraPlayable: () => 'av1,vp9', browserVariant: () => 'browser', mediaId: f => f.id,
     applySubModes: () => calls.push(['subtitles']), updateUpNext() {}, toast() {},
     watchAudio: () => calls.push(['compatibility']),
     api: async (path, options) => { calls.push(['api', path, options]); if (request) return request(path, options); const index = Number(new URL(path, locationURL).searchParams.get('audio')); return { ready: true, url: `https://example.test/audio-${index}.mp4`, track: index, audioSource: info.audioSource }; },
@@ -121,6 +121,7 @@ test('fallback preparation leaves the active radio and playback intact, then pre
   assert.ok(h.calls.some(c => c[0] === 'subtitles'));
   assert.ok(h.document.fullscreenElement);
   const paths = h.calls.filter(c => c[0] === 'api').map(c => c[1]);
+  assert.ok(paths.every((p) => p.includes('plays=av1,vp9')));
   assert.ok(paths[0].includes('audioRetry=1')); assert.ok(!paths[1].includes('audioRetry'));
   assert.equal(h.$('#sync-btn').getAttribute('aria-label'), 'Audio: English');
 });
@@ -226,7 +227,9 @@ test('repeated fallback choices can switch back from a one-track rendition witho
   const second = h.run('selectAudioTrack(1)'); await flush(); h.metadata(); h.canplay(); await second;
   assert.equal(h.current.audio.actual, 1);
   assert.equal(h.current.audio.usingFallback, false);
-  assert.ok(!h.calls.filter(c => c[0] === 'api').at(-1)[1].includes('audio='));
+  const back = h.calls.filter(c => c[0] === 'api').at(-1)[1];
+  assert.ok(!back.includes('audio='));
+  assert.ok(back.includes('plays=av1,vp9') && back.includes('quality=original'));
   assert.equal(h.video.src, 'https://example.test/original.mp4');
   assert.equal(h.video.currentTime, .4);
   assert.equal(h.video.paused, true);

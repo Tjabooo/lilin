@@ -4553,14 +4553,14 @@ async function streamFile(kind, id, variant) {
 
 // quality (phones): "auto" = the phone stream when the video is too heavy for a phone (above 1080p or a very
 // high bitrate) or its picture won't play in this browser; "1080" / "720" / "480" = always; else the file as is.
-async function phoneChoice(kind, id, variant, quality) {
+async function phoneChoice(kind, id, variant, quality, plays) {
   if (!BROWSER_VARIANTS.includes(variant) || !['auto', '1080', '720', '480'].includes(quality)) return variant;
   if (quality !== 'auto') return `phone${quality}`;
   try {
     const info = await probePhone(await streamFile(kind, id, 'browser-hevc'));
     if (isHeavy(info)) return 'phone1080';
     const vid = await converter.probeVideo(await streamFile(kind, id, variant));
-    if (vid && !converter.videoBrowserSafe(vid, { hevc: variant === 'browser-hevc' })) return 'phone1080';
+    if (vid && !converter.videoBrowserSafe(vid, { hevc: variant === 'browser-hevc', plays })) return 'phone1080';
   } catch { /* unreadable: the normal link says why */ }
   return variant;
 }
@@ -4591,18 +4591,19 @@ const playsParam = (q) => (q.has('plays') ? new Set(String(q.get('plays') || '')
 
 // LIVE_BROWSER_STREAMS: the live stream a browser gets for a file it can't play as it is, where it used to get (or wait
 // for) a browser copy: 'copy' (the picture as it is, the sound made live) or 'hd' (H.264 made live, up to 1080p), see
-// converter.liveNeed. null = the file plays as it is, or the setting is off. plays = what the browser reported; null
-// = only the picture counts (a language picked in the Audio menu, whose sound is made live anyway).
+// converter.liveNeed. null = the file plays as it is, or the setting is off. A language selection always needs live audio.
+// Keep the reported video codecs so changing language does not force an unnecessary video encode.
 // 'copy' needs the file's keyframes (an MP4's index, phone-stream.js copyKeyframes); anything else gets 'hd'.
 // Rooms: every member asks for their own link, so each browser gets what it plays; the live stream keeps the file's
 // timeline, so the room still syncs on the same seconds.
-async function liveChoice(kind, id, variant, plays) {
+async function liveChoice(kind, id, variant, plays, { selectedAudio = false } = {}) {
   if (!converter.liveBrowserStreams() || !BROWSER_VARIANTS.includes(variant) || !['lib', 'dl'].includes(kind)) return null;
   const file = await streamFile(kind, id, variant);
   let tracks = null, vid = null;
   try { [tracks, vid] = await Promise.all([converter.probeAudio(file), converter.probeVideo(file)]); } catch { return null; }
   const hevc = variant === 'browser-hevc';
-  let need = plays ? converter.liveNeed(vid, tracks, { hevc, plays }) : converter.liveNeed(vid, null, { hevc }) || 'copy';
+  let need = converter.liveNeed(vid, selectedAudio ? null : tracks, { hevc, plays: plays ?? new Set() });
+  if (selectedAudio) need ??= 'copy';
   if (!need) return null;
   if (need === 'copy') {
     const info = await probePhone(file).catch(() => null);
@@ -4661,7 +4662,7 @@ async function playLink(kind, id, variant, audio = null, audioSource = null, ret
   // A language picked in the Audio menu: with live streams on, no single-language copy is made either; the live stream
   // carries that track (copied picture where this browser plays it).
   if (audio !== null && BROWSER_VARIANTS.includes(variant) && converter.liveBrowserStreams() && ['lib', 'dl'].includes(kind)) {
-    const need = await liveChoice(kind, id, variant, null);
+    const need = await liveChoice(kind, id, variant, plays, { selectedAudio: true });
     if (need) return { ...(await phoneLink(kind, id, `phone${need}`, audio, audioSource)), live: need };
   }
   if (bridge && audio !== null && !PHONE_VARIANT.test(variant)) return bridgeLink(kind, id, variant, audio, audioSource);
@@ -4673,7 +4674,7 @@ async function playLink(kind, id, variant, audio = null, audioSource = null, ret
   }
   if (audio === null && quality) {
     // The player's quality menu names the original's resolution ("made live from the 4K file").
-    let chosen = await phoneChoice(kind, id, variant, quality);
+    let chosen = await phoneChoice(kind, id, variant, quality, plays);
     // A file this browser can't play as it is: its live stream, where a browser copy used to be waited for.
     const need = plays && BROWSER_VARIANTS.includes(chosen) ? await liveChoice(kind, id, chosen, plays) : null;
     if (need) chosen = `phone${need}`;
