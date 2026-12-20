@@ -243,6 +243,12 @@ setInterval(writeRoomsFile, 15000).unref();
 // Parked with LIVE_TV=off: no Live tab, channels or API, and the picks stop downloading (docs/live-tv.md).
 const LIVE_TV = !/^(off|0|false|no)$/i.test(String(process.env.LIVE_TV || '').trim());
 const LIVE_TV_NAME = String(process.env.LIVE_TV_NAME || '').trim().slice(0, 30) || 'Lilin TV';
+// DESKTOP_APP_URL: where the desktop app's installers are (Tjabooo/lilin-desktop's releases/latest/download, or a mirror
+// with the same file names). Set = the header's download button on Windows and Linux computers; blank = no button.
+const DESKTOP_APP_URL = (() => {
+  const v = String(process.env.DESKTOP_APP_URL || '').trim().replace(/\/+$/, '');
+  return /^https:\/\/[^\s"'<>]+$/i.test(v) ? v : null;
+})();
 const liveTvName = () => accounts.serverSettings().liveName || LIVE_TV_NAME;
 // livechat: each channel's chat, kept past its room; closed to restricted people (live-chat.js)
 const liveChat = new LiveChat({ file: path.join(DATA_DIR, '.lilin-live-chat.json'), userById: (id) => accounts.userById(id),
@@ -7320,6 +7326,7 @@ async function handleApi(req, res, url) {
       rules: accounts.serverSettings(),
       liveTv: LIVE_TV, // off: no Live tab (Watch with someone is in You)
       liveName: liveTvName(),
+      desktopApp: DESKTOP_APP_URL, // the header's download button (null: none)
       subLangs: subtitles.subtitleLanguages(),
       whatsNew: whatsNew.statusFor(user, webBuildFor(req)),
       wrapped: social.wrappedSeason(),
@@ -8166,7 +8173,7 @@ async function handleApi(req, res, url) {
         sync: { shift: 0, applied: 0 },
       });
     }
-    const videoSafe = converter.videoBrowserSafe(vid, { hevc: plays.has('hevc') });
+    const videoSafe = converter.videoBrowserSafe(vid, { hevc: plays.has('hevc'), plays });
     const main = tracks[0]?.codec || null;
     const browserSafe = !main || converter.BROWSER_AUDIO.has(main) || plays.has(main);
     const aligned = converter.isAligned(tracks);

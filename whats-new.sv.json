@@ -1,4 +1,17 @@
 {
+  "2026-12-20-desktop-app": {
+    "title": "Lilin för Windows och Linux",
+    "items": {
+      "A Lilin app for your computer": {
+        "title": "En Lilin-app för datorn",
+        "text": "På en dator med Windows eller Linux laddar knappen bredvid sökrutan ner Lilin som en app: ett eget fönster, och fler filmer och avsnitt spelas direkt från filen i stället för att vänta på att en ström skapas. Första gången frågar den efter serverns adress; knappen visar den så att du kan kopiera den."
+      },
+      "AV1 and VP9 play as they are": {
+        "title": "AV1 och VP9 spelas som de är",
+        "text": "Filmer och avsnitt i AV1 eller VP9 spelas nu direkt från filen i webbläsare som klarar dem smidigt, i stället för att göras om till en annan ström medan du tittar."
+      }
+    }
+  },
   "2026-12-20-space": {
     "title": "Nedladdningar som får plats på servern",
     "items": {

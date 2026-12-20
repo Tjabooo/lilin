@@ -15,6 +15,7 @@ export function osOf(ua = '') {
 export function browserOf(ua = '') {
   ua = String(ua);
   if (/^(Lilin|Marquee) TV app/.test(ua)) return null;
+  if (/\bLilinDesktop\//.test(ua)) return 'Lilin app'; // the desktop app (Tjabooo/lilin-desktop): Chromium inside
   return /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser\//.test(ua) ? 'Samsung Internet' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox'
     : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : null;
 }

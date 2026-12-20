@@ -315,6 +315,55 @@ body.has-billboard:not(.searching) .wordmark .wm { filter: drop-shadow(0 1px 6px
   background: var(--bulb); border-radius: 999px;
 }
 @keyframes news-glow { 50% { opacity: 1; } }
+/* The desktop app (app.js renderGetApp): the What's new pill's shape (class news-btn, so every skin dresses both alike)
+   with the visitor's system logo; the words join it on wide screens. A popover under it: download, then the address. */
+.top-actions { position: relative; }
+.get-app-btn { gap: 7px; padding: 0 11px; }
+.get-app-btn[hidden] { display: none !important; }
+.get-app-logo { width: 16px; height: 16px; flex: none; fill: currentColor; }
+.get-app-label { display: none; }
+.get-app-btn:hover .get-app-logo, .get-app-btn[aria-expanded="true"] .get-app-logo { color: var(--bulb); }
+.get-app-btn[aria-expanded="true"] { color: var(--text); border-color: color-mix(in srgb, var(--bulb) 60%, var(--line)); }
+@media (min-width: 1200px) { .get-app-label { display: inline; } .get-app-btn { padding: 0 13px 0 11px; } }
+.get-app-pop {
+  position: absolute; right: 0; top: calc(100% + 10px); z-index: 40; width: min(340px, calc(100vw - 24px)); padding: 18px;
+  display: grid; gap: 14px;
+  background: var(--surface-solid-glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border: 1px solid var(--hairline-2); border-radius: var(--r-md); box-shadow: var(--e3); color: var(--text);
+  animation: menu-in var(--d-2) var(--ease-out);
+}
+.get-app-head { display: flex; align-items: center; gap: 12px; }
+.get-app-mark { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px;
+  color: var(--bulb); background: var(--bulb-dim); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bulb) 35%, transparent); }
+.get-app-mark .get-app-logo { width: 21px; height: 21px; }
+.get-app-kick { margin: 0 0 3px; font: 700 11px/1 var(--body, inherit); letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+.get-app-title { margin: 0; font-size: 18px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; }
+.get-app-lede { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.get-app-download {
+  display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px;
+  font-size: 15px; font-weight: 800; color: var(--on-bulb-bold); text-decoration: none;
+  background: var(--bulb); border-radius: 999px;
+  transition: filter var(--d-1), transform var(--d-1);
+}
+.get-app-download:hover { filter: brightness(1.08); }
+.get-app-download:active { transform: scale(.98); }
+.get-app-download:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.get-app-download small { margin-left: auto; font-size: 12px; font-weight: 700; opacity: .75; }
+.get-app-dl-icon { width: 18px; height: 18px; flex: none; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10.5l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10.5l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center / contain no-repeat; }
+.get-app-note { margin: -4px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+.get-app-server { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--hairline); }
+.get-app-server-label { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.get-app-server-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.get-app-server-row code { flex: 1; min-width: 0; padding: 8px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 13px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--surface-2); border-radius: var(--r-sm); }
+.get-app-copy { flex: none; height: 34px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 700; color: var(--text);
+  background: none; border: 1px solid var(--hairline-2); border-radius: 999px; }
+.get-app-copy:hover { border-color: var(--bulb); }
+.get-app-open { justify-self: start; font-size: 13px; font-weight: 700; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--text-2) 40%, transparent); }
+.get-app-open:hover { color: var(--text); text-decoration-color: var(--bulb); }
 
 /* Search: an icon on phones that opens a full-width field; always a field on wide screens */
 .search-toggle { width: 40px; height: 40px; background: color-mix(in srgb, var(--velvet) 55%, transparent); border-color: var(--hairline-2); }

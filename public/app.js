@@ -7492,7 +7492,15 @@ const phoneQuality = (session = current) => (['1080', '720', '480'].includes(ses
 // phone stream, follow-up links (an audio choice, back from AirPlay) stay on it, and the audio check knows it plays.
 const liveStream = (session = current) => (['copy', 'hd'].includes(session?.quality) ? session.quality : null);
 function browserVariant() { const q = phoneQuality() || liveStream(); return q ? `phone${q}` : baseVariant(); }
-const extraPlayable = () => [...Object.keys(CODEC_MIME).filter(browserPlays), playsHevc() && 'hevc', (phoneQuality() || liveStream()) && 'phone'].filter(Boolean).join(',');
+// AV1 and VP9 play as they are where this computer decodes them smoothly at 4K, 10-bit (the browser's own answer,
+// MediaCapabilities: a GPU decoder, or a fast enough CPU); elsewhere they come as a live H.264 stream. Asked once at start.
+const smoothVideo = new Set();
+for (const [codec, contentType] of [['av1', 'video/mp4; codecs="av01.0.12M.10"'], ['vp9', 'video/mp4; codecs="vp09.02.51.10"']]) {
+  if (!navigator.mediaCapabilities?.decodingInfo || !video.canPlayType(contentType)) continue;
+  navigator.mediaCapabilities.decodingInfo({ type: 'file', video: { contentType, width: 3840, height: 2160, bitrate: 25_000_000, framerate: 24 } })
+    .then((r) => { if (r.supported && r.smooth) smoothVideo.add(codec); }, () => {});
+}
+const extraPlayable = () => [...Object.keys(CODEC_MIME).filter(browserPlays), playsHevc() && 'hevc', ...smoothVideo, (phoneQuality() || liveStream()) && 'phone'].filter(Boolean).join(',');
 
 // ---- audio selection ----
 const audioBtn = $('#sync-btn');
@@ -10526,6 +10534,75 @@ async function loadPeople() {
   if (u.status === 'fulfilled') { state.people = u.value.users; state.peopleError = null; } else state.peopleError = u.reason.message;
   state.access = a.status === 'fulfilled' ? a.value : { configured: true, error: a.reason.message, invites: [] };
 }
+
+// ---------- the desktop app ----------
+// The header's download button (DESKTOP_APP_URL on the server, Tjabooo/lilin-desktop): Lilin in a window of its own on
+// Windows and Linux computers. Its Chromium plays more files as they are (HEVC, AV1, VP9 where the computer decodes
+// them), so fewer need a live stream. Not on Macs (no build), phones, tablets, TVs, or inside the app itself
+// (its user agent says LilinDesktop/x.y). The popover hands the app this server's address (lilin://connect).
+const inDesktopApp = /\bLilinDesktop\//.test(navigator.userAgent);
+function desktopSystem() {
+  const ua = navigator.userAgent;
+  if (inDesktopApp || /^(Lilin|Marquee) TV app/.test(ua)) return null;
+  if (/Android|iPhone|iPad|iPod|CrOS|Tizen|Web0S|webOS|NetCast|SMART-TV|SmartTV|HbbTV|GoogleTV|CrKey|BRAVIA|\bAFT[A-Z]|Xbox|PlayStation|Nintendo|Quest|OculusBrowser/.test(ua)) return null;
+  if (/Macintosh/.test(ua) || navigator.maxTouchPoints > 1 && !/Windows/.test(ua)) return null; // Macs, and iPads that say Mac
+  const platform = navigator.userAgentData?.platform || navigator.platform || '';
+  if (/Windows NT/.test(ua) || /^Win/.test(platform)) return 'windows';
+  if (/Linux|X11/.test(ua) && !/aarch64|arm/i.test(`${ua} ${platform}`)) return 'linux'; // the AppImage is x86-64
+  return null;
+}
+const SYSTEM_LOGOS = {
+  windows: '<svg class="get-app-logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.6 10.4 4.6v6.9H3zM11.6 4.4 21 3v8.5h-9.4zM3 12.6h7.4v6.9L3 18.4zM11.6 12.6H21V21l-9.4-1.4z"/></svg>',
+  linux: '<svg class="get-app-logo" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 1.8c-2.5 0-4 2-4 4.8 0 1.5-.5 2.6-1.4 3.8C5.4 12 4.4 13.9 4.4 16c0 .8.2 1.6.5 2.2l-1.1.7c-.6.4-.5 1.3.2 1.5l2.8.9c.7.2 1.4-.1 1.7-.7.9.4 2.1.6 3.5.6s2.6-.2 3.5-.6c.3.6 1 .9 1.7.7l2.8-.9c.7-.2.8-1.1.2-1.5l-1.1-.7c.3-.6.5-1.4.5-2.2 0-2.1-1-4-2.2-5.6-.9-1.2-1.4-2.3-1.4-3.8 0-2.8-1.5-4.8-4-4.8ZM12 11c-2.1 0-3.6 2.1-3.6 4.8 0 2.3 1.5 3.7 3.6 3.7s3.6-1.4 3.6-3.7c0-2.7-1.5-4.8-3.6-4.8ZM10.5 5.4a.85.85 0 1 0 0 1.7.85.85 0 0 0 0-1.7ZM13.5 5.4a.85.85 0 1 0 0 1.7.85.85 0 0 0 0-1.7ZM10.7 8.1h2.6L12 9.6Z"/></svg>',
+};
+const desktopApp = { system: null, pop: null };
+function renderGetApp() {
+  const btn = $('#get-app-btn');
+  const base = state.status?.desktopApp;
+  desktopApp.system = base ? desktopSystem() : null;
+  btn.hidden = !desktopApp.system;
+  if (!desktopApp.system) return;
+  const name = desktopApp.system === 'windows' ? 'Windows' : 'Linux';
+  btn.innerHTML = `${SYSTEM_LOGOS[desktopApp.system]}<span class="get-app-label"></span>`;
+  btn.querySelector('.get-app-label').textContent = T('Get the app');
+  btn.setAttribute('aria-label', T('Lilin for {0}: download the app', name));
+  btn.title = T('Lilin for {0}', name);
+}
+function closeGetApp({ focus = false } = {}) {
+  if (!desktopApp.pop) return;
+  desktopApp.pop.remove(); desktopApp.pop = null;
+  $('#get-app-btn').setAttribute('aria-expanded', 'false');
+  if (focus) $('#get-app-btn').focus();
+}
+function openGetApp() {
+  const system = desktopApp.system, base = state.status?.desktopApp;
+  if (!system || !base) return;
+  const windows = system === 'windows', name = windows ? 'Windows' : 'Linux';
+  const file = windows ? 'Lilin-Setup.exe' : 'Lilin.AppImage';
+  const server = location.origin;
+  const copyBtn = h('button', { type: 'button', class: 'get-app-copy', onclick: async () => {
+    if (await copyText(server)) { copyBtn.textContent = T('Copied'); setTimeout(() => { copyBtn.textContent = T('Copy'); }, 1600); } else toast(server);
+  } }, T('Copy'));
+  const pop = h('div', { class: 'get-app-pop', id: 'get-app-pop', role: 'dialog', 'aria-label': T('Lilin for {0}', name) },
+    h('div', { class: 'get-app-head' }, h('span', { class: 'get-app-mark' }), h('div', {},
+      h('p', { class: 'get-app-kick' }, T('Desktop app')), h('h2', { class: 'get-app-title' }, T('Lilin for {0}', name)))),
+    h('p', { class: 'get-app-lede' }, T('Lilin in a window of its own. It plays more films and episodes straight from the file, so they start sooner and keep their full picture.')),
+    h('a', { class: 'get-app-download', href: `${base}/${file}`, download: file, onclick: () => setTimeout(() => closeGetApp(), 0) },
+      h('span', { class: 'get-app-dl-icon', 'aria-hidden': 'true' }), windows ? T('Download for Windows') : T('Download for Linux'), h('small', {}, windows ? '.exe' : '.AppImage')),
+    windows ? null : h('p', { class: 'get-app-note' }, T('Allow it to run as a program (Properties → Permissions), then open it.')),
+    h('div', { class: 'get-app-server' },
+      h('span', { class: 'get-app-server-label' }, T('When the app asks for the server')),
+      h('div', { class: 'get-app-server-row' }, h('code', {}, server), copyBtn)),
+    h('a', { class: 'get-app-open', href: `lilin://connect?server=${encodeURIComponent(server)}`, onclick: () => setTimeout(() => closeGetApp(), 0) }, T('Already installed? Open Lilin in the app')));
+  pop.querySelector('.get-app-mark').innerHTML = SYSTEM_LOGOS[system];
+  $('#get-app-btn').after(pop);
+  $('#get-app-btn').setAttribute('aria-expanded', 'true');
+  desktopApp.pop = pop;
+  pop.querySelector('.get-app-download').focus();
+}
+$('#get-app-btn').addEventListener('click', (e) => { e.stopPropagation(); if (desktopApp.pop) closeGetApp(); else openGetApp(); });
+document.addEventListener('click', (e) => { if (desktopApp.pop && !desktopApp.pop.contains(e.target)) closeGetApp(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && desktopApp.pop) { e.stopPropagation(); closeGetApp({ focus: true }); } }, true);
 
 // ---------- what's new ----------
 // After an update, everyone sees its notes once (whats-new.json on the server, via /api/status). The
@@ -15111,6 +15188,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   viewAsUi.begin(state.status.viewAs); // view as: the read-only banner when this page shows Lilin as someone else
   renderTabs();
   renderMeButton();
+  renderGetApp(); // the desktop app's download button (Windows and Linux computers)
   // The preview of a redesign (PREVIEW_DIR on the server): a small way back to the live app.
   if (state.status.preview) document.body.append(h('a', { class: 'preview-pill', href: '/preview/off', title: T('Leave the preview and go back to the live app') },
     h('span', { class: 'preview-pill-bulb', 'aria-hidden': 'true' }), h('strong', {}, T('Preview mode')), h('span', { class: 'preview-pill-sep', 'aria-hidden': 'true' }, '·'), T('Back to live')));

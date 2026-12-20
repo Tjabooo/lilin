@@ -1,5 +1,22 @@
 [
 {
+  "id": "2026-12-20-desktop-app",
+  "date": "2026-12-20",
+  "title": "Lilin for Windows and Linux",
+  "items": [
+    {
+      "kind": "new",
+      "title": "A Lilin app for your computer",
+      "text": "On a Windows or Linux computer, the button next to the search box downloads Lilin as an app: a window of its own, and more films and episodes play straight from the file instead of waiting for a stream to be made. The first time, it asks for the server's address; the button shows it for you to copy."
+    },
+    {
+      "kind": "improved",
+      "title": "AV1 and VP9 play as they are",
+      "text": "Films and episodes in AV1 or VP9 now play straight from the file in browsers that handle them smoothly, instead of being turned into another stream while you watch."
+    }
+  ]
+},
+{
   "id": "2026-12-20-space",
   "date": "2026-12-20",
   "title": "Downloads that fit the server",

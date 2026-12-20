@@ -502,19 +502,24 @@ export function describeProbe(info) {
   };
 }
 // hevc: whether the browser asking can decode HEVC at all (Firefox usually can't).
-export const videoBrowserSafe = (v, { hevc = true } = {}) => !v || (v.codec === 'h264' && !v.tenBit) || (hevc && v.codec === 'hevc' && v.tag === 'hvc1');
+// plays: what else it reported decoding smoothly (?plays=...): 'av1' and 'vp9' (10-bit 4K, the browser's own
+// MediaCapabilities answer) play as they are; without them, those files need H.264.
+export const PLAYS_VIDEO = new Set(['av1', 'vp9']);
+export const videoBrowserSafe = (v, { hevc = true, plays = null } = {}) => !v || (v.codec === 'h264' && !v.tenBit) || (hevc && v.codec === 'hevc' && v.tag === 'hvc1')
+  || (PLAYS_VIDEO.has(v.codec) && Boolean(plays?.has(v.codec)));
 
 // LIVE_BROWSER_STREAMS: which live stream a browser needs for a file it can't play as it is, where a browser copy used
 // to be made. vid = probeVideo, tracks = probeAudio of the file; hevc = the browser plays HEVC; plays = the extra
-// audio codecs it decodes (Edge: ac3, eac3...).
-// - 'hd': a picture it can't decode (HEVC without HEVC, AV1, VP9, 10-bit H.264...): H.264 made live, up to 1080p.
+// audio codecs it decodes (Edge: ac3, eac3...) and the AV1/VP9 it decodes (PLAYS_VIDEO).
+// - 'hd': a picture it can't decode (HEVC without HEVC, AV1 or VP9 it didn't report, 10-bit H.264...): H.264 made live,
+//   up to 1080p.
 // - 'copy': a picture it decodes with sound it doesn't (AC-3, E-AC-3, DTS, TrueHD), or sound that doesn't start with
 //   the picture: the picture copied as it is, the sound made live as stereo AAC. HEVC labelled hev1 in a browser
 //   that plays HEVC is copied too, relabelled hvc1 (what its browser copy did).
 // - null: the file plays as it is.
 // The server turns 'copy' into 'hd' when the file has no keyframe index to cut at (anything but MP4/MOV).
 export function liveNeed(vid, tracks, { hevc = false, plays = new Set() } = {}) {
-  if (!videoBrowserSafe(vid, { hevc })) return vid.codec === 'hevc' && hevc ? 'copy' : 'hd';
+  if (!videoBrowserSafe(vid, { hevc, plays })) return vid.codec === 'hevc' && hevc ? 'copy' : 'hd';
   const main = tracks?.[0]?.codec;
   if (main && !(BROWSER_AUDIO.has(main) || plays.has(main))) return 'copy';
   if (tracks?.length && !isAligned(tracks)) return 'copy';

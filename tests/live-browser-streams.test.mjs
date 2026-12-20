@@ -37,6 +37,12 @@ test('which live stream a browser needs for which file', async () => {
   assert.equal(liveNeed({ codec: 'av1' }, aac, { hevc: true }), 'hd');
   assert.equal(liveNeed({ codec: 'h264', tenBit: true }, aac), 'hd');
   assert.equal(liveNeed({ codec: 'vp9' }, aac), 'hd');
+  // AV1 and VP9 the browser reported decoding smoothly (the desktop app, Chrome with a decoder for them): as they are.
+  assert.equal(liveNeed({ codec: 'av1', tenBit: true }, aac, { plays: new Set(['av1']) }), null);
+  assert.equal(liveNeed({ codec: 'vp9' }, aac, { plays: new Set(['vp9']) }), null);
+  assert.equal(liveNeed({ codec: 'av1' }, eac3, { plays: new Set(['av1']) }), 'copy', 'the picture copied, the sound made live');
+  assert.equal(liveNeed({ codec: 'av1' }, aac, { plays: new Set(['vp9']) }), 'hd');
+  assert.equal(liveNeed({ codec: 'h264', tenBit: true }, aac, { plays: new Set(['h264', 'av1']) }), 'hd', 'only AV1/VP9 can be reported');
 });
 
 test('the setting off keeps browser copies exactly as before; on, none are served or made', { timeout: 30000 }, async (t) => {

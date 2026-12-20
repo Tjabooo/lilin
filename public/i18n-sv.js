@@ -4847,4 +4847,15 @@ export default {
   "Liked it": "Gillade den",
   // Books reader, sweep (2026-12-17)
   "You read further on another device ({0}). Go there": "Du har läst längre på en annan enhet ({0}). Gå dit",
+  // The desktop app's download button (2026-12-20)
+  "Get the app": "Hämta appen",
+  "Lilin for {0}: download the app": "Lilin för {0}: ladda ner appen",
+  "Lilin for {0}": "Lilin för {0}",
+  "Desktop app": "Datorapp",
+  "Lilin in a window of its own. It plays more films and episodes straight from the file, so they start sooner and keep their full picture.": "Lilin i ett eget fönster. Den spelar fler filmer och avsnitt direkt från filen, så de startar snabbare och behåller hela bildkvaliteten.",
+  "Download for Windows": "Ladda ner för Windows",
+  "Download for Linux": "Ladda ner för Linux",
+  "Allow it to run as a program (Properties → Permissions), then open it.": "Tillåt att den körs som program (Egenskaper → Behörigheter) och öppna den sedan.",
+  "When the app asks for the server": "När appen frågar efter servern",
+  "Already installed? Open Lilin in the app": "Redan installerad? Öppna Lilin i appen",
 };
