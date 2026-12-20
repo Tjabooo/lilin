@@ -63,8 +63,8 @@ const freePort = () => new Promise((resolve, reject) => {
 
 export class PlayheadService {
   // bin(): path of the playhead program (may wait for its download); binding(): see playheadBinding.
-  constructor({ bin, binding, dataDir, cacheDir, dns = [], log = console, spawnFn = spawn, fetchFn = globalThis.fetch, extraArgs = [] }) {
-    Object.assign(this, { bin, binding, dataDir, cacheDir, dns, log, spawnFn, fetchFn, extraArgs });
+  constructor({ bin, binding, dataDir, cacheDir, dns = [], log = console, spawnFn = spawn, fetchFn = globalThis.fetch, extraArgs = [], canStart = () => true }) {
+    Object.assign(this, { bin, binding, dataDir, cacheDir, dns, log, spawnFn, fetchFn, extraArgs, canStart });
     this.child = null;
     this.port = null;
     this.token = null;
@@ -84,7 +84,7 @@ export class PlayheadService {
   async ready() {
     if (this.child && Date.now() - this.healthAt < HEALTH_MS) return this.healthy;
     if (!this.child) {
-      if (Date.now() - this.lastStart < this.backoff) return false;
+      if (!this.canStart() || Date.now() - this.lastStart < this.backoff) return false;
       this.starting ||= this.start().finally(() => { this.starting = null; });
       await this.starting;
       if (!this.child) return false;
@@ -109,6 +109,7 @@ export class PlayheadService {
   }
 
   async start() {
+    if (!this.canStart()) return;
     this.lastStart = Date.now();
     this.backoff = Math.min(RESTART_MAX_MS, this.backoff * 2);
     let program, binding;
@@ -119,12 +120,20 @@ export class PlayheadService {
     const bind = bindingArgs(binding);
     if (!program || !fs.existsSync(program)) { this.reason = 'playhead isn’t installed'; return; }
     if (!bind) { this.reason = 'qBittorrent is bound to an interface Lilin can’t mirror; set PLAYHEAD_BIND_ADDRESS'; this.log.warn?.(`[playhead] off: ${this.reason}`); return; }
+    const port = await freePort();
+    // A reload may have begun during any await. The token and cache belong to the
+    // next worker now. Keep the final check, token write and spawn synchronous.
+    if (!this.canStart()) {
+      this.lastStart = 0;
+      this.backoff = RESTART_MIN_MS;
+      return;
+    }
+    this.port = port;
     const dir = path.join(this.dataDir, 'playhead');
     fs.mkdirSync(dir, { recursive: true });
     this.token = crypto.randomBytes(24).toString('hex');
     const tokenFile = path.join(dir, 'token');
     fs.writeFileSync(tokenFile, this.token, { mode: 0o600 });
-    this.port = await freePort();
     // --exit-with-stdin: playhead ends when this pipe closes, so it never outlives Lilin (Windows doesn't
     // end child processes with their parent, and a leftover one would block its own upgrade).
     const args = ['serve', '--exit-with-stdin', '--api', `127.0.0.1:${this.port}`, '--token-file', tokenFile, '--cache-dir', this.cacheDir, ...bind,

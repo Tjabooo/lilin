@@ -13,6 +13,40 @@ import { ensurePlayhead, playheadAsset, PLAYHEAD_SHA256 } from '../src/setup/pla
 const PIECE = 1024;
 const HASH = 'b'.repeat(40);
 
+test('a worker handing over cannot start Playhead or overwrite the next worker’s token', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-handover-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.mkdir(path.join(dir, 'playhead'));
+  const token = path.join(dir, 'playhead', 'token');
+  await fs.writeFile(token, 'new worker');
+  let paused = true, started = 0, installs = 0;
+  const service = new PlayheadService({
+    bin: () => { installs++; return process.execPath; },
+    binding: () => ({ address: '127.0.0.1' }),
+    canStart: () => !paused,
+    dataDir: dir, cacheDir: dir, log: {},
+    spawnFn: () => { started++; return { once() {}, kill() {} }; },
+    fetchFn: async () => ({ ok: true, text: async () => '{"network":{"up":true}}' }),
+  });
+  assert.equal(await service.ready(), false);
+  assert.equal(installs, 0);
+  paused = false;
+  // The handover can start while the program or network binding is still being found.
+  const pending = service.ready();
+  paused = true;
+  assert.equal(await pending, false);
+  assert.equal(started, 0);
+  assert.equal(await fs.readFile(token, 'utf8'), 'new worker');
+  paused = false;
+  assert.equal(await service.ready(), true, 'a failed handover resumes immediately');
+  paused = true;
+  assert.equal(await service.ready(), true, 'existing streams can finish during the grace period');
+  service.stop();
+  service.lastStart = 0; // a late Play Now refresh after the restart backoff
+  assert.equal(await service.ready(), false);
+  assert.equal(started, 1);
+});
+
 test('playhead is bound where qBittorrent is bound, or not run at all', async () => {
   const qbit = (prefs) => async () => prefs;
   assert.deepEqual(await playheadBinding({ env: {}, qbit: qbit({ current_interface_address: '10.1.2.3', current_network_interface: 'iftype53_32768' }), platform: 'win32' }),

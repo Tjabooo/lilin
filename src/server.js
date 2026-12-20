@@ -4181,6 +4181,7 @@ const PLAY_NOW_ENGINE = (process.env.PLAY_NOW_ENGINE || 'auto').trim().toLowerCa
 let playheadInstall = null;
 const playhead = PARTIAL_ENABLED && PLAY_NOW_ENGINE !== 'qbit'
   ? new PlayheadService({
+    canStart: () => !lifecycle.isPaused(),
     bin: () => (playheadInstall ||= ensurePlayhead({ dataDir: DATA_DIR }).catch((error) => { playheadInstall = null; throw error; })),
     binding: () => playheadBinding({ qbit }),
     dataDir: DATA_DIR,
