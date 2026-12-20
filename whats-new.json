@@ -7,7 +7,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in the TV app",
-      "text": "Posters that are slow to load no longer stay blank: the TV app tries them again instead of giving up. Search on the TV now shows films and shows first, with SVT Play titles after them, and a TV that isn’t set to Swedish only gets the SVT titles that really match what you typed."
+      "text": "Posters that are slow to load no longer stay blank: the TV app tries them again instead of giving up. Search on the TV now shows films and shows first, with SVT Play titles after them, and a TV that isn’t set to Swedish only gets the SVT titles that really match what you typed. On Fire TV, the app’s icon now sits cleanly in its tile instead of a red square with bars beside it (after the app updates)."
     }
   ]
 },

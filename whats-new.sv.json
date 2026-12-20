@@ -4,7 +4,7 @@
     "items": {
       "Smaller fixes in the TV app": {
         "title": "Mindre rättningar i TV-appen",
-        "text": "Affischer som laddar långsamt blir inte längre tomma: TV-appen försöker igen i stället för att ge upp. Sökningen på TV:n visar nu filmer och serier först och SVT Play-titlarna efter dem, och en TV som inte är inställd på svenska får bara de SVT-titlar som verkligen matchar det du skrev."
+        "text": "Affischer som laddar långsamt blir inte längre tomma: TV-appen försöker igen i stället för att ge upp. Sökningen på TV:n visar nu filmer och serier först och SVT Play-titlarna efter dem, och en TV som inte är inställd på svenska får bara de SVT-titlar som verkligen matchar det du skrev. På Fire TV passar appens ikon nu i sin ruta i stället för en röd fyrkant med kanter runt (när appen har uppdaterats)."
       }
     }
   },
