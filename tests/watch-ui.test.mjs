@@ -21,7 +21,9 @@ const create = ({ existing = false, fail = false } = {}) => {
   const $ = (selector) => { if (!nodes.has(selector)) nodes.set(selector, new Element('div')); return nodes.get(selector); };
   const calls = [];
   const stack = [];
-  const context = vm.createContext({ T: englishT, Node: Element, document: { createElement: (tag) => new Element(tag) }, $, AbortSignal,
+  const context = vm.createContext({ T: englishT, Node: Element, document: {
+    createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag),
+  }, $, AbortSignal,
     party: null, current: existing ? { id: 'old' } : null, watchClient: 'test-client-123456',
     api: async (url) => {
       calls.push(url);
@@ -37,8 +39,9 @@ const create = ({ existing = false, fail = false } = {}) => {
     openPlayer: async (_, opts) => { calls.push(opts); if (opts.replace) stack.pop()?.(); },
   });
   const builder = source.slice(source.indexOf('function h('), source.indexOf('const ICONS ='));
+  const panel = source.slice(source.indexOf('const signalTrace ='), source.indexOf('function emptyState('));
   const offer = source.slice(source.indexOf('async function offerWatchRoom('), source.indexOf('function setWatchPanel('));
-  vm.runInContext(builder + offer, context);
+  vm.runInContext(builder + panel + offer, context);
   if (existing) stack.push(() => { context.current = null; });
   return { context, calls, nodes, stack, $ };
 };
