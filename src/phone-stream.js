@@ -326,7 +326,9 @@ export class PhoneStreams {
     while (!fs.existsSync(file)) {
       if (signal?.aborted) throw Object.assign(new Error('The player stopped asking for this piece.'), { status: 499 });
       this.adopt(s);
-      this.advance(s);
+      const joining = this.advance(s);
+      if (fs.existsSync(file)) break;
+      await joining;
       if (fs.existsSync(file)) break;
       if (s.error && !s.proc) throw Object.assign(new Error(s.error), { status: 503 });
       if (!s.proc) {
@@ -350,7 +352,11 @@ export class PhoneStreams {
     s.want = n;
     const file = path.join(s.dir, this.pieceName(s, n));
     const done = () => fs.existsSync(file);
-    if (!done()) { this.adopt(s); this.advance(s); }
+    if (!done()) {
+      this.adopt(s);
+      await this.advance(s);
+      if (signal?.aborted) throw Object.assign(new Error('The player stopped asking for this piece.'), { status: 499 });
+    }
     if (done()) { this.keepAhead(s, n); return file; }
     // ffmpeg is making it (or about to): wait. Anything else: start ffmpeg right there.
     const coming = s.proc && n >= s.start && n <= s.next + JUMP;
@@ -369,7 +375,7 @@ export class PhoneStreams {
         await this.restart(s, n);
       }
       await new Promise((r) => setTimeout(r, 100));
-      this.advance(s);
+      await this.advance(s);
     }
     this.keepAhead(s, n);
     return file;
@@ -417,13 +423,18 @@ export class PhoneStreams {
   }
 
   advance(s) {
-    if (s.copy) this.assemble(s);
+    // The timer, segment requests and child exit can all see the same finished fragments.
+    // Share one writer per session. A seek invalidates its pending rename.
+    if (s.copy) {
+      s.joining ??= this.assemble(s, s.run).finally(() => { s.joining = null; });
+      return s.joining;
+    }
     while (s.next < this.count(s) && fs.existsSync(path.join(s.dir, this.pieceName(s, s.next)))) s.next++;
   }
 
   // A "copy" run writes one part per keyframe (copyArgs); a piece is made of the parts from its first keyframe to the
   // next piece's, joined once they're all there. The run's init segment becomes the session's (see init).
-  assemble(s) {
+  async assemble(s, run) {
     const init = path.join(s.dir, 'init.mp4');
     if (!fs.existsSync(init)) {
       const made = path.join(s.dir, `i${s.pieces[s.start]?.gop ?? 0}.mp4`);
@@ -432,24 +443,33 @@ export class PhoneStreams {
         try { fs.copyFileSync(made, `${init}.tmp`); fs.renameSync(`${init}.tmp`, init); } catch { /* next time */ }
       }
     }
-    for (let n = s.next; n < this.count(s); n++) {
+    // Bound a single wait even when ffmpeg is producing fragments faster than we join them.
+    const limit = Math.min(this.count(s), s.next + 4);
+    for (let n = s.next; n < limit; n++) {
       const piece = path.join(s.dir, this.pieceName(s, n));
-      if (fs.existsSync(piece)) continue;
+      if (fs.existsSync(piece)) { s.next = n + 1; continue; }
       const from = s.pieces[n].gop, to = n + 1 < s.pieces.length ? s.pieces[n + 1].gop : s.keyframes.length;
       const parts = [];
       for (let k = from; k < to; k++) parts.push(path.join(s.dir, gopName(k)));
       if (!parts.every((f) => fs.existsSync(f))) return;
       try {
-        const boxes = [];
-        for (const f of parts) {
-          const kept = fragmentBoxes(fs.readFileSync(f));
-          if (!kept) throw new Error(`unreadable part ${path.basename(f)}`);
-          boxes.push(...kept);
+        // Stream the boxes to a private file one fragment at a time. Never concatenate a
+        // second full piece or synchronously read/write megabytes on the HTTP thread.
+        async function* boxes() {
+          for (const f of parts) {
+            const kept = fragmentBoxes(await fs.promises.readFile(f));
+            if (!kept?.length) throw new Error(`unreadable part ${path.basename(f)}`);
+            yield* kept;
+          }
         }
-        fs.writeFileSync(`${piece}.tmp`, Buffer.concat(boxes));
+        await fs.promises.writeFile(`${piece}.tmp`, boxes());
+        if (s.run !== run) { await fs.promises.rm(`${piece}.tmp`, { force: true }); return; }
         fs.renameSync(`${piece}.tmp`, piece);
+        s.next = n + 1;
         for (const f of parts) fs.rm(f, { force: true }, () => {});
       } catch (e) {
+        await fs.promises.rm(`${piece}.tmp`, { force: true }).catch(() => {});
+        if (s.run !== run) return;
         console.warn(`[phone] ${s.label}: couldn’t join piece ${n}: ${e.message}`);
         return;
       }
@@ -512,6 +532,7 @@ export class PhoneStreams {
     let child;
     try { child = this.spawnFn(this.ffmpeg, args, { windowsHide: true }); } catch (e) { s.error = e.message; return; }
     s.proc = child;
+    s.run = (s.run || 0) + 1;
     s.start = n;
     s.next = n;
     s.error = null;
@@ -522,7 +543,11 @@ export class PhoneStreams {
       if (s.proc !== child) return clearInterval(watch);
       this.advance(s);
       // Far enough ahead: rest until the player catches up.
-      if (s.next - s.want > AHEAD) { if (s.copy) this.pause(s); else this.stop(s); }
+      // Count raw parts too so a slow disk cannot let the producer run to the end of the film.
+      const far = s.copy && s.pieces[s.want + AHEAD];
+      if (s.next - s.want > AHEAD || (far && fs.existsSync(path.join(s.dir, gopName(far.gop))))) {
+        if (s.copy) this.pause(s); else this.stop(s);
+      }
     }, 250);
     watch.unref?.();
     child.on('error', (e) => { if (s.proc === child) { s.proc = null; s.error = e.message; } clearInterval(watch); });

@@ -287,3 +287,28 @@ test('a full encoder pool defers read-ahead and protects the viewer still waitin
   assert.ok(active.slice(0, -1).every((s) => s.proc));
   assert.ok(waiting.proc);
 });
+
+test('copy assembly yields, shares one writer and publishes only complete pieces from the current run', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-join-'));
+  const streams = new PhoneStreams({ dir: path.join(dir, 'p'), caps: {} });
+  t.after(() => { streams.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const part = Buffer.from([0, 0, 0, 9, 109, 100, 97, 116, 42]);
+  const s = { dir, copy: true, next: 0, want: 0, start: 0, pieces: [{ gop: 0 }, { gop: 2 }], keyframes: [0, 2, 4], run: 1 };
+  const write = (i) => fs.writeFileSync(path.join(dir, 'g00000' + i + '.m4s'), part);
+  const piece = path.join(dir, 's00000.m4s');
+  write(0);
+  await streams.advance(s);
+  assert.equal(fs.existsSync(piece), false);
+  write(1);
+  const first = streams.advance(s);
+  assert.equal(fs.existsSync(piece), false, 'no synchronous media payload I/O');
+  assert.equal(streams.advance(s), first, 'the second reader shares the in-flight join');
+  s.run++; // a seek replaced this run while the I/O was in flight
+  await first;
+  assert.equal(fs.existsSync(piece), false);
+  assert.equal(s.next, 0);
+  await Promise.all([streams.advance(s), streams.advance(s)]);
+  assert.deepEqual(fs.readFileSync(piece), Buffer.concat([part, part]));
+  assert.equal(s.next, 1);
+  assert.equal(fs.existsSync(piece + '.tmp'), false);
+});
