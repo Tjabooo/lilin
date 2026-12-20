@@ -251,3 +251,39 @@ test('over the limit: a stream nobody has asked anything of for a minute goes be
   assert.equal(list[max - 1].proc, null, 'the abandoned one made room');
   assert.ok(list[0].proc, 'the one still watching kept its stream');
 });
+
+test('a full encoder pool defers read-ahead and protects the viewer still waiting for a frame', async (t) => {
+  const max = Math.max(1, Number(process.env.PHONE_STREAMS_MAX) || 3);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-demand-'));
+  let starts = 0;
+  const spawnFn = () => {
+    starts++;
+    const child = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => child.emit('close', null);
+    return child;
+  };
+  const streams = new PhoneStreams({ dir: path.join(dir, 'p'), spawnFn, caps: { nvenc: true } });
+  t.after(() => { streams.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const session = (key) => streams.open(key, { file: 'video.mp4', quality: '1080',
+    info: { video: { index: 0 }, audios: [], duration: 600 } });
+  const active = [];
+  for (let i = 0; i < max; i++) {
+    const s = await session('active' + i);
+    await streams.restart(s, 0);
+    s.last = Date.now() - (max - i) * 1000;
+    s.next = i === max - 1 ? 35 : 0;
+    active.push(s);
+  }
+  const waiting = await session('cached');
+  fs.writeFileSync(path.join(waiting.dir, 's00000.ts'), 'cached');
+  await streams.segment(waiting, 0);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(starts, max, 'a cache hit must not evict an active encoder');
+  assert.ok(active.every((s) => s.proc));
+  await streams.restart(waiting, 1);
+  assert.equal(starts, max + 1);
+  assert.equal(active.at(-1).proc, null, 'the longest buffer can make room for a requested piece');
+  assert.ok(active.slice(0, -1).every((s) => s.proc));
+  assert.ok(waiting.proc);
+});

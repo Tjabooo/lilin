@@ -413,7 +413,7 @@ export class PhoneStreams {
     while (edge < this.count(s) && fs.existsSync(path.join(s.dir, this.pieceName(s, edge)))) edge++;
     if (edge >= this.count(s) || edge - n >= AHEAD / 2) return;
     if (s.proc) this.resume(s);
-    else this.restart(s, edge).catch(() => {});
+    else this.restart(s, edge, { prefetch: true }).catch(() => {});
   }
 
   advance(s) {
@@ -482,23 +482,26 @@ export class PhoneStreams {
     try { p.kill('SIGKILL'); } catch { /* already gone */ }
   }
 
-  async restart(s, n) {
+  async restart(s, n, { prefetch = false } = {}) {
     // Asked first: from here to the spawn nothing waits, so two requests restarting at once (the first stream after a
     // server start, while the capabilities are read) can't both start an ffmpeg and leave one running untracked.
     const caps = await this.capabilities();
+    // A real request can take over while a speculative start is waiting for capabilities.
+    if (prefetch && (s.proc || this.sessions.get(s.key) !== s)) return;
     this.stop(s);
-    // Too many at once (the GPU has a few encoder sessions, PHONE_STREAMS_MAX): stop the one nobody asked for longest.
-    // Live browser streams in "hd" count like phone streams; "copy" runs hold no encoder session and don't.
-    // A stream nobody has asked anything of for ABANDONED_MS (a closed tab) goes first; only then the one asked least
-    // recently, who may still be watching. (Tried 2026-12-20: running the extra streams on the CPU instead of stopping
-    // anyone. With three 4K HDR streams already tone-mapping on the CPU it went to 98 % and load 140, and those streams
-    // failed instead, so the limit stays a limit.)
+    // Copy runs need no encoder. At capacity reclaim an abandoned run first. A cache hit can
+    // wait for another request. Real demand should interrupt the viewer with the most video
+    // ready, not someone still waiting for the first frame. Age breaks ties.
+    // CPU overflow with three 4K HDR streams already tone-mapping on the CPU hit 98 % and load 140. Those streams
+    // failed, so keep the cap.
     if (!s.copy) {
       const running = [...this.sessions.values()].filter((x) => x.proc && !x.copy);
       if (running.length >= MAX_RUNNING) {
         const now = Date.now();
         const abandoned = running.filter((x) => now - x.last > ABANDONED_MS).sort((a, b) => a.last - b.last)[0];
-        this.stop(abandoned || running.sort((a, b) => a.last - b.last)[0]);
+        if (prefetch && !abandoned) return;
+        const buffer = (x) => Math.max(0, x.next - Math.max(x.start, x.want));
+        this.stop(abandoned || running.sort((a, b) => buffer(b) - buffer(a) || a.last - b.last)[0]);
       }
     }
     const encoder = s.copy ? 'copy' : caps.nvenc && Date.now() >= this.nvencRetryAt ? 'nvenc' : 'x264';

@@ -1,5 +1,17 @@
 [
 {
+  "id": "2026-12-20-watching",
+  "date": "2026-12-20",
+  "title": "Watching and downloads",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Fewer interruptions when the server is busy",
+      "text": "When several people are watching, preparing extra video ahead of time can wait so it won’t interrupt someone else’s stream."
+    }
+  ]
+},
+{
   "id": "2026-12-20-desktop-app",
   "date": "2026-12-20",
   "title": "Lilin for Windows and Linux",

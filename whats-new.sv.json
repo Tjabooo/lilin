@@ -1,4 +1,13 @@
 {
+  "2026-12-20-watching": {
+    "title": "Uppspelning och nedladdningar",
+    "items": {
+      "Fewer interruptions when the server is busy": {
+        "title": "Färre avbrott när servern är upptagen",
+        "text": "När flera tittar samtidigt kan Lilin vänta med att förbereda mer video så att ingen annans uppspelning avbryts."
+      }
+    }
+  },
   "2026-12-20-desktop-app": {
     "title": "Lilin för Windows och Linux",
     "items": {
