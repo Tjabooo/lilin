@@ -1,13 +1,39 @@
 /* House hub for owners (house-hub.js): On now, Since you looked, quick actions, Arrange. PHASE LOCK's own look for
    these is in phase.css ("House hub"). */
 .hub-sec { margin: 0 0 var(--s5, 24px); }
+
+/* the hub's layout: one column on phones; on wide screens the machines get a column of their own on the right */
+@media (min-width: 1100px) {
+  .hub-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); grid-template-areas: "now mach" "since mach" "acts mach" "tools mach";
+    grid-template-rows: auto auto auto 1fr; column-gap: 28px; align-items: start; }
+  .hub-grid > .hub-now-sec { grid-area: now; }
+  .hub-grid > .hub-since { grid-area: since; }
+  .hub-grid > .hub-acts { grid-area: acts; }
+  .hub-grid > .hub-tools { grid-area: tools; }
+  .hub-grid > .hub-mach { grid-area: mach; position: sticky; top: calc(var(--safe-top, 0px) + var(--head-h, 64px) + var(--s5, 24px)); } /* stays in view beside the tools */
+  .hub-grid > .hub-mach > .hub-head, .mx-share > .load-head:first-child { align-items: flex-start; }
+}
+
+/* Machines at a glance (the hub): one line per part of the house, all opening House → Machines */
+.hub-open { gap: 8px; }
+.hub-open .lrow-chev { width: 7px; height: 7px; margin: 0 2px 0 0; }
+.hub-mrows { display: grid; overflow: hidden; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-lg, 14px); }
+.hub-mrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; min-height: 52px; margin: 0; padding: 10px 14px;
+  border: 0; border-top: 1px solid var(--hairline); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hub-mrow:first-child { border-top: 0; }
+@media (hover: hover) { .hub-mrow:hover { background: var(--surface-2); } }
+.hub-mrow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
+.hub-mrow-name { font: 650 14px/1.25 var(--body); color: var(--text); }
+.hub-mrow-line { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 1.35; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hub-mrow .meter { grid-column: 2; margin-top: 4px; }
+.hub-mrow .activity-dot { grid-row: 1; align-self: center; }
 .hub-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
 .hub-head > .set-head { flex: 1 1 auto; min-width: 0; margin: 0; }
 .hub-head > .chip { flex: none; }
 .hub-note { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
 
 /* On now: one card per person, a swipe row on phones */
-.hub-now-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.hub-now-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
 .hub-now { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 72px; margin: 0; padding: 12px 14px 14px;
   overflow: hidden; text-align: left; color: inherit; font: inherit; cursor: pointer; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-lg, 14px);
   transition: background-color var(--d-1, .15s); -webkit-tap-highlight-color: transparent; }
@@ -91,3 +117,27 @@
 
 /* Feedback's status filters wrap on phones instead of running off the edge ("Not now" was cut in half) */
 @media (max-width: 520px) { .idea-filters { flex-wrap: wrap; overflow-x: visible; } }
+
+/* Machines page: the house's own parts left, sharing right on wide screens */
+@media (min-width: 1100px) {
+  .mx-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+}
+/* meter rows line up: name, bar, reading (disks, upload, CPU, GPU, drives) */
+@media (min-width: 600px) {
+  #view-house :is(.house-disk, .load-row) { grid-template-columns: 132px minmax(60px, 1fr) minmax(0, max-content); }
+  #view-house .load-row .house-disk-free { text-align: right; }
+}
+/* power buttons: buttons, not banners */
+#view-house .power-actions .retry { flex: 0 1 auto; min-height: 40px; padding: 0 16px; font-size: 14px; }
+
+/* readout numbers with a unit ("37 MB") stay on one line, the unit small */
+.hx-cell b { white-space: nowrap; }
+.hx-unit { margin-left: .2em; font-size: .56em; letter-spacing: .04em; }
+
+/* Activity's filter row on phones: the last tab fades out instead of being cut mid-word */
+@media (max-width: 599px) {
+  .act-feed-head .segmented { padding-right: 32px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
+}
+
+/* House tiles on phones: as tall as their words, not a fixed block (six rows of empty space otherwise) */
+@media (max-width: 599px) { #house-body .tool-grid > .tool { min-height: 0; } }

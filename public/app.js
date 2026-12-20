@@ -2454,7 +2454,9 @@ function downloadsReadout(slot, all, attention, onway) {
   const key = JSON.stringify([words, sub, onway.length, attention.length, titles, Math.round(used / 1e9)]);
   if (slot.dataset.key === key) return;
   slot.dataset.key = key;
-  const cell = (n, label, hot) => h('div', { class: `hx-cell${hot ? ' is-hot' : ''}` }, h('b', {}, String(n)), h('small', {}, label));
+  // "37 MB": the number big, the unit small beside it, so the cell never wraps onto two lines.
+  const value = (n) => { const m = /^([\d.,]+)\s+(\S+)$/.exec(String(n)); return m ? [m[1], h('span', { class: 'hx-unit' }, m[2])] : [String(n)]; };
+  const cell = (n, label, hot) => h('div', { class: `hx-cell${hot ? ' is-hot' : ''}` }, h('b', {}, ...value(n)), h('small', {}, label));
   slot.replaceChildren(h('div', { class: `hx-read dl-read${attention.length ? ' has-issues' : onway.length ? '' : ' is-wait'}` },
     h('div', { class: 'hx-state' },
       h('span', { class: 'hx-kick' }, h('i', { class: 'hx-lamp', 'aria-hidden': 'true' }), T('Downloads')),
@@ -13716,7 +13718,7 @@ function renderHouse() {
 function houseNeeds() {
   if (!state.status?.admin) return [];
   const out = [];
-  for (const issue of (state.house?.issues || []).slice(0, 2)) out.push({ label: issue, meta: T('Machines'), run: () => $('[data-anchor="house-machines"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) });
+  for (const issue of (state.house?.issues || []).slice(0, 2)) out.push({ label: issue, meta: T('Machines'), run: () => setView('house/machines') });
   const ideas = (ideasView.all || []).filter((i) => i.status === 'new').length + scoutWaiting(ideasView.scout);
   if (ideas) out.push({ route: 'house/ideas', label: T('New feedback'), meta: T('Ideas and bugs people sent you'), count: ideas, run: () => setView('house/ideas') });
   const stuck = state.downloads.filter(transferAttention);
@@ -13763,15 +13765,18 @@ function renderHouseHub(body) {
     h('span', { class: 'tool-top', 'aria-hidden': 'true' }, document.documentElement.dataset.skin === 'phase' && h('span', { class: 'tool-ix' }, String(i + 1).padStart(2, '0')), houseGlyph(key)),
     h('span', { class: 'set-label' }, label), h('span', { class: 'set-hint' }, line || lines[route]),
     (count ?? counts[route]) ? h('b', { class: 'tab-badge' }, String(count ?? counts[route])) : null);
+  // Phones: one column (on now, since you looked, quick actions, tools, machines). Wide screens: the same on the left
+  // and the machines at a glance as a column of their own on the right (house-hub.css).
   body.replaceChildren(...[
     houseReadout(),
     needs.length > 0 && h('section', { class: 'house-needs', 'aria-labelledby': 'house-needs-head' }, h('h3', { class: 'set-head', id: 'house-needs-head' }, T('Needs you')),
       h('div', { class: 'set-stack' }, needs.map((n) => navRow(n)))),
-    houseHub.nowStrip(),
-    houseHub.digestCard(),
-    houseHub.actions(),
-    houseHub.toolsSection(tools, tile, houseGlyph),
-    h('section', { class: 'house-machines', 'data-anchor': 'house-machines' }, machinesContent())].filter(Boolean));
+    h('div', { class: 'hub-grid' }, ...[
+      houseHub.nowStrip(),
+      houseHub.digestCard(),
+      houseHub.actions(),
+      houseHub.toolsSection(tools, tile, houseGlyph),
+      machinesGlance()].filter(Boolean))].filter(Boolean));
   // On now, Since you looked and the live tile lines read Activity (every 30 s at most while the hub is open).
   houseHub.load().then((fresh) => { if (fresh && state.view === 'house' && !state.sub && !houseHub.arranging()) renderHouse(); });
   // New ideas count here and in the dot: the inbox is read once the hub is open.
@@ -13806,7 +13811,10 @@ function houseReadout() {
   const cell = (n, label, hot, route) => h(route ? 'button' : 'div', { class: `hx-cell${hot ? ' is-hot' : ''}`, type: route ? 'button' : null, onclick: route ? (typeof route === 'function' ? route : () => setView(route)) : null },
     h('b', {}, n == null ? '·' : String(n)), h('small', {}, label));
   const streams = state.houseLoad ? (state.houseLoad.streams || []).length : null;
-  const toStreams = () => $('[data-anchor="house-streams"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const toStreams = async () => {
+    if (state.sub !== 'machines') await setView('house/machines');
+    requestAnimationFrame(() => $('[data-anchor="house-streams"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  };
   return h('div', { class: `hx-read${bad ? ' has-issues' : ''}` },
     h('div', { class: 'hx-state' },
       h('span', { class: 'hx-kick' }, h('i', { class: 'hx-lamp', 'aria-hidden': 'true' }), T('Status')),
@@ -13822,12 +13830,14 @@ function houseReadout() {
 
 // House → Machines: the server, VPN, sharing, power and every machine.
 function renderMachines(body) { body.replaceChildren(houseReadout(), ...machinesContent()); }
+// Two columns on wide screens: the server, VPN, power and machines on the left, sharing (streams, encodes) on the right.
 function machinesContent() {
   if (state.houseError) return [notice(T('Couldn’t check the house'), state.houseError, () => loadHouse().then(renderHouse))];
   const r = state.house;
   if (!r) return [h('p', { class: 'muted' }, T('Checking…'))];
   const q = state.sub === 'machines' ? norm(pageFilters.house) : '';
   const out = [];
+  const share = [];
 
   const sv = r.server;
   if (!q || norm(`server ${sv.name}`).includes(q)) {
@@ -13848,7 +13858,7 @@ function machinesContent() {
     if (card) out.push(h('h3', { class: 'activity-head' }, T('VPN')), card);
   }
 
-  if (!q || norm('sharing streams streaming encoding upload cpu gpu').includes(q)) out.push(...sharingSection(state.houseLoad));
+  if (!q || norm('sharing streams streaming encoding upload cpu gpu').includes(q)) share.push(...sharingSection(state.houseLoad));
 
   const powered = (r.power || []).filter((pw) => !q || norm(`power ${pw.host} ${pw.entries.map((e) => e.label).join(' ')}`).includes(q));
   if (powered.length) {
@@ -13875,7 +13885,56 @@ function machinesContent() {
       diskRows(m.disks, (d) => d.mount),
       m.failed.length > 0 && h('p', { class: 'house-failed' }, T('Failed: {0}', m.failed.join(', ')))));
   }
-  return out;
+  if (!share.length) return out;
+  return [h('div', { class: 'mx-cols' }, h('div', { class: 'mx-col' }, ...out), h('div', { class: 'mx-col mx-share' }, ...share))];
+}
+
+// The hub's machines at a glance: one line each for the server, the torrent VPN, sharing and every machine, with a
+// lamp. Everything opens House → Machines, where the full readings, charts and power buttons are.
+function machinesGlance() {
+  const r = state.house;
+  const L = state.houseLoad;
+  const open = () => setView('house/machines');
+  const head = h('div', { class: 'hub-head' },
+    h('h3', { class: 'set-head', id: 'hub-mach-head' }, T('Machines')),
+    h('button', { type: 'button', class: 'chip hub-open', onclick: open }, T('Open'), h('i', { class: 'lrow-chev', 'aria-hidden': 'true' })));
+  const wrap = (...kids) => h('section', { class: 'hub-sec hub-mach', 'aria-labelledby': 'hub-mach-head' }, head, ...kids);
+  if (state.houseError) return wrap(h('p', { class: 'hub-note' }, T('Couldn’t check the house')));
+  if (!r) return wrap(h('p', { class: 'hub-note' }, T('Checking…')));
+  const row = (lamp, name, line, extra = null) => h('button', { type: 'button', class: 'hub-mrow', onclick: open },
+    h('span', { class: `activity-dot${lamp === 'on' ? ' is-on' : lamp === 'bad' ? ' is-bad' : ''}`, 'aria-hidden': 'true' }),
+    h('span', { class: 'hub-mrow-name' }, name),
+    h('span', { class: 'hub-mrow-line' }, line),
+    extra);
+  const rows = [];
+  const sv = r.server;
+  const drive = (sv.disks || []).find((d) => d.label === 'Media') || sv.disks?.[0];
+  const svBad = sv.services.some((x) => !x.ok) || (sv.disks || []).some((d) => d.size && d.used / d.size >= 0.9);
+  rows.push(row(svBad ? 'bad' : 'on', sv.name,
+    [upFor(sv.uptime), sv.cpu != null && T('CPU {0} %', sv.cpu), drive && T('{0} free', fmtBytes(drive.size - drive.used))].filter(Boolean).join(' · '),
+    drive && meter(drive.used, drive.size)));
+  if (sv.vpn) rows.push(row(!sv.vpn.ok ? 'bad' : sv.vpn.tunnel === 'up' ? 'on' : '', T('Torrent VPN'),
+    sv.vpn.tunnel === 'up' ? T('Tunnel up · {0}', sv.vpn.city || sv.vpn.relay || T('checking exit')) : T('Tunnel DOWN · torrents fenced in by the kill switch')));
+  if (L) {
+    const up = (L.internet?.streams || 0) + (L.internet?.torrents || 0);
+    const streams = (L.streams || []).length, jobs = (L.jobs || []).length;
+    rows.push(row(streams || jobs ? 'on' : '', T('Sharing'), [
+      L.limits?.uploadMbps ? T('{0} of {1} Mbit/s up', fmtMbit(up, false), L.limits.uploadMbps) : T('{0} up', fmtMbit(up)),
+      streams ? plural(streams, 'stream') : T('no streams'),
+      jobs ? plural(jobs, 'encode') : null].filter(Boolean).join(' · ')));
+  }
+  for (const m of r.machines) {
+    rows.push(row(m.away ? '' : m.issues.length ? 'bad' : 'on', m.host, m.away
+      ? T('away · last seen {0}', ago(m.at))
+      : [m.kind, m.issues[0] || (m.updates ? T('{0} updates', m.updates) : m.updates === 0 && T('up to date')),
+        m.battery && T('battery {0} %', m.battery.pct)].filter(Boolean).join(' · ')));
+  }
+  // Dual-boot machines that are off (or in Windows) don't report: they still get a line.
+  for (const pw of r.power || []) {
+    if (r.machines.some((m) => m.host === pw.host)) continue;
+    rows.push(row(pw.on ? 'on' : '', pw.host, pw.on ? T('On · {0}', pw.os || 'Linux') : T('Off, or in Windows')));
+  }
+  return wrap(h('div', { class: 'hub-mrows' }, rows));
 }
 
 // VPN: the server's torrent tunnel (only qBittorrent uses it) and the Mullvad app on each machine.
