@@ -1,4 +1,5 @@
 // House hub extras for owners (ebi 12-20: "quality of life for us owners"):
+//   One card ("Good evening, ebi"): today in a line, who's on now, what happened since you looked, quick actions.
 //   On now: who is watching or reading at this moment, with how far in they are. Tap one: their Activity.
 //   Since you looked: what happened since you last pressed "Caught up" (who watched and read what, who joined,
 //     new downloads and feedback), greeted by the time of day. The mark is kept on the account, so a phone and a
@@ -77,9 +78,10 @@ export function createHouseHub({ h, api, toast, people, icon, me, saveMe, rerend
   function load(force = false) {
     if (hub.loading) return hub.loading;
     if (!force && hub.data && Date.now() - hub.at < FRESH_MS) return Promise.resolve(false);
-    const from = since();
+    const seen = since();
+    const from = Math.min(seen, new Date().setHours(0, 0, 0, 0)); // today's line needs the day from midnight
     hub.loading = api(`/api/activity?since=${from}&limit=1`)
-      .then((r) => { hub.data = { people: r.people || [], events: r.events || [], from, serverNow: r.serverNow || Date.now() }; hub.at = Date.now(); hub.error = null; return true; })
+      .then((r) => { hub.data = { people: r.people || [], events: r.events || [], from, seen, serverNow: r.serverNow || Date.now() }; hub.at = Date.now(); hub.error = null; return true; })
       .catch((err) => { hub.error = err.message; return false; })
       .finally(() => { hub.loading = null; });
     return hub.loading;
@@ -120,37 +122,29 @@ export function createHouseHub({ h, api, toast, people, icon, me, saveMe, rerend
     return null;
   }
 
-  // ---------- On now ----------
-  function nowStrip() {
-    const on = onNow();
-    if (!on.length) return null;
-    const card = ({ p, kind, n }) => {
-      const pct = kind === 'watch'
-        ? (n.duration > 0 && n.time != null ? Math.min(100, Math.round((100 * n.time) / n.duration)) : null)
-        : (n.percent != null ? Math.round(n.percent) : null);
-      const meta = kind === 'watch'
-        ? [n.paused ? T('Paused') : n.live ? T('Live TV') : T('Watching'), n.device, n.since && T('for {0}', span(Date.now() - n.since))]
-        : [T('Reading'), n.part, n.pages ? T('page {0} of {1}', n.page, n.pages) : null];
-      return h('button', { type: 'button', class: `hub-now${n.paused ? ' is-paused' : ''}`, onclick: () => openPerson(p.user),
-        'aria-label': kind === 'watch' ? T('{0} is watching {1}', p.name, n.title) : T('{0} is reading {1}', p.name, n.title) },
-        people.face(p, { size: 34 }),
-        h('span', { class: 'hub-now-text' },
-          h('span', { class: 'hub-now-name' }, p.name),
-          h('span', { class: 'hub-now-title' }, n.title),
-          h('span', { class: 'hub-now-meta' }, meta.filter(Boolean).join(' · '))),
-        pct != null && h('span', { class: 'hub-now-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${pct}%` })));
-    };
-    return h('section', { class: 'hub-sec hub-now-sec', 'aria-labelledby': 'hub-now-head' },
-      h('h3', { class: 'set-head', id: 'hub-now-head' }, T('On now')),
-      h('div', { class: 'hub-now-row' }, on.map(card)));
-  }
-
-  // ---------- Since you looked ----------
+  // ---------- the house card: greeting, today, on now, since you looked, quick actions ----------
   function greeting() {
     const hr = new Date().getHours();
     const name = (me()?.name || '').split(/\s+/)[0];
     const hi = hr < 5 ? T('Up late') : hr < 12 ? T('Good morning') : hr < 18 ? T('Good afternoon') : T('Good evening');
     return name ? T('{0}, {1}', hi, name) : hi;
+  }
+  // "Today: 3 people on · 7 plays · 12 chapters read" (everyone, you too), from local midnight.
+  function todayLine() {
+    if (!hub.data) return T('Checking…');
+    const midnight = new Date().setHours(0, 0, 0, 0);
+    const who = new Set(), plays = new Set(), reads = new Set();
+    for (const e of hub.data.events) {
+      if (!(e.at >= midnight)) continue;
+      if (e.action === 'play' || e.action === 'finished') { who.add(e.user); if (e.action === 'play') plays.add(e.detail); }
+      if (e.action === 'read') { who.add(e.user); reads.add(e.detail); }
+    }
+    const bits = [
+      who.size && (who.size === 1 ? T('1 person on') : T('{0} people on', who.size)),
+      plays.size && (plays.size === 1 ? T('1 play') : T('{0} plays', plays.size)),
+      reads.size && (reads.size === 1 ? T('1 chapter read') : T('{0} chapters read', reads.size)),
+    ].filter(Boolean);
+    return bits.length ? T('Today: {0}', bits.join(' · ')) : T('A quiet day so far');
   }
   function whatTheyDid(p) {
     const bits = [];
@@ -161,75 +155,109 @@ export function createHouseHub({ h, api, toast, people, icon, me, saveMe, rerend
     if (bits.length > 3) shown.push(T('{0} more', bits.length - 3));
     return shown.join('  ·  ');
   }
-  function digestCard() {
-    if (!hub.data) return null;
-    const from = hub.data.from;
+  const chev = () => h('i', { class: 'lrow-chev', 'aria-hidden': 'true' });
+  const glyphRow = (glyph, name, what, run) => h('button', { type: 'button', class: 'hub-row', onclick: run },
+    h('span', { class: 'hub-row-glyph', 'aria-hidden': 'true' }, glyph),
+    h('span', { class: 'hub-row-text' }, h('span', { class: 'hub-row-name' }, name), h('span', { class: 'hub-row-what' }, what)), chev());
+  // A small label over a block of rows, with an optional button on its right.
+  const kick = (label, extra = null) => h('div', { class: 'hub-kick' }, h('span', {}, label), extra);
+
+  // Who's on right now: one row each, with a live lamp and how far in they are.
+  function nowRows() {
+    return onNow().map(({ p, kind, n }) => {
+      const pct = kind === 'watch'
+        ? (n.duration > 0 && n.time != null ? Math.min(100, Math.round((100 * n.time) / n.duration)) : null)
+        : (n.percent != null ? Math.round(n.percent) : null);
+      const meta = kind === 'watch'
+        ? [n.paused ? T('Paused') : n.live ? T('Live TV') : T('Watching'), n.device, n.since && T('for {0}', span(Date.now() - n.since))]
+        : [T('Reading'), n.part, n.pages ? T('page {0} of {1}', n.page, n.pages) : null];
+      return h('button', { type: 'button', class: `hub-row hub-now${n.paused ? ' is-paused' : ''}`, onclick: () => openPerson(p.user),
+        'aria-label': kind === 'watch' ? T('{0} is watching {1}', p.name, n.title) : T('{0} is reading {1}', p.name, n.title) },
+        people.face(p, { size: 32 }),
+        h('span', { class: 'hub-row-text' },
+          h('span', { class: 'hub-row-name' }, h('i', { class: 'hub-live', 'aria-hidden': 'true' }), p.name, h('span', { class: 'hub-now-title' }, n.title)),
+          h('span', { class: 'hub-row-what' }, meta.filter(Boolean).join(' · ')),
+          pct != null && h('span', { class: 'hub-now-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${pct}%` }))),
+        chev());
+    });
+  }
+
+  function sinceBlock() {
+    const seen = hub.data.seen;
     const self = me()?.email;
-    const d = digestOf(hub.data.events, { since: from, self });
+    const d = digestOf(hub.data.events, { since: seen, self });
     const firstLook = !Number(settings().houseSeen);
-    const when = firstLook ? T('In the last day') : T('Since you looked {0}', ago(from));
     const nothing = !d.people.length && !d.downloads.length && !d.ideas;
-    const rows = [];
-    for (const p of d.people.slice(0, 5)) {
-      rows.push(h('button', { type: 'button', class: 'hub-row', onclick: () => openPerson(p.user) },
-        people.face(p, { size: 30 }),
-        h('span', { class: 'hub-row-text' }, h('span', { class: 'hub-row-name' }, p.name), h('span', { class: 'hub-row-what' }, whatTheyDid(p))),
-        h('i', { class: 'lrow-chev', 'aria-hidden': 'true' })));
-    }
-    if (d.people.length > 5) {
-      rows.push(h('button', { type: 'button', class: 'hub-row is-more', onclick: () => go('house/activity') },
-        h('span', { class: 'hub-row-glyph', 'aria-hidden': 'true' }, `+${d.people.length - 5}`),
-        h('span', { class: 'hub-row-text' }, h('span', { class: 'hub-row-name' }, T('{0} more people', d.people.length - 5)), h('span', { class: 'hub-row-what' }, T('See everything in Activity'))),
-        h('i', { class: 'lrow-chev', 'aria-hidden': 'true' })));
-    }
-    if (d.downloads.length) {
-      const names = d.downloads.slice(0, 3).map((x) => x.title).join(', ') + (d.downloads.length > 3 ? T(' and {0} more', d.downloads.length - 3) : '');
-      rows.push(h('button', { type: 'button', class: 'hub-row', onclick: () => go('house/downloads') },
-        h('span', { class: 'hub-row-glyph', 'aria-hidden': 'true' }, icon('download')),
-        h('span', { class: 'hub-row-text' }, h('span', { class: 'hub-row-name' }, d.downloads.length === 1 ? T('1 new download') : T('{0} new downloads', d.downloads.length)), h('span', { class: 'hub-row-what' }, names)),
-        h('i', { class: 'lrow-chev', 'aria-hidden': 'true' })));
-    }
-    if (d.ideas) {
-      rows.push(h('button', { type: 'button', class: 'hub-row', onclick: () => go('house/ideas') },
-        h('span', { class: 'hub-row-glyph', 'aria-hidden': 'true' }, icon('bulb')),
-        h('span', { class: 'hub-row-text' }, h('span', { class: 'hub-row-name' }, d.ideas === 1 ? T('1 new report or idea') : T('{0} new reports and ideas', d.ideas)), h('span', { class: 'hub-row-what' }, T('Open Feedback'))),
-        h('i', { class: 'lrow-chev', 'aria-hidden': 'true' })));
-    }
     const caughtUp = async (btn) => {
       btn.disabled = true;
       const at = Date.now();
       try {
         await saveMe({ houseSeen: at });
         hub.caughtUp = at;
-        hub.data = { ...hub.data, from: at }; // nothing new from here on; the next load starts at the mark
+        hub.data = { ...hub.data, seen: at }; // nothing new from here on
         rerender();
       } catch (err) { btn.disabled = false; toast(err.message); }
     };
-    return h('section', { class: `hub-sec hub-since${nothing ? ' is-quiet' : ''}`, 'aria-labelledby': 'hub-since-head' },
-      h('div', { class: 'hub-since-head' },
-        h('div', { class: 'hub-since-titles' },
-          h('h3', { class: 'hub-hello', id: 'hub-since-head' }, greeting()),
-          h('span', { class: 'hub-when' }, nothing
-            ? (hub.caughtUp && Date.now() - hub.caughtUp < 60_000 ? T('All caught up') : firstLook ? T('Nothing new in the last day') : T('Nothing new since you looked {0}', ago(from)))
-            : when)),
-        !nothing && h('button', { type: 'button', class: 'chip hub-caught', onclick: (e) => caughtUp(e.currentTarget) },
-          h('span', { class: 'hub-tick', 'aria-hidden': 'true' }), T('Caught up'))),
-      rows.length > 0 && h('div', { class: 'hub-rows' }, rows));
+    const label = firstLook ? T('In the last day') : T('Since you looked {0}', ago(seen));
+    if (nothing) {
+      const quiet = hub.caughtUp && Date.now() - hub.caughtUp < 60_000 ? T('All caught up') : firstLook ? T('Nothing new in the last day') : T('Nothing new since you looked {0}', ago(seen));
+      return [h('p', { class: 'hub-quiet' }, h('span', { class: 'hub-tick', 'aria-hidden': 'true' }), quiet)];
+    }
+    const rows = [];
+    for (const p of d.people.slice(0, 5)) {
+      rows.push(h('button', { type: 'button', class: 'hub-row', onclick: () => openPerson(p.user) },
+        people.face(p, { size: 32 }),
+        h('span', { class: 'hub-row-text' }, h('span', { class: 'hub-row-name' }, p.name), h('span', { class: 'hub-row-what' }, whatTheyDid(p))), chev()));
+    }
+    if (d.people.length > 5) rows.push(glyphRow(`+${d.people.length - 5}`, T('{0} more people', d.people.length - 5), T('See everything in Activity'), () => go('house/activity')));
+    if (d.downloads.length) {
+      const names = d.downloads.slice(0, 3).map((x) => x.title).join(', ') + (d.downloads.length > 3 ? T(' and {0} more', d.downloads.length - 3) : '');
+      rows.push(glyphRow(icon('download'), d.downloads.length === 1 ? T('1 new download') : T('{0} new downloads', d.downloads.length), names, () => go('house/downloads')));
+    }
+    if (d.ideas) rows.push(glyphRow(icon('bulb'), d.ideas === 1 ? T('1 new report or idea') : T('{0} new reports and ideas', d.ideas), T('Open Feedback'), () => go('house/ideas')));
+    return [kick(label, h('button', { type: 'button', class: 'chip hub-caught', onclick: (e) => caughtUp(e.currentTarget) },
+      h('span', { class: 'hub-tick', 'aria-hidden': 'true' }), T('Caught up'))), h('div', { class: 'hub-rows' }, rows)];
   }
 
-  // ---------- quick actions ----------
+  // Invite someone, message everyone, message someone: three equal buttons at the foot of the card.
   function actions() {
-    const chip = (label, glyph, run, cls = '') => h('button', { type: 'button', class: `chip hub-act${cls}`, onclick: run }, svgIn('hub-act-glyph', glyph), label);
     const G = {
       invite: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.6 3-5.6 6-5.6s5.4 2 6 5.6M18.5 8v6M15.5 11h6"/></svg>',
       all: '<svg viewBox="0 0 24 24"><path d="M4 10v4l3 .5L15 19V5L7 9.5zM18 9.5a3.5 3.5 0 0 1 0 5"/></svg>',
       some: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>',
     };
-    return h('div', { class: 'hub-acts', role: 'group', 'aria-label': T('Quick actions') },
-      chip(T('Invite someone'), G.invite, (e) => invite(e.currentTarget)),
-      chip(T('Message everyone'), G.all, () => compose('all')),
-      chip(T('Message someone'), G.some, () => compose('some')));
+    const act = (label, glyph, run) => h('button', { type: 'button', class: 'hub-act', onclick: run }, svgIn('hub-act-glyph', glyph), h('span', {}, label));
+    return h('div', { class: 'hub-card-foot hub-acts', role: 'group', 'aria-label': T('Quick actions') },
+      act(T('Invite someone'), G.invite, (e) => invite(e.currentTarget)),
+      act(T('Message everyone'), G.all, () => compose('all')),
+      act(T('Message someone'), G.some, () => compose('some')));
   }
+
+  // On a quiet day: who was here last (not you), so the card says something useful instead of standing empty.
+  function recentRows(n) {
+    const self = me()?.email;
+    return hub.data.people.filter((p) => p.user !== self && p.at).slice(0, n).map((p) => h('button', { type: 'button', class: 'hub-row', onclick: () => openPerson(p.user) },
+      people.face(p, { size: 32 }),
+      h('span', { class: 'hub-row-text' }, h('span', { class: 'hub-row-name' }, p.name),
+        h('span', { class: 'hub-row-what' }, Date.now() - p.at < PRESENCE_MS ? T('Here now') : T('Last here {0}', ago(p.at)))),
+      chev()));
+  }
+
+  function homeCard() {
+    const now = hub.data ? nowRows() : [];
+    const quiet = hub.data && !now.length && !digestOf(hub.data.events, { since: hub.data.seen, self: me()?.email }).people.length;
+    const recent = quiet ? recentRows(4) : [];
+    return h('section', { class: 'hub-card hub-home', 'aria-labelledby': 'hub-home-head' },
+      h('div', { class: 'hub-card-head' },
+        h('div', { class: 'hub-card-titles' },
+          h('h3', { class: 'hub-card-title', id: 'hub-home-head' }, greeting()),
+          h('span', { class: 'hub-card-sub' }, todayLine()))),
+      now.length > 0 && h('div', { class: 'hub-block' }, kick(T('On now')), h('div', { class: 'hub-rows' }, now)),
+      hub.data && h('div', { class: 'hub-block hub-since' }, ...sinceBlock()),
+      recent.length > 0 && h('div', { class: 'hub-block' }, kick(T('Recently here')), h('div', { class: 'hub-rows' }, recent)),
+      actions());
+  }
+
 
   // ---------- tools, arranged ----------
   // tools: [{ key, ... }] in the default order. Returns { shown, tucked } after the owner's order and tucks.
@@ -314,5 +342,5 @@ export function createHouseHub({ h, api, toast, people, icon, me, saveMe, rerend
     return h('section', { class: 'hub-sec hub-tools', 'aria-labelledby': 'hub-tools-head' }, head, grid);
   }
 
-  return { load, toolLine, nowStrip, digestCard, actions, toolsSection, arranging: () => hub.arranging, hereNow };
+  return { load, toolLine, homeCard, toolsSection, arranging: () => hub.arranging, hereNow };
 }

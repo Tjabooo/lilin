@@ -51,6 +51,9 @@ export default {
   "{0} of {1} Mbit/s up": "{0} av {1} Mbit/s upp",
   "{0} up": "{0} upp",
   "battery {0} %": "batteri {0} %",
+  "Here now": "Här nu",
+  "Last here {0}": "Senast här {0}",
+  "Recently here": "Nyligen här",
   // You → Privacy
   "Show your recent history on your profile and in Friends, and share your episode progress with friends.": "Visa din senaste historik på din profil och i Vänner, och dela dina avsnittsframsteg med vänner.",
   "Show what you’re watching or reading in Friends → Right now. Listed rooms have their own setting.": "Visa vad du tittar på eller läser i Vänner → Just nu. Listade rum har en egen inställning.",

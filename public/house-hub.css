@@ -2,91 +2,90 @@
    these is in phase.css ("House hub"). */
 .hub-sec { margin: 0 0 var(--s5, 24px); }
 
-/* the hub's layout: one column on phones; on wide screens the machines get a column of their own on the right */
-@media (min-width: 1100px) {
-  .hub-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); grid-template-areas: "now mach" "since mach" "acts mach" "tools mach";
-    grid-template-rows: auto auto auto 1fr; column-gap: 28px; align-items: start; }
-  .hub-grid > .hub-now-sec { grid-area: now; }
-  .hub-grid > .hub-since { grid-area: since; }
-  .hub-grid > .hub-acts { grid-area: acts; }
+/* ---------- layout ----------
+   Phones: the house card, the tools, the machines card, one under the other.
+   Wide screens: the house card and the machines card side by side at the same height (their feet line up), the tools
+   across the full width underneath, four to a row. */
+.hub-grid { display: grid; gap: 16px; }
+.hub-grid > * { min-width: 0; margin-bottom: 0; }
+.hub-grid > .hub-tools { margin-top: 8px; }
+@media (min-width: 1000px) {
+  .hub-grid { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); grid-template-areas: "home mach" "tools tools"; align-items: stretch; }
+  .hub-grid > .hub-home { grid-area: home; }
+  .hub-grid > .hub-mach { grid-area: mach; }
   .hub-grid > .hub-tools { grid-area: tools; }
-  .hub-grid > .hub-mach { grid-area: mach; position: sticky; top: calc(var(--safe-top, 0px) + var(--head-h, 64px) + var(--s5, 24px)); } /* stays in view beside the tools */
-  .hub-grid > .hub-mach > .hub-head, .mx-share > .load-head:first-child { align-items: flex-start; }
+  #house-body .hub-tools .tool-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #house-body .hub-tools .tool-grid > .tool { min-height: 112px; }
 }
-
-/* Machines at a glance (the hub): one line per part of the house, all opening House → Machines */
-.hub-open { gap: 8px; }
-.hub-open .lrow-chev { width: 7px; height: 7px; margin: 0 2px 0 0; }
-.hub-mrows { display: grid; overflow: hidden; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-lg, 14px); }
-.hub-mrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; min-height: 52px; margin: 0; padding: 10px 14px;
-  border: 0; border-top: 1px solid var(--hairline); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.hub-mrow:first-child { border-top: 0; }
-@media (hover: hover) { .hub-mrow:hover { background: var(--surface-2); } }
-.hub-mrow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
-.hub-mrow-name { font: 650 14px/1.25 var(--body); color: var(--text); }
-.hub-mrow-line { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 1.35; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.hub-mrow .meter { grid-column: 2; margin-top: 4px; }
-.hub-mrow .activity-dot { grid-row: 1; align-self: center; }
 .hub-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
 .hub-head > .set-head { flex: 1 1 auto; min-width: 0; margin: 0; }
 .hub-head > .chip { flex: none; }
 .hub-note { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
 
-/* On now: one card per person, a swipe row on phones */
-.hub-now-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
-.hub-now { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 72px; margin: 0; padding: 12px 14px 14px;
-  overflow: hidden; text-align: left; color: inherit; font: inherit; cursor: pointer; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-lg, 14px);
-  transition: background-color var(--d-1, .15s); -webkit-tap-highlight-color: transparent; }
-@media (hover: hover) { .hub-now:hover { background: var(--surface-2); } }
-.hub-now:focus-visible { outline: none; box-shadow: var(--ring); }
-.hub-now-text { display: grid; gap: 2px; min-width: 0; }
-.hub-now-name { display: flex; align-items: center; gap: 7px; font: 600 12px/1.2 var(--body); color: var(--text-2); }
-.hub-now-name::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent);
-  animation: hub-breathe 2.4s ease-in-out infinite; }
-.hub-now.is-paused .hub-now-name::before { background: var(--text-3); box-shadow: none; animation: none; }
-@keyframes hub-breathe { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--ok) 6%, transparent); } }
-.hub-now-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 15px/1.3 var(--body); color: var(--text); }
-.hub-now-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-2); }
-.hub-now-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--hairline); }
-.hub-now-bar i { display: block; height: 100%; background: var(--bulb); }
-@media (max-width: 599px) {
-  .hub-now-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(86%, 320px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
-    margin: 0 calc(-1 * var(--gutter, 16px)); padding: 0 var(--gutter, 16px); scroll-padding: 0 var(--gutter, 16px); }
-  .hub-now-row::-webkit-scrollbar { display: none; }
-  .hub-now { scroll-snap-align: start; }
-  .hub-now-row:has(> :only-child) { grid-auto-columns: 100%; }
-}
+/* ---------- cards: a head (title + one line), blocks of rows, a foot of buttons ---------- */
+.hub-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-lg, 14px); }
+.hub-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; }
+.hub-card-titles { display: grid; gap: 5px; min-width: 0; }
+.hub-card-title { margin: 0; font: 700 clamp(19px, 16px + .8vw, 23px)/1.15 var(--display); letter-spacing: -.01em; color: var(--text); }
+.hub-card-sub { font-size: 13px; line-height: 1.35; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hub-card.has-issues .hub-card-sub { color: var(--alert); }
+.hub-block { padding: 0 20px 14px; }
+.hub-kick { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; font: 700 10.5px/1.2 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-2); }
+.hub-kick .chip { min-height: 32px; padding-inline: 12px; font-size: 13px; letter-spacing: 0; text-transform: none; }
+.hub-quiet { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 0 2px; border-top: 1px solid var(--hairline); font-size: 13.5px; color: var(--text-2); }
+.hub-tick { flex: none; width: 10px; height: 6px; margin: -3px 2px 0 0; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.hub-quiet .hub-tick { color: var(--ok); }
+.hub-card-foot { margin-top: auto; border-top: 1px solid var(--hairline); }
 
-/* Since you looked */
-.hub-since { padding: 16px 16px 6px; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-lg, 14px); }
-.hub-since.is-quiet { padding-bottom: 16px; }
-.hub-since-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.hub-since-titles { display: grid; gap: 3px; min-width: 0; }
-.hub-hello { margin: 0; font: 700 clamp(19px, 16px + .8vw, 23px)/1.15 var(--display); letter-spacing: -.01em; color: var(--text); }
-.hub-when { font-size: 13px; color: var(--text-2); }
-.hub-caught { flex: none; }
-.hub-tick { width: 10px; height: 6px; margin: -3px 2px 0 0; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
-.hub-rows { display: grid; margin-top: 10px; }
-.hub-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 56px; margin: 0; padding: 9px 0; border: 0;
+/* rows (on now, since you looked) */
+.hub-rows { display: grid; }
+.hub-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 58px; margin: 0; padding: 10px 0; border: 0;
   border-top: 1px solid var(--hairline); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) { .hub-row:hover .hub-row-name { color: var(--bulb); } }
 .hub-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
-.hub-row-text { display: grid; gap: 2px; min-width: 0; }
-.hub-row-name { font: 650 14px/1.3 var(--body); color: var(--text); transition: color var(--d-1, .15s); }
+.hub-row-text { display: grid; gap: 3px; min-width: 0; }
+.hub-row-name { display: flex; align-items: center; gap: 8px; min-width: 0; font: 650 14px/1.3 var(--body); color: var(--text); transition: color var(--d-1, .15s); }
 .hub-row-what { font-size: 13px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.hub-row-glyph { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); font: 700 11px/1 var(--body); }
+.hub-row-glyph { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); font: 700 11px/1 var(--body); }
 .hub-row-glyph svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hub-now-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--text); }
+.hub-live { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); animation: hub-breathe 2.4s ease-in-out infinite; }
+.hub-now.is-paused .hub-live { background: var(--text-3); box-shadow: none; animation: none; }
+@keyframes hub-breathe { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--ok) 6%, transparent); } }
+.hub-now-bar { display: block; height: 3px; max-width: 240px; margin-top: 4px; background: var(--hairline-2, var(--hairline)); }
+.hub-now-bar i { display: block; height: 100%; background: var(--bulb); }
 
-/* quick actions */
-.hub-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 var(--s5, 24px); }
-.hub-act { gap: 8px; }
-.hub-act-glyph { display: grid; }
-.hub-act-glyph svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* quick actions: three equal buttons in the house card's foot */
+.hub-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hub-act { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 54px; margin: 0; padding: 10px 8px; border: 0; border-left: 1px solid var(--hairline);
+  background: none; color: var(--text); font: 600 13.5px/1.2 var(--body); text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color var(--d-1, .15s); }
+.hub-act:first-child { border-left: 0; }
+@media (hover: hover) { .hub-act:hover { background: var(--surface-2); } }
+.hub-act:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
+.hub-act-glyph { display: grid; color: var(--text-2); }
+.hub-act-glyph svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 599px) { .hub-act { flex-direction: column; gap: 7px; min-height: 66px; padding: 12px 6px; font-size: 12.5px; } }
+
+/* the machines card: one line per part of the house, its foot opens House → Machines */
+.hub-mrows { display: grid; }
+.hub-mrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 12px; min-height: 54px; margin: 0; padding: 9px 20px;
+  border: 0; border-top: 1px solid var(--hairline); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) { .hub-mrow:hover { background: var(--surface-2); } }
+.hub-mrow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
+.hub-mrow-name { font: 650 14px/1.25 var(--body); color: var(--text); }
+.hub-mrow-line { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 1.35; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hub-mrow .meter { grid-column: 2; margin-top: 5px; }
+.hub-mrow .activity-dot { grid-row: 1; align-self: center; }
+.hub-foot-btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 54px; margin: 0; padding: 10px 20px; border: 0;
+  background: none; color: var(--text); font: 600 13.5px/1.2 var(--body); text-align: left; cursor: pointer; transition: background-color var(--d-1, .15s); }
+@media (hover: hover) { .hub-foot-btn:hover { background: var(--surface-2); } }
+.hub-foot-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
+
 @media (max-width: 599px) {
-  .hub-acts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-left: calc(-1 * var(--gutter, 16px)); margin-right: calc(-1 * var(--gutter, 16px));
-    padding: 2px var(--gutter, 16px); }
-  .hub-acts::-webkit-scrollbar { display: none; }
-  .hub-act { flex: none; white-space: nowrap; }
+  .hub-card-head { padding: 16px 16px 10px; }
+  .hub-block { padding: 0 16px 12px; }
+  .hub-mrow { padding-inline: 16px; }
+  .hub-foot-btn { padding-inline: 16px; }
 }
 
 /* tools: More tools, and Arrange */
@@ -113,7 +112,7 @@
 /* empty lines inside House cards: a quiet note, not body text */
 #view-house .house-card .house-empty { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
 
-@media (prefers-reduced-motion: reduce) { .hub-now-name::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hub-live { animation: none; } }
 
 /* Feedback's status filters wrap on phones instead of running off the edge ("Not now" was cut in half) */
 @media (max-width: 520px) { .idea-filters { flex-wrap: wrap; overflow-x: visible; } }

@@ -13406,8 +13406,16 @@ async function loadHouse() {
   if (sub === 'ideas') { await loadIdeas(); return; }
   if (sub === 'rules') return;
   const [r, l] = await Promise.allSettled([api('/api/house'), api(`/api/house/load?hours=${state.houseHours || 1}`)]);
-  if (r.status === 'fulfilled') { state.house = r.value; state.houseError = null; } else state.houseError = r.reason.message;
+  if (r.status === 'fulfilled') { state.house = unescapeUnits(r.value); state.houseError = null; } else state.houseError = r.reason.message;
   state.houseLoad = l.status === 'fulfilled' ? l.value : null;
+}
+
+// systemd writes "-" inside a unit name as \x2d (mnt-magi\x2dclips.mount): House shows the plain name.
+function unescapeUnits(report) {
+  const plain = (t) => String(t).replace(/\\x([0-9a-fA-F]{2})/g, (m, hex) => String.fromCharCode(parseInt(hex, 16)));
+  if (!report) return report;
+  return { ...report, issues: (report.issues || []).map(plain),
+    machines: (report.machines || []).map((m) => ({ ...m, issues: (m.issues || []).map(plain), failed: (m.failed || []).map(plain) })) };
 }
 
 // ---------- house → storage: what each person downloaded, and what the server got by itself ----------
@@ -13765,16 +13773,14 @@ function renderHouseHub(body) {
     h('span', { class: 'tool-top', 'aria-hidden': 'true' }, document.documentElement.dataset.skin === 'phase' && h('span', { class: 'tool-ix' }, String(i + 1).padStart(2, '0')), houseGlyph(key)),
     h('span', { class: 'set-label' }, label), h('span', { class: 'set-hint' }, line || lines[route]),
     (count ?? counts[route]) ? h('b', { class: 'tab-badge' }, String(count ?? counts[route])) : null);
-  // Phones: one column (on now, since you looked, quick actions, tools, machines). Wide screens: the same on the left
-  // and the machines at a glance as a column of their own on the right (house-hub.css).
+  // Phones: one column (the house card, tools, machines). Wide screens: the house card and the machines card side by
+  // side at the same height, the tools across underneath (house-hub.css).
   body.replaceChildren(...[
     houseReadout(),
     needs.length > 0 && h('section', { class: 'house-needs', 'aria-labelledby': 'house-needs-head' }, h('h3', { class: 'set-head', id: 'house-needs-head' }, T('Needs you')),
       h('div', { class: 'set-stack' }, needs.map((n) => navRow(n)))),
     h('div', { class: 'hub-grid' }, ...[
-      houseHub.nowStrip(),
-      houseHub.digestCard(),
-      houseHub.actions(),
+      houseHub.homeCard(),
       houseHub.toolsSection(tools, tile, houseGlyph),
       machinesGlance()].filter(Boolean))].filter(Boolean));
   // On now, Since you looked and the live tile lines read Activity (every 30 s at most while the hub is open).
@@ -13889,18 +13895,20 @@ function machinesContent() {
   return [h('div', { class: 'mx-cols' }, h('div', { class: 'mx-col' }, ...out), h('div', { class: 'mx-col mx-share' }, ...share))];
 }
 
-// The hub's machines at a glance: one line each for the server, the torrent VPN, sharing and every machine, with a
-// lamp. Everything opens House → Machines, where the full readings, charts and power buttons are.
+// The hub's machines at a glance, as a card: one line each for the server, the torrent VPN, sharing and every machine,
+// with a lamp. Everything opens House → Machines, where the full readings, charts and power buttons are.
 function machinesGlance() {
   const r = state.house;
   const L = state.houseLoad;
   const open = () => setView('house/machines');
-  const head = h('div', { class: 'hub-head' },
-    h('h3', { class: 'set-head', id: 'hub-mach-head' }, T('Machines')),
-    h('button', { type: 'button', class: 'chip hub-open', onclick: open }, T('Open'), h('i', { class: 'lrow-chev', 'aria-hidden': 'true' })));
-  const wrap = (...kids) => h('section', { class: 'hub-sec hub-mach', 'aria-labelledby': 'hub-mach-head' }, head, ...kids);
-  if (state.houseError) return wrap(h('p', { class: 'hub-note' }, T('Couldn’t check the house')));
-  if (!r) return wrap(h('p', { class: 'hub-note' }, T('Checking…')));
+  const bad = r?.issues?.length || 0;
+  const card = (sub, ...kids) => h('section', { class: `hub-card hub-mach${bad ? ' has-issues' : ''}`, 'aria-labelledby': 'hub-mach-head' },
+    h('div', { class: 'hub-card-head' },
+      h('div', { class: 'hub-card-titles' }, h('h3', { class: 'hub-card-title', id: 'hub-mach-head' }, T('Machines')), h('span', { class: 'hub-card-sub' }, sub))),
+    ...kids,
+    h('div', { class: 'hub-card-foot' }, h('button', { type: 'button', class: 'hub-foot-btn', onclick: open }, h('span', {}, T('Open Machines')), h('i', { class: 'lrow-chev', 'aria-hidden': 'true' }))));
+  if (state.houseError) return card(T('Couldn’t check the house'));
+  if (!r) return card(T('Checking…'));
   const row = (lamp, name, line, extra = null) => h('button', { type: 'button', class: 'hub-mrow', onclick: open },
     h('span', { class: `activity-dot${lamp === 'on' ? ' is-on' : lamp === 'bad' ? ' is-bad' : ''}`, 'aria-hidden': 'true' }),
     h('span', { class: 'hub-mrow-name' }, name),
@@ -13914,7 +13922,7 @@ function machinesGlance() {
     [upFor(sv.uptime), sv.cpu != null && T('CPU {0} %', sv.cpu), drive && T('{0} free', fmtBytes(drive.size - drive.used))].filter(Boolean).join(' · '),
     drive && meter(drive.used, drive.size)));
   if (sv.vpn) rows.push(row(!sv.vpn.ok ? 'bad' : sv.vpn.tunnel === 'up' ? 'on' : '', T('Torrent VPN'),
-    sv.vpn.tunnel === 'up' ? T('Tunnel up · {0}', sv.vpn.city || sv.vpn.relay || T('checking exit')) : T('Tunnel DOWN · torrents fenced in by the kill switch')));
+    sv.vpn.tunnel === 'up' ? (sv.vpn.city || relayCity(sv.vpn.relay) ? T('Tunnel up · {0}', sv.vpn.city || relayCity(sv.vpn.relay)) : T('Tunnel up')) : T('Tunnel DOWN · torrents fenced in by the kill switch')));
   if (L) {
     const up = (L.internet?.streams || 0) + (L.internet?.torrents || 0);
     const streams = (L.streams || []).length, jobs = (L.jobs || []).length;
@@ -13926,7 +13934,7 @@ function machinesGlance() {
   for (const m of r.machines) {
     rows.push(row(m.away ? '' : m.issues.length ? 'bad' : 'on', m.host, m.away
       ? T('away · last seen {0}', ago(m.at))
-      : [m.kind, m.issues[0] || (m.updates ? T('{0} updates', m.updates) : m.updates === 0 && T('up to date')),
+      : [m.kind, stripHost(m.issues[0], m.host) || (m.updates ? T('{0} updates', m.updates) : m.updates === 0 && T('up to date')),
         m.battery && T('battery {0} %', m.battery.pct)].filter(Boolean).join(' · ')));
   }
   // Dual-boot machines that are off (or in Windows) don't report: they still get a line.
@@ -13934,8 +13942,13 @@ function machinesGlance() {
     if (r.machines.some((m) => m.host === pw.host)) continue;
     rows.push(row(pw.on ? 'on' : '', pw.host, pw.on ? T('On · {0}', pw.os || 'Linux') : T('Off, or in Windows')));
   }
-  return wrap(h('div', { class: 'hub-mrows' }, rows));
+  const sub = bad ? (bad === 1 ? T('1 thing needs a look') : T('{0} things need a look', bad)) : T('Everything’s fine · checked {0}', clock(r.checkedAt));
+  return card(sub, h('div', { class: 'hub-mrows' }, rows));
 }
+// "magi: failed services …" on magi's own line: the name is already there.
+const stripHost = (line, host) => (line && line.startsWith(`${host}: `) ? line.slice(host.length + 2) : line);
+// A VPN relay's city for one line: "AirVPN_SE-Stockholm_Formosa_UDP-1637-Entry3" → "Stockholm" (null when it can't tell).
+const relayCity = (relay) => /(?:^|[_\s-])[A-Z]{2}-([A-Z][a-z]+(?:[A-Z][a-z]+)?)/.exec(String(relay || ''))?.[1] || null;
 
 // VPN: the server's torrent tunnel (only qBittorrent uses it) and the Mullvad app on each machine.
 // One row each: up/down dot, where it exits, then leaks, drops and watchdog problems underneath.
