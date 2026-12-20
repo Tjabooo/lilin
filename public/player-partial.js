@@ -332,12 +332,16 @@ export async function playPartial(session, ctx) {
 
   // The download has to bring the start (and end) of the file first.
   let opened;
+  ctx.milestone?.('open');
   ctx.showNote(T('Getting the start of the video from the download…'));
   try {
     for (;;) {
       const party = room();
       opened = await api(party ? `${party.base}/play-link?clientId=${encodeURIComponent(party.clientId)}` : `/api/part/open?${query}`, { signal });
       if (!ctx.isCurrent(session)) return;
+      if (opened.status?.inOrder > 0) ctx.milestone?.('bytes');
+      if (opened.status?.probed) ctx.milestone?.('probe');
+      if (opened.ready) ctx.milestone?.('lead');
       paintStatus(opened.status);
       ctx.starting?.(opened.status, opened.ready); // Getting it ready (getting-ready.js) words it while it's up
       if (opened.ready) break;
@@ -374,7 +378,10 @@ export async function playPartial(session, ctx) {
       const hls = new Hls(HLS_CONFIG);
       session.hlsPlayer = hls;
       let rounds = 0, settled = false;
-      hls.on(Hls.Events.FRAG_LOADED, () => { rounds = 0; });
+      hls.on(Hls.Events.FRAG_LOADED, (_, data) => {
+        rounds = 0;
+        if (session.hlsPlayer === hls && Number.isInteger(data?.frag?.sn)) ctx.milestone?.('fragment');
+      });
       hls.on(Hls.Events.ERROR, async (_, data) => {
         if (settled || !ctx.isCurrent(session) || session.hlsPlayer !== hls) return;
         const network = data.type === Hls.ErrorTypes.NETWORK_ERROR;

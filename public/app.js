@@ -9701,6 +9701,7 @@ async function loadPlayerMedia(f, opts = {}) {
       setSpinner,
       showNote: (text) => { if (gettingReady.active()) return; const note = $('#player-note'); note.textContent = text; note.hidden = false; },
       hideNote: () => { $('#player-note').hidden = true; },
+      milestone: (key) => playbackPulse.milestone(session, key),
       starting: (status, ready) => {
         if (!gettingReady.active()) return;
         gettingReady.update(ready ? { phase: 'opening' } : { phase: 'starting', startProgress: status?.startProgress, startEta: status?.startEta });

@@ -33,6 +33,19 @@ const KINDS = ['lib', 'dl', 'part'];
 const whole = (v, max) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(max, Math.round(n)) : 0; };
 const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
+// Keep only known relative timings and stream types. Never persist free-form
+// client data, URLs or player error text alongside the metrics.
+function startupOf(raw) {
+  const data = raw.startup;
+  if (!data || typeof data !== 'object') return null;
+  if (raw.kind !== 'part') return raw.src === 'stream' && ['copy', 'hd'].includes(data.stream) ? { stream: data.stream } : null;
+  const times = {};
+  for (const key of ['open', 'bytes', 'probe', 'lead', 'fragment']) {
+    if (Number.isFinite(data[key]) && data[key] >= 0) times[key] = whole(data[key], 30 * MIN);
+  }
+  return Object.keys(times).length ? times : null;
+}
+
 // One record from the player, with everything outside what a record can honestly hold cut away. null: not a record.
 // `at` is worked out from how long ago the player says the sitting began, so a phone with a wrong clock still lands
 // at the right time.
@@ -59,6 +72,7 @@ export function cleanBeacon(raw, now = Date.now()) {
     source: cast ? 'cast' : raw.kind === 'part' ? 'partial' : raw.src === 'stream' ? 'stream' : 'direct',
     served: text(raw.served, 300).replace(/^.*[\\/]/, ''),
     height: whole(raw.h, 4320) || null,
+    startup: startupOf(raw),
     startMs: started ? whole(raw.start, 30 * MIN) : null,
     waitedMs: started ? 0 : whole(raw.waited, 30 * MIN),
     stalls, stallMs,

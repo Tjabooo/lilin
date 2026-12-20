@@ -638,3 +638,41 @@ test('disk forecast starts a new trend after a drive change, even if a previous 
   assert.deepEqual(disks.forecast(switched, NOW, 915 * GB), { state: 'learning' });
   assert.equal(switched.length, 122, 'the input history is preserved');
 });
+
+test('Play Now measures each milestone once on the same foreground clock and stores only numerical observations', async () => {
+  const { req, rows, titleOf } = setup();
+  const video = Object.assign(new EventTarget(), { paused: false });
+  globalThis.document = Object.assign(new EventTarget(), { hidden: false });
+  globalThis.window = new EventTarget();
+  let now = 0, saved;
+  const rec = createPlaybackPulse({ video, facts: s => s, post: body => { saved = structuredClone(body); },
+    clock: () => now, wall: () => NOW + now });
+  const session = { kind: 'part', id: 'fixture', about: { title: 'Fixture' } };
+  rec.opening();
+  now = 700; rec.begin(session); rec.milestone(session, 'open');
+  now = 1250; rec.milestone(session, 'bytes');
+  now = 1300; document.hidden = true; document.dispatchEvent(new Event('visibilitychange'));
+  now = 6300; document.hidden = false; document.dispatchEvent(new Event('visibilitychange'));
+  now = 7000; rec.milestone(session, 'probe'); rec.milestone(session, 'bytes');
+  now = 7100; rec.milestone({}, 'lead');
+  now = 9200; rec.milestone(session, 'lead');
+  now = 9600; rec.milestone(session, 'fragment');
+  now = 9700; video.dispatchEvent(new Event('playing'));
+  now = 10000; rec.milestone(session, 'fragment'); video.dispatchEvent(new Event('pause'));
+  assert.equal(saved.sessions[0].start, 4700);
+  const expected = { open: 700, bytes: 1250, probe: 2000, lead: 4200, fragment: 4600 };
+  assert.deepEqual(saved.sessions[0].startup, expected);
+  saved.sessions[0].startup.extra = 'ignored';
+  const request = req('');
+  await pulse.accept(request, saved, { titleOf, userId: 1, now: NOW });
+  assert.deepEqual(JSON.parse(rows()[0].startup), expected);
+  assert.deepEqual(cleanBeacon(beacon({ kind: 'part', startup: { open: 0, bytes: -1, probe: 'bad', lead: 1e12 } })).startup, { open: 0, lead: 1800000 });
+  assert.equal(cleanBeacon(beacon({ src: 'stream', startup: { stream: 'unknown' } })).startup, null);
+  const ordinary = { kind: 'lib', id: 'other', quality: 'copy' };
+  rec.begin(ordinary);
+  video.dispatchEvent(new Event('playing'));
+  ordinary.quality = 'hd';
+  video.dispatchEvent(new Event('playing'));
+  video.dispatchEvent(new Event('pause'));
+  assert.deepEqual(cleanBeacon(saved.sessions[0]).startup, { stream: 'copy' });
+});

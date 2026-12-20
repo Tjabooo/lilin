@@ -58,6 +58,9 @@ export function initPulse({ nameForUser = null, avatarForUser = null, idForUser 
     );
     CREATE INDEX IF NOT EXISTS playback_health_started ON playback_health(started);
   `);
+  if (!db().prepare('PRAGMA table_info(playback_health)').all().some(col => col.name === 'startup')) {
+    db().exec('ALTER TABLE playback_health ADD COLUMN startup TEXT');
+  }
 }
 
 // The same identity Activity logs under (activity.js): the signed-in email, or the home network's shared account.
@@ -85,13 +88,13 @@ export async function accept(req, body, { userId = null, titleOf, fileOf = null,
   const existing = db().prepare('SELECT user, seq, title, started, stalls FROM playback_health WHERE sid = ?');
   let quota = PER_DAY - db().prepare('SELECT COUNT(*) AS n FROM playback_health WHERE started >= ? AND user = ?').get(now - DAY, who).n;
   const put = db().prepare(`INSERT INTO playback_health (sid, seq, user, user_id, started, updated, title, title_key, device, browser, away, source, height,
-      start_ms, waited_ms, stalls, stall_ms, longest_ms, errors, code, fatal, recovered, played, fit, mbps, room, live, done)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      start_ms, waited_ms, stalls, stall_ms, longest_ms, errors, code, fatal, recovered, played, fit, mbps, room, live, done, startup)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(sid) DO UPDATE SET seq = excluded.seq, updated = excluded.updated, title_key = COALESCE(excluded.title_key, title_key), away = excluded.away,
       source = excluded.source, height = COALESCE(excluded.height, height), start_ms = excluded.start_ms, waited_ms = excluded.waited_ms, stalls = excluded.stalls,
       stall_ms = excluded.stall_ms, longest_ms = excluded.longest_ms, errors = excluded.errors, code = excluded.code, fatal = excluded.fatal,
       recovered = excluded.recovered, played = excluded.played, fit = excluded.fit, mbps = COALESCE(excluded.mbps, mbps), room = excluded.room, live = excluded.live,
-      done = excluded.done`);
+      done = excluded.done, startup = COALESCE(excluded.startup, startup)`);
   let written = 0;
   for (const raw of list) {
     const s = cleanBeacon(raw, now);
@@ -111,7 +114,7 @@ export async function accept(req, body, { userId = null, titleOf, fileOf = null,
     }
     put.run(s.sid, s.seq, who, userId, old?.started ?? s.at, now, String(title).slice(0, 300), s.key, deviceClass(ua, s.touch), browserName(ua), away, source, s.height,
       s.startMs, s.waitedMs, s.stalls, s.stallMs, s.longestMs, s.errors, s.code, s.fatal ? 1 : 0, s.recovered, s.played, s.fit ? 1 : 0, s.mbps,
-      s.room ? 1 : 0, s.live ? 1 : 0, s.done ? 1 : 0);
+      s.room ? 1 : 0, s.live ? 1 : 0, s.done ? 1 : 0, s.startup ? JSON.stringify(s.startup) : null);
     written++;
     if (!s.done && s.stalls > (old?.stalls ?? 0)) stalledAt = now;
   }

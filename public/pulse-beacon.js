@@ -139,6 +139,7 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
     return {
       sid: r.sid, seq: ++r.seq, age: Math.max(0, Math.round(wall() - r.openedWall)),
       kind: f.kind, id: f.id, about: f.about, src: sourceKind({ kind: f.kind, quality: f.quality, cast: r.cast }), served: f.served || undefined,
+      startup: r.startup,
       h: r.height || undefined, ...snap, fit: Boolean(f.fit) || undefined, mbps: knownMbps() ?? undefined,
       room: Boolean(f.room) || undefined, live: Boolean(f.live) || undefined,
       touch: navigator.maxTouchPoints > 1 || undefined, done: done || undefined,
@@ -191,6 +192,13 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
     rec = { sid: randomId(), seq: 0, key, session, facts: f, t: createTracker(opened), openedWall: wall() - (t - opened),
       height: 0, cast: Boolean(f.cast), left: false, snap: null, sent: null, sentPlayed: 0, timer: null };
   }
+  // Elapsed foreground time at each first observation. These are milestones, not
+  // additive durations. Probing and downloading overlap and can start before Play.
+  function milestone(session, key) {
+    if (!rec || rec.left || rec.session !== session || rec.facts.kind !== 'part' || rec.t.state.startMs != null) return;
+    rec.startup ??= {};
+    rec.startup[key] ??= rec.t.snapshot(clock()).waited;
+  }
   function leave(session) {
     if (!rec || rec.session !== session || rec.left) return;
     const t = clock();
@@ -211,7 +219,15 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
   on('play', (t, at) => t.play(at));
   // A stall just ended: tell the server now (not at the next pause), so background work makes room for this video.
   const sentStalls = () => Number(String(rec?.sent || '').split('|')[1]) || 0;
-  on('playing', (t, at) => { t.playing(at); capture(rec); if (t.snapshot(at).stalls > sentStalls()) flush(); });
+  on('playing', (t, at) => {
+    const first = t.state.startMs == null;
+    t.playing(at);
+    capture(rec);
+    if (first && rec.facts.kind !== 'part' && ['copy', 'hd'].includes(rec.facts.quality)) {
+      rec.startup = { stream: rec.facts.quality };
+    }
+    if (t.snapshot(at).stalls > sentStalls()) flush();
+  });
   on('waiting', (t, at) => t.waiting(at, { seeking: video.seeking, paused: video.paused }));
   on('seeking', (t, at) => t.seek(at));
   on('seeked', (t, at) => t.seek(at));
@@ -228,5 +244,5 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
   });
   window.addEventListener('pagehide', goingAway);
 
-  return { opening, begin, leave, failed };
+  return { opening, begin, leave, failed, milestone };
 }
