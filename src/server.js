@@ -4314,13 +4314,17 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     const film = shows.filmDownload(c.hash), show = shows.showDownload(c.hash);
     if (film) shows.rememberFilmDownload(spare.hash, film);
     if (show) shows.rememberShowDownload(spare.hash, show, torrentIdentity(neu.name));
-    smart.raceSwapped(c.hash, spare.hash, { name: neu.name, link: spare.link, ref: spare.ref, uploader: spare.uploader, slow: why !== 'fake' });
+    // 'keeps up': a sharper pick (4K) that couldn't feed the picture gave way to a lighter copy that plays now; the sharp
+    // one isn't slow or bad, it just can't play while it downloads, so it keeps coming in the background (below).
+    const sharpBehind = why === 'keeps up' && Boolean(old) && ['2160p', '1440p'].includes(parseName(old.name, { file: false }).quality);
+    smart.raceSwapped(c.hash, spare.hash, { name: neu.name, link: spare.link, ref: spare.ref, uploader: spare.uploader, slow: why !== 'fake' && !sharpBehind });
     const order = episodeOrder.get(c.hash);
     if (order) orderEpisodes(spare.hash, order.key, order.season);
     if (/^(paused|stopped)/.test(neu.state || '')) await setPaused(spare.hash, false);
     if (c.fileIndex != null && spare.fileIndex != null) partMemory.setAlias(`${c.hash}-${c.fileIndex}`, `${spare.hash}-${spare.fileIndex}`);
-    // The old pick goes, unless someone else wants it too.
-    if (old) {
+    // The old pick goes, unless someone else wants it too, or it's the sharper copy following in the background.
+    if (sharpBehind) console.log(`[cold] ${c.title || c.name}: ${old.name} keeps downloading in the background; it becomes another version once it's here`);
+    else if (old) {
       const others = accounts.torrentWanters(c.hash).filter((id) => id !== user.id);
       accounts.leaveTorrent(c.hash, user.id);
       if (!others.length) await removeDownloadWithFiles(old).catch((e) => console.warn(`[cold] couldn’t remove ${old.name}: ${e.message}`));
@@ -4352,7 +4356,11 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     if (c.pack && user?.canDownload && show?.id && c.season != null && c.episode != null) await followPack(c, user, show).catch((e) => console.warn(`[cold] ${c.title || c.name}: ${e.message}`));
     if (!user || !show?.id || c.season == null || c.episode == null || !user.canDownload) return;
     const episodes = Array.from({ length: FOLLOW_EPISODES }, (_, i) => c.episode + 1 + i);
-    await startSmartFor(user, { type: 'tv', tmdbId: show.id, season: c.season, episodes, range: true },
+    // A first watch that got 4K (a sharp screen asked for it): the next episodes come in the same quality, not the
+    // background 1080p (12-20: a 4K viewer's E04-E06 came as a 1080p pack, and the player took its E03 as well).
+    const pickQuality = parseName(c.name, { file: false }).quality;
+    const sharp = ['2160p', '1440p'].includes(pickQuality) ? { screen: 'uhd', prefer: pickQuality } : {};
+    await startSmartFor(user, { type: 'tv', tmdbId: show.id, season: c.season, episodes, range: true, ...sharp },
       { background: true, onAdded: addFollowUp });
     console.log(`[cold] ${show.name || c.title} S${String(c.season).padStart(2, '0')}: the episodes after ${c.episode} are on their way too`);
   },

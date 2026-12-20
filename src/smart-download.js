@@ -308,6 +308,13 @@ function nextPicks(pool, pick, choosePick, n = 2) {
     out.push(next);
     left = left.filter((r) => !same(r, next));
   }
+  // A 4K (or 1440p) pick keeps one 1080p-or-lighter spare: the copy that can play now if the sharp one can't keep up
+  // (cold-start.js tries it first then, and the 4K follows in the background).
+  const sharp = (r) => ['2160p', '1440p'].includes(r?.quality);
+  if (sharp(pick) && !out.some((r) => !sharp(r))) {
+    const light = choosePick(left.filter((r) => r.quality && !sharp(r))).pick;
+    if (light) { if (out.length >= n) out.pop(); out.push(light); }
+  }
   return out;
 }
 // Someone is about to watch what was just added (not a background job, not someone else's download): watch-ready

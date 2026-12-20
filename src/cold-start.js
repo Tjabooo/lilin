@@ -51,6 +51,10 @@ export function stuckEdge(layout, states, edge, since, now = Date.now()) {
   return ahead >= STUCK_AHEAD;
 }
 const SMOOTH = 0.3;                    // speed smoothing (new sample's weight)
+const FAR_BEHIND = 0.7;                // a sharper-than-1080p pick this far under its bitrate tries a lighter spare first
+// Above 1080p (by its release name): a pick that may give way to a lighter copy that plays now.
+const aboveHd = (name) => /\b(2160p|1440p|4k|uhd)\b/i.test(String(name || ''));
+const keepsUp = (x) => x.need > 0 && x.rate >= x.need * KEEPS_UP;
 
 // What to do next. c: { addedAt, metaAt, fake, rate, need, lead, done, watching, spares: [{ hash, metaAt, fake,
 // running, startedAt, rate, tried }] }. Returns { swap, why } | { start } | { settle } | null (wait).
@@ -76,12 +80,21 @@ export function raceStep(c, now = Date.now()) {
     const clearly = ran >= EARLY && c.need > 0 && running.rate >= c.need * 1.5 && running.rate > c.rate * CLEAR_WIN;
     if (ran < SPARE_TRIAL && !clearly) return null;
     if (!c.watching && running.rate > Math.max(c.rate * FASTER, c.rate + 0.25 * (c.need || 0))) return { swap: running.hash, why: 'faster' };
+    // A lighter copy that keeps up beats a sharper one that can't (12-20: a 4K episode at 1.1 of 1.7 MB/s stayed and
+    // buffered; a 1080p that plays now wins, and the 4K keeps coming in the background: server.js swap).
+    if (!c.watching && keepsUp(running) && !keepsUp(c)) return { swap: running.hash, why: 'keeps up' };
+    // Neither keeps up: the next spare gets its turn while there's time (before, the race ended after one).
+    const another = !c.watching && !keepsUp(c) && now - c.addedAt < RACE_MAX && clean.find((s) => !s.tried && !s.running);
+    if (another) return { start: another.hash, stop: running.hash };
     return { settle: true };
   }
   const hopeless = c.need > 0 && now - c.metaAt >= EARLY && c.rate < c.need * HOPELESS;
   if (now - c.metaAt < RATE_SETTLE && !hopeless) return null;
   if (!(c.need > 0) || c.rate >= c.need * KEEPS_UP || c.watching) return { settle: true };
-  const next = clean.find((s) => !s.tried);
+  const untried = clean.filter((s) => !s.tried);
+  // A 4K pick far below its bitrate: the lighter (1080p) spare first, the one most likely to play now.
+  const lighter = aboveHd(c.name) && c.rate < c.need * FAR_BEHIND ? untried.find((s) => !aboveHd(s.name)) : null;
+  const next = lighter || untried[0];
   if (next) return { start: next.hash };
   if (now - c.addedAt >= RACE_MAX || !(c.spares || []).some((s) => s.metaAt == null && !s.fake)) return { settle: true };
   return null; // the spares' file lists may still come
@@ -225,6 +238,7 @@ export class ColdStarts {
         if (se) {
           this.measure(s, se, st);
           s.orderRate = this.deps.partial.readable(se, 0) / Math.max(1, (now - s.startedAt) / 1000);
+          s.need = se.info?.bitrate ? se.info.bitrate / 8 : se.size && c.runtime ? se.size / (c.runtime * 60) : 0;
         }
         continue;
       }
@@ -256,6 +270,12 @@ export class ColdStarts {
       }
       if (act?.swap) await this.swapTo(c, c.spares.find((s) => s.hash === act.swap), act.why, t);
       else if (act?.start) {
+        const was = act.stop && c.spares.find((x) => x.hash === act.stop);
+        if (was) {
+          was.running = false;
+          await this.deps.stopSpare?.(was.hash);
+          this.deps.log?.info?.(`[cold] ${was.name}: couldn’t keep up either (${mb(Math.min(was.rate, was.orderRate ?? was.rate))} of ${mb(was.need)} MB/s)`);
+        }
         const s = c.spares.find((x) => x.hash === act.start);
         s.tried = true;
         s.running = true;

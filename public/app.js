@@ -2647,17 +2647,25 @@ function targetTransfers(x) {
   return active.filter((d) => (d.episodes || []).some((ep) => sameEpisode(x, ep)) || (d.season === x.season && (d.episode == null || d.episode === x.episode)));
 }
 // A stream of it while it downloads (Play now), once the transfer knows its files.
+// Several transfers can carry it (the episode's own download and a season pack fetched for the next ones): the copy
+// this person already started stays, else the sharpest this screen shows, never just the newest transfer (a 4K
+// viewer was moved to a 1080p pack's copy on reopening the player).
 function targetPart(x) {
+  const found = [];
   for (const d of targetTransfers(x)) {
     if (!d.canPlayNow) continue;
     if (isEpisodeTarget(x)) {
       const ep = (d.episodes || []).find((e) => sameEpisode(x, e) && !e.available && e.fileIndex != null);
-      if (ep) return playNowItem(d, ep, ep);
+      if (ep) { found.push({ d, item: playNowItem(d, ep, ep), progress: Number(ep.progress) || 0 }); continue; }
     }
     const main = playNowCandidate(d);
-    if (main && (!isEpisodeTarget(x) || d.episode === x.episode)) return playNowItem(d, main, isEpisodeTarget(x) ? x : null);
+    if (main && (!isEpisodeTarget(x) || d.episode === x.episode)) found.push({ d, item: playNowItem(d, main, isEpisodeTarget(x) ? x : null), progress: Number(main.progress) || 0 });
   }
-  return null;
+  if (found.length < 2) return found[0]?.item || null;
+  const started = (c) => (c.item.mediaKey && state.progress[progressRef(c.item)]?.time > 0 ? 1 : 0);
+  const sharp = sharpScreen();
+  const fit = (c) => { const q = COPY_QUALITY[c.d.quality] || 3; return sharp ? q : q > 3 ? 0 : q; };
+  return found.sort((a, b) => started(b) - started(a) || fit(b) - fit(a) || b.progress - a.progress)[0].item;
 }
 async function addAndPlay(copy, opts = {}) {
   await api('/api/library/add', jsonPost({ ids: [copy.id] }));

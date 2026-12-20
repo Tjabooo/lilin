@@ -389,3 +389,19 @@ test('a quick search goes on without a slow site once another has found somethin
   assert.deepEqual(empty[1].value, [9], 'nothing found yet: waits for the others');
   assert.deepEqual(await settleQuickly([], 10), []);
 });
+
+test('race: a 4K pick that can’t keep up tries the 1080p spare first and gives way to it when that one plays now', () => {
+  const name4k = 'Show.S02E03.2160p.WEB.H265-GRP', name1080 = 'Show.S02E03.1080p.WEB.H264-GRP';
+  const spares = [spare({ hash: 'uhd', name: 'Show.S02E03.HDR.2160p.WEB.H265-OTHER' }), spare({ hash: 'hd', name: name1080 })];
+  const c = pick({ name: name4k, rate: 1.1e6, need: 1.7e6, spares });
+  assert.deepEqual(raceStep(c, T0 + 10_000 + RATE_SETTLE), { start: 'hd' }, 'far behind: the lighter copy first');
+  const racing = pick({ name: name4k, rate: 1.1e6, need: 1.7e6, spares: [spares[0], spare({ hash: 'hd', name: name1080, running: true, tried: true, startedAt: T0 + 40_000, rate: 1.0e6, need: 0.8e6 })] });
+  assert.deepEqual(raceStep(racing, T0 + 40_000 + SPARE_TRIAL), { swap: 'hd', why: 'keeps up' }, 'slower overall, but it keeps up');
+  assert.deepEqual(raceStep({ ...racing, watching: true }, T0 + 40_000 + SPARE_TRIAL), { settle: true }, 'never while the player is open');
+});
+
+test('race: a spare that can’t keep up either makes way for the next one while there’s time', () => {
+  const c = pick({ name: 'Film.2160p', rate: 0.5e6, need: 1.7e6, spares: [spare({ hash: 'a', running: true, tried: true, startedAt: T0 + 30_000, rate: 0.5e6, need: 1.7e6 }), spare({ hash: 'b' })] });
+  assert.deepEqual(raceStep(c, T0 + 30_000 + SPARE_TRIAL), { start: 'b', stop: 'a' });
+  assert.deepEqual(raceStep(c, T0 + RACE_MAX), { settle: true }, 'out of time: settles');
+});
