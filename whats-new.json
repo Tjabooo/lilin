@@ -36,7 +36,7 @@
     {
       "kind": "improved",
       "title": "Play Now starts sooner",
-      "text": "If the beginning has already downloaded, playback can start as soon as Lilin finishes checking the video."
+      "text": "If the beginning has already downloaded, Lilin checks the video right away, even while it’s still connecting to more sources."
     },
     {
       "kind": "fix",

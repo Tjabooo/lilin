@@ -665,3 +665,25 @@ test('Play Now waits only once for a slow probe and never bypasses the verified 
   await streams.entries.get(id).probing;
   assert.equal((await streams.open(id)).ready, true);
 });
+
+test('verified opening bytes do not wait for a slow optional helper', async t => {
+  const r = rig(t);
+  r.setStates(new Array(8).fill(2));
+  let release, helperFinished = false;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const streams = await r.make('/sample.mkv', { assist: { ready: async () => {
+    await waiting;
+    helperFinished = true;
+    return false;
+  } } });
+  // Release even on the old implementation so a regression fails without hanging.
+  const safety = setTimeout(release, 1200);
+  const start = performance.now();
+  try {
+    const { entry, ready } = await streams.open('a'.repeat(40) + '-0');
+    t.diagnostic('buffered open ' + Math.round(performance.now() - start) + ' ms');
+    assert.equal(ready, true);
+    assert.equal(helperFinished, false);
+    assert.equal(streams.status(entry).probed, true);
+  } finally { clearTimeout(safety); release(); }
+});

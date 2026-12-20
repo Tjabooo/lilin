@@ -575,13 +575,18 @@ export class PartialStreams {
     // Finished torrents leave qBittorrent; the file is all there, so someone watching just carries on.
     if (e.gone && !this.complete(e)) { this.entries.delete(id); throw failure(404, 'That download no longer exists.'); }
     if (e.probeFailures >= MAX_PROBE_FAILURES) throw failure(422, e.probeError || 'Couldn’t read this video.');
-    // The first time, give playhead a moment to start, so the probe (start and end of the file) reads through it.
-    if (!e.info && !e.probing && e.assisting) await Promise.race([e.assisting, sleep(ASSIST_WAIT_MS)]);
+    // Give playhead a head start only while the download lacks the opening bytes.
+    // The loopback reader can still switch to it mid-probe if a later piece is missing.
+    if (!e.info && !e.probing && e.assisting && !this.hasOpening(e)) {
+      const timer = new AbortController();
+      try { await Promise.race([e.assisting, sleep(ASSIST_WAIT_MS, timer.signal)]); }
+      finally { timer.abort(); }
+    }
     await this.startProbe(e);
     // When the start is already here, a short metadata read can finish before this response.
     // Wait just once per probe. Slow or incomplete downloads still get progress immediately
     // on subsequent polls, and checkStart remains the only gate for the actual lead.
-    if (e.probing && e.waitedProbe !== e.probing && this.readable(e, 0) >= Math.min(e.size, MIN_START_BYTES)) {
+    if (e.probing && e.waitedProbe !== e.probing && this.hasOpening(e)) {
       e.waitedProbe = e.probing;
       const timer = new AbortController();
       try { await Promise.race([e.probing, sleep(QUICK_PROBE_MS, timer.signal)]); }
@@ -590,6 +595,8 @@ export class PartialStreams {
     this.checkStart(e);
     return { ready: Boolean(e.info) && e.started, entry: e };
   }
+
+  hasOpening(e) { return this.readable(e, 0) >= Math.min(e.size, MIN_START_BYTES); }
 
   // Reads the video's length and bitrate (ffprobe through the loopback server, so it waits for the pieces it needs).
   async startProbe(e) {
@@ -627,7 +634,7 @@ export class PartialStreams {
     await this.refresh(e);
     if (e.gone) { this.entries.delete(id); throw failure(404, 'That download no longer exists.'); }
     // The probe reads through playhead when it's coming up (the next call starts it), else straight away.
-    if (!e.assisting) await this.startProbe(e);
+    if (!e.assisting || this.hasOpening(e)) await this.startProbe(e);
     this.checkStart(e);
     return e;
   }
@@ -676,7 +683,7 @@ export class PartialStreams {
       state: t.state || '', paused: /^(paused|stopped)/.test(t.state || ''), seeds: Number.isFinite(t.num_seeds) ? t.num_seeds : null,
       keepsUp: bitrate > 0 ? speed * 8 >= bitrate * 1.1 : null, duration: e.info?.duration || null,
       // playhead is fetching what the player needs next (so a seek past the download doesn't wait for it).
-      assisted: this.helping(e),
+      assisted: this.helping(e), probed: Boolean(e.info),
       // Before playback: how far along the start it waits for is (START_GOAL_SECONDS of video, or the
       // minimum until the video's bitrate is known), and roughly how long that takes at this speed.
       ...this.startStatus(e, speed) };

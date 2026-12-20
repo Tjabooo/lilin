@@ -26,7 +26,7 @@
       },
       "Play Now starts sooner": {
         "title": "Spela nu startar snabbare",
-        "text": "Om början redan har laddats ner kan uppspelningen starta så snart Lilin har kontrollerat videon."
+        "text": "Om början redan har laddats ner kontrollerar Lilin videon direkt, även medan fler källor ansluter."
       },
       "Smaller fixes in Watching": {
         "title": "Mindre rättningar i uppspelningen",
