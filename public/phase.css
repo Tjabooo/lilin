@@ -2347,55 +2347,39 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .hit44:active > * { --bl: var(--ph-you); --hl: var(--ph-you); }
 .hit44:focus-visible > * { outline: none; box-shadow: inset 0 0 0 2px var(--text) !important; }
 
-/* ---------- Play now's buffering popup (ebi 12-20: "not so marquee", like the sign-in) ----------
-   The sign-in's card (pages.css body.signin): ink, one soft light, a serif title card, and the two signals, you and the
-   download, drifting out of phase while the picture waits. Rounded fields and buttons, as there. */
-@font-face {
-  font-family: "Literata"; font-style: normal; font-weight: 400 700; font-display: swap;
-  src: url("/c/fonts/literata-normal-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Literata"; font-style: normal; font-weight: 400 700; font-display: swap;
-  src: url("/c/fonts/literata-normal-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+A720-A7FF;
-}
-.part-popup {
-  --pp-ink: #070406; --pp-you: var(--ph-accent-pic); --pp-dl: var(--ph-support-pic); --pp-line: rgb(255 255 255 / .09);
-  --pp-dust: rgb(243 236 230 / .6); --pp-serif: "Literata", Georgia, "Times New Roman", serif;
-  width: min(400px, calc(100% - var(--pic-r) - var(--pad-x) * 2)); padding: 22px 22px 20px; border-radius: 18px !important;
-  background: radial-gradient(80% 60% at 0% 100%, color-mix(in srgb, var(--pp-you) 12%, transparent), transparent 70%), var(--pp-ink);
-  border: 1px solid var(--pp-line); box-shadow: 0 30px 70px -20px rgb(0 0 0 / .85);
-}
-.part-popup-lights, .part-popup .part-popup-bar { display: none; }
-.part-popup-label { margin: 0 0 10px; font: 500 15px/1 var(--pp-serif); letter-spacing: .02em; text-transform: none; color: var(--pp-dust); }
-.part-popup h2 { width: 125%; margin: 0 0 12px; font: 700 40px/.9 var(--pp-serif); letter-spacing: -.035em; text-transform: uppercase;
-  color: var(--paper); transform: scaleX(.8); transform-origin: left; }
-.part-popup-body { font-size: 14px; line-height: 1.5; color: var(--pp-dust); }
+/* ---------- Play now's buffering popup (ebi 12-20: "not so marquee", like the sign-in; keep the EVA shapes) ----------
+   PHASE LOCK's square card and cut buttons with the sign-in's two signals: you (red) and the download (support colour)
+   drift out of phase on a faint grid while the picture waits. Keys above say where you are and how much is down; the
+   line under them, how long is left. */
+.part-popup { padding: 20px 22px 20px; border-radius: 0;
+  background: radial-gradient(90% 70% at 0% 100%, color-mix(in srgb, var(--ph-accent-pic) 9%, transparent), transparent 70%),
+    color-mix(in srgb, var(--ph-black) 95%, transparent);
+  border: 1px solid var(--hairline-2); box-shadow: 0 24px 60px -18px rgb(0 0 0 / .8);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.part-popup-lights, .part-popup .part-popup-bar, .part-popup .part-popup-progress { display: none; }
+.part-popup-label { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--ph-support-pic);
+  font: 600 11px/1.2 var(--body); letter-spacing: .16em; }
+.part-popup-label::before { content: ""; width: 14px; height: 2px; background: var(--ph-accent-pic); }
+.part-popup h2 { width: calc(100% / var(--ph-sx)); margin: 0 0 10px; font: 800 30px/.95 var(--display); font-variation-settings: "opsz" 96;
+  letter-spacing: -.02em; text-transform: uppercase; color: var(--ph-lock); transform: scaleX(var(--ph-sx)); transform-origin: 0 0; }
+.part-popup-body { font-size: 14.5px; line-height: 1.5; color: color-mix(in srgb, var(--paper) 72%, transparent); }
 .part-popup-sync { display: block; margin-top: 18px; }
 .part-popup-sync[hidden] { display: none; }
-.pps-keys { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 12.5px; color: var(--pp-dust); font-variant-numeric: tabular-nums; }
-.pps-keys > span { display: inline-flex; align-items: center; gap: 8px; }
-.pps-keys > span::before { content: ""; width: 14px; height: 2px; border-radius: 2px; }
-.pps-you::before { background: var(--pp-you); } .pps-dl::before { background: var(--pp-dl); }
-.pps-you > span:first-of-type { color: var(--pp-you); } .pps-dl > span:first-of-type { color: var(--pp-dl); }
-.pps-keys b { font-weight: 600; color: var(--paper); }
-.pps-waves { display: block; width: 100%; height: 56px; margin: 8px 0 6px; overflow: hidden;
+.pps-keys { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 12px; color: color-mix(in srgb, var(--paper) 60%, transparent);
+  font-variant-numeric: tabular-nums; }
+.pps-keys > span { display: inline-flex; align-items: center; gap: 6px; }
+.pps-keys > span::before { content: ""; width: 14px; height: 2px; background: currentColor; }
+.pps-keys b { font-weight: 600; color: var(--ph-lock); }
+.pps-you { color: var(--ph-accent-pic); } .pps-dl { color: var(--ph-support-pic); }
+.pps-waves { display: block; width: 100%; height: 40px; margin: 10px 0 8px; overflow: hidden;
   background: linear-gradient(rgb(255 255 255 / .07), rgb(255 255 255 / .07)) 0 50% / 100% 1px no-repeat,
-    repeating-linear-gradient(90deg, rgb(255 255 255 / .045) 0 1px, transparent 1px 40px); }
+    repeating-linear-gradient(90deg, rgb(255 255 255 / .045) 0 1px, transparent 1px 32px); }
 .pps-w { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.pps-w-a { stroke: var(--pp-you); animation: pps-drift-a 4s linear infinite; }
-.pps-w-b { stroke: var(--pp-dl); opacity: .8; animation: pps-drift-b 3.3s linear infinite; }
+.pps-w-a { stroke: var(--ph-accent-pic); animation: pps-drift-a 4s linear infinite; }
+.pps-w-b { stroke: var(--ph-support-pic); opacity: .8; animation: pps-drift-b 3.3s linear infinite; }
 @keyframes pps-drift-a { to { transform: translateX(-150px); } }
 @keyframes pps-drift-b { to { transform: translateX(-96px); } }
-.part-popup .part-popup-progress { display: none; } /* the readout under the waves says it */
-.pps-read { margin: 0; font-size: 12.5px; color: var(--pp-dust); font-variant-numeric: tabular-nums; }
-/* the sign-in's buttons: rounded, the accent filled, the other a quiet field */
-.part-popup-actions { gap: 10px; margin-top: 20px; }
-.part-popup .part-popup-actions button { min-height: 48px; border-radius: 12px !important; clip-path: none; background-image: none;
-  font: 600 14.5px/1.2 var(--body); }
-.part-popup .part-popup-actions .part-popup-primary { color: #fff; background-color: var(--pp-you); border: 1px solid transparent !important; }
-.part-popup .part-popup-actions .part-popup-secondary { color: var(--paper); background-color: rgb(255 255 255 / .045); border: 1px solid var(--pp-line) !important; }
-.part-popup .part-popup-actions .part-popup-secondary:hover { background-color: rgb(255 255 255 / .08); }
-@media (max-width: 480px) { .part-popup h2 { font-size: 36px; } }
+.pps-read { margin: 0; font-size: 12.5px; color: color-mix(in srgb, var(--paper) 60%, transparent); font-variant-numeric: tabular-nums; }
+.part-popup-actions { margin-top: 20px; }
+@media (max-width: 480px) { .part-popup h2 { font-size: 26px; } }
 @media (prefers-reduced-motion: reduce) { .pps-w { animation: none; } }
