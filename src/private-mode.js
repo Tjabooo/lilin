@@ -10,10 +10,14 @@ import path from 'node:path';
 const DELAY_MS = 10 * 60 * 1000; // after the finish: credits may still be playing, or they press Back to rewatch
 const MAX_TRIES = 6;
 
-export function createPrivateMode({ ownersOnly, queueFile, remove, rewatching = () => false, log = console }) {
+// everyone (DELETE_FINISHED in .env): the same finish = off the disk for everybody while Lilin is open, for what the
+// person downloaded themselves (server.js remove decides which files that is).
+export function createPrivateMode({ ownersOnly, queueFile, remove, rewatching = () => false, everyone = () => false, log = console }) {
   const on = () => ownersOnly.active() && ownersOnly.everyone() && ownersOnly.allow().length > 0;
   const allowed = (userId) => on() && ownersOnly.allow().includes(Number(userId));
-  const deleting = () => on() && ownersOnly.deleteFinished();
+  const deleting = () => (on() ? ownersOnly.deleteFinished() : Boolean(everyone()));
+  // Does finishing something delete it for this person? Private mode: the allowed accounts. Open: everybody.
+  const deletesFor = (userId) => (on() ? ownersOnly.deleteFinished() && allowed(userId) : Boolean(everyone()));
   // From when an allowed account's watching and reading is kept from everyone else (Friends tab, profiles), or null.
   const quietSince = (userId) => {
     if (!allowed(userId)) return null;
@@ -33,11 +37,11 @@ export function createPrivateMode({ ownersOnly, queueFile, remove, rewatching = 
 
   // A finished film or episode (library ids: every version of it) is deleted DELAY_MS later.
   function finished(userId, { ids = [], ref = null, label = '' } = {}) {
-    if (!deleting() || !allowed(userId)) return false;
+    if (!deletesFor(userId)) return false;
     const list = [...new Set(ids.filter(Boolean).map(String))];
     if (!list.length) return false;
     queue = queue.filter((q) => !q.ids.some((id) => list.includes(id)));
-    queue.push({ userId: Number(userId), ids: list, ref, label, due: Date.now() + DELAY_MS, tries: 0 });
+    queue.push({ userId: Number(userId), ids: list, ref, label, due: Date.now() + DELAY_MS, tries: 0, open: !on() });
     save();
     return true;
   }
@@ -53,7 +57,7 @@ export function createPrivateMode({ ownersOnly, queueFile, remove, rewatching = 
       for (const q of due) {
         if (q.ref && rewatching(q.userId, q.ref)) { queue = queue.filter((x) => x !== q); continue; } // started again
         try {
-          await remove(q.userId, q.ids);
+          await remove(q.userId, q.ids, { open: Boolean(q.open) });
           queue = queue.filter((x) => x !== q);
           log.log(`[private-mode] deleted after finishing: ${q.label || q.ids.join(', ')}`);
         } catch (e) {
@@ -66,5 +70,5 @@ export function createPrivateMode({ ownersOnly, queueFile, remove, rewatching = 
     } finally { busy = false; save(); }
   }
 
-  return { on, allowed, deleting, quietSince, finished, tick, pending: () => queue.slice() };
+  return { on, allowed, deleting, deletesFor, quietSince, finished, tick, pending: () => queue.slice() };
 }

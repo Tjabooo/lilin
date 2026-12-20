@@ -76,3 +76,19 @@ test("activity keeps nothing for an allowed account, also lines Lilin writes for
     assert.match(text, /Other Film/);
   } finally { setQuiet(null); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("DELETE_FINISHED while open: anyone's finish is queued, remove is told it's the open rule; off again = nothing", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pm-"));
+  const state = { on: false };
+  let everyone = true;
+  const removed = [];
+  const pm = createPrivateMode({ ownersOnly: gate(state), queueFile: path.join(dir, "q.json"), everyone: () => everyone,
+    remove: async (u, ids, opts) => removed.push([u, ids, opts]), log: { log() {}, warn() {} } });
+  assert.equal(pm.deletesFor(7), true);
+  assert.equal(pm.finished(7, { ids: ["b"], ref: "m:b" }), true);
+  await pm.tick(Date.now() + 11 * 60 * 1000);
+  assert.deepEqual(removed, [[7, ["b"], { open: true }]]);
+  everyone = false;
+  assert.equal(pm.deletesFor(7), false);
+  assert.equal(pm.finished(7, { ids: ["c"] }), false);
+});

@@ -719,6 +719,7 @@ export default {
   "Sign in again": "Logga in igen",
   "under a minute left": "under en minut kvar",
   "{0} min left": "{0} min kvar",
+  "Downloads again when you play": "Laddas ner igen när du spelar den",
   "{0} h {1} min left": "{0} h {1} min kvar",
   "{0} days ago": "för {0} dagar sedan",
   "{0} months ago": "för {0} månader sedan",

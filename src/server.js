@@ -118,6 +118,7 @@ import { createOnceLinks, oncePage, ONCE_PATH } from './once-link.js'; // one-ti
 import { createClosedNotify } from './closed-notify.js';
 import { createPrivateMode } from './private-mode.js'; // closed to all but a few: no traces, finished = deleted // closed page: email sign-ups for when Lilin is back // owners-only: maintenance for everyone but the owners
 import * as cleanup from './cleanup.js';
+import * as moviePark from './movie-park.js'; // films started and left for a day: off the disk, places kept
 import * as live from './live.js';
 import { NotesStore } from './notes.js';
 import { NotesUploads, mediaType } from './notes-media.js';
@@ -294,6 +295,7 @@ const titleDoctor = createTitleDoctor({
   subtitlesOn: () => subtitles.subtitlesConfigured(),
 });
 reviews.initReviews(); // reviews: own table in the accounts database
+moviePark.initMoviePark(); // films off the disk with their places kept: own table in the accounts database
 lists.initLists(); // lists: own tables in the accounts database
 ghosts.initGhosts(); // ghost reactions: own table in the accounts database
 initPreviously(); // previously: where a video was when it ended (watch_stops), in the accounts database
@@ -2452,6 +2454,8 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     preferAlternative: !upgrade && !animeCtx && details.original_language === 'sv',
     retry: body.retry === true, // a dead pick's second try (deadSwarm): a second dead pick stays
     forServer,
+    // Part of a pack: a whole season asked for brings the next SEASON_WINDOW episodes; Keep ahead brings the rest.
+    window: type === 'tv' && !upgrade && !forServer && !episodes?.length ? SEASON_WINDOW : 0,
   }, {
     parseName, magnetFor1337x: torrents.magnetFor1337x, titleTwin: () => tvTitleTwin(title, tmdbId),
     // Someone is waiting to watch: the sites that answer quickly decide (torrents.js, quick).
@@ -2470,6 +2474,8 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     filmHave: () => filmHave(tmdbId, user, want.quality, { dub, onTheWay: Boolean(lift), forServer }), freeBytes: freeBytesFor,
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
     haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, forServer ? null : user, ctx, { dub, tmdbId }),
+    finishedEpisodes: (n) => new Set(accounts.database().prepare('SELECT DISTINCT episode FROM watch_log WHERE user_id = ? AND title_key = ? AND season = ? AND finished = 1 AND episode IS NOT NULL')
+      .all(user.id, `tv:${tmdbId}`, n).map((r) => Number(r.episode))),
     trimPack: (link, n, owned, ctx, opts = {}) => trimSeasonPack(link, n, owned, { ctx, only: opts.only ?? null }), removePack: removeNewPack,
     reopenPack: (link, n, owned, ctx) => reopenPack(link, n, owned, { ctx, key: shows.showKey(title) }),
     torrentsHere: async () => new Set((await qbit('/api/v2/torrents/info')).map((t) => t.hash.toLowerCase())),
@@ -2767,6 +2773,9 @@ function watchMeta(type, d) {
 // so a show started with Play now doesn't stop after each episode (from two minutes in: sampling one doesn't count). Episodes already here, on the server or
 // downloading are left alone by the season job (haveEpisodes); an anime goes by this person's dub choice.
 const KEEP_AHEAD = Math.max(0, Math.min(5, Number(process.env.KEEP_AHEAD_EPISODES ?? 2) || 0));
+// Part of a pack (smart-download.js window): a whole season asked for brings this many episodes (the one they're up
+// to and the next ones); 0 = the whole season, as before.
+const SEASON_WINDOW = Math.max(0, Math.min(20, Number(process.env.SEASON_WINDOW_EPISODES ?? 0) || 0));
 const KEEP_AHEAD_AGAIN_MS = 6 * 3600 * 1000;
 const keptAhead = new Map(); // "user:tv:id:SxE" -> when it was last asked
 async function keepAhead(user, about) {
@@ -5993,6 +6002,9 @@ async function handleApi(req, res, url) {
       // Watching a channel counts as watching (Wrapped), but only "Keep watching" makes a resume point.
       if (!onAir && time == null) noteWatchStop(user.id, ref, sentTime, duration); // previously: where they were when it ended
       if (!onAir) saveProgressAllVersions(user.id, ref, time, duration, { loose: shuffled });
+      // A film's kept place (movie-park.js) has done its job once any copy of it is played again or it's finished.
+      const filmId = /^movie:(\d+)$/.exec(String(about?.titleKey || ''))?.[1];
+      if (!onAir && filmId && (time == null || Number(time) > 0)) moviePark.unpark(user.id, filmId);
       if (!onAir && kind === 'lib' && Number(watched) > 0) addRoomVideo(user, room, id);
       // Medialog (medialog.js): Watching / progress / Completed there follow what's played here. Not waited for.
       if (!onAir && about && typeof about === 'object') medialog.track(user.id, about, { time: secondsOrNull(time), duration: secondsOrNull(duration), finished: time == null && !auto, closing: Boolean(closing) }).catch(() => {});
@@ -6029,7 +6041,7 @@ async function handleApi(req, res, url) {
         }
         if (finished && about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
         if (finished) queue.dropPlayed(user.id, about, /^m:(.+)$/.exec(String(ref || ''))?.[1] || null); // queue: finished = out of the queue
-        if (finished && privateMode.deleting() && privateMode.allowed(user.id)) { // private mode: finished = off the disk soon
+        if (finished && privateMode.deletesFor(user.id)) { // private mode, or DELETE_FINISHED: finished = off the disk soon
           finishedIds(user, { id: kind === 'lib' ? id : null, ref }).then((ids) => privateMode.finished(user.id, { ids, ref, label: about?.title || '' }))
             .catch((e) => console.warn(`[private-mode] ${e.message}`));
         }
@@ -6046,6 +6058,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { progress: accounts.progressOf(user.id), finished: social.lastFinished(user.id),
       seen: social.finishedEpisodes(user.id),
       hidden: accounts.continueHiddenOf(user.id),
+      parked: moviePark.parkedOf(user.id), // films off the disk with their place kept (movie-park.js)
       doze: doze.offersOf(user.id) }); // doze: "You dozed off" offers, per show
   }
   // doze (doze.js): "You may have fallen asleep in E5 around 23:40". GET: this person's open offers ({ offers, undone }).
@@ -6084,7 +6097,7 @@ async function handleApi(req, res, url) {
     const at = Date.now();
     list.map(Number).sort((a, b) => a - b).forEach((e, i) => social.markEpisode(user.id, { key: String(key || ''), season, episode: e, seen: Boolean(seen), title, now: at + i }));
     if (seen) dropStaleEpisodeProgress(user.id, String(key || ''));
-    if (seen && privateMode.deleting() && privateMode.allowed(user.id)) { // private mode: marked watched = off the disk soon
+    if (seen && privateMode.deletesFor(user.id)) { // private mode, or DELETE_FINISHED: marked watched = off the disk soon
       finishedIds(user, { show: String(key || ''), season, episodes: list }).then((ids) => privateMode.finished(user.id, { ids, label: String(title || key || '') }))
         .catch((e) => console.warn(`[private-mode] ${e.message}`));
     }
@@ -6103,6 +6116,8 @@ async function handleApi(req, res, url) {
   // Remove from Continue watching, everywhere this person signs in. at: only for moving an older hide over.
   if (p === '/api/me/continue/hide' && req.method === 'POST') {
     const { key, at } = await readJson(req);
+    const filmId = /^movie:(\d+)$/.exec(String(key || ''))?.[1];
+    if (filmId) moviePark.unpark(user.id, filmId); // a kept place (movie-park.js) goes with its card
     return sendJson(res, 200, { ok: true, at: accounts.hideFromContinue(user.id, key, at) });
   }
   // Recent searches and titles opened from search, the same on every device this person signs in on.
@@ -8538,11 +8553,14 @@ var privateMode = createPrivateMode({ // var: notify() may run before this line 
   ownersOnly,
   queueFile: path.join(DATA_DIR, 'private-mode-deletes.json'),
   rewatching: (userId, ref) => Boolean(accounts.progressOf(userId)?.[ref]),
-  remove: async (userId, ids) => {
+  everyone: () => DELETE_FINISHED,
+  remove: async (userId, ids, { open = false } = {}) => {
     const user = accounts.userById(userId);
     if (!user) throw new Error('no such account');
+    if (open) await scanLibrary();
     for (const id of ids) {
-      for (const file of await deleteMedia(id, 'file', { user, everyone: false })) {
+      if (open && !finishDeletes(user, id)) continue;
+      for (const file of await deleteMedia(id, 'file', { user, everyone: open })) {
         const k = accounts.mediaKey(file);
         if (k) { accounts.removeAll(k); accounts.markGone(k); }
       }
@@ -8552,6 +8570,21 @@ var privateMode = createPrivateMode({ // var: notify() may run before this line 
 activity.setQuiet((email) => { const id = email ? accounts.idForEmail(email) : null; return id != null && privateMode.allowed(id); });
 profiles.setQuietSince((userId) => privateMode.quietSince(userId)); // Friends tab + profiles: their private-mode watching stays hidden
 setInterval(() => privateMode.tick().catch((e) => console.warn(`[private-mode] ${e.message}`)), 60 * 1000).unref();
+// DELETE_FINISHED (Lilin open): what someone finishes leaves the disk when they downloaded it themselves. Kept when it
+// was copied in by hand, or while someone else is partway through it (then the film rule, movie-park.js, or the
+// clean-up takes it later). Someone who only added it and never started it loses it with the file.
+const DELETE_FINISHED = /^(1|true|yes|on)$/i.test(String(process.env.DELETE_FINISHED || ''));
+function finishDeletes(user, id) {
+  const item = [...(libraryCache.items || []), ...(libraryCache.all || [])].find((i) => i.id === id);
+  const key = item && accounts.mediaKey(item.full);
+  if (!key) return false;
+  const rows = accounts.database().prepare('SELECT user_id, source FROM library WHERE media_key = ?').all(key);
+  if (rows.some((r) => r.source === 'existing')) return false;
+  if (!rows.some((r) => r.source === 'download' && accounts.sameLibrary(r.user_id, user.id))) return false;
+  const partway = accounts.database().prepare('SELECT user_id, position, duration FROM progress WHERE ref = ?').all(`m:${key}`)
+    .some((p) => !accounts.sameLibrary(p.user_id, user.id) && p.duration > 0 && p.position >= 60 && p.position / p.duration < 0.9);
+  return !partway;
+}
 // The library ids (every version) of what a finish or a "Mark as watched" points at, for private-mode.js.
 async function finishedIds(user, { id = null, ref = null, show = null, season = null, episodes = [] } = {}) {
   const { items } = await libraryView(user);
@@ -9481,6 +9514,7 @@ async function cleanupLibrary() {
       console.log(`[cleanup] ${stale.length} video${stale.length === 1 ? '' : 's'} nobody has watched in ${cleanup.rules().idleDays} days`);
       invalidateLibrary();
     }
+    await parkFilms().catch((e) => console.warn(`[movie-park] ${e.message}`));
   }
   const pending = accounts.pendingDeletes();
   if (!pending.length) return;
@@ -9498,6 +9532,31 @@ async function cleanupLibrary() {
       console.warn(`[library] couldn’t delete ${item.file}: ${e.message} Trying again later.`);
     }
   }
+}
+
+// Films started and left for a day (movie-park.js): off the disk, each person's place kept for their Continue
+// watching card. A film Lilin can't name (no TMDB id) stays: without one it couldn't be fetched again.
+async function parkFilms() {
+  const found = moviePark.sweep(accounts, { protects: (key) => watchRooms.protects(key) });
+  if (!found.length) return;
+  await scanLibrary();
+  const byKey = new Map();
+  for (const i of [...(libraryCache.all || []), ...(libraryCache.items || [])]) byKey.set(accounts.mediaKey(i.full), i);
+  const items = found.map((f) => byKey.get(f.key)).filter(Boolean).map((i) => ({ ...i, mediaKey: accounts.mediaKey(i.full) }));
+  const info = items.length ? await shows.filmInfo(items, tmdbOn() ? tmdb : null) : new Map();
+  let parked = 0;
+  for (const f of found) {
+    const item = byKey.get(f.key);
+    const film = item && info.get(item.id);
+    if (!film?.tmdbId || film.movieAmbiguous) continue;
+    moviePark.park(f, { tmdbId: Number(film.tmdbId), title: film.filmTitle || item.title, poster: film.poster, backdrop: film.backdrop });
+    accounts.removeAll(f.key);
+    accounts.markDeleting(f.key);
+    cleanedUp.add(f.key);
+    parked++;
+    console.log(`[movie-park] ${film.filmTitle || item.title}: nobody played it for ${moviePark.rules().idleHours} h, off the disk (${f.places.length} place${f.places.length === 1 ? '' : 's'} kept)`);
+  }
+  if (parked) invalidateLibrary();
 }
 
 let libraryBusy = false;

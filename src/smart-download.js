@@ -442,7 +442,8 @@ function betterCopy(pool, pick, want, deps) {
 async function runSeason(job, spec, deps) {
   job.twin = Boolean(await deps.isTwin?.());
   await animeOf(job, spec);
-  const { season, only } = spec;
+  const { season } = spec;
+  let { only } = spec;
   const plan = deps.seasonEpisodes ? await deps.seasonEpisodes(spec.title, spec.year, season) : null;
   if (plan?.title) job.title = plan.title;
   let aired = null;
@@ -450,6 +451,15 @@ async function runSeason(job, spec, deps) {
     aired = [...new Set(plan.episodes.filter((e) => e.aired && Number.isInteger(e.episode) && e.episode > 0).map((e) => e.episode))].sort((a, b) => a - b);
     job.upcoming = plan.episodes.length - aired.length;
     if (!aired.length) return done(job, 'none', job.upcoming ? 'None of this season’s episodes have aired yet.' : 'TMDB lists no episodes for this season.');
+  }
+  // Part of a pack (spec.window, SEASON_WINDOW_EPISODES): a whole season asked for brings the episode they're up to
+  // and the next few, not all of it; Keep ahead fetches the rest as they watch (from the same pack, switched back on).
+  // 2026-12-09..17: 950 of 1,114 downloaded episodes were never opened by anyone, nearly all from whole packs.
+  if (!only && spec.window > 0 && aired?.length > spec.window) {
+    const seen = (await Promise.resolve(deps.finishedEpisodes?.(season)).catch(() => null)) || new Set();
+    const from = Math.max(0, aired.findIndex((e) => !seen.has(e)));
+    only = aired.slice(from, from + spec.window);
+    job.window = { from: only[0], to: only[only.length - 1], of: aired.length };
   }
   const wanted = only ? only.filter((e) => !aired || aired.includes(e)) : aired;
   // Chosen episodes the season doesn't have at all (not merely unaired): said out loud, never passed off as "ready".
@@ -723,7 +733,8 @@ function finish(job, deps, packWhy) {
   } else if (!n) {
     done(job, 'none', packWhy || 'Couldn’t find a good copy of this season yet.');
   } else {
-    done(job, gone.length ? 'partial' : 'started', [`${plural(n, 'episode')} on the way`, gone.length && `${gone.length} not found yet (${episodeList(gone)})`].filter(Boolean).join(' · '));
+    done(job, gone.length ? 'partial' : 'started', [`${plural(n, 'episode')} on the way`, gone.length && `${gone.length} not found yet (${episodeList(gone)})`,
+      job.window && 'the rest follow as you watch'].filter(Boolean).join(' · '));
   }
   deps.log?.(`[smart] ${job.title} S${pad(job.season)}: ${job.message}`);
 }

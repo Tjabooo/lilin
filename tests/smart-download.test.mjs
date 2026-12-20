@@ -488,3 +488,22 @@ test('same-name remakes: The Twilight Zone (1959) never gets the 2019 or 1985 sh
   await wait(startSmartJob(tz, deps(['The Twilight Zone 2019 S01 1080p', 'The Twilight Zone S01 1080p BluRay x265'])));
   assert.deepEqual(added, ['The Twilight Zone S01 1080p BluRay x265'], 'a release without a year still counts');
 });
+
+test('part of a pack: a whole season brings the episode they are up to and the next ones, the rest follows', async () => {
+  const added = [], trims = [];
+  const job = await wait(startSmartJob({ type: 'tv', title: 'Severance', season: 2, window: 4, want: {} }, seasonDeps({
+    finishedEpisodes: async () => new Set([1, 2]),
+    addDownload: async (d) => { added.push(d.name); return { existing: false }; },
+    trimPack: async (link, season, have, ctx, opts = {}) => { trims.push(opts.only ? [...opts.only].sort((a, b) => a - b) : null); return { covered: new Set(opts.only || []), skipped: 4 }; },
+  })));
+  assert.deepEqual(job.window, { from: 3, to: 6, of: 8 });
+  assert.deepEqual(added, ['Severance.S02.1080p.WEB'], 'the pack, not single episodes');
+  assert.ok(trims.length && trims.every((t) => t && t.every((e) => e >= 3 && e <= 6)), `only episodes 3-6 switched on: ${JSON.stringify(trims)}`);
+  assert.match(job.message, /the rest follow as you watch/);
+});
+
+test('part of a pack: a short season (no more than the window) comes whole, as before', async () => {
+  const job = await wait(startSmartJob({ type: 'tv', title: 'Severance', season: 2, window: 8, want: {} }, seasonDeps()));
+  assert.equal(job.window, undefined);
+  assert.match(job.message, /8 episodes on the way$/);
+});

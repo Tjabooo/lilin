@@ -661,6 +661,9 @@ function savedProgress(f) {
   const synced = (f.versions?.length > 1 ? f.versions.map((v) => state.progress[progressRef(v)]).filter(Boolean)
     .sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null) || state.progress[progressRef(f)];
   if (synced) return synced;
+  // A film taken off the disk after a day untouched (server movie-park.js): any new copy starts at the kept place.
+  const parked = f.season == null && f.tmdbId != null && (state.parked || []).find((p) => p.tmdbId === Number(f.tmdbId));
+  if (parked) return { time: parked.time, duration: parked.duration, at: parked.at };
   if (viewAsUi.viewing()) return null; // view as: this browser's own resume points aren't theirs
   // doze: Go back (here or on another device) took this resume point away: this browser's own copy goes too
   if (dozeUndone.has(progressRef(f))) { try { localStorage.removeItem(resumeKey(f)); } catch { /* blocked */ } return null; }
@@ -668,7 +671,7 @@ function savedProgress(f) {
 }
 let dozeUndone = new Set();
 async function loadProgress() {
-  try { const data = await api('/api/me/progress'); state.progress = data.progress || {}; state.finished = data.finished || {}; state.seen = data.seen || {}; state.hidden = data.hidden || {};
+  try { const data = await api('/api/me/progress'); state.progress = data.progress || {}; state.parked = data.parked || []; state.finished = data.finished || {}; state.seen = data.seen || {}; state.hidden = data.hidden || {};
     dozeUndone = new Set(dozeUI.load(data.doze)); } catch { /* local copy only */ } // doze: "You dozed off" offers
 }
 
@@ -1666,13 +1669,28 @@ function playNowContinue() {
   }
   return out;
 }
+// Films taken off the disk after a day untouched (server movie-park.js): the card stays, and opens the film's page,
+// where Play now fetches it again and starts at the kept place (savedProgress). Gone once any copy is here or coming.
+function parkedContinue(keep) {
+  const here = new Set([...(state.library || []), ...(state.server || [])].filter((f) => f.season == null && f.tmdbId != null).map((f) => Number(f.tmdbId)));
+  for (const d of state.downloads || []) if (d.tmdbId != null && d.mediaType !== 'tv') here.add(Number(d.tmdbId));
+  const out = [];
+  for (const p of state.parked || []) {
+    if (here.has(p.tmdbId)) continue;
+    const f = { parked: true, playNow: true, kind: 'parked', key: `parked-${p.tmdbId}`, mediaKey: p.mediaKey || undefined, tmdbId: p.tmdbId,
+      title: p.title, filmTitle: p.title, poster: p.poster || null, backdrop: p.backdrop || null, season: null, episode: null };
+    const progress = { time: p.time, duration: p.duration, at: p.at };
+    if (keep(f) && !hiddenFromContinue(f, progress)) out.push({ f, progress, at: p.at || 0 });
+  }
+  return out;
+}
 // What Continue watching shows (Discover and Library both use this, so they always agree): everything partway
 // plus Up next cards, newest first, one card per show (its latest), at most 12. keep: which Play now cards fit.
 function continueItems(files, keep = () => true) {
   if (!viewAsUi.viewing()) moveLegacyHidden(state.library || []); // view as: this browser's old hides are the owner's
   const watching = [...files.map((f) => ({ f, progress: savedProgress(libraryFile(f)) }))
     .filter((x) => partlyWatched(x.progress) && !hiddenFromContinue(x.f, x.progress) && !shuffledAside(x.f, x.progress)).map((x) => ({ ...x, at: x.progress.at || 0 })), // queue: shuffledAside
-  ...upNextItems(files), ...playNowContinue().filter((x) => keep(x.f))]
+  ...upNextItems(files), ...playNowContinue().filter((x) => keep(x.f)), ...parkedContinue(keep)]
     .sort((a, b) => b.at - a.at);
   const seen = new Set(), items = [];
   for (const x of watching) {
@@ -2520,12 +2538,12 @@ function continueCard(f, progress) {
   if (progress?.time > 20 && f.id) stoppedFrame(f.id, progress.time, art);
   return dozeUI.note(h('li', { class: `continue-card${progress ? '' : ' is-up-next'}` }, // doze: "You may have fallen asleep in…" under the card
     h('button', { type: 'button', class: 'hit44 continue-hit', 'aria-label': T('More for {0}', name), title: T('More'), onclick: (e) => openContinueMenu(f, progress, name, e.currentTarget) }, h('span', { class: 'continue-more', 'aria-hidden': 'true' }, icon('more'))),
-    h('button', { type: 'button', class: 'title-card', 'data-library-focus': `play-${f.id || f.key}`, onclick: () => openPlayer(f.playNow ? f : libraryFile(f)) },
+    h('button', { type: 'button', class: 'title-card', 'data-library-focus': `play-${f.id || f.key}`, onclick: (e) => (f.parked ? continueDetails(f, null, e.currentTarget) : openPlayer(f.playNow ? f : libraryFile(f))) },
       art, h('div', { class: 'name' }, h('span', { class: 'continue-title', title: T('Details'),
         // The name opens the title page instead of playing (the rest of the card still resumes).
         onclick: (e) => { e.stopPropagation(); continueDetails(f, show, e.currentTarget.closest('button')); } }, name)),
       f.season != null && f.episodeName && !hidden?.title && h('div', { class: 'sub continue-episode' }, f.episodeName),
-      h('div', { class: 'sub' }, [episodeLabel(f), left].filter(Boolean).join(' · ')))), f);
+      h('div', { class: 'sub' }, [episodeLabel(f), left, f.parked && T('Downloads again when you play')].filter(Boolean).join(' · ')))), f);
 }
 
 // A Continue watching card's title page. Play now cards (still downloading) open the TMDB title.

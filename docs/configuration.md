@@ -175,6 +175,7 @@ that is a hard disk shared with downloads and conversions.
 | `BROWSER_H264_DAYS` | `14` | HEVC files added within this many days get an H.264 copy for browsers without HEVC right away; older ones when first played. `0` = off. |
 | `PREPARE_NEXT_EPISODES` | `2` | Browser copies prepared ahead for the next episodes. `0` = off. |
 | `KEEP_AHEAD_EPISODES` | `2` | Episodes downloaded ahead of the one being watched (two minutes in, into the next season too; anime follow the dub choice). `0` = off, max `5`. |
+| `SEASON_WINDOW_EPISODES` | `0` | Download season asks for this many episodes (the one the person is up to and the next ones, switched on inside the season pack); Keep ahead brings the rest as they watch. `0` = the whole season. |
 | `FFMPEG`, `FFPROBE` | on PATH | Full paths to ffmpeg and ffprobe. |
 | `AUDIO_FIX_DIR` | `audio` in `CACHE_DIR` | Where browser copies (audio-fixed and H.264) are kept. |
 | `BROWSER_COPIES_MAX_GB` | `150` | Size cap for browser copies. When a new one needs room, the ones watched longest ago are deleted (none watched in the last 3 hours). Copies made in the background never push others out; they wait. `0` = no cap. |
@@ -189,6 +190,8 @@ the CPU. See [hardware-acceleration.md](hardware-acceleration.md).
 | --- | --- | --- |
 | `CLEANUP_MIN_AGE_DAYS` | `30` | A download is only cleaned up once it has been on the server this many days. |
 | `CLEANUP_IDLE_DAYS` | `30` | ...and only when nobody has watched it (or, for a show, any of its episodes) in this many days. `node src/cleanup.js` lists what would go; `--run` deletes it now. |
+| `MOVIE_PARK_HOURS` | `0` | A film someone started that nobody has played for this many hours leaves the disk; each person's place is kept, their Continue watching card stays, and Play now fetches it again from that place. `0` = off. |
+| `DELETE_FINISHED` | `0` | `1`: a film or episode leaves the disk 10 minutes after the person who downloaded it finishes it (or marks it watched), unless someone else is partway through it or it was copied in by hand. |
 
 ## Nightly janitor
 

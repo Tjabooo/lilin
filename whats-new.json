@@ -1,5 +1,27 @@
 [
 {
+  "id": "2026-12-20-space",
+  "date": "2026-12-20",
+  "title": "Downloads that fit the server",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Seasons come a few episodes at a time",
+      "text": "Downloading a season now brings the episode you're up to and the next three. The rest arrive on their own as you watch, so a 60-episode show no longer fills the server the moment you press Download."
+    },
+    {
+      "kind": "improved",
+      "title": "Films you paused keep your place",
+      "text": "A film you started but haven't played for a day leaves the server to make room. Its card stays in Continue watching: press play and it downloads again and starts where you stopped."
+    },
+    {
+      "kind": "improved",
+      "title": "Finished means gone",
+      "text": "A film or episode you downloaded leaves the server a few minutes after you finish it, unless someone else is partway through it. Anything nobody has watched for two weeks goes too."
+    }
+  ]
+},
+{
   "id": "2026-12-18-books-missing",
   "date": "2026-12-18",
   "title": "Books whose file is gone",
