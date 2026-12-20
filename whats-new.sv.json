@@ -13,7 +13,7 @@
     "items": {
       "Smaller fixes in Comics": {
         "title": "Mindre rättningar i Serier",
-        "text": "Om en sida har fått en ny adress försöker Lilin hämta den igen. När flera sidor öppnas samtidigt behöver kapitlet bara slås upp en gång. Serier-sidan öppnar också snabbare när en källa är långsam, och laddningsrutorna trycks inte längre ihop till en smal remsa. Omslagen för serier i biblioteket syns igen."
+        "text": "Om en sida har fått en ny adress försöker Lilin hämta den igen. När flera sidor öppnas samtidigt behöver kapitlet bara slås upp en gång. Serier-sidan öppnar också snabbare när en källa är långsam, och laddningsrutorna trycks inte längre ihop till en smal remsa. Omslagen för serier i biblioteket syns igen. Sidan hoppar inte längre när du väljer Manga, Manhwa eller Manhua under Trendar (eller Allt och Följer), och det valda markeras med en enkel understrykning."
       }
     }
   },

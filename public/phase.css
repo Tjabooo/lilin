@@ -2058,20 +2058,28 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 .mg-cm .mg-cm-item:is(:hover, :focus-visible) { background: var(--ph-pnl2, var(--surface-2)); }
 .mg-cm .mg-cm-item:is(:hover, :focus-visible)::before { transform: scaleY(1); }
 .mg-cm :is(.mg-cm-head, .mg-cm-note, .mg-cm-foot) { padding-inline: 14px; }
-/* Library | Discover and Everything | Following: words on a ticked line, the picked one framed with an accent notch */
-.bk-seg, .os-switch { padding: 0 0 8px; gap: 4px; border: 0; border-radius: 0; background: var(--ph-ticks); background-size: 100% 1px, 100% 3px; background-position: left bottom 2px, left bottom; }
-.bk-seg-btn, .os-switch-tab { background: none; color: var(--text-2); box-shadow: none; }
-.bk-seg-btn[aria-selected="true"], .os-switch-tab[aria-pressed="true"] { color: var(--text); background: linear-gradient(var(--ph-you), var(--ph-you)) center bottom / 18px 3px no-repeat;
+/* Library | Discover: words on a ticked line, the picked one framed with an accent notch */
+.bk-seg { padding: 0 0 8px; gap: 4px; border: 0; border-radius: 0; background: var(--ph-ticks); background-size: 100% 1px, 100% 3px; background-position: left bottom 2px, left bottom; }
+.bk-seg-btn { background: none; color: var(--text-2); box-shadow: none; }
+.bk-seg-btn[aria-selected="true"] { color: var(--text); background: linear-gradient(var(--ph-you), var(--ph-you)) center bottom / 18px 3px no-repeat;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 55%, transparent); }
-/* framed words need room inside the frame: the plain look had no side padding (Oliver 12-14) */
-.os-switch-tab { padding: 8px 14px; }
-/* the frame + notch already mark the pick: the plain look's full-width accent underline made it three markers */
+/* Comics switches (Trending's Manga | Manhwa | Manhua, Everything | Following, the moods): tabs, not boxes. Words on
+   the ticked line, the pick bright with an accent bar along the line under it and a square end-notch, the profile
+   editor's tabs. The framed box + short notch read as clutter (ebi 12-20: "ugly"); same look on every screen size. */
+:root .os-switch { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 24px; border: 0; border-radius: 0;
+  background: var(--ph-ticks); background-size: 100% 1px, 100% 3px; background-position: left bottom 1px, left bottom; }
+:root .os-switch-tab { flex: none; clip-path: none; padding: 8px 0 12px; min-width: 0; background: none; box-shadow: none; color: var(--text-2);
+  text-align: left; white-space: nowrap; transition: color var(--d-1); }
+:root .os-switch-tab[aria-pressed="true"] { color: var(--text); box-shadow: none;
+  background: linear-gradient(var(--ph-you), var(--ph-you)) left bottom / calc(100% - 6px) 2px no-repeat,
+    linear-gradient(var(--ph-you), var(--ph-you)) right bottom / 4px 4px no-repeat; }
 :root .os-switch-tab[aria-pressed="true"]::after { content: none; }
-/* phones: Everything | Following is just two words on the ticked line, the pick bright with the accent notch;
-   no frame box and no heavy rule over the date right under the heading's ruler (ebi 12-14: "cluttered") */
+:root .os-switch:not(.os-mood-switch) { padding: 0; }
+@media (hover: hover) { :root .os-switch-tab:hover:not([aria-pressed="true"]) { color: var(--text); } }
+:root .os-switch-tab:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 @media (max-width: 699px) {
-  :root .os-switch-tab { clip-path: none; }
-  :root .os-switch-tab[aria-pressed="true"] { box-shadow: none; background-size: 28px 3px; }
+  :root .os-switch:not(.os-mood-switch) { grid-column: 1 / -1; margin-left: 0; }
+  :root .os-switch-tab { min-height: 44px; padding-block: 0 4px; }
   :root .os-dateline { border-top: 0; padding-top: 0; }
 }
 /* framed chapter rows: words off the frame, a little air between rows instead of shared rules (ebi 12-14) */

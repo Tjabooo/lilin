@@ -20,7 +20,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in Comics",
-      "text": "If a page address has changed, Lilin tries the new address before giving up. Opening several pages at once now needs only one chapter lookup. The Comics page also opens faster when one source is slow, and its loading placeholder no longer squeezes into a thin strip. Covers for series in the library show up again."
+      "text": "If a page address has changed, Lilin tries the new address before giving up. Opening several pages at once now needs only one chapter lookup. The Comics page also opens faster when one source is slow, and its loading placeholder no longer squeezes into a thin strip. Covers for series in the library show up again. Picking Manga, Manhwa or Manhua under Trending (or Everything and Following) no longer jumps the page, and the picked one is marked with a simple underline."
     }
   ]
 },

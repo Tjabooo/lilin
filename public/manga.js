@@ -841,7 +841,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     items = items.map((m, i) => ({ m, i, t: m.recent?.[0]?.date || 0 })).sort((a, b) => b.t - a.t || a.i - b.i).map((x) => x.m).slice(0, 8);
     const scope = h('span', { class: 'os-switch', role: 'group', 'aria-label': T('Latest updates') },
       [['all', T('Everything')], ['following', T('Following')]].map(([v, label]) => h('button', {
-        type: 'button', class: 'os-switch-tab', 'aria-pressed': String(osScope === v), onclick: () => { osScope = v; render(); },
+        type: 'button', class: 'os-switch-tab', 'aria-pressed': String(osScope === v), onclick: (e) => { if (osScope === v) return; osScope = v; swapSection(e.currentTarget, () => osLatest(shelf)); },
       }, label)));
     const body = items.length
       ? h('ol', { class: 'os-trend', 'aria-label': T('Latest updates') }, items.map((m) => {
@@ -889,6 +889,20 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   }
   // A sideways row with its own arrows (a mouse wheel can't scroll sideways).
   // Returns the row and its arrows (they sit in the section's heading).
+  // A switch inside one section (Trending's types, the moods, Everything | Following) redraws just that section. A whole
+  // render() rebuilt every row above it too, whose off-screen sizes are only estimates (content-visibility), so the
+  // page jumped on every pick (ebi 12-20).
+  const HEADS = '.bk-block-title, .bk-h3, .os-h2, .mg-h3, .mg-list-title';
+  function swapSection(from, build) {
+    const old = from.closest('section');
+    if (!old?.isConnected) { render(); return; }
+    const next = build();
+    const nums = [...old.querySelectorAll(HEADS)].map((el) => el.dataset.n);
+    next.querySelectorAll(HEADS).forEach((el, i) => { if (nums[i]) el.dataset.n = nums[i]; });
+    const hadFocus = old.contains(document.activeElement);
+    old.replaceWith(next);
+    if (hadFocus) next.querySelector('.os-switch-tab[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }
   function osRail(cards, label) {
     const ul = h('ul', { class: 'os-rail', tabindex: '0', 'aria-label': label }, cards.map((c) => h('li', {}, c)));
     const prev = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Previous'), disabled: true, onclick: () => ul.scrollBy({ left: -ul.clientWidth * 0.9, behavior: 'smooth' }) }, svg('prev'));
@@ -982,7 +996,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const title = T(at.title);
     const row = osRail(at.items.map((m) => osPoster(m, { sub: mineLine(m) })), title);
     const sw = h('span', { class: 'os-switch os-type-switch', role: 'group', 'aria-label': T('Trending') }, rows.map((r) => h('button', {
-      type: 'button', class: 'os-switch-tab', 'aria-pressed': String(r === at), onclick: () => { osTypeAt = r.id; render(); },
+      type: 'button', class: 'os-switch-tab', 'aria-pressed': String(r === at), onclick: (e) => { if (r === at) return; osTypeAt = r.id; swapSection(e.currentTarget, () => osTypeRow(rows)); },
     }, T(TYPE_ROW[r.id]))));
     return h('section', { class: 'os-sec os-sec-types' },
       osHead(ROW_STAMP(at.id), T('Trending'), { lede: ROW_LEDE(at.id), actions: [row.arrows, seeAll(null, () => openList({ id: at.id, title }))] }),
@@ -997,7 +1011,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const title = T(at.title);
     const row = osRail(at.items.map((m) => osPoster(m, { sub: mineLine(m) })), title);
     const sw = h('span', { class: 'os-switch os-mood-switch', role: 'group', 'aria-label': T('Moods') }, rows.map((r) => h('button', {
-      type: 'button', class: 'os-switch-tab', 'aria-pressed': String(r === at), onclick: () => { osMoodAt = r.id; render(); },
+      type: 'button', class: 'os-switch-tab', 'aria-pressed': String(r === at), onclick: (e) => { if (r === at) return; osMoodAt = r.id; swapSection(e.currentTarget, () => osMoodRow(rows)); },
     }, T(r.title))));
     // the page redraws on a pick: keep the picked mood in view in its row
     requestAnimationFrame(() => {
