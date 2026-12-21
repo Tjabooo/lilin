@@ -6,6 +6,16 @@ export const audioLanguage = (value) => {
   return !code || ['und', 'mul', 'zxx'].includes(code) ? '' : languageAliases[code] || code;
 };
 const clean = (value) => String(value || '').trim().toLowerCase();
+// Release titles repeat what the label already says ("English (5.1) (DTS)") and name the original codec,
+// which conversion may have changed. Keep only the words that add something ("Audio Commentary").
+const TITLE_NOISE = /\b(dts(-?hd)?( ?ma| ?hra| ?es| ?x)?|true ?hd|atmos|dolby( digital( plus)?)?|dd\+?|e-?ac-?3|ac-?3|aac|flac|pcm|lpcm|opus|mp3|ddp|mono|stereo|surround|[1-9]\.[0-2](ch)?|[0-9]ch|\d+ ?kbps)\b/gi;
+function trackTitle(track, language) {
+  const raw = String(track.title || '').trim();
+  let rest = raw;
+  for (const word of [language, track.language]) if (word) rest = rest.split(new RegExp(`\\b${String(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')).join(' ');
+  rest = rest.replace(TITLE_NOISE, ' ').replace(/[()[\]{}|/,·:+-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return /[a-zÀ-￿]{2}/i.test(rest) ? rest : '';
+}
 export function audioChoices(tracks) {
   let names;
   try { names = new Intl.DisplayNames([lang], { type: 'language' }); } catch { /* older browser */ }
@@ -16,7 +26,7 @@ export function audioChoices(tracks) {
   const languages = tracks.map(t => audioLanguage(t.language));
   const labels = tracks.map((track, i) => {
     const language = languageName(track);
-    const title = String(track.title || '').trim();
+    const title = trackTitle(track, language);
     const parts = [language || T('Track {0}', track.audioIndex + 1)];
     if (title && ![clean(language), clean(track.language), 'soundhandler'].includes(clean(title))) parts.push(title);
     if (languages.filter(l => l === languages[i]).length > 1) {

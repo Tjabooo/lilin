@@ -4,7 +4,7 @@
     "items": {
       "Smaller fixes in the player": {
         "title": "Mindre rättningar i spelaren",
-        "text": "Med en väldigt mörk egen accentfärg kunde det undertextspråk du valt och vald storlek, stil och höjd nästan försvinna i spelarens menyer. Spelaren gör nu en för mörk accentfärg ljusare så att de syns ordentligt. Om en tjänst för sökningar, serier eller undertexter ligger nere pausar Lilin anropen dit medan övriga källor fortsätter att fungera. I långa serier med avsnittsnummer i tusental hamnar numret inte längre under avsnittsbilden."
+        "text": "Med en väldigt mörk egen accentfärg kunde det undertextspråk du valt och vald storlek, stil och höjd nästan försvinna i spelarens menyer. Spelaren gör nu en för mörk accentfärg ljusare så att de syns ordentligt. Om en tjänst för sökningar, serier eller undertexter ligger nere pausar Lilin anropen dit medan övriga källor fortsätter att fungera. I långa serier med avsnittsnummer i tusental hamnar numret inte längre under avsnittsbilden. Filmer med extra ljudspår, till exempel en regissörskommentar, visar nu spårets namn i ljudmenyn i stället för ännu ett vanligt ”Engelska · Stereo”."
       },
       "Episodes from a season start sooner": {
         "title": "Avsnitt ur en hel säsong startar snabbare",

@@ -569,7 +569,7 @@ const canCutExactly = (v) => v?.codec_name === 'av1' && ['yuv420p', 'yuv420p10le
 const RECORDER_TRACKS = ['Mix', 'Game', 'Friends', 'You'];
 // MP4 keeps a track's name as its handler name; ffmpeg's default ones ("SoundHandler") aren't names.
 const titleOfTrack = (a) => {
-  const t = String(a?.tags?.title || a?.tags?.TITLE || a?.tags?.handler_name || '').trim();
+  const t = String(a?.tags?.title || a?.tags?.TITLE || a?.tags?.name || a?.tags?.handler_name || '').trim();
   return /^(sound|audio|video)\s*handler$|^$/i.test(t) || /^core media/i.test(t) ? '' : t;
 };
 export function trackLayout(audio) {

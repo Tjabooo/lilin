@@ -107,7 +107,7 @@ const langOf = (s) => {
   const tag = String(s.tags?.language || '').trim();
   if (ENGLISH.test(tag)) return 'en';
   if (JAPANESE.test(tag)) return 'ja';
-  const title = String(s.tags?.title || s.tags?.handler_name || '');
+  const title = String(s.tags?.title || s.tags?.name || s.tags?.handler_name || '');
   if (/\benglish\b|\beng\b|\bdub\b/i.test(title)) return 'en';
   if (/\bjapanese\b|\bjpn?\b|\boriginal\b/i.test(title)) return 'ja';
   return tag && !/^und$/i.test(tag) ? tag.toLowerCase() : null;

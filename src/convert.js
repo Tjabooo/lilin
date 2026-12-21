@@ -289,6 +289,13 @@ export const isAligned = (tracks) => {
   const offset = tracks?.[0]?.offset || 0;
   return offset >= -VIDEO_DELAY_TOLERANCE && offset <= ALIGN_TOLERANCE;
 };
+// A track's name: Matroska keeps it in `title`; an MP4 (our own conversions too) in `name` (udta), or in
+// `handler_name` when that isn't just the muxer's generic "SoundHandler".
+export const streamTitle = (s) => {
+  const t = s?.tags || {};
+  const handler = String(t.handler_name || '').trim();
+  return String(t.title || t.TITLE || t.name || (/^(sound|video|subtitle|text)handler$|^core media|^iso media|^gpac|^mainconcept|^apple /i.test(handler) ? '' : handler)).trim() || null;
+};
 const audioCache = new Map();
 export async function probeAudio(file) {
   const key = failureKey(file);
@@ -301,7 +308,7 @@ export async function probeAudio(file) {
   const main = audios.find((a) => a.disposition?.default) || audios[0];
   const out = main ? [main, ...audios.filter((a) => a !== main)].map((a) => ({
     index: a.index, audioIndex: audios.indexOf(a), streamId: a.id || null,
-    title: a.tags?.title || (a.tags?.handler_name && a.tags.handler_name !== 'SoundHandler' ? a.tags.handler_name : null), default: Boolean(a.disposition?.default),
+    title: streamTitle(a), default: Boolean(a.disposition?.default),
     codec: a.codec_name, channels: a.channels || null, language: a.tags?.language || null,
     offset: Math.round(((Number(a.start_time) || 0) - videoStart) * 1000) / 1000, // start relative to video
   })) : [];
@@ -487,7 +494,7 @@ export function describeProbe(info) {
     index: a.index, codec: a.codec_name, codecLong: a.codec_long_name || null, profile: a.profile || null,
     channels: a.channels || null, layout: a.channel_layout || null, sampleRate: numberOr(a.sample_rate), sampleFmt: a.sample_fmt || null,
     bitDepth: numberOr(a.bits_per_raw_sample) || null, bitrate: numberOr(a.bit_rate) || statTag(a, 'BPS'),
-    language: a.tags?.language || null, title: a.tags?.title || null, ...flags(a),
+    language: a.tags?.language || null, title: streamTitle(a), ...flags(a),
   }));
   const subtitles = streams.filter((s) => s.codec_type === 'subtitle').map((s) => ({
     index: s.index, codec: s.codec_name, language: s.tags?.language || null, title: s.tags?.title || null, ...flags(s),
