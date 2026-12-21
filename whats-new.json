@@ -19,6 +19,11 @@
       "kind": "improved",
       "title": "Fewer slow starts",
       "text": "When you press Play on something Lilin has to fetch first, one slow source could hold up the opening while the rest of the film poured in. Lilin now fetches the opening on its own first, so the long waits should be rarer."
+    },
+    {
+      "kind": "improved",
+      "title": "The next episodes keep coming",
+      "text": "While you watch a show, Lilin fetches the next few episodes, into the next season too. If one can’t be found right away, Lilin now keeps looking. Weekly episodes and new seasons of a show you’re watching arrive when they air, even if you don’t follow it. If you watch an anime dubbed and an episode has no dub, you get the original with subtitles instead of nothing."
     }
   ]
 },

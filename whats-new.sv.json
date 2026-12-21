@@ -13,6 +13,10 @@
       "Fewer slow starts": {
         "title": "Färre långsamma starter",
         "text": "När du trycker Spela på något som Lilin först måste hämta kunde en enda långsam källa hålla upp början medan resten av filmen strömmade in. Nu hämtar Lilin början för sig först, så de långa väntetiderna bör bli ovanligare."
+      },
+      "The next episodes keep coming": {
+        "title": "Nästa avsnitt fortsätter att komma",
+        "text": "Medan du tittar på en serie hämtar Lilin de närmaste avsnitten, även in i nästa säsong. Om ett avsnitt inte går att hitta direkt fortsätter Lilin nu att leta. Veckoavsnitt och nya säsonger av en serie du tittar på kommer när de sänds, även om du inte följer den. Om du ser en anime dubbad och ett avsnitt saknar dubbning får du originalet med undertexter i stället för ingenting."
       }
     }
   },
