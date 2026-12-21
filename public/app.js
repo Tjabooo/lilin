@@ -80,6 +80,7 @@ import { createPrivacy } from './privacy.js';
 import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
 import { createHouseHub } from './house-hub.js'; // House hub for owners: On now, Since you looked, quick actions, Arrange
+import { createKeep } from './keep.js'; // keep in Lilin (trial): a 1080p copy saved in the browser, for airplane mode
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -948,6 +949,9 @@ function travelAction(item, act) {
 }
 const travelMinutes = (secs) => secs ? T('{0} min', Math.max(1, Math.round(secs / 60))) : '';
 
+// Keep in Lilin (keep.js): shows only for accounts with the trial switched on.
+const keep = createKeep({ h, icon, toast, fmtBytes, api, jsonPost: (body) => jsonPost(body), me: () => state.me, redraw: () => travelView.open?.(), languageName: subLanguage });
+
 function openTravel(file, opener) {
   const f = { ...file, kind: file.kind || 'lib' };
   const id = mediaId(f), title = travelTitle(f);
@@ -1004,6 +1008,9 @@ function openTravel(file, opener) {
         cancel: () => remove(item.quality),
         back: () => travelOverlay(opener, draw),
       }) : '',
+      data ? keep.section({ kind: f.kind, id, dub: choice === 'dub', subs: data.subs, duration: data.duration,
+        item: travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === keep.quality() && (!choice || Boolean(i.dub) === (choice === 'dub'))),
+        make: async () => { await askTravel([{ kind: f.kind, id, title }], keep.quality(), null, choice); draw(); } }) : '',
       more || '',
       travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }

@@ -3867,6 +3867,8 @@ html.wrapped-on { overflow: hidden; }
 .travel-cancel:hover { color: var(--text); }
 .travel-hint { margin: 0; font-size: 13px; line-height: 1.45; text-align: center; color: var(--text-2); }
 .travel-error { margin: 0; padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--alert); background: color-mix(in srgb, var(--alert) 10%, transparent); border-radius: var(--r-md); }
+.travel-keep { margin: 0 0 14px; padding-top: 16px; border-top: 1px solid var(--hairline); }
+.travel-keep h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font-size: 15px; font-weight: 700; }
 .travel-more { margin: 0 0 14px; }
 .travel-more > summary { padding: 8px 0; cursor: pointer; }
 .travel-all { display: block; margin: 0 auto; }

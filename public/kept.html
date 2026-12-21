@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#140A14">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <title>Lilin</title>
+  <!-- The videos kept on this device (keep.js saved them) and the player for them. Nothing here asks the server for
+       anything: sw.js keeps a copy of this page, and the videos, subtitles and your place are all in this browser.
+       Self-contained apart from the cached font. Bump OFFLINE_CACHE in sw.js when it changes. -->
+  <style>
+    @font-face {
+      font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 200 800; font-stretch: 75% 100%; font-display: swap;
+      src: url(/fonts/bricolage-grotesque-latin.woff2) format("woff2");
+    }
+    :root {
+      --velvet: #140A14; --curtain: #1D121C; --seat: #2A1C28; --line: #3A2A36;
+      --paper: #EFE8E1; --dust: #B8AAB2; --bulb: #FB2C16;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html, body { min-height: 100%; margin: 0; }
+    body { background: var(--velvet); color: var(--paper); font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+    button, a { font: inherit; color: inherit; }
+    button { cursor: pointer; border: 0; background: none; padding: 0; }
+    :focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+
+    main { max-width: 560px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+    .home { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--dust); font-weight: 650; font-size: 15px; text-decoration: none; }
+    .home svg { width: 18px; height: 18px; }
+    h1 { font-size: clamp(28px, 7.5vw, 36px); line-height: 1.08; font-weight: 750; font-stretch: 85%; letter-spacing: -.01em; margin: 20px 0 6px; }
+    .sum { margin: 0 0 26px; color: var(--dust); font-size: 15px; font-variant-numeric: tabular-nums; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    .videos li { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
+    .videos li:last-child { border-bottom: 1px solid var(--line); }
+    .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding: 16px 0; text-align: left; }
+    .open .go { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--seat); }
+    .open .go svg { width: 20px; height: 20px; margin-left: 2px; }
+    .open > span:last-child { min-width: 0; flex: 1; display: grid; gap: 4px; }
+    .open b { font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+    .open small { color: var(--dust); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+    .bar { height: 3px; margin-top: 4px; background: var(--line); }
+    .bar i { display: block; height: 100%; background: var(--bulb); }
+    .drop { flex: none; min-width: 44px; padding: 0 4px 0 14px; color: var(--dust); font-size: 14px; font-weight: 650; }
+    .drop svg { width: 20px; height: 20px; }
+    .drop.sure { color: var(--bulb); }
+    .empty { color: var(--dust); font-size: 16px; line-height: 1.5; margin: 0; }
+
+    /* The player: the picture, and one layer of controls over it that fades while it plays */
+    .player { position: fixed; inset: 0; z-index: 5; background: #000; color: #fff; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+    .player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    /* Upright, the video is only as tall as its picture, so subtitles sit on it and not on the controls below;
+       sideways they move up while the controls show. */
+    @media (orientation: portrait) { .player video { inset: 50% 0 auto; height: auto; max-height: 100%; transform: translateY(-50%); } }
+    @media (orientation: landscape) { .player:not(.quiet) video::-webkit-media-text-track-container { transform: translateY(-58px); } }
+    video::cue { background: rgb(0 0 0 / .55); color: #fff; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; transition: opacity .2s;
+      background: linear-gradient(rgb(0 0 0 / .62), transparent 26%, transparent 62%, rgb(0 0 0 / .72));
+      padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+    .player.quiet .ui { opacity: 0; pointer-events: none; }
+    .player.quiet { cursor: none; }
+    .top, .foot { display: flex; align-items: center; gap: 12px; }
+    .top b { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .top small { flex: none; font-size: 12.5px; color: rgb(255 255 255 / .7); font-variant-numeric: tabular-nums; }
+    .ico { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
+    .ico svg { width: 24px; height: 24px; }
+    .mid { display: flex; align-items: center; justify-content: center; gap: clamp(28px, 10vw, 64px); }
+    .mid .ico { width: 56px; height: 56px; position: relative; }
+    .mid .ico svg { width: 34px; height: 34px; }
+    .mid .ico span { position: absolute; font-size: 10.5px; font-weight: 800; }
+    .mid .big { width: 76px; height: 76px; background: rgb(0 0 0 / .4); }
+    .mid .big svg { width: 38px; height: 38px; }
+    .time { flex: none; min-width: 3.4em; font-size: 13.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .time + input + .time { text-align: right; }
+    input[type=range] { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; -webkit-appearance: none; appearance: none; --p: 0%; }
+    input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--bulb) var(--p), rgb(255 255 255 / .3) var(--p)); }
+    input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--bulb) var(--p), rgb(255 255 255 / .3) var(--p)); }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #fff; }
+    input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; }
+    .menu { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 56px); min-width: 210px; max-width: 80vw; max-height: 60%; overflow-y: auto;
+      padding: 8px; border-radius: 12px; background: rgb(24 16 23 / .97); }
+    .menu h2 { margin: 8px 12px 4px; font-size: 13px; font-weight: 650; color: rgb(255 255 255 / .65); }
+    .menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 8px; font-size: 15.5px; font-weight: 600; text-align: left; }
+    .menu button[aria-checked=true]::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--bulb); }
+    @media (hover: hover) { .menu button:hover, .ico:hover { background: rgb(255 255 255 / .12); } }
+    .oops { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 32px; text-align: center; background: #000; }
+    .oops p { margin: 0; max-width: 32em; line-height: 1.5; }
+    .oops button { min-height: 44px; padding: 0 22px; border-radius: 999px; background: var(--bulb); color: #fff; font-weight: 700; }
+    @media (prefers-reduced-motion: reduce) { .ui { transition: none; } }
+  </style>
+  <script>
+    // The theme picked in Settings (the same copy index.html applies), so this page matches the app.
+    try {
+      const t = JSON.parse(localStorage.getItem('lilin:theme'));
+      if (t && t.vars) {
+        for (const k in t.vars) document.documentElement.style.setProperty(k, t.vars[k]);
+        document.documentElement.style.colorScheme = t.scheme;
+        document.querySelector('meta[name="theme-color"]').content = t.vars['--velvet'];
+      }
+    } catch { /* storage blocked: default colours */ }
+  </script>
+</head>
+<body>
+  <main id="list">
+    <a class="home" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Lilin</span></a>
+    <h1 id="title"></h1>
+    <p class="sum" id="sum"></p>
+    <ul class="videos" id="videos"></ul>
+  </main>
+  <div class="player" id="player" hidden>
+    <video id="video" playsinline preload="auto"></video>
+    <div class="ui" id="ui">
+      <div class="top">
+        <button class="ico" id="close" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <b id="name"></b><small id="info"></small>
+      </div>
+      <div class="mid">
+        <button class="ico" id="back10" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9a8.5 8.5 0 1 1-1.2 5M4.5 4.5V9H9"/></svg><span aria-hidden="true">10</span></button>
+        <button class="ico big" id="play" type="button"></button>
+        <button class="ico" id="on10" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 9a8.5 8.5 0 1 0 1.2 5M19.5 4.5V9H15"/></svg><span aria-hidden="true">10</span></button>
+      </div>
+      <div class="foot">
+        <span class="time" id="now">0:00</span>
+        <input type="range" id="seek" min="0" max="1" step="0.1" value="0">
+        <span class="time" id="left"></span>
+        <button class="ico" id="tracks" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 14.5h5M15 14.5h2M7 11h2M12 11h5"/></svg></button>
+        <button class="ico" id="full" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+      <div class="menu" id="menu" hidden></div>
+    </div>
+    <div class="oops" id="oops" role="alert" hidden><p id="oops-text"></p><button type="button" id="oops-back"></button></div>
+  </div>
+  <script>
+    (() => {
+      const lang = (() => {
+        try {
+          return localStorage.getItem('lilin:lang') || (document.cookie.match(/(?:^|;\s*)lilin_lang=(\w+)/) || [])[1]
+            || (/^sv\b/i.test(navigator.language) ? 'sv' : 'en');
+        } catch { return /^sv\b/i.test(navigator.language) ? 'sv' : 'en'; }
+      })() === 'sv' ? 'sv' : 'en';
+      document.documentElement.lang = lang;
+      const L = {
+        en: { title: 'Kept on this device', count: (n, size) => `${n} ${n === 1 ? 'video' : 'videos'} · ${size}`, empty: 'Nothing is kept here yet. Open an episode or a film in Lilin, choose Download to phone, then Watch in Lilin without internet.',
+          left: (m) => `${m} min left`, min: (m) => `${m} min`, remove: 'Remove', sure: 'Sure?', removeOf: (t) => `Remove ${t}`,
+          close: 'Back to the list', play: 'Play', pause: 'Pause', back: 'Back 10 seconds', on: 'Forward 10 seconds', seek: 'Position', tracks: 'Subtitles and sound', full: 'Full screen',
+          subs: 'Subtitles', off: 'Off', sound: 'Sound', track: (n) => `Track ${n}`,
+          missing: 'This video isn’t on this device any more. The browser may have cleared it to make room.',
+          failed: (c) => `This browser couldn’t play the saved copy (${c}).`,
+          hevc: 'This device couldn’t play the HEVC copy. Next time Lilin makes an H.264 one here instead: remove this copy and make it again.' },
+        sv: { title: 'Sparat på den här enheten', count: (n, size) => `${n} ${n === 1 ? 'video' : 'videor'} · ${size}`, empty: 'Inget är sparat här än. Öppna ett avsnitt eller en film i Lilin, välj Ladda ner till mobilen och sedan Titta i Lilin utan internet.',
+          left: (m) => `${m} min kvar`, min: (m) => `${m} min`, remove: 'Ta bort', sure: 'Säker?', removeOf: (t) => `Ta bort ${t}`,
+          close: 'Tillbaka till listan', play: 'Spela', pause: 'Pausa', back: 'Bakåt 10 sekunder', on: 'Framåt 10 sekunder', seek: 'Position', tracks: 'Undertexter och ljud', full: 'Helskärm',
+          subs: 'Undertexter', off: 'Av', sound: 'Ljud', track: (n) => `Spår ${n}`,
+          missing: 'Videon finns inte kvar på den här enheten. Webbläsaren kan ha rensat den för att få plats.',
+          failed: (c) => `Webbläsaren kunde inte spela den sparade kopian (${c}).`,
+          hevc: 'Enheten kunde inte spela HEVC-kopian. Nästa gång gör Lilin en i H.264 här i stället: ta bort den här kopian och gör den igen.' },
+      }[lang];
+
+      const STORE = 'lilin:offline:videos', PLACES = 'lilin:offline:places', NO_HEVC = 'lilin:offline:nohevc', DIR = 'kept-videos';
+      const $ = (id) => document.getElementById(id);
+      const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter(Boolean)); return e; };
+      const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
+      const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
+      const nf = new Intl.NumberFormat(lang === 'sv' ? 'sv-SE' : undefined, { maximumFractionDigits: 1 });
+      const size = (b) => (b >= 1e9 ? `${nf.format(b / 1e9)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+      const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const m = Math.floor(s / 60) % 60, hr = Math.floor(s / 3600), two = (n) => String(n).padStart(2, '0'); return hr ? `${hr}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`; };
+      const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
+      const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>';
+      const folder = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(DIR);
+
+      const files = new Map(); // key -> File, looked up before a tap: Safari only lets play() through right inside one
+      const entries = () => Object.entries(read(STORE)).filter(([, v]) => v.done).sort((a, b) => String(a[1].title).localeCompare(String(b[1].title), lang, { numeric: true }));
+
+      // ---------- the list ----------
+      async function draw() {
+        const list = entries(), places = read(PLACES);
+        document.title = `Lilin · ${L.title}`;
+        $('title').textContent = L.title;
+        $('sum').textContent = list.length ? L.count(list.length, size(list.reduce((n, [, v]) => n + (v.size || 0), 0))) : '';
+        $('videos').replaceChildren(...(list.length ? list.map(([key, v]) => {
+          const place = places[key]?.t || 0, total = v.duration || places[key]?.d || 0;
+          const go = el('span', { className: 'go' }); go.innerHTML = PLAY;
+          const bar = place > 0 && total > 0 && el('div', { className: 'bar' }, el('i', { style: `width:${Math.min(100, place / total * 100)}%` }));
+          const drop = el('button', { type: 'button', className: 'drop', textContent: L.remove, ariaLabel: L.removeOf(v.title), onclick: () => {
+            if (drop.classList.contains('sure')) { remove(key, v); return; }
+            drop.classList.add('sure'); drop.textContent = L.sure;
+            setTimeout(() => { drop.classList.remove('sure'); drop.textContent = L.remove; }, 4000);
+          } });
+          return el('li', {}, el('button', { type: 'button', className: 'open', onclick: () => { history.pushState(null, '', `#${key}`); open(key); } }, go,
+            el('span', {}, el('b', { textContent: v.title || '' }),
+              el('small', { textContent: [total && (place > 0 ? L.left(Math.max(1, Math.round((total - place) / 60))) : L.min(Math.max(1, Math.round(total / 60)))), size(v.size || 0), v.codec].filter(Boolean).join(' · ') }), bar)), drop);
+        }) : [el('li', { style: 'border:0' }, el('p', { className: 'empty', textContent: L.empty }))]));
+        try {
+          const dir = await folder();
+          for (const [key] of list) if (!files.has(key)) { try { files.set(key, await (await dir.getFileHandle(`${key}.mp4`)).getFile()); } catch { /* cleared away: said when it's opened */ } }
+        } catch { /* nothing kept, or a browser that can't */ }
+      }
+      async function remove(key, v) {
+        const all = read(STORE), places = read(PLACES);
+        delete all[key]; delete places[key]; write(STORE, all); write(PLACES, places); files.delete(key);
+        try { const dir = await folder(); for (const n of [`${key}.mp4`, ...(v.subs || []).map((s) => `${key}.${s.lang}.vtt`)]) await dir.removeEntry(n).catch(() => {}); } catch { /* gone already */ }
+        draw();
+      }
+
+      // ---------- the player ----------
+      const video = $('video'), player = $('player'), seek = $('seek');
+      let cur = null; // { key, entry, way: 'file' | 'worker', urls: [], subs: Map(lang -> track), timer }
+      const live = (c) => cur === c;
+
+      function open(key) {
+        const entry = read(STORE)[key];
+        close(true);
+        if (!entry?.done) return;
+        const c = cur = { key, entry, way: null, urls: [], subs: new Map(), timer: 0, dragging: false };
+        player.hidden = false; $('list').hidden = true; $('oops').hidden = true; $('menu').hidden = true;
+        $('name').textContent = entry.title || ''; $('info').textContent = ''; document.title = entry.title || 'Lilin';
+        $('now').textContent = '0:00'; $('left').textContent = ''; $('tracks').hidden = true; icon(); show();
+        const f = files.get(key);
+        if (f) start(c, f);
+        else lookUp(c);
+        addSubs(c);
+        if ('mediaSession' in navigator) try { navigator.mediaSession.metadata = new MediaMetadata({ title: entry.title || 'Lilin', artist: 'Lilin' }); } catch { /* fine */ }
+      }
+      async function lookUp(c) {
+        try { const f = await (await (await folder()).getFileHandle(`${c.key}.mp4`)).getFile(); files.set(c.key, f); if (live(c)) start(c, f); }
+        catch { if (live(c)) oops(L.missing); }
+      }
+      // The stored file straight into the player. A browser that won't have that gets it from sw.js in ranges instead.
+      function start(c, f) {
+        c.way = 'file';
+        const url = URL.createObjectURL(f.slice(0, f.size, 'video/mp4')); // the type, which some browsers leave out
+        c.urls.push(url);
+        load(c, url);
+      }
+      function load(c, url) {
+        clearTimeout(c.timer);
+        c.timer = setTimeout(() => { if (live(c) && video.readyState < 1) nextWay(c, 'timeout'); }, 12000);
+        video.src = url;
+        video.play().catch(() => { icon(); show(); }); // no tap behind it (opened by a link): the Play button waits
+      }
+      function nextWay(c, why) {
+        if (c.way === 'file' && navigator.serviceWorker?.controller) { c.way = 'worker'; load(c, `/kept/${c.key}.mp4`); return; }
+        clearTimeout(c.timer);
+        if (c.entry.codec === 'HEVC') { try { localStorage.setItem(NO_HEVC, '1'); } catch { /* fine */ } oops(L.hevc); } else oops(L.failed(why));
+      }
+      function oops(text) { $('oops-text').textContent = text; $('oops-back').textContent = L.close; $('oops').hidden = false; }
+
+      function close(quiet = false) {
+        if (!cur) return;
+        const c = cur;
+        savePlace(); cur = null; clearTimeout(c.timer);
+        video.pause(); video.removeAttribute('src'); video.replaceChildren(); video.load();
+        c.urls.forEach((u) => URL.revokeObjectURL(u));
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        if (quiet) return;
+        player.hidden = true; $('list').hidden = false; draw();
+      }
+
+      // Your place, on this device. Within the last bit of it counts as seen: next time it starts over.
+      let savedAt = 0;
+      function savePlace() {
+        if (!cur || !(video.duration > 0) || video.readyState < 1) return;
+        const places = read(PLACES), t = video.currentTime, d = video.duration;
+        const seen = t > d - Math.min(120, d * .05);
+        places[cur.key] = { t: seen || t < 5 ? 0 : t, d, seen: seen || Boolean(places[cur.key]?.seen), at: Date.now() };
+        write(PLACES, places); savedAt = Date.now();
+      }
+
+      async function addSubs(c) {
+        let dir; try { dir = await folder(); } catch { return; }
+        for (const s of c.entry.subs || []) {
+          try {
+            const url = URL.createObjectURL(new Blob([await (await dir.getFileHandle(`${c.key}.${s.lang}.vtt`)).getFile()], { type: 'text/vtt' }));
+            if (!live(c)) { URL.revokeObjectURL(url); return; }
+            c.urls.push(url);
+            const t = el('track', { kind: 'subtitles', label: s.label || s.lang, srclang: s.lang, src: url });
+            video.append(t); c.subs.set(s.lang, t);
+          } catch { /* that one wasn't saved */ }
+        }
+        if (live(c)) { pickSubs(c, c.sub ?? c.entry.sub ?? ''); $('tracks').hidden = !c.subs.size && !(video.audioTracks?.length > 1); }
+      }
+      function pickSubs(c, code) {
+        c.sub = code;
+        const own = c.subs.get(code)?.track;
+        // the copy's own tracks (Safari lists them too) stay off: ours are the same ones
+        for (const t of video.textTracks) t.mode = t === own ? 'showing' : 'disabled';
+      }
+      function menu() {
+        const m = $('menu');
+        if (!m.hidden) { m.hidden = true; show(); return; }
+        const c = cur, item = (text, on, pick) => { const b = el('button', { type: 'button', textContent: text, onclick: () => { pick(); m.hidden = true; show(); } }); b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(on)); return b; };
+        const sound = [...(video.audioTracks || [])];
+        const nameOf = (a, i) => { try { return a.label || (a.language && a.language !== 'und' && new Intl.DisplayNames([lang], { type: 'language' }).of(a.language)) || L.track(i + 1); } catch { return L.track(i + 1); } };
+        const setSubs = (code) => {
+          pickSubs(c, code);
+          const all = read(STORE); if (all[c.key]) { all[c.key].sub = code; write(STORE, all); c.entry.sub = code; }
+        };
+        m.replaceChildren(...[
+          c.subs.size && el('h2', { textContent: L.subs }), c.subs.size && item(L.off, !c.sub, () => setSubs('')),
+          ...(c.entry.subs || []).filter((s) => c.subs.has(s.lang)).map((s) => item(s.label || s.lang, c.sub === s.lang, () => setSubs(s.lang))),
+          sound.length > 1 && el('h2', { textContent: L.sound }),
+          ...(sound.length > 1 ? sound.map((a, i) => item(nameOf(a, i), a.enabled, () => sound.forEach((x) => { x.enabled = x === a; }))) : []),
+        ].filter(Boolean));
+        m.hidden = false; show();
+      }
+
+      function icon() { const p = video.paused; $('play').innerHTML = p ? PLAY : PAUSE; $('play').ariaLabel = p ? L.play : L.pause; }
+      const toggle = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
+      const jump = (s) => { if (video.duration) { video.currentTime = Math.min(video.duration - .1, Math.max(0, video.currentTime + s)); paint(); show(); } };
+      function paint(at = video.currentTime) {
+        const d = video.duration || 0;
+        seek.max = d || 1; if (!cur?.dragging) seek.value = at;
+        seek.style.setProperty('--p', `${d ? at / d * 100 : 0}%`);
+        seek.setAttribute('aria-valuetext', clock(at));
+        $('now').textContent = clock(at); $('left').textContent = d ? `-${clock(d - at)}` : '';
+      }
+      let fade = 0;
+      function show() {
+        player.classList.remove('quiet'); clearTimeout(fade);
+        fade = setTimeout(() => { if (cur && !video.paused && !cur.dragging && $('menu').hidden) player.classList.add('quiet'); }, 3000);
+      }
+
+      video.addEventListener('loadedmetadata', () => {
+        const c = cur; if (!c) return;
+        clearTimeout(c.timer);
+        const t = read(PLACES)[c.key]?.t || 0;
+        if (t > 0 && t < video.duration - 5) video.currentTime = t;
+        $('info').textContent = [video.videoHeight && `${video.videoHeight}p`, c.entry.codec, c.way === 'worker' && 'SW'].filter(Boolean).join(' · ');
+        $('tracks').hidden = !c.subs.size && !(video.audioTracks?.length > 1);
+        pickSubs(c, c.sub ?? c.entry.sub ?? ''); paint(video.currentTime);
+      });
+      video.addEventListener('error', () => { if (cur && video.getAttribute('src')) nextWay(cur, `error ${video.error?.code || '?'}`); });
+      video.addEventListener('timeupdate', () => { if (!cur) return; if (!cur.dragging) paint(); if (!video.paused && Date.now() - savedAt > 5000) savePlace(); });
+      for (const type of ['play', 'pause']) video.addEventListener(type, () => { icon(); show(); if (type === 'pause') savePlace(); });
+      video.addEventListener('ended', () => { savePlace(); show(); });
+      seek.addEventListener('input', () => { if (!cur) return; cur.dragging = true; paint(Number(seek.value)); show(); });
+      seek.addEventListener('change', () => { if (!cur) return; video.currentTime = Number(seek.value); cur.dragging = false; savePlace(); show(); });
+
+      $('play').addEventListener('click', toggle);
+      $('back10').addEventListener('click', () => jump(-10));
+      $('on10').addEventListener('click', () => jump(10));
+      $('tracks').addEventListener('click', menu);
+      const leave = () => { if (location.hash) history.replaceState(null, '', location.pathname); close(); };
+      $('close').addEventListener('click', leave);
+      $('oops-back').addEventListener('click', leave);
+      for (const [id, text] of [['back10', L.back], ['on10', L.on], ['close', L.close], ['tracks', L.tracks], ['full', L.full], ['seek', L.seek]]) $(id).ariaLabel = text;
+      // A tap shows or hides the controls; a mouse click on the picture plays or pauses, as in Lilin.
+      player.addEventListener('pointerup', (e) => {
+        if (e.target !== $('ui') && e.target !== video && e.target !== player && !e.target.classList.contains('mid')) return;
+        if (!$('menu').hidden) { $('menu').hidden = true; show(); return; }
+        if (e.pointerType === 'mouse') { toggle(); return; }
+        if (player.classList.contains('quiet') || video.paused) show(); else player.classList.add('quiet');
+      });
+      player.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') show(); });
+      // iPhone has full screen for the video alone, with Apple's own controls.
+      const wide = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (player.requestFullscreen) player.requestFullscreen().catch(() => {}); else video.webkitEnterFullscreen?.(); };
+      $('full').hidden = !player.requestFullscreen && !video.webkitEnterFullscreen;
+      $('full').addEventListener('click', wide);
+      addEventListener('keydown', (e) => {
+        if (!cur || e.ctrlKey || e.metaKey || e.altKey) return;
+        const act = { ' ': toggle, k: toggle, ArrowLeft: () => jump(-10), ArrowRight: () => jump(10), f: wide, Escape: leave }[e.key];
+        if (!act || (e.key === ' ' && e.target.tagName === 'BUTTON')) return;
+        e.preventDefault(); act(); show();
+      });
+      if ('mediaSession' in navigator) for (const [name, fn] of [['play', () => video.play()], ['pause', () => video.pause()], ['seekbackward', () => jump(-10)], ['seekforward', () => jump(10)], ['seekto', (d) => { video.currentTime = d.seekTime; }]]) {
+        try { navigator.mediaSession.setActionHandler(name, fn); } catch { /* not in this browser */ }
+      }
+      document.addEventListener('visibilitychange', () => { if (document.hidden) savePlace(); });
+      addEventListener('pagehide', savePlace);
+      addEventListener('popstate', () => { const key = location.hash.slice(1); if (key) open(key); else close(); });
+
+      draw();
+      if (location.hash) open(location.hash.slice(1));
+    })();
+  </script>
+</body>
+</html>
