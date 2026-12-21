@@ -96,3 +96,5 @@
 .gr-wait[aria-disabled="true"] { cursor: default; }
 .gr-unwait { text-decoration: underline; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .gr-mark .wt-mark { animation: none; } }
+/* A wait or a known dead swarm on the title page: "Starts in about a minute" would promise what the note says isn't so. */
+.sheet-content:has(> .wt-note:not([hidden])) > .title-state.is-notOnLilin { display: none; }
