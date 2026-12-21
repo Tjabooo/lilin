@@ -3218,6 +3218,13 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
   --paper: #F4F4F4; --dust: #B5B5B5;
   --ok: #6fcf8f; --info: #7fb2ff;
 }
+/* The player and its menus are always dark, so an accent picked for a light page (or a near-black custom one) can
+   vanish there: the chosen subtitle language and the pressed Size/Style/Height buttons went invisible on a custom
+   #2a1e25. Inside the player the accent keeps its hue but is never darker than oklch L .6 (≈ 4:1 on the menus). */
+@supports (color: oklch(from red max(l, .6) c h)) {
+  .player { --pl-bulb: oklch(from var(--bulb) max(l, .6) c h); }
+  .player > * { --bulb: var(--pl-bulb); --bulb-dim: color-mix(in oklch, var(--pl-bulb) 20%, transparent); }
+}
 
 /* Sections under a heading (For you's groups, House › Downloads) and the Continue watching shelf. */
 .lib-group { margin-top: var(--s6); }
