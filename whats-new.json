@@ -14,6 +14,11 @@
       "kind": "fix",
       "title": "Episodes from a season start sooner",
       "text": "When Lilin downloads one episode out of a whole season, the start of the episode now comes in first, so Play now can begin within moments instead of waiting until most of the episode is in."
+    },
+    {
+      "kind": "improved",
+      "title": "Fewer slow starts",
+      "text": "When you press Play on something Lilin has to fetch first, one slow source could hold up the opening while the rest of the film poured in. Lilin now fetches the opening on its own first, so the long waits should be rarer."
     }
   ]
 },
@@ -31,7 +36,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in the TV app",
-      "text": "Posters that are slow to load no longer stay blank: the TV app tries them again instead of giving up. Search on the TV now shows films and shows first, with SVT Play titles after them, and a TV that isn’t set to Swedish only gets the SVT titles that really match what you typed. On Fire TV, the app’s icon now sits cleanly in its tile instead of a red square with bars beside it (after the app updates). Back no longer closes the app from the middle of the front page: it goes up to the top first, and leaving asks you to press Back once more. Switch profile can be cancelled with Back, profile pictures show on TVs away from home, the search keyboard on an English TV has no Swedish letters, and the remote’s Menu button opens subtitles and audio in the player. Title pages got tidier: films that aren’t out yet say Coming soon instead of a Play button that can’t play, short reviews get small cards, shows keep their description short so the episodes stay in view, and long mood names no longer get cut off. The app also uses less memory and recovers if the TV takes its graphics away."
+      "text": "Posters that are slow to load no longer stay blank: the TV app tries them again instead of giving up. Search on the TV now shows films and shows first, with SVT Play titles after them, and a TV that isn’t set to Swedish only gets the SVT titles that really match what you typed. On Fire TV, the app’s icon now sits cleanly in its tile instead of a red square with bars beside it (after the app updates). Back no longer closes the app from the middle of the front page: it goes up to the top first, and leaving asks you to press Back once more. Switch profile can be cancelled with Back, profile pictures show on TVs away from home, the search keyboard on an English TV has no Swedish letters, and the remote’s Menu button opens subtitles and audio in the player. Title pages got tidier: films that aren’t out yet say Coming soon instead of a Play button that can’t play, short reviews get small cards, shows keep their description short so the episodes stay in view, and long mood names no longer get cut off. The app also uses less memory and recovers if the TV takes its graphics away. If something is taken off Lilin while you’re watching it, the TV app says so instead of trying again and again."
     }
   ]
 },

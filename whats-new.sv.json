@@ -9,6 +9,10 @@
       "Episodes from a season start sooner": {
         "title": "Avsnitt ur en hel säsong startar snabbare",
         "text": "När Lilin laddar ner ett avsnitt ur en hel säsong kommer början av avsnittet nu först, så Spela nu kan börja nästan direkt i stället för att vänta tills större delen av avsnittet är nere."
+      },
+      "Fewer slow starts": {
+        "title": "Färre långsamma starter",
+        "text": "När du trycker Spela på något som Lilin först måste hämta kunde en enda långsam källa hålla upp början medan resten av filmen strömmade in. Nu hämtar Lilin början för sig först, så de långa väntetiderna bör bli ovanligare."
       }
     }
   },
@@ -21,7 +25,7 @@
       },
       "Smaller fixes in the TV app": {
         "title": "Mindre rättningar i TV-appen",
-        "text": "Affischer som laddar långsamt blir inte längre tomma: TV-appen försöker igen i stället för att ge upp. Sökningen på TV:n visar nu filmer och serier först och SVT Play-titlarna efter dem, och en TV som inte är inställd på svenska får bara de SVT-titlar som verkligen matchar det du skrev. På Fire TV passar appens ikon nu i sin ruta i stället för en röd fyrkant med kanter runt (när appen har uppdaterats). Tillbaka stänger inte längre appen mitt på startsidan: den går upp till toppen först, och för att lämna appen trycker du Tillbaka en gång till. Byt profil går att avbryta med Tillbaka, profilbilder syns på TV-apparater hemifrån, sökningens tangentbord på en engelsk TV har inga svenska bokstäver, och fjärrkontrollens menyknapp öppnar undertexter och ljud i spelaren. Titelsidorna är snyggare: filmer som inte har kommit ut säger Kommer snart i stället för en Spela-knapp som inte kan spela, korta recensioner får små kort, serier håller beskrivningen kort så att avsnitten syns, och långa stämningsnamn klipps inte av. Appen använder också mindre minne och klarar sig om TV:n tar bort dess grafik."
+        "text": "Affischer som laddar långsamt blir inte längre tomma: TV-appen försöker igen i stället för att ge upp. Sökningen på TV:n visar nu filmer och serier först och SVT Play-titlarna efter dem, och en TV som inte är inställd på svenska får bara de SVT-titlar som verkligen matchar det du skrev. På Fire TV passar appens ikon nu i sin ruta i stället för en röd fyrkant med kanter runt (när appen har uppdaterats). Tillbaka stänger inte längre appen mitt på startsidan: den går upp till toppen först, och för att lämna appen trycker du Tillbaka en gång till. Byt profil går att avbryta med Tillbaka, profilbilder syns på TV-apparater hemifrån, sökningens tangentbord på en engelsk TV har inga svenska bokstäver, och fjärrkontrollens menyknapp öppnar undertexter och ljud i spelaren. Titelsidorna är snyggare: filmer som inte har kommit ut säger Kommer snart i stället för en Spela-knapp som inte kan spela, korta recensioner får små kort, serier håller beskrivningen kort så att avsnitten syns, och långa stämningsnamn klipps inte av. Appen använder också mindre minne och klarar sig om TV:n tar bort dess grafik. Om något tas bort från Lilin medan du tittar säger TV-appen det i stället för att försöka om och om igen."
       }
     }
   },

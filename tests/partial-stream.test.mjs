@@ -5,7 +5,7 @@ import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { startIsIn, openingStates, fileLayout, tailIgnored, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
+import { openingStates, fileLayout, tailIgnored, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
 import { BufferNotice, RebufferHold, pastDownloaded, progressLine, startLine, fmtEta, networkVerdict, hlsErrorVerdict, NETWORK_ROUNDS } from '../public/player-partial.js';
 import { PhoneStreams } from '../src/phone-stream.js';
 import { PartMemory } from '../src/part-memory.js';
@@ -185,8 +185,7 @@ test('playing turns on in-order downloading and restores it when nobody watches 
   const id = `${'a'.repeat(40)}-0`;
   await streams.open(id);
   await streams.open(id);
-  assert.deepEqual(r.calls.map(([name]) => name), ['toggleSequentialDownload', 'toggleFirstLastPiecePrio'], 'in order, and its ends don’t come before the start');
-  assert.equal(r.torrent.f_l_piece_prio, false);
+  assert.deepEqual(r.calls.map(([name]) => name), ['toggleSequentialDownload'], 'first/last was already on; nothing twice');
   assert.deepEqual([...streams.activeHashes()], ['a'.repeat(40)]);
   await streams.sweep(Date.now());
   assert.equal(streams.entries.size, 1, 'still watching');
@@ -206,16 +205,11 @@ test('an MP4 whose end qBittorrent stopped fetching early gets first/last asked 
   const id = `${'a'.repeat(40)}-0`;
   await streams.open(id);
   const e = streams.entries.get(id);
-  assert.equal(r.torrent.f_l_piece_prio, false, 'the start first');
   r.setStates([2, 2, 2, 1, 0, 0, 0, 0]);
-  e.endsAt -= 10_000;
   await streams.refresh(e, { force: true });
-  assert.equal(r.torrent.f_l_piece_prio, true, 'the start is in: now its ends');
-  r.calls.length = 0;
   const toggles = () => r.calls.filter(([name]) => name === 'toggleFirstLastPiecePrio').length;
-  await streams.refresh(e, { force: true });
   assert.equal(toggles(), 0, 'not straight away');
-  e.boostedAt -= 10_000; e.endsAt -= 10_000;
+  e.boostedAt -= 10_000;
   await streams.refresh(e, { force: true });
   assert.equal(toggles(), 2, 'off and on again');
   assert.equal(r.torrent.f_l_piece_prio, true);
@@ -451,7 +445,7 @@ test('downloads list Play now and only the people it belongs to can open it', { 
   const opened = await call(`/api/part/open?id=${id}`, 'member@test.local');
   assert.equal(opened.status, 202, 'nothing has arrived yet');
   assert.equal((await opened.json()).ready, false);
-  assert.ok(posts.includes('toggleSequentialDownload'));
+  assert.ok(posts.includes('toggleSequentialDownload') && posts.includes('toggleFirstLastPiecePrio'));
   // The file itself can't be fetched while it downloads, signed or not.
   assert.equal((await call(`/api/play-link?kind=part&id=${id}&variant=browser`, 'member@test.local')).status, 409);
   assert.equal((await fetch(`http://127.0.0.1:${port}/play/part/${id}/phone1080/9999999999/${'x'.repeat(32)}/index.m3u8`)).status, 403);
@@ -723,14 +717,7 @@ test('verified opening bytes do not wait for a slow optional helper', async t =>
   } finally { clearTimeout(safety); release(); }
 });
 
-// ---- a first watch: the start before the ends, and playhead before qBittorrent (2026-12-21) ----
-test('the ends wait until the shuffled part of the start is in; in a pack playhead fetches them instead', () => {
-  const layout = { offset: 0, size: 1000 * PIECE, first: 0, last: 999 };
-  assert.equal(startIsIn(layout, PIECE, 9 * PIECE), false);
-  assert.equal(startIsIn(layout, PIECE, 10 * PIECE), true, '1 % of the file');
-  assert.equal(startIsIn({ ...layout, size: 2 * PIECE, last: 1 }, PIECE, PIECE), true, 'a small file: its first piece');
-});
-
+// ---- a first watch: playhead before qBittorrent (2026-12-21) ----
 test('playhead may fetch the opening qBittorrent is stuck on, but nothing further in', () => {
   const layout = { offset: 0, size: 8 * PIECE, first: 0, last: 7 };
   assert.deepEqual(openingStates(layout, PIECE, [2, 1, 1, 1, 0, 1, 0, 0], 3 * PIECE), [2, 0, 0, 1, 0, 1, 0, 0]);
