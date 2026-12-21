@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Watch · Lilin</title>
+<style>
+:root{color-scheme:dark;--ink:#f2eee7;--muted:#b3aeaf;--line:#39343b;--green:#99e3be;--gold:#ffbf7f}
+*{box-sizing:border-box}body{margin:0;background:#141216;color:var(--ink);font:16px/1.48 system-ui,sans-serif}
+main{width:min(100%,720px);margin:auto;padding:calc(18px + env(safe-area-inset-top)) 19px 60px}
+header,.pair{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{letter-spacing:.15em;font-size:12px;font-weight:700}
+h1{font-size:clamp(30px,7vw,46px);letter-spacing:-.045em;line-height:1.08;margin:26px 0 8px}
+h2,summary{font-size:20px;letter-spacing:-.02em;margin:28px 0 6px;font-weight:650}
+p{margin:5px 0}article{padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+article:first-child{border-top:0}small,.muted{color:var(--muted);font-size:14px}
+a{color:var(--green);text-underline-offset:4px}header a{text-decoration:none}
+button,summary{cursor:pointer;min-height:46px}button{border:1px solid #665e69;background:#26222b;color:inherit;padding:10px 15px;font:600 15px system-ui;border-radius:8px}
+button:disabled{opacity:.6}button:active{background:#463f4b}button:focus-visible,a:focus-visible{outline:2px solid var(--green)}
+strong{font-weight:620}.alert{color:var(--gold)}.good{color:var(--green)}
+nav{display:flex;gap:14px;overflow:auto;padding:18px 0;border-bottom:1px solid var(--line);font-size:15px}
+.pair span{flex:none;font-variant-numeric:tabular-nums}#actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#reply{color:var(--green)}#issues article{border-left:3px solid var(--gold);padding:4px 0 4px 14px;margin:18px 0;border-top:0}
+#issues a{display:block;margin-top:8px}summary{padding:10px 0}details{border-bottom:1px solid var(--line);padding-bottom:8px}
+code{overflow-wrap:anywhere;color:var(--green)}.pair strong{font-size:15px}#checks{line-height:1.85}
+</style>
+<main>
+<header><a href="/">← LILIN</a> WATCH <button id="refresh">Refresh</button></header>
+<h1 id="title">Checking…</h1><p class="muted" id="stamp"></p>
+<nav><a href="#review">Review</a><a href="#protection">Backups</a><a href="#repairs">Repairs</a><a href="#guide">Help</a></nav>
+<section id="review"><h2>Needs you</h2><div id="issues"></div></section>
+<details><summary>Checks and last contact</summary><p id="checks"></p></details>
+<section id="protection"><h2>What would survive</h2><div id="risk"></div>
+<div id="actions"></div><p role="status" id="reply"></p><div id="copies"></div></section>
+<section id="repairs"><h2>Repairs and changes</h2><div id="history"></div></section>
+<details id="guide"><summary>Weekly check</summary>
+<p>Check the newest off-machine copy first. A local copy shares the server’s risks. Keep a second machine awake until a new timestamp appears.</p>
+<p>A queued request runs on the next check. Look for its verified result under Repairs. A failed restore never replaces live files.</p>
+<p>If the report is stale, check <code>systemctl --user status watch.timer watch.service</code> on the server. For playback trouble check House → Pulse. Avoid restarting during playback or a room.</p>
+</details>
+</main><script src="/owner-watch.js" defer></script></html>

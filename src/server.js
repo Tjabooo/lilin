@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import * as cast from './cast.js';
+import { ownerWatch } from './owner-watch.js';
 import * as converter from './convert.js';
 import * as torrents from './torrents.js';
 import * as subtitles from './subtitles.js';
@@ -8946,6 +8947,7 @@ async function handleRequest(req, res) {
         || url.pathname === '/api/me/username' // Account → Switch to a username
         || url.pathname === '/api/me/fx' // nightfall (src/nightfall.js)
         || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)
+        || url.pathname === '/api/admin/watch'
         || url.pathname === '/api/pulse/beacon' // pulse: the player's playback health beacons
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/feed/heart' || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
@@ -8965,6 +8967,9 @@ async function handleRequest(req, res) {
         || /^\/api\/medialog\/(sync|unlink|settle|review|embed|reload)$/.test(url.pathname) // medialog
         || /^\/c\/jf\/v1\/(pair\/start|progress|disconnect)$/.test(url.pathname) || /^\/api\/jellyfin\/(approve|[\w-]+\/remove)$/.test(url.pathname)));
     if (!allowed) throw new HttpError(405, 'Method not allowed.');
+    if (url.pathname === '/watch' || url.pathname === '/api/admin/watch') {
+      return await ownerWatch(req, res, url, { accounts, readJson, sendJson });
+    }
     if (url.pathname.startsWith('/api/')) await handleApi(req, res, url);
     else if (url.pathname.startsWith('/play/')) await handlePlay(req, res, url);
     // Public: shared clips, shared note previews and the Lilin invite card (bypassed in Cloudflare Access; see docs/remote-access.md)

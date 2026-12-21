@@ -167,7 +167,7 @@ test('server: sign-in gate, form login, CSRF and host checks end to end', { time
   let port = 0; // 0 = the server picks a free port and prints it (see the ready line below)
   assert.equal(await userCommand({ action: 'add', email: 'owner@auth.test', dataDir: app, log: () => {}, read: async () => 'velvet curtain 123' }), 0);
   const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, TEMP: process.env.TEMP, TMP: process.env.TMP,
-    PORT: String(port), ADMIN_EMAILS: 'owner@auth.test', CONVERT: 'off', SUBSYNC: 'off', CAST_APPLETV: 'off', NOTES_OCR: 'off', SERVER_IP: '127.0.0.1' };
+    LILIN_WATCH_DIR: app, PORT: String(port), ADMIN_EMAILS: 'owner@auth.test', CONVERT: 'off', SUBSYNC: 'off', CAST_APPLETV: 'off', NOTES_OCR: 'off', SERVER_IP: '127.0.0.1' };
   const child = spawn(process.execPath, ['server.js'], { cwd: app, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   const exited = new Promise((r) => child.once('exit', r));
   try {
@@ -205,6 +205,22 @@ test('server: sign-in gate, form login, CSRF and host checks end to end', { time
     const me = (await r.json()).me;
     assert.equal(me.email, 'owner@auth.test'); assert.equal(me.isOwner, true); assert.equal(me.via, 'session');
 
+    const watch = '/api/admin/watch';
+    const headers = { ...outside, cookie };
+    await fs.writeFile(path.join(app, 'status.json'), JSON.stringify({ at: Date.now()/1000, actions: ['drill'] }));
+    assert.equal((await go('/watch', { headers: outside })).status, 303);
+    assert.equal((await go(watch, { headers: outside })).status, 401);
+    assert.equal((await go(watch)).status, 403, 'no shared home access');
+    assert.equal((await go('/watch', { headers })).status, 200);
+    assert.equal((await go(watch, { headers })).headers.get('cache-control'), 'no-store');
+    const queue = (action, extra = {}) => go(watch, { method: 'POST', headers: { ...headers, origin: base,
+      'content-type': 'application/json', 'x-watch-action': '1', 'sec-fetch-site': 'same-origin', ...extra }, body: JSON.stringify({ action }) });
+    assert.equal((await queue('drill', { 'sec-fetch-site':'cross-site' })).status, 403);
+    assert.equal((await queue('../x')).status, 400);
+    assert.equal((await queue('copy')).status, 409);
+    assert.equal((await queue('drill')).status, 202);
+    assert.equal((await queue('drill')).status, 409);
+    assert.equal(await fs.readFile(path.join(app, 'request-drill'), 'utf8'), '');
     r = await go('/api/auth/password', { method: 'POST', headers: { ...outside, cookie, 'content-type': 'application/json' }, body: JSON.stringify({ current: 'nope nope nope', next: 'brand new password 1' }) });
     assert.equal(r.status, 403);
     r = await go('/api/auth/logout', { method: 'POST', headers: { ...outside, cookie } });
