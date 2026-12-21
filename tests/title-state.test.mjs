@@ -74,6 +74,17 @@ test('Play is the gold button wherever something plays now or can start playing'
   assert.equal(m('movie', FIXTURES.notOnLilin, { ...ROLES.noDl, search: false }).primary, null, 'nothing to offer without TMDB or downloads');
 });
 
+test('a film someone else has here can go to a TV or a phone, like one of yours', () => {
+  for (const r of Object.values(ROLES)) {
+    const has = (f) => { const m = titleModel({ ...base, ...r, ...f, type: 'movie' }); return [m.secondary.includes('playOnTv'), m.more.includes('toPhone')]; };
+    assert.deepEqual(has(FIXTURES.onServer), [true, true]);
+    assert.deepEqual(has(FIXTURES.ready), [true, true]);
+    assert.deepEqual(has(FIXTURES.preparing), [false, false]);
+    assert.deepEqual(has(FIXTURES.notOnLilin), [false, false]);
+  }
+  assert.ok(!titleModel({ ...base, ...ROLES.dl, ...FIXTURES.onItsWay, onServer: 1, type: 'movie' }).more.includes('toPhone'), 'on its way: toPhoneWait instead');
+});
+
 test('nothing lost: every action is reachable in some state, the download tools for the owner', () => {
   const reach = (list) => new Set(list.flatMap(({ model }) => [model.primary, ...model.secondary, ...model.more, ...model.inline]).filter(Boolean));
   const everyone = reach(all), owner = reach(all.filter((x) => x.role === 'owner'));

@@ -3080,12 +3080,14 @@ function titleGone(ref) {
 // return a ⋯ item ([icon, text, run, class]). Films keep their own Play (filmActions: it plays, adds or gets ready).
 const titleChip = (act, lead, ic, text, run, cls = '') => h('button', { type: 'button', class: `${lead ? 'play-btn action-btn' : 'chip'} ${cls}`.trim(), 'data-act': act, onclick: run },
   ic && icon(ic), h('span', {}, text));
+// The file behind Play on TV and To phone: yours, else (a film) someone else's copy here.
+const filmCopy = (c) => c.file() || (!c.tv && targetServerCopy({ t: c.t })) || null;
 const TITLE_ACTIONS = {
   play: (c, lead) => (c.fa ? c.fa.play : showPlayButton(c, lead)),
   resume: (c, lead) => TITLE_ACTIONS.play(c, lead),
   save: (c) => c.watch?.save,
-  playOnTv: (c) => c.file() && titleChip('playOnTv', false, 'tv', T('Play on TV'), (e) => openPicker(c.file(), e.currentTarget)),
-  toPhone: (c) => c.file() && [icon('phone'), T('To phone'), (o) => openTravel(c.file(), o)],
+  playOnTv: (c) => filmCopy(c) && titleChip('playOnTv', false, 'tv', T('Play on TV'), (e) => openPicker(filmCopy(c), e.currentTarget)),
+  toPhone: (c) => filmCopy(c) && [icon('phone'), T('To phone'), (o) => openTravel(filmCopy(c), o)],
   toPhoneWait: (c) => c.t.id != null && [icon('phone'), T('To phone'), (o) => openTravelWait({ film: true, tmdbId: c.t.id,
     title: c.t.year ? `${c.t.title} (${c.t.year})` : c.t.title }, o)],
   // The owner's tools (title-model.js: admin).
