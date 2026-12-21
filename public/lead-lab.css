@@ -78,3 +78,13 @@ body.has-billboard .tn-hero { margin-top: calc(-1 * (var(--safe-top) + var(--hea
 .lab-tabs #view-discover { position: relative; }
 .lab-tabs #view-discover > .lab-pair { position: relative; z-index: 5; }
 .lab-tabs #view-discover > .lab-pair ~ #discover-body .tn-hero, .lab-tabs #view-discover > .lab-pair ~ #discover-body .billboard { margin-top: calc(-1 * (var(--safe-top) + var(--head-h) + var(--s2) + 60px)); }
+
+/* ---------- meanwhile, on the wait screen ---------- */
+.gr-meanwhile { position: absolute; z-index: 2; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); padding: 0 var(--gutter); color: #fff; }
+.gr-meanwhile > p { margin: 0 auto 10px; max-width: 760px; font-size: 14px; font-weight: 600; color: rgb(255 255 255 / .8); }
+.gr-meanwhile ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 760px; margin: 0 auto; padding: 0; list-style: none; }
+.gr-meanwhile .title-card { width: 100%; text-align: left; color: inherit; }
+.gr-meanwhile .name { display: block; margin-top: 6px; font-size: 13px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-meanwhile .sub { display: block; font-size: 12px; color: rgb(255 255 255 / .7); }
+@media (max-height: 460px) { .gr-meanwhile { display: none; } }
+body:has(#player:not([hidden])) .lab-bar { display: none; }

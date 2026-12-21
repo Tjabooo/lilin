@@ -14,9 +14,9 @@ export const lab = read();
 const LENGTHS = [[45, '45 min'], [90, '1½ h'], [150, 'All evening']];
 const WAIT = 'about half a minute';
 
-// deps: h, icon, api, wideArt, bigArt, pageInfo, clock(ms), play(item, opener), open(item, opener), getReady(item) → promise,
+// deps: h, icon, api, wideArt, bigArt, pageInfo, clock(ms), play(item, opener), open(item, opener), getReady(item) → promise, swap(item) (closes the wait screen, plays this),
 // lined() → [{ item, percent, eta, ready }], redraw()
-export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play, open, getReady, lined, redraw }) {
+export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play, open, getReady, swap, lined, redraw }) {
   let length = 150, turn = 0;
   const asked = new Set(); // lined up on this page, before the server's list knows them
   const keyOf = (x) => `${x.type}:${x.id}`;
@@ -118,6 +118,24 @@ export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play
     return root;
   }
 
+  // ---------- a wait that drags on, or failed: things that start right away, while the first keeps getting ready ----------
+  const MEANWHILE_MS = 15_000;
+  let waitSince = 0;
+  async function meanwhile() {
+    const screen = document.querySelector('#getting-ready:not([hidden])');
+    if (!screen || !lab.tonight) { waitSince = 0; document.querySelector('.gr-meanwhile')?.remove(); return; }
+    waitSince ||= Date.now();
+    const failed = screen.classList.contains('is-failed'), old = screen.querySelector('.gr-meanwhile');
+    if (old || (!failed && Date.now() - waitSince < MEANWHILE_MS)) { if (old) old.firstChild.textContent = failed ? 'These start right away' : 'Or watch one of these now. This keeps getting ready.'; return; }
+    const box = h('div', { class: 'gr-meanwhile', hidden: true }, h('p', {}, failed ? 'These start right away' : 'Or watch one of these now. This keeps getting ready.'));
+    screen.append(box);
+    const items = ((await load('all').catch(() => null))?.items || []).filter((x) => x.instant).slice(0, 3);
+    if (!items.length) return;
+    box.append(h('ul', {}, items.map((x) => h('li', {}, h('button', { type: 'button', class: 'title-card', onclick: () => swap(x) },
+      wideArt([x.still, x.backdrop, { src: x.poster, contain: true }]), h('span', { class: 'name' }, x.title), h('span', { class: 'sub' }, [ep(x), fmtMinutes(x.minutes)].filter(Boolean).join(' · ')))))));
+    box.hidden = false;
+  }
+
   // ---------- four tabs ----------
   const HOME_OF = { discover: 'discover', live: 'discover', read: 'read', books: 'read', friends: 'friends', house: 'you', you: 'you' };
   const NAMES = { discover: 'Watch', read: 'Read' };
@@ -156,6 +174,7 @@ export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play
         redraw();
       } }, name)), h('a', { href: '/preview/off' }, 'Leave'));
     document.body.append(bar);
+    setInterval(meanwhile, 1000);
   }
   return { top, tabs, target, remember, mount };
 }

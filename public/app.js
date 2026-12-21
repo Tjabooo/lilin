@@ -5000,10 +5000,11 @@ const timePlanUi = createTimePlanUi({ h, icon, api, carousel, wideArt, episodeLa
   fileFor: (x) => { const show = state.libraryShows.find((s) => Number(s.tmdbId) === Number(x.id)); return show ? [...state.library, ...state.server].find((f) => f.show === show.id && f.season === x.season && f.episode === x.episode) || null : null; },
   seenCount: (id) => state.seen?.[`tv:${id}`]?.length || 0 });
 // preview (lead-lab.js): the Tonight top, four tabs, Line up
-const labUi = createLab({ h, icon, api, wideArt, bigArt: (src) => bigArt(src), pageInfo: (...a) => pageInfo(...a), clock: (ms) => clock(ms),
-  play: (x, opener) => { const t = { type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop };
-    return x.type === 'tv' && x.season == null ? playShow(t, opener) : playTitle({ t, ...(x.type === 'tv' ? { season: x.season, episode: x.episode } : {}) }, opener); },
+const labPlay = (x, opener) => { const t = { type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop };
+    return x.type === 'tv' && x.season == null ? playShow(t, opener) : playTitle({ t, ...(x.type === 'tv' ? { season: x.season, episode: x.episode } : {}) }, opener); };
+const labUi = createLab({ h, icon, api, wideArt, bigArt: (src) => bigArt(src), pageInfo: (...a) => pageInfo(...a), clock: (ms) => clock(ms), play: labPlay,
   open: (x, opener) => openDetails({ type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop, rating: x.rating }, opener),
+  swap: (x) => { closeTopOverlay(); setTimeout(() => labPlay(x, null), 400); },
   getReady: async (x) => { const cmd = await runDownloadCommand({ type: x.type, tmdbId: x.id }); return ['started', 'partial', 'have'].includes(cmd?.job?.outcome); },
   lined: () => labLined(),
   redraw: () => { renderTabs(); if (state.view === 'discover') renderDiscover(); } });
