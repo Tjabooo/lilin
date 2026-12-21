@@ -79,6 +79,7 @@ import { createPrivacy } from './privacy.js';
 import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
 import { createHouseHub } from './house-hub.js'; // House hub for owners: On now, Since you looked, quick actions, Arrange
+import { createLab, lab } from './lead-lab.js'; // preview: lead/ideas
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -2160,9 +2161,12 @@ async function renderDiscover() {
       moodsBlock,
       ...listBlocks,
     ].filter((b) => b && b.id);
+    const tonight = lab.tonight && !anime ? await labUi.top(disc.type) : null; // preview
+    if (signal.aborted) return;
+    if (tonight) for (const id of ['continue', 'time-fit']) { const i = blocks.findIndex((b) => b.id === id); if (i >= 0) blocks.splice(i, 1); }
     disc.home = { tab: disc.type, list: blocks.map(({ id, title }) => ({ id, title })) };
     content.replaceChildren(...[
-      ...homeTop(data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null),
+      ...tonight ? [tonight, discoverControls()] : homeTop(data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null),
       ...homeLayout.apply(disc.type, blocks),
       h('div', { class: 'hl-foot' }, h('button', { type: 'button', class: 'chip hl-open', onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'), h('span', {}, T('Customize home')))),
     ].filter(Boolean));
@@ -4995,6 +4999,24 @@ const timePlanUi = createTimePlanUi({ h, icon, api, carousel, wideArt, episodeLa
     ...(x.type === 'tv' ? { season: x.season, episode: x.episode } : {}) }, opener),
   fileFor: (x) => { const show = state.libraryShows.find((s) => Number(s.tmdbId) === Number(x.id)); return show ? [...state.library, ...state.server].find((f) => f.show === show.id && f.season === x.season && f.episode === x.episode) || null : null; },
   seenCount: (id) => state.seen?.[`tv:${id}`]?.length || 0 });
+// preview (lead-lab.js): the Tonight top, four tabs, Line up
+const labUi = createLab({ h, icon, api, wideArt, bigArt: (src) => bigArt(src), pageInfo: (...a) => pageInfo(...a), clock: (ms) => clock(ms),
+  play: (x, opener) => { const t = { type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop };
+    return x.type === 'tv' && x.season == null ? playShow(t, opener) : playTitle({ t, ...(x.type === 'tv' ? { season: x.season, episode: x.episode } : {}) }, opener); },
+  open: (x, opener) => openDetails({ type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop, rating: x.rating }, opener),
+  getReady: async (x) => { const cmd = await runDownloadCommand({ type: x.type, tmdbId: x.id }); return ['started', 'partial', 'have'].includes(cmd?.job?.outcome); },
+  lined: () => labLined(),
+  redraw: () => { renderTabs(); if (state.view === 'discover') renderDiscover(); } });
+// What this person asked for and hasn't started: films on their way, or here in their library, from the last two days.
+function labLined() {
+  const out = new Map(), since = Date.now() - 2 * 86400000;
+  for (const d of state.downloads || []) if (d.mine !== false && d.mediaType === 'movie' && d.tmdbId != null && !d.done) out.set(d.tmdbId,
+    { item: { type: 'movie', id: Number(d.tmdbId), title: d.title || d.filmTitle || d.name, poster: d.poster, backdrop: d.backdrop, minutes: 0 }, percent: Math.round((d.progress || 0) * 100), eta: d.eta, ready: false });
+  for (const f of state.library || []) if (f.season == null && f.tmdbId && (f.addedAt || f.added || 0) > since && !savedProgress(libraryFile(f))?.time) out.set(f.tmdbId,
+    { item: { type: 'movie', id: Number(f.tmdbId), title: f.filmTitle || f.title, poster: f.poster, backdrop: f.backdrop, minutes: 0 }, percent: 100, ready: true });
+  return [...out.values()].slice(0, 5);
+}
+labUi.mount();
 // Time-of-day Discover: a warm morning row and look, a dark late-night one (daypart.js).
 // taste: You → Your taste (taste.js). Saved quietly; For you reads it from state.me on its next draw.
 const tasteUi = createTaste({ h, icon, toast, api, cachedApi, getTaste: () => tasteOf(state.me),
@@ -15263,8 +15285,10 @@ const tabStack = (() => { try { return JSON.parse(sessionStorage.getItem('lilin:
 function renderTabs() {
   const tabs = tabsFor(state.me, state.status);
   document.querySelectorAll('.tab').forEach((t) => { t.hidden = !tabs.includes(t.dataset.view); });
+  labUi.tabs(tabs, ROUTES[state.route]?.tab || 'discover', (v) => setView(v)); // preview
 }
 function openTab(tab) {
+  if (ROUTES[state.route]?.tab !== tab) tab = labUi.target(tab, tabsFor(state.me, state.status)); // preview
   const r = ROUTES[state.route];
   if (document.body.classList.contains('searching')) { endSearch(); if (r?.tab === tab) return; } // a tab closes search
   if (r?.tab === tab) { if (state.route !== tab) goUp(); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
@@ -15327,6 +15351,7 @@ async function setView(target, { address = true } = {}) {
   tabStack[r.tab] = id;
   try { sessionStorage.setItem('lilin:stack', JSON.stringify(tabStack)); } catch { /* private mode: no stacks */ }
   document.querySelectorAll('.tab').forEach((t) => { if (t.dataset.view === r.tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
+  labUi.remember(r.tab); renderTabs(); // preview
   if (r.tab === 'you') $('#me-btn').setAttribute('aria-current', 'page'); else $('#me-btn').removeAttribute('aria-current');
   const show = () => {
     document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== `view-${r.view}`; });
