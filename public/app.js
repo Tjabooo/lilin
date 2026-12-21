@@ -12098,7 +12098,7 @@ function exitsSection() {
           h('span', { class: 'xo-title-name' }, h('strong', {}, t.title),
             h('span', {}, [t.people === 1 ? T('1 person') : T('{0} people', t.people), fmtAgo(t.last)].join(' · '))),
           h('span', { class: 'xo-title-reasons' }, Object.entries(t.reasons).sort((a, b) => b[1] - a[1]).map(([k, n]) => h('span', { class: `xo-reason xo-r-${k}` }, n > 1 ? `${short[k]} ${n}` : short[k]))),
-          h('span', { class: 'fold-chev', 'aria-hidden': 'true' })),
+          h('span', { class: 'xo-chev', 'aria-hidden': 'true' }, icon('chevron'))),
         open && h('ul', { class: 'xo-entries' }, t.entries.map((r) => exitEntry(r))),
         open && h('div', { class: 'xo-title-acts' }, doctor,
           h('button', { type: 'button', class: 'chip', onclick: () => exitHandled({ key: t.key }) }, T('Mark as fixed'))));

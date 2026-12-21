@@ -45,6 +45,8 @@ body.has-nowbar .xw { bottom: calc(var(--tabs-h) + var(--safe-bottom) + 84px); }
 /* six answers: two columns on a phone, so each is a big thumb target; Just looking quieter, last */
 .xw-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .xw .chip { justify-content: center; min-height: 44px; height: auto; padding: 8px 12px; font-size: 13.5px; line-height: 1.25; text-align: center; white-space: normal; }
+/* skins size .chip their own way; the card's answers stay thumb-sized in every one */
+.xw .chip.chip { min-height: 44px !important; height: auto !important; box-sizing: border-box; }
 .xw-chip.xw-just { color: var(--text-2); }
 /* what the sitting's own numbers point at: a quiet accent edge (never picked for them) */
 .xw-chip.is-likely { border-color: color-mix(in srgb, var(--bulb) 55%, transparent); }
@@ -103,7 +105,7 @@ body.has-nowbar .xw { bottom: calc(var(--tabs-h) + var(--safe-bottom) + 84px); }
 .xo-cell strong { font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; }
 .xo-cell span { font: 700 10.5px/1.2 var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
 
-.xo-reasons { list-style: none; display: grid; gap: 7px; margin: 0 16px 6px; padding: 0; }
+.xo-reasons { list-style: none; display: grid; gap: 7px; max-width: 620px; margin: 0 16px 6px; padding: 0; }
 .xo-bar { display: grid; grid-template-columns: 104px 1fr 30px; align-items: center; gap: 10px; font-size: 13px; }
 .xo-bar-k { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xo-bar-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--paper) 7%, transparent); overflow: hidden; }
@@ -135,8 +137,10 @@ body.has-nowbar .xw { bottom: calc(var(--tabs-h) + var(--safe-bottom) + 84px); }
 .xo-title-name strong { font-size: 14.5px; overflow-wrap: anywhere; }
 .xo-title-name span { font-size: 12px; color: var(--text-3); }
 .xo-title-reasons { grid-area: tags; display: flex; flex-wrap: wrap; gap: 5px; }
-.xo-title-top .fold-chev { grid-area: chev; }
-.xo-title-top[aria-expanded="true"] .fold-chev { transform: rotate(90deg); }
+.xo-chev { grid-area: chev; display: grid; place-items: center; width: 24px; height: 24px; color: var(--text-3); transition: transform var(--d-2, .2s) var(--ease-out, ease-out); }
+.xo-chev svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.xo-title-top[aria-expanded="true"] .xo-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .xo-chev { transition: none; } }
 .xo-reason {
   display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 6px; white-space: nowrap;
   font: 700 11px/1.2 var(--body); color: var(--text); background: color-mix(in srgb, var(--xo-c, var(--bulb)) 16%, transparent);
