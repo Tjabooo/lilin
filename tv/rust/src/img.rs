@@ -46,7 +46,7 @@ pub struct Got {
 }
 
 const MAX_INFLIGHT: u32 = 6;
-const BUDGET: f64 = 110.0 * 1024.0 * 1024.0;
+const BUDGET: f64 = 48.0 * 1024.0 * 1024.0; // ~60 posters and a few backdrops: Fire TV Sticks have 1 GB for everything
 const FADE_MS: f64 = 260.0;
 /// Loads before a picture counts as broken; the wait before another try grows with each one.
 const TRIES: u8 = 4;

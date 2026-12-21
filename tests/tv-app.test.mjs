@@ -48,3 +48,14 @@ test('Rust TV host is old-browser JavaScript and the built app is in public/', (
   const mod = new WebAssembly.Module(wasm);
   for (const imp of WebAssembly.Module.imports(mod)) assert.match(host, new RegExp('\\b' + imp.name + ': '), imp.name);
 });
+
+test('Rust TV app survives a lost WebGL context (Fire TV drops them under memory pressure)', () => {
+  const host = read('public/tv-rs/host.js');
+  // The browser only gives a context back when the loss was prevented; then everything on the GPU is built again.
+  assert.match(host, /webglcontextlost[\s\S]*?preventDefault\(\)/);
+  assert.match(host, /webglcontextrestored[\s\S]*?glSetup\(\)[\s\S]*?textReset\(\)[\s\S]*?gl_restored\(\)/);
+  const mod = new WebAssembly.Module(fs.readFileSync(new URL('../public/tv-rs/lilin_tv.wasm', import.meta.url)));
+  assert.ok(WebAssembly.Module.exports(mod).some((e) => e.name === 'gl_restored'));
+  // Text lines are read back from their canvas: it must stay in memory, not on the GPU.
+  assert.match(host, /getContext\('2d', \{ willReadFrequently: true \}\)/);
+});

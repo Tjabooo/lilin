@@ -784,6 +784,17 @@ pub extern "C" fn av_event(kind: i32, value: f64, p: *mut u8, n: usize) {
     a.settle();
 }
 
+/// The GPU context was lost and is back (host.js built its side again): the text atlas and every picture are
+/// gone, so lines are rasterised and pictures loaded again as the next frames ask for them.
+#[no_mangle]
+pub extern "C" fn gl_restored() {
+    let a = app();
+    a.cx.now = host::time();
+    a.cx.tx.forget();
+    a.cx.im = img::Images::new();
+    a.settle();
+}
+
 #[no_mangle]
 pub extern "C" fn visibility(hidden: i32) {
     let a = app();

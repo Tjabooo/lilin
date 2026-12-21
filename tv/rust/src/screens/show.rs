@@ -262,7 +262,12 @@ impl Screen for ShowScreen {
     }
     fn on_timer(&mut self, cx: &mut Cx, tag: u32) {
         if tag == FOLLOW_T && self.open {
-            cx.load_pending(Some((self.sid, FOLLOWED)));
+            if cx.top == self.sid {
+                cx.load_pending(Some((self.sid, FOLLOWED)));
+            } else {
+                // Under a playing episode (or a menu): look again later instead of asking every 5 s for hours.
+                self.follow = cx.timer(5000.0, self.sid, FOLLOW_T);
+            }
         }
     }
     fn refresh(&mut self, cx: &mut Cx) {
