@@ -58,6 +58,8 @@ test('race: a slow pick tries a spare next to it and keeps whichever is clearly 
   const early = T0 + 10_000 + 12_000;
   assert.deepEqual(raceStep(pick({ rate: 0.1e6, spares: [spare()] }), early), { start: 's1' });
   assert.equal(raceStep(pick({ rate: 0.5e6, spares: [spare()] }), early), null, 'half the bitrate: measured longer');
+  assert.equal(raceStep(pick({ rate: 4e6, orderRate: 0, spares: [spare()] }), early), null, 'fast, first pieces not in yet: measured longer');
+  assert.deepEqual(raceStep(pick({ rate: 4e6, orderRate: 0, spares: [spare()] }), at), { start: 's1' }, '...but not for ever');
   assert.deepEqual(raceStep(pick({ rate: 0.1e6, spares: [spare({ running: true, tried: true, startedAt: early, rate: 3e6 })] }), early + 12_000), { swap: 's1', why: 'faster' });
   assert.equal(raceStep(pick({ rate: 0.1e6, spares: [spare({ running: true, tried: true, startedAt: early, rate: 1.2e6 })] }), early + 12_000), null, 'not a clear win yet');
 });

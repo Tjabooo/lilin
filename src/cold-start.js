@@ -60,6 +60,7 @@ const keepsUp = (x) => x.need > 0 && x.rate >= x.need * KEEPS_UP;
 // running, startedAt, rate, tried }] }. Returns { swap, why } | { start } | { settle } | null (wait).
 export function raceStep(c, now = Date.now()) {
   // What counts is how fast the video arrives in order: a fast download with a hole near the start plays nothing.
+  const total = c.rate;
   c = { ...c, rate: Math.min(c.rate, c.orderRate ?? c.rate) };
   const clean = (c.spares || []).filter((s) => s.metaAt != null && !s.fake).map((s) => ({ ...s, rate: Math.min(s.rate, s.orderRate ?? s.rate) }));
   const running = clean.find((s) => s.running);
@@ -88,7 +89,10 @@ export function raceStep(c, now = Date.now()) {
     if (another) return { start: another.hash, stop: running.hash };
     return { settle: true };
   }
-  const hopeless = c.need > 0 && now - c.metaAt >= EARLY && c.rate < c.need * HOPELESS;
+  // Early only when the download itself crawls. One that runs fine but hasn't finished its first pieces in order yet
+  // (big pieces: 16 MB each in a Gilmore Girls pack, 2026-12-21) gets the usual RATE_SETTLE: a spare started beside it
+  // at 12 s only took its bandwidth.
+  const hopeless = c.need > 0 && now - c.metaAt >= EARLY && c.rate < c.need * HOPELESS && !(total >= c.need * HOPELESS);
   if (now - c.metaAt < RATE_SETTLE && !hopeless) return null;
   if (!(c.need > 0) || c.rate >= c.need * KEEPS_UP || c.watching) return { settle: true };
   const untried = clean.filter((s) => !s.tried);
