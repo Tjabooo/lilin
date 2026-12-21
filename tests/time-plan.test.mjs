@@ -438,3 +438,12 @@ test('fits: a light account still gets short things that play on the server, fro
   const long = await w.tp.fits(1, { min: '90', tz: TZ });
   assert.deepEqual(long.items.map((x) => x.title).sort(), ['Pick Film', 'Sitcom']);
 });
+
+test('what’s on the server can be asked for on top of the limit, so a busy account still sees it', () => {
+  const own = ['finish', 'next', 'list', 'pick'].flatMap((kind) => Array.from({ length: 6 }, (_, i) => ({ kind, key: `${kind}:${i}`, minutes: 40 })));
+  const here = Array.from({ length: 10 }, (_, i) => ({ kind: 'here', key: `here:${i}`, minutes: 40, instant: true }));
+  const count = (o) => plan.rankFits([...here, ...own], { minutes: 45, ...o }).filter((c) => c.kind === 'here').length;
+  assert.equal(count({}), 0, 'the row itself: as before');
+  assert.equal(count({ here: 8 }), 8);
+  assert.equal(plan.rankFits([...here, ...own], { minutes: 45, here: 8 }).length, 16 + 8);
+});

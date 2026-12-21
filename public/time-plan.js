@@ -37,7 +37,8 @@ export function episodesThatFit(runtimes, budget, { max = 6 } = {}) {
 // plays at once first; for new things, what fills the time best. One card per title.
 const KIND_ORDER = ['finish', 'next', 'list', 'pick', 'here']; // here: plays on the server (fills the row for light accounts)
 const KIND_MAX = { finish: 6, next: 6, list: 6, pick: 6, here: 6 };
-export function rankFits(candidates, { minutes, open = false, limit = 16 } = {}) {
+export function rankFits(candidates, { minutes, open = false, limit = 16, here = 0 } = {}) {
+  // here: that many of what's on the server on top of the limit, so a full evening of one's own never squeezes them out.
   const budget = open ? OPEN_LENGTH : minutes;
   const fill = (m) => { // 0 = uses the time well, 2 = barely dents it
     if (open) return m >= 90 ? 0 : m >= 45 ? 1 : 2;
@@ -57,12 +58,15 @@ export function rankFits(candidates, { minutes, open = false, limit = 16 } = {})
     || Number(Boolean(b.instant)) - Number(Boolean(a.instant))
     || (a.kind === 'list' || a.kind === 'pick' || a.kind === 'here' ? fill(a.minutes) - fill(b.minutes) || (b.score || 0) - (a.score || 0) || b.minutes - a.minutes : 0)
     || (b.at || 0) - (a.at || 0);
-  const out = [], seen = new Set(), per = {};
+  const out = [], seen = new Set(), per = {}, max = here ? { ...KIND_MAX, here } : KIND_MAX;
+  let counted = 0;
   for (const c of sized.sort(order)) {
-    if (out.length >= limit) break;
-    if ((c.key && seen.has(c.key)) || (per[c.kind] || 0) >= KIND_MAX[c.kind]) continue;
+    const extra = here > 0 && c.kind === 'here';
+    if (!extra && counted >= limit) continue;
+    if ((c.key && seen.has(c.key)) || (per[c.kind] || 0) >= max[c.kind]) continue;
     if (c.key) seen.add(c.key);
     per[c.kind] = (per[c.kind] || 0) + 1;
+    if (!extra) counted++;
     out.push(c);
   }
   return out;

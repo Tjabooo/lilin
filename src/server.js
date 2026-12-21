@@ -6225,7 +6225,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/me/fits' && req.method === 'GET') {
     if (!tmdbOn()) return sendJson(res, 200, { budget: null, total: 0, items: [] });
     const q = url.searchParams;
-    const fits = await timePlan.fits(user.id, { min: q.get('min'), or: q.get('or'), tz: tzOf(q.get('tz')), type: q.get('type') || 'all' });
+    const fits = await timePlan.fits(user.id, { min: q.get('min'), or: q.get('or'), tz: tzOf(q.get('tz')), type: q.get('type') || 'all', here: q.get('here') });
     return sendJson(res, 200, user.isOwner ? { ...fits, canForget: true } : fits);
   }
   // Clean up history (history-cleanup.js), owners: GET lists everything they've played or read, POST { key } removes one.
