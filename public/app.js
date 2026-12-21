@@ -8140,10 +8140,11 @@ function pictureFallback(s, why) {
   s.pictureFellBack = true;
   taken.add(step); pictureSteps.set(key, taken);
   if (step === 'hevc') codecTrust.distrust('hevc', why);
+  // The resume point while it hasn't been reached yet (a picture-less file can start at 0 before the seek lands).
+  const at = s.resumeTarget && !s.resumeSettled ? Math.max(video.currentTime || 0, s.resumeTarget) : video.currentTime > 1 ? video.currentTime : 0;
   api('/api/client/report', jsonPost({ kind: step === 'hevc' ? 'hevc' : 'picture', detail: JSON.stringify({ why, step, codec: s.videoCodec || null,
-    size: `${video.videoWidth}x${video.videoHeight}`, readyState: video.readyState, error: video.error?.code ?? null }) })).catch(() => {});
-  const at = video.currentTime > 1 ? video.currentTime : s.resumeTarget || 0;
-  saveProgress(true);
+    size: `${video.videoWidth}x${video.videoHeight}`, readyState: video.readyState, error: video.error?.code ?? null, at: Math.round(at), target: s.resumeTarget || null }) })).catch(() => {});
+  if (!(s.resumeTarget && !s.resumeSettled)) saveProgress(true); // never save the 0:01 of a file that showed nothing over their place
   const origin = s.origin || { ...s };
   loadPlayerMedia(step === 'stream' ? { ...origin, speedStream: '1080', manual: false } : origin, at > 0 ? { startAt: at } : {});
   osd(T('This browser couldn’t show the picture: switched to a version it can'));

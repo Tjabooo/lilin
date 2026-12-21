@@ -88,5 +88,7 @@ test('the player asks codec-trust before claiming HEVC, and falls back on a miss
   assert.match(fn, /s\.videoCodec \? isHevcLabel\(s\.videoCodec\) : HEVC_NAME\.test/);
   assert.match(fn, /if \(!taken\.has\('hevc'\) && playsHevc\(\) && looksHevc\(s\)\) step = 'hevc';\s*else if \(!taken\.has\('stream'\) && streamCapable\(\)\) step = 'stream';/);
   assert.match(fn, /codecTrust\.distrust\('hevc', why\)/);
+  // the fallback keeps their resume point when the file showed nothing before reaching it
+  assert.match(fn, /s\.resumeTarget && !s\.resumeSettled \? Math\.max\(video\.currentTime \|\| 0, s\.resumeTarget\)/);
   assert.match(fn, /loadPlayerMedia\(step === 'stream' \? \{ \.\.\.origin, speedStream: '1080', manual: false \} : origin, at > 0 \? \{ startAt: at \} : \{\}\)/);
 });
