@@ -163,7 +163,8 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
         data.episode && episodeJump(data.episode),
         data.results.length > 0 && group(T('Films and shows'), titleGrid(data.results)),
         svt.length > 0 && carousel(T('Free on SVT Play'), h('ul', { class: 'shelf-items wide-cards', tabindex: '0', 'aria-label': T('Free on SVT Play') }, svt.map(titleCard))),
-        none && !magic?.slot.firstChild && nothingFound(q, data.suggestions || []),
+        // the closest titles show even next to the MAGIc offer: a typo is likelier than a description
+        none && (data.suggestions?.length ? nothingFound(q, data.suggestions) : !magic?.slot.firstChild && nothingFound(q, [])),
       ].filter(Boolean));
     } catch (err) {
       if (err.name !== 'AbortError') slot.replaceChildren(notice(T('Search didn’t work'), err.message, () => findTitles(q, slot)));
@@ -228,7 +229,9 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
 
   // ---- MAGIc search ----
   // Three words or more reads as a description; a title that long ("the lord of the rings") just gets the offer too.
-  const describes = (q) => status().magic && q.split(' ').filter(Boolean).length >= 3;
+  // An episode asked for ("bleach season 2, episode 45") is a title, not a description: the server offers that episode.
+  const EPISODE_ASK = /\b(?:s\d{1,2}\s*e\d{1,4}|\d{1,2}x\d{1,4}|(?:season|säsong|episode|ep|avsnitt)\s*\d{1,4})\s*$/i;
+  const describes = (q) => status().magic && q.split(' ').filter(Boolean).length >= 3 && !EPISODE_ASK.test(q);
   function stopMagic() { magicCtrl?.abort(); magicCtrl = null; clearInterval(magicTick); }
   function offerMagic(q) {
     if (!status().magic || !magic) return;
