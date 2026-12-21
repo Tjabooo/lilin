@@ -127,6 +127,7 @@ body {
   background: none; /* html paints the velvet; body::before the light over it */
   font: var(--t-body)/1.5 var(--body);
   min-height: 100dvh;
+  overflow-x: clip; /* html's own clip goes to the viewport, which iOS ignores when it sizes the page: this one really cuts */
   overscroll-behavior-y: none;
   -webkit-font-smoothing: antialiased;
 }
