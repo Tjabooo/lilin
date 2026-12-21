@@ -1,14 +1,15 @@
 // Keep in Lilin: a 1080p copy saved inside the browser and watched in Lilin's own offline player (kept.html), with no
-// connection at all. HEVC where the device decodes it in hardware (about 60% of the size), else H.264. A trial: it only shows for accounts with "keepInLilin": true in their settings.
+// connection at all. HEVC where the device decodes it in hardware (about 60% of the size), else H.264.
+// In beta: for everyone, except accounts with "keepInLilin": false in their settings.
 // The copy is one of Download to phone's (src/travel.js: hevc or full); keep-worker.js saves it and sw.js opens kept.html offline.
-// Its own words in both languages, like offline.html: nothing here is for everyone yet.
+// Its own words in both languages, like offline.html: only the Download to phone sheet uses them.
 const STORE = 'lilin:offline:videos'; // { [copy key]: { kind, id, title, size, have, done, at, duration, codec, dub, subs, sub } }
 const DIR = 'kept-videos';
 const NO_HEVC = 'lilin:offline:nohevc'; // kept.html sets it when a saved HEVC copy wouldn't play here
 const KBPS = { hevc: 3160, full: 5160 }, CODEC = { hevc: 'HEVC', full: 'H.264' };
 
 const EN = {
-  title: 'Watch in Lilin without internet', trial: 'Trial',
+  title: 'Watch in Lilin without internet', beta: 'Beta',
   make: 'Make a 1080p copy', makeHint: (codec, size) => `1080p, ${codec}${size ? `, about ${size}` : ''}. Saved inside Lilin, so it plays in airplane mode.`,
   making: (p) => (p == null ? 'Making the 1080p copy…' : `Making the 1080p copy… ${p}%`), line: 'Waiting its turn',
   makingHint: 'Leave this open and it starts saving by itself when the copy is made.',
@@ -25,7 +26,7 @@ const EN = {
     busy: 'It’s already being saved in another Lilin window.', unsupported: 'This browser can’t keep videos (a private window can’t either).', write: 'Couldn’t write to this device.' },
 };
 const SV = {
-  title: 'Titta i Lilin utan internet', trial: 'Test',
+  title: 'Titta i Lilin utan internet', beta: 'Beta',
   make: 'Gör en kopia i 1080p', makeHint: (codec, size) => `1080p, ${codec}${size ? `, ungefär ${size}` : ''}. Sparas inne i Lilin, så den spelar i flygplansläge.`,
   making: (p) => (p == null ? 'Gör kopian i 1080p…' : `Gör kopian i 1080p… ${p} %`), line: 'Väntar på sin tur',
   makingHint: 'Låt det här vara öppet så börjar den sparas av sig själv när kopian är klar.',
@@ -69,7 +70,7 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
     if (change) list[key] = { ...list[key], ...change }; else delete list[key];
     try { env.localStorage.setItem(STORE, JSON.stringify(list)); } catch { /* storage blocked */ }
   };
-  const on = () => me()?.settings?.keepInLilin === true;
+  const on = () => Boolean(me()) && me().settings?.keepInLilin !== false;
   const supported = () => Boolean(nav.storage?.getDirectory && env.Worker && env.caches && nav.serviceWorker);
 
   // The screen stays on while something is being saved: a locked phone stops the page, and the saving with it.
@@ -217,7 +218,7 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
       body = [item?.state === 'failed' && h('p', { class: 'travel-error', role: 'alert' }, item.error || ''),
         primary('download', l.make, (e) => { e.currentTarget.disabled = true; wanted.add(want); make(); }), hint(l.makeHint(CODEC[quality()], size && fmtBytes(size)))];
     }
-    return h('section', { class: 'travel-keep' }, h('h3', {}, l.title, h('span', { class: 'travel-size-rec' }, l.trial)), h('div', { class: 'travel-action' }, ...body.filter(Boolean)));
+    return h('section', { class: 'travel-keep' }, h('h3', {}, l.title, h('span', { class: 'travel-size-rec' }, l.beta)), h('div', { class: 'travel-action' }, ...body.filter(Boolean)));
   }
   return { on, quality, section, start, remove };
 }

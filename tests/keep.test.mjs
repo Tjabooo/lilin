@@ -136,7 +136,7 @@ test('the HEVC copy is tagged for Apple players and stays out of the normal size
     assert.match(args, /-c:v (hevc_nvenc|libx265) /); assert.match(args, /-tag:v hvc1 -profile:v main -g 240/);
     assert.doesNotMatch(travelArgs({ input: 'a', output: 'b', info, quality: 'full', encoder }).join(' '), /hvc1|265|hevc/);
   }
-  assert.equal(QUALITIES.hevc.trial, true);
+  assert.equal(QUALITIES.hevc.keepOnly, true);
   assert.ok(keepEstimate('hevc', 2700) < keepEstimate('full', 2700) * .65);
 });
 

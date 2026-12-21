@@ -37,9 +37,9 @@ export const QUALITIES = {
   // Only offered when the file's subtitles sit beside it (anime MP4s): the full picture with them drawn in, since
   // a phone's own player never picks up a loose .srt (ebi 2026-12-14).
   full: { label: 'Full', height: 1080, video: 5000, max: 8000, audio: 160, note: 'Full picture, subtitles drawn in', onlySubsOutside: true },
-  // Keep in Lilin (public/keep.js, a trial): asked for by name, never in the normal list. Full's picture in HEVC at
+  // Keep in Lilin (public/keep.js): asked for by name, never in the normal list. Full's picture in HEVC at
   // about 60% of the bytes, for devices that say they decode it; the others get Full (H.264).
-  hevc: { label: '1080p HEVC', height: 1080, video: 3000, max: 5000, audio: 160, codec: 'hevc', note: '1080p, kept in Lilin', trial: true },
+  hevc: { label: '1080p HEVC', height: 1080, video: 3000, max: 5000, audio: 160, codec: 'hevc', note: '1080p, kept in Lilin', keepOnly: true },
 };
 export const validQuality = (q) => Object.hasOwn(QUALITIES, String(q));
 
@@ -286,7 +286,7 @@ export class TravelStore {
     dub = dub && dubAvailable;
     const duration = Number(info?.format?.duration) || null;
     const audio = pickAudio(info?.streams).length || 1;
-    const qualities = Object.entries(QUALITIES).filter(([, q]) => !q.trial && (subsOutside || !q.onlySubsOutside)).map(([quality, q]) => {
+    const qualities = Object.entries(QUALITIES).filter(([, q]) => !q.keepOnly && (subsOutside || !q.onlySubsOutside)).map(([quality, q]) => {
       const key = TravelStore.keyFor(source, quality, dub);
       return { quality, label: q.label, height: q.height, note: q.note, estimate: estimateBytes(duration, quality, audio), key, ...this.copyState(key) };
     });

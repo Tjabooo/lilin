@@ -5,7 +5,7 @@
 // reloads once Lilin answers. Page loads always go to the network first and nothing else is cached,
 // so updates still arrive right away.
 // Bump OFFLINE_CACHE when offline.html or kept.html changes: a changed sw.js makes browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v6';
+const OFFLINE_CACHE = 'lilin-offline-v7';
 const OFFLINE_URL = '/offline.html';
 const KEPT_URL = '/kept.html';
 const OFFLINE_ASSETS = [OFFLINE_URL, KEPT_URL, '/fonts/bricolage-grotesque-latin.woff2'];

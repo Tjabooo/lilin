@@ -80,7 +80,7 @@ import { createPrivacy } from './privacy.js';
 import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
 import { createHouseHub } from './house-hub.js'; // House hub for owners: On now, Since you looked, quick actions, Arrange
-import { createKeep } from './keep.js'; // keep in Lilin (trial): a 1080p copy saved in the browser, for airplane mode
+import { createKeep } from './keep.js'; // keep in Lilin (beta): a 1080p copy saved in the browser, for airplane mode
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -949,7 +949,7 @@ function travelAction(item, act) {
 }
 const travelMinutes = (secs) => secs ? T('{0} min', Math.max(1, Math.round(secs / 60))) : '';
 
-// Keep in Lilin (keep.js): shows only for accounts with the trial switched on.
+// Keep in Lilin (keep.js): the part of the sheet that saves a copy inside the browser.
 const keep = createKeep({ h, icon, toast, fmtBytes, api, jsonPost: (body) => jsonPost(body), me: () => state.me, redraw: () => travelView.open?.(), languageName: subLanguage });
 
 function openTravel(file, opener) {

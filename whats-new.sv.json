@@ -1,4 +1,13 @@
 {
+  "2026-12-22-airplane": {
+    "title": "Titta i flygplansläge",
+    "items": {
+      "Watch without internet, inside Lilin": {
+        "title": "Titta utan internet, inne i Lilin",
+        "text": "Ska du ut och flyga? Öppna ett avsnitt eller en film, välj Ladda ner till telefonen och sedan ”Gör en kopia i 1080p” under Titta i Lilin utan internet. Den sparas inne i Lilin, och när du öppnar Lilin utan uppkoppling ligger den där, med undertexter och med din plats sparad på den enheten. Ha Lilin öppet och skärmen på medan den sparas, och på iPhone använder du Lilin från hemskärmen. Det är en beta, så öppna det du sparat en gång i flygplansläge innan du åker."
+      }
+    }
+  },
   "2026-12-21-player": {
     "title": "Titta",
     "items": {
