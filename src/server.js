@@ -112,6 +112,7 @@ import { finishedAction, StuckAtEnd, LostPriorities } from './finished-downloads
 import { ErroredDownloads } from './errored-downloads.js'; // stopped on a file error: checked and started again
 import * as versions from './versions.js';
 import { planEpisodeOrder, activeSeasons, holdSeason } from './episode-order.js';
+import { FirstLastKeeper } from './first-last.js';
 import { fakeRelease } from './fake-release.js';
 import { mainVideo, otherFilm } from './same-name-film.js';
 import { isDualAudio, PLAY_MARGIN } from './recommend.js';
@@ -1669,6 +1670,11 @@ async function signInQbit() {
   qbitCookie = cookie || ''; // absent when localhost auth bypass is enabled
 }
 
+// Lilin's file-priority changes wipe qBittorrent's first/last piece priority: it's put back after each (first-last.js).
+const firstLast = new FirstLastKeeper({
+  info: async (hash) => (await (await qbitRequest(`/api/v2/torrents/info?hashes=${hash}`)).json())?.[0] || null,
+  toggle: (hash) => qbitRequest('/api/v2/torrents/toggleFirstLastPiecePrio', { method: 'POST', body: new URLSearchParams({ hashes: hash }) }),
+});
 async function qbitRequest(endpoint, init = {}, retry = true) {
   if (!QBIT_URL) throw new HttpError(503, 'Downloads aren’t connected. Add QBIT_URL to .env and restart.');
   let r;
@@ -1687,6 +1693,9 @@ async function qbitRequest(endpoint, init = {}, retry = true) {
     throw new HttpError(502, 'qBittorrent accepted the sign-in but still refused access. Tick “Bypass authentication for clients on localhost” in its Web UI settings.');
   }
   if (!r.ok && r.status !== 415) throw new HttpError(502, `qBittorrent responded with ${r.status}.`);
+  if (r.ok && endpoint === '/api/v2/torrents/filePrio') {
+    try { firstLast.touch(new URLSearchParams(init.body).get('hash')); } catch { /* not a form body */ }
+  }
   return r;
 }
 
@@ -3410,6 +3419,9 @@ async function episodeOrderRound() {
         plans.set(s.id, hold);
       }
     }
+    // Asked again now: a Play now that opened while this round read qBittorrent (one round starts 1.5 s after a
+    // Download, the player opens right after) must not get its pack's priorities set under it.
+    for (const hash of partialStreams.activeHashes()) watching.add(hash);
     for (const id of groups.keys()) {
       const plan = plans.get(id);
       // Someone is watching this one with Play now: it keeps its own order until they stop.
