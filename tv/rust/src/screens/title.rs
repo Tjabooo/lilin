@@ -306,6 +306,7 @@ impl TitleScreen {
     }
     fn label(&self, a: Do) -> String {
         match a {
+            Do::Play if self.copies == "soon" => String::from(t!("Coming soon")),
             Do::Play => String::from(t!("Play")),
             Do::Soon => match self.t.get("soon") {
                 Some(x) => browse::soon_sub(x),
@@ -490,13 +491,14 @@ impl TitleScreen {
         let nf = body(26.0, 700);
         let sf = body(24.0, 700);
         let tf = body(25.0, 400);
+        let card_h = self.review_h(cx, tf);
         for i in 0..n {
             let px = x + i as f32 * REVIEW_STEP - sx;
             if px > 1920.0 || px + REVIEW_STEP < 0.0 {
                 continue;
             }
             let lit = self.lit.get(5000 + i as u64);
-            let r = rect(px, y, REVIEW_W, REVIEW_H).scale(1.0 + 0.03 * lit);
+            let r = rect(px, y, REVIEW_W, card_h).scale(1.0 + 0.03 * lit);
             ui::shadow(cx, r, 22.0, 18.0 + 24.0 * lit, 0.3 + 0.2 * lit);
             cx.g.round(r, 22.0, ui::seat().mix(ui::paper(), 0.04 + 0.04 * lit));
             cx.g.ring(r, 22.0, 1.0, ui::paper().alpha(0.08));
@@ -525,7 +527,19 @@ impl TitleScreen {
                 cx.tx.para(&mut cx.g, tf, &text, ix, ty, iw, 4, 36.0, ui::paper().mix(ui::dust(), 0.3));
             }
         }
-        y + REVIEW_H + 70.0
+        y + card_h + 70.0
+    }
+    /// The review cards' height: as tall as the longest text in the row needs (up to four lines), so a
+    /// one-word review isn't a big empty box.
+    fn review_h(&mut self, cx: &mut Cx, tf: crate::text::Font) -> f32 {
+        let iw = REVIEW_W - 60.0;
+        let mut lines = 0usize;
+        for rv in &self.reviews {
+            let n = if rv.spoiler && !rv.mine { 2 } else { cx.tx.wrap(tf, &rv.text, iw, 4).len() };
+            lines = lines.max(n);
+        }
+        // 26 above the face, 86 for the name and stars, the text, 30 under it
+        (26.0 + 86.0 + lines as f32 * 36.0 + 30.0).clamp(26.0 + 60.0 + 30.0, REVIEW_H)
     }
     /// One review over the page, in full.
     fn draw_reader(&mut self, cx: &mut Cx, i: usize) {
@@ -533,9 +547,14 @@ impl TitleScreen {
         let (name, avatar, text, stars) = (rv.name.clone(), rv.avatar.clone(), rv.text.clone(), rv.stars);
         let who = if rv.mine { String::from(t!("You")) } else { name.clone() };
         cx.g.fill(rect(0.0, 0.0, 1920.0, 1080.0), ui::velvet().alpha(0.82));
-        let r = rect(300.0, 90.0, 1320.0, 900.0);
+        // As tall as the longest review here needs (the panel keeps its size while ◀ ▶ moves between them).
+        let tf = body(30.0, 400);
+        let iw = 1320.0 - 128.0;
+        let most = self.reviews.iter().map(|r| cx.tx.wrap(tf, &r.text, iw, 400).len()).max().unwrap_or(1).clamp(1, READ_LINES);
+        let h = 56.0 + 130.0 + most as f32 * 46.0 + 40.0 + 64.0;
+        let r = rect(300.0, ((1080.0 - h) / 2.0).max(90.0), 1320.0, h.min(900.0));
         ui::panel(cx, r, 28.0, ui::seat());
-        let (ix, iw) = (r.x + 64.0, r.w - 128.0);
+        let ix = r.x + 64.0;
         let y = r.y + 56.0;
         face(cx, &avatar, &name, rect(ix, y, 84.0, 84.0));
         let nf = display(40.0, 700);
@@ -544,7 +563,6 @@ impl TitleScreen {
         let sub = if stars > 0.0 { alloc::format!("{}   {}", star_text(stars), title) } else { title };
         cx.tx.draw_fit(&mut cx.g, body(28.0, 700), &sub, ix + 108.0, y + nf.line() + 2.0, iw - 108.0, ui::bulb().mix(ui::paper(), 0.25));
         let y = y + 130.0;
-        let tf = body(30.0, 400);
         let lines = cx.tx.wrap(tf, &text, iw, 400);
         let max_at = lines.len().saturating_sub(READ_LINES);
         self.read_at = self.read_at.min(max_at);
@@ -658,8 +676,13 @@ impl Screen for TitleScreen {
         for g in cx.state.genre_names(self.tv, arr(&self.t, "genres")) {
             parts.push(g);
         }
+        for g in arr(&self.t, "genre_names").iter().filter_map(|g| g.as_str()) {
+            parts.push(String::from(g));
+        }
         ui::meta_dot(cx, x + 1.0, y + 14.0);
-        cx.tx.draw_fit(&mut cx.g, body(27.0, 700), &parts.join("  ·  "), x + 26.0, y, 1300.0, ui::paper().alpha(0.88));
+        let ff = body(27.0, 700);
+        let facts = cx.tx.fit_parts(ff, &parts, "  ·  ", 1300.0);
+        cx.tx.draw(&mut cx.g, ff, &facts, x + 26.0, y, ui::paper().alpha(0.88));
         y += 58.0;
         let note = crate::stinger::scene_note(self.stinger);
         if !note.is_empty() {
@@ -682,7 +705,8 @@ impl Screen for TitleScreen {
             String::from(s(&self.t, "overview"))
         };
         // On the episode row the text keeps three lines' room, so the page doesn't jump between episodes.
-        let h = cx.tx.para(&mut cx.g, body(28.0, 400), &overview, x, y, 1060.0, if on_eps { 3 } else { 5 }, 40.0, ui::paper().mix(ui::dust(), 0.35));
+        // A show keeps its blurb to three lines so the episode row (and its date line) stays on screen.
+        let h = cx.tx.para(&mut cx.g, body(28.0, 400), &overview, x, y, 1060.0, if on_eps || self.season_no().is_some() { 3 } else { 5 }, 40.0, ui::paper().mix(ui::dust(), 0.35));
         y += if on_eps { h.max(120.0) } else { h } + 34.0;
         let focus = match self.zone {
             Zone::Hero if self.at_seasons => 1000 + self.si as u64,
@@ -705,18 +729,24 @@ impl Screen for TitleScreen {
                 y += 40.0;
                 self.chip_scroll.set(self.si.saturating_sub(5) as f32 * 86.0);
                 let sx = self.chip_scroll.step(cx, 14.0);
-                cx.g.push_clip(rect(x - 20.0, y - 20.0, 760.0, 110.0));
+                // Nine chips fit; one sliding out of the strip fades away rather than being cut in half.
+                let (lo_x, hi_x) = (x, x + 9.0 * 86.0 - 16.0);
                 for (n, se) in self.seasons.clone().iter().enumerate() {
                     let r = rect(x + n as f32 * 86.0 - sx, y, 70.0, 60.0);
+                    let out = (lo_x - r.x).max(0.0) + (r.r() - hi_x).max(0.0);
+                    let fade = (1.0 - out / 50.0).clamp(0.0, 1.0);
+                    if fade <= 0.0 {
+                        continue;
+                    }
                     let lit = self.lit.get(1000 + n as u64);
                     let up = b(se, "upcoming");
                     let label = crate::util::id(se, "number");
                     let kind = if n == self.si { ui::Pill::Primary } else { ui::Pill::Quiet };
-                    cx.g.push_alpha(if up { 0.45 } else { 1.0 });
+                    // A season not out yet is dimmed, but not while it has the focus (the ring went muddy).
+                    cx.g.push_alpha(fade * if up { 0.45 + 0.55 * lit } else { 1.0 });
                     ui::pill(cx, r, &label, body(26.0, 700), kind, lit);
                     cx.g.pop_alpha();
                 }
-                cx.g.pop_clip();
                 y += 90.0;
                 y = self.draw_episodes(cx, x, y);
             }
@@ -728,6 +758,7 @@ impl Screen for TitleScreen {
             let label = self.label(*a);
             let w = ui::pill_w(cx, &label, pf, 34.0, 270.0);
             let kind = match a {
+                Do::Play if self.copies == "soon" => ui::Pill::Plain,
                 Do::Play => ui::Pill::Gold,
                 Do::Mine if matches!(self.mine, Some(Mine::Film(_))) => ui::Pill::Gold,
                 _ => ui::Pill::Plain,
@@ -963,6 +994,12 @@ impl Screen for TitleScreen {
         }
         match k.code {
             key::UP if self.tv && !self.seasons.is_empty() => self.at_seasons = true,
+            // No buttons (a show whose seasons didn't load): Down still reaches the rows under it.
+            key::DOWN if self.actions.is_empty() => {
+                if let Some(z) = down {
+                    self.zone = z;
+                }
+            }
             _ if self.actions.is_empty() => return k.code == key::UP,
             key::LEFT => self.ai = self.ai.saturating_sub(1),
             key::RIGHT => self.ai = (self.ai + 1).min(self.actions.len().saturating_sub(1)),
@@ -988,6 +1025,21 @@ impl Screen for TitleScreen {
                     self.logo = String::from(u);
                 }
                 self.tagline = String::from(s(p, "tagline"));
+                // Opened from the library or a download (no TMDB card behind it): the page fills in the
+                // description, rating and genres instead of "No description available".
+                if let Some(t) = self.t.as_object_mut() {
+                    if !s(p, "overview").is_empty() && t.get("overview").and_then(|v| v.as_str()).map(|v| v.trim().is_empty()).unwrap_or(true) {
+                        t.insert(String::from("overview"), p["overview"].clone());
+                    }
+                    if f(p, "rating").unwrap_or(0.0) > 0.0 && t.get("rating").and_then(|v| v.as_f64()).unwrap_or(0.0) <= 0.0 {
+                        t.insert(String::from("rating"), p["rating"].clone());
+                    }
+                    if t.get("genres").and_then(|g| g.as_array()).map(|g| g.is_empty()).unwrap_or(true) {
+                        if let Some(g) = p.get("genres").and_then(|g| g.as_array()) {
+                            t.insert(String::from("genre_names"), Value::Array(g.clone()));
+                        }
+                    }
+                }
                 self.stinger = if self.tv { crate::stinger::NONE } else { crate::stinger::kind(s(p, "stinger")) };
                 self.facts.clear();
                 if let Some(m) = f(p, "runtime").filter(|m| *m > 0.0) {

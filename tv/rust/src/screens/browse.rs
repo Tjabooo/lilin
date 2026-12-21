@@ -352,14 +352,26 @@ pub fn draw_card(cx: &mut Cx, c: &Card, x: f32, y: f32, lit: f32) {
     if let Kind::Genre(n) = c.kind {
         match c.tint {
             Some((a, b)) => cx.g.round_diag(r, radius, crate::gfx::hex(a), crate::gfx::hex(b)),
-            None => cx.g.round_diag(r, radius, crate::gfx::hex(GENRE_FROM[n as usize % 6]), ui::curtain()),
+            // into the room's dark on dark themes; a light theme's room is pale, so a deep plum there instead
+            None => {
+                let end = if crate::theme::is_light() { crate::gfx::hex(0x2E2026) } else { ui::curtain() };
+                cx.g.round_diag(r, radius, crate::gfx::hex(GENRE_FROM[n as usize % 6]), end)
+            }
         }
-        let f = display(36.0 * (1.0 + 0.06 * lit), 800);
-        let lines = cx.tx.wrap(f, &c.title, r.w - 52.0, 2);
+        // Long mood names ("Slow-burn rainy day thriller") step down to three smaller lines, not an ellipsis.
+        let grow = 1.0 + 0.06 * lit;
+        let mut f = display(36.0 * grow, 800);
+        let mut lines = cx.tx.wrap(f, &c.title, r.w - 52.0, 2);
+        if lines.last().map(|l| l.ends_with('…')).unwrap_or(false) {
+            f = display(30.0 * grow, 800);
+            lines = cx.tx.wrap(f, &c.title, r.w - 52.0, 3);
+        }
         let lh = f.size * 1.05;
         let mut ly = r.b() - 22.0 - lines.len() as f32 * lh - (f.line() - lh) / 2.0;
+        // The tiles are deep colours on every theme: their names stay light (a light theme's dark ink was unreadable).
+        let ink = if crate::theme::is_light() { crate::gfx::hex(0xFBF7F2) } else { ui::paper() };
         for l in &lines {
-            cx.tx.draw(&mut cx.g, f, l, r.x + 26.0, ly, ui::paper());
+            cx.tx.draw(&mut cx.g, f, l, r.x + 26.0, ly, ink);
             ly += lh;
         }
         cx.g.ring(r, radius, 1.0, ui::paper().alpha(0.08));
@@ -567,6 +579,11 @@ impl Row {
     }
 }
 
+/// The focus key of a card in row `n`.
+fn row_key(n: usize, c: &Card) -> u64 {
+    c.hash() ^ (n as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
 /// Up/Down between rows, Left/Right along one.
 pub struct Rows {
     pub rows: Vec<Row>,
@@ -712,7 +729,9 @@ impl Rows {
         let target = if self.on { (ys.get(self.r).copied().unwrap_or(0.0) - self.top).max(0.0) } else { 0.0 };
         self.y.set(target);
         let scroll = self.y.step(cx, 13.0);
-        let focus = if self.on { self.current().map(|c| c.hash()) } else { None };
+        // A title can be in two rows at once (Action and Adventure): the ring goes by row and card, so only the
+        // row you're on lights up.
+        let focus = if self.on { self.current().map(|c| row_key(self.r, c)) } else { None };
         match focus {
             Some(k) => self.lit.focus(k),
             None => self.lit.none(),
@@ -746,7 +765,7 @@ impl Rows {
             for k in lo..hi {
                 let c = &row.cards[k];
                 let x = ui::EDGE + k as f32 * stepw - sx;
-                let lit = self.lit.get(c.hash());
+                let lit = self.lit.get(row_key(n, c));
                 if lit > 0.0 {
                     continue; // drawn last, over its neighbours
                 }
@@ -754,7 +773,7 @@ impl Rows {
             }
             for k in lo..hi {
                 let c = &row.cards[k];
-                let lit = self.lit.get(c.hash());
+                let lit = self.lit.get(row_key(n, c));
                 if lit > 0.0 {
                     let x = ui::EDGE + k as f32 * stepw - sx;
                     draw_card(cx, c, x, art_y, lit);

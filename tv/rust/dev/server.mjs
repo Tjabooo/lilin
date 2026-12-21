@@ -42,6 +42,9 @@ async function fakePlayNow(req, url, headers) {
   }
   return null;
 }
+// TV_DEV_LIBRARY=file.json: /api/library answers with that file ({ items, shows }), and /api/me/progress takes its
+// `progress` too (to see the library screens, Continue watching and Play on a film you have from an empty account).
+const fakeLib = process.env.TV_DEV_LIBRARY ? JSON.parse(fs.readFileSync(process.env.TV_DEV_LIBRARY, 'utf8')) : null;
 if (!upstream) { console.error('Set LILIN_URL'); process.exit(2); }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
   '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
@@ -85,6 +88,10 @@ http.createServer(async (req, res) => {
     }
     const headers = {};
     for (const h of ['x-lilin-tv', 'x-lilin-lang', 'x-lilin-session', 'x-lilin-tv-device']) if (req.headers[h]) headers[h] = req.headers[h];
+    if (fakeLib && url.pathname === '/api/library') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ items: fakeLib.items || [], server: [], shows: fakeLib.shows || [] }));
+    }
     if (fakeCredits && /^\/api\/media\/lib\/[^/]+\/credits$/.test(url.pathname)) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ creditsAt: fakeCredits }));
@@ -93,9 +100,10 @@ http.createServer(async (req, res) => {
       let body;
       if (allowed) { headers['content-type'] = 'application/json'; body = await new Promise((ok) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => ok(b)); }); }
       const r = await fetch(upstream + url.pathname + url.search, { method: req.method, headers, body });
-      if (Object.keys(fakeSeen).length && url.pathname === '/api/me/progress' && r.ok) {
+      if ((Object.keys(fakeSeen).length || fakeLib?.progress) && url.pathname === '/api/me/progress' && r.ok) {
         const j = await r.json();
         j.seen = { ...(j.seen || {}), ...fakeSeen };
+        j.progress = { ...(j.progress || {}), ...(fakeLib?.progress || {}) };
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(j));
       }

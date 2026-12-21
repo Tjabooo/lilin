@@ -60,7 +60,10 @@ impl GridScreen {
             }
         }
         let wide = matches!(src, Source::Docs(_, true));
-        let grid = if wide { Grid::new(4, Kind::Svt) } else { Grid::new(8, Kind::Tile) };
+        let mut grid = if wide { Grid::new(4, Kind::Svt) } else { Grid::new(8, Kind::Tile) };
+        // Columns spread over the full width, so the right margin matches the left one (it was 20 px wider).
+        let (w, _) = if wide { Kind::Svt.size() } else { Kind::Tile.size() };
+        grid.step_x = (browse::ROW_WIDTH - w) / (grid.cols as f32 - 1.0);
         let mut g = GridScreen {
             sid,
             title: String::from(title),
@@ -222,8 +225,12 @@ impl Screen for GridScreen {
             _ => arr(d, "results").iter().map(|t| browse::title_card(cx, t)).collect(),
         };
         let before = self.grid.cards.len();
+        let filtered = matches!(self.src, Source::Vibe(_)) && self.ty != "all";
+        let raw = arr(d, "results").len();
         self.grid.add(cards);
-        if i(d, "page").unwrap_or(page as i64) >= i(d, "totalPages").unwrap_or(1) || self.grid.cards.len() == before || self.grid.cards.len() >= GRID_MAX {
+        // A mood filtered to Films or Shows can get a page with none of that kind: that's not the end, the next may have some.
+        let stalled = if filtered { raw == 0 } else { self.grid.cards.len() == before };
+        if i(d, "page").unwrap_or(page as i64) >= i(d, "totalPages").unwrap_or(1) || stalled || self.grid.cards.len() >= GRID_MAX {
             self.last = true;
         }
         self.note = if self.grid.cards.is_empty() { String::from(t!("Nothing here yet.")) } else { String::new() };

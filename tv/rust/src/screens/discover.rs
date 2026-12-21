@@ -453,14 +453,16 @@ impl Screen for Discover {
             key::DOWN => {
                 self.rows.move_v(1);
             }
-            key::LEFT => self.rows.side(-1),
-            key::RIGHT => self.rows.side(1),
-            // The first screen: Back climbs to the bar on top (from there, Back twice leaves the app: lib.rs).
+            // The first screen: Back from the rows goes up to the bar first; only Back there leaves the app
+            // (twice: lib.rs asks first)
+            // (a Fire TV remote's Back used to close Lilin from anywhere on this screen).
             key::BACK if self.root => {
-                self.rows.r = 0;
+                while self.rows.move_v(-1) {}
                 self.at_top = true;
                 self.ti = self.type_tab();
             }
+            key::LEFT => self.rows.side(-1),
+            key::RIGHT => self.rows.side(1),
             key::ENTER => {
                 if let Some(c) = self.rows.current().cloned() {
                     if !browse::open(cx, &c) {
