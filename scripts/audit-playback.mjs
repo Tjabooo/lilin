@@ -3,7 +3,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { DATA_DIR } from '../src/paths.js';
-import { DAY, DEVICES, RULES, SOURCES } from '../src/pulse-rules.js';
+import { DAY, DEVICES, RULES, SOURCES, STREAM_TYPES } from '../src/pulse-rules.js';
 
 function timings(ms) {
   ms.sort((a, b) => a - b);
@@ -11,15 +11,31 @@ function timings(ms) {
   return { n: ms.length, p50Ms: rank(0.5), p95Ms: rank(0.95) };
 }
 
-function add(groups, key, r) {
+function add(groups, key, r, records = 1) {
   const g = groups[key] ??= { records: 0, starts: [], waitedWithoutFrame: 0, interrupted: 0, stalls: 0, stallMs: 0, fatal: 0 };
-  g.records++;
+  g.records += records;
   if (Number.isFinite(r.start_ms)) g.starts.push(r.start_ms);
   else if (r.waited_ms >= RULES.leftEarlyMs) g.waitedWithoutFrame++;
   if (r.stalls > 0) g.interrupted++;
   g.stalls += Number(r.stalls) || 0;
   g.stallMs += Number(r.stall_ms) || 0;
   if (r.fatal) g.fatal++;
+}
+
+// A sitting on a live stream counts under the type its first frame came from ("original": it began on the file and
+// was switched), its stalls under the type that was playing when they happened. "unknown": the player didn't say
+// (pages from before 2026-12-20 sent no type; until 2026-12-21 the 1080/720/480 streams and switches weren't named).
+function addStream(groups, observations, r) {
+  const type = STREAM_TYPES.includes(observations?.stream) ? observations.stream : null;
+  if (r.source !== 'stream' && !type) return;
+  const split = STREAM_TYPES.filter(key => type && Array.isArray(observations.stalls?.[key])).map(key => [key, observations.stalls[key]]);
+  add(groups, type || 'unknown', split.length ? { ...r, stalls: 0, stall_ms: 0 } : r);
+  for (const [key, [stalls, stallMs]] of split) {
+    if (key !== type) add(groups, key, {}, 0);
+    groups[key].interrupted++;
+    groups[key].stalls += Number(stalls) || 0;
+    groups[key].stallMs += Number(stallMs) || 0;
+  }
 }
 
 function report(db, from, to) {
@@ -33,7 +49,7 @@ function report(db, from, to) {
     add(devices, DEVICES.includes(r.device) ? r.device : 'other', r);
     let observations;
     try { observations = JSON.parse(r.startup); } catch { /* incomplete data still counts in the totals */ }
-    if (r.source === 'stream') add(stream, ['copy', 'hd'].includes(observations?.stream) ? observations.stream : 'unknown', r);
+    addStream(stream, observations, r);
     if (r.source !== 'partial' || !observations) continue;
     // Pair within a sitting. Missing means unobserved (e.g. native HLS), never a zero-duration stage.
     let previous = 0;

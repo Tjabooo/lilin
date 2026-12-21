@@ -67,3 +67,38 @@ test('a replacement worker confirms a repaired credential exactly once on real t
   for(let i=0;i<5;i++) await next('tmdb',async()=>42);
   assert.deepEqual(events,[['tmdb','key'],['tmdb','recovered']]);
 });
+
+test('a source that keeps failing is logged once, then counted, and says when it works again',async()=>{
+  let clock=0;
+  const lines=[];
+  const {failureLog}=await import('../src/provider-health.js');
+  const log=failureLog({now:()=>clock,log:line=>lines.push(line),every:6*3600_000});
+  const trace='Exception while fetching data (/fetchSourceManga) : java/util/Object\n\njava.lang.NoClassDefFoundError\n\tat x.y(Unknown Source)';
+  for(let i=0;i<40;i++){ log.failed('MangaFire',trace); clock+=60_000; }
+  assert.equal(lines.length,1);
+  assert.match(lines[0],/^MangaFire: .*java\/util\/Object/);
+  assert.doesNotMatch(lines[0],/\n/);
+  // A new error, and another source, show at once.
+  log.failed('MangaFire','HTTP error 522');
+  log.failed('MangaDex','HTTP error 522');
+  assert.deepEqual(lines.slice(1),['MangaFire: HTTP error 522','MangaDex: HTTP error 522']);
+  clock=6*3600_000; log.failed('MangaFire',trace); log.failed('MangaFire',trace);
+  assert.equal(lines.length,4);
+  assert.match(lines[3],/^MangaFire: still failing, 40 more in the last 6 h: /);
+  log.worked('MangaFire'); log.worked('MangaFire'); log.worked('WeebCentral');
+  assert.deepEqual(lines.slice(4),['MangaFire: works again after 43 failures']);
+  log.failed('MangaFire',trace);
+  assert.equal(lines.length,6,'failing again after it worked is news');
+});
+test('the comics list requests log a broken source once, and its recovery',async t=>{
+  const lines=[];
+  t.mock.method(console,'warn',(...a)=>lines.push(a.join(' ')));
+  let broken=true;
+  t.mock.method(globalThis,'fetch',async()=>Response.json(broken?{errors:[{message:'HTTP error 404\n\n\tat keiyoushi.a.v.a(Unknown Source)'}]}:{data:{fetchSourceManga:{mangas:[]}}}));
+  await Promise.all([1,2,3,4].map(page=>assert.rejects(listing('201','LATEST',page)))); // the front page asks for its lists at once
+  assert.deepEqual(lines.filter(l=>l.startsWith('[manga]')),['[manga] 201: HTTP error 404 at keiyoushi.a.v.a(Unknown Source)']);
+  t.mock.timers.enable({apis:['Date'],now:Date.now()+3600_000});
+  broken=false;
+  await listing('201','LATEST',1);
+  assert.deepEqual(lines.filter(l=>l.startsWith('[manga]')).slice(1),['[manga] 201: works again after 4 failures']);
+});

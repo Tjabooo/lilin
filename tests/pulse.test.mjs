@@ -676,3 +676,36 @@ test('Play Now measures each milestone once on the same foreground clock and sto
   video.dispatchEvent(new Event('pause'));
   assert.deepEqual(cleanBeacon(saved.sessions[0]).startup, { stream: 'copy' });
 });
+
+// 12-21: 32 of 46 sittings on a live stream had no type: only copy and hd were named, and only at the first frame.
+test('a sitting on a lighter stream names it, and a switch keeps each stall with the stream that stalled', () => {
+  const video = Object.assign(new EventTarget(), { paused: false });
+  globalThis.document = Object.assign(new EventTarget(), { hidden: false });
+  globalThis.window = new EventTarget();
+  let now = 0, saved;
+  const rec = createPlaybackPulse({ video, facts: s => s, post: body => { saved = structuredClone(body).sessions.at(-1); }, clock: () => now, wall: () => NOW + now });
+  const fire = (name, at) => { now = at; video.dispatchEvent(new Event(name)); };
+  const startup = () => cleanBeacon(saved).startup;
+  for (const quality of ['1080', '720', '480', 'copy', 'hd']) {
+    rec.begin({ kind: 'lib', id: `on-${quality}`, about: { title: 'Fixture' }, quality });
+    fire('playing', now + 500); fire('pause', now + 5000);
+    assert.deepEqual(startup(), { stream: quality });
+  }
+  rec.begin({ kind: 'lib', id: 'file', about: { title: 'Fixture' }, quality: 'original' });
+  fire('playing', now + 500); fire('waiting', now + 5000); fire('playing', now + 2000); fire('pause', now + 5000);
+  assert.equal(saved.stalls, 1);
+  assert.equal(startup(), null, 'the file itself has no stream type');
+
+  // The file stalls, the line steps down to 720 mid-stall, and the lighter stream stalls once more.
+  const session = { kind: 'lib', id: 'switched', about: { title: 'Fixture' }, quality: 'original' };
+  rec.begin(session);
+  fire('playing', now + 500);
+  fire('waiting', now + 10000);
+  session.quality = '720';
+  fire('loadstart', now + 2000); fire('playing', now + 1000);
+  fire('waiting', now + 60000); fire('playing', now + 400); fire('pause', now + 1000);
+  assert.equal(saved.src, 'stream');
+  assert.deepEqual([saved.stalls, saved.stallMs], [2, 3400]);
+  assert.deepEqual(startup(), { stream: 'original', stalls: { 720: [1, 400], original: [1, 3000] } });
+  assert.deepEqual(cleanBeacon({ ...saved, startup: { stream: '1080', stalls: { evil: [1, 2], 720: 'x', hd: [-1, 5] } } }).startup, { stream: '1080' });
+});

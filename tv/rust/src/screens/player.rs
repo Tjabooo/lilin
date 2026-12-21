@@ -803,9 +803,10 @@ impl Player {
         self.stall_times.clear();
         self.net = None;
         if part {
+            // (Asks how the download is first, like a reopen: one that was removed isn't opened a second time.)
             self.stream = alloc::format!("{}{}", cx.server, s(&self.f, "adaptiveUrl"));
             self.retries = 0;
-            self.timers[4] = cx.timer(1.0, self.sid, REOPEN_T);
+            self.fresh_link(cx);
         } else {
             let base = crate::platform::play_variant().split('&').next().unwrap_or("browser");
             let url = alloc::format!("/api/play-link?kind=lib&id={}&variant={}&quality=abr", crate::util::enc(s(&self.f, "id")), base);
@@ -1757,13 +1758,24 @@ impl Screen for Player {
                     let url = if self.adaptive && !s(&res.json, "adaptiveUrl").is_empty() { s(&res.json, "adaptiveUrl") } else { s(&res.json, "url") };
                     self.stream = alloc::format!("{}{}", cx.server, url);
                 } else if matches!(res.status, 403 | 404 | 410) {
-                    self.fail(cx, t!("This download is no longer on the server. Press Back and play it from your library."));
+                    // Not in the library either (looked for just before): no more tries by itself.
+                    self.fail(cx, "");
+                    self.spinner = Some(String::from(t!("This download was removed from the server, and it isn’t in your library. Press Back to pick it again.")));
                     return;
                 }
                 self.reopen_now(cx);
             }
             PART_POLL => {
                 if !res.ok() {
+                    // Removed while the picture waits for more of it: nothing more will come, so don't sit there
+                    // "waiting for the download" while the player asks for the next piece over and over (Fire TV and
+                    // Samsung, 12-14 and 12-15). reopen looks for the finished file, else says it's gone.
+                    if res.status == 404 && self.buffering_since > 0.0 && !self.reopening && !self.failed && !self.ended {
+                        self.part_status = Value::Null;
+                        if !self.reopen(cx) {
+                            self.fail(cx, "");
+                        }
+                    }
                     return;
                 }
                 self.part_status = res.json.clone();

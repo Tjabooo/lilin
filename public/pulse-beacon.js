@@ -14,6 +14,11 @@ const MIN_STALL_MS = 250;                // shorter than this nobody sees
 const MAX_GAP_MS = 2 * 60 * 1000;        // one interruption counts at most this long (someone walked off at the error)
 const SEEK_GRACE_MS = 1000;              // buffering right after a jump is the jump, not a stall
 
+// The live streams a sitting can be on: a file made playable for this browser (copy, hd) or a lighter picture
+// (a slow line, a phone, the Quality menu). Anything else is the file itself.
+export const STREAM_TYPES = ['copy', 'hd', '1080', '720', '480'];
+const streamType = (quality) => (STREAM_TYPES.includes(quality) ? quality : 'original');
+
 // What was sent: the server turns 'direct' into a converted copy when the file isn't the original.
 export function sourceKind({ kind, quality, cast } = {}) {
   if (cast) return 'cast';
@@ -30,12 +35,15 @@ export function createTracker(opened) {
     stalls: 0, stallMs: 0, longest: 0, waitingSince: null, seekAt: -Infinity,
     errors: 0, code: 0, card: false, brokeAt: null, recovered: 0, swapping: false,
     played: 0, playingSince: null,
+    firstType: null, type: null, byType: {}, // what the picture came from, and the stalls each kind had: { hd: [count, ms] }
   };
+  const countStall = (into, d) => { if (s.type) into[s.type] = [(into[s.type]?.[0] || 0) + 1, (into[s.type]?.[1] || 0) + d]; };
   const stopClock = (t) => { if (s.clock != null) { s.startAcc += Math.max(0, t - s.clock); s.clock = null; } };
   const addStall = (ms) => {
     if (ms < MIN_STALL_MS) return;
     const d = Math.min(ms, MAX_GAP_MS);
     s.stalls++; s.stallMs += d; s.longest = Math.max(s.longest, d);
+    countStall(s.byType, d);
   };
   const endStall = (t) => { if (s.waitingSince != null) { addStall(t - s.waitingSince); s.waitingSince = null; } };
   const endRun = (t) => { if (s.playingSince != null) { s.played += Math.max(0, t - s.playingSince); s.playingSince = null; } };
@@ -53,6 +61,8 @@ export function createTracker(opened) {
       s.brokeAt = null; s.card = false; s.swapping = false; s.resume = false;
       s.playingSince ??= t;
     },
+    // What plays from here on. Called after playing(), so a stall that a switch ended counts for what stalled.
+    showing(type) { s.firstType ??= type; s.type = type; },
     waiting(t, { seeking = false, paused = false } = {}) {
       if (s.startMs == null || seeking || paused || s.swapping || s.brokeAt != null || s.waitingSince != null || t - s.seekAt < SEEK_GRACE_MS) return;
       s.waitingSince = t;
@@ -86,14 +96,16 @@ export function createTracker(opened) {
     // the numbers as they stand at t (a stall or a broken connection still going on counts up to now)
     snapshot(t) {
       let { stalls, stallMs, longest } = s;
+      const byType = { ...s.byType };
       const open = s.waitingSince != null ? t - s.waitingSince : s.brokeAt != null && !s.card ? t - s.brokeAt : 0;
-      if (open >= MIN_STALL_MS) { const d = Math.min(open, MAX_GAP_MS); stalls++; stallMs += d; longest = Math.max(longest, d); }
+      if (open >= MIN_STALL_MS) { const d = Math.min(open, MAX_GAP_MS); stalls++; stallMs += d; longest = Math.max(longest, d); countStall(byType, d); }
       return {
         start: s.startMs,
         waited: s.startMs == null ? Math.round(s.startAcc + (s.clock != null ? Math.max(0, t - s.clock) : 0)) : 0,
         stalls, stallMs: Math.round(stallMs), longest: Math.round(longest),
         errors: s.errors, code: s.code, fatal: s.card, recovered: s.recovered,
         played: Math.round((s.played + (s.playingSince != null ? Math.max(0, t - s.playingSince) : 0)) / 1000),
+        byType,
       };
     },
   };
@@ -134,16 +146,24 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
     if (video.videoHeight > r.height) r.height = video.videoHeight;
   }
   function payload(r, done) {
-    const snap = r.snap || r.t.snapshot(clock());
+    const { byType, ...snap } = r.snap || r.t.snapshot(clock());
     const f = r.facts;
+    const src = sourceKind({ kind: f.kind, quality: f.quality, cast: r.cast });
     return {
       sid: r.sid, seq: ++r.seq, age: Math.max(0, Math.round(wall() - r.openedWall)),
-      kind: f.kind, id: f.id, about: f.about, src: sourceKind({ kind: f.kind, quality: f.quality, cast: r.cast }), served: f.served || undefined,
-      startup: r.startup,
+      kind: f.kind, id: f.id, about: f.about, src, served: f.served || undefined,
+      startup: f.kind === 'part' ? r.startup : streamsOf(r.t.state.firstType, byType, src),
       h: r.height || undefined, ...snap, fit: Boolean(f.fit) || undefined, mbps: knownMbps() ?? undefined,
       room: Boolean(f.room) || undefined, live: Boolean(f.live) || undefined,
       touch: navigator.maxTouchPoints > 1 || undefined, done: done || undefined,
     };
+  }
+  // Which stream the first frame came from ("original": the sitting began on the file and moved to a stream), and the
+  // stalls per type once any happened on another one. undefined for a sitting on the file all along.
+  function streamsOf(first, byType, src) {
+    const stalled = Object.keys(byType);
+    if (!first || (first === 'original' && src !== 'stream' && stalled.every((type) => type === 'original'))) return undefined;
+    return { stream: first, ...(stalled.some((type) => type !== first) && { stalls: byType }) };
   }
   // Everything waiting, plus the open sitting when something worth knowing changed since it last went out.
   function flush(force = false) {
@@ -220,12 +240,9 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
   // A stall just ended: tell the server now (not at the next pause), so background work makes room for this video.
   const sentStalls = () => Number(String(rec?.sent || '').split('|')[1]) || 0;
   on('playing', (t, at) => {
-    const first = t.state.startMs == null;
     t.playing(at);
     capture(rec);
-    if (first && rec.facts.kind !== 'part' && ['copy', 'hd'].includes(rec.facts.quality)) {
-      rec.startup = { stream: rec.facts.quality };
-    }
+    t.showing(streamType(rec.facts.quality));
     if (t.snapshot(at).stalls > sentStalls()) flush();
   });
   on('waiting', (t, at) => t.waiting(at, { seeking: video.seeking, paused: video.paused }));

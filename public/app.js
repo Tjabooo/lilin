@@ -6719,7 +6719,7 @@ function reportPlayerExit(s) {
 }
 // pulse: how each sitting went (time to the first frame, stalls, errors), reported for House → Pulse (pulse-beacon.js).
 const playbackPulse = createPlaybackPulse({ video, facts: (s) => ({
-  kind: s.kind, id: mediaId(s), about: watchAbout(s), quality: s.quality, served: s.browserName, fit: Boolean(s.speedNote), live: Boolean(s.live), room: Boolean(party),
+  kind: s.kind, id: mediaId(s), about: watchAbout(s), quality: s.videoBridge?.quality || s.quality, served: s.browserName, fit: Boolean(s.speedNote), live: Boolean(s.live), room: Boolean(party),
   cast: Boolean(onTvVersion || video.webkitCurrentPlaybackTargetIsWireless || video.remote?.state === 'connected'),
   pressedAt: readyRun?.handed ? readyRun.since : null }) });
 // "Loaded" for Activity: the picture actually started moving once (metadata alone can still hang on buffering).

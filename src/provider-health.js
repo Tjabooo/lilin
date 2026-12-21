@@ -45,3 +45,41 @@ export function providerGuard({ now = () => Date.now(), report = console.warn } 
 }
 
 export const guarded = providerGuard();
+
+// The upstream's own words, for the log: each problem of a source once, then a count at most every `every` while it
+// keeps failing, and one line when it works again. A different error from the same source is new and shows at once.
+export function failureLog({ now = () => Date.now(), log = console.warn, every = 6 * 3600_000 } = {}) {
+  const failing = new Map(); // source -> { total, kinds: Map(kind -> { quiet, at }) }
+  // The same error about another title or address is the same error.
+  const kindOf = (message) => message.split('\n')[0].replace(/https?:\/\/\S+/g, 'URL').replace(/\d{4,}/g, '#').slice(0, 200);
+  const hours = (ms) => `${Math.max(1, Math.round(ms / 3600_000))} h`;
+  return {
+    failed(source, message) {
+      const text = String(message || 'failed');
+      let s = failing.get(source);
+      if (!s) {
+        if (failing.size >= 128) failing.delete(failing.keys().next().value);
+        failing.set(source, s = { total: 0, kinds: new Map() });
+      }
+      s.total++;
+      const kind = kindOf(text);
+      const seen = s.kinds.get(kind);
+      if (!seen) {
+        if (s.kinds.size >= 32) s.kinds.delete(s.kinds.keys().next().value);
+        s.kinds.set(kind, { quiet: 0, at: now() });
+        log(`${source}: ${text.replace(/\s+/g, ' ').trim().slice(0, 300)}`);
+        return;
+      }
+      seen.quiet++;
+      if (now() - seen.at < every) return;
+      log(`${source}: still failing, ${seen.quiet} more in the last ${hours(now() - seen.at)}: ${kind}`);
+      s.kinds.set(kind, { quiet: 0, at: now() });
+    },
+    worked(source) {
+      const s = failing.get(source);
+      if (!s) return;
+      failing.delete(source);
+      log(`${source}: works again after ${s.total} failure${s.total === 1 ? '' : 's'}`);
+    },
+  };
+}
