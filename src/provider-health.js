@@ -2,6 +2,17 @@
 // cooldown tests recovery. No background requests or credential changes.
 export function providerGuard({ now = () => Date.now(), report = console.warn } = {}) {
   const failed = new Map();
+  // Watch can outlive a worker, especially after an owner fixes a key and reloads.
+  // Let it reconcile older failures against the first real success in this process.
+  const confirmed = new Set();
+  function healthy(key, probe) {
+    failed.delete(key);
+    if (probe || !confirmed.has(key)) {
+      if (confirmed.size >= 128) confirmed.delete(confirmed.values().next().value);
+      confirmed.add(key);
+      report('[provider]', key, 'recovered');
+    }
+  }
   return async function guarded(key, request) {
     const prior = failed.get(key);
     if (prior?.until > now() || prior?.probing) {
@@ -12,16 +23,13 @@ export function providerGuard({ now = () => Date.now(), report = console.warn } 
     try {
       const result = await request();
       const entry = failed.get(key);
-      if (probe || !entry?.until) {
-        failed.delete(key);
-        if (probe) report('[provider]', key, 'recovered');
-      }
+      if (probe || !entry?.until) healthy(key, probe);
       return result;
     } catch (error) {
       const entry = failed.get(key);
       if (!probe && entry?.until) throw error; // a sibling already opened it
       if (error.resourceMissing) {
-        if (probe) { failed.delete(key); report('[provider]', key, 'recovered'); }
+        if (probe) healthy(key, true);
         throw error;
       }
       const reason = error.providerReason || (error.quota ? 'quota' : error.status === 429 ? 'limited' : 'unreachable');

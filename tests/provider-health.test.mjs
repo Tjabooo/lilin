@@ -59,3 +59,11 @@ test('a rejected OpenSubtitles key blocks further calls across titles',async t=>
   await assert.rejects(languagesForTitle({title:'two'}),{cooling:true});
   assert.equal(calls,1);
 });
+test('a replacement worker confirms a repaired credential exactly once on real traffic',async()=>{
+  const events=[];
+  const worker=()=>providerGuard({report:(_prefix,key,status)=>events.push([key,status])});
+  await assert.rejects(worker()('tmdb',async()=>{throw Object.assign(Error(),{providerReason:'key'});}));
+  const next=worker();
+  for(let i=0;i<5;i++) await next('tmdb',async()=>42);
+  assert.deepEqual(events,[['tmdb','key'],['tmdb','recovered']]);
+});
