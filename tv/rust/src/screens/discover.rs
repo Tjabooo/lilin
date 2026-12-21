@@ -453,6 +453,13 @@ impl Screen for Discover {
             key::DOWN => {
                 self.rows.move_v(1);
             }
+            // The first screen: Back from the rows goes up to the bar first; only Back there leaves the app
+            // (a Fire TV remote's Back used to close Lilin from anywhere on this screen).
+            key::BACK if self.root => {
+                while self.rows.move_v(-1) {}
+                self.at_top = true;
+                self.ti = self.type_tab();
+            }
             key::LEFT => self.rows.side(-1),
             key::RIGHT => self.rows.side(1),
             key::ENTER => {
