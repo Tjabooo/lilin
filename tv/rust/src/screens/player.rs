@@ -940,6 +940,12 @@ impl Player {
         if self.buffering_since > 0.0 && t - self.buffering_since < 300_000.0 && self.waiting_download() {
             return;
         }
+        // A stream that never got as far as playing (no picture, no error, no buffering report: Android's player only
+        // reports buffering once the video is open): a minute of that is stuck too.
+        if self.opening && t - self.opened > 60_000.0 {
+            self.reopen(cx);
+            return;
+        }
         if self.exo {
             if !self.adaptive {
                 let slow_start = !self.framed && t - self.opened > 25000.0;
