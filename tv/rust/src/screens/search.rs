@@ -301,7 +301,15 @@ impl Screen for Search {
                     svt += 1;
                     all.push(browse::svt_card(cx, t, true));
                 }
-                let label = if all.is_empty() { t!("Nothing found for “{0}”", query) } else { t!("Results for “{0}”", query) };
+                // A corrected search (server search-forgive.js: "mikey17" → Mickey 17) says what it searched for.
+                let fixed = res.json.get("corrected").map(|c| s(c, "query")).unwrap_or("");
+                let label = if all.is_empty() {
+                    t!("Nothing found for “{0}”", query)
+                } else if !fixed.is_empty() {
+                    t!("Showing results for “{0}”", fixed)
+                } else {
+                    t!("Results for “{0}”", query)
+                };
                 self.results(cx, all, label);
             }
             _ => {}
