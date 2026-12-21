@@ -75,15 +75,18 @@ test('the player asks codec-trust before claiming HEVC, and falls back on a miss
   assert.match(source, /session\.videoCodec = a\.videoCodec \|\| null;[^\n]*\n\s*if \(checkPicture\(session\)\) return;/);
   assert.match(source, /video\.addEventListener\('loadedmetadata', \(\) => checkPicture\(\)\);/);
   // a missing picture has to last a moment before it counts
-  assert.match(source, /now - s\.noPictureSince >= NO_PICTURE_MS && hevcFailed\(s, 'no picture'\)/);
+  assert.match(source, /now - s\.noPictureSince >= NO_PICTURE_MS && pictureFallback\(s, 'no picture'\)/);
   // the error path tries the H.264 fallback before its silent retry and "Can't play here"
   const onError = source.slice(source.indexOf("video.addEventListener('error', (event) => {"));
-  const fallback = onError.indexOf('!current.loadedAt && decodeRefused(video.error?.code, current.ready) && hevcFailed(');
+  const fallback = onError.indexOf('!current.loadedAt && decodeRefused(video.error?.code, current.ready) && pictureFallback(');
   assert.ok(fallback > 0 && fallback < onError.indexOf('silentRetry = { key'));
-  // the fallback remembers, reloads at the same spot and never touches a Watch Together room or a live stream
-  const fn = source.slice(source.indexOf('function hevcOriginal(s)'), source.indexOf('function checkPicture('));
+  // the fallback: HEVC (by label, or by name while the label is unknown) is distrusted and reloaded; anything else, or
+  // HEVC that still shows nothing, goes to the live H.264 stream; each step once per video, never in a room or a stream
+  const fn = source.slice(source.indexOf('function playingOriginal(s)'), source.indexOf('function checkPicture('));
   assert.match(fn, /!party/);
   assert.match(fn, /\(s\.quality \|\| 'original'\) === 'original'/);
+  assert.match(fn, /s\.videoCodec \? isHevcLabel\(s\.videoCodec\) : HEVC_NAME\.test/);
+  assert.match(fn, /if \(!taken\.has\('hevc'\) && playsHevc\(\) && looksHevc\(s\)\) step = 'hevc';\s*else if \(!taken\.has\('stream'\) && streamCapable\(\)\) step = 'stream';/);
   assert.match(fn, /codecTrust\.distrust\('hevc', why\)/);
-  assert.match(fn, /loadPlayerMedia\(s\.origin \|\| \{ \.\.\.s \}, at > 0 \? \{ startAt: at \} : \{\}\)/);
+  assert.match(fn, /loadPlayerMedia\(step === 'stream' \? \{ \.\.\.origin, speedStream: '1080', manual: false \} : origin, at > 0 \? \{ startAt: at \} : \{\}\)/);
 });

@@ -30,7 +30,7 @@ async function player(url) {
     loadHls: async () => Hls, followCarriedAudio() {}, updateUpNext() {}, plainMedia: () => false,
     startReconnect(s) { assert.equal(s, session); recover.push(video.currentTime); return true; },
     mediaId: () => 'x', silentRetry: null, retryPlayer() { recover.push('retry'); },
-    decodeRefused: () => false, hevcFailed: () => false }); // codec-trust (app.js): no HEVC fallback here
+    decodeRefused: () => false, pictureFallback: () => false }); // codec-trust (app.js): no picture fallback here
   vm.runInContext([section('function setHlsSource(', 'function capturePlayback('),
     section('async function attachStream(', 'async function swapQualitySource('),
     section('const playLinkExpiresAt =', "$('#player-close').addEventListener")].join('\n'), ctx);

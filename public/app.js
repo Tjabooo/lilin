@@ -7591,7 +7591,7 @@ const browserPlays = (codec) => Boolean(CODEC_MIME[codec] && video.canPlayType(`
 // HEVC (Main 10, most anime BD and x265 packs): it errors a few seconds in or never loads at all
 // (FMA:B S01E28/29, 2026-12-13). It gets the H.264 copy like any browser without HEVC.
 // Chrome on a graphics card without 10-bit HEVC says yes too, then plays the sound with no picture: once that's been
-// seen (hevcFailed), this browser version gets the H.264 version as well (codec-trust.js).
+// seen (pictureFallback), this browser version gets the H.264 version as well (codec-trust.js).
 let codecStore = null;
 try { codecStore = window.localStorage; } catch { /* storage off */ }
 const codecTrust = createCodecTrust({ storage: codecStore, ua: navigator.userAgent });
@@ -8115,40 +8115,54 @@ function copyTimeLeft(pace, percent) {
   return T('About {0} h {1} min left', Math.floor(mins / 60), mins % 60);
 }
 
-// codec-trust: an HEVC original this browser said it plays, open, with no picture (the sound plays alone) or refused
-// by the decoder. This browser version is remembered as one without HEVC, and the same video loads again at the same
-// spot as H.264 (the live stream or the H.264 copy), like a browser that never claimed HEVC. Not in Watch Together:
-// the room's link is shared; the next video there already comes as H.264.
-function hevcOriginal(s) {
-  return Boolean(s) && current === s && !party && !s.live && !castingNow() && !onTvVersion && ['lib', 'dl'].includes(s.kind) && (s.quality || 'original') === 'original'
-    && !s.hlsPlayer && !s.videoBridge && !s.audio?.swap && isHevcLabel(s.videoCodec)
+// codec-trust: an original file that opened with no picture (the sound plays alone) or that the decoder refused before
+// its first frame. HEVC this browser claimed (the server's label, or a name like x265 while that isn't known yet):
+// this browser version is remembered as one without HEVC (codec-trust.js) and the video loads again at the same spot
+// as H.264, like in a browser that never claimed HEVC. Anything else, or HEVC that still shows nothing: the live
+// H.264 stream. Each step at most once per video in this page, so it can never loop. Not in Watch Together (the
+// room's link is shared), not while casting.
+const HEVC_NAME = /\b(x265|hevc|h\.?265)\b/i;
+const pictureSteps = new Map(); // video id → steps already taken ('hevc', 'stream')
+function playingOriginal(s) {
+  return Boolean(s) && current === s && !party && !s.live && !castingNow() && !onTvVersion && ['lib', 'dl'].includes(s.kind)
+    && (s.quality || 'original') === 'original' && !s.hlsPlayer && !s.videoBridge && !s.audio?.swap
     && !/\.m3u8$/.test(String(s.sourceUrl || '').split('?')[0]) && sourceIsCurrent(s);
 }
-function hevcFailed(s, why) {
-  if (!hevcOriginal(s) || s.hevcFellBack) return false;
-  s.hevcFellBack = true;
-  codecTrust.distrust('hevc', why);
-  api('/api/client/report', jsonPost({ kind: 'hevc', detail: JSON.stringify({ why, codec: s.videoCodec,
+const looksHevc = (s) => (s.videoCodec ? isHevcLabel(s.videoCodec) : HEVC_NAME.test(`${s.browserName || ''} ${s.name || ''} ${s.file || ''}`));
+function pictureFallback(s, why) {
+  if (!playingOriginal(s) || s.pictureFellBack) return false;
+  const key = mediaId(s);
+  const taken = pictureSteps.get(key) || new Set();
+  let step = null;
+  if (!taken.has('hevc') && playsHevc() && looksHevc(s)) step = 'hevc';
+  else if (!taken.has('stream') && streamCapable()) step = 'stream';
+  if (!step) return false;
+  s.pictureFellBack = true;
+  taken.add(step); pictureSteps.set(key, taken);
+  if (step === 'hevc') codecTrust.distrust('hevc', why);
+  api('/api/client/report', jsonPost({ kind: step === 'hevc' ? 'hevc' : 'picture', detail: JSON.stringify({ why, step, codec: s.videoCodec || null,
     size: `${video.videoWidth}x${video.videoHeight}`, readyState: video.readyState, error: video.error?.code ?? null }) })).catch(() => {});
   const at = video.currentTime > 1 ? video.currentTime : s.resumeTarget || 0;
   saveProgress(true);
-  loadPlayerMedia(s.origin || { ...s }, at > 0 ? { startAt: at } : {});
+  const origin = s.origin || { ...s };
+  loadPlayerMedia(step === 'stream' ? { ...origin, speedStream: '1080', manual: false } : origin, at > 0 ? { startAt: at } : {});
   osd(T('This browser couldn’t show the picture: switched to a version it can'));
   return true;
 }
 // Checked when the file opens, when it can play, and once the server has said which codec the picture is
-// (watchAudio). The picture has to stay missing for a moment (Chrome can report the size a beat late) before it counts.
+// (watchAudio). The picture has to stay missing for a moment (Chrome can report the size a beat late) before it counts;
+// a slow start never counts (nothing has opened yet).
 const NO_PICTURE_MS = 1500;
 function checkPicture(s = current) {
   if (!s || current !== s) return false;
-  if (!pictureMissing(video) || !hevcOriginal(s)) { if (!pictureMissing(video)) s.noPictureSince = null; return false; }
+  if (!pictureMissing(video) || !playingOriginal(s)) { if (!pictureMissing(video)) s.noPictureSince = null; return false; }
   const now = Date.now();
   if (!s.noPictureSince) {
     s.noPictureSince = now;
     setTimeout(() => checkPicture(s), NO_PICTURE_MS + 50);
     return false;
   }
-  return now - s.noPictureSince >= NO_PICTURE_MS && hevcFailed(s, 'no picture');
+  return now - s.noPictureSince >= NO_PICTURE_MS && pictureFallback(s, 'no picture');
 }
 video.addEventListener('loadedmetadata', () => checkPicture());
 for (const ev of ['canplay', 'playing']) video.addEventListener(ev, () => checkPicture());
@@ -10574,9 +10588,9 @@ video.addEventListener('error', (event) => {
   const hls = event.detail?.hls;
   if (hls ? hls !== current.hlsPlayer || !current.hlsSourceUrl : !current.sourceUrl || video.currentSrc !== current.sourceUrl) return;
   if (current.renewing) return; // the old link failing while the new one loads (above)
-  // codec-trust: an HEVC picture this browser can't decode after all: H.264 instead, and for every video after it
+  // codec-trust: a picture this browser can't decode after all: H.264 instead (and for every HEVC video after it)
   // Only before its first picture: an error mid-film (a server update dropping a range request) says nothing about HEVC.
-  if (!current.loadedAt && decodeRefused(video.error?.code, current.ready) && hevcFailed(current, `error ${video.error.code}`)) return;
+  if (!current.loadedAt && decodeRefused(video.error?.code, current.ready) && pictureFallback(current, `error ${video.error.code}`)) return;
   if (!party && !plainMedia(current) && current.ready && (hls || video.error?.code === 2 || video.currentTime > 0) && startReconnect(current)) {
     if (hls) current.renewing = true;
     return;
