@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import * as cast from './cast.js';
+import { guarded } from './provider-health.js';
 import { ownerWatch } from './owner-watch.js';
 import * as converter from './convert.js';
 import * as torrents from './torrents.js';
@@ -819,7 +820,10 @@ function parseFile(full) {
 }
 
 // ---------- TMDB ----------
-async function tmdb(endpoint, params = {}, language = TMDB_LANG) {
+function tmdb(endpoint, params = {}, language = TMDB_LANG) {
+  return guarded('tmdb', () => tmdbRequest(endpoint, params, language));
+}
+async function tmdbRequest(endpoint, params, language) {
   const url = new URL(`https://api.themoviedb.org/3${endpoint}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   url.searchParams.set('language', language);
@@ -834,7 +838,9 @@ async function tmdb(endpoint, params = {}, language = TMDB_LANG) {
   } catch {
     throw new HttpError(504, 'Could not reach TMDB. Check the server’s internet connection.');
   }
-  if (r.status === 401) throw new HttpError(502, 'TMDB rejected the key. Check TMDB_TOKEN in .env.');
+  if (r.status === 401 || r.status === 403) throw Object.assign(new HttpError(502, 'TMDB rejected the key. Check TMDB_TOKEN in .env.'), { providerReason: 'key' });
+  if (r.status === 404) throw Object.assign(new HttpError(502, 'TMDB responded with 404.'), { resourceMissing: true });
+  if (r.status === 429) throw Object.assign(new HttpError(502, 'TMDB responded with 429.'), { providerReason: 'limited' });
   if (!r.ok) throw new HttpError(502, `TMDB responded with ${r.status}.`);
   const body = await r.json();
   return body?.release_dates ? dropStaleReleaseDates(body) : body; // a delayed film's leftover old date (watchlist.js)
@@ -1634,7 +1640,7 @@ let qbitSigningIn = null;
 
 function qbitLogin() {
   if (qbitSigningIn) return qbitSigningIn;
-  const task = signInQbit();
+  const task = guarded('qbit', signInQbit);
   const done = task.finally(() => { if (qbitSigningIn === done) qbitSigningIn = null; });
   qbitSigningIn = done;
   return done;
@@ -1653,11 +1659,11 @@ async function signInQbit() {
   } catch { throw new HttpError(503, 'qBittorrent could not be reached while signing in. Try again when it is running.'); }
   const text = (await r.text()).trim();
   if (r.status === 403) {
-    throw new HttpError(502, 'qBittorrent has temporarily blocked sign-ins after too many failed attempts. Restart qBittorrent to clear it.');
+    throw Object.assign(new HttpError(502, 'qBittorrent has temporarily blocked sign-ins after too many failed attempts. Restart qBittorrent to clear it.'), { providerReason: 'login' });
   }
   // Older versions reply "Ok.", newer ones 204; "Fails." means bad credentials.
   if (!r.ok || /^fails/i.test(text)) {
-    throw new HttpError(502, 'Could not sign in to qBittorrent. Check QBIT_USER and QBIT_PASS in .env.');
+    throw Object.assign(new HttpError(502, 'Could not sign in to qBittorrent. Check QBIT_USER and QBIT_PASS in .env.'), { providerReason: 'login' });
   }
   const cookie = (r.headers.getSetCookie?.() || [])[0]?.split(';')[0];
   qbitCookie = cookie || ''; // absent when localhost auth bypass is enabled

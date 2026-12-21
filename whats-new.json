@@ -8,7 +8,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in the player",
-      "text": "With a very dark custom accent colour, the subtitle language you picked and the chosen size, style and height could almost disappear in the player’s menus. The player now brightens a too-dark accent so they stay easy to see."
+      "text": "With a very dark custom accent colour, the subtitle language you picked and the chosen size, style and height could almost disappear in the player’s menus. The player now brightens a too-dark accent so they stay easy to see. If a search, comic or subtitle provider goes down, Lilin gives it a break while the other sources keep working."
     }
   ]
 },

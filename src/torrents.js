@@ -1,3 +1,4 @@
+import { guarded } from './provider-health.js';
 // Torrent search across The Pirate Bay (apibay JSON API), 1337x (HTML), Knaben (a JSON index over many
 // sites, the best at Swedish and documentary releases) and Nyaa (anime, HTML).
 // Sources are queried in parallel; results from a working source are returned even if the others fail.
@@ -434,15 +435,15 @@ async function searchAll(rawQuery, rawType, documentary = false, quick = false) 
   const hit = searchCache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
 
-  const sources = [['The Pirate Bay', searchTpb(q, type)], ['1337x', search1337x(q, type)]];
-  if (KNABEN_URL) sources.push(['Knaben', searchKnaben(q)]);
-  if (documentary && type !== 'all') sources.push(['1337x documentaries', search1337x(q, 'documentary')]);
+  const sources = [['The Pirate Bay', guarded('index-tpb', () => searchTpb(q, type))], ['1337x', guarded('index-1337x', () => search1337x(q, type))]];
+  if (KNABEN_URL) sources.push(['Knaben', guarded('index-knaben', () => searchKnaben(q))]);
+  if (documentary && type !== 'all') sources.push(['1337x documentaries', guarded('index-1337x', () => search1337x(q, 'documentary'))]);
   const plain = plainQuery(q);
   if (plain !== q) {
-    sources.push(['The Pirate Bay', searchTpb(plain, type)]);
-    if (KNABEN_URL) sources.push(['Knaben', searchKnaben(plain)]);
+    sources.push(['The Pirate Bay', guarded('index-tpb', () => searchTpb(plain, type))]);
+    if (KNABEN_URL) sources.push(['Knaben', guarded('index-knaben', () => searchKnaben(plain))]);
   }
-  if (NYAA_URL) sources.push(['Nyaa', searchNyaa(q)]);
+  if (NYAA_URL) sources.push(['Nyaa', guarded('index-nyaa', () => searchNyaa(q))]);
   const promises = sources.map((s) => s[1]);
   const settled = quick ? await settleQuickly(promises, { grace: QUICK_GRACE_MS, wait: quick.wait ?? QUICK_WAIT_MS, good: quick.good || null, hurry: quick.hurry || null }) : await Promise.allSettled(promises);
   const data = mergeSources(sources, settled);

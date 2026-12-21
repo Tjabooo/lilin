@@ -1,3 +1,4 @@
+import { guarded } from './provider-health.js';
 // Subtitles via the OpenSubtitles REST API.
 // Downloads are saved beside the video as "<name>.<lang>.srt", so each is fetched once
 // and is also visible to other players.
@@ -61,7 +62,8 @@ function osFetch(endpoint, opts = {}) {
     const wait = lastCall + 350 - Date.now();
     if (wait > 0) await sleep(wait);
     lastCall = Date.now();
-    return osFetchNow(endpoint, opts);
+    const key = endpoint === '/login' ? 'sub-login' : endpoint === '/download' ? 'sub-download' : 'sub-search';
+    return guarded(key, () => osFetchNow(endpoint, opts));
   });
   chain = run.catch(() => {});
   return run;
@@ -81,8 +83,11 @@ async function osFetchNow(endpoint, { method = 'GET', body } = {}) {
   let data = {};
   try { data = await r.json(); } catch { /* not JSON */ }
   if (r.status === 401 || r.status === 403) {
-    if (endpoint === '/login') throw fail(502, 'OpenSubtitles rejected the login. Check OPENSUBTITLES_USER and OPENSUBTITLES_PASS.');
-    throw fail(502, 'OpenSubtitles rejected the API key. Check OPENSUBTITLES_API_KEY in .env.');
+    if (endpoint === '/login') throw Object.assign(fail(502, 'OpenSubtitles rejected the login. Check OPENSUBTITLES_USER and OPENSUBTITLES_PASS.'), { providerReason: 'login' });
+    // Leave room for the existing one-time token refresh on download.
+    const rejected = fail(502, 'OpenSubtitles rejected the API key. Check OPENSUBTITLES_API_KEY in .env.');
+    if (endpoint !== '/download' || !token) rejected.providerReason = 'key';
+    throw rejected;
   }
   if (r.status === 429) throw fail(429, 'OpenSubtitles is busy. Try again in a few seconds.');
   if (r.status === 406 || (endpoint === '/download' && data.remaining != null && !data.link)) {

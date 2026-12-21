@@ -1,3 +1,4 @@
+import { guarded } from './provider-health.js';
 // Read: manga, manhwa and manhua (the Read tab, public/manga.js). Lilin draws everything and keeps who read what;
 // Suwayomi-Server (https://github.com/Suwayomi/Suwayomi-Server, the Mihon/Tachiyomi extensions as a server) does
 // the fetching: sources, series, chapters, page images and downloads. MANGA_URL points at it (docs/manga.md).
@@ -225,7 +226,12 @@ async function gql(query, variables = {}, { timeout = 25000 } = {}) {
   if (!r.ok || body.errors?.length) {
     const msg = String(body.errors?.[0]?.message || `HTTP ${r.status}`);
     console.warn(`[manga] ${msg.slice(0, 300)}`);
-    throw fail(502, /cloudflare|403|captcha/i.test(msg) ? 'The source is blocking requests right now. Try another source.' : 'The manga source couldn’t be reached.');
+    const issue = fail(502, /cloudflare|403|captcha/i.test(msg) ? 'The source is blocking requests right now. Try another source.' : 'The manga source couldn’t be reached.');
+    if (/java\/util\/Object|NoSuchMethod|NoClassDefFound/i.test(msg)) issue.providerReason = 'incompatible';
+    else if (/429/.test(msg)) issue.providerReason = 'limited';
+    else if (/403|captcha|cloudflare/i.test(msg)) issue.providerReason = 'blocked';
+    else if (/404/.test(msg)) issue.providerReason = 'missing';
+    throw issue;
   }
   return body.data;
 }
@@ -273,7 +279,9 @@ export async function listing(sourceId, type, page = 1, query = '') {
   const key = `${sourceId}|${type}|${page}|${query}`;
   const hit = lists.get(key);
   const ttl = type === 'SEARCH' ? SEARCH_TTL : LIST_TTL;
-  const load = async () => {
+  const source = sourcesCache?.list.find(s => String(s.id) === String(sourceId))?.name || String(sourceId);
+  const label = source.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'unknown';
+  const load = () => guarded('comic-' + label, async () => {
     const d = await gql(`mutation($s: LongString!, $t: FetchSourceMangaType!, $p: Int!, $q: String) {
       fetchSourceManga(input: { source: $s, type: $t, page: $p, query: $q }) { hasNextPage mangas { ${CARD} } } }`,
     { s: String(sourceId), t: type, p: page, q: query || null });
@@ -281,7 +289,7 @@ export async function listing(sourceId, type, page = 1, query = '') {
     lists.set(key, { at: Date.now(), data });
     if (lists.size > 400) lists.delete(lists.keys().next().value);
     return data;
-  };
+  });
   if (hit?.data && Date.now() - hit.at < ttl) return hit.data;
   if (hit?.data) {
     // Serve the last good page during an outage without retrying on every tab refresh.
