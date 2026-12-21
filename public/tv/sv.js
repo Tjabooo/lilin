@@ -285,4 +285,11 @@ window.LilinTvStrings = {
   'on Friday': 'i fredags',
   'on Saturday': 'i lördags',
   'on Sunday': 'i söndags',
+  // leaving the app: Back on the first screen asks once
+  'Press Back again to leave Lilin': 'Tryck Tillbaka igen för att lämna Lilin',
+  // the Live TV guide on a remote without number keys (Fire TV, Android TV)
+  'Up / Down: channel · OK: watch': 'Upp / Ner: kanal · OK: titta',
+  // a request that got no answer at all (Res::error in tv/rust/src/lib.rs)
+  'No connection': 'Ingen anslutning',
+  'Can’t reach Lilin right now. Trying again…': 'Kan inte nå Lilin just nu. Försöker igen…',
 };

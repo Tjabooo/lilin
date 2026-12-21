@@ -151,6 +151,10 @@ pub struct Picker {
     confirm: Option<usize>,
     /// The Home network account works here (we're at home), so it can be added back.
     home_ok: bool,
+    /// Opened with Switch profile over the app: Back goes back to it, still as the same profile.
+    over: bool,
+    /// The tile Up returns to from the buttons below.
+    last: usize,
     lit: Lit,
     shown: Ease,
 }
@@ -159,7 +163,13 @@ impl Picker {
         let sid = cx.sid();
         let current = cx.token().unwrap_or_default();
         let at = list.iter().position(|p| p.token == current).unwrap_or(0);
-        Picker { sid, list, at: Some(at), foot: 0, managing: false, confirm: None, home_ok, lit: Lit::default(), shown: Ease::at(0.0) }
+        Picker { sid, list, at: Some(at), foot: 0, managing: false, confirm: None, home_ok, over: false, last: at, lit: Lit::default(), shown: Ease::at(0.0) }
+    }
+    /// Switch profile: Who's watching? over the app, so Back returns to it unchanged.
+    pub fn switching(cx: &mut Cx, list: Vec<Profile>) -> Picker {
+        let mut p = Picker::new(cx, list, true);
+        p.over = true;
+        p
     }
     fn tiles(&self) -> usize {
         self.list.len() + if self.managing { 0 } else { 1 }
@@ -294,12 +304,15 @@ impl Screen for Picker {
                 }
             }
             key::DOWN => {
+                if let Some(at) = self.at {
+                    self.last = at;
+                }
                 self.at = None;
                 self.confirm = None;
             }
             key::UP => {
                 if self.at.is_none() {
-                    self.at = Some(0);
+                    self.at = Some(self.last.min(n.saturating_sub(1)));
                 }
             }
             key::ENTER => match self.at {
@@ -327,6 +340,16 @@ impl Screen for Picker {
                 self.managing = false;
                 self.confirm = None;
                 self.at = Some(0);
+            }
+            key::BACK if self.confirm.is_some() => self.confirm = None,
+            key::BACK if self.over => {
+                // Back to the app as the same profile; if that profile was just removed, in as the first one left.
+                let current = cx.token().unwrap_or_default();
+                if self.list.iter().any(|p| p.token == current) {
+                    cx.back();
+                } else {
+                    self.pick(cx, 0);
+                }
             }
             _ => return false,
         }

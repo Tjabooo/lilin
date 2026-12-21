@@ -10,11 +10,13 @@ test('/c/tv/<path> is <path>; only the TV app’s paths pass', () => {
   assert.equal(innerPath('/c/tv/../api/admin/settings'), null);
   for (const ok of ['/tv/sv.js', '/fonts/bricolage-grotesque-latin.woff2', '/api/health', '/api/status',
     '/api/tv/pair/start', '/api/tv/pair/poll', '/android', '/android.apk', '/android.json', '/play/lib/x/browser/1/sig/a.mp4',
-    '/api/title/tv/1399/page', '/api/tv/1399/seasons', '/api/media/lib/abc%2Fdef/intro', '/api/subs/file/lib/x/en.vtt', '/api/client/report']) {
+    '/api/title/tv/1399/page', '/api/tv/1399/seasons', '/api/media/lib/abc%2Fdef/intro', '/api/subs/file/lib/x/en.vtt', '/api/client/report',
+    '/api/avatar/78']) {
     assert.ok(gatewayAllows(ok), ok);
   }
   for (const no of ['/', '/index.html', '/app.js', '/api/admin/settings', '/api/auth/login', '/api/me', '/api/tv/pair/approve',
-    '/api/access/invite', '/api/library/delete', '/api/cast/play', '/api/notes', '/tv/../app.js', '/android/x', '/tv/tv.js', '/tv/tv.css']) {
+    '/api/access/invite', '/api/library/delete', '/api/cast/play', '/api/notes', '/tv/../app.js', '/android/x', '/tv/tv.js', '/tv/tv.css',
+    '/api/avatar/x', '/api/me/avatar']) {
     assert.ok(!gatewayAllows(no), no);
   }
 });

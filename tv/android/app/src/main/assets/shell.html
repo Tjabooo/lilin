@@ -209,7 +209,7 @@
   document.addEventListener('keydown', function (e) {
     if (!waiting) return;
     if (e.keyCode === 10009 || e.keyCode === 8) N.exit();
-    else if (e.keyCode === 13) { clearTimeout(retryTimer); waiting = false; setup(server); }
+    else if (e.keyCode === 13 || e.keyCode === 23) { clearTimeout(retryTimer); waiting = false; setup(server); }
   });
 
   // ---------- where is Lilin? ----------
@@ -254,7 +254,7 @@
       var k = e.keyCode;
       if (k === 40) { on = 1; paint(); e.preventDefault(); }
       else if (k === 38 || (k === 37 && on === 1)) { on = 0; paint(); e.preventDefault(); }
-      else if (k === 13 && on === 1) { submit(); e.preventDefault(); }
+      else if ((k === 13 || k === 23) && on === 1) { submit(); e.preventDefault(); }
       else if (k === 10009) { e.preventDefault(); if (server) location.reload(); else N.exit(); }
     });
     paint();
@@ -303,7 +303,7 @@
       on = 0; paint();
     }
     function paint() { buttons.forEach(function (b, i) { b.classList.toggle('focus', i === on); }); }
-    function close() { document.removeEventListener('keydown', keys, true); delete __mq.handlers.update; if (el.parentNode) el.parentNode.removeChild(el); }
+    function close() { window.removeEventListener('keydown', keys, true); delete __mq.handlers.update; if (el.parentNode) el.parentNode.removeChild(el); }
     function progress(pct) {
       acts.innerHTML = '<div class="bar"><i></i></div>';
       buttons = [];
@@ -315,7 +315,7 @@
       e.stopImmediatePropagation();
       if (k === 38 || k === 37) { on = Math.max(0, on - 1); paint(); }
       else if (k === 40 || k === 39) { on = Math.min(buttons.length - 1, on + 1); paint(); }
-      else if (k === 13 && buttons[on]) buttons[on].act();
+      else if ((k === 13 || k === 23) && buttons[on]) buttons[on].act();
       else if (k === 10009 || k === 8 || k === 27) { if (buttons.length || closeOnly) close(); }
     }
     function ask() {
@@ -354,7 +354,8 @@
         choices([{ label: T('OK'), act: close }]);
       }
     };
-    document.addEventListener('keydown', keys, true);
+    // On window, so it hears the keys before the TV app's own listener on document (or both would act on them).
+    window.addEventListener('keydown', keys, true);
     document.body.appendChild(el);
     ask();
   }

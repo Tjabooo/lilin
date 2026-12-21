@@ -91,7 +91,12 @@ impl Screen for Boot {
                     return;
                 }
                 if !res.ok() {
-                    self.note = t!("Can’t reach Lilin right now ({0}). Trying again…", res.error());
+                    // No answer, or a bare error page from the way in (Cloudflare's 502): no code worth showing.
+                    self.note = if res.status == 0 || (res.status >= 500 && s(&res.json, "error").is_empty()) {
+                        String::from(t!("Can’t reach Lilin right now. Trying again…"))
+                    } else {
+                        t!("Can’t reach Lilin right now ({0}). Trying again…", res.error())
+                    };
                     cx.timer(5000.0, self.sid, RETRY);
                     cx.redraw();
                     return;
@@ -349,7 +354,7 @@ impl Screen for Pair {
                 true
             }
             key::ENTER if self.home_on => {
-                self.signed_in(cx, None, "Home network");
+                self.signed_in(cx, None, t!("Home network"));
                 true
             }
             _ => false,
@@ -362,7 +367,9 @@ impl Screen for Pair {
         match tag {
             START => {
                 if !res.ok() {
-                    self.note = alloc::format!("{} {}", res.error(), t!("Trying again…"));
+                    let e = res.error();
+                    let stop = if e.ends_with('.') || e.ends_with('…') || e.ends_with('!') { "" } else { "." };
+                    self.note = alloc::format!("{}{} {}", e, stop, t!("Trying again…"));
                     self.timer = cx.timer(5000.0, self.sid, NEW_T);
                     return;
                 }

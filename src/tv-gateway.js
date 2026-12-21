@@ -50,6 +50,7 @@ const SIGNED_IN = [
   /^\/api\/reviews$/, // a film or show's reviews on its title page (59a62ef)
   /^\/api\/tv\/screensaver$/, // the library screensaver's slides (src/screensaver.js)
   /^\/api\/client\/report$/, // public/tv-rs/host.js: why the TV app stopped (only logged)
+  /^\/api\/avatar\/\d{1,9}$/, // profile pictures on Who's watching? (screens/profiles.rs); the initial showed instead
 ];
 
 // The path behind /c/tv, or null when the request isn't for the gateway.
