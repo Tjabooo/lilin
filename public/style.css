@@ -414,6 +414,30 @@ body:not(.searching) .search-cancel { display: none; }
 .sr-recent-x:hover, .sr-recent-x:focus-visible { color: var(--text); background: var(--hairline); }
 .sr-thumb { flex: none; width: 32px; height: 48px; object-fit: cover; background: var(--surface-2); border-radius: 6px; }
 .sr-magic:empty, .sr-body > .sr-people:empty { display: none; }
+/* Forgiving search (search.js, search-forgive.js): "Showing results for Mickey 17 · Search for “mikey17” instead",
+   the closest titles when nothing matched, and the episode a search asked for ("bleach season 2, episode 45") */
+.sr-fix { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 var(--s4); font-size: 15px; line-height: 1.45; color: var(--text-2); }
+.sr-fix-to, .sr-fix-undo { padding: 0; font: inherit; color: inherit; background: none; border: 0; text-align: left;
+  text-decoration: underline; text-underline-offset: 3px; transition: color var(--d-1), text-decoration-color var(--d-1); }
+.sr-fix-to { font-weight: 700; color: var(--text); text-decoration-thickness: 2px; text-decoration-color: color-mix(in srgb, var(--bulb) 60%, transparent); }
+.sr-fix-undo { font-size: 14px; text-decoration-color: var(--hairline-2); }
+.sr-fix-to:hover, .sr-fix-to:focus-visible { text-decoration-color: var(--bulb); }
+.sr-fix-undo:hover, .sr-fix-undo:focus-visible { color: var(--text); text-decoration-color: currentColor; }
+.sr-closest .sr-chips { justify-content: center; margin-top: var(--s4); }
+.sr-closest-year { font-weight: 500; color: var(--text-3); }
+.sr-jump { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); margin: 0 0 var(--s5); padding: var(--s3);
+  background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.sr-jump-open { flex: 1 1 260px; display: flex; align-items: center; gap: var(--s3); min-width: 0; padding: 0; text-align: left; color: inherit; background: none; border: 0; }
+.sr-jump-pic { position: relative; flex: none; width: 128px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-sm); background: var(--surface-2); }
+.sr-jump-art { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sr-jump-open .set-label { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-jump-open .set-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sr-jump-open:hover .set-label, .sr-jump-open:focus-visible .set-label { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--hairline-2); }
+.sr-jump-when { flex: none; padding-right: var(--s2); }
+@media (max-width: 560px) {
+  .sr-jump-pic { width: 104px; }
+  .sr-jump-play { flex: 1 1 100%; height: 44px; }
+}
 /* MAGIc search (search.js): the offer, the wait, then titles with a line on why each fits */
 .magic-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--bulb); background: var(--bulb-dim); }
 .magic-mark svg { width: 22px; height: 22px; }

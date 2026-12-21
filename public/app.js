@@ -15121,6 +15121,11 @@ const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'
   onLilin: (q) => instantMatches(q).map(searchInstantRow),
   openPlace: (p) => openPlace(p), titleGrid, titleCard, carousel, skeletonGrid, emptyState, notice,
   icon, openTitle: (t, el) => openDetails(t, el), poster: (t) => t.poster && toneArt(t.poster, posterTone(t.poster)),
+  // "bleach season 2, episode 45" (search-forgive.js): that episode plays like any other (here, from the server, or
+  // fetched), over the results; spoilers hide its name and picture when it's past where you are.
+  playEpisode: (t, season, episode, opener) => playTitle({ t, season, episode }, opener),
+  episodeHidden: (id, season, episode) => spoilers.view(`tv:${id}`).hides(season, episode),
+  veil: (el) => spoilers.veil(el), dateText: (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
   // lines: a quote's film or episode plays from just before the line (added to your library first, like
   // leaving Live does); the search stays open under the player, so closing it goes back to the results.
   lines: createQuoteLines({ h, T, api, fmtTime, remember: () => searchUi.remember(),
