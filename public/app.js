@@ -8407,9 +8407,10 @@ try { const saved = localStorage.getItem('player:quality'); if (QUALITY_PREFS.in
 const playsHls = () => Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
 // Plays a live stream at all: by itself (Safari) or through hls.js (Chrome, Firefox, Edge on a computer).
 const streamCapable = () => playsHls() || 'MediaSource' in window || 'ManagedMediaSource' in window;
-// Apple's WebKit (Safari, every iPhone/iPad browser) can't open MKV: the server streams one live until its MP4 copy exists.
-const noMkv = () => !video.canPlayType('video/x-matroska') && /AppleWebKit/.test(navigator.userAgent)
-  && !/(Chrome|Chromium|Edg|Firefox|OPR)\//.test(navigator.userAgent);
+// Apple's WebKit (Safari, every iPhone/iPad browser) and Firefox before 145 can't open MKV: the server streams one live
+// until its MP4 copy exists. Firefox answers canPlayType honestly ("maybe" once it plays MKV); Chrome's "" isn't trusted.
+const noMkv = () => !video.canPlayType('video/x-matroska') && ((/AppleWebKit/.test(navigator.userAgent)
+  && !/(Chrome|Chromium|Edg|Firefox|OPR)\//.test(navigator.userAgent)) || /\bFirefox\//.test(navigator.userAgent));
 const touchScreen = () => matchMedia('(pointer: coarse)').matches;
 const phoneScreen = () => touchScreen() && Math.min(screen.width, screen.height) <= 600;
 // What to ask the server for when playback starts: "auto" only means something on a phone.
@@ -8546,7 +8547,7 @@ async function setQuality(pref) {
   renderQualityMenu();
   try {
     const link = await api(party ? `${party.base}/play-link?clientId=${encodeURIComponent(watchClient)}&variant=${baseVariant()}&quality=${wantedQuality()}&plays=${extraPlayable()}`
-      : `/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${baseVariant()}&quality=${wantedQuality()}&plays=${extraPlayable()}`, { signal: session.abort.signal });
+      : `/api/play-link?kind=${session.kind}&id=${encodeURIComponent(mediaId(session))}&variant=${baseVariant()}&quality=${wantedQuality()}${noMkv() ? '&nomkv=1' : ''}&plays=${extraPlayable()}`, { signal: session.abort.signal });
     if (current !== session) return;
     session.sourceHeight = link.sourceHeight || session.sourceHeight;
     if ((link.quality || 'original') === (session.quality || 'original')) return;
