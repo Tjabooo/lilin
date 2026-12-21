@@ -89,6 +89,8 @@ import * as season from './season.js';
 import * as restoreContinue from './restore-continue.js'; // rebuild everyone's Continue watching as downloads after the files are gone
 import { matchesRelease, exactFirst } from './release-match.js';
 import { parseCatalogueSearch, needsExactCatalogueFallback, mergeCatalogueResults } from './title-search.js';
+import { cleanQuery, createForgivingSearch, ruleVariants } from './search-forgive.js'; // typos, episode jumps ("bleach s2e45")
+import { createTitleIndex } from './title-index.js'; // the titles forgiving search knows by name
 import { parseName, folderShowTitle, bareEpisode } from './release-name.js';
 import * as anime from './anime.js';
 import { createAniSkip } from './aniskip.js';
@@ -634,6 +636,52 @@ async function castOf(video) {
   return (d.cast || []).flatMap((c) => (c.roles ? c.roles.map((r) => ({ name: r.character, main: r.episode_count >= 3 })) : [{ name: c.character, main: c.order < 20 }])).filter((c) => c.name);
 }
 subtitles.setCharacterSource(castOf);
+// Forgiving search (search-forgive.js, title-index.js): "mikey17" finds Mickey 17, "bleach season 2, episode 45"
+// offers that episode. SEARCH_INDEX=local keeps the index to the library and earlier searches (no TMDB export
+// downloads); off turns the corrections off (episode jumps stay).
+const searchIndexMode = () => (/^(off|no|false|0)$/i.test(process.env.SEARCH_INDEX || '') ? 'off' : /^local$/i.test(process.env.SEARCH_INDEX || '') ? 'local' : 'on');
+const titleIndex = createTitleIndex({ dataDir: DATA_DIR, mode: searchIndexMode(), tmdb: (endpoint, params) => tmdb(endpoint, params),
+  known: () => shows.knownTitles(), log: (line) => console.log(`[search] ${line}`) });
+if (TMDB_TOKEN || TMDB_KEY) titleIndex.start();
+const forgiving = createForgivingSearch({ index: searchIndexMode() === 'off' ? null : titleIndex,
+  showDetails: (id) => cachedTmdb(`/tv/${id}`, {}, 3600 * 1000),
+  seasonDetails: (id, n) => cachedTmdb(`/tv/${id}/season/${n}`, {}, 3600 * 1000),
+  log: (line) => console.log(`[search] ${line}`) });
+// TMDB's titles for a search, ranked (title-search.js): multi-search, plus the film and series searches page by page
+// when the title is short or has a year ("9", "Up 2009"). cached: a correction's search (the same ones come back).
+async function catalogueSearch(search, { cached = false } = {}) {
+  const ask = cached ? (endpoint, params) => cachedTmdb(endpoint, params, 30 * 60000) : tmdbForViewer;
+  const multiPromise = ask('/search/multi', { query: search.title, include_adult: 'false' });
+  let answers;
+  if (needsExactCatalogueFallback(search)) {
+    const [multi, movieFirst, tvFirst] = await Promise.all([
+      multiPromise,
+      ask('/search/movie', catalogueParams(search, 'movie')),
+      ask('/search/tv', catalogueParams(search, 'tv')),
+    ]);
+    const [moviePages, tvPages] = await Promise.all([
+      exactCataloguePages(search, 'movie', movieFirst),
+      exactCataloguePages(search, 'tv', tvFirst),
+    ]);
+    answers = [multi, ...moviePages, ...tvPages];
+  } else {
+    answers = [await multiPromise];
+  }
+  return mergeCatalogueResults(search, answers.map((data) => data.results || [])).filter(onlyScreen);
+}
+// An episode a search asked for ("bleach season 2, episode 45"): the show and where that episode is on TMDB.
+function episodeJump(e) {
+  const show = mapTitle(e.show, 'tv');
+  if (!e.season) return { show, missing: e.missing || null };
+  const today = new Date().toISOString().slice(0, 10);
+  return { show, season: e.season, episode: e.episode, name: e.name, seasonName: e.seasonName, airDate: e.airDate,
+    still: e.still ? `https://image.tmdb.org/t/p/w300${e.still}` : null, upcoming: Boolean(e.airDate && e.airDate > today), asked: e.asked };
+}
+// One TMDB title as a search result (forgiving search adds titles TMDB's word search can't see: "Fullmetal …").
+async function catalogueItem(type, id) {
+  const d = await cachedTmdb(`/${type}/${id}`, {}, 3600 * 1000);
+  return d?.id ? { ...d, media_type: type, genre_ids: (d.genres || []).map((g) => g.id) } : null;
+}
 // MAGIc search (magic-search.js): a film or show from what someone remembers, found through
 // Wikipedia's plot write-ups and TMDB (no language model). MAGIC_SEARCH=off hides it.
 const magicOn = () => process.env.MAGIC_SEARCH !== 'off' && tmdbOn();
@@ -6955,8 +7003,14 @@ async function handleApi(req, res, url) {
         if (p === '/api/books/catalogue') return sendJson(res, 200, await books.catalogueHome(sp.get('lang'), user));
         if (p === '/api/books/catalogue/genre') return sendJson(res, 200, await books.catalogueGenre(sp.get('id'), sp.get('sort'), sp.get('page'), sp.get('lang'), user));
         if (p === '/api/books/catalogue/search') {
-          const found = await books.catalogueSearch(sp.get('q'), sp.get('page'), sp.get('lang'), user);
+          let found = await books.catalogueSearch(sp.get('q'), sp.get('page'), sp.get('lang'), user);
           const q = String(sp.get('q') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+          // Nothing for a typo ("white nightse"): the same search with the word fixed (search-forgive.js), said on the page.
+          if (q && !(Number(sp.get('page')) > 1) && !found?.items?.length && searchIndexMode() !== 'off') {
+            const fix = ruleVariants(q).find((v) => v.why !== 'spaces');
+            const again = fix && await books.catalogueSearch(fix.text, 1, sp.get('lang'), user).catch(() => null);
+            if (again?.items?.length) found = { ...again, corrected: { query: fix.text, from: q } };
+          }
           if (q && !(Number(sp.get('page')) > 1)) noteSearch(req, user, 'books', q, { results: Number.isFinite(found?.total) ? found.total : found?.items?.length ?? 0 });
           return sendJson(res, 200, found);
         }
@@ -7745,33 +7799,31 @@ async function handleApi(req, res, url) {
     })));
   }
   if (p === '/api/search') {
-    const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
+    // cleanQuery: a client that encoded the query twice sent "one%20piece"
+    const q = cleanQuery(url.searchParams.get('q'));
     if (!q) return sendJson(res, 200, { results: [], svt: [] });
-    const search = parseCatalogueSearch(q);
+    const fromActivity = url.searchParams.get('from') === 'activity'; // Activity opening a title it names, not someone searching
+    const { title, year } = parseCatalogueSearch(q);
+    const withYear = (text) => (year ? `${text} ${year}` : text);
     // SVT Play may answer late or not at all: its titles are a bonus, never a reason to wait long.
-    const svtHitsPromise = Promise.race([svt.svtSearch(search.title), new Promise((r) => setTimeout(() => r([]), 5000))]);
-    const multiPromise = tmdbForViewer('/search/multi', { query: search.title, include_adult: 'false' });
-    let answers;
-    if (needsExactCatalogueFallback(search)) {
-      const [multi, movieFirst, tvFirst] = await Promise.all([
-        multiPromise,
-        tmdbForViewer('/search/movie', catalogueParams(search, 'movie')),
-        tmdbForViewer('/search/tv', catalogueParams(search, 'tv')),
-      ]);
-      const [moviePages, tvPages] = await Promise.all([
-        exactCataloguePages(search, 'movie', movieFirst),
-        exactCataloguePages(search, 'tv', tvFirst),
-      ]);
-      answers = [multi, ...moviePages, ...tvPages];
-    } else {
-      answers = [await multiPromise];
-    }
+    const svtHitsPromise = Promise.race([svt.svtSearch(title), new Promise((r) => setTimeout(() => r([]), 5000))]);
+    // Typos and episode jumps (search-forgive.js): from Activity, and with exact=1 ("Search for … instead"), as typed.
+    const found = await forgiving.run(title, {
+      search: (text) => catalogueSearch(parseCatalogueSearch(withYear(text))),
+      fixSearch: (text) => catalogueSearch(parseCatalogueSearch(withYear(text)), { cached: true }),
+      scope: `${currentLanguage()}|${year || ''}`,
+      exact: fromActivity || url.searchParams.get('exact') === '1' || searchIndexMode() === 'off',
+      fetchItem: catalogueItem,
+    });
     const svtHits = await svtHitsPromise;
-    const results = mergeCatalogueResults(search, answers.map((data) => data.results || []));
-    const shown = results.filter(onlyScreen);
-    // from=activity: Activity opening a title it names, not someone searching
-    if (url.searchParams.get('from') !== 'activity') noteSearch(req, user, 'title', q, { results: shown.length + svtHits.length });
-    return sendJson(res, 200, { results: shown.map((x) => mapTitle(x)), svt: svtHits });
+    // Ranked again as a whole: a correction's titles by the corrected name, added ones ("Fullmetal …") in their place.
+    const shown = mergeCatalogueResults(parseCatalogueSearch(withYear(found.corrected?.text || found.text)), [found.items]);
+    const out = { results: shown.map((x) => mapTitle(x)), svt: svtHits };
+    if (found.corrected) out.corrected = { query: withYear(found.corrected.query), from: q };
+    if (found.suggestions?.length && !shown.length && !svtHits.length) out.suggestions = found.suggestions;
+    if (found.episode) out.episode = episodeJump(found.episode);
+    if (!fromActivity) noteSearch(req, user, 'title', q, { results: shown.length + svtHits.length, ...(out.corrected ? { fixed: out.corrected.query } : {}) });
+    return sendJson(res, 200, out);
   }
   // MAGIc search: titles from a description (magic-search.js, Wikipedia + TMDB); a few seconds
   if (p === '/api/magic-search') {

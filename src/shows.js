@@ -414,6 +414,16 @@ export function knownName(type, id) {
   }
   return null;
 }
+// Every film and show the cache knows by TMDB id (the library's): { type, id, title, year }, for search's index
+// of known titles (title-index.js).
+export function knownTitles() {
+  const out = [];
+  for (const s of Object.values(cache.shows || {})) if (s?.id && s.title) out.push({ type: 'tv', id: Number(s.id), title: s.title, year: Number(s.year) || null });
+  for (const f of [...Object.values(cache.filmFiles || {}), ...Object.values(cache.films || {})]) {
+    if (f?.id && f.title) out.push({ type: 'movie', id: Number(f.id), title: f.title, year: Number(f.year) || null });
+  }
+  return out;
+}
 // A cached show by its TMDB name (knownShow goes by the name in the file names).
 export function knownShowNamed(title) {
   const key = showKey(title);
