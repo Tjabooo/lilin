@@ -387,30 +387,42 @@ export const diskSize = (r, want) => (r.packEpisodes > 0 && r.size ? r.size / r.
 // episodes? (aired in the season), missing? (of those) }. parseName: the server's release-name parser.
 // Returns { pick, why } (pick null when nothing fits; why says why in plain words).
 export function pickBest(results, want, parseName) {
-  const key = showKey(want.title);
   // want.allowCam: the person said yes to a cinema recording (copy-check.js warned them first); still only when
   // there's no proper copy at all.
   const proper = results.filter((r) => !r.cam && r.seeders >= ALIVE);
   const live = proper.length || !want.allowCam ? proper : results.filter((r) => r.seeders >= ALIVE);
+  return choose(ofTitle(live, want, parseName), want, want.type === 'tv' ? 'pack' : 'movie');
+}
+
+// The releases that are this film (or this season's pack), whatever their seeders: pickBest's name and year checks.
+function ofTitle(list, want, parseName) {
+  const key = showKey(want.title);
   if (want.type === 'tv') {
     const keyOf = (r) => { const t = packTitle(r.name, want.season); return t == null ? null : showKey(parseName(t, { file: false }).title); };
     // "The Office US" for TMDB's "The Office": only when no pack uses the plain name.
     // want.titles: every name the show goes by (smart-download.js showNames), else the title alone.
     const titles = want.titles?.length ? want.titles : [want.title];
-    const exact = live.filter((r) => { const t = packTitle(r.name, want.season);
+    const exact = list.filter((r) => { const t = packTitle(r.name, want.season);
       return t != null && ((n) => titles.some((x) => sameShow(n, x)))(parseName(t, { file: false }).title); });
-    const packs = exact.length ? exact : live.filter((r) => keyOf(r)?.startsWith(key) && COUNTRIES.has(keyOf(r).slice(key.length)));
-    return choose(packs, want, 'pack');
+    return exact.length ? exact : list.filter((r) => keyOf(r)?.startsWith(key) && COUNTRIES.has(keyOf(r).slice(key.length)));
   }
   // Other names of the film (anime: the romanised title, "Kimi no Na wa." for "Your Name.").
   const keys = new Set([key, ...(want.aliases || [])]);
   const years = new Map();
-  const named = live.filter((r) => { const p = parseName(r.name, { file: false }); years.set(r, p.year); return p.season == null && keys.has(showKey(p.title)); });
+  const named = list.filter((r) => { const p = parseName(r.name, { file: false }); years.set(r, p.year); return p.season == null && keys.has(showKey(p.title)); });
   const near = (gap) => named.filter((r) => !want.year || !years.get(r) || Math.abs(years.get(r) - want.year) <= gap);
   // TMDB often dates a film by its wide release while uploads use the festival premiere ("Clean, Shaven":
   // TMDB 1995, every copy 1993). Within a year first; up to three only when nothing closer exists.
   const close = near(1);
-  return choose(close.length ? close : near(3), want, 'movie');
+  return close.length ? close : near(3);
+}
+
+// Is this title out there but with nobody sharing it? (waits.js: "Out, but nobody's sharing it right now".)
+// The proper copies of it (no cinema recordings) found, and how many of them have a swarm pickBest would take.
+// { found: 0 } = nothing of it turned up at all; found > 0 with alive 0 = every copy is a dead swarm.
+export function swarmOf(results, want, parseName) {
+  const mine = ofTitle(results.filter((r) => !r.cam), want, parseName);
+  return { found: mine.length, alive: mine.filter((r) => r.seeders >= ALIVE).length };
 }
 
 // Releases already filtered to the right show, season and episode (season.js): the best one, by the

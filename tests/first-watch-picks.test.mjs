@@ -369,7 +369,7 @@ test('chosen episodes: one the pack turns out not to hold goes back to its own r
   const job = await wait(startSmartJob({ type: 'tv', title: 'Dexter', season: 2, episodes: [1, 2], requester: 1, background: true, want: {} }, deps));
   assert.equal(job.outcome, 'partial');
   assert.deepEqual(job.added.map((a) => a.episodes), [[1]]);
-  assert.deepEqual(job.unavailable, [{ episode: 2, reason: 'Nothing found.' }]);
+  assert.deepEqual(job.unavailable, [{ episode: 2, reason: 'Nothing found.', verdict: 'not-found' }], 'nothing of it anywhere: worth waiting for (waits.js)');
   assert.equal(log.removed.length, 0);
   // The pack holds neither: it's removed (never left to download whole) and E01's own thin release is used after all.
   const none = dexterDeps({ trimPack: async () => ({ covered: new Set() }) });

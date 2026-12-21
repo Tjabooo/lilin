@@ -1042,5 +1042,21 @@
   "Which line?": "Vilken rad?",
   "That one’s yours.": "Den är din egen.",
   "Only friends can give hearts.": "Bara vänner kan ge hjärtan.",
-  "Friends aren’t available on your account.": "Vänner finns inte på ditt konto."
+  "Friends aren’t available on your account.": "Vänner finns inte på ditt konto.",
+  "It’s out, but nobody’s sharing it right now.": "Den är ute, men ingen delar den just nu.",
+  "Episode {0} is out, but nobody’s sharing it right now.": "Avsnitt {0} är ute, men ingen delar det just nu.",
+  "{0} are out, but nobody’s sharing them right now.": "{0} är ute, men ingen delar dem just nu.",
+  "Nobody’s sharing it right now.": "Ingen delar den just nu.",
+  "Episode {0} hasn’t aired yet.": "Avsnitt {0} har inte sänts än.",
+  "These episodes haven’t aired yet.": "De här avsnitten har inte sänts än.",
+  "Lilin can’t download for you, so it can’t get this when it’s out.": "Lilin kan inte ladda ner åt dig, så den kan inte hämta det här när det kommer ut.",
+  "Waiting for a title needs TMDB. Add TMDB_TOKEN to .env and restart.": "Att vänta på en titel kräver TMDB. Lägg till TMDB_TOKEN i .env och starta om.",
+  "That wait is gone already.": "Den väntan finns inte längre.",
+  "You’re waiting for a lot already. Cancel one you don’t need first.": "Du väntar redan på väldigt mycket. Avbryt något du inte behöver först.",
+  "{0} is here": "{0} är här",
+  "The one you were waiting for. Tap to play.": "Den du väntade på. Tryck för att spela.",
+  "Nobody’s sharing {0} right now": "Ingen delar {0} just nu",
+  "Lilin is waiting for it and will tell you the moment it’s here.": "Lilin väntar på den och säger till så fort den är här.",
+  "Lilin stopped looking for {0}": "Lilin slutade leta efter {0}",
+  "Nobody has shared a good copy in {0} days. Press Play on it any time to look again.": "Ingen har delat en bra kopia på {0} dagar. Tryck på Spela när du vill för att leta igen."
 }

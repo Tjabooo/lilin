@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import { showKey } from './shows.js';
 import { sameShow, episodesIn, episodeQueries, seasonSet } from './season.js';
-import { pickBest, pickEpisode, choose, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
+import { pickBest, swarmOf, pickEpisode, choose, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
 import { seasonPacks, packQueries, episodeQueriesAnime } from './anime.js';
 
 const jobs = new Map();          // id -> job
@@ -82,9 +82,14 @@ export function startSmartJob(spec, deps) {
     job.message = job.error;
     job.step = null;
     deps.log?.(`[smart] ${spec.title}${spec.season != null ? ` S${pad(spec.season)}` : ''}: ${e.message || e}`);
+  }).finally(() => {
+    for (const fn of doneListeners) { try { fn(smartJob(job.id), spec); } catch (e) { deps.log?.(`[smart] ${spec.title}: ${e.message || e}`); } }
   });
   return job.id;
 }
+// Told about every job once it has ended (waits.js: what a Download found, a dead pick's retry that found nothing).
+const doneListeners = new Set();
+export function onJobDone(fn) { doneListeners.add(fn); return () => doneListeners.delete(fn); }
 
 // "dual" finds every spelling on the torrent sites ("Dual-Audio", "Dual Audio", "DUAL"); "DualAudio" as a
 // search word finds next to nothing. The names are then checked, because sites match loosely.
@@ -329,6 +334,16 @@ function coldStart(added, pick, alternatives, spec, deps, where) {
   try { deps.coldStart({ hash: added.hash, name: pick.name, alternatives, ...where }); return true; } catch (e) { deps.log?.(`[smart] ${spec.title}: ${e.message}`); return false; }
 }
 
+// Why a Download found nothing, when waiting for it would help (waits.js, "Get it when it's out"): job.verdict =
+//   { reason: 'no-seeders' }  copies of it are out there, but every one is a dead swarm (or died on Lilin within the day)
+//   { reason: 'not-found' }   no copy of it has turned up at all (an episode that aired an hour ago, a film nobody uploaded)
+//   { reason: 'not-out', date } it hasn't come out yet (TMDB's air date, YYYY-MM-DD, or null)
+// No verdict: something else stood in the way (a size limit, free space, an exact quality), which waiting won't fix.
+export const NOBODY_SHARING = 'It’s out, but nobody’s sharing it right now.';
+// The releases a verdict goes by: fakes left out, the ones that died on Lilin today (slow) counted as dead.
+const asKnown = (list) => list.filter((r) => !isFake(r)).map((r) => (isSlow(r) ? { ...r, seeders: 0 } : r));
+const verdictOf = ({ found, alive }) => (!found ? 'not-found' : !alive ? 'no-seeders' : null);
+
 const done = (job, outcome, message) => {
   job.state = 'done'; job.outcome = outcome; job.step = null;
   // "Nothing matched" means no dub here; a size limit or a season that hasn't aired keeps its own reason.
@@ -414,6 +429,11 @@ async function runFilm(job, spec, deps) {
     const alt = spec.preferAlternative ? null : await tryAlternative(job, deps, { type: 'movie' });
     if (alt) return fromAlternative(alt);
     if (failures === queries.length) throw new Error('The torrent sites aren’t answering. Try again shortly.');
+    const verdict = verdictOf(swarmOf(asKnown(results.filter((r) => !isWrongFilm(r, spec.tmdbId))), want, deps.parseName));
+    if (verdict) {
+      job.verdict = { reason: verdict };
+      if (verdict === 'no-seeders') return done(job, 'none', NOBODY_SHARING);
+    }
     return done(job, 'none', best.why || 'Couldn’t find a good copy of this yet.');
   }
   job.step = 'Starting download…';
@@ -457,6 +477,7 @@ async function runSeason(job, spec, deps) {
   if (Array.isArray(plan?.episodes)) {
     aired = [...new Set(plan.episodes.filter((e) => e.aired && Number.isInteger(e.episode) && e.episode > 0).map((e) => e.episode))].sort((a, b) => a - b);
     job.upcoming = plan.episodes.length - aired.length;
+    if (!aired.length && job.upcoming) job.verdict = { reason: 'not-out', date: firstAirDate(plan.episodes) };
     if (!aired.length) return done(job, 'none', job.upcoming ? 'None of this season’s episodes have aired yet.' : 'TMDB lists no episodes for this season.');
   }
   // Part of a pack (spec.window, SEASON_WINDOW_EPISODES): a whole season asked for brings the episode they're up to
@@ -478,6 +499,14 @@ async function runSeason(job, spec, deps) {
     if (unknown.length && listed.length) {
       deps.log?.(`[smart] ${job.title} S${pad(season)}: no ${episodeList(unknown)} in this season (TMDB numbers it ${Math.min(...listed)}-${Math.max(...listed)})`);
       if (unknown.length === only.length) return done(job, 'none', 'This season has no episodes with those numbers.');
+    }
+    // Chosen episodes that haven't aired yet (the next one of a weekly show): said so, with the day it airs. (Until
+    // 2026-12-21 they fell out of the wanted list and the job said "This episode is ready to watch".)
+    // Background work (Keep ahead at the end of what's out) keeps its quiet "have": nothing is missing yet there.
+    const notYet = only.filter((e) => !aired?.includes(e) && listed.includes(e));
+    if (!spec.background && aired && notYet.length && notYet.length === only.filter((e) => listed.includes(e)).length) {
+      job.verdict = { reason: 'not-out', date: firstAirDate(plan.episodes.filter((e) => notYet.includes(e.episode))) };
+      return done(job, 'none', notYet.length === 1 ? `Episode ${notYet[0]} hasn’t aired yet.` : 'These episodes haven’t aired yet.');
     }
   }
   job.total = aired ? aired.length : null;
@@ -629,7 +658,7 @@ async function runSeason(job, spec, deps) {
     let packs = null; // looked up once, for the first episode that needs it
     const viaPack = [];
     const single = async (ep, found, why = null) => {
-      if (!found.pick) { job.unavailable.push({ episode: ep, reason: why || found.why }); return; }
+      if (!found.pick) { job.unavailable.push({ episode: ep, reason: why || found.why, ...(why ? {} : verdictField(found)) }); return; }
       try {
         const added = await add(found.pick, 'tv', spec, deps, needOf(found.pick, want, 'episode'));
         deps.inOrder?.(added, season);
@@ -656,7 +685,7 @@ async function runSeason(job, spec, deps) {
         if (pack && (!pack.coveredEpisodes || pack.coveredEpisodes.includes(ep)) && packFirst(found.pick, pack, want.audioLang)) { viaPack.push({ ep, found }); continue; }
       }
       if (!found.pick) {
-        job.unavailable.push({ episode: ep, reason: found.why });
+        job.unavailable.push({ episode: ep, reason: found.why, ...verdictField(found) });
         if (!missing && ++missesInARow >= 2) { job.unavailable.splice(-2); break; } // two misses in a row: past the last episode
         continue;
       }
@@ -737,9 +766,16 @@ function finish(job, deps, packWhy) {
   const n = new Set(job.added.flatMap((a) => a.episodes || [a.episode])).size;
   const gone = job.unavailable.map((u) => u.episode);
   // A shared reason worth repeating (size limit, free space, quality), not just "nothing found".
-  const reasons = [...new Set(job.unavailable.map((u) => u.reason).filter((r) => r && r !== NOTHING))];
+  const reasons = [...new Set(job.unavailable.map((u) => u.reason).filter((r) => r && r !== NOTHING && r !== DEAD_EPISODE))];
   const reason = reasons.length === 1 ? ` ${reasons[0]}` : '';
-  if (!n && gone.length) {
+  // Nothing at all came, and only because nobody shares it or it hasn't turned up: something to wait for (waits.js).
+  const verdicts = job.unavailable.map((u) => u.verdict);
+  if (!n && gone.length && verdicts.every(Boolean)) {
+    const dead = verdicts.includes('no-seeders');
+    job.verdict = { reason: dead ? 'no-seeders' : 'not-found' };
+    done(job, 'none', dead ? (gone.length === 1 ? `Episode ${gone[0]} is out, but nobody’s sharing it right now.` : `${episodeList(gone)} are out, but nobody’s sharing them right now.`)
+      : (gone.length === 1 ? `Couldn’t find a good copy of episode ${gone[0]}.` : `Couldn’t find good copies of ${episodeList(gone)}.`) + reason);
+  } else if (!n && gone.length) {
     done(job, 'none', (gone.length === 1 ? `Couldn’t find a good copy of episode ${gone[0]}.` : `Couldn’t find good copies of ${episodeList(gone)}.`) + reason);
   } else if (!n) {
     done(job, 'none', packWhy || 'Couldn’t find a good copy of this season yet.');
@@ -751,16 +787,20 @@ function finish(job, deps, packWhy) {
 }
 
 const NOTHING = 'Nothing found.';
+const DEAD_EPISODE = 'Nobody’s sharing it right now.';
+const firstAirDate = (episodes) => (episodes || []).map((e) => e.airDate).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))).sort()[0] || null;
 // One episode: the exact SxxExx search, then other numbering styles and known title aliases, in the
 // TV category and then everywhere. Only releases of this show, season and episode count.
 // hurry: a promise; once it's settled, the searches stop waiting for slow sites (torrents.js, settleQuickly).
 async function findEpisode(job, season, episode, want, deps, ctx = null, hurry = null) {
   // Anime: the title check is the context's (any known name), and numbering is placed on TMDB's.
-  const fits1 = (r) => usable(r) && (ctx
+  const ofEpisode = (r) => (ctx
     ? ((eps) => eps.includes(episode) && eps.length <= 3)(episodesIn(r.name, season, ctx)) // not a whole batch
     : ofShow(deps.parseName(r.name).title, job) && episodesIn(r.name, season).includes(episode));
+  const fits1 = (r) => usable(r) && ofEpisode(r);
   const good = (r) => !r.cam && r.seeders >= GOOD_SEEDERS && fits1(r);
   let fits = [], error = null, hurried = false;
+  const known = []; // every release of this episode seen, the ones that died here today too (the verdict)
   Promise.resolve(hurry).then(() => { hurried = Boolean(hurry); }, () => { hurried = true; });
   const queries = ctx ? episodeQueriesAnime(ctx, season, episode).slice(0, 5)
     : [...new Set(showNames(job).flatMap((t) => episodeQueries(t, season, episode)))];
@@ -768,13 +808,21 @@ async function findEpisode(job, season, episode, want, deps, ctx = null, hurry =
     // A lively pack is already there: other spellings of the episode's number won't find anything livelier.
     if (hurried && i > 0) break;
     for (const type of ctx ? ['all'] : ['tv', 'all']) {
-      try { fits = (await search(query, type, deps, { ...patience(job, good), ...(hurry ? { hurry } : {}) })).filter(fits1); } catch (e) { if (e.status === 503) throw e; error = e; continue; }
+      try {
+        const found = await search(query, type, deps, { ...patience(job, good), ...(hurry ? { hurry } : {}) });
+        fits = found.filter(fits1);
+        known.push(...found.filter((r) => !r.cam && ofEpisode(r)));
+      } catch (e) { if (e.status === 503) throw e; error = e; continue; }
       if (fits.length) break;
     }
     if (fits.length) break;
   }
   const best = pickEpisode(fits, { ...want, episode });
-  return { pick: best.pick, fits, why: best.pick ? null : fits.length ? best.why : error ? 'The torrent sites didn’t answer.' : NOTHING };
+  // Out there but dead (every copy without a seeder), or not there at all: worth waiting for. Not when a site failed.
+  const seen = asKnown(known);
+  const verdict = best.pick || (error && !seen.length) ? null : !seen.length ? 'not-found' : seen.every((r) => !(r.seeders > 0)) ? 'no-seeders' : null;
+  const why = best.pick ? null : verdict === 'no-seeders' ? DEAD_EPISODE : fits.length ? best.why : error ? 'The torrent sites didn’t answer.' : NOTHING;
+  return { pick: best.pick, fits, why, verdict };
 }
 
 // ---- one episode to watch now ----
@@ -836,10 +884,10 @@ async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, cover
       return;
     } catch (e) {
       if (e.status === 503) throw e;
-      if (!found.pick) { job.unavailable.push({ episode: ep, reason: e.message || String(e) }); return; }
+      if (!found.pick) { job.unavailable.push({ episode: ep, reason: found.verdict === 'no-seeders' ? found.why : e.message || String(e), ...verdictField(found) }); return; }
     }
   }
-  if (!found.pick) { job.unavailable.push({ episode: ep, reason: found.why }); return; }
+  if (!found.pick) { job.unavailable.push({ episode: ep, reason: found.why, ...verdictField(found) }); return; }
   try {
     const added = await add(found.pick, 'tv', spec, deps, needOf(found.pick, want, 'episode'));
     deps.inOrder?.(added, season);
@@ -914,6 +962,7 @@ async function findPack(job, season, ep, want, deps, ctx) {
   if (!found.length) found = sets(unique(await run(`${titles[0]} complete`)).filter(usable));
   return withRest(found.filter((r) => !r.cam && r.seeders >= 2), (l) => choose(l, want, 'pack'));
 }
+const verdictField = (found) => (found?.verdict ? { verdict: found.verdict } : {});
 const unique = (list) => { const seen = new Set(); return list.filter((r) => { const k = r.magnet || r.ref || r.name; return !seen.has(k) && seen.add(k); }); };
 function withRest(pool, choosePick) {
   const pick = choosePick(pool).pick;

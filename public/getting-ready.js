@@ -5,6 +5,7 @@
 // readyWords() is pure (tests/getting-ready.test.mjs); createGettingReady() draws the screen inside the player.
 // No looping animation: the line moves when the words do (a timer nudges it twice a second while it waits).
 import { T } from './i18n.js';
+import { waitWords } from './waits.js'; // Get it when it's out
 
 // "30 s", "2 min": rounded so the number doesn't flicker between polls.
 export function aboutTime(seconds) {
@@ -15,12 +16,17 @@ export function aboutTime(seconds) {
 // phase: 'finding' (Lilin looks for a copy), 'connecting' (a copy is picked; its file list is on the way),
 // 'starting' (the start of the video is downloading: startProgress 0-1, startEta in seconds or null),
 // 'opening' (the stream is ready; the first frame is a moment away), 'whole' (SVT Play: the whole video has to
-// arrive first; startProgress is how much has), 'failed' (message: what went wrong).
+// arrive first; startProgress is how much has), 'failed' (message: what went wrong), 'unavailable' (it can't come now:
+// reason 'not-out' with date, 'no-seeders', 'not-found' or 'stalled' (waits.js); waiting: the person waits for it).
 // phaseElapsed: seconds in this phase; elapsed: seconds since Play. Returns { line, hint, progress } (progress 0-1).
-export function readyWords({ phase, elapsed = 0, phaseElapsed = elapsed, startProgress = null, startEta = null, message = '' }) {
+export function readyWords({ phase, elapsed = 0, phaseElapsed = elapsed, startProgress = null, startEta = null, message = '', reason = null, date = null, waiting = false }) {
   const ease = (from, to, secs) => from + (to - from) * (1 - Math.exp(-Math.max(0, phaseElapsed) / secs));
   const slow = elapsed > 150;
   const hint = slow ? T('This one is taking longer than usual. Lilin keeps trying.') : T('Usually ready in under a minute.');
+  if (phase === 'unavailable') {
+    const words = waitWords(reason, date);
+    return { line: words.head, hint: waiting ? T('Waiting for it. You’ll get a notification the moment it’s here, and it plays from there.') : words.sub, progress: 0 };
+  }
   if (phase === 'failed') {
     return { line: message || T('Lilin couldn’t find a copy that plays well.'), hint: T('Try again in a little while, or pick something else.'), progress: 0 };
   }
@@ -64,6 +70,10 @@ export function createGettingReady(ui) {
       cancel: h('button', { type: 'button', class: 'gr-cancel', onclick: () => ui.onCancel() }, T('Cancel')),
       retry: h('button', { type: 'button', class: 'play-btn gr-retry', hidden: true, onclick: () => ui.onRetry() }, T('Try again')),
       report: h('button', { type: 'button', class: 'gr-report', hidden: true, onclick: () => report() }, icon('flag'), h('span', {}, T('Report'))),
+      // Get it when it's out (unavailable only): the gold button, then "Waiting for it" with a quiet way back.
+      wait: h('button', { type: 'button', class: 'play-btn gr-wait', hidden: true, onclick: () => waitPress() }),
+      unwait: h('button', { type: 'button', class: 'gr-report gr-unwait', hidden: true, onclick: () => ui.onUnwait?.() }, T('Cancel wait')),
+      mark: h('div', { class: 'gr-mark', hidden: true }),
     };
     parts.track = h('div', { class: 'gr-track', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-labelledby': 'gr-title' }, parts.bar);
     root = h('section', { class: 'getting-ready', id: 'getting-ready', 'aria-labelledby': 'gr-title', hidden: true },
@@ -71,8 +81,8 @@ export function createGettingReady(ui) {
       h('button', { type: 'button', class: 'icon-btn gr-back', 'aria-label': T('Back'), onclick: () => ui.onBack() }, icon('back')),
       h('div', { class: 'gr-copy' },
         h('p', { class: 'gr-kicker' }, T('Getting it ready')),
-        parts.title, parts.sub, parts.track, parts.line, parts.hint,
-        h('div', { class: 'gr-actions' }, parts.retry, parts.cancel), parts.report));
+        parts.title, parts.sub, parts.track, parts.mark, parts.line, parts.hint,
+        h('div', { class: 'gr-actions' }, parts.wait, parts.retry, parts.cancel), parts.report, parts.unwait));
     ui.mount.append(root);
   }
 
@@ -88,11 +98,17 @@ export function createGettingReady(ui) {
     paint();
   }
 
+  async function waitPress() {
+    if (!run || run.waitBusy || run.words.waiting) return;
+    run.waitBusy = true; paint();
+    try { await ui.onWait?.(); } finally { if (run) { run.waitBusy = false; paint(); } }
+  }
+
   function paint() {
     if (!run) return;
     const now = Date.now();
     const words = readyWords({ ...run.words, elapsed: (now - run.since) / 1000, phaseElapsed: (now - run.phaseSince) / 1000 });
-    run.progress = run.words.phase === 'failed' ? 0 : Math.max(run.progress, words.progress);
+    run.progress = ['failed', 'unavailable'].includes(run.words.phase) ? 0 : Math.max(run.progress, words.progress);
     const pct = Math.round(run.progress * 100);
     parts.bar.style.width = `${pct}%`;
     root.style.setProperty('--gr-p', `${(run.progress * 100).toFixed(1)}%`);
@@ -101,10 +117,28 @@ export function createGettingReady(ui) {
     if (parts.hint.textContent !== words.hint) parts.hint.textContent = words.hint;
     parts.hint.hidden = !words.hint;
     const failed = run.words.phase === 'failed';
+    const out = run.words.phase === 'unavailable';
     root.classList.toggle('is-failed', failed);
+    root.classList.toggle('is-unavailable', out);
+    root.classList.toggle('is-waiting', out && Boolean(run.words.waiting));
     parts.retry.hidden = !failed || !run.canRetry;
-    parts.cancel.textContent = failed ? T('Close') : T('Cancel');
+    parts.cancel.textContent = failed || out ? T('Close') : T('Cancel');
     parts.report.hidden = !failed || !ui.onReport;
+    // Unavailable: why, as a picture (waits.js mark), and the wait itself.
+    const markKey = out ? `${run.words.reason}|${run.words.date}|${run.words.waiting}` : '';
+    if (parts.mark.dataset.key !== markKey) {
+      parts.mark.dataset.key = markKey;
+      parts.mark.replaceChildren(...(out && ui.mark ? [ui.mark(run.words.reason, run.words.date, run.words.waiting ? 'waiting' : 'none')] : []));
+    }
+    parts.mark.hidden = !out || !ui.mark;
+    parts.wait.hidden = !out || !run.words.canWait;
+    if (out) {
+      const label = run.words.waiting ? T('Waiting for it') : run.waitBusy ? T('One moment…') : T('Get it when it’s out');
+      if (parts.wait.textContent !== label) parts.wait.replaceChildren(icon(run.words.waiting ? 'check' : 'bell'), h('span', {}, label));
+      parts.wait.setAttribute('aria-disabled', String(Boolean(run.waitBusy || run.words.waiting)));
+      parts.wait.classList.toggle('is-waiting', Boolean(run.words.waiting));
+    }
+    parts.unwait.hidden = !out || !run.words.waiting;
     parts.report.disabled = Boolean(run.reported);
     parts.report.classList.toggle('is-sent', run.reported === 'sent');
     const label = run.reported === 'sent' ? T('Reported') : run.reported === 'sending' ? T('Reporting…') : T('Report');
@@ -123,7 +157,7 @@ export function createGettingReady(ui) {
       parts.sub.hidden = !sub;
       if (art) parts.art.src = art; else parts.art.removeAttribute('src');
       parts.art.hidden = !art;
-      root.classList.remove('is-leaving', 'is-failed');
+      root.classList.remove('is-leaving', 'is-failed', 'is-unavailable', 'is-waiting');
       root.hidden = false;
       clearInterval(timer);
       timer = setInterval(paint, 500);
@@ -145,14 +179,19 @@ export function createGettingReady(ui) {
       if (fill.complete && fill.naturalWidth) place();
       else fill.addEventListener('load', place, { once: true });
     },
-    // { phase, startProgress, startEta, message, canRetry }
+    // { phase, startProgress, startEta, message, canRetry } (+ unavailable: reason, date, waiting, canWait)
     update(words) {
       if (!run) return;
       if (words.phase !== run.words.phase) run.phaseSince = Date.now();
-      if (words.phase !== 'failed' && run.words.phase === 'failed') run.progress = 0;
+      if (!['failed', 'unavailable'].includes(words.phase) && ['failed', 'unavailable'].includes(run.words.phase)) run.progress = 0;
+      const same = words.phase === run.words.phase && ['reason', 'date', 'waiting', 'canWait', 'message'].every((k) => words[k] === run.words[k]);
+      if (same && words.phase === 'unavailable') return; // polled again with nothing new: no repaint, the focus stays
+      const arrived = words.phase === 'unavailable' && run.words.phase !== 'unavailable';
       run.words = words;
       run.canRetry = Boolean(words.canRetry);
       paint();
+      // Unavailable just now: the keyboard (and a TV remote) lands on the wait, the one thing worth pressing.
+      if (arrived) (parts.wait.hidden ? parts.cancel : parts.wait).focus({ preventScroll: true });
     },
     // The picture is moving: fade out (style.css), then gone.
     hide(now = false) {

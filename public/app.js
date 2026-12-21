@@ -73,6 +73,7 @@ import { placeAfter } from './queue-model.js'; // queue: a shuffled episode neve
 import { createDoze, autoFlag } from './doze.js'; // doze: Still watching? and You dozed off (sleep-aware autoplay)
 import { createEpisodeRatings } from './episode-ratings.js'; // ratings: the folded Episode ratings grid on show pages
 import { createGettingReady } from './getting-ready.js';
+import { createWaits, targetKey as waitTargetKey } from './waits.js'; // Get it when it's out (src/waits.js)
 import { createTaste, tasteOf, hasTaste, tasteSeeds, tasteSets, rankWithTaste, rotate, chipId } from './taste.js'; // taste: You → Your taste steers For you
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: the owner's sheet about a title's files (its ⋯ menu)
 import { createPrivacy } from './privacy.js';
@@ -1474,7 +1475,7 @@ const filmUnreleased = (t) => t.type === 'movie' && /^\d{4}-\d{2}-\d{2}/.test(t.
 const cardUnreleased = (t) => t.type === 'movie' ? filmUnreleased(t) || Boolean(t.soon)
   : t.type === 'tv' && (t.soon?.kind === 'premiere' || (/^\d{4}-\d{2}-\d{2}/.test(t.date || '') && t.date.slice(0, 10) > isoToday()));
 // What the Coming soon button's line says, from page.release (server.js titlePage, watchlist.js filmOut).
-function comingSoonText(rel) {
+function comingSoonText(rel, { bare = false } = {}) {
   const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const today = isoToday();
   const line = (rel.kind === 'digital' || rel.kind === 'disc') && rel.date > today
@@ -1482,7 +1483,8 @@ function comingSoonText(rel) {
     : rel.cinema && rel.cinema > today ? T('In cinemas {0}', day(rel.cinema))
     : rel.cinema && rel.expect ? T('In cinemas now · streaming expected around {0}', day(rel.expect))
     : T('Not out yet · no release date');
-  return canGet() ? `${line}. ${T('Save it and Lilin adds it once a good copy is out.')}` : `${line}.`;
+  // bare: the page has "Get it when it's out" right under it (waits.js), which says the rest.
+  return canGet() && !bare ? `${line}. ${T('Save it and Lilin adds it once a good copy is out.')}` : `${line}.`;
 }
 
 // The one thing worth doing with a title from a card or the billboard: Play. It plays at once when it's on the
@@ -2754,7 +2756,13 @@ const gettingReady = createGettingReady({ h, icon, mount: $('#player'),
   onBack: () => closeTopOverlay(),
   onCancel: () => cancelReady(),
   onRetry: () => { if (readyRun?.body) { readyRun.idleSince = 0; runDownloadCommand(readyRun.body); readyTick(); } },
-  onReport: (what) => reportFailedPlay(readyRun?.x, what) });
+  onReport: (what) => reportFailedPlay(readyRun?.x, what),
+  // Get it when it's out (waits.js): the reason is what this Play's search just found.
+  mark: (...a) => waitsUI.mark(...a),
+  onWait: async () => { const run = readyRun; if (run?.x && run.out) { await waitsUI.waitFor(readyTarget(run.x), { reason: run.out.reason, checked: true }); readyTick(); } },
+  onUnwait: async () => { const w = readyRun?.x && waitsUI.mineFor(readyTarget(readyRun.x)); if (w) { await waitsUI.cancel(w); readyTick(); } } });
+// What a Getting it ready run would wait for: the film, or the episode.
+const readyTarget = (x) => (isEpisodeTarget(x) ? { type: 'tv', tmdbId: x.t.id, season: x.season, episode: x.episode } : { type: 'movie', tmdbId: x.t.id });
 // Report on a failed Getting it ready: what was asked for and why it failed go to the owner's Bugs list (House → Ideas).
 async function reportFailedPlay(x, { message = '', title = '', sub = '' } = {}) {
   const t = x?.t;
@@ -2838,6 +2846,20 @@ async function readyTick() {
   // The search ended without a failure, yet nothing arrived in a minute: say so instead of finding forever.
   if (cmd && !cmd.busy && !transfers.length) run.idleSince ||= Date.now(); else run.idleSince = 0;
   const lost = run.idleSince && Date.now() - run.idleSince > 60000;
+  // Can't come now (not out, nobody sharing it, no copy yet: smart-download.js job.verdict), said honestly with one tap
+  // to wait for it (waits.js). A pick that died after this Play started (its retry found nothing) is asked about first.
+  const waitable = x.t?.id != null && ['movie', 'tv'].includes(x.t.type) && (x.t.type === 'movie' || isEpisodeTarget(x));
+  if (!transfers.length && waitable && cmd?.job?.verdict && !cmd.busy) run.out = cmd.job.verdict;
+  if (!transfers.length && waitable && lost && !run.out && !run.askedWhy) {
+    run.askedWhy = true;
+    waitsUI.verdictFor(readyTarget(x), { fresh: true }).then((v) => { if (readyRun === run) { if (v) run.out = v; readyTick(); } });
+    return;
+  }
+  if (!transfers.length && run.out) {
+    const w = waitsUI.mineFor(readyTarget(x));
+    gettingReady.update({ phase: 'unavailable', reason: run.out.reason, date: w?.date || run.out.date || null, waiting: Boolean(w), canWait: canGet() });
+    return;
+  }
   if (!transfers.length && (result?.retry || lost)) { gettingReady.update({ phase: 'failed', message: result?.text, canRetry: Boolean(run.body) }); return; }
   if (cmd?.busy || !transfers.length) gettingReady.update({ phase: 'finding' });
   else gettingReady.update({ phase: 'connecting' });
@@ -3220,6 +3242,8 @@ function renderTitle() {
       pageFacts([t.year, tv ? T('Series') : T('Film'), t.rating && h('li', { class: 'fact-rating' }, `★ ${fmtRating(t.rating)}`)], t.type, t.id),
       titleStateLine(c),
       bar,
+      // Get it when it's out (waits.js): your wait for it, what the last look found, a caught-up show's next episode
+      t.id != null && state.status.search && waitsUI.titleNote(t, { caughtUp: tv && !showNextTarget(t, c.up), unreleased: model.state === 'unreleased' }),
       tv && dozeUI.banner(t), // doze: "You may have fallen asleep in…"
       c.watch,
       lastTimeOnPage(c), // previously: "Last time", back after 10 days or more
@@ -3537,10 +3561,15 @@ function episodeRowOf(c, row, hide) {
   }
   // Someone else's copy on the server gets the same ⋯ as one of yours: TV, phone and (owner) delete work on any copy.
   const copy = here && targetServerCopy(x);
+  // Not aired yet: ⋯ Get it when it's out (waits.js), and a quiet "Waiting" beside the date once you do.
+  const waitItem = airs && k != null && season != null && tvT.id != null ? waitsUI.episodeItem(tvT, season, k) : null;
+  const waiting = waitItem && waitsUI.waitingFor({ type: 'tv', tmdbId: tvT.id, season, episode: k })
+    && h('span', { class: 'wt-tag' }, icon('bell'), T('Waiting'));
   return h('li', { class: `ep ${here ? 'is-here' : 'is-missing'}${seen ? ' is-watched' : ''}`, 'data-episode': k },
     press || h('div', { class: 'ep-art' }, art),
-    body([freshEpisode(ep.airDate) && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airs || day, !airs && rowScore()]),
-    (copy || mark() || startable) && rowMenu(T('More for {0}', name), [
+    body([freshEpisode(ep.airDate) && !seen && newMark(), seen && watchedMark(), here && !seen && bolt(), fillerTag, ep.runtime && fmtRuntime(ep.runtime), airs || day, waiting, !airs && rowScore()]),
+    (copy || mark() || startable || waitItem) && rowMenu(T('More for {0}', name), [
+      waitItem,
       mark(),
       ...(startable ? queueItems() : []), // queue
       copy && [icon('tv'), T('Play on TV'), (o) => openPicker(copy, o)],
@@ -4035,6 +4064,7 @@ async function applyLive() {
   }
   if (has('sessions')) jobs.push(loadSessions());
   if (has('watchlist')) jobs.push(loadWatchlist());
+  if (has('waits')) jobs.push(waitsUI.refresh()); // Get it when it's out: found it, it's here, cancelled elsewhere
   if (has('travel')) jobs.push(loadTravel());
   if (has('push')) { pushView.loaded = false; if (settingsOpen() && !editingSettings()) jobs.push(loadPush().then(renderSettings)); }
   if (has('match')) pickUi.onLive(); // pick: Pick together
@@ -4629,7 +4659,10 @@ function filmActions(t, { stateOf = () => titleState(t) } = {}) {
   // Transfers are the owner's to see (play first): members only ever meet Play.
   const tools = Boolean(state.status.admin);
   const progress = tools ? transferSummary(() => stateOf().transfers, t.title, { lead: () => false }) : null;
-  const root = h('div', { class: 'title-film' }, progress, h('div', { class: 'action-result' }, status, retry));
+  // Get it when it's out (waits.js): for a film that isn't out yet, and for a Download that found it out but unshared.
+  const waitBtn = canGet() && t.id ? waitsUI.button({ type: 'movie', tmdbId: t.id }, {
+    why: () => { const v = downloadCommands.get(commandKey(body()))?.job?.verdict; return v && v.reason !== 'not-out' ? { reason: v.reason, checked: true } : {}; } }) : null;
+  const root = h('div', { class: 'title-film' }, progress, h('div', { class: 'action-result' }, status, retry, waitBtn));
   root.play = play; root.get = get; root.buttons = [play];
   const advanced = canGet() && t.id ? advancedOptions(`movie-${t.id}`, {
     exact: filmExact.get(t.id) || '', onExact: (v) => filmExact.set(t.id, v),
@@ -4705,7 +4738,8 @@ function filmActions(t, { stateOf = () => titleState(t) } = {}) {
     get.setAttribute('aria-disabled', String(Boolean(cmd?.busy || adding || waiting)));
     root.setAttribute('aria-busy', String(Boolean(cmd?.busy)));
     const result = !playable && commandResult(cmd);
-    const line = waiting ? comingSoonText(soon) : result?.text || '';
+    const line = waiting ? comingSoonText(soon, { bare: Boolean(waitBtn) }) : result?.text || '';
+    if (waitBtn) { waitBtn.hidden = !(waiting || cmd?.job?.verdict) || s.active.length > 0; waitBtn._update(); }
     if (!addable && status.textContent !== line) status.textContent = line;
     status.classList.toggle('is-error', Boolean(result?.retry));
     retry.hidden = !result?.retry || s.active.length > 0;
@@ -4988,6 +5022,16 @@ function openCustomizeHome(opener) {
 }
 // timeplan (time-plan-ui.js): Discover's "Got 45 minutes?" row, a show page's time to finish, Up next's "ends at".
 // Owners: You → Clean up history. A removal changes the profile's numbers, so You's tiles are asked again.
+// Get it when it's out (waits.js): the waits, their buttons and notes, You → Waiting for.
+const waitsUI = createWaits({ h, icon: (name) => icon(name), api, jsonPost: (body) => jsonPost(body), toast: (t) => toast(t), me: () => state.me, canWait: () => canGet(),
+  ago: (ms) => ago(ms), openTitle: (t, opener, w) => openWaited(t, opener, w),
+  onChange: () => { readyTick(); redrawEpisodeList(); if (state.route === 'you/waiting') redrawYouPage(); if (state.view === 'you') renderYouRows(); } });
+// A wait's title from the list: its page; one that's here plays.
+function openWaited(t, opener, w) {
+  const x = w?.type === 'tv' && w.episode != null ? { t, season: w.season, episode: w.episode } : { t };
+  if (w?.state === 'here' && (targetFile(x) || targetServerCopy(x))) return playTitle(x, opener);
+  openDetails(t, opener);
+}
 const historyCleanup = createHistoryCleanup({ h, icon, api, toast, ago: (ms) => ago(ms), onChange: () => { youView.asked = 0; profiles.mine({ fresh: true }).catch(() => {}); } });
 const timePlanUi = createTimePlanUi({ h, icon, api, carousel, wideArt, episodeLabel, locale, clock: (ms) => clock(ms),
   open: (x, opener) => openDetails({ type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop, rating: x.rating }, opener),
@@ -11089,6 +11133,7 @@ const YOU_PAGES = {
   friends: () => friendsUI.page(), // friends
   together: () => { loadParties(); return [liveTogether()]; }, // Watch with someone while Live is parked
   moments: () => momentsUI.page(), // friends: Moments
+  waiting: () => [waitsUI.page()], // Get it when it's out (waits.js)
   invite: () => invitePage(),
   account: () => accountPage(),
   privacy: () => privacy.page(),
@@ -11225,6 +11270,7 @@ function youRowMeta(sub) {
       return rated || st.reviews ? `${n1(rated, T('1 rating'), T('{0} ratings', rated))} · ${n1(st.reviews, T('1 review'), T('{0} reviews', st.reviews))}` : T('Nothing yet');
     }
     case 'taste': return tasteUi.summary();
+    case 'waiting': return waitsUI.summary(); // Get it when it's out
     case 'liked': return st && (st.likes ? n1(st.likes, T('1 title'), T('{0} titles', st.likes)) : T('Nothing yet'));
     case 'friends': {
       const f = friendsUI.summary();
@@ -11279,8 +11325,11 @@ function renderYouRows() {
     const ids = pages.filter((id) => ROUTES[id].group === key);
     let body;
     if (key === 'watching') {
-      const tiles = ids.map((id) => youTile(id, id === 'you/ratings' ? T('Ratings') : label(id))); // short names: three fit side by side
-      body = [tiles.length && h('div', { class: 'you-tiles', style: `--n:${tiles.length}` }, tiles), wrapped];
+      const tileIds = ids.filter((id) => id !== 'you/waiting'); // Waiting for: a row under the tiles (it has no number to show off)
+      const tiles = tileIds.map((id) => youTile(id, id === 'you/ratings' ? T('Ratings') : label(id))); // short names: three fit side by side
+      const rows = ids.filter((id) => !tileIds.includes(id)).map((id) => navRow({ label: label(id), meta: youRowMeta(ROUTES[id].sub), route: id, current: state.route === id,
+        run: () => setView(id), lead: youIcon(YOU_ICONS[ROUTES[id].sub] || 'chevron') }));
+      body = [tiles.length && h('div', { class: 'you-tiles', style: `--n:${tiles.length}` }, tiles), wrapped, rows.length && h('div', { class: 'set-stack you-waiting-row' }, rows)];
     } else {
       body = [h('div', { class: 'set-stack' }, ids.map((id) => {
         const sub = ROUTES[id].sub;
@@ -11299,7 +11348,7 @@ function renderYouRows() {
   $('#you-rows').replaceChildren(h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean));
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
-const YOU_ICONS = { history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
+const YOU_ICONS = { waiting: 'bell', history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
   account: 'lock', privacy: 'eye-off', look: 'palette', 'history-cleanup': 'trash', watching: 'play', taste: 'magic', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
 const youIcon = (name) => h('span', { class: 'you-icon', 'aria-hidden': 'true' }, icon(name));
 // One of Your watching's tiles: its icon, how many there are, its name. The number waits for your profile ('·').
@@ -11965,7 +12014,7 @@ function notificationSettings() {
   if (pushView.devices.length) {
     out.push(settingsRow(T('Downloads ready'), T('When something you downloaded can be watched.'),
       toggle(p.pushDownload !== false, (v) => saveMe({ pushDownload: v }), T('Notify when downloads are ready'))));
-    out.push(settingsRow(T('My list'), T('When something on your list is out in good quality and ready to watch.'),
+    out.push(settingsRow(T('My list'), T('When something on your list, or something you’re waiting for, is out in good quality and ready to watch.'),
       toggle(p.pushMyList !== false, (v) => saveMe({ pushMyList: v }), T('Notify about My list'))));
     out.push(settingsRow(T('New episodes'), T('When a new episode of a show you watch or have on your list arrives on Lilin.'),
       toggle(p.pushEpisode !== false, (v) => saveMe({ pushEpisode: v }), T('Notify about new episodes'))));
@@ -12509,7 +12558,10 @@ const ACTIVITY_TEXT = {
   cleanup: (d) => T('cleaned up {0} (nobody watched it in 30 days)', d),
   upgrade: (d) => T('upgraded the quality of {0}', d),
   blocked: (d) => T('tried to download {0}, which was blocked', d),
-  slow: (d) => T('swapped out {0}, which downloaded too slowly to watch while downloading', d),
+  // A dead swarm ("… (no seeders)", server.js deadSwarm) isn't a slow one: it was dropped because nobody shared it.
+  slow: (d) => (/ \(no seeders\)$/.test(d) ? T('dropped {0}: nobody was sharing it', d.replace(/ \(no seeders\)$/, ''))
+    : T('swapped out {0}, which downloaded too slowly to watch while downloading', d)),
+  wait: (d) => T('asked Lilin to get {0} when it’s out', d), // waits.js
   settings: (d) => T('changed the server rules ({0})', d),
   permission: (d) => T('changed a permission: {0}', d),
   moment: (d) => T('made a moment of {0}', d), // friends
@@ -15362,6 +15414,25 @@ function findTorrents(query, opener) { return openTorrents({ query, opener }); }
 // A link into Lilin (a tapped notification, or how this page was opened): ?friends=1 → You › Friends, ?ideas=1 →
 // You › Ideas or House › Ideas, ?moment= plays it, ?travel=1 opens the phone list, ?note= focuses it. Returns true
 // when it opened something.
+// A "here" notification (src/waits.js playUrl): ?title=movie:603&autoplay=1, or ?title=tv:1399&s=3&e=5&autoplay=1. Opens
+// the title's page; with autoplay=1 the film or episode starts at once when it's here (else the page waits with its Play).
+async function openTitleLink(url) {
+  const m = /^(movie|tv):(\d{1,9})$/.exec(url.searchParams.get('title') || '');
+  const clean = new URL(location.href);
+  for (const k of ['title', 's', 'e', 'autoplay']) clean.searchParams.delete(k);
+  history.replaceState(history.state, '', clean.pathname + clean.search + clean.hash);
+  if (!m || viewAsUi.viewing()) return false;
+  const type = m[1], id = Number(m[2]);
+  const look = await waitsUI.titleLook(type, id, { fresh: true });
+  const t = look?.t || (waitsUI.mineFor({ type, tmdbId: id }) && { type, id, title: waitsUI.mineFor({ type, tmdbId: id }).title });
+  if (!t?.title) { toast(T('That title couldn’t be found.')); return false; }
+  await Promise.all([loadLibrary(), loadDownloads()]).catch(() => {});
+  const season = Number(url.searchParams.get('s')), episode = Number(url.searchParams.get('e'));
+  const x = type === 'tv' && season > 0 && episode > 0 ? { t, season, episode } : type === 'movie' ? { t } : null;
+  if (url.searchParams.get('autoplay') === '1' && x && (targetFile(x) || targetServerCopy(x))) { await playTitle(x, null); return true; }
+  openDetails(t);
+  return true;
+}
 async function openLink(url) {
   const params = url.searchParams;
   const id = linkRoute(params, state.me, state.status);
@@ -15388,6 +15459,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   if (token) { await offerWatchRoom(token); return; }
   if (url.searchParams.get('pick')) { pickUi.openPick(url.searchParams.get('pick')); return; } // pick: an invite or a match
   if (url.searchParams.get('pact')) { pactsUI.openPact(url.searchParams.get('pact')); return; } // together: an ask, or "is waiting for you"
+  if (url.searchParams.get('title')) { await openTitleLink(url); return; } // Get it when it's out: "it's here"
   if (url.searchParams.get('update')) { await openUpdateNote(url.searchParams.get('update')); return; }
   if (url.searchParams.get('signin')) { await offerDeviceSignIn(url.searchParams.get('signin'), url.searchParams.get('on')); return; }
   if (await openLink(url)) return;
@@ -15437,7 +15509,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   const watchToken = new URL(location.href).searchParams.get('watch');
   if (watchToken) await offerWatchRoom(watchToken);
   // Reloaded while watching: back into that video. A link that opens something else wins.
-  if (['watch', 'pick', 'play', 'friends', 'feedItem', 'ideas', 'moment', 'travel', 'note', 'wrapped', 'signin', 'update'].some((k) => new URL(location.href).searchParams.has(k))) forgetOpenPlayer();
+  if (['watch', 'pick', 'play', 'friends', 'feedItem', 'ideas', 'moment', 'travel', 'note', 'wrapped', 'signin', 'update', 'title'].some((k) => new URL(location.href).searchParams.has(k))) forgetOpenPlayer();
   else reopenPlayerAfterReload().catch(() => forgetOpenPlayer()); // not awaited: live updates start meanwhile
   // pick: a Pick together invite (or its link) opens Lilin as ?pick=<id>
   if (new URL(location.href).searchParams.get('pick')) {
@@ -15484,6 +15556,8 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
     await openUpdateNote(updateId);
   }
   pactsUI.load().then(() => pactsUI.fromUrl()); // together: pacts for the gate before Play; ?pact=<id> opens its show
+  if (canGet() || state.status.admin) waitsUI.load(); // Get it when it's out: episode rows and Getting it ready know your waits
+  { const url = new URL(location.href); if (url.searchParams.has('title')) await openTitleLink(url); } // a "here" notification
   schedulePoll();
   connectLive();
   pushDevice.registerWorker();
