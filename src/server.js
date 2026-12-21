@@ -1629,8 +1629,8 @@ function librarySource(id) {
   if (!MEDIA_DIR) throw new HttpError(404, 'No media folder is set up.');
   const rel = Buffer.from(id, 'base64url').toString();
   const full = path.resolve(MEDIA_DIR, rel);
-  // Reject paths outside MEDIA_DIR.
-  if (!full.startsWith(MEDIA_DIR + path.sep)) throw new HttpError(400, 'Invalid file.');
+  // Reject paths outside MEDIA_DIR, and ids that decode to something no path can hold.
+  if (!full.startsWith(MEDIA_DIR + path.sep) || full.includes('\0')) throw new HttpError(400, 'Invalid file.');
   return full;
 }
 const libraryPath = (id) => converter.preferConverted(librarySource(id));
@@ -5215,7 +5215,8 @@ function trackStream(req, file, size, label) {
 
 async function sendVideo(req, res, file, { captionUrl, headers = {}, label = null, patch = null } = {}) {
   let stat;
-  try { stat = await fs.promises.stat(file); } catch { throw new HttpError(404, 'That file is no longer on the server.'); }
+  try { stat = await fs.promises.stat(file); } catch { /* gone */ }
+  if (!stat?.isFile()) throw new HttpError(404, 'That file is no longer on the server.');
   converter.noteServed(file); // cached browser copies watched recently are kept when room is needed
   const size = stat.size;
   const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
@@ -8507,7 +8508,7 @@ async function handleApi(req, res, url) {
   if ((m = p.match(/^\/api\/media\/(lib|dl)\/([A-Za-z0-9_-]+)\/original(?:\/[^/]*)?$/))) {
     const served = converter.preferConverted(await sourceFile(m[1], m[2]));
     // Logged once per download (the first request, not every range after it), like phone copies below.
-    if (req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || ''))) {
+    if (req.method === 'GET' && !/^bytes=(?!0-)/.test(String(req.headers.range || '')) && fileExists(served)) {
       activity.record(req, 'offline', activityName(served), { quietMs: 10 * 60000, meta: { size: 'Full quality' } });
     }
     return sendVideo(req, res, served, { headers: { 'Content-Disposition': attachment(path.basename(served)) }, label: `Download · ${path.basename(served)}` });

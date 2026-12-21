@@ -89,7 +89,9 @@ export class Previews {
   }
 
   async keyFor(file) {
-    const st = await fsp.stat(file);
+    // Gone (or never there): the viewer's 404, not a fault to log with a stack trace.
+    const st = await fsp.stat(file).catch((e) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; throw e; });
+    if (!st?.isFile()) throw Object.assign(new Error('That file is no longer on the server.'), { status: 404 });
     return crypto.createHash('sha1').update(`${VERSION}|${path.resolve(file)}|${st.size}|${st.mtimeMs}`).digest('hex').slice(0, 24);
   }
 
