@@ -14,13 +14,19 @@
 },
 {
   "id": "2026-12-21-tv",
+  "push": false,
   "date": "2026-12-21",
   "title": "The TV app",
   "items": [
     {
+      "kind": "improved",
+      "title": "TV playback picks itself up",
+      "text": "When a video stalls or drops on the TV app, it now reopens by itself from the same spot instead of starting over at 0:00 or sitting stuck. With Play now, it moves over to the finished file on its own once the download is done, and while you're ahead of the download it says it's waiting instead of spinning. If something does go wrong, the message says what happened in plain words, and OK tries again from where you were."
+    },
+    {
       "kind": "fix",
       "title": "Smaller fixes in the TV app",
-      "text": "Posters that are slow to load no longer stay blank: the TV app tries them again instead of giving up. Search on the TV now shows films and shows first, with SVT Play titles after them, and a TV that isn’t set to Swedish only gets the SVT titles that really match what you typed. On Fire TV, the app’s icon now sits cleanly in its tile instead of a red square with bars beside it (after the app updates)."
+      "text": "Posters that are slow to load no longer stay blank: the TV app tries them again instead of giving up. Search on the TV now shows films and shows first, with SVT Play titles after them, and a TV that isn’t set to Swedish only gets the SVT titles that really match what you typed. On Fire TV, the app’s icon now sits cleanly in its tile instead of a red square with bars beside it (after the app updates). Back no longer closes the app from the middle of the front page: it goes up to the top first, and leaving asks you to press Back once more. Switch profile can be cancelled with Back, profile pictures show on TVs away from home, the search keyboard on an English TV has no Swedish letters, and the remote’s Menu button opens subtitles and audio in the player. Title pages got tidier: films that aren’t out yet say Coming soon instead of a Play button that can’t play, short reviews get small cards, shows keep their description short so the episodes stay in view, and long mood names no longer get cut off. The app also uses less memory and recovers if the TV takes its graphics away."
     }
   ]
 },
