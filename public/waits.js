@@ -284,7 +284,7 @@ export function createWaits({ h, icon, api, jsonPost, toast, me, canWait, openTi
     const open = list.filter((w) => w.state === 'waiting' || w.state === 'coming');
     const here = list.filter((w) => w.state === 'here').length;
     if (!open.length && !here) return T('Nothing right now');
-    return [open.length && (open.length === 1 ? T('1 title') : T('{0} titles', open.length)), here && (here === 1 ? T('1 is here') : T('{0} are here', here))].filter(Boolean).join(' · ');
+    return [open.length && (open.length === 1 ? T('1 waiting') : T('{0} waiting', open.length)), here && (here === 1 ? T('1 is here') : T('{0} are here', here))].filter(Boolean).join(' · ');
   }
 
   return { load, refresh, waitFor, cancel, button, titleNote, titleLook, verdictFor, episodeItem, waitingFor, mineFor, mark, page, summary, words: waitWords };

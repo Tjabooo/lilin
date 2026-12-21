@@ -4936,6 +4936,8 @@ export default {
   "One moment…": "Ett ögonblick …",
   "Waiting for it": "Väntar på den",
   "Waiting for it. You’ll get a notification the moment it’s here, and it plays from there.": "Väntar på den. Du får en avisering så fort den är här, och den spelas därifrån.",
+  "1 waiting": "1 väntar",
+  "{0} waiting": "{0} väntar",
   "{0} are here": "{0} är här",
   "{0} · next look {1}": "{0} · nästa koll {1}",
   "1 is here": "1 är här",
