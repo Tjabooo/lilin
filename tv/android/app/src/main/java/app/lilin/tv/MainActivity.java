@@ -242,7 +242,12 @@ public class MainActivity extends Activity {
     // Android 12+: look for an update now, so it's downloaded by the time the viewer leaves (it installs then).
     if (SelfUpdate.canInstallQuietly(this)) new Thread(() -> SelfUpdate.run(getApplicationContext()), "lilin-update-check").start();
     main.removeCallbacks(pauseTimers);
-    if (web != null) { web.resumeTimers(); web.onResume(); }
+    if (web != null) {
+      web.resumeTimers();
+      web.onResume();
+      // Back from the TV's settings, an installer or another app: the remote's arrows and OK go to the page again.
+      web.requestFocus();
+    }
     updater.resume();
   }
 
