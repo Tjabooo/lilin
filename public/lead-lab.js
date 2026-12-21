@@ -126,7 +126,7 @@ export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play
     const on = lab.tabs && phone();
     document.body.classList.toggle('lab-tabs', on);
     for (const t of document.querySelectorAll('.tab')) {
-      const v = t.dataset.view, label = t.querySelector('span');
+      const v = t.dataset.view, label = t.querySelector(':scope > span');
       t.dataset.label ??= label.textContent;
       label.textContent = on && NAMES[v] ? NAMES[v] : t.dataset.label;
       if (on) t.hidden = !(HOME_OF[v] === v ? allowed.some((a) => HOME_OF[a] === v) : false);
