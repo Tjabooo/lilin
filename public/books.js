@@ -216,8 +216,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const q = query, page = results.page + 1;
     searching = true; render();
     try {
-      const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(q)}&page=${page}&${lq()}`);
-      if (query === q) { const seen = new Set(results.items.map((c) => c.id)); results = { ...r, items: [...results.items, ...r.items.filter((c) => !seen.has(c.id))] }; }
+      // a corrected search ("white nightse" → "white nights") goes on with what it searched for
+      const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(results.corrected?.query || q)}&page=${page}&${lq()}`);
+      if (query === q) { const seen = new Set(results.items.map((c) => c.id)); results = { ...r, corrected: results.corrected, items: [...results.items, ...r.items.filter((c) => !seen.has(c.id))] }; }
     } catch (e) { toast(e.message); }
     finally { searching = false; if (active) render(); }
   }
@@ -832,7 +833,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!results) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.search(), searchSince || Date.now()))];
     if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query)))];
     return [h('section', { class: 'bk-section' },
-      h('h3', { class: 'bk-h3' }, T('Results for “{0}”', query)),
+      h('h3', { class: 'bk-h3' }, results.corrected ? T('Showing results for “{0}”', results.corrected.query) : T('Results for “{0}”', query)),
       h('div', { class: 'bk-tiles' }, results.items.map((c) => tile(c))),
       results.more ? h('div', { class: 'bk-more-row' }, h('button', { type: 'button', class: 'chip', disabled: searching, onclick: moreResults }, searching ? T('Loading…') : T('Show more'))) : null)];
   }

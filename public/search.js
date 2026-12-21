@@ -18,8 +18,10 @@ const RECENT_SYNCED_KEY = 'lilin:recent-search-synced'; // this device's list ha
 const titleKey = (t) => `${t.type}:${t.id ?? String(t.title || '').toLowerCase()}`;
 
 export function createSearch({ h, T, lang, api, input, layer, me, status, onLilin, openPlace, titleGrid, titleCard, carousel,
-  skeletonGrid, emptyState, notice, footer, onChange, findPeople = null, findChannels = null, icon, openTitle, poster, lines = null }) {
+  skeletonGrid, emptyState, notice, footer, onChange, findPeople = null, findChannels = null, icon, openTitle, poster, lines = null,
+  playEpisode = null, episodeHidden = () => ({}), veil = (el) => el, dateText = (iso) => iso }) {
   let ctrl = null, timer = 0, peopleCtrl = null, magicCtrl = null, magicTick = 0;
+  let exactFor = ''; // "Search for “mikey17” instead": this query is searched as typed, not corrected
   let magic = null; // { q, slot }: the MAGIc row or its results, kept while the box says the same
   // Kept on the server per account (/api/me/recent-search), so every device shows the same ones; localStorage is
   // this device's copy, drawn at once and refreshed from the server each time the sheet opens.
@@ -126,6 +128,7 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
       titles,
       !quoteFirst && said,
       h('div', { class: 'sr-more' }, footer(q))));
+    if (exactFor !== q) exactFor = '';
     timer = setTimeout(() => {
       if (status().search) findTitles(q, titles);
       if (findPeople && q.length >= 2) findSomeone(q, folks);
@@ -149,23 +152,86 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
     ctrl?.abort();
     ctrl = new AbortController();
     try {
-      const data = await api(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+      const exact = exactFor === q;
+      const data = await api(`/api/search?q=${encodeURIComponent(q)}${exact ? '&exact=1' : ''}`, { signal: ctrl.signal });
       const svt = data.svt || [];
+      const none = !data.results.length && !svt.length;
       // Nothing by that name: maybe it's a description after all (the offer stands in for "No matches").
-      if (!data.results.length && !svt.length && q.length >= 4 && magic?.q === q && !magic.slot.firstChild) offerMagic(q);
+      if (none && q.length >= 4 && magic?.q === q && !magic.slot.firstChild) offerMagic(q);
       slot.replaceChildren(...[
+        data.corrected && correctedLine(data.corrected, q, slot),
+        data.episode && episodeJump(data.episode),
         data.results.length > 0 && group(T('Films and shows'), titleGrid(data.results)),
         svt.length > 0 && carousel(T('Free on SVT Play'), h('ul', { class: 'shelf-items wide-cards', tabindex: '0', 'aria-label': T('Free on SVT Play') }, svt.map(titleCard))),
-        !data.results.length && !svt.length && !magic?.slot.firstChild && emptyState(T('No matches for “{0}”', q), T('Check the spelling, or try the original title.')),
+        // the closest titles show even next to the MAGIc offer: a typo is likelier than a description
+        none && (data.suggestions?.length ? nothingFound(q, data.suggestions) : !magic?.slot.firstChild && nothingFound(q, [])),
       ].filter(Boolean));
     } catch (err) {
       if (err.name !== 'AbortError') slot.replaceChildren(notice(T('Search didn’t work'), err.message, () => findTitles(q, slot)));
     }
   }
 
+  // A line with {0} in it, with an element where the {0} is ("Showing results for <b>Mickey 17</b>").
+  const fill = (line, ...parts) => line.split(/(\{\d\})/).filter(Boolean).map((bit) => { const m = /^\{(\d)\}$/.exec(bit); return m ? parts[m[1]] : bit; });
+  // Search the box for text, as if typed: the corrected name, a closest title.
+  const searchFor = (text) => { input.value = text; input.dispatchEvent(new Event('input')); input.focus({ preventScroll: true }); };
+
+  // The server searched for something else than what was typed (search-forgive.js): say so, like big search engines,
+  // and offer the search as typed.
+  function correctedLine(fix, q, slot) {
+    return h('p', { class: 'sr-fix', role: 'status' },
+      h('span', { class: 'sr-fix-text' }, ...fill(T('Showing results for {0}'),
+        h('button', { type: 'button', class: 'sr-fix-to', onclick: () => searchFor(fix.query) }, fix.query))),
+      h('button', { type: 'button', class: 'sr-fix-undo', onclick: () => { exactFor = q; findTitles(q, slot); } },
+        T('Search for “{0}” instead', q)));
+  }
+
+  // Nothing at all: the closest titles Lilin knows, as chips that search for them.
+  function nothingFound(q, close) {
+    if (!close.length) return emptyState(T('No matches for “{0}”', q), T('Check the spelling, or try the original title.'));
+    const box = emptyState(T('No matches for “{0}”', q), T('Maybe one of these?'));
+    box.classList.add('sr-closest');
+    box.append(h('div', { class: 'sr-chips' }, close.slice(0, 5).map((t) => h('button', { type: 'button', class: 'chip', onclick: () => searchFor(t.title) },
+      t.title, t.year && h('span', { class: 'sr-closest-year' }, String(t.year))))));
+    return box;
+  }
+
+  // "bleach season 2, episode 45": that episode, ready to play (the show's page from the rest of the row).
+  // Its name and picture stay hidden when spoilers say so (an episode past where you are).
+  function episodeJump(e) {
+    const show = e.show;
+    if (!e.season) {
+      const line = e.missing?.episode == null ? T('{0} doesn’t have a season {1}', show.title, e.missing?.season)
+        : e.missing?.season == null ? T('{0} doesn’t have an episode {1}', show.title, e.missing.episode)
+          : T('{0} doesn’t have S{1} E{2}', show.title, e.missing.season, e.missing.episode);
+      return h('p', { class: 'sr-fix', role: 'status' }, h('span', { class: 'sr-fix-text' }, line));
+    }
+    const hide = episodeHidden(show.id, e.season, e.episode) || null; // false, or { title }: the picture always goes
+    const ep = T('S{0} E{1}', e.season, e.episode);
+    const art = e.still || show.backdrop;
+    const pic = art ? h('img', { class: 'sr-jump-art', src: art, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'sr-jump-art' });
+    const named = e.seasonName && !/^(season|säsong) \d+$/i.test(e.seasonName) ? `${e.seasonName} · ${T('E{0}', e.episode)}` : ep;
+    const sub = [named, !hide?.title && e.name].filter(Boolean).join(' · ');
+    const box = h('span', { class: 'sr-jump-pic' }, pic);
+    if (hide && e.still) veil(box);
+    const open = (ev) => { remember(); rememberTitle(show); openTitle(show, ev.currentTarget); };
+    return h('div', { class: 'sr-jump' },
+      h('button', { type: 'button', class: 'sr-jump-open', onclick: open },
+        box,
+        h('span', { class: 'lrow-text' },
+          h('span', { class: 'set-label' }, show.title),
+          h('span', { class: 'set-hint' }, sub))),
+      e.upcoming || !playEpisode
+        ? h('span', { class: 'sr-jump-when set-hint' }, e.upcoming ? T('Airs {0}', dateText(e.airDate)) : '')
+        : h('button', { type: 'button', class: 'play-btn sr-jump-play', onclick: (ev) => { remember(); rememberTitle(show); playEpisode(show, e.season, e.episode, ev.currentTarget); } },
+          icon('play'), T('Play {0}', ep)));
+  }
+
   // ---- MAGIc search ----
   // Three words or more reads as a description; a title that long ("the lord of the rings") just gets the offer too.
-  const describes = (q) => status().magic && q.split(' ').filter(Boolean).length >= 3;
+  // An episode asked for ("bleach season 2, episode 45") is a title, not a description: the server offers that episode.
+  const EPISODE_ASK = /\b(?:s\d{1,2}\s*e\d{1,4}|\d{1,2}x\d{1,4}|(?:season|säsong|episode|ep|avsnitt)\s*\d{1,4})\s*$/i;
+  const describes = (q) => status().magic && q.split(' ').filter(Boolean).length >= 3 && !EPISODE_ASK.test(q);
   function stopMagic() { magicCtrl?.abort(); magicCtrl = null; clearInterval(magicTick); }
   function offerMagic(q) {
     if (!status().magic || !magic) return;

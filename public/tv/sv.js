@@ -100,6 +100,7 @@ window.LilinTvStrings = {
   'Slow connection: switching to a lighter stream…': 'Långsam anslutning: byter till en lättare ström…',
   'Slow connection: switching to a stream that adapts to it…': 'Långsam anslutning: byter till en ström som anpassar sig efter den…',
   'Results for “{0}”': 'Resultat för ”{0}”',
+  'Showing results for “{0}”': 'Visar resultat för ”{0}”',
   'Resume from {0}': 'Fortsätt från {0}',
   'Search': 'Sök',
   'Searching for “{0}”…': 'Söker efter ”{0}”…',

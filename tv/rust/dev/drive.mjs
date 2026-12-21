@@ -1,6 +1,7 @@
 // Drives the TV app in headless Chromium (WebGL through SwiftShader) and saves screenshots.
 //   node tv/rust/dev/drive.mjs http://localhost:8099/ out-dir "wait:4000 shot:home down right shot:card enter wait:1500 shot:title"
-// Steps: wait:MS, shot:NAME, a key (left right up down enter back), type:TEXT, eval:JS.
+// Steps: wait:MS, shot:NAME, a key (left right up down enter back), type:TEXT, eval:JS. Steps are split at spaces, so
+// type: takes a space as %20 (type:one%20piece types "one piece"; it used to type the % and searched for "one%20piece").
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -50,7 +51,11 @@ for (const step of (script || 'wait:5000 shot:start').split(/\s+/).filter(Boolea
     const r = await send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(out, arg + '.png'), Buffer.from(r.result.data, 'base64'));
     console.log('shot', arg);
-  } else if (cmd === 'type') { for (const ch of arg) await key(ch.toUpperCase().charCodeAt(0), ch); }
+  } else if (cmd === 'type') {
+    let text = arg;
+    try { text = decodeURIComponent(arg); } catch { /* a lone % is typed as it is */ }
+    for (const ch of text) await key(ch.toUpperCase().charCodeAt(0), ch);
+  }
   else if (cmd === 'eval') { const r = await send('Runtime.evaluate', { expression: arg, returnByValue: true }); console.log('eval', JSON.stringify(r.result.result.value)); }
   else if (KEYS[cmd] != null) { const n = Number(arg) > 0 && step.includes(':') ? Number(arg) : 1; for (let i = 0; i < n; i++) await key(KEYS[cmd]); }
   else console.log('unknown step', step);
