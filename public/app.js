@@ -2161,12 +2161,12 @@ async function renderDiscover() {
       moodsBlock,
       ...listBlocks,
     ].filter((b) => b && b.id);
-    const tonight = lab.tonight && !anime ? await labUi.top(disc.type) : null; // preview
+    const tonight = lab.tonight && !anime ? await labUi.build(disc.type) : null; // preview
     if (signal.aborted) return;
-    if (tonight) for (const id of ['continue', 'time-fit']) { const i = blocks.findIndex((b) => b.id === id); if (i >= 0) blocks.splice(i, 1); }
+    if (tonight) for (const id of ['time-fit', 'continue']) { const i = blocks.findIndex((b) => b.id === id); if (i >= 0) { const [b] = blocks.splice(i, 1); if (id === 'continue') tonight.going = b.el; } }
     disc.home = { tab: disc.type, list: blocks.map(({ id, title }) => ({ id, title })) };
     content.replaceChildren(...[
-      ...tonight ? [tonight, discoverControls()] : homeTop(data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null),
+      ...tonight ? [tonight.top, tonight.going || tonight.rest, tonight.more, discoverControls()] : homeTop(data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null),
       ...homeLayout.apply(disc.type, blocks),
       h('div', { class: 'hl-foot' }, h('button', { type: 'button', class: 'chip hl-open', onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'), h('span', {}, T('Customize home')))),
     ].filter(Boolean));
@@ -5005,16 +5005,28 @@ const labPlay = (x, opener) => { const t = { type: x.type, id: x.id, title: x.ti
 const labUi = createLab({ h, icon, api, wideArt, bigArt: (src) => bigArt(src), pageInfo: (...a) => pageInfo(...a), clock: (ms) => clock(ms), play: labPlay,
   open: (x, opener) => openDetails({ type: x.type, id: x.id, title: x.title, year: x.year, poster: x.poster, backdrop: x.backdrop, rating: x.rating }, opener),
   swap: (x) => { closeTopOverlay(); setTimeout(() => labPlay(x, null), 400); },
-  getReady: async (x) => { const cmd = await runDownloadCommand({ type: x.type, tmdbId: x.id }); return ['started', 'partial', 'have'].includes(cmd?.job?.outcome); },
+  getReady: async (x) => { const cmd = await runDownloadCommand({ type: x.type, tmdbId: x.id, ...(x.type === 'tv' ? { season: x.season, episodes: [x.episode] } : {}) }); return ['started', 'partial', 'have'].includes(cmd?.job?.outcome); },
   lined: () => labLined(),
   redraw: () => { renderTabs(); if (state.view === 'discover') renderDiscover(); } });
-// What this person asked for and hasn't started: films on their way, or here in their library, from the last two days.
+// What this person asked for and hasn't started, films and one episode per show: on its way, or here since two days.
 function labLined() {
   const out = new Map(), since = Date.now() - 2 * 86400000;
-  for (const d of state.downloads || []) if (d.mine !== false && d.mediaType === 'movie' && d.tmdbId != null && !d.done) out.set(d.tmdbId,
-    { item: { type: 'movie', id: Number(d.tmdbId), title: d.title || d.filmTitle || d.name, poster: d.poster, backdrop: d.backdrop, minutes: 0 }, percent: Math.round((d.progress || 0) * 100), eta: d.eta, ready: false });
-  for (const f of state.library || []) if (f.season == null && f.tmdbId && (f.addedAt || f.added || 0) > since && !savedProgress(libraryFile(f))?.time) out.set(f.tmdbId,
-    { item: { type: 'movie', id: Number(f.tmdbId), title: f.filmTitle || f.title, poster: f.poster, backdrop: f.backdrop, minutes: 0 }, percent: 100, ready: true });
+  const add = (id, tv, x, more) => { const key = `${tv ? 'tv' : 'movie'}:${id}`; if (id != null && !out.has(key) && !(tv && state.finished?.[key])) out.set(key,
+    { item: { type: tv ? 'tv' : 'movie', id: Number(id), title: x.title, poster: x.poster, backdrop: x.backdrop, minutes: 0, ...(tv ? { season: x.season, episode: x.episode } : {}) }, ...more }); };
+  for (const d of state.downloads || []) {
+    if (d.mine === false || d.done) continue;
+    const e = d.mediaType === 'tv' ? { season: d.season, episode: d.episode ?? d.episodes?.[0]?.episode } : null;
+    if (e && (e.season == null || e.episode == null)) continue;
+    add(d.tmdbId, Boolean(e), { title: d.canonicalTitle || d.title || d.name, poster: d.poster, backdrop: d.backdrop, ...e }, { percent: Math.round((d.progress || 0) * 100), eta: d.eta, ready: false });
+  }
+  const begun = new Set((state.library || []).filter((f) => f.show && savedProgress(libraryFile(f))?.time).map((f) => f.show));
+  for (const f of state.library || []) {
+    if ((f.addedAt || f.added || 0) <= since || savedProgress(libraryFile(f))?.time || begun.has(f.show)) continue;
+    const show = f.season != null ? state.libraryShows.find((s) => s.id === f.show) : null;
+    if (f.season != null && !show) continue;
+    add(show ? show.tmdbId : f.tmdbId, Boolean(show), show ? { title: show.title, poster: show.poster, backdrop: f.still || show.backdrop, season: f.season, episode: f.episode }
+      : { title: f.filmTitle || f.title, poster: f.poster, backdrop: f.backdrop }, { percent: 100, ready: true });
+  }
   return [...out.values()].slice(0, 5);
 }
 labUi.mount();

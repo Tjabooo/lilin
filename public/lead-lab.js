@@ -26,7 +26,7 @@ export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play
   const starts = (x) => (x.instant ? 'Starts right away' : `Starts in ${WAIT}`);
   const facts = (x) => [ep(x), x.kind === 'finish' ? `${fmtMinutes(x.minutes)} left` : fmtMinutes(x.minutes), ends(x)].filter(Boolean).join(' · ');
 
-  const load = (type) => api(`/api/me/fits?min=${length}&or=45&tz=${new Date().getTimezoneOffset()}&type=${encodeURIComponent(type)}`);
+  const load = (type) => api(`/api/me/fits?min=${length}&here=12&or=45&tz=${new Date().getTimezoneOffset()}&type=${encodeURIComponent(type)}`);
 
   function hero(all) {
     const root = h('section', { class: 'tn-hero', 'aria-label': 'Tonight' });
@@ -75,7 +75,7 @@ export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play
     return h('li', { class: 'tn-card' },
       h('button', { type: 'button', class: 'title-card', onclick: (e) => play(x, e.currentTarget) }, art,
         h('div', { class: 'name' }, x.title), h('div', { class: 'sub' }, facts(x))),
-      get && lab.lineup && x.type === 'movie' && lineButton(x));
+      get && lab.lineup && lineButton(x));
   }
 
   const group = (cls, title, note, items, o) => items.length > 0 && h('section', { class: `tn-group ${cls}` },
@@ -90,32 +90,33 @@ export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play
       h('ul', { class: 'tn-rows' }, items.map(({ item: x, percent, eta, ready }) => h('li', {},
         h('button', { type: 'button', class: 'tn-row', onclick: (e) => play(x, e.currentTarget) },
           wideArt([x.backdrop, { src: x.poster, contain: true }]),
-          h('span', { class: 'tn-row-t' }, h('b', {}, x.title),
+          h('span', { class: 'tn-row-t' }, h('b', {}, x.title, ep(x) && h('small', {}, ` ${ep(x)}`)),
             h('span', { class: ready ? 'is-now' : '' }, ready ? 'Ready. Starts right away' : eta ? `${percent}% · whole by ${clock(Date.now() + eta * 1000)}` : `${percent}% · on its way`)),
           icon('play'))))));
   }
 
-  // The top of Discover, or null (nothing to put on: the page stays as it is).
-  async function top(type) {
+  // The top of Discover: { top, more }, or null (nothing to put on: the page stays as it is). Continue watching, the
+  // same row as always, goes between them (app.js); `more` is what you haven't started.
+  async function build(type) {
     const data = await load(type).catch(() => null);
     const items = data?.items || [];
     if (!items.length) return null;
     const going = items.filter(mine), now = items.filter((x) => !mine(x) && x.instant), wait = items.filter((x) => !mine(x) && !x.instant);
-    const order = [...going, ...now, ...wait];
     const pick = h('div', { class: 'segmented tn-len', role: 'group', 'aria-label': 'How long have you got?' },
       LENGTHS.map(([v, label]) => h('button', { type: 'button', 'aria-pressed': String(v === length), onclick: async () => {
         length = v; turn = 0;
-        const y = scrollY, fresh = await top(type);
-        if (fresh && root.isConnected) { root.replaceWith(fresh); scrollTo(0, y); }
+        const y = scrollY, fresh = await build(type);
+        if (!fresh || !top.isConnected) return;
+        top.replaceWith(fresh.top); more.replaceWith(fresh.more); scrollTo(0, y);
       } }, label)));
-    const root = h('div', { class: 'tonight' }, hero(order),
-      h('div', { class: 'tn-time' }, h('span', { class: 'kicker' }, 'You’ve got'), pick),
-      linedUp(),
-      group('is-going', 'Carry on', null, going.slice(1)),
+    const top = h('div', { class: 'tonight' }, hero([...going, ...now, ...wait]),
+      h('div', { class: 'tn-time' }, h('span', { class: 'kicker' }, 'You’ve got'), pick), linedUp());
+    const more = h('div', { class: 'tn-more' },
       group('is-now', 'Starts right away', 'Already on Lilin', now),
       group('is-wait', 'Needs a moment', `Starts in ${WAIT}${lab.lineup ? ', or get it ready for later' : ''}`, wait, { get: true }),
       h('h2', { class: 'tn-browse' }, 'Look around'));
-    return root;
+    // Nothing of theirs is on the server right now: what they were in still shows (it's fetched again on Play).
+    return { top, more, rest: group('is-going', 'Continue watching', null, going.slice(1)) || null };
   }
 
   // ---------- a wait that drags on, or failed: things that start right away, while the first keeps getting ready ----------
@@ -176,5 +177,5 @@ export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play
     document.body.append(bar);
     setInterval(meanwhile, 1000);
   }
-  return { top, tabs, target, remember, mount };
+  return { build, tabs, target, remember, mount };
 }
