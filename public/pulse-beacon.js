@@ -210,6 +210,13 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
     rec.timer = setTimeout(finish, 1200);
   }
   function failed(busy = false) { if (rec && !rec.left) rec.t.failed(clock(), busy); }
+  // exitwhy: the open sitting's numbers as they stand (Something off?'s quiet diagnostics), before leave(); else null
+  function peek(session) {
+    if (!rec || rec.session !== session) return null;
+    capture(rec);
+    return { ...rec.t.snapshot(clock()), src: sourceKind({ kind: rec.facts.kind, quality: rec.facts.quality, cast: rec.cast }),
+      served: rec.facts.served || '', h: rec.height || 0 };
+  }
 
   // Events only count while a sitting is in the player (not between a video being taken out and the next one).
   const live = () => (rec && !rec.left ? rec.t : null);
@@ -244,5 +251,5 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
   });
   window.addEventListener('pagehide', goingAway);
 
-  return { opening, begin, leave, failed, milestone };
+  return { opening, begin, leave, failed, milestone, peek };
 }
