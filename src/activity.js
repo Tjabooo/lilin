@@ -193,7 +193,7 @@ export function lostPlayers(at = Date.now()) {
     if (n.live) continue; // live TV has no spot to report
     // Its own exit or finish line already landed (a save still in flight as the player closed put it back on
     // "Watching now"): one end per leaving.
-    if (endedSince(user, n.title, (n.since ?? n.at) - EXIT_TWIN_MS)) continue;
+    if (endedSince(user, n.title, (n.since ?? n.at) - EXIT_TWIN_MS, n.time ?? 0)) continue;
     // A tab that slept and woke sends one more save from where it already stopped: nothing new was watched, so no second
     // "stopped watching" at the same spot (Bleach E45 got two lost ends 52 min apart, 2026-12-15).
     if (sameSpotEnded(user, n.title, n.time ?? 0, (n.closedAt || n.at) - 12 * 3600000)) continue;
@@ -347,12 +347,14 @@ function sameSpotEnded(user, detail, time, since) {
   }
   return false;
 }
-// An exit or finish line for this person and video at or after `since`.
-function endedSince(user, detail, since) {
+// An exit or finish line for this person and video at or after `since`. time: where they are now; an exit line from
+// somewhere else in the video is an earlier leaving (Play now handing over to the finished file, closed and reopened).
+function endedSince(user, detail, since, time = null) {
   const text = String(detail || '').slice(0, 300);
   for (let i = events.length - 1; i >= 0 && events[i].at >= since; i--) {
     const e = events[i];
-    if (e.user === user && (e.action === 'exit' || e.action === 'finished') && e.detail === text) return true;
+    if (e.user !== user || e.detail !== text) continue;
+    if (e.action === 'finished' || (e.action === 'exit' && (time == null || Math.abs((e.meta?.time ?? 0) - time) < 60))) return true;
   }
   return false;
 }

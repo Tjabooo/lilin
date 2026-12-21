@@ -6679,8 +6679,9 @@ function reportPlayerExit(s) {
   s.exitReported = true;
   const ref = progressRef(s);
   const loaded = Boolean(s.loadedAt);
-  // Live TV and finished videos get no exit line; this only ends their "Watching now".
-  if (s.live || (loaded && s.ready && finishedWhy(s))) {
+  // Live TV and finished videos get no exit line; this only ends their "Watching now". Nor does the same video carrying on
+  // from another file (the finished download after Play now, another version, a step down): nobody stopped watching.
+  if (s.live || s.carriesOn || (loaded && s.ready && finishedWhy(s))) {
     api('/api/activity/exit', { ...jsonPost({ ref, only: 'stop' }), keepalive: true }).catch(() => {});
     return;
   }
@@ -9721,6 +9722,10 @@ async function loadPlayerMedia(f, opts = {}) {
     return loadPlayerMedia({ ...fitted, wanted: f.wanted || f }, { ...opts, fitted: true });
   }
   fitToken++;
+  if (current && opts.startAt > 0) {
+    const [was, now] = [watchAbout(current), watchAbout(f)];
+    if (was.titleKey && was.titleKey === now.titleKey && was.season === now.season && was.episode === now.episode) current.carriesOn = true; // Activity: not an exit
+  }
   resetPlayerMedia();
   const session = current = { ...f, origin: f.origin || f, ready: false, renewing: false, sourceUrl: null, hlsSourceUrl: null, hlsPlayer: null, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
@@ -9837,6 +9842,7 @@ async function loadPlayerMedia(f, opts = {}) {
       },
       switchToFull: (item, { audioLanguage: language = null } = {}) => {
         const at = video.currentTime || 0;
+        session.carriesOn = true; // Activity: the finished file takes over, nobody left
         saveProgress(true);
         loadPlayerMedia(libraryFile(item), { startAt: at, ...(language ? { audioLanguage: language } : {}) });
       },
