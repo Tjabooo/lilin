@@ -5,7 +5,8 @@
 // table for its "Rough nights" (tools/janitor.mjs).
 import path from 'node:path';
 import { database } from './accounts.js';
-import { cleanBeacon, deviceClass, browserName, summarise, sessionFromRow, problemsOf, healthOf, RULES, DAY } from './pulse-rules.js';
+import { cleanBeacon, deviceClass, browserName, summarise, sessionFromRow, RULES, DAY } from './pulse-rules.js';
+import { readWatches } from './activity-sittings.js';
 
 const KEEP_MS = 30 * DAY;
 const PRUNE_EVERY_MS = 3600 * 1000;
@@ -143,36 +144,16 @@ export function sessionsSince(since, handle = db()) {
   return handle.prepare('SELECT * FROM playback_health WHERE started >= ? ORDER BY started').all(since).map(sessionFromRow);
 }
 
-// Activity's exit lines (activity.js report): for each { user, title, at }, how the sitting it ended went when it was
-// rough, else null. Activity names both the same way (playedTitle), so the sitting is the newest one of that video by
-// that person that began before they left. → [null | { kind: failed|never|slow|stalls, ms, n, code, played }]
-// played (seconds of picture) lets the page tell "left after it lagged" from a long evening with a bad patch in it.
-const LAG_LOOKBACK_MS = 12 * 3600 * 1000;
-export function endingsFor(exits, handle = db()) {
-  const list = Array.isArray(exits) ? exits.filter((e) => e && Number.isFinite(e.at)) : [];
-  if (!list.length) return [];
-  const times = list.map((e) => e.at);
+// Activity (activity.js report): its play, exit and finished lines next to the sittings they belong to
+// (activity-sittings.js): how long the picture took, how much was watched, whether it lagged, and which lines aren't an
+// end at all. → Map(event → { drop } | { watch, lag, at, meta })
+const LINE_LOOKBACK_MS = 12 * 3600 * 1000;
+export function watchesFor(events, { stillOn, handle = db() } = {}) {
+  if (!events.length) return new Map();
+  const times = events.map((e) => e.at);
   const rows = handle.prepare('SELECT * FROM playback_health WHERE started >= ? AND started <= ? AND live = 0')
-    .all(Math.min(...times) - LAG_LOOKBACK_MS, Math.max(...times) + 60000).map(sessionFromRow);
-  const byKey = new Map();
-  for (const s of rows) {
-    const key = `${s.user}\n${s.title}`;
-    if (!byKey.has(key)) byKey.set(key, []);
-    byKey.get(key).push(s);
-  }
-  return (Array.isArray(exits) ? exits : []).map((e) => {
-    if (!e || !Number.isFinite(e.at)) return null;
-    let best = null;
-    for (const s of byKey.get(`${e.user}\n${e.title}`) || []) {
-      // began before they left (5 s for clocks), and still reporting within half an hour of it
-      if (s.at <= e.at + 5000 && s.updated >= e.at - 30 * 60000 && (!best || s.at > best.at)) best = s;
-    }
-    if (!best || healthOf(best) !== 'rough') return null;
-    const worst = problemsOf(best).find((p) => p.rough);
-    if (!worst) return null;
-    return { kind: worst.kind, ...(worst.ms != null ? { ms: worst.ms } : {}), ...(worst.n != null ? { n: worst.n } : {}),
-      ...(worst.kind === 'failed' ? { code: worst.code || 0 } : {}), played: best.played || 0 };
-  });
+    .all(times.reduce((a, b) => Math.min(a, b)) - LINE_LOOKBACK_MS, times.reduce((a, b) => Math.max(a, b)) + 60000);
+  return readWatches(events, rows.map(sessionFromRow), { stillOn });
 }
 
 // What the Pulse page draws. Names and pictures are looked up now (like Activity), so a renamed person reads right.

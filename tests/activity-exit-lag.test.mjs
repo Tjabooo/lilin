@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { initActivity, playing, closingPlayer, record, stoppedPlaying, lostPlayers, report } from '../src/activity.js';
-import { endingsFor } from '../src/pulse.js';
+import { watchesFor } from '../src/pulse.js';
 
 const reqFor = (email) => ({ headers: { 'cf-access-authenticated-user-email': email, 'user-agent': 'Macintosh Chrome/120' } });
 const exitsOf = (email) => report({ user: email }).events.filter((e) => e.action === 'exit');
@@ -41,17 +41,20 @@ test('exits carry how a rough sitting went, from pulse', () => {
   put.run('bbbbbbbb', 'a@x', now - 600000, now, 'Smooth (2026)', 900, 0, 0, 0, 0, 300);     // fine
   put.run('cccccccc', 'b@x', now - 60000, now, 'Broken (2026)', null, 39000, 0, 0, 1, 0);    // error before it started
   put.run('dddddddd', 'a@x', now - 5 * 3600e3, now - 4 * 3600e3, 'Smooth (2026)', 900, 0, 9, 90000, 0, 300); // an older sitting
-  const got = endingsFor([{ user: 'a@x', title: 'Laggy (2026)', at: now }, { user: 'a@x', title: 'Smooth (2026)', at: now },
-    { user: 'b@x', title: 'Broken (2026)', at: now }, { user: 'b@x', title: 'Laggy (2026)', at: now }], db);
+  const exits = [['a@x', 'Laggy (2026)'], ['a@x', 'Smooth (2026)'], ['b@x', 'Broken (2026)'], ['b@x', 'Laggy (2026)']]
+    .map(([user, detail]) => ({ user, detail, action: 'exit', at: now, meta: { time: 300, duration: 6000 } }));
+  const read = watchesFor(exits, { handle: db });
+  const got = exits.map((e) => read.get(e)?.lag ?? null);
   assert.deepEqual(got[0], { kind: 'stalls', ms: 40000, n: 5, played: 300 });
   assert.equal(got[1], null);
   assert.equal(got[2].kind, 'failed');
   assert.equal(got[3], null, 'someone else’s sitting');
 
-  initActivity({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-exit-')), endingsFor: (exits) => exits.map((e) => (e.title === 'Laggy (2026)' ? { kind: 'stalls', n: 5, ms: 40000, played: 300 } : null)) });
+  initActivity({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-exit-')), watchesFor: (lines, opts) => watchesFor(lines, { ...opts, handle: db }) });
   record(reqFor('a@x'), 'exit', 'Laggy (2026)', { meta: { time: 300, duration: 6000 } });
   record(reqFor('a@x'), 'exit', 'Smooth (2026)', { meta: { time: 300, duration: 6000 } });
   const byTitle = Object.fromEntries(exitsOf('a@x').map((e) => [e.detail, e.lag]));
   assert.equal(byTitle['Laggy (2026)'].kind, 'stalls');
   assert.equal(byTitle['Smooth (2026)'], undefined);
+  assert.equal(exitsOf('a@x').find((e) => e.detail === 'Smooth (2026)').watch.startMs, 900);
 });

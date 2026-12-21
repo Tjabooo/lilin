@@ -127,7 +127,7 @@ test('friends feed: chapters from a MAL/AniList import or "mark as read" make no
   db.exec(`CREATE TABLE IF NOT EXISTS manga_read (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, chapter_id INTEGER NOT NULL,
     page INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, pos REAL NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, chapter_id))`);
-  const now = Date.now();
+  const now = new Date().setHours(12, 0, 0, 0); // midday: just after midnight the two chapters fell on two days
   const put = db.prepare('INSERT INTO manga_read (user_id, manga_id, chapter_id, page, pages, done, at) VALUES (?, ?, ?, ?, ?, 1, ?)');
   for (let m = 1; m <= 10; m++) for (let c = 0; c < 50; c++) put.run(uwu.id, m, m * 1000 + c, 0, 0, now - 3600e3 - c); // the import
   put.run(uwu.id, 11, 11001, 19, 20, now - 600e3); // read in the reader

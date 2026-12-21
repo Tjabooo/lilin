@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { osOf, browserOf } from './device.js';
+import { videoKey } from './activity-sittings.js';
 
 let ADMINS = (process.env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 // Everything from the last year stays readable: the page used to get only the newest 300 entries (two busy days),
@@ -27,14 +28,15 @@ const nowReading = new Map();        // user -> the book or comic open in front 
 let resolveName = null;
 let resolveAvatar = null;
 let resolveId = null;
-let resolveEndings = null;           // pulse: [{ user, title, at }] -> how the sitting each exit ended went (see report)
+let resolveWatches = null;           // pulse.watchesFor: how the watch each line belongs to went (see report)
+const leftPlaying = new Map();       // `user\nref` -> a video someone moved on from without its player saying it closed
 const EXIT_TWIN_MS = 15000;          // a second exit for the same video this soon is the same leaving (player sent two)
 
-export function initActivity({ dataDir, nameForUser = null, avatarForUser = null, idForUser = null, endingsFor = null }) {
+export function initActivity({ dataDir, nameForUser = null, avatarForUser = null, idForUser = null, watchesFor = null }) {
   resolveName = nameForUser;
   resolveAvatar = avatarForUser;
   resolveId = idForUser;
-  resolveEndings = endingsFor;
+  resolveWatches = watchesFor;
   file = path.join(dataDir, '.lilin-activity.jsonl');
   try {
     events = kept(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => {
@@ -43,9 +45,9 @@ export function initActivity({ dataDir, nameForUser = null, avatarForUser = null
   } catch { events = []; }
   events.sort((a, b) => a.at - b.at); // ends logged late (lostPlayers) are stamped with the last save, a little in the past
   nowFile = path.join(dataDir, '.lilin-now-playing.json');
-  nowPlaying.clear();
+  nowPlaying.clear(); leftPlaying.clear();
   try {
-    for (const [user, n] of Object.entries(JSON.parse(fs.readFileSync(nowFile, 'utf8')))) if (n && Number.isFinite(n.at)) nowPlaying.set(user, n);
+    for (const [user, n] of Object.entries(JSON.parse(fs.readFileSync(nowFile, 'utf8')))) if (n && Number.isFinite(n.at)) (user.includes('\n') ? leftPlaying : nowPlaying).set(user, n);
   } catch { /* none saved */ }
   readFile = path.join(dataDir, '.lilin-now-reading.json');
   nowReading.clear();
@@ -89,6 +91,10 @@ export function renameIdentity(previous, next) {
   events = events.map((e) => (JSON.stringify(e).toLowerCase().includes(from) ? JSON.parse(replaceAllCi(JSON.stringify(e), from, next)) : e));
   for (const [user, seen] of [...lastSeen]) if (String(user).toLowerCase() === from) { lastSeen.delete(user); lastSeen.set(next, seen); }
   for (const [user, now] of [...nowPlaying]) if (String(user).toLowerCase() === from) { nowPlaying.delete(user); nowPlaying.set(next, now); }
+  for (const [key, n] of [...leftPlaying]) {
+    const [user, ref] = key.split('\n');
+    if (user.toLowerCase() === from) { leftPlaying.delete(key); leftPlaying.set(`${next}\n${ref}`, n); }
+  }
   for (const [user, now] of [...nowReading]) if (String(user).toLowerCase() === from) { nowReading.delete(user); nowReading.set(next, now); }
   ADMINS = ADMINS.map((e) => (e === from ? next : e));
   if (file) fs.writeFileSync(file, events.map((e) => `${JSON.stringify(e)}\n`).join(''));
@@ -151,10 +157,15 @@ export function playing(req, { ref = '', title, titleKey = null, time, duration,
   const was = nowOf(user, at);
   const same = was && was.ref === ref;
   const isPaused = Boolean(paused);
+  // Another video while the last one never said it closed: someone's second screen, or a player that vanished. It waits
+  // here for its next save or its end (lostPlayers); it used to be forgotten, and the feed never said it stopped.
+  const back = leftPlaying.get(`${user}\n${ref}`);
+  if (was && !same && videoKey(was.title) !== videoKey(title)) leftPlaying.set(`${user}\n${was.ref}`, was);
+  leftPlaying.delete(`${user}\n${ref}`);
   nowPlaying.set(user, {
     ref: String(ref).slice(0, 300), title: String(title).slice(0, 300), titleKey: titleKey || (same ? was.titleKey : null), time: num(time) ?? 0, duration: num(duration),
     paused: isPaused, live: Boolean(live), rate: num(rate) > 0 && num(rate) <= 16 ? num(rate) : 1, at,
-    since: same ? was.since : at, pausedAt: isPaused ? (same && was.paused ? was.pausedAt : at) : null,
+    since: same ? was.since : back ? back.since : at, pausedAt: isPaused ? (same && was.paused ? was.pausedAt : at) : null,
     device: deviceOf(req), location: locationOf(req),
   });
   nowDirty = true;
@@ -170,13 +181,16 @@ export function stoppedPlaying(req, ref = null) {
   if (untraced(req)) return;
   const user = userOf(req);
   if (ref == null || nowPlaying.get(user)?.ref === ref) { nowPlaying.delete(user); nowDirty = true; }
+  if (ref != null && leftPlaying.delete(`${user}\n${ref}`)) nowDirty = true;
 }
 // The player's last save said it was closing. Its exit line (/api/activity/exit, which calls stoppedPlaying) usually
 // follows at once; if that request never arrives (tab killed, laptop shut), lostPlayers logs the end from this save.
 export function closingPlayer(req, ref, { time, duration } = {}) {
   if (untraced(req)) return;
-  const n = nowPlaying.get(userOf(req));
-  if (!n || n.ref !== String(ref || '')) return;
+  const user = userOf(req);
+  const now = nowPlaying.get(user);
+  const n = now?.ref === String(ref || '') ? now : leftPlaying.get(`${user}\n${ref || ''}`);
+  if (!n) return;
   if (num(time) != null) n.time = num(time);
   if (num(duration) != null) n.duration = num(duration);
   n.closedAt = Date.now();
@@ -185,10 +199,11 @@ export function closingPlayer(req, ref, { time, duration } = {}) {
 // Videos whose player went quiet without saying where it stopped (closed tab, dead battery, lost connection, a TV app
 // switched off): the Activity feed still gets "stopped watching" with the last known spot, stamped when it was saved.
 export function lostPlayers(at = Date.now()) {
-  for (const [user, n] of nowPlaying) {
+  for (const [key, n] of [...nowPlaying, ...leftPlaying]) {
+    const user = key.split('\n')[0];
     const gone = n.closedAt ? at - n.closedAt > CLOSED_FOR : at - n.at > (n.paused ? PAUSED_FOR : PLAYING_FOR);
     if (!gone) continue;
-    nowPlaying.delete(user);
+    (key === user ? nowPlaying : leftPlaying).delete(key);
     nowDirty = true;
     if (n.live) continue; // live TV has no spot to report
     // Its own exit or finish line already landed (a save still in flight as the player closed put it back on
@@ -208,7 +223,7 @@ export function saveNow() {
   }
   if (!nowDirty || !nowFile) return;
   nowDirty = false;
-  try { fs.writeFileSync(nowFile, JSON.stringify(Object.fromEntries(nowPlaying))); } catch { /* best effort */ }
+  try { fs.writeFileSync(nowFile, JSON.stringify(Object.fromEntries([...nowPlaying, ...leftPlaying]))); } catch { /* best effort */ }
 }
 // The title already worked out for this video (saves come every 15 s; no need to look the file up each time).
 export function playingTitle(req, ref) {
@@ -397,7 +412,7 @@ export function cleanMeta(meta) {
     if (!/^[a-z][a-zA-Z]{0,15}$/.test(k)) continue;
     if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.round(v * 10) / 10;
     else if (typeof v === 'boolean') out[k] = v;
-    else if (typeof v === 'string' && v) out[k] = v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
+    else if (typeof v === 'string' && v) out[k] = v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, k === 'title' ? 200 : 40);
   }
   return Object.keys(out).length ? out : null;
 }
@@ -405,6 +420,18 @@ export function cleanMeta(meta) {
 // Same folding as the page's filter box: no accents, no case, letters and digits only.
 const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
+
+// The play / exit / finished lines in `lines`, read next to how the videos went (pulse.watchesFor). Every such line since
+// the oldest one counts, also those a filter hides: a stop is only a stop when nothing went on after it.
+const WATCH_LINES = new Set(['play', 'exit', 'finished']);
+function watchesOf(lines) {
+  const from = lines.findLast((e) => WATCH_LINES.has(e.action))?.at;
+  if (from == null || !resolveWatches) return new Map();
+  const all = [];
+  for (let i = events.length - 1; i >= 0 && events[i].at >= from - 60000; i--) if (WATCH_LINES.has(events[i].action)) all.push(events[i]);
+  const on = new Set([...nowPlaying, ...leftPlaying].filter(([, n]) => !n.closedAt).map(([k, n]) => `${k.split('\n')[0]}\n${videoKey(n.title)}`));
+  try { return resolveWatches(all, { stillOn: (user, title) => on.has(`${user}\n${videoKey(title)}`) }); } catch (e) { console.warn(`[activity] watches: ${e.message}`); return new Map(); }
+}
 
 // The feed, newest first. `user` keeps one person's entries, `q` the ones whose person, title or device match;
 // `limit` is how many to send (Show earlier asks for more); `since` makes sure everything after it is included
@@ -449,12 +476,13 @@ export function report(opts = {}) {
       if (out.length >= n && !(from && e.at >= from && out.length < PAGE_MAX)) { more = true; break; }
       out.push(e);
     }
-    const exits = out.filter((e) => e.action === 'exit');
-    let endings = [];
-    try { endings = exits.length && resolveEndings ? resolveEndings(exits.map((e) => ({ user: e.user, title: e.detail, at: e.at }))) : []; } catch { endings = []; }
-    const lagOf = new Map(exits.map((e, i) => [e, endings[i] || null]));
-    return { more, events: out.map((e) => ({ ...e, id: idOf(e.user), name: nameOf(e.user), avatar: avatarOf(e.user),
-      ...(lagOf.get(e) ? { lag: lagOf.get(e) } : {}),
-      ...(e.action === 'revoke' ? { subjectName: nameOf(e.detail) } : {}) })) };
+    const read = watchesOf(out);
+    const shown = out.filter((e) => !read.get(e)?.drop).map((e) => {
+      const { watch, lag, at, meta } = read.get(e) || {};
+      return { ...e, ...(at ? { at, meta } : {}), id: idOf(e.user), name: nameOf(e.user), avatar: avatarOf(e.user),
+        ...(watch ? { watch } : {}), ...(lag && e.action === 'exit' ? { lag } : {}),
+        ...(e.action === 'revoke' ? { subjectName: nameOf(e.detail) } : {}) };
+    });
+    return { more, events: shown.sort((a, b) => b.at - a.at) };
   }
 }

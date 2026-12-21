@@ -281,7 +281,7 @@ const PICKS_RESERVE = 300 * 1024 ** 3; // the media drive always keeps this much
 const TV_PICK_TAG = 'lilin-tv';
 const FRESH_DAYS = 14;                 // the Fresh channel: picks, plus anything that arrived this recently
 activity.initActivity({ dataDir: DATA_DIR, nameForUser: accounts.displayNameFor, avatarForUser: accounts.avatarForEmail, idForUser: accounts.idForEmail,
-  endingsFor: (exits) => pulse.endingsFor(exits) }); // pulse: exits after a rough sitting say it lagged
+  watchesFor: (lines, opts) => pulse.watchesFor(lines, opts) }); // pulse: how each watch went, and which stops weren't one
 dubGraft.init({ dataDir: DATA_DIR });
 accounts.initAccounts({ dataDir: DATA_DIR, adminEmails: activity.adminEmails(), mediaDir: MEDIA_DIR,
   notesEmails: String(process.env.NOTES_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean),
@@ -4391,7 +4391,8 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
       if (!others.length) await removeDownloadWithFiles(old).catch((e) => console.warn(`[cold] couldn’t remove ${old.name}: ${e.message}`));
     }
     torrentInventory.at = 0;
-    if (why === 'faster') activity.record(SYSTEM, 'slow', `${String(old?.name || c.name).slice(0, 200)} (${(c.rate / 1024 ** 2).toFixed(1)} of ${(c.need / 1024 ** 2).toFixed(1)} MB/s)`, { user: user.email || 'Lilin' });
+    if (why === 'faster') activity.record(SYSTEM, 'slow', `${String(old?.name || c.name).slice(0, 200)} (${(c.rate / 1024 ** 2).toFixed(1)} of ${(c.need / 1024 ** 2).toFixed(1)} MB/s)`,
+      { user: user.email || 'Lilin', meta: { title: c.title || undefined, swapped: true } });
     return true;
   },
   removeSpare: async (hash) => {

@@ -56,3 +56,31 @@ test('an exit just before the sitting (Play now handing over to the finished fil
   lostPlayers(Date.now() + 21 * 60000);
   assert.deepEqual(exitsOf('handover@example.test').map((e) => e.meta.time).sort((a, b) => a - b), [30, 2657]);
 });
+
+test('a video left without a word for another one gets its end; a second screen that goes on does not', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilin-activity-'));
+  initActivity({ dataDir: dir });
+  const req = reqFor('moved-on@example.test');
+  playing(req, { ref: 'm:a', title: 'First (2001)', time: 500, duration: 6000 });
+  playing(req, { ref: 'm:b', title: 'Second (2002)', time: 10, duration: 6000 });
+  saveNow();
+  initActivity({ dataDir: dir }); // kept across a reload
+  playing(req, { ref: 'm:b', title: 'Second (2002)', time: 25, duration: 6000 });
+  stoppedPlaying(req, 'm:b');
+  lostPlayers(Date.now() + 21 * 60000);
+  assert.deepEqual(exitsOf('moved-on@example.test').map((e) => [e.detail, e.meta.time]), [['First (2001)', 500]]);
+
+  const two = reqFor('two-screens@example.test');
+  for (const t of [10, 25, 40]) for (const ref of ['a', 'b']) playing(two, { ref: `m:${ref}`, title: `Film ${ref}`, time: t, duration: 6000 });
+  stoppedPlaying(two, 'm:a'); stoppedPlaying(two, 'm:b');
+  lostPlayers(Date.now() + 21 * 60000);
+  assert.equal(exitsOf('two-screens@example.test').length, 0);
+
+  // the same film from another file is the same watch
+  const same = reqFor('same@example.test');
+  playing(same, { ref: 'm:x', title: 'Games', time: 30, duration: 6000 });
+  playing(same, { ref: 'm:y', title: 'Games (2012)', time: 45, duration: 6000 });
+  stoppedPlaying(same, 'm:y');
+  lostPlayers(Date.now() + 21 * 60000);
+  assert.equal(exitsOf('same@example.test').length, 0);
+});
