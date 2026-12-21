@@ -2639,6 +2639,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 
 /* chips in a dialog (Search, I like it, Copy link, Cancel): small hairline cut buttons */
 :root #picker .chip:not(.travel-get) { border-radius: 0 !important; background-color: rgb(255 255 255 / .03); }
+/* Accept in the friend-request popup sits on that dark fill: white words, not the dark on-bulb ink (Oliver 12-21) */
+:root #picker .chip.friend-yes { color: #fff; }
 
 /* fields: dark wells, an underline that lights on focus */
 :root #picker :is(input[type="text"], input[type="search"], input:not([type]), textarea, .invite-note):not(.pf-editor *) {
