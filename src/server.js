@@ -149,6 +149,7 @@ import * as whatsNew from './whats-new.js';
 import { languageOf, inLanguage, currentLanguage, translate, tr } from './i18n.js';
 import { nextAnimeSeason } from './anime-season.js'; // Discover → Anime: Upcoming next season
 import { WatchlistStore, runRound as watchlistRound, baselineFrom, filmOut, dropStaleReleaseDates } from './watchlist.js';
+import { WaitStore, runWaits, viewOf as waitView, hereMessage as waitHere, targetKey as waitKey } from './waits.js'; // Get it when it's out
 import { PushStore, KINDS as PUSH_KINDS } from './push.js';
 import { Previews } from './previews.js';
 import { svg as qrSvg } from './qr.js';
@@ -369,6 +370,7 @@ const avatarOf = (id) => accounts.userById(id)?.avatar || null;
 const socialSight = (user) => ({ blind: accounts.isRestricted(user), hide: new Set([...accounts.restrictedIds(), ...accounts.privateTitleActivityIds()]) });
 const notes = new NotesStore(DATA_DIR, { fileDir: process.env.NOTES_FILES_DIR });
 const watchlist = new WatchlistStore(DATA_DIR);
+const waitStore = new WaitStore(path.join(DATA_DIR, '.lilin-waits.json')); // waits.js: "Get it when it's out"
 // Text in Notes images becomes search keywords. Uploads are read right away; older images catch up after startup.
 const notesOcr = new NotesOcr(notes);
 // Previews of shared notes: video/image copies Discord can show. Shared notes get theirs at startup too.
@@ -3027,6 +3029,69 @@ async function checkWatchlist() {
 setInterval(checkWatchlist, 10 * 60 * 1000).unref();
 setTimeout(checkWatchlist, 60 * 1000).unref();
 
+// ---- Get it when it's out (waits.js) ----
+// When a waited-for title is out: a film by its digital or disc date (watchlist.js filmOut), an episode by its air
+// date, a whole season by its first episode's. TMDB only, cached: no torrent search happens before this says out.
+async function waitRelease(w) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (w.type === 'movie') {
+    const rel = filmOut(dropStaleReleaseDates(await cachedTmdb(`/movie/${w.tmdbId}`, { append_to_response: 'release_dates' }, 6 * 3600 * 1000)), today);
+    return { out: rel.out, date: rel.expect || rel.date || null };
+  }
+  const season = await cachedTmdb(`/tv/${w.tmdbId}/season/${w.season}`, {}, 3 * 3600 * 1000);
+  const eps = (season?.episodes || []).filter((e) => (w.episode != null ? e.episode_number === w.episode : true));
+  const date = eps.map((e) => e.air_date).filter(Boolean).sort()[0] || null;
+  return { out: Boolean(date && date <= today), date };
+}
+// The meta a wait shows (title, poster) and, when it isn't out yet, its date.
+async function waitTitle(type, tmdbId) {
+  const d = await cachedTmdb(`/${type}/${tmdbId}`, {}, 3600 * 1000);
+  return watchMeta(type, d);
+}
+// Is any of these downloads still in qBittorrent? (A wait "coming" by one that left without landing waits again.)
+async function torrentsPresent(hashes) {
+  const list = await qbit(`/api/v2/torrents/info?hashes=${hashes.join('|')}`);
+  return list.length > 0;
+}
+let waitsBusy = false;
+async function checkWaits() {
+  if (waitsBusy || !tmdbOn() || !QBIT_URL) return;
+  waitsBusy = true;
+  try {
+    await runWaits(waitStore, {
+      user: (id) => accounts.userById(id), canDownload: mayAutoDownload,
+      release: waitRelease, download: finishedSmartJob, present: torrentsPresent,
+      notify: (w, msg) => notify([w.userId], 'mylist', { ...msg, tag: `wait-${w.id}` }),
+      changed: (userId) => { live.publish('waits', { audience: 'user', userId }); live.publish('waits', { audience: 'admin' }); },
+      log: (msg) => console.log(msg),
+    });
+  } catch (e) { console.log(`[waits] ${e.message || e}`); } finally { waitsBusy = false; }
+}
+setInterval(checkWaits, 5 * 60 * 1000).unref();
+setTimeout(checkWaits, 90 * 1000).unref();
+// Every Download that ends teaches the waits something (smart-download.js job.verdict): what it found is said up front
+// on the title page for the next few hours, and a dead pick's retry that found nothing healthy becomes a wait for the
+// person it was for (they asked for it; it isn't quietly dropped), with a notification that says so.
+smart.onJobDone((job, spec) => {
+  if (!job || !spec?.tmdbId || spec.upgrade || spec.lift || spec.forServer) return;
+  const one = spec.type === 'tv' && Array.isArray(spec.episodes) && spec.episodes.length === 1 ? spec.episodes[0] : null;
+  if (spec.type === 'tv' && spec.episodes?.length > 1) return; // a few episodes at once: no one thing to wait for
+  const target = { type: spec.type === 'tv' ? 'tv' : 'movie', tmdbId: spec.tmdbId, season: spec.season ?? null, episode: one };
+  if (['started', 'queued', 'have'].includes(job.outcome)) { waitStore.clearVerdict(target); return; }
+  if (job.outcome !== 'none' || !job.verdict) return;
+  waitStore.noteVerdict(target, job.verdict);
+  waitStore.save();
+  const user = spec.retry && spec.requester != null ? accounts.userById(spec.requester) : null;
+  if (!user || !mayAutoDownload(user) || job.verdict.reason === 'not-out' || waitStore.find(user.id, target)) return;
+  waitTitle(target.type, target.tmdbId).then((meta) => {
+    const w = waitStore.add(user.id, target, meta, { reason: 'stalled', auto: true, checked: true, note: job.message });
+    const what = target.type === 'tv' ? `${meta.title} S${String(target.season).padStart(2, '0')}${one != null ? `E${String(one).padStart(2, '0')}` : ''}` : meta.title;
+    console.log(`[waits] ${what}: its download died and nothing healthier is around; waiting for it for ${user.name || user.id}`);
+    notify([user.id], 'mylist', { title: `Nobody’s sharing ${what} right now`, body: 'Lilin is waiting for it and will tell you the moment it’s here.', url: '/#you/waiting', tag: `wait-${w.id}` });
+    live.publish('waits', { audience: 'user', userId: user.id });
+  }).catch((e) => console.warn(`[waits] ${e.message || e}`));
+});
+
 // ---- smart downloads (smart-download.js): what the job needs from the server ----
 // Space left for new downloads on the disk a film or show goes to: free space, minus what queued
 // downloads still have to write there, minus a reserve so the disk never fills up completely.
@@ -3826,6 +3891,7 @@ async function deadSwarm(t, hash, lineUpSince = 0) {
   if (partialStreams.activeHashes().has(hash)) return false;
   try { await removeDownloadWithFiles(t); } catch (e) { console.warn(`[swarm] couldn’t remove ${t.name}: ${e.message}`); return true; }
   if (saved) { savedPicks.delete(hash); savePicks(); }
+  for (const w of waitStore.wentDead(hash)) live.publish('waits', { audience: 'user', userId: w.userId }); // waits.js: waiting again
   let retried = smart.slowFound(hash); // never picked again for a day; reruns the Download when it's in memory
   const rerun = fromName || (fromDisk && fromDisk.body?.rerun !== false ? { user: accounts.userById(fromDisk.userId), body: fromDisk.body } : null);
   if (rerun) {
@@ -5684,6 +5750,13 @@ async function justAired(info) {
   const age = date ? (Date.now() - Date.parse(date)) / 86400000 : NaN;
   return age >= -1 && age <= NEW_EPISODE_DAYS ? show.id : null;
 }
+// Does a file that just landed fulfil this wait (waits.js)? Same show or film by name, and the season / episode.
+function arrivalFits(w, info) {
+  if (!info?.title || shows.showKey(info.title) !== shows.showKey(w.title)) return false;
+  if (w.type === 'movie') return info.season == null;
+  if (info.season !== w.season) return false;
+  return w.episode == null || (info.episode != null && w.episode >= info.episode && w.episode <= (info.episodeEnd ?? info.episode));
+}
 async function announceArrivals(hash, arrived, claimants) {
   for (const files of arrived.values()) for (const file of files) {
     if (pressureHistory.returned(accounts.mediaKey(file))) console.log('[disk-pressure] one download fetched again');
@@ -5702,6 +5775,16 @@ async function announceArrivals(hash, arrived, claimants) {
   for (const [userId, files] of arrived) {
     const infos = files.map(parseFile);
     const shown = new Set(infos.map((i) => (i.season != null ? shows.showKey(i.title) : `film:${i.title}`)));
+    // Something they were waiting for (waits.js): "it's here", opening it ready to play, instead of the usual line.
+    const waited = waitStore.arrived(userId, hash, (w) => infos.some((i) => arrivalFits(w, i)));
+    if (waited.length) {
+      for (const w of waited) {
+        notify([userId], 'mylist', { ...waitHere(w), tag: `wait-${w.id}` });
+        live.publish('waits', { audience: 'user', userId });
+      }
+      live.publish('waits', { audience: 'admin' });
+      continue;
+    }
     // From My list: the film it was waiting for, or the season a show on it starts with.
     const filmName = files.length === 1 && infos[0].season == null ? listName(userId, `film:${shows.showKey(infos[0].title)}`) : null;
     const showName = shown.size === 1 && infos[0].season != null && files.length > 1 ? listName(userId, `tv:${[...shown][0]}`) : null;
@@ -7833,6 +7916,69 @@ async function handleApi(req, res, url) {
     setImmediate(checkWatchlist);
     return sendJson(res, 200, { item: mine() });
   }
+  // ---- Get it when it's out (waits.js) ----
+  if (p === '/api/waits' && req.method === 'GET') {
+    const everyone = user.isOwner && url.searchParams.get('all') === '1';
+    const who = (id) => ({ id, name: accounts.userById(id)?.name || 'Someone' });
+    return sendJson(res, 200, {
+      waits: waitStore.list(user.id).map((w) => waitView(w)),
+      ...(everyone ? { everyone: waitStore.all().filter((w) => w.userId !== user.id).map((w) => waitView(w, who(w.userId))) } : {}),
+      canWait: mayAutoDownload(user),
+    });
+  }
+  if (p === '/api/waits/title' && req.method === 'GET') {
+    // A title page: your waits for it, and what Lilin last found for any part of it (said before anyone presses Play).
+    const type = url.searchParams.get('type') === 'tv' ? 'tv' : 'movie';
+    const tmdbId = Number(url.searchParams.get('tmdbId'));
+    if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) throw new HttpError(400, 'Which film or show?');
+    const prefix = `${type}:${tmdbId}`;
+    const verdicts = {};
+    for (const key of waitStore.verdicts.keys()) {
+      if (key !== prefix && !key.startsWith(`${prefix}:`)) continue;
+      const v = waitStore.verdictFor(key);
+      if (v) verdicts[key] = v;
+    }
+    // The title itself (a notification's link opens it from this) and, for a show, the next episode TMDB has dated.
+    const d = tmdbOn() ? await cachedTmdb(`/${type}/${tmdbId}`, {}, 3600 * 1000).catch(() => null) : null;
+    const nx = type === 'tv' ? d?.next_episode_to_air : null;
+    const t = d ? { type, id: tmdbId, ...watchMeta(type, d), date: (type === 'tv' ? d.first_air_date : d.release_date) || null } : null;
+    return sendJson(res, 200, { waits: waitStore.forTitle(user.id, type, tmdbId).map((w) => waitView(w)), verdicts, canWait: mayAutoDownload(user), t,
+      next: nx?.season_number >= 1 && nx.episode_number >= 1 ? { season: nx.season_number, episode: nx.episode_number, airDate: nx.air_date || null, name: nx.name || null } : null });
+  }
+  if (p === '/api/waits' && req.method === 'POST') {
+    // { type, tmdbId, season?, episode?, reason?, date?, checked? }: wait for a film, an episode or a whole season.
+    // checked: the Play or Download that just looked found nothing (its job's verdict is the reason).
+    const body = await readJson(req);
+    const type = body.type === 'tv' ? 'tv' : body.type === 'movie' ? 'movie' : null;
+    const tmdbId = Number(body.tmdbId);
+    if (!type || !Number.isSafeInteger(tmdbId) || tmdbId <= 0) throw new HttpError(400, 'Which film or show?');
+    const season = type === 'tv' ? Number(body.season) : null;
+    const episode = type === 'tv' && body.episode != null ? Number(body.episode) : null;
+    if (type === 'tv' && (!Number.isInteger(season) || season < 1 || season > 99)) throw new HttpError(400, 'Which season?');
+    if (episode != null && (!Number.isInteger(episode) || episode < 1 || episode > 5000)) throw new HttpError(400, 'Which episode?');
+    if (!mayAutoDownload(user)) throw new HttpError(403, 'Lilin can’t download for you, so it can’t get this when it’s out.');
+    if (!tmdbOn()) throw new HttpError(503, 'Waiting for a title needs TMDB. Add TMDB_TOKEN to .env and restart.');
+    const target = { type, tmdbId, season, episode };
+    const meta = await waitTitle(type, tmdbId);
+    // Not out yet is TMDB's to say (cheap); anything else is what the last look found, else "not found" and a look soon.
+    const rel = await waitRelease({ type, tmdbId, season, episode }).catch(() => null);
+    const known = waitStore.verdictFor(waitKey(target));
+    const asked = ['no-seeders', 'not-found', 'stalled'].includes(body.reason) ? body.reason : null;
+    const why = rel && !rel.out ? { reason: 'not-out', date: rel.date }
+      : { reason: asked || (known?.reason !== 'not-out' && known?.reason) || 'not-found', checked: body.checked === true || Boolean(known) };
+    const w = waitStore.add(user.id, target, meta, why);
+    const what = type === 'tv' ? `${meta.title} S${String(season).padStart(2, '0')}${episode != null ? `E${String(episode).padStart(2, '0')}` : ''}` : meta.title;
+    activity.record(req, 'wait', what, { quietMs: 10 * 60000 });
+    live.publish('waits', { audience: 'admin' });
+    return sendJson(res, 200, { wait: waitView(w) });
+  }
+  if ((m = p.match(/^\/api\/waits\/([a-f0-9]{10})\/cancel$/)) && req.method === 'POST') {
+    const w = waitStore.cancel(m[1], user);
+    if (!w) throw new HttpError(404, 'That wait is gone already.');
+    if (w.userId !== user.id) live.publish('waits', { audience: 'user', userId: w.userId });
+    live.publish('waits', { audience: 'admin' });
+    return sendJson(res, 200, { ok: true });
+  }
   if (p === '/api/watchlist/seen' && req.method === 'POST') {
     const tmdbId = Number((await readJson(req)).tmdbId);
     if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) throw new HttpError(400, 'Which show?');
@@ -9066,6 +9212,7 @@ async function handleRequest(req, res) {
         || /^\/api\/(house\/(report|boot|power|restore-continue)|screentime|agent\/notify)$/.test(url.pathname) || /^\/api\/clips\/[\w-]+\/(share|unshare|delete|trim|rename|favorite)$/.test(url.pathname)
         || /^\/api\/editor\/(projects(?:\/[a-f0-9]{12}(?:\/(?:delete|render|render\/cancel))?)?|audio(?:\/[a-f0-9]{12}\/delete)?|uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?)$/.test(url.pathname) // editor
         || /^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(url.pathname) // scout: the idea scout runner (token)
+        || /^\/api\/waits(?:\/[a-f0-9]{10}\/cancel)?$/.test(url.pathname) // Get it when it's out (waits.js)
         || url.pathname === '/api/me/username' // Account → Switch to a username
         || url.pathname === '/api/me/fx' // nightfall (src/nightfall.js)
         || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)

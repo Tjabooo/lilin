@@ -20,6 +20,7 @@ export const PLACES = [
   { id: 'you', route: 'you', syn: syn(['settings', 'preferences', 'me', 'my account'], ['inställningar', 'jag', 'mitt konto']) },
   { id: 'history', route: 'you/history', syn: syn(['diary', 'watched', 'what i watched', 'recently watched', 'watch history'], ['historik', 'dagbok', 'sett', 'vad jag sett', 'tittarhistorik']) },
   { id: 'ratings', route: 'you/ratings', syn: syn(['reviews', 'my reviews', 'stars', 'my ratings'], ['betyg', 'recensioner', 'mina recensioner', 'stjärnor']) },
+  { id: 'waiting', route: 'you/waiting', syn: syn(['get it when it’s out', 'not out yet', 'notify me', 'no seeders', 'nobody sharing', 'coming soon', 'waits'], ['hämta när den kommer ut', 'inte ute än', 'meddela mig', 'inga seeders', 'ingen delar', 'väntar på']) },
   { id: 'liked', route: 'you/liked', syn: syn(['likes', 'thumbs up', 'favourites', 'favorites'], ['gillat', 'gillade', 'tummen upp', 'favoriter']) },
   { id: 'activity', route: 'you/activity', syn: syn(['what happened', 'log', 'history of everyone'], ['aktivitet', 'logg', 'vad som hänt']) },
   { id: 'house-activity', route: 'house/activity', syn: syn(['what happened', 'log', 'history of everyone'], ['aktivitet', 'logg', 'vad som hänt']) },

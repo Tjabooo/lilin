@@ -94,12 +94,13 @@ test('a place is only offered to people who may open it', () => {
 test('You pages per role keep today’s rules', () => {
   const pages = (role) => pagesOf('you', ROLES[role].me, ROLES[role].status).map((id) => ROUTES[id].sub);
   const watching = ['history', 'ratings', 'liked'];
+  assert.deepEqual(pages('memberDl'), [...watching, 'waiting', 'friends', 'moments', 'invite', 'account', 'privacy', 'look', 'watching', 'taste', 'devices', 'download-settings', 'ideas'], 'Play can fetch: Waiting for');
   assert.deepEqual(pages('home'), [...watching, 'moments', 'account', 'privacy', 'look', 'watching', 'taste', 'devices', 'download-settings', 'ideas']);
   assert.deepEqual(pages('member'), [...watching, 'friends', 'moments', 'invite', 'account', 'privacy', 'look', 'watching', 'taste', 'devices', 'ideas']);
   assert.deepEqual(pages('memberAct'), [...watching, 'friends', 'moments', 'activity', 'pulse', 'invite', 'account', 'privacy', 'look', 'watching', 'taste', 'devices', 'ideas']);
   assert.deepEqual(pages('memberInv'), [...watching, 'friends', 'moments', 'invite', 'account', 'privacy', 'look', 'watching', 'taste', 'devices', 'ideas']);
   assert.deepEqual(pages('restricted'), ['history', 'liked', 'moments', 'account', 'privacy', 'look', 'watching', 'taste', 'devices', 'ideas']);
-  assert.deepEqual(pages('owner'), [...watching, 'friends', 'moments', 'invite', 'account', 'privacy', 'look', 'watching', 'taste', 'history-cleanup', 'devices', 'download-settings']);
+  assert.deepEqual(pages('owner'), [...watching, 'waiting', 'friends', 'moments', 'invite', 'account', 'privacy', 'look', 'watching', 'taste', 'history-cleanup', 'devices', 'download-settings']);
   assert.deepEqual(pagesOf('house', ROLES.owner.me, ROLES.owner.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'pulse', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
   assert.deepEqual(pagesOf('house', ROLES.ownerNotes.me, ROLES.ownerNotes.status).map((id) => ROUTES[id].sub), ['machines', 'downloads', 'activity', 'pulse', 'notes', 'clips', 'editor', 'people', 'storage', 'ideas', 'rules', 'screen-time']);
 });

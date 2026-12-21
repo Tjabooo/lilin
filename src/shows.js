@@ -339,6 +339,7 @@ export async function seasonEpisodes(title, year, season, tmdb) {
       episode: e.episode_number,
       name: e.name || null,
       aired: Boolean(e.air_date) && e.air_date <= today,
+      airDate: e.air_date || null,
     })),
   };
 }
