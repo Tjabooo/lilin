@@ -579,10 +579,10 @@ function enhanceEpisodes(sheet) {
   if (list._phKey === key) return;
   list._phKey = key;
   const airsPrefix = T('Airs {0}', '').trim();
-  let next = null, soon = null;
+  let next = null, soon = null, digits = 2;
   eps.forEach((ep) => {
     const n = ep.getAttribute('data-episode');
-    if (n && /^\d+$/.test(n)) ep.dataset.phN = pad2(n); else delete ep.dataset.phN;
+    if (n && /^\d+$/.test(n)) { ep.dataset.phN = pad2(n); digits = Math.max(digits, ep.dataset.phN.length); } else delete ep.dataset.phN;
     // "1. Pilot": the number is in the column now; keep it for screen readers only
     const tt = $('.ep-title', ep), first = tt?.firstChild;
     if (n && first?.nodeType === 3 && first.data.startsWith(`${n}. `)) { first.data = first.data.slice(n.length + 2); tt.prepend(el('span', 'ph-sr', `${n}. `)); }
@@ -594,6 +594,7 @@ function enhanceEpisodes(sheet) {
     if (!next && !watched && !upcoming && (ep.classList.contains('is-mine') || ep.classList.contains('is-here') || $('.poster-progress', ep))) next = ep;
     if (!soon && upcoming) soon = ep;
   });
+  list.style.setProperty('--ph-n-d', digits); // the number column fits the widest number (phase.css .ep)
   // the next one: the episode in progress, else the first unwatched after a watched one
   const inProgress = eps.find((e) => !e.classList.contains('is-watched') && $('.poster-progress i', e));
   next = inProgress || eps.find((e, i) => !e.classList.contains('is-watched') && !e._phSoon && (i === 0 || eps[i - 1].classList.contains('is-watched'))) || null;

@@ -630,7 +630,8 @@ html.ph-hidden .ph-loader .ph-lw > span { animation-play-state: paused; }
 .play-btn, .btn-primary { box-shadow: none; }
 
 /* episodes: big condensed numbers (A6 roll call), watched dim, the next one in your colour */
-.ep { position: relative; grid-template-columns: 44px clamp(112px, 28vw, 200px) minmax(0, 1fr) auto; padding: 12px 0; border-radius: 0;
+/* --ph-n-d: digits in the list's widest number (phase.js), so 3-4 digit episodes (One Piece 1156) don't run under the picture */
+.ep { position: relative; grid-template-columns: calc(var(--ph-n-d, 2) * 15.5px + 13px) clamp(112px, 28vw, 200px) minmax(0, 1fr) auto; padding: 12px 0; border-radius: 0;
   border-top: 1px solid var(--hairline); }
 .ep::before { content: attr(data-ph-n); align-self: start; padding-top: 2px; font: 800 34px/.8 var(--display); font-variation-settings: "opsz" 96;
   font-variant-numeric: tabular-nums; color: var(--text-3); transform: scaleX(.78); transform-origin: 0 0; letter-spacing: -.01em; }
@@ -1970,7 +1971,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   .ep:not(.skeleton) > .row-more { grid-column: -2 / -1; grid-row: 1 / span 2; align-self: start; }
   .ep > .row-more > summary { --face: 34px; }
   .ep > .row-more > summary > .row-more-btn { width: 34px; height: 34px; }
-  .ep:not(.skeleton) { grid-template-columns: 32px clamp(104px, 28vw, 200px) minmax(0, 1fr) auto; column-gap: 12px; padding-bottom: 6px; }
+  .ep:not(.skeleton) { grid-template-columns: calc(var(--ph-n-d, 2) * 12.5px + 7px) clamp(104px, 28vw, 200px) minmax(0, 1fr) auto; column-gap: 12px; padding-bottom: 6px; }
   .ep::before { font-size: 27px; }
   .ep-credits .md-list { grid-template-columns: max-content minmax(0, 1fr); }
 }
