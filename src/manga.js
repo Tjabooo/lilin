@@ -1,4 +1,4 @@
-import { guarded } from './provider-health.js';
+import { guarded, failureLog } from './provider-health.js';
 // Read: manga, manhwa and manhua (the Read tab, public/manga.js). Lilin draws everything and keeps who read what;
 // Suwayomi-Server (https://github.com/Suwayomi/Suwayomi-Server, the Mihon/Tachiyomi extensions as a server) does
 // the fetching: sources, series, chapters, page images and downloads. MANGA_URL points at it (docs/manga.md).
@@ -207,7 +207,10 @@ function headers(extra = {}) {
   return h;
 }
 
-async function gql(query, variables = {}, { timeout = 25000 } = {}) {
+// source: the comic source a request goes to, when it's known: its repeated errors are counted instead of logged each
+// time (MangaFire has been broken upstream since 2026-12-17 and filled the log with the same stack trace).
+const sourceLog = failureLog({ log: (line) => console.warn(`[manga] ${line}`) });
+async function gql(query, variables = {}, { timeout = 25000, source = null } = {}) {
   let r;
   try {
     r = await fetch(`${baseUrl()}/api/graphql`, {
@@ -225,7 +228,8 @@ async function gql(query, variables = {}, { timeout = 25000 } = {}) {
   if (r.ok && body.errors?.length && body.errors.every(gone)) return Object.fromEntries(body.errors.map((e) => [e.path[0], null]));
   if (!r.ok || body.errors?.length) {
     const msg = String(body.errors?.[0]?.message || `HTTP ${r.status}`);
-    console.warn(`[manga] ${msg.slice(0, 300)}`);
+    if (source) sourceLog.failed(source, msg);
+    else console.warn(`[manga] ${msg.slice(0, 300)}`);
     const issue = fail(502, /cloudflare|403|captcha/i.test(msg) ? 'The source is blocking requests right now. Try another source.' : 'The manga source couldn’t be reached.');
     if (/java\/util\/Object|NoSuchMethod|NoClassDefFound/i.test(msg)) issue.providerReason = 'incompatible';
     else if (/429/.test(msg)) issue.providerReason = 'limited';
@@ -233,6 +237,7 @@ async function gql(query, variables = {}, { timeout = 25000 } = {}) {
     else if (/404/.test(msg)) issue.providerReason = 'missing';
     throw issue;
   }
+  if (source) sourceLog.worked(source);
   return body.data;
 }
 
@@ -284,7 +289,7 @@ export async function listing(sourceId, type, page = 1, query = '') {
   const load = () => guarded('comic-' + label, async () => {
     const d = await gql(`mutation($s: LongString!, $t: FetchSourceMangaType!, $p: Int!, $q: String) {
       fetchSourceManga(input: { source: $s, type: $t, page: $p, query: $q }) { hasNextPage mangas { ${CARD} } } }`,
-    { s: String(sourceId), t: type, p: page, q: query || null });
+    { s: String(sourceId), t: type, p: page, q: query || null }, { source: label });
     const data = { items: d.fetchSourceManga.mangas, hasNext: d.fetchSourceManga.hasNextPage };
     lists.set(key, { at: Date.now(), data });
     if (lists.size > 400) lists.delete(lists.keys().next().value);
