@@ -1,4 +1,17 @@
 {
+  "2026-12-22-airplane": {
+    "title": "Titta i flygplansläge",
+    "items": {
+      "Watch without internet, inside Lilin": {
+        "title": "Titta utan internet, inne i Lilin",
+        "text": "Ska du ut och flyga? Öppna ett avsnitt eller en film, välj Ladda ner till telefonen och sedan ”Gör en kopia i 1080p” under Titta i Lilin utan internet. Den sparas inne i Lilin, och när du öppnar Lilin utan uppkoppling ligger den där, med undertexter och med din plats sparad på den enheten. Ha Lilin öppet och skärmen på medan den sparas, och på iPhone använder du Lilin från hemskärmen. Det är en beta, så öppna det du sparat en gång i flygplansläge innan du åker."
+      },
+      "Films already on Lilin go to your phone or TV": {
+        "title": "Filmer som redan finns på Lilin kan till telefonen eller TV:n",
+        "text": "En film som någon annan har lagt in på Lilin har nu Till telefonen i ⋯-menyn och Spela på TV bredvid Spela, precis som filmerna i ditt eget bibliotek."
+      }
+    }
+  },
   "2026-12-21-player": {
     "title": "Titta",
     "items": {
@@ -13,6 +26,10 @@
       "Fewer slow starts": {
         "title": "Färre långsamma starter",
         "text": "När du trycker Spela på något som Lilin först måste hämta kunde en enda långsam källa hålla upp början medan resten av filmen strömmade in. Nu hämtar Lilin början för sig först, så de långa väntetiderna bör bli ovanligare."
+      },
+      "The next episodes keep coming": {
+        "title": "Nästa avsnitt fortsätter att komma",
+        "text": "Medan du tittar på en serie hämtar Lilin de närmaste avsnitten, även in i nästa säsong. Om ett avsnitt inte går att hitta direkt fortsätter Lilin nu att leta. Veckoavsnitt och nya säsonger av en serie du tittar på kommer när de sänds, även om du inte följer den. Om du ser en anime dubbad och ett avsnitt saknar dubbning får du originalet med undertexter i stället för ingenting."
       },
       "Resume backs up a moment": {
         "title": "Fortsätt backar en liten bit",
@@ -5357,7 +5374,7 @@
       }
     }
   },
-  "2026-12-21-waits": {
+  "2026-12-22-waits": {
     "title": "Hämta den när den kommer",
     "items": {
       "Get it when it’s out": {
@@ -5366,7 +5383,7 @@
       }
     }
   },
-  "2026-12-21-something-off": {
+  "2026-12-22-something-off": {
     "title": "Något som strular?",
     "items": {
       "Something off?": {
@@ -5375,7 +5392,7 @@
       }
     }
   },
-  "2026-12-21-search": {
+  "2026-12-22-search": {
     "title": "Sök",
     "items": {
       "Search forgives typos": {

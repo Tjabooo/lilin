@@ -37,6 +37,9 @@ export const QUALITIES = {
   // Only offered when the file's subtitles sit beside it (anime MP4s): the full picture with them drawn in, since
   // a phone's own player never picks up a loose .srt (ebi 2026-12-14).
   full: { label: 'Full', height: 1080, video: 5000, max: 8000, audio: 160, note: 'Full picture, subtitles drawn in', onlySubsOutside: true },
+  // Keep in Lilin (public/keep.js): asked for by name, never in the normal list. Full's picture in HEVC at
+  // about 60% of the bytes, for devices that say they decode it; the others get Full (H.264).
+  hevc: { label: '1080p HEVC', height: 1080, video: 3000, max: 5000, audio: 160, codec: 'hevc', note: '1080p, kept in Lilin', keepOnly: true },
 };
 export const validQuality = (q) => Object.hasOwn(QUALITIES, String(q));
 
@@ -126,11 +129,21 @@ export function travelArgs({ input, output, info, quality, encoder = 'x264', ton
   soft.forEach((_, i) => args.push('-map', `${i + 1}:0`));
   const vf = videoFilter(video, quality, { tonemap }) + (burn ? `,${burnFilter(burn.path)}` : '');
   args.push('-map_metadata', '-1', '-map_chapters', '0', '-vf', vf);
-  args.push(...(encoder === 'nvenc'
-    ? ['-c:v', 'h264_nvenc', '-preset', 'p6', '-tune', 'hq', '-rc', 'vbr', '-b:v', `${q.video}k`, '-maxrate', `${q.max}k`,
-      '-bufsize', `${q.max * 2}k`, '-spatial-aq', '1', '-temporal-aq', '1', '-rc-lookahead', '32']
-    : ['-c:v', 'libx264', '-preset', 'faster', '-crf', quality === 'small' ? '25' : '23', '-maxrate', `${q.max}k`, '-bufsize', `${q.max * 2}k`]),
-  '-profile:v', 'high', '-g', '240', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709');
+  // hvc1: Apple's players refuse HEVC under ffmpeg's own tag (hev1).
+  if (q.codec === 'hevc') {
+    args.push(...(encoder === 'nvenc'
+      ? ['-c:v', 'hevc_nvenc', '-preset', 'p6', '-tune', 'hq', '-rc', 'vbr', '-b:v', `${q.video}k`, '-maxrate', `${q.max}k`,
+        '-bufsize', `${q.max * 2}k`, '-spatial-aq', '1', '-rc-lookahead', '32']
+      : ['-c:v', 'libx265', '-preset', 'veryfast', '-crf', '24', '-maxrate', `${q.max}k`, '-bufsize', `${q.max * 2}k`, '-x265-params', 'log-level=error']),
+    '-tag:v', 'hvc1', '-profile:v', 'main');
+  } else {
+    args.push(...(encoder === 'nvenc'
+      ? ['-c:v', 'h264_nvenc', '-preset', 'p6', '-tune', 'hq', '-rc', 'vbr', '-b:v', `${q.video}k`, '-maxrate', `${q.max}k`,
+        '-bufsize', `${q.max * 2}k`, '-spatial-aq', '1', '-temporal-aq', '1', '-rc-lookahead', '32']
+      : ['-c:v', 'libx264', '-preset', 'faster', '-crf', quality === 'small' ? '25' : '23', '-maxrate', `${q.max}k`, '-bufsize', `${q.max * 2}k`]),
+    '-profile:v', 'high');
+  }
+  args.push('-g', '240', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709');
   audios.forEach((a, i) => {
     args.push(`-c:a:${i}`, 'aac', `-b:a:${i}`, `${q.audio}k`, `-ac:a:${i}`, '2', `-metadata:s:a:${i}`, `language=${a.tags?.language || 'und'}`,
       `-disposition:a:${i}`, i === 0 ? 'default' : '0');
@@ -273,7 +286,7 @@ export class TravelStore {
     dub = dub && dubAvailable;
     const duration = Number(info?.format?.duration) || null;
     const audio = pickAudio(info?.streams).length || 1;
-    const qualities = Object.entries(QUALITIES).filter(([, q]) => subsOutside || !q.onlySubsOutside).map(([quality, q]) => {
+    const qualities = Object.entries(QUALITIES).filter(([, q]) => !q.keepOnly && (subsOutside || !q.onlySubsOutside)).map(([quality, q]) => {
       const key = TravelStore.keyFor(source, quality, dub);
       return { quality, label: q.label, height: q.height, note: q.note, estimate: estimateBytes(duration, quality, audio), key, ...this.copyState(key) };
     });

@@ -119,6 +119,12 @@ export function createTimePlanUi(ui) {
     }
 
     const labels = { 20: T('{0} min', 20), 45: T('{0} min', 45), 90: T('1½ h'), 150: T('2½ h+'), bed: T('Bedtime') };
+    // Narrow phones: the chooser scrolls in itself, so keep the chosen length in view (also once it first gets a size).
+    function showChosen() {
+      const on = chooser.querySelector('[aria-pressed="true"]');
+      if (on && chooser.clientWidth) chooser.scrollLeft = Math.max(0, on.offsetLeft + on.offsetWidth + 4 - chooser.clientWidth);
+    }
+    if (globalThis.ResizeObserver) new ResizeObserver(showChosen).observe(chooser);
     function paint(d) {
       const { choice, minutes, bedMinutes } = d.budget;
       heading.textContent = headingFor(choice);
@@ -135,6 +141,7 @@ export function createTimePlanUi(ui) {
       note.hidden = !note.textContent;
       if (edit) editNote();
       list.dispatchEvent(new Event('scroll')); // the arrows and edge fades follow the new cards
+      showChosen();
     }
     async function pick(v) {
       remember(v === 'bed' ? 'bed' : Number(v));

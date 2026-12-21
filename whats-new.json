@@ -1,7 +1,7 @@
 [
 {
-  "id": "2026-12-21-waits",
-  "date": "2026-12-21",
+  "id": "2026-12-22-waits",
+  "date": "2026-12-22",
   "title": "Get it when it’s out",
   "items": [
     {
@@ -12,8 +12,8 @@
   ]
 },
 {
-  "id": "2026-12-21-something-off",
-  "date": "2026-12-21",
+  "id": "2026-12-22-something-off",
+  "date": "2026-12-22",
   "title": "Something off?",
   "items": [
     {
@@ -24,8 +24,8 @@
   ]
 },
 {
-  "id": "2026-12-21-search",
-  "date": "2026-12-21",
+  "id": "2026-12-22-search",
+  "date": "2026-12-22",
   "title": "Search",
   "items": [
     {
@@ -37,6 +37,24 @@
       "kind": "new",
       "title": "Search straight to an episode",
       "text": "Type a show with an episode, like “Bleach season 2 episode 45”, “initial d s3e8” or “true detective 1x03”, and search offers to play that episode directly."
+    }
+  ]
+},
+{
+  "id": "2026-12-22-airplane",
+  "push": false,
+  "date": "2026-12-22",
+  "title": "Watch in airplane mode",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Watch without internet, inside Lilin",
+      "text": "Going on a flight? Open an episode or film, choose Download to phone and then “Make a 1080p copy” under Watch in Lilin without internet. It’s saved inside Lilin, and when you open Lilin with no connection it’s right there, with subtitles and your place kept on that device. Keep Lilin open and the screen on while it saves, and on iPhone use Lilin from the Home Screen. It’s a beta, so open what you saved once in airplane mode before you leave."
+    },
+    {
+      "kind": "fix",
+      "title": "Films already on Lilin go to your phone or TV",
+      "text": "A film someone else brought to Lilin now has To phone in its ⋯ menu and Play on TV beside Play, the same as films in your own library."
     }
   ]
 },
@@ -60,6 +78,11 @@
       "kind": "improved",
       "title": "Fewer slow starts",
       "text": "When you press Play on something Lilin has to fetch first, one slow source could hold up the opening while the rest of the film poured in. Lilin now fetches the opening on its own first, so the long waits should be rarer."
+    },
+    {
+      "kind": "improved",
+      "title": "The next episodes keep coming",
+      "text": "While you watch a show, Lilin fetches the next few episodes, into the next season too. If one can’t be found right away, Lilin now keeps looking. Weekly episodes and new seasons of a show you’re watching arrive when they air, even if you don’t follow it. If you watch an anime dubbed and an episode has no dub, you get the original with subtitles instead of nothing."
     },
     {
       "kind": "improved",

@@ -67,6 +67,9 @@
     .kept ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
     .kept h3 { font-size: 15px; font-weight: 700; margin: 0 0 10px; color: var(--paper); }
     .kept li button { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--curtain); border: 1px solid var(--line); color: var(--paper); }
+    .kept li a { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 12px; background: var(--curtain); border: 1px solid var(--line); color: var(--paper); text-decoration: none; }
+    .kept li a::before { content: ''; flex: none; border: solid transparent; border-width: 7px 0 7px 12px; border-left-color: var(--bulb); }
+    .kept li a:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
     .kept li img { width: 36px; height: 52px; object-fit: cover; border-radius: 4px; flex: none; background: var(--seat); }
     .kept li span { display: grid; gap: 2px; min-width: 0; }
     .kept li small { color: var(--dust); font-weight: 600; font-size: 13px; }
@@ -276,7 +279,8 @@
         : { kept: 'Kept on this device', back: 'Back', prev: 'Previous', next: 'Next', nextCh: 'Next chapter', part: 'Part', ch: 'chapters', ch1: 'chapter', book: 'Book', books: 'Books', book1: 'book', booksN: 'books', comics: 'Comics', pages: 'pages' };
       const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
       const books = read('lilin:offline:books'), comics = read('lilin:offline:comics');
-      if ((!Object.keys(books).length && !Object.keys(comics).length) || !('caches' in window)) return;
+      const videos = Object.entries(read('lilin:offline:videos')).filter(([, v]) => v.done).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+      if ((!Object.keys(books).length && !Object.keys(comics).length && !videos.length) || !('caches' in window)) return;
       const nf = new Intl.NumberFormat(sv ? 'sv-SE' : undefined, { maximumFractionDigits: 1 });
       const size = (b) => (b >= 1e9 ? `${nf.format(b / 1e9)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
       const chs = (n) => `${n} ${n === 1 ? L.ch1 : L.ch}`;
@@ -312,7 +316,11 @@
       const bookSec = bookItems.length && el('section', { className: 'kept-sec' }, el('h3', { textContent: L.books }),
         el('ul', {}, ...bookItems.map((it) => el('li', {}, el('button', { type: 'button', onclick: () => open(it) },
           it.cover ? el('img', { src: it.cover, alt: '', onerror() { this.style.visibility = 'hidden'; } }) : null, el('span', {}, el('b', { textContent: it.title || '' }), el('small', { textContent: it.sub || '' })))))));
-      $('kept-list').append(...[comicSec, bookSec].filter(Boolean));
+      // Videos kept in Lilin (keep.js): kept.html plays them, since this page reloads itself whenever Lilin answers.
+      const videoSec = videos.length && el('section', { className: 'kept-sec' }, el('h3', { textContent: sv ? 'Videor' : 'Videos' }),
+        el('ul', {}, ...videos.map(([key, v]) => el('li', {}, el('a', { href: `/kept.html#${key}` },
+          el('span', {}, el('b', { textContent: v.title || '' }), el('small', { textContent: [v.duration ? `${Math.max(1, Math.round(v.duration / 60))} min` : '', size(v.size || 0)].filter(Boolean).join(' · ') })))))));
+      $('kept-list').append(...[videoSec, comicSec, bookSec].filter(Boolean));
       $('kept').hidden = false;
       const rd = $('rd');
       const get = async (url) => { const r = await caches.match(url, { cacheName: 'lilin-reading-v1' }); if (!r) throw new Error('missing'); return r.json(); };

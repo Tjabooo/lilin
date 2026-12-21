@@ -4,10 +4,11 @@
 // offline.html instead of a browser or Cloudflare error. That page works out which of those it is and
 // reloads once Lilin answers. Page loads always go to the network first and nothing else is cached,
 // so updates still arrive right away.
-// Bump OFFLINE_CACHE when offline.html changes: a changed sw.js makes browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v5';
+// Bump OFFLINE_CACHE when offline.html or kept.html changes: a changed sw.js makes browsers fetch the new copy.
+const OFFLINE_CACHE = 'lilin-offline-v7';
 const OFFLINE_URL = '/offline.html';
-const OFFLINE_ASSETS = [OFFLINE_URL, '/fonts/bricolage-grotesque-latin.woff2'];
+const KEPT_URL = '/kept.html';
+const OFFLINE_ASSETS = [OFFLINE_URL, KEPT_URL, '/fonts/bricolage-grotesque-latin.woff2'];
 // What a page load gets when the server is unreachable or stopped: gateway errors and Cloudflare's 52x/530.
 const DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
 
@@ -46,6 +47,32 @@ async function readingFetch(req) {
   }
 }
 
+// Videos kept on this device (keep.js saves them, kept.html plays them). The page comes from the stored copy first:
+// it needs nothing from the server, and on a plane's Wi-Fi a page load can hang instead of failing.
+async function keptPage(event) {
+  const kept = await caches.match(KEPT_URL, { cacheName: OFFLINE_CACHE });
+  if (!kept) return pageLoad(event);
+  event.waitUntil(Promise.resolve(event.preloadResponse).catch(() => {}));
+  return kept;
+}
+// kept.html's second way to a video, for a browser that won't play the stored file directly: answered here, in ranges.
+const KEPT_VIDEO = /^\/kept\/([a-f0-9]{24})\.mp4$/;
+async function keptVideo(req, key) {
+  try {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('kept-videos');
+    const file = await (await dir.getFileHandle(`${key}.mp4`)).getFile();
+    const head = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+    const range = req.headers.get('range');
+    if (!range) return new Response(file, { status: 200, headers: { ...head, 'Content-Length': String(file.size) } });
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    const start = m?.[1] ? Number(m[1]) : Math.max(0, file.size - Number(m?.[2] || 0));
+    const end = m?.[1] && m[2] ? Math.min(Number(m[2]), file.size - 1) : file.size - 1;
+    if (!m || start > end) return new Response(null, { status: 416, headers: { ...head, 'Content-Range': `bytes */${file.size}` } });
+    return new Response(file.slice(start, end + 1), { status: 206,
+      headers: { ...head, 'Content-Range': `bytes ${start}-${end}/${file.size}`, 'Content-Length': String(end - start + 1) } });
+  } catch { return new Response(null, { status: 404 }); }
+}
+
 async function offlinePage() {
   return caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE });
 }
@@ -68,11 +95,14 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (req.mode === 'navigate') {
-    event.respondWith(pageLoad(event));
+  const video = KEPT_VIDEO.exec(url.pathname);
+  if (video) {
+    event.respondWith(keptVideo(req, video[1]));
+  } else if (req.mode === 'navigate') {
+    event.respondWith(url.pathname === KEPT_URL ? keptPage(event) : pageLoad(event));
   } else if (READING.test(url.pathname)) {
     event.respondWith(readingFetch(req));
-  } else if (OFFLINE_ASSETS.includes(url.pathname) && url.pathname !== OFFLINE_URL) {
+  } else if (OFFLINE_ASSETS.includes(url.pathname) && url.pathname !== OFFLINE_URL && url.pathname !== KEPT_URL) {
     // The offline page's font: from the network as usual, from the stored copy when the server is gone.
     event.respondWith(fetch(req).then((res) => (DOWN.has(res.status) ? Promise.reject(res) : res))
       .catch(async (res) => (await caches.match(url.pathname, { cacheName: OFFLINE_CACHE })) || (res instanceof Response ? res : Response.error())));

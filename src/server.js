@@ -179,6 +179,7 @@ import { APP_DIR, DATA_DIR, CACHE_DIR, PUBLIC_DIR, dataDirProblem, ensureDataDir
 import * as preview from './preview.js';
 import { pickBackdrop } from './backdrop.js';
 import { createComingSoon } from './coming-soon.js'; // comingsoon: Discover's Coming soon row and page
+import { KeepAhead, WATCHING_DAYS } from './keep-ahead.js'; // the next episodes of what someone watches, until they're here
 import { createNewEpisodes } from './new-episodes.js'; // New episodes this week: shows that just aired one
 import { writeStateFile } from './state-file.js';
 import * as nightfall from './nightfall.js'; // nightfall: a one-off scene in one account's player
@@ -285,7 +286,7 @@ const PICKS_RESERVE = 300 * 1024 ** 3; // the media drive always keeps this much
 const TV_PICK_TAG = 'lilin-tv';
 const FRESH_DAYS = 14;                 // the Fresh channel: picks, plus anything that arrived this recently
 activity.initActivity({ dataDir: DATA_DIR, nameForUser: accounts.displayNameFor, avatarForUser: accounts.avatarForEmail, idForUser: accounts.idForEmail,
-  endingsFor: (exits) => pulse.endingsFor(exits) }); // pulse: exits after a rough sitting say it lagged
+  watchesFor: (lines, opts) => pulse.watchesFor(lines, opts) }); // pulse: how each watch went, and which stops weren't one
 dubGraft.init({ dataDir: DATA_DIR });
 accounts.initAccounts({ dataDir: DATA_DIR, adminEmails: activity.adminEmails(), mediaDir: MEDIA_DIR,
   notesEmails: String(process.env.NOTES_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean),
@@ -2860,43 +2861,66 @@ function watchMeta(type, d) {
 }
 // Keep ahead: watching an episode queues the next KEEP_AHEAD ones (into the next season too) in the background,
 // so a show started with Play now doesn't stop after each episode (from two minutes in: sampling one doesn't count). Episodes already here, on the server or
-// downloading are left alone by the season job (haveEpisodes); an anime goes by this person's dub choice.
+// downloading are left alone by the season job (haveEpisodes); an anime goes by this person's dub choice. What isn't
+// found, or isn't out yet, is asked for again later: src/keep-ahead.js.
 const KEEP_AHEAD = Math.max(0, Math.min(5, Number(process.env.KEEP_AHEAD_EPISODES ?? 2) || 0));
 // Part of a pack (smart-download.js window): a whole season asked for brings this many episodes (the one they're up
 // to and the next ones); 0 = the whole season, as before.
 const SEASON_WINDOW = Math.max(0, Math.min(20, Number(process.env.SEASON_WINDOW_EPISODES ?? 0) || 0));
-const KEEP_AHEAD_AGAIN_MS = 6 * 3600 * 1000;
-const keptAhead = new Map(); // "user:tv:id:SxE" -> when it was last asked
+const AHEAD_FILE = path.join(DATA_DIR, '.lilin-keep-ahead.json');
+const aheadId = (rec) => Number(rec.key.slice(3));
+const aheadShow = (rec) => cachedTmdb(`/tv/${aheadId(rec)}`, {}, 6 * 3600 * 1000);
+const aheadUser = (rec) => { const u = accounts.userById(rec.userId); if (!mayAutoDownload(u)) throw new Error('may not download'); return u; };
+const aheadCtx = (rec) => anime.contextFor('tv', aheadId(rec));
+const aheadSeeded = fs.existsSync(AHEAD_FILE);
+const ahead = new KeepAhead({
+  count: KEEP_AHEAD,
+  load: () => { try { return JSON.parse(fs.readFileSync(AHEAD_FILE, 'utf8')); } catch { return {}; } },
+  // (A process on its way out after an update leaves the file to the new one.)
+  save: (all) => { if (lifecycle.isDraining()) return; try { writeStateFile(AHEAD_FILE, JSON.stringify(all)); } catch (e) { console.warn(`[keep-ahead] ${e.message}`); } },
+  log: (line) => console.log(`[keep-ahead] ${line}`),
+  next: async (rec) => {
+    const details = await aheadShow(rec);
+    const counts = Object.fromEntries((details.seasons || []).map((x) => [x.season_number, x.episode_count]));
+    return { name: details.name, episodes: season.episodesAfter({ season: rec.season, episode: rec.episode, episodeEnd: rec.end, n: KEEP_AHEAD, counts, ctx: aheadCtx(rec) }) };
+  },
+  packs: async (rec, next) => packsAhead(aheadUser(rec), await aheadShow(rec), aheadId(rec), aheadCtx(rec), rec.season, Math.max(rec.episode, rec.end || 0), [...new Set(next.episodes.map((x) => x.season))]),
+  dub: async (rec) => wantsDub(aheadUser(rec), (await aheadShow(rec)).name),
+  aired: async (rec, n) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const d = await cachedTmdb(`/tv/${aheadId(rec)}/season/${n}`, { append_to_response: 'credits' }, 6 * 3600 * 1000).catch((e) => { if (e.resourceMissing) return { episodes: [] }; throw e; });
+    return new Set((d.episodes || []).filter((e) => e.air_date && e.air_date <= today).map((e) => e.episode_number));
+  },
+  have: async (rec, n, { dub }) => haveEpisodes(shows.showKey((await aheadShow(rec)).name || ''), n, aheadUser(rec), aheadCtx(rec), { dub, tmdbId: aheadId(rec) }),
+  fetch: async (rec, n, episodes, { dub }) => {
+    const user = aheadUser(rec);
+    const prefer = await seasonQuality(user, (await aheadShow(rec)).name, aheadId(rec), rec.season, rec.episode).catch(() => null);
+    const companion = dub ? { dub: true, dubCompanion: true } : (await ahead.deps.dub(rec)) ? { dubCompanion: true } : {};
+    const { id } = await startSmartFor(user, { type: 'tv', tmdbId: aheadId(rec), season: n, episodes, ...(prefer ? { prefer } : {}), ...companion }, { background: true, onAdded: addFollowUp });
+    return smartJobEnd(id);
+  },
+  // Taken off Continue watching since, or not allowed to download any more: left alone.
+  hiddenAt: (rec) => (mayAutoDownload(accounts.userById(rec.userId)) ? accounts.continueHiddenOf(rec.userId)?.[rec.key] ?? -1 : Infinity),
+});
+if (KEEP_AHEAD) {
+  setTimeout(() => {
+    if (aheadSeeded) return;
+    // The first start with this list: who is in the middle of what, for the episodes still to air.
+    ahead.seed(accounts.database().prepare(`SELECT user_id AS userId, title_key AS key, season, episode, MAX(last_at) AS at FROM watch_log
+      WHERE title_key LIKE 'tv:%' AND season > 0 AND episode > 0 AND shuffled = 0 AND seconds >= 120 AND last_at >= ? GROUP BY user_id, title_key`).all(Date.now() - WATCHING_DAYS * 24 * 3600 * 1000));
+  }, 60_000).unref();
+  let sweeping = false;
+  setInterval(() => {
+    if (sweeping || !QBIT_URL) return;
+    sweeping = true;
+    ahead.sweep().catch((e) => console.warn(`[keep-ahead] ${e.message}`)).finally(() => { sweeping = false; });
+  }, 5 * 60_000).unref();
+}
 async function keepAhead(user, about) {
   if (!KEEP_AHEAD || !mayAutoDownload(user)) return;
-  const show = /^tv:(\d+)$/.exec(String(about?.titleKey || ''));
   const seasonNo = Number(about?.season), episode = Number(about?.episode);
-  if (!show || !Number.isInteger(seasonNo) || seasonNo < 1 || !Number.isInteger(episode) || episode < 1) return;
-  const key = `${user.id}:${about.titleKey}:${seasonNo}x${episode}`;
-  const now = Date.now();
-  if (now - (keptAhead.get(key) || 0) < KEEP_AHEAD_AGAIN_MS) return;
-  keptAhead.set(key, now);
-  for (const [k, at] of keptAhead) if (now - at > KEEP_AHEAD_AGAIN_MS) keptAhead.delete(k);
-  const details = await cachedTmdb(`/tv/${show[1]}`, {}, 6 * 3600 * 1000);
-  const tmdbId = Number(show[1]);
-  const ctx = anime.contextFor('tv', tmdbId);
-  const counts = Object.fromEntries((details.seasons || []).map((x) => [x.season_number, x.episode_count]));
-  const wanted = new Map(); // season -> episodes
-  const next = season.episodesAfter({ season: seasonNo, episode, episodeEnd: about.episodeEnd, n: KEEP_AHEAD, counts, ctx });
-  for (const x of next) {
-    if (!wanted.has(x.season)) wanted.set(x.season, []);
-    wanted.get(x.season).push(x.episode);
-  }
-  const last = Math.max(episode, Number.isInteger(about.episodeEnd) ? about.episodeEnd : 0);
-  await packsAhead(user, details, tmdbId, ctx, seasonNo, last, [...wanted.keys()]).catch((e) => console.warn(`[keep-ahead] ${details.name}: packs: ${e.message}`));
-  const dub = wantsDub(user, details.name);
-  const prefer = await seasonQuality(user, details.name, tmdbId, seasonNo, episode).catch(() => null);
-  for (const [n, episodes] of wanted) {
-    const body = { type: 'tv', tmdbId, season: n, episodes, ...(prefer ? { prefer } : {}), ...(dub ? { dub: true, dubCompanion: true } : {}) };
-    await startSmartFor(user, body, { background: true, onAdded: addFollowUp })
-      .then(() => console.log(`[keep-ahead] ${details.name} S${String(n).padStart(2, '0')} E${episodes.join(',')} for ${user.name || user.id}${dub ? ' (dub)' : ''}`))
-      .catch((err) => console.warn(`[keep-ahead] ${details.name} S${n}: ${err.message}`));
-  }
+  if (!/^tv:\d+$/.test(String(about?.titleKey || '')) || !Number.isInteger(seasonNo) || seasonNo < 1 || !Number.isInteger(episode) || episode < 1) return;
+  await ahead.note({ userId: user.id, key: about.titleKey, season: seasonNo, episode, episodeEnd: about.episodeEnd });
 }
 // Packs of this show already on the server (Lilin's downloads of it): the next FOLLOW_EPISODES episodes in them are
 // switched on, no search, one release throughout. A binge from a pack keeps 24 episodes ahead instead of running down
@@ -2997,6 +3021,9 @@ async function finishedSmartJob(user, body) {
   const onAdded = (hash) => qbitRequest('/api/v2/torrents/addTags', { method: 'POST', body: new URLSearchParams({ hashes: hash, tags: LIST_TAG }) })
     .catch((e) => console.warn(`[watchlist] couldn’t tag ${hash}: ${e.message}`));
   const { id } = await startSmartFor(user, body, { background: true, onAdded });
+  return smartJobEnd(id);
+}
+async function smartJobEnd(id) {
   for (const end = Date.now() + 20 * 60 * 1000; Date.now() < end;) {
     const job = smart.smartJob(id);
     if (!job || job.state !== 'running') return job;
@@ -4507,7 +4534,8 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
       if (!others.length) await removeDownloadWithFiles(old).catch((e) => console.warn(`[cold] couldn’t remove ${old.name}: ${e.message}`));
     }
     torrentInventory.at = 0;
-    if (why === 'faster') activity.record(SYSTEM, 'slow', `${String(old?.name || c.name).slice(0, 200)} (${(c.rate / 1024 ** 2).toFixed(1)} of ${(c.need / 1024 ** 2).toFixed(1)} MB/s)`, { user: user.email || 'Lilin' });
+    if (why === 'faster') activity.record(SYSTEM, 'slow', `${String(old?.name || c.name).slice(0, 200)} (${(c.rate / 1024 ** 2).toFixed(1)} of ${(c.need / 1024 ** 2).toFixed(1)} MB/s)`,
+      { user: user.email || 'Lilin', meta: { title: c.title || undefined, swapped: true } });
     return true;
   },
   removeSpare: async (hash) => {
@@ -6404,7 +6432,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/me/fits' && req.method === 'GET') {
     if (!tmdbOn()) return sendJson(res, 200, { budget: null, total: 0, items: [] });
     const q = url.searchParams;
-    const fits = await timePlan.fits(user.id, { min: q.get('min'), or: q.get('or'), tz: tzOf(q.get('tz')), type: q.get('type') || 'all' });
+    const fits = await timePlan.fits(user.id, { min: q.get('min'), or: q.get('or'), tz: tzOf(q.get('tz')), type: q.get('type') || 'all', here: q.get('here') });
     return sendJson(res, 200, user.isOwner ? { ...fits, canForget: true } : fits);
   }
   // Clean up history (history-cleanup.js), owners: GET lists everything they've played or read, POST { key } removes one.

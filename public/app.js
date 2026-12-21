@@ -16,6 +16,7 @@ import { createPlaybackPulse } from './pulse-beacon.js'; // pulse: how each sitt
 import { createExitWhy, REASONS as EXIT_REASONS, REASON_SHORT as EXIT_SHORT } from './exit-why.js'; // exitwhy: Something off? after an early close
 import { createCodecTrust, pictureMissing, decodeRefused, isHevcLabel } from './codec-trust.js'; // codec-trust: HEVC that said yes and showed nothing
 import { resumePoint } from './resume-point.js'; // Resume lands a couple of seconds early
+import { watchTags, watchRows } from './activity-watch.js';
 import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drives' fill forecast
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
 import { SUB_SIZES, SUB_BACKGROUNDS, SUB_POSITIONS, subLook, subRaise, createNightAudio,
@@ -83,6 +84,7 @@ import { createPrivacy } from './privacy.js';
 import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
 import { createHouseHub } from './house-hub.js'; // House hub for owners: On now, Since you looked, quick actions, Arrange
+import { createKeep } from './keep.js'; // keep in Lilin (beta): a 1080p copy saved in the browser, for airplane mode
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -951,6 +953,9 @@ function travelAction(item, act) {
 }
 const travelMinutes = (secs) => secs ? T('{0} min', Math.max(1, Math.round(secs / 60))) : '';
 
+// Keep in Lilin (keep.js): the part of the sheet that saves a copy inside the browser.
+const keep = createKeep({ h, icon, toast, fmtBytes, api, jsonPost: (body) => jsonPost(body), me: () => state.me, redraw: () => travelView.open?.(), languageName: subLanguage });
+
 function openTravel(file, opener) {
   const f = { ...file, kind: file.kind || 'lib' };
   const id = mediaId(f), title = travelTitle(f);
@@ -1007,6 +1012,9 @@ function openTravel(file, opener) {
         cancel: () => remove(item.quality),
         back: () => travelOverlay(opener, draw),
       }) : '',
+      data ? keep.section({ kind: f.kind, id, dub: choice === 'dub', subs: data.subs, duration: data.duration,
+        item: travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === keep.quality() && (!choice || Boolean(i.dub) === (choice === 'dub'))),
+        make: async () => { await askTravel([{ kind: f.kind, id, title }], keep.quality(), null, choice); draw(); } }) : '',
       more || '',
       travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }
@@ -3097,12 +3105,14 @@ function titleGone(ref) {
 // return a ⋯ item ([icon, text, run, class]). Films keep their own Play (filmActions: it plays, adds or gets ready).
 const titleChip = (act, lead, ic, text, run, cls = '') => h('button', { type: 'button', class: `${lead ? 'play-btn action-btn' : 'chip'} ${cls}`.trim(), 'data-act': act, onclick: run },
   ic && icon(ic), h('span', {}, text));
+// The file behind Play on TV and To phone: yours, else (a film) someone else's copy here.
+const filmCopy = (c) => c.file() || (!c.tv && targetServerCopy({ t: c.t })) || null;
 const TITLE_ACTIONS = {
   play: (c, lead) => (c.fa ? c.fa.play : showPlayButton(c, lead)),
   resume: (c, lead) => TITLE_ACTIONS.play(c, lead),
   save: (c) => c.watch?.save,
-  playOnTv: (c) => c.file() && titleChip('playOnTv', false, 'tv', T('Play on TV'), (e) => openPicker(c.file(), e.currentTarget)),
-  toPhone: (c) => c.file() && [icon('phone'), T('To phone'), (o) => openTravel(c.file(), o)],
+  playOnTv: (c) => filmCopy(c) && titleChip('playOnTv', false, 'tv', T('Play on TV'), (e) => openPicker(filmCopy(c), e.currentTarget)),
+  toPhone: (c) => filmCopy(c) && [icon('phone'), T('To phone'), (o) => openTravel(filmCopy(c), o)],
   toPhoneWait: (c) => c.t.id != null && [icon('phone'), T('To phone'), (o) => openTravelWait({ film: true, tmdbId: c.t.id,
     title: c.t.year ? `${c.t.title} (${c.t.year})` : c.t.title }, o)],
   // The owner's tools (title-model.js: admin).
@@ -6727,8 +6737,9 @@ function reportPlayerExit(s) {
   s.exitReported = true;
   const ref = progressRef(s);
   const loaded = Boolean(s.loadedAt);
-  // Live TV and finished videos get no exit line; this only ends their "Watching now".
-  if (s.live || (loaded && s.ready && finishedWhy(s))) {
+  // Live TV and finished videos get no exit line; this only ends their "Watching now". Nor does the same video carrying on
+  // from another file (the finished download after Play now, another version, a step down): nobody stopped watching.
+  if (s.live || s.carriesOn || (loaded && s.ready && finishedWhy(s))) {
     api('/api/activity/exit', { ...jsonPost({ ref, only: 'stop' }), keepalive: true }).catch(() => {});
     return;
   }
@@ -9911,6 +9922,10 @@ async function loadPlayerMedia(f, opts = {}) {
     return loadPlayerMedia({ ...fitted, wanted: f.wanted || f }, { ...opts, fitted: true });
   }
   fitToken++;
+  if (current && opts.startAt > 0) {
+    const [was, now] = [watchAbout(current), watchAbout(f)];
+    if (was.titleKey && was.titleKey === now.titleKey && was.season === now.season && was.episode === now.episode) current.carriesOn = true; // Activity: not an exit
+  }
   resetPlayerMedia();
   const session = current = { ...f, origin: f.origin || f, ready: false, renewing: false, sourceUrl: null, hlsSourceUrl: null, hlsPlayer: null, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
@@ -10028,6 +10043,7 @@ async function loadPlayerMedia(f, opts = {}) {
       },
       switchToFull: (item, { audioLanguage: language = null } = {}) => {
         const at = video.currentTime || 0;
+        session.carriesOn = true; // Activity: the finished file takes over, nobody left
         saveProgress(true);
         loadPlayerMedia(libraryFile(item), { startAt: at, ...(language ? { audioLanguage: language } : {}) });
       },
@@ -12756,7 +12772,7 @@ const ACTIVITY_TEXT = {
   cast: (d) => { const [what, tv] = d.split(' → '); return tv ? T('put {0} on {1}', what, tv) : T('put {0} on a TV', d); },
   stop: (d) => T('stopped {0}', d),
   // exit / finished / search carry small facts in meta (src/activity.js cleanMeta), shown as tags by activityTags
-  // lag (from House → Pulse, src/pulse.js endingsFor): the sitting this exit ended was rough, so it says it lagged
+  // lag (from House → Pulse, src/pulse.js watchesFor): the sitting this exit ended was rough, so it says it lagged
   // instead of looking like any other close; a long watch with a bad patch keeps "stopped watching" plus a tag.
   exit: (d, meta, lag) => (leftForLag(lag) ? LAG_TEXT[lag.kind](d)
     : meta?.loaded === false
@@ -12810,9 +12826,9 @@ const ACTIVITY_TEXT = {
   cleanup: (d) => T('cleaned up {0} (nobody watched it in 30 days)', d),
   upgrade: (d) => T('upgraded the quality of {0}', d),
   blocked: (d) => T('tried to download {0}, which was blocked', d),
-  // A dead swarm ("… (no seeders)", server.js deadSwarm) isn't a slow one: it was dropped because nobody shared it.
-  slow: (d) => (/ \(no seeders\)$/.test(d) ? T('dropped {0}: nobody was sharing it', d.replace(/ \(no seeders\)$/, ''))
-    : T('swapped out {0}, which downloaded too slowly to watch while downloading', d)),
+  slow: (d, meta) => (meta?.title ? bold(T('got a faster download of {0}, the first one was too slow', meta.title), meta.title)
+    : / \(no seeders\)$/.test(d) ? T('gave up on the download {0}, nobody was sharing it', d.replace(/ \(no seeders\)$/, ''))
+      : T('swapped out {0}, which downloaded too slowly to watch while downloading', d)),
   wait: (d) => T('asked Lilin to get {0} when it’s out', d), // waits.js
   settings: (d) => T('changed the server rules ({0})', d),
   permission: (d) => T('changed a permission: {0}', d),
@@ -13033,6 +13049,7 @@ const kindOf = (action) => ACTIVITY_KIND[action] || ['other', action === 'settin
 const activityGroup = (e) => (/\(book\)$/.test(e.detail || '') && ['add', 'finished', 'remove', 'delete'].includes(e.action) ? 'read' : kindOf(e.action)[0]);
 const SESSION_GAP = 60 * 60000; // events further apart than this start a new card
 const SITTING_MAX = 5 * 3600000; // how far back a card reaches for the start of a film or read it has the end of
+const TRIES_MS = 10 * 60000;     // tries to open a video that never loaded, this close together, are one line
 const EXIT_TWIN_MS = 2 * 60000; // the same video closed twice this close together reads as one leaving
 const SYSTEM_USER = 'Lilin';    // clean-ups and other things the server does by itself
 
@@ -13179,12 +13196,18 @@ function sessionLines(events) {
     const own = action === 'exit' || action === 'finished' || action === 'readstop';
     // The same video closed twice within two minutes (the player sent its exit twice, or a lost-player end landed
     // next to the real one) is one leaving: one line, the better facts.
-    const twin = action === 'exit' && [...lines.values()].find((l) => l.action === 'exit' && l.subject === subject && Math.abs(l.at - e.at) <= EXIT_TWIN_MS);
+    // Tries that never loaded, one after another, are one line too (×3).
+    const tried = action === 'exit' && e.meta?.loaded === false;
+    const twin = action === 'exit' && [...lines.values()].find((l) => l.action === 'exit' && l.subject === subject
+      && Math.abs(l.from - e.at) <= (tried && l.meta?.loaded === false ? TRIES_MS : EXIT_TWIN_MS));
     if (twin) {
       const m = e.meta || {}, t = twin.meta || {};
       if (t.lost && !m.lost) twin.meta = e.meta;
       else if (t.loaded === false && m.loaded === false && (m.waited || 0) > (t.waited || 0)) twin.meta = e.meta;
+      if (tried && t.loaded === false && Math.min(m.waited || 0, t.waited || 0) >= 3) twin.n++;
+      twin.from = Math.min(twin.from, e.at);
       twin.lag = twin.lag || e.lag || null;
+      twin.watch = twin.watch || e.watch || null;
       if (startedAt.has(e)) twin.started = Math.min(twin.started ?? Infinity, startedAt.get(e));
       continue;
     }
@@ -13194,7 +13217,8 @@ function sessionLines(events) {
       : clip ? 'delete|clips' // a clean-up of a dozen clips is one line, not a dozen
         : ep ? `${action}|${ep.show}|${ep.season}` : `${action}|${subject}`;
     const line = lines.get(key) || { action, subject, ep: ep && { show: ep.show, season: ep.season, eps: [] }, titles: new Set(), langs: new Set(), at: e.at, from: e.at, n: 0,
-      meta: e.meta || null, lag: e.lag || null, whys: new Set(), started: action === 'readstop' ? null : startedAt.get(e) ?? null };
+      meta: e.meta || null, lag: e.lag || null, watch: e.watch || null, device: e, whys: new Set(),
+      started: action === 'readstop' ? null : (own && e.watch?.from) || startedAt.get(e) || null };
     if (ep) line.ep.eps.push(ep.ep);
     if (action === 'finished') line.whys.add(e.meta?.auto ? 'auto' : e.meta?.why || '');
     line.titles.add(subject);
@@ -13303,7 +13327,7 @@ async function openActivityTitle(ref, opener) {
 }
 
 // One line of a card: icon, the sentence with its title picked out, and a count or subtitle tag.
-function activityLine(l) {
+function activityLine(l, card = null) {
   const [kind, ico] = kindOf(l.action);
   const said = (ACTIVITY_TEXT[l.action] || ((d) => d))(l.detail, l.meta, l.lag);
   const sentence = typeof said === 'string' ? said : said.text;
@@ -13321,13 +13345,35 @@ function activityLine(l) {
   }
   text.push(rest);
   const repeats = l.ep ? 0 : l.n;
-  return h('li', { class: `act-line is-${kind}` },
+  const more = watchMore(l, card);
+  return h('li', { class: `act-line is-${kind}${more.length ? ' has-more' : ''}` },
     h('span', { class: 'act-icon', 'aria-hidden': 'true' }, icon(ICONS[ico] ? ico : 'info')),
     h('span', { class: 'act-text' }, ...text,
       repeats > 1 && h('span', { class: 'act-tag' }, `×${repeats}`),
       ...activityTags(l),
       ...[...l.langs].map((lang) => h('span', { class: 'act-tag', title: T('{0} subtitles', lang) }, T('{0} subs', lang)))),
-    h('time', { class: 'act-time', datetime: new Date(l.at).toISOString() }, clock(l.at)));
+    h('time', { class: 'act-time', datetime: new Date(l.at).toISOString() }, clock(l.at)),
+    ...more);
+}
+// The arrow at the end of a line about a video, and what it opens: when Play was pressed, how long the picture took,
+// how much was watched, pauses, freezes, what was sent (activity-watch.js). Stays open through the page's refreshes.
+const actOpen = new Set();
+const clockSec = (ms) => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+function watchMore(l, card) {
+  if (!l.watch || !['play', 'exit', 'finished'].includes(l.action)) return [];
+  const device = l.device && activityDevice(l.device);
+  const rows = watchRows(l.watch, { action: l.action, at: l.at, duration: l.meta?.duration, clock: clockSec,
+    device: device && card && device !== activityDevice(card) ? device : null });
+  const key = `${l.device?.user}|${l.action}|${l.watch.from}`;
+  const body = h('dl', { class: 'act-facts' }, rows.map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))));
+  body.hidden = !actOpen.has(key);
+  const btn = h('button', { type: 'button', class: 'act-more', 'aria-expanded': String(!body.hidden), 'aria-label': T('Details'), title: T('Details'),
+    onclick: () => {
+      body.hidden = !body.hidden;
+      if (body.hidden) actOpen.delete(key); else actOpen.add(key);
+      btn.setAttribute('aria-expanded', String(!body.hidden));
+    } }, h('span', { class: 'fold-chev', 'aria-hidden': 'true' }));
+  return [btn, body];
 }
 
 // The small facts on exit / finished / search lines: where someone left a video (and how far in that is), how long they
@@ -13340,14 +13386,24 @@ function skippedTag(m, tag) {
   return tag(T('skipped {0}', m.skipped >= 3600 ? `${Math.floor(m.skipped / 3600)} h ${Math.round((m.skipped % 3600) / 60)} min` : `${Math.round(m.skipped / 60)} min`),
     T('Jumped ahead past this much of it'), ' is-warn');
 }
+const watchingItNow = (l) => (state.activity?.people || []).some((p) => p.now && p.user === l.device?.user && videoKey(p.now.title) === videoKey(l.subject));
 function activityTags(l) {
   const m = l.meta || {};
   const tag = (text, title, cls = '') => h('span', { class: `act-tag${cls}`, ...(title ? { title } : {}) }, text);
-  // When the episode this line ends was started (the start has no line of its own any more).
-  const started = l.started != null ? [tag(T('started {0}', clock(l.started)))] : [];
-  return [...started, ...endTags(l, m, tag)];
+  // When the episode this line ends was started (the start has no line of its own any more). One that never loaded didn't.
+  const started = l.started != null && m.loaded !== false ? clock(l.started) : null;
+  const facts = watchTags(l.watch, { action: l.action, time: l.action === 'exit' ? m.time ?? null : null, started })
+    .map((t) => tag(t.text, t.hint, t.warn ? ' is-warn' : ''));
+  return [...facts, ...endTags(l, m, tag)];
+}
+// Where they left it: "44:17 / 2:22:56 · 31 %". about: worked out from how long it played, its own end line got lost.
+function spotTag(m, tag) {
+  const at = m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)} · ${Math.min(100, Math.round(((m.time || 0) / m.duration) * 100))} %` : fmtTime(m.time || 0);
+  return m.about ? tag(T('about {0}', at), T('Its last save got lost, so this is worked out from how long it played')) : tag(at);
 }
 function endTags(l, m, tag) {
+  if (l.action === 'play') return watchingItNow(l) ? [tag(T('still watching'))] : [];
+  if (l.action === 'slow') { const speed = /\(([\d.]+) of ([\d.]+) MB\/s\)$/.exec(l.subject); return m.title && speed ? [tag(T('{0} of {1} MB/s', speed[1], speed[2]), l.subject)] : []; }
   if (l.action === 'viewas') {
     return [m.viewMs != null && tag(l.n > 1 ? T('{0} in all', lagSpan(m.viewMs)) : lagSpan(m.viewMs), T('How long they looked around as this person')),
       m.open && l.subject.startsWith('viewed') && tag(T('still on')), m.expired && tag(T('ended by itself'))].filter(Boolean);
@@ -13355,15 +13411,13 @@ function endTags(l, m, tag) {
   if (l.action === 'exit') {
     if (l.lag) { // what went wrong says it, not the waiting or the spot (the spot still shows when they had watched some)
       const watched = m.loaded !== false && m.time > 0;
-      return [lagTag(l.lag, tag), watched && tag(m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)}` : fmtTime(m.time || 0))].filter(Boolean);
+      return [!(l.lag.kind === 'slow' && l.watch && !l.watch.room) && lagTag(l.lag, tag), watched && spotTag(m, tag)].filter(Boolean); // slow: watchTags says it
     }
     if (m.loaded === false) {
       // a few seconds' look before closing is not trouble: only a long wait is marked
       return Number.isFinite(m.waited) ? [tag(T('waited {0}', m.waited >= 60 ? `${Math.round(m.waited / 60)} min` : `${Math.round(m.waited)} s`), null, m.waited >= 30 ? ' is-warn' : '')] : [];
     }
-    const pct = m.duration > 0 ? Math.min(100, Math.round(((m.time || 0) / m.duration) * 100)) : null;
-    return [tag(m.duration > 0 ? `${fmtTime(m.time || 0)} / ${fmtTime(m.duration)}` : fmtTime(m.time || 0)), pct != null && tag(`${pct} %`),
-      skippedTag(m, tag), m.lost && tag(T('last known spot'), T('The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was'))]
+    return [spotTag(m, tag), skippedTag(m, tag), m.lost && tag(T('last known spot'), T('The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was'))]
       .filter(Boolean);
   }
   if (l.action === 'readstop') { // when the sitting ran, how long, and where they put it down
@@ -13414,6 +13468,7 @@ function activitySessions(events) {
 function activityCard(s) {
   const e = s.first;
   const system = e.user === SYSTEM_USER;
+  const own = s.events.find((x) => !x.auto && x.device !== 'Unknown device') || e; // lines Lilin wrote by itself have no device
   const lines = sessionLines(s.events);
   const span = clock(s.from) === clock(s.at) ? clock(s.at) : `${clock(s.from)}–${clock(s.at)}`;
   return h('li', { class: `act-card${system ? ' is-system' : ''}`, 'data-key': `${s.user}|${s.from}` },
@@ -13424,9 +13479,9 @@ function activityCard(s) {
           ? h('button', { type: 'button', class: 'act-name act-name-btn', title: T('Open {0}’s profile', personName(e)),
             onclick: (ev) => profiles.open({ id: e.id, name: personName(e), avatar: e.avatar }, ev.currentTarget) }, personName(e))
           : h('span', { class: 'act-name', title: e.user }, system ? T('Lilin itself') : personName(e)),
-        !system && h('span', { class: 'act-where' }, activityDevice(e))),
+        !system && h('span', { class: 'act-where' }, activityDevice(own))),
       h('span', { class: 'act-span' }, span)),
-    h('ul', { class: `act-lines${lines.length === 1 ? ' is-single' : ''}` }, lines.map(activityLine)));
+    h('ul', { class: `act-lines${lines.length === 1 ? ' is-single' : ''}` }, lines.map((l) => activityLine(l, own))));
 }
 
 // The top of the page: a few numbers for today and everyone who's been around (tap a face to see just them).

@@ -55,7 +55,9 @@ export function titleModel(x) {
   const secondary = [];
   const chip = (id, when = true) => { if (when && id !== primary && !secondary.includes(id) && secondary.length < 4) secondary.push(id); };
   chip('save', watchable);
-  chip('playOnTv', !tv && owned && state !== 'preparing');
+  // A film someone else has here goes to a TV or a phone like one of yours (their episodes already do; ebi 2026-12-22).
+  const filmHere = !tv && (state === 'ready' || state === 'onServer');
+  chip('playOnTv', filmHere);
   // queue (play-queue.js): Shuffle beside Play where the order matters little; every show has it in ⋯. A film (or,
   // on its row, an episode) that Play could start goes into the play queue from ⋯.
   const playable = state !== 'unreleased' && (owned || x.onServer > 0 || x.transfers > 0 || getMore);
@@ -66,8 +68,8 @@ export function titleModel(x) {
   menu('queueNext', !tv && playable && state !== 'preparing');
   menu('queueAdd', !tv && playable && state !== 'preparing');
   menu('shuffleMore', tv && playable && !secondary.includes('shuffle'));
+  menu('toPhone', filmHere);
   if (!tv && owned) {
-    menu('toPhone', state !== 'preparing');
     menu('getVersion', tools && getMore);
     menu('identify', x.owner);
     menu('delete', tools);
