@@ -281,3 +281,43 @@ test('waits, their schedule and what Lilin last found survive a restart; a look 
   assert.ok(!fs.existsSync(`${file}.tmp`), 'written whole (state-file.js)');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// The whole path with only the torrent site and qBittorrent faked: the real Download job (smart-download.js) runs
+// inside the runner, the way server.js wires it (finishedSmartJob, notify(..., 'mylist', { ...hereMessage, tag })).
+test('fake end to end: nobody shares it → a healthy copy turns up → the real Download adds it → it lands → push with the play link', async () => {
+  const c = clock(Date.parse('2026-12-21T12:00:00Z'));
+  const store = new WaitStore(null, { now: c.now });
+  const w = store.add(1, { type: 'movie', tmdbId: 77 }, { title: 'Wait Fodder', year: 2025 }, { reason: 'no-seeders' });
+  let healthy = false;
+  const searched = [], added = [], pushes = [];
+  const smartDeps = filmDeps([], {
+    searchTorrents: async (q) => {
+      searched.push(q);
+      return { results: results([['Wait.Fodder.2025.1080p.WEB.x264', 0], ...(healthy ? [['Wait.Fodder.2025.1080p.BluRay.x264', 40]] : [])]) };
+    },
+    addDownload: async (d) => { added.push(d); return { existing: false }; },
+  });
+  const d = deps(c, {
+    download: async (u, body) => settle(startSmartJob({ ...body, title: 'Wait Fodder', year: 2025, want: {}, requester: u.id, background: true }, smartDeps)),
+    notify: (x, msg) => pushes.push({ to: [x.userId], kind: 'mylist', ...msg, tag: `wait-${x.id}` }),
+  });
+  c.add(3 * MIN);
+  await runWaits(store, d);
+  assert.ok(searched.length > 0, 'the first look searched');
+  assert.equal(added.length, 0, 'a dead copy is never added');
+  assert.equal(w.state, 'waiting'); assert.equal(w.reason, 'no-seeders');
+  healthy = true;
+  await runWaits(store, d);
+  assert.equal(added.length, 0, 'nothing searched again before the backoff is up');
+  c.add(2 * HOUR);
+  await runWaits(store, d);
+  assert.equal(added.length, 1, 'the healthy copy is added once');
+  assert.match(added[0].name, /BluRay/); assert.equal(added[0].mediaType, 'movie');
+  assert.equal(w.state, 'coming'); assert.equal(w.hashes.length, 1);
+  assert.deepEqual(pushes, [], 'no push until it has actually landed');
+  for (const x of store.arrived(1, w.hashes[0])) pushes.push({ to: [x.userId], kind: 'mylist', ...hereMessage(x), tag: `wait-${x.id}` });
+  assert.deepEqual(pushes, [{ to: [1], kind: 'mylist', title: 'Wait Fodder is here', body: 'The one you were waiting for. Tap to play.',
+    url: '/?title=movie%3A77&autoplay=1', tag: `wait-${w.id}` }]);
+  assert.equal(w.state, 'here');
+  assert.deepEqual(store.arrived(1, w.hashes[0]), [], 'told once');
+});
