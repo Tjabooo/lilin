@@ -131,7 +131,7 @@ export function createLab({ h, icon, api, wideArt, bigArt, pageInfo, clock, play
     screen.append(box);
     const items = ((await load('all').catch(() => null))?.items || []).filter((x) => x.instant).slice(0, 3);
     if (!items.length) return;
-    box.append(h('ul', {}, items.map((x) => h('li', {}, h('button', { type: 'button', class: 'title-card', onclick: () => swap(x) },
+    box.append(h('ul', {}, items.map((x) => h('li', {}, h('button', { type: 'button', class: 'title-card', onclick: () => { waitSince = 0; box.remove(); swap(x); } },
       wideArt([x.still, x.backdrop, { src: x.poster, contain: true }]), h('span', { class: 'name' }, x.title), h('span', { class: 'sub' }, [ep(x), fmtMinutes(x.minutes)].filter(Boolean).join(' · ')))))));
     box.hidden = false;
   }
