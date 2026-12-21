@@ -84,7 +84,8 @@ impl Res {
     }
     pub fn error(&self) -> String {
         if self.status == 0 {
-            return if self.body.is_empty() { String::from("network") } else { self.body.clone() };
+            // The request never got an answer: the browser's own words ("Failed to fetch") mean nothing on a TV.
+            return String::from(t!("No connection"));
         }
         let e = util::s(&self.json, "error");
         if !e.is_empty() {
