@@ -1102,6 +1102,8 @@ impl Screen for TitleScreen {
             return;
         }
         match tag {
+            // What's on its way, while this page is the one showing (not under a playing film for hours).
+            FOLLOW_T if cx.top != self.sid => self.follow = cx.timer(5000.0, self.sid, FOLLOW_T),
             FOLLOW_T => cx.load_pending(Some((self.sid, FOLLOWED))),
             EP_T => {
                 if let Some(n) = self.season_no() {

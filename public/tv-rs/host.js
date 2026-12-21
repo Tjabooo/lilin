@@ -177,42 +177,47 @@
       '  }',
       '  gl_FragColor = c;',
       '}'].join('\n');
-    var prog;
-    try {
-      prog = gl.createProgram();
-      gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
-      gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    } catch (e) { return giveUp('shader: ' + e.message); }
-    gl.useProgram(prog);
-    var vbo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     var stride = FLOATS * 4;
-    function attr(name, size, type, norm, offset) {
-      var loc = gl.getAttribLocation(prog, name);
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, size, type, norm, stride, offset);
-    }
-    attr('a_pos', 2, gl.FLOAT, false, 0);
-    attr('a_uv', 2, gl.FLOAT, false, 8);
-    attr('a_box', 4, gl.FLOAT, false, 16);
-    attr('a_p', 4, gl.FLOAT, false, 32);
-    attr('a_col', 4, gl.UNSIGNED_BYTE, true, 48);
-    gl.uniform2f(gl.getUniformLocation(prog, 'u_screen'), W, H);
-    gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
     var MAX_QUADS = 16000;
     var idx = new Uint16Array(MAX_QUADS * 6);
     for (var q = 0; q < MAX_QUADS; q++) {
       idx[q * 6] = q * 4; idx[q * 6 + 1] = q * 4 + 1; idx[q * 6 + 2] = q * 4 + 2;
       idx[q * 6 + 3] = q * 4 + 2; idx[q * 6 + 4] = q * 4 + 1; idx[q * 6 + 5] = q * 4 + 3;
     }
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.disable(gl.DEPTH_TEST);
-    gl.viewport(0, 0, W, H);
+    var prog, vbo, white;
+    // Everything the GPU holds: built at the start and again after the context was lost (see glLost below).
+    function glSetup() {
+      prog = gl.createProgram();
+      gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
+      gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      gl.useProgram(prog);
+      vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      var attr = function (name, size, type, norm, offset) {
+        var loc = gl.getAttribLocation(prog, name);
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, type, norm, stride, offset);
+      };
+      attr('a_pos', 2, gl.FLOAT, false, 0);
+      attr('a_uv', 2, gl.FLOAT, false, 8);
+      attr('a_box', 4, gl.FLOAT, false, 16);
+      attr('a_p', 4, gl.FLOAT, false, 32);
+      attr('a_col', 4, gl.UNSIGNED_BYTE, true, 48);
+      gl.uniform2f(gl.getUniformLocation(prog, 'u_screen'), W, H);
+      gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.disable(gl.DEPTH_TEST);
+      gl.viewport(0, 0, W, H);
+      white = newTexture();
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    }
+    try { glSetup(); } catch (e) { return giveUp('shader: ' + e.message); }
 
     function newTexture() {
       var t = gl.createTexture();
@@ -223,14 +228,13 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       return t;
     }
-    var white = newTexture();
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 
     // ---------- text: rasterised once per string into an atlas, then drawn as textured boxes ----------
     var fonts = [];
     var pages = [], shelf = { page: 0, x: 0, y: 0, h: 0 };
-    var tc = document.createElement('canvas'), tx = tc.getContext('2d');
+    // willReadFrequently keeps this canvas in memory (newer engines): every line is read back with getImageData, and
+    // from a GPU canvas (Chrome moves those over 256x256 px there) each read stalls the GPU, the video's too.
+    var tc = document.createElement('canvas'), tx = tc.getContext('2d', { willReadFrequently: true }) || tc.getContext('2d');
     var mc = document.createElement('canvas').getContext('2d');
     function newPage() {
       var t = newTexture();
@@ -238,6 +242,7 @@
       pages.push(t);
     }
     function textReset() {
+      texEpoch++;
       pages.forEach(function (t) { gl.deleteTexture(t); });
       pages = []; shelf = { page: 0, x: 0, y: 0, h: 0 };
       newPage();
@@ -253,6 +258,14 @@
       var at = { page: shelf.page, x: shelf.x, y: shelf.y };
       shelf.x += w + 1; shelf.h = Math.max(shelf.h, h);
       return at;
+    }
+
+    // What the canvas shows now (see gl_frame), and a count that moves whenever a texture's pixels move.
+    var shown = null, shownB = null, shownWords = -1, shownBatches = -1, shownEpoch = -1, texEpoch = 0;
+    function same(a, b, n) {
+      if (!b) return false;
+      for (var i = 0; i < n; i++) if (a[i] !== b[i]) return false;
+      return true;
     }
 
     // ---------- images: fetched as blobs (no CORS taint), decoded off the main thread ----------
@@ -441,6 +454,14 @@
       // One frame: all boxes in one buffer, then one draw call per run of boxes on the same texture.
       // batches: [kind (0 plain, 1 image, 2 text page), texture id, first box, box count] × n
       gl_frame: function (vp, quads, bp, nb, clear) {
+        // The same boxes on the same textures as the frame on screen (a timer or an answer that changed nothing):
+        // the canvas keeps that frame, so the GPU and the page's compositing get a rest.
+        var words = quads * 4 * FLOATS, now = new Int32Array(mem.buffer, vp, words), bt = new Int32Array(mem.buffer, bp, nb * 4);
+        if (shownEpoch === texEpoch && shownWords === words && shownBatches === nb * 4 && same(now, shown, words) && same(bt, shownB, nb * 4)) return;
+        if (!shown || shown.length < words) shown = new Int32Array(words + 4096);
+        if (!shownB || shownB.length < nb * 4) shownB = new Int32Array(nb * 4 + 256);
+        shown.set(now); shownB.set(bt);
+        shownWords = words; shownBatches = nb * 4; shownEpoch = texEpoch;
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         if (!quads) return;
@@ -449,7 +470,7 @@
         var b = new Int32Array(mem.buffer, bp, nb * 4);
         for (var i = 0; i < nb; i++) {
           var kind = b[i * 4], tex = b[i * 4 + 1], first = b[i * 4 + 2], count = b[i * 4 + 3];
-          var t = kind === 1 ? images[tex] : kind === 2 ? pages[tex] : white;
+          var t = kind === 1 ? images[tex + idBase] : kind === 2 ? pages[tex] : white;
           gl.bindTexture(gl.TEXTURE_2D, t || white);
           gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, first * 12);
         }
@@ -527,6 +548,44 @@
     };
     var wrapped = {};
     Object.keys(env).forEach(function (k) { wrapped[k] = env[k]; });
+    // Picture ids as Rust counts them, moved past the ones from before a lost context (see below).
+    var idBase = 0;
+    wrapped.image_load = function (id, up, ul) { return env.image_load(id + idBase, up, ul); };
+    wrapped.image_free = function (id) { return env.image_free(id + idBase); };
+
+    // ---------- a lost GPU context ----------
+    // Android TVs (Fire TV above all) take WebGL contexts away under memory pressure or after the app was in the
+    // background; without this the screen stayed black for good. The browser hands a new one back after a moment:
+    // the shader, buffers and text atlas are built again, Rust forgets every texture (pictures load again), and
+    // pictures still loading from before can't land on a new picture's id.
+    var lostTimer = null;
+    // Not back after 15 s on screen (the browser gave up on WebGL): start the app over, like any other stop.
+    // Time in the background doesn't count: the browser may only give it back once the app shows again.
+    function armLost() {
+      clearTimeout(lostTimer);
+      lostTimer = setTimeout(function () {
+        if (document.hidden) armLost(); else giveUp('WebGL context lost');
+      }, 15000);
+    }
+    canvas.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault(); // without this the browser never gives it back
+      canvas.style.visibility = 'hidden'; // the room's velvet page meanwhile, not a broken canvas
+      armLost();
+    }, false);
+    canvas.addEventListener('webglcontextrestored', guard(function () {
+      clearTimeout(lostTimer);
+      lostTimer = null;
+      if (gl.isContextLost()) return; // lost again already: the next restore does this
+      glSetup();
+      canvas.style.visibility = '';
+      if (!ex) return; // still starting: nothing else was on the GPU yet
+      if (!ex.gl_restored) { giveUp('WebGL context lost'); return; }
+      idBase += 1000000;
+      loading = {};
+      images = {};
+      textReset();
+      ex.gl_restored();
+    }), false);
 
     function teardown() {
       Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); });
@@ -549,7 +608,13 @@
       try { handled = ex.key(e.keyCode, ch); } catch (err) { giveUp('key: ' + (err && err.message || err)); return; }
       if (handled) { e.preventDefault(); e.stopPropagation(); }
     }
-    function onVis() { if (ex && !failed) guard(function () { ex.visibility(document.hidden ? 1 : 0); })(); }
+    function onVis() {
+      if (!document.hidden) {
+        texEpoch++; // back on screen: draw the next frame for real, whatever the page kept
+        if (lostTimer) armLost(); // still waiting for the GPU: the 15 s start now
+      }
+      if (ex && !failed) guard(function () { ex.visibility(document.hidden ? 1 : 0); })();
+    }
 
     // Bricolage Grotesque (titles) must be loaded before any text is rasterised; never wait more than 4 s.
     function fontsReady() {
@@ -575,7 +640,10 @@
     ]).then(function (r) {
       return WebAssembly.instantiate(r[0], { env: wrapped });
     }).then(function (res) {
-      inst = res.instance; ex = inst.exports; mem = ex.memory;
+      inst = res.instance; mem = inst.exports.memory;
+      ex = {};
+      Object.keys(inst.exports).forEach(function (k) { ex[k] = inst.exports[k]; });
+      ex.image_done = function (id, ok, w, h) { return inst.exports.image_done(id - idBase, ok, w, h); };
       textReset();
       try { KEYS.forEach(function (k) { try { tizen.tvinputdevice.registerKey(k); } catch (e) { /* not on this model */ } }); } catch (e) { /* not a TV */ }
       document.addEventListener('keydown', onKey, true);

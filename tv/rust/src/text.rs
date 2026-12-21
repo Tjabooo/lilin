@@ -99,6 +99,10 @@ impl Text {
         self.fonts.push(f);
         i
     }
+    /// The atlas is gone (the GPU context was lost): every line is rasterised again when next drawn.
+    pub fn forget(&mut self) {
+        self.runs.clear();
+    }
     pub fn width(&mut self, f: Font, s: &str) -> f32 {
         if s.is_empty() {
             return 0.0;
