@@ -10,7 +10,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 const KEY_ROWS: usize = 7;
+/// Swedish TVs get å ä ö; other TVs get punctuation that shows up in English titles instead (both 42 keys).
 const KEYBOARD: &str = "abcdefghijklmnopqrstuvwxyzåäö1234567890-:.";
+const KEYBOARD_EN: &str = "abcdefghijklmnopqrstuvwxyz1234567890'&-:.!";
 const RUN_T: u32 = 1;
 const TRENDING: u32 = 2;
 const RESULTS: u32 = 3;
@@ -44,7 +46,7 @@ impl Search {
             timer: 0,
             label: String::new(),
             grid: Grid::new(5, Kind::Tile),
-            keys: KEYBOARD.chars().collect(),
+            keys: (if crate::platform::swedish() { KEYBOARD } else { KEYBOARD_EN }).chars().collect(),
             lit: Lit::default(),
             local: Vec::new(),
             query: String::new(),
