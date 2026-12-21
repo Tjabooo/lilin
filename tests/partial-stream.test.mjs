@@ -5,7 +5,7 @@ import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { fileLayout, tailIgnored, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
+import { startIsIn, openingStates, fileLayout, tailIgnored, readableBytes, fileProgress, startBytes, readyToStart, packPriorities, parsePartialId, PartialStreams, roomGate, ROOM_LEAD, ROOM_STOP } from '../src/partial-stream.js';
 import { BufferNotice, RebufferHold, pastDownloaded, progressLine, startLine, fmtEta, networkVerdict, hlsErrorVerdict, NETWORK_ROUNDS } from '../public/player-partial.js';
 import { PhoneStreams } from '../src/phone-stream.js';
 import { PartMemory } from '../src/part-memory.js';
@@ -185,7 +185,8 @@ test('playing turns on in-order downloading and restores it when nobody watches 
   const id = `${'a'.repeat(40)}-0`;
   await streams.open(id);
   await streams.open(id);
-  assert.deepEqual(r.calls.map(([name]) => name), ['toggleSequentialDownload'], 'first/last was already on; nothing twice');
+  assert.deepEqual(r.calls.map(([name]) => name), ['toggleSequentialDownload', 'toggleFirstLastPiecePrio'], 'in order, and its ends don’t come before the start');
+  assert.equal(r.torrent.f_l_piece_prio, false);
   assert.deepEqual([...streams.activeHashes()], ['a'.repeat(40)]);
   await streams.sweep(Date.now());
   assert.equal(streams.entries.size, 1, 'still watching');
@@ -205,11 +206,16 @@ test('an MP4 whose end qBittorrent stopped fetching early gets first/last asked 
   const id = `${'a'.repeat(40)}-0`;
   await streams.open(id);
   const e = streams.entries.get(id);
+  assert.equal(r.torrent.f_l_piece_prio, false, 'the start first');
   r.setStates([2, 2, 2, 1, 0, 0, 0, 0]);
+  e.endsAt -= 10_000;
   await streams.refresh(e, { force: true });
+  assert.equal(r.torrent.f_l_piece_prio, true, 'the start is in: now its ends');
+  r.calls.length = 0;
   const toggles = () => r.calls.filter(([name]) => name === 'toggleFirstLastPiecePrio').length;
+  await streams.refresh(e, { force: true });
   assert.equal(toggles(), 0, 'not straight away');
-  e.boostedAt -= 10_000;
+  e.boostedAt -= 10_000; e.endsAt -= 10_000;
   await streams.refresh(e, { force: true });
   assert.equal(toggles(), 2, 'off and on again');
   assert.equal(r.torrent.f_l_piece_prio, true);
@@ -445,7 +451,7 @@ test('downloads list Play now and only the people it belongs to can open it', { 
   const opened = await call(`/api/part/open?id=${id}`, 'member@test.local');
   assert.equal(opened.status, 202, 'nothing has arrived yet');
   assert.equal((await opened.json()).ready, false);
-  assert.ok(posts.includes('toggleSequentialDownload') && posts.includes('toggleFirstLastPiecePrio'));
+  assert.ok(posts.includes('toggleSequentialDownload'));
   // The file itself can't be fetched while it downloads, signed or not.
   assert.equal((await call(`/api/play-link?kind=part&id=${id}&variant=browser`, 'member@test.local')).status, 409);
   assert.equal((await fetch(`http://127.0.0.1:${port}/play/part/${id}/phone1080/9999999999/${'x'.repeat(32)}/index.m3u8`)).status, 403);
@@ -715,4 +721,87 @@ test('verified opening bytes do not wait for a slow optional helper', async t =>
     assert.equal(helperFinished, false);
     assert.equal(streams.status(entry).probed, true);
   } finally { clearTimeout(safety); release(); }
+});
+
+// ---- a first watch: the start before the ends, and playhead before qBittorrent (2026-12-21) ----
+test('the ends wait until the shuffled part of the start is in; in a pack playhead fetches them instead', () => {
+  const layout = { offset: 0, size: 1000 * PIECE, first: 0, last: 999 };
+  assert.equal(startIsIn(layout, PIECE, 9 * PIECE), false);
+  assert.equal(startIsIn(layout, PIECE, 10 * PIECE), true, '1 % of the file');
+  assert.equal(startIsIn({ ...layout, size: 2 * PIECE, last: 1 }, PIECE, PIECE), true, 'a small file: its first piece');
+});
+
+test('playhead may fetch the opening qBittorrent is stuck on, but nothing further in', () => {
+  const layout = { offset: 0, size: 8 * PIECE, first: 0, last: 7 };
+  assert.deepEqual(openingStates(layout, PIECE, [2, 1, 1, 1, 0, 1, 0, 0], 3 * PIECE), [2, 0, 0, 1, 0, 1, 0, 0]);
+  assert.deepEqual(openingStates({ ...layout, first: 2, offset: 2 * PIECE }, PIECE, [1, 1, 1, 1, 1], PIECE), [1, 1, 0, 1, 1], 'a file inside a pack');
+});
+
+function headRig(t, { peers = 40, holdsFile = null, own = '', up = true } = {}) {
+  const r = rig(t, { size: 64 * PIECE });
+  const assistState = { own, rate: 0 };
+  const assist = { ready: async () => up, open: async (o) => { r.calls.push(['open', { peers: o.peers.length }]); return { id: 's', url: '/s', state: 'ready' }; },
+    update: async () => {}, status: async () => ({ own: assistState.own, download_rate: assistState.rate, peers_connected: 30 }), close: async () => {} };
+  const make = () => r.make('/nowhere.mkv', { assist, holdsFile, probe: () => new Promise(() => {}), exportTorrent: async () => null, trackersOf: async () => [],
+    peersOf: async () => Array.from({ length: r.torrent.state === 'stoppedDL' ? 0 : peers }, (_, i) => `10.0.0.${i}:1`),
+    pause: async (hash) => { r.calls.push(['pause', hash]); r.torrent.state = 'stoppedDL'; } });
+  return { ...r, assistState, makeHead: make };
+}
+const HEAD_ID = `${'a'.repeat(40)}-0`;
+const did = (r) => r.calls.map(([name]) => name).filter((n) => ['pause', 'open', 'start'].includes(n));
+
+test('a first watch: qBittorrent steps back, playhead gets its peers, and qBittorrent carries on once the opening is in', async (t) => {
+  const r = headRig(t);
+  const streams = await r.makeHead();
+  const e = await streams.prewarm(HEAD_ID, { cold: true });
+  await e.assisting;
+  assert.deepEqual(did(r), ['pause', 'open']);
+  assert.equal(r.calls.find(([n]) => n === 'open')[1].peers, 40, 'the peers it had before it stopped');
+  assert.equal(streams.status(e).paused, false, 'nobody paused it');
+  assert.equal(streams.steppedBack(e.hash), true);
+  await streams.refresh(e, { force: true });
+  assert.deepEqual(did(r), ['pause', 'open'], 'still playhead’s turn');
+  r.assistState.own = '2'.repeat(64);
+  await streams.refresh(e, { force: true }); await streams.refresh(e, { force: true });
+  assert.deepEqual(did(r), ['pause', 'open', 'start']);
+  assert.equal(streams.steppedBack(e.hash), false);
+  await streams.prewarm(HEAD_ID, { cold: true });
+  assert.deepEqual(did(r), ['pause', 'open', 'start'], 'once');
+});
+
+test('qBittorrent never waits long for a playhead that brings nothing', async (t) => {
+  const r = headRig(t);
+  const streams = await r.makeHead();
+  const e = await streams.prewarm(HEAD_ID, { cold: true });
+  await e.assisting;
+  e.head.at -= 5_000;
+  await streams.refresh(e, { force: true });
+  assert.deepEqual(did(r), ['pause', 'open']);
+  e.head.at -= 1_500;
+  await streams.refresh(e, { force: true });
+  assert.deepEqual(did(r), ['pause', 'open', 'start']);
+});
+
+test('no stepping back for a thin swarm, without playhead, or for someone else’s running download', async (t) => {
+  for (const [options, cold] of [[{ peers: 5 }, true], [{ up: false }, true], [{}, false]]) {
+    const r = headRig(t, options);
+    const streams = await r.makeHead();
+    await streams.prewarm(HEAD_ID, { cold });
+    assert.equal(did(r).includes('pause'), false, JSON.stringify(options));
+  }
+});
+
+test('a Lilin that goes away while qBittorrent waits: the next one starts the download', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-head-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const r = headRig(t, { holdsFile: path.join(dir, 'holds.json') });
+  const old = await r.makeHead();
+  await old.prewarm(HEAD_ID, { cold: true });
+  assert.equal(r.torrent.state, 'stoppedDL');
+  const next = await r.makeHead();
+  await next.recoverHeads();
+  assert.equal(r.torrent.state, 'stoppedDL', 'the old one may still be on it');
+  await next.recoverHeads(Date.now() + 60_000);
+  assert.equal(r.torrent.state, 'downloading');
+  assert.deepEqual(next.readHeads(), {});
 });

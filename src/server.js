@@ -2022,7 +2022,7 @@ async function filesFromBefore(dir, names) {
     return (await fs.promises.readdir(dir)).some((e) => { const n = norm(e); return want.some((w) => n.startsWith(w)); });
   } catch { return false; }
 }
-async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', film = null, show = null, mediaType = null, tags = '', spare = false }) {
+async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', film = null, show = null, mediaType = null, tags = '', spare = false, inOrder = false }) {
   // .torrent links are downloaded here and handed to qBittorrent as a file: its own web requests
   // may be fenced off by the torrent VPN kill switch.
   if (!file && /^https?:\/\//i.test(String(link || '').trim())) {
@@ -2030,7 +2030,7 @@ async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', f
     try { got = await fetchTorrentFile(String(link).trim()); } catch (e) {
       throw new HttpError(400, e instanceof TorrentFetchError ? e.message : 'Couldn’t download the .torrent file.');
     }
-    if (got.magnet) return addDownload({ link: got.magnet, bytes, user, name, film, show, mediaType, tags, spare });
+    if (got.magnet) return addDownload({ link: got.magnet, bytes, user, name, film, show, mediaType, tags, spare, inOrder });
     file = got.file;
   }
   // Adult content never reaches qBittorrent: the name, the magnet's dn, the .torrent's own file names
@@ -2084,8 +2084,10 @@ async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', f
     }
     form.append('urls', url);
   }
-  // The first and last pieces come early, so Play now (which waits for the start) shows up quickly.
-  if (PARTIAL_ENABLED) form.append('firstLastPiecePrio', 'true');
+  // Someone is waiting to watch it: the start first, in order (partial-stream.js, EDGE_SHARE). Anything else gets its
+  // first and last pieces early, so it can be played before it's done.
+  if (PARTIAL_ENABLED && (inOrder || spare) && hash) { form.append('sequentialDownload', 'true'); partialStreams.addedInOrder(hash); }
+  else if (PARTIAL_ENABLED) form.append('firstLastPiecePrio', 'true');
   // Start on the scratch drive when it has plenty of room, so the data never has to be moved there
   // later (qBittorrent's files are sparse: moving a started download copies its full size). The scratch
   // round still sends it back if it turns out too big.
@@ -2482,6 +2484,8 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
   // Downloads says "Started by the server" and Activity "Lilin started downloading".
   // Private mode refuses the server's own downloads, so there it's the owner's own (ebi 2026-12-18: Download refused).
   const forServer = Boolean(body.asServer && user.isOwner && !upgrade && !lift && !privateMode?.allowed(user.id));
+  // One film or one episode, asked for by someone: they're waiting to watch it (cold-start.js).
+  const waiting = !background && !forServer && !upgrade && (type === 'movie' || episodes?.length === 1);
   const id = smart.startSmartJob({
     type, title, year, tmdbId, season: seasonNo, episodes: upgrade || !episodes?.length ? null : episodes, range: !upgrade && range, requester: user.id, subs, anime: upgrade ? null : animeCtx, dub, background, lift,
     liftBytes: thin ? here.bytes : null,
@@ -2502,7 +2506,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     addDownload: async (opts) => {
       const early = forServer && accounts.magnetHash(opts.link);
       if (early) accounts.systemTorrent(early, opts.name);
-      const added = await addDownload({ ...opts, ...(forServer ? { user: null, tags: SERVER_TAG } : { user }), film, show });
+      const added = await addDownload({ ...opts, ...(forServer ? { user: null, tags: SERVER_TAG } : { user }), film, show, inOrder: waiting });
       if (added?.hash) { if (forServer) accounts.systemTorrent(added.hash, opts.name); onAdded?.(added.hash); if (!body.retry) rememberPick(added.hash, user.id, body); }
       return added;
     },
@@ -3989,7 +3993,8 @@ async function listDownloads(user, all = false) {
     swarmSeeds: Number.isFinite(t.num_complete) && t.num_complete >= 0 ? t.num_complete : null,
     size: t.size,
     // Stopped by Lilin so an earlier episode downloads first: waiting its turn, not paused.
-    state: episodeOrder.get(t.hash.toLowerCase())?.held && /^(paused|stopped)/.test(t.state || '') ? 'queuedDL' : t.state,
+    state: /^(paused|stopped)/.test(t.state || '') && partialStreams.steppedBack(t.hash) ? 'downloading' // playhead goes first (partial-stream.js)
+      : episodeOrder.get(t.hash.toLowerCase())?.held && /^(paused|stopped)/.test(t.state || '') ? 'queuedDL' : t.state,
     transferComplete: t.progress >= 1,
     done: Boolean(verifiedComplete),
     move: moves.get(t.hash) || null, // finished, on its way into the library (move-queue.js)
@@ -4225,6 +4230,7 @@ const partialStreams = new PartialStreams({
   filePath: (t, f) => torrentLivePath(t, f),
   finalPath: (t, f) => torrentFilePath(t, f),
   isVideo: (name) => isVideo(name),
+  pause: (hash) => setPaused(hash, true),
   start: async (hash) => {
     const held = episodeOrder.get(hash);
     if (held?.held) { held.held = false; saveEpisodeOrder(); }

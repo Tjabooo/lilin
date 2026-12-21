@@ -66,6 +66,22 @@ export const PREWARM_MS = 10 * 60_000;
 // again applies it to the files as they are now (tested: the end came within 8 s).
 const TAIL_WAIT_MS = 6_000;      // how long the end may stay untouched while the start comes in
 const TAIL_FIXES = 3;
+// "First and last pieces first" is 1 % of the file at each end, ahead of everything else and in no particular order: on
+// an 8 GB film 160 MB, half of it from the end, before the opening has to be whole. That was what most slow starts
+// waited for (2026-12-21: 24 of 45 had at least twice the speed the picture needs and next to nothing in a row). So the
+// start comes first, in order, and the ends are asked for once that much of the start is in.
+const EDGE_SHARE = 0.01;
+// Until playback starts, playhead fetches this much of the opening even where qBittorrent is already on it: a few MB
+// twice at worst, against a start held up by one slow peer.
+const ASSIST_OPENING_BYTES = 24 * 1024 * 1024;
+// Most BitTorrent programs keep one connection per address, and playhead shares qBittorrent's (the tunnel's). So every
+// peer qBittorrent already has turns playhead away: next to a lively download it was "helping" with nobody to ask, while
+// one slow peer held the first piece (simulated swarm of 60, 2026-12-21: 37-40 peers for playhead = ready in 5 s, 7 peers
+// = 15-37 s). A first watch therefore starts the other way round: qBittorrent steps back once it has the file list,
+// playhead gets the peers it had and fetches the opening, and qBittorrent carries on as soon as that's in.
+const HEAD_MAX_MS = 12_000;      // qBittorrent never waits longer than this
+const HEAD_NOTHING_MS = 6_000;   // ...or this long when playhead has brought nothing at all
+const HEAD_MIN_PEERS = 12;       // a thin swarm stays with qBittorrent: there are too few peers to share out
 
 export const partialId = (hash, index) => `${String(hash).toLowerCase()}-${index}`;
 export function parsePartialId(id) {
@@ -96,6 +112,17 @@ export function tailIgnored(layout, states) {
   let have = 0;
   for (let i = layout.first; i < layout.last; i++) if (states[i] === HAVE && ++have >= 2) return true;
   return false;
+}
+
+// Is the part of the start that "first and last pieces first" would shuffle already here? (Then only the end is left for it.)
+export const startIsIn = (layout, pieceSize, readable) => Boolean(layout)
+  && readable >= Math.min(layout.size, Math.ceil((layout.size * EDGE_SHARE) / pieceSize) * pieceSize);
+
+// What playhead hears about qBittorrent's pieces: before playback starts, the opening it's still downloading counts as missing.
+export function openingStates(layout, pieceSize, states, bytes) {
+  if (!layout || !Array.isArray(states)) return states;
+  const end = Math.min(layout.last, Math.floor((layout.offset + Math.max(0, bytes - 1)) / pieceSize));
+  return states.map((s, i) => (s === 1 && i >= layout.first && i <= end ? 0 : s));
 }
 
 // How many bytes can be read in a row from `from` in this file.
@@ -216,16 +243,18 @@ export class PartialStreams {
   // peersOf(hash) / trackersOf(hash) = what qBittorrent knows, to get playhead going quickly.
   // holdsFile = where the pack priorities changed for viewers are kept (packPriorities), so a restart or a live
   // update can't leave earlier episodes switched off for good.
-  constructor({ qbit, post, filePath, finalPath = filePath, isVideo, start, probe = probeInput, log = console,
+  constructor({ qbit, post, filePath, finalPath = filePath, isVideo, start, pause = null, probe = probeInput, log = console,
     assist = null, exportTorrent = null, peersOf = null, trackersOf = null, memory = null, holdsFile = null }) {
-    Object.assign(this, { qbit, post, filePath, finalPath, isVideo, start, probe, log, assist, exportTorrent, peersOf, trackersOf, memory, holdsFile });
+    Object.assign(this, { qbit, post, filePath, finalPath, isVideo, start, pause, probe, log, assist, exportTorrent, peersOf, trackersOf, memory, holdsFile });
     this.entries = new Map();
     this.torrents = new Map(); // hash -> what Lilin changed, restored when the last viewer leaves
+    this.inOrder = new Set();  // added in order by Lilin for someone waiting to watch (addedInOrder)
     this.token = crypto.randomBytes(24).toString('hex');
     this.server = null;
     this.port = null;
     this.timer = setInterval(() => this.sweep().catch((e) => this.log.warn?.(`[play now] ${e.message}`)), 30_000);
     this.timer.unref?.();
+    if (holdsFile) setTimeout(() => this.recoverHeads().catch((e) => this.log.warn?.(`[play now] ${e.message}`)), HEAD_MAX_MS * 2).unref?.();
     if (holdsFile) setTimeout(() => this.recoverHolds().catch((e) => this.log.warn?.(`[play now] ${e.message}`)), 5_000).unref?.();
   }
 
@@ -293,6 +322,12 @@ export class PartialStreams {
       await this.post('/api/v2/torrents/filePrio', new URLSearchParams({ hash: e.hash, id: String(file), priority: String(priority) }));
     }
     this.saveHolds();
+  }
+
+  // A download added in order, without its ends first, because someone is waiting for it: back to normal afterwards.
+  addedInOrder(hash) {
+    if (this.inOrder.size > 500) this.inOrder.delete(this.inOrder.values().next().value);
+    this.inOrder.add(String(hash || '').toLowerCase());
   }
 
   async listen() {
@@ -380,6 +415,9 @@ export class PartialStreams {
         // Finished downloads move from the scratch drive to their save path (scratch.js).
         try { e.file = this.filePath(t, { name: e.name }) || e.file; } catch { /* keep the last known path */ }
         if (Array.isArray(states) && states.length) e.states = states;
+        this.note(e);
+        await this.releaseHead(e);
+        await this.orderEnds(e);
         await this.keepTail(e);
         if (e.assist) await this.syncAssist(e);
         else this.startAssist(e);
@@ -409,9 +447,9 @@ export class PartialStreams {
     e.assisting = (async () => {
       if (!(await this.assist.ready())) return;
       const [torrent, peers, trackers] = await Promise.all([
-        this.exportTorrent?.(e.hash).catch(() => null), this.peersOf?.(e.hash).catch(() => []), this.trackersOf?.(e.hash).catch(() => [])]);
+        this.exportTorrent?.(e.hash).catch(() => null), e.head ? e.head.peers : this.peersOf?.(e.hash).catch(() => []), this.trackersOf?.(e.hash).catch(() => [])]);
       const opened = await this.assist.open({ hash: e.hash, file: e.index, torrent, peers: peers || [], trackers: trackers || [],
-        paths: [...new Set([e.file, e.finalFile].filter(Boolean))], states: e.states, downloadLimit: this.assistLimit || 0,
+        paths: [...new Set([e.file, e.finalFile].filter(Boolean))], states: this.statesForAssist(e), downloadLimit: this.assistLimit || 0,
         startLead: Math.min(e.size, START_LEAD_BYTES) });
       if (!opened?.id || opened.state !== 'ready') return; // no metadata yet: try again later
       e.assist = { id: opened.id, url: opened.url, own: '', rate: 0, peers: 0 };
@@ -421,11 +459,35 @@ export class PartialStreams {
     return e.assisting;
   }
 
+  // When each step of a start happened, for one log line per start (`startLine`).
+  note(e, now = Date.now()) {
+    if (e.started && e.steps?.lead) return;
+    const s = e.steps ||= { from: e.boostedAt || now };
+    if (this.readable(e, 0) > 0) s.first ??= now;
+    if (this.readable(e, 0) >= MIN_START_BYTES) s.opening ??= now;
+    if (e.info) s.probe ??= now;
+    if (e.assist) s.peers = Math.max(s.peers || 0, e.assist.peers || 0);
+    if (!e.started) return;
+    s.lead = now;
+    const at = (x) => (x ? `${((x - s.from) / 1000).toFixed(1)} s` : '-');
+    const mb = (b) => Math.round(b / 1024 ** 2);
+    const own = (e.assist?.own || '').split('2').length - 1;
+    this.log.info?.(`[start] ${e.name}: ready in ${at(s.lead)} (first piece ${at(s.first)}, opening ${at(s.opening)}, read ${at(s.probe)}); `
+      + `${mb(fileProgress(e.layout, e.states) * e.size)} MB in all, ${mb(this.readable(e, 0))} MB in a row; `
+      + `playhead ${s.peers == null ? 'off' : `${s.peers} peers, ${mb(own * e.pieceSize)} MB`}${e.head ? `, went first for ${at(e.head.done && s.from + e.head.done - e.head.at)}` : ''}; `
+      + `${Number(e.torrent?.num_seeds) || 0} seeds`);
+  }
+
+  statesForAssist(e) {
+    if (e.started) return e.states;
+    return openingStates(e.layout, e.pieceSize, e.states, Math.max(ASSIST_OPENING_BYTES, startBytes(e.size, e.info?.bitrate, ASSIST_LEAD.goal)));
+  }
+
   // Tells playhead what qBittorrent has (and where the file is now), and gets what playhead has.
   async syncAssist(e) {
     const a = e.assist;
     try {
-      await this.assist.update(a.id, { states: e.states, paths: [...new Set([e.file, e.finalFile].filter(Boolean))] });
+      await this.assist.update(a.id, { states: this.statesForAssist(e), paths: [...new Set([e.file, e.finalFile].filter(Boolean))] });
       const st = await this.assist.status(a.id);
       a.own = String(st?.own || '');
       a.rate = Number(st?.download_rate) || 0;
@@ -606,7 +668,7 @@ export class PartialStreams {
   }
 
   // ---- downloading for playback ----
-  // In order, first and last pieces early, this file first, and running even if it was stopped or queued.
+  // In order (its ends once the start is in: orderEnds), this file first, and running even if it was stopped or queued.
   async boost(e) {
     if (e.boosted) return;
     e.boosted = true;
@@ -617,28 +679,93 @@ export class PartialStreams {
       let was = this.torrents.get(e.hash);
       if (!was) {
         was = { sequential: Boolean(t.seq_dl), firstLast: Boolean(t.f_l_piece_prio), forced: Boolean(t.force_start) };
+        if (this.inOrder.delete(e.hash)) Object.assign(was, { sequential: false, firstLast: true });
         this.torrents.set(e.hash, was);
         const hashes = new URLSearchParams({ hashes: e.hash });
         if (!t.seq_dl) await this.post('/api/v2/torrents/toggleSequentialDownload', hashes);
-        if (!t.f_l_piece_prio) await this.post('/api/v2/torrents/toggleFirstLastPiecePrio', hashes);
       }
-      if (/^(paused|stopped)/.test(t.state || '')) await this.start(e.hash);
+      if (await this.stepBack(e, t)) { /* playhead goes first (releaseHead starts it again) */ }
+      else if (/^(paused|stopped)/.test(t.state || '')) await this.start(e.hash);
       else if (/^queued/.test(t.state || '') && !t.force_start) await this.post('/api/v2/torrents/setForceStart', new URLSearchParams({ hashes: e.hash, value: 'true' }));
       if (e.multiFile) await this.orderPack(e);
     } catch (error) { e.boosted = false; throw error; }
   }
 
+  // playhead first (see HEAD_MAX_MS): true when qBittorrent was asked to wait. Only for a first watch that has nothing yet.
+  async stepBack(e, t) {
+    if (!this.pause || !this.assist || !e.cold || e.head || e.assist || e.assisting || Number(t.completed) > MIN_START_BYTES
+      || this.entriesOf(e.hash).length > 1 || /^(checking|moving|error|missing)/i.test(t.state || '')) return false;
+    if (!(await this.assist.ready().catch(() => false))) return false;
+    const peers = await this.peersOf?.(e.hash).catch(() => []) || [];
+    if (peers.length < HEAD_MIN_PEERS) return false;
+    // Written down first: whatever happens to this process, the download is started again (recoverHeads).
+    if (!this.saveHead(e.hash, Date.now())) return false;
+    e.head = { at: Date.now(), peers };
+    try { await this.pause(e.hash); } catch (error) { e.head = null; this.saveHead(e.hash, null); throw error; }
+    return true;
+  }
+
+  // qBittorrent carries on: the opening is in, playhead can't bring it, or it has waited long enough.
+  async releaseHead(e, now = Date.now()) {
+    if (!e.head || e.head.done) return;
+    const waited = now - e.head.at;
+    const lost = !e.assist && !e.assisting && waited > 1000;
+    const nothing = waited >= HEAD_NOTHING_MS && !String(e.assist?.own || '').includes('2') && !(e.assist?.rate > 0);
+    if (!e.started && !lost && !nothing && waited < HEAD_MAX_MS && this.readable(e, 0) < Math.min(e.size, ASSIST_OPENING_BYTES)) return;
+    e.head.done = now;
+    try { await this.start(e.hash); } catch (error) { e.head.done = null; throw error; }
+    this.saveHead(e.hash, null);
+  }
+
+  // qBittorrent is waiting for playhead on this download (it isn't paused as far as anyone is concerned).
+  steppedBack(hash) { return this.entriesOf(hash).some((e) => e.head && !e.head.done); }
+
+  // Downloads waiting for playhead, on disk: { hash: since }. saveHead(hash, null) takes one off. False when it can't be kept.
+  readHeads() {
+    try { return JSON.parse(fs.readFileSync(`${this.holdsFile}.head`, 'utf8')) || {}; } catch { return {}; }
+  }
+  saveHead(hash, at) {
+    if (!this.holdsFile) return true;
+    try {
+      const all = this.readHeads();
+      if (at) all[hash] = at; else delete all[hash];
+      fs.writeFileSync(`${this.holdsFile}.head.tmp`, JSON.stringify(all));
+      fs.renameSync(`${this.holdsFile}.head.tmp`, `${this.holdsFile}.head`);
+      return true;
+    } catch (error) { this.log.warn?.(`[play now] ${error.message}`); return false; }
+  }
+  // One left waiting by a Lilin that stopped or was replaced meanwhile. No live one waits this long.
+  async recoverHeads(now = Date.now()) {
+    if (!this.holdsFile) return;
+    for (const [hash, at] of Object.entries(this.readHeads())) {
+      if (now - at < HEAD_MAX_MS * 2) continue;
+      if (await this.torrent(hash)) { await this.start(hash); this.log.info?.(`[play now] ${hash.slice(0, 8)}: started again after a restart`); }
+      this.saveHead(hash, null);
+    }
+  }
+
+  // The start in order first, then the ends (EDGE_SHARE). In a pack the ends of every other episode would come first
+  // too, so there they're only asked for when playhead can't fetch this file's end on its own.
+  async orderEnds(e, now = Date.now()) {
+    if (!e.boosted || !e.torrent || e.gone || now - (e.endsAt || 0) < TAIL_WAIT_MS / 2) return;
+    const here = this.entriesOf(e.hash).filter((x) => x.boosted && x.states);
+    const want = here.every((x) => startIsIn(x.layout, x.pieceSize, this.readable(x, 0))) && !(e.multiFile && this.helping(e));
+    if (Boolean(e.torrent.f_l_piece_prio) === want) return;
+    for (const x of here) x.endsAt = now;
+    await this.post('/api/v2/torrents/toggleFirstLastPiecePrio', new URLSearchParams({ hashes: e.hash }));
+    e.torrent.f_l_piece_prio = want;
+  }
+
   // Until the probe has read the file (its end included), its end must come early: see TAIL_WAIT_MS.
   async keepTail(e, now = Date.now()) {
-    if (e.info || !e.boostedAt || (e.tailFixes || 0) >= TAIL_FIXES || now - Math.max(e.boostedAt, e.tailAt || 0) < TAIL_WAIT_MS) return;
+    if (e.info || !e.boostedAt || !e.torrent?.f_l_piece_prio || (e.tailFixes || 0) >= TAIL_FIXES || now - Math.max(e.boostedAt, e.endsAt || 0, e.tailAt || 0) < TAIL_WAIT_MS) return;
     if (!tailIgnored(e.layout, e.states)) return;
     e.tailFixes = (e.tailFixes || 0) + 1;
     e.tailAt = now;
     const hashes = () => new URLSearchParams({ hashes: e.hash });
     try {
-      if (e.torrent?.f_l_piece_prio) await this.post('/api/v2/torrents/toggleFirstLastPiecePrio', hashes());
       await this.post('/api/v2/torrents/toggleFirstLastPiecePrio', hashes());
-      if (e.torrent) e.torrent.f_l_piece_prio = true;
+      await this.post('/api/v2/torrents/toggleFirstLastPiecePrio', hashes());
       this.log.info?.(`[play now] ${e.name}: the end of the file wasn't coming early; asked qBittorrent again`);
     } catch (error) { this.log.warn?.(`[play now] ${e.name}: ${error.message}`); }
   }
@@ -714,14 +841,17 @@ export class PartialStreams {
     if (readable >= startBytes(e.size, e.info.bitrate, lead?.min)) e.enoughSince ??= Date.now();
     const speed = (Number(e.torrent?.dlspeed) || 0) + (this.helping(e) ? e.assist.rate || 0 : 0);
     e.started = readyToStart(readable, e.size, e.info.bitrate, e.enoughSince, Date.now(), lead, speed);
+    if (e.started) { this.note(e); this.releaseHead(e).catch((error) => this.log.warn?.(`[play now] ${error.message}`)); }
     return e.started;
   }
 
   // A first-time watch, before anyone presses Play: the same download mode as watching (in order, start and end first,
   // playhead fetching the start), and the probe, so that pressing Play finds the start there and the video read.
   // Lasts until `until` (or PREWARM_MS) even when nobody is watching. Call again to keep it up; returns the entry.
-  async prewarm(id, { until = Date.now() + PREWARM_MS } = {}) {
+  // cold: someone just asked for this and nothing of it is here yet (playhead may go first: stepBack).
+  async prewarm(id, { until = Date.now() + PREWARM_MS, cold = false } = {}) {
     const e = await this.entry(id);
+    e.cold ||= cold;
     e.keepUntil = Math.max(e.keepUntil || 0, until);
     e.prewarmed ??= Date.now();
     await this.boost(e);
@@ -774,7 +904,7 @@ export class PartialStreams {
     const left = e.size * (1 - progress);
     const bitrate = e.info?.bitrate || 0;
     return { id: e.id, done: progress >= 1, progress, inOrder: e.size ? this.readable(e, 0) / e.size : 0, speed, eta: speed > 0 ? Math.round(left / speed) : null,
-      state: t.state || '', paused: /^(paused|stopped)/.test(t.state || ''), seeds: Number.isFinite(t.num_seeds) ? t.num_seeds : null,
+      state: t.state || '', paused: /^(paused|stopped)/.test(t.state || '') && !(e.head && !e.head.done), seeds: Number.isFinite(t.num_seeds) ? t.num_seeds : null,
       keepsUp: bitrate > 0 ? speed * 8 >= bitrate * 1.1 : null, duration: e.info?.duration || null,
       // playhead is fetching what the player needs next (so a seek past the download doesn't wait for it).
       assisted: this.helping(e), probed: Boolean(e.info),
@@ -790,6 +920,7 @@ export class PartialStreams {
 
   // Nobody has asked for a while: the download carries on the way it was before.
   async sweep(now = Date.now()) {
+    await this.recoverHeads(now).catch((error) => this.log.warn?.(`[play now] ${error.message}`));
     await this.recoverHolds().catch((error) => this.log.warn?.(`[play now] ${error.message}`));
     for (const e of [...this.entries.values()]) {
       if (now - e.last < IDLE_MS || (e.keepUntil || 0) > now) { await this.releaseHeld(e).catch(() => {}); continue; }
@@ -799,6 +930,7 @@ export class PartialStreams {
   }
 
   async restore(e) {
+    if (e.head && !e.head.done) { e.head.done = Date.now(); await this.start(e.hash).then(() => this.saveHead(e.hash, null)).catch((error) => this.log.warn?.(`[play now] ${e.name}: ${error.message}`)); }
     if (e.assist) { const id = e.assist.id; e.assist = null; await this.assist?.close(id).catch(() => {}); }
     if (e.started && e.opened) {
       const mbit = ((e.info?.bitrate || 0) / 1e6).toFixed(1);

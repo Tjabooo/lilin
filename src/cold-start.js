@@ -199,7 +199,7 @@ export class ColdStarts {
     // One episode from a pack: the rest of it switched off before it starts downloading for watching.
     if (holder.pack && !holder.prepared) { await this.deps.prepareSpare?.(holder.hash, files, holder.fileIndex); holder.prepared = true; }
     const id = `${holder.hash}-${holder.fileIndex}`;
-    const entry = await this.deps.partial.prewarm(id, { until }).catch((e) => { this.deps.log?.warn?.(`[cold] ${t.name}: ${e.message}`); return null; });
+    const entry = await this.deps.partial.prewarm(id, { until, cold: holder === c }).catch((e) => { this.deps.log?.warn?.(`[cold] ${t.name}: ${e.message}`); return null; });
     return { entry, meta: true };
   }
 
