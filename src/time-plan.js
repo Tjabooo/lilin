@@ -265,13 +265,14 @@ export function createTimePlan({ tmdb, library, watchlist, seeds, similar, lastF
     return [...found];
   }
 
+  // here: how many of what's on the server to add on top of the row's own limit (rankFits).
   // query: { min: '20' | '45' | '90' | '150' | 'bed' | 'auto', or, tz, type } → { budget, total, items }.
   // total: everything that could be offered whatever the length (0 = nothing to plan: the row stays away).
-  async function fits(userId, { min, or, tz = 0, type = 'all' } = {}) {
+  async function fits(userId, { min, or, tz = 0, type = 'all', here = 0 } = {}) {
     const tab = ['all', 'movie', 'tv', 'anime', 'drama'].includes(type) ? type : 'all';
     const budget = plan.budgetFor({ asked: String(min ?? ''), or, bedtime: bedtimeOf(userId, tz), minute: plan.localMinute(now(), tz) });
     const all = await candidates(userId, tab);
-    const items = plan.rankFits(all, budget).map((c) => ({
+    const items = plan.rankFits(all, { ...budget, here: Math.min(24, Math.max(0, Math.floor(Number(here)) || 0)) }).map((c) => ({
       kind: c.kind, type: c.type, id: c.id, title: c.title, year: c.year, poster: c.poster, backdrop: c.backdrop, rating: c.rating,
       season: c.season ?? null, episode: c.episode ?? null, episodes: c.episodes, episodeName: c.episodes > 1 ? null : c.episodeName || null,
       still: c.still || null, minutes: c.minutes, instant: Boolean(c.instant), percent: c.percent ?? null }));
