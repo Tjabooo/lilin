@@ -791,6 +791,17 @@ test('no stepping back for a thin swarm, without playhead, or for someone elseâ€
   }
 });
 
+test('stepping back goes by the start of the video, not by how much has arrived', async (t) => {
+  for (const [first, paused] of [[1, true], [2, false]]) {
+    const r = headRig(t);
+    r.torrent.completed = 60 * PIECE;
+    r.setStates([first, ...new Array(63).fill(2)]);
+    const streams = await r.makeHead();
+    await streams.prewarm(HEAD_ID, { cold: true });
+    assert.equal(did(r).includes('pause'), paused);
+  }
+});
+
 test('a Lilin that goes away while qBittorrent waits: the next one starts the download', async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lilin-head-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));

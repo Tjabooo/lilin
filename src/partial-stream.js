@@ -691,13 +691,16 @@ export class PartialStreams {
     } catch (error) { e.boosted = false; throw error; }
   }
 
-  // playhead first (see HEAD_MAX_MS): true when qBittorrent was asked to wait. Only for a first watch that has nothing yet.
+  // playhead first (see HEAD_MAX_MS): true when qBittorrent was asked to wait. Only for a first watch whose start isn't in:
+  // how much has arrived says nothing, a stuck start sits among hundreds of MB from further on.
   async stepBack(e, t) {
-    if (!this.pause || !this.assist || !e.cold || e.head || e.assist || e.assisting || Number(t.completed) > MIN_START_BYTES
+    if (!this.pause || !this.assist || !e.cold || e.head || e.assist || e.assisting
       || this.entriesOf(e.hash).length > 1 || /^(checking|moving|error|missing)/i.test(t.state || '')) return false;
     if (!(await this.assist.ready().catch(() => false))) return false;
     const peers = await this.peersOf?.(e.hash).catch(() => []) || [];
     if (peers.length < HEAD_MIN_PEERS) return false;
+    const states = Number(t.completed) > 0 ? await this.qbit(`/api/v2/torrents/pieceStates?hash=${e.hash}`).catch(() => null) : [];
+    if (!Array.isArray(states) || readableBytes(e.layout, e.pieceSize, states, 0) >= Math.min(e.size, MIN_START_BYTES)) return false;
     // Written down first: whatever happens to this process, the download is started again (recoverHeads).
     if (!this.saveHead(e.hash, Date.now())) return false;
     e.head = { at: Date.now(), peers };
