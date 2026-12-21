@@ -138,6 +138,19 @@ impl Text {
         t.push('…');
         t
     }
+    /// Facts joined with `sep`, dropping whole items from the end until the line fits (a genre is left out
+    /// rather than cut to "Fanta…"); only a first item too long by itself gets the "…".
+    pub fn fit_parts(&mut self, f: Font, parts: &[String], sep: &str, max: f32) -> String {
+        let mut n = parts.len();
+        while n > 1 {
+            let line = parts[..n].join(sep);
+            if self.width(f, &line) <= max {
+                return line;
+            }
+            n -= 1;
+        }
+        self.fit(f, parts.first().map(|p| p.as_str()).unwrap_or(""), max)
+    }
     /// Word-wrapped into at most `lines` lines of `max` px (the last one cut with "…").
     pub fn wrap(&mut self, f: Font, s: &str, max: f32, lines: usize) -> Vec<String> {
         let id = self.id(f);
