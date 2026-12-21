@@ -43,6 +43,7 @@ import { createAssetVersions, VERSION_LENGTH } from './asset-versions.js';
 import * as invites from './invites.js';
 import * as inviteRequests from './invite-requests.js'; // members ask the owners for an invite link
 import * as ideas from './ideas.js';
+import * as exitWhy from './exit-why.js'; // exitwhy: Something off? after an early close
 import * as notices from './notices.js'; // owner popups shown once on next open
 import * as friends from './friends.js'; // friends
 import * as feed from './feed.js'; // the Friends tab: friends' feed, hearts, right now, this week, picks
@@ -155,7 +156,7 @@ import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, 
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
 import { createAuth, signInPage, safeNext, clientAddress, TV_HEADER, isRemote } from './auth.js';
-import { osOf } from './device.js';
+import { osOf, browserOf } from './device.js';
 import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: everything known about a title's files, for the owner
 import { storedMarkers } from './credits.js'; // title doctor: intro / recap / credits marks and where they came from
@@ -501,6 +502,7 @@ clips.initClips({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, getEncoder: () => conv
 editor.initEditor({ dataDir: DATA_DIR, cacheDir: CACHE_DIR });
 clips.watchClips(() => live.publish('clips', { audience: 'clips' })); // a new clip shows up in open Clips tabs
 ideas.initIdeas({ dataDir: DATA_DIR });
+exitWhy.initExitWhy({ dataDir: DATA_DIR }); // exitwhy
 notices.initNotices({ dataDir: DATA_DIR });
 friends.initFriends(); // friends: friend_links in .lilin.db
 feed.initFeed(); // the Friends tab: feed_hearts in .lilin.db
@@ -6213,6 +6215,52 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, { ok: true });
   }
+  // exitwhy: "Something off?" after an early close (exit-why.js). /ask: may the page show the card now (the card then
+  // counts as shown); /answer: one tap with the player's facts; GET: owners' Early exits; /handled: owners mark answers dealt with.
+  if (p.startsWith('/api/exitwhy')) {
+    if (p === '/api/exitwhy/ask' && req.method === 'POST') {
+      const body = await readJson(req, 8192);
+      // the shared home network account isn't one person; private mode leaves no traces
+      if (req.auth.via === 'home' || privateMode.allowed(user.id)) return sendJson(res, 200, { ask: false, why: 'quiet' });
+      const title = await playedTitle(body || {}).catch(() => null);
+      const ua = String(req.headers['user-agent'] || '');
+      const device = [osOf(ua), browserOf(ua)].filter(Boolean).join(' · ');
+      return sendJson(res, 200, exitWhy.ask(user, { ...body, title: title || body?.about?.title }, { device }));
+    }
+    if (p === '/api/exitwhy/answer' && req.method === 'POST') {
+      const body = await readJson(req, 16 * 1024);
+      const diag = body?.diag && typeof body.diag === 'object' ? { ...body.diag } : null;
+      // the file itself or its converted copy (as House → Pulse tells them apart)
+      if (diag?.src === 'direct' && diag.served && body?.kind && body?.mediaId) {
+        try { if (path.basename(await sourceFile(String(body.kind), String(body.mediaId))) !== String(diag.served)) diag.src = 'copy'; } catch { /* gone */ }
+      }
+      const { record, first } = exitWhy.answer(user, { ...body, diag });
+      if (first) {
+        activity.record(req, 'exitwhy', record.title, { meta: { reason: record.reason } });
+        // the wrong episode or film: the owners hear at once (the file needs a look, not a statistic)
+        const owners = accounts.listUsers().filter((u) => u.isOwner && u.id !== user.id).map((u) => u.id);
+        if (record.reason === 'wrong' && owners.length) {
+          notify(owners, 'idea', { title: `${record.name || 'Someone'} says this is the wrong episode or film`, body: record.title.slice(0, 160),
+            url: '/?ideas=1#settings', tag: `exitwhy-${record.id}` });
+        }
+        if (record.reason !== 'just') live.publish('exitwhy', { audience: 'admin' });
+      }
+      return sendJson(res, 200, { ok: true, reason: record.reason });
+    }
+    if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can see early exits.');
+    if (p === '/api/exitwhy' && req.method === 'GET') {
+      const out = exitWhy.report({ days: Number(url.searchParams.get('days')) === 90 ? 90 : 30 });
+      const face = (id) => accounts.userById(id)?.avatar || null;
+      for (const r of [...out.recent, ...out.titles.flatMap((t) => t.entries)]) r.avatar = face(r.userId);
+      return sendJson(res, 200, out);
+    }
+    if (p === '/api/exitwhy/handled' && req.method === 'POST') {
+      const body = await readJson(req, 4096);
+      const n = exitWhy.handle({ key: body?.key ? String(body.key) : null, id: body?.id ? String(body.id) : null, undo: body?.undo === true });
+      return sendJson(res, 200, { ok: true, changed: n });
+    }
+    throw new HttpError(404, 'Not found.');
+  }
   // pulse: playback health (pulse.js). Everyone's player reports how each sitting went (start time, stalls, errors);
   // the page reading them is for owners and whoever may see Activity.
   if (p === '/api/pulse/beacon' && req.method === 'POST') {
@@ -9023,6 +9071,7 @@ async function handleRequest(req, res) {
         || url.pathname === '/api/activity/exit' // the player, on close: where someone left a video (Activity)
         || url.pathname === '/api/admin/watch'
         || url.pathname === '/api/pulse/beacon' // pulse: the player's playback health beacons
+        || /^\/api\/exitwhy\/(ask|answer|handled)$/.test(url.pathname) // exitwhy: Something off? after an early close
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/feed/heart' || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
         || /^\/api\/(me|me\/progress|me\/seen|me\/history-cleanup|me\/fits\/forget|me\/queue|me\/continue\/hide|me\/recent-search|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)

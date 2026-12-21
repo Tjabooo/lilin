@@ -123,6 +123,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     autoFlag, dozeUI: { holds: (session, chain) => chain >= askLimit({}), facts: (auto) => (auto ? {} : { touch: { pos: 1, ago: 2 } }), isResting: () => false, ghost: () => false, opened() {}, closed() {}, limit: () => askLimit({}) },
     followCarriedAudio() {}, // no language carried over from a Play now stream
     createPlaybackPulse: () => ({ opening() {}, begin() {}, leave() {}, failed() {} }), // pulse: playback health beacons (tests/pulse.test.mjs)
+    createExitWhy: () => ({ closed() {}, hide() {} }), // exitwhy: Something off? after an early close (tests/exit-why.test.mjs)
     viewAsUi: { noPlay: () => false, viewing: () => null }, // view as: this page is the person's own
     pictureZoom: { forTitle() {} }, nightKey: () => null, // player-zoom: picture size per show / film (tests/player-zoom.test.mjs)
     rememberOpenPlayer() {}, // page-reload memory (sessionStorage)

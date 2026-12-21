@@ -13,6 +13,7 @@ import { createStreamStats } from './player-stats.js';
 import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js';
 import { createPictureZoom, zoomLabel } from './player-zoom.js'; // player-zoom: Fit / Zoom / Fill (cog + Z) // player-qol: hold for 2×, the seek bar's map, ambient glow
 import { createPlaybackPulse } from './pulse-beacon.js'; // pulse: how each sitting went, for House → Pulse
+import { createExitWhy, REASONS as EXIT_REASONS, REASON_SHORT as EXIT_SHORT } from './exit-why.js'; // exitwhy: Something off? after an early close
 import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drives' fill forecast
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
 import { SUB_SIZES, SUB_BACKGROUNDS, SUB_POSITIONS, subLook, subRaise, createNightAudio,
@@ -4043,6 +4044,7 @@ async function applyLive() {
   // friends, Moments and answers to your ideas: You's For you and its tab dot (+ the friend request popup elsewhere)
   if (has('moments')) { momentsUI.invalidate(); jobs.push(momentsUI.load().then(() => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); })); }
   if (has('friends') || has('people')) { friendsUI.invalidate(); jobs.push(friendsUI.load().then(() => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); else maybeAskFriends(); })); }
+  if (has('exitwhy')) { exitsView.loaded = false; if (settingsOpen() && !editingSettings()) exitsNeeded(); } // exitwhy: a new answer for Early exits
   if (has('ideas')) { ideasView.loaded = false; if (settingsOpen() || !state.me?.isOwner) jobs.push(loadIdeas().then(() => { updateYouDot(); if (settingsOpen() && !editingSettings()) renderSettingsWhenStill(); })); }
   if (has('social') || has('avatars')) social.refreshRates();
   if (has('reviews') || has('social') || has('avatars') || has('people')) reviews.refresh(); // reviews
@@ -6699,6 +6701,88 @@ const playbackPulse = createPlaybackPulse({ video, facts: (s) => ({
   kind: s.kind, id: mediaId(s), about: watchAbout(s), quality: s.videoBridge?.quality || s.quality, served: s.browserName, fit: Boolean(s.speedNote), live: Boolean(s.live), room: Boolean(party),
   cast: Boolean(onTvVersion || video.webkitCurrentPlaybackTargetIsWireless || video.remote?.state === 'connected'),
   pressedAt: readyRun?.handed ? readyRun.since : null }) });
+// exitwhy: what the player knew as a sitting closed, for Something off? (exit-why.js): taken before the video goes.
+// The rules read the top half; diag goes to the server with an answer; the rest shapes what an answer offers.
+const QUALITY_RANK = { '2160p': 4, '1440p': 3, '1080p': 2, '720p': 1, SD: 0 };
+const exitTitle = (s) => {
+  const a = watchAbout(s), name = state.libraryShows.find((x) => x.id === s.show)?.title || a.title || $('#player-title').textContent || '';
+  const two = (n) => String(n).padStart(2, '0');
+  return s.season != null && s.episode != null ? `${name} S${two(s.season)} E${two(s.episode)}` : name;
+};
+function exitFacts(s) {
+  if (!s?.openedAt) return null;
+  const p = playbackPulse.peek(s) || {};
+  const duration = isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+  const now = Date.now();
+  const sub = ccLangs.find((l) => l.code === ccActive);
+  const net = navigator.connection || {};
+  const phone = phoneQuality(s);
+  const height = Number(phone) || Math.min(s.sourceHeight || video.videoHeight || 1080, video.videoHeight || Infinity);
+  const lighter = streamCapable() && !party ? ['1080', '720', '480'].find((q) => Number(q) < height - 40) || null : null;
+  const rank = (v) => (v.sourceHeight >= 2000 ? 4 : QUALITY_RANK[v.versionQuality] ?? 2);
+  const others = (s.versions || []).filter((v) => v.mediaKey !== s.mediaKey && !v.converting);
+  const better = others.filter((v) => rank(v) > rank(s)).sort((a, b) => rank(b) - rank(a))[0];
+  let upgrade = null;
+  try { upgrade = playerUpgrade(s); } catch { /* no upgrade */ }
+  return {
+    kind: s.kind, id: mediaId(s), about: watchAbout(s), title: exitTitle(s),
+    live: Boolean(s.live), room: Boolean(party), cast: audioCasting(), auto: Boolean(s.autoStarted),
+    loaded: Boolean(s.loadedAt), finished: Boolean(s.loadedAt && s.ready && finishedWhy(s)),
+    played: Math.max(p.played || 0, s.playedMedia || 0), position: video.currentTime || 0, duration,
+    openMs: now - s.openedAt, waitedMs: s.loadedAt ? 0 : now - s.openedAt,
+    stalls: p.stalls || 0, stallMs: p.stallMs || 0, errors: p.errors || 0, fatal: Boolean(p.fatal),
+    media: s.origin || s, canResume: ['lib', 'dl', 'part'].includes(s.kind) && !viewAsUi.noPlay(),
+    lighter, onLighter: Boolean(phone || liveStream(s) === 'hd'),
+    better: better ? { v: better, label: (better.versionLabel || '').split(' · ')[0] || T('sharper') } : null,
+    otherVersion: others[0] || null, audioN: s.audio?.tracks?.length || 0, subName: sub?.name || '',
+    upgradeLabel: upgrade && !upgrade.started && !upgrade.disabled ? upgradeLabel(upgrade) : null, upgrade,
+    diag: {
+      pos: video.currentTime || 0, dur: duration || undefined, played: Math.max(p.played || 0, s.playedMedia || 0), start: s.startPos ?? undefined,
+      stalls: p.stalls, stallMs: p.stallMs, longest: p.longest, errors: p.errors, code: p.code || undefined, fatal: Boolean(p.fatal),
+      startMs: p.start ?? undefined, waitedMs: s.loadedAt ? undefined : now - s.openedAt, loaded: Boolean(s.loadedAt), openMs: now - s.openedAt,
+      src: p.src || (s.kind === 'part' ? 'partial' : s.quality && s.quality !== 'original' ? 'stream' : 'direct'), served: p.served || s.browserName || undefined,
+      quality: s.quality || 'original', pref: qualityPref, h: p.h || video.videoHeight || undefined, srcH: s.sourceHeight || undefined,
+      version: s.versionLabel || undefined, fit: Boolean(s.speedNote),
+      sub: ccActive || '', subName: sub?.name || '', subSync: ccSync?.state || '',
+      audio: s.audio?.activeLabel || '', audioN: s.audio?.tracks?.length || undefined,
+      net: net.effectiveType || '', netType: net.type || '', downlink: net.downlink, rtt: net.rtt, mbps: knownMbps() ?? undefined,
+      screen: `${screen.width}x${screen.height}@${Math.round((devicePixelRatio || 1) * 10) / 10}`,
+      touch: navigator.maxTouchPoints > 1, pwa: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+      auto: Boolean(s.autoStarted),
+    },
+  };
+}
+const exitWhyUI = createExitWhy({ h, api, jsonPost: (body) => jsonPost(body), icon: (name) => icon(name), toast: (t) => toast(t),
+  act: (id, f) => exitWhyAct(id, f), playerOpen: () => !playerEl.hidden });
+// An answer's follow-up: back to the same spot (a couple of seconds earlier) with a lighter stream, a menu open, another version.
+async function exitWhyAct(id, f) {
+  const at = f.loaded && f.position > 5 ? f.position - 2 : 0;
+  const { origin, abort, nextAbort, speedNote, speedStream, ...media } = f.media || {}; // eslint-disable-line no-unused-vars
+  const reopen = (m = media, opts = {}) => openPlayer(m, { ...(at > 0 ? { startAt: at } : {}), ...opts });
+  // the menu opens once the video plays (its button shows only when the video has subtitles / several sound tracks)
+  const openMenu = (btn) => {
+    const until = Date.now() + 20000;
+    const look = () => {
+      if (playerEl.hidden || Date.now() > until) return;
+      if (current?.ready && !btn.hidden) { showPlayerUi(); if (btn.getAttribute('aria-expanded') !== 'true') btn.click(); return; }
+      setTimeout(look, 300);
+    };
+    setTimeout(look, 300);
+  };
+  if (id === 'lighter-here' || id === 'resume-lighter') {
+    await setQuality(f.lighter);
+    if (id === 'lighter-here') toast(T('This device now plays {0}p. Change it any time in the player’s Quality menu.', f.lighter));
+    else reopen(media, { manual: true });
+  } else if (id === 'original-here' || id === 'resume-original') {
+    await setQuality('original');
+    if (id === 'original-here') toast(T('This device now plays Original quality.'));
+    else reopen(media, { manual: true });
+  } else if (id === 'subs-menu') { await reopen(); openMenu(ccBtn); }
+  else if (id === 'audio-menu') { await reopen(); openMenu(audioBtn); }
+  else if (id === 'better-version' && f.better) { setVersionPick(media, f.better.v); reopen(libraryFile({ ...f.better.v, versions: media.versions }), { manual: true }); }
+  else if (id === 'other-version' && f.otherVersion) { setVersionPick(media, f.otherVersion); reopen(libraryFile({ ...f.otherVersion, versions: media.versions }), { manual: true }); }
+  else if (id === 'upgrade' && f.upgrade?.run) { try { await f.upgrade.run(); toast(T('Looking for a sharper copy. It downloads in the background.')); } catch (err) { toast(err.message); } }
+}
 // "Loaded" for Activity: the picture actually started moving once (metadata alone can still hang on buffering).
 video.addEventListener('playing', () => {
   if (current && !current.loadedAt) current.loadedAt = Date.now();
@@ -9725,6 +9809,7 @@ async function loadPlayerMedia(f, opts = {}) {
   const session = current = { ...f, origin: f.origin || f, ready: false, renewing: false, sourceUrl: null, hlsSourceUrl: null, hlsPlayer: null, openedAt: Date.now(), loadedAt: null, exitReported: false, abort: new AbortController(), creditsAt: null, creditsGuess: null, intro: null, recap: null, introDone: false,
     upNextDismissed: false, upNextBusy: false, upNextError: '', upNextAnnounced: null, autoLeft: null, autoTimer: null };
   if (opts.manual) session.manual = true; // a version picked while watching: step-downs leave it alone
+  session.autoStarted = autoChain > 0; // exitwhy: the Next countdown started this one (closing it early = done for now)
   playbackPulse.begin(session, opts); // pulse: a sitting begins (or carries on after Try again / a reconnect)
   if (opts.audioLanguage) session.carryAudio = audioLanguage(opts.audioLanguage); // picked on the Play now stream
   rememberOpenPlayer(f, opts); // a reload comes back to this video
@@ -9945,7 +10030,10 @@ function redrawPlaceViews() {
 function openPlayerShell(opts = {}) {
   const opener = opts.opener || document.activeElement;
   themeMusic.stop(); // theme: pressing play ends the show page's song
+  exitWhyUI.hide(); // exitwhy: playing something again answers Something off? well enough
   (opts.replace ? swapTopOverlay : pushOverlay)(() => {
+    let leaving = null;
+    try { leaving = exitFacts(current); } catch { /* exitwhy: never in the way of closing */ } // before the video goes
     stopReady();
     resetPlayerMedia();
     playQueue.playerClosed(); // queue: a shuffle lasts one sitting
@@ -9963,6 +10051,7 @@ function openPlayerShell(opts = {}) {
     if (state.view === 'library') { libraryRenderPending = true; renderUpdatedLibrary(); }
     redrawEpisodeList(); // spoilers: an episode finished meanwhile moves the line on the page underneath
     redrawPlaceViews(); // Continue watching + the title page's Resume show where you stopped, no reload
+    exitWhyUI.closed(leaving); // exitwhy: an early close may get the one-tap Something off?
   });
   playerEl.hidden = false;
   document.body.style.overflow = 'hidden';
@@ -11811,6 +11900,10 @@ function ideaInbox() {
     ['ideas', 'bulb', T('Ideas'), newIdeas, newIdeas ? T('{0} new', newIdeas) : ideas.length ? T('All answered') : T('None yet')],
     scout.length > 0 && ['scout', 'search', T('Scout'), scoutNew, scoutNew ? T('{0} waiting', scoutNew) : T('Nothing waiting')],
   ].filter(Boolean);
+  // exitwhy: Early exits, next to Bugs (what people said was off when they left something early)
+  exitsNeeded();
+  const exitsNew = exitsView.data?.fresh || 0;
+  tabs.splice(1, 0, ['exits', 'clock', T('Early exits'), exitsNew, exitsNew ? T('{0} this week', exitsNew) : exitsView.data?.answered ? T('Nothing new') : T('None yet')]);
   if (!tabs.some(([key]) => key === ideasView.section)) ideasView.section = openBugs ? 'bugs' : newIdeas ? 'ideas' : scoutNew ? 'scout' : 'bugs';
   const on = ideasView.section;
   out.push(h('div', { class: 'fb-tabs', role: 'tablist', 'aria-label': T('Feedback') }, tabs.map(([key, glyph, label, n, line]) =>
@@ -11820,6 +11913,7 @@ function ideaInbox() {
     h('strong', { class: 'fb-tab-n' }, String(n)),
     h('span', { class: 'fb-tab-line' }, line)))));
   if (on === 'scout') { out.push(...scoutView.section(scout, (list) => { ideasView.scout = list; })); return out; } // scout
+  if (on === 'exits') { out.push(...exitsSection()); return out; } // exitwhy
   const bug = on === 'bugs';
   const all = bug ? bugs : ideas;
   const counts = { new: 0, planned: 0, added: 0, notnow: 0, all: all.length };
@@ -11923,6 +12017,96 @@ async function deleteIdea(idea) {
     ideasView.all = (ideasView.all || []).filter((i) => i.id !== idea.id);
   } catch (err) { toast(err.message); }
   renderSettings();
+}
+
+// exitwhy: House → Feedback → Early exits. People who closed something in its first minutes and said why (exit-why.js):
+// how many were asked and answered, the answers by reason, the titles with problem answers (most first, so a bad file
+// stands out) with what each player knew, and the latest answers. Owner-only: nobody else is told about it.
+const exitsView = { loaded: false, loading: null, data: null, open: new Set() };
+function exitsNeeded() {
+  if (exitsView.loaded || exitsView.loading) return;
+  exitsView.loading = api('/api/exitwhy').then((r) => { exitsView.data = r; }).catch(() => { exitsView.data = null; })
+    .finally(() => { exitsView.loaded = true; exitsView.loading = null; if (settingsOpen() && !editingSettings()) renderSettingsWhenStill(); });
+}
+const EXIT_SOURCE = () => ({ direct: T('the file'), copy: T('a converted copy'), stream: T('a lighter stream'), partial: T('Play now, still downloading'), cast: T('a TV') });
+// One entry's player facts in words: device and line, what was sent, where they left, stalls, subtitles, sound.
+function exitDiagParts(r) {
+  const d = r.diag || {};
+  const secs = (ms) => (ms >= 60000 ? T('{0} min', Math.round(ms / 60000)) : T('{0} s', Math.round(ms / 100) / 10));
+  const net = [d.net && d.net.toUpperCase(), d.netType && d.netType !== 'unknown' && d.netType, d.mbps && T('{0} Mbps', Math.round(d.mbps))].filter(Boolean).join(' ');
+  const version = d.version && d.version.split(' · ')[0];
+  const sent = [EXIT_SOURCE()[d.src], d.h ? `${d.h}p` : '', version && !/\d (GB|MB)$/.test(version) && version !== `${d.h}p` && version].filter(Boolean).join(' · ');
+  return [
+    { k: T('Device'), v: [r.device, d.screen, d.pwa && T('Home Screen app')].filter(Boolean).join(' · '), warn: false },
+    net && { k: T('Network'), v: net },
+    sent && { k: T('Playing'), v: sent + (d.fit ? ` · ${T('picked for a slow line')}` : '') },
+    { k: T('Left at'), v: d.loaded === false ? T('before it started, after {0}', secs(d.waitedMs || 0))
+      : [d.dur ? `${fmtClock(d.pos || 0)} / ${fmtClock(d.dur)}` : fmtClock(d.pos || 0), d.played != null && T('{0} played', secs((d.played || 0) * 1000)),
+        d.startMs != null && T('started in {0}', secs(d.startMs))].filter(Boolean).join(' · ') },
+    (d.stalls > 0 || d.errors > 0) && { k: T('Stalls'), warn: true, v: [d.stalls > 0 && (d.stalls === 1 ? T('1 stall, {0}', secs(d.stallMs || 0)) : T('{0} stalls, {1}', d.stalls, secs(d.stallMs || 0))),
+      d.errors > 0 && T('{0} errors', d.errors), d.fatal && T('ended on an error card')].filter(Boolean).join(' · ') },
+    { k: T('Subtitles'), v: d.sub ? [d.subName || d.sub, d.subSync].filter(Boolean).join(' · ') : T('Off') },
+    (d.audioN > 1 || (d.audio && !d.audioN)) && { k: T('Audio'), v: [d.audio, d.audioN > 1 && T('{0} tracks', d.audioN)].filter(Boolean).join(' · ') },
+  ].filter(Boolean);
+}
+function exitEntry(r, { title = false } = {}) {
+  const short = EXIT_SHORT();
+  return h('li', { class: `xo-entry xo-is-${r.reason}${r.handled ? ' is-handled' : ''}` },
+    h('div', { class: 'xo-entry-top' },
+      people.face({ name: r.name || T('Someone'), avatar: r.avatar, id: r.userId }, { size: 28 }),
+      h('div', { class: 'xo-entry-who' },
+        h('strong', {}, r.name || T('Someone')),
+        h('span', {}, [title && r.title, fmtAgo(r.answeredAt || r.at)].filter(Boolean).join(' · '))),
+      h('span', { class: `xo-reason xo-r-${r.reason}` }, short[r.reason] || r.reason)),
+    h('dl', { class: 'xo-diag' }, exitDiagParts(r).map((x) => h('div', { class: x.warn ? 'is-warn' : '' }, h('dt', {}, x.k), h('dd', {}, x.v)))));
+}
+async function exitHandled(body) {
+  try { await api('/api/exitwhy/handled', jsonPost(body)); exitsView.loaded = false; exitsNeeded(); }
+  catch (err) { toast(err.message); }
+}
+function exitsSection() {
+  const out = [];
+  const d = exitsView.data;
+  if (!exitsView.loaded) { exitsNeeded(); out.push(h('p', { class: 'muted' }, T('Loading…'))); return out; }
+  if (!d) { out.push(h('p', { class: 'muted' }, T('Couldn’t load early exits.'))); return out; }
+  const short = EXIT_SHORT();
+  out.push(h('p', { class: 'xo-lede' }, T('People who closed something in its first minutes and said why. Last {0} days.', d.days)));
+  out.push(h('div', { class: 'xo-read' },
+    [[T('Asked'), d.asked], [T('Answered'), d.answered], [T('Let go'), d.ignored]].map(([k, n]) => h('div', { class: 'xo-cell' }, h('strong', {}, String(n)), h('span', {}, k)))));
+  if (!d.answered) {
+    out.push(h('div', { class: 'idea-empty' }, h('span', { class: 'idea-empty-glyph', 'aria-hidden': 'true' }, icon('check')),
+      h('p', {}, T('No answers yet. After someone leaves a film or episode early, Lilin may ask them once what was off.'))));
+    return out;
+  }
+  const top = Math.max(1, ...Object.values(d.byReason));
+  out.push(h('ul', { class: 'xo-reasons', 'aria-label': T('Answers by reason') }, EXIT_REASONS().map(([key]) => {
+    const n = d.byReason[key] || 0;
+    return h('li', { class: `xo-bar xo-r-${key}${n ? '' : ' is-zero'}` }, h('span', { class: 'xo-bar-k' }, short[key]),
+      h('span', { class: 'xo-bar-track', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.round((n / top) * 100)}%` })), h('strong', {}, String(n)));
+  })));
+  if (d.titles.length) {
+    out.push(h('h4', { class: 'xo-head' }, T('By title')));
+    out.push(h('ul', { class: 'xo-titles' }, d.titles.map((t) => {
+      const open = exitsView.open.has(t.key);
+      const m = /^(movie|tv):(\d+)$/.exec(t.key);
+      const film = t.entries.find((r) => r.kind === 'lib');
+      const doctor = m && h('button', { type: 'button', class: 'chip xo-doctor', onclick: (e) => titleDoctor.open({ t: { id: Number(m[2]), title: t.title }, tv: m[1] === 'tv',
+        file: () => (m[1] === 'movie' && film ? { id: film.mediaId, kind: 'lib' } : null) }, e.currentTarget) }, T('Title doctor'));
+      return h('li', { class: `xo-title${t.reasons.wrong ? ' has-wrong' : ''}` },
+        h('button', { type: 'button', class: 'xo-title-top', 'aria-expanded': String(open), onclick: () => { if (open) exitsView.open.delete(t.key); else exitsView.open.add(t.key); renderSettings(); } },
+          h('span', { class: 'xo-count' }, String(t.count)),
+          h('span', { class: 'xo-title-name' }, h('strong', {}, t.title),
+            h('span', {}, [t.people === 1 ? T('1 person') : T('{0} people', t.people), fmtAgo(t.last)].join(' · '))),
+          h('span', { class: 'xo-title-reasons' }, Object.entries(t.reasons).sort((a, b) => b[1] - a[1]).map(([k, n]) => h('span', { class: `xo-reason xo-r-${k}` }, n > 1 ? `${short[k]} ${n}` : short[k]))),
+          h('span', { class: 'xo-chev', 'aria-hidden': 'true' }, icon('chevron'))),
+        open && h('ul', { class: 'xo-entries' }, t.entries.map((r) => exitEntry(r))),
+        open && h('div', { class: 'xo-title-acts' }, doctor,
+          h('button', { type: 'button', class: 'chip', onclick: () => exitHandled({ key: t.key }) }, T('Mark as fixed'))));
+    })));
+  }
+  out.push(h('h4', { class: 'xo-head' }, T('Latest answers')));
+  out.push(h('ul', { class: 'xo-entries xo-recent' }, d.recent.slice(0, 12).map((r) => exitEntry(r, { title: true }))));
+  return out;
 }
 
 function notificationSettings() {
@@ -12469,6 +12653,9 @@ const ACTIVITY_TEXT = {
   // the comic or book went quiet (src/activity.js putDown); with its "started reading" in the same card it's one sitting
   readstop: (d) => T('was reading {0}', d), // one reading sitting, start → end (see activitySessions)
   rewind: (d) => T('went back to {0} after dozing off', d), // doze: Go back (meta: where to, how many episodes it un-watched)
+  // exitwhy: their answer to Something off? after leaving early (meta.reason; the player's facts are in Early exits)
+  exitwhy: (d, meta) => ({ stutter: T('left {0}: it kept buffering', d), subs: T('left {0}: the subtitles were wrong', d), audio: T('left {0}: the audio was wrong', d),
+    wrong: T('left {0}: wrong episode or film', d), picture: T('left {0}: the picture looked bad', d) }[meta?.reason] || T('was only looking at {0}', d)),
   list: (d, meta) => (meta?.list ? T('added {0} to the list {1}', d, meta.list) : T('added {0} to My list', d)),
   search: (d, meta) => (meta?.mode === 'magic' ? T('described {0} to MAGIc search', d)
     : meta?.mode === 'lines' ? T('searched for the line {0}', d)
@@ -12715,6 +12902,7 @@ function foldGroup(key, tag, cls, title, count, kids, forceOpen = false, foldedB
 const ACTIVITY_KIND = {
   play: ['watch', 'play'], cast: ['watch', 'tv'], stop: ['watch', 'pause'], watch: ['watch', 'party'], subtitles: ['watch', 'info'],
   exit: ['watch', 'pause'], finished: ['watch', 'check'], rewind: ['watch', 'undo'], search: ['search', 'search'], // rewind: doze, Go back
+  exitwhy: ['watch', 'flag'], // exitwhy: Something off? answers
   download: ['download', 'download'], pause: ['download', 'pause'], resume: ['download', 'download'], upgrade: ['download', 'upgrade'],
   blocked: ['download', 'close'], slow: ['download', 'convert'], travel: ['download', 'phone'], offline: ['download', 'phone'],
   add: ['library', 'plus'], list: ['library', 'bookmark'], remove: ['library', 'trash'], delete: ['library', 'trash'], extend: ['library', 'clock'], expire: ['library', 'clock'], cleanup: ['library', 'trash'],

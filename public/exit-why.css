@@ -1,0 +1,176 @@
+/* exitwhy: Something off? after an early close (exit-why.js), and House → Feedback → Early exits for owners. */
+
+/* ---- the card: a calm panel above the tab bar, one tap per answer; it runs out along its bottom edge ---- */
+.xw {
+  position: fixed; left: 50%; z-index: 65; /* over the page and the now bar, under toasts (70) */
+  bottom: calc(var(--tabs-h) + var(--safe-bottom) + 14px);
+  width: min(460px, calc(100% - 24px));
+  display: grid; gap: 10px; padding: 14px 14px 16px;
+  color: var(--text, var(--paper));
+  background: var(--surface-solid-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid color-mix(in srgb, var(--bulb) 24%, var(--line, var(--hairline-2)));
+  border-radius: var(--r-md, 16px);
+  box-shadow: 0 22px 54px -16px rgb(0 0 0 / .7), 0 0 0 1px rgb(0 0 0 / .25);
+  overflow: hidden;
+  opacity: 0; transform: translate(-50%, 16px) scale(.98);
+  transition: opacity var(--d-2, .2s) var(--ease-out, ease-out), transform var(--d-3, .3s) var(--ease-pop, ease-out);
+}
+body.has-nowbar .xw { bottom: calc(var(--tabs-h) + var(--safe-bottom) + 84px); }
+.xw.is-in { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.xw.is-leaving { opacity: 0; transform: translate(-50%, 10px) scale(.98); pointer-events: none; }
+@media (min-width: 900px) {
+  /* a computer: the bottom-right corner, out of the way of what's under it */
+  .xw { left: auto; right: 24px; bottom: 24px; width: 400px; transform: translateY(16px) scale(.98); }
+  .xw.is-in { transform: none; }
+  .xw.is-leaving { transform: translateY(10px) scale(.98); }
+  body.has-nowbar .xw { bottom: 100px; }
+}
+
+.xw-head { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.xw-kicker { flex: 1; display: flex; align-items: center; gap: 8px; font: 700 12px/1.2 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--bulb); }
+.xw-kicker::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--bulb); box-shadow: 0 0 0 3px var(--bulb-dim); }
+.xw-close {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: -6px -6px -6px 0; padding: 0;
+  color: var(--text-2); background: none; border: 0; border-radius: 50%; cursor: pointer;
+}
+.xw-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.xw-close:hover, .xw-close:focus-visible { color: var(--text); background: color-mix(in srgb, var(--paper) 9%, transparent); }
+.xw-close:focus-visible { outline: 2px solid var(--bulb); outline-offset: 1px; }
+
+.xw-body { display: grid; gap: 12px; }
+.xw-line { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--text-2); text-wrap: pretty; overflow-wrap: anywhere; }
+.xw-stalls { color: var(--text); }
+
+/* six answers: two columns on a phone, so each is a big thumb target; Just looking quieter, last */
+.xw-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.xw .chip { justify-content: center; min-height: 44px; height: auto; padding: 8px 12px; font-size: 13.5px; line-height: 1.25; text-align: center; white-space: normal; }
+/* skins size .chip their own way; the card's answers stay thumb-sized in every one */
+.xw .chip.chip { min-height: 44px !important; height: auto !important; box-sizing: border-box; }
+.xw-chip.xw-just { color: var(--text-2); }
+/* what the sitting's own numbers point at: a quiet accent edge (never picked for them) */
+.xw-chip.is-likely { border-color: color-mix(in srgb, var(--bulb) 55%, transparent); }
+.xw .chip:focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
+
+.xw-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.xw-acts .chip { flex: 1 1 160px; }
+
+.xw-foot { margin: 0; font-size: 12px; line-height: 1.35; color: var(--text-3); }
+
+/* the time it stays, running out along the bottom edge (held while a hand or focus is on the card) */
+.xw-meter { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: color-mix(in srgb, var(--paper) 8%, transparent); }
+.xw-meter i { display: block; height: 100%; background: color-mix(in srgb, var(--bulb) 70%, transparent); transform-origin: left; }
+.xw.is-running .xw-meter i { transform: scaleX(0); transition: transform var(--xw-ms, 30s) linear; }
+
+@media (max-width: 360px) { .xw-chips { grid-template-columns: 1fr; } .xw .chip { min-height: 42px; } }
+@media (prefers-reduced-motion: reduce) {
+  .xw, .xw.is-in, .xw.is-leaving { transition: opacity .15s linear; transform: translateX(-50%); }
+  @media (min-width: 900px) { .xw, .xw.is-in, .xw.is-leaving { transform: none; } }
+  .xw-meter { display: none; }
+}
+
+/* PHASE LOCK (the default skin): the buffering card's language. Square ink panel, hairline frame, a soft accent light
+   in one corner, the kicker as a key dash + tracked caps in the support colour. */
+:root[data-skin="phase"] .xw {
+  border: 0; border-radius: 0;
+  background:
+    radial-gradient(80% 60% at 0% 100%, color-mix(in srgb, var(--ph-you) 10%, transparent), transparent 70%),
+    radial-gradient(60% 40% at 100% 0%, color-mix(in srgb, var(--ph-film) 7%, transparent), transparent 70%),
+    color-mix(in srgb, var(--ph-black) 94%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline-2), 0 30px 80px -24px rgb(0 0 0 / .85);
+  color: var(--ph-lock);
+}
+:root[data-skin="phase"][data-scheme="light"] .xw { background: radial-gradient(80% 60% at 0% 100%, color-mix(in srgb, var(--ph-you) 10%, transparent), transparent 70%), var(--surface-solid-glass); color: var(--text); }
+:root[data-skin="phase"] .xw-kicker { font: 600 11px/1.2 var(--body); letter-spacing: .16em; color: var(--ph-film); }
+:root[data-skin="phase"] .xw-kicker::before { width: 14px; height: 2px; border-radius: 0; background: var(--ph-you); box-shadow: none; }
+:root[data-skin="phase"] .xw.is-answered .xw-kicker { color: var(--ph-you); }
+:root[data-skin="phase"] .xw-close { border-radius: 0; box-shadow: inset 0 0 0 1px var(--hairline-2); margin: -4px -4px -4px 0; width: 34px; height: 34px; }
+:root[data-skin="phase"] .xw-close:hover { box-shadow: inset 0 0 0 1px var(--ph-you); }
+:root[data-skin="phase"] .xw-line { font-size: 14.5px; color: color-mix(in srgb, var(--paper) 74%, transparent); }
+:root[data-skin="phase"][data-scheme="light"] .xw-line { color: var(--text-2); }
+:root[data-skin="phase"] .xw-chip.is-likely { --bl: color-mix(in srgb, var(--ph-you) 70%, transparent); --hl: var(--ph-you); }
+:root[data-skin="phase"] .xw .chip.primary { --bl: transparent; color: var(--on-bulb); background-color: var(--ph-you); }
+:root[data-skin="phase"] .xw-foot { font: 600 10px/1.4 var(--body); letter-spacing: .14em; text-transform: uppercase; color: color-mix(in srgb, var(--paper) 45%, transparent); }
+:root[data-skin="phase"][data-scheme="light"] .xw-foot { color: var(--text-3); }
+:root[data-skin="phase"] .xw-meter i { background: var(--ph-you); }
+@media (min-width: 900px) { :root[data-skin="phase"] .xw { --c: 14px; clip-path: polygon(var(--c) 0, 100% 0, 100% 100%, 0 100%, 0 var(--c)); } }
+
+/* ---- House → Feedback: four tabs on a phone sit two by two, so no name is cut short ---- */
+@media (max-width: 520px) { .fb-tabs:has(> .fb-tab:nth-child(4)) { grid-template-columns: 1fr 1fr; } }
+
+/* ---- Early exits (owners) ---- */
+.xo-lede { margin: 6px 16px 12px; font-size: 13.5px; line-height: 1.45; color: var(--text-3); }
+.xo-read { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 16px 14px; }
+.xo-cell { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--r-sm, 12px); }
+.xo-cell strong { font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; }
+.xo-cell span { font: 700 10.5px/1.2 var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+
+.xo-reasons { list-style: none; display: grid; gap: 7px; max-width: 620px; margin: 0 16px 6px; padding: 0; }
+.xo-bar { display: grid; grid-template-columns: 104px 1fr 30px; align-items: center; gap: 10px; font-size: 13px; }
+.xo-bar-k { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xo-bar-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--paper) 7%, transparent); overflow: hidden; }
+.xo-bar-track i { display: block; height: 100%; border-radius: inherit; background: var(--xo-c, var(--bulb)); }
+.xo-bar strong { text-align: right; font-variant-numeric: tabular-nums; }
+.xo-bar.is-zero { opacity: .5; }
+
+/* a colour per reason (the bars and the small tags): the accent for buffering, the rest from the shared alert/ok/text set */
+.xo-r-stutter { --xo-c: var(--bulb); }
+.xo-r-subs { --xo-c: var(--ph-film, #E9B8A4); }
+.xo-r-audio { --xo-c: color-mix(in srgb, var(--ph-film, #E9B8A4) 55%, var(--bulb)); }
+.xo-r-wrong { --xo-c: var(--alert); }
+.xo-r-picture { --xo-c: var(--ok, #6fcf97); }
+.xo-r-just { --xo-c: var(--text-3); }
+
+.xo-head { margin: 18px 16px 8px; font: 700 11px/1.2 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+.xo-titles { list-style: none; display: grid; gap: 8px; margin: 0 16px; padding: 0; }
+.xo-title { border: 1px solid var(--hairline); border-radius: var(--r-sm, 12px); overflow: hidden; }
+.xo-title.has-wrong { border-color: color-mix(in srgb, var(--alert) 45%, transparent); }
+.xo-title-top {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "n name chev" "n tags chev"; align-items: center; gap: 4px 12px;
+  width: 100%; min-height: 56px; padding: 10px 12px; text-align: left; color: inherit; font: inherit; background: none; border: 0; cursor: pointer;
+}
+.xo-title-top:hover { background: color-mix(in srgb, var(--paper) 4%, transparent); }
+.xo-title-top:focus-visible { outline: 2px solid var(--bulb); outline-offset: -2px; }
+.xo-count { grid-area: n; min-width: 30px; font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; text-align: center; color: var(--bulb); }
+.xo-title.has-wrong .xo-count { color: var(--alert); }
+.xo-title-name { grid-area: name; display: grid; gap: 2px; min-width: 0; }
+.xo-title-name strong { font-size: 14.5px; overflow-wrap: anywhere; }
+.xo-title-name span { font-size: 12px; color: var(--text-3); }
+.xo-title-reasons { grid-area: tags; display: flex; flex-wrap: wrap; gap: 5px; }
+.xo-chev { grid-area: chev; display: grid; place-items: center; width: 24px; height: 24px; color: var(--text-3); transition: transform var(--d-2, .2s) var(--ease-out, ease-out); }
+.xo-chev svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.xo-title-top[aria-expanded="true"] .xo-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .xo-chev { transition: none; } }
+.xo-reason {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 6px; white-space: nowrap;
+  font: 700 11px/1.2 var(--body); color: var(--text); background: color-mix(in srgb, var(--xo-c, var(--bulb)) 16%, transparent);
+}
+.xo-reason::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--xo-c, var(--bulb)); }
+.xo-title-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; }
+
+.xo-entries { list-style: none; display: grid; gap: 0; margin: 0; padding: 0 12px 6px; }
+.xo-recent { margin: 0 16px 16px; padding: 0; }
+.xo-entry { padding: 10px 0; border-top: 1px solid var(--hairline); min-width: 0; }
+.xo-recent .xo-entry:first-child { border-top: 0; }
+.xo-entry-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.xo-entry-who { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.xo-entry-who strong { font-size: 13.5px; }
+.xo-entry-who span { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xo-diag { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 8px 0 0 38px; font-size: 12.5px; line-height: 1.35; }
+.xo-diag > div { display: contents; }
+.xo-diag dt { color: var(--text-3); }
+.xo-diag dd { margin: 0; color: var(--text-2); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.xo-diag .is-warn dd { color: var(--warn, var(--alert)); }
+@media (max-width: 420px) { .xo-diag { margin-left: 0; } .xo-bar { grid-template-columns: 88px 1fr 26px; } }
+
+/* PHASE LOCK: readout cells and cut grey panels like the rest of House → Feedback */
+:root[data-skin="phase"] :is(.xo-cell, .xo-title) { --c: 10px; border: 0; border-radius: 0; background: var(--ph-pnl);
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+:root[data-skin="phase"] .xo-title.has-wrong { box-shadow: inset 2px 0 0 var(--alert); }
+:root[data-skin="phase"] .xo-cell strong, :root[data-skin="phase"] .xo-count { font-family: var(--body); color: var(--ph-warn); }
+:root[data-skin="phase"] .xo-title.has-wrong .xo-count { color: var(--alert); }
+:root[data-skin="phase"] :is(.xo-cell span, .xo-head) { font-size: 9.5px; letter-spacing: .22em; }
+:root[data-skin="phase"] .xo-bar-track { height: 7px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--ph-ghost) 0 3px, transparent 3px 5px); }
+:root[data-skin="phase"] .xo-bar-track i { border-radius: 0; background: repeating-linear-gradient(90deg, var(--xo-c) 0 3px, transparent 3px 5px); }
+:root[data-skin="phase"] .xo-reason { border-radius: 0; }
+:root[data-skin="phase"] .xo-reason::before { width: 8px; height: 2px; border-radius: 0; }
