@@ -676,6 +676,9 @@ impl Screen for TitleScreen {
         for g in cx.state.genre_names(self.tv, arr(&self.t, "genres")) {
             parts.push(g);
         }
+        for g in arr(&self.t, "genre_names").iter().filter_map(|g| g.as_str()) {
+            parts.push(String::from(g));
+        }
         ui::meta_dot(cx, x + 1.0, y + 14.0);
         let ff = body(27.0, 700);
         let facts = cx.tx.fit_parts(ff, &parts, "  ·  ", 1300.0);
@@ -738,7 +741,8 @@ impl Screen for TitleScreen {
                     let up = b(se, "upcoming");
                     let label = crate::util::id(se, "number");
                     let kind = if n == self.si { ui::Pill::Primary } else { ui::Pill::Quiet };
-                    cx.g.push_alpha(fade * if up { 0.45 } else { 1.0 });
+                    // A season not out yet is dimmed, but not while it has the focus (the ring went muddy).
+                    cx.g.push_alpha(fade * if up { 0.45 + 0.55 * lit } else { 1.0 });
                     ui::pill(cx, r, &label, body(26.0, 700), kind, lit);
                     cx.g.pop_alpha();
                 }
@@ -989,6 +993,12 @@ impl Screen for TitleScreen {
         }
         match k.code {
             key::UP if self.tv && !self.seasons.is_empty() => self.at_seasons = true,
+            // No buttons (a show whose seasons didn't load): Down still reaches the rows under it.
+            key::DOWN if self.actions.is_empty() => {
+                if let Some(z) = down {
+                    self.zone = z;
+                }
+            }
             _ if self.actions.is_empty() => return k.code == key::UP,
             key::LEFT => self.ai = self.ai.saturating_sub(1),
             key::RIGHT => self.ai = (self.ai + 1).min(self.actions.len().saturating_sub(1)),
@@ -1014,6 +1024,21 @@ impl Screen for TitleScreen {
                     self.logo = String::from(u);
                 }
                 self.tagline = String::from(s(p, "tagline"));
+                // Opened from the library or a download (no TMDB card behind it): the page fills in the
+                // description, rating and genres instead of "No description available".
+                if let Some(t) = self.t.as_object_mut() {
+                    if !s(p, "overview").is_empty() && t.get("overview").and_then(|v| v.as_str()).map(|v| v.trim().is_empty()).unwrap_or(true) {
+                        t.insert(String::from("overview"), p["overview"].clone());
+                    }
+                    if f(p, "rating").unwrap_or(0.0) > 0.0 && t.get("rating").and_then(|v| v.as_f64()).unwrap_or(0.0) <= 0.0 {
+                        t.insert(String::from("rating"), p["rating"].clone());
+                    }
+                    if t.get("genres").and_then(|g| g.as_array()).map(|g| g.is_empty()).unwrap_or(true) {
+                        if let Some(g) = p.get("genres").and_then(|g| g.as_array()) {
+                            t.insert(String::from("genre_names"), Value::Array(g.clone()));
+                        }
+                    }
+                }
                 self.stinger = if self.tv { crate::stinger::NONE } else { crate::stinger::kind(s(p, "stinger")) };
                 self.facts.clear();
                 if let Some(m) = f(p, "runtime").filter(|m| *m > 0.0) {
