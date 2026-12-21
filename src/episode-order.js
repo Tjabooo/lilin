@@ -1,7 +1,7 @@
 // Episodes in order: a season Lilin downloads gets its episodes one after another, each at full
 // speed, so episode 1 is watchable (and converted to MP4) while episode 2 downloads, and so on.
 //
-// A season pack: the next unfinished episode's file gets qBittorrent's highest file priority, the
+// A season pack: the next unfinished episode's file gets qBittorrent's High file priority, the
 // rest normal (never "skip": that would make the pack look finished). Separate episode torrents:
 // only the earliest unfinished one runs; Lilin stops the later ones and starts each in turn.
 // Stalled episodes (no peers) don't hold up the season: up to three of them keep trying, and the first
@@ -17,7 +17,9 @@
 import path from 'node:path';
 import { episodesIn } from './season.js';
 
-export const TOP = 7, NORMAL = 1;
+// High (6), not qBittorrent's Maximum (7): with sequential download on (Play now), libtorrent takes priority-7 pieces
+// first in rarest-first order, so a 7 on the file someone is waiting for scatters it and its start comes last.
+export const TOP = 6, NORMAL = 1;
 const VIDEO = /\.(mkv|mp4|m4v|avi|mov|webm|ts|wmv)$/i;
 const STALLED = /^(stalledDL|metaDL|forcedMetaDL)$/;
 const PAUSED = /^(paused|stopped)/;

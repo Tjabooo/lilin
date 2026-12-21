@@ -4203,6 +4203,7 @@ if (playhead) lifecycle.onDrain(() => playhead.stop(), { afterMs: 20_000 });
 const partMemory = new PartMemory(path.join(DATA_DIR, '.lilin-part-memory.json'));
 const partialStreams = new PartialStreams({
   memory: partMemory,
+  holdsFile: path.join(DATA_DIR, '.lilin-play-holds.json'),
   assist: playhead,
   exportTorrent: async (hash) => Buffer.from(await (await qbitRequest(`/api/v2/torrents/export?hash=${hash}`)).arrayBuffer()),
   peersOf: async (hash) => Object.keys((await qbit(`/api/v2/sync/torrentPeers?hash=${hash}&rid=0`))?.peers || {}).slice(0, 80),
@@ -9522,6 +9523,7 @@ async function stopSeeding() {
   try {
     for (const t of await qbit('/api/v2/torrents/info?filter=completed')) {
       if (await heldForLostPriorities(t)) continue;
+      if (partialStreams.holding(t.hash)) continue; // earlier episodes wait for someone watching a later one
       const content = t.content_path || path.join(t.save_path || '', t.name);
       const inLibrary = Boolean(MEDIA_DIR) && isInside(content, MEDIA_DIR);
       const waitingSubs = (subtitles.subtitleWants(t.hash) || []).some((w) => w.state === 'waiting');

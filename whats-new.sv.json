@@ -5,6 +5,10 @@
       "Smaller fixes in the player": {
         "title": "Mindre rättningar i spelaren",
         "text": "Med en väldigt mörk egen accentfärg kunde det undertextspråk du valt och vald storlek, stil och höjd nästan försvinna i spelarens menyer. Spelaren gör nu en för mörk accentfärg ljusare så att de syns ordentligt. Om en tjänst för sökningar, serier eller undertexter ligger nere pausar Lilin anropen dit medan övriga källor fortsätter att fungera."
+      },
+      "Episodes from a season start sooner": {
+        "title": "Avsnitt ur en hel säsong startar snabbare",
+        "text": "När Lilin laddar ner ett avsnitt ur en hel säsong kommer början av avsnittet nu först, så Spela nu kan börja nästan direkt i stället för att vänta tills större delen av avsnittet är nere."
       }
     }
   },

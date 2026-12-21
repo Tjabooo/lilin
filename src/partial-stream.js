@@ -158,17 +158,25 @@ export function roomGate({ done, duration, position, edge, rate, holding }) {
 
 // What a pack's file priorities should be for watching file `index`. In sequential mode libtorrent takes
 // top-priority pieces first but in rarest-first order, so priority 7 scatters the very file being watched: leave it
-// off whenever the file can simply be next in line. Sequential goes by position and ignores normal priorities,
-// so if a lot of earlier files are still missing, it would fetch those first: only then is 7 the better of the two.
+// off, always. Sequential goes by position and ignores normal priorities, so if a lot of earlier files are still
+// missing it would fetch those first: those are switched off ("hold", 0) while someone watches, and come back after
+// (PartialStreams.restore, or after a restart from the holds file). Priority 7 there instead left the start of a
+// 5 GB Gilmore Girls episode missing at 40 % (ebi 2026-12-21): the whole file came in rarest-first.
 // Returns [[file, priority], ...] for the files to change.
 export function packPriorities(files, index) {
   const list = files.map((f, i) => ({ ...f, index: f.index ?? i }));
   const target = list.find((f) => f.index === index);
   if (!target) return [];
   const missing = (f) => (f.size || 0) * (1 - (f.progress || 0));
-  const earlier = list.filter((f) => f.index < index && f.priority > 0).reduce((sum, f) => sum + missing(f), 0);
-  if (earlier > EARLIER_LEFT_BYTES) return target.priority === 7 ? [] : [[index, 7]];
-  const changes = list.filter((f) => f.priority === 7 && (f.index === index || (f.progress || 0) < 1)).map((f) => [f.index, 1]);
+  const unfinished = (f) => (f.progress || 0) < 1;
+  const before = list.filter((f) => f.index < index && f.priority > 0 && unfinished(f));
+  const hold = before.reduce((sum, f) => sum + missing(f), 0) > EARLIER_LEFT_BYTES;
+  const changes = [];
+  for (const f of list) {
+    if (f.index === index) { if (f.priority === 7 || (f.priority === 0 && unfinished(f))) changes.push([f.index, 1]); }
+    else if (hold && before.includes(f)) changes.push([f.index, 0]);
+    else if (f.priority === 7 && unfinished(f)) changes.push([f.index, 1]);
+  }
   return changes;
 }
 
@@ -189,14 +197,28 @@ const waitDrain = (res, signal) => new Promise((resolve) => {
   if (res.destroyed || signal.aborted) go();
 });
 
+// First recorded priority per file (what it was before Lilin touched it), in the order they were recorded.
+export function originalPriorities(list) {
+  const seen = new Map();
+  for (const [file, priority] of list) if (!seen.has(file)) seen.set(file, priority);
+  return [...seen];
+}
+
+const alive = (pid) => {
+  if (!(pid > 0)) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+};
+
 export class PartialStreams {
   // qbit(path) = parsed JSON; post(path, fields) = a command; filePath(torrent, file) = where it is on disk;
   // isVideo(name); start(hash) = start a stopped torrent; probe = probeInput (tests replace it).
   // assist = a PlayheadService (or null); exportTorrent(hash) = the .torrent (Buffer) from qBittorrent;
   // peersOf(hash) / trackersOf(hash) = what qBittorrent knows, to get playhead going quickly.
+  // holdsFile = where the pack priorities changed for viewers are kept (packPriorities), so a restart or a live
+  // update can't leave earlier episodes switched off for good.
   constructor({ qbit, post, filePath, finalPath = filePath, isVideo, start, probe = probeInput, log = console,
-    assist = null, exportTorrent = null, peersOf = null, trackersOf = null, memory = null }) {
-    Object.assign(this, { qbit, post, filePath, finalPath, isVideo, start, probe, log, assist, exportTorrent, peersOf, trackersOf, memory });
+    assist = null, exportTorrent = null, peersOf = null, trackersOf = null, memory = null, holdsFile = null }) {
+    Object.assign(this, { qbit, post, filePath, finalPath, isVideo, start, probe, log, assist, exportTorrent, peersOf, trackersOf, memory, holdsFile });
     this.entries = new Map();
     this.torrents = new Map(); // hash -> what Lilin changed, restored when the last viewer leaves
     this.token = crypto.randomBytes(24).toString('hex');
@@ -204,6 +226,73 @@ export class PartialStreams {
     this.port = null;
     this.timer = setInterval(() => this.sweep().catch((e) => this.log.warn?.(`[play now] ${e.message}`)), 30_000);
     this.timer.unref?.();
+    if (holdsFile) setTimeout(() => this.recoverHolds().catch((e) => this.log.warn?.(`[play now] ${e.message}`)), 5_000).unref?.();
+  }
+
+  // ---- pack priorities kept on disk: { pid: { hash: [[file, priority to go back to], ...] } } ----
+  readHolds() {
+    try { return JSON.parse(fs.readFileSync(this.holdsFile, 'utf8')) || {}; } catch { return {}; }
+  }
+
+  saveHolds() {
+    if (!this.holdsFile) return;
+    try {
+      const all = this.readHolds();
+      const mine = {};
+      for (const e of this.entries.values()) if (e.restorePriorities.length) (mine[e.hash] ||= []).push(...e.restorePriorities);
+      if (Object.keys(mine).length) all[process.pid] = mine; else delete all[process.pid];
+      const tmp = `${this.holdsFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(all));
+      fs.renameSync(tmp, this.holdsFile);
+    } catch (error) { this.log.warn?.(`[play now] couldn't save pack priorities: ${error.message}`); }
+  }
+
+  // Earlier files of this pack are switched off for someone watching (or were, by a Lilin that's gone): finished
+  // downloads mustn't take it for done and remove it.
+  holding(hash) {
+    const h = String(hash).toLowerCase();
+    if ([...this.entries.values()].some((e) => e.hash === h && e.restorePriorities.some(([, p]) => p > 0))) return true;
+    return Boolean(this.holdsFile) && Object.values(this.readHolds()).some((byHash) => byHash?.[h]);
+  }
+
+  // Priorities a Lilin that has stopped (restart, the old worker of a live update) changed and never set back: set
+  // back now, or handed to whoever is watching that pack here, so they go back when that viewer leaves.
+  async recoverHolds() {
+    if (!this.holdsFile) return;
+    const all = this.readHolds();
+    let changed = false;
+    for (const [pid, byHash] of Object.entries(all)) {
+      if (Number(pid) === process.pid || alive(Number(pid))) continue;
+      for (const [hash, list] of Object.entries(byHash || {})) {
+        const here = [...this.entries.values()].find((e) => e.hash === hash);
+        if (here) { here.restorePriorities.unshift(...list); continue; }
+        for (const [file, priority] of originalPriorities(list)) {
+          await this.post('/api/v2/torrents/filePrio', new URLSearchParams({ hash, id: String(file), priority: String(priority) })).catch(() => {});
+        }
+        this.log.info?.(`[play now] ${hash.slice(0, 8)}: pack priorities set back after a restart`);
+      }
+      delete all[pid];
+      changed = true;
+    }
+    if (!changed) return;
+    try {
+      const tmp = `${this.holdsFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(all));
+      fs.renameSync(tmp, this.holdsFile);
+    } catch { /* next time */ }
+    this.saveHolds();
+  }
+
+  // The watched file is all here: the files held back for it go back on straight away.
+  async releaseHeld(e) {
+    if (!e.restorePriorities.some(([, p]) => p > 0) || !e.multiFile) return;
+    const files = await this.qbit(`/api/v2/torrents/files?hash=${e.hash}`).catch(() => null);
+    const f = Array.isArray(files) ? files.find((x, i) => (x.index ?? i) === e.index) : null;
+    if (!f || !((f.progress || 0) >= 1)) return;
+    for (const [file, priority] of originalPriorities(e.restorePriorities.splice(0))) {
+      await this.post('/api/v2/torrents/filePrio', new URLSearchParams({ hash: e.hash, id: String(file), priority: String(priority) }));
+    }
+    this.saveHolds();
   }
 
   async listen() {
@@ -560,10 +649,15 @@ export class PartialStreams {
     const files = await this.qbit(`/api/v2/torrents/files?hash=${e.hash}`);
     if (!Array.isArray(files)) return;
     const before = new Map(files.map((f, i) => [f.index ?? i, f.priority]));
-    for (const [file, priority] of packPriorities(files, e.index)) {
+    const changes = packPriorities(files, e.index);
+    // Kept before the change: a restart in between still finds what to set back.
+    e.restorePriorities.push(...changes.map(([file]) => [file, before.get(file)]));
+    if (changes.length) this.saveHolds();
+    for (const [file, priority] of changes) {
       await this.post('/api/v2/torrents/filePrio', new URLSearchParams({ hash: e.hash, id: String(file), priority: String(priority) }));
-      e.restorePriorities.push([file, before.get(file)]);
     }
+    const held = changes.filter(([, p]) => p === 0).length;
+    if (held) this.log.info?.(`[play now] ${e.name}: ${held} earlier file(s) of the pack wait until this one is in`);
   }
 
   async open(id) {
@@ -696,8 +790,9 @@ export class PartialStreams {
 
   // Nobody has asked for a while: the download carries on the way it was before.
   async sweep(now = Date.now()) {
+    await this.recoverHolds().catch((error) => this.log.warn?.(`[play now] ${error.message}`));
     for (const e of [...this.entries.values()]) {
-      if (now - e.last < IDLE_MS || (e.keepUntil || 0) > now) continue;
+      if (now - e.last < IDLE_MS || (e.keepUntil || 0) > now) { await this.releaseHeld(e).catch(() => {}); continue; }
       this.entries.delete(e.id);
       await this.restore(e).catch((error) => this.log.warn?.(`[play now] ${error.message}`));
     }
@@ -709,9 +804,10 @@ export class PartialStreams {
       const mbit = ((e.info?.bitrate || 0) / 1e6).toFixed(1);
       this.log.info?.(`[play now] ${e.name}: ${mbit} Mbit/s, the stream waited for the download ${e.holds} times, ${Math.round(e.heldMs / 1000)} s in all`);
     }
-    for (const [file, priority] of e.restorePriorities) {
+    for (const [file, priority] of originalPriorities(e.restorePriorities.splice(0))) {
       await this.post('/api/v2/torrents/filePrio', new URLSearchParams({ hash: e.hash, id: String(file), priority: String(priority) }));
     }
+    this.saveHolds();
     if ([...this.entries.values()].some((x) => x.hash === e.hash)) return;
     const was = this.torrents.get(e.hash);
     this.torrents.delete(e.hash);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -252,16 +253,20 @@ test('a stopped download starts, a queued one is forced, and pack episodes go fi
   await o.sweep(Date.now() + 4 * 60_000);
   assert.deepEqual(prios().slice(2), [['1', '7'], ['2', '7']]);
 
-  // Skipping far ahead: sequential would fetch the missing episodes first, so top priority is the better choice.
+  // Skipping far ahead: sequential would fetch the missing episodes first, so they wait (0) until the viewer leaves.
+  // Never priority 7: that scatters the watched file (Gilmore Girls S02E16, 2026-12-21).
   const big = 2e9;
   const ahead = rig(t, { files: [
     { index: 0, name: 'E01.mkv', size: big, priority: 1, progress: 0, piece_range: [0, 3] },
     { index: 1, name: 'E02.mkv', size: 4096, priority: 1, progress: 0, piece_range: [4, 7] }] });
   const p = await ahead.make('/x.mkv');
   await p.open(`${'a'.repeat(40)}-1`);
-  assert.deepEqual(ahead.calls.find(([name]) => name === 'filePrio')[1], { hash: 'a'.repeat(40), id: '1', priority: '7' });
+  const aheadPrios = () => ahead.calls.filter(([name]) => name === 'filePrio').map(([, b]) => [b.id, b.priority]);
+  assert.deepEqual(aheadPrios(), [['0', '0']]);
+  assert.equal(p.holding('A'.repeat(40)), true, 'finished downloads leave the pack alone meanwhile');
   await p.sweep(Date.now() + 4 * 60_000);
-  assert.deepEqual(ahead.calls.filter(([name]) => name === 'filePrio').at(-1)[1], { hash: 'a'.repeat(40), id: '1', priority: '1' });
+  assert.deepEqual(aheadPrios(), [['0', '0'], ['0', '1']]);
+  assert.equal(p.holding('a'.repeat(40)), false);
 });
 
 test('ready only after the probe and enough of the start; a file that can never be read says so', async (t) => {
@@ -474,6 +479,30 @@ test('pack priorities: skipped files stay skipped, finished ones are left alone'
   assert.deepEqual(packPriorities(files, 2), [], 'nothing wanted is missing before it');
   assert.deepEqual(packPriorities([{ size: 1e8, priority: 1, progress: 0 }, { size: 5e9, priority: 1, progress: 0 }], 1), [], 'a small extra before it is quick');
   assert.deepEqual(packPriorities(files, 9), []);
+  const pack = [
+    { index: 0, size: 5e9, priority: 6, progress: 0.2 },
+    { index: 1, size: 5e9, priority: 1, progress: 1 },
+    { index: 2, size: 5e9, priority: 7, progress: 0 },
+    { index: 3, size: 5e9, priority: 7, progress: 0 }];
+  assert.deepEqual(packPriorities(pack, 2), [[0, 0], [2, 1], [3, 1]], 'earlier wait, nothing stays at 7');
+  assert.deepEqual(packPriorities([{ size: 5e9, priority: 0, progress: 0 }], 0), [[0, 1]], 'the watched file is switched on');
+});
+
+test('pack priorities held for a viewer come back after a restart', async (t) => {
+  const dir = fsSync.mkdtempSync(path.join(os.tmpdir(), 'holds-'));
+  t.after(() => fsSync.rmSync(dir, { recursive: true, force: true }));
+  const holdsFile = path.join(dir, 'holds.json');
+  const hash = 'b'.repeat(40);
+  fsSync.writeFileSync(holdsFile, JSON.stringify({ 999999999: { [hash]: [[0, 1], [3, 6], [0, 0]] }, [process.pid]: {} }));
+  const posts = [];
+  const s = new PartialStreams({ qbit: async () => [], post: async (p, body) => { posts.push([p, Object.fromEntries(body)]); },
+    filePath: () => '/x', isVideo: () => true, start: async () => {}, log: {}, holdsFile });
+  t.after(() => s.close());
+  assert.equal(s.holding(hash), true);
+  await s.recoverHolds();
+  assert.deepEqual(posts.map(([, b]) => [b.id, b.priority]), [['0', '1'], ['3', '6']], 'first recorded value wins');
+  assert.equal(s.holding(hash), false);
+  assert.deepEqual(JSON.parse(fsSync.readFileSync(holdsFile, 'utf8')), {});
 });
 
 test('start lead: the full goal right away, otherwise the minimum after a grace period', () => {
