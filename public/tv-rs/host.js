@@ -610,7 +610,7 @@
     }
 
     var KEYS = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
-      'ChannelUp', 'ChannelDown', 'PreviousChannel', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+      'ChannelUp', 'ChannelDown', 'PreviousChannel', 'Tools', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
     function onKey(e) {
       if (failed || !ex) return;
       // The Android shell's update offer is up over the app: its keys are the dialog's, not the screen's beneath.

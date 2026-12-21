@@ -3,6 +3,7 @@
 // Live TV channel), so browsing a live
 // library from a desktop browser is safe.   LILIN_URL=http://host:8080 node tv/rust/dev/server.mjs [port]
 // TV_DEV_PAIR=1: start signed out on the sign-in screen (asking for a code is let through).
+// TV_DEV_PLAYNOW=SECONDS: a pretend Play now stream that finishes downloading after SECONDS (see below).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +18,30 @@ const fakeCredits = Number(process.env.TV_DEV_CREDITS) || 0;
 const fakeTheme = process.env.TV_DEV_THEME || '';
 // TV_DEV_SEEN="tv:84773=1:1,1:2": /api/me/progress lists those episodes as finished (the episode row's ticks).
 const fakeSeen = Object.fromEntries(String(process.env.TV_DEV_SEEN || '').split(';').filter(Boolean).map((x) => { const [k, v] = x.split('='); return [k, v.split(',')]; }));
+// TV_DEV_PLAYNOW=SECONDS (with ?mock): Play on anything not in the library starts a pretend Play now stream whose
+// download finishes SECONDS later, and the finished file then turns up in the library: the player's hand-over to it.
+const playNow = Number(process.env.TV_DEV_PLAYNOW) || 0;
+let playNowAt = 0;
+async function fakePlayNow(req, url, headers) {
+  const done = playNowAt > 0 && Date.now() - playNowAt > playNow * 1000;
+  const lib = { id: 'devlib1', mediaKey: 'dev/playnow', title: 'Play now test', show: 'tv-1396', season: 1, episode: 1, episodeName: 'Pilot', file: 'playnow.mkv' };
+  const p = url.pathname;
+  if (p === '/api/tv/play' && req.method === 'POST') {
+    playNowAt = Date.now();
+    return { play: { kind: 'part', id: 'devpart', url: '/play/part/dev/index.m3u8', adaptiveUrl: '/play/part/dev-abr/master.m3u8', mediaKey: lib.mediaKey,
+      show: lib.show, season: 1, episode: 1, title: lib.title } };
+  }
+  if (p === '/api/part/status') return { done, progress: done ? 1 : 0.4, inOrder: done ? 1 : 0.4, duration: 2652, assisted: false, libraryId: done ? lib.id : null };
+  if (p === '/api/part/open') return { ready: true, url: '/play/part/dev-fresh/index.m3u8', adaptiveUrl: '/play/part/dev-fresh-abr/master.m3u8' };
+  if (p === '/api/play-link' && url.searchParams.get('id') === lib.id) return { url: '/play/lib/devlib1/browser/1/x/playnow.mkv' };
+  if (p === '/api/me/progress' && req.method === 'POST') return {};
+  if (p === '/api/library' && done) {
+    const j = await (await fetch(upstream + p, { headers })).json();
+    j.items = [...(j.items || []), lib];
+    return j;
+  }
+  return null;
+}
 if (!upstream) { console.error('Set LILIN_URL'); process.exit(2); }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
   '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
@@ -48,6 +73,12 @@ http.createServer(async (req, res) => {
     // Allowed writes: subtitles, and watching a Live TV channel (tune in, heartbeats, leave: room membership only).
     const allowed = req.method === 'POST' && (url.pathname === '/api/subs/fetch' || /^\/api\/live\/[\w-]+\/tune$/.test(url.pathname)
       || /^\/api\/watch\/L[\w-]+\/(heartbeat|leave)$/.test(url.pathname) || (pairing && url.pathname === '/api/tv/pair/start'));
+    if (playNow) {
+      const headers = {};
+      for (const h of ['x-lilin-tv', 'x-lilin-lang', 'x-lilin-session', 'x-lilin-tv-device']) if (req.headers[h]) headers[h] = req.headers[h];
+      const fake = await fakePlayNow(req, url, headers);
+      if (fake) { console.log('[playnow]', req.method, url.pathname + url.search); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fake)); }
+    }
     if (req.method !== 'GET' && !allowed) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'The dev server only reads (blocked ' + req.method + ').' }));

@@ -56,6 +56,9 @@ pub mod key {
     pub const STOP: i32 = 413;
     pub const FF: i32 = 417;
     pub const RW: i32 = 412;
+    /// The remote's Menu (≡) key: Samsung's Tools code; the Android app sends Menu as it (MainActivity), and a
+    /// keyboard's ContextMenu (93) counts too.
+    pub const MENU: i32 = 10135;
 }
 
 #[derive(Clone, Copy)]
@@ -730,6 +733,7 @@ pub extern "C" fn key(code: i32, ch: u32) -> i32 {
     let norm = match code {
         key::BACKSPACE | key::ESC => key::BACK,
         key::SELECT => key::ENTER,
+        93 => key::MENU,
         _ => code,
     };
     if norm != key::BACK {
