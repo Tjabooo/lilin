@@ -38,6 +38,14 @@ const PART_AUDIO: u32 = 16;
 /// Quality → Get a sharper copy: the download request, then its progress.
 const SHARPER: u32 = 17;
 const SHARPER_JOB: u32 = 18;
+/// Play now: the download's state, asked every 30 s (PART_POLL) or when the stream is in trouble (PART_CHECK); a
+/// fresh signed link for it (PART_FRESH); a fresh link for a library video (FRESH_LINK); the library loaded again
+/// to find the finished file (LIB_READY).
+const PART_POLL: u32 = 29;
+const PART_CHECK: u32 = 30;
+const PART_FRESH: u32 = 31;
+const FRESH_LINK: u32 = 32;
+const LIB_READY: u32 = 33;
 
 const TICK_T: u32 = 20;
 const OSD_T: u32 = 21;
@@ -298,6 +306,15 @@ pub struct Player {
     stall_times: Vec<f64>,
     /// The last `net` report from the Android app: (bandwidth, buffered ms, bitrate, when).
     net: Option<(f64, f64, f64, f64)>,
+    /// A stream is being opened (until it plays from `open_at`): the player's clock says 0 then (Android starts every
+    /// stream at 0 before the seek), so the time on screen, the resume point and a reopen keep `open_at` instead.
+    /// (Leon 12-21: a stall reopened at 0:00, played to 1:36 and stalled again, round and round.)
+    opening: bool,
+    /// Play now: the last /api/part/status answer (download progress, done, the finished file's library id).
+    part_status: Value,
+    /// Play now: the finished file being looked for in the library (its id, or "" for the same mediaKey/episode),
+    /// and whether the stream is in trouble (then a miss carries on with a fresh link).
+    lib_wanted: Option<(String, bool)>,
 }
 
 impl Player {
@@ -414,11 +431,17 @@ impl Player {
             opened: 0.0,
             stall_times: Vec::new(),
             net: None,
+            opening: false,
+            part_status: Value::Null,
+            lib_wanted: None,
         };
         p.timers[0] = cx.timer(500.0, sid, TICK_T);
         p
     }
     fn now_time(&self) -> f64 {
+        if self.opening {
+            return self.time;
+        }
         let ms = av::time_ms();
         if ms >= 0.0 {
             ms / 1000.0
@@ -707,7 +730,21 @@ impl Player {
     }
     fn fail(&mut self, cx: &mut Cx, msg: &str) {
         self.failed = true;
-        self.spinner = Some(alloc::format!("{} {}", t!("This video can’t play on the TV."), msg));
+        self.opening = false;
+        self.reopening = false;
+        self.spinner = Some(fail_words(msg));
+        cx.redraw();
+    }
+    /// OK on the error: the same spot again, on a fresh link.
+    fn retry(&mut self, cx: &mut Cx) {
+        self.failed = false;
+        self.retries = 0;
+        self.stall_times.clear();
+        self.spinner = Some(String::from(t!("Loading…")));
+        av::close();
+        self.open_at = self.time;
+        self.reopening = true;
+        self.fresh_link(cx);
         cx.redraw();
     }
     fn open_stream(&mut self, cx: &mut Cx, at: f64) {
@@ -716,11 +753,14 @@ impl Player {
         self.framed = false;
         self.buffering_since = 0.0;
         self.open_at = at;
+        self.time = at;
+        self.opening = true;
         if !av::open(&self.stream) {
             self.fail(cx, "");
         }
     }
     fn go(&mut self, cx: &mut Cx) {
+        self.opening = false;
         if av::play() {
             self.playing = true;
             self.play_tick = Some(host::time());
@@ -731,6 +771,10 @@ impl Player {
         }
     }
     fn playing_at(&self) -> f64 {
+        // Still opening (or about to): the spot it is opening at, not the new stream's 0.
+        if self.opening || self.reopening {
+            return self.open_at;
+        }
         let mut at = self.time;
         let ms = av::time_ms();
         if ms >= 0.0 {
@@ -747,9 +791,10 @@ impl Player {
         if self.adaptive || self.reopening || self.closed || (part && s(&self.f, "adaptiveUrl").is_empty()) {
             return false;
         }
+        let at = self.playing_at();
         self.adaptive = true;
         self.reopening = true;
-        let at = self.playing_at();
+        self.opening = false;
         self.time = at;
         self.save(cx, true);
         self.spinner = Some(String::from(t!("Slow connection: switching to a stream that adapts to it…")));
@@ -777,23 +822,124 @@ impl Player {
         if self.exo && !self.adaptive && self.retries >= 1 && self.go_adaptive(cx) {
             return true; // the file failed twice: the adaptive stream instead
         }
+        let at = self.playing_at();
         self.retries += 1;
         self.reopening = true;
-        let at = self.playing_at();
+        self.opening = false;
         self.time = at;
         self.save(cx, true);
         self.spinner = Some(String::from(t!("Reconnecting…")));
         av::close();
         self.open_at = at;
-        self.timers[4] = cx.timer(1000.0, self.sid, REOPEN_T);
+        self.fresh_link(cx);
         cx.redraw();
         true
+    }
+    /// Reopening: a fresh link rather than the one that failed (a new signature is a new live stream on the server, so
+    /// a stuck one isn't met again). Play now asks how the download is first: finished, it hands over to the file.
+    fn fresh_link(&mut self, cx: &mut Cx) {
+        let id = crate::util::enc(s(&self.f, "id"));
+        if self.part() {
+            cx.get(&alloc::format!("/api/part/status?id={}", id), self.sid, PART_CHECK);
+            return;
+        }
+        let variant = crate::platform::play_variant();
+        let url = if self.adaptive {
+            alloc::format!("/api/play-link?kind=lib&id={}&variant={}&quality=abr", id, variant.split('&').next().unwrap_or("browser"))
+        } else {
+            alloc::format!("/api/play-link?kind=lib&id={}&variant={}", id, variant)
+        };
+        cx.get(&url, self.sid, FRESH_LINK);
+    }
+    /// The reopen itself, once the fresh link is in (or on the old one when the server didn't give one).
+    fn reopen_now(&mut self, cx: &mut Cx) {
+        self.reopening = false;
+        let at = self.open_at;
+        self.open_stream(cx, at);
+    }
+    fn part(&self) -> bool {
+        crate::util::b(&self.f, "part")
+    }
+    /// Play now: a new signed link to the same download (another live stream on the server).
+    fn part_fresh(&mut self, cx: &mut Cx) {
+        let mut url = alloc::format!("/api/part/open?id={}", crate::util::enc(s(&self.f, "id")));
+        if let Some(a) = i(&self.f, "audio").filter(|a| *a >= 0) {
+            url.push_str(&alloc::format!("&audio={}", a));
+        }
+        cx.get(&url, self.sid, PART_FRESH);
+    }
+    /// Play now: the download is past the spot being played, so the picture waits for it (nothing to reopen).
+    fn waiting_download(&self) -> bool {
+        let st = &self.part_status;
+        if !self.part() || st.is_null() || crate::util::b(st, "done") || crate::util::b(st, "assisted") {
+            return false;
+        }
+        let dur = f(st, "duration").unwrap_or(self.duration);
+        dur > 0.0 && self.time > f(st, "inOrder").unwrap_or(0.0) * dur + 5.0
+    }
+    /// Play now: the finished file in this person's library (by its library id, else the same file by mediaKey; in
+    /// trouble also another copy of the same episode or film).
+    fn finished_item(&self, cx: &Cx, lib_id: &str, trouble: bool) -> Option<Value> {
+        let mk = s(&self.f, "mediaKey");
+        let playable = |v: &Value| !crate::util::b(v, "converting") && !crate::util::b(v, "part") && !s(v, "id").is_empty();
+        let same = |v: &Value| (!lib_id.is_empty() && crate::util::id(v, "id") == lib_id) || (!mk.is_empty() && s(v, "mediaKey") == mk);
+        let tv = crate::util::has(&self.f, "season");
+        let sibling = |v: &Value| {
+            if tv {
+                let show = show_tmdb(cx, v);
+                show > 0 && show == show_tmdb(cx, &self.f) && f(v, "season") == f(&self.f, "season") && f(v, "episode") == f(&self.f, "episode")
+            } else {
+                let t = crate::util::id(&self.f, "tmdbId");
+                !t.is_empty() && t != "0" && !crate::util::has(v, "season") && crate::util::id(v, "tmdbId") == t
+            }
+        };
+        let mut all: Vec<&Value> = Vec::new();
+        for x in &cx.state.library {
+            all.push(x);
+            if let Some(vs) = x.get("versions").and_then(|v| v.as_array()) {
+                all.extend(vs.iter());
+            }
+        }
+        if let Some(v) = all.iter().find(|v| playable(v) && same(v)) {
+            return Some((*v).clone());
+        }
+        if trouble {
+            return all.iter().find(|v| playable(v) && sibling(v)).map(|v| (*v).clone());
+        }
+        None
+    }
+    /// Play now: hands over to the finished file (looked for in the library, loaded again when it isn't there yet).
+    fn find_finished(&mut self, cx: &mut Cx, lib_id: &str, trouble: bool) {
+        if let Some(item) = self.finished_item(cx, lib_id, trouble) {
+            self.hand_over(cx, item);
+            return;
+        }
+        if let Some(w) = self.lib_wanted.as_mut() {
+            w.1 |= trouble;
+            return;
+        }
+        self.lib_wanted = Some((String::from(lib_id), trouble));
+        cx.load_library(Some((self.sid, LIB_READY)));
+    }
+    /// The download finished while it played: the library file carries on from the same spot (subtitles, Skip intro and
+    /// Up next come with it). Leon 12-21: the stream of a download that had finished and left stalled for good instead.
+    fn hand_over(&mut self, cx: &mut Cx, item: Value) {
+        let at = self.playing_at();
+        self.time = at;
+        self.close(cx);
+        play(cx, &item, at, true);
+        cx.toast(t!("The download finished: playing the full file now."));
     }
     fn watch_stall(&mut self, cx: &mut Cx) {
         if self.reopening || self.ended || self.seek_target.is_some() || self.failed {
             return;
         }
         let t = host::time();
+        // Play now, past what has downloaded: reopening or a lighter stream can't help, the download has to catch up
+        // (for up to 5 minutes; then it's treated as stuck after all).
+        if self.buffering_since > 0.0 && t - self.buffering_since < 300_000.0 && self.waiting_download() {
+            return;
+        }
         if self.exo {
             if !self.adaptive {
                 let slow_start = !self.framed && t - self.opened > 25000.0;
@@ -804,7 +950,8 @@ impl Player {
                     return;
                 }
             }
-            if (self.buffering_since > 0.0 && t - self.buffering_since > 90000.0) || (self.playing && t - self.moved_at > 90000.0) {
+            // ExoPlayer retries a failed piece by itself for about 25 s before it gives up; 45 s of nothing is stuck.
+            if (self.buffering_since > 0.0 && t - self.buffering_since > 45000.0) || (self.playing && t - self.moved_at > 90000.0) {
                 self.reopen(cx);
             }
             return;
@@ -894,8 +1041,8 @@ impl Player {
             for (n, tr) in part_tracks.iter().enumerate() {
                 let idx = i(tr, "index").unwrap_or(-1);
                 let lang = s(tr, "language");
-                let name_lang = if lang.is_empty() { t!("Track {0}", (n + 1).to_string()) } else { lang.to_uppercase() };
-                let ch = i(tr, "channels").filter(|c| *c > 0).map(|c| alloc::format!("{} ch", c)).unwrap_or_default();
+                let name_lang = if lang.is_empty() { t!("Track {0}", (n + 1).to_string()) } else { language_name(lang) };
+                let ch = channels_name(i(tr, "channels").unwrap_or(0));
                 let label = crate::util::join(&[&name_lang, s(tr, "title"), &ch], " · ");
                 items.push(MenuItem { head: false, label, on: idx == current, act: MenuAct::PartAudio(idx) });
             }
@@ -905,8 +1052,8 @@ impl Player {
             for tr in tracks {
                 let idx = i(tr, "index").unwrap_or(0);
                 let lang = s(tr, "language");
-                let name_lang = if lang.is_empty() { t!("Track {0}", (idx + 1).to_string()) } else { lang.to_uppercase() };
-                let ch = i(tr, "channels").filter(|c| *c > 0).map(|c| alloc::format!("{} ch", c)).unwrap_or_default();
+                let name_lang = if lang.is_empty() { t!("Track {0}", (idx + 1).to_string()) } else { language_name(lang) };
+                let ch = channels_name(i(tr, "channels").unwrap_or(0));
                 let label = crate::util::join(&[&name_lang, &ch, s(tr, "codec")], " · ");
                 items.push(MenuItem { head: false, label, on: idx == current, act: MenuAct::Audio(idx as i32) });
             }
@@ -990,6 +1137,71 @@ impl Player {
         let sub = if self.shown_cues().is_empty() { String::new() } else { logic::cue_text(self.shown_cues(), self.time) };
         alloc::format!("{}|{}|{}|{}|{}|{:?}|{}|{}|{}", pos, sub, self.skip_on() as u8 + self.recap_on() as u8, self.up_next_on(), self.playing, self.auto_left.map(|x| libm::ceil(x) as i64), self.osd_on, self.credits_on, self.song.is_some() as u8 + 2 * self.stinger)
     }
+}
+
+/// An audio track's language in words ("eng" → English); a language not listed here as its code in capitals.
+fn language_name(tag: &str) -> String {
+    let name = match logic::audio_code(tag).as_str() {
+        "en" => t!("English"),
+        "sv" => t!("Swedish"),
+        "da" => t!("Danish"),
+        "no" => t!("Norwegian"),
+        "fi" => t!("Finnish"),
+        "de" => t!("German"),
+        "nl" => t!("Dutch"),
+        "fr" => t!("French"),
+        "es" => t!("Spanish"),
+        "it" => t!("Italian"),
+        "pt" => t!("Portuguese"),
+        "pl" => t!("Polish"),
+        "ru" => t!("Russian"),
+        "uk" => t!("Ukrainian"),
+        "tr" => t!("Turkish"),
+        "ar" => t!("Arabic"),
+        "hi" => t!("Hindi"),
+        "ja" => t!("Japanese"),
+        "ko" => t!("Korean"),
+        "zh" => t!("Chinese"),
+        _ => "",
+    };
+    if name.is_empty() { tag.to_uppercase() } else { String::from(name) }
+}
+/// Mono, Stereo, 5.1, 7.1 (else "N ch"); "" when unknown.
+fn channels_name(n: i64) -> String {
+    match n {
+        n if n <= 0 => String::new(),
+        1 => String::from(t!("Mono")),
+        2 => String::from(t!("Stereo")),
+        6 => String::from("5.1"),
+        8 => String::from("7.1"),
+        n => alloc::format!("{} ch", n),
+    }
+}
+
+/// The error card's words: the player's own error codes (ExoPlayer's ERROR_CODE_…, Samsung's PLAYER_ERROR_…) say what
+/// went wrong in plain words, with the code kept for whoever helps; anything else is the server's own sentence.
+fn fail_words(msg: &str) -> String {
+    let msg = msg.trim();
+    if msg.is_empty() {
+        return String::from(t!("This video can’t play on the TV."));
+    }
+    let code = msg.split_whitespace().next().unwrap_or("");
+    if !(code.starts_with("ERROR_CODE_") || code.starts_with("PLAYER_ERROR")) {
+        return alloc::format!("{} {}", t!("This video can’t play on the TV."), msg);
+    }
+    let has = |w: &str| msg.contains(w);
+    let words = if has("HTTP_STATUS 404") || has("HTTP_STATUS 410") || has("FILE_NOT_FOUND") || has("INVALID_URI") {
+        t!("The video isn’t on the server any more, or its link has run out.")
+    } else if has("DECOD") || has("FORMAT") || has("NOT_SUPPORTED") || has("UNSUPPORTED") || has("AUDIO_TRACK") {
+        t!("This TV can’t play this video’s picture or sound.")
+    } else if has("PARSING") || has("MALFORMED") {
+        t!("The video file looks damaged.")
+    } else if has("NETWORK") || has("TIMEOUT") || has("CONNECTION") || has("IO_") || has("HTTP") {
+        t!("The connection to Lilin keeps dropping.")
+    } else {
+        t!("This video can’t play on the TV.")
+    };
+    alloc::format!("{} ({})", words, msg)
 }
 
 /// ▶ drawn as thin slices (the shader has no triangles).
@@ -1079,10 +1291,11 @@ impl Screen for Player {
                 cx.tx.draw_center(&mut cx.g, body(28.0, 700), t!("Paused"), 960.0, ty, ui::bulb());
             }
             let hy = ty + nf.line() + 18.0;
-            let hf = body(22.0, 400);
+            let hf = body(24.0, 400);
             let mut hx = ui::EDGE;
             let down = if self.upgrade_key().is_empty() { t!("Down: subtitles and audio") } else { t!("Down: subtitles, audio and quality") };
-            for h in [t!("Left / Right: 10 s"), t!("OK: pause"), down] {
+            let ok = if self.playing || self.ended { t!("OK: pause") } else { t!("OK: play") };
+            for h in [t!("Left / Right: 10 s"), ok, down] {
                 hx += cx.tx.draw(&mut cx.g, hf, h, hx, hy, ui::dust().alpha(0.8)) + 40.0;
             }
             if !self.sub_name.is_empty() {
@@ -1312,13 +1525,22 @@ impl Screen for Player {
         // Loading / errors
         if let Some(sp) = self.spinner.clone() {
             let f = body(32.0, 400);
+            let hf = body(26.0, 700);
+            let hint = t!("OK: try again   ·   Back: leave");
             let lines = cx.tx.wrap(f, &sp, 1100.0, 3);
-            let w = lines.iter().map(|l| cx.tx.width(f, l)).fold(0.0f32, f32::max) + 72.0;
-            let h = lines.len() as f32 * 42.0 + 40.0 + if self.failed { 0.0 } else { 40.0 };
+            let mut w = lines.iter().map(|l| cx.tx.width(f, l)).fold(0.0f32, f32::max);
+            if self.failed {
+                w = w.max(cx.tx.width(hf, hint));
+            }
+            let w = w + 72.0;
+            let h = lines.len() as f32 * 42.0 + 40.0 + if self.failed { 56.0 } else { 40.0 };
             let r = rect(960.0 - w / 2.0, 540.0 - h / 2.0, w, h);
             cx.g.round(r, 14.0, hexa(0x140A10, 0.85));
             for (n, l) in lines.iter().enumerate() {
                 cx.tx.draw_center(&mut cx.g, f, l, 960.0, r.y + 20.0 + n as f32 * 42.0, if self.failed { ui::alert() } else { ui::paper() });
+            }
+            if self.failed {
+                cx.tx.draw_center(&mut cx.g, hf, hint, 960.0, r.b() - 20.0 - hf.line(), ui::dust());
             }
             if !self.failed {
                 for k in 0..3 {
@@ -1333,6 +1555,15 @@ impl Screen for Player {
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
         cx.redraw();
+        // The error card: OK tries again from the same spot, Back leaves.
+        if self.failed && self.menu.is_none() {
+            match k.code {
+                key::ENTER | key::PLAYPAUSE | key::PLAY => self.retry(cx),
+                key::BACK | key::STOP => self.leave_player(cx),
+                _ => {}
+            }
+            return true;
+        }
         if self.resting() {
             self.rest(cx, true); // clears it; it comes back while still paused
             if !matches!(k.code, key::ENTER | key::PLAYPAUSE | key::PLAY | key::BACK | key::STOP) {
@@ -1407,9 +1638,14 @@ impl Screen for Player {
                     }
                     self.show_osd(cx, false);
                 }
-                key::BACK | key::LEFT => {
+                key::BACK | key::LEFT | key::MENU => {
                     self.menu = None;
                     self.show_osd(cx, false);
+                }
+                // Stop, and the Android app's Home (it sends Stop): leave with the resume point, menu or not.
+                key::STOP => {
+                    self.menu = None;
+                    self.leave_player(cx);
                 }
                 _ => {}
             }
@@ -1457,7 +1693,7 @@ impl Screen for Player {
             key::PAUSE => self.toggle(cx, Some(true)),
             key::LEFT | key::RW => self.nudge(cx, -10.0),
             key::RIGHT | key::FF => self.nudge(cx, if k.code == key::FF { 30.0 } else { 10.0 }),
-            key::DOWN => self.open_menu(cx),
+            key::DOWN | key::MENU => self.open_menu(cx),
             key::UP => self.show_osd(cx, false),
             key::BACK | key::STOP => self.leave_player(cx),
             _ => {}
@@ -1470,6 +1706,71 @@ impl Screen for Player {
             return;
         }
         match tag {
+            FRESH_LINK => {
+                if res.ok() && !s(&res.json, "url").is_empty() {
+                    self.stream = alloc::format!("{}{}", cx.server, s(&res.json, "url"));
+                    if self.want_audio.is_empty() {
+                        self.want_audio = String::from(s(&res.json, "preferAudio"));
+                    }
+                } else if matches!(res.status, 403 | 404 | 410) || self.stream.is_empty() {
+                    let e = res.error();
+                    self.fail(cx, &e);
+                    return;
+                }
+                // Anything else (the server restarting, no answer): the link it had.
+                self.reopen_now(cx);
+            }
+            PART_CHECK => {
+                if res.ok() {
+                    self.part_status = res.json.clone();
+                }
+                let lib_id = if res.ok() && crate::util::b(&res.json, "done") { crate::util::id(&res.json, "libraryId") } else { String::new() };
+                if !lib_id.is_empty() {
+                    self.find_finished(cx, &lib_id, true);
+                } else if res.status == 404 {
+                    // The download has gone (finished and removed, or never known to this server worker): its file
+                    // should be in the library.
+                    self.find_finished(cx, "", true);
+                } else {
+                    self.part_fresh(cx);
+                }
+            }
+            LIB_READY => {
+                let Some((lib_id, trouble)) = self.lib_wanted.take() else { return };
+                if let Some(item) = self.finished_item(cx, &lib_id, trouble) {
+                    self.hand_over(cx, item);
+                } else if trouble {
+                    self.part_fresh(cx);
+                }
+            }
+            PART_FRESH => {
+                if res.ok() && crate::util::b(&res.json, "ready") && !s(&res.json, "url").is_empty() {
+                    for k in ["url", "adaptiveUrl"] {
+                        self.f[k] = res.json.get(k).cloned().unwrap_or(Value::Null);
+                    }
+                    let url = if self.adaptive && !s(&res.json, "adaptiveUrl").is_empty() { s(&res.json, "adaptiveUrl") } else { s(&res.json, "url") };
+                    self.stream = alloc::format!("{}{}", cx.server, url);
+                } else if matches!(res.status, 403 | 404 | 410) {
+                    self.fail(cx, t!("This download is no longer on the server. Press Back and play it from your library."));
+                    return;
+                }
+                self.reopen_now(cx);
+            }
+            PART_POLL => {
+                if !res.ok() {
+                    return;
+                }
+                self.part_status = res.json.clone();
+                let lib_id = crate::util::id(&res.json, "libraryId");
+                // Finished: over to the file while it plays (not paused, not in a menu, not at the credits, where this
+                // stream sees it to the end).
+                let near_end = self.duration > 0.0 && self.duration - self.time < 180.0;
+                if crate::util::b(&res.json, "done") && !lib_id.is_empty() && self.playing && !near_end && !self.ended && !self.reopening
+                    && !self.opening && self.menu.is_none() && self.seek_target.is_none() {
+                    self.find_finished(cx, &lib_id, false);
+                    return;
+                }
+            }
             ADAPT_LINK => {
                 // No adaptive stream: back to the file it was playing.
                 if res.ok() && !s(&res.json, "url").is_empty() {
@@ -1742,6 +2043,14 @@ impl Screen for Player {
                 if self.upgrade_ticks % 40 == 0 {
                     self.try_upgrade(cx); // every 20 s
                 }
+                // Play now: how the download is doing, every 30 s (10 s while the picture waits), to hand over to the
+                // finished file and to tell a wait for the download from a stuck stream.
+                if self.part() && !self.reopening && !self.failed && self.upgrade_ticks % (if self.buffering_since > 0.0 { 20 } else { 60 }) == 0 {
+                    cx.get(&alloc::format!("/api/part/status?id={}", crate::util::enc(s(&self.f, "id"))), self.sid, PART_POLL);
+                }
+                if self.buffering_since > 0.0 && !self.failed && !self.reopening && self.waiting_download() {
+                    self.spinner = Some(String::from(t!("Waiting for the download to catch up…")));
+                }
                 self.sub_ticks += 1;
                 // Play now: every 60 s (the server reads the video again at most every 2 min). Otherwise every 10 s
                 // while the timing check runs; it stops by itself once the server says the file is settled.
@@ -1804,7 +2113,7 @@ impl Screen for Player {
         let now = host::time();
         match kind {
             1 => {
-                self.spinner = Some(String::from(t!("Loading…")));
+                self.spinner = Some(String::from(if self.waiting_download() { t!("Waiting for the download to catch up…") } else { t!("Loading…") }));
                 self.buffering_since = now;
                 if self.framed && self.seek_target.is_none() {
                     self.stall_times.retain(|t| now - *t < 180_000.0);
@@ -1818,7 +2127,7 @@ impl Screen for Player {
                 self.buffering_since = 0.0;
             }
             3 => {
-                if self.seek_target.is_none() {
+                if self.seek_target.is_none() && !self.opening {
                     self.time = value / 1000.0;
                 }
                 if value != self.last_ms {
@@ -1827,7 +2136,9 @@ impl Screen for Player {
                     if self.buffering_since == 0.0 {
                         self.framed = true;
                     }
-                    if value > 1000.0 {
+                    // Playing well past where it last opened: the next trouble starts counting again. (The seek on a reopen
+                    // reports its spot at once, which used to reset this every time, so it never gave up.)
+                    if !self.opening && value / 1000.0 > self.open_at + 10.0 {
                         self.retries = 0;
                     }
                 }

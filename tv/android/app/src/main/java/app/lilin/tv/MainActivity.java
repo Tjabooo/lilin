@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
 
   // Samsung's key codes, which tv.js listens for.
   private static final int JS_BACK = 10009, JS_PLAY_PAUSE = 10252, JS_PLAY = 415, JS_PAUSE = 19,
-      JS_STOP = 413, JS_FF = 417, JS_RW = 412, JS_ENTER = 13;
+      JS_STOP = 413, JS_FF = 417, JS_RW = 412, JS_ENTER = 13, JS_MENU = 10135; // Menu: Samsung's Tools
 
   final Handler main = new Handler(Looper.getMainLooper());
   WebView web;
@@ -229,9 +229,11 @@ public class MainActivity extends Activity {
       case KeyEvent.KEYCODE_MEDIA_REWIND:
       case KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD: js = JS_RW; break;
       case KeyEvent.KEYCODE_BUTTON_A: js = JS_ENTER; break; // game controllers
+      case KeyEvent.KEYCODE_MENU: js = JS_MENU; break; // the ≡ key (Fire TV, Android TV): the player's subtitles and audio
       default: return super.dispatchKeyEvent(e); // arrows, OK and typing go to the page as they are
     }
-    if (e.getAction() == KeyEvent.ACTION_DOWN && (js != JS_BACK || e.getRepeatCount() == 0)) sendKey(js);
+    // Back and Menu once per press (held, they'd leave or flick the menu open and shut); seeking keys repeat.
+    if (e.getAction() == KeyEvent.ACTION_DOWN && ((js != JS_BACK && js != JS_MENU) || e.getRepeatCount() == 0)) sendKey(js);
     return true;
   }
 

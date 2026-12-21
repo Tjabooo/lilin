@@ -10,6 +10,8 @@
     if (t >= DURATION) { t = DURATION; playing = false; listener.onstreamcompleted && listener.onstreamcompleted(); return; }
     listener.oncurrentplaytime && listener.oncurrentplaytime(t);
   }
+  // eval:__avFail('ERROR_CODE_IO_BAD_HTTP_STATUS 404') in drive.mjs: the stream fails the way the TV's player says it.
+  window.__avFail = function (msg) { playing = false; clearInterval(timer); if (listener.onerror) listener.onerror(msg || 'PLAYER_ERROR_CONNECTION_FAILED'); };
   window.webapis = window.webapis || {};
   window.webapis.avplay = {
     open: function (url) { console.log('avplay open ' + url); t = 0; },

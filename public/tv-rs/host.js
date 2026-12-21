@@ -541,7 +541,7 @@
     }
 
     var KEYS = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
-      'ChannelUp', 'ChannelDown', 'PreviousChannel', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+      'ChannelUp', 'ChannelDown', 'PreviousChannel', 'Tools', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
     function onKey(e) {
       if (failed || !ex) return;
       var ch = e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey ? e.key.charCodeAt(0) : 0;

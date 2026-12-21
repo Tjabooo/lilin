@@ -1,0 +1,68 @@
+// The TV player getting itself out of trouble (Leon 2026-12-21, Fire TV: a Play now stream of True Detective stalled
+// at 1:36, reopened at 0:00, played to 1:36 again and stuck, round and round, while the download had finished).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { gatewayAllows } from '../src/tv-gateway.js';
+
+const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+const rs = read('tv/rust/src/screens/player.rs');
+const fn = (name) => {
+  const at = rs.indexOf(`fn ${name}(`);
+  assert.ok(at > 0, name);
+  return rs.slice(at, rs.indexOf('\n    fn ', at + 10));
+};
+
+test('a reopen keeps the spot it was opening at, not the new stream’s 0:00', () => {
+  // The new stream says 0 until its seek: while opening, the clock, the time on screen and a reopen keep open_at.
+  assert.match(fn('open_stream'), /self\.opening = true;/);
+  assert.match(fn('go'), /self\.opening = false;/);
+  assert.match(fn('now_time'), /if self\.opening \{\s*return self\.time;/);
+  assert.match(fn('playing_at'), /if self\.opening \|\| self\.reopening \{\s*return self\.open_at;/);
+  assert.match(rs, /if self\.seek_target\.is_none\(\) && !self\.opening \{\s*self\.time = value \/ 1000\.0;/);
+  // The spot is read before the reopen flags are set (else it would read open_at from the last time).
+  const reopen = fn('reopen');
+  assert.ok(reopen.indexOf('let at = self.playing_at();') < reopen.indexOf('self.reopening = true;'));
+  const adaptive = fn('go_adaptive');
+  assert.ok(adaptive.indexOf('let at = self.playing_at();') < adaptive.indexOf('self.reopening = true;'));
+  // Retries only start over once it plays well past where it opened (the seek used to reset them every time).
+  assert.match(rs, /!self\.opening && value \/ 1000\.0 > self\.open_at \+ 10\.0/);
+  assert.doesNotMatch(rs, /if value > 1000\.0 \{\s*self\.retries = 0;/);
+});
+
+test('a reopen asks for a fresh link; Play now asks how the download is first', () => {
+  assert.match(fn('reopen'), /self\.fresh_link\(cx\);/);
+  assert.doesNotMatch(fn('reopen'), /REOPEN_T/);
+  const fresh = fn('fresh_link');
+  assert.match(fresh, /\/api\/part\/status\?id=\{\}/);
+  assert.match(fresh, /\/api\/play-link\?kind=lib&id=\{\}&variant=\{\}&quality=abr/);
+  // Finished (or gone from the server): over to the library file; else a new signed Play now link.
+  assert.match(rs, /PART_CHECK => \{[\s\S]*?self\.find_finished\(cx, &lib_id, true\);[\s\S]*?res\.status == 404[\s\S]*?self\.part_fresh\(cx\);/);
+  assert.match(fn('part_fresh'), /\/api\/part\/open\?id=\{\}/);
+  assert.match(fn('hand_over'), /self\.close\(cx\);\s*play\(cx, &item, at, true\);/);
+});
+
+test('Play now hands over to the finished file by itself while it plays', () => {
+  assert.match(rs, /cx\.get\(&alloc::format!\("\/api\/part\/status\?id=\{\}", crate::util::enc\(s\(&self\.f, "id"\)\)\), self\.sid, PART_POLL\)/);
+  assert.match(rs, /PART_POLL => \{[\s\S]*?crate::util::b\(&res\.json, "done"\) && !lib_id\.is_empty\(\) && self\.playing && !near_end/);
+  // Both ways the app reaches Lilin let it ask (the TV gateway for apps outside the home).
+  assert.ok(gatewayAllows('/api/part/status'));
+  assert.ok(gatewayAllows('/api/part/open'));
+});
+
+test('the error card says what went wrong in words, and OK tries again', () => {
+  const words = rs.slice(rs.indexOf('fn fail_words('), rs.indexOf('fn play_glyph('));
+  for (const w of ['ERROR_CODE_', 'PLAYER_ERROR', 'HTTP_STATUS 404', 'DECOD', 'NETWORK']) assert.ok(words.includes(w), w);
+  assert.match(rs, /if self\.failed && self\.menu\.is_none\(\) \{\s*match k\.code \{\s*key::ENTER \| key::PLAYPAUSE \| key::PLAY => self\.retry\(cx\),/);
+  assert.match(rs, /t!\("OK: try again   ·   Back: leave"\)/);
+});
+
+test('the remote’s Menu key opens the player’s menu on Android TV and Fire TV', () => {
+  const main = read('tv/android/app/src/main/java/app/lilin/tv/MainActivity.java');
+  assert.match(main, /case KeyEvent\.KEYCODE_MENU: js = JS_MENU; break;/);
+  assert.match(main, /JS_MENU = 10135/);
+  assert.match(read('tv/rust/src/lib.rs'), /pub const MENU: i32 = 10135;/);
+  assert.match(rs, /key::DOWN \| key::MENU => self\.open_menu\(cx\),/);
+  // Stop (the app's Home) leaves with the resume point even with the menu open.
+  assert.match(rs, /key::STOP => \{\s*self\.menu = None;\s*self\.leave_player\(cx\);/);
+});

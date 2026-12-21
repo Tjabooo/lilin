@@ -54,6 +54,9 @@ pub mod key {
     pub const STOP: i32 = 413;
     pub const FF: i32 = 417;
     pub const RW: i32 = 412;
+    /// The remote's Menu (≡) key: Samsung's Tools code; the Android app sends Menu as it (MainActivity), and a
+    /// keyboard's ContextMenu (93) counts too.
+    pub const MENU: i32 = 10135;
 }
 
 #[derive(Clone, Copy)]
@@ -714,7 +717,7 @@ pub extern "C" fn key(code: i32, ch: u32) -> i32 {
     a.cx.auto_chain = 0; // someone is there: Up next may chain again
     a.cx.now = host::time();
     a.cx.idle.from = a.cx.now; // and the screensaver waits again
-    let norm = if code == key::BACKSPACE || code == key::ESC { key::BACK } else { code };
+    let norm = if code == key::BACKSPACE || code == key::ESC { key::BACK } else if code == 93 { key::MENU } else { code };
     let k = Key { code: norm, raw: code, ch: if ch > 0 { char::from_u32(ch) } else { None } };
     let handled = match a.stack.last_mut() {
         Some(s) => s.key(&mut a.cx, k),

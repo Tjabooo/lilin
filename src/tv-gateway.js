@@ -35,7 +35,7 @@ const SIGNED_IN = [
   /^\/api\/tv\/[^/]+\/seasons$/,
   /^\/api\/tv\/\d+\/season\/\d+$/, // one season's episodes, for a show page's episode row
   /^\/api\/play-link$/,
-  /^\/api\/part\/open$/, // Play now with another audio track (the player's Audio menu)
+  /^\/api\/part\/(open|status)$/, // Play now: another audio track or a fresh link (open); the download's state (status), to hand over to the finished file
   /^\/api\/tv\/play$/, // Play first: what to do about a title (src/tv-play.js)
   /^\/api\/title\/movie\/\d+\/copies$/, // only cinema recordings? (src/copy-check.js)
   /^\/api\/vibes(\/[a-z0-9-]{1,40})?$/, // Discover's Moods
