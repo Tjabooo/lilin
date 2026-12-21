@@ -439,17 +439,18 @@ impl Ambient {
                 None => backdrop(cx, url, r, a),
             }
         };
+        let cur = self.cur.clone();
+        // Drop the old picture before this frame is painted once the new one is fully in: cleared after painting,
+        // the last frame drawn (nothing moves after it) kept the old one showing through the new (a double exposure,
+        // plain to see on the light themes).
+        let cur_in = !cur.is_empty() && cx.picture(&cur).map(|p| p.fade >= 1.0).unwrap_or(false);
+        if self.t.v >= 1.0 && (cur_in || cur.is_empty()) {
+            self.prev.clear();
+        }
         if !self.prev.is_empty() {
             let prev = self.prev.clone();
             paint(cx, &prev, alpha);
         }
-        let cur = self.cur.clone();
-        let shown = paint(cx, &cur, alpha * self.t.v);
-        if shown && self.t.v >= 1.0 && !cx.im.fading {
-            self.prev.clear();
-        }
-        if cur.is_empty() && self.t.v >= 1.0 {
-            self.prev.clear();
-        }
+        paint(cx, &cur, alpha * self.t.v);
     }
 }
