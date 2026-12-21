@@ -1,5 +1,7 @@
 // Swedish for the web app, keyed by the English line in the code (T('…')). See public/i18n.js.
 export default {
+  // codec-trust: HEVC that a browser said it plays and showed no picture (app.js hevcFailed)
+  "This browser couldn’t show the picture: switched to a version it can": "Webbläsaren kunde inte visa bilden, så den bytte till en version som fungerar",
   // House hub for owners (house-hub.js): On now, Since you looked, quick actions, Arrange
   "{0} is watching {1}": "{0} tittar på {1}",
   "{0} people watching now": "{0} tittar just nu",

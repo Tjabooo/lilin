@@ -13,6 +13,8 @@ import { createStreamStats } from './player-stats.js';
 import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js';
 import { createPictureZoom, zoomLabel } from './player-zoom.js'; // player-zoom: Fit / Zoom / Fill (cog + Z) // player-qol: hold for 2×, the seek bar's map, ambient glow
 import { createPlaybackPulse } from './pulse-beacon.js'; // pulse: how each sitting went, for House → Pulse
+import { createCodecTrust, pictureMissing, decodeRefused, isHevcLabel } from './codec-trust.js'; // codec-trust: HEVC that said yes and showed nothing
+import { resumePoint } from './resume-point.js'; // Resume lands a couple of seconds early
 import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drives' fill forecast
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
 import { SUB_SIZES, SUB_BACKGROUNDS, SUB_POSITIONS, subLook, subRaise, createNightAudio,
@@ -7588,7 +7590,12 @@ const browserPlays = (codec) => Boolean(CODEC_MIME[codec] && video.canPlayType(`
 // Firefox (and Zen) on Windows answers yes for HEVC through the system decoder, then can't decode 10-bit
 // HEVC (Main 10, most anime BD and x265 packs): it errors a few seconds in or never loads at all
 // (FMA:B S01E28/29, 2026-12-13). It gets the H.264 copy like any browser without HEVC.
-const playsHevc = () => !/\bFirefox\//.test(navigator.userAgent) && Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'));
+// Chrome on a graphics card without 10-bit HEVC says yes too, then plays the sound with no picture: once that's been
+// seen (hevcFailed), this browser version gets the H.264 version as well (codec-trust.js).
+let codecStore = null;
+try { codecStore = window.localStorage; } catch { /* storage off */ }
+const codecTrust = createCodecTrust({ storage: codecStore, ua: navigator.userAgent });
+const playsHevc = () => !/\bFirefox\//.test(navigator.userAgent) && !codecTrust.distrusted('hevc') && Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'));
 // Browsers that play HEVC get the original HEVC video; the rest get the H.264 browser copy when there is one.
 const baseVariant = () => (playsHevc() ? 'browser-hevc' : 'browser');
 // While the phone-quality stream plays, follow-up links (audio choice, back from AirPlay) stay on it.
@@ -8108,6 +8115,44 @@ function copyTimeLeft(pace, percent) {
   return T('About {0} h {1} min left', Math.floor(mins / 60), mins % 60);
 }
 
+// codec-trust: an HEVC original this browser said it plays, open, with no picture (the sound plays alone) or refused
+// by the decoder. This browser version is remembered as one without HEVC, and the same video loads again at the same
+// spot as H.264 (the live stream or the H.264 copy), like a browser that never claimed HEVC. Not in Watch Together:
+// the room's link is shared; the next video there already comes as H.264.
+function hevcOriginal(s) {
+  return Boolean(s) && current === s && !party && !s.live && !castingNow() && !onTvVersion && ['lib', 'dl'].includes(s.kind) && (s.quality || 'original') === 'original'
+    && !s.hlsPlayer && !s.videoBridge && !s.audio?.swap && isHevcLabel(s.videoCodec)
+    && !/\.m3u8$/.test(String(s.sourceUrl || '').split('?')[0]) && sourceIsCurrent(s);
+}
+function hevcFailed(s, why) {
+  if (!hevcOriginal(s) || s.hevcFellBack) return false;
+  s.hevcFellBack = true;
+  codecTrust.distrust('hevc', why);
+  api('/api/client/report', jsonPost({ kind: 'hevc', detail: JSON.stringify({ why, codec: s.videoCodec,
+    size: `${video.videoWidth}x${video.videoHeight}`, readyState: video.readyState, error: video.error?.code ?? null }) })).catch(() => {});
+  const at = video.currentTime > 1 ? video.currentTime : s.resumeTarget || 0;
+  saveProgress(true);
+  loadPlayerMedia(s.origin || { ...s }, at > 0 ? { startAt: at } : {});
+  osd(T('This browser couldn’t show the picture: switched to a version it can'));
+  return true;
+}
+// Checked when the file opens, when it can play, and once the server has said which codec the picture is
+// (watchAudio). The picture has to stay missing for a moment (Chrome can report the size a beat late) before it counts.
+const NO_PICTURE_MS = 1500;
+function checkPicture(s = current) {
+  if (!s || current !== s) return false;
+  if (!pictureMissing(video) || !hevcOriginal(s)) { if (!pictureMissing(video)) s.noPictureSince = null; return false; }
+  const now = Date.now();
+  if (!s.noPictureSince) {
+    s.noPictureSince = now;
+    setTimeout(() => checkPicture(s), NO_PICTURE_MS + 50);
+    return false;
+  }
+  return now - s.noPictureSince >= NO_PICTURE_MS && hevcFailed(s, 'no picture');
+}
+video.addEventListener('loadedmetadata', () => checkPicture());
+for (const ev of ['canplay', 'playing']) video.addEventListener(ev, () => checkPicture());
+
 async function watchAudio(f, session) {
   const token = audioWatch = {};
   const pace = {};
@@ -8120,6 +8165,8 @@ async function watchAudio(f, session) {
     try { a = await api(`/api/media/${f.kind}/${encodeURIComponent(mediaId(f))}/audio?plays=${extraPlayable()}`); } catch { return; }
     if (current !== session || audioWatch !== token || session.audio?.userChoice || !a.known) return;
     installAudioMetadata(session, a);
+    session.videoCodec = a.videoCodec || null; // codec-trust: whose fault a missing picture is
+    if (checkPicture(session)) return;
     const videoOk = a.videoSafe !== false;
     // The server streams files this browser can't play live instead of converting them (LIVE_BROWSER_STREAMS): this one
     // started on the file itself (a version switch, an older link), so it moves to its live stream at the same spot.
@@ -9797,7 +9844,7 @@ async function loadPlayerMedia(f, opts = {}) {
         // Resume, but not further than the download has reached.
         const saved = savedProgress(s);
         const reach = (s.part?.inOrder || 0) * video.duration - 20;
-        const at = saved && saved.time < video.duration - 90 ? Math.min(saved.time, reach) : 0;
+        const at = saved && saved.time < video.duration - 90 ? Math.min(resumePoint(saved), reach) : 0;
         if (at > 30) { video.currentTime = at; }
       },
       setSpinner,
@@ -9880,7 +9927,7 @@ async function loadPlayerMedia(f, opts = {}) {
     const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 1) : Infinity;
     if (opts.startAt > 0) { resumeAt(session, Math.min(opts.startAt, end)); return; } // a version switch
     const saved = savedProgress(session);
-    if (saved && saved.time > 30 && (!Number.isFinite(video.duration) || saved.time < video.duration - 90)) resumeAt(session, saved.time);
+    if (saved && saved.time > 30 && (!Number.isFinite(video.duration) || saved.time < video.duration - 90)) resumeAt(session, resumePoint(saved));
   };
   if (link.ext === 'm3u8' && !playsHls()) attachStream(session, link.url, onMeta, f);
   else setPlayerSource(link.url, session, onMeta);
@@ -10527,6 +10574,9 @@ video.addEventListener('error', (event) => {
   const hls = event.detail?.hls;
   if (hls ? hls !== current.hlsPlayer || !current.hlsSourceUrl : !current.sourceUrl || video.currentSrc !== current.sourceUrl) return;
   if (current.renewing) return; // the old link failing while the new one loads (above)
+  // codec-trust: an HEVC picture this browser can't decode after all: H.264 instead, and for every video after it
+  // Only before its first picture: an error mid-film (a server update dropping a range request) says nothing about HEVC.
+  if (!current.loadedAt && decodeRefused(video.error?.code, current.ready) && hevcFailed(current, `error ${video.error.code}`)) return;
   if (!party && !plainMedia(current) && current.ready && (hls || video.error?.code === 2 || video.currentTime > 0) && startReconnect(current)) {
     if (hls) current.renewing = true;
     return;
