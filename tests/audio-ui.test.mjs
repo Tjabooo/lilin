@@ -392,6 +392,7 @@ test('resumed compatibility polling installs a correction that finished during t
   const switched = [];
   h.context.switchToFixedAudio = session => switched.push(session);
   h.context.showNoteProgress = () => {}; // the progress card (app.js) isn't part of this harness
+  h.context.checkPicture = () => false; // codec-trust's picture check (app.js): an H.264-safe file here
   vm.runInContext(between('async function watchAudio(', '\nfunction switchToFixedAudio('), h.context);
   const originalWatcher = h.run('watchAudio(current, current)'); await flush();
   assert.equal(h.current.compatibilityPending, true);
