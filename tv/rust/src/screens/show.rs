@@ -114,13 +114,19 @@ impl Screen for ShowScreen {
         self.lit.focus(focus);
         self.lit.step(cx);
         let tf = body(26.0, 700);
-        let mut tx = x;
-        for n in 0..self.seasons.len() {
-            let label = t!("Season {0}", self.seasons[n].0.to_string());
-            let w = ui::pill_w(cx, &label, tf, 28.0, 0.0);
-            let lit = self.lit.get(1000 + n as u64);
-            let kind = if n == self.si { ui::Pill::Primary } else { ui::Pill::Quiet };
-            ui::pill(cx, rect(tx, y, w, 56.0), &label, tf, kind, lit);
+        let labels: Vec<String> = self.seasons.iter().map(|se| t!("Season {0}", se.0.to_string())).collect();
+        let ws: Vec<f32> = labels.iter().map(|l| ui::pill_w(cx, l, tf, 28.0, 0.0)).collect();
+        // Many seasons: the tabs slide left so the chosen one stays on screen (they ran off the right edge).
+        let sel_r: f32 = ws.iter().take(self.si + 1).map(|w| w + 16.0).sum::<f32>() - 16.0;
+        let shift = (sel_r - (1920.0 - ui::EDGE - x)).max(0.0);
+        let mut tx = x - shift;
+        for (n, label) in labels.iter().enumerate() {
+            let w = ws[n];
+            if tx + w > x - 8.0 && tx < 1920.0 {
+                let lit = self.lit.get(1000 + n as u64);
+                let kind = if n == self.si { ui::Pill::Primary } else { ui::Pill::Quiet };
+                ui::pill(cx, rect(tx, y, w, 56.0), label, tf, kind, lit);
+            }
             tx += w + 16.0;
         }
         y += 82.0;

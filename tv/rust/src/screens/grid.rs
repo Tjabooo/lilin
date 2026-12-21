@@ -60,7 +60,10 @@ impl GridScreen {
             }
         }
         let wide = matches!(src, Source::Docs(_, true));
-        let grid = if wide { Grid::new(4, Kind::Svt) } else { Grid::new(8, Kind::Tile) };
+        let mut grid = if wide { Grid::new(4, Kind::Svt) } else { Grid::new(8, Kind::Tile) };
+        // Columns spread over the full width, so the right margin matches the left one (it was 20 px wider).
+        let (w, _) = if wide { Kind::Svt.size() } else { Kind::Tile.size() };
+        grid.step_x = (browse::ROW_WIDTH - w) / (grid.cols as f32 - 1.0);
         let mut g = GridScreen {
             sid,
             title: String::from(title),
