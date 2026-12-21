@@ -138,7 +138,7 @@ window.LilinTvStrings = {
   'The video file looks damaged.': 'Videofilen verkar vara skadad.',
   'The connection to Lilin keeps dropping.': 'Anslutningen till Lilin bryts hela tiden.',
   'The download finished: playing the full file now.': 'Nedladdningen är klar: spelar hela filen nu.',
-  'This download is no longer on the server. Press Back and play it from your library.': 'Nedladdningen finns inte längre på servern. Tryck Tillbaka och spela den från ditt bibliotek.',
+  'This download was removed from the server, and it isn’t in your library. Press Back to pick it again.': 'Nedladdningen har tagits bort från servern och finns inte i ditt bibliotek. Tryck Tillbaka och välj den igen.',
   'Waiting for the download to catch up…': 'Väntar på att nedladdningen ska hinna ikapp…',
   'OK: play': 'OK: spela',
   // audio tracks in the player's menu
