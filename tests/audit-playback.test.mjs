@@ -44,6 +44,23 @@ test('playback report pairs milestones within records and never prints untrusted
   assert.ok(before.equals(fs.readFileSync(file)));
 });
 
+test('live streams are grouped by every type, and a switched sitting splits its stalls', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-types-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const db = new DatabaseSync(path.join(dir, '.lilin.db'));
+  db.exec(`CREATE TABLE playback_health (source,device,started,start_ms,waited_ms,stalls,stall_ms,fatal,startup);
+    INSERT INTO playback_health VALUES
+    ('stream','computer',1100,500,0,2,900,0,'{"stream":"1080"}'),
+    ('stream','computer',1200,600,0,3,5000,0,'{"stream":"original","stalls":{"original":[2,4000],"720":[1,1000]}}'),
+    ('direct','computer',1300,700,0,1,300,0,'{"stream":"hd"}'),
+    ('direct','computer',1400,700,0,1,300,0,NULL),
+    ('stream','computer',1500,800,0,4,800,0,NULL)`);
+  db.close();
+  const r = JSON.parse(run(dir, '1970-01-01T00:00:01Z', '1970-01-01T00:00:02Z').stdout).stream;
+  const brief = Object.fromEntries(Object.entries(r).map(([key, g]) => [key, [g.records, g.interrupted, g.stalls, g.stallMs]]));
+  assert.deepEqual(brief, { 1080: [1, 1, 2, 900], original: [1, 1, 2, 4000], 720: [0, 1, 1, 1000], hd: [1, 1, 1, 300], unknown: [1, 1, 4, 800] });
+});
+
 test('missing data and backwards dates fail without creating a database', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-empty-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

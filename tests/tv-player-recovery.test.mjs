@@ -66,3 +66,19 @@ test('the remote’s Menu key opens the player’s menu on Android TV and Fire T
   // Stop (the app's Home) leaves with the resume point even with the menu open.
   assert.match(rs, /key::STOP => \{\s*self\.menu = None;\s*self\.leave_player\(cx\);/);
 });
+
+// 12-14 and 12-15: a Fire TV and a Samsung asked for a download that had gone 102 and 30 times.
+test('a removed download is given up on after one look, with a way on', () => {
+  const arm = (name, next) => rs.slice(rs.indexOf(`            ${name} => {`), rs.indexOf(`            ${next} => {`));
+  // The status poll says it's gone while the picture waits: out of the wait at once (it used to be ignored).
+  assert.match(arm('PART_POLL', 'ADAPT_LINK'), /res\.status == 404 && self\.buffering_since > 0\.0[\s\S]*?if !self\.reopen\(cx\) \{\s*self\.fail/);
+  // The switch to the adaptive stream asks first too, instead of opening the same gone download once more.
+  assert.match(fn('go_adaptive'), /if part \{[\s\S]*?self\.fresh_link\(cx\);[\s\S]*?\} else \{/);
+  assert.doesNotMatch(fn('go_adaptive'), /REOPEN_T/);
+  // Gone and not in the library: the player stops (failed: no more reopening) and says so.
+  assert.match(arm('PART_FRESH', 'PART_POLL'), /403 \| 404 \| 410\) \{[\s\S]*?self\.fail\(cx, ""\);[\s\S]*?was removed from the server[\s\S]*?return;/);
+  assert.match(fn('watch_stall'), /\|\| self\.failed \{\s*return;/);
+  // The Android player itself: a 404 isn't retried like a dropped connection.
+  const java = read('tv/android/app/src/main/java/app/lilin/tv/VideoPlayer.java');
+  assert.match(java, /info\.errorCount > GONE_RETRIES && isGone\(info\.exception\) \? C\.TIME_UNSET/);
+});

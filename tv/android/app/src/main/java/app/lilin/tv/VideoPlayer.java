@@ -48,6 +48,8 @@ final class VideoPlayer implements Player.Listener {
   private static final int NET_MS = 2000;
   /** A dropped connection or a proxy hiccup (Cloudflare 502/524) is retried this often before the page hears of it. */
   private static final int LOAD_RETRIES = 8;
+  /** "Not there" (404/410) is an answer, not a hiccup: the page hears of it after this many more tries (a few seconds). */
+  private static final int GONE_RETRIES = 2;
 
   private final Activity activity;
   private final FrameLayout box;      // black, full screen: the letterbox bars
@@ -123,7 +125,11 @@ final class VideoPlayer implements Player.Listener {
     meter = DefaultBandwidthMeter.getSingletonInstance(activity);
     exo = new ExoPlayer.Builder(activity, renderers)
         .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(activity, http))
-            .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(LOAD_RETRIES)))
+            .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(LOAD_RETRIES) {
+              @Override public long getRetryDelayMsFor(LoadErrorInfo info) {
+                return info.errorCount > GONE_RETRIES && isGone(info.exception) ? C.TIME_UNSET : super.getRetryDelayMsFor(info);
+              }
+            }))
         .setBandwidthMeter(meter)
         .setLoadControl(load)
         .setAudioAttributes(new AudioAttributes.Builder()
@@ -211,6 +217,16 @@ final class VideoPlayer implements Player.Listener {
     sendTime("playing");
     main.removeCallbacks(tick);
     if (playing) main.postDelayed(tick, TICK_MS);
+  }
+
+  private static boolean isGone(Throwable error) {
+    for (Throwable c = error; c != null; c = c.getCause()) {
+      if (c instanceof HttpDataSource.InvalidResponseCodeException) {
+        int code = ((HttpDataSource.InvalidResponseCodeException) c).responseCode;
+        return code == 404 || code == 410;
+      }
+    }
+    return false;
   }
 
   @Override public void onPlayerError(PlaybackException error) {

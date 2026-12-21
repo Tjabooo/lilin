@@ -27,6 +27,8 @@ export const RULES = {
 };
 export const SOURCES = ['direct', 'copy', 'stream', 'partial', 'cast'];
 export const DEVICES = ['iphone', 'ipad', 'android', 'computer', 'tv', 'other'];
+// What a live stream can be (public/pulse-beacon.js STREAM_TYPES), and the file itself for a sitting that switched.
+export const STREAM_TYPES = ['copy', 'hd', '1080', '720', '480', 'original'];
 const KINDS = ['lib', 'dl', 'part'];
 
 // ---------- what a beacon may say ----------
@@ -38,7 +40,15 @@ const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007
 function startupOf(raw) {
   const data = raw.startup;
   if (!data || typeof data !== 'object') return null;
-  if (raw.kind !== 'part') return raw.src === 'stream' && ['copy', 'hd'].includes(data.stream) ? { stream: data.stream } : null;
+  if (raw.kind !== 'part') {
+    if (!['stream', 'direct'].includes(raw.src) || !STREAM_TYPES.includes(data.stream)) return null;
+    const stalls = {}; // per type: [count, ms], only sent when a sitting stalled on another type than it began on
+    for (const type of STREAM_TYPES) {
+      const [count, ms] = Array.isArray(data.stalls?.[type]) ? data.stalls[type] : [];
+      if (whole(count, 500)) stalls[type] = [whole(count, 500), whole(ms, 6 * HOUR)];
+    }
+    return { stream: data.stream, ...(Object.keys(stalls).length && { stalls }) };
+  }
   const times = {};
   for (const key of ['open', 'bytes', 'probe', 'lead', 'fragment']) {
     if (Number.isFinite(data[key]) && data[key] >= 0) times[key] = whole(data[key], 30 * MIN);
