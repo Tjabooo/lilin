@@ -1042,5 +1042,9 @@
   "Which line?": "Vilken rad?",
   "That one’s yours.": "Den är din egen.",
   "Only friends can give hearts.": "Bara vänner kan ge hjärtan.",
-  "Friends aren’t available on your account.": "Vänner finns inte på ditt konto."
+  "Friends aren’t available on your account.": "Vänner finns inte på ditt konto.",
+  "Only the server’s owner can see early exits.": "Bara serverns ägare kan se tidiga avbrott.",
+  "That question has gone.": "Den frågan finns inte längre.",
+  "Unknown answer.": "Okänt svar.",
+  "{0} says this is the wrong episode or film": "{0} säger att det här är fel avsnitt eller film"
 }
