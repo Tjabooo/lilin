@@ -1,4 +1,6 @@
 {
+  "TMDB responded with 404.": "TMDB hittade inte titeln (404).",
+  "TMDB responded with 429.": "TMDB får för många förfrågningar (429). Försök igen senare.",
  "This source is temporarily unavailable. Try another source or try again later.": "Källan är tillfälligt otillgänglig. Prova en annan källa eller försök igen senare.",
   "That activity is no longer available.": "Den aktiviteten är inte längre tillgänglig.",
   "Unknown activity filter.": "Okänt aktivitetsfilter.",
