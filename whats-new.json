@@ -1,5 +1,46 @@
 [
 {
+  "id": "2026-12-21-waits",
+  "date": "2026-12-21",
+  "title": "Get it when it’s out",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Get it when it’s out",
+      "text": "When something can’t be downloaded yet, Lilin now says why straight away instead of a wait that never ends: it isn’t out yet (with the date), or it’s out but nobody is sharing it right now. Press “Get it when it’s out” and Lilin keeps looking for you, downloads it as soon as a good copy turns up and sends you a notification with a Play button. You’ll find everything you’re waiting for under You → Waiting for, where you can cancel any of it."
+    }
+  ]
+},
+{
+  "id": "2026-12-21-something-off",
+  "date": "2026-12-21",
+  "title": "Something off?",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Something off?",
+      "text": "If you close a film or episode in the first couple of minutes, Lilin may ask once what was wrong: stuttering, subtitles, audio, the wrong episode or a bad picture, or you were just looking. One tap answers and it helps right away, for example by reopening at the same spot with the subtitle or sound menu open, or with a lighter or sharper version. It asks at most once a day, never twice for the same title, and stops asking if you’re usually just looking."
+    }
+  ]
+},
+{
+  "id": "2026-12-21-search",
+  "date": "2026-12-21",
+  "title": "Search",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Search forgives typos",
+      "text": "Spelling something a bit wrong, like “mikey17”, “pinochio” or “onepiece”, now finds the right film or show, with a “Showing results for…” line and a link to search for exactly what you typed instead. When nothing matches at all, you get the closest titles instead of an empty page."
+    },
+    {
+      "kind": "new",
+      "title": "Search straight to an episode",
+      "text": "Type a show with an episode, like “Bleach season 2 episode 45”, “initial d s3e8” or “true detective 1x03”, and search offers to play that episode directly."
+    }
+  ]
+},
+{
   "id": "2026-12-21-player",
   "push": false,
   "date": "2026-12-21",
@@ -8,7 +49,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in the player",
-      "text": "With a very dark custom accent colour, the subtitle language you picked and the chosen size, style and height could almost disappear in the player’s menus. The player now brightens a too-dark accent so they stay easy to see. If a search, comic or subtitle provider goes down, Lilin gives it a break while the other sources keep working. Long-running shows with episode numbers in the thousands no longer hide the number under the episode picture. Films with extra audio tracks, like a director’s commentary, now show the track’s name in the audio menu instead of a second plain “English · Stereo”."
+      "text": "With a very dark custom accent colour, the subtitle language you picked and the chosen size, style and height could almost disappear in the player’s menus. The player now brightens a too-dark accent so they stay easy to see. If a search, comic or subtitle provider goes down, Lilin gives it a break while the other sources keep working. Long-running shows with episode numbers in the thousands no longer hide the number under the episode picture. Films with extra audio tracks, like a director’s commentary, now show the track’s name in the audio menu instead of a second plain “English · Stereo”. If a browser says it can play a video but then shows only sound and no picture, the player now switches by itself to a version it can show, at the same spot."
     },
     {
       "kind": "fix",
@@ -19,6 +60,11 @@
       "kind": "improved",
       "title": "Fewer slow starts",
       "text": "When you press Play on something Lilin has to fetch first, one slow source could hold up the opening while the rest of the film poured in. Lilin now fetches the opening on its own first, so the long waits should be rarer."
+    },
+    {
+      "kind": "improved",
+      "title": "Resume backs up a moment",
+      "text": "When you resume a film or episode it now starts a couple of seconds before where you stopped, or a few more after a longer break, so you don’t come back mid-sentence."
     }
   ]
 },

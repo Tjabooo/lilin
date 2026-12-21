@@ -4,7 +4,7 @@
     "items": {
       "Smaller fixes in the player": {
         "title": "Mindre rättningar i spelaren",
-        "text": "Med en väldigt mörk egen accentfärg kunde det undertextspråk du valt och vald storlek, stil och höjd nästan försvinna i spelarens menyer. Spelaren gör nu en för mörk accentfärg ljusare så att de syns ordentligt. Om en tjänst för sökningar, serier eller undertexter ligger nere pausar Lilin anropen dit medan övriga källor fortsätter att fungera. I långa serier med avsnittsnummer i tusental hamnar numret inte längre under avsnittsbilden. Filmer med extra ljudspår, till exempel en regissörskommentar, visar nu spårets namn i ljudmenyn i stället för ännu ett vanligt ”Engelska · Stereo”."
+        "text": "Med en väldigt mörk egen accentfärg kunde det undertextspråk du valt och vald storlek, stil och höjd nästan försvinna i spelarens menyer. Spelaren gör nu en för mörk accentfärg ljusare så att de syns ordentligt. Om en tjänst för sökningar, serier eller undertexter ligger nere pausar Lilin anropen dit medan övriga källor fortsätter att fungera. I långa serier med avsnittsnummer i tusental hamnar numret inte längre under avsnittsbilden. Filmer med extra ljudspår, till exempel en regissörskommentar, visar nu spårets namn i ljudmenyn i stället för ännu ett vanligt ”Engelska · Stereo”. Om en webbläsare säger att den kan spela en video men sedan bara visar ljud utan bild byter spelaren nu själv till en version den kan visa, på samma ställe."
       },
       "Episodes from a season start sooner": {
         "title": "Avsnitt ur en hel säsong startar snabbare",
@@ -13,6 +13,10 @@
       "Fewer slow starts": {
         "title": "Färre långsamma starter",
         "text": "När du trycker Spela på något som Lilin först måste hämta kunde en enda långsam källa hålla upp början medan resten av filmen strömmade in. Nu hämtar Lilin början för sig först, så de långa väntetiderna bör bli ovanligare."
+      },
+      "Resume backs up a moment": {
+        "title": "Fortsätt backar en liten bit",
+        "text": "När du fortsätter titta på en film eller ett avsnitt börjar det nu ett par sekunder före där du slutade, eller lite mer efter ett längre uppehåll, så du inte kommer tillbaka mitt i en mening."
       }
     }
   },
@@ -5350,6 +5354,37 @@
       "No more digging in Settings": {
         "title": "Inget mer letande i Inställningar",
         "text": "När någon vill bli din vän visar Lilin det så fort du öppnar appen (eller direkt om du redan är inne). Godkänn eller avböj där, eller tryck på Senare så frågar den igen i morgon."
+      }
+    }
+  },
+  "2026-12-21-waits": {
+    "title": "Hämta den när den kommer",
+    "items": {
+      "Get it when it’s out": {
+        "title": "Hämta den när den kommer",
+        "text": "När något inte går att ladda ner än säger Lilin nu direkt varför, i stället för en väntan som aldrig tar slut: den har inte kommit ut än (med datum), eller den är ute men ingen delar den just nu. Tryck på ”Hämta den när den kommer” så fortsätter Lilin leta åt dig, laddar ner den så fort en bra kopia dyker upp och skickar en notis med en Spela-knapp. Allt du väntar på hittar du under Du → Väntar på, där du kan avbryta vad som helst."
+      }
+    }
+  },
+  "2026-12-21-something-off": {
+    "title": "Något som strular?",
+    "items": {
+      "Something off?": {
+        "title": "Något som strular?",
+        "text": "Om du stänger en film eller ett avsnitt under de första minuterna kan Lilin fråga en gång vad som var fel: hack, undertexter, ljud, fel avsnitt eller dålig bild, eller om du bara tittade runt. Ett tryck räcker, och det hjälper direkt, till exempel genom att öppna på samma ställe med undertext- eller ljudmenyn öppen, eller med en lättare eller skarpare version. Den frågar högst en gång om dagen, aldrig två gånger om samma titel, och slutar fråga om du oftast bara tittar runt."
+      }
+    }
+  },
+  "2026-12-21-search": {
+    "title": "Sök",
+    "items": {
+      "Search forgives typos": {
+        "title": "Sökningen förlåter stavfel",
+        "text": "Stavar du lite fel, som ”mikey17”, ”pinochio” eller ”onepiece”, hittar sökningen nu rätt film eller serie, med raden ”Visar resultat för…” och en länk för att söka på exakt det du skrev i stället. När inget alls matchar får du de närmaste titlarna i stället för en tom sida."
+      },
+      "Search straight to an episode": {
+        "title": "Sök direkt till ett avsnitt",
+        "text": "Skriv en serie med ett avsnitt, som ”Bleach season 2 episode 45”, ”initial d s3e8” eller ”true detective 1x03”, så erbjuder sökningen att spela just det avsnittet direkt."
       }
     }
   }
