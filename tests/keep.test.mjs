@@ -101,7 +101,7 @@ function worker({ stored = {}, disk = fakeDisk(), network }) {
   const cache = { match: async (u) => store.get(u)?.clone(), put: async (u, r) => { store.set(u, r); } };
   vm.runInNewContext(read('sw.js'), {
     self: { location: { origin: 'https://lilin.test' }, addEventListener: (t, fn) => { handlers[t] = fn; }, registration: {}, clients: {}, skipWaiting() {} },
-    caches: { open: async () => cache, match: async (u) => store.get(u)?.clone() }, navigator: { storage: disk.storage }, URL, Response, console, atob, Uint8Array,
+    caches: { open: async () => cache, match: async (u) => store.get(u)?.clone() }, navigator: { storage: disk.storage }, URL, Response, console, atob, Uint8Array, setTimeout, clearTimeout,
     fetch: async (r) => network(typeof r === 'string' ? r : r.url),
   });
   return async (url, { mode = 'navigate', range } = {}) => {
@@ -198,7 +198,7 @@ test('a ready server copy from before the fix can be saved from the phone list',
   assert.equal(p.posts.length, 0);
   const row = p.keep.row(ready);
   assert.match(row.text, /Save in Lilin/);
-  await row.props.onclick();
+  row.props.onclick(); await tick();
   assert.equal(p.posts[0].key, KEY);
   assert.match(p.keep.status(ready), /Saving in Lilin/);
   for (const [done, paused, label] of [[false, true, 'Go on saving'], [true, false, 'Watch']]) {
@@ -263,4 +263,55 @@ test('season saves transfer one at a time, skip finished episodes and respect ca
   p.finish(episodes[3]); await tick();
   assert.equal(p.keep.waiting(), false);
   assert.deepEqual(p.read('lilin:offline:pending'), {});
+});
+
+test('sw.js: a page load that hangs (plane Wi-Fi) opens the offline page for someone with something saved, nobody else', async () => {
+  const src = read('sw.js').replace('SLOW_MS = 10_000', 'SLOW_MS = 5'); assert.match(src, /SLOW_MS = 5;/);
+  for (const saved of [true, false]) {
+    const handlers = {}, disk = { getDirectory: async () => ({ getDirectoryHandle: async () => ({ async* keys() { if (saved) yield `${KEY}.mp4`; } }) }) };
+    let answer;
+    vm.runInNewContext(src, { self: { location: { origin: 'https://lilin.test' }, addEventListener: (t, fn) => { handlers[t] = fn; }, registration: {}, clients: {} }, URL, Response, console, setTimeout, clearTimeout,
+      caches: { has: async () => false, open: async () => ({ match: async () => true }), match: async () => new Response('OFFLINE') }, navigator: { storage: disk },
+      fetch: () => new Promise((r) => { setTimeout(() => r(new Response('LILIN')), 60); }) });
+    handlers.fetch({ request: { method: 'GET', mode: 'navigate', url: 'https://lilin.test/' }, respondWith: (p) => { answer = p; }, waitUntil() {} });
+    assert.equal(await (await answer).text(), saved ? 'OFFLINE' : 'LILIN');
+  }
+});
+
+test('sw.js: an update that can’t fetch its pages keeps the ones from before', async () => {
+  const handlers = {}, stores = { 'lilin-offline-v1': new Map([['/kept.html', new Response('KEPT')], ['/offline.html', new Response('OLD')]]) };
+  const open = async (n) => { const m = stores[n] ||= new Map(); return { match: async (u) => m.get(u)?.clone(), put: async (u, r) => { m.set(u, r); } }; };
+  vm.runInNewContext(read('sw.js'), { self: { location: { origin: 'https://lilin.test' }, addEventListener: (t, fn) => { handlers[t] = fn; }, registration: {}, clients: { claim: async () => {} }, skipWaiting() {} },
+    caches: { open, keys: async () => Object.keys(stores), delete: async (n) => delete stores[n] }, URL, Response, console, setTimeout, clearTimeout, fetch: async () => { throw new TypeError('offline'); } });
+  for (const type of ['install', 'activate']) { let done; handlers[type]({ waitUntil: (p) => { done = p; } }); await done; }
+  const [name] = Object.keys(stores); assert.notEqual(name, 'lilin-offline-v1'); assert.equal(Object.keys(stores).length, 1);
+  assert.equal(await stores[name].get('/kept.html').text(), 'KEPT');
+});
+
+const said = (n) => (typeof n === 'string' ? n : n?.text || '');
+test('a film that isn’t here: how long it can take, when it’s on the phone, and a warning in Safari', () => {
+  const p = phone(), wait = { kind: 'wait', id: 'one', title: 'Candy (2006)', state: 'waiting', quality: 'standard', fromWait: { id: 'one', at: 20 } };
+  assert.match(said(p.keep.choice({ item: null, away: true, height: 720, make() {} })), /Save in Lilin · 720p.*minutes or hours.*once it says Watch/s);
+  p.keep.request(wait);
+  assert.equal(p.keep.wanted(wait), true);
+  assert.doesNotMatch(said(p.keep.choice({ item: wait, away: true, height: 720, make() {} })), /Cancel/);
+  // Its download failed: the list says that, not that it will be saved, and trying again still saves it afterwards.
+  const failed = { ...wait, state: 'failed' };
+  p.keep.sync([failed]);
+  assert.equal(p.keep.status(failed), ''); assert.equal(p.keep.row(failed), null); assert.equal(p.keep.wanted(failed), true);
+  assert.match(said(phone({ standalone: false }).keep.choice({ item: null, away: true, height: 720, make() {} })), /You’re in Safari/);
+  assert.doesNotMatch(said(phone({ standalone: false, userAgent: 'Android' }).keep.choice({ item: null, away: true, height: 720, make() {} })), /You’re in Safari/);
+});
+
+test('a device without room says so when the copy is asked for, before it’s made', async () => {
+  const p = phone({ quota: 1e8 });
+  p.keep.request({ ...ready, state: 'queued', size: null, estimate: 2e9 }); await tick();
+  assert.match(p.said[0], /needs 2\.0 GB and there’s 0\.1 GB free/);
+});
+
+test('what the server has cleared away is still listed on the device that saved it', () => {
+  const p = phone({ store: { 'lilin:offline:videos': { [KEY]: { done: true, title: 'Candy (2006)', size: 1e9 } } } });
+  assert.match(said(p.keep.savedList([])), /Candy \(2006\)/);
+  assert.equal(p.keep.savedList([ready]), '');
+  assert.match(said(p.keep.offlineLine()), /1 video is saved/);
 });

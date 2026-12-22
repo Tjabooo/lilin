@@ -17,15 +17,15 @@
     "items": {
       "Watch without internet, inside Lilin": {
         "title": "Titta utan internet, inne i Lilin",
-        "text": "Ska du ut och flyga? Öppna ett avsnitt eller en film, välj Ladda ner till telefonen och sedan ”Gör en kopia i 1080p” under Titta i Lilin utan internet. Den sparas inne i Lilin, och när du öppnar Lilin utan uppkoppling ligger den där, med undertexter och med din plats sparad på den enheten. Ha Lilin öppet och skärmen på medan den sparas, och på iPhone använder du Lilin från hemskärmen. Det är en beta, så öppna det du sparat en gång i flygplansläge innan du åker."
+        "text": "Ska du ut och flyga? Öppna ett avsnitt eller en film, välj Ladda ner till telefonen och sedan Spara i Lilin. Den sparas inne i Lilin, och när du öppnar Lilin utan uppkoppling ligger den där, med undertexter och med din plats sparad på den enheten. Ha Lilin öppet och skärmen på medan den sparas, och på iPhone använder du Lilin från hemskärmen. Det är en beta, så öppna det du sparat en gång i flygplansläge innan du åker."
       },
       "Download to phone, even if it isn’t on Lilin yet": {
         "title": "Ladda ner till telefonen, även om den inte finns på Lilin än",
-        "text": "Packar du för en resa? Filmer och avsnitt som ingen har hämtat än har nu också Ladda ner till telefonen i ⋯-menyn. Lilin laddar ner först, gör sedan din kopia och säger till när den är klar (med aviseringar på). Be om den i god tid: nedladdningen kan ta en stund."
+        "text": "Packar du för en resa? Filmer och avsnitt som ingen har hämtat än har nu också Ladda ner till telefonen i ⋯-menyn. Tryck på Spara i Lilin så laddar servern ner den först, visar hur långt den kommit, gör sedan din kopia och säger till när den är klar (med aviseringar på). Fastnar nedladdningen får du veta det, med Försök igen. Öppna sedan Lilin på wifi så att den sparas. Be om den i god tid: det kan ta timmar."
       },
       "Finish saving a video for offline viewing": {
         "title": "Spara klart en video för att titta utan internet",
-        "text": "Välj Spara i Lilin för valfri storlek, en hel säsong eller en video som fortfarande laddas ner. Ha Lilin öppet medan den sparas. Om du stänger appen går du till Till din telefon och trycker på Spara i Lilin igen. Vänta tills Titta visas innan du kopplar ner. Ladda ner sparar en separat fil."
+        "text": "Välj Spara i Lilin för valfri storlek, en hel säsong eller en video som fortfarande laddas ner. Ha Lilin öppet medan den sparas. Om du stänger appen går du till Till din telefon och trycker på Spara i Lilin igen. Vänta tills Titta visas innan du kopplar ner. Nya kopior väntar också på sina undertexter innan de görs. Ladda ner sparar en separat fil."
       },
       "Films already on Lilin go to your phone or TV": {
         "title": "Filmer som redan finns på Lilin kan till telefonen eller TV:n",

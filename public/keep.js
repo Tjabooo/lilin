@@ -7,10 +7,12 @@ const STORE = 'lilin:offline:videos'; // { [copy key]: { kind, id, title, size, 
 const PENDING = 'lilin:offline:pending'; // copy key -> title and request time on this device
 const DIR = 'kept-videos';
 const NO_HEVC = 'lilin:offline:nohevc'; // kept.html sets it when a saved HEVC copy wouldn't play here
-const KBPS = { hevc: 3160, full: 5160 }, CODEC = { small: 'H.264', standard: 'H.264', hevc: 'HEVC', full: 'H.264' };
+const KBPS = { small: 1000, standard: 2320, hevc: 3160, full: 5160 }, CODEC = { small: 'H.264', standard: 'H.264', hevc: 'HEVC', full: 'H.264' };
 
 const EN = {
-  prepare: 'Prepare a file',
+  prepare: 'Prepare a file', fileTitle: 'Or as a file, for your phone’s own player', removeOf: (t) => `Remove ${t} from this device`,
+  bar: (n) => (n === 1 ? 'No connection. 1 video is saved on this device.' : `No connection. ${n} videos are saved on this device.`),
+  waitHint: 'The server downloads it first, which can take minutes or hours. You can close Lilin: with notifications on, you’ll hear when it’s ready. Then open Lilin on Wi-Fi so it can save. It’s on your phone once it says Watch.',
   file: 'Download saves a separate file. Choose Save in Lilin to watch here in airplane mode.',
   season: (n) => `Save in Lilin · ${n} ${n === 1 ? 'episode' : 'episodes'}`,
   later: 'Will save in Lilin when ready', stop: 'Cancel offline save', queued: 'Waiting to save in Lilin',
@@ -34,7 +36,9 @@ const EN = {
     busy: 'It’s already being saved in another Lilin window.', unsupported: 'This browser can’t keep videos (a private window can’t either).', write: 'Couldn’t write to this device.' },
 };
 const SV = {
-  prepare: 'Förbered en fil',
+  prepare: 'Förbered en fil', fileTitle: 'Eller som en fil, för telefonens egen spelare', removeOf: (t) => `Ta bort ${t} från den här enheten`,
+  bar: (n) => (n === 1 ? 'Ingen anslutning. 1 video är sparad på enheten.' : `Ingen anslutning. ${n} videor är sparade på enheten.`),
+  waitHint: 'Servern laddar ner den först, vilket kan ta minuter eller timmar. Du kan stänga Lilin: med aviseringar på får du veta när den är klar. Öppna sedan Lilin på wifi så att den kan sparas. Den finns på telefonen när det står Titta.',
   file: 'Ladda ner sparar en separat fil. Välj Spara i Lilin för att titta här i flygplansläge.',
   season: (n) => `Spara i Lilin · ${n} avsnitt`,
   later: 'Sparas i Lilin när kopian är klar', stop: 'Avbryt offlinesparandet', queued: 'Väntar på att sparas i Lilin',
@@ -191,6 +195,16 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     if (all()[key]) patch(key, { subs: kept, sub: !anime && kept.some((s) => s.lang === own) ? own : '' });
   }
 
+  // Said when they ask, not after an hour of downloading and making it.
+  async function room(need) {
+    try {
+      const { quota, usage } = await nav.storage.estimate();
+      const free = Math.max(0, quota - usage);
+      if (quota && need > free) { toast(L().room(fmtBytes(need), fmtBytes(free)), 8000); return false; }
+    } catch { /* no numbers from this browser: a full device says so itself */ }
+    return true;
+  }
+
   function advance() {
     if (live.size || !queue.size || !on()) return;
     const [key, item] = queue.entries().next().value;
@@ -210,11 +224,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     if (!supported()) { toast(L().unsupported, 6000); return; }
     live.set(key, { waiting: false, from: all()[key]?.have || 0, since: Date.now() });
     const have = all()[key]?.have || 0;
-    try {
-      const { quota, usage } = await nav.storage.estimate();
-      const need = (item.size - have) * 1.02, free = Math.max(0, quota - usage);
-      if (quota && need > free) { live.delete(key); toast(L().room(fmtBytes(need), fmtBytes(free)), 8000); redraw(); return; }
-    } catch { /* no numbers from this browser: a full device says so itself */ }
+    if (!(await room((item.size - have) * 1.02))) { live.delete(key); redraw(); return; }
     nav.storage.persist?.().catch(() => {});
     patch(key, { paused: false, quality: item.quality, kind: item.kind, id: item.id, title: item.title, size: item.size, have, done: false, codec: CODEC[item.quality] || '', dub: Boolean(item.dub), duration: duration || item.duration || null, at: Date.now() });
     if (!all()[key]) { live.delete(key); toast(L().errors.write, 7000); redraw(); return; }
@@ -238,6 +248,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   const primary = (glyph, text, onclick) => h('button', { type: 'button', class: 'btn-primary stroke-icon travel-primary', onclick }, icon(glyph), text);
   const quiet = (text, onclick) => h('button', { type: 'button', class: 'travel-cancel', onclick }, text);
   const hint = (text) => h('p', { class: 'travel-hint' }, text);
+  const warn = (text) => h('p', { class: 'travel-hint is-warn' }, text);
   const bar = (p, text, key) => h('div', { class: 'travel-progress', role: 'progressbar', 'aria-valuenow': p, 'aria-valuemin': 0, 'aria-valuemax': 100, ...(key ? { 'data-keep': key } : {}) },
     h('i', { style: `width:${Math.max(2, p)}%` }), h('span', {}, text));
 
@@ -286,12 +297,16 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     if (!on() || !supported() || !key || live.has(key) || all()[key]?.done || !['waiting', 'queued', 'making', 'ready'].includes(item.state)) return;
     asked.set(key, options);
     remember(key, item);
+    const need = item.state !== 'ready' && (item.estimate || keepEstimate(item.quality, item.duration || options?.duration));
+    if (need) room(need);
     sync([item], false);
     onRequest();
   }
   const waiting = () => asked.size > 0;
+  // Asked for on this device, in this visit or an earlier one, and not saved yet.
+  const wanted = (item) => { const key = requestKey(item); return Boolean(key) && (asked.has(key) || Boolean(pending()[key])); };
   const status = (item) => {
-    if (!on()) return '';
+    if (!on() || item.state === 'failed') return '';
     if (asked.has(requestKey(item))) return queue.has(item.key) ? L().queued : L().later;
     const entry = all()[item.key];
     return entry?.done ? L().savedTitle : live.has(item.key) ? L().savingNow : '';
@@ -305,6 +320,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     const l = L(), entry = all()[key];
     if (entry?.done) return watchLink(key);
     if (live.has(key)) return savingBar(key, entry || {});
+    if (item.state === 'failed') return null;
     if (asked.has(key)) return quiet(l.stop, () => { forget(key); redraw(); });
     if (!['ready', 'waiting', 'making', 'queued'].includes(item.state)) return null;
     return h('button', { type: 'button', class: 'chip travel-get travel-save', onclick: () => {
@@ -314,25 +330,39 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   }
 
   // Save the selected size directly, whether it exists already or needs making first.
-  function choice({ item, height, count, make, inline = false }) {
+  function choice({ item, height, count, make, away = false, inline = false }) {
     if (!on() || !supported()) return '';
     const l = L(), key = requestKey(item), entry = all()[key];
-    const btn = row(item) || primary('download', count ? l.season(count) : `${l.saveShort} · ${height}p`, (e) => {
+    const busy = asked.has(key) && item?.state !== 'ready'; // its progress, with Cancel, stands above this
+    const btn = busy ? '' : (item && row(item)) || primary('download', count ? l.season(count) : `${l.saveShort} · ${height}p`, (e) => {
       e.currentTarget.disabled = true;
       make();
     });
     const extra = entry?.done ? quiet(l.remove, () => remove(key)) : live.has(key) ? quiet(l.pause, () => pause(key)) : '';
-    const msg = entry?.done ? l.done : asked.has(key) ? status(item) : item?.state === 'ready' ? l.saveHint : l.makingHint;
-    const controls = h('div', { class: 'travel-action travel-offline' }, btn, extra, hint(msg), !inline && iosTab() && !entry?.done ? hint(l.iosTab) : '');
+    const msg = entry?.done ? l.done : asked.has(key) ? `${status(item)}. ${item.kind === 'wait' ? l.waitHint : l.makingHint}` : item?.state === 'ready' ? l.saveHint : item?.kind === 'wait' || away ? l.waitHint : l.makingHint;
+    const controls = h('div', { class: 'travel-action travel-offline' }, btn, extra, hint(msg), !inline && iosTab() && !entry?.done ? warn(l.iosTab) : '');
     return inline ? controls : panel(controls);
   }
   const panel = (...content) => h('section', { class: 'travel-keep' },
     h('h3', {}, L().title, h('span', { class: 'travel-size-rec' }, L().beta)), ...content);
   const prepareLabel = () => on() && supported() ? L().prepare : '';
   const fileHint = () => on() && supported() ? L().file : '';
-  const listHint = () => fileHint() ? hint(iosTab() ? L().iosTab : L().file) : '';
+  const listHint = () => (!fileHint() ? '' : iosTab() ? warn(L().iosTab) : hint(L().file));
+  const fileTitle = () => (fileHint() ? h('h3', { class: 'travel-file-title' }, L().fileTitle) : '');
   const watchLink = (key) => h('a', { class: 'chip travel-get travel-save', href: `/kept.html#${key}` }, icon('play'), L().watchShort);
   const savingBar = (key, entry) => { const p = percent(entry); return bar(p, live.get(key).waiting ? L().waiting(p) : L().saving(p, timeLeft(key, entry)), key); };
+  // Saved on this device while the server has no copy of it any more (they go after a week): watch it, or free the space.
+  function savedList(items) {
+    if (!on() || !supported()) return '';
+    const listed = new Set(items.map((i) => i.key)), list = Object.entries(all()).filter(([key, e]) => e.done && !listed.has(key));
+    if (!list.length) return '';
+    return h('section', { class: 'travel-saved' }, h('h3', {}, L().savedTitle), h('ul', { class: 'rows travel-list' }, list.map(([key, e]) => h('li', { class: 'row travel-row' },
+      h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, e.title || ''), h('div', { class: 'row-meta' }, h('span', {}, fmtBytes(e.size || 0)))),
+      h('div', { class: 'row-actions' }, watchLink(key), h('button', { type: 'button', class: 'cast-btn del-btn', title: L().remove, 'aria-label': L().removeOf(e.title || ''), onclick: () => remove(key) }, icon('trash')))))));
+  }
+  // The line across the app when the connection goes while Lilin is open (app.js): the way to what's saved.
+  const count = () => Object.values(all()).filter((e) => e.done).length;
+  const offlineLine = () => h('a', { class: 'offline-line', href: '/kept.html', role: 'status' }, h('span', {}, L().bar(count())), h('b', {}, L().watchShort));
   // iPhone keeps Safari's storage apart from the Home Screen app's: saved in the wrong one, it's nowhere to be found.
   const iosTab = () => (/iPhone|iPad|iPod/.test(nav.userAgent || '') || (nav.maxTouchPoints > 1 && /Macintosh/.test(nav.userAgent || '')))
     && !nav.standalone && !env.matchMedia?.('(display-mode: standalone)').matches;
@@ -364,8 +394,8 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
         selected ? h('button', { type: 'button', class: 'chip travel-get', onclick }, icon('download'), l.make) : primary('download', l.make, onclick),
         hint(l.makeHint(CODEC[quality()], size && fmtBytes(size)))];
     }
-    if (iosTab() && (selected || !entry?.done)) body.push(hint(l.iosTab));
+    if (iosTab() && (selected || !entry?.done)) body.push(warn(l.iosTab));
     return panel(selected ? choice({ ...selected, inline: true }) : '', h('div', { class: 'travel-action travel-hd' }, ...body.filter(Boolean)));
   }
-  return { on, quality, section, choice, prepareLabel, fileHint, listHint, requestKey, start, remove, sync, row, request, waiting, forget, status };
+  return { on, quality, section, choice, prepareLabel, fileHint, fileTitle, listHint, savedList, count, offlineLine, wanted, requestKey, start, remove, sync, row, request, waiting, forget, status };
 }

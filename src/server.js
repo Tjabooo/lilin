@@ -153,6 +153,7 @@ import { WaitStore, runWaits, viewOf as waitView, hereMessage as waitHere, targe
 import { PushStore, KINDS as PUSH_KINDS } from './push.js';
 import { Previews } from './previews.js';
 import { svg as qrSvg } from './qr.js';
+import { waitProgress, waitFetch } from './travel-waits.js';
 import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, validQuality } from './travel.js';
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
@@ -388,7 +389,7 @@ const travel = new TravelStore({
   resolve: travelSource,
   onChange: (userIds) => { for (const userId of userIds) live.publish('travel', { audience: 'user', userId }); },
   onReady: (userIds, row) => notify(userIds, 'download', { title: 'Ready for your phone',
-    body: `${row.title} (${TRAVEL_QUALITIES[row.quality]?.label || row.quality}) can be downloaded now.`, url: '/?travel=1#library', tag: `travel-${row.copy_key}` }),
+    body: `${row.title} is ready. Open Lilin and save it on your phone before you go offline.`, url: '/?travel=1#library', tag: `travel-${row.copy_key}` }),
 });
 setTimeout(() => travel.resume(), 20_000).unref();
 // Live update: the new server picks the queue up (resume above), so this one stops encoding at once.
@@ -4270,12 +4271,38 @@ async function hasTextSubs(file) {
 }
 // What a travel copy is made from: the original (all audio tracks), with the subtitles saved beside it
 // or beside its MP4 copy.
-async function travelSource(kind, id, { dub = false } = {}) {
+// users: the copy is being made for them now, so subtitles that aren't saved yet are fetched first. A film that landed
+// a minute ago has none, and the copy would go on the plane without them (ebi 2026-12-22).
+async function travelSource(kind, id, { dub = false, users = null } = {}) {
   const source = await sourceFile(kind, id);
   const served = converter.preferConverted(source);
+  if (users) await travelSubtitles(source, served, users);
   const langs = [...new Set([...subtitles.localLanguages(source), ...subtitles.localLanguages(served)])];
   const subs = langs.map((lang) => ({ lang, read: () => subtitles.readSubtitle(subtitles.findSidecar(source, lang) ? source : served, lang, { dub }) }));
   return { source, subs };
+}
+// Each person's subtitle language (English when they haven't picked one), and English for anime, which is drawn into the
+// picture. Best effort and never longer than TRAVEL_SUBS_MS: none online, or today's limit used up, means a copy without.
+const TRAVEL_SUBS_MS = 2 * 60_000;
+async function travelSubtitles(source, served, users) {
+  const info = infoFor(served);
+  const langs = new Set(users.map((id) => accounts.userById(id)?.settings?.subLang || 'en').filter(subtitles.validLang));
+  if (anime.contextForTitle(info.title)) langs.add('en');
+  const have = new Set([...subtitles.localLanguages(source), ...subtitles.localLanguages(served)]);
+  const missing = [...langs].filter((lang) => !have.has(lang));
+  let late = false;
+  const fetching = Promise.all([...langs].map(async (lang) => {
+    if (missing.includes(lang)) {
+      await subtitles.ensureSubtitle(served, info, lang, { patient: true })
+        .catch((e) => console.log(`[travel] ${path.basename(served)}: no ${lang} subtitles (${e.message})`));
+    }
+    // Fresh ones are lined up with the sound right after (subsync.js): the copy keeps whatever timing it gets now, for good.
+    const srt = subtitles.findSidecar(source, lang) || subtitles.findSidecar(served, lang);
+    while (srt && !late && ['queued', 'syncing'].includes(subsync.stateOf(srt).state)) await new Promise((r) => setTimeout(r, 1000));
+  }));
+  let timer;
+  await Promise.race([fetching, new Promise((r) => { timer = setTimeout(r, TRAVEL_SUBS_MS); })]);
+  clearTimeout(timer); late = true;
 }
 // Phone copies asked for while the episode was still downloading (travel.js travel_wait): once the episode is in the
 // person's library and finished (not a file qBittorrent is still writing), the real copy is asked for and the wait goes.
@@ -4322,12 +4349,64 @@ async function resolveTravelWaits() {
       } catch (err) { console.warn(`[travel] wait for ${w.title}: ${err.message}`); }
     }
     for (const userId of touched) live.publish('travel', { audience: 'user', userId });
+    await tellFailedWaits();
   } finally { travelWaitRunning = false; }
 }
 setInterval(() => kickTravelWaits(0), 3 * 60_000).unref();
+// How each waiting copy's download is going (travel-waits.js). Kept for a few seconds: the phone list asks while it's open.
+const waitSeen = new Map(); // "user|wait id" -> when a download for it was last around
+const waitSweepStart = Date.now();
+async function waitDownloads(row, torrents) {
+  const mine = [];
+  for (const t of torrents) {
+    const known = row.season === -1 ? shows.filmDownload(t.hash) : shows.showDownload(t.hash);
+    if (!row.tmdb_id || Number(known?.id) !== Number(row.tmdb_id)) continue;
+    if (row.season === -1) { mine.push({ progress: Number(t.progress) || 0, eta: t.eta, speed: t.dlspeed, state: t.state }); continue; }
+    const files = await torrentFileMetadata(t).catch(() => []);
+    const ctx = anime.contextForTitle(known.name || known.title || '');
+    const f = files.find((x) => x.priority !== 0 && isVideo(x.name) && packFileEpisodes(x.name, row.season, ctx).includes(row.episode));
+    // No file list yet (still asking peers): on its way when the name says so.
+    if (f || (!files.length && season.episodesIn(t.name, row.season, ctx).includes(row.episode))) {
+      mine.push({ progress: Number(f?.progress) || 0, eta: t.eta, speed: t.dlspeed, state: t.state });
+    }
+  }
+  if (!mine.length) { // SVT Play downloads aren't torrents
+    const name = shows.showKey(String(row.title).replace(/ (\(\d{4}\)|S\d+ E\d+)$/, ''));
+    for (const j of svtQueue?.list() || []) {
+      if (name && !/^(error|paused)/i.test(j.state || '') && shows.showKey(j.name || '').startsWith(name)) mine.push({ progress: Number(j.progress) || 0, eta: j.eta, speed: j.speed, state: '' });
+    }
+  }
+  return mine;
+}
+// Nobody should find out at the gate: a download that isn't coming is said once.
+async function tellFailedWaits() {
+  const untold = travel.allWaits().filter((w) => !w.told);
+  for (const userId of new Set(untold.map((w) => w.user_id))) {
+    for (const item of await travelWaitItems(userId)) {
+      const row = item.state === 'failed' && untold.find((w) => w.user_id === userId && TravelStore.waitId(w) === item.id && w.quality === item.quality);
+      if (!row) continue;
+      travel.toldWait(row);
+      notify([userId], 'download', { title: 'Your phone copy is stuck', body: `${row.title} couldn’t be downloaded. Open Lilin to try again.`, url: '/?travel=1#library', tag: `travel-wait-${item.id}` });
+      live.publish('travel', { audience: 'user', userId });
+    }
+  }
+}
+async function travelWaitItems(userId) {
+  const rows = travel.waitsFor(userId);
+  if (!rows.length) return [];
+  let torrents = null;
+  try { torrents = torrentInventory.items && Date.now() - torrentInventory.at < 5000 ? torrentInventory.items : await qbit('/api/v2/torrents/info'); } catch { /* qBittorrent is away: plain "waiting" */ }
+  return Promise.all(rows.map(async (row) => {
+    const item = travelWaitItem(row), key = `${userId}|${item.id}`;
+    if (!torrents) return item;
+    const downloads = await waitDownloads(row, torrents).catch(() => []);
+    if (downloads.length) waitSeen.set(key, Date.now());
+    return { ...item, ...waitProgress(downloads, { askedAt: row.requested_at, seenAt: waitSeen.get(key), startedAt: waitSweepStart }) };
+  }));
+}
 const travelWaitItem = (row) => ({ kind: 'wait', id: TravelStore.waitId(row), fromWait: TravelStore.waitRef(row), quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
-  title: row.title, requestedAt: row.requested_at, downloadedAt: null, duration: null, estimate: null, state: 'waiting', url: null });
-const travelItems = (userId) => [...travel.waitsFor(userId).map(travelWaitItem), ...travel.rowsFor(userId).map(travelItem)];
+  title: row.title, requestedAt: row.requested_at, downloadedAt: null, duration: null, estimate: null, state: 'waiting', url: null, fetch: waitFetch(row) });
+const travelItems = async (userId) => [...await travelWaitItems(userId), ...travel.rowsFor(userId).map(travelItem)];
 const travelUrl = (row) => `/api/travel/file/${row.copy_key}/${encodeURIComponent(travelName(row.title, row.quality))}`;
 function travelItem(row) {
   const copy = travel.copyState(row.copy_key);
@@ -8854,7 +8933,7 @@ async function handleApi(req, res, url) {
       try { await travel.request(user.id, items, quality); } catch (e) { throw e instanceof HttpError ? e : new HttpError(e.status || 500, e.message); }
       activity.record(req, 'travel', `${items.length === 1 ? items[0].title || 'a video' : `${items.length} videos`} for a phone (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
     }
-    return sendJson(res, 200, { items: travelItems(user.id) });
+    return sendJson(res, 200, { items: await travelItems(user.id) });
   }
   // A phone copy of an episode that's still downloading: made as soon as it lands.
   if (p === '/api/travel/wait' && req.method === 'POST') {
@@ -8870,14 +8949,14 @@ async function handleApi(req, res, url) {
     catch (e) { throw new HttpError(e.status || 500, e.message); }
     activity.record(req, 'travel', `${body.title || (film ? 'a film' : 'an episode')} for a phone when it’s downloaded (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
     kickTravelWaits(2000); // already there: no need to wait for the next check
-    return sendJson(res, 200, { items: travelItems(user.id), waitId: TravelStore.waitId({ show, season: seasonNo, episode }) });
+    return sendJson(res, 200, { items: await travelItems(user.id), waitId: TravelStore.waitId({ show, season: seasonNo, episode }) });
   }
   // Make a copy again: it failed, or was cleared away to make room (same size, same Dub/Sub).
   if (p === '/api/travel/again' && req.method === 'POST') {
     const body = await readJson(req);
     try { await travel.again(user.id, String(body.kind || ''), String(body.id || ''), String(body.quality || '')); }
     catch (e) { throw e instanceof HttpError ? e : new HttpError(e.status || 500, e.message); }
-    return sendJson(res, 200, { items: travelItems(user.id) });
+    return sendJson(res, 200, { items: await travelItems(user.id) });
   }
   // Asked for on a computer, downloaded on the phone: a QR code of the copy's signed link (no sign-in needed there).
   if ((m = p.match(/^\/api\/travel\/qr\/([a-f0-9]{24})$/))) {
@@ -8890,7 +8969,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/travel/remove' && req.method === 'POST') {
     const body = await readJson(req);
     travel.remove(user.id, String(body.kind || ''), String(body.id || ''), String(body.quality || ''));
-    return sendJson(res, 200, { items: travelItems(user.id) });
+    return sendJson(res, 200, { items: await travelItems(user.id) });
   }
   if ((m = p.match(/^\/api\/travel\/file\/([a-f0-9]{24})(?:\/[^/]*)?$/))) {
     const row = travel.rowByKey(user.id, m[1]);

@@ -206,9 +206,11 @@ async function api(path, opts = {}) {
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     if (await signedOut()) throw new Error(T('You’ve been signed out. Sign in again to carry on.'));
+    offlineLine(true);
     // The browser's own words ("Failed to fetch", "Load failed", …) mean nothing to anyone, and they're always English.
     throw Object.assign(new Error(T('No connection to Lilin. Check your Wi-Fi and try again.')), { offline: true, cause: err });
   }
+  offlineLine(false);
   viewAsAnswer(r); // view as: reloads when the page and the server disagree about whose Lilin this is
   let data = {};
   try { data = await r.json(); } catch { /* non-JSON */ }
@@ -216,6 +218,21 @@ async function api(path, opts = {}) {
   if (!r.ok) throw Object.assign(new Error(data.error || T('The server responded with {0}.', r.status)), { status: r.status });
   return data;
 }
+
+// The connection went while Lilin is open (a phone that comes out of a pocket on the plane never reloads the page, so
+// sw.js's offline page doesn't show): one line with the way to the videos saved on this device. Nothing saved, no line.
+let offlineNode = null, offlineSince = 0;
+function offlineLine(off) {
+  if (!off) { offlineSince = 0; offlineNode?.remove(); offlineNode = null; return; }
+  offlineSince ||= Date.now();
+  // One failed request is a blip (or Lilin updating) unless the device itself says it's offline.
+  if (navigator.onLine !== false && Date.now() - offlineSince < 4000) return;
+  if (offlineNode || !keep.on() || !keep.count()) return;
+  offlineNode = keep.offlineLine();
+  document.body.append(offlineNode);
+}
+addEventListener('offline', () => offlineLine(true));
+addEventListener('online', () => offlineLine(false));
 
 // Lilin's own sign-in (auth.js): a 401 with `signin` means this browser needs to sign in.
 function toSignIn() {
@@ -847,6 +864,12 @@ async function loadTravel() {
 }
 function travelOverlay(opener, draw) {
   travelView.open = draw;
+  // A download on its way says how far it is while someone looks.
+  clearInterval(travelView.poll);
+  travelView.poll = setInterval(() => {
+    if (!travelView.open) { clearInterval(travelView.poll); return; }
+    if (!document.hidden && travelView.items.some((i) => i.kind === 'wait')) loadTravel();
+  }, 8000);
   draw();
   if ($('#picker').hidden || !$('#picker').classList.contains('open')) {
     pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => { travelView.open = null; opener?.focus({ preventScroll: true }); }));
@@ -947,7 +970,7 @@ function travelAction(item, act) {
         h('span', {}, [item.percent != null ? T('Making your copy… {0}%', item.percent) : T('Making your copy…'), item.eta ? timeLeft(item.eta) : ''].filter(Boolean).join(' · '))),
       cancel(), hint(T('You can close this. With notifications on, you’ll hear when it’s ready.')));
     case 'queued': case 'waiting': return h('div', { class: 'travel-action' },
-      h('div', { class: 'travel-progress is-waiting', role: 'status' }, h('span', {}, item.step || stateWords(item))),
+      h('div', { class: 'travel-progress is-waiting', role: 'status' }, h('span', {}, stateWords(item))),
       cancel(), hint(T('You can close this. With notifications on, you’ll hear when it’s ready.')));
     case 'failed': return h('div', { class: 'travel-action' },
       h('p', { class: 'travel-error', role: 'alert' }, item.error || T('Couldn’t make it')),
@@ -957,6 +980,13 @@ function travelAction(item, act) {
         icon('download'), item.readyNow ? T('Get it now') : act.makeLabel || T('Make my copy')),
       hint(item.readyNow ? T('Already made, so it’s ready straight away.') : act.hint || T('Made on the server in a few minutes. You can close this meanwhile.')));
   }
+}
+// Where Lilin can save the copy itself, that comes first (it's the one that plays here in airplane mode) and the loose file
+// second. A copy on its way, or one that failed, is the news: that stands above both.
+function travelParts(item, action, offline) {
+  const title = keep.fileTitle();
+  if (!offline || !title || ['making', 'queued', 'waiting', 'failed'].includes(item?.state)) return [action, offline];
+  return [offline, title, action];
 }
 const travelMinutes = (secs) => secs ? T('{0} min', Math.max(1, Math.round(secs / 60))) : '';
 
@@ -997,9 +1027,14 @@ function openTravel(file, opener) {
   };
   function draw() {
     const choice = data?.audio?.available ? data.audio.choice : null;
+    // Your copy in one size. Asked for before the video was here, it may be of another version of it: the title says it's the same.
+    const yours = (quality) => {
+      const list = travelView.items.filter((i) => i.quality === quality && i.kind !== 'wait' && (!choice || Boolean(i.dub) === (choice === 'dub')));
+      return list.find((i) => i.kind === f.kind && i.id === id) || list.find((i) => i.title === title);
+    };
     // Your copy of each size (Dub and Sub are separate copies); the sheet's own numbers where your list has none yet.
     const items = (data?.qualities || []).map((q) => {
-      const mine = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === q.quality && (!choice || Boolean(i.dub) === (choice === 'dub')));
+      const mine = yours(q.quality);
       return mine ? { ...q, ...mine, estimate: mine.estimate || q.estimate } : { ...q, state: 'none', readyNow: q.state === 'ready' };
     });
     const rank = { ready: 0, making: 1, queued: 2, failed: 3 };
@@ -1040,16 +1075,15 @@ function openTravel(file, opener) {
           quality: i.quality, label: i.label, height: i.height, selected: i.quality === picked, onPick: () => { picked = i.quality; draw(); },
           meta: [sizeWords(i, fmtBytes), travelSizeNote(i.quality, choice)],
           badge: travelBadge(i.state, i) || (i.readyNow ? travelBadge('ready', i) : '') }))),
-      item ? travelAction(item, {
+      ...travelParts(item, item ? travelAction(item, {
         makeLabel: keep.prepareLabel(),
+        hint: keep.fileHint(),
         make: async () => { if (await askTravel([{ kind: f.kind, id, title }], item.quality, null, choice)) fetchOptions(); else draw(); },
-        cancel: () => remove(item.quality),
+        cancel: () => remove(item),
         back: () => travelOverlay(opener, draw),
-      }) : '',
-      data ? keep.section({ kind: f.kind, id, dub: choice === 'dub', subs: data.subs, duration: data.duration,
+      }) : '', data ? keep.section({ kind: f.kind, id, dub: choice === 'dub', subs: data.subs, duration: data.duration,
         selected: item && item.quality !== keep.quality() && { item, height: item.height, make: () => saveCopy(item.quality) },
-        item: travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === keep.quality() && (!choice || Boolean(i.dub) === (choice === 'dub'))),
-        make: () => saveCopy(keep.quality()) }) : '',
+        item: yours(keep.quality()), make: () => saveCopy(keep.quality()) }) : ''),
       more || '',
       travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }
@@ -1080,12 +1114,11 @@ function openTravelSeason(files, label, opener) {
       choice ? travelAudioPick(choice, (key) => { choice = key; draw(); }) : '',
       h('div', { class: 'travel-sizes', role: 'radiogroup', 'aria-label': T('Size') }, TRAVEL_SIZES.map((s) => travelSizeCard({
         ...s, selected: s.quality === picked, onPick: () => { picked = s.quality; draw(); }, meta: [T(s.per), travelSizeNote(s.quality, choice)] }))),
-      travelAction({ state: 'none' }, {
+      ...travelParts(null, travelAction({ state: 'none' }, {
         makeLabel: n === 1 ? T('Make 1 episode') : T('Make {0} episodes', n),
         hint: T('Episodes are made one at a time. Each gets its own Download button in the list when it’s ready.'),
         make: async () => { if (await askTravel(items, picked, null, choice)) openTravelList(); else draw(); },
-      }),
-      keep.choice({ count: n, make: async () => {
+      }), keep.choice({ count: n, make: async () => {
         const quality = picked;
         if (await askTravel(items, quality, null, choice)) {
           for (const file of items) {
@@ -1093,7 +1126,7 @@ function openTravelSeason(files, label, opener) {
           }
           if (travelView.open === draw) openTravelList();
         } else if (travelView.open === draw) draw();
-      } }));
+      } })));
   }
   travelOverlay(opener, draw);
 }
@@ -1117,50 +1150,67 @@ function openTravelWait({ film = false, show, tmdbId, season, episode, title, fe
   };
   async function make(quality, offline = false) {
     error = null;
+    const before = waiting(quality);
     try {
       const result = await api('/api/travel/wait', jsonPost({ film, show, tmdbId, season, episode, title, quality }));
       travelView.items = result.items;
       travelView.loaded = true;
       if (offline) keep.request(result.items.find((i) => i.kind === 'wait' && i.quality === quality && i.id === result.waitId));
     } catch (err) { toast(err.message); return redraw(); }
-    if (!fetch) return redraw();
-    const run = runDownloadCommand(fetch);
+    const get = fetch || (before?.state === 'failed' && before.fetch); // its download is gone: look again
+    if (!get) return redraw();
+    // The wait is saved first, so closing Lilin while the server searches loses nothing. Nothing found: no wait left behind.
+    const run = runDownloadCommand(get);
     redraw();
     const result = commandResult(await run);
-    if (result?.retry) {
-      error = result.text || T('Couldn’t make it');
+    // The phone was locked or lost its connection while the server was still looking: the server carries on, so the wait stays.
+    const cutOff = result?.retry && get && downloadCommands.get(commandKey(get))?.job && downloadCommands.get(commandKey(get)).error;
+    if (result?.retry && !cutOff) {
+      error = { quality, offline, text: result.text || T('Couldn’t find a copy that downloads. Try again, now or a bit later.') };
       const item = waiting(quality);
       if (item) await dropWait(item).catch(() => {});
-    }
+    } else await loadTravel(); // the download's own words from here on
     redraw();
   }
   function draw() {
     picked ||= TRAVEL_SIZES.find((s) => waiting(s.quality))?.quality || 'standard';
     const quality = picked;
-    const mine = waiting(quality) || travelView.items.find((i) => i.kind !== 'wait' && i.fromWait && matches(i, quality));
+    const found = waiting(quality) || travelView.items.find((i) => i.kind !== 'wait' && i.fromWait && matches(i, quality));
+    const looking = found?.kind === 'wait' && fetch && downloadCommands.get(commandKey(fetch))?.busy;
+    const mine = looking ? { ...found, state: 'waiting', step: 'searching' } : found;
+    const failed = !mine && error?.quality === quality ? { state: 'failed', error: error.text, offline: error.offline } : null;
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),
       h('p', { class: 'muted picker-sub' }, title),
       h('div', { class: 'travel-sizes', role: 'radiogroup', 'aria-label': T('Size') }, TRAVEL_SIZES.map((s) => travelSizeCard({
         ...s, selected: s.quality === picked, onPick: () => { picked = s.quality; draw(); }, meta: [T(s.per), T(TRAVEL_NOTES[s.quality])],
         badge: waiting(s.quality) ? travelBadge('waiting') : '' }))),
-      travelAction(mine ? mine.kind !== 'wait' ? mine : { ...mine, state: 'waiting', step: fetch && downloadCommands.get(commandKey(fetch))?.busy ? T('Finding the best copy…') : null }
-        : error ? { state: 'failed', error } : { state: 'none' }, {
+      ...travelParts(mine || failed, travelAction(mine || failed || { state: 'none' }, {
         makeLabel: fetch ? T('Download it and make my copy') : T('Make it when it’s downloaded'),
-        hint: fetch ? T('It isn’t on Lilin yet, so the server downloads it first and then makes your copy. You can close this (with notifications on, you’ll hear when it’s ready).')
+        hint: keep.fileHint() || (fetch ? T('It isn’t on Lilin yet, so the server downloads it first and then makes your copy. You can close this (with notifications on, you’ll hear when it’s ready).')
           : film ? T('This film is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).')
-          : T('This episode is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).'),
-        make: () => make(quality),
+          : T('This episode is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).')),
+        make: () => make(quality, failed ? failed.offline : Boolean(mine) && keep.wanted(mine)),
         cancel: async () => {
           try { await dropWait(mine); } catch (err) { toast(err.message); }
           redraw();
         },
-      }),
-      keep.choice({ item: mine, height: TRAVEL_SIZES.find((s) => s.quality === quality).height, make: () => make(quality, true) }),
+      }), keep.choice({ item: mine, away: true, height: TRAVEL_SIZES.find((s) => s.quality === quality).height, make: () => make(quality, true) })),
       travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }
   travelOverlay(opener, draw);
   if (!travelView.loaded) loadTravel();
+}
+
+// A download that never came: asked for again, as when it was first asked for (the wait starts over with it).
+async function retryWait(item) {
+  const f = item.fetch, film = f.type === 'movie', offline = keep.wanted(item);
+  try {
+    const result = await api('/api/travel/wait', jsonPost({ film, show: film ? null : item.title.replace(/ S\d+ E\d+$/, ''), tmdbId: f.tmdbId, season: f.season, episode: f.episodes?.[0], title: item.title, quality: item.quality }));
+    travelView.items = result.items;
+    if (offline) keep.request(result.items.find((i) => i.kind === 'wait' && i.quality === item.quality && i.id === result.waitId));
+  } catch (err) { return { error: err.message }; }
+  return runDownloadCommand(f);
 }
 
 // Phone copies as rows, with Download buttons as copies finish: in the For your phone sheet and House › Downloads.
@@ -1170,7 +1220,7 @@ function travelRows(items, redraw) {
     return h('li', { class: 'row travel-row' },
       h('div', { class: 'row-text' },
         h('div', { class: 'row-title' }, item.title),
-        h('div', { class: `row-meta${item.state === 'failed' ? ' is-error' : ''}` }, [item.label && T(item.label), item.dub && T('Dub'), sizeWords(item, fmtBytes), local || stateWords(item),
+        h('div', { class: `row-meta${item.state === 'failed' ? ' is-error' : ''}` }, [item.label && T(item.label), item.dub && T('Dub'), sizeWords(item, fmtBytes), (!local || item.kind === 'wait') && stateWords(item), local,
           !save && item.downloadedAt && T('Downloaded')].filter(Boolean).map((t) => h('span', {}, t))),
         travelProgress(item)),
       h('div', { class: 'row-actions' },
@@ -1179,6 +1229,13 @@ function travelRows(items, redraw) {
           try { travelView.items = (await api('/api/travel/again', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; } catch (err) { toast(err.message); }
           redraw();
         } }, item.state === 'failed' ? T('Try again') : T('Make again')),
+        item.state === 'failed' && item.kind === 'wait' && item.fetch && h('button', { type: 'button', class: 'chip', onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          const cmd = await retryWait(item), result = commandResult(cmd);
+          if (result?.retry && !(cmd.job && cmd.error)) toast(result.text || T('Couldn’t find a copy that downloads. Try again, now or a bit later.'), 6000);
+          await loadTravel();
+          redraw();
+        } }, T('Try again')),
         save,
         item.url && !(save && item.quality === 'hevc') && travelLink(item.url, undefined, item.saveUrl),
         item.url && travelQrButton(item, () => openTravelList()),
@@ -1198,6 +1255,7 @@ function openTravelList(opener) {
       h('h2', { id: 'picker-title' }, T('For your phone')),
       h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Nothing yet. Open a film or episode and choose Download to phone.')),
       items.length ? keep.listHint() : '',
+      keep.savedList(items),
       h('ul', { class: 'rows travel-list' }, travelRows(items, draw)),
       ...(items.length ? [h('p', { class: 'muted travel-note' }, T('Removing one here doesn’t touch the copy already on your phone. Copies leave the server a week after you last download them.'))] : []));
   }
@@ -3194,9 +3252,18 @@ const TITLE_ACTIONS = {
   save: (c) => c.watch?.save,
   playOnTv: (c) => filmCopy(c) && titleChip('playOnTv', false, 'tv', T('Play on TV'), (e) => openPicker(filmCopy(c), e.currentTarget)),
   toPhone: (c) => filmCopy(c) && [icon('phone'), T('To phone'), (o) => openTravel(filmCopy(c), o)],
-  toPhoneWait: (c) => c.t.id != null && [icon('phone'), T('To phone'), (o) => openTravelWait({ film: true, tmdbId: c.t.id,
-    fetch: c.model.state === 'notOnLilin' ? c.fa?.body() || { type: 'movie', tmdbId: c.t.id } : null,
-    title: c.t.year ? `${c.t.title} (${c.t.year})` : c.t.title }, o)],
+  toPhoneWait: (c) => c.t.id != null && [icon('phone'), T('To phone'), async (o) => {
+    // Tapped before the library arrived (a page just opened): it may be here after all, so it isn't fetched again.
+    for (const until = Date.now() + 5000; librarySignature === null && Date.now() < until;) {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      await (state.status.library ? Promise.race([loadLibrary(), wait(until - Date.now())]).catch(() => {}) : null);
+      if (librarySignature === null) await wait(200);
+    }
+    const here = filmCopy(c);
+    if (here) return openTravel(here, o);
+    openTravelWait({ film: true, tmdbId: c.t.id, fetch: c.model.state === 'notOnLilin' ? c.fa?.body() || { type: 'movie', tmdbId: c.t.id } : null,
+      title: c.t.year ? `${c.t.title} (${c.t.year})` : c.t.title }, o);
+  }],
   // The owner's tools (title-model.js: admin).
   download: (c) => c.fa && [icon('download'), T('Download without playing'), () => c.fa.download()],
   getVersion: (c) => [icon('plus'), T('Get another version'), () => c.fa?.revealAdvanced()],

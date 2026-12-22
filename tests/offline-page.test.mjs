@@ -24,7 +24,7 @@ function loadWorker({ network }) {
     self, URL, Response, console,
     caches: { open: async () => cache, keys: async () => [], delete: async () => true, match: async (url) => store.get(url)?.clone() },
     fetch: async (req) => network(typeof req === 'string' ? req : req.url),
-    atob, Uint8Array,
+    atob, Uint8Array, setTimeout, clearTimeout,
   };
   vm.runInNewContext(fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), ctx);
   return { handlers, store };

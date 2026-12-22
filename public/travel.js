@@ -23,6 +23,12 @@ export function timeLeft(secs) {
   return T('about {0} min left', Math.round(secs / 60));
 }
 
+// A download can take hours; a copy being made (timeLeft) never does.
+export function etaWords(secs) {
+  if (secs < 5400) return timeLeft(secs);
+  return T('about {0} h left', Math.round(secs / 3600));
+}
+
 export function stateWords(item) {
   switch (item.state) {
     case 'ready': return T('Ready to download');
@@ -31,8 +37,14 @@ export function stateWords(item) {
       return item.eta ? `${made} · ${timeLeft(item.eta)}` : made;
     }
     case 'queued': return item.ahead > 0 ? (item.ahead === 1 ? T('Next in line') : T('Waiting its turn · {0} before it', item.ahead)) : T('Waiting its turn');
-    case 'waiting': return T('Starts when the download finishes');
-    case 'failed': return T('Couldn’t make it{0}', item.error ? `: ${item.error}` : '');
+    // Not on the server yet: what its download is doing (src/travel-waits.js).
+    case 'waiting':
+      if (item.step === 'downloading') return [T('Downloading… {0}%', item.percent), item.eta ? etaWords(item.eta) : item.slow && T('slow right now')].filter(Boolean).join(' · ');
+      if (item.step === 'finishing') return T('Downloaded. Your copy is next');
+      if (item.step === 'searching') return T('Finding the best copy…');
+      return T('Starts when the download finishes');
+    case 'failed': if (item.kind === 'wait') return T('Couldn’t find a copy that downloads. Try again, now or a bit later.');
+      return T('Couldn’t make it{0}', item.error ? `: ${item.error}` : '');
     default: return T('Not on the server right now');
   }
 }

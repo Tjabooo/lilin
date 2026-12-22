@@ -5,7 +5,7 @@
 // reloads once Lilin answers. Page loads always go to the network first and nothing else is cached,
 // so updates still arrive right away.
 // Bump OFFLINE_CACHE when offline.html or kept.html changes: a changed sw.js makes browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v8';
+const OFFLINE_CACHE = 'lilin-offline-v9';
 const OFFLINE_URL = '/offline.html';
 const KEPT_URL = '/kept.html';
 const OFFLINE_ASSETS = [OFFLINE_URL, KEPT_URL, '/fonts/bricolage-grotesque-latin.woff2'];
@@ -26,7 +26,14 @@ async function keepOfflineCopy({ force = false } = {}) {
 
 self.addEventListener('install', (event) => event.waitUntil(keepOfflineCopy({ force: true }).then(() => self.skipWaiting())));
 self.addEventListener('activate', (event) => event.waitUntil((async () => {
-  for (const name of await caches.keys()) if (name.startsWith('lilin-offline-') && name !== OFFLINE_CACHE) await caches.delete(name);
+  // The connection can drop between this file arriving and the pages it needs: what the last version kept stays usable then.
+  const cache = await caches.open(OFFLINE_CACHE);
+  for (const name of await caches.keys()) {
+    if (!name.startsWith('lilin-offline-') || name === OFFLINE_CACHE) continue;
+    const old = await caches.open(name);
+    for (const url of OFFLINE_ASSETS) if (!(await cache.match(url))) { const res = await old.match(url); if (res) await cache.put(url, res); }
+    await caches.delete(name);
+  }
   // Starts the page request while the worker boots, so passing page loads through costs no time.
   await self.registration.navigationPreload?.enable().catch(() => {});
   await self.clients.claim();
@@ -77,9 +84,24 @@ async function offlinePage() {
   return caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE });
 }
 
+// A plane's Wi-Fi without the paid internet doesn't fail, it hangs: the screen would stay blank for a minute. Someone with
+// videos, books or comics saved here gets the page that opens them after this long (it goes on to Lilin if it answers).
+const SLOW_MS = 10_000;
+async function anythingKept() {
+  try { if (await caches.has(READING_CACHE)) return true; } catch { /* no */ }
+  try {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('kept-videos');
+    for await (const name of dir.keys()) if (name.endsWith('.mp4')) return true;
+  } catch { /* nothing kept */ }
+  return false;
+}
 async function pageLoad(event) {
   try {
-    const res = (await event.preloadResponse) || await fetch(event.request);
+    const load = (async () => (await event.preloadResponse) || fetch(event.request))();
+    let timer;
+    const slow = new Promise((resolve) => { timer = setTimeout(async () => { if (await anythingKept()) resolve(offlinePage()); }, SLOW_MS); });
+    const res = await Promise.race([load, slow]).finally(() => clearTimeout(timer));
+    if (!res) return await load;
     if (!DOWN.has(res.status) || res.headers.get('X-Lilin-Closed')) {
       event.waitUntil(keepOfflineCopy());
       return res;

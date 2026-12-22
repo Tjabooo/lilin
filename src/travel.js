@@ -233,6 +233,8 @@ export class TravelStore {
         PRIMARY KEY (user_id, show, season, episode, quality));`);
     // dub: the copy leads with the English dub instead of the original audio + burned-in subtitles (2026-12-14).
     try { this.db.exec('ALTER TABLE travel ADD COLUMN dub INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
+    // told: they've heard that this one couldn't be downloaded (once per time they ask).
+    try { this.db.exec('ALTER TABLE travel_wait ADD COLUMN told INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
     // Carry a reservation through to the real file, including across a reload or a server handover.
     if (!this.db.prepare('PRAGMA table_info(travel)').all().some((c) => c.name === 'wait_ref')) this.db.exec('ALTER TABLE travel ADD COLUMN wait_ref TEXT');
     fs.mkdirSync(dir, { recursive: true });
@@ -341,8 +343,11 @@ export class TravelStore {
     }
     const name = String(title || show).replace(/\s+/g, ' ').trim().slice(0, 160);
     this.db.prepare(`INSERT INTO travel_wait (user_id, tmdb_id, show, season, episode, quality, title, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (user_id, show, season, episode, quality) DO UPDATE SET title = excluded.title, tmdb_id = excluded.tmdb_id, requested_at = excluded.requested_at`)
+      ON CONFLICT (user_id, show, season, episode, quality) DO UPDATE SET title = excluded.title, tmdb_id = excluded.tmdb_id, requested_at = excluded.requested_at, told = 0`)
       .run(userId, tmdbId, show, season, episode, quality, name, this.now());
+  }
+  toldWait(row) {
+    this.db.prepare('UPDATE travel_wait SET told = 1 WHERE user_id = ? AND show = ? AND season = ? AND episode = ?').run(row.user_id, row.show, row.season, row.episode);
   }
   dropWait(row) {
     this.db.prepare('DELETE FROM travel_wait WHERE user_id = ? AND show = ? AND season = ? AND episode = ? AND quality = ?')
@@ -517,7 +522,7 @@ export class TravelStore {
     while (this.fresh(tmp) && !this.ready(job.key) && !job.cancelled) await new Promise((r) => setTimeout(r, 5000).unref?.());
     if (this.ready(job.key)) return;
     if (job.cancelled) throw new Error('cancelled');
-    const { source, subs: found = [] } = await this.resolve(job.kind, job.id, { dub: Boolean(job.dub) });
+    const { source, subs: found = [] } = await this.resolve(job.kind, job.id, { dub: Boolean(job.dub), users });
     const info = await probe(source);
     // Subtitles are rewritten as UTF-8 (saved files come in all sorts of encodings).
     const subs = [];
