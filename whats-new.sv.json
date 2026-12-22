@@ -15,9 +15,13 @@
         "title": "Spara kapitel från Fortsätt läsa",
         "text": "Tryck på ⋯ på en serie och välj Ladda ner för att läsa offline. Välj hur många kapitel du vill spara från där du är. Du ser hur långt nedladdningen har kommit både på kortet och på seriens sida."
       },
+      "Comics that wouldn’t open": {
+        "title": "Serier som inte gick att öppna",
+        "text": "När en series källa slutar fungera hämtar Lilin nu samma kapitel från den bästa andra källan som har det, både när du läser och när du sparar offline. Din plats och historik ligger kvar."
+      },
       "Smaller fixes in Comics and Books": {
         "title": "Mindre rättningar i Serier och Böcker",
-        "text": "Om Lilin inte kan hämta ett kapitel för offlineläsning ser du vilken källa det gäller och om du kan prova en annan kopia. Böcker kontrollerar också att alla kapitel har laddats ner innan en bok markeras som sparad."
+        "text": "Om ingen källa har ett kapitel du vill spara säger Lilin det. Böcker kontrollerar också att alla kapitel har laddats ner innan en bok markeras som sparad."
       }
     }
   },

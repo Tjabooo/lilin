@@ -76,8 +76,13 @@
     },
     {
       "kind": "fix",
+      "title": "Comics that wouldn’t open",
+      "text": "When a series’ source stops working, Lilin now gets the same chapter from the best other source that has it, both for reading and for saving offline. Your place and history stay where they are."
+    },
+    {
+      "kind": "fix",
       "title": "Smaller fixes in Comics and Books",
-      "text": "If a source fails while you’re saving chapters, Lilin now names the source and suggests another copy when one is available. Books also checks that every chapter downloaded before marking a book as saved."
+      "text": "If no source has a chapter you’re saving, Lilin says so. Books also checks that every chapter downloaded before marking a book as saved."
     }
   ]
 },

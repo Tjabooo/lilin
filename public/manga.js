@@ -2124,9 +2124,12 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   async function uncache(ids) {
     try {
       const c = await caches.open(OFFLINE);
+      // A chapter that came from another copy has that copy's page addresses: the saved chapter lists them.
+      const pages = new Set();
+      for (const id of ids) for (const u of (await c.match(`/api/manga/chapter/${id}`).then((r) => r?.json()).catch(() => null))?.pages || []) pages.add(u);
       for (const req of await c.keys()) {
         const p = new URL(req.url).pathname;
-        if (ids.some((id) => p === `/api/manga/chapter/${id}` || p.startsWith(`/api/manga/page/${id}/`))) await c.delete(req);
+        if (pages.has(p) || ids.some((id) => p === `/api/manga/chapter/${id}` || p.startsWith(`/api/manga/page/${id}/`))) await c.delete(req);
       }
     } catch {}
   }
@@ -2421,6 +2424,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       draw();
       setBars(true);
       loadPicker(c);
+      sayStandIn(c);
       // Back after a few days: the last pages you read, so the story comes back.
       if (back && !end && at > 0 && c.read.at && Date.now() - c.read.at > 3 * DAY) showRecap(c);
     }
@@ -2494,6 +2498,13 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         imgs.forEach((img) => img.addEventListener('load', () => requestAnimationFrame(hold), { once: true }));
       }
     }
+    // The series' own source is down and the server found this chapter on another one: said once per sitting.
+    let toldStandIn = false;
+    function sayStandIn(c) {
+      if (!c.standIn || toldStandIn) return;
+      toldStandIn = true;
+      toast(T('{0} isn’t working right now, so this chapter comes from {1}.', c.series.source, c.standIn));
+    }
     async function join(s) {
       if (!s || s.joining || !s.c.next || segs.at(-1) !== s || view.mode !== 'strip' || !s.el.isConnected) return;
       s.joining = true;
@@ -2518,6 +2529,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       clearTimeout(slow);
       if (mine !== token || view.mode !== 'strip') { s.joining = false; return; }
       say('');
+      sayStandIn(c);
       const n = segment(c);
       segs.push(n);
       body.querySelector('.mg-strip')?.append(n.el);

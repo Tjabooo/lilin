@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { database } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { alTitle, niceTitle } from './comic-titles.js';
-import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, cacheDirOf, readerBusy } from './manga.js';
+import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, cacheDirOf, readerBusy, workingCopy } from './manga.js';
 
 const MIN = 60000;
 const HOUR = 60 * MIN;
@@ -388,7 +388,7 @@ export async function open(key) {
   const k = String(key || '');
   if (!/^(?:al:\d{1,9}|asura:[a-z0-9-]{1,120})$/.test(k)) throw fail(400, 'Which series?');
   const known = linkMap().get(k);
-  if (known) return { id: known };
+  if (known) return { id: await workingCopy(known).catch(() => known) };
   if (missedRecently(k) && !finding.has(k)) throw fail(404, 'None of the sources has this one yet.');
   let job = finding.get(k);
   if (!job) {

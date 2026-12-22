@@ -16,6 +16,7 @@ import { Readable } from 'node:stream';
 import { database, userById, restrictedIds, isRestricted } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { niceTitle } from './comic-titles.js';
+import { sameWriter, sameTitle, bareTitle, twinOf, rankCopies } from './manga-standin.js';
 import { cleanBlurb, goodBlurb, mangaUpdatesBlurb, mangaDex, kitsuBlurb } from './manga-blurb.js';
 
 const MIN = 60000;
@@ -145,7 +146,7 @@ export const volOf = (name) => {
   return m ? Number(m[1]) : null;
 };
 // One group's chapters use the same numbers again under another volume or season, three times or more.
-function restartsPerVolume(list) {
+export function restartsPerVolume(list) {
   const seen = new Map(); // group|number → volumes
   let repeats = 0;
   for (const c of list) {
@@ -209,6 +210,14 @@ function headers(extra = {}) {
 
 // source: the comic source a request goes to, when it's known: its repeated errors are counted instead of logged each
 // time (MangaFire has been broken upstream since 2026-12-17 and filled the log with the same stack trace).
+// Sources that are down right now (source id → until when): chapters go straight to another copy meanwhile, and are
+// tried at the source again after that. One missing chapter (404) says nothing about the rest of the source.
+const downUntil = new Map();
+const isDown = (sourceId) => (downUntil.get(String(sourceId)) || 0) > Date.now();
+function noteDown(sourceId, e) {
+  const wait = { incompatible: 30 * MIN, blocked: 10 * MIN, limited: 5 * MIN, slow: 5 * MIN }[e?.providerReason];
+  if (sourceId && wait) downUntil.set(String(sourceId), Date.now() + wait);
+}
 const sourceLog = failureLog({ log: (line) => console.warn(`[manga] ${line}`) });
 async function gql(query, variables = {}, { timeout = 25000, source = null } = {}) {
   let r;
@@ -218,7 +227,8 @@ async function gql(query, variables = {}, { timeout = 25000, source = null } = {
       body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(timeout),
     });
   } catch (e) {
-    throw fail(502, e.name === 'TimeoutError' ? 'The manga source took too long to answer.' : 'The manga server isn’t answering.');
+    if (e.name === 'TimeoutError') throw Object.assign(fail(502, 'The manga source took too long to answer.'), { providerReason: 'slow' });
+    throw Object.assign(fail(502, 'The manga server isn’t answering.'), { serverDown: true });
   }
   const body = await r.json().catch(() => ({}));
   // A series or chapter that isn't there (removed, an old link): Suwayomi answers with a "non-null field returned
@@ -289,7 +299,8 @@ export async function listing(sourceId, type, page = 1, query = '') {
   const load = () => guarded('comic-' + label, async () => {
     const d = await gql(`mutation($s: LongString!, $t: FetchSourceMangaType!, $p: Int!, $q: String) {
       fetchSourceManga(input: { source: $s, type: $t, page: $p, query: $q }) { hasNextPage mangas { ${CARD} } } }`,
-    { s: String(sourceId), t: type, p: page, q: query || null }, { source: label });
+    { s: String(sourceId), t: type, p: page, q: query || null }, { source: label }).catch((e) => { noteDown(sourceId, e); throw e; });
+    downUntil.delete(String(sourceId));
     const data = { items: d.fetchSourceManga.mangas, hasNext: d.fetchSourceManga.hasNextPage };
     lists.set(key, { at: Date.now(), data });
     if (lists.size > 400) lists.delete(lists.keys().next().value);
@@ -743,20 +754,97 @@ async function chapterCount(id, fetch = true) {
 // The same series on the other sources Lilin has already seen it on (search, charts): for "Also on" in the sheet.
 // Straight from Suwayomi's database, no source requests; chapter counts from what's stored.
 async function otherCopies(m) {
-  const key = matchKey(m.title);
-  const word = String(m.title || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^A-Za-z0-9]+/)
+  const word = bareTitle(m).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Za-z0-9]+/)
     .filter((w) => w.length >= 3 && !SMALL.has(w.toLowerCase())).sort((a, b) => b.length - a.length)[0]?.replace(/([^sS])[sS]$/, '$1'); // "Flowers" finds "Flower" too
   if (!word) return [];
   const srcs = await sources().catch(() => []);
-  const d = await gql(`query($w: String!) { mangas(filter: { title: { includesInsensitive: $w } }, first: 200) { nodes { id title sourceId
+  const d = await gql(`query($w: String!) { mangas(filter: { title: { includesInsensitive: $w } }, first: 200) { nodes { id title author artist sourceId
     chaptersLastFetchedAt chapters { nodes { id chapterNumber scanlator sourceOrder isDownloaded } } } } }`, { w: word });
   return d.mangas.nodes
-    .filter((x) => x.id !== m.id && matchKey(x.title) === key && srcs.some((s) => s.id === String(x.sourceId)))
+    // Same name, different writer: a different series.
+    .filter((x) => x.id !== m.id && sameTitle(x, m) && sameWriter(x, m) !== false && srcs.some((s) => s.id === String(x.sourceId)))
     .map((x) => {
       const n = counts.get(x.id)?.n ?? (Number(x.chaptersLastFetchedAt) || x.chapters.nodes.length ? cleanChapters(x.chapters.nodes, readIds(x.id)).length : null);
-      return { id: x.id, title: x.title, source: srcs.find((s) => s.id === String(x.sourceId)).name, chapters: n };
+      return { id: x.id, title: x.title, source: srcs.find((s) => s.id === String(x.sourceId)).name, sourceId: String(x.sourceId), chapters: n };
     })
     .sort((a, b) => (b.chapters ?? -1) - (a.chapters ?? -1));
+}
+
+// Copies of a series on the sources that work, best first, for when its own source fails: every other source is
+// searched once (remembered for six hours), and only a copy by the same writer counts.
+const standIns = new Map(); // mangaId → { at, list }
+const standInJobs = new Map();
+const inTime = (p, ms) => Promise.race([p, new Promise((_, no) => { setTimeout(() => no(fail(504, 'Too slow to answer.')), ms).unref?.(); })]);
+async function standInsFor(m) {
+  const hit = standIns.get(m.id);
+  if (hit && Date.now() - hit.at < (hit.list.length ? 6 * HOUR : 10 * MIN)) return hit.list;
+  if (!standInJobs.has(m.id)) standInJobs.set(m.id, findStandIns(m).finally(() => standInJobs.delete(m.id)));
+  return standInJobs.get(m.id);
+}
+async function findStandIns(m) {
+  const srcs = (await sources()).filter((s) => s.id !== String(m.sourceId) && !isDown(s.id));
+  // A copy Lilin already knows that has nearly all of it will do: no searches, and the chapter opens sooner.
+  const own = (await chaptersOf(m.id)).length;
+  let list = await checkedCopies(m, srcs);
+  if (!list.length || list[0].n < own * 0.8) {
+    const hits = await Promise.all(srcs.map((s) => inTime(listing(s.id, 'SEARCH', 1, bareTitle(m).slice(0, 80)), 12000).catch(() => null)));
+    list = await checkedCopies(m, srcs, hits.flatMap((d, i) => (d?.items || []).slice(0, 3).map((x) => ({ id: x.id, source: srcs[i].name, sourceId: srcs[i].id }))));
+  }
+  standIns.set(m.id, { at: Date.now(), list });
+  if (standIns.size > 500) standIns.delete(standIns.keys().next().value);
+  return list;
+}
+// `hits`: a source's closest search results. One under another name counts when either copy lists the other's name
+// among its own ("Magi: The Labyrinth of Magic" is just "Magi" elsewhere); a guess from half a title never does
+// ("Tokyo Ghoul" and "Tokyo Ghoul:re" have the same writer).
+async function checkedCopies(m, srcs, hits = []) {
+  const named = (await otherCopies(m)).filter((c) => srcs.some((s) => s.id === c.sourceId)).slice(0, 6);
+  const others = hits.filter((c) => c.id !== m.id && !named.some((x) => x.id === c.id));
+  const key = matchKey(bareTitle(m));
+  const mine = new Set(others.length ? ((await otherNames([m.id]).catch(() => new Map())).get(m.id) || []).map(matchKey).filter((k) => k.length > 1) : []);
+  const checked = await Promise.all([...named, ...others].map(async (c) => {
+    try {
+      let row = await seriesRow(c.id);
+      if (!row.initialized) { await refreshSeries(c.id, { details: true, chapters: false }); row = await seriesRow(c.id); }
+      if (sameWriter(row, m) !== true) return null;
+      if (!named.includes(c) && !mine.has(matchKey(bareTitle(row, m))) && !altTitles(row.description).some((t) => matchKey(t) === key)) return null;
+      let list = await chaptersOf(c.id);
+      if (!list.length) list = await refreshSeries(c.id, { details: false });
+      return list.length ? { id: c.id, source: c.source, sourceId: c.sourceId, n: list.length, order: srcs.findIndex((s) => s.id === c.sourceId) } : null;
+    } catch { return null; }
+  }));
+  return rankCopies(checked.filter(Boolean));
+}
+// A chart card that leads to a copy whose source is down: the best working copy instead, unless someone here reads
+// or follows that one (their place is on it, and its chapters get a stand-in anyway). Nothing is saved.
+export async function workingCopy(id) {
+  if (![...downUntil.keys()].some(isDown)) return id;
+  if (db().prepare('SELECT 1 FROM manga_read WHERE manga_id = ? UNION SELECT 1 FROM manga_follow WHERE manga_id = ?').get(id, id)) return id;
+  const m = await seriesRow(id);
+  if (!isDown(m.sourceId)) return id;
+  const [best] = await inTime(standInsFor(m), 15000);
+  return best && best.n >= (await chaptersOf(id)).length * 0.5 ? best.id : id;
+}
+
+// The same chapter from the best copy that really hands it over (its first picture loads too), or null.
+async function standInFor(chapterId) {
+  const d = await gql('query($id: Int!) { chapter(id: $id) { id name chapterNumber manga { id title author artist sourceId } } }', { id: chapterId });
+  const c = d?.chapter;
+  if (!c?.manga || !(c.chapterNumber >= 0)) return null;
+  const own = await chaptersOf(c.manga.id);
+  for (const copy of (await standInsFor(c.manga)).slice(0, 4)) {
+    if (isDown(copy.sourceId)) continue;
+    try {
+      const find = (list) => twinOf(c, list, restartsPerVolume(own) || restartsPerVolume(list));
+      const twin = find(await chaptersOf(copy.id)) || find(await refreshSeries(copy.id, { details: false }));
+      if (!twin) continue;
+      const urls = await sourcePages(twin.id);
+      const first = await imageResponse(urls[0], 20000);
+      await first.body.cancel().catch(() => {});
+      return { id: twin.id, source: copy.source, urls };
+    } catch (e) { noteDown(copy.sourceId, e); }
+  }
+  return null;
 }
 
 function knownIds() {
@@ -824,7 +912,7 @@ export async function anilistFacts(m, { others = true } = {}) {
 }
 // "Alternative titles:" and the list under it (MangaDex descriptions), markdown or plain.
 export function altTitles(desc) {
-  const m = String(desc || '').match(/(?:alternative|alternate|other|alt)[ \t]+(?:titles?|names?)[ \t]*:?[ \t*_]*\n((?:[ \t]*[-*•].*(?:\n|$))+)/i);
+  const m = String(desc || '').match(/(?:alternative|alternate|associated|other|alt)[ \t]+(?:titles?|names?)(?:\(s\))?[ \t]*:?[ \t*_]*\n((?:[ \t]*[-*•].*(?:\n|$))+)/i);
   return m ? m[1].split('\n').map((l) => l.replace(/^[ \t]*[-*•][ \t]*/, '').replace(/\*\*|__/g, '').trim()).filter(Boolean) : [];
 }
 // titleKey, with "and"/"&" left out: "Nan Hao & Shang Feng" and "Nan Hao and Shang Feng" are one title.
@@ -898,6 +986,7 @@ export async function chapter(user, id) {
   const c = d.chapter;
   if (!c) throw fail(404, 'That chapter isn’t here any more.');
   const urls = await pageUrls(id);
+  const from = pagesOf.get(id)?.from || null;
   const list = await chaptersOf(c.mangaId);
   const i = list.findIndex((x) => x.id === id);
   const side = (x) => (x ? { id: x.id, name: x.name } : null);
@@ -909,7 +998,9 @@ export async function chapter(user, id) {
   return {
     chapter: { id, name: c.name, number: c.chapterNumber >= 0 ? c.chapterNumber : null, index: i + 1, of: list.length },
     series: { id: c.mangaId, title: c.manga.title, kind: kindOf(c.manga.genre, src), source: src },
-    pages: urls.map((_, n) => `/api/manga/page/${id}/${n}`),
+    // From another copy: that copy's own page addresses, so a browser never mixes two copies' pages in its cache.
+    pages: urls.map((_, n) => `/api/manga/page/${from?.id || id}/${n}`),
+    standIn: from ? from.source : null,
     prev: side(list[i - 1]), next: side(list[i + 1]),
     read,
   };
@@ -925,13 +1016,45 @@ async function pageUrls(chapterId) {
   }
   return pageLoads.get(chapterId);
 }
-async function loadPageUrls(chapterId) {
+async function sourcePages(chapterId) {
   const d = await gql('mutation($id: Int!) { fetchChapterPages(input: { chapterId: $id }) { pages } }', { id: chapterId }, { timeout: 45000 });
-  const urls = d.fetchChapterPages.pages || [];
+  const urls = d.fetchChapterPages?.pages || [];
   if (!urls.length) throw fail(502, 'The source didn’t give any pages for this chapter.');
-  pagesOf.set(chapterId, { at: Date.now(), urls });
-  if (pagesOf.size > 500) pagesOf.delete(pagesOf.keys().next().value);
   return urls;
+}
+// The chapter's own source, else the same chapter from another copy (`from`: that copy's chapter id and source). The
+// chapter keeps its own id either way, so places, history and saved chapters don't notice.
+async function loadPageUrls(chapterId) {
+  const keep = (urls, from = null) => {
+    pagesOf.set(chapterId, { at: Date.now(), urls, from });
+    if (pagesOf.size > 500) pagesOf.delete(pagesOf.keys().next().value);
+    return urls;
+  };
+  const other = async () => {
+    const s = await standInFor(chapterId).catch(() => null);
+    if (s) pagesOf.set(s.id, { at: Date.now(), urls: s.urls, from: null });
+    return s && keep(s.urls, { id: s.id, source: s.source });
+  };
+  const whose = async () => (await gql('query($id: Int!) { chapter(id: $id) { isDownloaded mangaId manga { sourceId } } }', { id: chapterId }).catch(() => null))?.chapter;
+  const nowhere = () => fail(502, 'This source isn’t working right now, and none of the others has this chapter.');
+  let tried = false;
+  if ([...downUntil.keys()].some(isDown)) {
+    const c = await whose();
+    if (c && !c.isDownloaded && isDown(c.manga?.sourceId)) {
+      tried = true;
+      const urls = await other();
+      if (urls) return urls;
+    }
+  }
+  try { return keep(await sourcePages(chapterId)); }
+  catch (e) {
+    if (e.serverDown) throw e;
+    if (tried) throw nowhere();
+    if (e.providerReason) noteDown((await whose())?.manga?.sourceId, e);
+    const urls = await other();
+    if (urls) return urls;
+    throw e.providerReason === 'incompatible' ? nowhere() : e;
+  }
 }
 
 // Page images and covers, passed through from Suwayomi (which caches them, or reads them from its downloads).

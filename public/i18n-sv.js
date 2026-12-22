@@ -357,6 +357,8 @@ export default {
   "There’s no room on this device for the book.": "Boken får inte plats på den här enheten.",
   "Couldn’t save this chapter for offline reading. Try again later.": "Det gick inte att spara kapitlet för offlineläsning. Försök igen senare.",
   "Lilin couldn’t load this chapter from {0}. Try another copy under Sources.": "Lilin kunde inte hämta kapitlet från {0}. Prova en annan kopia under Källor.",
+  "{0} isn’t working right now, so this chapter comes from {1}.": "{0} fungerar inte just nu, så kapitlet kommer från {1}.",
+  "This source isn’t working right now, and none of the others has this chapter.": "Den här källan fungerar inte just nu och ingen av de andra har kapitlet.",
   "Lilin couldn’t load this chapter from {0}. Try again later.": "Lilin kunde inte hämta kapitlet från {0}. Försök igen senare.",
   "{0} has it in their library now": "{0} har den i sitt bibliotek nu",
   "Reading with you": "Läser med dig",
