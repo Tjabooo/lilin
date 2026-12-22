@@ -681,7 +681,7 @@ html.ph-hidden .ph-loader .ph-lw > span { animation-play-state: paused; }
 html.ph-hidden .live-mark { animation-play-state: paused; }
 .nownext { border-radius: 20px; }
 .nownext-art { border-radius: 14px; }
-.nownext-number { font-family: var(--display); font-weight: 800; color: var(--ph-warn); }
+.nownext-number { font-family: var(--display); font-weight: 800; }
 .party-card { position: relative; border-radius: 24px; }
 .party-card.ph-has-merge { padding-right: 112px; }
 .ph-merge { position: absolute; right: 14px; top: 50%; width: 88px; height: 88px; margin-top: -44px; pointer-events: none; }
@@ -1099,9 +1099,9 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
 
 /* Live: the sync panel, two signals crossing on a ticked grid, with a title block (micro label / big count / sub-line) */
-.ph-sync { position: relative; display: grid; grid-template-columns: 108px minmax(0, 1fr); align-items: stretch; height: 92px; margin: 6px 0 18px; pointer-events: none;
+.ph-sync { position: relative; display: grid; grid-template-columns: minmax(108px, max-content) minmax(0, 1fr); align-items: stretch; height: 92px; margin: 6px 0 18px; pointer-events: none;
   background: color-mix(in srgb, var(--paper) 3.5%, transparent); }
-.ph-sync .tb { padding: 12px 0 0 12px; }
+.ph-sync .tb { padding: 12px 14px 0 12px; white-space: nowrap; }
 .ph-sync .tb small { display: block; font: 700 10px/1.4 var(--body); letter-spacing: .02em; color: var(--text-2); text-transform: uppercase; }
 .ph-sync .tb b { display: block; margin: 6px 0 4px; font: 300 30px/1 var(--display); letter-spacing: .1em; color: var(--text); font-variant-numeric: tabular-nums; }
 .ph-sync .gr { position: relative; margin: 10px 12px 10px 0;

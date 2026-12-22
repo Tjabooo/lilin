@@ -79,7 +79,7 @@
 .compose-star:hover { color: color-mix(in srgb, var(--bulb) 45%, var(--line)); }
 .compose-star.on { color: var(--bulb-ink); }
 .compose-star.half span, .review-stars i.half {
-  color: transparent; background: linear-gradient(90deg, var(--bulb) 50%, color-mix(in srgb, var(--dust) 30%, var(--line)) 50%);
+  color: transparent; background: linear-gradient(90deg, var(--bulb-ink) 50%, color-mix(in srgb, var(--dust) 30%, var(--line)) 50%);
   -webkit-background-clip: text; background-clip: text;
 }
 .compose-star:active { transform: scale(0.88); }
