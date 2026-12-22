@@ -476,12 +476,14 @@ function mergeSources(sources, settled) {
     else problems.push(`${sources[i][0]}: ${s.reason?.message || 'failed'}`);
   });
 
-  // Deduplicate by name, keeping the entry with more seeders.
+  // Deduplicate by name, keeping the entry with more seeders. A 1337x row carries no hash, so its count can't be checked
+  // (live-seeders.js) and is often years old: any other site's row for the same release goes first.
   const byName = new Map();
   for (const r of results) {
     const k = r.name.toLowerCase().replace(/[^a-z0-9]+/g, '');
     const prev = byName.get(k);
-    if (!prev || r.seeders > prev.seeders) byName.set(k, r);
+    const [had, has] = [Boolean(prev?.magnet), Boolean(r.magnet)];
+    if (!prev || (had === has ? r.seeders > prev.seeders : has)) byName.set(k, r);
   }
   const merged = [...byName.values()].sort((a, b) => (a.cam - b.cam) || b.seeders - a.seeders).slice(0, 80);
   return { results: merged, problems };

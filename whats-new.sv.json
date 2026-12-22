@@ -101,7 +101,7 @@
   "2026-12-21-player": {
     "title": "Titta",
     "items": {
-      "No more sitting through a slow download": {"title": "Slipp sega nedladdningar", "text": "När de första kopiorna Lilin provar alla är sega går den nu vidare till fler, i stället för att nöja sig med en dålig. Och om en bättre kopia kommer medan du tittar kan spelaren byta till den på samma ställe."},
+      "No more sitting through a slow download": {"title": "Slipp sega nedladdningar", "text": "När de första kopiorna Lilin provar alla är sega går den nu vidare till fler, i stället för att nöja sig med en dålig. Den kollar också hur många som verkligen delar en kopia innan den väljer. Och om en bättre kopia kommer medan du tittar kan spelaren byta till den på samma ställe."},
       "Sharper from the first episode": {
         "title": "Skarpare från första avsnittet",
         "text": "Det första avsnittet du spelade kunde komma i en suddigare kopia än de efter, bara för att den kopian var populär. Nu får även det första den bästa bilden din skärm kan visa, när den kan spelas utan avbrott."

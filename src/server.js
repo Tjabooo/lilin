@@ -112,6 +112,7 @@ import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
 import { noteMoving, queueJumpCandidate, moveStatus } from './move-queue.js';
 import { createTorrentLine, isLocalUrl } from './torrent-line.js';
 import { LateTrims } from './late-trim.js'; // a pack's trim, applied when its file list comes late
+import { createLiveSeeders } from './live-seeders.js';
 import { createTwinFinder } from './twin-copy.js';
 import { SwarmClock, tunnelState, deadFor, trackersSayDead } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
 import { finishedAction, StuckAtEnd, LostPriorities } from './finished-downloads.js';
@@ -2584,7 +2585,9 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     parseName, magnetFor1337x: torrents.magnetFor1337x, titleTwin: () => tvTitleTwin(title, tmdbId),
     // Someone is waiting to watch: the sites that answer quickly decide (torrents.js, quick).
     // (opts: what settles a search, how long the slower sites may take: smart-download.js)
-    searchTorrents: (q, t, opts = {}) => torrents.searchTorrents(q, t, { documentary, quick: !background && !upgrade, good: opts.good, wait: opts.wait, hurry: opts.hurry, sharp: opts.sharp }),
+    // Each release's seeders as the trackers count them now, not as the site listed them (live-seeders.js).
+    searchTorrents: (q, t, opts = {}) => torrents.searchTorrents(q, t, { documentary, quick: !background && !upgrade, good: opts.good, wait: opts.wait, hurry: opts.hurry, sharp: opts.sharp }).then(withLiveSeeders),
+    confirmSeeders,
     alternative: upgrade || extraUhd || animeCtx || forServer ? null : svtAlternative(user, { type, title, originalTitle: original, year, tmdbId }),
     addDownload: async (opts) => {
       const early = forServer && accounts.magnetHash(opts.link);
@@ -3892,6 +3895,19 @@ const torrentLine = createTorrentLine({
   prefs: () => qbit('/api/v2/app/preferences'), local: isLocalUrl(QBIT_URL),
   enabled: !/^(0|off|false|no)$/i.test(process.env.TORRENT_LINE_CHECK || ''),
 });
+// Live seeder counts from the public trackers, asked over qBittorrent's own connection (live-seeders.js).
+const liveSeeders = createLiveSeeders({
+  prefs: () => qbit('/api/v2/app/preferences'), local: isLocalUrl(QBIT_URL),
+  enabled: Boolean(QBIT_URL) && !/^(0|off|false|no)$/i.test(process.env.LIVE_SEEDERS || ''),
+});
+const withLiveSeeders = async (found) => ({ ...found, results: await liveSeeders.check(found.results || []).catch(() => found.results) });
+const CONFIRM_MS = 8000; // the release's page can hide behind a slow Cloudflare check: then its listed count stands
+const confirmSeeders = async (r) => {
+  let timer;
+  const link = await Promise.race([torrents.magnetFor1337x(r.ref).catch(() => null), new Promise((done) => { timer = setTimeout(done, CONFIRM_MS, null); })]);
+  clearTimeout(timer);
+  return link ? liveSeeders.confirm(accounts.magnetHash(link)) : null;
+};
 // What each pick was downloaded for ({ userId, body: the Download request, at }), saved so a dead pick added before a
 // restart can still be removed and its Download run again (smart-download.js only remembers its origins in memory).
 const PICKS_FILE = path.join(DATA_DIR, '.lilin-pick-requests.json');
@@ -10171,7 +10187,8 @@ function startPickJob(pick, details) {
     want: { profile: 'balanced', prefer: null, quality: null, maxBytes: PICK_MAX_BYTES[type], audioLang: owner?.settings?.audioLang || '', runtime },
   }, {
     parseName, magnetFor1337x: torrents.magnetFor1337x, titleTwin: () => tvTitleTwin(pick.title, pick.tmdbId),
-    searchTorrents: (q, t) => torrents.searchTorrents(q, t, { documentary }),
+    searchTorrents: (q, t) => torrents.searchTorrents(q, t, { documentary }).then(withLiveSeeders),
+    confirmSeeders,
     alternative: null,
     addDownload: async (opts) => {
       const early = accounts.magnetHash(opts.link);

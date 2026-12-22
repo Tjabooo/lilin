@@ -275,6 +275,27 @@ async function search(query, type, deps, opts) {
     return (await deps.searchTorrents(query, type, opts)).results || [];
   }
 }
+// The pick, with its seeders checked when they haven't been: a 1337x row gives its hash only on its own page, and its count
+// can be years old (2026-12-22 Deadpool 2: 95 listed, 6 in truth). Far fewer than listed: the other unchecked rows aren't
+// believed either (they stay in, under the seeder floor), and the choice is made again.
+// choose() -> { pick }; pool: the rows it chooses from; deps.confirmSeeders(row) -> the live count, null when there's no telling.
+const LIVE_TRIES = 3;
+export async function chooseLive(choose, pool, deps) {
+  let best = choose();
+  const unchecked = (r) => !r.live && !r.magnet && Boolean(r.ref);
+  for (let i = 0; i < LIVE_TRIES && deps.confirmSeeders && best.pick && unchecked(best.pick); i++) {
+    const { ref, name, seeders } = best.pick;
+    const n = await Promise.resolve(deps.confirmSeeders(best.pick)).catch(() => null);
+    if (n == null) break;
+    for (const r of pool) if (r.ref === ref) Object.assign(r, { listed: seeders, seeders: n, live: true });
+    if (n < seeders / 2) {
+      deps.log?.(`[smart] ${name}: listed with ${seeders} seeders, ${n} in truth`);
+      for (const r of pool) if (unchecked(r) && r.seeders >= MIN_SEEDERS) Object.assign(r, { listed: r.seeders, seeders: MIN_SEEDERS - 1 });
+    }
+    best = choose();
+  }
+  return best;
+}
 const SEARCH_PATIENCE = 20_000;
 const GOOD_SEEDERS = 20;        // a matching release this lively settles a quick search
 const patience = (job, good) => ({ good, wait: Math.max(0, job.started + SEARCH_PATIENCE - Date.now()) });
@@ -424,6 +445,7 @@ async function runFilm(job, spec, deps) {
       if (best.pick) break;
     }
   }
+  if (best.pick) best = await chooseLive(() => pickBest(results.filter(fine), want, deps.parseName), results, deps);
   // Sharper = a higher resolution, or for a thin copy (spec.liftBytes, server.js thinFilm) the same one at twice the size.
   const sharper = (p) => (RES_RANK[p.quality] ?? -1) > (RES_RANK[lift] ?? 2)
     || (spec.liftBytes > 0 && (RES_RANK[p.quality] ?? -1) === (RES_RANK[lift] ?? 2) && (p.size || 0) >= 2 * spec.liftBytes);
@@ -612,6 +634,7 @@ async function runSeason(job, spec, deps) {
       best = pickBest(results.filter(usable), { ...want, type: 'tv', episodes: aired?.length || 0, missing: missing?.length || 0, freeBytes }, deps.parseName);
       if (best.pick && want.profile !== 'best') break; // Best Quality: every name before choosing
     }
+    if (best.pick) best = await chooseLive(() => pickBest(results.filter(usable), { ...want, type: 'tv', episodes: aired?.length || 0, missing: missing?.length || 0, freeBytes }, deps.parseName), results, deps);
     const hereFirst = onServer(results.filter(usable)).filter((r) => deps.parseName(r.name, { file: false }).episode == null);
     if (hereFirst.length) {
       const reused = pickBest(hereFirst, { ...want, type: 'tv', episodes: aired?.length || 0, missing: missing?.length || 0, freeBytes }, deps.parseName);
@@ -821,7 +844,7 @@ async function findEpisode(job, season, episode, want, deps, ctx = null, hurry =
     }
     if (fits.length) break;
   }
-  const best = pickEpisode(fits, { ...want, episode });
+  const best = await chooseLive(() => pickEpisode(fits, { ...want, episode }), fits, deps);
   // Out there but dead (every copy without a seeder), or not there at all: worth waiting for. Not when a site failed.
   const seen = asKnown(known);
   const verdict = best.pick || (error && !seen.length) ? null : !seen.length ? 'not-found' : seen.every((r) => !(r.seeders > 0)) ? 'no-seeders' : null;
