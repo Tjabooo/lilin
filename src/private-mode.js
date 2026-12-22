@@ -57,9 +57,9 @@ export function createPrivateMode({ ownersOnly, queueFile, remove, rewatching = 
       for (const q of due) {
         if (q.ref && rewatching(q.userId, q.ref)) { queue = queue.filter((x) => x !== q); continue; } // started again
         try {
-          await remove(q.userId, q.ids, { open: Boolean(q.open) });
+          const gone = await remove(q.userId, q.ids, { open: Boolean(q.open) });
           queue = queue.filter((x) => x !== q);
-          log.log(`[private-mode] deleted after finishing: ${q.label || q.ids.join(', ')}`);
+          log.log(`[private-mode] ${gone === 0 ? 'finished, kept (someone else’s, or still being watched)' : 'deleted after finishing'}: ${q.label || q.ids.join(', ')}`);
         } catch (e) {
           q.tries += 1;
           q.due = now + 5 * 60 * 1000;
