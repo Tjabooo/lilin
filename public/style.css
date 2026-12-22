@@ -3796,6 +3796,8 @@ html.wrapped-on { overflow: hidden; }
    they drop under the text instead of squashing it to one word per line. */
 .travel-row .row-text { flex: 1 1 180px; }
 .travel-row .row-actions { margin-left: auto; }
+.travel-row .row-actions > .travel-progress { flex: 1 1 100%; min-width: 220px; }
+.travel-row .row-actions:has(> .travel-progress) { flex: 1 1 100%; margin-left: 0; }
 .travel-row .row-meta.is-error { color: var(--alert); }
 .travel-track { height: 4px; }
 /* Download in Safari + Copy link (iPhone home-screen app only, so always a phone): their own full-width line under the

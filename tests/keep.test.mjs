@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { travelArgs, QUALITIES } from '../src/travel.js';
-import { hevcWorks, keepEstimate } from '../public/keep.js';
+import { createKeep, hevcWorks, keepEstimate } from '../public/keep.js';
 
 const KEY = 'a'.repeat(24);
 const read = (f) => fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
@@ -146,4 +146,64 @@ test('HEVC is picked only where the device decodes it in hardware', async () => 
   assert.equal(await hevcWorks(nav({ supported: true, smooth: true, powerEfficient: false })), false);
   assert.equal(await hevcWorks(nav({ supported: false })), false);
   assert.equal(await hevcWorks({}), false);
+});
+
+function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = true } = {}) {
+  const said = [], offers = [], posts = [];
+  const data = new Map(Object.entries(store).map(([k, v]) => [k, JSON.stringify(v)]));
+  const h = (tag, props, ...kids) => ({ tag, props: props || {}, text: kids.flat(9).filter((k) => k && k !== true).map((k) => (typeof k === 'string' ? k : k.text || '')).join(' ') });
+  const env = { document: { documentElement: { lang: 'en' }, addEventListener() {}, querySelectorAll: () => [], hidden: false }, caches: { match: async () => true },
+    navigator: { userAgent, standalone, serviceWorker: { ready: Promise.resolve() }, storage: { getDirectory: async () => ({}), estimate: async () => ({ quota, usage: 0 }) } },
+    localStorage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }, matchMedia: () => ({ matches: false }),
+    Worker: class { postMessage(m) { posts.push(m); } }, fetch: async () => ({ ok: false }) };
+  const keep = createKeep({ h, icon: () => '', toast: (t) => said.push(t), actionToast: (t, label, run) => offers.push({ t, label, run }), fmtBytes: (b) => `${(b / 1e9).toFixed(1)} GB`,
+    api: async () => ({}), jsonPost: (b) => b, me: () => ({ settings: {} }), redraw() {}, languageName: (l) => l, env });
+  return { keep, said, offers, posts, read: (k) => JSON.parse(data.get(k) || '{}') };
+}
+const ready = { kind: 'lib', id: 'x', title: 'Film (2006)', quality: 'hevc', url: '/file', state: 'ready', key: KEY, size: 2e9 };
+const tick = () => new Promise((r) => setTimeout(r, 5));
+
+test('leaving the film sheet still saves the exact requested copy once it is ready', async () => {
+  const p = phone();
+  p.keep.request({ ...ready, state: 'making' }, { subs: [] });
+  assert.equal(p.keep.waiting(), true);
+  p.keep.sync([{ ...ready, state: 'making' }, { ...ready, key: 'b'.repeat(24) }]);
+  assert.equal(p.posts.length, 0);
+  p.keep.sync([ready]); p.keep.sync([ready]); await tick();
+  assert.equal(p.keep.waiting(), false);
+  assert.deepEqual(p.posts.map((m) => [m.cmd, m.key]), [['save', KEY]]);
+  assert.deepEqual(p.read('lilin:offline:pending'), {});
+});
+
+test('after closing Lilin the phone offers a save once and waits for a tap', async () => {
+  const first = phone();
+  first.keep.request({ ...ready, state: 'queued' });
+  const pending = first.read('lilin:offline:pending');
+  assert.equal(pending[KEY].title, ready.title);
+  const reopened = phone({ store: { 'lilin:offline:pending': pending } });
+  reopened.keep.sync([ready]); reopened.keep.sync([ready]);
+  assert.equal(reopened.offers.length, 1);
+  assert.equal(reopened.posts.length, 0);
+  reopened.offers[0].run(); await tick();
+  assert.equal(reopened.posts[0].cmd, 'save');
+  const removed = phone({ store: { 'lilin:offline:pending': pending } });
+  removed.keep.sync([]); removed.keep.sync([ready]);
+  assert.equal(removed.offers.length, 0);
+});
+
+test('a ready server copy from before the fix can be saved from the phone list', async () => {
+  const p = phone();
+  p.keep.sync([ready]);
+  assert.equal(p.posts.length, 0);
+  const row = p.keep.row(ready);
+  assert.match(row.text, /Save in Lilin/);
+  await row.props.onclick();
+  assert.equal(p.posts[0].key, KEY);
+  assert.match(p.keep.status(ready), /Saving in Lilin/);
+  for (const [done, paused, label] of [[false, true, 'Go on saving'], [true, false, 'Watch']]) {
+    const saved = phone({ store: { 'lilin:offline:videos': { [KEY]: { done, paused, have: 500, size: 1000 } } } });
+    saved.keep.sync([ready]);
+    assert.equal(saved.offers.length, 0);
+    assert.ok(saved.keep.row(ready).text.includes(label));
+  }
 });

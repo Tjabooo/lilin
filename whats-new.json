@@ -30,6 +30,11 @@
     },
     {
       "kind": "fix",
+      "title": "Finish saving a video for offline viewing",
+      "text": "You can close the download sheet while Lilin makes your copy. If you leave the app, open For your phone and tap Save in Lilin when you’re back online. Wait for Watch to appear before switching to airplane mode."
+    },
+    {
+      "kind": "fix",
       "title": "Films already on Lilin go to your phone or TV",
       "text": "A film someone else brought to Lilin now has To phone in its ⋯ menu and Play on TV beside Play, the same as films in your own library."
     }

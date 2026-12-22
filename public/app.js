@@ -831,6 +831,7 @@ document.addEventListener('click', (e) => { for (const m of document.querySelect
 const travelView = { items: [], loaded: false, open: null }; // open: () => redraw the picker while it shows travel
 async function loadTravel() {
   try { travelView.items = (await api('/api/travel')).items; travelView.loaded = true; } catch { return; }
+  keep.sync(travelView.items);
   travelView.open?.();
   if (state.view === 'library') renderLibrary();
 }
@@ -950,7 +951,22 @@ function travelAction(item, act) {
 const travelMinutes = (secs) => secs ? T('{0} min', Math.max(1, Math.round(secs / 60))) : '';
 
 // Keep in Lilin (keep.js): the part of the sheet that saves a copy inside the browser.
-const keep = createKeep({ h, icon, toast, fmtBytes, api, jsonPost: (body) => jsonPost(body), me: () => state.me, redraw: () => travelView.open?.(), languageName: subLanguage });
+const keep = createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost: (body) => jsonPost(body), me: () => state.me, redraw: () => {
+  travelView.open?.();
+  if (state.view === 'library') renderLibrary();
+}, languageName: subLanguage });
+
+// A phone can miss the live update while asleep. Check again on return and while waiting for a copy.
+let keepTimer;
+function checkPendingCopies() {
+  clearTimeout(keepTimer);
+  if (!keep.waiting() || document.hidden) return;
+  keepTimer = setTimeout(async () => { await loadTravel(); checkPendingCopies(); }, 15000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && keep.waiting()) loadTravel();
+  checkPendingCopies();
+});
 
 function openTravel(file, opener) {
   const f = { ...file, kind: file.kind || 'lib' };
@@ -962,7 +978,11 @@ function openTravel(file, opener) {
     if (travelView.open === draw) draw();
   };
   const remove = async (quality) => {
-    try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: f.kind, id, quality }))).items; } catch (err) { toast(err.message); }
+    try {
+      const item = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === quality);
+      travelView.items = (await api('/api/travel/remove', jsonPost({ kind: f.kind, id, quality }))).items;
+      keep.forget(item?.key);
+    } catch (err) { toast(err.message); }
     fetchOptions();
   };
   function draw() {
@@ -1010,7 +1030,15 @@ function openTravel(file, opener) {
       }) : '',
       data ? keep.section({ kind: f.kind, id, dub: choice === 'dub', subs: data.subs, duration: data.duration,
         item: travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === keep.quality() && (!choice || Boolean(i.dub) === (choice === 'dub'))),
-        make: async () => { await askTravel([{ kind: f.kind, id, title }], keep.quality(), null, choice); draw(); } }) : '',
+        make: async () => {
+          const quality = keep.quality();
+          if (await askTravel([{ kind: f.kind, id, title }], quality, null, choice)) {
+            const copy = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === quality);
+            keep.request(copy, { subs: data.subs, duration: data.duration });
+            checkPendingCopies();
+          }
+          if (travelView.open === draw) draw();
+        } }) : '',
       more || '',
       travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }
@@ -1101,26 +1129,30 @@ function openTravelWait({ film = false, show, tmdbId, season, episode, title, fe
 
 // Phone copies as rows, with Download buttons as copies finish: in the For your phone sheet and House › Downloads.
 function travelRows(items, redraw) {
-  return items.map((item) => h('li', { class: 'row travel-row' },
-    h('div', { class: 'row-text' },
-      h('div', { class: 'row-title' }, item.title),
-      h('div', { class: `row-meta${item.state === 'failed' ? ' is-error' : ''}` }, [item.label && T(item.label), item.dub && T('Dub'), sizeWords(item, fmtBytes), stateWords(item),
-        item.downloadedAt && T('Downloaded')].filter(Boolean).map((t) => h('span', {}, t))),
-      travelProgress(item)),
-    h('div', { class: 'row-actions' },
-      (item.state === 'failed' || item.state === 'none') && item.kind !== 'wait' && h('button', { type: 'button', class: 'chip', onclick: async (e) => {
-        e.currentTarget.disabled = true;
-        try { travelView.items = (await api('/api/travel/again', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; } catch (err) { toast(err.message); }
-        redraw();
-      } }, item.state === 'failed' ? T('Try again') : T('Make again')),
-      item.url && travelLink(item.url, undefined, item.saveUrl),
-      item.url && travelQrButton(item, () => openTravelList()),
-      h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove'), 'aria-label': T('Remove {0} ({1}) from your phone list', item.title, item.label), onclick: async (e) => {
-        e.currentTarget.disabled = true;
-        try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; } catch (err) { toast(err.message); }
-        redraw();
-        if (state.view === 'library') renderLibrary();
-      } }, icon('trash')))));
+  return items.map((item) => {
+    const save = keep.row(item), local = keep.status(item);
+    return h('li', { class: 'row travel-row' },
+      h('div', { class: 'row-text' },
+        h('div', { class: 'row-title' }, item.title),
+        h('div', { class: `row-meta${item.state === 'failed' ? ' is-error' : ''}` }, [item.label && T(item.label), item.dub && T('Dub'), sizeWords(item, fmtBytes), local || stateWords(item),
+          !save && item.downloadedAt && T('Downloaded')].filter(Boolean).map((t) => h('span', {}, t))),
+        travelProgress(item)),
+      h('div', { class: 'row-actions' },
+        (item.state === 'failed' || item.state === 'none') && item.kind !== 'wait' && h('button', { type: 'button', class: 'chip', onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { travelView.items = (await api('/api/travel/again', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; } catch (err) { toast(err.message); }
+          redraw();
+        } }, item.state === 'failed' ? T('Try again') : T('Make again')),
+        save,
+        item.url && !(save && item.quality === 'hevc') && travelLink(item.url, undefined, item.saveUrl),
+        item.url && travelQrButton(item, () => openTravelList()),
+        h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove'), 'aria-label': T('Remove {0} ({1}) from your phone list', item.title, item.label), onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; keep.forget(item.key); } catch (err) { toast(err.message); }
+          redraw();
+          if (state.view === 'library') renderLibrary();
+        } }, icon('trash'))));
+  });
 }
 // Everything you asked for, with Download buttons as copies finish.
 function openTravelList(opener) {
@@ -2455,7 +2487,7 @@ function renderLibraryDownloads(all) {
   }
   const copies = travelOrder(travelView.items);
   d.phone.node.hidden = !copies.length && !touchDevice();
-  const phoneKey = JSON.stringify(copies.map((i) => [i.id, i.quality, i.state, i.percent, i.url, i.downloadedAt]));
+  const phoneKey = JSON.stringify(copies.map((i) => [i.id, i.quality, i.state, i.percent, i.url, i.downloadedAt, keep.status(i)]));
   if (d.phone.key !== phoneKey) {
     d.phone.key = phoneKey;
     d.phone.list.replaceChildren(...(copies.length ? travelRows(copies, () => { d.phone.key = null; renderLibrary(); })

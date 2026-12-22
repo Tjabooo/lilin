@@ -205,7 +205,10 @@ test('makes a real copy: 480p H.264, AAC, subtitles, HDR tone-mapped', { skip: !
   const sub = info.streams.find((s) => s.codec_type === 'subtitle');
   assert.equal(sub.codec_name, 'mov_text');
   assert.equal(sub.tags.language, 'swe');
-  assert.ok(!fs.readdirSync(path.join(dir, 'travel')).some((f) => f.includes('.part.')), 'temp files cleaned');
+  // The MP4 is ready before the asynchronous subtitle cleanup necessarily finishes.
+  const hasTemps = () => fs.readdirSync(path.join(dir, 'travel')).some((f) => f.includes('.part.'));
+  for (let i = 0; i < 100 && hasTemps(); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(!hasTemps(), 'temp files cleaned');
   const options = await store.options('lib', 'c');
   assert.equal(options.qualities.find((q) => q.quality === 'small').state, 'ready');
   assert.ok(options.qualities.find((q) => q.quality === 'standard').estimate > 0);

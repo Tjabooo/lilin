@@ -19,6 +19,10 @@
         "title": "Ladda ner till telefonen, även om den inte finns på Lilin än",
         "text": "Packar du för en resa? Filmer och avsnitt som ingen har hämtat än har nu också Ladda ner till telefonen i ⋯-menyn. Lilin laddar ner först, gör sedan din kopia och säger till när den är klar (med aviseringar på). Be om den i god tid: nedladdningen kan ta en stund."
       },
+      "Finish saving a video for offline viewing": {
+        "title": "Spara klart en video för att titta utan internet",
+        "text": "Du kan stänga nedladdningsrutan medan Lilin gör din kopia. Om du lämnar appen öppnar du Till din telefon och trycker på Spara i Lilin när du är online igen. Vänta tills Titta visas innan du slår på flygplansläget."
+      },
       "Films already on Lilin go to your phone or TV": {
         "title": "Filmer som redan finns på Lilin kan till telefonen eller TV:n",
         "text": "En film som någon annan har lagt in på Lilin har nu Till telefonen i ⋯-menyn och Spela på TV bredvid Spela, precis som filmerna i ditt eget bibliotek."
