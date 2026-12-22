@@ -509,3 +509,28 @@ test('part of a pack: a short season (no more than the window) comes whole, as b
   assert.equal(job.window, undefined);
   assert.match(job.message, /8 episodes on the way$/);
 });
+
+test('a fast UHD viewer gets the 4K pack over popular HD singles, only for the next episodes', async () => {
+  for (const episodes of [[5], [5, 6, 7]]) {
+    const job = await wait(startSmartJob({ type: 'tv', title: 'Severance', season: 2, episodes, background: true,
+      want: { profile: 'best', screen: 'uhd', prefer: '2160p', budget: 5000000 } }, seasonDeps({
+      searchTorrents: async () => ({ results: results([['Severance.S02.2160p.WEB.x265', 45, 40 * GB],
+        ...episodes.map((e) => [`Severance.S02E0${e}.1080p.WEB`, 300, 3 * GB])]) }),
+      trimPack: async (link, n, skip) => ({ covered: new Set([1, 2, 3, 4, 5, 6, 7, 8].filter((e) => !skip.has(e))) }),
+    })));
+    assert.deepEqual(job.added.map((a) => [a.quality, a.episodes]), [['2160p', episodes]]);
+  }
+});
+
+test('an extra UHD copy cannot fall back to HD or bypass disk, bitrate or connection limits', () => {
+  const want = { type: 'tv', title: 'Severance', season: 2, episodes: 8, missing: 2, profile: 'best',
+    screen: 'uhd', prefer: '2160p', quality: '2160p', extraUhd: true, budget: 5000000 };
+  const rows = [['Severance.S02.2160p.WEB.x265', 40, 40 * GB], ['Severance.S02.1080p.WEB', 300, 24 * GB]];
+  assert.equal(pick(rows, want), rows[0][0]);
+  for (const overrides of [{ budget: 500000 }, { freeBytes: 1 }, { maxBytes: GB }, { screen: 'hd' }])
+    assert.equal(pick(rows, { ...want, ...overrides }), null);
+  for (const bad of [rows[1], ['Severance.S02.2160p.REMUX', 400, 40 * GB], ['Severance.S02.2160p.WEB', 200, 150 * GB],
+    ['Severance.S02.2160p.WEB', 1, 40 * GB], ['Severance.S02.2160p.WEB', 20, 2 * GB]])
+    assert.equal(pick([bad], want), null);
+  assert.equal(pick(rows, { ...want, extraUhd: false, quality: null, budget: 1500000 }), rows[1][0]);
+});

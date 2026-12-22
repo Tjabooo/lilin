@@ -6715,7 +6715,7 @@ function saveProgress(force = false) {
   if (finishAsk) current.finishAsked = true;
   api('/api/me/progress', { ...jsonPost({ ref, time: done ? null : video.currentTime, duration: video.duration,
     watched, about: watchAbout(current), room: party?.state.token || undefined, auto: auto || undefined, ...dozeUI.facts(auto), // doze: where the last input was
-    shuffle: current.shuffled || undefined, // queue: watched as usual, but the show's place never moves back
+    screen: screenClass(), mbps: knownMbps(), shuffle: current.shuffled || undefined, // queue: watched as usual, but the show's place never moves back
     kind: current.kind, id: mediaId(current), ...(done ? { why, skipped: skippedOf(current) || undefined } : nowFacts()) }), keepalive: true }) // why: Activity
     .then(() => { if (finishAsk) finishCard.episodeFinished(finishAsk); }).catch(() => {});
 }

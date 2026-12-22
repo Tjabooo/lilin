@@ -459,6 +459,10 @@ export function dropSuperseded(list) {
   return list.filter((r) => { const t = releaseTokens(r.name); return t.some((x) => FIX_TOKEN.test(x)) || !fixed.has(t.join('.')); });
 }
 
+export const preferUhdAhead = (want) => !want.cold && want.screen === 'uhd' && want.prefer === '2160p';
+export const fitsUhdAhead = (r, want, kind) => r.quality === '2160p' && r.seeders >= HEALTHY && bitrateOf(r, want, kind) > 0
+  && !starved(r, want, kind) && !overShowCap(r, want, kind) && !overBudget(r, want, kind) && !isRemux(r);
+
 export function choose(found, want, kind, minAlive = ALIVE) {
   if (showProfile(want, kind) !== want.profile) want = { ...want, profile: showProfile(want, kind) };
   found = dropSuperseded(found);
@@ -469,6 +473,11 @@ export function choose(found, want, kind, minAlive = ALIVE) {
   if (own.length) found = own;
   const limited = limits(found, want, kind);
   let fits = limited.fits;
+  // A second version fetched automatically must fit the screen, disk and line on its own merits.
+  // Advanced's exact-quality path below would otherwise allow a remux or an over-budget fallback.
+  const ahead = kind !== 'movie' && preferUhdAhead(want);
+  const suitableUhd = (r) => fitsUhdAhead(r, want, kind);
+  if (want.extraUhd) fits = ahead && want.profile === 'best' ? fits.filter(suitableUhd) : [];
   // The seeder floor among the quality asked for (Advanced), else among everything that fits.
   if (!(want.quality && want.quality !== 'all')) fits = bitrateFloor(seederFloor(fits, seederMin(want, kind)), want, kind);
   if (want.quality && want.quality !== 'all') {
@@ -502,6 +511,7 @@ export function choose(found, want, kind, minAlive = ALIVE) {
     const lightest = Math.min(...fits.map(rate).filter((x) => x > 0));
     fits = within.length ? within : Number.isFinite(lightest) ? fits.filter((r) => !rate(r) || rate(r) <= lightest * 1.5) : fits;
   }
+  if (ahead && want.profile === 'best' && fits.some(suitableUhd)) fits = fits.filter(suitableUhd);
   const profile = PROFILES.includes(want.profile) ? want.profile : 'balanced';
   const top = qualityOrder(want.prefer, profile);
   const target = SAVE_TARGET[kind === 'movie' ? 'movie' : 'episode'];

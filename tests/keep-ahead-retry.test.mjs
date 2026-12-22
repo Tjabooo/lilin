@@ -92,3 +92,36 @@ test('shows from before the list: only what airs from now on', async () => {
   s.aired = { 1: 6 };
   await s.later(AIRING_MS); assert.deepEqual(s.asked, ['S1E6']);
 });
+
+test('a UHD screen upgrades only upcoming HD episodes and follows the viewer across a reload and season change', async () => {
+  const s = rig();
+  const play = { userId: 1, key: 'tv:5', season: 1, episode: 7 };
+  const improved = [];
+  const screen = { screen: 'uhd', budget: 5000000 };
+  s.k.deps.have = async () => Object.assign(new Set([8, 9, 10]), {
+    hd: new Set([7, 8, 9, 10]), uhd: new Set([9]), queued: new Set([10]),
+  });
+  s.k.deps.improve = async (rec, n, eps) => improved.push([n, eps]);
+  await s.k.note({ ...play, screen: 'hd' });
+  assert.deepEqual(improved, []);
+  await s.k.note({ ...play, ...screen });
+  await s.k.note({ ...play, ...screen });
+  assert.deepEqual(improved, [[1, [8]]]);
+  s.k = s.make();
+  const requests = [];
+  s.k.deps.fetch = async (r, n, eps) => { requests.push([r.screen, r.budget, n]); return { have: eps }; };
+  await s.watch(1, 10);
+  assert.deepEqual(requests, [['uhd', 5000000, 2]]);
+  await s.k.note({ ...play, episode: 10, screen: 'hd', budget: 1000000 });
+  assert.deepEqual(requests.at(-1), ['hd', 1000000, 2]);
+});
+
+test('an optional 4K lookup failing does not retry or delay missing episodes', async () => {
+  const s = rig(), order = [];
+  s.k.deps.have = async () => Object.assign(new Set([2]), { hd: new Set([2]) });
+  s.k.deps.fetch = async (r, n, eps) => { order.push(eps); return { have: eps }; };
+  s.k.deps.improve = async (r, n, eps) => { order.push(eps); throw Error('unavailable'); };
+  const result = await s.k.note({ userId: 1, key: 'tv:5', season: 1, episode: 1, screen: 'uhd' });
+  assert.deepEqual(order, [[3, 4], [2]]);
+  assert.deepEqual(result.failed, []);
+});
