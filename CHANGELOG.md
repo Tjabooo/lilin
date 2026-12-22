@@ -10,6 +10,7 @@ All notable changes to Lilin. Versions follow [Semantic Versioning](https://semv
 ### Changed
 - Books is no longer marked Beta.
 - Books: every book's text is tidied by general rules: sentences cut in two by a printed page are joined, running heads and page numbers are removed, and wide tables, hanging lists, plays, captions and formulas fit the screen.
+- Books: scanning mistakes in English books ("coffn", "hurtyou", "the. judge") are corrected when a chapter is opened.
 
 ## [3.0.0] - 2026-12-20
 

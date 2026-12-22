@@ -29,7 +29,8 @@ import { betterBlurb, findBlurb } from './book-blurbs.js';
 import { parseEpub, splitEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { chapterPositions } from '../public/book-contents.js';
 import { foldText, searchTexts } from '../public/book-text.js';
-import { cleanChapter } from './book-clean.js';
+import { cleanChapter, isTypeset } from './book-clean.js';
+import { scanRepairOf } from './book-scan.js';
 import { shrink } from './manga.js';
 import { markDone, unmarkDone } from './reading.js';
 
@@ -692,7 +693,9 @@ function tidyChapter(row, book, n) {
   const xhtml = book.zip.text(c.path) || '';
   book.styleCache = book.styleCache || new Map();
   const label = (book.contents || []).find((t) => t.chapter === n)?.label || c.title || '';
-  let html = cleanChapter(inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.file || c.path, xhtml, book.styleCache)), { label, source: row.source });
+  // The whole book is read once for scanning mistakes: only then is it clear what is one and what is the author's own word.
+  if (book.scan === undefined) { try { book.scan = isTypeset(xhtml, row.source) ? null : scanRepairOf([...new Set(book.chapters.map((x) => x.path))].map((x) => book.zip.text(x))); } catch { book.scan = null; } }
+  let html = cleanChapter(inlineClassStyles(chapterHtml(xhtml), chapterStyles(book.zip, c.file || c.path, xhtml, book.styleCache)), { label, source: row.source, scan: book.scan });
   if (book.relink) html = book.relink(html, c.file || c.path); // links into a cut file: to the piece holding the spot
   tidied.set(key, html);
   while (tidied.size > 400) tidied.delete(tidied.keys().next().value);

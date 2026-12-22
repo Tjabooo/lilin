@@ -14,6 +14,10 @@
         "title": "Snyggare sidor i alla böcker",
         "text": "Meningar tar inte längre slut på halva vägen, och gamla sidnummer och lösa mellanslag är borta ur texten. Listor, tabeller, pjäser och bildtexter får plats på skärmen utan att något klipps av i kanten."
       },
+      "Badly scanned books read better": {
+        "title": "Dåligt inskannade böcker är lättare att läsa",
+        "text": "Vissa böcker är inskannade från papper och fulla av fellästa ord. I engelska böcker rättar Lilin nu de tydliga felen när du öppnar ett kapitel, som coffn, hurtyou och crazv. Dialekt och påhittade ord får stå kvar som författaren skrev dem."
+      },
       "Tidy contents pages in books": {
         "title": "Snygga innehållssidor i böcker",
         "text": "Bokens egen innehållssida är nu en ren lista som passar mobilen, med rena kapitelnummer som rutor. Tryck var som helst på en rad för att öppna kapitlet. Förut letade ett tryck på en ensam siffra efter en fotnot i stället."

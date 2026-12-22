@@ -21,6 +21,11 @@
     },
     {
       "kind": "improved",
+      "title": "Badly scanned books read better",
+      "text": "Some books were scanned from paper and are full of misread words. In English books, Lilin now corrects the clear mistakes when you open a chapter, like coffn, hurtyou and crazv. Dialect and made-up words stay as the author wrote them."
+    },
+    {
+      "kind": "improved",
       "title": "Tidy contents pages in books",
       "text": "A book’s own contents page is now a clean list that fits your phone, with bare chapter numbers as tiles. Tap anywhere on a row to open that chapter. Tapping a plain number used to look for a footnote instead."
     },

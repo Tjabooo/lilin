@@ -319,7 +319,7 @@ const pictureNotes = (s) => (!/\[Illustration/i.test(s) ? s : s.replace(/<(p|div
   return `<p style="text-align: center; font-style: italic">${m[1]}${m[2].trim()}${m[3]}</p>`;
 }));
 
-export function cleanChapter(html, { label = '', typeset = null, source = null } = {}) {
+export function cleanChapter(html, { label = '', typeset = null, source = null, scan = null } = {}) {
   let s = String(html || '');
   const set = typeset ?? isTypeset(s, source);
   // Plain-text headings ("The Commentators" with a row of dashes or equals under it, in the same paragraph or the
@@ -439,6 +439,8 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         .replace(/(?<=(?<!\d)\p{L}{2}) (?=[,;:](?:\s(?!\d)|$)|[.!?](?:\s+[“‘"']?\p{Lu}|[”’]?\s*$))/gu, '')
         // "state’ s generosity", "It’ s real nice": a contraction split by a stray space
         .replace(/(?<=\p{L}[’'])(?:\s|&nbsp;|&#160;)+(?=(?:s|t|re|ll|ve|d|m)(?![\p{L}\p{N}]))/gu, '');
+      // what a scanner misread (book-scan.js; scan knows the whole book)
+      if (english && scan) t = scan.fix(t, prev, nextChar(parts, i));
       if (curlQuotes) t = curl(t.replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, '\''), prev, nextChar(parts, i));
     }
     parts[i] = t;

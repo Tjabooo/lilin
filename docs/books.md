@@ -66,6 +66,15 @@ them, three or more, also inside the chapters of the PDF's own outline: "Book 1 
 under a small number heading with the quote set apart (`p.epigraph`, `p.attribution`). Appendices after the last
 section keep their own headings.
 
+### Scanned books
+
+Some EPUBs are paper books put through a scanner that nobody read afterwards: "coffn", "hurtyou", "the. judge", "When !
+get a raise". `src/book-scan.js` puts those right when a chapter is opened; the file itself isn't changed. A word is only
+corrected when it's a mistake scanners make and the result is words that stand together in normal English
+(`src/english-pairs.gz`, counts from 113 public-domain books, made by `tools/english-pairs.mjs`). A book has to show a few
+mistakes that can be nothing else before the less certain ones are touched, so clean books, dialect and invented words stay
+as they are. English only; Standard Ebooks and Project Gutenberg texts are proofread and count as clean.
+
 ## Book sources
 
 Discover talks to one **book source** at a time, picked with `BOOK_PROVIDER`. Every source implements the same
