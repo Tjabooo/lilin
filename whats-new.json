@@ -115,6 +115,11 @@
       "audience": "owner",
       "title": "Activity shows who uses the app",
       "text": "When someone opens Lilin from the icon on their phone’s or tablet’s Home Screen, Activity says “iPhone · Lilin app” instead of the browser. Search for “Lilin app” to see only those. It counts from now on; older lines stay as they were."
+    },
+    {
+      "kind": "improved",
+      "title": "Pick a design by its picture",
+      "text": "The designs under You → Language and look each have a small picture in your colours, so you can see roughly what you get before you switch."
     }
   ]
 },

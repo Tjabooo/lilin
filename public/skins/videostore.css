@@ -377,7 +377,6 @@
 :root[data-skin="videostore"] :is(.you-tile, .swatch, .skin-pick, .set-card) { border-radius: 8px; }
 :root[data-skin="videostore"] .you-tile-num { font-family: var(--vs-sign-font); font-stretch: 75%; }
 :root[data-skin="videostore"] .you-page-title { font: 800 var(--t-h1)/1 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; }
-:root[data-skin="videostore"] .skin-pick[aria-checked="true"] { box-shadow: inset 4px 0 0 var(--bulb); }
 :root[data-skin="videostore"] .face { border-radius: 6px; }
 :root[data-skin="videostore"] .switch span { border-radius: 4px; }
 :root[data-skin="videostore"] .switch span::after { border-radius: 2px; }

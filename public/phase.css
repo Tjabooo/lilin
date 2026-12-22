@@ -1333,7 +1333,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
   .cc-nudge-buttons button, .edit-chip, .continue-more, .st-pill, .wr-chip, .watch-start, .room-pill, .reaction-btn, .live-more, .live-pill,
   .hs-nudge-actions button, .note-action, .note-reminder-toggle, .note-reminder-chip, .note-more, .note-viewer-close, .moment-close,
   .compose-star, .md-service-btn, .pf-gradbtn, .pf-choice, .theme-btn, .quality-rail button,
-  .skel-btn, .swatch, .review-link, .bb-sound) {
+  .skel-btn, .swatch, .skin-pick, .review-link, .bb-sound) {
   --c: 8px; --bl: var(--hairline-2); --hl: color-mix(in srgb, var(--text) 70%, transparent);
   border-radius: 0 !important; border-color: transparent !important;
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
@@ -1358,15 +1358,15 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 .toggle-btn.toggle-btn, .watch-start.is-on, .live-pill.live-pill { --bl: transparent; --hl: rgb(255 255 255 / .55); }
 .toggle-btn.toggle-btn { --c: 18px; box-shadow: none !important; }
 .skip-btn.skip-btn { --c: 14px; }
-.swatch.swatch { --c: 12px; }
-.swatch[aria-pressed="true"] { --bl: var(--bulb); --hl: var(--bulb); box-shadow: inset 0 0 0 2px var(--bulb) !important; }
+.swatch.swatch, .skin-pick.skin-pick { --c: 12px; }
+.swatch[aria-pressed="true"], .skin-pick[aria-checked="true"] { --bl: var(--bulb); --hl: var(--bulb); box-shadow: inset 0 0 0 2px var(--bulb) !important; }
 .continue-more.continue-more, .note-viewer-close.note-viewer-close, .moment-close.moment-close, .search-clear.search-clear, .theme-btn.theme-btn, .bb-sound.bb-sound { --bl: rgb(255 255 255 / .3); --hl: rgb(255 255 255 / .8); }
 :is(.thumb, .rate-review, .load-more, .news-btn, .trailer-btn, .stats-btn, .cast-btn, .skip-btn, .stop-btn, .cc-choices button, .toast-action,
   .edit-chip, .watch-start, .room-pill, .reaction-btn, .live-more, .note-action, .note-reminder-toggle, .note-more, .compose-star,
-  .md-service-btn, .pf-gradbtn, .pf-choice, .swatch, .quality-rail button, .continue-more, .theme-btn, .bb-sound):active { --bl: var(--ph-you); --hl: var(--ph-you); }
+  .md-service-btn, .pf-gradbtn, .pf-choice, .swatch, .skin-pick, .quality-rail button, .continue-more, .theme-btn, .bb-sound):active { --bl: var(--ph-you); --hl: var(--ph-you); }
 :is(.thumb, .rate-review, .load-more, .news-btn, .trailer-btn, .stats-btn, .cast-btn, .skip-btn, .toggle-btn, .stop-btn, .cc-choices button,
   .toast-action, .edit-chip, .watch-start, .room-pill, .reaction-btn, .live-more, .note-action, .note-reminder-toggle, .note-more,
-  .compose-star, .md-service-btn, .pf-gradbtn, .pf-choice, .swatch, .quality-rail button, .continue-more, .theme-btn,
+  .compose-star, .md-service-btn, .pf-gradbtn, .pf-choice, .swatch, .skin-pick, .quality-rail button, .continue-more, .theme-btn,
   .search-clear, .review-link, .bb-sound):focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text) !important; }
 /* containers that framed the old pills */
 .segmented, .set-control > .segmented { border-radius: 0; }
@@ -1487,7 +1487,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
     linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)) right bottom / var(--c) var(--c) no-repeat,
     linear-gradient(var(--ph-you), var(--ph-you)) left calc(var(--c) + 4px) top 0 / 18px 1px no-repeat;
   box-shadow: inset 0 0 0 1px var(--bl); }
-.swatch-preview, .swatch-preview i:not(.sw-dot) { border-radius: 0; }
+.swatch-preview, .swatch-preview i:not(.sw-dot), .skin-art { border-radius: 0; }
 
 /* clip editor (trim page): tools, undo, Preview, play, game-event markers and the timeline lose their last round corners */
 :is(.edit-tool, .retry, .edit-play, .edit-event) {

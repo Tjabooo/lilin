@@ -5451,6 +5451,10 @@
   "2026-12-22-waits": {
     "title": "Hämta den när den kommer",
     "items": {
+      "Pick a design by its picture": {
+        "title": "Välj design efter bild",
+        "text": "Designerna under Du → Språk och utseende har nu varsin liten bild i dina färger, så du ser ungefär vad du får innan du byter."
+      },
       "See how long an invite has left": {
         "title": "Se hur länge en inbjudan gäller",
         "text": "Länkar som väntar på att användas under Du → Bjud in någon till Lilin visar nu hur många dagar eller timmar de har kvar. På mobilen ligger knapparna på en egen rad, så att namn och tider inte längre klipps av."

@@ -11435,6 +11435,37 @@ const SKINS = [
   ['magazine', 'Magazine', 'Big type and editorial pages'],
   ['compact', 'Compact', 'Dense lists with all the facts'],
 ];
+// A small drawing of each design in your own colours (style.css .skin-art: a accent, t text, d quiet text, s surface).
+const range = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
+const SKIN_ART = {
+  // a cut-corner readout, two signals crossing on a ticked line
+  phase: `<path class="line" d="M20 10H150V76L140 86H10V20Z"/><path class="s" d="M10 20 20 10h34v10z"/><path class="a" d="M24 10h18v2H24z"/>
+    <path class="t" d="M20 26h30v5H20z"/><path class="d" d="M20 35h20v2.5H20z"/><path class="a" d="M134 24h6v6h-6z"/>
+    <path class="wave d-line" d="M20 57c10-16 20-16 30 0s20 16 30 0 20-16 30 0 20 16 30 0"/><path class="wave a-line" d="M20 57c10 16 20 16 30 0s20-16 30 0 20 16 30 0 20-16 30 0"/>
+    ${range(16, (i) => `<path class="d" d="M${20 + i * 8} ${i % 4 ? 78 : 75}h1V81h-1z"/>`)}`,
+  // round, roomy cards
+  classic: `<rect class="s" x="12" y="10" width="136" height="42" rx="9"/><rect class="t" x="22" y="21" width="42" height="6" rx="3"/><rect class="a" x="22" y="34" width="26" height="10" rx="5"/>
+    ${range(4, (i) => `<rect class="s" x="${12 + i * 35.3}" y="59" width="30" height="42" rx="7"/>`)}`,
+  // one lit poster in a dark room, rows of seats below
+  cinema: `<path class="beam" d="M80-6 126 74H34z"/><rect class="s" x="16" y="24" width="28" height="42" rx="1.5" opacity=".7"/><rect class="s" x="116" y="24" width="28" height="42" rx="1.5" opacity=".7"/>
+    <rect class="a" x="59" y="10" width="42" height="60" rx="1.5"/><path class="ink" d="M66 54h28v2.5H66zM71 60h18v1.5H71z"/>
+    ${range(9, (i) => `<rect class="seat" x="${5 + i * 17}" y="82" width="14" height="20" rx="5"/>`)}`,
+  // tapes on a shelf, one pulled out
+  videostore: `${[[12, 13, 's'], [27, 11, 'd'], [40, 15, 's'], [57, 13, 'a', 1], [72, 12, 's'], [86, 15, 'd'], [103, 11, 's'], [116, 14, 's'], [132, 15, 'd']]
+    .map(([x, w, c, out]) => { const y = out ? 12 : 22; return `<path class="${c}" d="M${x} ${y}h${w}v56h-${w}z"/><path class="${c === 's' ? 'd' : 'ink'}" d="M${x + 3} ${y + 7}h${w - 6}v26h-${w - 6}zM${x + 3} ${y + 46}h${w - 6}v3h-${w - 6}z"/>`; }).join('')}
+    <path class="t" d="M6 80h148v3H6z"/>${range(24, (i) => `<path class="scan" d="M0 ${i * 4}h160v1H0z"/>`)}`,
+  // a big headline over columns
+  magazine: `<path class="t" d="M12 11h136v1.5H12z"/><text class="t" x="11" y="51" font-size="42" font-weight="700" textLength="66" lengthAdjust="spacingAndGlyphs">Lilin</text>
+    <rect class="a" x="98" y="20" width="50" height="66"/>${range(2, (c) => range(5, (i) => `<path class="d" d="M${12 + c * 41} ${61 + i * 5.6}h${i === 4 ? 20 : 34 - (i * 7 + c * 5) % 6}v2h-${i === 4 ? 20 : 34 - (i * 7 + c * 5) % 6}z"/>`))}`,
+  // a list with every fact on it
+  compact: range(5, (i) => { const y = 9 + i * 16.4; return `<rect class="s" x="12" y="${y}" width="17" height="11.5" rx="1.5"/><path class="${i ? 't' : 'a'}" d="M35 ${y + 1.5}h${[44, 36, 50, 30, 41][i]}v3.5H35z"/>
+    <path class="d" d="M35 ${y + 7.5}h${[28, 33, 24, 38, 27][i]}v2H35zM104 ${y + 4.5}h12v2.5h-12zM122 ${y + 4.5}h8v2.5h-8zM136 ${y + 4.5}h12v2.5h-12z"/><path class="rule" d="M12 ${y + 13.7}h136v.6H12z"/>`; }),
+};
+function skinArt(key) {
+  const box = h('span', { class: 'skin-art', 'aria-hidden': 'true' });
+  box.innerHTML = `<svg viewBox="0 0 160 96" preserveAspectRatio="xMidYMid slice">${SKIN_ART[key]}</svg>`; // our own drawing
+  return box;
+}
 function experienceSection() {
   const now = document.documentElement.dataset.skin || 'phase';
   const pick = async (key) => {
@@ -11452,7 +11483,7 @@ function experienceSection() {
       SKINS.map(([key, name, line]) => h('button', {
         type: 'button', class: 'skin-pick', role: 'radio', 'aria-checked': String(key === now), 'data-skin-pick': key,
         onclick: () => pick(key),
-      }, h('strong', {}, key === 'phase' ? name : T(name)), h('span', {}, T(line))))),
+      }, skinArt(key), h('strong', {}, key === 'phase' ? name : T(name)), h('span', { class: 'skin-line' }, T(line))))),
   ];
 }
 // The look saved on the account wins over this device's copy: a new device reloads once into it.

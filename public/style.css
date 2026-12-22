@@ -5292,12 +5292,37 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
 .hl-status { color: var(--alert); margin: var(--s2) 0 0; }
 .hl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s5) 0 calc(var(--s2) + env(safe-area-inset-bottom)); }
 
-/* You → Appearance → Experience (owner preview): one card per skin */
-.skin-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 10px; }
-.skin-pick { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border-radius: var(--r-md, 12px);
-  background: var(--curtain); color: var(--paper); border: 1px solid color-mix(in srgb, var(--paper) 14%, transparent); cursor: pointer; }
-.skin-pick span { font-size: .85em; color: var(--dust); }
-.skin-pick[aria-checked="true"] { border-color: var(--bulb); box-shadow: 0 0 0 1px var(--bulb); }
+/* You → Language and look → Experience: one tile per design, a small drawing of it in your colours (app.js SKIN_ART),
+   framed like the colour swatches above it */
+.skin-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.set-stack > .skin-picks { margin: 0; padding: var(--s4); }
+@media (min-width: 720px) { .skin-picks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.skin-pick { display: grid; grid-template-rows: auto auto 1fr; gap: 3px; min-width: 0; padding: 6px 6px 12px; text-align: left; cursor: pointer;
+  color: var(--text); background: var(--surface-2); border: 2px solid transparent; border-radius: var(--r-md);
+  transition: border-color var(--d-1), transform var(--d-1) var(--ease-out); }
+.skin-pick:hover { border-color: var(--hairline-2); }
+.skin-pick:active { transform: scale(.98); }
+.skin-pick[aria-checked="true"] { border-color: var(--bulb); box-shadow: 0 0 18px -6px var(--glow-color); }
+.skin-pick strong { padding: 8px 6px 0; font-size: 15px; line-height: 1.25; }
+.skin-pick .skin-line { padding: 0 6px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+.skin-art { display: block; aspect-ratio: 5 / 3; overflow: hidden; background: var(--velvet); border-radius: calc(var(--r-md) * .6);
+  box-shadow: inset 0 0 0 1px var(--hairline); }
+.skin-art svg { display: block; width: 100%; height: 100%; stroke: none; } /* icons elsewhere are stroked; this one is filled */
+.skin-art .a { fill: var(--bulb); }
+.skin-art .t { fill: var(--text); }
+.skin-art .d { fill: var(--text-2); opacity: .55; }
+.skin-art .s { fill: color-mix(in srgb, var(--text) 15%, var(--velvet)); }
+.skin-art .ink { fill: var(--velvet); opacity: .75; }
+.skin-art .seat { fill: color-mix(in srgb, var(--text) 8%, var(--velvet)); }
+.skin-art .beam { fill: var(--text); opacity: .07; }
+.skin-art .scan { fill: var(--velvet); opacity: .28; }
+.skin-art .rule { fill: var(--hairline-2); }
+.skin-art .line, .skin-art .wave { fill: none; stroke: var(--hairline-2); }
+.skin-art .wave { stroke-width: 2; }
+.skin-art .d-line { stroke: var(--text-2); opacity: .55; }
+.skin-art .a-line { stroke: var(--bulb); }
+.skin-art text { font-family: "Playfair Display", "Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman", serif; }
+@media (prefers-reduced-motion: reduce) { .skin-pick:active { transform: none; } }
 
 /* The banner about Lilin's designs, under the top bar: stays until they pick a design or close it (app.js renderSkinTip) */
 .skin-tip { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
