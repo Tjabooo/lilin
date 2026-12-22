@@ -10,6 +10,9 @@
 //   empty paragraphs used as spacing everywhere are dropped instead
 // - a chapter without headings whose first line is just its number or its contents label → <h2>
 // - empty anchors are dropped, ones that are link targets move inside the next paragraph (so "p + p" works in CSS)
+// - a heading holding a number and a name on two lines ("CHAPTER I.<br>Down the Rabbit-Hole") → two headings; the
+//   lines of an EPUB 3 <hgroup> → headings; a "CHAPTER TWO" paragraph in the middle of a file → <h2>
+// - the speaker in a play ("<p>NORA.<br>…") is marked (data-speech / data-who), so the reader sets it as a script
 // Typeset books (Standard Ebooks and friends, or any file with epub:type markup) are already clean: only the
 // whitespace and anchor steps run there, nothing that changes the words.
 
@@ -77,6 +80,135 @@ function nextChar(parts, i) {
   return '';
 }
 
+// A chapter number in words or figures, on its own: "12", "XIV.", "CHAPTER ONE", "Part the Second", "Kapitel 3".
+const NUM_WORD = String.raw`(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last))`;
+const CHAPTER_WORDS = String.raw`(?:chapter|part|book|kapitel|chapitre|cap[ií]tulo|capitolo|hoofdstuk)`;
+const NUMBER_LINE = new RegExp(String.raw`^(?:(?:${CHAPTER_WORDS}\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?|(?:chapter|part|book)\s+${NUM_WORD}\.?)$`, 'i');
+const CHAPTER_LINE = new RegExp(String.raw`^(?:chapter|kapitel|chapitre|cap[ií]tulo|capitolo|hoofdstuk)\s+(?:\d{1,3}|[ivxlcdm]{1,7}|${NUM_WORD})\.?$`, 'i');
+const balanced = (x) => { const open = []; for (const m of x.matchAll(/<(\/?)([a-z][\w:-]*)\b[^>]*?(\/?)>/gi)) { const t = m[2].toLowerCase(); if (m[3] || /^(?:br|img|hr|wbr)$/.test(t)) continue; if (!m[1]) open.push(t); else if (open.pop() !== t) return false; } return !open.length; };
+
+// "<h2>CHAPTER I.<br/><br/>TO DELIVER YOU FROM…</h2>" → the number and the name as two headings, and the lines under
+// a heading in an <hgroup> ("I" / "Of the Nature of Flatland") → headings of their own. No words change.
+function splitHeadings(s) {
+  return s.replace(/<(h[1-4])\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (all, tag, attrs, inner) => {
+    const br = /(?:\s*<br\b[^>]*>\s*)+/i.exec(inner);
+    if (!br) return all;
+    const head = inner.slice(0, br.index), rest = inner.slice(br.index + br[0].length);
+    if (!NUMBER_LINE.test(textOf(head)) || !/\p{L}{2}/u.test(textOf(rest)) || !balanced(head) || !balanced(rest)) return all;
+    return `<${tag}${attrs}>${head}</${tag}><${tag}${attrs.replace(/\sid\s*=\s*(?:"[^"]*"|'[^']*')/i, '')}>${rest}</${tag}>`;
+  }).replace(/<hgroup\b[^>]*>([\s\S]*?)<\/hgroup\s*>/gi, (all, inner) => {
+    const level = Number(/<h([1-6])\b/i.exec(inner)?.[1]) || 0;
+    if (!level) return all;
+    const tag = `h${Math.min(6, level + 1)}`;
+    return inner.replace(/<p\b([^>]*)>([\s\S]*?)<\/p\s*>/gi, `<${tag}$1>$2</${tag}>`);
+  });
+}
+
+// A play set as "<p>NORA.<br/>[smiling] I believe you do…</p>": the name goes in a marked span and its paragraph is
+// marked, when the chapter has at least four such speeches and a name comes back. The words stay as they are.
+const SPEAKER = /^((?:\s|<a\b[^>]*>\s*<\/a>|<(?:b|strong|i|em|span|small)\b[^>]*>)*)([^<>]{2,60}?)((?:<\/?(?:b|strong|i|em|span|small)\b[^>]*>|\s|[([][^<>()[\]]{1,60}[)\]]|[.,:])*)<br\b[^>]*>/i;
+function markSpeakers(s) {
+  const found = [];
+  for (const m of s.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p\s*>/gi)) {
+    if (/text-align/i.test(m[1])) continue;
+    const at = SPEAKER.exec(m[2]);
+    if (!at || !textOf(m[2].slice(at[0].length))) continue;
+    // the name in capitals, a direction after it in brackets allowed: "MEPHISTOPHELES (zu Faust)."
+    const name = textOf(at[2]).replace(/\s*[([][^)\]]*[)\]]?/g, '').replace(/[.:,—\s]+$/, '');
+    const letters = name.replace(/[^\p{L}]/gu, '');
+    if (letters.length < 2 || letters !== letters.toUpperCase() || letters === letters.toLowerCase() || name.length > 40 || !balanced(at[0])) continue;
+    found.push({ m, at, name });
+  }
+  const times = new Map();
+  for (const f of found) times.set(f.name, (times.get(f.name) || 0) + 1);
+  if (found.length < 4 || Math.max(...times.values()) < 2 || times.size > found.length * 0.75) return s;
+  const out = []; let last = 0;
+  for (const { m, at } of found) {
+    const body = m.index + m[0].indexOf('>') + 1, name = at[0].slice(0, at[0].search(/<br\b[^>]*>$/i));
+    out.push(s.slice(last, m.index), `<p${m[1]} data-speech="">`, `<span data-who="">${name}</span><br/>`);
+    last = body + at[0].length;
+  }
+  return out.join('') + s.slice(last);
+}
+
+// Text set in <div>s instead of paragraphs. Two shapes:
+// - every line of a poem in its own, with an empty one between all lines and two or more between stanzas (Emily
+//   Dickinson at Gutenberg): the single empty ones go, the longer runs become one blank line
+// - prose, one per paragraph (It): they become real paragraphs, so indents, breaks and text size work on them
+const LEAF_DIV = /<div\b([^>]*)>((?:(?!<\/?(?:div|p|h[1-6]|ul|ol|li|dl|table|tr|td|blockquote|figure|section|article|aside|hr|pre|img|svg|image)\b)[\s\S])*?)<\/div\s*>/gi;
+const BLANK_RUN = /(?:<div\b[^>]*>(?:\s|&nbsp;|&#160;|<br\b[^>]*>|<a\b(?![^>]*\bhref)[^>]*>\s*<\/a>)*<\/div\s*>\s*)+/gi;
+const ANCHORS = /<a\b(?![^>]*\bhref)[^>]*\b(?:id|name)\s*=[^>]*>\s*<\/a>/gi;
+// (or one <blockquote> per paragraph, a converter's idea of an indent: One Hundred Years of Solitude)
+const LEAF_QUOTE = new RegExp(LEAF_DIV.source.replace('<div\\b(', '<blockquote\\b(').replace('<\\/div\\s*>', '<\\/blockquote\\s*>'), 'gi');
+function divText(s) {
+  const quotes = [...s.matchAll(LEAF_QUOTE)].map((m) => textOf(m[2]).length).filter(Boolean);
+  if (quotes.length >= 8 && quotes.reduce((a, b) => a + b, 0) >= textOf(s).length * 0.4) s = s.replace(LEAF_QUOTE, (all, attrs, inner) => `<p${attrs}>${inner.trim()}</p>`);
+  const lens = [...s.matchAll(LEAF_DIV)].map((m) => textOf(m[2]).length).filter(Boolean).sort((a, b) => a - b);
+  if (lens.length < 5) return s;
+  const blanks = [...s.matchAll(BLANK_RUN)].map((m) => (m[0].match(/<div\b/gi) || []).length);
+  const single = blanks.filter((n) => n === 1).length;
+  if (single >= 5 && single >= lens.length / 3) {
+    s = s.replace(BLANK_RUN, (run, at) => {
+      const keep = (run.match(ANCHORS) || []).join('');
+      const edge = /(?:<hr\b[^>]*>|<\/h[1-6]>|<\/p>|<div\b[^>]*>|^)\s*$/i.test(s.slice(Math.max(0, at - 200), at)) || /^\s*(?:<hr\b|<h[1-6]\b|<p\b|<\/div>|$)/i.test(s.slice(at + run.length, at + run.length + 20));
+      return `${keep ? `<div>${keep}</div>` : ''}${(run.match(/<div\b/gi) || []).length > 1 && !edge ? '<p data-gap=""></p>' : ''}`;
+    });
+  }
+  if (lens[lens.length >> 1] < 50 || lens.reduce((a, b) => a + b, 0) < textOf(s).length * 0.5) return s;
+  return s.replace(LEAF_DIV, (all, attrs, inner) => (textOf(inner) || !/<a\b/i.test(inner) ? `<p${attrs}>${textOf(inner) ? inner.trim() : ''}</p>` : all));
+}
+
+// Sections numbered on lines of their own ("XXXI." over a poem, "2" between two scenes) → <h3>, when at least three
+// of them count on by one. Printed page numbers count on too, but they cut sentences in two: the text before a section
+// ends a sentence (or a line of verse).
+const romanValue = (r) => { const v = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 }; const a = [...r.toLowerCase()].map((c) => v[c]); return a.reduce((n, x, i) => n + (a[i + 1] > x ? -x : x), 0); };
+function sectionNumbers(s) {
+  const found = [...s.matchAll(/<(p|div)\b([^>]*)>((?:\s|&nbsp;|<(?:b|strong|i|em|span|a)\b[^>]*>|<\/a>)*)(\d{1,3}|[IVXLC]{1,8})(\.?)((?:\s|&nbsp;|<\/(?:b|strong|i|em|span|a)>)*)<\/\1\s*>/g)]
+    .filter((m) => !/\bhref/i.test(m[3]) && balanced(m[3] + m[6]))
+    .map((m) => ({ m, n: /\d/.test(m[4]) ? Number(m[4]) : romanValue(m[4]), roman: !/\d/.test(m[4]), before: textOf(s.slice(Math.max(0, m.index - 400), m.index).replace(/^[^<>]*>/, '')) }));
+  const good = new Set();
+  for (let i = 0; i < found.length;) {
+    let j = i; while (j + 1 < found.length && found[j + 1].n === found[j].n + 1 && found[j + 1].roman === found[i].roman) j++;
+    const run = found.slice(i, j + 1);
+    // something stands between them (not a list of bare numbers), and the sections begin at one or are Roman
+    const apart = run.every((f, k) => !k || textOf(s.slice(run[k - 1].m.index + run[k - 1].m[0].length, f.m.index)).length >= 20);
+    const ended = run.filter((f) => !f.before || /[.!?…"”’)\]:;—–*-]$/.test(f.before)).length;
+    if (run.length >= 3 && apart && (run[0].roman || (run[0].n <= 2 && ended >= run.length * 0.9))) for (const f of run) good.add(f.m.index);
+    i = j + 1;
+  }
+  if (!good.size) return s;
+  return s.replace(/<(p|div)\b([^>]*)>((?:(?!<\/?(?:p|div)\b)[\s\S])*?)<\/\1\s*>/g, (all, tag, attrs, inner, at) => (good.has(at) ? `<h3${attrs}>${inner.trim()}</h3>` : all));
+}
+
+// Chinese and Japanese text wrapped in the file: a line break between two characters is no space ("屍 骸"), and a line
+// opening with an ideographic space inside one long paragraph starts a new one.
+const CJK = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々、。，！？：；「」『』（）《》…—“”`;
+const CJK_LINE = new RegExp(`(?<=[${CJK}])[ \\t]*\\r?\\n[ \\t]*(?=[${CJK}])`, 'gu');
+function cjkLines(s) {
+  if ((s.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []).length < 60) return s;
+  return s.replace(/<p\b([^>]*)>((?:(?!<\/?p\b)[\s\S])*?)<\/p\s*>/gi, (all, attrs, inner) => {
+    const parts = inner.split(/\r?\n(?=[ \t]*\u3000)/);
+    if (parts.length < 2 || !parts.every(balanced)) return all;
+    return parts.map((x, i) => `<p${i ? attrs.replace(/\sid\s*=\s*(?:"[^"]*"|'[^']*')/i, '') : attrs}>${x}</p>`).join('');
+  }).replace(/>[^<]*</g, (t) => t.replace(CJK_LINE, ''));
+}
+
+// Verse kept in <pre> (older Gutenberg files) gets real quotes and dashes too; code, tables and diagrams don't.
+const curlVerse = (s) => s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi, (all, inner) => {
+  const t = textOf(inner);
+  if (!/["']|--|&quot;|&#0?39;/.test(inner) || /[{}$|+_\\]|\s=\s|[-=]{4,}|&[lg]t;/.test(inner.replace(/<[^>]*>/g, '')) || !/\p{L}{2}/u.test(t)
+    || inner.split('\n').filter((l) => /\S {3,}\S/.test(l.replace(/<[^>]*>/g, ''))).length > 1) return all;
+  const open = all.slice(0, all.indexOf('>') + 1);
+  let prev = ' ';
+  const parts = inner.split(/(<[^>]*>)/);
+  return `${open}${parts.map((x, i) => {
+    if (i % 2 || !x) return x;
+    const y = curl(x.replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, '\'').replace(/(?<!-)-{2,3}(?!-)/g, '—'), prev, nextChar(parts, i));
+    prev = y.slice(-1) || prev;
+    return y;
+  }).join('')}</pre>`;
+});
+
 export function cleanChapter(html, { label = '', typeset = null, source = null } = {}) {
   let s = String(html || '');
   const set = typeset ?? isTypeset(s, source);
@@ -94,13 +226,19 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         return words(t) && Math.abs(len - t.length) <= Math.max(3, t.length * 0.3) ? `<h3${at}>${t}</h3>` : m;
       })
     .replace(new RegExp(`<p\\b[^>]*>${UNDER}([-=_*])\\1{7,}${UNDER}</p>`, 'gi'), '<hr/>');
+  s = splitHeadings(s);
+  if (!set) s = curlVerse(markSpeakers(sectionNumbers(divText(cjkLines(s)))));
+  // A scene break in a box of its own ("<div>* * *</div>", "<div>•••</div>") is one like the paragraph below.
+  s = s.replace(/<div\b[^>]*>(?:\s|<(?:span|b|strong|i|em)\b[^>]*>)*((?:[*∗•·⁂✻❦]\s*){1,9})(?:\s|<\/(?:span|b|strong|i|em)>)*<\/div\s*>/gi,
+    (all, marks) => (/[⁂✻❦]/.test(marks) || marks.replace(/\s/g, '').length >= 3 ? '<hr/>' : all));
   // A side margin on (nearly) every paragraph is the file's page margin, not an indent ("margin-left: 1em;
   // margin-right: 1em" on all of Harry Potter): the reader has margins of its own, so on a phone it only narrowed the
   // text. A typeface on (nearly) every paragraph is the file's body font (a Word conversion's Calibri, now "sans"):
   // it would override the font picked in Text. Either goes from those paragraphs; one only some paragraphs have (a
   // quotation's margin, a letter in a sans face) stays.
   for (const prop of [/margin-(?:left|right)/, /font-family/]) {
-    const ps = [...s.matchAll(/<p\b[^>]*>/gi)].map((m) => m[0]);
+    // (paragraphs with something in them: Word's "<p></p>" leftovers don't count)
+    const ps = [...s.matchAll(/<p\b[^>]*>(?!\s*<\/p>)/gi)].map((m) => m[0]);
     const decl = new RegExp(`(?:^|;)\\s*(${prop.source})\\s*:\\s*[^;]+`, 'gi');
     const key = (tag) => (tag.match(/\bstyle="([^"]*)"/i)?.[1].match(decl) || []).map((d) => d.replace(/^;/, '').replace(/\s+/g, '')).sort().join(';');
     const count = new Map();
@@ -161,9 +299,10 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         .replace(new RegExp(`([(\\[])${SPACE}+`, 'g'), '$1')
         // a plain space next to a no-break one ("those &nbsp;Cunninghams"): one plain space (the pair started the
         // next line with a stray indent)
-        .replace(/(?:[ \t\r\n]+(?:&nbsp;|&#160;|\u00a0)|(?:&nbsp;|&#160;|\u00a0)[ \t\r\n])(?:[ \t\r\n]|&nbsp;|&#160;|\u00a0)*/g, ' ')
+        .replace(/(?:[ \t\r\n]+(?:&nbsp;|&#160;|\u00a0)|(?:&nbsp;|&#160;|\u00a0)+[ \t\r\n])(?:[ \t\r\n]|&nbsp;|&#160;|\u00a0)*/g, ' ')
         // "weekend— the": a space after a dash but none before it is a leftover from the import
         .replace(/(?<=[\p{L},;])— (?=\p{Ll})/gu, '—')
+        .replace(/^— (?=\p{Ll})/u, /\p{L}/u.test(prev) ? '—' : '— ')
         // spaced ellipses (". . .") stay in one piece and with the word before them
         .replace(/(?:(?<=[\p{L}\p{N},;:!?’”)]) )?\.(?: \.){2,}/gu, (m) => m.replace(/ /g, '\u00a0'))
         // and so does a spaced "…" ("into the Orb … take your time"): it never starts a line
@@ -221,7 +360,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     const inner = m[2];
     const text = textOf(inner);
     const pic = /<(img|svg|image)\b/i.test(inner);
-    const kind = /^h/i.test(m[1]) ? 'head' : pic ? 'pic' : !text ? 'empty'
+    const kind = /^h/i.test(m[1]) ? 'head' : /\bdata-gap\b/.test(m[0].slice(0, 60)) ? 'gap' : pic ? 'pic' : !text ? 'empty'
       : /^(?:[*∗•·~#§⁂✻❦◆◇○]\s*){1,7}$/.test(text) ? 'break' : 'text';
     items.push({ start: m.index, end: m.index + m[0].length, kind, text, tag: m[1], open: m[0].slice(0, m[0].indexOf('>') + 1),
       innerEnd: m.index + m[0].lastIndexOf('</'),
@@ -245,8 +384,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const shoutyLine = (t) => { const l = t.replace(/[^A-Za-z]/g, ''); return l.length >= 3 && l === l.toUpperCase(); };
   // (also a number in words: "CHAPTER ONE", "Chapter Twenty-Three", "Part the Second")
-  const NUM_WORD = String.raw`(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last))`;
-  const numberLine = new RegExp(String.raw`^(?:(?:(?:chapter|part|book|kapitel|chapitre)\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?|(?:chapter|part|book)\s+${NUM_WORD})$`, 'i');
+  const numberLine = NUMBER_LINE;
   // A file without heading markup that opens on a short line in capitals ("THE BOY WHO LIVED", the chapter's name when
   // its number sat alone on the page before) and then runs on in prose: that line is the chapter's title too. (Not
   // when the prose under it starts mid-sentence: that's a page's running head, "BELOVED" / "sliding into sleep…".)
@@ -275,6 +413,24 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     && !textOf(s.slice(opener.end, sub.start)) && !/<(?:table|tr|td|th|ul|ol|li|blockquote|figure)\b/i.test(s.slice(opener.end, sub.start)) && !/\d{5}|isbn|copyright|©/i.test(sub.text) && (shoutyLine(sub.text) || (label && norm(sub.text) === norm(label) && norm(label) !== norm(opener.text)) || (numberLine.test(opener.text) && titleLine(sub.text)))) {
     sub.kind = 'head';
     edits.push([sub.start, sub.end, `<h3>${s.slice(sub.start + sub.open.length, sub.innerEnd).trim()}</h3>`]);
+  }
+  // A chapter that starts in the middle of a file as a plain line ("CHAPTER TWO", nothing else in the paragraph), with
+  // the story right under it (or its name and then the story): a heading like the first one, its name too. Not in a
+  // list of chapters, and not a link.
+  if (!set) {
+    const solid = items.filter((x) => x.kind !== 'empty');
+    solid.forEach((x, k) => {
+      const next = solid[k + 1], after = solid[k + 2];
+      if (x.kind !== 'text' || !CHAPTER_LINE.test(x.text) || /<a\b[^>]*\bhref/i.test(s.slice(x.start, x.end)) || !next) return;
+      const story = (y) => y?.kind === 'text' && !CHAPTER_LINE.test(y.text) && (y.text.length >= 60 || (/[.!?…"”’]$/.test(y.text) && !NUMBER_LINE.test(y.text)));
+      // the chapter's very first line may have a picture or a heading under it too ("Chapter 1", a drawing, its name)
+      const top = !k && solid.length > 3, goesOnTo = (y) => story(y) || (top && (y?.kind === 'head' || y?.kind === 'pic'));
+      const named = next.kind === 'text' && next.text.length <= 80 && !/[.,;:…"”’]$/.test(next.text) && (shoutyLine(next.text) || titleLine(next.text)) && goesOnTo(after);
+      if (!named && !goesOnTo(next)) return;
+      x.kind = 'title';
+      edits.push([x.start, x.end, `<h2>${x.anchors}${x.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</h2>`]);
+      if (named) { next.kind = 'head'; edits.push([next.start, next.end, `<h3>${s.slice(next.start + next.open.length, next.innerEnd).trim()}</h3>`]); }
+    });
   }
   // A chapter whose first paragraph lost its opening quote with the drop cap ("There, look.” / “Where?”): the
   // first quote in it closes with none opened before → an opening one goes back in front.
@@ -308,7 +464,10 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   // (never after a number, an index entry's page "218–19", or before a web address or an ISBN: lists, not sentences)
   // (nor before "b)" in a lettered list, nor for prose written without full stops on purpose: Molly Bloom's
   // paragraphs run on for pages and each one is meant)
-  const goesOn = (a, b) => !/[.!?…"”’)\]:;*\d]$/.test(a.text) && /^[\p{Ll}]/u.test(b.text) && !/^(?:www\.|https?:|e-?isbn|[a-z][).]\s)/i.test(b.text)
+  // (Chinese and Japanese lines have no lower case: a line of 25 characters or more that ends on a character or a comma,
+  // and one starting with a character under it)
+  const cjkOn = (a, b) => a.text.length >= 25 && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}，、]$/u.test(a.text) && /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(b.text);
+  const goesOn = (a, b) => cjkOn(a, b) || !/[.!?…"”’)\]:;*\d]$/.test(a.text) && /^[\p{Ll}]/u.test(b.text) && !/^(?:www\.|https?:|e-?isbn|[a-z][).]\s)/i.test(b.text)
     && !(a.text.length > 300 && !/[.!?]/.test(a.text.slice(-600)));
   const between = (i, j) => s.slice(items[i].end, items[j].start);
   // nothing but empty paragraphs between them: no box edge, no picture or verse, no loose text outside a <p>
@@ -375,7 +534,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   // an index or a list of page numbers is many short lines by design: never joined
   const lens = items.filter((x) => x.kind === 'text').map((x) => x.text.length).sort((x, y) => x - y);
   const numbered = items.filter((x) => x.kind === 'text' && /\d$/.test(x.text)).length >= texts * 0.3
-    || (lens.length >= 10 && lens[lens.length >> 1] < 40); // (or mostly short lines: an index, a list, a poem)
+    || (lens.length >= 10 && lens[lens.length >> 1] < (/[\p{Script=Han}\p{Script=Hiragana}]{20}/u.test(textOf(s.slice(0, 20000))) ? 15 : 40)); // (or mostly short lines: an index, a list, a poem)
   const perLine = !numbered && cut >= 5 && cut >= pairs * 0.25;
   const pageGaps = !perLine && !numbered && gapCuts >= 2 && gapCuts >= gapRuns * 0.3;
   // a paragraph cut in two with nothing between happens all through a converted file, not once: a lone pair of lines
@@ -385,7 +544,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   const join = (i, j) => {
     const a = items[i], b = items[j];
     const hyph = /\p{L}-$/u.test(a.text) && /^\p{Ll}/u.test(b.text);
-    edits.push([a.innerEnd, b.start + b.open.length, hyph ? '' : ' ']);
+    edits.push([a.innerEnd, b.start + b.open.length, hyph || cjkOn(a, b) ? '' : ' ']);
     for (let k = i + 1; k < j; k++) joined.add(k);
   };
   if (perLine && gapRuns >= 3) {
@@ -394,7 +553,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   } else {
     if (cutsHere) for (let i = 0; i + 1 < items.length; i++) {
       const a = items[i], b = items[i + 1];
-      if (plain(a) && plain(b) && a.open === b.open && sameBox(i, i + 1) && goesOn(a, b) && a.text.length >= 50) join(i, i + 1);
+      if (plain(a) && plain(b) && a.open.replace(/\sid="[^"]*"/, '') === b.open.replace(/\sid="[^"]*"/, '') && sameBox(i, i + 1) && goesOn(a, b) && (a.text.length >= 50 || cjkOn(a, b))) join(i, i + 1);
     }
   }
   let lastBreak = -1;

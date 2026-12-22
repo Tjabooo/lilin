@@ -17,8 +17,8 @@
 //   (Space, arrows, PageUp/PageDown, T contents, A text, L listen, / search, B bookmark, Esc).
 // Time spent reading (and listening) goes to /api/reading/time (streaks and the year in books on the Books tab).
 import { T, locale } from './i18n.js';
-import { chapterPositions, contentsItems, contentsKinds } from './book-contents.js';
-import { parseDecls, safeStyle } from './book-style.js';
+import { chapterPositions, contentsItems, contentsKinds, lastSection } from './book-contents.js';
+import { parseDecls, safeStyle, typeset } from './book-style.js';
 import { foldText } from './book-text.js';
 import { offline } from './books-offline.js';
 
@@ -226,7 +226,11 @@ export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}
       // The book's own look (the server turned its classes into a style): only what book-style.js allows stays.
       // a blank line book-clean.js put between sections (an empty <p> has no height of its own)
       if (n.hasAttribute('data-gap') && tag === 'p') el.dataset.gap = '';
+      // a speech in a play and the speaker's name in it, marked by book-clean.js
+      if (n.hasAttribute('data-speech') && tag === 'p') el.dataset.speech = '';
+      if (n.hasAttribute('data-who') && tag === 'span') el.dataset.who = '';
       const look = n.getAttribute('style');
+      if (tag === 'center') el.style.textAlign = 'center';
       if (look && look.length < 2000) { const safe = safeStyle(parseDecls(look)); if (safe) el.setAttribute('style', safe); }
       if (tag === 'img') {
         const r = resolveHref(base, n.getAttribute('src'));
@@ -382,7 +386,10 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     const max = body.scrollHeight - body.clientHeight;
     return max > 0 ? Math.max(0, Math.min(1, body.scrollTop / max)) : 1;
   };
-  const pctNow = () => percentOf(sizes(), n, posNow());
+  // The book ends before a Gutenberg licence: "The end" and 100 % come there, and paging stops there.
+  const isLast = () => n === lastSection(d);
+  const canNext = () => !isLast() && n < d.chapters.length - 1;
+  const pctNow = () => { const end = lastSection(d); return n > end ? 100 : percentOf(sizes().slice(0, end + 1), n, posNow()); };
 
   // ---------- the exact spot: characters into the chapter's text ----------
   // Offsets count the same text highlights do (textNodes: the book's words, none of Lilin's own bits), so a spot is
@@ -523,12 +530,12 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     save(true, { finished: true });
     toast(T('Finished. {0} is in your books for {1}.', d?.title || book.title, new Date().getFullYear()));
   }
-  const atEnd = () => Boolean(d && ch && n === d.chapters.length - 1 && page.querySelector('.bk-done') && (isPages() ? spread === spreads - 1 : body.scrollTop >= body.scrollHeight - body.clientHeight - 8));
+  const atEnd = () => Boolean(d && ch && isLast() && page.querySelector('.bk-done') && (isPages() ? spread === spreads - 1 : body.scrollTop >= body.scrollHeight - body.clientHeight - 8));
 
   // The line at the bottom: tap it for minutes left in the chapter, % of the book, time left in the book or the page.
   function footText() {
     const pos = posNow();
-    if (n === d.chapters.length - 1 && pos >= 0.999) return T('The end');
+    if (isLast() && pos >= 0.999) return T('The end');
     const left = minutesLeft(words, pos, wpm);
     const chLeft = left < 1 ? T('Under a minute left in the chapter') : T('{0} min left in the chapter', left);
     const pageOf = isPages() ? T('Page {0} of {1}', spread + 1, spreads) : T('{0} % of the chapter', Math.round(pos * 100));
@@ -550,7 +557,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     if (!d || !ch || !words) return null;
     const s = sizes();
     const size = s[n] || 1;
-    const after = s.slice(n + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
+    const after = s.slice(n + 1, lastSection(d) + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
     return (after * (words / size)) / wpm;
   }
   // A picture with no words before the first named part: the cover.
@@ -725,12 +732,15 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     }
     let mode = 1, most = 0;
     for (const [r, n] of weight) if (n > most) { most = n; mode = r; }
-    if (!(total >= 400 && most >= total * 0.5 && Math.abs(mode - 1) > 0.06 && mode > 0.4 && mode < 2.5)) return;
+    // Front matter and notes some files set at 0.6em stay readable: never under 0.8 of the picked size.
+    const floor = () => { for (const p of page.querySelectorAll('p[style*="font-size"], p span[style*="font-size"]')) if (!p.closest('sup, sub, [data-ui]') && p.textContent.trim().length >= 12 && parseFloat(getComputedStyle(p).fontSize) < base * 0.79 && !/super|sub/.test(p.style.verticalAlign)) p.style.fontSize = `${Math.round(base * 0.8 / (parseFloat(getComputedStyle(p.parentElement).fontSize) || base) * 1000) / 1000}em`; };
+    if (!(total >= 400 && most >= total * 0.5 && Math.abs(mode - 1) > 0.06 && mode > 0.4 && mode < 2.5)) { floor(); return; }
     // one wrapper scales it all (headings and margins keep their proportions); the page's own measure is untouched
     const flow = h('div', { class: 'bk-flow' });
     flow.style.fontSize = `${(100 / mode).toFixed(2)}%`;
     flow.append(...[...page.childNodes].filter((x) => !(x.nodeType === 1 && x.hasAttribute('data-ui'))));
     page.prepend(flow);
+    floor();
   }
 
   // ---------- pages ----------
@@ -779,7 +789,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   }
   function turn(dir) {
     // a chapter that couldn't load (offline): turning still moves on to the chapters either side
-    if (!ch && retry && d) { if (dir < 0 && n > 0) go(n - 1, { end: true }); else if (dir > 0 && n < d.chapters.length - 1) go(n + 1, { walked: true }); return; }
+    if (!ch && retry && d) { if (dir < 0 && n > 0) go(n - 1, { end: true }); else if (dir > 0 && canNext()) go(n + 1, { walked: true }); return; }
     if (!ch || !d) return;
     hidePop(); touched();
     if (dir > 0) learnSpeed(1 / spreads);
@@ -788,14 +798,14 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     if (!isPages()) {
       // Scroll mode turns too: a screen at a time, and past either end into the next or last chapter.
       const max = body.scrollHeight - body.clientHeight;
-      if (dir > 0 && body.scrollTop >= max - 4) { if (n < d.chapters.length - 1) go(n + 1, { walked: true }); else if (atEnd()) markFinished(); return; }
+      if (dir > 0 && body.scrollTop >= max - 4) { if (canNext()) go(n + 1, { walked: true }); else if (atEnd()) markFinished(); return; }
       if (dir < 0 && body.scrollTop <= 4) { if (n > 0) go(n - 1, { end: true }); return; }
       body.scrollBy({ top: dir * (body.clientHeight - 80), behavior: still() ? 'auto' : 'smooth' });
       return;
     }
     const next = spread + dir;
     if (next < 0) { if (n > 0) go(n - 1, { end: true }); return; }
-    if (next >= spreads) { if (n < d.chapters.length - 1) go(n + 1, { walked: true }); else finishBook(); return; }
+    if (next >= spreads) { if (canNext()) go(n + 1, { walked: true }); else finishBook(); return; }
     spread = next;
     if (!tts.on) el.classList.add('bars-hidden');
     place();
@@ -1615,7 +1625,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       // Into the next chapter; a run of chapters with nothing to read (pictures, blank pages) stops it.
       if (!tts.list.length && ++tts.empty > 3) { ttsStop(); return; }
       if (tts.list.length) tts.empty = 0;
-      if (n < (d?.chapters.length || 0) - 1) { go(n + 1, { tts: true }); return; }
+      if (d && canNext()) { go(n + 1, { tts: true }); return; }
       ttsStop();
       return;
     }
@@ -1747,23 +1757,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     trimEnd(page);
     // (an empty last part, as some converted files end, is just the end screen: no "empty" note before it)
     if (!page.textContent.trim() && !page.querySelector('img') && n < d.chapters.length - 1) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
-    // Chapter numbers as headings ("8", "Chapter IV") open the chapter in Lilin's display face (books.css [data-num]).
-    // Roman numerals get the book's serif instead (data-num="roman"): a lone "I" in a heavy sans is just a bar, and a
-    // slash once the book sets it in italics (The Stranger, ebi 12-17).
-    for (const hd of page.querySelectorAll('h1, h2, h3')) if (/^\s*(?:chapter\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?\s*$/i.test(hd.textContent)) hd.dataset.num = /\d/.test(hd.textContent) ? '' : 'roman';
-    // A book that styles its own opening words (italics, small caps) keeps them: no small-caps first line on top.
-    for (const p of page.querySelectorAll(':is(h1, h2, h3) + p')) {
-      const first = [...p.childNodes].find((x) => x.nodeType !== 3 || x.nodeValue.trim());
-      if (first?.nodeType === 1 && (first.matches('em, i, b, strong, small') || /font-(style|variant|weight)/.test(first.getAttribute('style') || ''))) { p.dataset.ownOpen = ''; continue; }
-      // An opening word printed in capitals ("MOTHER died today.") reads as small caps with its first capital kept, so it
-      // matches the small-caps first line instead of standing a size taller than the rest of it. Same letters underneath
-      // (CSS lowercase + small caps), so search, highlights and read aloud see the book's own text.
-      const m = first?.nodeType === 3 && /^(\s*[“"‘'(]?\p{Lu})(\p{Lu}[\p{Lu}’'-]*(?:\s+\p{Lu}{2,}[\p{Lu}’'-]*)*)(?=[\s,.;:!?—–)”’]|$)/u.exec(first.nodeValue);
-      if (m && /\p{Ll}/u.test(p.textContent.slice(m[0].length, m[0].length + 200))) {
-        const rest = first.splitText(m[1].length); rest.splitText(m[2].length);
-        rest.replaceWith(h('span', { class: 'bk-capsopen' }, rest.nodeValue));
-      }
-    }
+    typeset(page); // chapter openers, first lines, drop caps, page margins (book-style.js)
     // A play set as a table (Standard Ebooks and others: speaker | speech, a blank speaker for stage directions) reads
     // like a printed script instead: the name above the speech, no grid. Data tables (short cells both sides) stay.
     for (const t of page.querySelectorAll('table')) {
@@ -1773,10 +1767,12 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       const avg = (a) => a.reduce((x, y) => x + y.length, 0) / a.length;
       if (who.every((x) => x.length <= 40) && avg(who) <= 20 && avg(said) >= 30) t.classList.add('bk-script');
     }
-    // A table used to lay out an equation or a figure (many empty cells): no grid lines
+    // A table used to lay out an equation or a figure (many empty cells), a list of one column or a page of links
+    // (the contents of older Gutenberg books): no grid lines
     for (const t of page.querySelectorAll('table:not(.bk-script)')) {
       const cells = [...t.querySelectorAll('td, th')];
       if (cells.length >= 4 && cells.filter((c) => !c.textContent.trim() && !c.querySelector('img, svg')).length >= cells.length * 0.25) t.classList.add('bk-plain');
+      else if (cells.length && ([...t.rows].every((r) => r.cells.length === 1) || cells.filter((c) => c.querySelector('a[data-href]')).length >= cells.length * 0.5)) t.classList.add('bk-plain');
     }
     // A picture inside a line of text (a formula, a symbol, a decorated letter) stays in the line; a picture on its
     // own is a centred block (books.css).
@@ -1812,7 +1808,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     fitHeadings();
     words = (page.textContent.match(/[\p{L}\p{N}]+/gu) || []).length;
     titleEl.lastChild.textContent = chapterLabelOf(chapterLabel());
-    const last = n === d.chapters.length - 1;
+    const last = isLast();
     const chapterNumber = chapterMap.bySection[n];
     // The end screen: Finished marks the book (if paging there hasn't already) and closes it.
     const doneBtn = () => h('button', { type: 'button', class: 'chip primary', onclick: () => { if (isPages()) spread = spreads - 1; if (!finishedNow && !d?.progress?.done) { finishedNow = true; save(true, { finished: true }); } else save(true); closeTopOverlay(); } }, svg('check'), T('Finished'));
@@ -1823,7 +1819,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     foot.replaceChildren(
       n > 0 ? h('button', { type: 'button', class: 'chip', onclick: () => go(n - 1, { end: true }) }, svg('prev'), T('Previous')) : h('span'),
       h('span', { class: 'bk-r-where' }, chapterNumber == null ? '' : T('{0} of {1}', chapterNumber, chapterMap.total)),
-      !last ? h('button', { type: 'button', class: 'chip primary', onclick: () => go(n + 1) }, T('Next chapter'), svg('next')) : h('span'));
+      canNext() ? h('button', { type: 'button', class: 'chip primary', onclick: () => go(n + 1) }, T('Next chapter'), svg('next')) : h('span'));
     renderMarks();
     el.classList.remove('bars-hidden');
     shownAt = Date.now();

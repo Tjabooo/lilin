@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { safeStyle, parseDecls } from '../public/book-style.js';
-import { cssClassMap, inlineClassStyles } from '../src/book-files.js';
+import { safeStyle, parseDecls, numberHead, numberStart, bareStart } from '../public/book-style.js';
+import { cssClassMap, inlineClassStyles, cleanLabel } from '../src/book-files.js';
 
 test('safeStyle keeps the book look the reader allows', () => {
   assert.equal(safeStyle(parseDecls('text-align: center; font-style: italic; color: red; position: fixed')), 'text-align: center; font-style: italic');
@@ -36,4 +36,52 @@ test('wide side margins and hanging indents are capped to the column, and the ca
 test('a formula picture keeps its size in ex and its baseline offset', () => {
   assert.equal(safeStyle(parseDecls('vertical-align: -0.188ex; width: 6.027ex; height: 2.075ex;')), 'vertical-align: -0.188ex; width: 6.027ex; height: 2.075ex');
   assert.equal(safeStyle(parseDecls('height: 300px; width: 40em')), '');
+});
+
+test('rules that depend on what an element sits in, and the plain look of a few small elements', () => {
+  const map = cssClassMap('@namespace h "http://www.w3.org/1999/xhtml"; .first { text-align: center } .poem p > span { padding-left: 1em; text-indent: -1em } p span.i1 { padding-left: 2em }'
+    + ' blockquote cite { text-align: right; font-size: 3em } i > i { font-style: normal } header { text-align: center; margin: 0 3em } h2 { text-align: center } .box h2 { font-size: 3em; font-style: italic } a { font-weight: bold } p + p { text-align: right } #x b { font-style: italic }');
+  // the rule after an @namespace line counts (it was swallowed: Harry Potter 4's centred front matter ran on as prose)
+  assert.equal(inlineClassStyles('<p class="first">x</p>', map), '<p style="text-align: center">x</p>');
+  assert.equal(inlineClassStyles('<div class="poem"><p><span>a</span><b><span>b</span></b></p></div><p><span>c</span></p>', map),
+    '<div><p><span style="padding-left: 1em; text-indent: -1em">a</span><b><span>b</span></b></p></div><p><span>c</span></p>');
+  assert.equal(inlineClassStyles('<p><span class="i1">a</span></p><h3><span class="i1">b</span></h3>', map), '<p><span style="padding-left: min(2em, 12%)">a</span></p><h3><span>b</span></h3>');
+  assert.equal(inlineClassStyles('<blockquote><p>q</p><cite>who</cite></blockquote><cite>w</cite><i>a <i>b</i></i>', map),
+    '<blockquote><p>q</p><cite style="text-align: right">who</cite></blockquote><cite>w</cite><i>a <i style="font-style: normal">b</i></i>');
+  // an element's own look: alignment only, never for headings, links or paragraphs; ids and siblings are skipped
+  assert.equal(inlineClassStyles('<header><h2>T</h2></header><p>a</p><p>b</p><b id="x">c</b>', map), '<header style="text-align: center"><h2>T</h2></header><p>a</p><p>b</p><b id="x">c</b>');
+  assert.equal(inlineClassStyles('<div class="box"><br><h2>T</h2></div><h2>U</h2>', map), '<div><br><h2 style="font-style: italic">T</h2></div><h2>U</h2>');
+});
+
+test('the old align attribute counts, a class can still overrule it', () => {
+  const map = cssClassMap('.r { text-align: right }');
+  assert.equal(inlineClassStyles('<p align="center">x</p><p align="right">y</p><p align="center" class="r">z</p><p align="justify">w</p><td align="center">t</td>', map),
+    '<p align="center" style="text-align: center">x</p><p align="right" style="text-align: right">y</p><p align="center" style="text-align: right">z</p><p align="justify">w</p><td align="center">t</td>');
+});
+
+test('contents labels lose a converter’s page rule and characters lost in a bad encoding', () => {
+  assert.equal(cleanLabel('@page { margin-bottom: 5.000000pt; margin-top: 5.000000pt; } The priest'), 'The priest');
+  assert.equal(cleanLabel('\uFFFD\uFFFD'), '');
+  assert.equal(cleanLabel(' Chapter  1 '), 'Chapter 1');
+});
+
+test('headings that are only a chapter number', () => {
+  for (const t of ['8', 'Chapter 12', '[ 3 ]', 'CHAPTER TWENTY-ONE', 'Part Two', 'Kapitel 3.']) assert.equal(numberHead(t)?.kind, '', t);
+  for (const t of ['IV.', '— I —', 'VOLUME III', 'Chapitre II']) assert.equal(numberHead(t)?.kind, 'roman', t);
+  for (const t of ['Seven', 'Chapter Nine: The Midnight Duel', '1984 and after', 'ACT I', '']) assert.equal(numberHead(t), null, t);
+  assert.equal(numberHead('Chapter 12').label, true);
+  assert.equal(numberHead('12').label, false);
+});
+
+test('a chapter number at the start of a longer heading', () => {
+  assert.equal('CHAPTER 1. Loomings.'.slice(numberStart('CHAPTER 1. Loomings.')), 'Loomings.');
+  assert.equal('Chapter I: An Unexpected Party'.slice(numberStart('Chapter I: An Unexpected Party')), 'An Unexpected Party');
+  assert.equal('BOOK I. INSCRIPTIONS'.slice(numberStart('BOOK I. INSCRIPTIONS')), 'INSCRIPTIONS');
+  for (const t of ['Chapter 1', 'CHAPTER I.', 'Part of the World', 'Partisan: a life', '1984', 'Chapter 3 of the story']) assert.equal(numberStart(t), 0, t);
+});
+
+test('a bare number at the start of a chapter\'s heading is told from its name', () => {
+  assert.equal("1. Nabokov's Puppet Show".slice(bareStart("1. Nabokov's Puppet Show")), "Nabokov's Puppet Show");
+  assert.equal('IV. Laying Plans'.slice(bareStart('IV. Laying Plans')), 'Laying Plans');
+  for (const t of ['1984', '1.', 'I. ', 'I am Legend', '3.5 metres', 'Dr. No']) assert.equal(bareStart(t), 0, t);
 });

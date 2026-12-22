@@ -457,19 +457,25 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page p { margin: 0 0 .9em; }
 .bk-page h1, .bk-page h2, .bk-page h3, .bk-page h4, .bk-page h5, .bk-page h6 { margin: 1.6em 0 .8em; line-height: 1.25; text-align: center; font-weight: 700; text-wrap: balance; }
 .bk-page h1 { font-size: 1.6em; } .bk-page h2 { font-size: 1.35em; } .bk-page h3 { font-size: 1.15em; } .bk-page h4, .bk-page h5, .bk-page h6 { font-size: 1em; }
-.bk-page :is(h1, h2, h3):first-child { margin-top: .4em; }
+.bk-page [data-top] { margin-top: .4em; }
 .bk-page img { display: block; max-width: 100%; height: auto; margin: 1em auto; border-radius: 3px; }
 .bk-reader:is([data-theme="dark"], [data-theme="black"], [data-theme="lilin"]) .bk-page img[data-ink="dark"] { filter: invert(.88) hue-rotate(180deg); }
 .bk-page :is(h1, h2, h3, h4) { overflow-wrap: normal; hyphens: manual; -webkit-hyphens: manual; } /* fitHeadings in book-reader.js */
 .bk-page pre[data-verse] { font-family: inherit; font-size: inherit; line-height: inherit; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; background: none; padding: 0; margin: .9em 0 .9em .4em; tab-size: 4; }
 .bk-page [data-lines] > :is(span, a) { display: block; padding-left: 1.5em; text-indent: -1.5em; }
-.bk-page [data-lines] br { display: none; }
+.bk-page [data-lines] > br, .bk-page [data-lines] [data-who] + br { display: none; }
 .bk-page [data-lines] > [data-blank] { height: .9em; }
 .bk-page pre[data-lines] > span { white-space: pre-wrap; }
 .bk-page img[data-missing] { display: none; } /* in the file's list but not in the file (book-reader.js) */
 .bk-page img[data-inline] { display: inline; margin: 0 .05em; border-radius: 0; vertical-align: middle; }
 .bk-page a[href], .bk-page a[data-href] { color: var(--bk-accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
-.bk-page blockquote { margin: 1em 0; padding: 0 0 0 1em; border-left: 3px solid var(--bk-line); color: var(--bk-dim); }
+/* a quotation or a letter: set in and a touch smaller, as on a printed page, in the text's own colour */
+.bk-page blockquote { margin: 1em 0; padding: 0 .6em 0 1.4em; font-size: .96em; }
+.bk-page blockquote blockquote { font-size: 1em; }
+.bk-page blockquote[style*="margin-left"] { padding-left: 0; }
+.bk-page blockquote[data-bulk] { margin: 0; padding: 0; font-size: 1em; } /* a whole chapter of journals or letters (book-style.js) */
+.bk-page blockquote > :first-child { margin-top: 0; }
+.bk-page blockquote > :last-child { margin-bottom: 0; }
 .bk-page hr { margin: 2em auto; width: 30%; border: 0; border-top: 1px solid var(--bk-line); }
 .bk-page pre, .bk-page code { font-size: .85em; white-space: pre-wrap; }
 .bk-page table { border-collapse: collapse; margin: 1em 0; max-width: 100%; font-size: .9em; }
@@ -690,7 +696,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-reader[data-mode="pages"] .bk-page { position: relative; max-width: none; margin: 0; padding: 0; column-fill: auto; will-change: transform; }
 .bk-reader[data-mode="pages"] .bk-page img { width: auto; max-width: 100%; max-height: calc(var(--bk-ph, 80vh) - 1.5em); object-fit: contain; break-inside: avoid; }
 .bk-reader[data-mode="pages"] .bk-page :is(h1, h2, h3, h4) { break-after: avoid; }
-.bk-reader[data-mode="pages"] .bk-page > :first-child, .bk-reader[data-mode="pages"] .bk-page > :first-child :is(h1, h2, h3):first-child { margin-top: 0; }
+.bk-reader[data-mode="pages"] .bk-page > :first-child, .bk-reader[data-mode="pages"] .bk-page [data-top] { margin-top: 0; }
 .bk-reader[data-mode="pages"] .bk-page figure { break-inside: avoid; }
 /* tables and preformatted verse can run longer than a page: they split between rows / lines rather than leaving a blank page */
 .bk-reader[data-mode="pages"] .bk-page tr { break-inside: avoid; }
@@ -1250,6 +1256,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
    starts in a right-to-left script finds its own direction too. */
 .bk-page:is(:lang(he), :lang(iw), :lang(ar), :lang(fa), :lang(ur), :lang(yi), :lang(ps), :lang(syr), :lang(dv)) :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption, td, th, div, ul, ol) { direction: rtl; }
 .bk-page :is(p, h1, h2, h3, h4, h5, h6, li, dd, dt, figcaption) { unicode-bidi: plaintext; }
+.bk-page:is(:lang(he), :lang(iw), :lang(ar), :lang(fa), :lang(ur), :lang(yi), :lang(ps), :lang(syr), :lang(dv)) :is(p, h1, h2, h3, h4, h5, h6, li, td, dd, dt)[data-ltr] { direction: ltr; }
 .bk-reader[data-para="indent"] .bk-page p { margin: 0; }
 .bk-reader[data-para="indent"] .bk-page p + p:not([style*="text-align"]) { text-indent: 1.5em; }
 .bk-reader[data-para="indent"] .bk-page p + :is(div, blockquote, ul, ol, table, figure, pre) { margin-top: .9em; }
@@ -1262,20 +1269,49 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* chapter openers: room above, the number in Lilin's display face, the first line in small caps */
 .bk-page [data-num] { margin: 1.6em 0 1.1em; padding-top: 6vh; font: 800 2.2em/1 var(--display); letter-spacing: .02em; color: var(--bk-accent); text-align: center; }
 /* the book's own <i>/<b> inside a number heading would slant the display face into a slash */
-.bk-page [data-num] :is(i, em, b, strong) { font: inherit; }
+.bk-page [data-num] :is(i, em, b, strong, span, a, small) { font: inherit; letter-spacing: inherit; }
+.bk-page [data-num][data-label] { font-size: 1.75em; }
+/* a number over the chapter's name ("CHAPTER I." / "Down the Rabbit-Hole"): a small line over a big one */
+.bk-page [data-num][data-kicker] { margin-bottom: .55em; }
+.bk-page [data-num][data-label][data-kicker] { margin-bottom: 1em; font: 700 .82em/1.3 var(--display); letter-spacing: .16em; text-indent: .16em; text-transform: uppercase; }
+.bk-page [data-title] { margin: 0 0 1.5em; font-size: 1.45em; line-height: 1.22; letter-spacing: 0; font-weight: 700; color: inherit; }
+/* a heading that links back to the contents is still a heading */
+.bk-page :is(h1, h2, h3, h4, h5, h6) :is(a[href], a[data-href]):not([data-epub-type]) { color: inherit; text-decoration: none; }
+.bk-page .bk-over { display: block; margin-bottom: 1.1em; font: 700 .565em/1.3 var(--display); letter-spacing: .16em; text-indent: .16em; text-transform: uppercase; color: var(--bk-accent); }
+.bk-page .bk-over.is-num { margin-bottom: .45em; font-size: 1em; font-weight: 800; letter-spacing: .02em; text-indent: 0; }
+/* numbered pieces inside a chapter (quatrains, scenes): a quiet number close to its text */
+.bk-page [data-num][data-small] { margin: 1.5em 0 .5em; padding-top: 0; font-size: 1.25em; }
+.bk-page [data-num][data-small][data-top] { margin-top: .4em; }
+/* a page that is only a part's name */
+.bk-page [data-solo] { padding-top: 24vh; }
+.bk-page [data-cap] { font: inherit; }
+.bk-page [data-marked] { list-style: none; padding-left: 0; }
+.bk-page [data-marked] > li { margin-bottom: .3em; padding-left: 1.2em; text-indent: -1.2em; }
+.bk-reader .bk-page p[data-end] { margin-top: 2em; text-align: center; text-indent: 0 !important; letter-spacing: .1em; }
+.bk-page [data-backlink] a { color: inherit; text-decoration: none; }
 .bk-page [data-num="roman"] { font-family: "Literata", "Iowan Old Style", Palatino, Georgia, serif; font-weight: 600; letter-spacing: .06em; }
 .bk-page .bk-capsopen { text-transform: lowercase; font-variant-caps: small-caps; }
 .bk-reader[data-mode="pages"] .bk-page > [data-num]:first-child, .bk-reader[data-mode="pages"] .bk-page > .bk-flow:first-child > [data-num]:first-child { margin-top: 0; }
-.bk-page :is([data-num], :is(h1, h2, h3):first-child, :is(h1, h2):first-child + h3) + p:not([data-own-open])::first-line { font-variant-caps: small-caps; letter-spacing: .03em; }
+.bk-page p[data-first]:not([data-own-open])::first-line { font-variant-caps: small-caps; letter-spacing: .03em; }
 /* a chapter's name under its number ("CHAPTER ONE" / "THE BOY WHO LIVED", book-clean.js): one title in two lines */
-.bk-page :is(h1, h2):has(+ h3) { margin-bottom: .3em; }
-.bk-page :is(h1, h2) + h3 { margin-top: 0; font-size: 1em; font-weight: 600; letter-spacing: .06em; color: var(--bk-dim); }
-.bk-page :is(h1, h2, h3, h4, hr) + p { text-indent: 0 !important; }
+.bk-page :is(h1, h2):not([data-num]):has(+ h3) { margin-bottom: .3em; }
+.bk-page :is(h1, h2):not([data-num]) + h3:not([data-num], [data-title]) { margin-top: 0; font-size: 1em; font-weight: 600; letter-spacing: .06em; color: var(--bk-dim); }
+.bk-page :is(h1, h2, h3, h4, hr) + p:not([style*="text-indent"]), .bk-page p[data-first] { text-indent: 0 !important; }
 /* lines inside a centred block (a theorem's heading, a title page) aren't indented either */
-.bk-page :is(div, blockquote, section)[style*="text-align: center"] p { text-indent: 0 !important; }
+.bk-page :is(div, blockquote, section)[style*="text-align: center"] p:not([style*="text-indent"]) { text-indent: 0 !important; }
 /* a centred line standing in for a heading (older imports), a right-set dateline in a letter, or a blank line between
    sections: the next paragraph starts flush too */
-.bk-page :is(p[style*="text-align: center"], p[style*="text-align:center"], p[style*="text-align: right"], p[style*="text-align:right"], p[data-gap]) + p:not([style*="text-align"]) { text-indent: 0 !important; }
+.bk-page :is(p[style*="text-align: center"], p[style*="text-align:center"], p[style*="text-align: right"], p[style*="text-align:right"], p[data-gap], p[data-pic]) + p:not([style*="text-align"], [style*="text-indent"]) { text-indent: 0 !important; }
+/* air where the text steps into and out of a set-off line (an epigraph's source, a centred notice, an inset letter) */
+.bk-reader[data-para="indent"] .bk-page :is(p[style*="text-align: center"], p[style*="text-align: right"]) + p:not([style*="text-align"], [data-gap]),
+.bk-reader[data-para="indent"] .bk-page p:not([style*="text-align"], [data-gap]) + p[style*="text-align: center"],
+.bk-reader[data-para="indent"] .bk-page p[style*="margin-left"] + p:not([style*="margin-left"], [style*="text-align"], [data-gap]),
+.bk-reader[data-para="indent"] .bk-page p:not([style*="margin-left"], [data-gap]) + p[style*="margin-left"] { margin-top: .7em; }
+.bk-page p[style*="margin-left"] + p:not([style*="margin-left"], [style*="text-align"], [style*="text-indent"]), .bk-page p:not([style*="margin-left"]) + p[style*="margin-left"]:not([style*="text-indent"]) { text-indent: 0; }
+/* a play in paragraphs ("NORA." and her words under it, book-clean.js marks both): the name small above the speech */
+.bk-reader .bk-page p[data-speech] { margin-top: .75em; text-indent: 0 !important; }
+.bk-page [data-who] { display: block; font-variant-caps: all-small-caps; letter-spacing: .04em; font-size: .95em; color: var(--bk-accent); break-after: avoid; }
+.bk-page [data-who] + br { display: none; }
 
 /* brightness: a dim over everything, apart from warm light */
 .bk-dim { position: absolute; inset: 0; z-index: 81; pointer-events: none; background: #000; opacity: 0; transition: opacity .2s; }
