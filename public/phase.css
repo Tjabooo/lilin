@@ -2682,3 +2682,33 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 :root #picker:has(.del-confirm) .del-name::before { background: var(--alert); }
 /* stars: no boxes, just the stars */
 :root #picker .compose-star { background: none !important; background-image: none !important; clip-path: none !important; box-shadow: none !important; }
+
+/* ---------- a comic being saved (ebi 12-22: "more eva themed"): the button is an entry plug filling with LCL, page by
+   page, and an AT Field pulses out of the red core (tap it to stop). manga.css has the plain version for other skins ---------- */
+.mg-save-fill { --lcl: #f08a24; inset: 0; width: auto; overflow: hidden; background: none; border: 0; }
+.mg-save-fill::before, .mg-save-fill::after {
+  content: ""; position: absolute; top: 0; left: 0; width: calc(100% + 60px); height: calc(100% + 4px); background: var(--lcl);
+  translate: 0 calc(88% - .88 * var(--mg-save, 0%)); transition: translate .9s var(--ease-out, ease-out);
+  -webkit-mask: var(--lcl-wave) 0 0 / 60px 6px repeat-x, linear-gradient(#000 0 0) 0 5.5px / 100% 100% no-repeat;
+  mask: var(--lcl-wave) 0 0 / 60px 6px repeat-x, linear-gradient(#000 0 0) 0 5.5px / 100% 100% no-repeat;
+  --lcl-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='6' preserveAspectRatio='none' viewBox='0 0 60 6'%3E%3Cpath d='M0 3C10 -1 20 -1 30 3S50 7 60 3V6H0Z'/%3E%3C/svg%3E");
+}
+.mg-save-fill::before { opacity: .3; margin-top: -3px; animation: lcl-drift 3.7s linear infinite reverse; }
+.mg-save-fill::after { opacity: .42; animation: lcl-drift 2.3s linear infinite; }
+@keyframes lcl-drift { to { transform: translateX(-60px); } }
+.mg-save-spin, .mg-save-spin.stop { --core: 4px; color: color-mix(in srgb, #ffb35c 70%, var(--text)); background: linear-gradient(#e5383b, #e5383b) center / var(--core) var(--core) no-repeat; }
+.mg-save-spin.stop { --core: 7px; }
+.mg-save-spin::before, .mg-save-spin.stop::after, .mg-save-spin::after {
+  content: ""; position: absolute; inset: 0; border: 0; border-radius: 0; background: currentColor;
+  -webkit-mask: var(--at) center / 100% 100% no-repeat; mask: var(--at) center / 100% 100% no-repeat;
+  --at: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.5 1h9L23 7.5v9L16.5 23h-9L1 16.5v-9Z' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
+  animation: at-pulse 1.8s cubic-bezier(.2, .6, .4, 1) infinite;
+}
+.mg-save-spin::after, .mg-save-spin.stop::after { animation-delay: -.9s; }
+@keyframes at-pulse { from { transform: scale(.3); opacity: 0; } 25% { opacity: 1; } 70% { opacity: .75; } to { transform: scale(1.12); opacity: 0; } }
+.mg-save-count { color: var(--text); }
+@media (prefers-reduced-motion: reduce) {
+  .mg-save-fill::before, .mg-save-fill::after { animation: none; transition: none; }
+  .mg-save-spin::before { animation: mg-save-pulse 1.8s ease-in-out infinite; }
+  .mg-save-spin::after, .mg-save-spin.stop::after { animation: none; transform: scale(.62); }
+}
