@@ -10,11 +10,11 @@ const NO_HEVC = 'lilin:offline:nohevc'; // kept.html sets it when a saved HEVC c
 const KBPS = { small: 1000, standard: 2320, hevc: 3160, full: 5160 }, CODEC = { small: 'H.264', standard: 'H.264', hevc: 'HEVC', full: 'H.264' };
 
 const EN = {
-  fold: 'Save it as a file instead', best: 'The sharpest picture', asFile: 'As a file', whenReady: 'Save in Lilin when it’s ready', onDevice: 'On this device', removeOf: (t) => `Remove ${t} from this device`,
+  fold: 'Save it as a file instead', best: 'The sharpest picture', whenReady: 'Save in Lilin when it’s ready', onDevice: 'On this device', removeOf: (t) => `Remove ${t} from this device`,
   bar: (n) => (n === 1 ? 'No connection. 1 video is saved on this device.' : `No connection. ${n} videos are saved on this device.`),
   waitHint: 'The server downloads it first, which can take minutes or hours. You can close Lilin: with notifications on, you’ll hear when it’s ready. Then open Lilin on Wi-Fi so it can save. It’s on your phone once it says Watch.',
   file: 'For your phone’s own player or VLC. It won’t be in Lilin.',
-  list: 'Tap Save in Lilin to watch it in airplane mode, and keep Lilin open until it says Watch. “As a file” is for your phone’s own player.',
+  list: 'Tap Save in Lilin to watch it in airplane mode, and keep Lilin open until it says Watch. The menu next to it has the rest.',
   stay: 'Still saving. Keep Lilin open and the screen on until it says Watch.', stayList: 'Saving now. Keep Lilin open and the screen on until it says Watch. If you leave, it pauses: come back here and go on.',
   nSaved: (n) => `${n} on this device`, nReady: (n) => `${n} ready to save`, none: 'Films and episodes for when you have no internet',
   season: (n) => `Save in Lilin · ${n} ${n === 1 ? 'episode' : 'episodes'}`,
@@ -22,7 +22,7 @@ const EN = {
   title: 'Saved inside Lilin, so it plays in airplane mode.', beta: 'Beta',
   makeHint: 'The server makes your copy first, then it saves by itself. Keep Lilin open until it says Watch.',
   makingHint: 'Keep Lilin open and it saves by itself when the copy is made. If you close it, open Lilin again later and tap Save.',
-  savingNow: 'Saving in Lilin', saveShort: 'Save in Lilin', goShort: (p) => `Go on saving · ${p}%`, watchShort: 'Watch', savedTitle: 'Saved in Lilin on this device',
+  savingNow: 'Saving in Lilin', saveShort: 'Save in Lilin', goShort: (p) => `Go on saving · ${p}%`, watchShort: 'Watch', savedTitle: 'Saved in Lilin on this device', savedShort: 'Saved in Lilin',
   offer: (t) => `${t} is ready to save in Lilin.`, offerMore: (n) => `${n} videos are ready to save in Lilin.`, offerGo: (t) => `${t} isn’t fully saved yet.`, offerSave: 'Save', offerOn: 'Go on',
   iosTab: 'You’re in Safari, and what you save here isn’t in the Lilin app on your Home Screen. Open Lilin from there and save it there instead.',
   saveHint: 'Keep Lilin open and the screen on until it says Watch. If it’s interrupted, it goes on from where it was.',
@@ -37,11 +37,11 @@ const EN = {
     busy: 'It’s already being saved in another Lilin window.', unsupported: 'This browser can’t keep videos (a private window can’t either).', write: 'Couldn’t write to this device.' },
 };
 const SV = {
-  fold: 'Spara som en fil i stället', best: 'Den skarpaste bilden', asFile: 'Som en fil', whenReady: 'Spara i Lilin när den är klar', onDevice: 'På den här enheten', removeOf: (t) => `Ta bort ${t} från den här enheten`,
+  fold: 'Spara som en fil i stället', best: 'Den skarpaste bilden', whenReady: 'Spara i Lilin när den är klar', onDevice: 'På den här enheten', removeOf: (t) => `Ta bort ${t} från den här enheten`,
   bar: (n) => (n === 1 ? 'Ingen anslutning. 1 video är sparad på enheten.' : `Ingen anslutning. ${n} videor är sparade på enheten.`),
   waitHint: 'Servern laddar ner den först, vilket kan ta minuter eller timmar. Du kan stänga Lilin: med aviseringar på får du veta när den är klar. Öppna sedan Lilin på wifi så att den kan sparas. Den finns på telefonen när det står Titta.',
   file: 'För telefonens egen spelare eller VLC. Den hamnar inte i Lilin.',
-  list: 'Tryck på Spara i Lilin för att titta i flygplansläge, och ha Lilin öppet tills det står Titta. ”Som en fil” är för telefonens egen spelare.',
+  list: 'Tryck på Spara i Lilin för att titta i flygplansläge, och ha Lilin öppet tills det står Titta. Resten finns i menyn bredvid.',
   stay: 'Sparar fortfarande. Ha Lilin öppet och skärmen på tills det står Titta.', stayList: 'Sparar nu. Ha Lilin öppet och skärmen på tills det står Titta. Lämnar du Lilin pausas det: kom tillbaka hit och fortsätt.',
   nSaved: (n) => `${n} på den här enheten`, nReady: (n) => `${n} ${n === 1 ? 'klar' : 'klara'} att spara`, none: 'Filmer och avsnitt för när du inte har internet',
   season: (n) => `Spara i Lilin · ${n} avsnitt`,
@@ -49,7 +49,7 @@ const SV = {
   title: 'Sparas inne i Lilin, så den spelar i flygplansläge.', beta: 'Beta',
   makeHint: 'Servern gör din kopia först, sedan sparas den av sig själv. Ha Lilin öppet tills det står Titta.',
   makingHint: 'Ha Lilin öppet så sparas den av sig själv när kopian är klar. Stänger du Lilin öppnar du det igen senare och trycker på Spara.',
-  savingNow: 'Sparar i Lilin', saveShort: 'Spara i Lilin', goShort: (p) => `Fortsätt spara · ${p} %`, watchShort: 'Titta', savedTitle: 'Sparat i Lilin på den här enheten',
+  savingNow: 'Sparar i Lilin', saveShort: 'Spara i Lilin', goShort: (p) => `Fortsätt spara · ${p} %`, watchShort: 'Titta', savedTitle: 'Sparat i Lilin på den här enheten', savedShort: 'Sparat i Lilin',
   offer: (t) => `${t} är klar att spara i Lilin.`, offerMore: (n) => `${n} videor är klara att spara i Lilin.`, offerGo: (t) => `${t} är inte helt sparad än.`, offerSave: 'Spara', offerOn: 'Fortsätt',
   iosTab: 'Du är i Safari, och det du sparar här finns inte i Lilin-appen på hemskärmen. Öppna Lilin därifrån och spara den där i stället.',
   saveHint: 'Ha Lilin öppet och skärmen på tills det står Titta. Blir det avbrott fortsätter den där den var.',
@@ -316,7 +316,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     if (!on() || item.state === 'failed') return '';
     if (asked.has(requestKey(item))) return queue.has(item.key) ? turn(item.key) : L().later;
     const entry = all()[item.key];
-    return entry?.done ? L().savedTitle : live.has(item.key) ? L().savingNow : '';
+    return entry?.done ? L().savedShort : live.has(item.key) ? L().savingNow : '';
   };
   const pause = (key) => { patch(key, { paused: true }); getWorker().postMessage({ cmd: 'stop', key }); };
 

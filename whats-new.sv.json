@@ -47,6 +47,10 @@
       "Films already on Lilin go to your phone or TV": {
         "title": "Filmer som redan finns på Lilin kan till telefonen eller TV:n",
         "text": "En film som någon annan har lagt in på Lilin har nu Till telefonen i ⋯-menyn och Spela på TV bredvid Spela, precis som filmerna i ditt eget bibliotek."
+      },
+      "Tidier offline downloads": {
+        "title": "Prydligare offlinenedladdningar",
+        "text": "Alla sparade filmer och avsnitt har nu samma rad: Titta, och en ⋯-meny för resten. Ladda ner i Safari, för de storlekar som finns som fil, ligger nu i den menyn."
       }
     }
   },

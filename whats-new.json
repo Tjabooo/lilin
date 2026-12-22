@@ -121,6 +121,11 @@
       "kind": "fix",
       "title": "Films already on Lilin go to your phone or TV",
       "text": "A film someone else brought to Lilin now has To phone in its ⋯ menu and Play on TV beside Play, the same as films in your own library."
+    },
+    {
+      "kind": "fix",
+      "title": "Tidier offline downloads",
+      "text": "Every saved film and episode now has the same row: Watch, and a ⋯ menu for the rest. Downloading in Safari, for the sizes that have a file version, moved into that menu."
     }
   ]
 },

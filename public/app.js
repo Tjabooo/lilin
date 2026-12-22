@@ -820,11 +820,11 @@ function rowMenu(label, items) {
   // The summary is a 44 px tap area; the visible ⋯ is the span inside it (ebi 12-17: every ⋯ the same).
   const summary = h('summary', { class: 'hit44 row-more-hit', 'aria-label': label, title: label }, h('span', { class: 'row-more-btn', 'aria-hidden': 'true' }, icon('more')));
   const menu = h('details', { class: 'row-more' }, summary, h('div', { class: 'row-menu' },
-    items.filter(Boolean).map(([ic, text, run, cls]) => h('button', { type: 'button', class: `row-menu-item ${cls || ''}`.trim(), onclick: (e) => {
+    items.filter(Boolean).map(([ic, text, run, cls, link]) => h(link ? 'a' : 'button', { ...(link || { type: 'button' }), class: `row-menu-item ${cls || ''}`.trim(), onclick: (e) => {
       e.stopPropagation();
       menu.open = false;
-      run(summary);
-    } }, ic, h('span', {}, text)))));
+      run?.(summary);
+    } }, ic, h('span', {}, text))))); // link: the attributes of a real link (a download, Safari's own scheme)
   menu.addEventListener('toggle', () => {
     if (!menu.open) return;
     // Opens upward when there's no room below (a short title page, the last row of a list).
@@ -892,6 +892,17 @@ function travelLink(url, label = T('Download'), saveUrl = null, cls = 'chip trav
     h('button', { type: 'button', class: 'chip', onclick: async () => {
       try { await navigator.clipboard.writeText(full); toast(T('Link copied. Paste it in Safari to download.')); } catch { toast(full); }
     } }, T('Copy link')));
+}
+// The same as ⋯ menu items, for a copy whose main button is Save in Lilin or Watch (ebi 2026-12-22: "ugly", "why only on
+// Candy": a big Download in Safari next to Watch, and only on the sizes that also come as a loose file).
+function travelFileItems(item) {
+  if (!item.url || item.quality === 'hevc') return []; // the HEVC copy only plays inside Lilin
+  if (!iosHomeScreen() || !item.saveUrl) return [[icon('download'), T('Save as a file'), savedWhere, '', { href: item.url, download: '' }]];
+  const full = new URL(item.saveUrl, location.origin).href;
+  return [[icon('download'), T('Download in Safari'), null, '', { href: `x-safari-${full}` }],
+    [icon('copy'), T('Copy link'), async () => {
+      try { await navigator.clipboard.writeText(full); toast(T('Link copied. Paste it in Safari to download.')); } catch { toast(full); }
+    }]];
 }
 // Where the file ends up (people downloaded a copy and couldn't find it, or couldn't play it from Files).
 function savedWhere() {
@@ -1247,7 +1258,14 @@ async function retryWait(item) {
 function travelRows(items, redraw) {
   return items.map((item) => {
     const save = keep.row(item), local = keep.status(item);
-    return h('li', { class: 'row travel-row' },
+    const remove = async (btn) => {
+      btn.disabled = true;
+      try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; keep.forget(keep.requestKey(item)); } catch (err) { toast(err.message); }
+      redraw();
+      if (state.view === 'library') renderLibrary();
+    };
+    const removeLabel = T('Remove {0} ({1}) from your phone list', item.title, item.label);
+    return h('li', { class: `row travel-row${save ? ' is-keep' : ''}` },
       h('div', { class: 'row-text' },
         h('div', { class: 'row-title' }, item.title),
         h('div', { class: `row-meta${item.state === 'failed' ? ' is-error' : ''}` }, [item.label && T(item.label), item.dub && T('Dub'), sizeWords(item, fmtBytes), (!local || item.kind === 'wait') && stateWords(item), local,
@@ -1267,14 +1285,12 @@ function travelRows(items, redraw) {
           redraw();
         } }, T('Try again')),
         save,
-        item.url && !(save && item.quality === 'hevc') && travelLink(item.url, save ? keep.words().asFile : undefined, item.saveUrl),
-        item.url && travelQrButton(item, () => openTravelList()),
-        h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove'), 'aria-label': T('Remove {0} ({1}) from your phone list', item.title, item.label), onclick: async (e) => {
-          e.currentTarget.disabled = true;
-          try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; keep.forget(keep.requestKey(item)); } catch (err) { toast(err.message); }
-          redraw();
-          if (state.view === 'library') renderLibrary();
-        } }, icon('trash'))));
+        !save && item.url && travelLink(item.url, undefined, item.saveUrl),
+        !save && item.url && travelQrButton(item, () => openTravelList()),
+        save ? rowMenu(T('More for {0}', item.title), [...travelFileItems(item),
+          item.url && !touchDevice() && item.key && [icon('phone'), T('To my phone'), () => travelQr(item, () => openTravelList())],
+          [icon('trash'), T('Remove from list'), remove, 'is-danger']])
+          : h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove'), 'aria-label': removeLabel, onclick: (e) => remove(e.currentTarget) }, icon('trash'))));
   });
 }
 // Everything you asked for, with Download buttons as copies finish: a sheet over what you're doing (openTravelList),
