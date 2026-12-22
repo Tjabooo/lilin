@@ -5108,4 +5108,12 @@ export default {
   "When something can’t play yet, Lilin can wait for it: it looks again on its own, downloads it the moment a good copy is out and sends you a notification. Press “Get it when it’s out” on the title.": "När något inte kan spelas än kan Lilin vänta på det: den kollar igen av sig själv, laddar ner det så fort en bra kopia finns och skickar en avisering. Tryck på ”Hämta när den kommer ut” på titeln.",
   "You’re not waiting for anything.": "Du väntar inte på något.",
   "Waiting for": "Väntar på",
+  "Next look": "Nästa koll",
+  "Signals": "Signaler",
+  "Field open": "Fältet öppet",
+  "Locked on": "Låst på mål",
+  "Scanning": "Söker",
+  "No signal": "Ingen signal",
+  "Coming": "På väg",
+  "Here": "Här",
 };

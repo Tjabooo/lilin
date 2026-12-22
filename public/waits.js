@@ -9,6 +9,7 @@
 //
 // waitWords() and waitLine() are pure (tests/waits-ui.test.mjs); createWaits() keeps the person's waits and draws.
 import { T, locale } from './i18n.js';
+import { createField } from './wait-field.js'; // the AT Field on You → Waiting for
 
 const isIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const dateOf = (iso) => new Date(`${iso}T12:00:00`);
@@ -241,22 +242,29 @@ export function createWaits({ h, icon, api, jsonPost, toast, me, canWait, openTi
   }
   const waitingFor = (target) => Boolean(mineFor(target));
 
-  // You → Waiting for.
+  // You → Waiting for: the field (wait-field.js) on top, then the same waits as a list.
   function page() {
-    const root = h('div', { class: 'wt-page' });
+    const body = h('div', { class: 'wt-body' });
+    const field = createField({ h, onPick: (w) => {
+      const row = [...body.querySelectorAll('.wt-item')].find((el) => el.dataset.wait === String(w.id));
+      if (!row) return;
+      row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      row.classList.remove('is-picked'); void row.offsetWidth; row.classList.add('is-picked');
+    } });
+    const root = h('div', { class: 'wt-page' }, field.root, body);
     const draw = () => {
       const mine = view.mine;
-      if (mine == null) { root.replaceChildren(h('p', { class: 'set-hint' }, T('Loading…'))); return; }
+      field.set(mine);
+      if (mine == null) { body.replaceChildren(h('p', { class: 'set-hint' }, T('Loading…'))); return; }
       const intro = h('p', { class: 'set-hint wt-intro' }, T('When something can’t play yet, Lilin can wait for it: it looks again on its own, downloads it the moment a good copy is out and sends you a notification. Press “Get it when it’s out” on the title.'));
       const order = { coming: 0, waiting: 1, here: 2, 'gave-up': 3 };
       const sorted = (list) => [...list].sort((a, b) => order[a.state] - order[b.state] || (a.nextCheck || Infinity) - (b.nextCheck || Infinity));
       const section = (title, list, others = false) => list.length > 0 && h('section', { class: 'set-group wt-group' },
         title && h('h3', { class: 'set-head' }, title),
         h('ul', { class: 'wt-list' }, sorted(list).map((w) => item(w, others))));
-      const parts = [intro,
-        mine.length ? section(null, mine) : h('div', { class: 'wt-empty' }, mark('no-seeders', null), h('p', { class: 'set-hint' }, T('You’re not waiting for anything.')))];
+      const parts = [mine.length ? section(null, mine) : h('p', { class: 'wt-none' }, T('You’re not waiting for anything.')), intro];
       if (view.everyone?.length) parts.push(section(T('Everyone else’s'), view.everyone, true));
-      root.replaceChildren(...parts.filter(Boolean));
+      body.replaceChildren(...parts.filter(Boolean));
     };
     root._update = draw;
     draw();
@@ -268,7 +276,7 @@ export function createWaits({ h, icon, api, jsonPost, toast, me, canWait, openTi
     const what = whatOf(w);
     const open = (e) => openTitle({ type: w.type, id: w.tmdbId, title: w.title, year: w.year, poster: w.poster, backdrop: w.backdrop }, e.currentTarget, w);
     const art = w.poster ? h('img', { class: 'wt-poster', src: w.poster, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'wt-poster', 'aria-hidden': 'true' });
-    return h('li', { class: `wt-item is-${w.state}` },
+    return h('li', { class: `wt-item is-${w.state}`, 'data-wait': w.id },
       h('button', { type: 'button', class: 'wt-open', onclick: open, 'aria-label': T('Open {0}', w.title) }, art, mark(w.reason, w.date, w.state)),
       h('div', { class: 'wt-text' },
         h('p', { class: 'wt-head' }, h('span', { class: 'wt-title' }, w.title), what && h('span', { class: 'wt-what' }, what)),
