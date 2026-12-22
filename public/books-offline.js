@@ -234,9 +234,9 @@ export function createOffline(env = globalThis) {
   }
   // Your place, for when it can't be sent. base: the server's place as this device last knew it.
   // A Finished that hasn't been sent yet stays with it when you page back afterwards.
-  const keepPlace = (id, p, base = null) => write(UNSENT + id, { ...p, ...(placeOf(id)?.finished ? { finished: true } : {}), t: Date.now(), base, u: who() });
+  const keepPlace = (id, p, base = null) => { write(UNSENT + id, { ...p, ...(placeOf(id)?.finished ? { finished: true } : {}), t: Date.now(), base, u: who() }); try { return ls.getItem(UNSENT + id); } catch { return null; } };
   const placeOf = (id) => { const p = read(UNSENT + id, null); return p && Number.isInteger(p.chapter) ? p : null; };
-  const forgetPlace = (id) => { try { ls.removeItem(UNSENT + id); } catch { /* storage blocked */ } };
+  const forgetPlace = (id, raw = null) => { try { if (raw == null || ls.getItem(UNSENT + id) === raw) ls.removeItem(UNSENT + id); } catch { /* storage blocked */ } };
 
   // request: Lilin's own api(). keptFirst: read the saved copy without asking the network (kept-book.html: on a plane's
   // Wi-Fi every request hangs before it fails).

@@ -4,10 +4,6 @@
 .bk { max-width: 1440px; margin: 0 auto; }
 .bk.bk-drop, #books-body.bk-drop { outline: 2px dashed color-mix(in srgb, var(--bulb) 70%, transparent); outline-offset: 6px; border-radius: var(--r-lg); }
 .bk-head { margin: var(--s3) 0 var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
-.bk-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); }
-/* Books is in beta: a chip by the title and one quiet line under it */
-.bk-beta { flex: none; padding: 3px 8px; font: 800 11px/1 var(--display, inherit); letter-spacing: .08em; text-transform: uppercase; color: var(--bulb); border: 1px solid color-mix(in srgb, var(--bulb) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--bulb) 12%, transparent); }
-.bk-beta-note { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-2); max-width: 60ch; }
 .bk-title { margin: 0; font: 800 var(--t-h1)/1.05 var(--display); letter-spacing: -0.025em; }
 .bk-ico { display: inline-grid; place-items: center; }
 .bk-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -57,21 +53,24 @@ a.chip, a.chip:hover { text-decoration: none; }
   box-shadow: var(--e1), inset 0 0 0 1px var(--hairline);
 }
 .bk-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.bk-cover-fake {
-  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
-  padding: 12% 10%; color: hsl(var(--bk-hue) 40% 92%); text-align: left;
-  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+.bk-cover-fake { /* no art: a cloth board with a stamped frame, the title up top and the writer at the foot */
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; container-type: size;
+  padding: 17% 13% 15%; color: hsl(var(--bk-hue) 45% 91%); text-align: center;
+  font-family: Literata, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  background: linear-gradient(90deg, rgb(0 0 0 / .28), transparent 5%, rgb(255 255 255 / .07) 6.5%, transparent 9%);
 }
-.bk-cover-fake::before { content: ""; position: absolute; left: 10%; right: 10%; top: 7%; height: 1px; background: currentColor; opacity: .35; }
-.bk-cover-fake b { font-size: clamp(13px, 1.25vw, 17px); line-height: 1.15; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
-.bk-cover-fake i { font-size: 11.5px; opacity: .75; font-style: italic; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bk-cover-fake::before { content: ""; position: absolute; inset: 5.5% 7% 5.5% 10%; border: 1px solid currentColor; outline: 1px solid currentColor; outline-offset: -4px; opacity: .3; }
+.bk-cover-fake b { font-size: clamp(6.5px, 15cqw, 26px); line-height: 1.18; font-weight: 700; text-wrap: balance; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.bk-cover-fake i { font-size: clamp(8px, 9.5cqw, 15px); line-height: 1.25; opacity: .8; font-style: italic; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+:is(.bk-cover-sm, .bk-cover-xs) .bk-cover-fake { padding: 12% 10%; }
+:is(.bk-cover-sm, .bk-cover-xs) .bk-cover-fake::before { outline: 0; }
+.bk-cover:has(.bk-format, .bk-saved) .bk-cover-fake, .bk-tile:has(.bk-saved) .bk-cover-fake { padding-bottom: 25%; }
 .bk-cover.has-img .bk-cover-fake { visibility: hidden; }
 .bk-format {
   position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; font-size: 10px; font-weight: 800; letter-spacing: .06em;
   color: var(--on-image, #fff); background: rgb(0 0 0 / .55); border-radius: 6px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .bk-cover-sm { width: 64px; flex: none; border-radius: 7px; }
-.bk-cover-sm .bk-cover-fake b { font-size: 9px; -webkit-line-clamp: 4; }
 .bk-cover-sm .bk-cover-fake i, .bk-cover-sm .bk-format { display: none; }
 .bk-cover-lg { width: clamp(124px, 17vw, 210px); flex: none; border-radius: var(--r-md); box-shadow: var(--e2); }
 
@@ -114,8 +113,8 @@ a.chip, a.chip:hover { text-decoration: none; }
   .bk-cont { grid-auto-columns: var(--row-poster); padding-block: 4px var(--s2); scroll-padding-inline: var(--gutter); }
   .bk-cont-card { display: grid; grid-template-rows: auto 1fr; align-items: stretch; gap: 6px; min-width: 0; padding: 0; }
   .bk-cont-card .bk-cover-sm { width: 100%; aspect-ratio: 2 / 3; border-radius: var(--r-sm); }
-  .bk-cont-card .bk-cover-fake b { font-size: 13px; }
   .bk-cont-card .bk-cover-fake i { display: -webkit-box; }
+  .bk-cont-card .bk-cover-fake { padding: 17% 13% 15%; }
   .bk-cont-text { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto; align-items: baseline; gap: 4px var(--s2); }
   .bk-cont-text .bk-card-title { grid-column: 1 / -1; overflow-wrap: anywhere; }
   .bk-cont-text .bk-card-by { color: var(--text-3); }
@@ -132,7 +131,6 @@ a.chip, a.chip:hover { text-decoration: none; }
 }
 .bk-disc-card:hover { background: var(--surface-2); border-color: var(--hairline-2); }
 .bk-disc-card .bk-cover { width: 86px; flex: none; }
-.bk-disc-card .bk-cover-fake b { font-size: 10.5px; }
 .bk-disc-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .bk-disc-desc { font-size: 13px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .bk-disc-tag { margin-top: auto; padding-top: 4px; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
@@ -705,8 +703,12 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-endmark { display: inline-block; width: 1px; height: 1px; }
 .bk-done { display: grid; justify-items: center; gap: 12px; padding: var(--s7) 0; text-align: center; font-family: var(--body); }
 .bk-done p { margin: 0; text-indent: 0 !important; } /* not the book's paragraph indent (p + p): the title sat off-centre */
-.bk-done p:not(.bk-kick) { font: 800 1.3em/1.2 var(--display); text-wrap: balance; }
+.bk-done p.bk-done-title { font: 800 1.3em/1.2 var(--display); text-wrap: balance; }
+.bk-done p.bk-done-by { margin-top: -6px; font: 500 14px/1.35 var(--body); color: var(--bk-dim); text-wrap: balance; }
+.bk-done .chip { margin-top: 8px; }
+.bk-page .bk-done img.bk-done-cover { display: block; width: auto; height: auto; max-width: min(46%, 190px); max-height: min(34vh, 270px); margin: 0 auto 8px; border-radius: 2px; box-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 14px 34px rgb(0 0 0 / .28); }
 .bk-reader[data-mode="pages"] .bk-done { break-before: column; padding-top: 30%; }
+.bk-reader[data-mode="pages"] .bk-done:has(.bk-done-cover) { padding-top: 12%; }
 .bk-done .chip.primary, .bk-pop .chip.primary, .bk-recap .chip.primary { color: var(--bk-on-accent, #fff); background: var(--bk-accent); border-color: var(--bk-accent); }
 .bk-done .chip, .bk-pop .chip, .bk-recap .chip, .bk-r-return .chip { color: var(--bk-fg); background: transparent; border-color: var(--bk-line); }
 .bk-kick { margin: 0; font: 700 11px/1.3 var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--bk-accent, var(--bulb)); }
@@ -955,7 +957,6 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 
 /* ---------- shared bits for the front page ---------- */
 .bk-cover-xs { width: 46px; flex: none; }
-.bk-cover-xs .bk-cover-fake b { font-size: 7px; -webkit-line-clamp: 4; }
 .bk-cover-xs .bk-cover-fake i, .bk-cover-xs .bk-format { display: none; }
 .bk-block-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); margin: 0 0 var(--s3); }
 .bk-block-head .bk-kicker { margin-bottom: 4px; }
@@ -1000,7 +1001,6 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-tile-stage { position: relative; box-sizing: border-box; aspect-ratio: 1 / 1.16; display: grid; grid-template-rows: minmax(0, 1fr); place-items: end center; padding: 18px 14px 14px; }
 .bk-tile-cover { height: 100%; width: auto; max-width: 100%; box-shadow: 0 12px 22px -8px rgb(0 0 0 / .6); transition: transform var(--d-2) var(--ease-out); }
 .bk-tile:hover .bk-tile-cover { transform: translateY(-4px); }
-.bk-tile-cover .bk-cover-fake b { font-size: 12px; }
 .bk-tile > .bk-bar { flex: none; margin: 0 12px; }
 .bk-tile-text { flex: 1; min-width: 0; display: grid; align-content: start; gap: 3px; padding: 11px 12px 13px; }
 .bk-tile-title { font-size: 14px; font-weight: 750; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
@@ -1052,7 +1052,6 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-coll:hover .bk-coll-fan > :nth-child(2) { transform: translateY(-8px); }
 .bk-coll:hover .bk-coll-fan > :nth-child(3) { transform: rotate(12deg) translateY(-6px); }
 .bk-coll:hover .bk-coll-fan[data-n="1"] > :nth-child(1) { transform: translateY(-8px); }
-.bk-coll-cover .bk-cover-fake b { font-size: 9.5px; }
 .bk-coll-mark { position: relative; z-index: 5; margin-top: -19px; width: 38px; height: 38px; display: grid; place-items: center;
   font: 800 12px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--ph-warn, var(--text)); background: var(--velvet);
   border: 1px solid var(--hairline-2); border-radius: 50%; }
@@ -1178,7 +1177,6 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
     transition: opacity var(--d-2, .2s); }
   .bk-cont.few .bk-cont-card:hover::after { opacity: .45; }
   .bk-cont.few .bk-cover-sm { width: clamp(104px, 9vw, 148px); border-radius: var(--r-sm, 8px); box-shadow: var(--e2); }
-  .bk-cont.few .bk-cover-sm .bk-cover-fake b { font-size: 13px; }
   .bk-cont.few .bk-cont-text { align-content: center; gap: 6px; max-width: 460px; }
   .bk-cont.few .bk-card-title { font: 750 clamp(18px, 1.6vw, 22px)/1.2 var(--display); letter-spacing: -.01em; -webkit-line-clamp: 3; }
   .bk-cont.few .bk-card-by { font-size: 14px; }

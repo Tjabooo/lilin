@@ -2060,19 +2060,18 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   background-repeat: no-repeat; }
 .bk-cover-xs::after, .bk-cover-sm::after { background-size: var(--ph-k) var(--ph-k), var(--ph-k) var(--ph-k), 0 0, 0 0, 0 0, 0 0; }
 :is(.mg-poster, .bk-card, .os-poster, .os-card-link, .os-lead-art, .bk-lead-art, .bk-lead-mini, .mg-hero-cover, .bk-chart-row, .bk-list-row, .bk-cont-card):is(:hover, :focus-visible) :is(.bk-cover, .os-cover, .mg-cover) { --ph-fr: rgb(255 255 255 / .9); }
-/* poster grids count their books in the corner (01, 02 …) like the shelves on Home */
-:is(.mg-grid, .mg-rail, .os-rail, .bk-grid) { counter-reset: ph-card; }
-:is(.mg-grid, .bk-grid) > *, :is(.mg-rail, .os-rail) > li { counter-increment: ph-card; }
-:is(.mg-grid, .bk-grid) > * :is(.bk-cover, .mg-cover, .os-cover):not(.bk-cover-xs)::before,
+/* poster grids count their series in the corner (01, 02 …) like the shelves on Home. Not books: the number landed on the
+   writer's name, which most covers print right there */
+:is(.mg-grid, .mg-rail, .os-rail) { counter-reset: ph-card; }
+.mg-grid > *, :is(.mg-rail, .os-rail) > li { counter-increment: ph-card; }
+.mg-grid > * :is(.mg-cover, .os-cover)::before,
 :is(.mg-rail:not(.mg-top), .os-rail) > li :is(.bk-cover, .mg-cover, .os-cover)::before {
   content: counter(ph-card, decimal-leading-zero); position: absolute; left: 13px; bottom: 11px; z-index: 3; pointer-events: none;
   font: 700 8px/1 var(--body); letter-spacing: .2em; color: rgb(255 255 255 / .8); text-shadow: 0 1px 3px rgb(0 0 0 / .8); }
-.bk-cover-fake::before { content: none; }
 /* no art: the title stand-in sits above the corner number and the Following tag instead of under them */
 :is(.mg-grid, .mg-rail:not(.mg-top)) > * .mg-cover > .mg-cover-empty { bottom: 30px; }
 /* Popular on Lilin cards stay plain, like the films and shows shelf (ebi 12-14) */
 .os-rail.os-pop > li :is(.bk-cover, .mg-cover, .os-cover)::before { content: none; }
-.bk-cover-fake { justify-content: flex-start; }
 
 /* heroes: cut frame, a hairline inside, corner ticks */
 :is(.bk-hero, .os-hero, .mg-hero) { --ph-k: 22px; border-radius: 0; clip-path: var(--ph-cut); }
@@ -2238,13 +2237,6 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   .bk-tile > .bk-bar { margin: 0; }
 }
 :is(.bk-tile, .bk-coll):is(:hover, :focus-visible) .bk-cover { --ph-fr: rgb(255 255 255 / .9); }
-/* tiles count their books in the cover's corner, like the shelves on Home */
-:is(.bk-tiles, .bk-track) { counter-reset: ph-card; }
-.bk-tiles > *, .bk-track > li { counter-increment: ph-card; }
-:is(.bk-tiles, .bk-track) .bk-tile-cover::before {
-  content: counter(ph-card, decimal-leading-zero); position: absolute; left: 13px; bottom: 11px; z-index: 3; pointer-events: none;
-  font: 700 8px/1 var(--body); letter-spacing: .2em; color: rgb(255 255 255 / .8); text-shadow: 0 1px 3px rgb(0 0 0 / .8); }
-.bk-tile-cover:not(.has-img)::before { content: none; }
 /* the collection's mark: a chamfered readout cell sitting on the card's edge */
 .bk-coll-mark { --c: 9px; --bl: var(--ph-warn); border: 0; border-radius: 0; background-color: var(--velvet);
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));

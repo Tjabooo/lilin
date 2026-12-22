@@ -477,9 +477,12 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   const placeKey = (q) => `${q?.chapter}:${q?.offset ?? ''}`;
   function sendPlace(p) {
     sent.push(placeKey(p)); if (sent.length > 6) sent.shift();
+    // Kept here first, let go once Lilin has it: closing the app before the answer comes (or a connection that only
+    // hangs) loses nothing. A newer place kept meanwhile stays (`raw`).
+    const raw = offline().keepPlace(book.id, p, base);
     return api(`/api/books/${book.id}/progress`, { ...jsonPost({ ...p, ...(base != null ? { base } : {}) }), keepalive: true })
       .then((r) => {
-        offline().forgetPlace(book.id);
+        offline().forgetPlace(book.id, raw);
         if (Number.isFinite(r?.at)) base = Math.max(base ?? 0, r.at);
         if (r?.stale && r.progress) {
           if (sent.includes(placeKey(r.progress))) { if (!closed && ch) { lastSaved = ''; save(true); } } // our own: send this place again
@@ -487,7 +490,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
         }
         if (r?.shelved && !closed) toast(T('Added to your library'));
       })
-      .catch((e) => { if (e?.offline) offline().keepPlace(book.id, p, base); });
+      .catch((e) => { if (!e?.offline) offline().forgetPlace(book.id, raw); }); // refused, not unreachable
   }
   // "You read further on another device": a chip under the bar for half a minute, Go there or ×.
   let aheadTimer = null;
@@ -1813,7 +1816,10 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     const chapterNumber = chapterMap.bySection[n];
     // The end screen: Finished marks the book (if paging there hasn't already) and closes it.
     const doneBtn = () => h('button', { type: 'button', class: 'chip primary', onclick: () => { if (isPages()) spread = spreads - 1; if (!finishedNow && !d?.progress?.done) { finishedNow = true; save(true, { finished: true }); } else save(true); closeTopOverlay(); } }, svg('check'), T('Finished'));
-    if (last) page.append(h('div', { class: 'bk-done', 'data-ui': '1' }, h('p', { class: 'bk-kick' }, T('The end')), h('p', {}, d.title), doneBtn()));
+    if (last) page.append(h('div', { class: 'bk-done', 'data-ui': '1' },
+      d.cover ? h('img', { class: 'bk-done-cover', src: d.cover, alt: '', onerror: (e) => e.target.remove() }) : null,
+      h('p', { class: 'bk-kick' }, T('The end')), h('p', { class: 'bk-done-title' }, d.title),
+      d.authors?.[0] ? h('p', { class: 'bk-done-by' }, d.authors.join(', ')) : null, doneBtn()));
     foot.replaceChildren(
       n > 0 ? h('button', { type: 'button', class: 'chip', onclick: () => go(n - 1, { end: true }) }, svg('prev'), T('Previous')) : h('span'),
       h('span', { class: 'bk-r-where' }, chapterNumber == null ? '' : T('{0} of {1}', chapterNumber, chapterMap.total)),
