@@ -5409,6 +5409,10 @@
       "Tidier notifications": {
         "title": "Snyggare aviseringar",
         "text": "Aviseringarna skriver inte Lilin två gånger längre: första raden säger nu vad som faktiskt har hänt. Under Du → Enheter och aviseringar ligger knappen Skicka ett test i linje med resten, och sidan flimrar inte längre."
+      },
+      "“Watched” in Friends means watched": {
+        "title": "”Såg” i Vänner betyder att de såg klart",
+        "text": "En film eller ett avsnitt syns nu i Vänner först när någon har sett till slutet. Förut räckte 40 minuter av en film för att det skulle stå att de hade sett den. Att stänga under eftertexterna räknas fortfarande."
       }
     }
   },

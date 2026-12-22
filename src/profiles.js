@@ -71,6 +71,9 @@ const EPISODE_SECONDS = 15 * 60;
 // finished (played to the end) counts with less, as long as this much of it was really played
 const FINISHED_FILM_SECONDS = 15 * 60;
 const FINISHED_EPISODE_SECONDS = 5 * 60;
+// Closing it during the credits never marks it finished. Stopping this far in, with at least half of it really played,
+// is seeing it through all the same (Friends tab, diary's endedOnly).
+const ENDED_AT = 0.9, ENDED_PLAYED = 0.5;
 const DIARY_PAGE = 30;
 
 const db = () => database();
@@ -334,11 +337,14 @@ const snapshot = (key, c) => ({ key, id: Number(key.split(':')[1]), type: key.sp
 const watchWhat = (r) => (r.title_key.startsWith('movie:') ? r.title_key
   : r.season != null && r.episode != null ? `${r.title_key}|${r.season}|${r.episode}` : `${r.title_key}|${r.ref}`);
 
-// Every qualifying watch, oldest first: { key, type, title, day, at, season, episode, rewatch, letterboxd }.
+// Every qualifying watch, oldest first: { key, type, title, day, at, season, episode, rewatch, letterboxd, ended }.
+// ended: seen through to the end (or the credits), not just played for long enough to count.
 function watches(userId) {
   // Finishing only counts after a real part of it was played (that day or before): opening an episode near its end
   // to look around marks it finished with seconds of play, and that isn't watching it.
-  const rows = db().prepare(`SELECT title_key, title, day, ref, season, episode, finished, seconds, COALESCE(finished_at, last_at) AS at
+  const rows = db().prepare(`SELECT title_key, title, day, ref, season, episode, finished, seconds, COALESCE(finished_at, last_at) AS at,
+      (SELECT p.position / p.duration FROM progress p WHERE p.user_id = w.user_id AND p.ref = w.ref AND p.duration > 0) AS place,
+      (SELECT p.duration FROM progress p WHERE p.user_id = w.user_id AND p.ref = w.ref) AS duration
     FROM watch_log w WHERE user_id = ? AND title_key IS NOT NULL
       AND (seconds >= CASE WHEN title_key LIKE 'movie:%' THEN ? ELSE ? END
         OR (finished = 1 AND (SELECT SUM(e.seconds) FROM watch_log e WHERE e.user_id = w.user_id AND e.ref = w.ref AND e.day <= w.day)
@@ -361,12 +367,13 @@ function watches(userId) {
     const type = r.title_key.slice(0, r.title_key.indexOf(':'));
     const what = watchWhat(r);
     const w = { key: r.title_key, type, title: r.title, day: r.day, at: r.at, season: r.season, episode: r.episode,
-      rewatch: Boolean(r.lbRewatch) || (!r.letterboxd && done.has(what)), lbRewatch: Boolean(r.lbRewatch), letterboxd: Boolean(r.letterboxd) };
+      rewatch: Boolean(r.lbRewatch) || (!r.letterboxd && done.has(what)), lbRewatch: Boolean(r.lbRewatch), letterboxd: Boolean(r.letterboxd), ended: Boolean(r.letterboxd || r.finished) };
     if (r.letterboxd) { out.push(w); continue; }
     const cur = open.get(what);
     const secs = (cur?.secs || 0) + (Number(r.seconds) || 0);
     // Finished again with hardly anything played (opened near the end to look around): not a rewatch.
     if (r.finished && done.has(what) && !cur && secs < (type === 'movie' ? FINISHED_FILM_SECONDS : FINISHED_EPISODE_SECONDS) && !String(r.ref).startsWith('x:')) continue;
+    if (!w.ended) w.ended = r.place >= ENDED_AT && secs >= r.duration * ENDED_PLAYED;
     if (cur) { w.rewatch = out[cur.i].rewatch; out[cur.i] = null; }
     out.push(w);
     if (r.finished) { done.add(what); open.delete(what); } else open.set(what, { i: out.length - 1, secs });
@@ -504,7 +511,8 @@ export function setQuietSince(fn) { quietSince = typeof fn === 'function' ? fn :
 export const quietFrom = (userId) => quietSince(userId) ?? null;
 
 // quiet: the diary as someone else sees it (private mode hides what was watched since it began).
-export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hide = null, recentSince = null, quiet = false } = {}) {
+// endedOnly: only what they saw to the end (the Friends tab says "watched", so half a film isn't enough there).
+export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hide = null, recentSince = null, quiet = false, endedOnly = false } = {}) {
   const lines = new Map();
   const line = (id, w) => {
     let l = lines.get(id);
@@ -513,7 +521,7 @@ export function diary(userId, { offset = 0, limit = DIARY_PAGE, type = null, hid
     return l;
   };
   const hush = quiet ? quietFrom(userId) : null;
-  const ws = hush == null ? watches(userId) : watches(userId).filter((w) => w.at < hush);
+  const ws = watches(userId).filter((w) => (hush == null || w.at < hush) && (!endedOnly || w.ended));
   // What was watched here first: a film's line takes the real time it was watched.
   for (const w of ws) {
     if (w.letterboxd) continue;

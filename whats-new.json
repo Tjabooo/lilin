@@ -13,6 +13,11 @@
       "kind": "improved",
       "title": "Tidier notifications",
       "text": "Notifications no longer say Lilin twice: the first line is now what actually happened. Under You → Devices and notifications, the Send a test button lines up with everything else and the page no longer flickers."
+    },
+    {
+      "kind": "fix",
+      "title": "“Watched” in Friends means watched",
+      "text": "A film or episode now shows up in Friends once someone has seen it to the end. Before, 40 minutes of a film was enough to say they had watched it. Leaving during the credits still counts."
     }
   ]
 },

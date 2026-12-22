@@ -1,7 +1,7 @@
 // Friends (the Friends tab): what your friends have been up to, a bit like Letterboxd's activity feed, plus a few
 // things that give having friends on Lilin a point:
 //
-//   - the feed: films and shows they watched (with their stars, like, rewatch mark and review), reviews written later,
+//   - the feed: films and episodes they watched to the end (with their stars, like, rewatch mark and review), reviews written later,
 //     books finished and comic chapters read, newest first, over the last FEED_DAYS days. Anyone can give a line a
 //     heart; the friend it belongs to gets told (push kind 'comment');
 //   - right now: friends playing or reading something at this moment (activity.js nowFor / readingFor);
@@ -76,7 +76,7 @@ function collectItems(friends, now, filter = 'all') {
     const watched = [];
     const showStars = f.on.has('ratings'), showLikes = f.on.has('liked');
     if (filter !== 'read' && f.on.has('recent')) {
-      const { entries } = profiles.diary(f.user.id, { hide: f.hide, recentSince: since, quiet: true });
+      const { entries } = profiles.diary(f.user.id, { hide: f.hide, recentSince: since, quiet: true, endedOnly: true });
       for (const e of entries) {
         watched.push({ id: `w|${e.key}|${e.day}`, kind: 'watch', who, at: e.at, key: e.key, type: e.type, title: e.title, day: e.day,
           episodes: e.episodes, rewatch: e.rewatch, stars: showStars ? e.stars ?? null : null, liked: showLikes && Boolean(e.liked), letterboxd: e.letterboxd && !e.lilin });

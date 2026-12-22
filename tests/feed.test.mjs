@@ -191,3 +191,31 @@ test('friends feed: private mode keeps what a quiet account watched or read sinc
   } finally { profiles.setQuietSince(null); }
   assert.deepEqual(titles(), ['During', 'Before'], 'back when it ends');
 });
+
+test('friends feed: "watched" means seen to the end (or the credits), not just started', () => {
+  const reader = accounts.accountFor('ended-reader@f.test'), writer = accounts.accountFor('ended-writer@f.test');
+  friends.request(reader, writer.id); friends.accept(writer, reader.id);
+  const db = accounts.database();
+  const at = new Date(2026, 11, 21, 19, 28).getTime(), now = at + 3 * 86400e3;
+  const watch = (key, title, seconds, { when = at, finished = 0, place = null, duration = 8000, ep = null } = {}) => {
+    const ref = `m:${key}:${ep ?? ''}`;
+    db.prepare(`INSERT INTO watch_log (user_id, day, ref, title_key, title, season, episode, seconds, finished, first_at, last_at, finished_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(writer.id, localDay(when), ref, key, title, ep && 1, ep, seconds, finished, when - seconds * 1000, when, finished ? when : null);
+    if (place != null) db.prepare('INSERT OR REPLACE INTO progress (user_id, ref, position, duration, updated_at) VALUES (?, ?, ?, ?, ?)').run(writer.id, ref, place * duration, duration, when);
+  };
+  const titles = () => feed.page(reader, { now }).items.map((i) => i.title).sort();
+  watch('movie:701', 'Stopped at 44 minutes', 2641, { place: 0.31 });
+  watch('movie:702', 'Closed in the credits', 7000, { place: 0.95 });
+  watch('movie:703', 'Skipped to the end', 2500, { place: 0.95 });
+  watch('movie:704', 'Finished', 7900, { finished: 1 });
+  watch('tv:705', 'Show', 1300, { finished: 1, ep: 1 });
+  watch('tv:705', 'Show', 1000, { place: 0.6, duration: 1500, ep: 2 });
+  assert.deepEqual(titles(), ['Closed in the credits', 'Finished', 'Show']);
+  assert.deepEqual(feed.page(reader, { now }).items.find((i) => i.key === 'tv:705').episodes, [[1, 1]], 'only the finished episode');
+  assert.equal(profiles.diary(writer.id).entries.some((e) => e.key === 'movie:701'), true, 'the diary keeps its own rule');
+
+  // The rest of it the next evening: one line, on the day it was finished, and not a rewatch.
+  watch('movie:701', 'Stopped at 44 minutes', 5300, { when: at + 86400e3, finished: 1 });
+  const line = feed.page(reader, { now }).items.filter((i) => i.key === 'movie:701');
+  assert.deepEqual(line.map((i) => [i.day, i.rewatch]), [[localDay(at + 86400e3), false]]);
+});
