@@ -41,6 +41,10 @@ Android 7–11, the app offers the update as it starts (never during a video): *
 asks to confirm. The first time, Android wants Lilin allowed to install apps; the app opens that switch for you
 and carries on when you press Back; from then on, Android 12+ TVs update by themselves.
 
+The screens the TV loads from the server keep up by themselves too, on every TV: a running app starts over with a
+newer version when it comes back from Home or standby, or after 15 minutes untouched on a menu or the screensaver,
+never during a video. **Who's watching? → Settings → Check for updates** does it right away.
+
 ## Building the app
 
 The server offers whatever is in `tv/android/dist` (or `ANDROID_APP_DIR`). Releases carry a ready-made app

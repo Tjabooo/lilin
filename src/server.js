@@ -82,6 +82,7 @@ import * as mangaDiscover from './manga-discover.js'; // read: the front page (A
 import * as mangaEpub from './manga-epub.js'; // read: chapters as an EPUB for an e-reader
 import * as books from './books.js'; // books: the Books tab (watched folder, uploads, Discover, the reader)
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
+import { createTvVersion } from './tv-version.js';
 import { innerPath as tvGatewayPath, gatewayAllows as tvGatewayAllows, createPairLimit } from './tv-gateway.js';
 import { createOidc } from './oidc.js';
 import * as shows from './shows.js';
@@ -500,6 +501,7 @@ setInterval(runUpdatePushes, 120000).unref();
 // The preview switch (preview.js): a second web app this browser can opt into at /preview.
 const PREVIEW_DIR = preview.previewDir();
 const androidTv = createAndroidTv({ port: () => PORT }); // the Android TV app's install page and file (tv/android)
+const tvVersion = createTvVersion({ dir: path.join(PUBLIC_DIR, 'tv-rs'), android: androidTv.app });
 const webBuildFor = (req) => (preview.inPreview(req, PREVIEW_DIR) ? preview.previewBuild(PREVIEW_DIR) : WEB_BUILD);
 screenTime.initScreenTime({ dataDir: DATA_DIR });
 clips.initClips({ dataDir: DATA_DIR, cacheDir: CACHE_DIR, getEncoder: () => converter.converterStatus().encoder });
@@ -6137,6 +6139,7 @@ async function handleApi(req, res, url) {
     if (req.auth.remote && !req.tvGateway) throw new HttpError(403, 'Sign in a TV from the home network.');
     return sendJson(res, 200, tvPairing.poll(url.searchParams.get('id')));
   }
+  if (p === '/api/tv/version' && req.method === 'GET') return sendJson(res, 200, tvVersion());
   // Profiles on a TV (tv-profiles.js): the TV checks in with its device key (a new one if it has none) and gets
   // the profiles someone added for it, each a TV session of its own. From the home network, through the TV gateway,
   // or with a TV's own session.
@@ -9068,6 +9071,7 @@ function publicPath(req, url) {
   if (/^\/api\/(house\/(report|summary|load|boot)|screentime|agent\/notify)$/.test(p)) return true;
   if (/^\/api\/scout\/ideas(?:\/[a-f0-9]{8})?$/.test(p)) return true; // scout: the runner's token routes
   if (/^\/api\/tv\/pair\/(start|poll)$/.test(p)) return true; // home network only (checked in the route)
+  if (p === '/api/tv/version') return true; // a running TV app asks whether there's a newer one (tv-version.js)
   if (p === '/api/tv/profiles/inbox') return true; // the TV's device key (checked in the route)
   if (isAndroidPath(p)) return !req.auth.remote || Boolean(req.tvGateway); // the Android TV app's steps and file (android-tv.js)
   if (p.startsWith('/api/subs/file/') && !req.auth.remote) return true;

@@ -10,7 +10,7 @@ use crate::host;
 use crate::text::{body, display};
 use crate::ui::{self, Lit, WHITE};
 use crate::util::{arr, f, i, s};
-use crate::{key, t, AppJob, Cx, Key, Nav, Res, Screen};
+use crate::{key, t, updates, AppJob, Cx, Key, Nav, Res, Screen};
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -30,6 +30,9 @@ const NEXT_T: u32 = 2;
 const CLOCK_T: u32 = 3;
 /// A slide's title page (logo, textless backdrop) comes back tagged PAGE + its place in the deck.
 const PAGE: u32 = 1000;
+/// Settings: the server's answer to Check for updates.
+const VERSION: u32 = 1;
+const SLOW_T: u32 = 2;
 
 /// The wait in minutes (0 = off).
 pub fn minutes() -> u32 {
@@ -507,9 +510,13 @@ impl Screen for Saver {
 // ---------- Settings (under Who’s watching?, profiles.rs): this TV’s own choices ----------
 pub struct Settings {
     sid: u32,
-    /// 0: the screensaver's wait, 1: Try it now.
+    /// 0: the screensaver's wait, 1: Try it now, 2: Check for updates.
     row: usize,
     col: usize,
+    /// How the update is going, beside its button.
+    status: String,
+    /// Checking, or a newer version is on its way: OK waits.
+    busy: bool,
     lit: Lit,
     shown: ui::Ease,
 }
@@ -520,7 +527,7 @@ impl Settings {
             15 => 2,
             _ => 1,
         };
-        Settings { sid: cx.sid(), row: 0, col, lit: Lit::default(), shown: ui::Ease::at(0.0) }
+        Settings { sid: cx.sid(), row: 0, col, status: String::new(), busy: false, lit: Lit::default(), shown: ui::Ease::at(0.0) }
     }
 }
 impl Screen for Settings {
@@ -535,7 +542,7 @@ impl Screen for Settings {
         let a = self.shown.step01(cx, 12.0);
         cx.g.fill(SCREEN, ui::deep().alpha(0.9 * a));
         cx.g.push_alpha(a);
-        let r = rect(460.0, 230.0 + 20.0 * (1.0 - a), 1000.0, 620.0);
+        let r = rect(460.0, 122.0 + 20.0 * (1.0 - a), 1000.0, 836.0);
         ui::shadow(cx, r, 30.0, 100.0, 0.6);
         cx.g.round_v(r, 30.0, ui::seat(), ui::curtain());
         cx.g.ring(r, 30.0, 2.0, ui::hair());
@@ -550,7 +557,7 @@ impl Screen for Settings {
             _ => 1,
         };
         let labels = [String::from(t!("Off")), t!("{0} min", "5"), t!("{0} min", "15")];
-        self.lit.focus(if self.row == 0 { self.col as u64 + 1 } else { 10 });
+        self.lit.focus(if self.row == 0 { self.col as u64 + 1 } else { 9 + self.row as u64 });
         self.lit.step(cx);
         let f = body(30.0, 700);
         let mut cx_x = x;
@@ -563,6 +570,20 @@ impl Screen for Settings {
         let tl = t!("Try it now");
         let w = ui::pill_w(cx, tl, f, 34.0, 220.0);
         ui::pill(cx, rect(x, r.y + 470.0, w, 76.0), tl, f, ui::Pill::Quiet, self.lit.get(10));
+
+        cx.g.fill(rect(x, r.y + 584.0, r.w - 112.0, 2.0), ui::hair());
+        cx.tx.draw(&mut cx.g, body(30.0, 700), t!("Updates"), x, r.y + 612.0, ui::paper());
+        cx.tx.para(&mut cx.g, body(26.0, 400), t!("Lilin updates itself while nobody is using it."), x, r.y + 660.0, r.w - 112.0, 1, 36.0, ui::dust());
+        let ul = t!("Check for updates");
+        let w = ui::pill_w(cx, ul, f, 34.0, 220.0);
+        ui::pill(cx, rect(x, r.y + 716.0, w, 76.0), ul, f, ui::Pill::Quiet, self.lit.get(11));
+        if !self.status.is_empty() {
+            let sf = body(26.0, 500);
+            let sx = x + w + 30.0;
+            let max = r.r() - 56.0 - sx;
+            let n = cx.tx.wrap(sf, &self.status, max, 3).len() as f32;
+            cx.tx.para(&mut cx.g, sf, &self.status, sx, r.y + 754.0 - n * 17.0, max, 3, 34.0, ui::paper());
+        }
         cx.g.pop_alpha();
     }
     fn key(&mut self, cx: &mut Cx, k: Key) -> bool {
@@ -570,8 +591,15 @@ impl Screen for Settings {
         match k.code {
             key::LEFT if self.row == 0 => self.col = self.col.saturating_sub(1),
             key::RIGHT if self.row == 0 => self.col = (self.col + 1).min(CHOICES.len() - 1),
-            key::DOWN => self.row = 1,
-            key::UP => self.row = 0,
+            key::DOWN => self.row = (self.row + 1).min(2),
+            key::UP => self.row = self.row.saturating_sub(1),
+            key::ENTER if self.row == 2 => {
+                if !self.busy {
+                    self.busy = true;
+                    self.status = String::from(t!("Checking…"));
+                    cx.get("/api/tv/version", self.sid, VERSION);
+                }
+            }
             key::ENTER if self.row == 0 => {
                 host::save(KEY, CHOICES[self.col]);
                 arm(cx);
@@ -585,5 +613,56 @@ impl Screen for Settings {
             _ => return false,
         }
         true
+    }
+    fn on_http(&mut self, cx: &mut Cx, tag: u32, res: Res) {
+        if tag != VERSION {
+            return;
+        }
+        self.busy = false;
+        self.status = String::from(if !res.ok() {
+            t!("Couldn’t check. Try again in a moment.")
+        } else {
+            // The Android app itself first: installing it starts everything over anyway.
+            match host::update_android(updates::android(&res)) {
+                2 => {
+                    self.busy = true;
+                    t!("Getting the new version…")
+                }
+                _ if cx.updates.newer(&res) => {
+                    self.busy = true;
+                    updates::restart(false, true);
+                    cx.timer(12_000.0, self.sid, SLOW_T);
+                    t!("Updating…")
+                }
+                1 => t!("A new version installs by itself when you leave Lilin."),
+                _ => t!("You have the newest version."),
+            }
+        });
+        cx.redraw();
+    }
+    fn on_timer(&mut self, cx: &mut Cx, tag: u32) {
+        // Still here: the new version couldn't be fetched, so this one carries on.
+        if tag == SLOW_T {
+            self.busy = false;
+            self.status = String::from(t!("The update didn’t download"));
+            cx.redraw();
+        }
+    }
+    /// The Android app downloading and installing its new version (host.js app_update).
+    fn on_av(&mut self, cx: &mut Cx, kind: i32, value: f64, text: &str) {
+        if kind != 11 {
+            return;
+        }
+        self.busy = matches!(text, "progress" | "allow");
+        self.status = match text {
+            "progress" => alloc::format!("{} {}%", t!("Getting the new version…"), value as i64),
+            "later" => String::from(t!("A new version installs by itself when you leave Lilin.")),
+            "installing" => String::from(t!("Confirm with Install on the screen that opens.")),
+            "allow" => String::from(t!("Turn on Lilin in the list that opened, then press Back. The update carries on by itself.")),
+            "allow-manual" => String::from(t!("In the TV’s settings, allow Lilin to install unknown apps (often under Device preferences → Security). Then update again.")),
+            "denied" => String::from(t!("The update was not installed")),
+            _ => String::from(t!("The update didn’t download")),
+        };
+        cx.redraw();
     }
 }

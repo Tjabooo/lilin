@@ -38,6 +38,8 @@ extern "C" {
     fn av_select_audio(i: i32) -> i32;
     fn av_rect(x: f64, y: f64, w: f64, h: f64);
     fn platform() -> i32;
+    fn restart_app();
+    fn app_update(code: i32) -> i32;
 }
 
 /// Where host.js writes answers that don't fit a return value.
@@ -138,6 +140,15 @@ pub fn platform_info() -> String {
 }
 pub fn quit() {
     unsafe { exit_app() }
+}
+/// Starts this app over with the server's newest version (host.js fetches it first; this one stays if that fails).
+pub fn restart() {
+    unsafe { restart_app() }
+}
+/// The Android app itself: 0 = nothing newer than `code` to install, 1 = it installs by itself when the app is left,
+/// 2 = downloading now (av_event kind 11 says how it goes: shell states as text, percent as value).
+pub fn update_android(code: i32) -> i32 {
+    unsafe { app_update(code) }
 }
 pub fn old_app() {
     unsafe { reload_js() }

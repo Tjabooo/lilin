@@ -130,6 +130,7 @@
     }
     var platform = { lang: opts.lang || 'sv', play: opts.play || 'browser-hevc', android: Boolean(opts.android) };
     var failed = false;
+    var splash = opts.splash || ''; // the shell's page, for starting over (startOver)
     function giveUp(why) {
       if (failed) return;
       failed = true;
@@ -555,6 +556,19 @@
         try { av.setDisplayRect(x, y, w, h); } catch (e) { /* not open */ }
       },
       platform: function () { return answer(JSON.stringify(platform)); },
+      // ---- newer versions (updates.rs) ----
+      restart_app: function () { setTimeout(startOver, 0); }, // not from inside Rust: this takes it down
+      app_update: function (code) {
+        var N = root.LilinNative;
+        if (!platform.android || !N || !root.__mq || !N.versionCode || !(code > N.versionCode())) return 0;
+        if (N.updatesItself && N.updatesItself(code)) return 1;
+        root.__mq.handlers.update = guard(function (e) {
+          var b = utf8(String(e.s || ''));
+          ex.av_event(11, e.pct || 0, give(b), b.length);
+        });
+        N.update('/android.apk');
+        return 2;
+      },
     };
     var wrapped = {};
     Object.keys(env).forEach(function (k) { wrapped[k] = env[k]; });
@@ -597,12 +611,35 @@
       ex.gl_restored();
     }), false);
 
+    // The server has a newer TV app: fetch its host.js first (this one keeps running if that fails), then take this one
+    // down, put the splash back and let the new one start in the same page.
+    var startingOver = false;
+    function startOver() {
+      if (failed || startingOver) return;
+      startingOver = true;
+      var s = document.createElement('script');
+      s.src = server + '/tv-rs/host.js?v=' + Date.now();
+      s.onload = function () {
+        if (s.parentNode) s.parentNode.removeChild(s);
+        if (failed) return;
+        failed = true; // timers, answers and frames still on their way stop here
+        clearTimeout(lostTimer);
+        try { teardown(); } catch (e) { /* half built */ }
+        var app = document.getElementById('app');
+        if (app) app.innerHTML = splash;
+        root.LilinTvHost.start(opts);
+        try { gl.getExtension('WEBGL_lose_context').loseContext(); } catch (e) { /* freed with the canvas */ }
+      };
+      s.onerror = function () { startingOver = false; if (s.parentNode) s.parentNode.removeChild(s); };
+      document.head.appendChild(s);
+    }
+
     function teardown() {
       Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); });
       timers = {};
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('visibilitychange', onVis);
-      if (root.__mq && root.__mq.handlers) delete root.__mq.handlers.net;
+      if (root.__mq && root.__mq.handlers) { delete root.__mq.handlers.net; delete root.__mq.handlers.update; }
       if (avObject) env.av_close();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
       document.documentElement.style.background = '';
@@ -676,7 +713,7 @@
       if (failed) return;
       document.body.appendChild(canvas);
       // The splash goes once Rust has drawn its first frame.
-      setTimeout(function () { if (app && !failed) app.innerHTML = ''; }, 300);
+      setTimeout(function () { if (app && !failed) { splash = app.innerHTML || splash; opts.splash = splash; app.innerHTML = ''; } }, 300);
       // A minute without stopping: the next stop starts the wait from the beginning again.
       setTimeout(function () { if (!failed) try { root.sessionStorage.removeItem('lilin:tv-crashes'); } catch (e) { /* blocked */ } }, 60000);
     }).catch(function (e) { giveUp(e && e.message || String(e)); });

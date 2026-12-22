@@ -17,6 +17,7 @@ pub mod stinger;
 pub mod text;
 pub mod theme;
 pub mod ui;
+pub mod updates;
 pub mod util;
 
 use alloc::boxed::Box;
@@ -118,6 +119,9 @@ pub enum AppJob {
     Ignore,
     Notices,
     NoticeSeen,
+    /// A newer version of this app on the server? (updates.rs)
+    Update,
+    UpdateTick,
     /// The library screensaver's idle check (screens/screensaver.rs).
     Idle,
 }
@@ -154,6 +158,14 @@ pub trait Screen {
     }
     /// A browse screen (a menu, never the player): the library screensaver may take over when it sits idle.
     fn idle_ok(&self) -> bool {
+        false
+    }
+    /// The app may start over with a newer version while this is on top and nobody is using it (updates.rs).
+    fn calm(&self) -> bool {
+        self.idle_ok() || self.passive()
+    }
+    /// Who's watching?: starting over comes back to it, not in as the last profile.
+    fn picker(&self) -> bool {
         false
     }
     /// Closing it leaves the screen below as it was (no `refresh`): the screensaver.
@@ -301,6 +313,7 @@ pub struct Cx {
     pub idle: screens::screensaver::Idle,
     /// When Back on the first screen last asked "Press Back again to leave Lilin" (0 = not asked).
     leave_asked: f64,
+    pub updates: updates::Updates,
 }
 
 impl Cx {
@@ -590,6 +603,9 @@ impl App {
 
     fn app_job(&mut self, job: AppJob, j: u32, res: Option<Res>) {
         let idle_ok = self.stack.last().map(|s| s.idle_ok()).unwrap_or(false);
+        let calm = self.stack.last().is_some_and(|s| s.calm());
+        let picker = self.stack.iter().any(|s| s.picker());
+        let first = self.stack.len() == 1;
         let cx = &mut self.cx;
         match job {
             AppJob::Library => {
@@ -639,6 +655,18 @@ impl App {
             }
             AppJob::Ignore => {}
             AppJob::Notices | AppJob::NoticeSeen => self.inbox.update(cx, job, res),
+            AppJob::Update => {
+                if let Some(r) = res {
+                    let mut u = core::mem::take(&mut cx.updates);
+                    u.answer(cx, &r, calm, first, picker);
+                    cx.updates = u;
+                }
+            }
+            AppJob::UpdateTick => {
+                let mut u = core::mem::take(&mut cx.updates);
+                u.tick(cx, calm);
+                cx.updates = u;
+            }
             AppJob::Idle => screens::screensaver::fire(cx, idle_ok),
         }
     }
@@ -716,15 +744,24 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         top: 0,
         idle: Default::default(),
         leave_asked: 0.0,
+        updates: Default::default(),
     };
     unsafe {
         APP = Some(App { cx, inbox: Default::default(), stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false });
     }
     let a = app();
-    let boot = screens::pair::Boot::new(&mut a.cx, None);
+    // Started over for a newer version: in as the same profile.
+    let (kept, asked) = updates::restarted();
+    if asked {
+        a.cx.toast(t!("Lilin is up to date"));
+    }
+    let boot = if kept { screens::pair::Boot::picked(&mut a.cx) } else { screens::pair::Boot::new(&mut a.cx, None) };
     a.stack.push(Box::new(boot));
     a.settle();
     screens::screensaver::arm(&mut a.cx);
+    let mut u = updates::Updates::default();
+    u.start(&mut a.cx);
+    a.cx.updates = u;
 }
 
 #[no_mangle]
@@ -835,6 +872,10 @@ pub extern "C" fn gl_restored() {
 pub extern "C" fn visibility(hidden: i32) {
     let a = app();
     a.cx.hidden = hidden != 0;
+    a.cx.now = host::time();
+    let mut u = core::mem::take(&mut a.cx.updates);
+    u.visible(&mut a.cx, hidden != 0);
+    a.cx.updates = u;
     if hidden != 0 {
         if let Some(s) = a.stack.last_mut() {
             s.on_hidden(&mut a.cx);

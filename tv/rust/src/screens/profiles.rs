@@ -206,6 +206,12 @@ impl Picker {
     }
 }
 impl Screen for Picker {
+    fn calm(&self) -> bool {
+        !self.managing
+    }
+    fn picker(&self) -> bool {
+        true
+    }
     fn sid(&self) -> u32 {
         self.sid
     }
