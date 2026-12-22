@@ -31,7 +31,7 @@
 .ls-maker:hover { color: var(--text); }
 .ls-name { margin: 4px 0 0; font: 800 clamp(28px, 5vw, 42px)/1.05 var(--display); letter-spacing: -0.02em; text-wrap: balance; }
 .ls-about { margin: 0; max-width: 62ch; font-size: 15.5px; line-height: 1.5; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.ls-meta { margin: 0; font-size: 13px; color: var(--text-3); }
+.ls-meta { margin: 0; font-size: 13px; color: color-mix(in srgb, var(--dust) 45%, var(--paper)); } /* over the list's blurred picture */
 .ls-grid { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30%, 116px), 1fr)); gap: clamp(10px, 2.4vw, 18px);
   max-width: var(--pf-w); margin: var(--s5) auto 0; padding: 0 var(--gutter) var(--s7, 64px); list-style: none; }
 .ls-grid li { position: relative; }

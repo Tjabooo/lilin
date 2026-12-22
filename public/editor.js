@@ -211,7 +211,7 @@ export function createEditor({ h, icon, api, jsonPost, toast, pushOverlay, close
         h('button', { type: 'button', class: 'play-btn ed-new', onclick: () => newProject() }, ico('plus'), T('New edit'))));
     b.replaceChildren(head, uploads.tray, uploads.input,
       home.projects.length ? h('ul', { class: 'ed-projects' }, home.projects.map(card))
-        : h('div', { class: 'ed-home-empty' }, h('p', {}, T('No edits yet.')), h('p', { class: 'muted' }, T('Start one and add clips from the panel on the left.'))));
+        : h('div', { class: 'ed-home-empty' }, h('p', {}, T('No edits yet.')), h('p', { class: 'muted' }, T('Start one, then add clips to it.'))));
   }
 
   // ======================================================================

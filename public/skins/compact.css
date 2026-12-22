@@ -22,7 +22,7 @@
   /* space: the same steps, pulled in */
   --s1: 3px; --s2: 6px; --s3: 8px; --s4: 12px; --s5: 16px; --s6: 22px; --s7: 32px; --s8: 44px;
   /* shape: flat, nearly square */
-  --r-xs: 3px; --r-sm: 4px; --r-md: 5px; --r-lg: 8px;
+  --r-xs: 3px; --r-sm: 4px; --r-md: 5px; --r-lg: 8px; --r-pill: var(--r-sm);
   /* motion: state changes are (near) instant; nothing decorative moves */
   --d-1: 0ms; --d-2: 60ms; --d-3: 90ms; --d-4: 150ms;
   --ease-pop: ease-out;
@@ -124,10 +124,10 @@
 :where(:root[data-skin="compact"]) .chip {
   min-height: 40px; padding: 0 12px; gap: 6px;
   font-size: 13px; font-weight: 600;
-  background: var(--cp-badge-bg); border-color: var(--cp-line-2); border-radius: var(--r-sm);
+  --chip-bg: var(--cp-badge-bg); border-color: var(--cp-line-2); border-radius: var(--r-sm);
 }
 :where(:root[data-skin="compact"]) .chip svg { width: 15px; height: 15px; }
-:where(:root[data-skin="compact"]) .chip:hover:not(:disabled, [aria-pressed="true"]) { background: color-mix(in srgb, var(--paper) 10%, transparent); border-color: color-mix(in srgb, var(--paper) 30%, transparent); }
+:where(:root[data-skin="compact"]) .chip:hover:not(:disabled, [aria-pressed="true"]) { --chip-bg: color-mix(in srgb, var(--paper) 10%, transparent); border-color: color-mix(in srgb, var(--paper) 30%, transparent); }
 :where(:root[data-skin="compact"]) .chip[aria-pressed="true"] { color: var(--velvet); background: var(--paper); border-color: var(--paper); }
 :where(:root[data-skin="compact"]) .icon-btn { width: 40px; height: 40px; border-radius: var(--r-sm); background: var(--cp-badge-bg); border-color: var(--cp-line-2); }
 :where(:root[data-skin="compact"]) .icon-btn svg { width: 19px; height: 19px; }
@@ -255,9 +255,9 @@
 :where(:root[data-skin="compact"]) .poster > .instant-mark, :where(:root[data-skin="compact"]) .peek-art > .instant-mark { top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 3px; box-shadow: none; }
 :where(:root[data-skin="compact"]) .poster > .instant-mark svg { width: 11px; height: 11px; }
 :where(:root[data-skin="compact"]) .instant-mark.has-words { height: 20px; padding: 0 7px 0 5px; font-size: 11.5px; border-radius: 3px; }
-:where(:root[data-skin="compact"]) .new-badge { top: 4px; right: 4px; height: 18px; padding: 0 5px; font-size: 10px; border-radius: 3px; box-shadow: none; }
-:where(:root[data-skin="compact"]) .poster > .dub-mark { right: 4px; bottom: 4px; height: 16px; padding: 0 5px; font-size: 9.5px; border-radius: 3px; backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(var(--picture-dark) / .82); }
-:where(:root[data-skin="compact"]) .svt-mark { top: 4px; right: 4px; padding: 2px 5px; font-size: 10.5px; border-radius: 3px; }
+:where(:root[data-skin="compact"]) .new-badge { top: 4px; right: 4px; height: 18px; padding: 0 5px; font-size: 11px; border-radius: 3px; box-shadow: none; }
+:where(:root[data-skin="compact"]) .poster > .dub-mark { right: 4px; bottom: 4px; height: 16px; padding: 0 5px; font-size: 11px; border-radius: 3px; backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(var(--picture-dark) / .82); }
+:where(:root[data-skin="compact"]) .svt-mark { top: 4px; right: 4px; padding: 2px 5px; font-size: 11px; border-radius: 3px; }
 :where(:root[data-skin="compact"]) .poster-progress { left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; background: rgb(0 0 0 / .45); }
 :where(:root[data-skin="compact"]) .poster-progress i { border-radius: 0; box-shadow: none; }
 :where(:root[data-skin="compact"]) .wide-art .play-glyph { width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: var(--r-sm); transition: none; transform: none; border-width: 1px; }
@@ -396,7 +396,7 @@
 :where(:root[data-skin="compact"]) .facts li + li::before { display: none; }
 :where(:root[data-skin="compact"]) .facts .fact-cert { padding: 0; border: 0; font-size: inherit; line-height: inherit; }
 :where(:root[data-skin="compact"]) .facts .fact-rating { color: var(--text); border-color: color-mix(in srgb, var(--bulb) 55%, transparent); }
-:where(:root[data-skin="compact"]) .facts .fact-owned { color: var(--bulb); }
+:where(:root[data-skin="compact"]) .facts .fact-owned { color: var(--bulb-ink); }
 /* the state line (plays instantly · format · size): badges too */
 :where(:root[data-skin="compact"]) .title-state { gap: 4px; margin: 0 0 var(--s3); font-size: 12.5px; }
 :where(:root[data-skin="compact"]) .title-state > span { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border: 1px solid var(--cp-badge-line); border-radius: 3px; background: var(--cp-badge-bg); color: var(--text); font-weight: 600; }
@@ -452,13 +452,16 @@
 :where(:root[data-skin="compact"]) .episode-list:has(.ep-meta > .instant-mark) .ep-meta:not(:has(> .instant-mark))::before { content: ""; width: 14px; flex: none; }
 :where(:root[data-skin="compact"]) .ep-score { font-weight: 600; color: var(--text); }
 :where(:root[data-skin="compact"]) .ep-overview { margin-top: 3px; font-size: 13px; line-height: 1.4; -webkit-line-clamp: 2; }
-:where(:root[data-skin="compact"]) .ep-new { border-radius: 3px; font-size: 10.5px; }
+:where(:root[data-skin="compact"]) .ep-new { border-radius: 3px; font-size: 11px; }
 :where(:root[data-skin="compact"]) .ep.is-watched .wide-art { opacity: .55; filter: saturate(.4); transition: none; }
 :where(:root[data-skin="compact"]) .ep.is-watched .ep-title { color: var(--text-2); }
 :where(:root[data-skin="compact"]) .ep-credits > summary { font-size: 12.5px; }
 @media (max-width: 520px) {
   :where(:root[data-skin="compact"]) .ep { grid-template-columns: 96px minmax(0, 1fr) auto; }
   :where(:root[data-skin="compact"]) .ep-overview { -webkit-line-clamp: 2; }
+  /* the line wraps here, so the columns that line episodes up on a wide screen would only leave holes */
+  :where(:root[data-skin="compact"]) .ep-meta > span:not([class]) { min-width: 0 !important; }
+  :root[data-skin="compact"] .episode-list .ep-meta::before { content: none !important; }
 }
 @media (min-width: 900px) { :root[data-skin="compact"] .ep { grid-template-columns: 160px minmax(0, 1fr) auto; padding: 8px 6px; } }
 @media (min-width: 1600px) {
@@ -467,8 +470,9 @@
   :where(:root[data-skin="compact"]) .ep-overview, :where(:root[data-skin="compact"]) .ep-meta { font-size: 13.5px; }
 }
 /* ⋯ menus: a plain list, hairline rows, no numbering */
-:where(:root[data-skin="compact"]) .row-more > summary { width: 40px; height: 40px; border-radius: var(--r-sm); background: var(--cp-badge-bg); border-color: var(--cp-line-2); transition: none; }
-@media (pointer: fine) { :root[data-skin="compact"] .row-more > summary { width: 34px; height: 34px; } }
+:root[data-skin="compact"] .row-more > summary > .row-more-btn { width: 40px; height: 40px; border-radius: var(--r-sm); background: var(--cp-badge-bg); border-color: var(--cp-line-2); transition: none; }
+:root[data-skin="compact"] .row-more[open] > summary > .row-more-btn { background: var(--paper); }
+@media (pointer: fine) { :root[data-skin="compact"] .row-more > summary > .row-more-btn { width: 34px; height: 34px; } }
 :where(:root[data-skin="compact"]) .row-more > summary svg { width: 18px; height: 18px; }
 :where(:root[data-skin="compact"]) .row-menu { min-width: 220px; padding: 4px 0; border-radius: var(--r-md); background: var(--cp-panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
 :where(:root[data-skin="compact"]) .row-menu .row-menu-item {
@@ -566,7 +570,7 @@
   box-shadow: var(--e3); transform: none; transition: opacity 60ms linear;
 }
 :root[data-skin="compact"] .ph-sel-pop::after { background: none; box-shadow: inset 0 0 0 1px var(--cp-line-2); border-radius: inherit; }
-:root[data-skin="compact"] .ph-sel-head { padding: 8px 12px 6px; font-size: 10.5px; letter-spacing: .1em; }
+:root[data-skin="compact"] .ph-sel-head { padding: 8px 12px 6px; font-size: 11px; letter-spacing: .1em; }
 :root[data-skin="compact"] .ph-sel-count { color: var(--text-2); }
 :root[data-skin="compact"] .ph-sel-opt { min-height: 34px; margin: 0 4px; padding: 5px 10px; }
 @media (pointer: coarse) { :root[data-skin="compact"] .ph-sel-opt { min-height: 42px; } }
@@ -636,7 +640,7 @@
 :where(:root[data-skin="compact"]) .activity-head:first-child { margin-top: 0; }
 /* Activity: the numbers as a tight strip, people as small cells */
 :where(:root[data-skin="compact"]) .act-stats { gap: 4px; margin-bottom: var(--s4); }
-:where(:root[data-skin="compact"]) .act-stat { padding: 7px 10px; border-radius: var(--r-md); gap: 0; }
+:where(:root[data-skin="compact"]) .act-stat { padding: 7px 10px; border-radius: var(--r-md); gap: 0 7px; }
 :where(:root[data-skin="compact"]) .act-stat strong { font: 650 20px/1.15 var(--body); }
 :where(:root[data-skin="compact"]) .act-stat span { font-size: 12.5px; }
 :where(:root[data-skin="compact"]) .act-people { gap: 4px; margin-bottom: var(--s3); }
@@ -701,7 +705,7 @@
 :where(:root[data-skin="compact"]) .pf-actions { margin-top: 10px; gap: 6px 10px; }
 :where(:root[data-skin="compact"]) .pf-stats { margin-top: 14px; padding: 8px 4px; border-radius: var(--r-md); }
 :where(:root[data-skin="compact"]) .pf-stat dd { font-size: 20px; font-weight: 700; }
-:where(:root[data-skin="compact"]) .pf-stat dt { margin-top: 3px; font-size: 10.5px; }
+:where(:root[data-skin="compact"]) .pf-stat dt { margin-top: 3px; font-size: 11px; }
 :where(:root[data-skin="compact"]) .pf-sec { padding-top: var(--s5); }
 :where(:root[data-skin="compact"]) .pf-sec-head { padding-bottom: 5px; margin-bottom: 8px; border-bottom-color: var(--cp-line); }
 :where(:root[data-skin="compact"]) .pf-face-cam { transition: none; }

@@ -70,7 +70,7 @@
 /* ---- under a Continue watching card ---- */
 .doze-note { margin-top: 10px; padding: 10px 12px 12px; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
 .doze-note p { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--text); text-wrap: pretty; }
-.doze-note .doze-moon, .doze-banner .doze-moon { color: var(--bulb); margin-right: 6px; vertical-align: -2px; }
+.doze-note .doze-moon, .doze-banner .doze-moon { color: var(--bulb-ink); margin-right: 6px; vertical-align: -2px; }
 .doze-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .doze-note .chip { min-height: 36px; padding: 0 13px; font-size: 13px; }
 /* Go back is the one being offered: the accent runs along its edge */

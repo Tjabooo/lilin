@@ -85,8 +85,8 @@
 :root[data-skin="classic"] #sheet .sheet-content .play-btn:not(:disabled) {
   box-shadow: 0 12px 30px -14px var(--glow-color), inset 0 1px 0 rgb(255 255 255 / .2);
 }
-:root[data-skin="classic"] .chip { border-color: transparent; background: var(--cl-soft); }
-:root[data-skin="classic"] .chip:hover:not(:disabled, [aria-pressed="true"]) { border-color: transparent; background: var(--cl-soft-2); }
+:root[data-skin="classic"] .chip { border-color: transparent; --chip-bg: var(--cl-soft); }
+:root[data-skin="classic"] .chip:hover:not(:disabled, [aria-pressed="true"]) { border-color: transparent; --chip-bg: var(--cl-soft-2); }
 :root[data-skin="classic"] .chip[aria-pressed="true"] { color: var(--velvet); background: var(--paper); }
 :root[data-skin="classic"] .icon-btn { border-color: transparent; background: color-mix(in srgb, var(--velvet) 55%, transparent); }
 :root[data-skin="classic"] .icon-btn:hover { background: color-mix(in srgb, var(--seat) 90%, transparent); }

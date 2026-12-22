@@ -204,7 +204,7 @@ export function createVibes(ui) {
       shuffle.classList.remove('spun'); void shuffle.offsetWidth; shuffle.classList.add('spun');
     } }, glyph('spiral', 'vibe-shuffle-icon'), h('span', {}, T('Shuffle')));
     content.before(h('header', { class: 'vibe-hero', style: tileStyle(v) },
-      h('button', { class: 'back-link', onclick: close }, T('‹ Discover')),
+      h('button', { class: 'back-link', onclick: close }, T('Discover')),
       glyph(v.glyph, 'vibe-hero-glyph'),
       h('p', { class: 'vibe-kicker' }, T('Mood')),
       h('h2', { class: 'vibe-title' }, v.name),

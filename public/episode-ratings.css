@@ -45,10 +45,10 @@
   background: var(--velvet); box-shadow: var(--er-gap) 0 0 var(--velvet); color: var(--text-2); line-height: 1.05;
 }
 .er-label strong { font: 700 12px/1.1 var(--body); color: var(--text); font-variant-numeric: tabular-nums; }
-.er-label small { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.er-label small { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .er-num {
   flex: none; width: var(--er-cell); text-align: center;
-  font: 600 10.5px/1 var(--body); color: var(--text-3); font-variant-numeric: tabular-nums; padding-bottom: 2px;
+  font: 600 11px/1 var(--body); color: var(--text-3); font-variant-numeric: tabular-nums; padding-bottom: 2px;
 }
 
 .er-cell {

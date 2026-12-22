@@ -5528,6 +5528,22 @@
       "Episodes with nothing in them": {
         "title": "Avsnitt utan innehåll",
         "text": "Ibland lämnade en säsongsnedladdning kvar ett tomt skal av nästa avsnitt, och Lilin lade det i biblioteket som om det var helt: en minut bild, sedan ingenting. Nu kontrollerar Lilin att videon verkligen finns där."
+      },
+      "Easier to read, in every theme": {
+        "title": "Lättare att läsa, i alla teman",
+        "text": "Små texter är större och grå text är tydligare på alla sidor. Accentfärgerna anpassar sig så att ord i dem går att läsa vilket tema du än väljer."
+      },
+      "Pop-ups in light themes": {
+        "title": "Rutor i ljusa teman",
+        "text": "”Din recension”, vänförfrågningar och andra rutor hade mörk text på mörk botten i de ljusa temana. Nu går de att läsa."
+      },
+      "Buttons that are easier to hit": {
+        "title": "Knappar som är lättare att träffa",
+        "text": "På mobiler och surfplattor reagerar små knappar, länkar och ansikten nu på en större yta runt om."
+      },
+      "Smaller fixes in the design": {
+        "title": "Mindre fixar i utseendet",
+        "text": "Långa namn och titlar knuffar inte längre undan knappar eller ligger över bilder, ”Upptäck” kapas inte i flikraden, vägen tillbaka ser likadan ut överallt och några knappar vars text blivit osynlig är tillbaka."
       }
     }
   },

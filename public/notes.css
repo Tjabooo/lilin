@@ -37,7 +37,7 @@ body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
 .note-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; margin-bottom: 8px; color: var(--text-2); font-size: 12px; }
 .note-meta strong { color: var(--text); font-size: 13px; }
 .note-text { white-space: pre-wrap; line-height: 1.55; tab-size: 4; }
-.note-text a, .note-file-link { color: var(--bulb); text-underline-offset: 3px; }
+.note-text a, .note-file-link { color: var(--bulb-ink); text-underline-offset: 3px; }
 .note-message > .note-actions { margin-top: 8px; }
 .note-message > .note-actions .note-action { min-height: 32px; padding: 4px 10px; color: var(--text-2); background: none; border-color: transparent; }
 @media (hover: hover) { .note-message > .note-actions .note-action:hover { color: var(--text); border-color: var(--hairline-2); } }
@@ -52,18 +52,18 @@ body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
 .note-video-play {
   position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--velvet) 70%, transparent); color: var(--bulb);
+  background: color-mix(in srgb, var(--velvet) 70%, transparent); color: var(--bulb-ink);
 }
 .note-video-play svg { width: 24px; height: 24px; fill: currentColor; margin-left: 3px; }
 .note-video:hover .note-video-play, .note-video:focus-visible .note-video-play { background: color-mix(in srgb, var(--velvet) 85%, transparent); }
 .note-file-link { font-size: 12px; overflow-wrap: anywhere; }
 .note-deadline { color: var(--dust); margin: 8px 0 0; font-size: 12px; }
-.note-deadline.is-due { color: var(--bulb); }
+.note-deadline.is-due { color: var(--bulb-ink); }
 .note-message.is-done .note-deadline { text-decoration: line-through; }
 .note-message { transition: border-color .6s ease, box-shadow .6s ease; }
 .note-message.is-focused { border-color: var(--bulb); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bulb) 22%, transparent); }
 .note-latest { display: block; margin: 10px auto 2px; }
-.note-tag.is-shared { color: var(--bulb); }
+.note-tag.is-shared { color: var(--bulb-ink); }
 .note-share-state { align-self: center; padding: 0 7px; font-size: 12px; color: var(--dust); }
 .note-share-state.is-error { color: var(--alert); }
 .note-composer { position: relative; margin-top: var(--s2); padding: 5px 5px 5px 8px; background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: 26px; box-shadow: var(--e1); transition: border-color var(--d-1); }
@@ -78,7 +78,7 @@ body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
 .note-reminder-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 42px; padding: 0 12px; border: 1px solid var(--hairline-2); border-radius: 999px; color: var(--text-2); background: transparent; font-size: 13px; font-weight: 600; }
 .note-reminder-toggle svg { width: 18px; height: 18px; flex: none; }
 .note-reminder-toggle:hover:not(:disabled) { color: var(--paper); background: var(--seat); }
-.note-reminder-toggle.has-reminder { color: var(--bulb); border-color: var(--bulb); background: var(--bulb-dim); }
+.note-reminder-toggle.has-reminder { color: var(--bulb-ink); border-color: var(--bulb); background: var(--bulb-dim); }
 .note-reminder-panel { top: auto; bottom: calc(100% + 8px); width: min(320px, calc(100vw - 48px)); max-width: none; max-height: min(360px, 60dvh); overflow-y: auto; padding: 12px; gap: 9px; }
 .note-reminder-panel .note-reminder input { width: 100%; min-height: 44px; font-size: 16px; }
 .note-reminder-panel .note-reminder { color: var(--paper); font-size: 13px; font-weight: 500; }
@@ -86,7 +86,7 @@ body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
 .note-reminder-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .note-reminder-actions .note-action { min-height: 40px; text-align: center; font-size: 13px; }
 .note-reminder-actions .note-action:first-child { margin-right: auto; }
-.note-reminder-chip { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin: 2px 3px 6px; padding: 1px 2px 1px 8px; color: var(--bulb); background: var(--bulb-dim); border-radius: 8px; font-size: 12px; }
+.note-reminder-chip { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin: 2px 3px 6px; padding: 1px 2px 1px 8px; color: var(--bulb-ink); background: var(--bulb-dim); border-radius: 8px; font-size: 12px; }
 .note-reminder-chip > svg { width: 14px; height: 14px; flex: none; }
 .note-reminder-remove { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; background: transparent; border: 0; border-radius: 6px; color: inherit; font-size: 19px; }
 .note-reminder-remove:hover { background: var(--seat); }
@@ -133,7 +133,7 @@ body:has(#view-notes:not([hidden])) main { padding-bottom: 0; }
 .note-undo { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--seat); font-size: 13px; }
 .note-undo[hidden] { display: none; }
 .note-undo span { flex: 1; }
-.note-undo .note-action { min-height: 36px; padding: 4px 14px; color: var(--bulb); border-color: var(--bulb); background: transparent; font-weight: 600; }
+.note-undo .note-action { min-height: 36px; padding: 4px 14px; color: var(--bulb-ink); border-color: var(--bulb); background: transparent; font-weight: 600; }
 .note-older { display: block; margin: 8px auto; }
 
 /* With the on-screen keyboard open (phones), the header and tab bar step aside for the notes. */
@@ -147,5 +147,5 @@ body.notes-keyboard main { padding-top: calc(var(--safe-top) + 6px); }
 .note-viewer img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .note-viewer-bar { display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--dust); font-size: 13px; }
 .note-viewer-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note-viewer-bar a { color: var(--bulb); padding: 8px 0; }
+.note-viewer-bar a { color: var(--bulb-ink); padding: 8px 0; }
 .note-viewer-close { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--curtain); color: var(--paper); font-size: 24px; line-height: 1; }

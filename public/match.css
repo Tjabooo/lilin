@@ -55,7 +55,7 @@ body.pick-open { overflow: hidden; }
 .pick-matches { min-height: 40px; padding: 0 12px; gap: 6px; }
 .pick-matches[hidden] { display: none; }
 .pick-matches .pick-icon svg { width: 17px; height: 17px; }
-.pick-matches.has-some { color: var(--bulb); border-color: color-mix(in srgb, var(--bulb) 60%, transparent); }
+.pick-matches.has-some { color: var(--bulb-ink); border-color: color-mix(in srgb, var(--bulb) 60%, transparent); }
 .pick-icon { display: inline-grid; place-items: center; }
 .pick-icon svg { width: 22px; height: 22px; }
 .pick-invite .pick-icon svg { width: 21px; height: 21px; }
@@ -149,7 +149,7 @@ body.pick-open { overflow: hidden; }
   background: var(--scrim-bottom); text-shadow: 0 1px 6px rgb(0 0 0 / .5);
 }
 .pick-card-text h3 { margin: 0; font: 800 clamp(22px, 18px + 1.2vw, 28px)/1.08 var(--display); letter-spacing: -.02em; text-wrap: balance; }
-.pick-why { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--bulb); }
+.pick-why { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--bulb-ink); }
 .pick-meta { margin: 6px 0 0; font-size: 14px; font-weight: 600; opacity: .92; }
 .pick-genres { margin: 3px 0 0; font-size: 13px; opacity: .72; }
 .pick-badge {
@@ -163,7 +163,7 @@ body.pick-open { overflow: hidden; }
   border: 3.5px solid currentColor; border-radius: 10px; background: rgb(var(--picture-dark) / .25);
   opacity: 0; pointer-events: none;
 }
-.pick-stamp.is-yes { left: 18px; color: var(--bulb); rotate: -14deg; opacity: var(--yes, 0); }
+.pick-stamp.is-yes { left: 18px; color: var(--bulb-ink); rotate: -14deg; opacity: var(--yes, 0); }
 .pick-stamp.is-no { right: 18px; color: var(--alert); rotate: 14deg; opacity: var(--no, 0); }
 .pick-about {
   position: absolute; z-index: 3; inset: 0; padding: 56px 22px 22px; overflow-y: auto;
@@ -218,7 +218,7 @@ body.pick-open { overflow: hidden; }
   .pick-pop-card { width: min(100%, 420px); border-radius: var(--r-lg); }
 }
 .pick-pop-kicker {
-  margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--bulb);
+  margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--bulb-ink);
   text-shadow: 0 0 18px var(--glow-color);
 }
 .pick-pop-poster { width: 148px; aspect-ratio: 2 / 3; border-radius: 14px; overflow: hidden; background: var(--seat);

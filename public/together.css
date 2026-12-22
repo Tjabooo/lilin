@@ -31,7 +31,7 @@
 .tg-pact { padding: 12px 14px 14px; }
 .tg-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
 .tg-head .faces { --ring: var(--surface-1); }
-.tg-with { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-with { flex: 1; min-width: 0; font-weight: 650; overflow-wrap: anywhere; } /* wraps: the name is a button, and an ellipsis swallowed it whole ("Watching with …") */
 .tg-end { flex: none; }
 
 /* the track: a hairline for the show, both-seen in the lock colour, the stretch someone is ahead in theirs */

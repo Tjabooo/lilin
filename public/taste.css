@@ -11,7 +11,7 @@
 .taste-bulbs i { width: 22px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--text) 12%, transparent); transition: background .25s, box-shadow .25s; }
 .taste-bulbs i.on { background: var(--bulb); box-shadow: 0 0 12px -2px var(--glow-color); }
 .taste-level-word { font: 800 15px/1 var(--display); letter-spacing: .02em; color: var(--text); }
-.taste-meter[data-level="4"] .taste-level-word { color: var(--bulb); }
+.taste-meter[data-level="4"] .taste-level-word { color: var(--bulb-ink); }
 .taste-level-word.bump { animation: taste-bump .35s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes taste-bump { 0% { transform: scale(.85); opacity: .4; } 100% { transform: scale(1); opacity: 1; } }
 .taste-reset { justify-self: start; padding: 6px 12px; font-size: 13px; color: var(--text-2); background: transparent; border: 1px solid var(--hairline-2); border-radius: 999px; }

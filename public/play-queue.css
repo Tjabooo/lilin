@@ -5,11 +5,11 @@
 /* ---------- the player's button ---------- */
 .queue-btn { position: relative; }
 .queue-btn svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.queue-btn[aria-expanded="true"], .queue-btn.is-shuffle { color: var(--bulb); }
+.queue-btn[aria-expanded="true"], .queue-btn.is-shuffle { color: var(--bulb-ink); }
 .queue-btn-count {
   position: absolute; top: 5px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px;
   display: grid; place-items: center; border-radius: 999px;
-  font: 800 10px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--on-bulb, #140a14); background: var(--bulb); pointer-events: none;
+  font: 800 11px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--on-bulb, #140a14); background: var(--bulb); pointer-events: none;
 }
 .queue-btn-count:empty { display: none; }
 
@@ -32,7 +32,7 @@
 .pq-text b, .pq-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pq-text b { font-weight: 650; font-size: 15px; line-height: 1.25; }
 .pq-text small { font-size: 13px; color: var(--text-2); }
-.pq-main:hover .pq-text b { color: var(--bulb); }
+.pq-main:hover .pq-text b { color: var(--bulb-ink); }
 .pq-x {
   display: inline-grid; place-items: center; flex: none; width: 40px; height: 44px;
   color: var(--text-2); background: none; border: 0; border-radius: 999px; cursor: pointer;

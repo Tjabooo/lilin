@@ -1,0 +1,51 @@
+/* Fingers: every control answers on at least 44 px, in every design. Loaded last, after the design's own sheet, and only
+   where the pointer is coarse (phones, tablets), so desktop sizes are untouched. Two ways to get there:
+   1. controls with a face of their own (chips, tabs, icon buttons, fields) really are 44 px;
+   2. words, faces and small marks keep their size: padding grows the tap area and an equal negative margin gives the
+      space back, so nothing moves. Add new small controls to one of the two lists instead of sizing them one by one. */
+@media (pointer: coarse) {
+  :root {
+    --tap: 44px;
+  }
+  :root :is(.chip, .retry, .segmented button, .ph-sel, .rate-review, .thumb, .taste-chip, .idea-filter, .idea-kind, .idea-mark, .idea-answer-open, .ani-genre, .mg-chip, .bk-gchip,
+    .trailer-btn, .notice-start-btns .chip, .ff-review-action, .pf-actions .chip, .md-service-btn, .ls-maker, .sr-recent, .taste-shuffle, .search-cancel, .load-more, .fold-btn, .hc-search, .taste-search,
+    .pf-comment-field, .people-find-input):not(.player *) { min-height: var(--tap); }
+  :root :is(.filter-field input, .you-search input, .search input, .tv-code, .hc-search, .taste-search):not(.player *) { height: var(--tap); min-height: var(--tap); }
+  :root .segmented:not(.player *) { height: auto; }
+  :root .segmented button:not(.player *) { min-width: var(--tap); }
+  :root :is(.icon-btn, .friend-x, .ff-heart, .search-clear, .search-toggle, .news-btn, .note-attach, .note-reminder-toggle, .note-send, .idea-delete, .pf-comment-pic-btn, .pf-comment-send, button.bk-ico):not(.player *, .bk-reader *, .mg-reader *, .hit44 > *) {
+    min-width: var(--tap); min-height: var(--tap);
+  }
+  /* words: no box to see, so the extra is invisible */
+  :root :is(.ff-name, .act-name, .pulse-link, .review-name-btn, .pf-comment-name, .person-link, .tg-end) { padding-block: 13px; margin-block: -13px; }
+  :root :is(.ff-title, .act-title) { padding-block: 4px; margin-block: -4px; }
+  :root :is(.see-all, .back-link, .you-back, .view-back, .pf-more, .review-link, .review-more, .idea-link, .fold-btn, .pf-comment-act) { min-height: var(--tap); margin-block: -8px; }
+  :root :is(.st-setup a, .wordmark a) { display: inline-flex; align-items: center; min-height: var(--tap); margin-block: -8px; }
+  :root .review-more { margin-block: -6px -10px; }
+  :root .ep-credits > summary { padding-block: 8px; margin-block: -6px; }
+  :root .idea-mine > summary { padding-block: 12px; margin-block: -12px; }
+  :root .pf-comment-act { min-width: var(--tap); }
+  :root .bb-bulb { min-height: var(--tap); margin-block: -8px; }
+  :root .see-all { min-width: var(--tap); justify-content: flex-end; }
+  /* faces: the picture keeps its size in the middle of a 44 px button */
+  :root :is(.ff-face, .face-btn, .review-face-btn, .pf-comment-face):not(.faces *, span) { padding: 4px; margin: -4px; border-radius: 0; }
+  :root .ff-now-who .ff-face { padding: 11px; margin: -11px; }
+  :root .is-reply .pf-comment-face { padding: 8px; margin: -8px; }
+  :root .faces .face-btn { padding-block: 9px; margin-block: -9px; }
+  :root .pf-comment-del { padding: 8px; margin: -8px; box-sizing: content-box; }
+  :root .sr-recent-pick { min-height: var(--tap); }
+  :root .sr-recent-x { width: var(--tap); height: var(--tap); margin: 0 -8px 0 -6px; }
+  :root .pf-run-toggle { min-width: var(--tap); }
+  :root .news-btn { justify-content: center; }
+  /* the book reader's panels, the player's panels, Watch together */
+  .bk-reader :is(.bk-pick button, .bk-seg button, .bk-stepper button, .bk-r-sel, .bk-r-st-r) { min-height: var(--tap); }
+  .bk-reader .bk-link { min-height: var(--tap); margin-block: -10px; }
+  .bk-r-set input[type="range"], .bk-r-slide input[type="range"] { padding-block: 14px; margin-block: -14px; box-sizing: content-box; }
+  .player :is(.moment-actions .chip, .eps-season, .settings-back, .hs-nudge-actions button, .room-leave, #chat-input) { min-height: var(--tap); }
+  .player :is(.moment-close, .eps-close, .chat-send, .room-close) { min-width: var(--tap); min-height: var(--tap); }
+  .bk-r-panel-head .bk-link { min-width: var(--tap); margin-block: 0; }
+  :root:not([data-skin="phase"]) .cs-save::after { content: ""; position: absolute; inset: -8px; }
+  .player .pc-duration { min-height: var(--tap); min-width: var(--tap); }
+  :root :is(summary.row-title, #privacy-hide-search) { padding-block: 10px; margin-block: -10px; }
+  :root :is(.taste-tune, .friend-link, .friend-open, .md-links a) { min-height: var(--tap); }
+}

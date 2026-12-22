@@ -14,7 +14,7 @@
 .mg-search-input, .mg-ch-filter {
   width: 100%; height: 44px; padding: 0 16px 0 42px;
   font: inherit; font-size: 15px; color: var(--text);
-  background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: 999px;
+  background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: var(--r-pill, 999px);
   transition: border-color var(--d-1), background-color var(--d-1);
 }
 .mg-search-input:focus, .mg-ch-filter:focus { outline: none; border-color: color-mix(in srgb, var(--bulb) 60%, transparent); background: var(--surface-2); }
@@ -25,7 +25,7 @@
 .mg-chip {
   flex: none; min-height: 36px; padding: 0 14px;
   font-size: 14px; font-weight: 650; color: var(--text-2);
-  background: transparent; border: 1px solid var(--hairline-2); border-radius: 999px;
+  background: transparent; border: 1px solid var(--hairline-2); border-radius: var(--r-pill, 999px);
   transition: color var(--d-1), background-color var(--d-1), border-color var(--d-1);
 }
 .mg-chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--paper) 26%, transparent); }
@@ -55,7 +55,7 @@
 .mg-kind {
   position: absolute; left: 6px; bottom: 6px;
   display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px 3px 6px;
-  font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--on-image);
+  font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--on-image);
   background: rgb(var(--picture-dark) / .72); border-radius: 6px;
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
@@ -151,11 +151,11 @@
   min-width: 0; max-width: 62%; height: 28px; padding: 0 11px; flex: none;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 12.5px; font-weight: 650; color: var(--text);
-  background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--hairline); border-radius: var(--r-pill, 999px);
   transition: background-color var(--d-1), border-color var(--d-1);
 }
 .mg-pill:hover { border-color: color-mix(in srgb, var(--bulb) 55%, transparent); background: color-mix(in srgb, var(--bulb) 12%, var(--surface-2)); }
-.mg-new { font-size: 10px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; color: var(--bulb); }
+.mg-new { font-size: 11px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; color: var(--bulb-ink); }
 .mg-up-ch time { margin-left: auto; font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .mg-up-wait { margin: 6px 0 0; font-size: 12.5px; color: var(--text-3); }
 .mg-more { margin: var(--s4) auto 0; display: flex; }
@@ -170,7 +170,7 @@
 }
 .mg-rank-row:hover { background: var(--surface-2); }
 .mg-rank-n { font: 800 22px/1 var(--display); color: var(--text-3); text-align: center; font-variant-numeric: tabular-nums; }
-.mg-rank li:nth-child(-n+3) .mg-rank-n { color: var(--bulb); }
+.mg-rank li:nth-child(-n+3) .mg-rank-n { color: var(--bulb-ink); }
 .mg-rank-text { min-width: 0; display: grid; gap: 2px; }
 .mg-rank-title { font-size: 14px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
@@ -261,7 +261,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-alts:not(.open) > .mg-chip:not([aria-pressed="true"]) { display: none; }
 .mg-alts-label { margin-right: 4px; font-size: var(--t-kicker); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
 .mg-genres { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 var(--gutter); }
-.mg-genres li { padding: 5px 11px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; }
+.mg-genres li { padding: 5px 11px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-pill, 999px); }
 .mg-desc-wrap { padding: var(--s4) var(--gutter) 0; max-width: 80ch; }
 .mg-desc { margin: 0; color: var(--text-2); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 .mg-desc.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
@@ -291,7 +291,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-ch-meta > * { flex: none; white-space: nowrap; }
 /* Only the group name gives way (ellipsis), so dates like "27 min ago" never break onto two lines */
 .mg-ch-meta > .mg-ch-grp { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.mg-ch-pg { color: var(--bulb); font-weight: 700; }
+.mg-ch-pg { color: var(--bulb-ink); font-weight: 700; }
 .mg-dl { display: inline-grid; color: var(--ok); }
 .mg-dl svg { width: 14px; height: 14px; }
 .mg-ch.done .mg-ch-name { color: var(--text-3); font-weight: 600; }
@@ -434,7 +434,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 /* ---------- the front page (charts, genres, rows) ---------- */
 .mg-cog { margin-left: calc(var(--s3) * -1); }
 .mg-cog .mg-ico, .mg-cog svg { display: grid; width: 22px; height: 22px; }
-.mg-cog[aria-expanded="true"] { color: var(--bulb); }
+.mg-cog[aria-expanded="true"] { color: var(--bulb-ink); }
 .mg-prefs {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3);
   padding: var(--s3) var(--s4); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-md);
@@ -449,11 +449,11 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-genres-nav { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s5) 0 var(--s6); }
 .mg-gchip {
   min-height: 34px; padding: 0 14px; font-size: 13.5px; font-weight: 650; color: var(--text-2);
-  background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 999px; cursor: pointer;
+  background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-pill, 999px); cursor: pointer;
   transition: color var(--d-1), border-color var(--d-1), background-color var(--d-1);
 }
 .mg-gchip:hover { color: var(--text); border-color: var(--hairline-2); background: var(--surface-2); }
-.mg-gchip.more { color: var(--bulb); background: none; border-style: dashed; }
+.mg-gchip.more { color: var(--bulb-ink); background: none; border-style: dashed; }
 
 .mg-carousel { margin: 0 0 var(--s6); }
 .mg-rail .mg-poster { width: 100%; }
@@ -471,7 +471,6 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 /* See all / a genre */
 .mg-list-head { display: grid; gap: var(--s3); justify-items: start; margin: 0 0 var(--s5); }
 .mg-back { padding: 0; background: none; border: 0; cursor: pointer; }
-.mg-back::before { content: ""; width: 7px; height: 7px; margin-right: 6px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); display: inline-block; }
 .mg-list-title { margin: 0; font: 800 var(--t-h1)/1.05 var(--display); letter-spacing: -0.025em; }
 .mg-list-head .mg-chips { margin-top: var(--s1); }
 
@@ -490,14 +489,14 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-pages.tall { touch-action: pan-y; }
 .mg-pages.tall .mg-pg { display: block; height: auto; }
 .mg-reader.is-zoomed .mg-pages { cursor: grab; }
-.mg-auto.on { color: var(--bulb); }
+.mg-auto.on { color: var(--bulb-ink); }
 .mg-r-btn .mg-ico svg { pointer-events: none; }
 .mg-recap {
   position: absolute; z-index: 4; top: calc(var(--safe-top) + 66px); left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 20px));
   display: grid; gap: 10px; justify-items: start; padding: 14px; color: #fff; background: rgb(16 14 16 / .94); border: 1px solid rgb(255 255 255 / .12);
   border-radius: 16px; box-shadow: 0 18px 50px rgb(0 0 0 / .5); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
-.mg-recap .mg-kicker { color: var(--bulb); }
+.mg-recap .mg-kicker { color: var(--bulb-ink); }
 .mg-recap-row { display: flex; gap: 8px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .mg-recap-pg { flex: none; padding: 0; background: none; border: 0; border-radius: 6px; overflow: hidden; }
 .mg-recap-pg img { display: block; height: 128px; width: auto; max-width: 110px; object-fit: cover; object-position: top; }
@@ -511,7 +510,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   position: absolute; inset: 0; pointer-events: none; width: max(4%, var(--mg-save, 0%));
   background: color-mix(in srgb, var(--mg-accent) 26%, transparent); border-bottom: 2px solid var(--mg-accent); transition: width .4s ease-out;
 }
-.mg-save-spin { position: relative; flex: none; width: 12px; height: 12px; color: var(--bulb); }
+.mg-save-spin { position: relative; flex: none; width: 12px; height: 12px; color: var(--bulb-ink); }
 .mg-save-spin::before {
   content: ""; position: absolute; inset: 0; box-sizing: border-box; border-radius: 50%;
   border: 2px solid color-mix(in srgb, currentColor 28%, transparent); border-top-color: currentColor; animation: mg-save-spin .9s linear infinite;
@@ -529,7 +528,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-save-label { font-size: 12px; font-weight: 500; }
 .mg-save-count, .mg-save-status {
   display: inline-flex; gap: 4px; align-items: center; font-variant-numeric: tabular-nums;
-  color: var(--bulb); font-size: 13px; font-weight: 650;
+  color: var(--bulb-ink); font-size: 13px; font-weight: 650;
 }
 .mg-save-count { color: var(--mg-accent); font-size: 14px; }
 .mg-save-count.long { font-size: 12px; }
@@ -552,10 +551,10 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   .mg-sheet .mg-s-row > .chip.mg-follow .mg-ico, .mg-sheet .mg-s-row > .chip.mg-follow .mg-ico svg { display: block; width: 18px; height: 18px; }
   .mg-follow-label { display: none; }
 }
-.mg-actions .chip.on { color: var(--bulb); border-color: color-mix(in srgb, var(--bulb) 60%, transparent); }
+.mg-actions .chip.on { color: var(--bulb-ink); border-color: color-mix(in srgb, var(--bulb) 60%, transparent); }
 
 /* ---------- the front page, magazine style (os-*) ---------- */
-.mg { --os-accent: var(--bulb); --os-accent-text: color-mix(in srgb, var(--bulb) 72%, white); --os-line: color-mix(in srgb, var(--paper) 9%, transparent); --os-line-strong: color-mix(in srgb, var(--paper) 17%, transparent);
+.mg { --os-accent: var(--bulb); --os-accent-text: color-mix(in srgb, var(--bulb-ink) 72%, var(--paper)); --os-line: color-mix(in srgb, var(--paper) 9%, transparent); --os-line-strong: color-mix(in srgb, var(--paper) 17%, transparent);
   --hue-manga: #6db6ff; --hue-manhwa: #b59eff; --hue-manhua: #ffb84d; }
 
 /* The top bar: title, the types as an underlined nav, search on the right. */
@@ -607,7 +606,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 
 /* Kind badges: a dark tag with a coloured dot, on covers and in lines. */
 .os-badge { display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 6px; border-radius: 3px; background: rgb(9 10 12 / .82); color: #fff;
-  font: 700 10px/1 var(--font, system-ui); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  font: 700 11px/1 var(--font, system-ui); letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .os-badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--os-accent); }
 .os-badge-manga::before { background: var(--hue-manga); }
 .os-badge-manhwa::before { background: var(--hue-manhwa); }
@@ -674,7 +673,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-cover-line, .os-facts { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 2px; letter-spacing: .015em; }
 .os-cover-line { font-weight: 500; font-size: 13px; line-height: 1.45; color: var(--text-2); }
 .os-cover-line b { color: var(--text); margin-right: .4em; }
-.os-cover-line > span:first-child > b { font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--text-3); margin-right: .7em; }
+.os-cover-line > span:first-child > b { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--text-3); margin-right: .7em; }
 .os-cover-line > span:not(:last-child)::after, .os-facts > :not(:last-child)::after { content: "·"; margin: 0 .55em; color: var(--text-3); opacity: .7; text-decoration: none; display: inline-block; }
 .os-cover-line .os-accent { color: var(--os-accent-text); margin: 0; }
 .os-facts { font-weight: 500; font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
@@ -767,6 +766,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-texture { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .os-texture-row { position: relative; width: 100%; display: flex; align-items: center; gap: 14px; padding: 8px; border: 0; border-radius: 8px; overflow: hidden; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--os-line); color: #fff; text-align: left; cursor: pointer; isolation: isolate; }
 .os-texture-bg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; filter: blur(16px) saturate(1.1) brightness(.42); transform: scale(1.2); transition: filter .25s; }
+:root[data-scheme="light"] .os-texture-row { background: #1d171b; } /* white words: the row stays dark when there is no picture */
 .os-texture-row:hover .os-texture-bg { filter: blur(12px) saturate(1.2) brightness(.55); }
 .os-texture-thumb { width: 46px; flex: none; border-radius: 4px; }
 .os-texture-text { display: grid; gap: 7px; min-width: 0; }
@@ -810,7 +810,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-format-foot > span:first-child { display: grid; gap: 4px; }
 .os-format-foot b { font: 800 17px/1.1 var(--display); }
 .os-format-foot small { color: var(--text-3); font-size: 12px; }
-.os-format-on { font-weight: 700; font-size: 10px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--os-accent-text); }
+.os-format-on { font-weight: 700; font-size: 11px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--os-accent-text); }
 .os-format-foot .mg-ico svg { width: 16px; height: 16px; color: var(--text-3); }
 .os-genres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
 .os-genre { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 20px; padding: 22px 0; border-bottom: 1px solid var(--os-line); }
@@ -841,7 +841,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-rcard-head small { font-size: 11.5px; color: #b5aa9a; }
 .os-seal { display: grid; place-items: center; width: 26px; height: 40px; border-radius: 3px; background: var(--os-accent); color: #fff; font: 700 15px/1 "Noto Serif CJK JP", serif; writing-mode: vertical-rl; }
 .os-rcard-cols, .os-rcard-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 40px; gap: 10px; }
-.os-rcard-cols { margin-top: 12px; padding-bottom: 4px; border-bottom: 1.5px solid #cbbfae; font-weight: 700; font-size: 10.5px; line-height: 1; color: #b5aa9a; text-transform: none; }
+.os-rcard-cols { margin-top: 12px; padding-bottom: 4px; border-bottom: 1.5px solid #cbbfae; font-weight: 700; font-size: 11px; line-height: 1; color: #b5aa9a; text-transform: none; }
 .os-rcard-cols span:last-child, .os-rcard-row span:last-child { text-align: right; }
 .os-rcard-row { width: 100%; min-height: 30px; align-items: center; padding: 0; border: 0; border-bottom: 1px solid rgb(203 191 174 / .28); background: none; color: #efe6d8; font: italic 500 13px/1.2 Georgia, serif; text-align: left; cursor: pointer; }
 .os-rcard-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -969,7 +969,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 }
 
 /* Download for an e-reader: a quiet icon by the chapter sort, opening a one-line range picker. */
-.mg-epub-btn[aria-pressed="true"] { color: var(--bulb); }
+.mg-epub-btn[aria-pressed="true"] { color: var(--bulb-ink); }
 .mg-epub {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3);
   padding: var(--s3); margin-bottom: var(--s3); border-radius: 12px;
@@ -983,6 +983,11 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 }
 .mg-epub-pick option { color: #000; background: #fff; }
 @media (max-width: 520px) { .mg-epub-label { flex-basis: 100%; } }
+
+/* light themes: the blurred cover is a pale wash, so the dark words over it keep their contrast */
+:root[data-scheme="light"] .mg-s-bg { filter: blur(34px) saturate(1.2) brightness(1.1); opacity: .5; }
+:root[data-scheme="light"] .mg-sheet .mg-s-top::after { background: linear-gradient(to bottom, color-mix(in srgb, var(--velvet) 55%, transparent), var(--velvet) 92%); }
+:root[data-scheme="light"] .mg-sheet .mg-s-info .mg-kicker { color: var(--text-2); }
 
 /* ---- series sheet: colour from the cover (manga.js coverTint) ---- */
 .mg-sheet { --mg-accent: var(--bulb); }
@@ -1149,7 +1154,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 @media (max-width: 599px) {
   .os-wk-day { padding: 8px 4px 10px; gap: 8px; min-height: 108px; }
   .os-wk-head { flex-direction: column; align-items: center; gap: 0; }
-  .os-wk-head b { font-size: 10.5px; letter-spacing: 0; }
+  .os-wk-head b { font-size: 11px; letter-spacing: 0; }
   .os-wk-item { margin: 0 auto; }
 }
 .os-wk-name { display: none; }
@@ -1187,7 +1192,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-cm.mg-cm-card .mg-cm-head b { font-size: 16px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mg-cm.mg-cm-card .mg-cm-head small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mg-cm.mg-cm-card .mg-cm-item:last-child { color: var(--text-2); }
-.mg-cm.mg-cm-card .mg-cm-item:not(:last-child) svg { color: var(--bulb); }
+.mg-cm.mg-cm-card .mg-cm-item:not(:last-child) svg { color: var(--bulb-ink); }
 /* The Offline picker (manga.js offlineMenu): how many chapters, their rough size, room left on the device. */
 .mg-cm-head { display: grid; gap: 2px; padding: 8px 12px 6px; }
 .mg-cm-head b { font-size: 14px; font-weight: 650; color: var(--text); }
@@ -1241,7 +1246,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   #read-body .os-link { min-height: 44px; }
 }
 /* The kicker over every title ("MANGA · ONGOING") reads at phone size too. */
-:root[data-skin="phase"] :is(.os-kicker, .mg-kicker, .os-lede) { font-size: 10.5px; }
+:root[data-skin="phase"] :is(.os-kicker, .mg-kicker, .os-lede) { font-size: 11px; }
 
 /* Very long names ("Demon Mama Unrivaled: Becoming the Strongest by Being Spoiled Rotten by the Demon Lord Mom! …", 180
    letters) take a smaller size and four lines; a tap shows the rest. */

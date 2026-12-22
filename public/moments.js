@@ -273,7 +273,7 @@ export function createMoments({ h, api, jsonPost, toast, icon, people, me, frien
     }
     openMoment(m);
   }
-  const thumb = (m) => h('span', { class: 'moment-thumb' }, m.thumb ? h('img', { src: m.thumb, alt: '', loading: 'lazy', decoding: 'async' }) : icon('play'),
+  const thumb = (m) => h('span', { class: 'moment-thumb' }, m.thumb ? h('img', { src: m.thumb, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.replaceWith(icon('play')) }) : icon('play'),
     h('span', { class: 'moment-len' }, lengthText(m.length)));
   // A moment someone sent you: tap to play (that marks it seen), × to remove it from your list.
   const sharedRow = (m) => h('li', { class: `moment-row${m.seen ? '' : ' is-new'}` },

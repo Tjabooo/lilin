@@ -12,7 +12,7 @@
 .wt-ring.is-soon .wt-you { fill: var(--dust); filter: none; }
 .wt-leaf { grid-template-rows: 13px 1fr; overflow: hidden; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--hairline-2);
   box-shadow: 0 1px 0 var(--hairline) inset; }
-.wt-leaf small { align-self: stretch; justify-self: stretch; display: grid; place-items: center; font: 800 8.5px/1 var(--body); letter-spacing: .08em;
+.wt-leaf small { align-self: stretch; justify-self: stretch; display: grid; place-items: center; font: 800 11px/1 var(--body); letter-spacing: .02em;
   text-transform: uppercase; color: var(--on-bulb); background: var(--bulb); }
 .wt-leaf b { font: 800 17px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
 .wt-mark.is-here { border-radius: 50%; color: var(--on-bulb); background: var(--ok); }
@@ -42,7 +42,7 @@
 }
 
 /* An unaired episode you wait for: a quiet tag beside its date. */
-.wt-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--bulb); font-weight: 650; }
+.wt-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--bulb-ink); font-weight: 650; }
 .wt-tag svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; }
 
 /* ---------- You → Waiting for ---------- */
@@ -66,7 +66,7 @@
 .wt-open .wt-mark { position: absolute; right: -9px; bottom: -9px; width: 34px; height: 34px; padding: 3px; border-radius: 50%; background: var(--velvet);
   box-shadow: 0 0 0 1px var(--hairline-2); }
 .wt-open .wt-mark.wt-leaf { padding: 0; border-radius: 8px; grid-template-rows: 11px 1fr; }
-.wt-open .wt-leaf small { font-size: 7.5px; }
+.wt-open .wt-leaf small { font-size: 10px; }
 .wt-open .wt-leaf b { font-size: 14px; }
 .wt-open .wt-mark.is-here { background: var(--ok); }
 .wt-open:focus-visible { outline: none; box-shadow: var(--ring); }
@@ -91,7 +91,7 @@
 .wf-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wf-probe { position: absolute; width: 0; height: 0; }
 .wf-probe.is-you { color: var(--you); } .wf-probe.is-far { color: var(--far); } .wf-probe.is-ok { color: var(--ok); } .wf-probe.is-ink { color: var(--text); }
-.wf-count, .wf-status { position: absolute; top: 16px; font: 700 10px/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-2); font-variant-numeric: tabular-nums; pointer-events: none; }
+.wf-count, .wf-status { position: absolute; top: 16px; font: 700 11px/1 var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); font-variant-numeric: tabular-nums; pointer-events: none; }
 .wf-count { left: 24px; }
 .wf-status { right: 16px; color: var(--you); }
 .wt-field.is-open .wf-status { color: var(--ok); }
@@ -102,12 +102,12 @@
 .wf-frame::before { content: ""; grid-area: 1 / 1; background: var(--surface-2); clip-path: inherit; }
 .wf-frame img { grid-area: 1 / 1; position: relative; width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: 50% 25%; clip-path: inherit; opacity: calc(.62 + var(--lit) * .38); }
 .wf-sig:is(.is-coming, .is-here) img { opacity: 1; }
-.wf-sig small { position: absolute; top: calc(100% + 5px); left: 50%; translate: -50% 0; padding: 2px 4px; white-space: nowrap; font: 750 10px/1 var(--body); letter-spacing: .06em;
+.wf-sig small { position: absolute; top: calc(100% + 5px); left: 50%; translate: -50% 0; padding: 2px 4px; white-space: nowrap; font: 750 11px/1 var(--body); letter-spacing: .02em;
   text-transform: uppercase; font-variant-numeric: tabular-nums; color: var(--sig); background: color-mix(in srgb, var(--surface-1) 78%, transparent); }
 .wf-clock { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px var(--s4); border-top: 1px solid var(--hairline); color: var(--far); }
 .wf-clock[hidden] { display: none; }
 .wf-label { min-width: 0; display: grid; gap: 4px; }
-.wf-label b { font: 700 10px/1 var(--body); letter-spacing: .16em; text-transform: uppercase; }
+.wf-label b { font: 700 11px/1 var(--body); letter-spacing: .09em; text-transform: uppercase; }
 .wf-for { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.3; color: var(--text); }
 .wf-face { flex: none; display: flex; align-items: flex-end; }
 .wf-group { display: flex; gap: 2px; }

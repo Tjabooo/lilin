@@ -40,7 +40,7 @@
   --vs-hand: "VS Hand", "Segoe Print", "Bradley Hand", cursive;
   --vs-sign-font: var(--display);
   /* rental cases have small, firm corners */
-  --r-xs: 3px; --r-sm: 6px; --r-md: 6px; --r-lg: 14px;
+  --r-xs: 3px; --r-sm: 6px; --r-md: 6px; --r-lg: 14px; --r-pill: var(--r-sm);
   /* the shop at night: a cool tube light up top, warm floor down below */
   --room:
     radial-gradient(90% 34% at 50% -6%, color-mix(in srgb, #dff3ff 7%, transparent), transparent 70%),

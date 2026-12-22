@@ -9513,6 +9513,8 @@ async function handleRequest(req, res) {
       console.log(`[play] ${status} ${err.message}${name ? ` (${name.slice(0, 80)})` : ''} · ${(req.headers['user-agent'] || '').slice(0, 60)}`);
     }
     if (!res.headersSent && err.retryAfter) res.setHeader('Retry-After', String(err.retryAfter));
+    // A mistyped or cut-off address typed or tapped in a browser gets the "This link doesn’t work" card, never raw JSON.
+    if (!res.headersSent && status === 404 && req.method === 'GET' && !/^\/(api|play)\//.test(String(req.url || '')) && clips.sendDeadLink(req, res)) return;
     if (!res.headersSent) sendJson(res, status, { error: status === 500 ? 'Something broke on the server. Check the console.' : err.message });
     else res.destroy();
   }

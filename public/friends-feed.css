@@ -1,5 +1,5 @@
 /* The Friends tab (public/friends-feed.js): right now, this week, friends' picks and the feed. */
-#friends-body { padding: var(--s4) max(var(--s4), env(safe-area-inset-left, 0px)) var(--s8); max-width: 1180px; margin: 0 auto; }
+#friends-body { padding: var(--s4) 0 var(--s8); max-width: 1180px; margin: 0 auto; }
 .ff-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: var(--s4); }
 .ff-title-main { margin: 0; font-family: var(--display); font-size: var(--t-h1, 28px); line-height: 1.1; }
 .ff-sub { margin: 4px 0 0; font-size: 14px; color: var(--text-2); }
@@ -11,7 +11,7 @@
 
 /* faces and names open profiles */
 .ff-face { flex: none; padding: 0; background: none; border: 0; border-radius: 50%; line-height: 0; }
-.ff-name { padding: 0; font: inherit; font-weight: 700; color: var(--text); background: none; border: 0; }
+.ff-name { max-width: 100%; padding: 0; font: inherit; font-weight: 700; text-align: left; overflow-wrap: anywhere; color: var(--text); background: none; border: 0; }
 .ff-name:hover, .ff-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- right now ---- */
@@ -84,16 +84,19 @@
 /* ---- this week ---- */
 .ff-week { padding: 0 16px; min-width: 0; }
 .ff-week[open] { padding-bottom: 10px; }
-.ff-week-summary { cursor: pointer; padding: 12px 0; color: var(--text-2); }
-.ff-week-summary .ff-head { display: inline-flex; margin: 0 0 0 6px; color: var(--text); }
+.ff-week-summary { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; padding: 12px 0; color: var(--text-2); list-style: none; }
+.ff-week-summary::-webkit-details-marker { display: none; }
+.ff-week-summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--d-1); }
+.ff-week[open] > .ff-week-summary::after { transform: translateY(4px) rotate(225deg); }
+.ff-week-summary .ff-head { min-width: 0; margin: 0; color: var(--text); }
 .ff-week-list > li, .ff-picks { min-width: 0; }
-.ff-week-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ff-week-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .ff-week-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; margin: 0 -8px; border-radius: 10px; }
 .ff-week-row.is-me { background: color-mix(in srgb, var(--bulb) 10%, transparent); }
 .ff-rank { width: 22px; flex: none; text-align: center; font-size: 13px; font-weight: 700; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.ff-week-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.ff-week-main { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .ff-week-line { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
-.ff-week-line b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ff-week-line b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ff-week-line span { flex: none; font-variant-numeric: tabular-nums; color: var(--text-2); }
 /* the bar: watched in the accent, the reading part of it lighter */
 .ff-week-bar { position: relative; display: block; height: 5px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
@@ -128,7 +131,7 @@
 .ff-pick-save { display: flex; justify-content: center; align-items: center; gap: 5px; min-height: 36px; border: 1px solid var(--hairline);
   padding: 4px 6px; border-radius: 6px; color: var(--text); background: var(--surface-1); font: inherit; font-size: 12px; }
 .ff-pick-save svg { width: 14px; height: 14px; }
-.ff-pick-save[aria-pressed="true"] { color: var(--bulb); border-color: var(--bulb); }
+.ff-pick-save[aria-pressed="true"] { color: var(--bulb-ink); border-color: var(--bulb); }
 .ff-featured {
   display: grid; grid-template: "poster copy save" / 44px minmax(0, 1fr) auto; gap: 9px;
   align-items: center; padding: 9px; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 8px;
@@ -157,13 +160,13 @@
 .ff-body { min-width: 0; display: grid; gap: 4px; }
 .ff-line { margin: 0; font-size: 15px; line-height: 1.35; }
 .ff-verb { color: var(--text-2); }
-.ff-title { padding: 0; font: inherit; font-weight: 700; color: var(--text); text-align: left; background: none; border: 0; }
+.ff-title { max-width: 100%; padding: 0; font: inherit; font-weight: 700; color: var(--text); text-align: left; overflow-wrap: anywhere; background: none; border: 0; }
 .ff-year { color: var(--text-3); font-size: 13px; }
 .ff-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; color: var(--text-3); }
 .ff-clock { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
 .ff-clock svg { display: none; width: 13px; height: 13px; flex: none; }
-.ff-stars { color: var(--bulb); letter-spacing: .04em; font-size: 14px; }
-.ff-liked { color: #ff6b81; }
+.ff-stars { color: var(--bulb-ink); letter-spacing: .04em; font-size: 14px; }
+.ff-liked { color: var(--heart); }
 .ff-tag { display: inline-flex; align-items: center; gap: 4px; }
 .ff-tag svg { width: 15px; height: 15px; }
 .ff-lb { font-size: 11px; font-weight: 700; padding: 1px 6px; border: 1px solid var(--hairline-2, var(--hairline)); border-radius: 4px; }
@@ -192,6 +195,7 @@
 
 /* ---- empty, welcome, loading ---- */
 .ff-empty { padding: 28px 20px; text-align: center; color: var(--text-2); }
+.ff-empty h3 { margin: 0 0 6px; color: var(--text); font: 800 var(--t-h2) var(--display); }
 .ff-empty p { margin: 0 0 10px; }
 .ff-welcome { display: grid; justify-items: center; gap: 10px; max-width: 520px; margin: var(--s6, 32px) auto 0; padding: 32px 24px; text-align: center; }
 .ff-welcome h3 { margin: 0; font-family: var(--display); font-size: 22px; }

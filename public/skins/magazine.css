@@ -34,7 +34,7 @@
   --mz-kicker: 700 11px/1.2 var(--mz-sans);
   --mz-track: .16em;
   /* print is square: tiny radii everywhere the tokens reach */
-  --r-xs: 1px; --r-sm: 2px; --r-md: 2px; --r-lg: 3px;
+  --r-xs: 1px; --r-sm: 2px; --r-md: 2px; --r-lg: 3px; --r-pill: var(--r-sm);
   /* no neon: the spot colour never glows */
   --glow-color: transparent;
   --glow: none;
@@ -95,16 +95,16 @@
 }
 :root[data-skin="magazine"] .btn-glass:hover { background: var(--mz-wash); }
 :root[data-skin="magazine"] .chip {
-  border-radius: 2px; background: transparent; border: 1px solid var(--mz-rule-2);
-  font-weight: 600; color: var(--paper);
+  border-radius: 2px; --chip-bg: transparent; border: 1px solid var(--mz-rule-2);
+  font-weight: 600;
 }
-:root[data-skin="magazine"] .chip:hover:not(:disabled, [aria-pressed="true"]) { background: var(--mz-wash); border-color: var(--paper); }
+:root[data-skin="magazine"] .chip:hover:not(:disabled, [aria-pressed="true"]) { --chip-bg: var(--mz-wash); border-color: var(--paper); }
 :root[data-skin="magazine"] .chip[aria-pressed="true"] { color: var(--velvet); background: var(--paper); border-color: var(--paper); }
 :root[data-skin="magazine"] .icon-btn { border-radius: 2px; background: color-mix(in srgb, var(--velvet) 80%, transparent); border-color: var(--mz-rule-2); }
 :root[data-skin="magazine"] :is(.retry, .load-more) { border-radius: 2px; background: transparent; border-color: var(--mz-rule-strong); text-transform: uppercase; letter-spacing: .06em; font-size: 14px; }
 :root[data-skin="magazine"] .see-all { font: var(--mz-kicker); letter-spacing: var(--mz-track); text-transform: uppercase; color: var(--paper); border-radius: 0; padding: 12px 2px; }
 :root[data-skin="magazine"] .see-all::after { width: 6px; height: 6px; border-width: 1.5px; }
-:root[data-skin="magazine"] .see-all:hover { color: var(--bulb); }
+:root[data-skin="magazine"] .see-all:hover { color: var(--bulb-ink); }
 /* segmented switches and filter words: words on a rule, the current one underlined in the spot colour */
 :root[data-skin="magazine"] .segmented { padding: 0; gap: 0; background: none; border: 0; border-radius: 0; border-bottom: 1px solid var(--mz-rule); }
 :root[data-skin="magazine"] .segmented button {
@@ -117,7 +117,7 @@
 :root[data-skin="magazine"] .carousel-arrow { border-radius: 2px; background: transparent; border-color: var(--mz-rule-2); width: 40px; height: 40px; }
 :root[data-skin="magazine"] .carousel-arrow:hover:not(:disabled) { background: var(--mz-wash); border-color: var(--paper); }
 :root[data-skin="magazine"] .new-badge { border-radius: 0; box-shadow: none; animation: none; font-family: var(--mz-sans); letter-spacing: .1em; }
-:root[data-skin="magazine"] .instant-mark.has-words { border-radius: 0; padding: 0 8px 0 6px; letter-spacing: .08em; text-transform: uppercase; font-size: 10.5px; }
+:root[data-skin="magazine"] .instant-mark.has-words { border-radius: 0; padding: 0 8px 0 6px; letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
 :root[data-skin="magazine"] .poster > .instant-mark { border-radius: 0; box-shadow: none; width: 22px; height: 22px; top: 0; left: 0; }
 :root[data-skin="magazine"] .poster-progress { left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; background: rgb(255 255 255 / .3); }
 :root[data-skin="magazine"] .poster-progress i { border-radius: 0; box-shadow: none; }
@@ -138,7 +138,7 @@
   position: absolute; left: 0; right: 0; top: 100%; z-index: 1; height: var(--mz-issue-h);
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 0 max(var(--gutter), env(safe-area-inset-left, 0px));
-  font: 600 10.5px/1 var(--mz-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--dust);
+  font: 600 11px/1 var(--mz-sans); letter-spacing: .10em; text-transform: uppercase; color: var(--dust);
   background: var(--velvet); border-bottom: 3px double var(--mz-rule-2);
   white-space: nowrap; overflow: hidden; pointer-events: none;
   transition: transform 260ms var(--ease-out), opacity 200ms linear;
@@ -165,7 +165,7 @@
   background: var(--velvet); -webkit-backdrop-filter: none; backdrop-filter: none;
   border-top: 3px double var(--mz-rule-2);
 }
-:root[data-skin="magazine"] .tab { border-radius: 0; font: 600 10.5px/1 var(--mz-sans); letter-spacing: .12em; text-transform: uppercase; }
+:root[data-skin="magazine"] .tab { border-radius: 0; font: 600 11px/1 var(--mz-sans); letter-spacing: .08em; text-transform: uppercase; }
 :root[data-skin="magazine"] .tab svg { width: 21px; height: 21px; stroke-width: 1.6; }
 :root[data-skin="magazine"] .tab[aria-current="page"] svg { filter: none; color: var(--paper); }
 :root[data-skin="magazine"] .tab[aria-current="page"] span { color: var(--paper); }
@@ -366,7 +366,7 @@
 }
 :root[data-skin="magazine"] .page-tagline::before {
   content: "\201C"; position: absolute; left: -2px; top: 6px;
-  font: 700 56px/1 var(--mz-serif); color: var(--bulb);
+  font: 700 56px/1 var(--mz-serif); color: var(--bulb-ink);
 }
 /* facts: a sidebar box with a label */
 :root[data-skin="magazine"] #sheet .facts {
@@ -398,7 +398,7 @@
 }
 :root[data-skin="magazine"] #sheet .overview::first-letter {
   float: left; margin: 6px 10px 0 0; padding: 0;
-  font: 700 4.1em/.8 var(--mz-serif); color: var(--bulb);
+  font: 700 4.1em/.8 var(--mz-serif); color: var(--bulb-ink);
 }
 /* section heads on the page: a rule and the word in caps */
 :root[data-skin="magazine"] #sheet .sheet-content h3,
@@ -442,7 +442,7 @@
 :root[data-skin="magazine"] #sheet .cast-face.no-photo { font-size: 15px; }
 :root[data-skin="magazine"] #sheet .cast-name { align-self: end; font: 600 16px/1.2 var(--mz-serif); }
 :root[data-skin="magazine"] #sheet .cast-role { align-self: start; margin: 1px 0 0; font: italic 400 14px/1.25 var(--mz-serif); -webkit-line-clamp: 1; }
-:root[data-skin="magazine"] #sheet .cast-person:hover .cast-name { color: var(--bulb); }
+:root[data-skin="magazine"] #sheet .cast-person:hover .cast-name { color: var(--bulb-ink); }
 :root[data-skin="magazine"] #sheet .cast-person:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
 :root[data-skin="magazine"] #sheet .cast-section .carousel-controls { display: none; }
 /* details drawers */

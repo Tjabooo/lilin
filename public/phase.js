@@ -794,15 +794,24 @@ function oldKey(bg, accent) {
   bg = (bg || '').trim().toLowerCase(); accent = (accent || '').trim().toLowerCase();
   return Object.keys(OLD).find((k) => OLD[k][0] === bg && OLD[k][1] === accent) || null;
 }
+// --ph-warn colours small print (ratings, "Plays instantly", numbers): lean it towards the text colour until it reads on a panel
+function readable(hex, c, min = 5) {
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = rgb(hex), b = rgb(c.text);
+  for (let t = 0; t <= 1; t += .05) {
+    const mix = `#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+    if (ratio(mix, c.raised) >= min) return mix;
+  }
+  return c.text;
+}
 function paletteVars(c) {
   const light = hexL(c.bg) > 0.5;
   const darkInk = hexL(c.bg) < 0.15 ? c.bg : '#141414', lightInk = hexL(c.bg) > 0.8 ? c.bg : '#FFFFFF';
   const onAccent = ratio(darkInk, c.accent) >= ratio(lightInk, c.accent) ? darkInk : lightInk;
   return { light, vars: { '--velvet': c.bg, '--curtain': c.surface, '--seat': c.raised, '--line': c.line, '--paper': c.text, '--dust': c.muted,
-    '--bulb': c.accent, '--alert': c.alert, '--bulb-dim': `${c.accent}33`, '--on-bulb': onAccent,
+    '--bulb': c.accent, '--alert': c.alert, '--bulb-dim': `${c.accent}33`, '--on-bulb': onAccent, '--bulb-ink': readable(c.accent, c, 4.5),
     '--on-bulb-bold': ratio('#FFFFFF', c.accent) >= 3 ? '#FFFFFF' : onAccent,
     // the skin's two signals: you = the accent, the film/readouts = the support colour (no third colour anywhere)
-    '--ph-warn': c.support, '--ph-film': c.support, '--ph-ink-on-film': ratio('#141414', c.support) >= ratio('#FFFFFF', c.support) ? '#141414' : '#FFFFFF',
+    '--ph-warn': readable(c.support, c), '--ph-film': c.support, '--ph-ink-on-film': ratio('#141414', c.support) >= ratio('#FFFFFF', c.support) ? '#141414' : '#FFFFFF',
     '--ph-accent-pic': c.accentPic, '--ph-support-pic': c.supportPic } };
 }
 // The tab icon in the preset's colours (round 2g): the LN mark on a chamfered tile in the base, two registration
@@ -846,6 +855,7 @@ function themeMap() {
   try { const saved = JSON.parse(localStorage.getItem('lilin:theme') || 'null'); if (saved) { saved.vars = { ...saved.vars, ...vars }; saved.scheme = light ? 'light' : 'dark'; saved.icon = icon; localStorage.setItem('lilin:theme', JSON.stringify(saved)); } } catch { /* blocked */ }
   themeBusy = false;
 }
+window.phThemeMap = themeMap; // app.js applyTheme calls it in the same breath
 // the Appearance picker: new names and colours on the swatches, the retired presets hidden
 function relabelSwatches() {
   $$('.swatch').forEach((sw) => {

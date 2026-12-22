@@ -40,7 +40,7 @@ details[open] > summary > .md-chev { transform: rotate(225deg) translate(-2px, -
 .md-list dt { color: var(--text-2); }
 .md-list dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .md-list a { color: inherit; text-decoration: underline; text-decoration-color: var(--text-3); text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.md-list a:hover { color: var(--bulb); text-decoration-color: currentColor; }
+.md-list a:hover { color: var(--bulb-ink); text-decoration-color: currentColor; }
 .md-note { color: var(--text-2); }
 .md-person { display: block; }
 .md-person + .md-person { margin-top: 2px; }
@@ -94,7 +94,7 @@ details[open] > summary > .md-chev { transform: rotate(225deg) translate(-2px, -
 .md-track-len { font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .md-album-links { margin: 0; padding: 4px 12px 12px calc(2.2em + 20px); font-size: 12.5px; color: var(--text-3); }
 .md-album-links a { color: var(--text-2); text-underline-offset: 3px; }
-.md-album-links a:hover { color: var(--bulb); }
+.md-album-links a:hover { color: var(--bulb-ink); }
 
 /* Keywords: quiet tags; links: small outlined pills */
 .md-tags, .md-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -104,7 +104,7 @@ details[open] > summary > .md-chev { transform: rotate(225deg) translate(-2px, -
   font-size: 13px; font-weight: 600; color: var(--text); text-decoration: none;
   border: 1px solid var(--hairline-2); border-radius: 999px; transition: border-color var(--d-1), color var(--d-1);
 }
-.md-links a:hover { color: var(--bulb); border-color: currentColor; }
+.md-links a:hover { color: var(--bulb-ink); border-color: currentColor; }
 .md-out svg { display: block; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
 
 /* An episode's Credits fold in the episode list: a small text button, nothing more until opened */

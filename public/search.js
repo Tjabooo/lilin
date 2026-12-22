@@ -164,7 +164,7 @@ export function createSearch({ h, T, lang, api, input, layer, me, status, onLili
         data.results.length > 0 && group(T('Films and shows'), titleGrid(data.results)),
         svt.length > 0 && carousel(T('Free on SVT Play'), h('ul', { class: 'shelf-items wide-cards', tabindex: '0', 'aria-label': T('Free on SVT Play') }, svt.map(titleCard))),
         // the closest titles show even next to the MAGIc offer: a typo is likelier than a description
-        none && (data.suggestions?.length ? nothingFound(q, data.suggestions) : !magic?.slot.firstChild && nothingFound(q, [])),
+        none && (data.suggestions?.length ? nothingFound(q, data.suggestions) : magic?.slot.firstChild ? h('p', { class: 'sr-none muted', role: 'status' }, T('No matches for “{0}”', q)) : nothingFound(q, [])),
       ].filter(Boolean));
     } catch (err) {
       if (err.name !== 'AbortError') slot.replaceChildren(notice(T('Search didn’t work'), err.message, () => findTitles(q, slot)));

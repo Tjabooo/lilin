@@ -143,7 +143,7 @@ export function createComingSoon(ui) {
   // The full page: Films / Shows, then a block per week or month.
   async function page(content, signal) {
     const head = h('div', { class: 'discover-head' },
-      h('button', { class: 'back-link', onclick: ui.back }, T('‹ Discover')),
+      h('button', { class: 'back-link', onclick: ui.back }, T('Discover')),
       h('h3', {}, T('Coming soon')),
       ui.segmented([['all', T('All')], ['movie', T('Films')], ['tv', T('Shows')]], view.type, (type) => { view.type = type; ui.rerender(); }, T('Show')));
     content.before(head);

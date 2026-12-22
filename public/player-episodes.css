@@ -10,7 +10,7 @@
   --eps-rule: color-mix(in srgb, var(--paper) 10%, transparent);
   --eps-ink: var(--paper);
   --eps-ink-2: color-mix(in srgb, var(--dust) 92%, transparent);
-  --eps-ink-3: color-mix(in srgb, var(--dust) 62%, transparent);
+  --eps-ink-3: color-mix(in srgb, var(--dust) 76%, transparent);
   --eps-accent: var(--bulb);
   --eps-label: 700 11px/1.2 var(--body);
   --eps-label-ls: .14em;

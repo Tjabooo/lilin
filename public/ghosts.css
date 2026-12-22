@@ -2,7 +2,7 @@
    left, clear of subtitles and of Watch Together's chat) and the marks on the seek bar. */
 
 .ghost-btn svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
-.ghost-btn[aria-expanded="true"] { color: var(--bulb); }
+.ghost-btn[aria-expanded="true"] { color: var(--bulb-ink); }
 
 /* the tray */
 .ghost-tray {

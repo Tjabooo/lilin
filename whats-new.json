@@ -147,6 +147,7 @@
   "id": "2026-12-22-something-off",
   "date": "2026-12-22",
   "title": "Something off?",
+  "push": false,
   "items": [
     {
       "kind": "new",
@@ -167,6 +168,26 @@
       "kind": "fix",
       "title": "Episodes with nothing in them",
       "text": "Now and then a season download left an empty shell of the next episode behind, and Lilin put it in the library as if it were whole: a minute of picture, then nothing. Lilin now checks that the video is really there."
+    },
+    {
+      "kind": "improved",
+      "title": "Easier to read, in every theme",
+      "text": "Small text is bigger and grey text is clearer on every page. Accent colours adjust themselves so words in them can be read whatever theme you pick."
+    },
+    {
+      "kind": "fix",
+      "title": "Pop-ups in light themes",
+      "text": "“Your review”, friend requests and other pop-ups had dark text on a dark card in the light themes. Now you can read them."
+    },
+    {
+      "kind": "improved",
+      "title": "Buttons that are easier to hit",
+      "text": "On phones and tablets, small buttons, links and faces now react to a bigger area around them."
+    },
+    {
+      "kind": "fix",
+      "title": "Smaller fixes in the design",
+      "text": "Long names and titles no longer push buttons away or lie on top of pictures, “Discover” isn’t cut off in the tab bar, the way back looks the same everywhere, and a few buttons whose words had gone invisible are back."
     }
   ]
 },

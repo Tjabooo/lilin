@@ -39,7 +39,7 @@
 @media (hover: hover) { .ani-rank-item:hover { border-color: var(--hairline-2); background: color-mix(in srgb, var(--text) 5%, var(--surface-2)); } }
 .ani-rank-item:focus-visible { outline: 2px solid var(--bulb); outline-offset: 2px; }
 .ani-rank-no { font: 700 20px/1 var(--display); color: var(--text-3); text-align: center; font-variant-numeric: tabular-nums; }
-.ani-rank li:nth-child(-n+3) .ani-rank-no { color: var(--bulb); }
+.ani-rank li:nth-child(-n+3) .ani-rank-no { color: var(--bulb-ink); }
 .ani-rank-cover { display: block; width: 46px; aspect-ratio: 2 / 3; border-radius: var(--r-xs); object-fit: cover; background: var(--surface-1); }
 .ani-rank-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ani-rank-name { font-weight: 650; font-size: 15px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

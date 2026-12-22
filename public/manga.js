@@ -371,7 +371,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const kids = [head()];
     if (query) kids.push(searchBody());
     else if (list) kids.push(...listBody());
-    else if (error && !data) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, error), h('button', { type: 'button', class: 'chip', onclick: () => { error = null; render(); load(true); } }, T('Try again'))));
+    else if (error && !data) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('Couldn’t load Comics')), h('p', {}, error), h('button', { type: 'button', class: 'chip', onclick: () => { error = null; render(); load(true); } }, T('Try again'))));
     else if (!data) kids.push(skeleton());
     else if (!data.sources.length) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('No sources yet')), h('p', {}, T('The server owner adds manga sources in Suwayomi (see docs/manga.md).'))));
     else kids.push(...homeBody());

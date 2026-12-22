@@ -17,6 +17,6 @@
 .kv-bar { height: 3px; margin-top: 4px; background: var(--line); }
 .kv-bar i { display: block; height: 100%; background: var(--bulb); }
 .kv-drop { flex: none; min-width: 44px; padding: 0 4px 0 14px; color: var(--dust); font-size: 14px; font-weight: 650; background: none; border: 0; }
-.kv-drop.sure { color: var(--bulb); }
+.kv-drop.sure { color: var(--bulb-ink); }
 .kv-empty { margin: 0; color: var(--dust); font-size: 16px; line-height: 1.5; }
 :is(.kv-home, .kv-open, .kv-drop):focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }

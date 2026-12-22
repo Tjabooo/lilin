@@ -574,6 +574,12 @@ function themeColors(theme) {
 const ICON_PATH = 'M168.0 176.0H292.0V788.0H168.0Z M128.0 176.0H332.0V206.0H128.0Z M291.0 758.0 L418.0 758.0 L488.0 648.0 L488.0 788.0 L291.0 788.0Z M488.0 176.0H518.0V788.0H488.0Z M488.0 176.0 L632.0 176.0 L848.0 852.0 L704.0 852.0Z M818.0 176.0H848.0V852.0H818.0Z M788.0 176.0H878.0V206.0H788.0Z M458.0 176.0H498.0V206.0H458.0Z M0.0 778.0H1024.0V788.0H0.0Z';
 const themeIcon = (accent, ink) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="${accent}"/><path fill="${ink}" d="${ICON_PATH}"/></svg>`)}`;
 
+const getThemeBg = () => document.documentElement.style.getPropertyValue('--velvet').trim();
+// A colour used for words: leaned towards the text colour, a step at a time, until it reads (4.5:1) on this ground.
+function readableInk(color, text, ground) {
+  for (let t = 0; t < 1; t += 0.05) { const ink = mix(color, text, t); if (contrastRatio(ink, ground) >= 4.5) return ink; }
+  return text;
+}
 function applyTheme(theme) {
   const c = themeColors(theme);
   const light = luminance(c.bg) > 0.5;
@@ -584,7 +590,7 @@ function applyTheme(theme) {
   const vars = {
     '--velvet': c.bg, '--curtain': c.surface, '--seat': c.raised, '--line': c.line,
     '--paper': c.text, '--dust': c.muted, '--bulb': c.accent, '--alert': c.alert,
-    '--bulb-dim': `${c.accent}33`, '--on-bulb': onAccent,
+    '--bulb-dim': `${c.accent}33`, '--on-bulb': onAccent, '--bulb-ink': readableInk(c.accent, c.text, c.raised),
     // Big bold labels (Play, Next episode) stay white unless white really can't be read on the accent.
     '--on-bulb-bold': contrastRatio('#FFFFFF', c.accent) >= 3 ? '#FFFFFF' : onAccent,
   };
@@ -592,8 +598,11 @@ function applyTheme(theme) {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.style.colorScheme = light ? 'light' : 'dark';
   root.dataset.scheme = light ? 'light' : 'dark';
-  pageThemeColor = c.bg;
-  if (!current) setTheme(c.bg);
+  // PHASE LOCK has its own version of each preset (phase.js): swapped in here at once. Left to its observer, any layout read in
+  // between made every accent-coloured word fade from Lilin's red to the preset's colour on each status refresh.
+  window.phThemeMap?.();
+  pageThemeColor = getThemeBg() || c.bg;
+  if (!current) setTheme(pageThemeColor);
   const favicon = themeIcon(c.accent, onAccent);
   const link = document.getElementById('favicon');
   if (link && link.getAttribute('href') !== favicon) link.setAttribute('href', favicon);
@@ -2190,7 +2199,7 @@ function becauseRows(groups, shown) {
     const items = g.items.filter((t) => !seen.has(key(t)));
     if (items.length < 5) continue;
     items.forEach((t) => seen.add(key(t)));
-    const title = T('Because you watched {0}', g.seed.title);
+    const name = g.seed.title, title = T('Because you watched {0}', name.length > 38 ? `${name.slice(0, 36).replace(/\s+\S*$/, '')}…` : name); // two lines on a phone, not four
     rows.push(carousel(title, h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': title }, items.map(titleCard)), forYouSeeAll(), 'home-shelf because-shelf'));
   }
   if (!rows.length) return null;
@@ -2319,14 +2328,14 @@ async function renderDiscover() {
 
   if (disc.list?.key === 'for-you') {
     content.before(h('div', { class: 'discover-head' },
-      h('button', { class: 'back-link', onclick: () => { disc.list = null; renderDiscover(); } }, T('‹ Discover')), h('h3', {}, disc.list.title)));
+      h('button', { class: 'back-link', onclick: () => { disc.list = null; renderDiscover(); } }, T('Discover')), h('h3', {}, disc.list.title)));
     return forYouPage(content, signal);
   }
   if (disc.list && comingSoon.handles(disc.list.key)) return comingSoon.page(content, signal); // comingsoon: its own page
   if (disc.list) {
     const { keys } = disc.list;
     content.before(h('div', { class: 'discover-head' },
-      h('button', { class: 'back-link', onclick: () => { disc.list = null; renderDiscover(); } }, T('‹ Discover')),
+      h('button', { class: 'back-link', onclick: () => { disc.list = null; renderDiscover(); } }, T('Discover')),
       h('h3', {}, disc.list.title),
       keys && segmented([[keys[0], T('Films')], [keys[1], T('Shows')]], disc.list.key, (key) => { disc.list = { ...disc.list, key }; renderDiscover(); }, T('Show'))));
     if (disc.list.key === ANIME_UPCOMING) return pagedGrid(content, (page) => `/api/discover/list?key=${disc.list.key}&page=${page}`, signal, 'grid cs-grid', upcomingCard);
@@ -2336,7 +2345,7 @@ async function renderDiscover() {
   if (disc.genre) {
     const g = disc.genre;
     content.before(h('div', { class: 'discover-head' },
-      h('button', { class: 'back-link', onclick: () => { disc.genre = null; renderDiscover(); } }, T('‹ Discover')),
+      h('button', { class: 'back-link', onclick: () => { disc.genre = null; renderDiscover(); } }, T('Discover')),
       h('h3', {}, g.name),
       segmented(SORT_LABELS, disc.sort, (sort) => { disc.sort = sort; renderDiscover(); }, T('Sort by'))));
     return pagedGrid(content, (page) => `/api/discover/genre?type=${disc.type}&movie=${g.movie || ''}&tv=${g.tv || ''}&sort=${disc.sort}&page=${page}`, signal);
@@ -11025,7 +11034,7 @@ function renderView() {
   if (state.view === 'clips') renderClips();
   if (state.view === 'editor') editorUI.render($('#editor-body'));
   if (state.view === 'you') renderSettings();
-  if (state.view === 'notes') { filterField('notes', T('Search notes by keyword'), () => notesView.load()); notesView.render(); }
+  if (state.view === 'notes') { filterField('notes', T('Search notes'), () => notesView.load()); notesView.render(); }
   renderBackLink();
 }
 
@@ -15913,13 +15922,13 @@ function goUp() {
 }
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => openTab(t.dataset.view)));
 $('#me-btn').addEventListener('click', () => openTab('you'));
-// "‹ House" / "‹ You" over a page that has a view of its own (Activity, Notes, Game clips) or a House page.
+// "House" / "You" (a back link; the arrow comes from .back-link) over a page that has a view of its own (Activity, Notes, Game clips) or a House page.
 function renderBackLink() {
   const r = ROUTES[state.route];
   const back = $(`#view-${state.view} > .view-back`);
   if (!back) return;
   back.hidden = !r?.sub;
-  if (r?.sub) { back.textContent = `‹ ${T(ROUTES[r.tab].label)}`; back.onclick = goUp; }
+  if (r?.sub) { back.textContent = T(ROUTES[r.tab].label); back.onclick = goUp; }
 }
 // The address: #route. A replaced entry keeps its overlay mark, and its page mark if it had one.
 function rememberView(id, push = false) {
@@ -16048,6 +16057,17 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   if (id && id !== state.route) await setView(id);
 });
 
+function showWaiting(id) {
+  const r = ROUTES[id];
+  if (!r) return null;
+  document.querySelectorAll('.tab').forEach((t) => { if (t.dataset.view === r.tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
+  if (r.view === 'discover') { $('#discover-body').replaceChildren(homeSkeleton()); return null; } // renderDiscover draws over it
+  document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== `view-${r.view}`; });
+  const wait = h('div', { class: 'boot-wait', role: 'status', 'aria-label': T('Loading…') }, [0, 1, 2].map(() => h('div', { class: 'skel boot-wait-row', 'aria-hidden': 'true' })));
+  $(`#view-${r.view}`).append(wait);
+  return wait;
+}
+
 (async function init() {
   const linkHash = location.hash; // a profile link (/#@ebicat) opens once Lilin has started
   try {
@@ -16075,7 +16095,10 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   applyTheme(prefs().theme);
   syncSkin();
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab
+  // On a slow line the lists below take seconds: meanwhile the page being opened shows, with its tab lit and a skeleton.
+  const waiting = showWaiting(resolve(linkHash, state.me, state.status) || startRoute(prefs().startView, state.me, state.status));
   await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel()]);
+  waiting?.remove();
   keep.sendPlaces(); // the library may have come after the list of copies
   playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives
   // A reload stays on the page it was on (#library, #you/watching; old addresses like #settings land on their new

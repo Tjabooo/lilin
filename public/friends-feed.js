@@ -46,7 +46,10 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
       feedBox.setAttribute('aria-busy', 'true');
       pageMore.setAttribute('aria-disabled', 'true');
       pageMore.textContent = T('Loading…');
-    } else drawFeed();
+    } else {
+      feedBox.style.minHeight = `${feedBox.offsetHeight}px`; // a new filter: This week under the feed stays put while it loads
+      drawFeed();
+    }
     try {
       // The public files can reach the browser just before a supervised server reload.
       const paged = st.data.next !== undefined;
@@ -60,6 +63,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
       st.pageError = { message: e.message, older };
     }
     st.pageBusy = false;
+    feedBox.style.minHeight = '';
     drawFeed(previouslyShown);
   }
   async function refreshNow() {
@@ -498,7 +502,7 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
     reactionBox = h('section', { class: 'ff-reaction ff-panel', hidden: true });
     drawReaction();
     if (!d) {
-      root.replaceChildren(head, reactionBox, st.error ? h('div', { class: 'ff-empty ff-panel' }, h('p', {}, st.error), h('button', { type: 'button', class: 'chip', onclick: load }, T('Try again')))
+      root.replaceChildren(head, reactionBox, st.error ? h('div', { class: 'ff-empty ff-panel' }, h('h3', {}, T('Couldn’t load Friends')), h('p', {}, st.error), h('button', { type: 'button', class: 'chip', onclick: load }, T('Try again')))
         : h('div', { class: 'ff-loading', 'aria-busy': 'true' }, [0, 1, 2, 3].map(() => h('div', { class: 'ff-skel' }))));
     } else if (!d.hasFriends) {
       root.replaceChildren(head, reactionBox, h('div', { class: 'ff-welcome ff-panel' },

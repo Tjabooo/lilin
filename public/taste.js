@@ -219,7 +219,7 @@ export function createTaste(ui) {
       pool = pool.map((t, i) => ({ t, k: ((t.id * 2654435761) ^ (day * 40503) ^ i) >>> 0 })).sort((a, b) => a.k - b.k).map((x) => x.t);
       if (!searching) { shown = pool.slice(0, 18); fillWall(shown); }
     }).catch(() => { if (!searching) fillWall([]); });
-    const search = h('input', { type: 'search', class: 'taste-search', placeholder: T('Find a film or show you love'), 'aria-label': T('Find a film or show you love'), enterkeyhint: 'search' });
+    const search = h('input', { type: 'search', class: 'taste-search', placeholder: T('Find a title'), 'aria-label': T('Find a film or show you love'), enterkeyhint: 'search' });
     let searchTimer = null, searchCtl = null;
     search.addEventListener('input', () => {
       clearTimeout(searchTimer);

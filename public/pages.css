@@ -226,7 +226,7 @@ body.signin:has(#email:valid):has(#password:valid) .si-on { display: inline; col
 .qr-mark {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   padding: 2px 5px 3px; border-radius: 4px; background: var(--ink, var(--velvet)); box-shadow: 0 0 0 3px #fff;
-  font: 800 9px/1 var(--display); letter-spacing: -.02em; color: var(--bulb);
+  font: 800 11px/1 var(--display); letter-spacing: -.02em; color: var(--bulb);
 }
 .qr-side.is-stale .qr-frame { opacity: .35; filter: blur(2px); }
 .qr-side.is-done .qr-frame { box-shadow: 0 0 0 2px var(--you, var(--bulb)); }
@@ -294,4 +294,15 @@ body:not(.signin) .card p { font-size: 15px; }
 body:not(.signin) .card .brand {
   margin-top: 10px; padding: 12px 20px; color: var(--on-bulb); background: var(--bulb);
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+/* the invite's fields and buttons in the card's own shapes: square, the accent on focus, a cut-corner button */
+body:not(.signin) .card input:not([type="checkbox"]) { border-radius: 0; border-color: var(--hairline-2); }
+body:not(.signin) .card input:focus { border-color: var(--bulb); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bulb) 18%, transparent); }
+body:not(.signin) .card button[type="submit"] {
+  min-height: 48px; border-radius: 0; box-shadow: none; color: var(--on-bulb); background: var(--bulb);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+@media (pointer: coarse) {
+  .pw-wrap .peek { min-width: 44px; min-height: 44px; }
+  nav.lang a, nav.lang b { padding-block: 14px; margin-block: -14px; display: inline-block; }
 }

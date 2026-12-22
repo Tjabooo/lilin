@@ -456,7 +456,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const kids = [];
     if (uploads.length) kids.push(h('ul', { class: 'bk-uploads' }, uploads.map((u, i) => h('li', { 'data-up': String(i) }, h('span', {}, T('Uploading {0}', u.name)), h('span', { class: 'bk-bar' }, h('i', { style: `width:${u.pct}%` }))))));
     if (!lib) {
-      kids.push(libErr ? h('div', { class: 'bk-empty' }, h('p', {}, libErr), h('button', { type: 'button', class: 'chip', onclick: () => { libErr = null; render(); load(true); } }, T('Try again')))
+      kids.push(libErr ? h('div', { class: 'bk-empty' }, h('h3', {}, T('Couldn’t load your books')), h('p', {}, libErr), h('button', { type: 'button', class: 'chip', onclick: () => { libErr = null; render(); load(true); } }, T('Try again')))
         : h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Opening your library…')));
       return kids;
     }
@@ -808,7 +808,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function homeBody() {
     const d = cat.home;
     if (!d) {
-      if (cat.err) return [h('div', { class: 'bk-empty' }, h('p', {}, cat.err), h('button', { type: 'button', class: 'chip', onclick: () => loadHome(true) }, T('Try again')))];
+      if (cat.err) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Couldn’t load Discover')), h('p', {}, cat.err), h('button', { type: 'button', class: 'chip', onclick: () => loadHome(true) }, T('Try again')))];
       if (!cat.busy) loadHome();
       return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.home(), cat.since || Date.now())), h('div', { class: 'bk-skel' }, Array.from({ length: 6 }, () => h('i')))];
     }
@@ -911,7 +911,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   }
 
   function searchBody() {
-    if (searchErr) return [h('div', { class: 'bk-empty' }, h('p', {}, searchErr), h('button', { type: 'button', class: 'chip', onclick: () => { const q = query; query = ''; runSearch(q); } }, T('Try again')))];
+    if (searchErr) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Search didn’t work')), h('p', {}, searchErr), h('button', { type: 'button', class: 'chip', onclick: () => { const q = query; query = ''; runSearch(q); } }, T('Try again')))];
     if (!results) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.search(), searchSince || Date.now()))];
     if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query)))];
     return [h('section', { class: 'bk-section' },

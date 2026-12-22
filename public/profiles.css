@@ -100,7 +100,7 @@
 .pf-name { margin: 16px 0 2px; font: 800 clamp(30px, 24px + 1.8vw, 48px)/1.04 var(--display); letter-spacing: -0.025em; overflow-wrap: anywhere; text-wrap: balance; }
 .pf-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: inherit; gap: 6px; color: var(--text-2); font-size: 15px; font-weight: 600; }
 .pf-align-center .pf-sub { justify-content: center; }
-.pf-handle { color: var(--pf-accent); }
+.pf-handle { color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-dot { opacity: .6; }
 .pf-bio { max-width: 34em; margin: 12px 0 0; font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; color: color-mix(in srgb, var(--text) 92%, var(--text-2)); }
 .pf-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: inherit; gap: 8px 14px; margin-top: 16px; }
@@ -112,7 +112,7 @@
 .pf-vis svg { width: 15px; height: 15px; }
 .pf-ed-private { display: flex; margin: 4px 0 12px; padding-right: 56px; line-height: 1.35; } /* friends: Restrict: the editor says the page stays private */
 .pf-owner-peek { margin: 4px 0 0; justify-content: center; }
-.pf-is-friend { color: var(--pf-accent); }
+.pf-is-friend { color: var(--pf-accent-ink, var(--pf-accent)); }
 
 /* name fonts (also the samples in the editor) */
 .pf-font-condensed :is(.pf-name, .pf-name-sample) { font-stretch: 75%; font-weight: 800; text-transform: uppercase; letter-spacing: -0.005em; }
@@ -131,7 +131,7 @@
 .pf-stat { container-type: inline-size; }
 .pf-stat-n { display: block; white-space: nowrap; font-size: min(1em, calc(100cqi / (var(--n, 1) * .7))); }
 .pf-stat dd { margin: 0; font: 800 clamp(20px, 18px + .6vw, 26px)/1 var(--display); font-variant-numeric: tabular-nums; }
-.pf-stat dt { margin-top: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pf-stat dt { margin-top: 5px; font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 /* sections */
 .pf-sec { position: relative; z-index: 2; max-width: var(--pf-w); margin: 0 auto; padding: var(--s6) var(--gutter) 0; }
@@ -166,7 +166,7 @@
 .pf-poster:not(:disabled):active { transform: scale(.97); }
 .pf-poster:disabled { cursor: default; }
 .pf-poster-title { padding: 8px; font-size: 12px; font-weight: 700; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
-.pf-slot { border: 1.5px dashed color-mix(in srgb, var(--pf-accent) 45%, var(--line)); background: color-mix(in srgb, var(--pf-accent) 5%, transparent); box-shadow: none; color: var(--pf-accent); }
+.pf-slot { border: 1.5px dashed color-mix(in srgb, var(--pf-accent) 45%, var(--line)); background: color-mix(in srgb, var(--pf-accent) 5%, transparent); box-shadow: none; color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-slot svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; }
 /* polaroid: a white frame with a thicker bottom, slightly tilted */
 .pf-posters-polaroid .pf-poster { padding: 5px 5px 18px; background: #f3ede6; box-shadow: 0 12px 26px -12px rgb(0 0 0 / .85); }
@@ -179,25 +179,25 @@
 
 .pf-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 2.2vw, 18px); margin: 0; padding: 0; list-style: none; }
 .pf-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 18px; margin-top: 7px; font-size: 12px; line-height: 1; color: var(--text-2); }
-.pf-stars { color: var(--pf-accent); font-size: 12.5px; letter-spacing: -0.04em; white-space: nowrap; }
-.pf-heart { color: #ff7a8a; font-size: 13px; }
+.pf-stars { color: var(--pf-accent-ink, var(--pf-accent)); font-size: 12.5px; letter-spacing: -0.04em; white-space: nowrap; }
+.pf-heart { color: var(--heart); font-size: 13px; }
 .pf-rewatch { display: inline-grid; color: var(--text-2); }
 .pf-rewatch svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; }
 /* Letterboxd: a quiet link under the name, a small mark on films logged there, the editor's link box */
 .pf-lb-link { color: var(--text-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
 .pf-lb-link:hover { color: var(--paper); }
-.pf-lb-mark { padding: 1px 4px; border: 1px solid var(--line, rgba(255,255,255,.18)); border-radius: 4px; color: var(--text-2); font-size: 9px; font-weight: 800; letter-spacing: .06em; line-height: 1.3; }
+.pf-lb-mark { padding: 1px 4px; border: 1px solid var(--line, rgba(255,255,255,.18)); border-radius: 4px; color: var(--text-2); font-size: 11px; font-weight: 800; letter-spacing: .06em; line-height: 1.3; }
 .pf-lb { display: grid; gap: var(--s2, 8px); }
 .pf-lb .set-hint { margin: 0; }
 .pf-lb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pf-lb-row .invite-note { flex: 1 1 12em; min-width: 0; }
 .pf-lb-row .chip { min-height: 38px; }
 .pf-lb-who { margin: 0; font-weight: 600; }
-.pf-lb-who a { color: var(--pf-accent); }
+.pf-lb-who a { color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-eps { font-weight: 600; color: var(--text-3); white-space: nowrap; }
 /* See all / More / Show less: a small inline link under the section, not a full-width row */
 .pf-more { display: inline-flex; align-items: center; gap: 3px; margin: 12px 18px 0 0; padding: 6px 0; min-height: 32px;
-  font: 600 13.5px/1.2 var(--body); color: var(--pf-accent, var(--text)); text-align: left; background: none; border: 0; cursor: pointer; }
+  font: 600 13.5px/1.2 var(--body); color: var(--pf-accent-ink, var(--pf-accent, var(--text))); text-align: left; background: none; border: 0; cursor: pointer; }
 .pf-more span { border-bottom: 1px solid transparent; transition: border-color var(--d-2) var(--ease-out); }
 .pf-more:hover span { border-bottom-color: currentColor; }
 .pf-more svg { width: 14px; height: 14px; color: currentColor; fill: none; stroke: currentColor; stroke-width: 2.4; transition: transform var(--d-2) var(--ease-out); }
@@ -206,13 +206,13 @@
 
 /* ratings: a little histogram like the one under a Letterboxd profile */
 .pf-hist-row { display: flex; align-items: flex-end; gap: 10px; }
-.pf-hist-end { flex: none; padding-bottom: 1px; font-size: 11px; letter-spacing: -0.04em; color: var(--pf-accent); }
+.pf-hist-end { flex: none; padding-bottom: 1px; font-size: 11px; letter-spacing: -0.04em; color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-hist { flex: 1; display: flex; align-items: flex-end; gap: 4px; height: 72px; padding-bottom: 1px; border-bottom: 1px solid var(--hairline-2); }
 .pf-bar-col { flex: 1; height: var(--h); min-height: 2px; background: linear-gradient(to top, color-mix(in srgb, var(--pf-accent) 55%, var(--surface-2)), color-mix(in srgb, var(--pf-accent) 85%, var(--surface-2))); border-radius: 4px 4px 1px 1px; }
 .pf-avg { flex: none; display: grid; justify-items: center; gap: 2px; margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--hairline); }
 .pf-avg strong { font: 800 30px/1 var(--display); }
-.pf-avg span { color: var(--pf-accent); font-size: 14px; line-height: 1; }
-.pf-avg small { margin-top: 4px; font-size: 12px; font-weight: 700; color: #ff7a8a; }
+.pf-avg span { color: var(--pf-accent-ink, var(--pf-accent)); font-size: 14px; line-height: 1; }
+.pf-avg small { margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--heart); }
 
 /* reviews */
 .pf-reviews { display: grid; gap: var(--s4); margin: 0; padding: 0; list-style: none; }
@@ -250,13 +250,13 @@
 
 /* the diary */
 .pf-diary { margin-top: var(--s5); }
-.pf-diary-title { margin-bottom: 4px; color: var(--pf-accent); }
+.pf-diary-title { margin-bottom: 4px; color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-month { margin: var(--s5) 0 6px; font: 800 18px/1.2 var(--display); text-transform: capitalize; }
 .pf-diary-list { margin: 0; padding: 0; list-style: none; }
 .pf-entry { display: grid; grid-template-columns: 34px 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 8px 0;
   font: inherit; color: inherit; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--hairline); }
 .pf-entry:disabled { cursor: default; }
-.pf-entry:not(:disabled):hover strong { color: var(--pf-accent); }
+.pf-entry:not(:disabled):hover strong { color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-entry-day { font: 800 20px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--text-2); text-align: center; }
 .pf-entry-poster { width: 38px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: min(var(--pf-r), 5px); background: var(--surface-2); }
 .pf-entry-text { display: grid; min-width: 0; }
@@ -267,13 +267,13 @@
 .pf-diary-head .pf-diary-title { margin-bottom: 0; }
 .pf-diary-filter { display: flex; gap: 6px; }
 .pf-diary-filter .chip { min-height: 32px; padding-inline: 12px; font-size: 13px; }
-.pf-entry-day.is-range { font-size: 14px; letter-spacing: -.02em; white-space: nowrap; }
+.pf-entry-day.is-range { font-size: 12px; letter-spacing: -.03em; white-space: nowrap; }
 .pf-show-run { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px; border-bottom: 1px solid var(--hairline); }
 .pf-show-run > .pf-entry { border-bottom: 0; }
 .pf-run-toggle { display: grid; place-items: center; width: 36px; height: 100%; min-height: 44px; padding: 0; color: var(--text-2); background: none; border: 0; }
 .pf-run-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; transform: rotate(90deg); transition: transform var(--d-2) var(--ease-out); }
 .pf-run-toggle[aria-expanded="true"] svg { transform: rotate(-90deg); }
-.pf-run-toggle:hover { color: var(--pf-accent); }
+.pf-run-toggle:hover { color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-run-days { grid-column: 1 / -1; margin: 0 0 10px 46px; padding: 2px 0 2px 12px; list-style: none; border-left: 2px solid color-mix(in srgb, var(--pf-accent) 45%, transparent); }
 .pf-run-days li { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 5px 0; font-size: 13px; }
 .pf-run-day { font-weight: 700; color: var(--text-2); text-transform: capitalize; font-variant-numeric: tabular-nums; }
@@ -283,7 +283,7 @@
 .pf-lockcard { position: relative; z-index: 2; display: grid; justify-items: center; gap: 10px; max-width: 440px; margin: var(--s6) auto 0; padding: var(--s5) var(--s5);
   text-align: center; color: var(--text-2); background: color-mix(in srgb, var(--surface-1) 75%, transparent); border: 1px solid var(--hairline); border-radius: var(--r-lg); }
 .pf-lockcard p { margin: 0; font-size: 15px; }
-.pf-lock-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--pf-accent); background: color-mix(in srgb, var(--pf-accent) 14%, transparent); }
+.pf-lock-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--pf-accent-ink, var(--pf-accent)); background: color-mix(in srgb, var(--pf-accent) 14%, transparent); }
 .pf-lock-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 .pf-since { position: relative; z-index: 2; margin: var(--s7) auto 0; padding: 0 var(--gutter); text-align: center; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; color: var(--text-3); }
 .pf-skel .pf-head { padding-top: 0; }
@@ -311,7 +311,7 @@
 .pf-ed-face { flex: none; display: grid; border-radius: 50%; box-shadow: 0 0 0 3px var(--surface-2), 0 0 0 5px var(--pf-accent); }
 .pf-ed-names { min-width: 0; padding-bottom: 2px; }
 .pf-ed-card .pf-ed-name { margin: 0; font-size: 23px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-wrap: nowrap; }
-.pf-ed-sub { margin: 4px 0 0; overflow: hidden; font-size: 13px; font-weight: 650; color: var(--pf-accent); white-space: nowrap; text-overflow: ellipsis; }
+.pf-ed-sub { margin: 4px 0 0; overflow: hidden; font-size: 13px; font-weight: 650; color: var(--pf-accent-ink, var(--pf-accent)); white-space: nowrap; text-overflow: ellipsis; }
 .pf-ed-sub span { color: var(--text-2); font-weight: 500; }
 .pf-ed-bio { display: -webkit-box; margin: 12px 16px 0; overflow: hidden; font-size: 13.5px; line-height: 1.45; color: var(--text-2); -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-line; }
 
@@ -343,7 +343,7 @@
 .pf-ed-row { display: grid; gap: 3px; padding: 11px 14px 10px; cursor: text; transition: background-color var(--d-1), box-shadow var(--d-1); }
 .pf-ed-row + .pf-ed-row { border-top: 1px solid var(--hairline); }
 .pf-ed-row:focus-within { background: color-mix(in srgb, var(--bulb) 5%, var(--surface-2)); box-shadow: inset 3px 0 0 var(--bulb); }
-.pf-ed-row:focus-within .pf-ed-label > span:first-child { color: var(--bulb); }
+.pf-ed-row:focus-within .pf-ed-label > span:first-child { color: var(--bulb-ink); }
 .pf-ed-input { width: 100%; min-width: 0; height: 28px; padding: 0; font: 500 16px/1.4 var(--body); color: var(--text); background: none; border: 0; border-radius: 0; outline: none; }
 .pf-ed-input::placeholder { color: var(--text-3); }
 .pf-ed-bio-input { height: auto; min-height: 66px; max-height: 220px; padding-top: 2px; resize: none; field-sizing: content; }
@@ -366,7 +366,7 @@
 .pf-ed-vis-text { display: grid; gap: 2px; font-size: 13px; line-height: 1.4; }
 .pf-ed-vis-text strong { font-size: 15px; font-weight: 700; color: var(--text); }
 .pf-ed-vis-opt[aria-checked="true"] { background: color-mix(in srgb, var(--bulb) 8%, var(--surface-2)); border-color: var(--bulb); }
-.pf-ed-vis-opt[aria-checked="true"] svg { color: var(--bulb); }
+.pf-ed-vis-opt[aria-checked="true"] svg { color: var(--bulb-ink); }
 
 .pf-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 12px 8px; justify-items: center; }
 .pf-swatch { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; overflow: hidden;
@@ -410,7 +410,7 @@
 .pf-order-drag li:hover .pf-grip { color: var(--text-2); }
 .pf-order.pf-sorting, .pf-order.pf-sorting * { cursor: grabbing; -webkit-user-select: none; user-select: none; }
 .pf-order li.pf-lifted { position: relative; z-index: 3; background: var(--surface-1); box-shadow: 0 10px 28px rgb(0 0 0 / .45), inset 0 0 0 1px var(--ph-you, var(--accent, currentColor)); }
-.pf-order li.pf-lifted .pf-grip { color: var(--ph-you, var(--text)); }
+.pf-order li.pf-lifted .pf-grip { color: var(--ph-you-ink, var(--text)); }
 .pf-switch { position: relative; flex: none; width: 44px; height: 26px; padding: 0; background: var(--line); border: 0; border-radius: 999px; transition: background-color var(--d-2); }
 .pf-switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); transition: transform var(--d-2) var(--ease-out); }
 .pf-switch[aria-checked="true"] { background: var(--bulb); }
@@ -434,7 +434,7 @@
 .pf-fav-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .pf-fav-btn:hover:not(:disabled) { border-color: var(--hairline-2); background: var(--surface-3, var(--surface-2)); }
 .pf-fav-btn:disabled { opacity: .35; cursor: default; }
-.pf-fav-del { color: var(--bulb); }
+.pf-fav-del { color: var(--bulb-ink); }
 .pf-search { display: grid; gap: 10px; margin-top: 4px; }
 .pf-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .pf-results.wide { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -488,8 +488,8 @@
 .pf-rec-data { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap;
   font: 500 12.5px/1.2 var(--body); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .pf-rec-sep { flex: none; width: 3px; height: 3px; border-radius: 50%; background: var(--text-3); }
-.pf-rec .pf-heart { font-size: 11px; color: #ff7a8a; }
-.pf-rec-tag { padding: 2px 6px; font-size: 10.5px; font-weight: 600; color: var(--text-2); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--hairline-2); }
+.pf-rec .pf-heart { font-size: 11px; color: var(--heart); }
+.pf-rec-tag { padding: 2px 6px; font-size: 11px; font-weight: 600; color: var(--text-2); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--hairline-2); }
 .pf-rec-tag.is-lb { color: var(--text); }
 .pf-rec-sync { display: grid; justify-items: end; }
 .pf-rec-stars { font-size: 13px; }
@@ -531,7 +531,7 @@
   --text-3: color-mix(in srgb, var(--pf-text2) 75%, var(--pf-page));
   --hairline: color-mix(in srgb, var(--pf-text) 11%, transparent);
   --hairline-2: color-mix(in srgb, var(--pf-text) 19%, transparent);
-  --bulb: var(--pf-accent); --on-bulb: var(--pf-on-accent, var(--pf-page));
+  --bulb: var(--pf-accent); --bulb-ink: var(--pf-accent); --on-bulb: var(--pf-on-accent, var(--pf-page));
   color: var(--text);
   scrollbar-color: color-mix(in srgb, var(--pf-text) 25%, transparent) transparent;
 }
@@ -556,7 +556,7 @@
 .pf-ed-status { margin: 12px 16px 0; padding: 4px 11px 4px 9px; font-size: 12.5px; }
 
 /* the pinned review */
-.pf-pin-note { display: inline-grid; color: var(--pf-accent); }
+.pf-pin-note { display: inline-grid; color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-pin-note svg { width: 16px; height: 16px; }
 .pf-sec-pinned .pf-review { padding: 14px; border: 0; border-radius: var(--r-md); background: color-mix(in srgb, var(--pf-accent) 7%, var(--surface-1));
   box-shadow: inset 3px 0 0 var(--pf-accent); }
@@ -589,23 +589,23 @@
 /* Anime (anime-lists.js): a linked MyAnimeList / AniList, mirrored */
 .pf-anime + .pf-anime { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--hairline); }
 .pf-anime-from { display: flex; align-items: center; gap: 4px; margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--text-2); }
-.pf-anime-from a { color: var(--pf-accent); text-decoration: none; }
+.pf-anime-from a { color: var(--pf-accent-ink, var(--pf-accent)); text-decoration: none; }
 .pf-anime-from a:hover { text-decoration: underline; }
 .pf-anime-from svg { width: 14px; height: 14px; opacity: .6; }
 .pf-anime-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 16px; }
 .pf-anime-stats > div { display: flex; flex-direction: column-reverse; min-width: 0; }
 .pf-anime-stats dd { margin: 0; font: 800 20px/1 var(--display); font-variant-numeric: tabular-nums; }
-.pf-anime-stats dt { margin-top: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
+.pf-anime-stats dt { margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
 .pf-anime-shelf + .pf-anime-shelf { margin-top: 10px; }
 .pf-anime-sub { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--paper); }
 a.pf-anime-tile { text-decoration: none; }
 .pf-anime-badge { position: absolute; inset: auto 0 0; z-index: 1; display: flex; justify-content: space-between; gap: 4px; padding: 14px 6px 5px;
-  font-size: 10.5px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; border-radius: 0 0 var(--pf-r) var(--pf-r);
+  font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; border-radius: 0 0 var(--pf-r) var(--pf-r);
   background: linear-gradient(transparent, rgb(0 0 0 / .78)); pointer-events: none; }
 .pf-posters-polaroid .pf-anime-badge { inset: auto 5px 18px; border-radius: 0; }
 /* the manga half of a linked list: its own header, set off from the anime above by a hairline */
 .pf-anime-manga { margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--hairline); }
-.pf-anime-kind { margin-right: 6px; padding: 2px 6px; border: 1px solid currentColor; border-radius: 3px; font-size: 10px; letter-spacing: .1em;
+.pf-anime-kind { margin-right: 6px; padding: 2px 6px; border: 1px solid currentColor; border-radius: 3px; font-size: 11px; letter-spacing: .1em;
   text-transform: uppercase; color: var(--text-2); }
 /* Anime lists editor: Show on your profile (a switch per part of the Anime section) */
 .pf-al-parts { margin-top: 14px; }
@@ -685,11 +685,11 @@ a.pf-anime-tile { text-decoration: none; }
 .pf-al-from { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 14px 0 0;
   font: 500 13px/1.3 var(--body); color: var(--text-2); }
 .pf-al-from span::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 8px; border-radius: 50%; background: currentColor; vertical-align: 2px; }
-.pf-al-from a { color: var(--bulb); text-decoration: none; }
+.pf-al-from a { color: var(--bulb-ink); text-decoration: none; }
 .pf-al-from a:hover { text-decoration: underline; }
 .pf-al-tabs button { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .pf-al-count { font: 600 12px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--text-3); }
-.pf-al-tabs button[aria-selected="true"] .pf-al-count { color: var(--bulb); }
+.pf-al-tabs button[aria-selected="true"] .pf-al-count { color: var(--bulb-ink); }
 .pf-al-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; margin: 18px 0 8px; }
 .pf-al-search { flex: 1 1 220px; min-width: 0; }
 .pf-al-sort { display: flex; gap: 18px; margin-left: auto; }
@@ -704,7 +704,7 @@ a.pf-anime-tile { text-decoration: none; }
 .pf-al-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 6px; border-radius: var(--r-sm);
   color: var(--text); text-decoration: none; transition: background-color var(--d-1); }
 .pf-al-row:hover { background: var(--surface-2); }
-.pf-al-row:hover .pf-al-title { color: var(--bulb); }
+.pf-al-row:hover .pf-al-title { color: var(--bulb-ink); }
 .pf-al-cover { display: block; width: 38px; height: 54px; object-fit: cover; background: var(--surface-2); border-radius: 6px; }
 .pf-al-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .pf-al-title { font: 650 14px/1.25 var(--body); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; transition: color var(--d-1); }
@@ -723,7 +723,7 @@ a.pf-anime-tile { text-decoration: none; }
 /* editing: the date is what you change, so the date lights in the accent with a dashed rule under it */
 .pf-diary.is-editing :is(.pf-rec, .pf-entry, .pf-run-fix):disabled { opacity: .4; }
 .pf-diary.is-editing .is-fixable :is(.pf-rec-day, .pf-rec-wd, .pf-entry-day),
-.pf-diary.is-editing .pf-run-fix:not(:disabled) .pf-run-day { color: var(--ph-you, var(--pf-accent));
+.pf-diary.is-editing .pf-run-fix:not(:disabled) .pf-run-day { color: var(--ph-you-ink, var(--pf-accent));
   text-decoration: underline dashed 1px; text-underline-offset: 4px; }
 .pf-diary.is-editing .is-fixable { cursor: pointer; }
 .pf-diary.is-editing .is-fixable .pf-rec-title, .pf-diary.is-editing .pf-entry.is-fixable strong { color: var(--text); }
@@ -734,18 +734,18 @@ a.pf-anime-tile { text-decoration: none; }
 
 .pf-when { display: grid; gap: 14px; }
 .pf-when .pf-ed-heading { margin: 0; }
-.pf-when-kick { margin: 0; font: 700 10.5px/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--ph-you, var(--bulb)); }
+.pf-when-kick { margin: 0; font: 700 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--ph-you-ink, var(--bulb)); }
 .pf-when-what { margin: -6px 0 0; color: var(--text-2); font-size: 14px; }
 .pf-when-what strong { color: var(--text); }
 .pf-when-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .pf-when-field { display: grid; gap: 6px; }
-.pf-when-field > span { font: 700 10.5px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); }
+.pf-when-field > span { font: 700 11px/1 var(--body); letter-spacing: .10em; text-transform: uppercase; color: var(--text-2); }
 .pf-when-input { width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 14px; font: 600 16px/1 var(--body); font-variant-numeric: tabular-nums;
   color: var(--text); background: var(--velvet); border: 1px solid var(--hairline-2); border-radius: 0; }
 .pf-when-input:focus-visible { outline: none; border-color: var(--ph-you, var(--bulb)); box-shadow: inset 0 0 0 1px var(--ph-you, var(--bulb)); }
 .pf-when-quick, .pf-when-chips, .pf-when-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pf-when-eps { margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hairline-2); min-width: 0; }
-.pf-when-eps legend { padding: 0 0 8px; font: 700 10.5px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); }
+.pf-when-eps legend { padding: 0 0 8px; font: 700 11px/1 var(--body); letter-spacing: .10em; text-transform: uppercase; color: var(--text-2); }
 .pf-when-status { margin: 0; min-height: 1em; font-size: 13px; color: var(--alert); }
 .pf-when-status:empty { display: none; }
 .pf-when-actions { align-items: center; padding-top: 4px; }
@@ -789,7 +789,7 @@ a.pf-anime-tile { text-decoration: none; }
   background: none; border: 0; border-radius: var(--r-xs); transition: color var(--d-2), background var(--d-2); }
 button.pf-comment-act:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .pf-comment-act svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
-.pf-comment-like.is-liked { color: var(--pf-accent); }
+.pf-comment-like.is-liked { color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-comment-like.is-liked svg { fill: currentColor; animation: pf-heart-pop .32s var(--ease-out); }
 span.pf-comment-like { pointer-events: none; }
 @keyframes pf-heart-pop { 40% { transform: scale(1.3); } }
@@ -808,7 +808,7 @@ span.pf-comment-like { pointer-events: none; }
 .pf-comment-input .pf-comment-count { right: 44px; }
 .pf-comment-pic-btn { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--text-2);
   background: none; border: 0; border-radius: var(--r-xs); transition: color var(--d-2); }
-.pf-comment-pic-btn:hover, .pf-comment-pic-btn:focus-visible { color: var(--pf-accent); }
+.pf-comment-pic-btn:hover, .pf-comment-pic-btn:focus-visible { color: var(--pf-accent-ink, var(--pf-accent)); }
 .pf-comment-pic-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
 .pf-comment-pic-btn:disabled { opacity: .4; }
 .pf-reply-form .pf-comment-pic-btn { width: 32px; height: 32px; }
@@ -840,3 +840,7 @@ span.pf-comment-like { pointer-events: none; }
 .pf-quote-src img { width: 22px; height: 32px; object-fit: cover; border-radius: 3px; }
 /* Liked: the Comics strip under the films and shows (profiles.js comicPoster) */
 .pf-liked-sub { margin: var(--s4, 16px) 0 var(--s2, 8px); font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+
+/* Light themes: a person's pastel colour can't be read as words on a light page, so words take a deeper shade of it.
+   Pages with their own page colour (pf-painted) already pick a readable pair. */
+:root[data-scheme="light"] :is(.pf, .pf-ed-card, .you-own):not(.pf-painted) { --pf-accent-ink: color-mix(in oklab, var(--pf-accent) 42%, var(--paper)); }

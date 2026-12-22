@@ -54,7 +54,7 @@ export function createDocumentaries(ui) {
       const c = view.category;
       const svt = c.source === 'svt';
       content.before(h('div', { class: 'discover-head doc-head' },
-        h('button', { class: 'back-link', onclick: close }, T('‹ Documentaries')),
+        h('button', { class: 'back-link', onclick: close }, T('Documentaries')),
         h('h3', {}, c.name),
         h('div', { class: 'doc-controls' },
           ui.segmented(TYPES, view.type, (type) => { view.type = type; ui.rerender(); }, T('Show')),
