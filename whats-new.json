@@ -109,6 +109,12 @@
       "audience": "owner",
       "title": "Right colours for new people",
       "text": "The little preview beside Colours in House → New people showed Lilin's old red. It now shows the colours people really get, for every theme. You → Appearance also uses the same theme names as the picker."
+    },
+    {
+      "kind": "improved",
+      "audience": "owner",
+      "title": "Activity shows who uses the app",
+      "text": "When someone opens Lilin from the icon on their phone’s or tablet’s Home Screen, Activity says “iPhone · Lilin app” instead of the browser. Search for “Lilin app” to see only those. It counts from now on; older lines stay as they were."
     }
   ]
 },

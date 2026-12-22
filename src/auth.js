@@ -23,7 +23,7 @@
 // 3. gate(): anything but the public paths needs one of those identities.
 import { currentLanguage, tr, translate } from './i18n.js';
 import { signInQrPanel, SIGN_IN_QR_SCRIPT } from './signin-link.js';
-import { IPAD_SCRIPT } from './device.js';
+import { IPAD_SCRIPT, APP_SCRIPT } from './device.js';
 import { pagesCssHref } from './asset-versions.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -626,5 +626,5 @@ button{margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;backg
 <div class="field field-password"><label for="password">${tr('Password')}</label><div class="pw-wrap"><input id="password" name="password" type="password" autocomplete="current-password" required${typed ? ' autofocus' : ''}></div></div>
 <button type="submit" class="go">${tr('Sign in')}</button></form>
 ${qr ? signInQrPanel() : ''}
-<p class="foot">${help}</p><nav class="lang" aria-label="${tr('Language')}">${langLink('en', 'English')}${langLink('sv', 'Svenska')}</nav></div></main></div>${qr ? SIGN_IN_QR_SCRIPT : ''}${passwordPeek()}${IPAD_SCRIPT}${SYNC_SCRIPT}</body></html>`;
+<p class="foot">${help}</p><nav class="lang" aria-label="${tr('Language')}">${langLink('en', 'English')}${langLink('sv', 'Svenska')}</nav></div></main></div>${qr ? SIGN_IN_QR_SCRIPT : ''}${passwordPeek()}${IPAD_SCRIPT}${APP_SCRIPT}${SYNC_SCRIPT}</body></html>`;
 }

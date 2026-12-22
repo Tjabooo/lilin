@@ -30,3 +30,16 @@ export function nameIpad(req) {
   if (!/\(Macintosh;/.test(ua) || !/(?:^|;\s*)lilin_ipad=1(?:;|$)/.test(String(req.headers.cookie || ''))) return;
   req.headers['user-agent'] = ua.replace('(Macintosh;', '(iPad; Macintosh;');
 }
+
+// Lilin opened from its Home Screen icon looks like the phone's ordinary browser to the server. The page knows, and says
+// so on every API call (X-Lilin-App: 1 or 0, app.js); what has no such header (the video itself, beacons, signing in)
+// goes by the cookie the page left when it opened. Android shares cookies between the icon and Chrome: the header wins.
+export const APP_HEADER = 'x-lilin-app';
+export const APP_SCRIPT = `<script>document.cookie = 'lilin_app=' + (navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ? 1 : 0) + '; Path=/; Max-Age=31536000; SameSite=Lax';</script>`;
+export function inPhoneApp(req) {
+  if (!['iPhone', 'iPad', 'Android'].includes(osOf(req.headers['user-agent']))) return false;
+  const said = req.headers[APP_HEADER];
+  return said !== undefined ? said === '1' : /(?:^|;\s*)lilin_app=1(?:;|$)/.test(String(req.headers.cookie || ''));
+}
+// "iPhone · Safari", "iPhone · Lilin app", "Windows · Firefox", ...; '' when nothing is known.
+export const deviceName = (req) => [osOf(req.headers['user-agent']), inPhoneApp(req) ? 'Lilin app' : browserOf(req.headers['user-agent'])].filter(Boolean).join(' · ');
