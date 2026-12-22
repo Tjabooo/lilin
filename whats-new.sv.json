@@ -10,6 +10,10 @@
         "title": "Böcker är inte längre beta",
         "text": "Sidorna liknar den tryckta boken mer: lugnare kapitelstarter, dikter, pjäser och brev som ser rätt ut, och färre konstiga rubriker och mellanrum. Böcker utan omslag får ett finare, och det finns en riktig sista sida när du läst klart."
       },
+      "Tidy contents pages in books": {
+        "title": "Snygga innehållssidor i böcker",
+        "text": "Bokens egen innehållssida är nu en ren lista som passar mobilen, med rena kapitelnummer som rutor. Tryck var som helst på en rad för att öppna kapitlet. Förut letade ett tryck på en ensam siffra efter en fotnot i stället."
+      },
       "Your page is always remembered": {
         "title": "Din sida sparas alltid",
         "text": "Om du stängde en bok med dålig uppkoppling kunde den öppnas några sidor bakåt nästa gång. Nu sparas din sida på enheten först."

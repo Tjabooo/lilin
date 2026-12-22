@@ -190,7 +190,123 @@ function liftSize(p) {
 }
 const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 
+// ---------- a book's own contents page ----------
+// Every file dresses it differently (underlined links in three sizes, a table with a grid, one link per <br>, centred
+// lines): here each entry becomes a row of its own, wide enough to tap, and a run of bare chapter numbers a set of
+// tiles (books.css [data-toc]). Lists of illustrations and cantos are the same thing. Not a letter changes.
+export const TOC_HEAD = /^\W*(?:(?:table of )?contents|contents page|(?:list of )?(?:illustrations|cantos|figures|maps|plates|tables|chapters)|table des mati[eè]res|sommaire|[ií]ndice|sum[aá]rio|inneh[åa]ll(?:sf[öo]rteckning)?|inhalt(?:sverzeichnis)?|indhold(?:sfortegnelse)?|innhold(?:sfortegnelse)?|inhoud(?:sopgave)?|sis[äa]llys(?:luettelo)?|spis tre[śs]ci)\W*$/iu;
+export const TOC_NUM = /^[\s[(]*(?:\d{1,4}|[ivxlc]{1,7})[\s.:\])]*$/i;
+export const TOC_PART = new RegExp(`^(?:part|book|volume|act|del|bok|akt|teil|buch|band|partie|livre|tome|acte|parte|libro|tomo|atto|deel|boek)\\s+(?:\\d{1,3}|[ivxlc]{1,7}|${NUMBER_WORDS})(?![\\p{L}\\d])`, 'iu');
+const TOC_PARTS = '[data-toc], [data-toc] *, [data-toc-head]';
+const TOC_BLOCK = 'p, li, dd, dt, h1, h2, h3, h4, h5, h6, td, th, div, blockquote';
+const emOf = (v) => Number(/(-?\d*\.?\d+)em/.exec(v || '')?.[1] || 0);
+
+function contentsPage(page) {
+  const doc = page.ownerDocument;
+  const links = [...page.querySelectorAll('a[data-href]')].filter((a) => words(a) && !a.closest('sup') && !/noteref/.test(a.dataset.epubType || ''));
+  if (links.length < 4) return;
+  // one paragraph with an entry per <br>: each line gets a box
+  for (const el of new Set(links.map((a) => a.closest(TOC_BLOCK)))) {
+    if (!el || el === page || !page.contains(el)) continue;
+    const kids = [...el.childNodes];
+    if (kids.filter((x) => x.localName === 'br').length < 2 || kids.filter((x) => x.nodeType === 1 && (x.matches('a[data-href]') || x.querySelector('a[data-href]'))).length < 3) continue;
+    if (kids.some((x) => x.nodeType === 1 && x.matches(TOC_BLOCK))) continue;
+    let run = [];
+    const wrap = (end) => { if (run.some((x) => x.textContent.trim())) { const box = doc.createElement('div'); end ? el.insertBefore(box, end) : el.append(box); box.append(...run); } run = []; };
+    for (const x of kids) { if (x.localName === 'br') { wrap(x); x.dataset.tocGap = ''; } else run.push(x); }
+    wrap(null);
+  }
+  // the row each link is in: its table row when that's one entry, else the nearest block
+  const rowOf = new Map(), rows = new Map();
+  const place = (a, row) => { rowOf.set(a, row); if (!rows.has(row)) rows.set(row, []); rows.get(row).push(a); };
+  for (const a of links) {
+    const tr = a.closest('tr');
+    const one = tr && page.contains(tr) && new Set([...tr.querySelectorAll('a[data-href]')].map((x) => x.dataset.href)).size === 1;
+    const row = one ? tr : a.closest(TOC_BLOCK);
+    if (row && row !== page && page.contains(row)) place(a, row);
+  }
+  // "Part One" with its chapters in a list inside the same item: the part's own words get a box of their own
+  for (const [row, own] of [...rows]) {
+    const inner = [...row.children].find((x) => (rows.has(x) && x !== row) || [...x.querySelectorAll('a[data-href]')].some((a) => rowOf.has(a) && rowOf.get(a) !== row));
+    if (!inner) continue;
+    rows.delete(row);
+    const before = [...row.childNodes].slice(0, [...row.childNodes].indexOf(inner));
+    if (!own.every((a) => before.some((x) => x.contains(a)))) continue;
+    const box = doc.createElement('div');
+    row.insertBefore(box, inner); box.append(...before);
+    rows.set(box, own);
+  }
+  // where everything stands, in letters from the top
+  const at = new Map(); let total = 0;
+  const walk = doc.createTreeWalker(page, 4);
+  for (let t; (t = walk.nextNode());) { const len = t.nodeValue.replace(/\s+/g, '').length; if (len) { at.set(t, total); total += len; } }
+  const span = (el) => { let from = -1, to = -1; const w = doc.createTreeWalker(el, 4); for (let t; (t = w.nextNode());) if (at.has(t)) { if (from < 0) from = at.get(t); to = at.get(t) + t.nodeValue.replace(/\s+/g, '').length; } return { from, to }; };
+  const heads = [...page.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, th, td, caption')].filter((x) => x.textContent.length < 200 && TOC_HEAD.test(words(x)) && !x.querySelector('p, div, h1, h2, h3, h4, h5, h6'));
+  const entries = [...rows].map(([el, own]) => ({ el, own, text: words(el), href: own[0].dataset.href, ...span(el) })).filter((r) => {
+    const linked = r.own.reduce((k, a) => k + words(a).length, 0);
+    return r.text.length <= (linked >= r.text.length * 0.9 ? 1200 : 400) && (linked >= r.text.length * 0.5 || (heads.length && r.text.length <= 120));
+  }).sort((a, b) => a.from - b.from);
+  // entries that follow each other with next to nothing between them; four make a contents list
+  const runs = [];
+  for (const r of entries) { const run = runs.at(-1); if (run && r.from - run.at(-1).to <= 80) run.push(r); else runs.push([r]); }
+  for (const run of runs) {
+    const from = run[0].from, to = run.at(-1).to;
+    if (run.length < 4 || run.reduce((k, r) => k + r.to - r.from, 0) < (to - from) * 0.6) continue;
+    const head = heads.findLast((x) => { const p = span(x); return p.to <= from && from - p.to <= 120; });
+    // how deep each entry sits, from the book's own indents
+    const deep = (el) => { let k = Math.max(0, emOf(el.style.marginLeft) + emOf(el.style.paddingLeft) + emOf(el.style.textIndent)); for (let x = el.parentElement; x && x !== page; x = x.parentElement) k += emOf(x.style.marginLeft) + emOf(x.style.paddingLeft) + (/^[ou]l$/.test(x.localName) ? 1.5 : 0); return k; };
+    const depth = run.map((r) => deep(r.el));
+    const steps = [...new Set(depth)].sort((a, b) => a - b).filter((x, k, all) => !k || x - all[k - 1] > 0.3);
+    const parts = run.filter((r) => TOC_PART.test(r.text)).length;
+    // the boxes round the list and nothing else: their margins, sizes and grids go
+    for (const r of run) for (let x = r.el.parentElement; x && x !== page && !('tocBox' in x.dataset); x = x.parentElement) {
+      const p = span(x);
+      if (p.from < from - 120 || p.to > to + 120) break;
+      x.dataset.tocBox = ''; x.removeAttribute('style');
+    }
+    // lines between the entries that link nowhere ("ACT I"), and empty ones that only made room
+    const end = run.at(-1).el, start = head || run[0].el;
+    for (const x of page.querySelectorAll('p, li, tr, h1, h2, h3, h4, h5, h6, dt, div, hr')) {
+      if (!(start.compareDocumentPosition(x) & 4) || start.contains(x) || !(end.compareDocumentPosition(x) & 2) || run.some((r) => r.el.contains(x) || x.contains(r.el))) continue;
+      if (x.querySelector('img') || x.parentElement.closest('[data-toc]')) continue;
+      if (!/[\p{L}\p{N}]/u.test(words(x)) || /^(?:page|sida|seite|side|pagina|p[aá]gina|pág|pag)\W*$/i.test(words(x))) x.dataset.tocGap = ''; else if (!x.querySelector('a[data-href]')) { x.dataset.toc = 'sub'; x.removeAttribute('style'); }
+    }
+    run.forEach((r, i) => {
+      const { el, text } = r, next = run[i + 1];
+      const many = new Set(r.own.map((a) => a.dataset.href)).size;
+      el.dataset.toc = many > 2 ? 'flow' : TOC_PART.test(text) && parts <= run.length / 2 ? 'part' : TOC_NUM.test(text) ? 'num' : '';
+      // the number on one line and the name on the next, both going to the same place: one entry
+      if (next && next.href === r.href && next.text !== text && text.length <= 24 && (TOC_NUM.test(text) || numberHead(text.replace(/\W+$/, '')) || TOC_PART.test(text) || new RegExp(`^${NUMBER_WORDS}$`, 'i').test(text))) el.dataset.toc = 'over';
+      const level = Math.min(2, steps.findLastIndex((x) => depth[i] >= x));
+      if (level > 0) el.dataset.level = level;
+      for (const x of [el, ...el.querySelectorAll('[style]')]) { // the book's sizes and colours; a title in italics inside a line stays
+        const slant = x !== el && x.style.fontStyle === 'italic' && words(x) !== text;
+        x.removeAttribute('style');
+        if (slant) x.style.fontStyle = 'italic';
+      }
+      for (const x of el.querySelectorAll('i, em')) if (words(x) === text) x.style.fontStyle = 'normal';
+      // a page number in a column of its own stands at the right edge
+      const cells = el.localName === 'tr' ? [...el.cells].filter((c) => words(c)) : [];
+      if (cells.length > 1 && /^\d{1,4}$/.test(words(cells.at(-1)))) cells.at(-1).dataset.tocPage = '';
+      const last = r.own.at(-1);
+      if (r.own.length > 1 && /^(?:\d{1,4}|[ivxlc]{1,7})$/.test(words(last)) && text.endsWith(words(last)) && !last.closest('td')) last.dataset.tocPage = '';
+      if (cells.length > 1 && TOC_NUM.test(words(cells[0]))) cells[0].dataset.tocNo = '';
+    });
+    // Tiles take five bare numbers or more, at least three of them side by side in one box; a lone "7" stays a row.
+    const few = run.filter((r) => r.el.dataset.toc === 'num').length < 5;
+    for (let i = 0; i < run.length;) {
+      let k = i;
+      while (k < run.length && run[k].el.dataset.toc === 'num' && run[k].el.parentElement === run[i].el.parentElement) k++;
+      if (!few && k - i >= 3) { if (run[k]) run[k].el.dataset.tocAfter = ''; }
+      else for (let j = i; j < Math.max(k, i + 1); j++) if (run[j].el.dataset.toc === 'num') run[j].el.dataset.toc = '';
+      i = Math.max(k, i + 1);
+    }
+    if (head) { for (const x of [head, ...head.querySelectorAll('[style]')]) x.removeAttribute('style'); head.dataset.tocHead = ''; }
+  }
+}
+
 export function typeset(page) {
+  contentsPage(page);
   // A file's page margins and body font on the boxes round (nearly) all of its text: the reader has its own. (On the
   // paragraphs themselves, book-clean.js takes them off.)
   const total = words(page).length || 1;
@@ -216,7 +332,7 @@ export function typeset(page) {
   // English paragraphs in a Hebrew or Arabic book (a licence, a title) run left to right.
   if (RTL.test(page.textContent.slice(0, 200000))) for (const p of page.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, td, dd, dt')) if (!RTL.test(p.textContent) && /[A-Za-z]/.test(p.textContent)) p.dataset.ltr = '';
   // A list whose lines bring their own bullets or numbers ("• You provide…") gets no second ones.
-  for (const l of page.querySelectorAll('ul, ol')) {
+  for (const l of page.querySelectorAll('ul:not([data-toc-box]), ol:not([data-toc-box])')) {
     const items = [...l.children].filter((x) => words(x));
     if (items.length && items.filter((x) => (l.localName === 'ul' ? /^(?:[•·▪◦‣*–—-]\s|\(?(?:\d{1,3}|[a-z]|[ivxlc]{1,6})[.)]\s)/i : /^\(?\d{1,3}[.)]\s/).test(words(x))).length >= items.length * 0.8) l.dataset.marked = '';
   }
@@ -225,6 +341,7 @@ export function typeset(page) {
   // between the first two lines here: it goes back into its word.
   const letterCase = new Set();
   for (const p of page.querySelectorAll('p')) {
+    if (p.matches(TOC_PARTS)) continue;
     const first = [...p.childNodes].find((x) => x.nodeType !== 3 || x.nodeValue.trim());
     if (first?.nodeType !== 1 || !first.matches('span, b, strong, small') || !/^["“‘'«„]?\p{Lu}$/u.test(words(first))) continue;
     const look = styleOf(first) + (first.firstElementChild ? styleOf(first.firstElementChild) : ''), after = first.nextSibling?.textContent || '';
@@ -236,7 +353,7 @@ export function typeset(page) {
 
   // Chapter numbers as headings open the chapter in Lilin's display face, Roman ones in the book's serif
   // (books.css [data-num]); the heading right after one is the chapter's name, and the number over it turns small.
-  const heads = [...page.querySelectorAll(HEADS)].filter((x) => words(x));
+  const heads = [...page.querySelectorAll(HEADS)].filter((x) => words(x) && !x.matches(TOC_PARTS));
   const firstText = [...page.querySelectorAll(`${HEADS}, p, li, td, blockquote`)].find((x) => words(x) && !/^\s*$/.test(words(x)));
   const openers = [];
   for (const hd of heads) {
@@ -297,7 +414,7 @@ export function typeset(page) {
         if ((x.style.fontSize || '1em') !== (size || '1em')) { if (words(x).length >= 100 && !/font-style|small-caps/.test(styleOf(x))) x.style.fontSize = size; else set = true; }
       }
       if (set || x.localName === 'hr' || x.localName === 'blockquote' || (!words(x) && x.localName !== 'table')) continue;
-      if (x.localName === 'p' && !x.querySelector('br') && !/^\d+[.)]/.test(words(x)) && !('speech' in x.dataset) && !x.closest('blockquote:not([data-bulk]), li, td, [id^="bk-pg-"]')) { x.dataset.first = ''; firsts.add(x); }
+      if (x.localName === 'p' && !x.matches(TOC_PARTS) && !x.querySelector('br') && !/^\d+[.)]/.test(words(x)) && !('speech' in x.dataset) && !x.closest('blockquote:not([data-bulk]), li, td, [id^="bk-pg-"]')) { x.dataset.first = ''; firsts.add(x); }
       break;
     }
   }
@@ -305,6 +422,7 @@ export function typeset(page) {
   // died today.") reads as small caps with its first capital kept, so it matches the small-caps line instead of
   // standing a size taller. The same letters underneath, so search, highlights and read aloud see the book's text.
   for (const p of new Set([...firsts, ...letterCase, ...page.querySelectorAll(':is(h1, h2, h3) + p')])) {
+    if (p.matches(TOC_PARTS)) continue;
     const kids = [...p.childNodes].filter((x) => x.nodeType !== 3 || x.nodeValue.trim());
     const cap = kids[0]?.nodeType === 1 && 'cap' in kids[0].dataset;
     const first = cap ? kids[1] : kids[0];
@@ -319,7 +437,7 @@ export function typeset(page) {
     span.append(rest);
   }
   // A line under the chapter's name that is only a link back to the contents ("THE DAY OF") isn't shown as a link.
-  for (const hd of openers) { const x = nextBlock(hd, page), a = x?.localName === 'p' && x.querySelector('a[data-href]'); if (a && words(a) === words(x) && words(x).length < 80 && !/^\W*\d*\W*$/.test(words(x))) x.dataset.backlink = ''; }
+  for (const hd of openers) { const x = nextBlock(hd, page), a = x?.localName === 'p' && x.querySelector('a[data-href]'); if (a && !x.matches(TOC_PARTS) && words(a) === words(x) && words(x).length < 80 && !/^\W*\d*\W*$/.test(words(x))) x.dataset.backlink = ''; }
   // The book's own "THE END" (or "END OF BOOK ONE") as its last line stands in the middle, with room above.
   const lastText = [...page.querySelectorAll('p')].findLast((x) => words(x) && !x.closest('[data-ui]'));
   if (lastText && /^(?:the end|end of (?:the )?(?:book|part|volume)\b.{0,20}|fin|finis|ende|slut|fine)[.!]?$/i.test(words(lastText))) { lastText.dataset.end = ''; }

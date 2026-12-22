@@ -207,6 +207,8 @@ export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}
       if (n.nodeType !== 1) continue;
       const tag = n.localName.toLowerCase().replace(/^.*:/, '');
       if (DROP.has(tag)) continue;
+      // (a contents page's page-number list and landmarks, which the book itself keeps out of sight)
+      if (n.hasAttribute('hidden') && n.closest('nav')) continue;
       // An SVG wrapper around one picture (how many EPUBs draw their cover) becomes that picture.
       if (tag === 'svg') {
         const im = n.querySelector('image');
@@ -590,7 +592,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   // indent, so a line too long for a phone wraps in under itself instead of looking like the next line.
   function markVerse() {
     for (const el of page.querySelectorAll('p, td, div, blockquote, dd')) {
-      if (el.closest('[data-ui], pre') || el.dataset.lines != null) continue;
+      if (el.closest('[data-ui], pre, [data-toc], [data-toc-box]') || el.dataset.lines != null) continue;
       const kids = [...el.childNodes].filter((x) => !(x.nodeType === 3 && !x.nodeValue.trim()));
       if (kids.length < 3) continue;
       // lines already in their own spans (Standard Ebooks, Gutenberg poems): <span>line</span><br/>…
@@ -862,7 +864,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   function tapAt(e) {
     if (hasSelection()) return;
     const t = e.target;
-    if (t.closest?.('a[data-href], a[href], .bk-hl, .bk-fr, .bk-recap, .bk-done, button')) return;
+    if (t.closest?.('a[data-href], a[href], [data-toc]:not([data-toc="sub"]), .bk-hl, .bk-fr, .bk-recap, .bk-done, button')) return;
     if (!pop.hidden) { hidePop(); return; }
     if (panel) { togglePanel(null); return; }
     // Pages: the left third goes back, the right third on, the middle shows or hides the bars. Scroll: every tap
@@ -953,13 +955,15 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   page.addEventListener('click', (e) => {
     const hl = e.target.closest('.bk-hl, .bk-fr');
     if (hl && !hasSelection()) { e.preventDefault(); openMark(hl); return; }
-    const a = e.target.closest('a[data-href]');
+    // (a contents page: the whole row is the link, and a bare "3" there is a chapter, not a footnote)
+    const row = hasSelection() ? null : e.target.closest('[data-toc]');
+    const a = e.target.closest('a[data-href]') || row?.querySelector('a[data-href]');
     if (!a) return;
     e.preventDefault();
     const r = resolveHref(ch?.base || '', a.dataset.href);
     if (!r || !d) return;
     const i = d.chapters.findIndex((c) => c.path === r.path);
-    if (looksLikeNoteRef(a)) { showNote(a, i < 0 ? n : i, r.frag); return; }
+    if (!a.closest('[data-toc]') && looksLikeNoteRef(a)) { showNote(a, i < 0 ? n : i, r.frag); return; }
     rememberPlace();
     if (i < 0 || i === n) { if (r.frag) { jump(r.frag); drawBack(); } return; }
     go(i, { frag: r.frag, jumped: true });
@@ -1760,7 +1764,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     typeset(page); // chapter openers, first lines, drop caps, page margins (book-style.js)
     // A play set as a table (Standard Ebooks and others: speaker | speech, a blank speaker for stage directions) reads
     // like a printed script instead: the name above the speech, no grid. Data tables (short cells both sides) stay.
-    for (const t of page.querySelectorAll('table')) {
+    for (const t of page.querySelectorAll('table:not([data-toc-box])')) {
       const rows = [...t.rows].filter((r) => r.cells.length === 2);
       if (rows.length < 4 || rows.length < t.rows.length * 0.8) continue;
       const who = rows.map((r) => r.cells[0].textContent.trim()), said = rows.map((r) => r.cells[1].textContent.trim());

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { safeStyle, parseDecls, numberHead, numberStart, bareStart } from '../public/book-style.js';
+import { safeStyle, parseDecls, numberHead, numberStart, bareStart, TOC_HEAD, TOC_NUM, TOC_PART } from '../public/book-style.js';
 import { cssClassMap, inlineClassStyles, cleanLabel } from '../src/book-files.js';
 
 test('safeStyle keeps the book look the reader allows', () => {
@@ -84,4 +84,13 @@ test('a bare number at the start of a chapter\'s heading is told from its name',
   assert.equal("1. Nabokov's Puppet Show".slice(bareStart("1. Nabokov's Puppet Show")), "Nabokov's Puppet Show");
   assert.equal('IV. Laying Plans'.slice(bareStart('IV. Laying Plans')), 'Laying Plans');
   for (const t of ['1984', '1.', 'I. ', 'I am Legend', '3.5 metres', 'Dr. No']) assert.equal(bareStart(t), 0, t);
+});
+
+test('a contents page: its heading, bare chapter numbers and parts are told from ordinary lines', () => {
+  for (const x of ['TABLE OF CONTENTS', 'Contents', 'CONTENTS:', 'Innehåll', 'Índice', 'List of Illustrations', 'Table des matières']) assert.ok(TOC_HEAD.test(x), x);
+  for (const x of ['The contents of the box', 'Discontents', 'Chapter 1']) assert.ok(!TOC_HEAD.test(x), x);
+  for (const x of ['1', '20', 'XIV.', '[7]', '3.']) assert.ok(TOC_NUM.test(x), x);
+  for (const x of ['Foreword', 'Chapter 1', '1. Loomings']) assert.ok(!TOC_NUM.test(x), x);
+  for (const x of ['Part One', 'PART I. OF MAN', 'Part Two: Boy Meets Girl', 'BOOK ONE', 'Parte II A Revolução', 'Del 2']) assert.ok(TOC_PART.test(x), x);
+  for (const x of ['Party', 'Part of the furniture', 'Book list', 'Chapter 1']) assert.ok(!TOC_PART.test(x), x);
 });

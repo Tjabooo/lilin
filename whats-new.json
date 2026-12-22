@@ -15,6 +15,11 @@
       "text": "The pages look more like the printed book: calmer chapter openings, poems, plays and letters laid out properly, and fewer odd headings and gaps. Books without a cover get a nicer one, and there’s a proper last page when you finish."
     },
     {
+      "kind": "improved",
+      "title": "Tidy contents pages in books",
+      "text": "A book’s own contents page is now a clean list that fits your phone, with bare chapter numbers as tiles. Tap anywhere on a row to open that chapter. Tapping a plain number used to look for a footnote instead."
+    },
+    {
       "kind": "fix",
       "title": "Your page is always remembered",
       "text": "Closing a book on a bad connection could open it a few pages back next time. Your page is now saved on the device first."
