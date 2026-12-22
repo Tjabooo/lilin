@@ -6,6 +6,7 @@
 extern crate alloc;
 
 pub mod gfx;
+pub mod health;
 pub mod host;
 pub mod i18n;
 pub mod img;
@@ -198,6 +199,8 @@ pub struct State {
     pub live_name: String,
     /// The server has Live TV parked (LIVE_TV=off): no Live TV in the bar.
     pub live_off: bool,
+    /// The server wants to hear how videos play on this TV (health.rs).
+    pub tv_reports: bool,
     pub live: screens::live::LiveState,
 }
 impl State {
@@ -723,6 +726,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
             owned: None,
             live_name: String::new(),
             live_off: false,
+            tv_reports: false,
             live: Default::default(),
         },
         next_sid: 0,

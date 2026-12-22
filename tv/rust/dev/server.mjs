@@ -46,6 +46,8 @@ async function fakePlayNow(req, url, headers) {
 // be tried on a TV or an emulator without touching the library. TV_DEV_MBPS=N: sent no faster than N Mbit/s.
 // TV_DEV_HANG=REGEX: requests whose path matches never get an answer (a connection that died without saying so);
 // TV_DEV_HANG_N=N: only the first N of them.
+// TV_DEV_REPORTS=1: the app sends its playback reports (health.rs); they're printed here.
+const devReports = process.env.TV_DEV_REPORTS === '1';
 const devFile = process.env.TV_DEV_FILE || '';
 const devMbps = Number(process.env.TV_DEV_MBPS) || 0;
 const devHang = process.env.TV_DEV_HANG ? new RegExp(process.env.TV_DEV_HANG) : null;
@@ -141,9 +143,10 @@ http.createServer(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(j));
       }
-      if (fakeTheme && url.pathname === '/api/status' && r.ok) {
+      if ((fakeTheme || devReports) && url.pathname === '/api/status' && r.ok) {
         const j = await r.json();
-        if (j.me) j.me.settings = { ...(j.me.settings || {}), theme: { preset: fakeTheme } };
+        if (devReports) j.tvReports = true;
+        if (fakeTheme && j.me) j.me.settings = { ...(j.me.settings || {}), theme: { preset: fakeTheme } };
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(j));
       }

@@ -426,7 +426,7 @@
         // server restarting (502, 504, Cloudflare's 52x), is asked again twice. A write is sent once.
         var get = method === 'GET';
         // Samsung and LG wait inside /api/play-link while a copy is made for them (server.js tizenLink): no limit there.
-        var limit = /\/api\/play-link\?/.test(url) ? (platform.android ? 25000 : 0) : get ? 30000 : 90000;
+        var limit = /\/api\/play-link\?/.test(url) ? (platform.android ? 25000 : 0) : get ? 20000 : 90000;
         function ask() {
           var ctrl = typeof AbortController === 'function' ? new AbortController() : null, timer = null;
           var p = fetch(url, { method: method, headers: headers, body: body, credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })

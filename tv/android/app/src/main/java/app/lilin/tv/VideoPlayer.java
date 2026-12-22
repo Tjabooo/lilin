@@ -259,6 +259,12 @@ final class VideoPlayer implements Player.Listener {
         break;
       }
     }
+    // A code that says nothing (IO_UNSPECIFIED was the TV running out of memory): what was really thrown.
+    if (msg.endsWith("UNSPECIFIED")) {
+      Throwable root = error;
+      while (root.getCause() != null) root = root.getCause();
+      msg += " " + root.getClass().getSimpleName();
+    }
     send(event("error").putOpt("msg", msg));
   }
 
