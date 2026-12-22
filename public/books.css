@@ -943,8 +943,14 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-with-pick button span:last-child { color: var(--bulb); font-weight: 700; }
 .bk-with .bk-avatar { background: var(--surface-2); }
 .chip.on { color: var(--bulb); border-color: color-mix(in srgb, var(--bulb) 60%, transparent); }
-.bk-busy { gap: 8px; }
-.bk-busy .bk-spin { width: 14px; height: 14px; border-width: 2px; }
+/* Keep offline: Comics' save chip (manga.css, phase.css) in the book sheet's row */
+.bk-keep.chip.mg-busy { --mg-accent: var(--bk-accent, var(--bulb)); position: relative; overflow: hidden; gap: 7px; min-width: 128px; justify-content: center; }
+.bk-keep .mg-save-words { font-variant-numeric: tabular-nums; }
+/* saved on this device: a small mark on the cover, bottom right (the top corners are the series number and In library) */
+.bk-tile .bk-saved { position: absolute; right: 6px; bottom: 6px; z-index: 3; width: 24px; height: 24px; display: grid; place-items: center; color: #fff; background: rgb(12 9 12 / .72); border-radius: 6px; }
+.bk-tile .bk-saved svg { width: 15px; height: 15px; }
+.bk-away { display: flex; align-items: center; gap: 10px; margin: 0 0 var(--s4); padding: 12px 14px; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--hairline); }
+.bk-away svg { width: 20px; height: 20px; flex: none; }
 @media (prefers-reduced-motion: reduce) { .bk-pop, .bk-recap { animation: none; } .bk-reader::after { transition: none; } }
 
 /* ---------- shared bits for the front page ---------- */

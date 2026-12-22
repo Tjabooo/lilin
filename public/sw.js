@@ -4,16 +4,21 @@
 // offline.html instead of a browser or Cloudflare error. That page works out which of those it is and
 // reloads once Lilin answers. Page loads always go to the network first and nothing else is cached,
 // so updates still arrive right away.
-// Bump OFFLINE_CACHE when offline.html or kept.html changes: a changed sw.js makes browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v12';
+// Bump OFFLINE_CACHE when offline.html, kept.html, kept-book.html or a file they use changes: a changed sw.js makes
+// browsers fetch the new copy.
+const OFFLINE_CACHE = 'lilin-offline-v13';
 const OFFLINE_URL = '/offline.html';
-const KEPT_URL = '/kept.html';
+const KEPT_URL = '/kept.html', BOOK_URL = '/kept-book.html';
 const FONT_URL = '/fonts/bricolage-grotesque-latin.woff2';
 // What kept.html is made of, the app's own files among them: stored together under /kept/, so a plane plays with one
 // matching set, while the app itself keeps getting these from the server.
 const KEPT_FILES = ['kept.css', 'kept.js', 'kept-next.js', 'player-next.js', 'style.css', 'phase.css', 'player-qol.css',
   'i18n.js', 'i18n-sv.js', 'player-comfort.js', 'player-subs.js', 'player-qol.js', 'player-zoom.js', 'watch-sync.js'];
-const KEPT_PAGE = [...KEPT_FILES.map((name) => `/kept/${name}`), KEPT_URL]; // the page last: it's only there once the rest is
+// The same for kept-book.html, which opens saved books in Lilin's own reader.
+const BOOK_FILES = ['kept.css', 'kept-book.css', 'kept-book.js', 'books-offline.js', 'book-reader.js', 'book-contents.js', 'book-style.js', 'book-text.js',
+  'books.css', 'style.css', 'phase.css', 'i18n.js', 'i18n-sv.js'];
+const KEPT_PAGE = [...new Set([...KEPT_FILES, ...BOOK_FILES])].map((name) => `/kept/${name}`).concat(KEPT_URL, BOOK_URL); // the pages last: they're only there once the rest is
+const KEPT_PAGES = new Set([KEPT_URL, BOOK_URL]);
 const OFFLINE_ASSETS = [OFFLINE_URL, FONT_URL, ...KEPT_PAGE];
 // What a page load gets when the server is unreachable or stopped: gateway errors and Cloudflare's 52x/530.
 const DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
@@ -62,25 +67,49 @@ self.addEventListener('activate', (event) => event.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-// Reading offline: books and comic chapters someone kept on this device (books.js and manga.js put them in
+// Reading offline: books and comic chapters someone kept on this device (books-offline.js and manga.js put them in
 // READING_CACHE). Those requests still go to the network first (places and new pages stay fresh); with no connection,
-// or the server down, the kept copy answers. offline.html lists what's kept and opens it.
+// the server down, or a network that says nothing for a few seconds (a plane's Wi-Fi), the kept copy answers.
 const READING_CACHE = 'lilin-reading-v1';
-const READING = /^\/api\/(?:books\/(?:\d+(?:\/chapter\/\d+|\/res)?|cover\/\d+)|manga\/(?:chapter\/\d+|page\/\d+\/\d+|cover\/\d+))$/;
-async function readingFetch(req) {
+const READING = /^\/api\/(?:books\/(?:\d+(?:\/chapter\/\d+|\/res|\/marks|\/bookmarks)?|cover\/\d+)|manga\/(?:chapter\/\d+|page\/\d+\/\d+|cover\/\d+))$/;
+// A saved book's details, highlights and chapters are stored again as newer ones pass by (its pictures don't change).
+const RENEW = /^\/api\/books\/\d+(?:\/chapter\/\d+|\/marks|\/bookmarks)?$/;
+const HANG_MS = 4000;
+const keptReading = (req) => caches.match(req, { cacheName: READING_CACHE, ignoreVary: true });
+async function readingFetch(event) {
+  const req = event.request;
+  let timer;
+  const hung = new Promise((resolve) => { timer = setTimeout(async () => { const kept = await keptReading(req).catch(() => null); if (kept) resolve(kept); }, HANG_MS); });
   try {
-    const res = await fetch(req);
-    if (!DOWN.has(res.status) || res.headers.get('X-Lilin-Closed')) return res;
-    return (await caches.match(req, { cacheName: READING_CACHE })) || res;
+    const res = await Promise.race([fetch(req).then((r) => ({ r })), hung.then((kept) => ({ kept }))]).finally(() => clearTimeout(timer));
+    if (res.kept) return res.kept;
+    if (DOWN.has(res.r.status) && !res.r.headers.get('X-Lilin-Closed')) return (await keptReading(req)) || res.r;
+    // (seen as someone else, the answers are theirs: never stored over your own)
+    if (res.r.ok && !res.r.redirected && RENEW.test(new URL(req.url).pathname) && !req.headers.get('X-Lilin-View-As')) event.waitUntil(renew(req, res.r.clone()));
+    return res.r;
   } catch {
-    return (await caches.match(req, { cacheName: READING_CACHE })) || Response.error();
+    return (await keptReading(req)) || Response.error();
   }
 }
+async function renew(req, res) {
+  try {
+    if (!(await keptReading(req))) return;
+    const cache = await caches.open(READING_CACHE);
+    await cache.put(req.url, new Response(await res.blob(), { headers: { 'Content-Type': res.headers.get('Content-Type') || '' } }));
+  } catch { /* no room: the older copy stays */ }
+}
+// The reader's typefaces, saved with the first book: the network as usual, the saved copy without one.
+const FONT_FILE = /^\/fonts\/[\w-]+\.woff2$/;
+async function fontFetch(req) {
+  const kept = await keptReading(req).catch(() => null);
+  if (kept) return kept;
+  return fetch(req);
+}
 
-// Videos kept on this device (keep.js saves them, kept.html plays them). The page comes from the stored copy first:
+// Videos and books kept on this device (kept.html plays the ones keep.js saved, kept-book.html opens the books). The page comes from the stored copy first:
 // it needs nothing from the server, and on a plane's Wi-Fi a page load can hang instead of failing.
-async function keptPage(event) {
-  const kept = await caches.match(KEPT_URL, { cacheName: OFFLINE_CACHE });
+async function keptPage(event, page) {
+  const kept = await caches.match(page, { cacheName: OFFLINE_CACHE });
   if (!kept) return pageLoad(event);
   event.waitUntil(Promise.resolve(event.preloadResponse).catch(() => {}));
   return kept;
@@ -144,16 +173,19 @@ self.addEventListener('fetch', (event) => {
   if (video) {
     event.respondWith(keptVideo(req, video[1]));
   } else if (req.mode === 'navigate') {
-    event.respondWith(url.pathname === KEPT_URL ? keptPage(event) : pageLoad(event));
+    event.respondWith(KEPT_PAGES.has(url.pathname) ? keptPage(event, url.pathname) : pageLoad(event));
   } else if (READING.test(url.pathname)) {
-    event.respondWith(readingFetch(req));
-  } else if (KEPT_PAGE.includes(url.pathname) && url.pathname !== KEPT_URL) {
+    if (req.headers?.get('X-Lilin-Save')) return; // books-offline.js saving a book: only the server's own answer will do
+    event.respondWith(readingFetch(event));
+  } else if (KEPT_PAGE.includes(url.pathname) && !KEPT_PAGES.has(url.pathname)) {
     // The player's own files: the stored set, like its page. Without one yet, from the server.
     event.respondWith(caches.match(url.pathname, { cacheName: OFFLINE_CACHE }).then((kept) => kept || fetch(url.pathname.replace('/kept/', '/')).then((res) => (res.ok ? renamed(res) : res))));
   } else if (url.pathname === FONT_URL) {
     // The offline page's font: from the network as usual, from the stored copy when the server is gone.
     event.respondWith(fetch(req).then((res) => (DOWN.has(res.status) ? Promise.reject(res) : res))
       .catch(async (res) => (await caches.match(url.pathname, { cacheName: OFFLINE_CACHE })) || (res instanceof Response ? res : Response.error())));
+  } else if (FONT_FILE.test(url.pathname)) {
+    event.respondWith(fontFetch(req));
   }
 });
 

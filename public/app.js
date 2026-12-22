@@ -43,6 +43,7 @@ import { createLists } from './lists.js'; // lists: shelves on profiles, with th
 import { createMoments } from './moments.js'; // friends: Moments
 import { createManga } from './manga.js'; // read: manga, manhwa and manhua
 import { createBooks } from './books.js'; // books: the Books tab
+import { offline as offlineBooks } from './books-offline.js'; // books saved on this device
 import { createFriendsFeed } from './friends-feed.js'; // the Friends tab
 import { createEditor, createUploads } from './editor.js'; // editor: House › Editor, and Clips › Uploads
 import { createGhosts } from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later
@@ -228,8 +229,11 @@ function offlineLine(off) {
   offlineSince ||= Date.now();
   // One failed request is a blip (or Lilin updating) unless the device itself says it's offline.
   if (navigator.onLine !== false && Date.now() - offlineSince < 4000) return;
-  if (offlineNode || !keep.on() || !keep.count()) return;
-  offlineNode = keep.offlineLine();
+  if (offlineNode) return;
+  const books = offlineBooks().list().filter((b) => b.done).length;
+  if (keep.on() && keep.count()) offlineNode = keep.offlineLine();
+  else if (books) offlineNode = h('a', { class: 'offline-line', href: '/kept-book.html', role: 'status' }, h('span', {}, books === 1 ? T('No internet. 1 book is saved on this device.') : T('No internet. {0} books are saved on this device.', books)), h('b', {}, T('Read')));
+  else return;
   document.body.append(offlineNode);
 }
 addEventListener('offline', () => offlineLine(true));
@@ -1297,12 +1301,13 @@ function travelRows(items, redraw) {
 // Everything you asked for, with Download buttons as copies finish: a sheet over what you're doing (openTravelList),
 // and the same list as a page everyone finds in You (Offline downloads; members don't see House).
 function travelListBody(draw) {
-  const items = travelOrder(travelView.items), saved = keep.savedList(items);
+  const items = travelOrder(travelView.items), saved = keep.savedList(items), books = state.route === 'you/offline' ? booksUI.savedList() : null;
   return [
-    items.length || !saved ? h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Nothing yet. Open a film or episode and choose Download to phone.')) : null,
+    items.length || !(saved || books) ? h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Nothing yet. Open a film or episode and choose Download to phone.')) : null,
     items.length ? keep.listHint(items) : null,
     items.length ? h('ul', { class: 'rows travel-list' }, travelRows(items, draw)) : null,
     saved || null,
+    books,
     items.length ? h('p', { class: 'muted travel-note' }, T('Removing one here doesn’t touch the copy already on your phone. Copies leave the server a week after you last download them.')) : null].filter(Boolean);
 }
 function openTravelList(opener) {
@@ -8995,8 +9000,9 @@ const mangaUI = createManga({ h, api, jsonPost, toast, actionToast, root: $('#re
   headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
-  openProfile: (p, opener) => profiles.open(p, opener),
+  openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
+booksUI.onSaved(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
 // The Friends tab (friends-feed.js): titles open their page, faces the profile, books and comics their sheets.
 const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, root: $('#friends-body'),
   openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
@@ -11573,7 +11579,10 @@ function youRowMeta(sub) {
     }
     case 'taste': return tasteUi.summary();
     case 'waiting': return waitsUI.summary(); // Get it when it's out
-    case 'offline': return keep.summary(travelView.items);
+    case 'offline': {
+      const n = booksUI.savedCount(), books = n && (n === 1 ? T('1 book') : T('{0} books', n));
+      return books && !keep.count() && !travelView.items.length ? books : [keep.summary(travelView.items), books].filter(Boolean).join(' · ');
+    }
     case 'liked': return st && (st.likes ? n1(st.likes, T('1 title'), T('{0} titles', st.likes)) : T('Nothing yet'));
     case 'friends': {
       const f = friendsUI.summary();

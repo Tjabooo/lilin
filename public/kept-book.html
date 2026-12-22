@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#140A14">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <title>Lilin</title>
+  <!-- The books kept on this device (books-offline.js saved them) and Lilin's own reader for them (book-reader.js).
+       sw.js keeps this page and every file it uses under /kept/ (BOOK_FILES there: add a new one to it); the books,
+       the typefaces and your place are in this browser. Bump OFFLINE_CACHE in sw.js when any of it changes. -->
+  <link rel="stylesheet" href="/kept/style.css">
+  <link rel="stylesheet" href="/kept/books.css">
+  <link rel="stylesheet" href="/kept/phase.css">
+  <link rel="stylesheet" href="/kept/kept.css">
+  <link rel="stylesheet" href="/kept/kept-book.css">
+  <script>
+    if (/\bFirefox\//.test(navigator.userAgent)) document.documentElement.classList.add('no-glass');
+    document.documentElement.dataset.skin = 'phase';
+    // The theme picked in Settings (the same copy index.html applies), so this page matches the app.
+    try {
+      const t = JSON.parse(localStorage.getItem('lilin:theme'));
+      if (t && t.vars) {
+        for (const k in t.vars) document.documentElement.style.setProperty(k, t.vars[k]);
+        document.documentElement.style.colorScheme = document.documentElement.dataset.scheme = t.scheme;
+        document.querySelector('meta[name="theme-color"]').content = t.vars['--velvet'];
+      }
+    } catch { /* storage blocked: default colours */ }
+  </script>
+</head>
+<body>
+  <main id="kept">
+    <a class="kv-home" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Lilin</a>
+    <h1 id="title"></h1>
+    <p class="kv-sum" id="sum"></p>
+    <ul class="kv-list" id="books"></ul>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/kept/kept-book.js"></script>
+</body>
+</html>

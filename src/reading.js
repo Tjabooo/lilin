@@ -117,12 +117,14 @@ export const forgetItem = (kind, itemId) => db().prepare('DELETE FROM read_marks
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 // The reader sends its own date (the person's midnight, not the server's); anything more than a day off is the server's.
-export function logTime(user, { kind, secs, day, id = null }) {
+// late: read without a connection and sent afterwards (books-offline.js): the day it was read on counts, up to a month back.
+export function logTime(user, { kind, secs, day, id = null, late = false }) {
   const k = kind === 'comic' ? 'comic' : 'book';
   const s = Math.max(0, Math.min(1800, Math.round(Number(secs) || 0)));
   if (!s) return { ok: true };
   let d = DAY_RE.test(String(day || '')) ? String(day) : dayOf(Date.now());
-  if (Math.abs(Date.parse(`${d}T12:00:00Z`) - Date.now()) > 1.6 * DAY) d = dayOf(Date.now());
+  const ago = Date.now() - Date.parse(`${d}T12:00:00Z`);
+  if (!(ago > -1.6 * DAY && ago < (late === true ? 31 : 1.6) * DAY)) d = dayOf(Date.now());
   db().prepare(`INSERT INTO read_log (user_id, day, kind, secs) VALUES (?, ?, ?, ?)
     ON CONFLICT (user_id, day, kind) DO UPDATE SET secs = MIN(86400, secs + excluded.secs)`).run(user.id, d, k, s);
   const item = Number(id);
@@ -336,36 +338,8 @@ export async function define(user, { w, lang, to }) {
 
 // ---------- who's this? ----------
 
-// A name's first mention in the chapters up to `upto` (never later: no spoilers), how often it comes up, and a line
-// around the first time. texts: the chapters' plain text, in order.
-export function mentions(texts, name, upto) {
-  const n = String(name || '').normalize('NFC').replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '').slice(0, 60);
-  if (!n || n.length < 2) throw fail(400, 'Pick a name.');
-  const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'gu');
-  let first = null, count = 0, chapters = 0, last = null;
-  for (let c = 0; c <= Math.min(upto, texts.length - 1); c++) {
-    const t = texts[c] || '';
-    let k = 0, any = false;
-    for (const m of t.matchAll(re)) {
-      count++; any = true;
-      if (!first) first = { chapter: c, index: k, snippet: around(t, m.index, n.length) };
-      last = { chapter: c, index: k, snippet: around(t, m.index, n.length) };
-      k++;
-    }
-    if (any) chapters++;
-  }
-  return { name: n, count, chapters, first, last: last && first && (last.chapter !== first.chapter || last.index !== first.index) ? last : null };
-}
-function around(t, at, len) {
-  let a = Math.max(0, at - 160), b = Math.min(t.length, at + len + 160);
-  const before = t.slice(a, at), after = t.slice(at + len, b);
-  const s = Math.max(before.lastIndexOf('. '), before.lastIndexOf('! '), before.lastIndexOf('? '), before.lastIndexOf('\n'));
-  if (s >= 0) a += s + 2;
-  const e = after.search(/[.!?](\s|$)/);
-  if (e >= 0) b = at + len + e + 1;
-  return `${a > 0 && s < 0 ? '…' : ''}${t.slice(a, b).replace(/\s+/g, ' ').trim()}${b < t.length && e < 0 ? '…' : ''}`;
-}
+// A name's first mention in the chapters up to `upto` (book-text.js: the reader does the same offline, from its saved copy).
+export { mentions } from '../public/book-text.js';
 
 // ---------- new chapters of followed comics ----------
 

@@ -1,0 +1,9 @@
+/* The page for books saved on this device (kept-book.html): kept.css's list with covers. The reader is books.css. */
+.kb-open { gap: 16px; padding: 14px 0; }
+.kb-cover { flex: none; position: relative; width: 58px; aspect-ratio: 2 / 3; overflow: hidden; background: var(--seat); display: grid; place-items: center; }
+.kb-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.kb-cover svg { width: 22px; height: 22px; fill: none; stroke: var(--dust); stroke-width: 1.6; }
+.kb-open .kv-text b { font-size: 17px; }
+.kb-open .kv-bar { margin-top: 7px; }
+.kb-note { margin: 24px 0 0; color: var(--dust); font-size: 14px; line-height: 1.5; }
+html.kb-reading { overflow: hidden; }

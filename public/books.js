@@ -12,6 +12,7 @@ export { contentsKinds } from './book-contents.js';
 import { createReader, localDay, resolveHref } from './book-reader.js';
 import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
 import { viewingAs } from './view-as.js';
+import { offline } from './books-offline.js';
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
@@ -32,6 +33,7 @@ const SVG = {
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   globe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5Z"/></svg>',
+  device: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="3" width="11" height="18" rx="2"/><path d="M12 7.5v6M9.5 11.2l2.5 2.5 2.5-2.5M10.5 17.8h3"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
 };
 const svg = (name, cls = 'bk-ico') => { const s = document.createElement('span'); s.className = cls; s.innerHTML = SVG[name]; return s; };
@@ -83,7 +85,7 @@ export const READ_LANGS = [['eng', 'English'], ['swe', 'Svenska'], ['spa', 'Espa
   ['ukr', 'Українська'], ['tur', 'Türkçe'], ['ara', 'العربية'], ['jpn', '日本語'], ['chi', '中文'], ['kor', '한국어']];
 const SORT_KEY = 'lilin:books:sort';
 
-export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null }) {
+export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null }) {
   let active = false;
   let lib = null;            // /api/books/library
   let libErr = null;
@@ -186,7 +188,12 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     loadStats(force);
     loading = (async () => {
       try { lib = await api('/api/books/library'); libErr = null; loadedAt = Date.now(); }
-      catch (e) { libErr = e.message; }
+      catch (e) {
+        libErr = e.message;
+        // No connection and nothing loaded yet: the books saved on this device, which open as usual (sw.js).
+        const here = e.offline && !lib ? shelf.list().filter((b) => b.done) : [];
+        if (here.length) lib = { books: here.map((b) => ({ id: b.id, title: b.title, authors: b.authors || [], cover: b.cover, format: 'epub', progress: null })), reading: [], canUpload: false, saved: true };
+      }
       finally { loading = null; }
       if (active) render();
     })();
@@ -315,6 +322,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       metaCls: placeLine(b) ? 'is-place' : '', // your place shows everywhere; the rating hides in a phone's library grid
       badge: badge ? h('b', { class: 'bk-pos' }, badge) : null,
       progress: b.progress && b.progress.percent >= 1 && !b.progress.done ? bar(b.progress.percent) : null,
+      saved: shelf.isSaved(b.id),
     });
     // Right-click, or press and hold on a phone: the book's menu (Read, not finished, reset, download, remove).
     t.setAttribute('aria-haspopup', 'menu');
@@ -344,6 +352,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       [svg('info'), T('About this book'), act(() => openBook(b))],
       p?.done ? [svg('undo'), T('Mark as not finished'), act(() => unfinish(b, false))] : null,
       p && (p.percent > 0 || p.done) ? [svg('restart'), T('Reset progress'), act(() => unfinish(b, true))] : null,
+      ro || !(canKeep(b) || shelf.entry(b.id)) ? null : shelf.isSaved(b.id) ? [svg('device'), T('Remove from this device'), act(() => unkeep(b))]
+        : shelf.job(b.id) ? [svg('device'), T('Stop saving'), act(() => shelf.stop(b.id))] : [svg('device'), T('Keep offline'), act(() => keepBook(b))],
       b.missing ? null : [svg('download'), T('Download'), act(() => { const a = h('a', { href: `/api/books/${b.id}/file?download=1`, download: '' }); document.body.append(a); a.click(); a.remove(); })],
       [svg('trash'), T('Remove from your library'), act(() => del(b)), 'is-danger'],
     ].filter(Boolean);
@@ -416,6 +426,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => setTab('discover') }, T('Discover')))));
       return kids;
     }
+    if (lib.saved) kids.push(h('p', { class: 'bk-note bk-away', role: 'status' }, svg('device'), T('No connection. These books are saved on this device and open as usual.')));
     // What you're reading and your reading card side by side (stacked on a phone).
     const top = [];
     // One or two books: bigger cards that fill the space beside the reading card (ebi 12-15: a half-empty row looked off).
@@ -444,14 +455,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     let list = lib.books.filter((b) => !q || b.title.toLowerCase().includes(q) || authorLine(b).toLowerCase().includes(q) || (b.series || '').toLowerCase().includes(q));
     // Shelves: reading, not started, finished (only the ones with books on them, and only when there's a choice).
     const stateOf = (b) => (b.progress?.done ? 'done' : b.progress?.percent >= 1 ? 'reading' : 'unread');
-    const counts = { all: list.length, reading: 0, unread: 0, done: 0 };
-    for (const b of list) counts[stateOf(b)]++;
+    const counts = { all: list.length, reading: 0, unread: 0, done: 0, here: 0 };
+    for (const b of list) { counts[stateOf(b)]++; if (shelf.isSaved(b.id)) counts.here++; }
     const pick = shelfPick !== 'all' && counts[shelfPick] ? shelfPick : 'all';
-    const shelfKinds = [['all', T('All')], ['reading', T('Reading')], ['unread', T('Not started')], ['done', T('Finished')]].filter(([k]) => k === 'all' || counts[k]);
+    const shelfKinds = [['all', T('All')], ['reading', T('Reading')], ['unread', T('Not started')], ['done', T('Finished')], ['here', T('On this device')]].filter(([k]) => k === 'all' || counts[k]);
     const shelves = shelfKinds.length > 2 ? h('div', { class: 'bk-shelves', role: 'group', 'aria-label': T('Shelves') }, shelfKinds.map(([k, label]) => h('button', {
       type: 'button', class: 'bk-gchip', 'aria-pressed': String(pick === k), onclick: () => { shelfPick = k; render(); },
     }, label, h('span', { class: 'bk-count' }, String(counts[k]))))) : null;
-    if (pick !== 'all') list = list.filter((b) => stateOf(b) === pick);
+    if (pick !== 'all') list = list.filter((b) => (pick === 'here' ? shelf.isSaved(b.id) : stateOf(b) === pick));
     const titleOf = (x) => (x.books ? x.name : x.title);
     const authorOf = (x) => x.authors?.[0] || '￿';
     let items = libraryItems(list);
@@ -574,47 +585,63 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
 
   // ---------- reading with friends, offline copies ----------
 
-  const OFFLINE = 'lilin-reading-v1';
-  const OFFLINE_KEY = 'lilin:offline:books';
-  const savedOffline = () => { try { return JSON.parse(localStorage.getItem(OFFLINE_KEY)) || {}; } catch { return {}; } };
-  const offlineBusy = new Map(); // book id → percent
-  // Keeps the book (its chapters and pictures) on this device, so it opens without a connection (sw.js serves it).
-  async function saveOffline(book, s) {
-    if (!('caches' in window)) { toast(T('This browser can’t keep books offline.')); return; }
-    offlineBusy.set(book.id, 0); s.render();
-    try {
-      const c = await caches.open(OFFLINE);
-      const put = async (url) => { const r = await fetch(url, { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.statusText); await c.put(url, r.clone()); return r; };
-      const info = await (await put(`/api/books/${book.id}`)).json();
-      if (book.cover) await put(book.cover).catch(() => {});
-      for (let i = 0; i < info.chapters.length; i++) {
-        const r = await put(`/api/books/${book.id}/chapter/${i}`);
-        const ch = await r.json();
-        for (const m of String(ch.html || '').matchAll(/<img[^>]+src=["']([^"']+)["']/gi)) {
-          const r2 = resolveHref(ch.base, m[1]);
-          if (r2) await put(`/api/books/${book.id}/res?p=${encodeURIComponent(r2.path)}`).catch(() => {});
-        }
-        offlineBusy.set(book.id, Math.round(((i + 1) / info.chapters.length) * 100));
-        if (sheet === s) s.render();
-      }
-      const all = savedOffline();
-      all[book.id] = { title: book.title, authors: book.authors || [], cover: book.cover || null, at: Date.now() };
-      localStorage.setItem(OFFLINE_KEY, JSON.stringify(all));
-      toast(T('{0} is on this device now: it opens without a connection.', book.title));
-    } catch (e) {
-      toast(e?.name === 'QuotaExceededError' ? T('There’s no room on this device for the book.')
-        : T('Couldn’t save this book for offline reading. Try again later.'));
-    }
-    offlineBusy.delete(book.id);
-    if (sheet === s) s.render();
+  // Saved on this device (books-offline.js): opens in the same reader without a connection, pictures and all.
+  const shelf = offline();
+  const canKeep = (b) => shelf.supported() && b.format !== 'pdf' && !b.broken && !b.missing;
+  // Safari (not the Home Screen app) wipes a site's saved data after seven days without a visit.
+  const safariTab = () => (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+    && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+  async function keepBook(book) {
+    if (!shelf.supported()) { toast(T('This browser can’t keep books offline.')); return; }
+    const r = await shelf.save(book);
+    if (r.ok) toast(safariTab() ? T('{0} is saved. Safari clears it after a week without a visit: add Lilin to your Home Screen to keep it.', book.title)
+      : T('{0} is on this device now: it opens without a connection.', book.title));
+    else if (r.full) toast(T('There’s no room on this device for the book.'));
+    else if (!r.stopped) toast(T('Saving {0} stopped. What’s here is kept, tap to go on.', book.title));
   }
-  async function dropOffline(book, s) {
-    try {
-      const c = await caches.open(OFFLINE);
-      for (const req of await c.keys()) if (new RegExp(`/api/books/${book.id}(?:/|$|\\?)`).test(new URL(req.url).pathname)) await c.delete(req);
-    } catch {}
-    const all = savedOffline(); delete all[book.id]; localStorage.setItem(OFFLINE_KEY, JSON.stringify(all));
-    if (sheet === s) s.render();
+  async function unkeep(book) {
+    await shelf.drop(book.id);
+    toast(T('{0} isn’t saved on this device any more', book.title));
+  }
+  // The Keep offline button: the same chip as in Comics, a line along its edge while it saves (tap to stop).
+  function keepButton(book) {
+    const job = shelf.job(book.id), e = shelf.entry(book.id);
+    if (job) {
+      const pct = Math.min(100, Math.round((job.have / Math.max(1, job.of)) * 100));
+      return h('button', { type: 'button', class: `chip mg-offline mg-busy bk-keep${job.stop ? ' is-stopping' : ''}`, 'data-keep-book': String(book.id), style: `--mg-save: ${pct}%`, title: T('Stop saving'),
+        'aria-label': `${T('Saving {0} %', pct)}. ${job.stop ? T('Stopping') : T('Stop saving')}`, onclick: () => shelf.stop(book.id) },
+      h('i', { class: 'mg-save-fill', 'aria-hidden': 'true' }), h('i', { class: 'mg-save-spin stop', 'aria-hidden': 'true' }),
+      h('span', { class: 'mg-save-sync', 'aria-hidden': 'true' }, h('i', { class: 'l' }), h('i', { class: 'w' })),
+      h('span', { class: 'mg-save-words' }, h('span', { class: 'mg-save-label' }, job.stop ? T('Stopping') : T('Saving')), h('span', { class: 'mg-save-count' }, `${pct} %`)));
+    }
+    if (shelf.isSaved(book.id)) return h('button', { type: 'button', class: 'chip on', 'data-keep-book': String(book.id), title: T('Remove the offline copy'), onclick: () => unkeep(book) }, svg('check'), T('On this device'));
+    return h('button', { type: 'button', class: 'chip', 'data-keep-book': String(book.id), onclick: () => keepBook(book) }, svg('device'), e ? T('Go on saving') : T('Keep offline'));
+  }
+  // A running save moves the button along in place: a redrawn one would start its light over each time.
+  shelf.onChange((id) => {
+    const job = shelf.job(id), btn = document.querySelector(`.bk-sheet [data-keep-book="${id}"]`);
+    if (btn && job && btn.classList.contains('mg-busy')) {
+      const pct = Math.min(100, Math.round((job.have / Math.max(1, job.of)) * 100));
+      btn.style.setProperty('--mg-save', `${pct}%`);
+      btn.classList.toggle('is-stopping', job.stop);
+      btn.querySelector('.mg-save-label').textContent = job.stop ? T('Stopping') : T('Saving');
+      btn.querySelector('.mg-save-count').textContent = `${pct} %`;
+    } else if (btn) btn.replaceWith(keepButton(sheet?.bookId === id && sheet.book ? sheet.book() : { id, title: shelf.entry(id)?.title || '' }));
+    if (!job && active && tab === 'library' && !reader) render(); // the mark on its cover
+  });
+  // What was read without a connection goes to Lilin once there is one: on opening, on coming back, when the line returns.
+  const sendWaiting = () => {
+    if (readOnly() || navigator.onLine === false || document.hidden || me() == null) return;
+    shelf.sync(api, { open: reader?.bookId ?? null, me: me() }).then((n) => { if (n && active && !reader) load(true); });
+  };
+  window.addEventListener('online', sendWaiting);
+  document.addEventListener('visibilitychange', sendWaiting);
+  // Saves cut off when Lilin was closed go on by themselves the next time Books is open.
+  let resumed = false;
+  function resumeSaves() {
+    if (resumed || readOnly() || navigator.onLine === false) return;
+    resumed = true;
+    for (const b of shelf.list()) if (!b.done) shelf.save(b);
   }
   // Friends who have the book (their places) and Read with…: puts it on a friend's shelf and tells them.
   function readWith(book, s, st) {
@@ -673,11 +700,12 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // and every genre as chips. Everything comes from the one /api/books/catalogue answer.
 
   // A book tile: the cover, title and author, with optional library badges and reading progress.
-  function tile(c, { onClick = () => openWork(c), meta, metaCls = '', badge = null, progress = null, here = false } = {}) {
+  function tile(c, { onClick = () => openWork(c), meta, metaCls = '', badge = null, progress = null, here = false, saved = false } = {}) {
     const line = meta === undefined ? [stars(c), c.year].filter(Boolean).join(' · ') : meta;
     return h('button', { type: 'button', class: `bk-tile${here ? ' is-here' : ''}`, title: c.title, onclick: onClick, 'aria-current': here ? 'true' : null },
       h('span', { class: 'bk-tile-stage' }, cover(c, 'bk-cover bk-tile-cover'), badge,
-        c.inLibrary && !progress ? h('span', { class: 'bk-have', title: T('In library'), 'aria-label': T('In library') }, svg('check')) : null),
+        c.inLibrary && !progress ? h('span', { class: 'bk-have', title: T('In library'), 'aria-label': T('In library') }, svg('check')) : null,
+        saved ? h('span', { class: 'bk-saved', title: T('On this device'), role: 'img', 'aria-label': T('On this device') }, svg('device')) : null),
       progress,
       h('span', { class: 'bk-tile-text' },
         h('b', { class: 'bk-tile-title' }, c.title),
@@ -1237,11 +1265,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const actions = ro ? h('div', { class: 'bk-row' }, read) : gone(book) ? h('div', { class: 'bk-row' }, read,
         h('button', { type: 'button', class: 'chip primary', onclick: () => del(book) }, svg('trash'), T('Remove from your library'))) : h('div', { class: 'bk-row' }, read,
         h('a', { class: 'chip', href: `/api/books/${book.id}/file?download=1`, download: '' }, svg('download'), T('Download')),
-        book.format !== 'pdf' && !book.broken ? (offlineBusy.has(book.id)
-          ? h('span', { class: 'chip bk-busy' }, h('span', { class: 'bk-spin' }), T('Saving {0} %', offlineBusy.get(book.id)))
-          : savedOffline()[book.id]
-            ? h('button', { type: 'button', class: 'chip on', title: T('Remove the offline copy'), onclick: () => dropOffline(book, s) }, svg('check'), T('On this device'))
-            : h('button', { type: 'button', class: 'chip', onclick: () => saveOffline(book, s) }, svg('download'), T('Keep offline'))) : null,
+        canKeep(book) || shelf.entry(book.id) ? keepButton(book) : null,
         st.people?.length ? h('button', { type: 'button', class: `chip${st.picking ? ' on' : ''}`, 'aria-expanded': String(Boolean(st.picking)), onclick: () => { st.picking = !st.picking; s.render(); } }, T('Read with…')) : null,
         // Undo a Finished (a jump to the last page used to mark books read) or start over.
         p?.done ? h('button', { type: 'button', class: 'chip', onclick: () => undo(false) }, svg('undo'), T('Mark as not finished')) : null,
@@ -1279,7 +1303,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       return panes(kids);
     });
     s.bookId = b.id;
-    api(`/api/books/${b.id}`).then((x) => { d = x; }).catch((e) => { err = e.message; }).finally(() => s.render());
+    s.book = () => d || b;
+    api(`/api/books/${b.id}`).then((x) => { d = x; if (!readOnly()) shelf.follow(x); }).catch((e) => { err = e.message; }).finally(() => s.render());
     if (b.format !== 'pdf') {
       api(`/api/books/${b.id}/marks`).then((x) => { st.marks = x; s.render(); }).catch(() => {});
       api(`/api/books/${b.id}/friends`).then((x) => { st.people = x.people; s.render(); }).catch(() => {});
@@ -1290,6 +1315,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (!(await askSure({ title: T('Remove from your library?'), item: { lead: cover(book, 'bk-cover bk-cover-sm bk-ask-cover'), name: book.title, sub: book.authors?.[0] || '' }, text: T('Your place in it goes too.'), ok: T('Remove'), danger: true }))) return;
     try {
       await api(`/api/books/${book.id}/delete`, jsonPost({}));
+      if (shelf.entry(book.id)) shelf.drop(book.id);
+      shelf.forgetPlace(book.id);
       forgetHave(book.id);
       toast(T('Removed {0} from your library', book.title));
       // From the book's page: back to where it was opened. From a cover's menu there's no page to close (closing the
@@ -1390,7 +1417,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // ---------- the reader ----------
 
   // The server lost the file and there's no copy saved on this device: nothing to open.
-  const gone = (b) => Boolean(b?.missing) && !savedOffline()[b.id];
+  const gone = (b) => Boolean(b?.missing) && !shelf.isSaved(b.id);
   function openReader(book, at = null) {
     if (gone(book)) { openBook(book); return; }
     if (readOnly()) { toast(T('Books don’t open while you’re viewing as someone else.')); return; }
@@ -1402,13 +1429,15 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     document.documentElement.classList.add('bk-lock');
     // r stays the same object if an EPUB guess turns out to be a PDF (the reader hands over to the PDF viewer).
     let inner = null;
-    const r = { close: () => inner.close() };
+    const r = { bookId: book.id, close: () => inner.close() };
     inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, onClose: () => closeReaderNow(el), onPdf: (info) => { inner = pdfReader(el, info); } });
     reader = r;
     pushOverlay(() => { if (reader === r) r.close(); });
   }
   function closeReaderNow(el) {
+    const id = reader?.bookId;
     el.remove(); reader = null;
+    if (id && !readOnly()) shelf.freshen(id, api);
     if (!sheet) document.documentElement.classList.remove('bk-lock');
     load(true);
   }
@@ -1434,7 +1463,22 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (o?.id && !reader) openReader({ id: o.id, title: '', authors: [] }, { chapter: o.chapter, pos: o.pos, offset: o.offset });
   }
 
+  // You → Offline downloads: the books saved on this device, beside the videos.
+  function savedList() {
+    const list = shelf.list();
+    if (!list.length) return null;
+    const mb = (n) => `${n >= 1e7 ? Math.round(n / 1e6) : Math.max(0.1, Math.round(n / 1e5) / 10).toLocaleString(locale)} MB`;
+    return h('section', { class: 'travel-saved bk-saved-list' }, h('h3', {}, T('Books')), h('ul', { class: 'rows travel-list' }, list.map((b) => h('li', { class: 'row travel-row' },
+      h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, b.title || ''), h('div', { class: 'row-meta' },
+        h('span', {}, [(b.authors || [])[0], b.done ? (b.bytes ? mb(b.bytes) : null) : T('Not all of it is here yet')].filter(Boolean).join(' · ')))),
+      h('div', { class: 'row-actions' },
+        b.done ? h('a', { class: 'chip travel-get', href: `/kept-book.html#${b.id}` }, svg('book'), T('Read')) : h('button', { type: 'button', class: 'chip travel-get', onclick: () => keepBook(b) }, T('Go on saving')),
+        h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove from this device'), 'aria-label': T('Remove {0}', b.title), onclick: () => unkeep(b) }, svg('trash')))))));
+  }
+  const savedCount = () => shelf.list().filter((b) => b.done).length;
+
   return {
+    savedList, savedCount, onSaved: (fn) => shelf.onChange(fn),
     // Activity's book links: the book sheet for a library id (anyone's copy), over whatever page is showing.
     async openBookById(id) { openBook(await api(`/api/books/${Number(id)}`)); },
     setActive(on) {
@@ -1442,6 +1486,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (!on) return;
       render();
       load();
+      sendWaiting();
+      resumeSaves();
       if (tab === 'discover') loadHome(); // the catalogue's front page; nothing is searched until someone types
       reopen();
     },

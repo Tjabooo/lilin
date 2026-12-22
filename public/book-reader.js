@@ -19,6 +19,8 @@
 import { T, locale } from './i18n.js';
 import { chapterPositions, contentsItems, contentsKinds } from './book-contents.js';
 import { parseDecls, safeStyle } from './book-style.js';
+import { foldText } from './book-text.js';
+import { offline } from './books-offline.js';
 
 const SVG = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -162,9 +164,8 @@ export function sentencesOf(text, lang = 'en') {
   while ((m = re.exec(s)) && m[0]) { if (m[0].trim()) out.push([m.index, m.index + m[0].length]); }
   return out;
 }
-// Search matching, the same folding as the server's (books.js foldText): curly quotes, dashes and spaces match plain ones.
-export const foldText = (t) => String(t || '').replace(/[\u2018\u2019\u201b\u2032]/g, '\'').replace(/[\u201c\u201d\u201e\u2033]/g, '"')
-  .replace(/[\u2013\u2014]/g, '-').replace(/[\s\u00a0]/g, ' ').toLowerCase();
+// Search matching, the same folding as the server's (book-text.js).
+export { foldText };
 // text → [start, end) of the index-th match of q (whitespace runs count as one space, like the server's snippets);
 // the last match when there are fewer (the server and the page can split a paragraph differently).
 export function findMatch(text, q, index = 0) {
@@ -271,7 +272,8 @@ const DAY = 86400000;
 // ---------- the reader ----------
 
 // el: the overlay (books.js made it); book: { id, title, authors, format }; at: { chapter, pos, frag } to open at.
-export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, onClose, onPdf = null }) {
+export function createReader(el, book, at, { h, api: request, jsonPost, toast, closeTopOverlay, onClose, onPdf = null, keptFirst = false }) {
+  const api = offline().api(request, { keptFirst }); // without a connection: the saved copy, and changes wait their turn
   let bookOnly = ownPrefs(book.id); // "This book only": the settings live under this book
   let prefs = loadPrefs(book.id);
   const savePrefs = (p) => ls.set(bookOnly ? bookKey(book.id) : PREFS_KEY, JSON.stringify(p));
@@ -466,7 +468,6 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   }
   // Offline (a train, a tunnel), the place can't be sent: it waits on this device and goes once the connection is
   // back, or the next time the book opens here (unless a newer place came from another device meanwhile).
-  const UNSENT_KEY = `lilin:books:unsent:${book.id}`;
   // base: the place's `at` as this device last loaded or saved it. A save on an older base (this phone left open on
   // chapter 3 while the laptop read on to chapter 9) is refused by the server, which answers with the newer place: that
   // becomes an offer to go there, never a jump under someone's eyes. Either way its `at` is the next base, so reading on
@@ -478,7 +479,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     sent.push(placeKey(p)); if (sent.length > 6) sent.shift();
     return api(`/api/books/${book.id}/progress`, { ...jsonPost({ ...p, ...(base != null ? { base } : {}) }), keepalive: true })
       .then((r) => {
-        try { localStorage.removeItem(UNSENT_KEY); } catch {}
+        offline().forgetPlace(book.id);
         if (Number.isFinite(r?.at)) base = Math.max(base ?? 0, r.at);
         if (r?.stale && r.progress) {
           if (sent.includes(placeKey(r.progress))) { if (!closed && ch) { lastSaved = ''; save(true); } } // our own: send this place again
@@ -486,7 +487,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
         }
         if (r?.shelved && !closed) toast(T('Added to your library'));
       })
-      .catch((e) => { if (e?.offline) ls.set(UNSENT_KEY, JSON.stringify({ ...p, t: Date.now() })); });
+      .catch((e) => { if (e?.offline) offline().keepPlace(book.id, p, base); });
   }
   // "You read further on another device": a chip under the bar for half a minute, Go there or ×.
   let aheadTimer = null;
@@ -503,11 +504,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     aheadTimer = setTimeout(hideAhead, 30000);
   }
   function hideAhead() { clearTimeout(aheadTimer); aheadEl.hidden = true; aheadEl.replaceChildren(); }
-  const unsent = () => { const u = parse(UNSENT_KEY); return u && Number.isInteger(u.chapter) ? u : null; };
+  const unsent = () => offline().placeOf(book.id);
+  const plainPlace = ({ t, u, base: _, ...p }) => p;
   const onOnline = () => {
     if (closed) return;
     const u = unsent();
-    if (u) { const { t, ...p } = u; sendPlace(p); }
+    if (u) sendPlace(plainPlace(u));
     if (retry) retry();
   };
   window.addEventListener('online', onOnline);
@@ -1893,8 +1895,8 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     // a place saved here while offline that the server never got (and nothing newer since): that's where to open
     const u = unsent();
     if (u && !at) {
-      if (!p || !(p.at > u.t)) { p = { ...u, done: 0, at: u.t }; const { t, ...q } = u; sendPlace(q); }
-      else { try { localStorage.removeItem(UNSENT_KEY); } catch {} }
+      if (!p || !(p.at > u.t)) { p = { ...plainPlace(u), done: u.finished ? 1 : 0, at: u.t }; sendPlace(plainPlace(u)); }
+      else offline().forgetPlace(book.id);
     }
     if (at) await go(at.chapter ?? 0, { frag: at.frag || null, pos: at.pos || 0, offset: Number.isInteger(at.offset) ? at.offset : null, mark: at.mark ?? null });
     else if (p && !p.done) {

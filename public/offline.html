@@ -274,7 +274,7 @@
   <script>
     // Kept on this device: books and comic chapters saved for offline open here, from sw.js's copy.
     // Comics are grouped by series (newest saved first), chapters in reading order inside; the comic reader goes on
-    // to the next saved chapter. Text only for books (no pictures or styles); your place isn't saved until Lilin is back.
+    // to the next saved chapter. Books open in Lilin's own reader (kept-book.html).
     (() => {
       const sv = document.documentElement.lang === 'sv';
       const L = sv ? { kept: 'Sparat på den här enheten', back: 'Tillbaka', prev: 'Föregående', next: 'Nästa', nextCh: 'Nästa kapitel', part: 'Del', ch: 'kapitel', ch1: 'kapitel', book: 'Bok', books: 'Böcker', book1: 'bok', booksN: 'böcker', comics: 'Serier', pages: 'sidor' }
@@ -304,7 +304,7 @@
         g.chapters.sort((a, b) => (Number.isFinite(a.num) && Number.isFinite(b.num) ? a.num - b.num : a.at - b.at));
         g.chapters.forEach((c, i) => { c.after = g.chapters[i + 1] || null; });
       }
-      const bookItems = Object.entries(books).map(([id, b]) => ({ kind: 'book', id, title: b.title, sub: (b.authors || []).join(', ') || L.book, cover: b.cover, at: b.at }))
+      const bookItems = Object.entries(books).filter(([, b]) => b && b.done !== false).map(([id, b]) => ({ kind: 'book', id, title: b.title, sub: (b.authors || []).join(', ') || L.book, cover: b.cover, at: b.at }))
         .sort((a, b) => (b.at || 0) - (a.at || 0));
       const $ = (id) => document.getElementById(id);
       const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k) => k != null)); return e; };
@@ -319,7 +319,7 @@
           el('ul', { className: 'chs' }, ...g.chapters.map((c) => el('li', {}, el('button', { type: 'button', onclick: () => open(c) },
             el('b', { textContent: c.sub || '' }), c.pages ? el('small', { textContent: `${c.pages} ${L.pages}` }) : null)))))))));
       const bookSec = bookItems.length && el('section', { className: 'kept-sec' }, el('h3', { textContent: L.books }),
-        el('ul', {}, ...bookItems.map((it) => el('li', {}, el('button', { type: 'button', onclick: () => open(it) },
+        el('ul', {}, ...bookItems.map((it) => el('li', {}, el('button', { type: 'button', onclick: () => openBook(it) },
           it.cover ? el('img', { src: it.cover, alt: '', onerror() { this.style.visibility = 'hidden'; } }) : null, el('span', {}, el('b', { textContent: it.title || '' }), el('small', { textContent: it.sub || '' })))))));
       // Videos kept in Lilin (keep.js): kept.html plays them, since this page reloads itself whenever Lilin answers.
       const videoSec = videos.length && el('section', { className: 'kept-sec' }, el('h3', { textContent: sv ? 'Videor' : 'Videos' }),
@@ -337,6 +337,8 @@
       const rd = $('rd');
       const get = async (url) => { const r = await caches.match(url, { cacheName: 'lilin-reading-v1' }); if (!r) throw new Error('missing'); return r.json(); };
       const bar = (title) => el('div', { className: 'rd-bar' }, el('button', { type: 'button', textContent: L.back, onclick: () => { rd.hidden = true; rd.replaceChildren(); } }), el('b', { textContent: title }));
+      // Lilin's own reader (kept-book.html), stored by sw.js. An older sw.js hasn't got it: the plain text below.
+      const openBook = async (it) => { if (await caches.match('/kept-book.html').catch(() => null)) location.assign(`/kept-book.html#${it.id}`); else open(it); };
       async function open(it) {
         rd.hidden = false;
         if (it.kind === 'comic') {

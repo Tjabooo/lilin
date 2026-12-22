@@ -28,6 +28,7 @@ import { betterCover, findCover } from './book-art.js';
 import { betterBlurb, findBlurb } from './book-blurbs.js';
 import { parseEpub, splitEpub, contentsWords, parseText, parsePdf, chapterHtml, chapterStyles, inlineClassStyles, textChapterHtml, joinPath, nameFromFile, usableTitle } from './book-files.js';
 import { chapterPositions } from '../public/book-contents.js';
+import { foldText, searchTexts } from '../public/book-text.js';
 import { cleanChapter } from './book-clean.js';
 import { shrink } from './manga.js';
 import { markDone, unmarkDone } from './reading.js';
@@ -824,29 +825,11 @@ export function saveBookmark(user, id, body) {
 
 // Search in a book: every match (up to 200) with the words around it. index = which match in its chapter, so the
 // reader finds the same one in the text it draws. Quotes, dashes and spaces match their plain versions.
-export const foldText = (t) => String(t || '').replace(/[\u2018\u2019\u201b\u2032]/g, '\'').replace(/[\u201c\u201d\u201e\u2033]/g, '"')
-  .replace(/[\u2013\u2014]/g, '-').replace(/[\s\u00a0]/g, ' ').toLowerCase();
+export { foldText } from '../public/book-text.js';
 export async function search(user, id, q) {
   const row = mustGet(id);
-  const want = foldText(String(q || '').trim()).replace(/\s+/g, ' ');
-  if (want.length < 2) return { q: want, results: [], more: false };
-  const texts = await textsOf(row.id, Infinity);
-  const results = [];
-  let more = false;
-  texts.forEach((raw, chapter) => {
-    if (more) return;
-    const text = raw.replace(/\s+/g, ' ');
-    const folded = foldText(text);
-    let at = folded.indexOf(want), index = 0;
-    while (at >= 0) {
-      if (results.length >= 200) { more = true; return; }
-      const a = Math.max(0, at - 60), b = Math.min(text.length, at + want.length + 80);
-      results.push({ chapter, index, before: (a ? '…' : '') + text.slice(a, at).trimStart(), match: text.slice(at, at + want.length), after: text.slice(at + want.length, b).trimEnd() + (b < text.length ? '…' : '') });
-      index++;
-      at = folded.indexOf(want, at + want.length);
-    }
-  });
-  return { q: want, results, more };
+  if (foldText(String(q || '').trim()).length < 2) return searchTexts([], q);
+  return searchTexts(await textsOf(row.id, Infinity), q);
 }
 
 // ---------- reading together (reading.js) ----------
