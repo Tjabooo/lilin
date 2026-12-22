@@ -2189,7 +2189,9 @@ impl Screen for Player {
                     self.moved_at = now;
                     if self.buffering_since == 0.0 {
                         self.framed = true;
-                        if !self.opening && self.playing && self.health.playing(now) {
+                        // (The spot it was opened at, reported right after the jump there, isn't a picture that moves yet.)
+                        let moves = libm::fabs(value - self.open_at * 1000.0) > 1.0;
+                        if moves && !self.opening && self.playing && self.health.playing(now) {
                             self.health.send(cx, &self.f, self.adaptive, false);
                         }
                     }
