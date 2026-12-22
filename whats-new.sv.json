@@ -1,4 +1,13 @@
 {
+  "2026-12-22-comics": {
+    "title": "Serier",
+    "items": {
+      "Save chapters from Continue reading": {
+        "title": "Spara kapitel från Fortsätt läsa",
+        "text": "Tryck på ⋯ på en serie och välj Ladda ner för att läsa offline. Välj hur många kapitel du vill spara från där du är. Du ser hur långt nedladdningen har kommit både på kortet och på seriens sida."
+      }
+    }
+  },
   "2026-12-22-airplane": {
     "title": "Titta i flygplansläge",
     "items": {

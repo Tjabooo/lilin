@@ -1,5 +1,18 @@
 [
 {
+  "id": "2026-12-22-comics",
+  "push": false,
+  "date": "2026-12-22",
+  "title": "Comics",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Save chapters from Continue reading",
+      "text": "Tap ⋯ on a series and choose Download for offline reading. Pick how many chapters to save from your place. The card and series page both show how far along the download is."
+    }
+  ]
+},
+{
   "id": "2026-12-22-airplane",
   "push": false,
   "date": "2026-12-22",

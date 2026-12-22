@@ -4855,6 +4855,8 @@ export default {
   "Readers": "Läsare",
   "Reading time": "Lästid",
   "Published": "Utgiven",
+  "Saving": "Sparar",
+  "Download for offline reading": "Ladda ner för att läsa offline",
   "Stop saving": "Sluta spara",
   "Keep chapters on this device": "Spara kapitel på den här enheten",
   "All {0} left": "Alla {0} som är kvar",
