@@ -18,7 +18,7 @@
   #house-body .hub-tools .tool-grid > .tool { min-height: 112px; }
 }
 .hub-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
-.hub-head > .set-head { flex: 1 1 auto; min-width: 0; margin: 0; }
+#house-body .hub-head > .set-head { flex: 1 1 auto; min-width: 0; margin: 0; }
 .hub-head > .chip { flex: none; }
 .hub-note { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
 
@@ -31,7 +31,7 @@
 .hub-card.has-issues .hub-card-sub { color: var(--alert); }
 .hub-block { padding: 0 20px 14px; }
 .hub-kick { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; font: 700 10.5px/1.2 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--text-2); }
-.hub-kick .chip { min-height: 32px; padding-inline: 12px; font-size: 13px; letter-spacing: 0; text-transform: none; }
+.hub-kick .chip { flex: none; white-space: nowrap; min-height: 32px; padding-inline: 12px; font-size: 13px; letter-spacing: 0; text-transform: none; }
 .hub-quiet { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 0 2px; border-top: 1px solid var(--hairline); font-size: 13.5px; color: var(--text-2); }
 .hub-tick { flex: none; width: 10px; height: 6px; margin: -3px 2px 0 0; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 .hub-quiet .hub-tick { color: var(--ok); }
@@ -64,7 +64,14 @@
 .hub-act:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
 .hub-act-glyph { display: grid; color: var(--text-2); }
 .hub-act-glyph svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 599px) { .hub-act { flex-direction: column; gap: 7px; min-height: 66px; padding: 12px 6px; font-size: 12.5px; } }
+@media (max-width: 599px) {
+  .hub-act { flex-direction: column; justify-content: flex-start; gap: 7px; min-height: 66px; padding: 12px 6px; font-size: 12.5px; text-wrap: balance; }
+  /* Let the time label wrap before the action. Leave space above the first activity row. */
+  .hub-since .hub-kick { gap: 8px; padding-bottom: 8px; }
+  .hub-since .hub-kick > span { min-width: 0; text-wrap: balance; letter-spacing: .14em; }
+  #house-body .hub-since .hub-kick > span:first-child::after { content: none; }
+  .hub-kick .hub-caught, .hub-head .hub-arrange, .hub-edit-foot .chip { min-height: 44px; }
+}
 
 /* the machines card: one line per part of the house, its foot opens House → Machines */
 .hub-mrows { display: grid; }
@@ -107,7 +114,17 @@
 .hub-tuck { min-width: 96px; font-size: 13px; }
 .hub-tuck.is-on { color: var(--bulb); }
 .hub-edit-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
-@media (max-width: 420px) { .hub-tuck { min-width: 0; } .hub-edit { padding-left: 10px; } }
+@media (max-width: 480px) {
+  .hub-edit { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .hub-edit-glyph { display: none; }
+  #house-body .hub-edit .hub-edit-name { margin-left: 0; letter-spacing: .06em; overflow-wrap: anywhere; }
+  .hub-tuck { min-width: 0; padding-inline: 8px; white-space: nowrap; }
+}
+@media (max-width: 389px) {
+  .hub-edit { grid-template-columns: 44px 44px 1fr; padding: 12px; }
+  .hub-edit-name { grid-column: 1 / -1; }
+  .hub-edit-foot .chip { flex: 1 0 auto; justify-content: center; }
+}
 
 /* empty lines inside House cards: a quiet note, not body text */
 #view-house .house-card .house-empty { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
