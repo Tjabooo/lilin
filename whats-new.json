@@ -98,6 +98,12 @@
       "kind": "fix",
       "title": "iPads are called iPads",
       "text": "An iPad could show up as a Mac in Activity and in your list of signed-in devices, because iPads tell websites they’re Macs. Lilin now sees the difference."
+    },
+    {
+      "kind": "fix",
+      "audience": "owner",
+      "title": "Right colours for new people",
+      "text": "The little preview beside Colours in House → New people showed Lilin's old red. It now shows the colours people really get, for every theme. You → Appearance also uses the same theme names as the picker."
     }
   ]
 },

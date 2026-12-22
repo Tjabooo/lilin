@@ -789,6 +789,7 @@ const OLD = { lilin: ['#140a14', '#fb2c16'], dusk: ['#17111f', '#a58bc9'], bone:
 const hexL = (hex) => { const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
 const ratio = (a, b) => { const [x, y] = [hexL(a), hexL(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 const palName = (id) => (/^sv\b/.test(root.lang || '') ? PAL[id].sv : PAL[id].name);
+window.phThemeName = (key) => (Object.hasOwn(KEYMAP, key) ? palName(KEYMAP[key]) : null); // app.js: the name under You → Appearance
 function oldKey(bg, accent) {
   bg = (bg || '').trim().toLowerCase(); accent = (accent || '').trim().toLowerCase();
   return Object.keys(OLD).find((k) => OLD[k][0] === bg && OLD[k][1] === accent) || null;
@@ -860,6 +861,15 @@ function relabelSwatches() {
     if (label && label.textContent !== name) label.textContent = name;
     if (sw.getAttribute('aria-label') !== T('{0} colours', name)) sw.setAttribute('aria-label', T('{0} colours', name));
     sw.style.order = String(SHOWN.indexOf(key));
+  });
+  // House → New people: the little preview beside the colours menu, in the same palette the menu's names stand for
+  $$('.rules-swatch').forEach((sw) => {
+    if (sw.dataset.phKey) return;
+    const st = sw.style, key = oldKey(st.getPropertyValue('--sw-bg'), st.getPropertyValue('--sw-accent'));
+    if (!key) return;
+    sw.dataset.phKey = key;
+    const c = PAL[KEYMAP[key]];
+    st.setProperty('--sw-bg', c.bg); st.setProperty('--sw-raised', c.support); st.setProperty('--sw-text', c.text); st.setProperty('--sw-accent', c.accent);
   });
   $$('select option').forEach((o) => {
     if (!OLD[o.value]) return;

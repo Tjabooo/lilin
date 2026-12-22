@@ -11669,7 +11669,7 @@ function youRowMeta(sub) {
     case 'account': return me.signIn || me.email || T('Home network');
     case 'look': {
       const key = p.theme?.preset || state.rules?.defaultTheme || 'lilin';
-      return [LANGUAGES.find((l) => l.code === lang)?.name, key === 'custom' ? T('Your own') : THEMES[key]?.name].filter(Boolean).join(' · ');
+      return [LANGUAGES.find((l) => l.code === lang)?.name, key === 'custom' ? T('Your own') : window.phThemeName?.(key) || THEMES[key]?.name].filter(Boolean).join(' · ');
     }
     case 'watching': {
       const subs = (state.status.subLangs || []).find((l) => l.code === p.subLang);

@@ -5470,6 +5470,10 @@
       "iPads are called iPads": {
         "title": "En iPad heter iPad",
         "text": "En iPad kunde visas som en Mac i Aktivitet och i listan över inloggade enheter, eftersom iPads säger till webbplatser att de är en Mac. Nu ser Lilin skillnaden."
+      },
+      "Right colours for new people": {
+        "title": "Rätt färger för nya personer",
+        "text": "Den lilla förhandsvisningen vid Färger i Huset → Nya personer visade Lilins gamla röda. Nu visar den färgerna man faktiskt får, för alla teman. Du → Utseende använder också samma temanamn som väljaren."
       }
     }
   },
