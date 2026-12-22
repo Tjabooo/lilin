@@ -148,7 +148,7 @@ test('HEVC is picked only where the device decodes it in hardware', async () => 
   assert.equal(await hevcWorks({}), false);
 });
 
-function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = true } = {}) {
+function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = true, api = async () => ({}) } = {}) {
   let worker;
   const said = [], offers = [], posts = [];
   const data = new Map(Object.entries(store).map(([k, v]) => [k, JSON.stringify(v)]));
@@ -158,7 +158,7 @@ function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = tr
     localStorage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }, matchMedia: () => ({ matches: false }),
     Worker: class { constructor() { worker = this; } postMessage(m) { posts.push(m); } }, fetch: async () => ({ ok: false }) };
   const keep = createKeep({ h, icon: () => '', toast: (t) => said.push(t), actionToast: (t, label, run) => offers.push({ t, label, run }), fmtBytes: (b) => `${(b / 1e9).toFixed(1)} GB`,
-    api: async () => ({}), jsonPost: (b) => b, me: () => ({ settings: {} }), redraw() {}, languageName: (l) => l, onResume: () => offers.shown = true, env });
+    api, jsonPost: (b) => b, me: () => ({ settings: {} }), redraw() {}, languageName: (l) => l, onResume: () => offers.shown = true, env });
   return { keep, said, offers, posts, finish: ({ key, size }) => worker.onmessage({ data: { type: 'done', key, size, have: size } }), read: (k) => JSON.parse(data.get(k) || '{}') };
 }
 const ready = { kind: 'lib', id: 'x', title: 'Film (2006)', quality: 'hevc', url: '/file', state: 'ready', key: KEY, size: 2e9 };
@@ -370,4 +370,16 @@ test('sw.js: half a player is never stored, and a full one is', async () => {
     assert.equal(answer, !missing); assert.equal(store.has('/kept.html'), !missing); assert.equal(store.has('/kept/style.css'), !missing); assert.ok(store.has('/offline.html'));
     if (!missing) assert.equal(await store.get('/kept/style.css').text(), '/style.css');
   }
+});
+
+test('the times for Skip intro and the next episode are saved with an episode, also one saved earlier', async () => {
+  const asked = [], entry = { kind: 'lib', id: 'e1', title: 'Show S01 E01', done: true, size: 1 };
+  const api = async (url) => { asked.push(url); return url.endsWith('/intro') ? { intro: { start: 30, end: 90 } } : url.endsWith('/credits') ? { creditsAt: 2500 } : { recap: null }; };
+  const p = phone({ api, store: { 'lilin:offline:videos': { [KEY]: entry, ['b'.repeat(24)]: { ...entry, id: 'film', title: 'Film (2006)' } } } });
+  p.keep.sync([]); await tick();
+  const { cues } = p.read('lilin:offline:videos')[KEY];
+  assert.deepEqual([cues.intro, cues.recap, cues.creditsAt], [{ start: 30, end: 90 }, null, 2500]);
+  p.keep.sync([]); await tick(); assert.equal(asked.length, 3, 'once, and not for a film');
+  const down = phone({ api: async () => { throw new Error('offline'); }, store: { 'lilin:offline:videos': { [KEY]: entry } } });
+  down.keep.sync([]); await tick(); assert.equal(down.read('lilin:offline:videos')[KEY].cues, undefined, 'no connection: asked again next time');
 });

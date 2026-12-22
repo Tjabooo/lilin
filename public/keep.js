@@ -199,6 +199,28 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     if (all()[key]) patch(key, { subs: kept, sub: !anime && kept.some((s) => s.lang === own) ? own : '' });
   }
 
+  // Where the intro, recap and credits are, for Skip intro and the next episode without the server (kept.js). Written with
+  // the video, and later for one saved before this. The server can need a while to find the credits: asked again in a few minutes, then another day.
+  const PREFS = 'lilin:offline:prefs';
+  let cueing = false;
+  async function saveCues() {
+    try { env.localStorage.setItem(PREFS, JSON.stringify({ skipIntro: me()?.settings?.skipIntro, stillWatching: me()?.settings?.stillWatching })); } catch { /* storage blocked */ }
+    if (cueing) return;
+    cueing = true;
+    try {
+      for (const [key, v] of Object.entries(all())) {
+        const known = v.cues, ep = / S\d+ ?E\d+/.test(v.title || '');
+        if (!ep || !v.id || known?.creditsAt || (known && (known.tries >= 3 || Date.now() - known.at < (known.tries < 2 ? 5 * 60000 : 20 * 3600000)))) continue;
+        const ask = (what) => api(`/api/media/${v.kind}/${encodeURIComponent(v.id)}/${what}`).catch((err) => (err?.status === 404 ? {} : null)); // 404: gone from the server, so there's nothing more to learn
+        const [intro, recap, credits] = await Promise.all([ask('intro'), ask('recap'), ask('credits')]);
+        if (!intro && !recap && !credits) return; // no connection: next time
+        const span = (x) => (Number.isFinite(x?.start) && x.end - x.start >= 5 ? { start: x.start, end: x.end } : null), num = (n) => (n > 0 ? n : null);
+        if (all()[key]) patch(key, { cues: { intro: span(intro?.intro) || known?.intro || null, recap: span(recap?.recap) || known?.recap || null, creditsAt: num(credits?.creditsAt),
+          creditsEnd: num(credits?.creditsEnd), at: Date.now(), tries: (known?.tries || 0) + 1 } });
+      }
+    } finally { cueing = false; }
+  }
+
   // Said when they ask, not after an hour of downloading and making it.
   async function room(need) {
     try {
@@ -236,6 +258,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     stayAwake(); redraw();
     getWorker().postMessage({ cmd: 'save', key, url: item.url, size: item.size });
     saveSubs(key, { kind: item.kind, id: item.id, subs });
+    saveCues();
   }
 
   async function remove(key) {
@@ -261,6 +284,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   function sync(items, complete = true) {
     if (!on() || !supported()) return;
     const saved = all(), list = pending(), offers = [];
+    if (Object.keys(saved).length) saveCues();
     // The server carries the exact reservation into the real copy. A title can refer to several films.
     for (const item of items) {
       const ref = waitKey(item);

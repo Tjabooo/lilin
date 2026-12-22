@@ -6,11 +6,14 @@ import { T, lang, locale, translatePage } from './i18n.js';
 import { subLook } from './player-comfort.js';
 import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, LOOK_KEYS } from './player-subs.js';
 import { offsetCues } from './watch-sync.js';
-import { createHoldSpeed } from './player-qol.js';
+import { createHoldSpeed, createSeekMap } from './player-qol.js';
 import { createPictureZoom, zoomLabel } from './player-zoom.js';
+import { isNextEpisodeTime, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN } from './player-next.js';
+import { titleParts, nextKept } from './kept-next.js';
 
-const STORE = 'lilin:offline:videos', PLACES = 'lilin:offline:places', NO_HEVC = 'lilin:offline:nohevc', DIR = 'kept-videos';
+const STORE = 'lilin:offline:videos', PLACES = 'lilin:offline:places', NO_HEVC = 'lilin:offline:nohevc', PREFS = 'lilin:offline:prefs', AUTOPLAY = 'lilin:autoplayNext', DIR = 'kept-videos';
 const ICONS = {
+  next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6v12l7-6zM13 6v12l7-6z"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>',
   volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/></svg>',
@@ -94,17 +97,15 @@ const player = $('player'), stage = $('player-stage'), video = $('video'), subsE
 const seekEl = $('seek'), seekTip = $('seek-tip'), menu = $('settings-menu'), cog = $('settings-btn'), errorEl = $('player-error');
 let cur = null; // { key, entry, way: 'file' | 'worker', urls: [], tracks: Map(lang -> <track>), sub, shift, timer }
 const live = (c) => cur === c;
+const upNext = $('up-next'), upPlay = $('up-next-play'), skipBtn = $('skip-intro');
 
-// "Show S01E02 · Name" (travel.js travelTitle) as the app's title block: S01 · E02 · NAME over the show.
-export function titleParts(title) {
-  const m = /^(.+?)\s+S(\d+)\s?E(\d+)(?:\s+·\s+(.*))?$/.exec(title || '');
-  return m ? { name: m[1], ep: [`S${m[2]}`, `E${m[3]}`, m[4]].filter(Boolean).join(' · ') } : { name: title || '', ep: '' };
-}
+// titleParts gives the app's title block: S01 · E02 over the show.
 function open(key) {
   const entry = read(STORE)[key];
   close(true);
   if (!entry?.done) return;
-  const c = cur = { key, entry, way: null, urls: [], tracks: new Map(), sub: entry.sub || '', shift: entry.shift || 0, timer: 0 };
+  const c = cur = { key, entry, way: null, urls: [], tracks: new Map(), sub: entry.sub || '', shift: entry.shift || 0, timer: 0,
+    next: nextKept(entries(), key), ready: false, dismissed: false, finished: false, introDone: false, left: null };
   const { name, ep } = titleParts(entry.title);
   $('player-name').textContent = name; $('player-ep').textContent = ep; $('player-ep').hidden = !ep;
   document.title = entry.title || 'Lilin';
@@ -148,7 +149,7 @@ function oops(text) {
 function close(quiet = false) {
   if (!cur) return;
   const c = cur;
-  savePlace(); cur = null; clearTimeout(c.timer); setSpinner(false); closeMenu(); hold.cancel();
+  savePlace(); stopCountdown(c); cur = null; clearTimeout(c.timer); updateUpNext(); updateSkip(); setSpinner(false); closeMenu(); hold.cancel();
   subTrack = null;
   video.pause(); video.removeAttribute('src'); video.replaceChildren(); video.load();
   c.urls.forEach((u) => URL.revokeObjectURL(u));
@@ -162,7 +163,7 @@ const leave = () => { if (location.hash) history.replaceState(null, '', location
 let savedAt = 0;
 function savePlace() {
   if (!cur || !(video.duration > 0) || video.readyState < 1) return;
-  const places = read(PLACES), t = video.currentTime, d = video.duration, seen = t > d - Math.min(120, d * .05);
+  const places = read(PLACES), t = video.currentTime, d = video.duration, seen = cur.finished || t > d - Math.min(120, d * .05);
   places[cur.key] = { t: seen || t < 5 ? 0 : t, d, seen: seen || Boolean(places[cur.key]?.seen), at: Date.now() };
   write(PLACES, places); savedAt = Date.now();
 }
@@ -216,9 +217,12 @@ const labelOf = (code) => (cur?.entry.subs || []).find((s) => s.lang === code)?.
 
 function layoutSubs() {
   if (player.hidden) return;
-  const showing = player.classList.contains('ui-visible'), limit = player.querySelector('.seek-row').getBoundingClientRect().top - 10;
+  const showing = player.classList.contains('ui-visible'), seekTop = player.querySelector('.seek-row').getBoundingClientRect().top;
+  const card = !upNext.hidden ? upNext : !skipBtn.hidden ? skipBtn : null; // sits right above the seek bar; the lines clear it too
+  if (card) player.style.setProperty('--up-next-bottom', `${Math.max(16, player.getBoundingClientRect().bottom - seekTop + 12)}px`);
+  const limit = (card ? Math.min(seekTop, card.getBoundingClientRect().top) : seekTop) - 10;
   putSubs(subsEl, placeSubs({ box: stage.getBoundingClientRect(), video: video.getBoundingClientRect(), videoWidth: video.videoWidth, videoHeight: video.videoHeight,
-    zoomed: player.classList.contains('is-zoomed'), look, floor: limit, limit: showing ? limit : null,
+    zoomed: player.classList.contains('is-zoomed'), look, floor: limit, limit: showing || !upNext.hidden ? limit : null,
     ceiling: showing ? $('player-close').getBoundingClientRect().bottom : null }));
 }
 const resized = new ResizeObserver(layoutSubs); resized.observe(stage); resized.observe(controls);
@@ -291,7 +295,7 @@ $('pc-duration').addEventListener('click', () => { remaining = !remaining; set('
 const timeAt = (x) => { const r = seekEl.getBoundingClientRect(); return Math.min(Math.max((x - r.left) / r.width, 0), 1) * (video.duration || 0); };
 function showTip(x) {
   const r = seekEl.getBoundingClientRect();
-  seekTip.textContent = clock(timeAt(x)); seekTip.hidden = false;
+  seekTip.textContent = seekMap.label(timeAt(x), clock(timeAt(x))); seekTip.hidden = false;
   const half = seekTip.offsetWidth / 2, at = Math.min(Math.max(x - r.left, 0), r.width), left = Math.min(Math.max(at, half), r.width - half);
   seekTip.style.left = `${left}px`; seekTip.style.setProperty('--caret', `${Math.max(-half + 12, Math.min(half - 12, at - left))}px`);
 }
@@ -357,6 +361,84 @@ const hold = createHoldSpeed({ h, video, stage, host: player, onTap: () => { tog
   can: () => Boolean(cur) && !video.paused && !video.ended && video.playbackRate > 0 && seeking == null && menu.hidden });
 const zoom = createPictureZoom({ h, video, stage, host: player, onChange: layoutSubs });
 
+// ---------- Skip intro, Skip recap and the next episode ----------
+// The times come from the server while there was one: keep.js saves them with the video (entry.cues).
+const cues = () => cur?.entry.cues || {}, prefs = () => read(PREFS);
+const seekMap = createSeekMap({ h, video, seekEl, fmtTime: clock, data: () => (cur ? cues() : null) });
+function skipKind() {
+  if (!cur?.ready || seeking != null || video.ended) return null;
+  const t = video.currentTime, on = (x) => x && t >= x.start - .25 && t < x.end - 1;
+  return on(cues().recap) ? 'recap' : on(cues().intro) ? 'intro' : null;
+}
+function updateSkip() {
+  const kind = skipKind();
+  if (kind === 'intro' && prefs().skipIntro === 'auto' && !cur.introDone && !video.paused && !video.seeking) { doSkip(); return; }
+  if (kind) { const label = kind === 'recap' ? T('Skip recap') : T('Skip intro'); if (skipBtn.firstChild.nodeValue !== label) skipBtn.firstChild.nodeValue = label; }
+  if (skipBtn.hidden === !kind) return;
+  skipBtn.hidden = !kind; layoutSubs();
+}
+function doSkip() {
+  const kind = skipKind();
+  if (!kind) return;
+  if (kind === 'intro') cur.introDone = true;
+  video.currentTime = cues()[kind].end; updateTime(); updateSkip();
+}
+skipBtn.addEventListener('click', doSkip);
+
+let chain = 0; // episodes the countdown started since the last tap or key
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { chain = 0; }, true);
+const autoplay = () => get(AUTOPLAY) !== '0';
+const mayCount = () => { const most = Number(prefs().stillWatching ?? AUTOPLAY_CHAIN); return autoplay() && cur.next.sure && !(most && chain >= most); };
+function updateUpNext() {
+  const c = cur, show = Boolean(c?.ready && c.next && !c.dismissed && !nativeSubs && seeking == null && !video.seeking && errorEl.hidden
+    && isNextEpisodeTime({ ended: video.ended, time: video.currentTime, duration: video.duration, creditsAt: cues().creditsAt }));
+  if (c && show && c.left == null && mayCount()) startCountdown(c);
+  else if (c && c.left != null && !(show && autoplay())) stopCountdown(c);
+  if (show) {
+    const left = c.left == null ? null : Math.max(1, Math.ceil(c.left)), label = left ? T('Next episode in {0}', left) : T('Next episode');
+    if (upPlay.textContent !== label) upPlay.textContent = label;
+    upPlay.classList.toggle('counting', left != null);
+    upPlay.style.setProperty('--auto-progress', left == null ? '0' : String(1 - c.left / AUTOPLAY_SECONDS));
+    $('up-next-dismiss').textContent = video.ended ? T('Dismiss') : T('Keep watching');
+  }
+  if (upNext.hidden === !show) return;
+  if (show) {
+    $('up-next-title').textContent = c.next.ep;
+    $('up-next-status').textContent = c.left == null ? T('Up next: {0}.', c.next.ep) : T('Up next: {0}. Plays in {1} seconds unless you choose Keep watching.', c.next.ep, AUTOPLAY_SECONDS);
+  }
+  upNext.hidden = !show; player.classList.toggle('has-up-next', show); layoutSubs();
+}
+// Counts real seconds while the credits play (or after the end); a pause during the credits pauses it.
+function startCountdown(c) {
+  c.left = AUTOPLAY_SECONDS;
+  let last = Date.now();
+  c.tick = setInterval(() => {
+    const now = Date.now();
+    if (!video.paused || video.ended) c.left -= (now - last) / 1000;
+    last = now;
+    if (c.left > 0) { updateUpNext(); return; }
+    chain++; playNext();
+  }, 250);
+}
+function stopCountdown(c) { clearInterval(c.tick); c.left = null; }
+function playNext() {
+  const c = cur, next = c?.next;
+  if (!next) return;
+  c.finished = true; // watched now: it starts over next time instead of at the credits
+  if (next.entry.sub !== c.sub && (!c.sub || (next.entry.subs || []).some((s) => s.lang === c.sub))) patch(next.key, { sub: c.sub }); // subtitles stay as they are
+  history.replaceState(null, '', `#${next.key}`);
+  open(next.key);
+}
+upPlay.addEventListener('click', playNext);
+$('up-next-dismiss').addEventListener('click', () => { if (cur) { cur.dismissed = true; updateUpNext(); } });
+for (const ev of ['timeupdate', 'seeking', 'seeked', 'play', 'pause', 'ended', 'emptied']) video.addEventListener(ev, () => { updateSkip(); updateUpNext(); });
+function autoplayRow() {
+  const row = h('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(autoplay()), class: 'cc-item settings-item settings-toggle',
+    onclick: () => { set(AUTOPLAY, autoplay() ? '0' : '1'); updateUpNext(); mainMenu(); } },
+  icon('next'), h('span', { class: 'settings-label' }, T('Autoplay next episode')), h('span', { class: 'settings-switch', 'aria-hidden': 'true' }));
+  return row;
+}
+
 // ---------- the cog: Subtitles, Audio, Picture size ----------
 function closeMenu() { menu.hidden = true; cog.setAttribute('aria-expanded', 'false'); }
 function showMenu(cls, ...kids) { menu.className = `cc-menu ${cls}`; menu.replaceChildren(...kids.filter(Boolean)); menu.hidden = false; cog.setAttribute('aria-expanded', 'true'); showUi(); }
@@ -372,6 +454,7 @@ function mainMenu() {
   showMenu('settings-menu', h('p', { class: 'audio-title' }, T('Settings')),
     item('subs', T('Subtitles'), cur.tracks.size ? (cur.sub ? labelOf(cur.sub) : T('Off')) : T('None saved'), subsMenu),
     all.length > 1 && item('audio', T('Audio'), on >= 0 ? soundName(all[on], on) : '', soundMenu),
+    titleParts(cur.entry.title).ep && autoplayRow(),
     zoom.row((m) => { zoom.set(m); mainMenu(); }));
 }
 function subsMenu() {
@@ -421,7 +504,7 @@ $('player-close').addEventListener('click', leave);
 seekEl.setAttribute('aria-label', T('Seek')); vol.setAttribute('aria-label', T('Volume'));
 
 const KEYS = { k: () => toggle(true), j: () => skip(-10), l: () => skip(10), ArrowLeft: () => skip(-10), ArrowRight: () => skip(10), ArrowUp: () => setVolume(video.volume + .05), ArrowDown: () => setVolume(video.volume - .05),
-  m: toggleMute, f: toggleFullscreen, c: toggleSubs, z: () => { zoom.cycle(); osd(T('Picture size: {0}', zoomLabel(zoom.mode))); }, Escape: () => { if (menu.hidden) leave(); else { closeMenu(); cog.focus(); } } };
+  m: toggleMute, f: toggleFullscreen, c: toggleSubs, s: doSkip, z: () => { zoom.cycle(); osd(T('Picture size: {0}', zoomLabel(zoom.mode))); }, Escape: () => { if (menu.hidden) leave(); else { closeMenu(); cog.focus(); } } };
 addEventListener('keydown', (e) => {
   if (!cur || e.ctrlKey || e.metaKey || e.altKey) return;
   const onControl = e.target.closest?.('button, input');
@@ -437,7 +520,7 @@ video.addEventListener('loadedmetadata', () => {
   clearTimeout(c.timer);
   const t = read(PLACES)[c.key]?.t || 0;
   if (t > 0 && t < video.duration - 5) video.currentTime = t;
-  applySubs(); layoutSubs(); updateTime();
+  c.ready = true; applySubs(); layoutSubs(); updateTime();
 });
 video.addEventListener('resize', layoutSubs);
 video.addEventListener('error', () => { if (cur && video.getAttribute('src')) nextWay(cur, `error ${video.error?.code || '?'}`); });

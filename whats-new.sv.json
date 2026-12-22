@@ -34,7 +34,7 @@
     "items": {
       "The same player offline": {
         "title": "Samma spelare offline",
-        "text": "Filmer och avsnitt som är sparade i Lilin spelas nu i Lilins egen spelare: samma kontroller och inställningsmeny, dubbeltryck för att hoppa, håll inne för 2× och bildstorlek. Undertexterna ser ut som du har ställt in dem, med storlek, stil, höjd och tid att ändra, och de ligger under bilden när du håller telefonen upprätt. Öppna Lilin en gång med internet för att få den. Det du redan har sparat är kvar."
+        "text": "Filmer och avsnitt som är sparade i Lilin spelas nu i Lilins egen spelare: samma kontroller och inställningsmeny, dubbeltryck för att hoppa, håll inne för 2× och bildstorlek. Undertexterna ser ut som du har ställt in dem, med storlek, stil, höjd och tid att ändra, och de ligger under bilden när du håller telefonen upprätt. När ett avsnitt är slut startar nästa du har sparat av sig självt, och Hoppa över intro och Hoppa över sammanfattning fungerar också. Öppna Lilin en gång med internet för att få den. Det du redan har sparat är kvar."
       },
       "Watch without internet, inside Lilin": {
         "title": "Titta utan internet, inne i Lilin",
