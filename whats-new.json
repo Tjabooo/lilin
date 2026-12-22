@@ -33,9 +33,9 @@
       "text": "A film or episode now shows up in Friends once someone has seen it to the end. Before, 40 minutes of a film was enough to say they had watched it. Leaving during the credits still counts."
     },
     {
-      "kind": "new",
-      "title": "An AT Field for what you’re waiting for",
-      "text": "You → Waiting for is now a field with you as the core. What you’re waiting for floats around you, closer the sooner Lilin looks for it, with a clock counting down to the next look. When something arrives, the field breaks. Touch it and it pushes back."
+      "kind": "fix",
+      "title": "Waiting for, tidied up",
+      "text": "The text under You → Waiting for no longer sits on the edge of its box."
     }
   ]
 },
