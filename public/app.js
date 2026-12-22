@@ -80,7 +80,7 @@ import { createPrivacy } from './privacy.js';
 import { createViewAs, viewAsHeaders, viewAsAnswer, canViewAs } from './view-as.js'; // view as: the owner's read-only look at Lilin as someone else
 import { seasonTitle } from './season-names.js'; // "Fourth Stage E08" where TMDB's season number alone misleads
 import { createHouseHub } from './house-hub.js'; // House hub for owners: On now, Since you looked, quick actions, Arrange
-import { createKeep } from './keep.js'; // keep in Lilin (beta): a 1080p copy saved in the browser, for airplane mode
+import { createKeep } from './keep.js'; // keep in Lilin (beta): phone copies saved in the browser, for airplane mode
 import { createNotices } from './notices.js'; // owner popups: shown once on the next open, OK to carry on // play first: the player's Getting it ready screen
 
 translatePage();
@@ -830,7 +830,13 @@ document.addEventListener('click', (e) => { for (const m of document.querySelect
 // The picker sheet shows one video's choices, a season's, or your list ("For your phone").
 const travelView = { items: [], loaded: false, open: null }; // open: () => redraw the picker while it shows travel
 async function loadTravel() {
-  try { travelView.items = (await api('/api/travel')).items; travelView.loaded = true; } catch { return; }
+  const previous = travelView.items;
+  try {
+    const { items } = await api('/api/travel');
+    if (previous !== travelView.items) return; // a newer request or removal already updated this list
+    travelView.items = items;
+    travelView.loaded = true;
+  } catch { return; }
   keep.sync(travelView.items);
   travelView.open?.();
   if (state.view === 'library') renderLibrary();
@@ -930,7 +936,7 @@ function travelAction(item, act) {
     case 'ready': return h('div', { class: 'travel-action' },
       travelLink(item.url, item.size ? T('Download · {0}', fmtBytes(item.size)) : T('Download'), item.saveUrl, 'btn-primary stroke-icon travel-primary'),
       travelQrButton(item, act.back) || '',
-      hint(T('It plays offline in your phone’s own video player.')));
+      hint(keep.fileHint() || T('It plays offline in your phone’s own video player.')));
     case 'making': return h('div', { class: 'travel-action' },
       h('div', { class: 'travel-progress', role: 'progressbar', 'aria-valuenow': item.percent ?? 0, 'aria-valuemin': 0, 'aria-valuemax': 100 },
         h('i', { style: `width:${Math.max(2, item.percent ?? 0)}%` }),
@@ -954,7 +960,7 @@ const travelMinutes = (secs) => secs ? T('{0} min', Math.max(1, Math.round(secs 
 const keep = createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost: (body) => jsonPost(body), me: () => state.me, redraw: () => {
   travelView.open?.();
   if (state.view === 'library') renderLibrary();
-}, languageName: subLanguage });
+}, languageName: subLanguage, onRequest: checkPendingCopies });
 
 // A phone can miss the live update while asleep. Check again on return and while waiting for a copy.
 let keepTimer;
@@ -996,6 +1002,13 @@ function openTravel(file, opener) {
     const mineFirst = items.filter((i) => i.state in rank).sort((a, b) => rank[a.state] - rank[b.state])[0];
     if (!items.some((i) => i.quality === picked)) picked = (mineFirst || items.find((i) => i.quality === 'standard') || items[0])?.quality || null;
     const item = items.find((i) => i.quality === picked);
+    const saveCopy = async (quality) => {
+      if (await askTravel([{ kind: f.kind, id, title }], quality, null, choice)) {
+        const copy = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === quality);
+        keep.request(copy, { subs: data.subs, duration: data.duration });
+      }
+      if (travelView.open === draw) draw();
+    };
     const more = data && h('details', { class: 'travel-more' },
       h('summary', { class: 'muted' }, data.original.subsOutside ? T('Original file and subtitles (for VLC and the like)')
         : [T('The original file, ready now'), data.original.size && fmtBytes(data.original.size)].filter(Boolean).join(' · ')),
@@ -1024,21 +1037,15 @@ function openTravel(file, opener) {
           meta: [sizeWords(i, fmtBytes), travelSizeNote(i.quality, choice)],
           badge: travelBadge(i.state, i) || (i.readyNow ? travelBadge('ready', i) : '') }))),
       item ? travelAction(item, {
+        makeLabel: keep.prepareLabel(),
         make: async () => { if (await askTravel([{ kind: f.kind, id, title }], item.quality, null, choice)) fetchOptions(); else draw(); },
         cancel: () => remove(item.quality),
         back: () => travelOverlay(opener, draw),
       }) : '',
       data ? keep.section({ kind: f.kind, id, dub: choice === 'dub', subs: data.subs, duration: data.duration,
+        selected: item && item.quality !== keep.quality() && { item, height: item.height, make: () => saveCopy(item.quality) },
         item: travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === keep.quality() && (!choice || Boolean(i.dub) === (choice === 'dub'))),
-        make: async () => {
-          const quality = keep.quality();
-          if (await askTravel([{ kind: f.kind, id, title }], quality, null, choice)) {
-            const copy = travelView.items.find((i) => i.kind === f.kind && i.id === id && i.quality === quality);
-            keep.request(copy, { subs: data.subs, duration: data.duration });
-            checkPendingCopies();
-          }
-          if (travelView.open === draw) draw();
-        } }) : '',
+        make: () => saveCopy(keep.quality()) }) : '',
       more || '',
       travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }
@@ -1073,7 +1080,16 @@ function openTravelSeason(files, label, opener) {
         makeLabel: n === 1 ? T('Make 1 episode') : T('Make {0} episodes', n),
         hint: T('Episodes are made one at a time. Each gets its own Download button in the list when it’s ready.'),
         make: async () => { if (await askTravel(items, picked, null, choice)) openTravelList(); else draw(); },
-      }));
+      }),
+      keep.choice({ count: n, make: async () => {
+        const quality = picked;
+        if (await askTravel(items, quality, null, choice)) {
+          for (const file of items) {
+            keep.request(travelView.items.find((i) => i.kind === file.kind && i.id === file.id && i.quality === quality));
+          }
+          if (travelView.open === draw) openTravelList();
+        } else if (travelView.open === draw) draw();
+      } }));
   }
   travelOverlay(opener, draw);
 }
@@ -1084,12 +1100,40 @@ function openTravelSeason(files, label, opener) {
 function openTravelWait({ film = false, show, tmdbId, season, episode, title, fetch = null }, opener) {
   let picked = null, error = null;
   const redraw = () => { if (travelView.open === draw) draw(); };
-  const dropWait = async (item) => { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; };
+  const matches = (i, q) => {
+    if (i.quality !== q) return false;
+    const ref = i.fromWait;
+    if (!ref || !tmdbId || !ref.tmdbId) return i.title === title.replace(/\s+/g, ' ').trim().slice(0, 160);
+    return Number(tmdbId) === ref.tmdbId && ref.season === (film ? -1 : Number(season)) && ref.episode === (film ? -1 : Number(episode));
+  };
+  const waiting = (q) => travelView.items.find((i) => i.kind === 'wait' && matches(i, q));
+  const dropWait = async (item) => {
+    travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items;
+    keep.forget(keep.requestKey(item));
+  };
+  async function make(quality, offline = false) {
+    error = null;
+    try {
+      const result = await api('/api/travel/wait', jsonPost({ film, show, tmdbId, season, episode, title, quality }));
+      travelView.items = result.items;
+      travelView.loaded = true;
+      if (offline) keep.request(result.items.find((i) => i.kind === 'wait' && i.quality === quality && i.id === result.waitId));
+    } catch (err) { toast(err.message); return redraw(); }
+    if (!fetch) return redraw();
+    const run = runDownloadCommand(fetch);
+    redraw();
+    const result = commandResult(await run);
+    if (result?.retry) {
+      error = result.text || T('Couldn’t make it');
+      const item = waiting(quality);
+      if (item) await dropWait(item).catch(() => {});
+    }
+    redraw();
+  }
   function draw() {
-    const waiting = (q) => travelView.items.find((i) => i.kind === 'wait' && i.title === title && i.quality === q);
     picked ||= TRAVEL_SIZES.find((s) => waiting(s.quality))?.quality || 'standard';
-    // Once it's here the wait turns into a real copy with the same title: the sheet follows it to Download.
-    const mine = waiting(picked) || travelView.items.find((i) => i.kind !== 'wait' && i.title === title && i.quality === picked);
+    const quality = picked;
+    const mine = waiting(quality) || travelView.items.find((i) => i.kind !== 'wait' && i.fromWait && matches(i, quality));
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),
       h('p', { class: 'muted picker-sub' }, title),
@@ -1102,25 +1146,13 @@ function openTravelWait({ film = false, show, tmdbId, season, episode, title, fe
         hint: fetch ? T('It isn’t on Lilin yet, so the server downloads it first and then makes your copy. You can close this (with notifications on, you’ll hear when it’s ready).')
           : film ? T('This film is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).')
           : T('This episode is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).'),
-        make: async () => {
-          error = null;
-          try { travelView.items = (await api('/api/travel/wait', jsonPost({ film, show, tmdbId, season, episode, title, quality: picked }))).items; travelView.loaded = true; } catch (err) { toast(err.message); return redraw(); }
-          if (!fetch) return redraw();
-          // The wait is saved first, so closing Lilin while the server searches loses nothing. Nothing found: no wait left behind.
-          const run = runDownloadCommand(fetch);
-          redraw();
-          const result = commandResult(await run);
-          if (result?.retry) {
-            error = result.text || T('Couldn’t make it');
-            for (const item of travelView.items.filter((i) => i.kind === 'wait' && i.title === title)) await dropWait(item).catch(() => {});
-          }
-          redraw();
-        },
+        make: () => make(quality),
         cancel: async () => {
           try { await dropWait(mine); } catch (err) { toast(err.message); }
           redraw();
         },
       }),
+      keep.choice({ item: mine, height: TRAVEL_SIZES.find((s) => s.quality === quality).height, make: () => make(quality, true) }),
       travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
   }
   travelOverlay(opener, draw);
@@ -1148,7 +1180,7 @@ function travelRows(items, redraw) {
         item.url && travelQrButton(item, () => openTravelList()),
         h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove'), 'aria-label': T('Remove {0} ({1}) from your phone list', item.title, item.label), onclick: async (e) => {
           e.currentTarget.disabled = true;
-          try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; keep.forget(item.key); } catch (err) { toast(err.message); }
+          try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; keep.forget(keep.requestKey(item)); } catch (err) { toast(err.message); }
           redraw();
           if (state.view === 'library') renderLibrary();
         } }, icon('trash'))));
@@ -1161,6 +1193,7 @@ function openTravelList(opener) {
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('For your phone')),
       h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Nothing yet. Open a film or episode and choose Download to phone.')),
+      items.length ? keep.listHint() : '',
       h('ul', { class: 'rows travel-list' }, travelRows(items, draw)),
       ...(items.length ? [h('p', { class: 'muted travel-note' }, T('Removing one here doesn’t touch the copy already on your phone. Copies leave the server a week after you last download them.'))] : []));
   }

@@ -149,16 +149,17 @@ test('HEVC is picked only where the device decodes it in hardware', async () => 
 });
 
 function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = true } = {}) {
+  let worker;
   const said = [], offers = [], posts = [];
   const data = new Map(Object.entries(store).map(([k, v]) => [k, JSON.stringify(v)]));
   const h = (tag, props, ...kids) => ({ tag, props: props || {}, text: kids.flat(9).filter((k) => k && k !== true).map((k) => (typeof k === 'string' ? k : k.text || '')).join(' ') });
   const env = { document: { documentElement: { lang: 'en' }, addEventListener() {}, querySelectorAll: () => [], hidden: false }, caches: { match: async () => true },
     navigator: { userAgent, standalone, serviceWorker: { ready: Promise.resolve() }, storage: { getDirectory: async () => ({}), estimate: async () => ({ quota, usage: 0 }) } },
     localStorage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }, matchMedia: () => ({ matches: false }),
-    Worker: class { postMessage(m) { posts.push(m); } }, fetch: async () => ({ ok: false }) };
+    Worker: class { constructor() { worker = this; } postMessage(m) { posts.push(m); } }, fetch: async () => ({ ok: false }) };
   const keep = createKeep({ h, icon: () => '', toast: (t) => said.push(t), actionToast: (t, label, run) => offers.push({ t, label, run }), fmtBytes: (b) => `${(b / 1e9).toFixed(1)} GB`,
     api: async () => ({}), jsonPost: (b) => b, me: () => ({ settings: {} }), redraw() {}, languageName: (l) => l, env });
-  return { keep, said, offers, posts, read: (k) => JSON.parse(data.get(k) || '{}') };
+  return { keep, said, offers, posts, finish: ({ key, size }) => worker.onmessage({ data: { type: 'done', key, size, have: size } }), read: (k) => JSON.parse(data.get(k) || '{}') };
 }
 const ready = { kind: 'lib', id: 'x', title: 'Film (2006)', quality: 'hevc', url: '/file', state: 'ready', key: KEY, size: 2e9 };
 const tick = () => new Promise((r) => setTimeout(r, 5));
@@ -206,4 +207,60 @@ test('a ready server copy from before the fix can be saved from the phone list',
     assert.equal(saved.offers.length, 0);
     assert.ok(saved.keep.row(ready).text.includes(label));
   }
+});
+
+test('every phone size can be saved, including a queued copy from a season', async () => {
+  for (const quality of Object.keys(QUALITIES)) {
+    const p = phone(), item = { ...ready, quality };
+    assert.match(p.keep.row(item).text, /Save in Lilin/);
+    p.keep.row({ ...item, state: 'queued' }).props.onclick();
+    assert.equal(p.posts.length, 0);
+    p.keep.sync([item]);
+    await tick();
+    assert.equal(p.posts[0].key, item.key);
+    assert.equal(p.read('lilin:offline:videos')[item.key].quality, quality);
+  }
+});
+
+test('a reservation follows its own file through renaming, reload and cancellation', async () => {
+  const wait = { kind: 'wait', id: 'one', title: 'Same title', state: 'waiting', quality: 'small', fromWait: { id: 'one', at: 20 } };
+  const wrong = { ...ready, title: wait.title, quality: 'small', fromWait: { id: 'two', at: 20 } };
+  const mine = { ...ready, key: 'b'.repeat(24), quality: 'small', fromWait: wait.fromWait };
+  const p = phone();
+  p.keep.request(wait);
+  const pending = p.read('lilin:offline:pending');
+  p.keep.sync([wait, wrong, { ...wrong, fromWait: { id: 'one', at: 19 } }]);
+  assert.equal(p.posts.length, 0);
+  p.keep.sync([wrong, { ...mine, state: 'making' }]);
+  assert.deepEqual(Object.keys(p.read('lilin:offline:pending')), [mine.key]);
+  p.keep.sync([wrong, mine]);
+  await tick();
+  assert.deepEqual(p.posts.map((m) => m.key), [mine.key]);
+  const reopened = phone({ store: { 'lilin:offline:pending': pending } });
+  reopened.keep.sync([wrong, mine]);
+  assert.equal(reopened.offers.length, 1);
+  assert.equal(reopened.posts.length, 0);
+  reopened.offers[0].run(); await tick();
+  assert.equal(reopened.posts[0].key, mine.key);
+  const cancelled = phone();
+  cancelled.keep.request(wait);
+  cancelled.keep.row(wait).props.onclick();
+  cancelled.keep.sync([mine]); await tick();
+  assert.equal(cancelled.posts.length, 0);
+  assert.deepEqual(cancelled.read('lilin:offline:pending'), {});
+});
+
+test('season saves transfer one at a time, skip finished episodes and respect cancellation', async () => {
+  const episodes = ['a', 'b', 'c', 'd'].map((letter) => ({ ...ready, key: letter.repeat(24), quality: 'standard', id: letter }));
+  const p = phone({ store: { 'lilin:offline:videos': { [episodes[0].key]: { done: true } } } });
+  episodes.forEach((item) => p.keep.request(item));
+  p.keep.sync(episodes);
+  await tick();
+  assert.deepEqual(p.posts.map((m) => m.key), [episodes[1].key]);
+  p.keep.row(episodes[2]).props.onclick();
+  p.finish(episodes[1]); await tick();
+  assert.deepEqual(p.posts.map((m) => m.key), [episodes[1].key, episodes[3].key]);
+  p.finish(episodes[3]); await tick();
+  assert.equal(p.keep.waiting(), false);
+  assert.deepEqual(p.read('lilin:offline:pending'), {});
 });

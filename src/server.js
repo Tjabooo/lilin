@@ -4188,7 +4188,7 @@ async function resolveTravelWaits() {
           .sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0))[0];
         if (!file) continue;
         try {
-          await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
+          await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, wait: w, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
           travel.dropWait(w);
           touched.add(w.user_id);
         } catch (err) { console.warn(`[travel] wait for ${w.title}: ${err.message}`); }
@@ -4200,7 +4200,7 @@ async function resolveTravelWaits() {
         .find((i) => i.season === w.season && i.episode === w.episode && ofShowItem(i, w.show, w.tmdb_id));
       if (!file) continue;
       try {
-        await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
+        await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, wait: w, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
         travel.dropWait(w);
         touched.add(w.user_id);
       } catch (err) { console.warn(`[travel] wait for ${w.title}: ${err.message}`); }
@@ -4209,7 +4209,7 @@ async function resolveTravelWaits() {
   } finally { travelWaitRunning = false; }
 }
 setInterval(() => kickTravelWaits(0), 3 * 60_000).unref();
-const travelWaitItem = (row) => ({ kind: 'wait', id: TravelStore.waitId(row), quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
+const travelWaitItem = (row) => ({ kind: 'wait', id: TravelStore.waitId(row), fromWait: TravelStore.waitRef(row), quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
   title: row.title, requestedAt: row.requested_at, downloadedAt: null, duration: null, estimate: null, state: 'waiting', url: null });
 const travelItems = (userId) => [...travel.waitsFor(userId).map(travelWaitItem), ...travel.rowsFor(userId).map(travelItem)];
 const travelUrl = (row) => `/api/travel/file/${row.copy_key}/${encodeURIComponent(travelName(row.title, row.quality))}`;
@@ -4217,7 +4217,7 @@ function travelItem(row) {
   const copy = travel.copyState(row.copy_key);
   return { kind: row.kind, id: row.media_id, quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
     title: row.title, requestedAt: row.requested_at, downloadedAt: row.downloaded_at ?? null, duration: row.duration ?? null, dub: Boolean(row.dub),
-    key: row.copy_key, estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null,
+    key: row.copy_key, fromWait: row.wait_ref ? JSON.parse(row.wait_ref) : null, estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null,
     saveUrl: copy.state === 'ready' ? saveLink(row.user_id, `t-${row.copy_key}`, travelName(row.title, row.quality)) : null };
 }
 const attachment = (name) => `attachment; filename="${String(name).replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
@@ -8621,7 +8621,7 @@ async function handleApi(req, res, url) {
     catch (e) { throw new HttpError(e.status || 500, e.message); }
     activity.record(req, 'travel', `${body.title || (film ? 'a film' : 'an episode')} for a phone when it’s downloaded (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
     kickTravelWaits(2000); // already there: no need to wait for the next check
-    return sendJson(res, 200, { items: travelItems(user.id) });
+    return sendJson(res, 200, { items: travelItems(user.id), waitId: TravelStore.waitId({ show, season: seasonNo, episode }) });
   }
   // Make a copy again: it failed, or was cleared away to make room (same size, same Dub/Sub).
   if (p === '/api/travel/again' && req.method === 'POST') {

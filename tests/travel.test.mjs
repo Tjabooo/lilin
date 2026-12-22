@@ -317,3 +317,20 @@ test('startup skips delivered copies and keeps missing requests retryable withou
   await request(1, 'gone');
   assert.ok(store.queue.some((j) => j.id === 'gone'));
 });
+
+test('the exact film or episode reservation stays linked after the copy is made', async () => {
+  const dir = tmp();
+  const store = new TravelStore({ dataDir: dir, dir: path.join(dir, 'travel'), resolve: async (kind, id) => ({ source: path.join(dir, id) }) });
+  store.drain = async () => {};
+  for (const [show, season, episode, tmdbId] of [['film:123', -1, -1, 123], ['show', 2, 3, 456]]) {
+    fs.writeFileSync(path.join(dir, show), 'video');
+    store.wait(1, { show, season, episode, tmdbId, title: 'Same title' }, 'standard');
+    const [wait] = store.waitsFor(1);
+    const [row] = await store.request(1, [{ kind: 'lib', id: show, wait }], 'standard');
+    store.dropWait(wait);
+    assert.deepEqual(JSON.parse(row.wait_ref), { id: TravelStore.waitId(wait), tmdbId, season, episode, at: wait.requested_at });
+    await store.again(1, 'lib', show, 'standard');
+    assert.equal(store.row(1, 'lib', show, 'standard').wait_ref, row.wait_ref);
+  }
+  store.db.close();
+});
