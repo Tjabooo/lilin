@@ -31,6 +31,11 @@
       "kind": "fix",
       "title": "“Watched” in Friends means watched",
       "text": "A film or episode now shows up in Friends once someone has seen it to the end. Before, 40 minutes of a film was enough to say they had watched it. Leaving during the credits still counts."
+    },
+    {
+      "kind": "fix",
+      "title": "Waiting for, tidied up",
+      "text": "The text under You → Waiting for no longer sits on the edge of its box."
     }
   ]
 },

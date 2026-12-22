@@ -5426,6 +5426,10 @@
       "“Watched” in Friends means watched": {
         "title": "”Såg” i Vänner betyder att de såg klart",
         "text": "En film eller ett avsnitt syns nu i Vänner först när någon har sett till slutet. Förut räckte 40 minuter av en film för att det skulle stå att de hade sett den. Att stänga under eftertexterna räknas fortfarande."
+      },
+      "Waiting for, tidied up": {
+        "title": "Väntar på, uppsnyggad",
+        "text": "Texten under Du → Väntar på ligger inte längre mot kanten av sin ruta."
       }
     }
   },
