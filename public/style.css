@@ -5471,3 +5471,10 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
 .qd-for label { color: var(--text-2); font-size: 14px; }
 .qd-for select { flex: 1; min-width: 0; min-height: 44px; }
 .qd-for .chip { flex: none; min-height: 44px; }
+
+#picker .sheet-content .travel-hint + .travel-list { margin-top: 14px; }
+/* You → Offline downloads: the phone copies' list as a page */
+.offline-page { padding: 16px; }
+.offline-page > .picker-sub { margin: 0 0 12px; }
+.offline-page > .travel-hint { margin: 0 0 14px; text-align: start; }
+.offline-page > .travel-note { margin: 0; }

@@ -158,7 +158,7 @@ function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = tr
     localStorage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }, matchMedia: () => ({ matches: false }),
     Worker: class { constructor() { worker = this; } postMessage(m) { posts.push(m); } }, fetch: async () => ({ ok: false }) };
   const keep = createKeep({ h, icon: () => '', toast: (t) => said.push(t), actionToast: (t, label, run) => offers.push({ t, label, run }), fmtBytes: (b) => `${(b / 1e9).toFixed(1)} GB`,
-    api: async () => ({}), jsonPost: (b) => b, me: () => ({ settings: {} }), redraw() {}, languageName: (l) => l, env });
+    api: async () => ({}), jsonPost: (b) => b, me: () => ({ settings: {} }), redraw() {}, languageName: (l) => l, onResume: () => offers.shown = true, env });
   return { keep, said, offers, posts, finish: ({ key, size }) => worker.onmessage({ data: { type: 'done', key, size, have: size } }), read: (k) => JSON.parse(data.get(k) || '{}') };
 }
 const ready = { kind: 'lib', id: 'x', title: 'Film (2006)', quality: 'hevc', url: '/file', state: 'ready', key: KEY, size: 2e9 };
@@ -187,6 +187,7 @@ test('after closing Lilin the phone offers a save once and waits for a tap', asy
   assert.equal(reopened.posts.length, 0);
   reopened.offers[0].run(); await tick();
   assert.equal(reopened.posts[0].cmd, 'save');
+  assert.equal(reopened.offers.shown, true, 'the tap shows the list with it saving');
   const removed = phone({ store: { 'lilin:offline:pending': pending } });
   removed.keep.sync([]); removed.keep.sync([ready]);
   assert.equal(removed.offers.length, 0);
@@ -230,6 +231,12 @@ test('a video waiting its turn says what it is behind', async () => {
   assert.equal(p.keep.status(b), 'Next up, after Superbad');
   assert.equal(p.keep.status(c), 'Waiting its turn · 2 before it');
   assert.match(p.keep.choice({ item: b, height: 720 }).text, /Next up, after Superbad/);
+  assert.match(p.keep.listHint([a, b, c]).text, /Keep Lilin open/);
+  assert.equal(p.keep.summary([a, b, c]), 'Saving in Lilin');
+  for (const item of [a, b, c]) { p.finish(item); await tick(); }
+  assert.equal(p.keep.saving(), false);
+  assert.equal(p.keep.summary([a, b, c]), '3 on this device');
+  assert.match(p.keep.listHint([a, b, c]).text, /^Saved\./);
 });
 
 test('a reservation follows its own file through renaming, reload and cancellation', async () => {

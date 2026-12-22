@@ -848,7 +848,7 @@ document.addEventListener('click', (e) => { for (const m of document.querySelect
 
 // ---------- Download to phone (travel.js; the server makes the copies, src/travel.js) ----------
 // Small MP4s to watch offline: Small (480p) or Standard (720p), or the file at full quality.
-// The picker sheet shows one video's choices, a season's, or your list ("For your phone").
+// The picker sheet shows one video's choices, a season's, or your list (Offline downloads).
 const travelView = { items: [], loaded: false, open: null }; // open: () => redraw the picker while it shows travel
 async function loadTravel() {
   const previous = travelView.items;
@@ -861,18 +861,25 @@ async function loadTravel() {
   keep.sync(travelView.items);
   travelView.open?.();
   if (state.view === 'library') renderLibrary();
+  redrawOffline();
+}
+// A download on its way says how far it is while someone looks.
+function pollTravel() {
+  clearInterval(travelView.poll);
+  travelView.poll = setInterval(() => {
+    if (!travelView.open && state.route !== 'you/offline') { clearInterval(travelView.poll); return; }
+    if (!document.hidden && travelView.items.some((i) => i.kind === 'wait')) loadTravel();
+  }, 8000);
 }
 function travelOverlay(opener, draw) {
   travelView.open = draw;
-  // A download on its way says how far it is while someone looks.
-  clearInterval(travelView.poll);
-  travelView.poll = setInterval(() => {
-    if (!travelView.open) { clearInterval(travelView.poll); return; }
-    if (!document.hidden && travelView.items.some((i) => i.kind === 'wait')) loadTravel();
-  }, 8000);
+  pollTravel();
   draw();
   if ($('#picker').hidden || !$('#picker').classList.contains('open')) {
-    pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => { travelView.open = null; opener?.focus({ preventScroll: true }); }));
+    pushOverlay(showSheet($('#picker'), $('#picker-backdrop'), () => {
+      travelView.open = null; opener?.focus({ preventScroll: true });
+      if (keep.saving()) toast(keep.words().stay, 7000); // the sheet said so; leaving Lilin now would pause it
+    }));
   }
 }
 // The iPhone home-screen app can't download anything and isn't signed in in Safari (ebi 2026-12-14): it opens the
@@ -999,7 +1006,9 @@ const travelMinutes = (secs) => secs ? T('{0} min', Math.max(1, Math.round(secs 
 const keep = createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost: (body) => jsonPost(body), me: () => state.me, redraw: () => {
   travelView.open?.();
   if (state.view === 'library') renderLibrary();
-}, languageName: subLanguage, onRequest: checkPendingCopies });
+  redrawOffline();
+}, languageName: subLanguage, onRequest: checkPendingCopies,
+  onResume: () => openTravelList() }); // tapped Save after reopening: show it saving, or the tap looks like it did nothing
 
 // A phone can miss the live update while asleep. Check again on return and while waiting for a copy.
 let keepTimer;
@@ -1102,7 +1111,7 @@ function openTravel(file, opener) {
           badge: keep.badge(localOf(i)) ? h('span', { class: 'travel-badge is-ready' }, keep.badge(localOf(i))) : travelBadge(i.state, i) || (i.readyNow ? travelBadge('ready', i) : '') }))),
       ...(item ? travelParts({ item, view, extra: more, saved: Boolean(keep.badge(localOf(item))), action: fileAction(), offline: keep.choice({ item, local: localOf(item), height: item.height,
         options: { subs: data.subs, duration: data.duration }, make: () => saveCopy(item.quality) }) }) : []),
-      travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
+      travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All offline downloads')) : '');
   }
   travelOverlay(opener, draw);
   if (!travelView.loaded) loadTravel();
@@ -1217,7 +1226,7 @@ function openTravelWait({ film = false, show, tmdbId, season, episode, title, fe
           redraw();
         },
       }), offline: keep.choice({ item: mine || failed, away: true, height: TRAVEL_SIZES.find((s) => s.quality === quality).height, make: () => make(quality, true) }) }),
-      travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
+      travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All offline downloads')) : '');
   }
   travelOverlay(opener, draw);
   if (!travelView.loaded) loadTravel();
@@ -1234,7 +1243,7 @@ async function retryWait(item) {
   return runDownloadCommand(f);
 }
 
-// Phone copies as rows, with Download buttons as copies finish: in the For your phone sheet and House › Downloads.
+// Phone copies as rows, with Download buttons as copies finish: in Offline downloads (sheet and You page) and House › Downloads.
 function travelRows(items, redraw) {
   return items.map((item) => {
     const save = keep.row(item), local = keep.status(item);
@@ -1268,20 +1277,31 @@ function travelRows(items, redraw) {
         } }, icon('trash'))));
   });
 }
-// Everything you asked for, with Download buttons as copies finish.
+// Everything you asked for, with Download buttons as copies finish: a sheet over what you're doing (openTravelList),
+// and the same list as a page everyone finds in You (Offline downloads; members don't see House).
+function travelListBody(draw) {
+  const items = travelOrder(travelView.items), saved = keep.savedList(items);
+  return [
+    items.length || !saved ? h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Nothing yet. Open a film or episode and choose Download to phone.')) : null,
+    items.length ? keep.listHint(items) : null,
+    items.length ? h('ul', { class: 'rows travel-list' }, travelRows(items, draw)) : null,
+    saved || null,
+    items.length ? h('p', { class: 'muted travel-note' }, T('Removing one here doesn’t touch the copy already on your phone. Copies leave the server a week after you last download them.')) : null].filter(Boolean);
+}
 function openTravelList(opener) {
-  function draw() {
-    const items = travelOrder(travelView.items);
-    $('#picker-body').replaceChildren(
-      h('h2', { id: 'picker-title' }, T('For your phone')),
-      h('p', { class: 'muted picker-sub' }, travelSummary(items, items.length === 1 ? T('1 copy') : T('{0} copies', items.length)) || T('Nothing yet. Open a film or episode and choose Download to phone.')),
-      items.length ? keep.listHint() : '',
-      keep.savedList(items),
-      h('ul', { class: 'rows travel-list' }, travelRows(items, draw)),
-      ...(items.length ? [h('p', { class: 'muted travel-note' }, T('Removing one here doesn’t touch the copy already on your phone. Copies leave the server a week after you last download them.'))] : []));
-  }
+  const draw = () => $('#picker-body').replaceChildren(h('h2', { id: 'picker-title' }, T('Offline downloads')), ...travelListBody(draw));
   travelOverlay(opener, draw);
   loadTravel();
+}
+function offlinePage() {
+  if (!travelView.loaded) loadTravel();
+  pollTravel();
+  return [h('div', { class: 'offline-page' }, travelListBody(redrawYouPage))];
+}
+function redrawOffline() {
+  if (state.view !== 'you') return;
+  if (state.route === 'you/offline') redrawYouPage();
+  renderYouRows();
 }
 
 // ---------- Discover ----------
@@ -11487,6 +11507,7 @@ const YOU_PAGES = {
   together: () => { loadParties(); return [liveTogether()]; }, // Watch with someone while Live is parked
   moments: () => momentsUI.page(), // friends: Moments
   waiting: () => [waitsUI.page()], // Get it when it's out (waits.js)
+  offline: () => offlinePage(), // Download to phone: copies, saves and what's on this device
   invite: () => invitePage(),
   account: () => accountPage(),
   privacy: () => privacy.page(),
@@ -11624,6 +11645,7 @@ function youRowMeta(sub) {
     }
     case 'taste': return tasteUi.summary();
     case 'waiting': return waitsUI.summary(); // Get it when it's out
+    case 'offline': return keep.summary(travelView.items);
     case 'liked': return st && (st.likes ? n1(st.likes, T('1 title'), T('{0} titles', st.likes)) : T('Nothing yet'));
     case 'friends': {
       const f = friendsUI.summary();
@@ -11678,7 +11700,7 @@ function renderYouRows() {
     const ids = pages.filter((id) => ROUTES[id].group === key);
     let body;
     if (key === 'watching') {
-      const tileIds = ids.filter((id) => id !== 'you/waiting'); // Waiting for: a row under the tiles (it has no number to show off)
+      const tileIds = ids.filter((id) => !['you/waiting', 'you/offline'].includes(id)); // these two: rows under the tiles (no number to show off)
       const tiles = tileIds.map((id) => youTile(id, id === 'you/ratings' ? T('Ratings') : label(id))); // short names: three fit side by side
       const rows = ids.filter((id) => !tileIds.includes(id)).map((id) => navRow({ label: label(id), meta: youRowMeta(ROUTES[id].sub), route: id, current: state.route === id,
         run: () => setView(id), lead: youIcon(YOU_ICONS[ROUTES[id].sub] || 'chevron') }));
@@ -11701,7 +11723,7 @@ function renderYouRows() {
   $('#you-rows').replaceChildren(h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean));
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
-const YOU_ICONS = { waiting: 'bell', history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
+const YOU_ICONS = { waiting: 'bell', offline: 'download', history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
   account: 'lock', privacy: 'eye-off', look: 'palette', 'history-cleanup': 'trash', watching: 'play', taste: 'magic', devices: 'tv', 'download-settings': 'volume', ideas: 'bulb' };
 const youIcon = (name) => h('span', { class: 'you-icon', 'aria-hidden': 'true' }, icon(name));
 // One of Your watching's tiles: its icon, how many there are, its name. The number waits for your profile ('·').
@@ -15756,7 +15778,6 @@ const PLACE_ACTIONS = {
   'manage-downloads': (opener) => openTransferDetails(null, opener),
   'channels': (opener) => liveView.openEditor(opener),
   'torrents': (opener) => findTorrents('', opener),
-  'phone-copies': (opener) => openTravelList(opener),
 };
 async function openPlace(p) {
   endSearch();

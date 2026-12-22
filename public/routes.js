@@ -38,6 +38,8 @@ export const ROUTES = {
   'you/liked': { view: 'you', tab: 'you', sub: 'liked', group: 'watching', label: 'Liked', allowed: (me) => Boolean(me) },
   // Get it when it's out (waits.js): what you wait for; owners see everyone's. Anyone Play can fetch for, and owners.
   'you/waiting': { view: 'you', tab: 'you', sub: 'waiting', group: 'watching', label: 'Waiting for', allowed: (me, s) => Boolean(me && (s?.admin || (s?.torrents && me.canDownload !== false))) },
+  // Download to phone: what's being made, saved and ready to watch without internet, on any device, for everyone.
+  'you/offline': { view: 'you', tab: 'you', sub: 'offline', group: 'watching', label: 'Offline downloads', allowed: (me) => Boolean(me) },
   'you/friends': { view: 'you', tab: 'you', sub: 'friends', group: 'people', label: 'Friends', allowed: social },
   'you/together': { view: 'you', tab: 'you', sub: 'together', group: 'people', label: 'Watch with someone', allowed: (me, s) => Boolean(me) && !liveOn(me, s) },
   'you/moments': { view: 'you', tab: 'you', sub: 'moments', group: 'people', label: 'Moments', allowed: (me) => Boolean(me) },

@@ -329,7 +329,7 @@
         el('h3', { textContent: sv ? 'Inte klara för flygplansläge' : 'Not ready offline' }),
         el('ul', {}, ...unfinished.map((v) => {
           const progress = v.size ? `${Math.min(99, Math.floor(100 * (v.have || 0) / v.size))}% · ` : '';
-          const hint = sv ? 'Anslut till internet och spara klart under Till din telefon.' : 'Reconnect and finish saving in For your phone.';
+          const hint = sv ? 'Anslut till internet och spara klart under Du → Offlinenedladdningar.' : 'Reconnect and finish saving under You → Offline downloads.';
           return el('li', { className: 'unfinished' }, el('span', {}, el('b', { textContent: v.title || '' }), el('small', { textContent: progress + hint })));
         })));
       $('kept-list').append(...[videoSec, partialSec, comicSec, bookSec].filter(Boolean));

@@ -14,7 +14,9 @@ const EN = {
   bar: (n) => (n === 1 ? 'No connection. 1 video is saved on this device.' : `No connection. ${n} videos are saved on this device.`),
   waitHint: 'The server downloads it first, which can take minutes or hours. You can close Lilin: with notifications on, you’ll hear when it’s ready. Then open Lilin on Wi-Fi so it can save. It’s on your phone once it says Watch.',
   file: 'For your phone’s own player or VLC. It won’t be in Lilin.',
-  list: 'Save in Lilin to watch it here in airplane mode. “As a file” is for your phone’s own player.',
+  list: 'Tap Save in Lilin to watch it in airplane mode, and keep Lilin open until it says Watch. “As a file” is for your phone’s own player.',
+  stay: 'Still saving. Keep Lilin open and the screen on until it says Watch.', stayList: 'Saving now. Keep Lilin open and the screen on until it says Watch. If you leave, it pauses: come back here and go on.',
+  nSaved: (n) => `${n} on this device`, nReady: (n) => `${n} ready to save`, none: 'Films and episodes for when you have no internet',
   season: (n) => `Save in Lilin · ${n} ${n === 1 ? 'episode' : 'episodes'}`,
   later: 'Will save in Lilin when ready', stop: 'Cancel offline save', queued: 'Waiting to save in Lilin', after: (t) => `Next up, after ${t}`, ahead: (n) => `Waiting its turn · ${n} before it`,
   title: 'Saved inside Lilin, so it plays in airplane mode.', beta: 'Beta',
@@ -39,7 +41,9 @@ const SV = {
   bar: (n) => (n === 1 ? 'Ingen anslutning. 1 video är sparad på enheten.' : `Ingen anslutning. ${n} videor är sparade på enheten.`),
   waitHint: 'Servern laddar ner den först, vilket kan ta minuter eller timmar. Du kan stänga Lilin: med aviseringar på får du veta när den är klar. Öppna sedan Lilin på wifi så att den kan sparas. Den finns på telefonen när det står Titta.',
   file: 'För telefonens egen spelare eller VLC. Den hamnar inte i Lilin.',
-  list: 'Spara i Lilin för att titta här i flygplansläge. ”Som en fil” är för telefonens egen spelare.',
+  list: 'Tryck på Spara i Lilin för att titta i flygplansläge, och ha Lilin öppet tills det står Titta. ”Som en fil” är för telefonens egen spelare.',
+  stay: 'Sparar fortfarande. Ha Lilin öppet och skärmen på tills det står Titta.', stayList: 'Sparar nu. Ha Lilin öppet och skärmen på tills det står Titta. Lämnar du Lilin pausas det: kom tillbaka hit och fortsätt.',
+  nSaved: (n) => `${n} på den här enheten`, nReady: (n) => `${n} ${n === 1 ? 'klar' : 'klara'} att spara`, none: 'Filmer och avsnitt för när du inte har internet',
   season: (n) => `Spara i Lilin · ${n} avsnitt`,
   later: 'Sparas i Lilin när kopian är klar', stop: 'Avbryt offlinesparandet', queued: 'Väntar på att sparas i Lilin', after: (t) => `Näst på tur, efter ${t}`, ahead: (n) => `Väntar på sin tur · ${n} före`,
   title: 'Sparas inne i Lilin, så den spelar i flygplansläge.', beta: 'Beta',
@@ -72,7 +76,7 @@ export async function hevcWorks(nav) {
   } catch { return false; }
 }
 
-export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost, me, redraw, languageName, onRequest = () => {}, env = window }) {
+export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost, me, redraw, languageName, onRequest = () => {}, onResume = () => {}, env = window }) {
   const L = () => (env.document.documentElement.lang === 'sv' ? SV : EN);
   const nav = env.navigator;
   const live = new Map(); // key -> { waiting, from, since }: being saved right now
@@ -283,7 +287,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     offered = true;
     const l = L(), one = offers.length === 1 && offers[0], begun = one && saved[one.key]?.have > 0;
     actionToast(!one ? l.offerMore(offers.length) : begun ? l.offerGo(one.title) : l.offer(one.title),
-      begun ? l.offerOn : l.offerSave, () => offers.forEach((item) => start(item)), 15000);
+      begun ? l.offerOn : l.offerSave, () => { offers.forEach((item) => start(item)); onResume(); }, 15000);
   }
   function forget(key) {
     if (!key) return;
@@ -366,7 +370,13 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   // Under the title: what this is for. Without the storage it needs (a private window), why there's only the file.
   const lead = () => (!on() ? '' : usable() ? h('p', { class: 'travel-lead' }, L().title, ' ', h('span', { class: 'travel-size-rec' }, L().beta)) : hint(L().unsupported));
   const words = () => L();
-  const listHint = () => (!usable() ? '' : iosTab() ? warn(L().iosTab) : hint(L().list));
+  const listHint = (items = []) => (!usable() ? '' : iosTab() ? warn(L().iosTab) : saving() ? warn(L().stayList) : hint(items.length && items.every((i) => all()[i.key]?.done) ? L().done : L().list));
+  const saving = () => live.size + queue.size > 0;
+  // The line under Offline downloads in You.
+  function summary(items) {
+    const l = L(), saved = all(), ready = usable() ? items.filter((i) => i.state === 'ready' && i.key && !saved[i.key]?.done).length : 0;
+    return saving() ? l.savingNow : [count() && l.nSaved(count()), ready && l.nReady(ready)].filter(Boolean).join(' · ') || l.none;
+  }
   const watchLink = (key) => h('a', { class: 'chip travel-get travel-save', href: `/kept.html#${key}` }, icon('play'), L().watchShort);
   const savingBar = (key, entry) => { const p = percent(entry); return bar(p, live.get(key).waiting ? L().waiting(p) : L().saving(p, timeLeft(key, entry)), key); };
   // Saved on this device while the server has no copy of it any more (they go after a week): watch it, or free the space.
@@ -385,5 +395,5 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   const iosTab = () => (/iPhone|iPad|iPod/.test(nav.userAgent || '') || (nav.maxTouchPoints > 1 && /Macintosh/.test(nav.userAgent || '')))
     && !nav.standalone && !env.matchMedia?.('(display-mode: standalone)').matches;
 
-  return { on, usable, quality, local, badge, choice, progressHint, lead, words, listHint, savedList, count, offlineLine, wanted, requestKey, start, remove, sync, row, request, waiting, forget, status };
+  return { on, usable, quality, local, badge, choice, progressHint, lead, words, listHint, savedList, count, offlineLine, wanted, requestKey, start, remove, sync, row, request, waiting, saving, summary, forget, status };
 }

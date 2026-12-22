@@ -6,7 +6,7 @@
 import { ROUTES, allowedRoute } from './routes.js';
 
 // Things a place can do instead of opening a route (handled by PLACE_ACTIONS in app.js).
-export const ACTIONS = ['whats-new', 'wrapped', 'pick', 'profile', 'manage-downloads', 'channels', 'torrents', 'phone-copies'];
+export const ACTIONS = ['whats-new', 'wrapped', 'pick', 'profile', 'manage-downloads', 'channels', 'torrents'];
 
 const syn = (en, sv) => ({ en, sv });
 
@@ -21,6 +21,7 @@ export const PLACES = [
   { id: 'history', route: 'you/history', syn: syn(['diary', 'watched', 'what i watched', 'recently watched', 'watch history'], ['historik', 'dagbok', 'sett', 'vad jag sett', 'tittarhistorik']) },
   { id: 'ratings', route: 'you/ratings', syn: syn(['reviews', 'my reviews', 'stars', 'my ratings'], ['betyg', 'recensioner', 'mina recensioner', 'stjärnor']) },
   { id: 'waiting', route: 'you/waiting', syn: syn(['get it when it’s out', 'not out yet', 'notify me', 'no seeders', 'nobody sharing', 'coming soon', 'waits'], ['hämta när den kommer ut', 'inte ute än', 'meddela mig', 'inga seeders', 'ingen delar', 'väntar på']) },
+  { id: 'offline', route: 'you/offline', syn: syn(['downloads', 'saved videos', 'copies on this phone', 'to phone', 'download to phone', 'watch offline', 'airplane mode', 'flight', 'no internet'], ['nedladdningar', 'sparade videor', 'kopior på den här telefonen', 'till telefonen', 'titta offline', 'flygplansläge', 'flyg', 'utan internet']) },
   { id: 'liked', route: 'you/liked', syn: syn(['likes', 'thumbs up', 'favourites', 'favorites'], ['gillat', 'gillade', 'tummen upp', 'favoriter']) },
   { id: 'activity', route: 'you/activity', syn: syn(['what happened', 'log', 'history of everyone'], ['aktivitet', 'logg', 'vad som hänt']) },
   { id: 'house-activity', route: 'house/activity', syn: syn(['what happened', 'log', 'history of everyone'], ['aktivitet', 'logg', 'vad som hänt']) },
@@ -59,7 +60,6 @@ export const PLACES = [
   { id: 'manage-downloads', action: 'manage-downloads', label: 'Manage downloads', who: (me, s) => Boolean(s?.admin), syn: syn(['server downloads', 'qbittorrent', 'transfers'], ['hantera nedladdningar', 'serverns nedladdningar']) },
   { id: 'channels', action: 'channels', label: 'Your channels', who: (me, s) => Boolean(s?.admin && s.liveTv !== false), syn: syn(['edit channels', 'seele tv channels'], ['dina kanaler', 'ändra kanaler']) },
   { id: 'torrents', action: 'torrents', label: 'Find torrents', who: (me, s) => Boolean(s?.admin && s.torrents && s.downloads), syn: syn(['torrent', 'search torrents'], ['sök torrents']) },
-  { id: 'phone-copies', action: 'phone-copies', label: 'Copies on this phone', who: (me) => Boolean(me), syn: syn(['offline', 'to phone', 'download to phone', 'watch offline'], ['offline', 'till telefonen', 'titta offline']) },
 ];
 
 export const placeLabel = (p) => p.label || ROUTES[p.route]?.label || p.id;
