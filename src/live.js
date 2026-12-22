@@ -13,7 +13,6 @@ const RULES = [
   [/^\/api\/watchlist(?:\/seen)?$/, 'watchlist', 'user'],
   [/^\/api\/waits(?:\/[a-f0-9]{10}\/cancel)?$/, 'waits', 'user'], // Get it when it's out (waits.js)
   [/^\/api\/travel(?:\/remove)?$/, 'travel', 'user'],
-  [/^\/api\/push\/(subscribe|unsubscribe)$/, 'push', 'user'], // the devices list in Settings
   [/^\/api\/social\/rate$/, 'social', 'all'],
   [/^\/api\/reviews(?:\/delete)?$/, 'reviews', 'all'], // reviews: someone wrote, edited or removed a review
   [/^\/api\/(me|admin\/users\/\d+)\/avatar$/, 'avatars', 'all'], // pictures show beside names everywhere

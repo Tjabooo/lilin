@@ -8,6 +8,11 @@
       "kind": "new",
       "title": "Get it when it’s out",
       "text": "When something can’t be downloaded yet, Lilin now says why straight away instead of a wait that never ends: it isn’t out yet (with the date), or it’s out but nobody is sharing it right now. Press “Get it when it’s out” and Lilin keeps looking for you, downloads it as soon as a good copy turns up and sends you a notification with a Play button. You’ll find everything you’re waiting for under You → Waiting for, where you can cancel any of it."
+    },
+    {
+      "kind": "improved",
+      "title": "Tidier notifications",
+      "text": "Notifications no longer say Lilin twice: the first line is now what actually happened. Under You → Devices and notifications, the Send a test button lines up with everything else and the page no longer flickers."
     }
   ]
 },

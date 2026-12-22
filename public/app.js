@@ -4163,7 +4163,7 @@ async function applyLive() {
   if (has('watchlist')) jobs.push(loadWatchlist());
   if (has('waits')) jobs.push(waitsUI.refresh()); // Get it when it's out: found it, it's here, cancelled elsewhere
   if (has('travel')) jobs.push(loadTravel());
-  if (has('push')) { pushView.loaded = false; if (settingsOpen() && !editingSettings()) jobs.push(loadPush().then(renderSettings)); }
+  if (has('push')) jobs.push(refreshPush());
   if (has('match')) pickUi.onLive(); // pick: Pick together
   if (has('pacts')) pactsUI.onLive(); // together: a pact partner answered, finished an episode or left a note
   if (has('invites')) { invite.forget(); invite.refresh('lilin'); if (state.view === 'you' && location.hash.includes('invite')) renderSettingsWhenStill(); } // asking to invite someone
@@ -12001,7 +12001,7 @@ function jellyfinRow() {
 }
 
 // ---------- notifications (notifications.js, sw.js; push.js on the server) ----------
-const pushView = { loaded: false, loading: null, publicKey: null, devices: [], deviceId: null, busy: false };
+const pushView = { loaded: false, loading: null, publicKey: null, devices: [], deviceId: null, busy: false, testedAt: 0 };
 async function loadPush() {
   pushView.loading ??= (async () => {
     try {
@@ -12018,6 +12018,15 @@ async function loadPush() {
     pushView.loaded = true; pushView.loading = null;
   })();
   return pushView.loading;
+}
+// Another device turned notifications on or off: only read the list again. Registering here (loadPush) would announce
+// a change itself, and the page would redraw in a loop.
+async function refreshPush() {
+  if (!pushView.loaded || !settingsOpen()) { pushView.loaded = false; return; }
+  const before = JSON.stringify([pushView.devices, pushView.deviceId]);
+  try { pushView.devices = (await api('/api/push')).devices; } catch { return; }
+  if (!pushView.devices.some((d) => d.id === pushView.deviceId)) pushView.deviceId = null;
+  if (JSON.stringify([pushView.devices, pushView.deviceId]) !== before) renderSettingsWhenStill();
 }
 // ---- the idea box (/api/ideas, src/ideas.js) ----
 // Everyone gets a little box in Settings to send the owner ideas, with their own ideas and the
@@ -12380,7 +12389,7 @@ function notificationSettings() {
       toggle(p.pushEpisode !== false, (v) => saveMe({ pushEpisode: v }), T('Notify about new episodes'))));
     if (state.status?.manga) out.push(settingsRow(T('New chapters'), T('When a comic you follow gets a new chapter.'), // reading: chapter alerts (reading.js)
       toggle(p.pushChapter !== false, (v) => saveMe({ pushChapter: v }), T('Notify about new chapters'))));
-    if (!state.me?.restricted) out.push(settingsRow(T('Watch Together invites'), // friends: Restrict: nobody can invite them T('When someone asks you to join their room. Off: nobody can invite you this way.'),
+    if (!state.me?.restricted) out.push(settingsRow(T('Watch Together invites'), T('When someone asks you to join their room. Off: nobody can invite you this way.'), // friends: Restrict: nobody can invite them
       toggle(p.pushWatch !== false, (v) => saveMe({ pushWatch: v }), T('Notify about Watch Together invites'))));
     out.push(settingsRow(T('Lilin updates'), T('When Lilin gets something new.'),
       toggle(p.pushUpdate !== false, (v) => saveMe({ pushUpdate: v }), T('Notify about Lilin updates'))));
@@ -12398,16 +12407,25 @@ function notificationSettings() {
       toggle(p.pushIdea !== false, (v) => saveMe({ pushIdea: v }), T('Notify about new ideas'))));
     if (state.me?.isOwner) out.push(settingsRow(T('Agents'), T('When a script or AI agent on your home machines asks for your attention.'),
       toggle(p.pushAgent !== false, (v) => saveMe({ pushAgent: v }), T('Notify when an agent needs you'))));
+    // One test every ten seconds; the wait lives in pushView so a redraw of the page doesn't undo it.
     const test = h('button', { class: 'chip', type: 'button' }, T('Send a test'));
+    const testWait = () => {
+      const left = pushView.testedAt + 10000 - Date.now();
+      test.disabled = left > 0;
+      if (left > 0) setTimeout(testWait, left);
+    };
+    testWait();
     test.addEventListener('click', async () => {
-      test.disabled = true;
+      pushView.testedAt = Date.now();
+      testWait();
       try {
         const r = await api('/api/push/test', jsonPost({}));
         pushView.devices = r.devices;
         toast(r.sent ? T('Sent to {0}', plural(r.sent, 'device')) : T('No device accepted it. Turn notifications off and on again on that device.'));
       } catch (err) { toast(err.message); }
-      setTimeout(() => { test.disabled = false; }, 10000);
     });
+    const testRow = settingsRow(T('Test notification'), T('See what one looks like on your devices.'), test);
+    testRow.classList.add('push-test');
     out.push(h('ul', { class: 'rows push-devices', 'aria-label': T('Devices with notifications') }, pushView.devices.map((d) => {
       const remove = h('button', { class: 'chip', type: 'button', 'aria-label': T('Stop notifications on {0}', d.label) }, T('Remove'));
       remove.addEventListener('click', async () => {
@@ -12423,7 +12441,7 @@ function notificationSettings() {
           h('div', { class: 'row-title' }, d.label, d.id === pushView.deviceId && h('span', { class: 'tag' }, T('This device'))),
           h('div', { class: 'row-meta' }, h('span', {}, T('Added {0}', fmtAgo(d.createdAt))))),
         remove);
-    })), h('div', { class: 'set-row push-test' }, test));
+    })), testRow);
   }
   return out;
 }

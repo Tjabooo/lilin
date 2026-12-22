@@ -3699,7 +3699,9 @@ button.st-col:hover .st-stack { filter: brightness(1.12); }
 .push-devices { margin: 4px 0 6px; }
 .push-devices .row { align-items: center; }
 .push-devices .row .chip { flex: none; }
-.set-row.push-test { justify-content: flex-end; background: none; padding: 0 0 4px; }
+/* the button stays beside its text, also on narrow phones */
+.set-row.push-test { flex-wrap: nowrap; }
+.push-test .set-text { flex: 1 1 0; }
 /* ---------- Social: thumbs, Popular on Lilin, watch parties, room chat, Wrapped ---------- */
 .rate-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 14px; min-height: 40px; }
 .thumb {

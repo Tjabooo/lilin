@@ -1759,6 +1759,8 @@ export default {
   "Lilin updates": "Uppdateringar av Lilin",
   "Notify about Lilin updates": "Avisera om uppdateringar av Lilin",
   "Send a test": "Skicka ett test",
+  "Test notification": "Testavisering",
+  "See what one looks like on your devices.": "Se hur en avisering ser ut på dina enheter.",
   "device": "enhet",
   "devices": "enheter",
   "Sent to {0}": "Skickat till {0}",

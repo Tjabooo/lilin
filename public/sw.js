@@ -113,8 +113,9 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data?.text() || '' }; }
   const url = typeof data.url === 'string' && /^\/(?!\/)/.test(data.url) ? data.url : '/';
-  event.waitUntil(self.registration.showNotification(data.title || 'Lilin', {
-    body: data.body || '',
+  // The phone already writes the app's name on it: without a title the text moves up instead of saying Lilin twice.
+  event.waitUntil(self.registration.showNotification(data.title || data.body || 'Lilin', {
+    body: data.title ? data.body || '' : '',
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),
     icon: '/icon-192.png',

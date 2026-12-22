@@ -249,7 +249,7 @@ test('after two months of nobody sharing it, Lilin stops and says so once', asyn
   const d = deps(c, { release: async () => ({ out: true, date: '2026-09-01' }) });
   await runWaits(store, d);
   assert.equal(w.state, 'gave-up');
-  assert.match(d.calls.notify[0][1].title, /stopped looking/);
+  assert.match(d.calls.notify[0][1].title, /stopped looking/i);
 });
 
 test('cancel: your own, or anyone’s for an owner', () => {

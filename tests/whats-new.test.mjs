@@ -181,11 +181,11 @@ test('an update file still being written is not pushed yet', () => {
   initWhatsNew(null);
 });
 
-test('one update: its title plus a short summary and "Tap to read more"', () => {
+test('one update: its title plus a short summary, without repeating the app name', () => {
   const list = parseEntries([entry('u1', '2026-11-10', [{ title: 'Faster starts', text: 'Videos start in a second. Even on phones.' }], 'Quicker playback')]);
   const msg = pushFor(user(), ['u1'], { tr: trEn, list });
-  assert.equal(msg.title, 'Lilin update: Quicker playback');
-  assert.equal(msg.body, 'Videos start in a second. Tap to read more.');
+  assert.equal(msg.title, 'What’s new: Quicker playback');
+  assert.equal(msg.body, 'Videos start in a second.');
   assert.equal(msg.url, '/?update=u1');
   assert.equal(msg.tag, 'lilin-update');
 });
@@ -195,14 +195,14 @@ test('several items or updates are summed up by their headlines, and long ones a
     entry('u2', '2026-11-10', [{ title: 'One', text: 'x.' }, { title: 'Two', text: 'y.' }], 'Two things'),
     entry('u1', '2026-11-09', [{ title: 'A', text: 'z.' }], 'Earlier'),
   ]);
-  assert.equal(pushFor(user(), ['u2'], { tr: trEn, list }).body, 'One · Two Tap to read more.');
+  assert.equal(pushFor(user(), ['u2'], { tr: trEn, list }).body, 'One · Two');
   const both = pushFor(user(), ['u2', 'u1'], { tr: trEn, list });
-  assert.equal(both.title, '2 Lilin updates');
-  assert.equal(both.body, 'Two things · Earlier Tap to read more.');
+  assert.equal(both.title, '2 new updates');
+  assert.equal(both.body, 'Two things · Earlier');
   assert.equal(both.url, '/?update=u2');
   const long = parseEntries([entry('l', '2026-11-10', [{ title: 'L', text: `${'word '.repeat(100)}end.` }])]);
   const body = pushFor(user(), ['l'], { tr: trEn, list: long }).body;
-  assert.ok(body.length <= 300 && /… Tap to read more\.$/.test(body), body);
+  assert.ok(body.length <= 220 && /…$/.test(body), body);
 });
 
 test('nobody hears about an update they already saw or can not read', () => {

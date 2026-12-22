@@ -138,7 +138,8 @@ export function buildId(files) {
 
 // ---------- Update notifications ----------
 // Every new update is also sent once as a notification (push kind "update", Settings → Notifications →
-// Lilin updates): a quick summary plus "Tap to read more", which opens the notes (?update=<id>).
+// Lilin updates): a quick summary; tapping it opens the notes (?update=<id>). Phones write "from Lilin" on it themselves,
+// so neither line repeats the name.
 // Which updates have gone out is kept in DATA_DIR/.lilin-update-pushes.json, so a restart never
 // sends one twice. Only updates dated today or yesterday go out: older notes added late stay quiet.
 
@@ -171,21 +172,19 @@ export function pushFor(user, ids, { tr, list = entries() } = {}) {
   const unseen = new Set(unseenFor(user, list).map((e) => e.id));
   const mine = visible(announced(list), user).filter((e) => wanted.has(e.id) && unseen.has(e.id));
   if (!mine.length) return null;
-  const more = tr('Tap to read more.');
-  const room = 300 - more.length - 1;
   let title, summary;
   if (mine.length === 1) {
     const [e] = mine;
-    title = e.title ? tr('Lilin update: {0}', e.title) : tr('New in Lilin');
+    title = e.title ? tr('What’s new: {0}', e.title) : tr('What’s new');
     // One item: its first sentence says it best. Several: their headlines.
     summary = e.items.length === 1
       ? firstSentence(e.items[0].text) || e.items[0].title
       : e.items.map((i) => i.title || firstSentence(i.text)).filter(Boolean).join(' · ');
   } else {
-    title = tr('{0} Lilin updates', mine.length);
+    title = tr('{0} new updates', mine.length);
     summary = mine.map((e) => e.title || e.items[0].title || firstSentence(e.items[0].text)).filter(Boolean).join(' · ');
   }
-  return { title, body: `${clip(summary, Math.min(room, 220))} ${more}`.trim(), url: `/?update=${encodeURIComponent(mine[0].id)}`, tag: 'lilin-update' };
+  return { title, body: clip(summary, 220), url: `/?update=${encodeURIComponent(mine[0].id)}`, tag: 'lilin-update' };
 }
 
 function firstSentence(text) {

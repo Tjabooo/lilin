@@ -67,11 +67,26 @@ test('devices turn notifications on and off, get a test, and only room members c
     assert.deepEqual(on.devices.map((d) => d.label), ['Chrome on Android']);
     assert.equal((await request('/api/push', undefined, 'owner@push.test')).devices.length, 0, 'devices are per person');
 
+    // Open pages register themselves again whenever Settings opens: that announces nothing (it used to redraw them in a loop).
+    const events = []; const stop = new AbortController();
+    const stream = await fetch(`http://127.0.0.1:${port}/api/events?tab=t`, { headers: { 'cf-access-authenticated-user-email': 'member@push.test' }, signal: stop.signal });
+    (async () => { for await (const chunk of stream.body) events.push(Buffer.from(chunk).toString()); })().catch(() => {});
+    const announced = async () => { await new Promise((r) => setTimeout(r, 500)); return events.splice(0).join('').split('"push"').length - 1; };
+    await announced();
+    await request('/api/push/subscribe', { subscription: sub(phone, 'phone') });
+    assert.equal(await announced(), 0, 'the same device again is no change');
+    const tablet = await request('/api/push/subscribe', { subscription: sub(browser(), 'tablet'), label: 'Tablet' });
+    assert.equal(await announced(), 1, 'a new device is');
+    await request('/api/push/unsubscribe', { id: tablet.id });
+    assert.equal(await announced(), 1, 'so is one that is gone');
+    stop.abort();
+
     const sent = await request('/api/push/test', {});
     assert.equal(sent.sent, 1);
     const [msg] = (await fs.readFile(inbox, 'utf8')).trim().split('\n').map((l) => JSON.parse(l));
     assert.equal(msg.headers['Content-Encoding'], 'aes128gcm');
     assert.equal(JSON.parse(decrypt(Buffer.from(msg.body, 'base64'), phone)).kind, 'test');
+    assert.equal(JSON.parse(decrypt(Buffer.from(msg.body, 'base64'), phone)).title, 'Notifications work', 'the phone adds the app name itself');
     await request('/api/push/test', {}, undefined, 429); // one test every few seconds
 
     // Each kind can be switched off in the person's settings.

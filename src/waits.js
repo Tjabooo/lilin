@@ -305,7 +305,7 @@ export async function runWaits(store, deps) {
       const out = releaseAt(next);
       const looking = now - Math.max(w.created, out ?? 0);
       if (next.reason !== 'not-out' && looking > GIVE_UP_DAYS * DAY) {
-        deps.notify?.(w, { title: `Lilin stopped looking for ${label(w)}`, body: `Nobody has shared a good copy in ${GIVE_UP_DAYS} days. Press Play on it any time to look again.`, url: '/#you/waiting' });
+        deps.notify?.(w, { title: `Stopped looking for ${label(w)}`, body: `Nobody has shared a good copy in ${GIVE_UP_DAYS} days. Press Play on it any time to look again.`, url: '/#you/waiting' });
         return { ...next, state: 'gave-up', gaveUpAt: now };
       }
       return { ...next, state: 'waiting', checkAt: nextCheckAt(next, now) };

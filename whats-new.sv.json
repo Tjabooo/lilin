@@ -5405,6 +5405,10 @@
       "Get it when it’s out": {
         "title": "Hämta den när den kommer",
         "text": "När något inte går att ladda ner än säger Lilin nu direkt varför, i stället för en väntan som aldrig tar slut: den har inte kommit ut än (med datum), eller den är ute men ingen delar den just nu. Tryck på ”Hämta den när den kommer” så fortsätter Lilin leta åt dig, laddar ner den så fort en bra kopia dyker upp och skickar en notis med en Spela-knapp. Allt du väntar på hittar du under Du → Väntar på, där du kan avbryta vad som helst."
+      },
+      "Tidier notifications": {
+        "title": "Snyggare aviseringar",
+        "text": "Aviseringarna skriver inte Lilin två gånger längre: första raden säger nu vad som faktiskt har hänt. Under Du → Enheter och aviseringar ligger knappen Skicka ett test i linje med resten, och sidan flimrar inte längre."
       }
     }
   },

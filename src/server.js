@@ -6268,19 +6268,22 @@ async function handleApi(req, res, url) {
   if (p === '/api/push') return sendJson(res, 200, { publicKey: push.publicKey(), devices: push.devices(user.id) });
   if (p === '/api/push/subscribe' && req.method === 'POST') {
     const body = await readJson(req);
+    const before = JSON.stringify(push.devices(user.id));
     const id = push.subscribe(user.id, body.subscription, body.label, String(body.replaces || ''));
+    // Pages register themselves again whenever Settings opens: only a real change is announced, or they'd redraw in a loop.
+    if (JSON.stringify(push.devices(user.id)) !== before) live.publish('push', { audience: 'user', userId: user.id });
     return sendJson(res, 200, { id, devices: push.devices(user.id) });
   }
   if (p === '/api/push/unsubscribe' && req.method === 'POST') {
     const body = await readJson(req);
-    push.unsubscribe(user.id, { endpoint: String(body.endpoint || ''), id: String(body.id || '') });
+    if (push.unsubscribe(user.id, { endpoint: String(body.endpoint || ''), id: String(body.id || '') })) live.publish('push', { audience: 'user', userId: user.id });
     return sendJson(res, 200, { devices: push.devices(user.id) });
   }
   if (p === '/api/push/test' && req.method === 'POST') {
     if (!push.hasDevice(user.id)) throw new HttpError(400, 'Turn notifications on for this device first.');
     if (Date.now() - (pushTestsSent.get(user.id) || 0) < 10000) throw new HttpError(429, 'Wait a few seconds before sending another test.');
     pushTestsSent.set(user.id, Date.now());
-    const sent = await notify([user.id], 'test', { title: 'Lilin', body: 'Notifications work. You’ll hear when downloads are ready, new episodes arrive and someone invites you to watch.', url: '/#settings', tag: 'test' });
+    const sent = await notify([user.id], 'test', { title: 'Notifications work', body: 'You’ll hear when downloads are ready, new episodes arrive and someone invites you to watch.', url: '/#settings', tag: 'test' });
     return sendJson(res, 200, { sent, devices: push.devices(user.id) });
   }
 
@@ -7059,7 +7062,7 @@ async function handleApi(req, res, url) {
       activity.record(req, 'idea', reportLine.slice(0, 80));
       const owner = accounts.ownerUser();
       if (owner && owner.id !== user.id) {
-        notify([owner.id], 'idea', { title: subsReport ? `${idea.name || 'Someone'} reported a subtitle problem` : playReport ? `${idea.name || 'Someone'} couldn’t play ${idea.about?.title || 'something'}` : `${idea.name || 'Someone'} has an idea for Lilin`, body: reportLine.slice(0, 160), url: '/?ideas=1#settings', tag: `idea-${idea.id}` });
+        notify([owner.id], 'idea', { title: subsReport ? `${idea.name || 'Someone'} reported a subtitle problem` : playReport ? `${idea.name || 'Someone'} couldn’t play ${idea.about?.title || 'something'}` : `${idea.name || 'Someone'} has an idea`, body: reportLine.slice(0, 160), url: '/?ideas=1#settings', tag: `idea-${idea.id}` });
       }
       return sendJson(res, 200, { idea, mine: ideas.mine(user.id) });
     }
@@ -7459,7 +7462,7 @@ async function handleApi(req, res, url) {
             told.add(answered);
             notify([answered], 'comment', { title: `${user.name || 'Someone'} replied to your comment`, body: said, url: link, tag: `comment-${comment.parent}` });
           }
-          if (!told.has(target.id)) notify([target.id], 'comment', { title: `${user.name || 'Someone'} commented on your Lilin profile`, body: said, url: link, tag: `comment-${target.id}` });
+          if (!told.has(target.id)) notify([target.id], 'comment', { title: `${user.name || 'Someone'} commented on your profile`, body: said, url: link, tag: `comment-${target.id}` });
           delete comment.replyingTo;
           return sendJson(res, 200, { comment, ...profileComments.list(user, target.id) });
         }
@@ -7560,9 +7563,9 @@ async function handleApi(req, res, url) {
       catch (e) { throw new HttpError(e.status || 500, e.message); }
       if (m[1] === 'remove') pactApi.unfriended(user.id, id); // together: what the two watched together ends with the friendship
       if (r.notify && r.state === 'sent') {
-        notify([id], 'friend', { title: `${user.name || 'Someone'} wants to be friends on Lilin`, body: 'Tap to answer.', url: '/?friends=1#settings', tag: `friend-${user.id}` });
+        notify([id], 'friend', { title: `${user.name || 'Someone'} wants to be friends`, body: 'Tap to answer.', url: '/?friends=1#settings', tag: `friend-${user.id}` });
       } else if (r.notify && r.state === 'friend') {
-        notify([id], 'friend', { title: `${user.name || 'Someone'} is your friend on Lilin now`, body: 'You can share moments with each other.', url: '/?friends=1#settings', tag: `friend-${user.id}` });
+        notify([id], 'friend', { title: `${user.name || 'Someone'} is your friend now`, body: 'You can share moments with each other.', url: '/?friends=1#settings', tag: `friend-${user.id}` });
       }
       live.publish('friends', { audience: 'user', userId: id });
       return sendJson(res, 200, { ...r, ...friends.view(user) });
