@@ -110,7 +110,7 @@
     {
       "kind": "fix",
       "title": "Finish saving a video for offline viewing",
-      "text": "Pick a size (480p, 720p or 1080p) and tap the one Save in Lilin button. It works for a whole season or a video still downloading too. Keep Lilin open while it saves. If you leave, go to For your phone and tap Save in Lilin again. Wait for Watch before going offline. New copies also wait for their subtitles before they’re made. “Save it as a file instead” is for your phone’s own player."
+      "text": "Pick a size (480p, 720p or 1080p) and tap the one Save in Lilin button. It works for a whole season or a video still downloading too. Keep Lilin open while it saves. Videos save one at a time, and the ones waiting now say what they’re behind. If you leave, go to For your phone and tap Save in Lilin again. Wait for Watch before going offline. New copies also wait for their subtitles before they’re made. “Save it as a file instead” is for your phone’s own player."
     },
     {
       "kind": "fix",

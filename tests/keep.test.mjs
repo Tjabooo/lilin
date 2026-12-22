@@ -222,6 +222,16 @@ test('every phone size can be saved, including a queued copy from a season', asy
   }
 });
 
+test('a video waiting its turn says what it is behind', async () => {
+  const p = phone(), [a, b, c] = ['a', 'b', 'c'].map((x, i) => ({ ...ready, key: x.repeat(24), title: ['Superbad', 'Candy', 'Orange'][i] }));
+  for (const item of [a, b, c]) p.keep.request(item);
+  await tick();
+  assert.equal(p.keep.status(a), 'Saving in Lilin');
+  assert.equal(p.keep.status(b), 'Next up, after Superbad');
+  assert.equal(p.keep.status(c), 'Waiting its turn · 2 before it');
+  assert.match(p.keep.choice({ item: b, height: 720 }).text, /Next up, after Superbad/);
+});
+
 test('a reservation follows its own file through renaming, reload and cancellation', async () => {
   const wait = { kind: 'wait', id: 'one', title: 'Same title', state: 'waiting', quality: 'small', fromWait: { id: 'one', at: 20 } };
   const wrong = { ...ready, title: wait.title, quality: 'small', fromWait: { id: 'two', at: 20 } };

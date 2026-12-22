@@ -16,7 +16,7 @@ const EN = {
   file: 'For your phone’s own player or VLC. It won’t be in Lilin.',
   list: 'Save in Lilin to watch it here in airplane mode. “As a file” is for your phone’s own player.',
   season: (n) => `Save in Lilin · ${n} ${n === 1 ? 'episode' : 'episodes'}`,
-  later: 'Will save in Lilin when ready', stop: 'Cancel offline save', queued: 'Waiting to save in Lilin',
+  later: 'Will save in Lilin when ready', stop: 'Cancel offline save', queued: 'Waiting to save in Lilin', after: (t) => `Next up, after ${t}`, ahead: (n) => `Waiting its turn · ${n} before it`,
   title: 'Saved inside Lilin, so it plays in airplane mode.', beta: 'Beta',
   makeHint: 'The server makes your copy first, then it saves by itself. Keep Lilin open until it says Watch.',
   makingHint: 'Keep Lilin open and it saves by itself when the copy is made. If you close it, open Lilin again later and tap Save.',
@@ -41,7 +41,7 @@ const SV = {
   file: 'För telefonens egen spelare eller VLC. Den hamnar inte i Lilin.',
   list: 'Spara i Lilin för att titta här i flygplansläge. ”Som en fil” är för telefonens egen spelare.',
   season: (n) => `Spara i Lilin · ${n} avsnitt`,
-  later: 'Sparas i Lilin när kopian är klar', stop: 'Avbryt offlinesparandet', queued: 'Väntar på att sparas i Lilin',
+  later: 'Sparas i Lilin när kopian är klar', stop: 'Avbryt offlinesparandet', queued: 'Väntar på att sparas i Lilin', after: (t) => `Näst på tur, efter ${t}`, ahead: (n) => `Väntar på sin tur · ${n} före`,
   title: 'Sparas inne i Lilin, så den spelar i flygplansläge.', beta: 'Beta',
   makeHint: 'Servern gör din kopia först, sedan sparas den av sig själv. Ha Lilin öppet tills det står Titta.',
   makingHint: 'Ha Lilin öppet så sparas den av sig själv när kopian är klar. Stänger du Lilin öppnar du det igen senare och trycker på Spara.',
@@ -303,9 +303,14 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   const waiting = () => asked.size > 0;
   // Asked for on this device, in this visit or an earlier one, and not saved yet.
   const wanted = (item) => { const key = requestKey(item); return Boolean(key) && (asked.has(key) || Boolean(pending()[key])); };
+  // Ready, but one video is saved at a time: say which one it's behind, or how many.
+  function turn(key) {
+    const ahead = live.size + [...queue.keys()].indexOf(key), title = all()[live.keys().next().value]?.title;
+    return ahead > 1 ? L().ahead(ahead) : live.size && title ? L().after(title) : L().queued;
+  }
   const status = (item) => {
     if (!on() || item.state === 'failed') return '';
-    if (asked.has(requestKey(item))) return queue.has(item.key) ? L().queued : L().later;
+    if (asked.has(requestKey(item))) return queue.has(item.key) ? turn(item.key) : L().later;
     const entry = all()[item.key];
     return entry?.done ? L().savedTitle : live.has(item.key) ? L().savingNow : '';
   };
@@ -350,7 +355,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     if (['making', 'queued', 'waiting'].includes(item?.state)) {
       return asked.has(key) ? safari || '' : box(primary('download', l.whenReady, () => { request(item, options); redraw(); }), safari);
     }
-    if (queue.has(key)) return box(bar(0, l.queued), quiet(l.stop, () => { forget(key); redraw(); }), hint(l.saveHint));
+    if (queue.has(key)) return box(bar(0, turn(key)), quiet(l.stop, () => { forget(key); redraw(); }), hint(l.saveHint));
     const ready = item?.state === 'ready' && item.key;
     const label = ready && entry?.have ? l.goShort(percent(entry)) : count ? l.season(count) : `${l.saveShort} · ${height}p`;
     return box(primary('download', label, (e) => { e.currentTarget.disabled = true; if (ready) start(item, options); else make(); }),

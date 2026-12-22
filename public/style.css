@@ -3915,7 +3915,7 @@ html.wrapped-on { overflow: hidden; }
   background: var(--surface-2); border: 1px solid var(--hairline); border-radius: var(--r-md);
 }
 .travel-progress > i { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--bulb) 38%, transparent); transition: width .8s var(--ease-out); }
-.travel-progress > span { position: relative; }
+.travel-progress > span { position: relative; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; }
 /* in line: a slow sweep instead of a bar */
 .travel-progress.is-waiting { color: var(--text-2); }
 .travel-progress.is-waiting::before {
