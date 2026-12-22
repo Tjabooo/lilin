@@ -14,6 +14,16 @@
       "kind": "new",
       "title": "The TV app updates itself",
       "text": "You no longer have to close Lilin on the TV to get the newest version. It updates while nobody is using it, never during a video. To get it right away, open Settings under Who’s watching? and choose Check for updates. Close and reopen Lilin on the TV one last time to get this."
+    },
+    {
+      "kind": "improved",
+      "title": "Smoother TV app",
+      "text": "Moving around in the TV app now takes about half as much work for the TV, which matters most on small ones like the Fire TV Stick. If the connection drops for a moment while a page loads, Lilin tries again by itself instead of loading forever."
+    },
+    {
+      "kind": "fix",
+      "title": "Videos start properly on Android TV and Fire TV",
+      "text": "Lilin could think your connection was slow when it wasn’t, switch to a lighter stream and then start the video over. Now it opens the right one straight away and stays on it."
     }
   ]
 },
