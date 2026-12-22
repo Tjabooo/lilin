@@ -5515,6 +5515,10 @@
       "Next episode is back after Play now": {
         "title": "Nästa avsnitt är tillbaka efter Spela nu",
         "text": "Om du startade ett avsnitt med Spela nu kunde Nästa avsnitt saknas i slutet fast nästa var klart. Nu visas det som vanligt."
+      },
+      "Episodes with nothing in them": {
+        "title": "Avsnitt utan innehåll",
+        "text": "Ibland lämnade en säsongsnedladdning kvar ett tomt skal av nästa avsnitt, och Lilin lade det i biblioteket som om det var helt: en minut bild, sedan ingenting. Nu kontrollerar Lilin att videon verkligen finns där."
       }
     }
   },

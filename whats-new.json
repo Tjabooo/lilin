@@ -152,6 +152,11 @@
       "kind": "fix",
       "title": "Next episode is back after Play now",
       "text": "If you started an episode with Play now, Next episode could be missing at the end even though the next one was ready. Now it shows up as usual."
+    },
+    {
+      "kind": "fix",
+      "title": "Episodes with nothing in them",
+      "text": "Now and then a season download left an empty shell of the next episode behind, and Lilin put it in the library as if it were whole: a minute of picture, then nothing. Lilin now checks that the video is really there."
     }
   ]
 },

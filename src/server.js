@@ -181,6 +181,7 @@ import { APP_DIR, DATA_DIR, CACHE_DIR, PUBLIC_DIR, dataDirProblem, ensureDataDir
 import * as preview from './preview.js';
 import { pickBackdrop } from './backdrop.js';
 import { createComingSoon } from './coming-soon.js'; // comingsoon: Discover's Coming soon row and page
+import { isHollow } from './hollow.js'; // a switched-off episode's file with hardly any data in it
 import { KeepAhead, WATCHING_DAYS } from './keep-ahead.js'; // the next episodes of what someone watches, until they're here
 import { createNewEpisodes } from './new-episodes.js'; // New episodes this week: shows that just aired one
 import { writeStateFile } from './state-file.js';
@@ -9849,6 +9850,13 @@ async function skippedLeftovers(t) {
       // the pack. A move (scratch drive and back) gives it a new mtime; Rick and Morty S03E01 was deleted that way
       // on 2026-12-16 when the pack was added again for E05 and E06.
       if (isVideo(p) && addedMs && accounts.inLibraryBefore(accounts.mediaKey(p), addedMs - 60_000)) {
+        // The library's entry can be older than the file: the episode went (or is an MP4 now) and this is a hollow
+        // scrap in its place (hollow.js). Only the scrap goes: a good MP4 copy and its subtitles beside it stay.
+        if (isHollow(st)) {
+          console.log(`[downloads] removing ${path.basename(p)}: hardly any of it was ever downloaded`);
+          out.push(p);
+          continue;
+        }
         console.log(`[downloads] kept ${path.basename(p)}: it's in a library from an earlier download, not this download's leftover`);
         continue;
       }

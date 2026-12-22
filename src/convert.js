@@ -1,5 +1,6 @@
 // Background converter. Creates MP4 copies of containers Apple devices can't play (MKV, AVI, WebM, ...).
 // Streams are copied where possible; video is re-encoded (NVENC, falling back to x264) only when required.
+import { isHollow } from './hollow.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -1061,6 +1062,8 @@ async function convert(job, slot) {
   const name = path.basename(file);
   const output = job.h264 ? h264Path(file) : job.fix ? fixPath(file) : twinPath(file);
   if (!output) throw new Error('No place to save the fixed copy.');
+  // Mostly holes (hollow.js): ffmpeg can make a full-length copy of it with hardly any picture, and the length check passes.
+  if (isHollow(fs.statSync(file, { throwIfNoEntry: false }))) throw new Error('most of the video is missing from the file (its download never finished)');
   if (job.fix) fs.mkdirSync(path.dirname(output), { recursive: true });
   const localTmp = job.fix
     ? output.replace(/\.mp4$/, `${TMP_TAG}.mp4`)
