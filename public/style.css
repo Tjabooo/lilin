@@ -468,7 +468,7 @@ body:not(.searching) .search-cancel { display: none; }
 /* A page's own filter (Library, Activity, Machines, Game clips, Notes): a funnel, not the search magnifier */
 .filter-field { position: relative; display: flex; align-items: center; flex: 0 1 240px; min-width: 150px; }
 .filter-field svg { position: absolute; left: 12px; width: 16px; height: 16px; color: var(--text-2); pointer-events: none; }
-.filter-field input { width: 100%; height: 38px; padding: 0 12px 0 36px; font-size: 16px; color: var(--text); background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: 999px; -webkit-appearance: none; appearance: none; }
+.filter-field input { width: 100%; height: 38px; padding: 0 12px 0 36px; font-size: 16px; color: var(--text); background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: var(--r-pill, 999px); -webkit-appearance: none; appearance: none; }
 .filter-field input:focus { outline: none; border-color: var(--bulb); }
 
 @media (max-width: 599px) { .news-btn .news-label { display: none !important; } .news-btn { padding: 0 11px; } }
@@ -2820,7 +2820,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 /* ---------- Text fields in settings (a note, a password, a TV code) ---------- */
 .invite-note {
   flex: 1; min-width: 0; font: inherit; color: var(--text);
-  background: var(--surface-2); border: 1px solid var(--hairline-2); border-radius: 999px; padding: 0 16px;
+  background: var(--surface-2); border: 1px solid var(--hairline-2); border-radius: var(--r-pill, 999px); padding: 0 16px;
 }
 .invite-note:focus { outline: 2px solid var(--bulb); border-color: transparent; }
 
