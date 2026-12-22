@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import { showKey } from './shows.js';
 import { sameShow, episodesIn, episodeQueries, seasonSet } from './season.js';
-import { pickBest, swarmOf, pickEpisode, choose, preferUhdAhead, fitsUhdAhead, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
+import { pickBest, swarmOf, pickEpisode, choose, preferUhdAhead, fitsUhdAhead, fitsSharpWatch, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
 import { seasonPacks, packQueries, episodeQueriesAnime } from './anime.js';
 
 const jobs = new Map();          // id -> job
@@ -844,10 +844,18 @@ export const packFirst = (one, pack, lang = '') => Boolean(pack) && (!one || (fo
   || (sdSingle(one) && hdPack(pack) && pack.seeders >= MIN_SEEDERS)
   || (one.seeders < SINGLE_HEALTHY && pack.seeders >= Math.max(SINGLE_HEALTHY, one.seeders * PACK_LEAD)));
 
-// A healthy HD single shouldn't hide a healthy 4K season pack from a 4K viewer.
+// A healthy HD single shouldn't hide a healthy 4K season pack from a viewer whose screen shows more than 1080p: not for
+// the next episodes (preferUhdAhead), and not for the one they just pressed Play on (sharpWatch, 1440p packs too), as
+// long as the pack's swarm can feed it while it plays. (2026-12-22, a 2880x1800 laptop: Game of Thrones S01E01 came as a
+// 6 Mbit/s 1080p single with 38 seeders, and E02-04 a minute later from the season's 27 Mbit/s 4K pack with 69.)
+// Anime keeps its own order: its 4K is mostly upscales.
+const sharpWatch = (want) => Boolean(want.cold) && want.screen === 'uhd' && want.profile === 'best' && !want.anime
+  && (!want.quality || ['all', '1440p', '2160p'].includes(want.quality));
+const isSharp = (r) => ['1440p', '2160p'].includes(r?.quality);
 const singleEnough = (one, want) => one && one.seeders >= SINGLE_HEALTHY && !foreignSubs(one.name, want.audioLang)
-  && !sdSingle(one) && (!preferUhdAhead(want) || one.quality === '2160p');
+  && !sdSingle(one) && (sharpWatch(want) ? isSharp(one) : !preferUhdAhead(want) || one.quality === '2160p');
 const preferPack = (one, pack, want) => {
+  if (sharpWatch(want) && one && !isSharp(one) && fitsSharpWatch(pack, want, 'pack')) return true;
   if (preferUhdAhead(want) && one && pack && one.quality !== pack.quality) {
     if (fitsUhdAhead(pack, want, 'pack')) return true;
     if (fitsUhdAhead(one, want, 'episode')) return false;

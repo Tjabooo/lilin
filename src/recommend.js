@@ -475,6 +475,10 @@ export const preferUhdAhead = (want) => !want.cold && want.screen === 'uhd' && w
 export const fitsUhdAhead = (r, want, kind) => r.quality === '2160p' && r.seeders >= HEALTHY && bitrateOf(r, want, kind) > 0
   && !starved(r, want, kind) && !overShowCap(r, want, kind) && !overBudget(r, want, kind) && !isRemux(r);
 
+// The same for the episode someone just pressed Play on: 1440p or 4K, and a swarm that can feed it while it plays.
+export const fitsSharpWatch = (r, want, kind) => Boolean(r) && ABOVE_HD.has(r.quality) && r.seeders >= HEALTHY && bitrateOf(r, want, kind) > 0
+  && coldStreamable(r, want, kind) && !starved(r, want, kind) && !overShowCap(r, want, kind) && !overBudget(r, want, kind) && !isRemux(r);
+
 export function choose(found, want, kind, minAlive = ALIVE) {
   if (showProfile(want, kind) !== want.profile) want = { ...want, profile: showProfile(want, kind) };
   found = dropSuperseded(found);

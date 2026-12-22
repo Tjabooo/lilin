@@ -93,6 +93,10 @@
   "2026-12-21-player": {
     "title": "Titta",
     "items": {
+      "Sharper from the first episode": {
+        "title": "Skarpare från första avsnittet",
+        "text": "På en skärm som är skarpare än 1080p kunde det första avsnittet du spelade komma i vanlig 1080p medan de följande kom i 4K. Nu får även det första den skarpa kopian, när den kan spelas utan avbrott."
+      },
       "Keep watching in 4K": {
         "title": "Fortsätt titta i 4K",
         "text": "Har du en 4K-skärm och snabb uppkoppling letar Lilin efter nästa avsnitt i 4K även om du började titta i HD. Om avsnittet redan finns i HD kan du se det medan den skarpare kopian laddas ner."

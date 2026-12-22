@@ -522,6 +522,25 @@ test('a fast UHD viewer gets the 4K pack over popular HD singles, only for the n
   }
 });
 
+test('pressing Play on a sharp screen: a 4K or 1440p pack that can keep up beats a healthy 1080p single', async () => {
+  const play = async (pack, want = {}) => {
+    const cold = [];
+    const job = await wait(startSmartJob({ type: 'tv', title: 'Severance', season: 2, episodes: [1], requester: 1,
+      want: { profile: 'best', screen: 'uhd', hevc: true, budget: 30000000, ...want } }, seasonDeps({
+      searchTorrents: async () => ({ results: results([pack, ['Severance.S02E01.1080p.BluRay.x264', 38, 2.7 * GB]]) }),
+      coldStart: (c) => cold.push(c),
+    })));
+    return { quality: job.added[0].quality, spares: cold[0].alternatives.map((r) => r.quality) };
+  };
+  const uhd = ['Severance.S02.2160p.UHD.BluRay.x265', 69, 60 * GB];
+  assert.deepEqual(await play(uhd), { quality: '2160p', spares: ['1080p'] }, 'the 1080p single stands by');
+  assert.equal((await play(['Severance.S02.1440p.BluRay.x265', 69, 40 * GB])).quality, '1440p');
+  assert.equal((await play(uhd, { screen: 'hd' })).quality, '1080p', 'a 1080p screen');
+  assert.equal((await play(uhd, { budget: 1500000 })).quality, '1080p', 'a line too slow for it');
+  assert.equal((await play(uhd, { quality: '1080p' })).quality, '1080p', '1080p asked for');
+  assert.equal((await play(['Severance.S02.2160p.UHD.BluRay.x265', 12, 60 * GB])).quality, '1080p', 'a swarm too thin to play from');
+});
+
 test('an extra UHD copy cannot fall back to HD or bypass disk, bitrate or connection limits', () => {
   const want = { type: 'tv', title: 'Severance', season: 2, episodes: 8, missing: 2, profile: 'best',
     screen: 'uhd', prefer: '2160p', quality: '2160p', extraUhd: true, budget: 5000000 };

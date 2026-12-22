@@ -218,6 +218,11 @@
   "items": [
     {
       "kind": "fix",
+      "title": "Sharper from the first episode",
+      "text": "On a screen sharper than 1080p, the first episode you pressed Play on could come in a plain 1080p copy while the next ones came in 4K. The first one now gets the sharp copy too, whenever it can play without stopping."
+    },
+    {
+      "kind": "fix",
       "title": "Keep watching in 4K",
       "text": "On a 4K screen with a fast connection, Lilin looks for the next episodes in 4K even if you started in HD. If an episode is already here in HD, you can still play it while the sharper copy downloads."
     },
