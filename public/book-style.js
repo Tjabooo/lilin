@@ -130,3 +130,118 @@ export function safeStyle(decls) {
   if (out.has('width') && !/ex$/.test(out.get('width')) && !(out.get('margin-left') === 'auto' && out.get('margin-right') === 'auto')) out.delete('width');
   return [...out].map(([k, v]) => `${k}: ${v}`).join('; ');
 }
+
+// ---------- the page, once a chapter is in it (book-reader.js calls typeset before it measures anything) ----------
+
+// A heading that is only a number: "8", "IV.", "[ 3 ]", "— I —", "Chapter 12", "CHAPTER TWENTY-ONE", "Part Two".
+const NUMBER_WORDS = '(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:the\\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last))';
+const LABELS = '(?:chapter|part|book|volume|canto|kapitel|del|teil|buch|chapitre|partie|livre|cap[ií]tulo|parte|libro|capitolo|hoofdstuk)';
+const NUMBER_HEAD = new RegExp(`^[\\s[(—–\\-•·*]*(?:(${LABELS})\\s+)?(?:(\\d{1,3})|([ivxlcdm]{1,7})|(${NUMBER_WORDS}))[\\s.:\\])—–\\-•·*]*$`, 'i');
+// → null, or how it's set: kind '' (figures or words: the display face) or 'roman' (the book's serif: a lone "I" in a
+// heavy sans is only a bar), and whether a word goes with it ("Chapter").
+export function numberHead(text) {
+  const m = NUMBER_HEAD.exec(String(text || '').replace(/\s+/g, ' '));
+  if (!m || (m[4] && !m[1])) return null; // ("Seven" alone is a title)
+  return { kind: m[3] ? 'roman' : '', label: Boolean(m[1]) };
+}
+
+const HEADS = 'h1, h2, h3, h4';
+const isHead = (x) => /^h[1-4]$/.test(x.localName);
+const words = (x) => x.textContent.replace(/[\s\u00a0\u200b]+/g, ' ').trim();
+const styleOf = (x) => x.getAttribute('style') || '';
+// The next block after x in reading order, stepping out of and into boxes; null at the end. Empty ones are passed over.
+function nextBlock(x, page) {
+  for (;;) {
+    while (x && x !== page && !x.nextElementSibling) x = x.parentElement;
+    if (!x || x === page) return null;
+    x = x.nextElementSibling;
+    if (x.hasAttribute('data-ui')) return null;
+    while (x.localName === 'div' && x.firstElementChild && ![...x.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim())) x = x.firstElementChild;
+    if (words(x) || x.matches('img, hr, table') || x.querySelector('img, hr')) return x;
+  }
+}
+
+export function typeset(page) {
+  // A file's page margins and body font on the boxes round (nearly) all of its text: the reader has its own. (On the
+  // paragraphs themselves, book-clean.js takes them off.)
+  const total = words(page).length || 1;
+  const boxes = new Map();
+  for (const d of page.querySelectorAll('div[style], blockquote[style]')) {
+    const key = styleOf(d).split(';').map((x) => x.trim()).filter((x) => /^(?:(?:margin|padding)-(?:left|right)|font-family)\s*:/.test(x) && !/:\s*auto/.test(x)).join(';');
+    if (!key || d.parentElement.closest('[data-box]')) continue;
+    d.dataset.box = '';
+    if (!boxes.has(key)) boxes.set(key, []);
+    boxes.get(key).push(d);
+  }
+  for (const list of boxes.values()) {
+    if (list.reduce((n, d) => n + words(d).length, 0) < total * 0.6) continue;
+    for (const d of list) for (const p of ['margin-left', 'margin-right', 'padding-left', 'padding-right', 'font-family']) if (d.style.getPropertyValue(p) !== 'auto') d.style.removeProperty(p);
+  }
+  for (const d of page.querySelectorAll('[data-box]')) d.removeAttribute('data-box');
+  // A chapter told almost wholly in block quotes (Dracula's journals and letters) is running text, not one long quote.
+  const quotes = [...page.querySelectorAll('blockquote')].filter((q) => !q.parentElement.closest('blockquote'));
+  const quoted = quotes.reduce((n, q) => n + words(q).length, 0);
+  if (quoted >= total * 0.6) for (const q of quotes) if (words(q).length >= Math.min(1200, total * 0.3)) q.dataset.bulk = '';
+
+  // A first letter blown up to stand as a drop cap ("<span style="font-size: 2em">T</span>he") only opens a hole
+  // between the first two lines here: it goes back into its word.
+  const letterCase = new Set();
+  for (const p of page.querySelectorAll('p')) {
+    const first = [...p.childNodes].find((x) => x.nodeType !== 3 || x.nodeValue.trim());
+    if (first?.nodeType !== 1 || !first.matches('span, b, strong, small') || !/^["“‘'«„]?\p{Lu}$/u.test(words(first))) continue;
+    if (!/^\p{L}/u.test(first.nextSibling?.textContent || '') || !(first.matches('b, strong') || /font-(?:size|weight|family)/.test(styleOf(first) + (first.firstElementChild ? styleOf(first.firstElementChild) : '')))) continue;
+    for (const x of [first, ...first.querySelectorAll('*')]) x.removeAttribute('style');
+    first.dataset.cap = '';
+    letterCase.add(p);
+  }
+
+  // Chapter numbers as headings open the chapter in Lilin's display face, Roman ones in the book's serif
+  // (books.css [data-num]); the heading right after one is the chapter's name, and the number over it turns small.
+  const heads = [...page.querySelectorAll(HEADS)].filter((x) => words(x));
+  const firstText = [...page.querySelectorAll(`${HEADS}, p, li, td, blockquote`)].find((x) => words(x) && !/^\s*$/.test(words(x)));
+  const openers = [];
+  for (const hd of heads) {
+    const num = hd.localName !== 'h4' && numberHead(hd.textContent);
+    if (!num) { if (hd === firstText) openers.push(hd); continue; }
+    hd.dataset.num = num.kind;
+    if (num.label) hd.dataset.label = '';
+    // the number has a look of its own: the book's size, slant or weight for it would fight that
+    for (const x of [hd, ...hd.querySelectorAll('[style]')]) x.removeAttribute('style');
+    const next = nextBlock(hd, page);
+    if (next && isHead(next) && !numberHead(next.textContent) && words(next).length <= 160) { next.dataset.title = ''; hd.dataset.kicker = ''; next.style.removeProperty('font-size'); for (const x of next.querySelectorAll('[style*="font-size"]')) x.style.removeProperty('font-size'); }
+    openers.push(hd);
+  }
+
+  // The chapter's first paragraph of running text: a small-caps first line (books.css [data-first]). Lines between it
+  // and the heading (a dateline, an epigraph, a picture) are passed over; verse, lists and plays get none.
+  const firsts = new Set();
+  for (const hd of openers) {
+    let x = hd;
+    for (let k = 0; k < 10 && (x = nextBlock(x, page)); k++) {
+      if (isHead(x)) { if (k < 3 && !('num' in x.dataset)) continue; break; }
+      const set = x.localName === 'p' && (/text-align|margin-|padding-|font-size|text-indent/.test(styleOf(x)) || /^[[(]/.test(words(x)));
+      if (set || x.localName === 'hr' || x.localName === 'blockquote' || (!words(x) && x.localName !== 'table')) continue;
+      if (x.localName === 'p' && !x.querySelector('br') && !('speech' in x.dataset) && !x.closest('blockquote:not([data-bulk]), li, td, [id^="bk-pg-"]')) { x.dataset.first = ''; firsts.add(x); }
+      break;
+    }
+  }
+  // An opening in the book's own dress (italics, small caps) keeps it. An opening word printed in capitals ("MOTHER
+  // died today.") reads as small caps with its first capital kept, so it matches the small-caps line instead of
+  // standing a size taller. The same letters underneath, so search, highlights and read aloud see the book's text.
+  for (const p of new Set([...firsts, ...letterCase, ...page.querySelectorAll(':is(h1, h2, h3) + p')])) {
+    const kids = [...p.childNodes].filter((x) => x.nodeType !== 3 || x.nodeValue.trim());
+    const cap = kids[0]?.nodeType === 1 && 'cap' in kids[0].dataset;
+    const first = cap ? kids[1] : kids[0];
+    if (!cap && first?.nodeType === 1 && (first.matches('em, i, b, strong, small') || /font-(style|variant|weight)/.test(styleOf(first)))) { p.dataset.ownOpen = ''; continue; }
+    const m = first?.nodeType === 3 && (cap ? /^()(\p{Lu}[\p{Lu}’'-]*(?:\s+\p{Lu}{2,}[\p{Lu}’'-]*)*)(?=[\s,.;:!?—–)”’]|$)/u : /^(\s*[“"‘'(]?\p{Lu})(\p{Lu}[\p{Lu}’'-]*(?:\s+\p{Lu}{2,}[\p{Lu}’'-]*)*)(?=[\s,.;:!?—–)”’]|$)/u).exec(first.nodeValue);
+    if (!m || !/\p{Ll}/u.test(p.textContent.slice(m[0].length, m[0].length + 200))) continue;
+    const rest = m[1] ? first.splitText(m[1].length) : first;
+    rest.splitText(m[2].length);
+    const span = page.ownerDocument.createElement('span');
+    span.className = 'bk-capsopen';
+    rest.replaceWith(span);
+    span.append(rest);
+  }
+  // A paragraph that only holds a picture: the text after it starts flush, like after a heading.
+  for (const p of page.querySelectorAll('p')) if (!words(p) && p.querySelector('img')) p.dataset.pic = '';
+}

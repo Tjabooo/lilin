@@ -18,7 +18,7 @@
 // Time spent reading (and listening) goes to /api/reading/time (streaks and the year in books on the Books tab).
 import { T, locale } from './i18n.js';
 import { chapterPositions, contentsItems, contentsKinds } from './book-contents.js';
-import { parseDecls, safeStyle } from './book-style.js';
+import { parseDecls, safeStyle, typeset } from './book-style.js';
 
 const SVG = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -225,7 +225,11 @@ export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}
       // The book's own look (the server turned its classes into a style): only what book-style.js allows stays.
       // a blank line book-clean.js put between sections (an empty <p> has no height of its own)
       if (n.hasAttribute('data-gap') && tag === 'p') el.dataset.gap = '';
+      // a speech in a play and the speaker's name in it, marked by book-clean.js
+      if (n.hasAttribute('data-speech') && tag === 'p') el.dataset.speech = '';
+      if (n.hasAttribute('data-who') && tag === 'span') el.dataset.who = '';
       const look = n.getAttribute('style');
+      if (tag === 'center') el.style.textAlign = 'center';
       if (look && look.length < 2000) { const safe = safeStyle(parseDecls(look)); if (safe) el.setAttribute('style', safe); }
       if (tag === 'img') {
         const r = resolveHref(base, n.getAttribute('src'));
@@ -1740,23 +1744,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     trimEnd(page);
     // (an empty last part, as some converted files end, is just the end screen: no "empty" note before it)
     if (!page.textContent.trim() && !page.querySelector('img') && n < d.chapters.length - 1) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
-    // Chapter numbers as headings ("8", "Chapter IV") open the chapter in Lilin's display face (books.css [data-num]).
-    // Roman numerals get the book's serif instead (data-num="roman"): a lone "I" in a heavy sans is just a bar, and a
-    // slash once the book sets it in italics (The Stranger, ebi 12-17).
-    for (const hd of page.querySelectorAll('h1, h2, h3')) if (/^\s*(?:chapter\s+)?(?:\d{1,3}|[ivxlcdm]{1,7})\.?\s*$/i.test(hd.textContent)) hd.dataset.num = /\d/.test(hd.textContent) ? '' : 'roman';
-    // A book that styles its own opening words (italics, small caps) keeps them: no small-caps first line on top.
-    for (const p of page.querySelectorAll(':is(h1, h2, h3) + p')) {
-      const first = [...p.childNodes].find((x) => x.nodeType !== 3 || x.nodeValue.trim());
-      if (first?.nodeType === 1 && (first.matches('em, i, b, strong, small') || /font-(style|variant|weight)/.test(first.getAttribute('style') || ''))) { p.dataset.ownOpen = ''; continue; }
-      // An opening word printed in capitals ("MOTHER died today.") reads as small caps with its first capital kept, so it
-      // matches the small-caps first line instead of standing a size taller than the rest of it. Same letters underneath
-      // (CSS lowercase + small caps), so search, highlights and read aloud see the book's own text.
-      const m = first?.nodeType === 3 && /^(\s*[“"‘'(]?\p{Lu})(\p{Lu}[\p{Lu}’'-]*(?:\s+\p{Lu}{2,}[\p{Lu}’'-]*)*)(?=[\s,.;:!?—–)”’]|$)/u.exec(first.nodeValue);
-      if (m && /\p{Ll}/u.test(p.textContent.slice(m[0].length, m[0].length + 200))) {
-        const rest = first.splitText(m[1].length); rest.splitText(m[2].length);
-        rest.replaceWith(h('span', { class: 'bk-capsopen' }, rest.nodeValue));
-      }
-    }
+    typeset(page); // chapter openers, first lines, drop caps, page margins (book-style.js)
     // A play set as a table (Standard Ebooks and others: speaker | speech, a blank speaker for stage directions) reads
     // like a printed script instead: the name above the speech, no grid. Data tables (short cells both sides) stay.
     for (const t of page.querySelectorAll('table')) {
