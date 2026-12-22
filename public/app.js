@@ -10768,10 +10768,20 @@ async function saveRules(patch) {
   } catch (err) { toast(err.message); }
   renderSettings();
 }
+// House → People lists current members. Account rows outlive access so history and libraries survive removal.
+function currentPeople(users, access) {
+  if (!access?.configured || access.error || !Array.isArray(access.members)) return users;
+  // A local login can still work independently of the access list. Home has no email.
+  const active = new Set([...access.members, ...(access.passwords || [])].map((id) => id.toLowerCase()));
+  return users.filter((u) => u.isOwner || !u.email || active.has(u.email.toLowerCase()));
+}
 async function loadPeople() {
   const [u, a] = await Promise.allSettled([api('/api/admin/users'), api('/api/access')]);
-  if (u.status === 'fulfilled') { state.people = u.value.users; state.peopleError = null; } else state.peopleError = u.reason.message;
   state.access = a.status === 'fulfilled' ? a.value : { configured: true, error: a.reason.message, invites: [] };
+  if (u.status === 'fulfilled') {
+    state.people = currentPeople(u.value.users, state.access);
+    state.peopleError = null;
+  } else state.peopleError = u.reason.message;
 }
 
 // ---------- the desktop app ----------
