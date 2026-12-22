@@ -13064,10 +13064,11 @@ function activityLine(l, card = null) {
   const more = watchMore(l, card);
   return h('li', { class: `act-line is-${kind}${more.length ? ' has-more' : ''}` },
     h('span', { class: 'act-icon', 'aria-hidden': 'true' }, icon(ICONS[ico] ? ico : 'info')),
-    h('span', { class: 'act-text' }, ...text,
+    // On a phone the facts are one plain line under the sentence; is-minor ones only show there when there's no arrow to find them behind.
+    h('span', { class: 'act-text' }, h('span', { class: 'act-say' }, ...text), h('span', { class: 'act-tags' },
       repeats > 1 && h('span', { class: 'act-tag' }, `×${repeats}`),
       ...activityTags(l),
-      ...[...l.langs].map((lang) => h('span', { class: 'act-tag', title: T('{0} subtitles', lang) }, T('{0} subs', lang)))),
+      ...[...l.langs].map((lang) => h('span', { class: 'act-tag is-minor', title: T('{0} subtitles', lang) }, T('{0} subs', lang))))),
     h('time', { class: 'act-time', datetime: new Date(l.at).toISOString() }, clock(l.at)),
     ...more);
 }
@@ -13080,6 +13081,9 @@ function watchMore(l, card) {
   const device = l.device && activityDevice(l.device);
   const rows = watchRows(l.watch, { action: l.action, at: l.at, duration: l.meta?.duration, clock: clockSec,
     device: device && card && device !== activityDevice(card) ? device : null });
+  const ended = l.action === 'finished' ? [...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => T(FINISH_TAGS[w])) : l.meta?.lost ? [T('last known spot')] : [];
+  if (ended.length) rows.push([T('Ended'), ended.join(', ')]);
+  if (l.langs.size) rows.push([T('Subtitles'), [...l.langs].map((x) => T(x)).join(', ')]);
   const key = `${l.device?.user}|${l.action}|${l.watch.from}`;
   const body = h('dl', { class: 'act-facts' }, rows.map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))));
   body.hidden = !actOpen.has(key);
@@ -13133,7 +13137,7 @@ function endTags(l, m, tag) {
       // a few seconds' look before closing is not trouble: only a long wait is marked
       return Number.isFinite(m.waited) ? [tag(T('waited {0}', m.waited >= 60 ? `${Math.round(m.waited / 60)} min` : `${Math.round(m.waited)} s`), null, m.waited >= 30 ? ' is-warn' : '')] : [];
     }
-    return [spotTag(m, tag), skippedTag(m, tag), m.lost && tag(T('last known spot'), T('The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was'))]
+    return [spotTag(m, tag), skippedTag(m, tag), m.lost && tag(T('last known spot'), T('The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was'), ' is-minor')]
       .filter(Boolean);
   }
   if (l.action === 'readstop') { // when the sitting ran, how long, and where they put it down
@@ -13143,7 +13147,7 @@ function endTags(l, m, tag) {
       : [m.chapters > 1 && T('left in chapter {0} of {1}', m.chapter, m.chapters), m.percent != null && T('{0} % read', Math.round(m.percent))].filter(Boolean).join(' · ');
     return [span && tag(span), ms != null && tag(lagSpan(ms), T('How long this sitting ran, first page to last')), where && tag(where)].filter(Boolean);
   }
-  if (l.action === 'finished') return [...[...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w]))), skippedTag(m, tag)].filter(Boolean);
+  if (l.action === 'finished') return [...[...l.whys].filter((w) => FINISH_TAGS[w]).map((w) => tag(T(FINISH_TAGS[w]), null, w === 'auto' ? '' : ' is-minor')), skippedTag(m, tag)].filter(Boolean);
   if (l.action === 'offline') return m.size ? [tag(T(m.size))] : []; // Small / Standard / Full quality
   if (l.action === 'rewind') return [tag(fmtTime(m.time || 0)), m.episodes > 0 && tag(m.episodes === 1 ? T('1 episode un-watched') : T('{0} episodes un-watched', m.episodes))].filter(Boolean); // doze
   if (l.action === 'search' && Number.isFinite(m.results)) {
