@@ -39,7 +39,7 @@ test('an identity header typed by the visitor means nothing through the TV gatew
   assert.equal((await real.json()).admin, true);
 
   // Through the gateway it is the visitor's own claim: every call answers as it does for a signed-out visitor.
-  for (const route of ['/c/tv/api/status', '/c/tv/api/library', '/c/tv/api/downloads', '/c/tv/api/search?q=x']) {
+  for (const route of ['/c/tv/api/status', '/c/tv/api/notices/pending', '/c/tv/api/library', '/c/tv/api/downloads', '/c/tv/api/search?q=x']) {
     const r = await get(route, asOwner);
     assert.equal(r.status, 401, route);
     assert.equal((await r.json()).signin, true, route);

@@ -208,6 +208,7 @@ window.LilinTvStrings = {
   'Version {0}. It takes about a minute.': 'Version {0}. Det tar ungefär en minut.',
   'Update now': 'Uppdatera nu',
   'Later': 'Senare',
+  'Message from Lilin': 'Meddelande från Lilin',
   'OK': 'OK',
   'Updating the Lilin app…': 'Uppdaterar Lilin-appen…',
   'Getting the new version…': 'Hämtar den nya versionen…',

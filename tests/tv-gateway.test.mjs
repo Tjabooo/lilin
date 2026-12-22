@@ -16,6 +16,7 @@ test('/c/tv/<path> is <path>; only the TV app’s paths pass', () => {
   }
   for (const no of ['/', '/index.html', '/app.js', '/api/admin/settings', '/api/auth/login', '/api/me', '/api/tv/pair/approve',
     '/api/access/invite', '/api/library/delete', '/api/cast/play', '/api/notes', '/tv/../app.js', '/android/x', '/tv/tv.js', '/tv/tv.css',
+    '/api/notices', '/api/notices/abcd1234/delete', '/api/notices/abcd1234/stop', '/api/notices/1/seen',
     '/api/avatar/x', '/api/me/avatar']) {
     assert.ok(!gatewayAllows(no), no);
   }
@@ -32,6 +33,7 @@ test('every API call in the Rust TV app (Samsung and Android TV) passes the gate
   assert.ok(calls.size > 25);
   // {} placeholders get a stand-in like the app's (a 24-letter room id for Watch Together).
   const fill = (c) => c.replace(/^\/api\/watch\/\{\}/, '/api/watch/LGs0lD489GIYoymFyM2cv5zD').replace(/^\/api\/title\/\{\}/, '/api/title/tv')
+    .replace(/^\/api\/notices\/\{\}/, '/api/notices/abcd1234')
     .replace(/^\/api\/vibes\/\{\}/, '/api/vibes/rainy-day').replace(/\{\}/g, '1');
   for (const c of calls) {
     const p = fill(c);

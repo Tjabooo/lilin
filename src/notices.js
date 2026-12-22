@@ -1,6 +1,6 @@
 // Owner popups (House → Server rules → Popup message): the owner writes a message (title optional, English
 // and/or Swedish) and everyone gets it the next time they open Lilin, in a popup they have to press OK on.
-// Restricted people and the owner never get one. Who has pressed OK is kept per person, so it shows once per
+// Restricted people only get direct messages. Owners never get one. Who has pressed OK is kept per person, so it shows once per
 // person, not once per device. One JSON file, newest first.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,10 +37,13 @@ export function pendingFor(user, { restricted = false } = {}) {
   if (!user || user.isOwner) return [];
   return notices.filter((n) => n.active && !n.seenBy.includes(user.id) && (n.users ? n.users.includes(user.id) : !restricted)).reverse().map(view);
 }
-export function seen(user, id) {
+export function seen(user, id, options) {
   const n = notices.find((x) => x.id === id);
   if (!n || !user) return false;
-  if (!n.seenBy.includes(user.id)) { n.seenBy.push(user.id); save(); }
+  if (n.seenBy.includes(user.id)) return true;
+  if (!pendingFor(user, options).some((item) => item.id === id)) return false;
+  n.seenBy.push(user.id);
+  save();
   return true;
 }
 // The owner's list: every popup with how many people have pressed OK.

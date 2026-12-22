@@ -10,6 +10,7 @@ pub mod host;
 pub mod i18n;
 pub mod img;
 pub mod logic;
+mod notices;
 pub mod platform;
 pub mod screens;
 pub mod stinger;
@@ -115,6 +116,8 @@ pub enum AppJob {
     Redraw,
     Toast,
     Ignore,
+    Notices,
+    NoticeSeen,
     /// The library screensaver's idle check (screens/screensaver.rs).
     Idle,
 }
@@ -440,6 +443,7 @@ pub struct App {
     stack: Vec<Box<dyn Screen>>,
     last_frame: f64,
     ambient_timer: bool,
+    inbox: notices::Inbox,
     video: bool,
 }
 
@@ -477,6 +481,8 @@ impl App {
             self.cx.idle.from = self.cx.now; // a new screen: the screensaver's wait starts over
         }
         self.cx.top = top;
+        let browsing = !self.cx.hidden && self.stack.last().is_some_and(|s| s.idle_ok());
+        self.inbox.browsing(&mut self.cx, browsing);
         let video = self.stack.last().map(|s| s.video()).unwrap_or(false);
         if video != self.video {
             self.video = video;
@@ -560,6 +566,7 @@ impl App {
                 s.draw(&mut self.cx);
             }
             ui::toast(&mut self.cx);
+            self.inbox.draw(&mut self.cx);
             if video {
                 theme::undark();
             }
@@ -631,6 +638,7 @@ impl App {
                 }
             }
             AppJob::Ignore => {}
+            AppJob::Notices | AppJob::NoticeSeen => self.inbox.update(cx, job, res),
             AppJob::Idle => screens::screensaver::fire(cx, idle_ok),
         }
     }
@@ -710,7 +718,7 @@ pub extern "C" fn start(p: *mut u8, n: usize) {
         leave_asked: 0.0,
     };
     unsafe {
-        APP = Some(App { cx, stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false });
+        APP = Some(App { cx, inbox: Default::default(), stack: Vec::new(), last_frame: 0.0, ambient_timer: false, video: false });
     }
     let a = app();
     let boot = screens::pair::Boot::new(&mut a.cx, None);
@@ -740,6 +748,10 @@ pub extern "C" fn key(code: i32, ch: u32) -> i32 {
         a.cx.leave_asked = 0.0; // only Back twice in a row leaves
     }
     let k = Key { code: norm, raw: code, ch: if ch > 0 { char::from_u32(ch) } else { None } };
+    if a.inbox.key(&mut a.cx, norm) {
+        a.settle();
+        return 1;
+    }
     let handled = match a.stack.last_mut() {
         Some(s) => s.key(&mut a.cx, k),
         None => false,

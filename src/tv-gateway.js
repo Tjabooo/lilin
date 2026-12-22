@@ -23,6 +23,7 @@ const OPEN = [
 ];
 // What the TV app asks for: tv/rust/src (tests/tv-gateway.test.mjs checks every call).
 const SIGNED_IN = [
+  /^\/api\/notices\/(pending|[a-f0-9]{8}\/seen)$/, // read and acknowledge only
   /^\/api\/library$/,
   /^\/api\/me\/progress$/,
   /^\/api\/downloads$/,

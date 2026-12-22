@@ -7106,13 +7106,18 @@ async function handleApi(req, res, url) {
   }
   // Owner popups (notices.js): shown once to everyone but restricted people the next time they open Lilin.
   if (p === '/api/notices' || p.startsWith('/api/notices/')) {
+    // Shared TV screens only need the recipient's next message, never the owner's list or composer.
+    if (p === '/api/notices/pending' && req.method === 'GET') {
+      const pending = notices.pendingFor(user, { restricted: accounts.isRestricted(user) });
+      return sendJson(res, 200, { next: pending[0] || null });
+    }
     if (p === '/api/notices' && req.method === 'GET') {
       // people: who the owner can address a message to (the composer's "Pick people").
       const people = user.isOwner ? accounts.listUsers().filter((u) => !u.isOwner).map((u) => { let handle = null; try { handle = profiles.profileOf(u)?.handle || null; } catch { /* no profile row yet */ } return { id: u.id, name: u.name, handle, restricted: u.restricted, lastSeen: u.lastSeen }; }) : undefined;
       return sendJson(res, 200, { pending: notices.pendingFor(user, { restricted: accounts.isRestricted(user) }), all: user.isOwner ? notices.all() : undefined, people });
     }
     if ((m = p.match(/^\/api\/notices\/([a-f0-9]{8})\/seen$/)) && req.method === 'POST') {
-      notices.seen(user, m[1]);
+      notices.seen(user, m[1], { restricted: accounts.isRestricted(user) });
       return sendJson(res, 200, { ok: true });
     }
     if (!user.isOwner) throw new HttpError(403, 'Only the server’s owner can send popups.');

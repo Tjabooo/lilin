@@ -108,7 +108,7 @@ export const SIDE_EFFECT_GETS = [
   '/api/travel/file/0123456789abcdef01234567', '/api/library/delete-info', '/api/library/identify',
   '/api/downloads/smart/0123456789ab', '/api/torrents/search', '/api/torrents/magnet', '/api/title/movie/5/copies', '/api/title/movie/5/song',
   '/api/magic-search', '/api/match', '/api/match/aaaaaaaaaaaaaaaaaaaaaa',
-  '/api/medialog/connect', '/api/medialog/callback', '/api/jellyfin', '/api/notices', '/api/ghosts',
+  '/api/medialog/connect', '/api/medialog/callback', '/api/jellyfin', '/api/notices', '/api/notices/pending', '/api/ghosts',
   '/api/live', '/api/live/channels', '/api/watch/clock',
   '/api/watch/aaaaaaaaaaaaaaaaaaaaaaaa/preview', '/api/watch/aaaaaaaaaaaaaaaaaaaaaaaa/events', '/api/watch/aaaaaaaaaaaaaaaaaaaaaaaa/play-link',
   '/api/watch/aaaaaaaaaaaaaaaaaaaaaaaa/part-status', '/api/watch/aaaaaaaaaaaaaaaaaaaaaaaa/invitees',

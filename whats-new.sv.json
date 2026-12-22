@@ -1,4 +1,13 @@
 {
+  "2026-12-22-tv": {
+    "title": "TV",
+    "items": {
+      "Messages on TV": {
+        "title": "Meddelanden på tv:n",
+        "text": "Meddelanden till din profil visas nu när du bläddrar. Om du tittar på något väntar de tills du är tillbaka i menyerna. Tryck på OK för att markera ett meddelande som läst."
+      }
+    }
+  },
   "2026-12-22-comics": {
     "title": "Serier",
     "items": {

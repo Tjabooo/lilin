@@ -1,5 +1,18 @@
 [
 {
+  "id": "2026-12-22-tv",
+  "date": "2026-12-22",
+  "title": "TV",
+  "push": false,
+  "items": [
+    {
+      "kind": "fix",
+      "title": "Messages on TV",
+      "text": "Messages for your profile now appear while you browse. If you’re watching something, they wait until you’re back in the menus. Press OK to mark a message as read."
+    }
+  ]
+},
+{
   "id": "2026-12-22-waits",
   "date": "2026-12-22",
   "title": "Get it when it’s out",

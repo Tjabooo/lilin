@@ -37,5 +37,11 @@ test('a message picked out for people reaches only them, restricted or not', () 
   assert.deepEqual(notices.pendingFor({ id: 8 }).map((n) => n.id), [all.id]);
   assert.deepEqual(notices.pendingFor({ id: 9 }, { restricted: true }).map((n) => n.id), [dm.id]);
   assert.deepEqual(notices.all().find((n) => n.id === dm.id).users, [7, 9]);
+  assert.equal(notices.seen({ id: 8 }, dm.id), false);
+  assert.equal(notices.seen({ id: 9 }, all.id, { restricted: true }), false);
+  assert.equal(notices.seen({ id: 9 }, dm.id, { restricted: true }), true);
+  assert.equal(notices.seen({ id: 9 }, dm.id, { restricted: true }), true);
+  assert.equal(notices.all().find((n) => n.id === dm.id).seen, 1);
+  assert.deepEqual(notices.pendingFor({ id: 9 }, { restricted: true }), []);
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
