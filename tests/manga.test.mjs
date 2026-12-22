@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceName, kindOf, roundRobin, titleKey, matchKey, cleanChapters, resumeOf, unreadAfter, enabled, allowed, slugBase, importEntries, readChapters } from '../src/manga.js';
-import { shortName, defaultView, when, asuraScript, pageMargins } from '../public/manga.js';
+import { shortName, defaultView, when, asuraScript, pageMargins, offlineSaveError } from '../public/manga.js';
+
+test('offline saves distinguish source failures from storage and unknown errors', () => {
+  const d = { series: { source: 'MangaFire' }, alts: [{ source: 'MangaDex' }] };
+  assert.match(offlineSaveError({ status: 502 }, d), /MangaFire.*another copy/);
+  assert.match(offlineSaveError({ status: 404 }, { series: d.series }), /MangaFire.*later/);
+  assert.match(offlineSaveError({ name: 'QuotaExceededError' }, d, '2 chapters'), /out of room.*2 chapters/);
+  assert.doesNotMatch(offlineSaveError(new TypeError('fetch failed'), d), /connection|MangaFire/);
+});
 
 test('source names lose their language tag', () => {
   assert.equal(sourceName('Asura Scans (EN)'), 'Asura Scans');

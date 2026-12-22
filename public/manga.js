@@ -211,6 +211,16 @@ export function asuraScript(origin) {
     + `const u=L+'/#mangaimport='+encodeURIComponent(JSON.stringify(out));if(w)w.location.href=u;else location.href=u})()`;
 }
 
+export function offlineSaveError(error, data, saved) {
+  if (error?.name === 'QuotaExceededError') return T('This device is out of room for Lilin. Saved {0}.', saved);
+  if ([404, 410, 502, 504].includes(error?.status) && data.series.source) {
+    return data.alts?.length
+      ? T('Lilin couldn’t load this chapter from {0}. Try another copy under Sources.', data.series.source)
+      : T('Lilin couldn’t load this chapter from {0}. Try again later.', data.series.source);
+  }
+  return T('Couldn’t save this chapter for offline reading. Try again later.');
+}
+
 export function createManga({ h, api, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
   let active = false;
   // The front page is only rebuilt when something on it changed (ebi 12-15: tabs were slow; it rebuilt ~4,000 elements
@@ -2067,12 +2077,12 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const job = { done: 0, of: pick.length, stop: false };
     saving.set(id, job);
     refreshOffline(id);
-    let saved = 0, full = false;
+    let saved = 0;
     try {
       const c = await caches.open(OFFLINE);
       const put = async (url) => {
         const r = await fetch(url, { credentials: 'same-origin' });
-        if (!r.ok) throw new Error(String(r.status));
+        if (!r.ok) throw Object.assign(new Error(r.statusText), { status: r.status });
         await c.put(url, r.clone());
         return r;
       };
@@ -2105,12 +2115,11 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         ? T('Stopped: {0} of {1} on this device.', chN(saved), d.series.title)
         : T('{0} of {1} on this device now.', chN(saved), d.series.title));
     } catch (e) {
-      full = e?.name === 'QuotaExceededError';
-      toast(full ? T('This device is out of room for Lilin. Saved {0}.', chN(saved))
-        : T('Couldn’t save it for offline. Try again with a better connection.'));
+      toast(offlineSaveError(e, d, chN(saved)));
+    } finally {
+      saving.delete(id);
+      refreshOffline(id);
     }
-    saving.delete(id);
-    refreshOffline(id);
   }
   async function uncache(ids) {
     try {
