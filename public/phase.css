@@ -2683,33 +2683,30 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 /* stars: no boxes, just the stars */
 :root #picker .compose-star { background: none !important; background-image: none !important; clip-path: none !important; box-shadow: none !important; }
 
-/* ---------- a comic being saved (ebi 12-22, picked "B" out of four): one wave along the button, dim for what's left, filling
-   with the accent page by page; it keeps moving, so it never looks stuck. manga.css has the plain ring for other skins ---------- */
+/* ---------- a comic being saved (ebi 12-22, picked "D" out of four): the chip stays a plain chip; a line along its bottom edge
+   fills with the accent page by page and a light runs along it, so it never looks stuck. manga.css has the ring for other skins ---------- */
 .mg-s-row > .chip.mg-busy { background-color: transparent; }
 .mg-save-fill, .mg-save-spin.stop { display: none; }
-.mg-save-sync { --in: 11px; display: block; position: absolute; left: var(--in); right: var(--in); bottom: 6px; height: 14px; pointer-events: none; }
-.mg-save-sync i { position: absolute; inset: 0; animation: mg-wave 2s linear infinite; }
-.mg-save-sync .a { background: var(--text); opacity: .24; clip-path: inset(0 0 0 var(--mg-save, 0%)); transition: clip-path .6s var(--ease-out);
-  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='14'%3E%3Cpath d='M-18 7C-11.44 12.07 -6.56 12.07 0 7C6.56 1.93 11.44 1.93 18 7C24.56 12.07 29.44 12.07 36 7C42.56 1.93 47.44 1.93 54 7' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 0 0/36px 14px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='14'%3E%3Cpath d='M-18 7C-11.44 12.07 -6.56 12.07 0 7C6.56 1.93 11.44 1.93 18 7C24.56 12.07 29.44 12.07 36 7C42.56 1.93 47.44 1.93 54 7' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 0 0/36px 14px repeat-x; }
-.mg-save-sync .l { background: var(--mg-accent); clip-path: inset(0 calc(100% - var(--mg-save, 0%)) 0 0); transition: clip-path .6s var(--ease-out);
-  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='14'%3E%3Cpath d='M-18 7C-11.44 12.07 -6.56 12.07 0 7C6.56 1.93 11.44 1.93 18 7C24.56 12.07 29.44 12.07 36 7C42.56 1.93 47.44 1.93 54 7' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") 0 0/36px 14px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='14'%3E%3Cpath d='M-18 7C-11.44 12.07 -6.56 12.07 0 7C6.56 1.93 11.44 1.93 18 7C24.56 12.07 29.44 12.07 36 7C42.56 1.93 47.44 1.93 54 7' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") 0 0/36px 14px repeat-x; }
-@keyframes mg-wave { to { -webkit-mask-position: -36px 0; mask-position: -36px 0; } }
-.mg-save-words { position: absolute; inset: 6px 11px auto; display: flex; align-items: center; justify-content: space-between; gap: 4px; line-height: 14px; }
-.mg-save-label { font-size: 12px; font-weight: 600; color: var(--text); }
-.mg-save-count, .mg-save-count.long { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.mg-save-sync { display: block; position: absolute; inset: auto 0 0; height: 2px; overflow: hidden; pointer-events: none; background: var(--ph-dim); }
+.mg-save-sync i { position: absolute; inset: 0; }
+.mg-save-sync .l { background: var(--mg-accent); transform: translateX(calc(var(--mg-save, 0%) - 100%)); transition: transform .6s var(--ease-out); }
+.mg-save-sync .w { width: 30%; background: linear-gradient(90deg, transparent, var(--text), transparent); animation: mg-light 2s linear infinite; }
+@keyframes mg-light { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
+.mg-save-words { display: flex; align-items: baseline; justify-content: center; gap: 6px; }
+.mg-save-label { font-size: 13px; font-weight: 600; color: var(--text); }
+.mg-save-count, .mg-save-count.long { font-size: 13px; font-weight: 600; color: var(--text-2); }
 .mg-busy.is-stopping .mg-save-count { display: none; }
-/* the card's line: the same wave, small */
-.mg-save-spin:not(.stop) { width: 16px; height: 10px; overflow: hidden; }
-.mg-save-spin:not(.stop)::before { inset: 0; border: 0; border-radius: 0; background: var(--bulb);
-  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M-8 5C-5.09 9.27 -2.91 9.27 0 5C2.91 0.73 5.09 0.73 8 5C10.91 9.27 13.09 9.27 16 5C18.91 0.73 21.09 0.73 24 5' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 0 0/16px 10px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M-8 5C-5.09 9.27 -2.91 9.27 0 5C2.91 0.73 5.09 0.73 8 5C10.91 9.27 13.09 9.27 16 5C18.91 0.73 21.09 0.73 24 5' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 0 0/16px 10px repeat-x; animation: mg-wave-s 1.2s linear infinite; }
-@keyframes mg-wave-s { to { -webkit-mask-position: -16px 0; mask-position: -16px 0; } }
-@media (max-width: 420px) { .mg-save-words:has(.long) { justify-content: center; } .mg-busy:not(.is-stopping) .mg-save-words:has(.long) .mg-save-label { display: none; } }
+/* the card's line: the same light, small */
+.mg-save-spin:not(.stop) { width: 16px; height: 2px; overflow: hidden; background: color-mix(in srgb, var(--bulb) 30%, transparent); }
+.mg-save-spin:not(.stop)::before { inset: 0; width: 60%; border: 0; border-radius: 0; background: var(--bulb); animation: mg-light-s 1.4s linear infinite; }
+@keyframes mg-light-s { from { transform: translateX(-100%); } to { transform: translateX(167%); } }
+@media (max-width: 420px) { .mg-save-words { gap: 4px; } .mg-save-words:has(.long) > * { font-size: 11.5px; } }
 @media (max-width: 379px) {
-  .mg-save-sync { --in: 8px; }
-  .mg-save-words { inset-inline: 8px 7px; gap: 2px; }
-  .mg-save-label, .mg-save-count, .mg-save-count.long { font-size: 11px; }
+  .mg-save-label, .mg-save-count { font-size: 12px; }
+  .mg-busy:not(.is-stopping) .mg-save-words:has(.long) .mg-save-label { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mg-save-sync i, .mg-save-spin:not(.stop)::before { animation: none; transition: none; }
-  .mg-save-sync .l { animation: mg-save-pulse 1.8s ease-in-out infinite; }
+  .mg-save-sync .w { display: none; }
+  .mg-save-sync .l { transition: none; animation: mg-save-pulse 1.8s ease-in-out infinite; }
+  .mg-save-spin:not(.stop)::before { width: 100%; animation: mg-save-pulse 1.8s ease-in-out infinite; }
 }
