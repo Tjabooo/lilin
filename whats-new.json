@@ -16,6 +16,11 @@
     },
     {
       "kind": "improved",
+      "title": "Tidier pages in every book",
+      "text": "Sentences no longer break off halfway, and old page numbers and stray spaces are gone from the text. Lists, tables, plays and captions fit the screen, with nothing cut off at the edge."
+    },
+    {
+      "kind": "improved",
       "title": "Tidy contents pages in books",
       "text": "A book’s own contents page is now a clean list that fits your phone, with bare chapter numbers as tiles. Tap anywhere on a row to open that chapter. Tapping a plain number used to look for a footnote instead."
     },

@@ -357,6 +357,39 @@ export function typeset(page) {
     letterCase.add(p);
   }
 
+  // Hanging lines (a glossary, notes, "a) … b) …") need room to hang in: without a margin of their own the first letters
+  // stood outside the page and were cut off. Long ones also get a little air between them.
+  const hung = (x) => parseFloat(/text-indent:\s*(?:max\()?\s*(-[\d.]+)em/.exec(styleOf(x))?.[1]) || 0;
+  const side = (x) => ['margin-left', 'padding-left'].reduce((n, k) => n + (parseFloat(new RegExp(`${k}:\\s*(?:min\\()?\\s*([\\d.]+)em`).exec(styleOf(x))?.[1]) || 0), 0);
+  let row = [];
+  const airy = () => { if (row.length >= 2 && row.reduce((n, x) => n + words(x).length, 0) / row.length >= 70) for (const x of row.slice(1)) x.dataset.apart = ''; row = []; };
+  for (const x of page.querySelectorAll('p, li, div, dd, dt')) {
+    const by = hung(x);
+    if (!by || !words(x)) { if (x.localName === 'p') airy(); continue; }
+    if (side(x) + 0.05 < Math.min(1.6, -by)) { const room = Math.min(1.6, -by); x.style.paddingLeft = `${room}em`; x.style.textIndent = `-${room}em`; }
+    if (x.localName === 'p') { if (row.length && row.at(-1) !== x.previousElementSibling) airy(); row.push(x); }
+  }
+  airy();
+
+  // The printed line numbers of a poem ("5", "10" between its lines) stand small at the edge, on the next line's row;
+  // notes from the printed margin between them are set apart from the verse.
+  const loose = [...page.querySelectorAll('span')].filter((x) => x.previousElementSibling?.localName === 'div' && x.nextElementSibling?.localName === 'div' && words(x));
+  const count = loose.filter((x) => /^\d{1,4}$/.test(words(x)));
+  if (count.length >= 4 && count.filter((x, i) => !i || +words(x) > +words(count[i - 1])).length >= count.length * 0.8) for (const x of loose) x.dataset[count.includes(x) ? 'lineno' : 'gloss'] = '';
+
+  // Prose in a table cell that was centred for the picture in it (an illustrated Alice) is still prose.
+  for (const cell of page.querySelectorAll('td')) if (/center/.test(cell.closest('[style*="text-align"]')?.style.textAlign || '') && [...cell.querySelectorAll('p')].filter((p) => words(p).length >= 200).length >= 2) cell.style.textAlign = 'start';
+
+  // A formula or a picture in a centred span inside a paragraph is a line of its own.
+  for (const x of page.querySelectorAll('p > span[style*="text-align: center"]')) if (!words(x) && x.querySelector('img')) { x.style.display = 'block'; x.style.textIndent = '0'; }
+
+  // A long caption under a picture reads from the left; only short ones stand centred.
+  for (const p of page.querySelectorAll('p, div')) {
+    if (words(p).length < 170 || p.querySelector('p, div, table, li, img') || p.closest('[data-ui], blockquote, td') || !/center/.test(p.style.textAlign || p.parentElement.closest('[style*="text-align"]')?.style.textAlign || '')) continue;
+    let before = p.previousElementSibling || p.parentElement.previousElementSibling;
+    if (before?.matches('img, figure') || (before && !words(before) && before.querySelector('img')) || /^(?:fig(?:ure|ura|\.)?|abb(?:ildung|\.)?|plate|tabl?e?)\s*\d/i.test(words(p))) p.dataset.caption = '';
+  }
+
   // Chapter numbers as headings open the chapter in Lilin's display face, Roman ones in the book's serif
   // (books.css [data-num]); the heading right after one is the chapter's name, and the number over it turns small.
   const heads = [...page.querySelectorAll(HEADS)].filter((x) => words(x) && !x.matches(TOC_PARTS));
@@ -380,8 +413,9 @@ export function typeset(page) {
       }
       // ("<h2><span>1</span> “If You Want to Gather Honey”</h2>": the same, the number has a box of its own already)
       const lead = [...hd.childNodes].find((x) => (x.nodeType === 1 ? words(x) : x.nodeValue.trim()));
-      if (!at && lead?.nodeType === 1 && /^(?:\d{1,3}|[IVXL]{1,7})[.:]?$/.test(words(lead)) && words(hd).length > words(lead).length + 3 && /^\s/.test(hd.textContent.trimStart().slice(words(lead).length))) {
-        lead.removeAttribute('style'); lead.classList.add('bk-over', 'is-num'); hd.dataset.title = '';
+      const said = lead?.nodeType === 1 && numberHead(words(lead))?.label;
+      if (!at && lead?.nodeType === 1 && (said || /^(?:\d{1,3}|[IVXL]{1,7})[.:]?$/.test(words(lead))) && words(hd).length > words(lead).length + 3 && /^\s/.test(hd.textContent.trimStart().slice(words(lead).length))) {
+        lead.removeAttribute('style'); lead.classList.add('bk-over', ...(said ? [] : ['is-num'])); hd.dataset.title = '';
       }
       continue;
     }

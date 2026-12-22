@@ -357,3 +357,58 @@ test('scanning mistakes that can only be mistakes are read as the word they were
   for (const same of ['She was bummed to hear it.', 'a late comer to the party', 'at 6 Pm we left', 'my tum hurts, tum tum tum', 'two sisters (and the Smiths) Day by day', 'set {a, b} of tests', 'He sold corning ware'])
     assert.equal(p(same), same);
 });
+
+const LONG = 'It was a long and quiet evening in the house by the river, and nobody who sat there had anything to say about the';
+
+test('a sentence cut in two is closed; verse and finished paragraphs are not', () => {
+  assert.match(cleanChapter(`<p>${LONG}</p><p>letter that had come that morning from the town.</p>`), /about the letter that/);
+  // a picture in the middle of it moves up in front of the paragraph
+  assert.match(cleanChapter(`<p>${LONG}</p><p><img src="a.jpg"/></p><p>letter that had come that morning from the town.</p>`), /^<p><img src="a.jpg"\/><\/p><p>It was .* about the letter that/);
+  const verse = '<p>I wandered lonely as a cloud</p><p>that floats on high o’er vales and hills</p>';
+  assert.equal(cleanChapter(verse), verse);
+  const done = `<p>${LONG} letter.</p><p>ebay was mentioned once.</p>`;
+  assert.equal(cleanChapter(done), done);
+});
+
+test('running text left outside any paragraph becomes one', () => {
+  const out = cleanChapter('<p>He began by visiting them.</p>The first of them was inhabited by a <i>king</i>, clad in royal purple. <p>“Ah! Here is a subject.”</p>');
+  assert.match(out, /<\/p><p>The first of them was inhabited by a <i>king<\/i>, clad in royal purple\.<\/p><p>/);
+});
+
+test('a printed page’s mark between two paragraphs goes into the second; runs of line breaks at the end of a box go', () => {
+  assert.equal(cleanChapter('<p>One day it rained.</p><span id="page_2"></span><p>The next it did not.</p>'), '<p>One day it rained.</p><p><span id="page_2"></span>The next it did not.</p>');
+  assert.doesNotMatch(cleanChapter(`<div><p>One day it rained.</p>${'<br/>'.repeat(20)}</div><p>The next it did not.</p>`), /<br/);
+});
+
+test('stray spaces around hyphens, dashes and closing quotes are taken out, in English only', () => {
+  const english = `<p>${'It was the best of times and that was the end of it, as they said. '.repeat(8)}</p>`;
+  const p = (t) => cleanChapter(`${english}<p>${t}</p>`).split('</p><p>')[1].replace(/<[^>]+>/g, '');
+  assert.equal(p('raw mate- rial for a three- story house'), 'raw material for a three-story house');
+  assert.equal(p('“No, she —she hugged me round the waist. ”'), '“No, she—she hugged me round the waist.”');
+  assert.equal(p('One -third of his cigar had vanished , he said .'), 'One-third of his cigar had vanished, he said.');
+  assert.equal(p('He came home - late - and slept'), 'He came home – late – and slept');
+  assert.equal(p('the ratio of the 1st : 2nd'), 'the ratio of the 1st : 2nd');
+  const plain = (t) => cleanChapter(`<p>${t}</p>`).replace(/<[^>]+>/g, '');
+  assert.equal(plain('— Que me place —dijo don Quijote.'), '— Que me place —dijo don Quijote.');
+  assert.equal(plain('skrek hon förfärad. ”Kan du förlåta mej?”'), 'skrek hon förfärad. ”Kan du förlåta mej?”');
+});
+
+test('Gutenberg’s notes for missing pictures go, their captions stay', () => {
+  assert.equal(cleanChapter('<p>One day it rained.</p><p>[Illustration]</p><p>The next it did not.</p>'), '<p>One day it rained.</p><p>The next it did not.</p>');
+  assert.match(cleanChapter('<p>One day it rained.</p><p>[Illustration: The old mill]</p><p>The next it did not.</p>'), /<p style="text-align: center; font-style: italic">The old mill<\/p>/);
+});
+
+test('running heads and page numbers that cut sentences are taken out, a cry in capitals stays', () => {
+  const para = (a, b) => `<p>${a} The house stood quiet that evening and the snow came down over the road ${'and the fields '.repeat(40)}while the</p>`;
+  const page = (n) => `<p>THE OLD MILL</p><p>${n}</p><p>dog slept on the floor by the stove. Nobody said a word.</p>`;
+  const out = cleanChapter([7, 8, 9, 10].map((n) => para('It began.') + page(n)).join(''));
+  assert.doesNotMatch(out, /OLD MILL|>\d+</);
+  assert.equal((out.match(/while the dog slept/g) || []).length, 4);
+  const cry = `<p>He listened.</p><p>STOP THIEF</p><p>Nobody came.</p>`.repeat(4);
+  assert.equal((cleanChapter(cry).match(/STOP THIEF/g) || []).length, 4);
+});
+
+test('the second half of a sentence is not a heading', () => {
+  const out = cleanChapter('<p>She put down the letter, got up from the table and went over to the</p><h4>window and looked out at the empty street below</h4><p>It was raining.</p>');
+  assert.doesNotMatch(out, /<h4/);
+});

@@ -480,6 +480,9 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page pre, .bk-page code { font-size: .85em; white-space: pre-wrap; }
 .bk-page table { border-collapse: collapse; margin: 1em 0; max-width: 100%; font-size: .9em; }
 .bk-page td, .bk-page th { padding: .3em .6em; border: 1px solid var(--bk-line); }
+.bk-page table.bk-tight { font-size: .74em; line-height: 1.4; }
+.bk-page table.bk-tight :is(td, th) { padding: .3em .4em; overflow-wrap: normal; min-width: 3.2em; hyphens: auto; -webkit-hyphens: auto; }
+.bk-page table.bk-wide { display: block; width: fit-content; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .bk-page table.bk-plain :is(td, th) { padding: .1em .3em; border: 0; }
 .bk-page sup, .bk-page sub { line-height: 0; }
 .bk-page .bk-note, .bk-page .bk-empty, .bk-page .bk-wait { font-family: var(--body); color: var(--bk-dim); }
@@ -702,7 +705,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-reader[data-mode="pages"] .bk-page tr { break-inside: avoid; }
 /* a play set as a table (book-reader.js marks it): read like a script, the speaker's name above the speech */
 .bk-page table.bk-script, .bk-page .bk-script :is(tbody, thead, tr) { display: block; border: 0; margin: 0; font-size: inherit; }
-.bk-page .bk-script td { display: block; padding: 0; border: 0; text-align: start; }
+.bk-page .bk-script td { display: block; padding: 0; border: 0; text-align: start !important; }
 .bk-page .bk-script td:first-child { margin-top: .75em; font-variant-caps: all-small-caps; letter-spacing: .04em; font-size: .95em; color: var(--bk-accent); break-after: avoid; }
 .bk-page .bk-script td:first-child:empty { display: none; }
 .bk-page .bk-script tr:has(> td:first-child:empty) > td:last-child { margin-top: .6em; }
@@ -1286,6 +1289,14 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 /* a page that is only a part's name */
 .bk-page [data-solo] { padding-top: 24vh; }
 .bk-page [data-cap] { font: inherit; }
+/* a list under a centred title is still a list (the contents of Don Quijote) */
+.bk-page :is(ul, ol), .bk-page :is(ul, ol) > li { text-align: start !important; }
+.bk-page [data-caption] { text-align: start !important; text-indent: 0 !important; }
+/* a picture (or a displayed formula) on its own line */
+.bk-reader .bk-page p[data-pic] { text-align: center; text-indent: 0 !important; }
+.bk-page p[data-apart] { margin-top: .4em !important; }
+.bk-page [data-lineno] { float: right; min-width: 1.8em; padding-left: .6em; text-align: right; font: 600 11px/2.4 var(--body); color: var(--bk-dim); font-variant-numeric: tabular-nums; }
+.bk-page [data-gloss] { display: block; margin: .7em 0; padding: 0 0 0 .8em !important; border-left: 2px solid var(--bk-line); font-size: .84em !important; line-height: 1.45; color: var(--bk-dim); }
 .bk-page [data-marked] { list-style: none; padding-left: 0; }
 .bk-page [data-marked] > li { margin-bottom: .3em; padding-left: 1.2em; text-indent: -1.2em; }
 .bk-reader .bk-page p[data-end] { margin-top: 2em; text-align: center; text-indent: 0 !important; letter-spacing: .1em; }

@@ -675,6 +675,19 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     }
   }
 
+  // A table wider than the column gets smaller type and tighter cells; one that still doesn't fit (a dozen columns of
+  // figures) scrolls sideways on its own instead of dragging the page along or running off it.
+  function fitTables() {
+    for (const t of page.querySelectorAll('table:not(.bk-script)')) {
+      if (t.parentElement.closest('table')) continue;
+      t.classList.remove('bk-tight', 'bk-wide');
+      const room = () => { const box = t.parentElement, s = getComputedStyle(box); return Math.min(box.clientWidth || Infinity, isPages() && ch ? (frame.clientWidth - (perView - 1) * (parseFloat(page.style.columnGap) || 0)) / perView : page.clientWidth) - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) + 1; };
+      if (t.offsetWidth <= room()) continue;
+      t.classList.add('bk-tight');
+      if (t.offsetWidth > room()) t.classList.add('bk-wide');
+    }
+  }
+
   // Line art and formulas drawn in dark ink on a see-through background vanish on a dark page: such a picture gets
   // data-ink="dark" and the dark themes turn it light (books.css). Grey line art printed on white paper (a chapter
   // number in a circle, a heading drawn as a picture, a diagram) would sit on a dark page as a white box: its paper
@@ -740,7 +753,9 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     let mode = 1, most = 0;
     for (const [r, n] of weight) if (n > most) { most = n; mode = r; }
     // Front matter and notes some files set at 0.6em stay readable: never under 0.8 of the picked size.
-    const floor = () => { for (const p of page.querySelectorAll('p[style*="font-size"], p span[style*="font-size"]')) if (!p.closest('sup, sub, [data-ui]') && p.textContent.trim().length >= 12 && parseFloat(getComputedStyle(p).fontSize) < base * 0.79 && !/super|sub/.test(p.style.verticalAlign)) p.style.fontSize = `${Math.round(base * 0.8 / (parseFloat(getComputedStyle(p.parentElement).fontSize) || base) * 1000) / 1000}em`; };
+    // (a letter or a caption of several lines a little more: long small print tires on a phone)
+    const least = (p) => ((p.closest('p') || p).textContent.trim().length >= 160 ? 0.88 : 0.8);
+    const floor = () => { for (const p of page.querySelectorAll('p[style*="font-size"], p span[style*="font-size"]')) if (!p.closest('sup, sub, [data-ui]') && p.textContent.trim().length >= 12 && parseFloat(getComputedStyle(p).fontSize) < base * (least(p) - 0.01) && !/super|sub/.test(p.style.verticalAlign)) p.style.fontSize = `${Math.round(base * least(p) / (parseFloat(getComputedStyle(p.parentElement).fontSize) || base) * 1000) / 1000}em`; };
     if (!(total >= 400 && most >= total * 0.5 && Math.abs(mode - 1) > 0.06 && mode > 0.4 && mode < 2.5)) { floor(); return; }
     // one wrapper scales it all (headings and margins keep their proportions); the page's own measure is untouched
     const flow = h('div', { class: 'bk-flow' });
@@ -768,6 +783,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     page.style.height = `${H}px`;
     stride = W + gap;
     fitHeadings();
+    fitTables();
     // The last page is the one holding the chapter's last words or picture (or the end screen). Counting from a mark
     // after the text was off by one both ways: a page short when the last lines began a new column (Frankenstein's
     // farewell), a blank page extra when only trailing space spilled over (The Martian).
@@ -846,7 +862,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   // words, a tap on a link or a highlight, never turns.
   let g = null;
   body.addEventListener('pointerdown', (e) => {
-    if (e.button > 0 || e.target.closest('button, a, select, input, textarea, .bk-pop')) { g = null; return; }
+    if (e.button > 0 || e.target.closest('button, a, select, input, textarea, .bk-pop, .bk-wide')) { g = null; return; }
     g = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, drag: false, touch: e.pointerType !== 'mouse' };
     touched();
   });
@@ -1776,7 +1792,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       if (rows.length < 4 || rows.length < t.rows.length * 0.8) continue;
       const who = rows.map((r) => r.cells[0].textContent.trim()), said = rows.map((r) => r.cells[1].textContent.trim());
       const avg = (a) => a.reduce((x, y) => x + y.length, 0) / a.length;
-      if (who.every((x) => x.length <= 40) && avg(who) <= 20 && avg(said) >= 30) t.classList.add('bk-script');
+      if (who.filter((x) => x.length <= 40).length >= who.length * 0.97 && avg(who) <= 20 && avg(said) >= 30) t.classList.add('bk-script');
     }
     // A table used to lay out an equation or a figure (many empty cells), a list of one column or a page of links
     // (the contents of older Gutenberg books): no grid lines
@@ -1817,6 +1833,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     markVerse();
     fitTextSize();
     fitHeadings();
+    fitTables();
     words = (page.textContent.match(/[\p{L}\p{N}]+/gu) || []).length;
     titleEl.lastChild.textContent = chapterLabelOf(chapterLabel());
     const last = isLast();

@@ -32,6 +32,17 @@ const isEnglish = (text) => {
 };
 // short French/Spanish/Italian/German words quoted inside English books: "de mon" and "tu ne" are no "demon" and "tune"
 const FOREIGN = new Set('de du des le la les un une tu ne mon ma mes ton ta se si il el lo al del por con che di da der die das und zu im au aux et en est je me te pas qui que sur ce cette nous vous ils elle'.split(' '));
+// "mate- rial" → "material", "three- story" → "three-story": a line-end hyphen the import kept, with a space after it.
+// ("first- and third-class" is meant, and so is a dash typed as one: "the man- he was")
+const AFTER_HYPHEN = new Set('and or to nor but as is in the of through than then that this they them there their when where which while who with was were not have had his her him she you your from into after before because what will would could should'.split(' '));
+// A file that types all its dashes that way ("the subject- everything from newspaper columns") gets dashes.
+const HYPHEN_DASH = new RegExp(`\\p{L}- (?:${[...AFTER_HYPHEN].filter((x) => !/^(?:and|or|to|nor|but|through)$/.test(x)).join('|')})\\b`, 'gu');
+const joinHyphens = (t, dashes) => t.replace(/(?<![\p{L}’'-])(\p{L}{2,})- (\p{Ll}{2,})(?![\p{L}’'])/gu, (m, a, b) => {
+  const w = englishWords(), x = a.toLowerCase();
+  if (dashes) return w.has(x + b) && !(w.has(x) && w.has(b)) ? a + b : /^(?:and|or|to)$/.test(b) ? m : `${a}—${b}`;
+  if (AFTER_HYPHEN.has(b)) return m;
+  return w.has(x + b) ? a + b : w.has(x) && w.has(b) ? `${a}-${b}` : m;
+});
 const joinSplitWords = (t) => t.replace(/(?<![\p{L}\p{N}'’-])([a-z]{2,}) (?=([a-z]{2,})(?![\p{L}\p{N}'’-]))/gu, (m, a, b) => {
   const w = englishWords();
   return !w.has(a) && !w.has(b) && !FOREIGN.has(a) && !FOREIGN.has(b) && w.has(a + b) ? a : m;
@@ -79,6 +90,9 @@ function nextChar(parts, i) {
   }
   return '';
 }
+
+// Words no paragraph ends on (English, and the commonest Swedish, German, French and Spanish ones).
+const HANGS = /(?:^|[\s“‘(])(?:the|an?|of|to|by|and|or|but|nor|which|that|with|in|into|for|from|their|his|her|my|your|our|its|as|at|who|whose|how|was|were|is|are|has|had|have|been|be|than|if|because|when|while|very|each|every|he|she|it|they|we|i|not|no|so|this|these|those|would|could|should|will|can|may|might|must|did|do|does|och|att|som|en|ett|den|på|av|med|till|för|der|die|das|und|de|la|le|les|et|que|el|los|las|una?)$/iu;
 
 // A chapter number in words or figures, on its own: "12", "XIV.", "CHAPTER ONE", "Part the Second", "Kapitel 3".
 const NUM_WORD = String.raw`(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last))`;
@@ -173,7 +187,9 @@ function sectionNumbers(s) {
     // something stands between them (not a list of bare numbers), and the sections begin at one or are Roman
     const apart = run.every((f, k) => !k || textOf(s.slice(run[k - 1].m.index + run[k - 1].m[0].length, f.m.index)).length >= 20);
     const ended = run.filter((f) => !f.before || /[.!?…"”’)\]:;—–*-]$/.test(f.before)).length;
-    if (run.length >= 3 && apart && (run[0].roman || (run[0].n <= 2 && ended >= run.length * 0.9))) for (const f of run) good.add(f.m.index);
+    // (or they go on from the file before, 20, 21, 22, each a chapter's length from the next and none cutting a sentence)
+    const long = run.length >= 3 && ended === run.length && run.every((f, k) => !k || f.m.index - run[k - 1].m.index >= 3000);
+    if (run.length >= 3 && apart && (long || run[0].roman || (run[0].n <= 2 && ended >= run.length * 0.9))) for (const f of run) good.add(f.m.index);
     i = j + 1;
   }
   if (!good.size) return s;
@@ -231,6 +247,78 @@ function misread(html) {
   });
 }
 
+// The text blocks of a chapter in order, for the passes below.
+const BLOCKS = /<(p|h[1-6]|div)\b([^>]*)>((?:(?!<\/?(?:p|div|h[1-6]|table|ul|ol|li|blockquote|figure|img|svg|image)\b)[\s\S])*?)<\/\1\s*>/gi;
+const blocksOf = (s) => [...s.matchAll(BLOCKS)].map((m) => ({ at: m.index, end: m.index + m[0].length, tag: m[1].toLowerCase(), attrs: m[2], inner: m[3], text: textOf(m[3]) })).filter((x) => x.text);
+const midEnd = (t) => /[\p{L},;]$/u.test(t);
+
+// Running text a converter took for headings: a line of a Chinese story in <h5> ("“列傳”麼，"), or the second half of a
+// sentence ("…had gone to the" / <h4>"window and looked out"</h4>). They are paragraphs again (and join up below).
+function falseHeads(s) {
+  const heads = [...s.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]\s*>/gi)];
+  if (!heads.length) return s;
+  const many = heads.length >= 8;
+  return s.replace(/<(h[1-6])\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (all, tag, attrs, inner, at) => {
+    const t = textOf(inner);
+    let text = false;
+    if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2}/u.test(t)) text = (t.length >= 18 && /[，。；！？]/.test(t.slice(0, -1))) || (many && (t.length >= 22 || /[，、；]$/.test(t)));
+    else if (/^\p{Ll}/u.test(t) && t.length >= 25 && !/<\/h[1-6]\s*>\s*$/i.test(s.slice(Math.max(0, at - 60), at))) { const before = textOf(s.slice(Math.max(0, at - 600), at).replace(/^[^<>]*>/, '')); text = before.length >= 60 && midEnd(before); }
+    return text ? `<p${attrs}>${inner}</p>` : all;
+  });
+}
+
+// What stood at the top or foot of every printed page and came along in a conversion: the book's name ("BELOVED") again
+// and again in the middle of the story, and the page numbers (7, 15, 21 …). Told from real lines by what they do: they
+// cut sentences in two. They go, and the sentence closes again.
+function pageFurniture(s) {
+  const all = blocksOf(s);
+  if (all.length < 8) return s;
+  // (a page can have both, "THE OLD MILL" and "7": look past the other one)
+  const loose = (x) => Boolean(x) && (/^\d{1,4}$/.test(x.text) || (x.text.length <= 60 && /\p{L}{3}/u.test(x.text) && x.text === x.text.toUpperCase() && x.text !== x.text.toLowerCase()));
+  const cuts = (i) => { let p = i - 1, n = i + 1; while (loose(all[p])) p--; while (loose(all[n])) n++; const a = all[p], b = all[n]; return Boolean(a && b && a.text.length >= 40 && midEnd(a.text) && /^\p{Ll}/u.test(b.text)); };
+  const drop = new Set();
+  const lines = new Map();
+  all.forEach((x, i) => { if (x.text.length <= 60 && /\p{L}{3}/u.test(x.text) && x.text === x.text.toUpperCase() && x.text !== x.text.toLowerCase()) { const k = x.text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); lines.set(k, [...(lines.get(k) || []), i]); } });
+  for (const at of lines.values()) if (at.length >= 3 && at.filter(cuts).length >= Math.max(1, at.length * 0.15)) for (const i of at) if (i) drop.add(i);
+  // bare numbers that count up, about as far apart as pages are
+  const nums = all.map((x, i) => ({ i, n: /^\d{1,4}$/.test(x.text) ? Number(x.text) : 0 })).filter((x) => x.n);
+  const steps = nums.slice(1).map((x, k) => ({ by: x.n - nums[k].n, chars: all.slice(nums[k].i + 1, x.i).reduce((t, y) => t + y.text.length, 0) }));
+  const paged = steps.filter((x) => x.by > 0 && x.chars / x.by >= 500 && x.chars / x.by <= 5000).length;
+  const cutting = nums.filter((x) => cuts(x.i)).length;
+  if (nums.length >= 3 && paged >= steps.length * 0.7 && (cutting >= Math.max(1, nums.length * 0.15) || (drop.size && steps.some((x) => x.by > 1)))) for (const x of nums) drop.add(x.i);
+  if (!drop.size) return s;
+  const out = []; let last = 0;
+  for (let i = 0; i < all.length; i++) {
+    if (!drop.has(i)) continue;
+    let j = i; while (drop.has(j + 1)) j++;
+    const a = all[i - 1], b = all[j + 1], keep = (x) => (x.match(ANCHORS) || []).join('');
+    const anchors = all.slice(i, j + 1).map((x) => keep(x.inner)).join('');
+    // only empty markup between them: the two halves become one paragraph
+    if (a && b && a.tag === 'p' && b.tag === 'p' && a.at >= last && a.text.length >= 40 && midEnd(a.text) && /^\p{Ll}/u.test(b.text) && a.attrs.replace(/\sid="[^"]*"/, '') === b.attrs.replace(/\sid="[^"]*"/, '')
+      && !/<(?!\/?(?:p|span|b|strong|i|em|a|h[1-6])\b)/i.test(s.slice(a.end, b.at))) {
+      const w = englishWords(), x = a.text.match(/(\p{L}+)$/u)?.[1], y = b.text.match(/^(\p{L}+)/u)?.[1];
+      const word = x && y && !w.has(x.toLowerCase()) && w.has((x + y).toLowerCase());
+      out.push(s.slice(last, a.end - (s.slice(a.at, a.end).match(/<\/p\s*>$/i)?.[0].length || 0)), word ? '' : ' ', anchors);
+      last = b.at + s.slice(b.at).indexOf('>') + 1;
+    } else { out.push(s.slice(last, all[i].at), anchors && `<p>${anchors}</p>`); for (let k = i; k < j; k++) out.push(s.slice(all[k].end, all[k + 1].at)); last = all[j].end; }
+    i = j;
+  }
+  return out.join('') + s.slice(last);
+}
+
+// Running text left outside any paragraph, between two of them, becomes one: it had no indent and no text size of its own.
+const looseText = (s) => s.replace(/(<\/p>)\s*((?:[^<>]|<\/?(?:a|b|i|em|strong|span|small|sup|sub|cite|q|u)\b[^>]*>)+)(?=<p\b)/gi, (all, end, inner) => (
+  textOf(inner).length >= 40 && balanced(inner) ? `${end}<p>${inner.trim()}</p>` : all));
+
+// Project Gutenberg's stand-ins for pictures the file leaves out: "[Illustration]" says nothing here; "[Illustration:
+// Fig. 1.]" keeps its caption, set like one.
+const pictureNotes = (s) => (!/\[Illustration/i.test(s) ? s : s.replace(/<(p|div)\b([^>]*)>((?:(?!<\/?(?:p|div|table|img|svg)\b)[\s\S])*?)<\/\1\s*>/gi, (all, tag, attrs, inner) => {
+  const m = /^((?:\s|<[^>]*>)*)\[Illustration(?::\s*([\s\S]*?))?\]((?:\s|<[^>]*>)*)$/i.exec(inner);
+  if (!m || (m[2] || '').includes('[')) return all;
+  if (!m[2] || !textOf(m[2])) return (inner.match(ANCHORS) || []).join('');
+  return `<p style="text-align: center; font-style: italic">${m[1]}${m[2].trim()}${m[3]}</p>`;
+}));
+
 export function cleanChapter(html, { label = '', typeset = null, source = null } = {}) {
   let s = String(html || '');
   const set = typeset ?? isTypeset(s, source);
@@ -247,10 +335,14 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         const len = m.match(/([-=])\1{3,}/)[0].length, t = text.trim();
         return words(t) && Math.abs(len - t.length) <= Math.max(3, t.length * 0.3) ? `<h3${at}>${t}</h3>` : m;
       })
-    .replace(new RegExp(`<p\\b[^>]*>${UNDER}([-=_*])\\1{7,}${UNDER}</p>`, 'gi'), '<hr/>');
+    .replace(new RegExp(`<p\\b[^>]*>${UNDER}(?:([-=_*])\\1{7,}|[_—–]{4,})${UNDER}</p>`, 'gi'), '<hr/>');
   s = splitHeadings(s);
   if (!set) s = misread(s);
+  if (!set) s = pictureNotes(pageFurniture(falseHeads(s)));
+  if (!set) s = looseText(s);
   if (!set) s = curlVerse(markSpeakers(sectionNumbers(divText(cjkLines(s)))));
+  // a box of nothing but line breaks (Gutenberg's space between two chapters): headings bring their own room
+  if (!set) s = s.replace(/<div\b[^>]*>\s*(?:<br\b[^>]*>\s*){2,}<\/div\s*>/gi, '');
   // A scene break in a box of its own ("<div>* * *</div>", "<div>•••</div>") is one like the paragraph below.
   s = s.replace(/<div\b[^>]*>(?:\s|<(?:span|b|strong|i|em)\b[^>]*>)*((?:[*∗•·⁂✻❦]\s*){1,9})(?:\s|<\/(?:span|b|strong|i|em)>)*<\/div\s*>/gi,
     (all, marks) => (/[⁂✻❦]/.test(marks) || marks.replace(/\s/g, '').length >= 3 ? '<hr/>' : all));
@@ -287,6 +379,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         return ok ? `${open}${cap}${close}` : m;
       });
   }
+  const dashed = english ? (s.match(HYPHEN_DASH) || []).length : 0, hyphenDashes = dashed > 0 && dashed >= (s.match(/\p{L}- \p{Ll}/gu) || []).length * 0.25;
   const parts = s.split(/(<!--[\s\S]*?-->|<[^>]*>)/);
 
   // Quotes: any straight quote left in an import gets curled from its context, also the strays in a file that
@@ -332,7 +425,18 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         .replace(/(?<=[\p{L}\p{N},;:!?’”)]) (?=…)/gu, '\u00a0')
         // a "?" or "!" set off after a dash or an ellipsis ("you will be — ?”") never starts a line either
         .replace(/(?<=[—…]) (?=[?!])/g, '\u00a0');
-      if (english) t = joinSplitWords(t)
+      // " - " between words is a dash; _so_ is how plain text wrote italics
+      t = t.replace(/(?<=[\p{L},.!?’”)]) - (?=[\p{L}“‘(])/gu, ' – ')
+        .replace(/(?<![\p{L}\p{N}_])_(\p{L}[^_<>\n]{0,80}?)\s?_(?![\p{L}\p{N}_])/gu, '<i>$1</i>');
+      // "she —she hugged me": a dash is spaced on both sides or on none; "waist. ”": a closing quote stands by its word
+      // (in English: Spanish sets " —dijo" and Swedish opens with ”)
+      if (english) t = t.replace(/(?<=[\p{L},]) —(?=\p{L})/gu, '—').replace(/(?<=\p{L}[.,!?…]?)(?: |\u00a0|&nbsp;|&#160;)+(?=”(?:\s|&nbsp;|—|$))/gu, '').replace(/(?<=”—) (?=\p{L})/gu, '');
+      if (english) t = joinHyphens(joinSplitWords(t), hyphenDashes)
+        // "One -third"
+        .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|half|self|well|ill|non|ex) -(?=\p{Ll}{3})/giu, '$1-')
+        // "homeowners : they" lost its place: no space before a comma, a colon or a full stop (an ellipsis keeps its own)
+        // (not a speck of dust read as a dot, "To . see", and not a ratio, "1st : 2nd")
+        .replace(/(?<=(?<!\d)\p{L}{2}) (?=[,;:](?:\s(?!\d)|$)|[.!?](?:\s+[“‘"']?\p{Lu}|[”’]?\s*$))/gu, '')
         // "state’ s generosity", "It’ s real nice": a contraction split by a stray space
         .replace(/(?<=\p{L}[’'])(?:\s|&nbsp;|&#160;)+(?=(?:s|t|re|ll|ve|d|m)(?![\p{L}\p{N}]))/gu, '');
       if (curlQuotes) t = curl(t.replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, '\''), prev, nextChar(parts, i));
@@ -346,12 +450,16 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   // Anchors: empty ones without an id go; empty link targets move inside the paragraph after them.
   s = s.replace(/<a\b(?![^>]*\b(?:id|name|href)\s*=)[^>]*>\s*<\/a>/gi, '');
   for (let k = 0; k < 3; k++) {
-    s = s.replace(/(<a\b(?![^>]*\bhref)[^>]*>\s*<\/a>)\s*(<(?:p|h[1-6]|li|blockquote)\b[^>]*>)/gi, '$2$1');
+    s = s.replace(/(<a\b(?![^>]*\bhref)[^>]*>\s*<\/a>)\s*(<(?:p|h[1-6]|li|blockquote)\b[^>]*>)/gi, '$2$1')
+      // (a printed page's mark too: "</p><span id="page_2"></span><p>" kept the next paragraph from being one that follows another)
+      .replace(/(<\/p>\s*)(<span\b[^>]*>\s*<\/span>)\s*(<p\b[^>]*>)/gi, '$1$3$2');
   }
   // A <br> between two blocks only adds a gap the reader doesn't want.
   s = s.replace(/(<\/?(?:div|p|h[1-6]|blockquote|section)\b[^>]*>)\s*(?:<br\b[^>]*>\s*)+(?=<(?:p|div|h[1-6]|blockquote)\b)/gi, '$1')
     // and so do line breaks before the chapter's first block (a converter's "<br/><br/><p>CHAPTER ONE</p>")
-    .replace(/^(\s*)(?:<br\b[^>]*>\s*)+(?=<(?:p|div|h[1-6]|blockquote)\b)/i, '$1');
+    .replace(/^(\s*)(?:<br\b[^>]*>\s*)+(?=<(?:p|div|h[1-6]|blockquote)\b)/i, '$1')
+    // and a run of them after the last one (twenty, to push a picture down a printed page)
+    .replace(/(<\/(?:p|div|h[1-6]|blockquote|table|ul|ol)>)\s*(?:<br\b[^>]*>\s*){2,}(?=<\/(?:div|td|section|blockquote)>|$)/gi, '$1');
 
   // A paragraph broken with <br> at every printed line ("held anybody off. It was just a nest<br>of those
   // Cunninghams…"): when most of its breaks fall mid-sentence it's prose, and the breaks become spaces. Verse keeps them.
@@ -563,20 +671,34 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
   // a paragraph cut in two with nothing between happens all through a converted file, not once: a lone pair of lines
   // (a memo, a verse epigraph, a copyright page) stays as it is
   const cutsHere = !numbered && cut >= 3 && cut >= pairs * 0.04;
+  // A single cut counts too when it can be nothing else: a long paragraph that stops on a word no sentence ends with ("We
+  // had selected a" / "site next to her washing machine"), or a very long one that stops in the middle.
+  const cutAlone = (a, b) => !numbered && !set && goesOn(a, b) && !cjkOn(a, b) && b.text.length >= 12 && ((a.text.length >= (/\s(?:an?|the|of)$/.test(a.text) ? 56 : 72) && HANGS.test(a.text)) || (a.text.length >= 100 && /\p{L}$/u.test(a.text) && b.text.length >= 30));
   const joined = new Set(); // empty items swallowed by a join
+  const tied = new Set(); // paragraphs joined over a picture
   const join = (i, j) => {
     const a = items[i], b = items[j];
     const hyph = /\p{L}-$/u.test(a.text) && /^\p{Ll}/u.test(b.text);
     edits.push([a.innerEnd, b.start + b.open.length, hyph || cjkOn(a, b) ? '' : ' ']);
     for (let k = i + 1; k < j; k++) joined.add(k);
   };
+  // A picture dropped into the middle of a sentence ("…swallowed up so much of" [picture] "the land"): it moves up in
+  // front of the paragraph, and the sentence closes.
+  for (let i = 0; i + 2 < items.length; i++) {
+    const a = items[i], pic = items[i + 1], b = items[i + 2];
+    if (pic.kind !== 'pic' || pic.text || !plain(a) || !plain(b) || tied.has(i) || a.open.replace(/\sid="[^"]*"/, '') !== b.open.replace(/\sid="[^"]*"/, '') || !cutAlone(a, b) || !sameBox(i, i + 1) || !sameBox(i + 1, i + 2)) continue;
+    edits.push([a.start, a.start, s.slice(pic.start, pic.end)]);
+    join(i, i + 2); joined.delete(i + 1);
+    tied.add(i).add(i + 2);
+  }
   if (perLine && gapRuns >= 3) {
     // within each run of lines: join every line onto the one before (empty paragraphs and headings end a run)
     for (let i = 0; i + 1 < items.length; i++) if (plain(items[i]) && plain(items[i + 1]) && sameBox(i, i + 1)) join(i, i + 1);
   } else {
-    if (cutsHere) for (let i = 0; i + 1 < items.length; i++) {
+    for (let i = 0; i + 1 < items.length; i++) {
       const a = items[i], b = items[i + 1];
-      if (plain(a) && plain(b) && a.open.replace(/\sid="[^"]*"/, '') === b.open.replace(/\sid="[^"]*"/, '') && sameBox(i, i + 1) && goesOn(a, b) && (a.text.length >= 50 || cjkOn(a, b))) join(i, i + 1);
+      if (tied.has(i) || tied.has(i + 1)) continue;
+      if (plain(a) && plain(b) && a.open.replace(/\sid="[^"]*"/, '') === b.open.replace(/\sid="[^"]*"/, '') && sameBox(i, i + 1) && (cutsHere ? goesOn(a, b) && (a.text.length >= 50 || cjkOn(a, b)) : cutAlone(a, b))) join(i, i + 1);
     }
   }
   let lastBreak = -1;
@@ -591,7 +713,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
     const midSentence = a >= 0 && b < items.length && plain(items[a]) && plain(items[b]) && sameBox(a, b) && !(items[a] === first && first.text.length <= 80)
       && !numbered && items[a].open === items[b].open && items[a].text.length >= 50 && !shouty(items[a]) && !shouty(items[b]) && !labelled(items[b])
       && (goesOn(items[a], items[b]) || (pageGaps && items[a].text.length >= 40 && !/[.!?…"”’)\]:;—*\d]$/.test(items[a].text) && /^[\p{L}"“‘']/u.test(items[b].text)));
-    if (!(perLine && gapRuns >= 3) && midSentence) { join(a, b); return; }
+    if (midSentence && (!(perLine && gapRuns >= 3) || goesOn(items[a], items[b]))) { join(a, b); return; }
     if (spacing || (perLine && gapRuns >= 3) || pageGaps) { for (let k = i; k < b; k++) edits.push([items[k].start, items[k].end, '']); return; }
     const gapEdit = (r) => { for (let k = i; k < b; k++) edits.push([items[k].start, items[k].end, k === i ? r : '']); };
     // Only between two lines of running text: a byline, a subtitle or a centred line before the gap is a title block
