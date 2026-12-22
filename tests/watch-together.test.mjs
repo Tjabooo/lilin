@@ -259,6 +259,8 @@ test('a viewer’s own source swap never steers the room, and the room doesn’t
   assert.equal(session.health().buffering, false, 'private while the room plays');
   for (const e of ['pause', 'seeking', 'play']) video.dispatchEvent(new Event(e));
   session.endSwap(); video.currentTime = 10;
+  video.seeking = true; video.readyState = 1;
+  assert.equal(session.health().buffering, false, 'the swap\'s own seek back to the spot doesn\'t hold the room');
   video.dispatchEvent(new Event('seeking'));
   now += 2000; video.currentTime = 90; video.dispatchEvent(new Event('seeking'));
   await new Promise((r) => setImmediate(r));

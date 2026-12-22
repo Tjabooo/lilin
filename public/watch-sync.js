@@ -127,9 +127,12 @@ export class WatchSession {
     const stalled = this.waiting || this.video.readyState < 3;
     if (!stalled) this.stalledSince = null;
     else this.stalledSince ??= this.now();
-    // Reloading for another audio language is private too: the room carries on and sync() catches this viewer up.
-    const hiccup = stalled && !this.video.seeking && this.state.playing && (this.now() - this.stalledSince < STALL_GRACE || this.swapping);
-    return { ready: this.connected && !this.video.seeking && (this.video.readyState >= 3 || hiccup), buffering: stalled && !hiccup };
+    // Reloading for another audio language or quality is private too, including the seek that puts the new source back
+    // at the old spot (restorePlayback, in the quiet spell after the swap; Firefox is often still seeking at the next
+    // heartbeat): the room carries on and sync() catches this viewer up.
+    const swap = this.inSwap;
+    const hiccup = stalled && this.state.playing && (swap || (!this.video.seeking && this.now() - this.stalledSince < STALL_GRACE));
+    return { ready: this.connected && (!this.video.seeking || swap) && (this.video.readyState >= 3 || hiccup), buffering: stalled && !hiccup };
   }
 
   async pulse() {
