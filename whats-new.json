@@ -9,6 +9,11 @@
       "kind": "fix",
       "title": "Messages on TV",
       "text": "Messages for your profile now appear while you browse. If you’re watching something, they wait until you’re back in the menus. Press OK to mark a message as read."
+    },
+    {
+      "kind": "new",
+      "title": "The TV app updates itself",
+      "text": "You no longer have to close Lilin on the TV to get the newest version. It updates while nobody is using it, never during a video. To get it right away, open Settings under Who’s watching? and choose Check for updates. Close and reopen Lilin on the TV one last time to get this."
     }
   ]
 },

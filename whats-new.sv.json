@@ -5,6 +5,10 @@
       "Messages on TV": {
         "title": "Meddelanden på tv:n",
         "text": "Meddelanden till din profil visas nu när du bläddrar. Om du tittar på något väntar de tills du är tillbaka i menyerna. Tryck på OK för att markera ett meddelande som läst."
+      },
+      "The TV app updates itself": {
+        "title": "Tv-appen uppdaterar sig själv",
+        "text": "Du behöver inte längre stänga Lilin på tv:n för att få den senaste versionen. Den uppdateras när ingen använder den, aldrig under en video. Vill du ha den direkt öppnar du Inställningar under Vem tittar? och väljer Sök efter uppdateringar. Stäng och öppna Lilin på tv:n en sista gång för att få det här."
       }
     }
   },
