@@ -209,6 +209,28 @@ const curlVerse = (s) => s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi, (all, i
   }).join('')}</pre>`;
 });
 
+// What a scanner misreads in an otherwise good copy: "rn" for "m" and the other way round, "I’" as "P", an apostrophe
+// as a bracket nothing opened. Only words that can't be meant as they stand; everything else stays as printed.
+const MISREAD = [
+  [/(?<=\b(?:the|this|that|one|each|every|street|far|near) )comer(?=s? (?:of|and|where|by|to|table|shop|store|seat|room)\b)/g, 'corner'],
+  [/\bbummed(?= (?:alive|down|to (?:the ground|death|ashes)|at the stake)\b)/g, 'burned'],
+  [/\bcorning(?= (?:back|down|from|home|in|into|on|out|over|to|up)\b)/g, 'coming'], [/\blirnb(?=s?\b)/g, 'limb'],
+  [/\bretum(?=(?:s|ed|ing)?\b)/g, 'return'], [/\btum(?=(?:ed|ing)\b)/g, 'turn'],
+  [/(?<![\d.:]\s?)\b[PF](?=(?:m|ve|ll) [a-z])/g, 'I’'], [/\bt(?:ii|li)e\b/g, 'the'],
+];
+function misread(html) {
+  return html.replace(/<p\b[^>]*>[\s\S]*?<\/p>/gi, (para) => {
+    const opens = (c) => para.includes(c);
+    return para.replace(/(<[^>]*>)|([^<]+)/g, (m, tag, t) => {
+      if (tag) return tag;
+      for (const [re, to] of MISREAD) t = t.replace(re, to);
+      if (!opens('{')) t = t.replace(/(?<=\p{L})\}(?= \p{L}|\p{Ll})/gu, '’');
+      if (!opens('(')) t = t.replace(/(?<=\p{Ll}s)\)(?= \p{Lu}\p{Ll})/gu, '’'); // "the Ladies) Day staff"
+      return t;
+    });
+  });
+}
+
 export function cleanChapter(html, { label = '', typeset = null, source = null } = {}) {
   let s = String(html || '');
   const set = typeset ?? isTypeset(s, source);
@@ -227,6 +249,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
       })
     .replace(new RegExp(`<p\\b[^>]*>${UNDER}([-=_*])\\1{7,}${UNDER}</p>`, 'gi'), '<hr/>');
   s = splitHeadings(s);
+  if (!set) s = misread(s);
   if (!set) s = curlVerse(markSpeakers(sectionNumbers(divText(cjkLines(s)))));
   // A scene break in a box of its own ("<div>* * *</div>", "<div>•••</div>") is one like the paragraph below.
   s = s.replace(/<div\b[^>]*>(?:\s|<(?:span|b|strong|i|em)\b[^>]*>)*((?:[*∗•·⁂✻❦]\s*){1,9})(?:\s|<\/(?:span|b|strong|i|em)>)*<\/div\s*>/gi,

@@ -347,3 +347,13 @@ test('"Chapter 1" over a drawing and the chapter’s name is a heading', () => {
   const prose = '<p>The villagers of Little Hangleton still called it “the Riddle House,” even though it had been years.</p>'.repeat(3);
   assert.match(cleanChapter(`<p style="text-align: center">Chapter 1</p><p><img src="a.jpg"/></p><h1>The Riddle House</h1>${prose}`), /^<h2>Chapter 1<\/h2><p><img/);
 });
+
+test('scanning mistakes that can only be mistakes are read as the word they were', () => {
+  const p = (t) => cleanChapter(`<p>${t}</p>`).replace(/<[^>]+>/g, '');
+  assert.equal(p('being bummed alive all along your nerves.'), 'being burned alive all along your nerves.');
+  assert.equal(p('from the comer of my eye, as when Pm in a hot bath'), 'from the corner of my eye, as when I’m in a hot bath');
+  assert.equal(p('the Ladies} Day offices and a Ladies) Day waitress'), 'the Ladies’ Day offices and a Ladies’ Day waitress');
+  assert.equal(p('He was corning down with aching lirnbs to retum it'), 'He was coming down with aching limbs to return it');
+  for (const same of ['She was bummed to hear it.', 'a late comer to the party', 'at 6 Pm we left', 'my tum hurts, tum tum tum', 'two sisters (and the Smiths) Day by day', 'set {a, b} of tests', 'He sold corning ware'])
+    assert.equal(p(same), same);
+});
