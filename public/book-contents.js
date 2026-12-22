@@ -188,3 +188,12 @@ export function chapterPositions(book) {
   }
   return { total, bySection };
 }
+
+// Where the book itself ends: its last section, or the one before Project Gutenberg's licence (about 2,950 words in a
+// section of its own at the back; still in Contents). A licence sharing its section with the ending stays in the book.
+export function lastSection(book) {
+  const last = (book?.chapters?.length || 0) - 1;
+  const at = (book?.contents || []).find((c) => /\bproject gutenberg\b.*\blicen[sc]e\b/i.test(c.label || ''))?.chapter;
+  const words = book?.chapters?.[at]?.words;
+  return at > 0 && at <= last && words > 2500 && words < 3300 ? at - 1 : last;
+}

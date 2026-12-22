@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentsKinds } from '../public/books.js';
-import { chapterPositions } from '../public/book-contents.js';
+import { chapterPositions, lastSection } from '../public/book-contents.js';
 
 const kinds = (labels, title) => contentsKinds(labels, title).map((r) => `${r.kind}${r.n ?? ''}:${r.title}`);
 
@@ -121,4 +121,16 @@ test('a bare "Chapter 2" holding one named section takes its name', () => {
     { label: 'Chapter 3', depth: 0, chapter: 3, words: 1 }, { label: 'Ben Hanscom Takes a Drink', depth: 1, chapter: 3, frag: 'b', words: 5200 },
   ]);
   assert.deepEqual(k.filter((x) => x.kind === 'ch').map((x) => [x.n, x.title]), [[1, 'Chapter 1'], [2, 'Richard Tozier Takes a Powder'], [3, 'Ben Hanscom Takes a Drink']]);
+});
+
+test('the book ends before Project Gutenberg\'s licence', () => {
+  const label = 'THE FULL PROJECT GUTENBERG™ LICENSE';
+  const book = (words, chapter, label2 = label) => ({ chapters: words.map((w) => ({ words: w })), contents: [{ label: 'Letter 1', chapter: 0 }, { label: label2, chapter }] });
+  assert.equal(lastSection(book([1200, 4000, 2950], 2)), 1);
+  assert.equal(lastSection(book([1200, 4000, 2950, 1, 1], 2)), 1); // the Iliad: empty "back" pages after it
+  assert.equal(lastSection(book([1200, 4000, 9100], 2)), 2); // the last chapter runs into the licence: it's the book
+  assert.equal(lastSection(book([1200, 4000, null], 2)), 2); // not counted: nothing is assumed
+  assert.equal(lastSection(book([2950], 0)), 0);
+  assert.equal(lastSection(book([1200, 4000, 2950], 2, 'The Project Gutenberg eBook of Frankenstein')), 2);
+  assert.equal(lastSection({ chapters: [{}, {}] }), 1);
 });

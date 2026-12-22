@@ -17,7 +17,7 @@
 //   (Space, arrows, PageUp/PageDown, T contents, A text, L listen, / search, B bookmark, Esc).
 // Time spent reading (and listening) goes to /api/reading/time (streaks and the year in books on the Books tab).
 import { T, locale } from './i18n.js';
-import { chapterPositions, contentsItems, contentsKinds } from './book-contents.js';
+import { chapterPositions, contentsItems, contentsKinds, lastSection } from './book-contents.js';
 import { parseDecls, safeStyle, typeset } from './book-style.js';
 
 const SVG = {
@@ -384,7 +384,10 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     const max = body.scrollHeight - body.clientHeight;
     return max > 0 ? Math.max(0, Math.min(1, body.scrollTop / max)) : 1;
   };
-  const pctNow = () => percentOf(sizes(), n, posNow());
+  // The book ends before a Gutenberg licence: "The end" and 100 % come there, and paging stops there.
+  const isLast = () => n === lastSection(d);
+  const canNext = () => !isLast() && n < d.chapters.length - 1;
+  const pctNow = () => { const end = lastSection(d); return n > end ? 100 : percentOf(sizes().slice(0, end + 1), n, posNow()); };
 
   // ---------- the exact spot: characters into the chapter's text ----------
   // Offsets count the same text highlights do (textNodes: the book's words, none of Lilin's own bits), so a spot is
@@ -522,12 +525,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     save(true, { finished: true });
     toast(T('Finished. {0} is in your books for {1}.', d?.title || book.title, new Date().getFullYear()));
   }
-  const atEnd = () => Boolean(d && ch && n === d.chapters.length - 1 && page.querySelector('.bk-done') && (isPages() ? spread === spreads - 1 : body.scrollTop >= body.scrollHeight - body.clientHeight - 8));
+  const atEnd = () => Boolean(d && ch && isLast() && page.querySelector('.bk-done') && (isPages() ? spread === spreads - 1 : body.scrollTop >= body.scrollHeight - body.clientHeight - 8));
 
   // The line at the bottom: tap it for minutes left in the chapter, % of the book, time left in the book or the page.
   function footText() {
     const pos = posNow();
-    if (n === d.chapters.length - 1 && pos >= 0.999) return T('The end');
+    if (isLast() && pos >= 0.999) return T('The end');
     const left = minutesLeft(words, pos, wpm);
     const chLeft = left < 1 ? T('Under a minute left in the chapter') : T('{0} min left in the chapter', left);
     const pageOf = isPages() ? T('Page {0} of {1}', spread + 1, spreads) : T('{0} % of the chapter', Math.round(pos * 100));
@@ -549,7 +552,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (!d || !ch || !words) return null;
     const s = sizes();
     const size = s[n] || 1;
-    const after = s.slice(n + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
+    const after = s.slice(n + 1, lastSection(d) + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
     return (after * (words / size)) / wpm;
   }
   const chapterLabel = () => ch?.title || d?.chapters[n]?.title || (d?.contents || []).filter((t) => t.chapter <= n).at(-1)?.label || T('Part {0} of {1}', n + 1, d?.chapters.length || 1);
@@ -779,7 +782,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
   }
   function turn(dir) {
     // a chapter that couldn't load (offline): turning still moves on to the chapters either side
-    if (!ch && retry && d) { if (dir < 0 && n > 0) go(n - 1, { end: true }); else if (dir > 0 && n < d.chapters.length - 1) go(n + 1, { walked: true }); return; }
+    if (!ch && retry && d) { if (dir < 0 && n > 0) go(n - 1, { end: true }); else if (dir > 0 && canNext()) go(n + 1, { walked: true }); return; }
     if (!ch || !d) return;
     hidePop(); touched();
     if (dir > 0) learnSpeed(1 / spreads);
@@ -788,14 +791,14 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     if (!isPages()) {
       // Scroll mode turns too: a screen at a time, and past either end into the next or last chapter.
       const max = body.scrollHeight - body.clientHeight;
-      if (dir > 0 && body.scrollTop >= max - 4) { if (n < d.chapters.length - 1) go(n + 1, { walked: true }); else if (atEnd()) markFinished(); return; }
+      if (dir > 0 && body.scrollTop >= max - 4) { if (canNext()) go(n + 1, { walked: true }); else if (atEnd()) markFinished(); return; }
       if (dir < 0 && body.scrollTop <= 4) { if (n > 0) go(n - 1, { end: true }); return; }
       body.scrollBy({ top: dir * (body.clientHeight - 80), behavior: still() ? 'auto' : 'smooth' });
       return;
     }
     const next = spread + dir;
     if (next < 0) { if (n > 0) go(n - 1, { end: true }); return; }
-    if (next >= spreads) { if (n < d.chapters.length - 1) go(n + 1, { walked: true }); else finishBook(); return; }
+    if (next >= spreads) { if (canNext()) go(n + 1, { walked: true }); else finishBook(); return; }
     spread = next;
     if (!tts.on) el.classList.add('bars-hidden');
     place();
@@ -1615,7 +1618,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       // Into the next chapter; a run of chapters with nothing to read (pictures, blank pages) stops it.
       if (!tts.list.length && ++tts.empty > 3) { ttsStop(); return; }
       if (tts.list.length) tts.empty = 0;
-      if (n < (d?.chapters.length || 0) - 1) { go(n + 1, { tts: true }); return; }
+      if (d && canNext()) { go(n + 1, { tts: true }); return; }
       ttsStop();
       return;
     }
@@ -1798,7 +1801,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     fitHeadings();
     words = (page.textContent.match(/[\p{L}\p{N}]+/gu) || []).length;
     titleEl.lastChild.textContent = chapterLabelOf(chapterLabel());
-    const last = n === d.chapters.length - 1;
+    const last = isLast();
     const chapterNumber = chapterMap.bySection[n];
     // The end screen: Finished marks the book (if paging there hasn't already) and closes it.
     const doneBtn = () => h('button', { type: 'button', class: 'chip primary', onclick: () => { if (isPages()) spread = spreads - 1; if (!finishedNow && !d?.progress?.done) { finishedNow = true; save(true, { finished: true }); } else save(true); closeTopOverlay(); } }, svg('check'), T('Finished'));
@@ -1806,7 +1809,7 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     foot.replaceChildren(
       n > 0 ? h('button', { type: 'button', class: 'chip', onclick: () => go(n - 1, { end: true }) }, svg('prev'), T('Previous')) : h('span'),
       h('span', { class: 'bk-r-where' }, chapterNumber == null ? '' : T('{0} of {1}', chapterNumber, chapterMap.total)),
-      !last ? h('button', { type: 'button', class: 'chip primary', onclick: () => go(n + 1) }, T('Next chapter'), svg('next')) : h('span'));
+      canNext() ? h('button', { type: 'button', class: 'chip primary', onclick: () => go(n + 1) }, T('Next chapter'), svg('next')) : h('span'));
     renderMarks();
     el.classList.remove('bars-hidden');
     shownAt = Date.now();
