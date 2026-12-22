@@ -518,6 +518,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 }
 .mg-save-spin.stop { width: 22px; height: 22px; color: var(--mg-accent); }
 .mg-save-spin.stop::after { content: ""; position: absolute; inset: 7.5px; background: currentColor; }
+.mg-save-sync { display: none; } /* PHASE LOCK's version of the ring and fill (phase.css) */
 .mg-save-words { position: relative; display: grid; gap: 2px; justify-items: start; min-width: 0; }
 @keyframes mg-save-spin { to { transform: rotate(1turn); } }
 @keyframes mg-save-pulse { 50% { opacity: .35; } }

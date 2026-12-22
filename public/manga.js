@@ -2023,6 +2023,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const btn = sheet?.data?.series.id === id ? sheet.el.querySelector('.mg-offline.mg-busy') : null;
     if (btn) {
       btn.style.setProperty('--mg-save', `${savePart(job)}%`);
+      btn.classList.toggle('is-stopping', job.stop);
       btn.setAttribute('aria-label', saveAria(job));
       btn.querySelector('.mg-save-label').textContent = saveWord(job);
       btn.querySelector('.mg-save-count').textContent = saveCount(job);
@@ -2037,11 +2038,12 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   function offlineButton(d) {
     const job = saving.get(d.series.id);
     if (job) return h('button', {
-      type: 'button', class: 'chip mg-offline mg-busy', title: T('Stop saving'),
+      type: 'button', class: `chip mg-offline mg-busy${job.stop ? ' is-stopping' : ''}`, title: T('Stop saving'),
       'aria-label': saveAria(job), style: `--mg-save: ${savePart(job)}%`,
       onclick: () => stopSave(d.series.id, job),
     }, h('i', { class: 'mg-save-fill', 'aria-hidden': 'true' }),
     h('i', { class: 'mg-save-spin stop', 'aria-hidden': 'true' }),
+    h('span', { class: 'mg-save-sync', 'aria-hidden': 'true' }, ...['a', 'b', 'l', 'w'].map((c) => h('i', { class: c }))), // PHASE LOCK draws this one (phase.css)
     h('span', { class: 'mg-save-words' }, h('span', { class: 'mg-save-label' }, saveWord(job)),
       h('span', { class: `mg-save-count${job.of >= 100 ? ' long' : ''}` }, saveCount(job))));
     const kept = keptOf(d.series.id).length;

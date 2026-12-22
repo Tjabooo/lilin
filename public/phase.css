@@ -2683,32 +2683,33 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 /* stars: no boxes, just the stars */
 :root #picker .compose-star { background: none !important; background-image: none !important; clip-path: none !important; box-shadow: none !important; }
 
-/* ---------- a comic being saved (ebi 12-22: "more eva themed"): the button is an entry plug filling with LCL, page by
-   page, and an AT Field pulses out of the red core (tap it to stop). manga.css has the plain version for other skins ---------- */
-.mg-save-fill { --lcl: #f08a24; inset: 0; width: auto; overflow: hidden; background: none; border: 0; }
-.mg-save-fill::before, .mg-save-fill::after {
-  content: ""; position: absolute; top: 0; left: 0; width: calc(100% + 60px); height: calc(100% + 4px); background: var(--lcl);
-  translate: 0 calc(88% - .88 * var(--mg-save, 0%)); transition: translate .9s var(--ease-out, ease-out);
-  -webkit-mask: var(--lcl-wave) 0 0 / 60px 6px repeat-x, linear-gradient(#000 0 0) 0 5.5px / 100% 100% no-repeat;
-  mask: var(--lcl-wave) 0 0 / 60px 6px repeat-x, linear-gradient(#000 0 0) 0 5.5px / 100% 100% no-repeat;
-  --lcl-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='6' preserveAspectRatio='none' viewBox='0 0 60 6'%3E%3Cpath d='M0 3C10 -1 20 -1 30 3S50 7 60 3V6H0Z'/%3E%3C/svg%3E");
-}
-.mg-save-fill::before { opacity: .3; margin-top: -3px; animation: lcl-drift 3.7s linear infinite reverse; }
-.mg-save-fill::after { opacity: .42; animation: lcl-drift 2.3s linear infinite; }
-@keyframes lcl-drift { to { transform: translateX(-60px); } }
-.mg-save-spin, .mg-save-spin.stop { --core: 4px; color: color-mix(in srgb, #ffb35c 70%, var(--text)); background: linear-gradient(#e5383b, #e5383b) center / var(--core) var(--core) no-repeat; }
-.mg-save-spin.stop { --core: 7px; }
-.mg-save-spin::before, .mg-save-spin.stop::after, .mg-save-spin::after {
-  content: ""; position: absolute; inset: 0; border: 0; border-radius: 0; background: currentColor;
-  -webkit-mask: var(--at) center / 100% 100% no-repeat; mask: var(--at) center / 100% 100% no-repeat;
-  --at: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.5 1h9L23 7.5v9L16.5 23h-9L1 16.5v-9Z' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
-  animation: at-pulse 1.8s cubic-bezier(.2, .6, .4, 1) infinite;
-}
-.mg-save-spin::after, .mg-save-spin.stop::after { animation-delay: -.9s; }
-@keyframes at-pulse { from { transform: scale(.3); opacity: 0; } 25% { opacity: 1; } 70% { opacity: .75; } to { transform: scale(1.12); opacity: 0; } }
-.mg-save-count { color: var(--text); }
+/* ---------- a comic being saved (ebi 12-22: "more eva themed"): the skin's own two signals. What's left to save is you and
+   the source drifting out of phase; what's saved is locked into one bone line, page by page, with the transfer meter's write
+   head on the edge. manga.css has the plain ring for other skins ---------- */
+.mg-s-row > .chip.mg-busy { background-color: transparent; }
+.mg-save-fill, .mg-save-spin.stop { display: none; }
+.mg-save-sync { display: block; position: absolute; left: 0; right: 0; bottom: 4px; height: 16px; pointer-events: none;
+  background: linear-gradient(var(--ph-ghost), var(--ph-ghost)) 0 50% / 100% 1px no-repeat, repeating-linear-gradient(90deg, var(--ph-ghost) 0 1px, transparent 1px 12px); }
+.mg-save-sync i { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--mg-save, 0%)); transition: clip-path .6s var(--ease-out); }
+.mg-save-sync .a { background: var(--mg-accent); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='16'%3E%3Cpath d='M-16 8C-10.17 15.33 -5.83 15.33 0 8C5.83 0.67 10.17 0.67 16 8C21.83 15.33 26.17 15.33 32 8C37.83 0.67 42.17 0.67 48 8' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 0 0 / 32px 16px repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='16'%3E%3Cpath d='M-16 8C-10.17 15.33 -5.83 15.33 0 8C5.83 0.67 10.17 0.67 16 8C21.83 15.33 26.17 15.33 32 8C37.83 0.67 42.17 0.67 48 8' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 0 0 / 32px 16px repeat-x; animation: mg-sync-a 1.9s linear infinite; }
+.mg-save-sync .b { background: var(--ph-film); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='23' height='16'%3E%3Cpath d='M-11.5 8C-7.31 15.33 -4.19 15.33 0 8C4.19 0.67 7.31 0.67 11.5 8C15.69 15.33 18.81 15.33 23 8C27.19 0.67 30.31 0.67 34.5 8' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 0 0 / 23px 16px repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='23' height='16'%3E%3Cpath d='M-11.5 8C-7.31 15.33 -4.19 15.33 0 8C4.19 0.67 7.31 0.67 11.5 8C15.69 15.33 18.81 15.33 23 8C27.19 0.67 30.31 0.67 34.5 8' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 0 0 / 23px 16px repeat-x; animation: mg-sync-b 1.7s linear infinite; }
+.mg-save-sync .l { background: var(--ph-lock); clip-path: inset(0 calc(100% - var(--mg-save, 0%)) 0 0); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='16'%3E%3Cpath d='M-16 8C-10.17 15.33 -5.83 15.33 0 8C5.83 0.67 10.17 0.67 16 8C21.83 15.33 26.17 15.33 32 8C37.83 0.67 42.17 0.67 48 8' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") 0 0 / 32px 16px repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='16'%3E%3Cpath d='M-16 8C-10.17 15.33 -5.83 15.33 0 8C5.83 0.67 10.17 0.67 16 8C21.83 15.33 26.17 15.33 32 8C37.83 0.67 42.17 0.67 48 8' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") 0 0 / 32px 16px repeat-x; animation: mg-sync-a 1.9s linear infinite; }
+.mg-save-sync .w { inset: 0 auto 0 var(--mg-save, 0%); width: 2px; margin-left: -1px; clip-path: none; background: var(--text); transition: left .6s var(--ease-out);
+  animation: tr-head 1.1s steps(1, end) infinite; }
+@keyframes mg-sync-a { to { -webkit-mask-position: -32px 0; mask-position: -32px 0; } }
+@keyframes mg-sync-b { to { -webkit-mask-position: -23px 0; mask-position: -23px 0; } }
+.mg-save-words { position: absolute; inset: 6px 8px auto 11px; display: flex; align-items: center; justify-content: space-between; gap: 4px; line-height: 14px; }
+.mg-save-label { font-size: 11.5px; font-weight: 600; }
+.mg-save-count, .mg-save-count.long { font-size: 11.5px; font-weight: 700; color: var(--mg-accent); }
+.mg-busy.is-stopping .mg-save-count { display: none; }
+/* the card's line: the same two signals, small */
+.mg-save-spin:not(.stop) { width: 16px; height: 10px; overflow: hidden; }
+.mg-save-spin:not(.stop)::before, .mg-save-spin:not(.stop)::after { content: ""; position: absolute; inset: 0; border: 0; border-radius: 0; background: var(--bulb);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M-8 5C-5.09 9.53 -2.91 9.53 0 5C2.91 0.47 5.09 0.47 8 5C10.91 9.53 13.09 9.53 16 5C18.91 0.47 21.09 0.47 24 5' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E") 0 0 / 16px 10px repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M-8 5C-5.09 9.53 -2.91 9.53 0 5C2.91 0.47 5.09 0.47 8 5C10.91 9.53 13.09 9.53 16 5C18.91 0.47 21.09 0.47 24 5' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E") 0 0 / 16px 10px repeat-x; animation: mg-sync-s 1.1s linear infinite; }
+.mg-save-spin:not(.stop)::after { background: var(--ph-film); animation-duration: 1.7s; animation-direction: reverse; }
+@keyframes mg-sync-s { to { -webkit-mask-position: -16px 0; mask-position: -16px 0; } }
+@media (max-width: 379px) { .mg-save-words { inset-inline: 9px 5px; } .mg-save-words:has(.long) .mg-save-label { display: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .mg-save-fill::before, .mg-save-fill::after { animation: none; transition: none; }
-  .mg-save-spin::before { animation: mg-save-pulse 1.8s ease-in-out infinite; }
-  .mg-save-spin::after, .mg-save-spin.stop::after { animation: none; transform: scale(.62); }
+  .mg-save-sync i, .mg-save-spin:not(.stop)::before, .mg-save-spin:not(.stop)::after { animation: none; transition: none; }
+  .mg-save-sync .w { animation: mg-save-pulse 1.8s ease-in-out infinite; }
 }
