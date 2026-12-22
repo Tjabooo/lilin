@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sameWriter, sameTitle, bareTitle, twinOf, rankCopies } from '../src/manga-standin.js';
+import { sameWriter, sameTitle, bareTitle, twinOf, rankCopies, newerIn } from '../src/manga-standin.js';
 import { altTitles, pageCount, pageBytes } from '../src/manga.js';
 
 test('the writer decides whether a same-named series is the same one', () => {
@@ -27,6 +27,14 @@ test('the same chapter by number, and by volume when the numbering starts again'
   assert.equal(twinOf({ name: 'Vol.2 Ch.2', chapterNumber: 2 }, list, true).id, 2);
   assert.equal(twinOf({ name: 'Ch.2', chapterNumber: 2 }, list, true), null);
   assert.equal(twinOf({ name: 'Oneshot', chapterNumber: -1 }, list), null);
+});
+
+test('a whole volume is never the chapter with the same number (NANA on Weeb Central)', () => {
+  assert.equal(twinOf({ name: 'Ch. 5', chapterNumber: 5 }, [{ id: 1, name: 'Volume 5', chapterNumber: 5 }]), null);
+  assert.equal(twinOf({ name: 'Volume 5', chapterNumber: 5 }, [{ id: 1, name: 'Vol. 5', chapterNumber: 5 }]).id, 1);
+  assert.equal(twinOf({ name: 'Ch. 5', chapterNumber: 5 }, [{ id: 1, name: 'Vol.1 Ch.5', chapterNumber: 5 }]).id, 1);
+  const own = [1, 2, 3].map((n) => ({ name: `Ch. ${n}`, chapterNumber: n }));
+  assert.deepEqual(newerIn(own, [1, 2, 3, 4].map((n) => ({ name: `Volume ${n}`, chapterNumber: n }))), []);
 });
 
 test('best copy: the most chapters, level ones in the house order', () => {

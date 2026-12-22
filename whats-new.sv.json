@@ -13,11 +13,11 @@
     "items": {
       "Save chapters from Continue reading": {
         "title": "Spara kapitel från Fortsätt läsa",
-        "text": "Tryck på ⋯ på en serie och välj Ladda ner för att läsa offline. Välj hur många kapitel du vill spara från där du är. Du ser hur långt nedladdningen har kommit både på kortet och på seriens sida, och knappen fylls på sida för sida så att du ser att det rör sig."
+        "text": "Tryck på ⋯ på en serie och välj Ladda ner för att läsa offline. Välj hur många kapitel du vill spara från där du är. Du ser hur långt nedladdningen har kommit både på kortet och på seriens sida, och knappen fylls med LCL sida för sida så att du ser att det rör sig."
       },
       "Comics that wouldn’t open": {
         "title": "Serier som inte gick att öppna",
-        "text": "När en series källa slutar fungera hämtar Lilin nu samma kapitel från den bästa andra källan som har det, både när du läser och när du sparar offline. Din plats och historik ligger kvar."
+        "text": "När en series källa slutar fungera hämtar Lilin nu samma kapitel från den bästa andra källan som har det, både när du läser och när du sparar offline. Nya kapitel fortsätter också att dyka upp, med aviseringar för serierna du följer. Din plats och historik ligger kvar."
       },
       "Smaller fixes in Comics and Books": {
         "title": "Mindre rättningar i Serier och Böcker",

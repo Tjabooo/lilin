@@ -16,7 +16,7 @@ import { Readable } from 'node:stream';
 import { database, userById, restrictedIds, isRestricted } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { niceTitle } from './comic-titles.js';
-import { sameWriter, sameTitle, bareTitle, twinOf, rankCopies } from './manga-standin.js';
+import { sameWriter, sameTitle, bareTitle, twinOf, rankCopies, newerIn, mergeBorrowed } from './manga-standin.js';
 import { cleanBlurb, goodBlurb, mangaUpdatesBlurb, mangaDex, kitsuBlurb } from './manga-blurb.js';
 
 const MIN = 60000;
@@ -410,7 +410,9 @@ const db = () => {
         title TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
       CREATE INDEX IF NOT EXISTS manga_rating_series ON manga_rating (manga_id);
       CREATE TABLE IF NOT EXISTS manga_facts (manga_id INTEGER PRIMARY KEY, year INTEGER, score REAL, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS manga_shelf_hide (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));`);
+      CREATE TABLE IF NOT EXISTS manga_shelf_hide (user_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, manga_id));
+      CREATE TABLE IF NOT EXISTS manga_borrowed (id INTEGER PRIMARY KEY, manga_id INTEGER NOT NULL, number REAL NOT NULL, name TEXT NOT NULL, date INTEGER,
+        copy_id INTEGER NOT NULL, chapter_id INTEGER NOT NULL, source TEXT NOT NULL, native_id INTEGER, at INTEGER NOT NULL, UNIQUE (manga_id, number));`);
     // Misses are looked up again once per start (matching gets better: other names since 12-14).
     // blurb: the series' description from AniList, MangaUpdates or MangaDex (ebi 12-16); every row looks again once.
     if (!d.prepare('PRAGMA table_info(manga_facts)').all().some((c) => c.name === 'blurb')) {
@@ -445,9 +447,93 @@ function readIds(mangaId) {
   try { return new Set(db().prepare('SELECT DISTINCT chapter_id FROM manga_read WHERE manga_id = ?').all(mangaId).map((r) => r.chapter_id)); }
   catch { return new Set(); }
 }
-async function chaptersOf(mangaId) {
+async function nativeNodes(mangaId) {
   const d = await gql(`query($id: Int!) { chapters(condition: { mangaId: $id }, orderBy: SOURCE_ORDER, orderByType: ASC) { nodes { ${CHAPTER} } } }`, { id: mangaId });
-  return cleanChapters(d.chapters.nodes, readIds(mangaId));
+  return d.chapters.nodes;
+}
+// The source's own list, and the same with the chapters borrowed from another copy (below) after it.
+const nativeChapters = async (mangaId) => cleanChapters(await nativeNodes(mangaId), readIds(mangaId));
+const chaptersOf = async (mangaId) => withBorrowed(mangaId, await nativeChapters(mangaId));
+
+// ---------- new chapters while a series' source is down ----------
+// A source that's down lists nothing new, so chapters past its last one come from the best working copy (ebi 12-22).
+// They get ids of their own (Suwayomi's are far below BORROWED) and belong to the series people follow, so places,
+// alerts and saved chapters work as usual. When the source lists the chapter itself, reading moves over to that one
+// (native_id) and the old id keeps leading there.
+const BORROWED = 800_000_000;
+function borrowedRow(id) {
+  if (!(id > BORROWED)) return null;
+  return db().prepare('SELECT * FROM manga_borrowed WHERE id = ?').get(id) || null;
+}
+const settledId = (id) => borrowedRow(id)?.native_id || id;
+function withBorrowed(mangaId, list) {
+  if (!list.length) return list;
+  try {
+    const rows = db().prepare('SELECT * FROM manga_borrowed WHERE manga_id = ? AND native_id IS NULL ORDER BY number').all(mangaId);
+    if (!rows.length) return list;
+    const { chapters, settled } = mergeBorrowed(list, rows);
+    for (const { row, native } of settled) {
+      // Someone may have both (read the borrowed one, marked the real one): finished in either is finished.
+      db().prepare(`UPDATE manga_read SET done = 1 WHERE chapter_id = ? AND user_id IN (SELECT user_id FROM manga_read WHERE chapter_id = ? AND done = 1)`).run(native, row.id);
+      db().prepare('UPDATE OR IGNORE manga_read SET chapter_id = ? WHERE chapter_id = ?').run(native, row.id);
+      db().prepare('DELETE FROM manga_read WHERE chapter_id = ?').run(row.id);
+      db().prepare('UPDATE manga_borrowed SET native_id = ? WHERE id = ?').run(native, row.id);
+    }
+    return chapters;
+  } catch { return list; }
+}
+const borrowAt = new Map(); // mangaId → when the other copies were last asked
+const borrowJobs = new Map();
+function borrow(mangaId) {
+  if (Date.now() - (borrowAt.get(mangaId) || 0) < CHAPTERS_TTL) return borrowJobs.get(mangaId) || null;
+  borrowAt.set(mangaId, Date.now());
+  if (borrowAt.size > 1000) borrowAt.delete(borrowAt.keys().next().value);
+  const job = findNewer(mangaId).catch((e) => console.warn(`[manga] new chapters from another copy: ${e.message}`)).finally(() => borrowJobs.delete(mangaId));
+  borrowJobs.set(mangaId, job);
+  return job;
+}
+async function findNewer(mangaId) {
+  const m = await seriesRow(mangaId);
+  const own = cleanChapters(await nativeNodes(mangaId));
+  const found = new Map();
+  for (const copy of (await standInsFor(m)).slice(0, 3)) {
+    if (isDown(copy.sourceId)) continue;
+    try { await refreshSeries(copy.id, { details: false }); } catch (e) { noteDown(copy.sourceId, e); }
+    const status = (await seriesRow(copy.id)).status;
+    for (const c of newerIn(own, cleanChapters(await nativeNodes(copy.id)), { ended: m.status === 'COMPLETED' && status !== 'ONGOING' })) {
+      if (!found.has(c.chapterNumber)) found.set(c.chapterNumber, { c, copy });
+    }
+  }
+  for (const [number, { c, copy }] of found) {
+    const had = db().prepare('SELECT id, chapter_id FROM manga_borrowed WHERE manga_id = ? AND number = ?').get(mangaId, number);
+    if (had && had.chapter_id !== c.id) pagesOf.delete(had.id);
+    db().prepare(`INSERT INTO manga_borrowed (id, manga_id, number, name, date, copy_id, chapter_id, source, at)
+      VALUES ((SELECT MAX(COALESCE(MAX(id), 0), ?) + 1 FROM manga_borrowed), ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (manga_id, number) DO UPDATE SET name = excluded.name, date = excluded.date, copy_id = excluded.copy_id, chapter_id = excluded.chapter_id, source = excluded.source`)
+      .run(BORROWED, mangaId, number, c.name, Number(c.uploadDate) || null, copy.id, c.id, copy.source, Date.now());
+  }
+}
+// Followed series, before the alerts look for new chapters. A list not fetched for a day although the series is still
+// running: the source is asked once, which is how one that's down gets noticed when nobody has Comics open.
+async function borrowFollowed(ids) {
+  for (const id of ids) {
+    try {
+      const m = await seriesRow(id);
+      const stale = Date.now() / 1000 - Number(m.chaptersLastFetchedAt || 0) > DAY_MS / 1000;
+      if (!isDown(m.sourceId) && stale && m.status !== 'COMPLETED' && Date.now() - (askedAt.get(id) || 0) > DAY_MS) {
+        askedAt.set(id, Date.now());
+        await refreshSeries(id, { details: false }).catch((e) => noteDown(m.sourceId, e));
+      }
+      if (isDown(m.sourceId)) await borrow(id);
+    } catch { /* the next round */ }
+  }
+}
+const askedAt = new Map();
+// A chapter by id with its series, borrowed ones included.
+async function chapterRow(id) {
+  const b = borrowedRow(id);
+  if (b) return { id, name: b.name, chapterNumber: b.number, mangaId: b.manga_id, manga: await seriesRow(b.manga_id), borrowed: b };
+  return (await gql(`query($id: Int!) { chapter(id: $id) { ${CHAPTER} manga { id title genre sourceId source { displayName } } } }`, { id })).chapter;
 }
 async function seriesRow(id) {
   const d = await gql(`query($id: Int!) { manga(id: $id) { id title description genre status author artist realUrl initialized
@@ -464,7 +550,7 @@ async function downloadAhead(mangaId, userId, chapters = null) {
   const reads = readsOf(userId, mangaId);
   const at = resumeOf(chapters, reads);
   const from = at ? Math.max(0, chapters.findIndex((c) => c.id === at.chapterId)) : 0;
-  const ids = chapters.slice(from, from + n + 1).filter((c) => !c.isDownloaded).map((c) => c.id);
+  const ids = chapters.slice(from, from + n + 1).filter((c) => !c.isDownloaded && c.id < BORROWED).map((c) => c.id);
   if (ids.length) await gql('mutation($ids: [Int!]!) { enqueueChapterDownloads(input: { ids: $ids }) { clientMutationId } }', { ids });
 }
 
@@ -490,6 +576,9 @@ async function cardsFor(ids) {
     const src = srcs.find((s) => s.id === String(m.sourceId));
     const c = card(m, src);
     c.chapters = cleanChapters(m.chapters.nodes.slice().sort((a, b) => a.sourceOrder - b.sourceOrder), readIds(m.id));
+    const native = c.chapters;
+    c.chapters = withBorrowed(m.id, native);
+    if (c.chapters.length > native.length) c.recent = c.chapters.slice(-3).reverse().map(chapterOut);
     out.set(m.id, c);
   }
   return out;
@@ -784,7 +873,7 @@ async function standInsFor(m) {
 async function findStandIns(m) {
   const srcs = (await sources()).filter((s) => s.id !== String(m.sourceId) && !isDown(s.id));
   // A copy Lilin already knows that has nearly all of it will do: no searches, and the chapter opens sooner.
-  const own = (await chaptersOf(m.id)).length;
+  const own = (await nativeChapters(m.id)).length;
   let list = await checkedCopies(m, srcs);
   if (!list.length || list[0].n < own * 0.8) {
     const hits = await Promise.all(srcs.map((s) => inTime(listing(s.id, 'SEARCH', 1, bareTitle(m).slice(0, 80)), 12000).catch(() => null)));
@@ -808,7 +897,7 @@ async function checkedCopies(m, srcs, hits = []) {
       if (!row.initialized) { await refreshSeries(c.id, { details: true, chapters: false }); row = await seriesRow(c.id); }
       if (sameWriter(row, m) !== true) return null;
       if (!named.includes(c) && !mine.has(matchKey(bareTitle(row, m))) && !altTitles(row.description).some((t) => matchKey(t) === key)) return null;
-      let list = await chaptersOf(c.id);
+      let list = await nativeChapters(c.id);
       if (!list.length) list = await refreshSeries(c.id, { details: false });
       return list.length ? { id: c.id, source: c.source, sourceId: c.sourceId, n: list.length, order: srcs.findIndex((s) => s.id === c.sourceId) } : null;
     } catch { return null; }
@@ -823,7 +912,7 @@ export async function workingCopy(id) {
   const m = await seriesRow(id);
   if (!isDown(m.sourceId)) return id;
   const [best] = await inTime(standInsFor(m), 15000);
-  return best && best.n >= (await chaptersOf(id)).length * 0.5 ? best.id : id;
+  return best && best.n >= (await nativeChapters(id)).length * 0.5 ? best.id : id;
 }
 
 // The same chapter from the best copy that really hands it over (its first picture loads too), or null.
@@ -831,12 +920,12 @@ async function standInFor(chapterId) {
   const d = await gql('query($id: Int!) { chapter(id: $id) { id name chapterNumber manga { id title author artist sourceId } } }', { id: chapterId });
   const c = d?.chapter;
   if (!c?.manga || !(c.chapterNumber >= 0)) return null;
-  const own = await chaptersOf(c.manga.id);
+  const own = await nativeChapters(c.manga.id);
   for (const copy of (await standInsFor(c.manga)).slice(0, 4)) {
     if (isDown(copy.sourceId)) continue;
     try {
       const find = (list) => twinOf(c, list, restartsPerVolume(own) || restartsPerVolume(list));
-      const twin = find(await chaptersOf(copy.id)) || find(await refreshSeries(copy.id, { details: false }));
+      const twin = find(await nativeChapters(copy.id)) || find(await refreshSeries(copy.id, { details: false }));
       if (!twin) continue;
       const urls = await sourcePages(twin.id);
       const first = await imageResponse(urls[0], 20000);
@@ -948,7 +1037,12 @@ export async function series(user, id) {
     chapters = await refreshSeries(id, { details: true, chapters: true });
     m = await seriesRow(id);
   } else if (detailsStale || chaptersStale) {
-    refreshSeries(id, { details: detailsStale, chapters: true }).catch(() => {});
+    refreshSeries(id, { details: detailsStale, chapters: true }).catch((e) => { noteDown(m.sourceId, e); if (isDown(m.sourceId)) borrow(id); });
+  }
+  // The source is down: new chapters come from another copy. A short wait; `checking` has the page ask again.
+  if (isDown(m.sourceId)) {
+    const job = borrow(id);
+    if (job) { await Promise.race([job, new Promise((ok) => setTimeout(ok, 2500))]); chapters = await chaptersOf(id); }
   }
   const reads = readsOf(user.id, id);
   const perVolume = restartsPerVolume(chapters);
@@ -973,6 +1067,7 @@ export async function series(user, id) {
     resume: resume && { ...resume, name: chapters.find((c) => c.id === resume.chapterId)?.name || '' },
     first: chapters[0] ? { chapterId: chapters[0].id, name: chapters[0].name } : null,
     alts,
+    checking: borrowJobs.has(id),
   };
 }
 
@@ -982,8 +1077,8 @@ let readAt = 0;
 export const readerBusy = () => Date.now() - readAt < 2 * MIN;
 export async function chapter(user, id) {
   readAt = Date.now();
-  const d = await gql(`query($id: Int!) { chapter(id: $id) { ${CHAPTER} manga { id title genre source { displayName } } } }`, { id });
-  const c = d.chapter;
+  id = settledId(id);
+  const c = await chapterRow(id);
   if (!c) throw fail(404, 'That chapter isn’t here any more.');
   const urls = await pageUrls(id);
   const from = pagesOf.get(id)?.from || null;
@@ -1000,7 +1095,7 @@ export async function chapter(user, id) {
     series: { id: c.mangaId, title: c.manga.title, kind: kindOf(c.manga.genre, src), source: src },
     // From another copy: that copy's own page addresses, so a browser never mixes two copies' pages in its cache.
     pages: urls.map((_, n) => `/api/manga/page/${from?.id || id}/${n}`),
-    standIn: from ? from.source : null,
+    standIn: from && (!c.borrowed || isDown(c.manga.sourceId)) ? from.source : null,
     prev: side(list[i - 1]), next: side(list[i + 1]),
     read,
   };
@@ -1035,6 +1130,12 @@ async function loadPageUrls(chapterId) {
     if (s) pagesOf.set(s.id, { at: Date.now(), urls: s.urls, from: null });
     return s && keep(s.urls, { id: s.id, source: s.source });
   };
+  const b = borrowedRow(chapterId);
+  if (b) {
+    if (b.native_id) return keep(await pageUrls(b.native_id), pagesOf.get(b.native_id)?.from);
+    const urls = await pageUrls(b.chapter_id);
+    return keep(urls, pagesOf.get(b.chapter_id)?.from || { id: b.chapter_id, source: b.source });
+  }
   const whose = async () => (await gql('query($id: Int!) { chapter(id: $id) { isDownloaded mangaId manga { sourceId } } }', { id: chapterId }).catch(() => null))?.chapter;
   const nowhere = () => fail(502, 'This source isn’t working right now, and none of the others has this chapter.');
   let tried = false;
@@ -1102,9 +1203,10 @@ export async function page(res, chapterId, n) {
 // For the EPUB download (manga-epub.js): a run of chapters of one series, oldest first, and their page images.
 export async function chapterRun(fromId, toId) {
   readAt = Date.now();
-  const d = await gql('query($id: Int!) { chapter(id: $id) { id mangaId } }', { id: fromId });
-  if (!d.chapter) throw fail(404, 'That chapter isn’t here any more.');
-  const m = await seriesRow(d.chapter.mangaId);
+  fromId = settledId(fromId); toId = settledId(toId);
+  const c0 = await chapterRow(fromId);
+  if (!c0) throw fail(404, 'That chapter isn’t here any more.');
+  const m = await seriesRow(c0.mangaId);
   const list = await chaptersOf(m.id);
   let i = list.findIndex((c) => c.id === fromId), j = list.findIndex((c) => c.id === toId);
   if (i < 0) throw fail(404, 'That chapter isn’t here any more.');
@@ -1173,13 +1275,14 @@ export async function cover(res, mangaId) {
 
 // The reader's place: the page someone is on in a chapter (done at the last page). Returns what to log, if anything.
 export async function progress(user, { chapterId, page: at, pages, pos }) {
-  const id = Number(chapterId);
-  if (!Number.isInteger(id) || id <= 0) throw fail(400, 'Which chapter?');
+  const asked = Number(chapterId);
+  if (!Number.isInteger(asked) || asked <= 0) throw fail(400, 'Which chapter?');
+  const id = settledId(asked);
   let info = chapterInfo.get(id);
   if (!info) {
-    const d = await gql('query($id: Int!) { chapter(id: $id) { mangaId name manga { title } } }', { id });
-    if (!d.chapter) throw fail(404, 'That chapter isn’t here any more.');
-    info = { mangaId: d.chapter.mangaId, name: d.chapter.name, title: d.chapter.manga.title };
+    const c = await chapterRow(id);
+    if (!c) throw fail(404, 'That chapter isn’t here any more.');
+    info = { mangaId: c.mangaId, name: c.name, title: c.manga.title };
     chapterInfo.set(id, info);
   }
   const total = Math.max(0, Math.min(5000, Number(pages) || 0));
@@ -1200,7 +1303,7 @@ export async function progress(user, { chapterId, page: at, pages, pos }) {
 // Marks chapters read or unread by hand (a series read elsewhere, "everything up to here").
 export async function mark(user, { mangaId, chapterIds, done }) {
   const m = Number(mangaId);
-  const ids = (Array.isArray(chapterIds) ? chapterIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5000);
+  const ids = (Array.isArray(chapterIds) ? chapterIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5000).map(settledId);
   if (!Number.isInteger(m) || !ids.length) throw fail(400, 'Which chapters?');
   const known = new Set((await chaptersOf(m)).map((c) => c.id));
   const now = Date.now();
@@ -1346,6 +1449,7 @@ export function readTotals(userId) {
 // follows each.
 export async function followedSeries() {
   const ids = db().prepare('SELECT DISTINCT manga_id FROM manga_follow').all().map((r) => r.manga_id);
+  await borrowFollowed(ids);
   const cards = await cardsFor(ids);
   return [...cards.values()].map((c) => ({ id: c.id, title: c.title, chapters: c.chapters, followers: followers(c.id) }));
 }

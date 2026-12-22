@@ -1598,9 +1598,22 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         } catch { /* the source's text stays */ }
       }, 5000);
     }
+    if (s.data?.checking) checkNewer(s);
     // Start reading (the front page's hero): straight into the chapter, with the sheet under it for Back.
     const start = s.read && s.data && (s.data.resume || s.data.first);
     if (sheet === s && start?.chapterId) { s.read = false; openReader(start.chapterId, s.data.series); }
+  }
+
+  // Its source is down and new chapters are being looked up on another one: they come in when found.
+  function checkNewer(s, tries = 4) {
+    const id = s.id;
+    setTimeout(async () => {
+      if (sheet !== s || s.id !== id || !s.data) return;
+      const again = await api(`/api/manga/series/${id}`).catch(() => null);
+      if (!again || sheet !== s || s.id !== id || !s.data) return;
+      if (again.chapters.length > s.data.chapters.length) { s.data = again; s.render(); }
+      else if (again.checking && tries > 1) checkNewer(s, tries - 1);
+    }, 5000);
   }
 
   // A chart card keeps the name it was tapped under: the source often has the same series under another title
