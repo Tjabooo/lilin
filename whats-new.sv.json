@@ -5475,6 +5475,10 @@
       "Something off?": {
         "title": "Något som strular?",
         "text": "Om du stänger en film eller ett avsnitt under de första minuterna kan Lilin fråga en gång vad som var fel: hack, undertexter, ljud, fel avsnitt eller dålig bild, eller om du bara tittade runt. Ett tryck räcker, och det hjälper direkt, till exempel genom att öppna på samma ställe med undertext- eller ljudmenyn öppen, eller med en lättare eller skarpare version. Den frågar högst en gång om dagen, aldrig två gånger om samma titel, och slutar fråga om du oftast bara tittar runt."
+      },
+      "Next episode is back after Play now": {
+        "title": "Nästa avsnitt är tillbaka efter Spela nu",
+        "text": "Om du startade ett avsnitt med Spela nu kunde Nästa avsnitt saknas i slutet fast nästa var klart. Nu visas det som vanligt."
       }
     }
   },

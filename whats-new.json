@@ -105,6 +105,11 @@
       "kind": "new",
       "title": "Something off?",
       "text": "If you close a film or episode in the first couple of minutes, Lilin may ask once what was wrong: stuttering, subtitles, audio, the wrong episode or a bad picture, or you were just looking. One tap answers and it helps right away, for example by reopening at the same spot with the subtitle or sound menu open, or with a lighter or sharper version. It asks at most once a day, never twice for the same title, and stops asking if you’re usually just looking."
+    },
+    {
+      "kind": "fix",
+      "title": "Next episode is back after Play now",
+      "text": "If you started an episode with Play now, Next episode could be missing at the end even though the next one was ready. Now it shows up as usual."
     }
   ]
 },
