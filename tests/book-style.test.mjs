@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { safeStyle, parseDecls, numberHead } from '../public/book-style.js';
+import { safeStyle, parseDecls, numberHead, numberStart } from '../public/book-style.js';
 import { cssClassMap, inlineClassStyles, cleanLabel } from '../src/book-files.js';
 
 test('safeStyle keeps the book look the reader allows', () => {
@@ -71,4 +71,11 @@ test('headings that are only a chapter number', () => {
   for (const t of ['Seven', 'Chapter Nine: The Midnight Duel', '1984 and after', 'ACT I', '']) assert.equal(numberHead(t), null, t);
   assert.equal(numberHead('Chapter 12').label, true);
   assert.equal(numberHead('12').label, false);
+});
+
+test('a chapter number at the start of a longer heading', () => {
+  assert.equal('CHAPTER 1. Loomings.'.slice(numberStart('CHAPTER 1. Loomings.')), 'Loomings.');
+  assert.equal('Chapter I: An Unexpected Party'.slice(numberStart('Chapter I: An Unexpected Party')), 'An Unexpected Party');
+  assert.equal('BOOK I. INSCRIPTIONS'.slice(numberStart('BOOK I. INSCRIPTIONS')), 'INSCRIPTIONS');
+  for (const t of ['Chapter 1', 'CHAPTER I.', 'Part of the World', 'Partisan: a life', '1984', 'Chapter 3 of the story']) assert.equal(numberStart(t), 0, t);
 });

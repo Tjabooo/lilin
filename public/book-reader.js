@@ -722,12 +722,15 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
     }
     let mode = 1, most = 0;
     for (const [r, n] of weight) if (n > most) { most = n; mode = r; }
-    if (!(total >= 400 && most >= total * 0.5 && Math.abs(mode - 1) > 0.06 && mode > 0.4 && mode < 2.5)) return;
+    // Front matter and notes some files set at 0.6em stay readable: never under 0.8 of the picked size.
+    const floor = () => { for (const p of page.querySelectorAll('p[style*="font-size"], p span[style*="font-size"]')) if (!p.closest('sup, sub, [data-ui]') && p.textContent.trim().length >= 12 && parseFloat(getComputedStyle(p).fontSize) < base * 0.79 && !/super|sub/.test(p.style.verticalAlign)) p.style.fontSize = `${Math.round(base * 0.8 / (parseFloat(getComputedStyle(p.parentElement).fontSize) || base) * 1000) / 1000}em`; };
+    if (!(total >= 400 && most >= total * 0.5 && Math.abs(mode - 1) > 0.06 && mode > 0.4 && mode < 2.5)) { floor(); return; }
     // one wrapper scales it all (headings and margins keep their proportions); the page's own measure is untouched
     const flow = h('div', { class: 'bk-flow' });
     flow.style.fontSize = `${(100 / mode).toFixed(2)}%`;
     flow.append(...[...page.childNodes].filter((x) => !(x.nodeType === 1 && x.hasAttribute('data-ui'))));
     page.prepend(flow);
+    floor();
   }
 
   // ---------- pages ----------
@@ -1754,10 +1757,12 @@ export function createReader(el, book, at, { h, api, jsonPost, toast, closeTopOv
       const avg = (a) => a.reduce((x, y) => x + y.length, 0) / a.length;
       if (who.every((x) => x.length <= 40) && avg(who) <= 20 && avg(said) >= 30) t.classList.add('bk-script');
     }
-    // A table used to lay out an equation or a figure (many empty cells): no grid lines
+    // A table used to lay out an equation or a figure (many empty cells), a list of one column or a page of links
+    // (the contents of older Gutenberg books): no grid lines
     for (const t of page.querySelectorAll('table:not(.bk-script)')) {
       const cells = [...t.querySelectorAll('td, th')];
       if (cells.length >= 4 && cells.filter((c) => !c.textContent.trim() && !c.querySelector('img, svg')).length >= cells.length * 0.25) t.classList.add('bk-plain');
+      else if (cells.length && ([...t.rows].every((r) => r.cells.length === 1) || cells.filter((c) => c.querySelector('a[data-href]')).length >= cells.length * 0.5)) t.classList.add('bk-plain');
     }
     // A picture inside a line of text (a formula, a symbol, a decorated letter) stays in the line; a picture on its
     // own is a centred block (books.css).

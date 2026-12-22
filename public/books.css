@@ -459,7 +459,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page p { margin: 0 0 .9em; }
 .bk-page h1, .bk-page h2, .bk-page h3, .bk-page h4, .bk-page h5, .bk-page h6 { margin: 1.6em 0 .8em; line-height: 1.25; text-align: center; font-weight: 700; text-wrap: balance; }
 .bk-page h1 { font-size: 1.6em; } .bk-page h2 { font-size: 1.35em; } .bk-page h3 { font-size: 1.15em; } .bk-page h4, .bk-page h5, .bk-page h6 { font-size: 1em; }
-.bk-page :is(h1, h2, h3):first-child { margin-top: .4em; }
+.bk-page [data-top] { margin-top: .4em; }
 .bk-page img { display: block; max-width: 100%; height: auto; margin: 1em auto; border-radius: 3px; }
 .bk-reader:is([data-theme="dark"], [data-theme="black"], [data-theme="lilin"]) .bk-page img[data-ink="dark"] { filter: invert(.88) hue-rotate(180deg); }
 .bk-page :is(h1, h2, h3, h4) { overflow-wrap: normal; hyphens: manual; -webkit-hyphens: manual; } /* fitHeadings in book-reader.js */
@@ -697,7 +697,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-reader[data-mode="pages"] .bk-page { position: relative; max-width: none; margin: 0; padding: 0; column-fill: auto; will-change: transform; }
 .bk-reader[data-mode="pages"] .bk-page img { width: auto; max-width: 100%; max-height: calc(var(--bk-ph, 80vh) - 1.5em); object-fit: contain; break-inside: avoid; }
 .bk-reader[data-mode="pages"] .bk-page :is(h1, h2, h3, h4) { break-after: avoid; }
-.bk-reader[data-mode="pages"] .bk-page > :first-child, .bk-reader[data-mode="pages"] .bk-page > :first-child :is(h1, h2, h3):first-child { margin-top: 0; }
+.bk-reader[data-mode="pages"] .bk-page > :first-child, .bk-reader[data-mode="pages"] .bk-page [data-top] { margin-top: 0; }
 .bk-reader[data-mode="pages"] .bk-page figure { break-inside: avoid; }
 /* tables and preformatted verse can run longer than a page: they split between rows / lines rather than leaving a blank page */
 .bk-reader[data-mode="pages"] .bk-page tr { break-inside: avoid; }
@@ -1251,6 +1251,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
    starts in a right-to-left script finds its own direction too. */
 .bk-page:is(:lang(he), :lang(iw), :lang(ar), :lang(fa), :lang(ur), :lang(yi), :lang(ps), :lang(syr), :lang(dv)) :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption, td, th, div, ul, ol) { direction: rtl; }
 .bk-page :is(p, h1, h2, h3, h4, h5, h6, li, dd, dt, figcaption) { unicode-bidi: plaintext; }
+.bk-page:is(:lang(he), :lang(iw), :lang(ar), :lang(fa), :lang(ur), :lang(yi), :lang(ps), :lang(syr), :lang(dv)) :is(p, h1, h2, h3, h4, h5, h6, li, td, dd, dt)[data-ltr] { direction: ltr; }
 .bk-reader[data-para="indent"] .bk-page p { margin: 0; }
 .bk-reader[data-para="indent"] .bk-page p + p:not([style*="text-align"]) { text-indent: 1.5em; }
 .bk-reader[data-para="indent"] .bk-page p + :is(div, blockquote, ul, ol, table, figure, pre) { margin-top: .9em; }
@@ -1271,7 +1272,17 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page [data-title] { margin: 0 0 1.5em; font-size: 1.45em; line-height: 1.22; letter-spacing: 0; font-weight: 700; color: inherit; }
 /* a heading that links back to the contents is still a heading */
 .bk-page :is(h1, h2, h3, h4, h5, h6) :is(a[href], a[data-href]):not([data-epub-type]) { color: inherit; text-decoration: none; }
+.bk-page .bk-over { display: block; margin-bottom: 1.1em; font: 700 .565em/1.3 var(--display); letter-spacing: .16em; text-indent: .16em; text-transform: uppercase; color: var(--bk-accent); }
+/* numbered pieces inside a chapter (quatrains, scenes): a quiet number close to its text */
+.bk-page [data-num][data-small] { margin: 1.5em 0 .5em; padding-top: 0; font-size: 1.25em; }
+.bk-page [data-num][data-small][data-top] { margin-top: .4em; }
+/* a page that is only a part's name */
+.bk-page [data-solo] { padding-top: 24vh; }
 .bk-page [data-cap] { font: inherit; }
+.bk-page [data-marked] { list-style: none; padding-left: 0; }
+.bk-page [data-marked] > li { margin-bottom: .3em; padding-left: 1.2em; text-indent: -1.2em; }
+.bk-reader .bk-page p[data-end] { margin-top: 2em; text-align: center; text-indent: 0; letter-spacing: .1em; }
+.bk-page [data-backlink] a { color: inherit; text-decoration: none; }
 .bk-page [data-num="roman"] { font-family: "Literata", "Iowan Old Style", Palatino, Georgia, serif; font-weight: 600; letter-spacing: .06em; }
 .bk-page .bk-capsopen { text-transform: lowercase; font-variant-caps: small-caps; }
 .bk-reader[data-mode="pages"] .bk-page > [data-num]:first-child, .bk-reader[data-mode="pages"] .bk-page > .bk-flow:first-child > [data-num]:first-child { margin-top: 0; }
