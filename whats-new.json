@@ -113,6 +113,11 @@
     },
     {
       "kind": "fix",
+      "title": "No more freeze after a long pause",
+      "text": "Coming back to a video after a long break could freeze it for several seconds and then leave it at a lower quality. The player now reconnects quicker and keeps the quality you had."
+    },
+    {
+      "kind": "fix",
       "title": "Next episode is back after Play now",
       "text": "If you started an episode with Play now, Next episode could be missing at the end even though the next one was ready. Now it shows up as usual."
     }

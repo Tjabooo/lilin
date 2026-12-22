@@ -10618,6 +10618,16 @@ video.addEventListener('waiting', () => {
   const s = current;
   const now = Date.now();
   if (!s || s.stepping || !s.loadedAt || now - s.loadedAt < 10_000 || video.seeking || now - lastSeekAt < 4000) return;
+  if (staleAfterPause(s, now)) {
+    clearTimeout(longStallTimer);
+    const at = video.currentTime;
+    longStallTimer = setTimeout(() => {
+      if (current !== s || s.stepping || video.paused || video.seeking || video.ended) return;
+      if (Math.abs(video.currentTime - at) > 0.5 || video.readyState >= 3) return;
+      freshConnection(s);
+    }, STALE_STALL_MS);
+    return;
+  }
   s.waits = (s.waits || []).filter((t) => now - t < STALL_STEP_MS);
   s.waits.push(now);
   // In a room the others keep playing and this viewer keeps getting pulled back: one freeze fewer is enough there.
@@ -10634,6 +10644,46 @@ video.addEventListener('waiting', () => {
 });
 const LONG_STALL_MS = 6000;
 let longStallTimer = null;
+// Back from a long pause (a laptop that slept, a phone in a pocket) the old connection is often dead: a few seconds
+// play from the buffer, then it freezes. That says nothing about the line's speed, but the step-down above took it for
+// a slow one and left the rest of the episode at a lower quality (12-21: a 2 h pause, 6.7 s freeze, then 1080p at
+// half the bitrate). So a freeze right after a long pause gets a fresh connection at the same second and quality.
+const LONG_PAUSE_MS = 60_000;
+const AFTER_PAUSE_MS = 20_000;
+const STALE_STALL_MS = 2500;
+const FRESH_WAIT_MS = 8000;
+video.addEventListener('pause', () => { if (current) current.pausedSince = Date.now(); });
+video.addEventListener('play', () => {
+  const s = current;
+  if (!s?.pausedSince) return;
+  s.longPauseEnded = Date.now() - s.pausedSince >= LONG_PAUSE_MS ? Date.now() : 0;
+  s.pausedSince = 0;
+});
+function staleAfterPause(s, now) {
+  return Boolean(s.longPauseEnded) && now - s.longPauseEnded < AFTER_PAUSE_MS && ['lib', 'dl'].includes(s.kind)
+    && !party && !s.live && !s.renewing && !s.audio?.swap && !s.videoBridge && !castingNow();
+}
+// The new link is opened first and only takes over if the picture is still frozen by then.
+async function freshConnection(session) {
+  session.stepping = true;
+  session.longPauseEnded = 0; // once per pause: a freeze after this one is judged as usual
+  const at = video.currentTime || 0;
+  const { stepping, waits, longPauseEnded, pausedSince, ...f } = session; // eslint-disable-line no-unused-vars
+  const stillFrozen = () => current === session && !party && !session.renewing && !video.paused && !video.seeking
+    && video.readyState < 3 && Math.abs(video.currentTime - at) <= 0.5;
+  let prepared = null, timer = null;
+  try {
+    prepared = await Promise.race([
+      preparePlayerSource(f, null, session.abort.signal),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('no answer')), FRESH_WAIT_MS); }),
+    ]);
+  } catch { /* no way through yet: the reconnect below keeps trying */ } finally { clearTimeout(timer); }
+  if (!stillFrozen()) { session.stepping = false; return; }
+  if (!prepared) { if (!startReconnect(session)) session.stepping = false; return; }
+  console.info('[connection] frozen after a long pause: fresh connection, same quality');
+  saveProgress(true);
+  loadPlayerMedia(f, { prepared, fitted: true, startAt: at });
+}
 for (const event of ['playing', 'seeking', 'pause', 'emptied']) video.addEventListener(event, () => clearTimeout(longStallTimer));
 const castingNow = () => Boolean(video.webkitCurrentPlaybackTargetIsWireless) || (hasRemotePlayback && video.remote?.state === 'connected');
 async function stepDownAfterStalls(session) {
