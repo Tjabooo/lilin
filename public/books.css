@@ -611,7 +611,7 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 }
 .bk-lang::after { content: ""; position: absolute; right: 15px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); pointer-events: none; }
 .bk-lang .bk-ico { z-index: 1; color: var(--text-2); }
-.bk-lang > .ph-sel { height: 44px; padding-left: 42px; }
+:root:root .bk-lang > .ph-sel { height: 44px; padding-left: 42px; }
 .bk-lang:has(> .ph-sel)::after { content: none; }
 .bk-lang select:focus-visible { outline: none; border-color: color-mix(in srgb, var(--bulb) 60%, transparent); }
 

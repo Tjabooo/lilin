@@ -560,7 +560,7 @@
   clip-path: none; background-image: none; background-color: var(--cp-panel);
   border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--cp-line-2); transition: none;
 }
-@media (pointer: coarse) { :root[data-skin="compact"] .ph-sel { height: 40px; } }
+@media (pointer: coarse) { :root[data-skin="compact"] .ph-sel { height: 44px; } }
 :root[data-skin="compact"] .ph-sel:hover:not(:disabled) { background-color: var(--cp-raised); }
 :root[data-skin="compact"] .ph-sel.is-open { box-shadow: inset 0 0 0 1px var(--bulb); }
 :root[data-skin="compact"] .ph-sel:focus-visible { box-shadow: inset 0 0 0 2px var(--bulb); }
