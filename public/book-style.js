@@ -294,7 +294,7 @@ export function typeset(page) {
       // or bigger than the text it opens (The Hobbit) takes the text's size; anything else is a line of its own kind.
       if (x.localName === 'p' && !set) {
         const next = nextBlock(x, page), size = next?.localName === 'p' ? next.style.fontSize : x.style.fontSize;
-        if (x.style.fontSize !== size) { if (words(x).length >= 100 && !/font-style|small-caps/.test(styleOf(x))) x.style.fontSize = size; else set = true; }
+        if ((x.style.fontSize || '1em') !== (size || '1em')) { if (words(x).length >= 100 && !/font-style|small-caps/.test(styleOf(x))) x.style.fontSize = size; else set = true; }
       }
       if (set || x.localName === 'hr' || x.localName === 'blockquote' || (!words(x) && x.localName !== 'table')) continue;
       if (x.localName === 'p' && !x.querySelector('br') && !/^\d+[.)]/.test(words(x)) && !('speech' in x.dataset) && !x.closest('blockquote:not([data-bulk]), li, td, [id^="bk-pg-"]')) { x.dataset.first = ''; firsts.add(x); }
