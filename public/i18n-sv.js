@@ -372,6 +372,7 @@ export default {
   "On this device": "På den här enheten",
   "Keep offline": "Spara offline",
   "Saving {0} of {1}": "Sparar {0} av {1}",
+  "Stopping": "Stoppar",
   "Remove the offline copies": "Ta bort offlinekopiorna",
   "1 chapter on this device": "1 kapitel på den här enheten",
   "{0} chapters on this device": "{0} kapitel på den här enheten",

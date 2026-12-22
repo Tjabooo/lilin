@@ -503,8 +503,27 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-recap-pg img { display: block; height: 128px; width: auto; max-width: 110px; object-fit: cover; object-position: top; }
 .mg-recap .chip { color: #fff; background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .14); }
 .mg-s-row > .chip.mg-busy {
-  flex-direction: column; padding: 3px 4px; gap: 2px; min-width: 76px; line-height: 1.1;
-  background-color: color-mix(in srgb, var(--mg-accent) 9%, transparent);
+  position: relative; padding: 3px 6px; gap: 7px; min-width: 84px; line-height: 1.1;
+  background-color: color-mix(in srgb, var(--mg-accent) 7%, transparent);
+}
+/* A running save: the button fills up page by page, and the ring keeps turning while a page is on its way. */
+.mg-save-fill {
+  position: absolute; inset: 0; pointer-events: none; width: max(4%, var(--mg-save, 0%));
+  background: color-mix(in srgb, var(--mg-accent) 26%, transparent); border-bottom: 2px solid var(--mg-accent); transition: width .4s ease-out;
+}
+.mg-save-spin { position: relative; flex: none; width: 12px; height: 12px; color: var(--bulb); }
+.mg-save-spin::before {
+  content: ""; position: absolute; inset: 0; box-sizing: border-box; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent); border-top-color: currentColor; animation: mg-save-spin .9s linear infinite;
+}
+.mg-save-spin.stop { width: 22px; height: 22px; color: var(--mg-accent); }
+.mg-save-spin.stop::after { content: ""; position: absolute; inset: 7.5px; background: currentColor; }
+.mg-save-words { position: relative; display: grid; gap: 2px; justify-items: start; min-width: 0; }
+@keyframes mg-save-spin { to { transform: rotate(1turn); } }
+@keyframes mg-save-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  .mg-save-spin::before { animation: mg-save-pulse 1.8s ease-in-out infinite; }
+  .mg-save-fill { transition: none; }
 }
 .mg-save-label { font-size: 12px; font-weight: 500; }
 .mg-save-count, .mg-save-status {
@@ -512,18 +531,20 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   color: var(--bulb); font-size: 13px; font-weight: 650;
 }
 .mg-save-count { color: var(--mg-accent); font-size: 14px; }
-.mg-save-count.long { font-size: 12px; gap: 1px; }
-.mg-save-count .mg-ico, .mg-save-count .mg-ico svg, .mg-save-status .mg-ico, .mg-save-status .mg-ico svg { display: block; width: 14px; height: 14px; }
+.mg-save-count.long { font-size: 12px; }
 .mg-save-status:empty, .mg-save-status:not(:empty) + .mg-cont-meta { display: none; }
 @media (max-width: 420px) {
   .mg-sheet .mg-s-row > .chip { height: 44px; padding-inline: 5px; gap: 4px; }
-  .mg-sheet .mg-s-row > .chip.mg-busy { gap: 2px; }
+  .mg-sheet .mg-s-row > .chip.mg-busy { gap: 6px; }
   .mg-sheet .mg-s-row > .mg-follow[aria-pressed="true"] .mg-ico, .mg-sheet .mg-s-row > .mg-offline.on .mg-ico { display: none; }
   .mg-sheet .mg-s-row > .mg-offline.on { white-space: normal; }
 }
 @media (max-width: 379px) {
   .mg-sheet .mg-s-row > .chip:not(.mg-busy) .mg-ico { display: none; }
   .mg-sheet .mg-s-row > .chip { font-size: 13px; }
+  .mg-sheet .mg-s-row > .chip.mg-busy { padding-inline: 4px; gap: 4px; }
+  .mg-save-spin.stop { width: 20px; height: 20px; }
+  .mg-save-spin.stop::after { inset: 6.5px; }
 }
 @media (max-width: 349px) {
   .mg-sheet .mg-s-row > .chip.mg-follow { flex: 0 0 44px; }

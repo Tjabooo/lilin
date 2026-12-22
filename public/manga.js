@@ -1394,7 +1394,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   function contMenu(btn, m) {
     const job = saving.get(m.id);
     const download = job
-      ? menuItem('stop', T('Stop saving'), () => { job.stop = true; }, saveCount(job))
+      ? menuItem('stop', T('Stop saving'), () => stopSave(m.id, job), saveCount(job))
       : menuItem('disk', T('Download for offline reading'), () => cardOffline(btn, m));
     popMenu(btn, m.title, [
       h('div', { class: 'mg-cm-head' }, h('b', {}, m.title), h('small', {}, shortName(m.resume.name))),
@@ -1995,30 +1995,57 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   // The card and series page share one save, even if the sheet closes or switches source.
   const saving = new Map();
   const saveCount = (job) => `${Math.min(job.done + 1, job.of)}/${job.of}`;
+  // How far the whole job is, 0–100, counted in pages so it keeps moving inside a long chapter.
+  const savePart = (job) => Math.min(100, ((job.done + job.part) / job.of) * 100);
+  const saveWord = (job) => (job.stop ? T('Stopping') : T('Saving'));
   function saveStatus(id) {
     const job = saving.get(id);
     return h('span', { class: 'mg-save-status', role: 'status' },
-      ...(job ? [svg('disk'), `${T('Saving')} ${saveCount(job)}`] : []));
+      ...(job ? [h('i', { class: 'mg-save-spin', 'aria-hidden': 'true' }), h('span', { class: 'mg-save-text' }, `${saveWord(job)} ${saveCount(job)}`)] : []));
   }
+  // Moves a running save along in place: a redrawn button would start its spinner and fill over each time.
+  function moveSave(id) {
+    const job = saving.get(id);
+    if (!job) return;
+    const btn = sheet?.data?.series.id === id ? sheet.el.querySelector('.mg-offline.mg-busy') : null;
+    if (btn) {
+      btn.style.setProperty('--mg-save', `${savePart(job)}%`);
+      btn.setAttribute('aria-label', saveAria(job));
+      btn.querySelector('.mg-save-label').textContent = saveWord(job);
+      btn.querySelector('.mg-save-count').textContent = saveCount(job);
+    }
+    for (const text of root.querySelectorAll(`[data-mg-series="${id}"] .mg-save-text`)) {
+      const now = `${saveWord(job)} ${saveCount(job)}`;
+      if (text.textContent !== now) text.textContent = now; // a live region: only speak when it changed
+    }
+  }
+  const saveAria = (job) => `${T('Saving {0} of {1}', Math.min(job.done + 1, job.of), job.of)}. ${job.stop ? T('Stopping') : T('Stop saving')}`;
+  const stopSave = (id, job) => { job.stop = true; moveSave(id); };
   function offlineButton(d) {
     const job = saving.get(d.series.id);
     if (job) return h('button', {
       type: 'button', class: 'chip mg-offline mg-busy', title: T('Stop saving'),
-      'aria-label': `${T('Saving {0} of {1}', job.done + 1, job.of)}. ${T('Stop saving')}`,
-      onclick: () => { job.stop = true; },
-    }, h('span', { class: 'mg-save-label' }, T('Saving')),
-    h('span', { class: `mg-save-count${job.of >= 100 ? ' long' : ''}` }, svg('stop'), saveCount(job)));
+      'aria-label': saveAria(job), style: `--mg-save: ${savePart(job)}%`,
+      onclick: () => stopSave(d.series.id, job),
+    }, h('i', { class: 'mg-save-fill', 'aria-hidden': 'true' }),
+    h('i', { class: 'mg-save-spin stop', 'aria-hidden': 'true' }),
+    h('span', { class: 'mg-save-words' }, h('span', { class: 'mg-save-label' }, saveWord(job)),
+      h('span', { class: `mg-save-count${job.of >= 100 ? ' long' : ''}` }, saveCount(job))));
     const kept = keptOf(d.series.id).length;
     return h('button', { type: 'button', class: `chip mg-offline${kept ? ' on' : ''}`, title: T('Keep chapters on this device'), 'aria-haspopup': 'menu', onclick: (e) => offlineMenu(e.currentTarget, d) },
       svg(kept ? 'check' : 'disk'), kept ? T('{0} saved', kept) : T('Offline'));
   }
   function refreshOffline(id) {
     if (sheet?.data?.series.id === id) {
-      if (saving.has(id)) sheet.el.querySelector('.mg-offline')?.replaceWith(offlineButton(sheet.data));
+      if (saving.has(id)) {
+        if (sheet.el.querySelector('.mg-offline.mg-busy')) moveSave(id);
+        else sheet.el.querySelector('.mg-offline')?.replaceWith(offlineButton(sheet.data));
+      }
       else sheet.render(); // update saved marks on the chapter list and progress bar too
     }
     for (const card of root.querySelectorAll(`[data-mg-series="${id}"]`)) {
-      card.querySelector('.mg-save-status')?.replaceWith(saveStatus(id));
+      if (saving.has(id) && card.querySelector('.mg-save-text')) moveSave(id);
+      else card.querySelector('.mg-save-status')?.replaceWith(saveStatus(id));
       if (contMenuEl?.el.classList.contains('mg-cm-card') && card.contains(contMenuEl.btn)) {
         const count = contMenuEl.el.querySelector('.mg-cm-two small');
         if (count && saving.has(id)) count.textContent = saveCount(saving.get(id));
@@ -2074,7 +2101,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     // Ask the browser to keep them when the phone runs low on space (Chrome grants this to installed apps).
     navigator.storage?.persist?.().catch(() => {});
     if (saving.has(id)) return;
-    const job = { done: 0, of: pick.length, stop: false };
+    const job = { done: 0, part: 0, of: pick.length, stop: false }; // part: how much of the current chapter is in
     saving.set(id, job);
     refreshOffline(id);
     let saved = 0;
@@ -2095,6 +2122,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           for (let i = 0; i < j.pages.length; i += 4) {
             const got = await Promise.all(j.pages.slice(i, i + 4).map(async (u) => {
               const r = await put(u);
+              job.part += 1 / j.pages.length;
+              moveSave(id);
               return Number(r.headers.get('content-length')) || (await r.blob()).size;
             }));
             bytes += got.reduce((a, b) => a + b, 0);
@@ -2109,6 +2138,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         }
         saved++;
         job.done++;
+        job.part = 0;
         if (job.done < job.of) refreshOffline(id);
       }
       toast(saved < pick.length
