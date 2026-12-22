@@ -1,4 +1,33 @@
 {
+  "2026-12-22-books": {
+    "title": "Böcker och serier",
+    "items": {
+      "Read books without internet": {
+        "title": "Läs böcker utan internet",
+        "text": "Välj Spara offline på en bok så öppnas den i den vanliga läsaren även utan uppkoppling, på flyget eller i en tunnel: samma sida, samma utseende, med sökning, markeringar och bokmärken. Det du läser och markerar skickas till Lilin när du är online igen. Om sparandet avbryts fortsätter det där det slutade. Dina sparade böcker finns under Du → Offlinenedladdningar."
+      },
+      "Books is out of beta": {
+        "title": "Böcker är inte längre beta",
+        "text": "Sidorna liknar den tryckta boken mer: lugnare kapitelstarter, dikter, pjäser och brev som ser rätt ut, och färre konstiga rubriker och mellanrum. Böcker utan omslag får ett finare, och det finns en riktig sista sida när du läst klart."
+      },
+      "Your page is always remembered": {
+        "title": "Din sida sparas alltid",
+        "text": "Om du stängde en bok med dålig uppkoppling kunde den öppnas några sidor bakåt nästa gång. Nu sparas din sida på enheten först."
+      },
+      "Save chapters from Continue reading": {
+        "title": "Spara kapitel från Fortsätt läsa",
+        "text": "Tryck på ⋯ på en serie och välj Ladda ner för att läsa offline. Välj hur många kapitel du vill spara från där du är. Du ser hur långt nedladdningen har kommit både på kortet och på seriens sida, och en linje längs knappens kant fylls på sida för sida, så att du ser att det rör sig."
+      },
+      "Comics that wouldn’t open": {
+        "title": "Serier som inte gick att öppna",
+        "text": "När en series källa slutar fungera hämtar Lilin nu samma kapitel från den bästa andra källan som har det, både när du läser och när du sparar offline. Nya kapitel fortsätter också att dyka upp, med aviseringar för serierna du följer. Din plats och historik ligger kvar."
+      },
+      "Smaller fixes in Comics and Books": {
+        "title": "Mindre rättningar i Serier och Böcker",
+        "text": "Om ingen källa har ett kapitel du vill spara säger Lilin det. Böcker kontrollerar också att alla kapitel har laddats ner innan en bok markeras som sparad."
+      }
+    }
+  },
   "2026-12-22-tv": {
     "title": "TV",
     "items": {
@@ -17,23 +46,6 @@
       "Videos start properly on Android TV and Fire TV": {
         "title": "Videor startar som de ska på Android TV och Fire TV",
         "text": "Lilin kunde tro att din anslutning var långsam fast den inte var det, byta till en lättare ström och sedan börja om videon. Nu öppnas rätt ström direkt, och den får vara kvar."
-      }
-    }
-  },
-  "2026-12-22-comics": {
-    "title": "Serier",
-    "items": {
-      "Save chapters from Continue reading": {
-        "title": "Spara kapitel från Fortsätt läsa",
-        "text": "Tryck på ⋯ på en serie och välj Ladda ner för att läsa offline. Välj hur många kapitel du vill spara från där du är. Du ser hur långt nedladdningen har kommit både på kortet och på seriens sida, och en linje längs knappens kant fylls på sida för sida, så att du ser att det rör sig."
-      },
-      "Comics that wouldn’t open": {
-        "title": "Serier som inte gick att öppna",
-        "text": "När en series källa slutar fungera hämtar Lilin nu samma kapitel från den bästa andra källan som har det, både när du läser och när du sparar offline. Nya kapitel fortsätter också att dyka upp, med aviseringar för serierna du följer. Din plats och historik ligger kvar."
-      },
-      "Smaller fixes in Comics and Books": {
-        "title": "Mindre rättningar i Serier och Böcker",
-        "text": "Om ingen källa har ett kapitel du vill spara säger Lilin det. Böcker kontrollerar också att alla kapitel har laddats ner innan en bok markeras som sparad."
       }
     }
   },

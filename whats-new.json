@@ -1,5 +1,42 @@
 [
 {
+  "id": "2026-12-22-books",
+  "date": "2026-12-22",
+  "title": "Books and Comics",
+  "items": [
+    {
+      "kind": "new",
+      "title": "Read books without internet",
+      "text": "Choose Keep offline on a book and it opens in the normal reader with no connection, on a plane or in a tunnel: same page, same look, with search, highlights and bookmarks. What you read and mark is sent to Lilin when you’re back online. If saving gets cut off, it goes on where it stopped. Your saved books are under You → Offline downloads."
+    },
+    {
+      "kind": "improved",
+      "title": "Books is out of beta",
+      "text": "The pages look more like the printed book: calmer chapter openings, poems, plays and letters laid out properly, and fewer odd headings and gaps. Books without a cover get a nicer one, and there’s a proper last page when you finish."
+    },
+    {
+      "kind": "fix",
+      "title": "Your page is always remembered",
+      "text": "Closing a book on a bad connection could open it a few pages back next time. Your page is now saved on the device first."
+    },
+    {
+      "kind": "improved",
+      "title": "Save chapters from Continue reading",
+      "text": "Tap ⋯ on a series and choose Download for offline reading. Pick how many chapters to save from your place. The card and series page both show how far along the download is, and a line along the button’s edge fills up page by page, so you can see it’s still working."
+    },
+    {
+      "kind": "fix",
+      "title": "Comics that wouldn’t open",
+      "text": "When a series’ source stops working, Lilin now gets the same chapter from the best other source that has it, both for reading and for saving offline. New chapters keep showing up too, with alerts for the series you follow. Your place and history stay where they are."
+    },
+    {
+      "kind": "fix",
+      "title": "Smaller fixes in Comics and Books",
+      "text": "If no source has a chapter you’re saving, Lilin says so. Books also checks that every chapter downloaded before marking a book as saved."
+    }
+  ]
+},
+{
   "id": "2026-12-22-tv",
   "date": "2026-12-22",
   "title": "TV",
@@ -85,29 +122,6 @@
       "kind": "new",
       "title": "Search straight to an episode",
       "text": "Type a show with an episode, like “Bleach season 2 episode 45”, “initial d s3e8” or “true detective 1x03”, and search offers to play that episode directly."
-    }
-  ]
-},
-{
-  "id": "2026-12-22-comics",
-  "push": false,
-  "date": "2026-12-22",
-  "title": "Comics",
-  "items": [
-    {
-      "kind": "improved",
-      "title": "Save chapters from Continue reading",
-      "text": "Tap ⋯ on a series and choose Download for offline reading. Pick how many chapters to save from your place. The card and series page both show how far along the download is, and a line along the button’s edge fills up page by page, so you can see it’s still working."
-    },
-    {
-      "kind": "fix",
-      "title": "Comics that wouldn’t open",
-      "text": "When a series’ source stops working, Lilin now gets the same chapter from the best other source that has it, both for reading and for saving offline. New chapters keep showing up too, with alerts for the series you follow. Your place and history stay where they are."
-    },
-    {
-      "kind": "fix",
-      "title": "Smaller fixes in Comics and Books",
-      "text": "If no source has a chapter you’re saving, Lilin says so. Books also checks that every chapter downloaded before marking a book as saved."
     }
   ]
 },
