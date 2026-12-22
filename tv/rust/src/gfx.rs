@@ -135,7 +135,8 @@ impl Gfx {
     /// cols: top-left, top-right, bottom-left, bottom-right.
     #[allow(clippy::too_many_arguments)]
     fn quad(&mut self, area: Rect, uv: [f32; 4], cols: [Rgba; 4], shape_box: Rect, s: Shape, kind: i32, tex: i32) {
-        if self.alpha <= 0.002 || area.w <= 0.0 || area.h <= 0.0 {
+        // (A gradient's see-through stretch paints nothing, but the GPU would still go over every pixel of it.)
+        if self.alpha <= 0.002 || area.w <= 0.0 || area.h <= 0.0 || cols.iter().all(|c| c.3 <= 0.0) {
             return;
         }
         let c = area.and(&self.clip);
@@ -219,12 +220,82 @@ impl Gfx {
     }
     /// A ring of `width` just inside `r` (a border, or a focus outline when `r` is grown around a box).
     pub fn ring(&mut self, r: Rect, radius: f32, width: f32, c: Rgba) {
-        self.quad(r, [0.0; 4], [c; 4], r, Shape { r: radius, f: 0.0, ring: width, mode: 0.0 }, PLAIN, 0);
+        // Only the frame itself: its inside is empty, but as one box the GPU goes over all of it.
+        let s = Shape { r: radius, f: 0.0, ring: width, mode: 0.0 };
+        self.frame(r, radius.min(r.w.min(r.h) / 2.0).max(width) + 1.0, width + 1.0, r, c, s);
+    }
+    /// The edge of `area` as four strips, the shape measured from `shape_box`: `cap` high at the top and bottom, `side`
+    /// wide between them.
+    fn frame(&mut self, area: Rect, cap: f32, side: f32, shape_box: Rect, c: Rgba, s: Shape) {
+        if area.h <= 2.0 * cap || area.w <= 2.0 * side {
+            self.quad(area, [0.0; 4], [c; 4], shape_box, s, PLAIN, 0);
+            return;
+        }
+        let (cap, side) = (libm::ceilf(area.y + cap) - area.y, libm::ceilf(area.x + side) - area.x); // whole pixels: no seams
+        let (low, right) = (libm::floorf(area.b() - cap), libm::floorf(area.r() - side));
+        let mid = area.y + cap;
+        for q in [
+            rect(area.x, area.y, area.w, cap),
+            rect(area.x, low, area.w, area.b() - low),
+            rect(area.x, mid, side, low - mid),
+            rect(right, mid, area.r() - right, low - mid),
+        ] {
+            self.quad(q, [0.0; 4], [c; 4], shape_box, s, PLAIN, 0);
+        }
     }
     /// A soft shadow or glow around `r`, `blur` px wide on each side of its edge.
     pub fn glow(&mut self, r: Rect, radius: f32, blur: f32, c: Rgba) {
         let f = (blur * 0.55).max(1.0);
         self.quad(r.grow(f), [0.0; 4], [c; 4], r, Shape { r: radius, f, ring: 0.0, mode: 0.0 }, PLAIN, 0);
+    }
+    /// The same around something solid that covers `r`: nothing is painted in the middle, where nobody sees it.
+    pub fn glow_around(&mut self, r: Rect, radius: f32, blur: f32, c: Rgba, solid: Rect) {
+        let f = (blur * 0.55).max(1.0);
+        let area = r.grow(f);
+        let s = Shape { r: radius, f, ring: 0.0, mode: 0.0 };
+        let hole = solid.grow(-(radius + 1.0)).and(&area);
+        let (x0, y0) = (libm::ceilf(hole.x), libm::ceilf(hole.y));
+        let (x1, y1) = (libm::floorf(hole.r()), libm::floorf(hole.b()));
+        if x1 - x0 < 8.0 || y1 - y0 < 8.0 {
+            self.quad(area, [0.0; 4], [c; 4], r, s, PLAIN, 0);
+            return;
+        }
+        for q in [
+            rect(area.x, area.y, area.w, y0 - area.y),
+            rect(area.x, y1, area.w, area.b() - y1),
+            rect(area.x, y0, x0 - area.x, y1 - y0),
+            rect(x1, y0, area.r() - x1, y1 - y0),
+        ] {
+            self.quad(q, [0.0; 4], [c; 4], r, s, PLAIN, 0);
+        }
+    }
+    /// Two shades of one colour over each other, `across` and `down` (position 0..1, opacity), painted as one.
+    pub fn shade(&mut self, r: Rect, c: Rgba, across: &[(f32, f32)], down: &[(f32, f32)]) {
+        // Each stretch in four: the two together don't fall off in a straight line, and this is under half a step of 255.
+        const N: usize = 4;
+        let split = |s: &[(f32, f32)]| -> Vec<(f32, f32)> {
+            let mut out = Vec::new();
+            for w in s.windows(2) {
+                let n = if w[0].1 == w[1].1 { 1 } else { N };
+                for k in 0..n {
+                    let t = k as f32 / n as f32;
+                    out.push((w[0].0 + (w[1].0 - w[0].0) * t, w[0].1 + (w[1].1 - w[0].1) * t));
+                }
+            }
+            out.extend(s.last());
+            out
+        };
+        let (xs, ys) = (split(across), split(down));
+        let a = |x: f32, y: f32| c.alpha(1.0 - (1.0 - x) * (1.0 - y));
+        for v in ys.windows(2) {
+            for h in xs.windows(2) {
+                // On whole pixels, so neighbours neither overlap nor leave a gap.
+                let (x0, x1) = (libm::roundf(r.x + r.w * h[0].0), libm::roundf(r.x + r.w * h[1].0));
+                let (y0, y1) = (libm::roundf(r.y + r.h * v[0].0), libm::roundf(r.y + r.h * v[1].0));
+                let cell = rect(x0, y0, x1 - x0, y1 - y0);
+                self.quad(cell, [0.0; 4], [a(h[0].1, v[0].1), a(h[1].1, v[0].1), a(h[0].1, v[1].1), a(h[1].1, v[1].1)], cell, FLAT, PLAIN, 0);
+            }
+        }
     }
     /// Light in an ellipse: c in the middle, nothing at the edge of `r`.
     pub fn light(&mut self, r: Rect, c: Rgba) {

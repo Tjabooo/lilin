@@ -16,6 +16,9 @@ const HOME: u32 = 1;
 const GENRES: u32 = 2;
 const VIBES: u32 = 3;
 const LIB: u32 = 4;
+/// Timers: show the rows without what's still loading; ask again after a failed load.
+const BUILD_T: u32 = 5;
+const AGAIN_T: u32 = 6;
 
 const SEE_ROW: u32 = 1000;
 const GENRE_TILE: u32 = 2000;
@@ -79,10 +82,14 @@ impl Hero {
     }
     fn draw(&mut self, cx: &mut Cx) {
         let art = rect(0.0, 0.0, 1920.0, 900.0);
+        // The picture has melted into the velvet at 74 % (666 px): from there down it's plain velvet, painted first and
+        // with no picture under it (what a Fire TV Stick's GPU doesn't have to paint, it doesn't have to be slow at).
+        let seen = rect(0.0, 0.0, 1920.0, 666.0);
+        cx.g.fill(rect(0.0, 666.0, 1920.0, 414.0), ui::velvet());
+        cx.g.push_clip(seen);
         self.amb.draw(cx, art, 0.85);
-        cx.g.hgrad(art, &[(0.0, ui::velvet()), (0.30, ui::velvet().alpha(0.78)), (0.64, ui::velvet().alpha(0.1)), (1.0, ui::velvet().alpha(0.0))]);
-        cx.g.vgrad(art, &[(0.0, ui::velvet().alpha(0.0)), (0.34, ui::velvet().alpha(0.0)), (0.74, ui::velvet()), (1.0, ui::velvet())]);
-        cx.g.fill(rect(0.0, 900.0, 1920.0, 180.0), ui::velvet());
+        cx.g.pop_clip();
+        cx.g.shade(seen, ui::velvet(), &[(0.0, 1.0), (0.30, 0.78), (0.64, 0.1), (1.0, 0.0)], &[(0.0, 0.0), (0.34 / 0.74, 0.0), (1.0, 1.0)]);
         let a = self.text_in.v;
         cx.g.push_alpha(a);
         let h1 = display(76.0, 800);
@@ -485,8 +492,14 @@ impl Screen for Discover {
             if tag >> 12 != self.rows.seq {
                 return;
             }
+            if !res.ok() {
+                cx.timer(10_000.0, self.sid, AGAIN_T); // Lilin restarting, or the wifi: this screen comes back by itself
+            }
             self.home = Some(if res.ok() { res.json } else { serde_json::json!({ "rows": [], "error": res.error() }) });
             self.waiting = self.waiting.saturating_sub(1);
+            if self.waiting > 0 {
+                cx.timer(3000.0, self.sid, BUILD_T); // the rows don't wait for slow moods or genres
+            }
         } else if tag & 0xfff == VIBES {
             if tag >> 12 != self.rows.seq {
                 return;
@@ -503,6 +516,22 @@ impl Screen for Discover {
         }
         if self.waiting == 0 {
             self.built(cx);
+        }
+    }
+    fn on_timer(&mut self, cx: &mut Cx, tag: u32) {
+        match tag {
+            BUILD_T if self.loading => self.built(cx),
+            AGAIN_T if self.empty.is_some() && !self.loading => {
+                if cx.top == self.sid && !cx.hidden {
+                    if self.ti == self.type_tab() {
+                        self.at_top = false; // back on the rows, unless they moved along the bar meanwhile
+                    }
+                    self.load(cx);
+                } else {
+                    cx.timer(10_000.0, self.sid, AGAIN_T);
+                }
+            }
+            _ => {}
         }
     }
     fn refresh(&mut self, cx: &mut Cx) {

@@ -347,8 +347,7 @@ pub fn draw_card(cx: &mut Cx, c: &Card, x: f32, y: f32, lit: f32) {
     let base = rect(x, y, w, h);
     let r = base.scale(1.0 + 0.06 * lit);
     let radius = 16.0;
-    ui::shadow(cx, r, radius, 18.0 + 30.0 * lit, 0.3 + 0.25 * lit);
-    ui::focus_ring(cx, r, radius, lit);
+    ui::card_shadow(cx, r, radius, 18.0 + 30.0 * lit, 0.3 + 0.25 * lit, lit);
     if let Kind::Genre(n) = c.kind {
         match c.tint {
             Some((a, b)) => cx.g.round_diag(r, radius, crate::gfx::hex(a), crate::gfx::hex(b)),
