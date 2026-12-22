@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import { showKey } from './shows.js';
 import { sameShow, episodesIn, episodeQueries, seasonSet } from './season.js';
-import { pickBest, swarmOf, pickEpisode, choose, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
+import { pickBest, swarmOf, pickEpisode, choose, preferUhdAhead, fitsUhdAhead, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
 import { seasonPacks, packQueries, episodeQueriesAnime } from './anime.js';
 
 const jobs = new Map();          // id -> job
@@ -61,7 +61,7 @@ export function startSmartJob(spec, deps) {
   const key = showKey(spec.title);
   const only = Array.isArray(spec.episodes) && spec.episodes.length ? [...new Set(spec.episodes)].sort((a, b) => a - b) : null;
   const target = (spec.type === 'tv' ? `tv:${key === 'housemd' ? 'house' : key}:${spec.season}:${only?.join(',') || 'all'}` : `movie:${key}:${spec.year || ''}`)
-    + (spec.upgrade || spec.lift ? ':upgrade' : '') + (spec.dub ? ':dub' : '');
+    + (spec.want?.extraUhd ? ':4k' : '') + (spec.upgrade || spec.lift ? ':upgrade' : '') + (spec.dub ? ':dub' : '');
   const running = [...jobs.values()].find((j) => j.state === 'running' && j.requester === (spec.requester ?? null) && j.target === target);
   if (running) return running.id; // pressing Download twice never queues anything twice
   const job = {
@@ -677,12 +677,12 @@ async function runSeason(job, spec, deps) {
       if (!missing && have.has(ep)) continue;
       job.step = `Looking for episode ${ep}${job.total ? ` of ${job.total}` : ''}…`;
       const found = await findEpisode(job, season, ep, { ...want, freeBytes }, deps, ctx);
-      if (chosen && !(found.pick && found.pick.seeders >= SINGLE_HEALTHY && !foreignSubs(found.pick.name, want.audioLang) && !sdSingle(found.pick))) {
+      if (chosen && !singleEnough(found.pick, want)) {
         packs ??= findPack(job, season, list.filter((e) => !covered.has(e)), packWant, deps, ctx)
           .catch((e) => { if (e.status === 503) throw e; return { pick: null, rest: [] }; });
         const pack = (await packs).pick;
         // (An anime batch says which of the episodes it holds; a season pack's file list does, once it's added.)
-        if (pack && (!pack.coveredEpisodes || pack.coveredEpisodes.includes(ep)) && packFirst(found.pick, pack, want.audioLang)) { viaPack.push({ ep, found }); continue; }
+        if (pack && (!pack.coveredEpisodes || pack.coveredEpisodes.includes(ep)) && preferPack(found.pick, pack, packWant)) { viaPack.push({ ep, found }); continue; }
       }
       if (!found.pick) {
         job.unavailable.push({ episode: ep, reason: found.why, ...verdictField(found) });
@@ -844,6 +844,17 @@ export const packFirst = (one, pack, lang = '') => Boolean(pack) && (!one || (fo
   || (sdSingle(one) && hdPack(pack) && pack.seeders >= MIN_SEEDERS)
   || (one.seeders < SINGLE_HEALTHY && pack.seeders >= Math.max(SINGLE_HEALTHY, one.seeders * PACK_LEAD)));
 
+// A healthy HD single shouldn't hide a healthy 4K season pack from a 4K viewer.
+const singleEnough = (one, want) => one && one.seeders >= SINGLE_HEALTHY && !foreignSubs(one.name, want.audioLang)
+  && !sdSingle(one) && (!preferUhdAhead(want) || one.quality === '2160p');
+const preferPack = (one, pack, want) => {
+  if (preferUhdAhead(want) && one && pack && one.quality !== pack.quality) {
+    if (fitsUhdAhead(pack, want, 'pack')) return true;
+    if (fitsUhdAhead(one, want, 'episode')) return false;
+  }
+  return packFirst(one, pack, want.audioLang);
+};
+
 async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, covered }) {
   job.step = `Looking for episode ${ep}…`;
   const cold = watchingNow(spec, deps);
@@ -856,10 +867,9 @@ async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, cover
   packs.catch(() => {}); // (waited for below, or only as a spare)
   const found = await findEpisode(job, season, ep, want, deps, ctx, hurried);
   hurry();
-  const healthy = found.pick && found.pick.seeders >= SINGLE_HEALTHY && !foreignSubs(found.pick.name, want.audioLang) && !sdSingle(found.pick);
-  const pack = healthy ? null : await packs.catch((e) => { if (e.status === 503) throw e; return { pick: null, rest: [] }; });
+  const pack = singleEnough(found.pick, want) ? null : await packs.catch((e) => { if (e.status === 503) throw e; return { pick: null, rest: [] }; });
   const asSpare = (r) => ({ ...r, pack: true });
-  if (pack && packFirst(found.pick, pack.pick, want.audioLang)) {
+  if (pack && preferPack(found.pick, pack.pick, packWant)) {
     try {
       const added = await add(pack.pick, 'tv', spec, deps, needOf(pack.pick, packWant, 'pack'), diskSize(pack.pick, packWant));
       deps.inOrder?.(added, season);

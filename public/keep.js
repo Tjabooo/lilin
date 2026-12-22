@@ -1,19 +1,27 @@
-// Keep in Lilin: a 1080p copy saved inside the browser and watched in Lilin's own offline player (kept.html), with no
+// Keep in Lilin: a phone copy saved inside the browser and watched in Lilin's own offline player (kept.html), with no
 // connection at all. HEVC where the device decodes it in hardware (about 60% of the size), else H.264.
 // In beta: for everyone, except accounts with "keepInLilin": false in their settings.
-// The copy is one of Download to phone's (src/travel.js: hevc or full); keep-worker.js saves it and sw.js opens kept.html offline.
+// The copy is one of Download to phone's (src/travel.js: any size); keep-worker.js saves it and sw.js opens kept.html offline.
 // Its own words in both languages, like offline.html: only the Download to phone sheet uses them.
 const STORE = 'lilin:offline:videos'; // { [copy key]: { kind, id, title, size, have, done, at, duration, codec, dub, subs, sub } }
+const PENDING = 'lilin:offline:pending'; // copy key -> title and request time on this device
 const DIR = 'kept-videos';
 const NO_HEVC = 'lilin:offline:nohevc'; // kept.html sets it when a saved HEVC copy wouldn't play here
-const KBPS = { hevc: 3160, full: 5160 }, CODEC = { hevc: 'HEVC', full: 'H.264' };
+const KBPS = { hevc: 3160, full: 5160 }, CODEC = { small: 'H.264', standard: 'H.264', hevc: 'HEVC', full: 'H.264' };
 
 const EN = {
+  prepare: 'Prepare a file',
+  file: 'Download saves a separate file. Choose Save in Lilin to watch here in airplane mode.',
+  season: (n) => `Save in Lilin · ${n} ${n === 1 ? 'episode' : 'episodes'}`,
+  later: 'Will save in Lilin when ready', stop: 'Cancel offline save', queued: 'Waiting to save in Lilin',
   title: 'Watch in Lilin without internet', beta: 'Beta',
   make: 'Make a 1080p copy', makeHint: (codec, size) => `1080p, ${codec}${size ? `, about ${size}` : ''}. Saved inside Lilin, so it plays in airplane mode.`,
   making: (p) => (p == null ? 'Making the 1080p copy…' : `Making the 1080p copy… ${p}%`), line: 'Waiting its turn',
-  makingHint: 'Leave this open and it starts saving by itself when the copy is made.',
-  save: (size) => `Keep in Lilin · ${size}`, go: (p) => `Go on saving · ${p}% done`,
+  makingHint: 'Keep Lilin open and it saves by itself when the copy is made. If you close it, open Lilin again later and tap Save.',
+  savingNow: 'Saving in Lilin', saveShort: 'Save in Lilin', goShort: (p) => `Go on saving · ${p}%`, watchShort: 'Watch', savedTitle: 'Saved in Lilin on this device',
+  offer: (t) => `${t} is ready to save in Lilin.`, offerMore: (n) => `${n} videos are ready to save in Lilin.`, offerGo: (t) => `${t} isn’t fully saved yet.`, offerSave: 'Save', offerOn: 'Go on',
+  iosTab: 'You’re in Safari, and what you save here isn’t in the Lilin app on your Home Screen. Open Lilin from there and save it there instead.',
+  save: (size) => `Save in Lilin · ${size}`, go: (p) => `Go on saving · ${p}% done`,
   saveHint: 'Keep Lilin open and the screen on while it saves. If it’s interrupted, it goes on from where it was.',
   saving: (p, left) => `Saving ${p}%${left ? ` · ${left}` : ''}`, waiting: (p) => `Waiting for a connection · ${p}%`,
   under: 'under a minute left', mins: (n) => `about ${n} min left`,
@@ -26,10 +34,17 @@ const EN = {
     busy: 'It’s already being saved in another Lilin window.', unsupported: 'This browser can’t keep videos (a private window can’t either).', write: 'Couldn’t write to this device.' },
 };
 const SV = {
+  prepare: 'Förbered en fil',
+  file: 'Ladda ner sparar en separat fil. Välj Spara i Lilin för att titta här i flygplansläge.',
+  season: (n) => `Spara i Lilin · ${n} avsnitt`,
+  later: 'Sparas i Lilin när kopian är klar', stop: 'Avbryt offlinesparandet', queued: 'Väntar på att sparas i Lilin',
   title: 'Titta i Lilin utan internet', beta: 'Beta',
   make: 'Gör en kopia i 1080p', makeHint: (codec, size) => `1080p, ${codec}${size ? `, ungefär ${size}` : ''}. Sparas inne i Lilin, så den spelar i flygplansläge.`,
   making: (p) => (p == null ? 'Gör kopian i 1080p…' : `Gör kopian i 1080p… ${p} %`), line: 'Väntar på sin tur',
-  makingHint: 'Låt det här vara öppet så börjar den sparas av sig själv när kopian är klar.',
+  makingHint: 'Ha Lilin öppet så sparas den av sig själv när kopian är klar. Stänger du Lilin öppnar du det igen senare och trycker på Spara.',
+  savingNow: 'Sparar i Lilin', saveShort: 'Spara i Lilin', goShort: (p) => `Fortsätt spara · ${p} %`, watchShort: 'Titta', savedTitle: 'Sparat i Lilin på den här enheten',
+  offer: (t) => `${t} är klar att spara i Lilin.`, offerMore: (n) => `${n} videor är klara att spara i Lilin.`, offerGo: (t) => `${t} är inte helt sparad än.`, offerSave: 'Spara', offerOn: 'Fortsätt',
+  iosTab: 'Du är i Safari, och det du sparar här finns inte i Lilin-appen på hemskärmen. Öppna Lilin därifrån och spara den där i stället.',
   save: (size) => `Spara i Lilin · ${size}`, go: (p) => `Fortsätt spara · ${p} % klart`,
   saveHint: 'Ha Lilin öppet och skärmen på medan den sparas. Blir det avbrott fortsätter den där den var.',
   saving: (p, left) => `Sparar ${p} %${left ? ` · ${left}` : ''}`, waiting: (p) => `Väntar på anslutning · ${p} %`,
@@ -55,11 +70,15 @@ export async function hevcWorks(nav) {
   } catch { return false; }
 }
 
-export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw, languageName, env = window }) {
+export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost, me, redraw, languageName, onRequest = () => {}, env = window }) {
   const L = () => (env.document.documentElement.lang === 'sv' ? SV : EN);
   const nav = env.navigator;
   const live = new Map(); // key -> { waiting, from, since }: being saved right now
-  const wanted = new Set(); // "kind:id" asked for in this visit: saved as soon as the server has made it
+  const asked = new Map(); // copy key -> subtitle options for requests from this visit
+  const queue = new Map(); // ready videos, one transfer at a time even for a whole season
+  const waitKey = (item) => item?.fromWait && `wait:${item.quality}:${item.fromWait.id}:${item.fromWait.at}`;
+  const requestKey = (item) => item?.key || waitKey(item);
+  let offered = false;
   let worker = null, lock = null, hevc = false;
   hevcWorks(nav).then((yes) => { hevc = yes; });
   const quality = () => { try { if (env.localStorage.getItem(NO_HEVC)) return 'full'; } catch { /* storage blocked */ } return hevc ? 'hevc' : 'full'; };
@@ -70,6 +89,15 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
     if (change) list[key] = { ...list[key], ...change }; else delete list[key];
     try { env.localStorage.setItem(STORE, JSON.stringify(list)); } catch { /* storage blocked */ }
   };
+  const pending = () => {
+    try { return Object.fromEntries(Object.entries(JSON.parse(env.localStorage.getItem(PENDING)) || {})
+      .filter(([, v]) => Date.now() - v.at < 7 * 86400000)); } catch { return {}; }
+  };
+  function remember(key, item) {
+    const list = pending();
+    if (item) list[key] = { title: item.title, at: Date.now() }; else delete list[key];
+    try { env.localStorage.setItem(PENDING, JSON.stringify(list)); } catch { /* still saved in this visit */ }
+  }
   const on = () => Boolean(me()) && me().settings?.keepInLilin !== false;
   const supported = () => Boolean(nav.storage?.getDirectory && env.Worker && env.caches && nav.serviceWorker);
 
@@ -89,12 +117,12 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
   }
   // Progress is painted into the open sheet; drawing the whole sheet four times a second would eat taps.
   function paint(key, entry) {
-    const bar = env.document.querySelector(`[data-keep="${key}"]`);
-    if (!bar) return;
     const p = percent(entry), run = live.get(key);
-    bar.setAttribute('aria-valuenow', String(p));
-    bar.querySelector('i').style.width = `${Math.max(2, p)}%`;
-    bar.querySelector('span').textContent = run?.waiting ? L().waiting(p) : L().saving(p, timeLeft(key, entry));
+    for (const bar of env.document.querySelectorAll(`[data-keep="${key}"]`)) {
+      bar.setAttribute('aria-valuenow', String(p));
+      bar.querySelector('i').style.width = `${Math.max(2, p)}%`;
+      bar.querySelector('span').textContent = run?.waiting ? L().waiting(p) : L().saving(p, timeLeft(key, entry));
+    }
   }
 
   function getWorker() {
@@ -116,14 +144,16 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
       live.delete(key); stayAwake();
       if (type === 'error') toast(L().errors[data.code] || L().errors.write, 7000);
       if (type === 'done') finished(key, entry);
+      advance();
       redraw();
     };
-    worker.onerror = () => { live.clear(); worker = null; stayAwake(); toast(L().errors.write); redraw(); };
+    worker.onerror = () => { live.clear(); queue.clear(); asked.clear(); worker = null; stayAwake(); toast(L().errors.write); redraw(); };
     return worker;
   }
 
   async function finished(key, entry) {
     patch(key, { done: true, at: Date.now() });
+    if (!all()[key]?.done) { toast(L().errors.write, 7000); return; }
     toast(await playerCached() ? L().doneToast(entry.title) : L().notCached, 6000);
     redraw();
   }
@@ -142,6 +172,7 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
   // Subtitles beside the video, else the ones the player would have picked.
   async function saveSubs(key, { kind, id, subs }) {
     const own = me()?.settings?.subLang || '';
+    if (!subs) { try { ({ subs } = await api(`/api/media/${kind}/${encodeURIComponent(id)}/travel`)); } catch { /* try the preferred language */ } }
     let langs = (subs || []).map((s) => s.lang), anime = false;
     try { anime = Boolean((await api(`/api/subs/langs?kind=${kind}&id=${encodeURIComponent(id)}`)).anime); } catch { /* fine */ }
     if (!langs.length) {
@@ -160,9 +191,22 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
     if (all()[key]) patch(key, { subs: kept, sub: !anime && kept.some((s) => s.lang === own) ? own : '' });
   }
 
-  async function start(item, { subs, duration }) {
+  function advance() {
+    if (live.size || !queue.size || !on()) return;
+    const [key, item] = queue.entries().next().value;
+    queue.delete(key);
+    return transfer(item, asked.get(key)).finally(() => { if (!live.size) advance(); });
+  }
+  function start(item, options) {
+    if (live.has(item.key) || all()[item.key]?.done) return;
+    if (!asked.has(item.key)) { asked.set(item.key, options); remember(item.key, item); }
+    queue.set(item.key, item);
+    return advance();
+  }
+  async function transfer(item, { subs, duration } = {}) {
     const { key } = item;
-    if (live.has(key)) return;
+    asked.delete(key);
+    if (live.has(key) || all()[key]?.done) return;
     if (!supported()) { toast(L().unsupported, 6000); return; }
     live.set(key, { waiting: false, from: all()[key]?.have || 0, since: Date.now() });
     const have = all()[key]?.have || 0;
@@ -172,7 +216,9 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
       if (quota && need > free) { live.delete(key); toast(L().room(fmtBytes(need), fmtBytes(free)), 8000); redraw(); return; }
     } catch { /* no numbers from this browser: a full device says so itself */ }
     nav.storage.persist?.().catch(() => {});
-    patch(key, { kind: item.kind, id: item.id, title: item.title, size: item.size, have, done: false, codec: CODEC[item.quality] || '', dub: Boolean(item.dub), duration: duration || item.duration || null, at: Date.now() });
+    patch(key, { paused: false, quality: item.quality, kind: item.kind, id: item.id, title: item.title, size: item.size, have, done: false, codec: CODEC[item.quality] || '', dub: Boolean(item.dub), duration: duration || item.duration || null, at: Date.now() });
+    if (!all()[key]) { live.delete(key); toast(L().errors.write, 7000); redraw(); return; }
+    remember(key, null);
     stayAwake(); redraw();
     getWorker().postMessage({ cmd: 'save', key, url: item.url, size: item.size });
     saveSubs(key, { kind: item.kind, id: item.id, subs });
@@ -181,7 +227,7 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
   async function remove(key) {
     worker?.postMessage({ cmd: 'stop', key });
     const entry = all()[key];
-    patch(key, null); live.delete(key); stayAwake();
+    patch(key, null); live.delete(key); stayAwake(); advance();
     try {
       const dir = await (await nav.storage.getDirectory()).getDirectoryHandle(DIR);
       for (const name of [`${key}.mp4`, ...(entry?.subs || []).map((s) => `${key}.${s.lang}.vtt`)]) await dir.removeEntry(name).catch(() => {});
@@ -195,30 +241,131 @@ export function createKeep({ h, icon, toast, fmtBytes, api, jsonPost, me, redraw
   const bar = (p, text, key) => h('div', { class: 'travel-progress', role: 'progressbar', 'aria-valuenow': p, 'aria-valuemin': 0, 'aria-valuemax': 100, ...(key ? { 'data-keep': key } : {}) },
     h('i', { style: `width:${Math.max(2, p)}%` }), h('span', {}, text));
 
-  // The part of the Download to phone sheet. item: their Full copy on the server, if they asked for one.
-  function section({ kind, id, item, dub = false, subs, duration, make }) {
+  // The server can finish after the sheet has closed. Only start transfers requested in this
+  // visit. After a reload, offer to resume so a phone never silently spends gigabytes on mobile data.
+  function sync(items, complete = true) {
+    if (!on() || !supported()) return;
+    const saved = all(), list = pending(), offers = [];
+    // The server carries the exact reservation into the real copy. A title can refer to several films.
+    for (const item of items) {
+      const ref = waitKey(item);
+      if (!item.key || !ref || (!asked.has(ref) && !list[ref])) continue;
+      if (asked.has(ref)) asked.set(item.key, asked.get(ref));
+      forget(ref);
+      if (!saved[item.key]?.done && !live.has(item.key)) {
+        remember(item.key, item);
+        list[item.key] = item;
+      } else asked.delete(item.key);
+    }
+    // Only reconcile missing rows against a complete server response, never a single POST result.
+    if (complete) {
+      const keys = new Set(items.map(requestKey));
+      for (const key of new Set([...asked.keys(), ...Object.keys(list)])) if (!keys.has(key)) forget(key);
+    }
+    for (const item of items) {
+      const { key } = item;
+      if (!key || live.has(key) || saved[key]?.done) continue;
+      if (item.state === 'failed' || item.state === 'none') { if (list[key] || asked.has(key)) forget(key); continue; }
+      if (item.state !== 'ready') continue;
+      if (asked.has(key)) start(item, asked.get(key));
+      else if (list[key] || (saved[key] && !saved[key].paused)) offers.push(item);
+    }
+    if (!offers.length || offered || !actionToast) return;
+    offered = true;
+    const l = L(), one = offers.length === 1 && offers[0], begun = one && saved[one.key]?.have > 0;
+    actionToast(!one ? l.offerMore(offers.length) : begun ? l.offerGo(one.title) : l.offer(one.title),
+      begun ? l.offerOn : l.offerSave, () => offers.forEach((item) => start(item)), 15000);
+  }
+  function forget(key) {
+    if (!key) return;
+    asked.delete(key); queue.delete(key);
+    if (pending()[key]) remember(key, null);
+  }
+  function request(item, options) {
+    const key = requestKey(item);
+    if (!on() || !supported() || !key || live.has(key) || all()[key]?.done || !['waiting', 'queued', 'making', 'ready'].includes(item.state)) return;
+    asked.set(key, options);
+    remember(key, item);
+    sync([item], false);
+    onRequest();
+  }
+  const waiting = () => asked.size > 0;
+  const status = (item) => {
     if (!on()) return '';
-    const l = L(), want = `${kind}:${id}`, saved = Object.entries(all());
+    if (asked.has(requestKey(item))) return queue.has(item.key) ? L().queued : L().later;
+    const entry = all()[item.key];
+    return entry?.done ? L().savedTitle : live.has(item.key) ? L().savingNow : '';
+  };
+  const pause = (key) => { patch(key, { paused: true }); getWorker().postMessage({ cmd: 'stop', key }); };
+
+  // One copy in the phone list: save it, how far that is, or watch it.
+  function row(item) {
+    const key = requestKey(item);
+    if (!on() || !supported() || !key || !Object.hasOwn(CODEC, item.quality)) return null;
+    const l = L(), entry = all()[key];
+    if (entry?.done) return watchLink(key);
+    if (live.has(key)) return savingBar(key, entry || {});
+    if (asked.has(key)) return quiet(l.stop, () => { forget(key); redraw(); });
+    if (!['ready', 'waiting', 'making', 'queued'].includes(item.state)) return null;
+    return h('button', { type: 'button', class: 'chip travel-get travel-save', onclick: () => {
+      request(item);
+      redraw();
+    } }, icon('download'), entry?.have ? l.goShort(percent(entry)) : l.saveShort);
+  }
+
+  // Save the selected size directly, whether it exists already or needs making first.
+  function choice({ item, height, count, make, inline = false }) {
+    if (!on() || !supported()) return '';
+    const l = L(), key = requestKey(item), entry = all()[key];
+    const btn = row(item) || primary('download', count ? l.season(count) : `${l.saveShort} · ${height}p`, (e) => {
+      e.currentTarget.disabled = true;
+      make();
+    });
+    const extra = entry?.done ? quiet(l.remove, () => remove(key)) : live.has(key) ? quiet(l.pause, () => pause(key)) : '';
+    const msg = entry?.done ? l.done : asked.has(key) ? status(item) : item?.state === 'ready' ? l.saveHint : l.makingHint;
+    const controls = h('div', { class: 'travel-action travel-offline' }, btn, extra, hint(msg), !inline && iosTab() && !entry?.done ? hint(l.iosTab) : '');
+    return inline ? controls : panel(controls);
+  }
+  const panel = (...content) => h('section', { class: 'travel-keep' },
+    h('h3', {}, L().title, h('span', { class: 'travel-size-rec' }, L().beta)), ...content);
+  const prepareLabel = () => on() && supported() ? L().prepare : '';
+  const fileHint = () => on() && supported() ? L().file : '';
+  const listHint = () => fileHint() ? hint(iosTab() ? L().iosTab : L().file) : '';
+  const watchLink = (key) => h('a', { class: 'chip travel-get travel-save', href: `/kept.html#${key}` }, icon('play'), L().watchShort);
+  const savingBar = (key, entry) => { const p = percent(entry); return bar(p, live.get(key).waiting ? L().waiting(p) : L().saving(p, timeLeft(key, entry)), key); };
+  // iPhone keeps Safari's storage apart from the Home Screen app's: saved in the wrong one, it's nowhere to be found.
+  const iosTab = () => (/iPhone|iPad|iPod/.test(nav.userAgent || '') || (nav.maxTouchPoints > 1 && /Macintosh/.test(nav.userAgent || '')))
+    && !nav.standalone && !env.matchMedia?.('(display-mode: standalone)').matches;
+
+  // The part of the Download to phone sheet. item: their Full copy on the server, if they asked for one.
+  function section({ kind, id, item, dub = false, subs, duration, make, selected }) {
+    if (!on()) return '';
+    const l = L(), saved = Object.entries(all());
     // This copy, else another one of the same video already saved here (H.264 from before, or gone from the server).
-    const [key, entry] = saved.find(([k]) => k === item?.key) || saved.find(([, e]) => e.kind === kind && e.id === id && Boolean(e.dub) === dub) || [];
-    if (item?.state === 'ready' && wanted.delete(want) && !entry) queueMicrotask(() => start(item, { subs, duration }));
+    const [key, entry] = saved.find(([k]) => k === item?.key) || saved.find(([, e]) => (!e.quality || ['hevc', 'full'].includes(e.quality)) && e.kind === kind && e.id === id && Boolean(e.dub) === dub && (e.done || !item)) || [];
     let body;
     if (!supported()) body = [hint(l.unsupported)];
     else if (entry?.done) {
       body = [h('a', { class: 'btn-primary stroke-icon travel-primary', href: `/kept.html#${key}` }, icon('play'), l.watch), quiet(l.remove, () => remove(key)), hint(l.done)];
     } else if (entry && live.has(key)) {
       const p = percent(entry);
-      body = [bar(p, live.get(key).waiting ? l.waiting(p) : l.saving(p, timeLeft(key, entry)), key), quiet(l.pause, () => getWorker().postMessage({ cmd: 'stop', key })), hint(l.saveHint)];
+      body = [bar(p, live.get(key).waiting ? l.waiting(p) : l.saving(p, timeLeft(key, entry)), key), quiet(l.pause, () => pause(key)), hint(l.saveHint)];
+    } else if (item?.key && asked.has(item.key)) {
+      body = [bar(item.percent ?? 0, queue.has(item.key) ? l.queued : item.state === 'making' ? l.making(item.percent) : l.line),
+        quiet(l.stop, () => { forget(item.key); redraw(); }), hint(l.makingHint)];
     } else if (item?.state === 'ready' && (!entry || key === item.key)) {
       body = [primary('download', entry?.have ? l.go(percent(entry)) : l.save(fmtBytes(item.size)), () => start(item, { subs, duration })), entry && quiet(l.remove, () => remove(key)), hint(l.saveHint)];
     } else if (item && ['making', 'queued'].includes(item.state)) {
-      body = [bar(item.percent ?? 0, item.state === 'making' ? l.making(item.percent) : l.line), hint(l.makingHint)];
+      body = [bar(item.percent ?? 0, item.state === 'making' ? l.making(item.percent) : l.line), row(item), hint(l.makingHint)];
     } else {
       const size = keepEstimate(quality(), duration);
+      const onclick = (e) => { e.currentTarget.disabled = true; make(); };
       body = [item?.state === 'failed' && h('p', { class: 'travel-error', role: 'alert' }, item.error || ''),
-        primary('download', l.make, (e) => { e.currentTarget.disabled = true; wanted.add(want); make(); }), hint(l.makeHint(CODEC[quality()], size && fmtBytes(size)))];
+        selected ? h('button', { type: 'button', class: 'chip travel-get', onclick }, icon('download'), l.make) : primary('download', l.make, onclick),
+        hint(l.makeHint(CODEC[quality()], size && fmtBytes(size)))];
     }
-    return h('section', { class: 'travel-keep' }, h('h3', {}, l.title, h('span', { class: 'travel-size-rec' }, l.beta)), h('div', { class: 'travel-action' }, ...body.filter(Boolean)));
+    if (iosTab() && (selected || !entry?.done)) body.push(hint(l.iosTab));
+    return panel(selected ? choice({ ...selected, inline: true }) : '', h('div', { class: 'travel-action travel-hd' }, ...body.filter(Boolean)));
   }
-  return { on, quality, section, start, remove };
+  return { on, quality, section, choice, prepareLabel, fileHint, listHint, requestKey, start, remove, sync, row, request, waiting, forget, status };
 }

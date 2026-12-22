@@ -205,7 +205,10 @@ test('makes a real copy: 480p H.264, AAC, subtitles, HDR tone-mapped', { skip: !
   const sub = info.streams.find((s) => s.codec_type === 'subtitle');
   assert.equal(sub.codec_name, 'mov_text');
   assert.equal(sub.tags.language, 'swe');
-  assert.ok(!fs.readdirSync(path.join(dir, 'travel')).some((f) => f.includes('.part.')), 'temp files cleaned');
+  // The MP4 is ready before the asynchronous subtitle cleanup necessarily finishes.
+  const hasTemps = () => fs.readdirSync(path.join(dir, 'travel')).some((f) => f.includes('.part.'));
+  for (let i = 0; i < 100 && hasTemps(); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(!hasTemps(), 'temp files cleaned');
   const options = await store.options('lib', 'c');
   assert.equal(options.qualities.find((q) => q.quality === 'small').state, 'ready');
   assert.ok(options.qualities.find((q) => q.quality === 'standard').estimate > 0);
@@ -313,4 +316,21 @@ test('startup skips delivered copies and keeps missing requests retryable withou
   assert.equal(store.makeRoom(10), false, 'the previous download does not make a new copy evictable');
   await request(1, 'gone');
   assert.ok(store.queue.some((j) => j.id === 'gone'));
+});
+
+test('the exact film or episode reservation stays linked after the copy is made', async () => {
+  const dir = tmp();
+  const store = new TravelStore({ dataDir: dir, dir: path.join(dir, 'travel'), resolve: async (kind, id) => ({ source: path.join(dir, id) }) });
+  store.drain = async () => {};
+  for (const [show, season, episode, tmdbId] of [['film:123', -1, -1, 123], ['show', 2, 3, 456]]) {
+    fs.writeFileSync(path.join(dir, show), 'video');
+    store.wait(1, { show, season, episode, tmdbId, title: 'Same title' }, 'standard');
+    const [wait] = store.waitsFor(1);
+    const [row] = await store.request(1, [{ kind: 'lib', id: show, wait }], 'standard');
+    store.dropWait(wait);
+    assert.deepEqual(JSON.parse(row.wait_ref), { id: TravelStore.waitId(wait), tmdbId, season, episode, at: wait.requested_at });
+    await store.again(1, 'lib', show, 'standard');
+    assert.equal(store.row(1, 'lib', show, 'standard').wait_ref, row.wait_ref);
+  }
+  store.db.close();
 });

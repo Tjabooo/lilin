@@ -24,6 +24,7 @@ const SVG = {
   info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>',
   eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 5.8A9.6 9.6 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-2.6 3.4M6.4 6.9C3.9 8.6 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.4-.6 4.7-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2M3.5 3.5l17 17"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" stroke="none"/></svg>',
   disk: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>',
   cog: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
   ereader: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M9.5 18h5"/></svg>',
@@ -208,6 +209,16 @@ export function asuraScript(origin) {
     + `if(out401&&!Object.keys(rc).length){if(w)w.close();alert('Asura has signed you out in the background. Reload this page, then click Send to Lilin again.');return}`
     + `const s=b=>b.series||b;const out={v:1,from:'asura',bookmarks:bm.map(b=>({title:s(b).title,slug:s(b).slug,last:b.last_read_chapter,status:b.status,at:b.last_read_at||b.updated_at||b.created_at||null})),read:rc,unfinished:un};`
     + `const u=L+'/#mangaimport='+encodeURIComponent(JSON.stringify(out));if(w)w.location.href=u;else location.href=u})()`;
+}
+
+export function offlineSaveError(error, data, saved) {
+  if (error?.name === 'QuotaExceededError') return T('This device is out of room for Lilin. Saved {0}.', saved);
+  if ([404, 410, 502, 504].includes(error?.status) && data.series.source) {
+    return data.alts?.length
+      ? T('Lilin couldn’t load this chapter from {0}. Try another copy under Sources.', data.series.source)
+      : T('Lilin couldn’t load this chapter from {0}. Try again later.', data.series.source);
+  }
+  return T('Couldn’t save this chapter for offline reading. Try again later.');
 }
 
 export function createManga({ h, api, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
@@ -1356,13 +1367,13 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   function continueCard(m) {
     const r = m.resume;
     const pct = r.fresh ? 0 : r.pages ? Math.round(((r.page + 1) / r.pages) * 100) : 0;
-    // The card itself picks up reading; the ⋯ in the corner opens a small menu: the series page, or off the row
-    // (a sibling, buttons can't nest).
-    return h('div', { class: 'mg-cont-wrap' },
+    // Keep the menu trigger beside the reading button so the buttons don't nest.
+    return h('div', { class: 'mg-cont-wrap', 'data-mg-series': m.id },
       h('button', { type: 'button', class: 'mg-poster mg-cont', title: r.name, onclick: () => openReader(r.chapterId, { id: m.id, title: m.title, kind: m.kind }) },
       cover(m),
       // The name opens the series page instead of reading (like Continue watching); the rest of the card still resumes.
       h('span', { class: 'mg-poster-title mg-cont-title', title: T('Details'), onclick: (e) => { e.stopPropagation(); openSeries(m); } }, m.title),
+      saveStatus(m.id),
       h('span', { class: 'mg-cont-meta' },
         h('span', { class: 'mg-poster-sub' }, r.fresh ? T('Up next: {0}', shortName(r.name)) : shortName(r.name)),
         !r.fresh && r.pages ? h('span', { class: 'mg-cont-page' }, `${r.page + 1}/${r.pages}`) : null),
@@ -1381,9 +1392,26 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   const menuItem = (ic, text, fn, sub = null) => h('button', { type: 'button', role: 'menuitem', class: 'mg-cm-item', onclick: () => { closeContMenu(); fn(); } },
     svg(ic), sub ? h('span', { class: 'mg-cm-two' }, h('span', {}, text), h('small', {}, sub)) : h('span', {}, text));
   function contMenu(btn, m) {
+    const job = saving.get(m.id);
+    const download = job
+      ? menuItem('stop', T('Stop saving'), () => { job.stop = true; }, saveCount(job))
+      : menuItem('disk', T('Download for offline reading'), () => cardOffline(btn, m));
     popMenu(btn, m.title, [
+      h('div', { class: 'mg-cm-head' }, h('b', {}, m.title), h('small', {}, shortName(m.resume.name))),
       menuItem('info', T('Details'), () => openSeries(m)),
-      menuItem('eyeOff', T('Remove from Continue reading'), () => hideFromShelf(m))]);
+      ...('caches' in window ? [download] : []),
+      menuItem('eyeOff', T('Remove from Continue reading'), () => hideFromShelf(m))], 'mg-cm-card');
+  }
+  async function cardOffline(btn, m) {
+    const loading = popMenu(btn, m.title, [h('p', { class: 'mg-cm-note', role: 'status' }, T('Loading…'))], 'mg-cm-card');
+    try {
+      const d = await api(`/api/manga/series/${m.id}`);
+      if (!loading?.isConnected) return; // dismissed, or a different menu is open
+      closeContMenu();
+      if (btn.isConnected) offlineMenu(btn, d);
+    } catch (e) {
+      if (loading?.isConnected) { closeContMenu(); toast(e.message); }
+    }
   }
   // A small menu anchored to a button (a second tap on the same button closes it). Also the Offline picker.
   function popMenu(btn, label, kids, cls = '') {
@@ -1398,8 +1426,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     el.style.left = `${Math.round(left)}px`; el.style.top = `${Math.round(top)}px`;
     const outside = (e) => { if (!el.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closeContMenu(); };
     const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeContMenu(); btn.focus(); } };
-    const away = () => closeContMenu();
-    setTimeout(() => document.addEventListener('pointerdown', outside, true));
+    const away = (e) => { if (e.target !== el) closeContMenu(); };
+    document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', key, true);
     addEventListener('scroll', away, { capture: true, passive: true }); addEventListener('resize', away);
     contMenuEl = { el, btn, off: () => {
@@ -1912,7 +1940,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       h('span', { class: 'mg-prog-bar' }, h('i', { style: `width:${Math.max(2, Math.round(done / total * 100))}%` })),
       h('span', { class: 'mg-prog-text' }, T('{0} of {1} read', done, total)));
     const follow = h('button', {
-      type: 'button', class: 'chip mg-follow', 'aria-pressed': String(d.following), disabled: s.busy,
+      type: 'button', class: 'chip mg-follow', 'aria-label': d.following ? T('Following') : T('Follow'), 'aria-pressed': String(d.following), disabled: s.busy,
       title: T('New chapters download to the server by themselves'),
       onclick: async () => {
         s.busy = true; s.render();
@@ -1924,19 +1952,13 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         } catch (e) { toast(e.message); }
         s.busy = false; if (sheet === s) s.render();
       },
-    }, svg('bookmark'), d.following ? T('Following') : T('Follow'));
+    }, svg('bookmark'), h('span', { class: 'mg-follow-label' }, d.following ? T('Following') : T('Follow')));
     const latestBtn = newest && (!start || newest.id !== start.chapterId) && h('button', { type: 'button', class: 'mg-link mg-newest', onclick: () => openReader(newest.id, d.series) }, T('Newest: {0}', shortName(newest.name)), ' →');
     const link = d.series.url && h('a', { class: 'icon-btn', href: d.series.url, target: '_blank', rel: 'noopener noreferrer', title: T('Open on {0}', d.series.source), 'aria-label': T('Open on {0}', d.series.source) }, svg('out'));
-    const kept = Object.values(keptComics()).filter((x) => x.seriesId === d.series.id).length;
-    const offline = s.offline
-      ? h('button', { type: 'button', class: 'chip mg-busy', title: T('Stop saving'), onclick: () => { s.offline.stop = true; } },
-        h('span', { class: 'mg-spin' }), T('Saving {0} of {1}', Math.min(s.offline.done + 1, s.offline.of), s.offline.of))
-      : h('button', { type: 'button', class: `chip${kept ? ' on' : ''}`, title: T('Keep chapters on this device'), 'aria-haspopup': 'menu', onclick: (e) => offlineMenu(e.currentTarget, s) },
-        svg(kept ? 'check' : 'disk'), kept ? T('{0} saved', kept) : T('Offline'));
     return h('div', { class: 'mg-actions mg-s-actions' },
       readBtn,
       progress || latestBtn ? h('div', { class: 'mg-s-sub' }, progress, latestBtn) : null,
-      h('div', { class: 'mg-s-row' }, thumbs(s), follow, 'caches' in window ? offline : null, link));
+      h('div', { class: 'mg-s-row' }, thumbs(s), follow, 'caches' in window ? offlineButton(d) : null, link));
   }
 
   // Offline: chapters from your place on (pages and all) kept on this device; sw.js answers from them when there's
@@ -1970,8 +1992,41 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     return list.slice(at).filter((c) => !kept[c.id]);
   }
 
-  function offlineMenu(btn, s) {
-    const d = s.data;
+  // The card and series page share one save, even if the sheet closes or switches source.
+  const saving = new Map();
+  const saveCount = (job) => `${Math.min(job.done + 1, job.of)}/${job.of}`;
+  function saveStatus(id) {
+    const job = saving.get(id);
+    return h('span', { class: 'mg-save-status', role: 'status' },
+      ...(job ? [svg('disk'), `${T('Saving')} ${saveCount(job)}`] : []));
+  }
+  function offlineButton(d) {
+    const job = saving.get(d.series.id);
+    if (job) return h('button', {
+      type: 'button', class: 'chip mg-offline mg-busy', title: T('Stop saving'),
+      'aria-label': `${T('Saving {0} of {1}', job.done + 1, job.of)}. ${T('Stop saving')}`,
+      onclick: () => { job.stop = true; },
+    }, h('span', { class: 'mg-save-label' }, T('Saving')),
+    h('span', { class: `mg-save-count${job.of >= 100 ? ' long' : ''}` }, svg('stop'), saveCount(job)));
+    const kept = keptOf(d.series.id).length;
+    return h('button', { type: 'button', class: `chip mg-offline${kept ? ' on' : ''}`, title: T('Keep chapters on this device'), 'aria-haspopup': 'menu', onclick: (e) => offlineMenu(e.currentTarget, d) },
+      svg(kept ? 'check' : 'disk'), kept ? T('{0} saved', kept) : T('Offline'));
+  }
+  function refreshOffline(id) {
+    if (sheet?.data?.series.id === id) {
+      if (saving.has(id)) sheet.el.querySelector('.mg-offline')?.replaceWith(offlineButton(sheet.data));
+      else sheet.render(); // update saved marks on the chapter list and progress bar too
+    }
+    for (const card of root.querySelectorAll(`[data-mg-series="${id}"]`)) {
+      card.querySelector('.mg-save-status')?.replaceWith(saveStatus(id));
+      if (contMenuEl?.el.classList.contains('mg-cm-card') && card.contains(contMenuEl.btn)) {
+        const count = contMenuEl.el.querySelector('.mg-cm-two small');
+        if (count && saving.has(id)) count.textContent = saveCount(saving.get(id));
+        else closeContMenu();
+      }
+    }
+  }
+  function offlineMenu(btn, d) {
     const mine = keptOf(d.series.id);
     const bytes = mine.reduce((a, [, x]) => a + (x.bytes || 0), 0);
     const readIds = mine.filter(([id]) => d.chapters.find((c) => c.id === Number(id))?.read?.done).map(([id]) => id);
@@ -1987,11 +2042,11 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       h('div', { class: 'mg-cm-head' }, h('b', {}, T('Keep on this device')),
         h('small', {}, mine.length ? `${T('{0} saved', mine.length)}${bytes ? ` · ${size(bytes)}` : ''}` : T('Read without a connection, from your place on'))),
       ...(counts.length
-        ? counts.map((n) => menuItem('disk', pickLabel(n), () => keepOffline(s, n), `~${size(n * per)}`))
+        ? counts.map((n) => menuItem('disk', pickLabel(n), () => keepOffline(d, n), `~${size(n * per)}`))
         : [h('p', { class: 'mg-cm-note' }, T('Everything from your place on is saved.'))]),
       mine.length ? h('hr', { class: 'mg-cm-sep' }) : null,
-      readIds.length ? menuItem('check', T('Remove read chapters'), () => dropOffline(s, readIds), String(readIds.length)) : null,
-      mine.length ? menuItem('trash', T('Remove all from this device'), () => dropOffline(s)) : null,
+      readIds.length ? menuItem('check', T('Remove read chapters'), () => dropOffline(d, readIds), String(readIds.length)) : null,
+      mine.length ? menuItem('trash', T('Remove all from this device'), () => dropOffline(d)) : null,
       foot,
     ].filter(Boolean), 'mg-cm-off');
     if (!el) return;
@@ -2005,8 +2060,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     if (safariTab()) foot.append(h('span', { class: 'mg-cm-warn' }, T('Safari clears these after 7 days away. Add Lilin to your Home Screen to keep them.')));
   }
 
-  async function keepOffline(s, n) {
-    const d = s.data;
+  async function keepOffline(d, n) {
+    const id = d.series.id;
     const pick = unsaved(d).slice(0, n);
     if (!pick.length) return;
     try {
@@ -2018,19 +2073,22 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     } catch {}
     // Ask the browser to keep them when the phone runs low on space (Chrome grants this to installed apps).
     navigator.storage?.persist?.().catch(() => {});
-    s.offline = { done: 0, of: pick.length, stop: false }; s.render();
-    let saved = 0, full = false;
+    if (saving.has(id)) return;
+    const job = { done: 0, of: pick.length, stop: false };
+    saving.set(id, job);
+    refreshOffline(id);
+    let saved = 0;
     try {
       const c = await caches.open(OFFLINE);
       const put = async (url) => {
         const r = await fetch(url, { credentials: 'same-origin' });
-        if (!r.ok) throw new Error(String(r.status));
+        if (!r.ok) throw Object.assign(new Error(r.statusText), { status: r.status });
         await c.put(url, r.clone());
         return r;
       };
       await put(`/api/manga/cover/${d.series.id}`).catch(() => {});
       for (const chap of pick) {
-        if (s.offline.stop) break;
+        if (job.stop) break;
         let bytes = 0;
         try {
           const j = await (await put(`/api/manga/chapter/${chap.id}`)).json();
@@ -2050,19 +2108,18 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           throw e;
         }
         saved++;
-        s.offline.done++;
-        if (sheet === s) s.render();
+        job.done++;
+        if (job.done < job.of) refreshOffline(id);
       }
       toast(saved < pick.length
         ? T('Stopped: {0} of {1} on this device.', chN(saved), d.series.title)
         : T('{0} of {1} on this device now.', chN(saved), d.series.title));
     } catch (e) {
-      full = e?.name === 'QuotaExceededError';
-      toast(full ? T('This device is out of room for Lilin. Saved {0}.', chN(saved))
-        : T('Couldn’t save it for offline. Try again with a better connection.'));
+      toast(offlineSaveError(e, d, chN(saved)));
+    } finally {
+      saving.delete(id);
+      refreshOffline(id);
     }
-    s.offline = null;
-    if (sheet === s) s.render();
   }
   async function uncache(ids) {
     try {
@@ -2073,16 +2130,16 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       }
     } catch {}
   }
-  async function dropOffline(s, only = null) {
-    const all = keptComics();
-    const mine = keptOf(s.data.series.id).map(([id]) => id);
+  async function dropOffline(d, only = null) {
+    const mine = keptOf(d.series.id).map(([id]) => id);
     const ids = only || mine;
     await uncache(ids);
-    if (ids.length === mine.length) caches.open(OFFLINE).then((c) => c.delete(`/api/manga/cover/${s.data.series.id}`)).catch(() => {});
+    if (ids.length === mine.length) caches.open(OFFLINE).then((c) => c.delete(`/api/manga/cover/${d.series.id}`)).catch(() => {});
+    const all = keptComics();
     for (const id of ids) delete all[id];
     localStorage.setItem(OFF_KEY, JSON.stringify(all));
     toast(T('Removed {0} from this device.', chN(ids.length)));
-    if (sheet === s) s.render();
+    refreshOffline(d.series.id);
   }
 
   function chapterList(s) {

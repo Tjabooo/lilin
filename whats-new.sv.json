@@ -1,10 +1,31 @@
 {
+  "2026-12-22-comics": {
+    "title": "Serier",
+    "items": {
+      "Save chapters from Continue reading": {
+        "title": "Spara kapitel från Fortsätt läsa",
+        "text": "Tryck på ⋯ på en serie och välj Ladda ner för att läsa offline. Välj hur många kapitel du vill spara från där du är. Du ser hur långt nedladdningen har kommit både på kortet och på seriens sida."
+      },
+      "Smaller fixes in Comics and Books": {
+        "title": "Mindre rättningar i Serier och Böcker",
+        "text": "Om Lilin inte kan hämta ett kapitel för offlineläsning ser du vilken källa det gäller och om du kan prova en annan kopia. Böcker kontrollerar också att alla kapitel har laddats ner innan en bok markeras som sparad."
+      }
+    }
+  },
   "2026-12-22-airplane": {
     "title": "Titta i flygplansläge",
     "items": {
       "Watch without internet, inside Lilin": {
         "title": "Titta utan internet, inne i Lilin",
         "text": "Ska du ut och flyga? Öppna ett avsnitt eller en film, välj Ladda ner till telefonen och sedan ”Gör en kopia i 1080p” under Titta i Lilin utan internet. Den sparas inne i Lilin, och när du öppnar Lilin utan uppkoppling ligger den där, med undertexter och med din plats sparad på den enheten. Ha Lilin öppet och skärmen på medan den sparas, och på iPhone använder du Lilin från hemskärmen. Det är en beta, så öppna det du sparat en gång i flygplansläge innan du åker."
+      },
+      "Download to phone, even if it isn’t on Lilin yet": {
+        "title": "Ladda ner till telefonen, även om den inte finns på Lilin än",
+        "text": "Packar du för en resa? Filmer och avsnitt som ingen har hämtat än har nu också Ladda ner till telefonen i ⋯-menyn. Lilin laddar ner först, gör sedan din kopia och säger till när den är klar (med aviseringar på). Be om den i god tid: nedladdningen kan ta en stund."
+      },
+      "Finish saving a video for offline viewing": {
+        "title": "Spara klart en video för att titta utan internet",
+        "text": "Välj Spara i Lilin för valfri storlek, en hel säsong eller en video som fortfarande laddas ner. Ha Lilin öppet medan den sparas. Om du stänger appen går du till Till din telefon och trycker på Spara i Lilin igen. Vänta tills Titta visas innan du kopplar ner. Ladda ner sparar en separat fil."
       },
       "Films already on Lilin go to your phone or TV": {
         "title": "Filmer som redan finns på Lilin kan till telefonen eller TV:n",
@@ -15,6 +36,10 @@
   "2026-12-21-player": {
     "title": "Titta",
     "items": {
+      "Keep watching in 4K": {
+        "title": "Fortsätt titta i 4K",
+        "text": "Har du en 4K-skärm och snabb uppkoppling letar Lilin efter nästa avsnitt i 4K även om du började titta i HD. Om avsnittet redan finns i HD kan du se det medan den skarpare kopian laddas ner."
+      },
       "Smaller fixes in the player": {
         "title": "Mindre rättningar i spelaren",
         "text": "Med en väldigt mörk egen accentfärg kunde det undertextspråk du valt och vald storlek, stil och höjd nästan försvinna i spelarens menyer. Spelaren gör nu en för mörk accentfärg ljusare så att de syns ordentligt. Om en tjänst för sökningar, serier eller undertexter ligger nere pausar Lilin anropen dit medan övriga källor fortsätter att fungera. I långa serier med avsnittsnummer i tusental hamnar numret inte längre under avsnittsbilden. Filmer med extra ljudspår, till exempel en regissörskommentar, visar nu spårets namn i ljudmenyn i stället för ännu ett vanligt ”Engelska · Stereo”. Om en webbläsare säger att den kan spela en video men sedan bara visar ljud utan bild byter spelaren nu själv till en version den kan visa, på samma ställe. I Firefox-versioner före 145 startar MKV-filmer nu i stället för att misslyckas: de spelas via en ström som Firefox klarar. Och att byta kvalitet eller ljud under Titta tillsammans pausar inte längre rummet för alla."

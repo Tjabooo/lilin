@@ -584,7 +584,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     offlineBusy.set(book.id, 0); s.render();
     try {
       const c = await caches.open(OFFLINE);
-      const put = async (url) => { const r = await fetch(url, { credentials: 'same-origin' }); if (r.ok) await c.put(url, r.clone()); return r; };
+      const put = async (url) => { const r = await fetch(url, { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.statusText); await c.put(url, r.clone()); return r; };
       const info = await (await put(`/api/books/${book.id}`)).json();
       if (book.cover) await put(book.cover).catch(() => {});
       for (let i = 0; i < info.chapters.length; i++) {
@@ -601,7 +601,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       all[book.id] = { title: book.title, authors: book.authors || [], cover: book.cover || null, at: Date.now() };
       localStorage.setItem(OFFLINE_KEY, JSON.stringify(all));
       toast(T('{0} is on this device now: it opens without a connection.', book.title));
-    } catch { toast(T('Couldn’t save it for offline. Try again with a better connection.')); }
+    } catch (e) {
+      toast(e?.name === 'QuotaExceededError' ? T('There’s no room on this device for the book.')
+        : T('Couldn’t save this book for offline reading. Try again later.'));
+    }
     offlineBusy.delete(book.id);
     if (sheet === s) s.render();
   }

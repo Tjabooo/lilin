@@ -118,7 +118,7 @@ import { planEpisodeOrder, activeSeasons, holdSeason } from './episode-order.js'
 import { FirstLastKeeper } from './first-last.js';
 import { fakeRelease } from './fake-release.js';
 import { mainVideo, otherFilm } from './same-name-film.js';
-import { isDualAudio, PLAY_MARGIN } from './recommend.js';
+import { isDualAudio, PLAY_MARGIN, TIGHT_DISK } from './recommend.js';
 import * as accounts from './accounts.js';
 import { createOwnersOnly, openPath as ownersOnlyOpen, closedClipPath, closedTvSignIn } from './owners-only.js';
 import { createOnceLinks, oncePage, ONCE_PATH } from './once-link.js'; // one-time sign-in links (node once-link.js <id>)
@@ -2075,7 +2075,7 @@ async function filesFromBefore(dir, names) {
     return (await fs.promises.readdir(dir)).some((e) => { const n = norm(e); return want.some((w) => n.startsWith(w)); });
   } catch { return false; }
 }
-async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', film = null, show = null, mediaType = null, tags = '', spare = false }) {
+async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', film = null, show = null, mediaType = null, tags = '', spare = false, extraUhd = false }) {
   // .torrent links are downloaded here and handed to qBittorrent as a file: its own web requests
   // may be fenced off by the torrent VPN kill switch.
   if (!file && /^https?:\/\//i.test(String(link || '').trim())) {
@@ -2157,7 +2157,7 @@ async function addDownloadNow({ link, file, bytes = 0, user = null, name = '', f
   // Only after duplicate detection and content checks. For a season, bytes is the
   // selected window, not the size of every file in the release.
   const reserve = !spare && destination && mediaFreeTarget() && Number.isFinite(bytes) && bytes > 0;
-  if (reserve) await reserveDownload(destination, bytes, hash);
+  if (reserve) await reserveDownload(destination, bytes, hash, extraUhd);
   let r;
   try { r = await qbitRequest('/api/v2/torrents/add', { method: 'POST', body: form }); }
   catch (e) { if (reserve && hash) reservations.delete(hash); throw e; }
@@ -2198,6 +2198,8 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
   const have = new Set();
   const queued = new Set(); // in `have` because a download has them, not yet playable
   have.queued = queued;
+  have.uhd = new Set(); // ready or queued, even if an HD version is already playable
+  have.hd = new Set();  // ready lower-resolution versions only
   let list = [];
   try { list = await qbit('/api/v2/torrents/info'); } catch { /* qBittorrent down: library only */ }
   const relevant = list.filter((t) => {
@@ -2219,7 +2221,10 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
       // way. Evangelion, 2026-12-16: the Blu-ray season was added at 18:23, Keep ahead looked at 18:25 before its files
       // were known, and fetched E02 as a 480p single and E03 from a DVD batch, which then held the Blu-ray set back.
       if (!files.length && t.progress < 1 && !/^(missingFiles|error|unknown)$/.test(t.state || '')) {
-        for (const ep of season.episodesIn(t.name, seasonNo, ctx)) { have.add(ep); queued.add(ep); }
+        for (const ep of season.episodesIn(t.name, seasonNo, ctx)) {
+          have.add(ep); queued.add(ep);
+          if (versions.qualityOf(t.name) === '2160p') have.uhd.add(ep);
+        }
         continue;
       }
       const isSet = !ctx && Boolean(season.seasonSet(t.name, key, seasonNo, parseName));
@@ -2234,7 +2239,11 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
         const failed = /^(missingFiles|error|unknown)$/.test(t.state || '');
         // Selected queued files count, but a completed/missing download must prove its files exist.
         if (!ready && (failed || t.progress >= 1)) continue;
-        for (const ep of packFileEpisodes(f.name, seasonNo, ctx)) { have.add(ep); if (!ready) queued.add(ep); covered = true; }
+        const quality = versions.qualityOf(path.basename(f.name)) || versions.qualityOf(t.name);
+        for (const ep of packFileEpisodes(f.name, seasonNo, ctx)) {
+          have.add(ep); if (!ready) queued.add(ep); covered = true;
+          if (quality === '2160p') have.uhd.add(ep);
+        }
       }
       if (covered && user) {
         accounts.recordTorrent(t.hash, torrentOwner(t), t.name);
@@ -2252,7 +2261,12 @@ async function haveEpisodes(key, seasonNo, user = null, ctx = null, { dub = fals
     if (dub && !hasDubAudio(i.full) && !(await probeEnglish(i.full))) continue;
     const eps = ctx ? (i.season === seasonNo && i.title === ctx.title ? [i.episode] : season.episodesIn(i.file, seasonNo, ctx)) : season.episodesIn(i.file, seasonNo);
     if (ctx && !eps.length) continue;
-    for (const ep of eps) { have.add(ep); queued.delete(ep); }
+    const quality = versions.qualityOf(i.file);
+    for (const ep of eps) {
+      have.add(ep); queued.delete(ep);
+      if (quality === '2160p') have.uhd.add(ep);
+      else if (quality) have.hd.add(ep);
+    }
     if (user) accounts.addEntry(user.id, accounts.mediaKey(i.full), 'added');
   }
   return have;
@@ -2474,7 +2488,7 @@ function notOutMessage(title, rel) {
 // background: nobody is about to watch it (Save for later / Follow, the episodes after one being watched); else a
 // film or single episode is a first-time watch (cold-start.js). onAdded(hash): each torrent the job adds.
 // viewer (viewerOf): who it's for, from the request that asked; null for background work (no budget).
-async function startSmartFor(user, body, { background = false, onAdded = null, viewer = null, besides = null } = {}) {
+async function startSmartFor(user, body, { background = false, onAdded = null, viewer = null, besides = null, extraUhd = false } = {}) {
   if (!QBIT_URL) throw new HttpError(503, 'Downloads aren’t connected. Add QBIT_URL to .env and restart.');
   const type = body.type === 'tv' ? 'tv' : 'movie';
   const tmdbId = Number(body.tmdbId);
@@ -2521,7 +2535,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
   if (animeCtx && !upgrade && typeof body.dub === 'boolean' && !body.dubCompanion && !body.asServer) rememberDub(user, type, tmdbId, dub);
   // Running time (minutes, a film's or an episode's): Best Quality checks a pick can play while it downloads.
   const runtime = Number(type === 'tv' ? details.episode_run_time?.[0] || details.last_episode_to_air?.runtime : details.runtime) || null;
-  const want = { ...downloadWant(user, body, { background, viewer }), runtime, ...(remuxOk ? { remuxOk } : {}),
+  const want = { ...downloadWant(user, body, { background, viewer }), runtime, ...(extraUhd ? { extraUhd } : {}), ...(remuxOk ? { remuxOk } : {}),
     ...(body.allowCam === true && type === 'movie' ? { allowCam: true } : {}) };
   // A dub fetch is only here for its English track: Save Space (a compact 1080p or 720p), never a giant copy.
   // (keep-ahead's dubbed episodes are watched as they are: dubCompanion without dubFetch keeps the usual quality.)
@@ -2551,19 +2565,23 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     // Someone is waiting to watch: the sites that answer quickly decide (torrents.js, quick).
     // (opts: what settles a search, how long the slower sites may take: smart-download.js)
     searchTorrents: (q, t, opts = {}) => torrents.searchTorrents(q, t, { documentary, quick: !background && !upgrade, good: opts.good, wait: opts.wait, hurry: opts.hurry }),
-    alternative: upgrade || animeCtx || forServer ? null : svtAlternative(user, { type, title, originalTitle: original, year, tmdbId }),
+    alternative: upgrade || extraUhd || animeCtx || forServer ? null : svtAlternative(user, { type, title, originalTitle: original, year, tmdbId }),
     addDownload: async (opts) => {
       const early = forServer && accounts.magnetHash(opts.link);
       if (early) accounts.systemTorrent(early, opts.name);
-      const added = await addDownload({ ...opts, ...(forServer ? { user: null, tags: SERVER_TAG } : { user }), film, show });
-      if (added?.hash) { if (forServer) accounts.systemTorrent(added.hash, opts.name); onAdded?.(added.hash); if (!body.retry) rememberPick(added.hash, user.id, body); }
+      const added = await addDownload({ ...opts, extraUhd, ...(forServer ? { user: null, tags: SERVER_TAG } : { user }), film, show });
+      if (added?.hash) { if (forServer) accounts.systemTorrent(added.hash, opts.name); onAdded?.(added.hash); if (!body.retry && !extraUhd) rememberPick(added.hash, user.id, body); }
       return added;
     },
-    coldStart: background || forServer || !coldStarts ? null : (start) => coldStarts.register({ ...start, userId: user.id, runtime: type === 'tv' ? runtime || 45 : runtime, title, tmdbId }),
+    coldStart: background || forServer || !coldStarts ? null : (start) => coldStarts.register({ ...start, viewer: { screen: want.screen, budget: want.budget }, userId: user.id, runtime: type === 'tv' ? runtime || 45 : runtime, title, tmdbId }),
     wantSubtitles: (link, list, name) => { subtitles.wantSubtitles(link, list, name); setTimeout(checkSubtitleWants, 30_000); },
-    filmHave: () => filmHave(tmdbId, user, want.quality, { dub, onTheWay: Boolean(lift), forServer }), freeBytes: freeBytesFor,
+    filmHave: () => filmHave(tmdbId, user, want.quality, { dub, onTheWay: Boolean(lift), forServer }),
+    freeBytes: (type) => freeBytesFor(type, extraUhd),
     seasonEpisodes: (t, y, n) => shows.seasonEpisodes(t, y, n, tmdb),
-    haveEpisodes: (key, n, ctx) => haveEpisodes(key, n, forServer ? null : user, ctx, { dub, tmdbId, except: besides ? new Set([String(besides).toLowerCase()]) : null }),
+    haveEpisodes: async (key, n, ctx) => {
+      const have = await haveEpisodes(key, n, forServer ? null : user, ctx, { dub, tmdbId, except: besides ? new Set([String(besides).toLowerCase()]) : null });
+      return extraUhd ? have.uhd : have;
+    },
     finishedEpisodes: (n) => new Set(accounts.database().prepare('SELECT DISTINCT episode FROM watch_log WHERE user_id = ? AND title_key = ? AND season = ? AND finished = 1 AND episode IS NOT NULL')
       .all(user.id, `tv:${tmdbId}`, n).map((r) => Number(r.episode))),
     trimPack: (link, n, owned, ctx, opts = {}) => trimSeasonPack(link, n, owned, { ctx, only: opts.only ?? null }), removePack: removeNewPack,
@@ -2642,7 +2660,7 @@ async function upgradeSource(user, title, seasonNo, tmdbId = null) {
   return {
     old, names, bytes: items.reduce((n, i) => n + (i.size || 0), 0),
     episodes: [...new Set(old.flatMap((o) => o.episodes))].sort((a, b) => a - b),
-    quality: parseName(names[0], { file: false }).quality || items[0].quality || null,
+    quality: versions.qualityOf(names[0]) || versions.qualityOf(items[0].file),
   };
 }
 // New download hash -> { title, season, by, old: [{ id, full, episodes }], at }. Saved across restarts.
@@ -2729,7 +2747,7 @@ async function replaceWithUpgrade(old, target) {
     return false;
   }
 }
-const upgradeQuality = (name) => ((q) => (q === '2160p' ? '4K' : q))(parseName(String(name || ''), { file: false }).quality) || null;
+const upgradeQuality = (name) => ((q) => (q === '2160p' ? '4K' : q))(versions.qualityOf(String(name || ''))) || null;
 function announceUpgrade(u, episodes, t, hash) {
   const show = pushTitle(u.title);
   const code = (e) => `S${String(u.season).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
@@ -2884,7 +2902,7 @@ const ahead = new KeepAhead({
     const counts = Object.fromEntries((details.seasons || []).map((x) => [x.season_number, x.episode_count]));
     return { name: details.name, episodes: season.episodesAfter({ season: rec.season, episode: rec.episode, episodeEnd: rec.end, n: KEEP_AHEAD, counts, ctx: aheadCtx(rec) }) };
   },
-  packs: async (rec, next) => packsAhead(aheadUser(rec), await aheadShow(rec), aheadId(rec), aheadCtx(rec), rec.season, Math.max(rec.episode, rec.end || 0), [...new Set(next.episodes.map((x) => x.season))]),
+  packs: async (rec, next) => rec.screen === 'uhd' ? null : packsAhead(aheadUser(rec), await aheadShow(rec), aheadId(rec), aheadCtx(rec), rec.season, Math.max(rec.episode, rec.end || 0), [...new Set(next.episodes.map((x) => x.season))]),
   dub: async (rec) => wantsDub(aheadUser(rec), (await aheadShow(rec)).name),
   aired: async (rec, n) => {
     const today = new Date().toISOString().slice(0, 10);
@@ -2892,11 +2910,20 @@ const ahead = new KeepAhead({
     return new Set((d.episodes || []).filter((e) => e.air_date && e.air_date <= today).map((e) => e.episode_number));
   },
   have: async (rec, n, { dub }) => haveEpisodes(shows.showKey((await aheadShow(rec)).name || ''), n, aheadUser(rec), aheadCtx(rec), { dub, tmdbId: aheadId(rec) }),
+  improve: async (rec, n, episodes) => {
+    if (aheadCtx(rec) || lifecycle.isDraining()) return;
+    const free = await freeBytesFor('tv', true);
+    if (!Number.isFinite(free) || free < TIGHT_DISK) return;
+    const { id } = await startSmartFor(aheadUser(rec), { type: 'tv', tmdbId: aheadId(rec), season: n, episodes,
+      screen: 'uhd', prefer: '2160p', quality: '2160p' }, { background: true, viewer: rec, extraUhd: true, onAdded: addFollowUp });
+    const job = await smartJobEnd(id);
+    console.log(`[keep-ahead] 4K ${rec.key} S${n} E${episodes.join(',')} for ${rec.userId}: ${job?.outcome || job?.state}`);
+  },
   fetch: async (rec, n, episodes, { dub }) => {
     const user = aheadUser(rec);
-    const prefer = await seasonQuality(user, (await aheadShow(rec)).name, aheadId(rec), rec.season, rec.episode).catch(() => null);
+    const prefer = rec.screen ? (rec.screen === 'uhd' ? '2160p' : null) : await seasonQuality(user, (await aheadShow(rec)).name, aheadId(rec), rec.season, rec.episode).catch(() => null);
     const companion = dub ? { dub: true, dubCompanion: true } : (await ahead.deps.dub(rec)) ? { dubCompanion: true } : {};
-    const { id } = await startSmartFor(user, { type: 'tv', tmdbId: aheadId(rec), season: n, episodes, ...(prefer ? { prefer } : {}), ...companion }, { background: true, onAdded: addFollowUp });
+    const { id } = await startSmartFor(user, { type: 'tv', tmdbId: aheadId(rec), season: n, episodes, screen: rec.screen, ...(prefer ? { prefer } : {}), ...companion }, { background: true, viewer: rec, onAdded: addFollowUp });
     return smartJobEnd(id);
   },
   // Taken off Continue watching since, or not allowed to download any more: left alone.
@@ -2910,17 +2937,27 @@ if (KEEP_AHEAD) {
       WHERE title_key LIKE 'tv:%' AND season > 0 AND episode > 0 AND shuffled = 0 AND seconds >= 120 AND last_at >= ? GROUP BY user_id, title_key`).all(Date.now() - WATCHING_DAYS * 24 * 3600 * 1000));
   }, 60_000).unref();
   let sweeping = false;
-  setInterval(() => {
+  const sweepAhead = () => {
     if (sweeping || !QBIT_URL) return;
     sweeping = true;
     ahead.sweep().catch((e) => console.warn(`[keep-ahead] ${e.message}`)).finally(() => { sweeping = false; });
-  }, 5 * 60_000).unref();
+  };
+  // Pick up overdue work after a reload without waiting a full interval.
+  if (aheadSeeded) setTimeout(sweepAhead, 15_000).unref();
+  setInterval(sweepAhead, 5 * 60_000).unref();
 }
-async function keepAhead(user, about) {
+async function keepAhead(user, about, req, screen, mbps) {
   if (!KEEP_AHEAD || !mayAutoDownload(user)) return;
   const seasonNo = Number(about?.season), episode = Number(about?.episode);
   if (!/^tv:\d+$/.test(String(about?.titleKey || '')) || !Number.isInteger(seasonNo) || seasonNo < 1 || !Number.isInteger(episode) || episode < 1) return;
-  await ahead.note({ userId: user.id, key: about.titleKey, season: seasonNo, episode, episodeEnd: about.episodeEnd });
+  const display = onTv(req) ? 'uhd' : SCREENS.includes(screen) ? screen : null;
+  const old = ahead.recs.get(`${user.id}:${about.titleKey}`);
+  // Avoid repeating the home-network lookup on each progress heartbeat.
+  let budget;
+  if (display && (old?.screen !== display || old?.season !== seasonNo || old?.episode !== episode)) {
+    budget = (await viewerOf(req, user, { mbps })).budget;
+  }
+  await ahead.note({ userId: user.id, key: about.titleKey, season: seasonNo, episode, episodeEnd: about.episodeEnd, screen: display, budget });
 }
 // Packs of this show already on the server (Lilin's downloads of it): the next FOLLOW_EPISODES episodes in them are
 // switched on, no search, one release throughout. A binge from a pack keeps 24 episodes ahead instead of running down
@@ -2948,7 +2985,7 @@ async function seasonQuality(user, title, tmdbId, seasonNo, episode) {
   const items = ((await libraryVisibleItems(await scanLibrary(), user)) || [])
     .filter((i) => i.season === seasonNo && i.episode != null && ofShowItem(i, key, tmdbId));
   const item = items.find((i) => i.episode === episode) || items.toSorted((a, b) => b.episode - a.episode)[0];
-  return item?.quality === '2160p' ? '2160p' : null;
+  return versions.qualityOf(item?.file) === '2160p' ? '2160p' : null;
 }
 // Restore Continue watching (restore-continue.js): download what everyone's row held, one job per film or show
 // season, credited to the person (the owner when they can't download). POST /api/house/restore-continue (?dry=1).
@@ -3167,7 +3204,7 @@ async function reportStorage(dir) {
   console.log('[storage-sample] ' + JSON.stringify({ pending, scanAgeMs: Date.now() - libraryCache.scannedAt, ...counts }));
 }
 
-async function mediaBudget(dir, need = 0) {
+async function mediaBudget(dir, need = 0, noEviction = false) {
   const target = mediaFreeTarget();
   const st = await fs.promises.statfs(dir);
   const capacity = Number(st.blocks) * Number(st.bsize);
@@ -3176,9 +3213,11 @@ async function mediaBudget(dir, need = 0) {
   try { pending = await pendingBytes(dir); }
   catch {
     // A missing queue cannot justify eviction or a new reservation.
-    return need ? 0 : available - DISK_RESERVE;
+    return need || noEviction ? 0 : available - DISK_RESERVE;
   }
   const budget = available - pending - DISK_RESERVE;
+  // Optional 4K versions can only spend genuinely free space, never displace another video.
+  if (noEviction) return available - pending - Math.max(target, DISK_RESERVE);
   if (!target || available - pending - need >= target) return budget;
   if (target + pending + need >= capacity) return 0; // impossible request or bad configuration
   let byKey;
@@ -3221,24 +3260,25 @@ async function mediaBudget(dir, need = 0) {
   return left == null ? 0 : left - pending - DISK_RESERVE;
 }
 
-function reserveDownload(dir, bytes, hash) {
+function reserveDownload(dir, bytes, hash, noEviction = false) {
   return withDiskLock(async () => {
-    const budget = await mediaBudget(dir, bytes);
-    if (budget < bytes + Math.max(0, mediaFreeTarget() - DISK_RESERVE)) {
+    const budget = await mediaBudget(dir, bytes, noEviction);
+    const reserve = noEviction ? 0 : Math.max(0, mediaFreeTarget() - DISK_RESERVE);
+    if (budget < bytes + reserve) {
       throw new HttpError(507, 'Not enough free space for a suitable download (' + Math.max(0, Math.floor(budget / 1024 ** 3)) + ' GB free).');
     }
     if (hash) reservations.set(hash, { dir, bytes, until: Date.now() + 60000 });
   });
 }
 
-async function freeBytesFor(type) {
+async function freeBytesFor(type, noEviction = false) {
   if (!MEDIA_DIR) return Infinity;
   const dir = downloadDestination(MEDIA_DIR, { mediaType: type }) || MEDIA_DIR;
   const target = fs.existsSync(dir) ? dir : MEDIA_DIR;
-  try { return await withDiskLock(() => mediaBudget(target)); }
+  try { return await withDiskLock(() => mediaBudget(target, 0, noEviction)); }
   catch (e) {
     if (mediaFreeTarget()) console.warn('[disk-pressure] ' + e.message);
-    return Infinity; // unknown: the size limit from Settings still applies
+    return noEviction ? 0 : Infinity; // unknown: the size limit from Settings still applies
   }
 }
 
@@ -4264,7 +4304,7 @@ async function resolveTravelWaits() {
           .sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0))[0];
         if (!file) continue;
         try {
-          await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
+          await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, wait: w, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
           travel.dropWait(w);
           touched.add(w.user_id);
         } catch (err) { console.warn(`[travel] wait for ${w.title}: ${err.message}`); }
@@ -4276,7 +4316,7 @@ async function resolveTravelWaits() {
         .find((i) => i.season === w.season && i.episode === w.episode && ofShowItem(i, w.show, w.tmdb_id));
       if (!file) continue;
       try {
-        await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
+        await travel.request(w.user_id, [{ kind: 'lib', id: file.id, title: w.title, wait: w, dub: wantsDub(user, infoFor(file.full || '')?.title) }], w.quality);
         travel.dropWait(w);
         touched.add(w.user_id);
       } catch (err) { console.warn(`[travel] wait for ${w.title}: ${err.message}`); }
@@ -4285,7 +4325,7 @@ async function resolveTravelWaits() {
   } finally { travelWaitRunning = false; }
 }
 setInterval(() => kickTravelWaits(0), 3 * 60_000).unref();
-const travelWaitItem = (row) => ({ kind: 'wait', id: TravelStore.waitId(row), quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
+const travelWaitItem = (row) => ({ kind: 'wait', id: TravelStore.waitId(row), fromWait: TravelStore.waitRef(row), quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
   title: row.title, requestedAt: row.requested_at, downloadedAt: null, duration: null, estimate: null, state: 'waiting', url: null });
 const travelItems = (userId) => [...travel.waitsFor(userId).map(travelWaitItem), ...travel.rowsFor(userId).map(travelItem)];
 const travelUrl = (row) => `/api/travel/file/${row.copy_key}/${encodeURIComponent(travelName(row.title, row.quality))}`;
@@ -4293,7 +4333,7 @@ function travelItem(row) {
   const copy = travel.copyState(row.copy_key);
   return { kind: row.kind, id: row.media_id, quality: row.quality, label: TRAVEL_QUALITIES[row.quality]?.label || row.quality,
     title: row.title, requestedAt: row.requested_at, downloadedAt: row.downloaded_at ?? null, duration: row.duration ?? null, dub: Boolean(row.dub),
-    key: row.copy_key, estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null,
+    key: row.copy_key, fromWait: row.wait_ref ? JSON.parse(row.wait_ref) : null, estimate: estimateBytes(row.duration, row.quality, row.audio), ...copy, url: copy.state === 'ready' ? travelUrl(row) : null,
     saveUrl: copy.state === 'ready' ? saveLink(row.user_id, `t-${row.copy_key}`, travelName(row.title, row.quality)) : null };
 }
 const attachment = (name) => `attachment; filename="${String(name).replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
@@ -4450,7 +4490,7 @@ async function lightFollowUps() {
     const hash = String(t.hash).toLowerCase();
     if (lightened.has(hash) || t.progress >= 1 || /^(paused|stopped|error|missingFiles)/.test(t.state || '')) continue;
     const p = parseName(t.name, { file: false });
-    if (!['2160p', '1440p'].includes(p.quality) || p.season == null || p.episode == null) continue;
+    if (!['2160p', '1440p'].includes(versions.qualityOf(t.name)) || p.season == null || p.episode == null) continue;
     const active = Number(t.time_active) || 0;
     if (active < LIGHT_AFTER) continue;
     const speed = (Number(t.downloaded) || 0) / active;
@@ -4520,7 +4560,7 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     if (show) shows.rememberShowDownload(spare.hash, show, torrentIdentity(neu.name));
     // 'keeps up': a sharper pick (4K) that couldn't feed the picture gave way to a lighter copy that plays now; the sharp
     // one isn't slow or bad, it just can't play while it downloads, so it keeps coming in the background (below).
-    const sharpBehind = why === 'keeps up' && Boolean(old) && ['2160p', '1440p'].includes(parseName(old.name, { file: false }).quality);
+    const sharpBehind = why === 'keeps up' && Boolean(old) && ['2160p', '1440p'].includes(versions.qualityOf(old.name));
     smart.raceSwapped(c.hash, spare.hash, { name: neu.name, link: spare.link, ref: spare.ref, uploader: spare.uploader, slow: why !== 'fake' && !sharpBehind });
     const order = episodeOrder.get(c.hash);
     if (order) orderEpisodes(spare.hash, order.key, order.season);
@@ -4558,15 +4598,16 @@ const coldStarts = PARTIAL_ENABLED ? new ColdStarts({
     const user = accounts.userById(c.userId);
     if (c.kind === 'movie') return betterCopyFollows(c, user);
     const show = shows.showDownload(c.hash);
-    if (c.pack && user?.canDownload && show?.id && c.season != null && c.episode != null) await followPack(c, user, show).catch((e) => console.warn(`[cold] ${c.title || c.name}: ${e.message}`));
+    const wantsUhd = c.viewer?.screen === 'uhd';
+    if (c.pack && (!wantsUhd || versions.qualityOf(c.name) === '2160p') && user?.canDownload && show?.id && c.season != null && c.episode != null) await followPack(c, user, show).catch((e) => console.warn(`[cold] ${c.title || c.name}: ${e.message}`));
     if (!user || !show?.id || c.season == null || c.episode == null || !user.canDownload) return;
     const episodes = Array.from({ length: FOLLOW_EPISODES }, (_, i) => c.episode + 1 + i);
-    // A first watch that got 4K (a sharp screen asked for it): the next episodes come in the same quality, not the
-    // background 1080p (12-20: a 4K viewer's E04-E06 came as a 1080p pack, and the player took its E03 as well).
-    const pickQuality = parseName(c.sharpName || c.name, { file: false }).quality; // sharpName: a 4K that gave way to a 1080p
-    const sharp = ['2160p', '1440p'].includes(pickQuality) ? { screen: 'uhd', prefer: pickQuality } : {};
-    await startSmartFor(user, { type: 'tv', tmdbId: show.id, season: c.season, episodes, range: true, ...sharp },
-      { background: true, onAdded: addFollowUp });
+    // Keep the requested quality even if the first watch could only start in HD.
+    const pickQuality = versions.qualityOf(c.sharpName || c.name); // sharpName: a 4K that gave way to a 1080p
+    const sharp = wantsUhd ? { screen: 'uhd', prefer: '2160p' }
+      : c.viewer?.screen !== 'hd' && ['2160p', '1440p'].includes(pickQuality) ? { screen: 'uhd', prefer: pickQuality } : {};
+    await startSmartFor(user, { type: 'tv', tmdbId: show.id, season: c.season, episodes, range: !wantsUhd, ...sharp },
+      { background: true, viewer: c.viewer, onAdded: addFollowUp });
     console.log(`[cold] ${show.name || c.title} S${String(c.season).padStart(2, '0')}: the episodes after ${c.episode} are on their way too`);
   },
   dropPick: async (c, why = `no episode ${c.episode} in it`) => {
@@ -6468,7 +6509,7 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       // auto: autoplay started this episode and nobody has touched anything since (asleep?): it plays and counts
       // as watch time, but isn't marked finished, so Up next stays on the first episode they slept through.
-      const { ref, time: sentTime, duration, watched, about, room, live: onAir, auto, why: sentWhy, kind, id, paused, rate, closing, skipped, shuffle, touch, rest } = await readJson(req);
+      const { ref, time: sentTime, duration, watched, about, room, live: onAir, auto, why: sentWhy, kind, id, paused, rate, closing, skipped, shuffle, touch, rest, screen, mbps } = await readJson(req);
       const shuffled = shuffle === true; // queue: played by Shuffle (watched as usual, but the show's place never moves back)
       // 90 % in (FINISHED_SHARE) is a finished save, whichever app sent it. Autoplay nobody touched still isn't.
       const nearEnd = !onAir && !auto && sentTime != null && Number(duration) > 0 && Number(sentTime) / Number(duration) >= FINISHED_SHARE;
@@ -6526,7 +6567,7 @@ async function handleApi(req, res, url) {
         if (!onAir && !shuffled && about.season != null && (time == null || Number(time) >= 120)) { // a shuffled episode isn't a reason to fetch the ones after it
           // A two-episode library file ("S01E01-E02"): keep ahead from its second episode.
           const item = kind === 'lib' ? libraryCache.items.find((i) => i.id === id) : null;
-          keepAhead(user, { ...about, episodeEnd: item?.season === Number(about.season) && item?.episode === Number(about.episode) ? item.episodeEnd : undefined })
+          keepAhead(user, { ...about, episodeEnd: item?.season === Number(about.season) && item?.episode === Number(about.episode) ? item.episodeEnd : undefined }, req, screen, mbps)
             .catch((e) => console.warn(`[keep-ahead] ${e.message}`));
         }
       }
@@ -8826,7 +8867,7 @@ async function handleApi(req, res, url) {
     catch (e) { throw new HttpError(e.status || 500, e.message); }
     activity.record(req, 'travel', `${body.title || (film ? 'a film' : 'an episode')} for a phone when it’s downloaded (${TRAVEL_QUALITIES[quality].label})`, { quietMs: 60000 });
     kickTravelWaits(2000); // already there: no need to wait for the next check
-    return sendJson(res, 200, { items: travelItems(user.id) });
+    return sendJson(res, 200, { items: travelItems(user.id), waitId: TravelStore.waitId({ show, season: seasonNo, episode }) });
   }
   // Make a copy again: it failed, or was cleared away to make room (same size, same Dub/Sub).
   if (p === '/api/travel/again' && req.method === 'POST') {

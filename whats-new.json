@@ -41,6 +41,24 @@
   ]
 },
 {
+  "id": "2026-12-22-comics",
+  "push": false,
+  "date": "2026-12-22",
+  "title": "Comics",
+  "items": [
+    {
+      "kind": "improved",
+      "title": "Save chapters from Continue reading",
+      "text": "Tap ⋯ on a series and choose Download for offline reading. Pick how many chapters to save from your place. The card and series page both show how far along the download is."
+    },
+    {
+      "kind": "fix",
+      "title": "Smaller fixes in Comics and Books",
+      "text": "If a source fails while you’re saving chapters, Lilin now names the source and suggests another copy when one is available. Books also checks that every chapter downloaded before marking a book as saved."
+    }
+  ]
+},
+{
   "id": "2026-12-22-airplane",
   "push": false,
   "date": "2026-12-22",
@@ -50,6 +68,16 @@
       "kind": "new",
       "title": "Watch without internet, inside Lilin",
       "text": "Going on a flight? Open an episode or film, choose Download to phone and then “Make a 1080p copy” under Watch in Lilin without internet. It’s saved inside Lilin, and when you open Lilin with no connection it’s right there, with subtitles and your place kept on that device. Keep Lilin open and the screen on while it saves, and on iPhone use Lilin from the Home Screen. It’s a beta, so open what you saved once in airplane mode before you leave."
+    },
+    {
+      "kind": "new",
+      "title": "Download to phone, even if it isn’t on Lilin yet",
+      "text": "Packing for a trip? Films and episodes nobody has fetched yet now have Download to phone in their ⋯ menu too. Lilin downloads it first, then makes your copy and tells you when it’s ready (with notifications on). Ask in good time: the download can take a while."
+    },
+    {
+      "kind": "fix",
+      "title": "Finish saving a video for offline viewing",
+      "text": "Choose Save in Lilin for any size, a whole season or a video still downloading. Keep Lilin open while it saves. If you leave, go to For your phone and tap Save in Lilin again. Wait for Watch before going offline. Download saves a separate file."
     },
     {
       "kind": "fix",
@@ -64,6 +92,11 @@
   "date": "2026-12-21",
   "title": "Watching",
   "items": [
+    {
+      "kind": "fix",
+      "title": "Keep watching in 4K",
+      "text": "On a 4K screen with a fast connection, Lilin looks for the next episodes in 4K even if you started in HD. If an episode is already here in HD, you can still play it while the sharper copy downloads."
+    },
     {
       "kind": "fix",
       "title": "Smaller fixes in the player",

@@ -99,6 +99,7 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
     createCreditsCard: () => ({ sync() {}, leave() {} }), stage: new Element(), seekRow: new Element(), syncSettingsBtn() {}, invalidateLibraryProgress() {}, state: { library: [episode('one', 1), episode('two', 2, { still: 'https://image.test/two.jpg' })], libraryShows: [{ id: 'tv-123', title: 'Example Show', backdrop: 'https://image.test/show.jpg' }], progress: {}, view: 'library' },
     current: { ...playing, ready: true, sourceUrl: 'https://example.test/one.mp4', abort: new AbortController(), creditsAt: 800, upNextDismissed: false },
     party: null, nativeSubs: false, onTvVersion: false, seeking: null, hasRemotePlayback: false,
+    screenClass: () => 'hd', knownMbps: () => null,
     playerEl: $('#player'), ccBtn: $('#cc-btn'), audioBtn: $('#sync-btn'), helpEl: $('#help'), osdEl: $('#osd'),
     audioWatch: {}, ccLangs: ['en'], lastSave: 123, lastTap: {}, skipTotal: 10, skipAt: 100, osdTimer: null,
     document: { activeElement: new Element(), body: { style: {}, classList: { add() {}, remove() {} } } },
@@ -145,6 +146,19 @@ function playbackHarness({ prepare, autoplayRejected = false, clock = null } = {
   const metadata = () => { video.currentSrc = video.src; video.duration = 1000; video.readyState = 1; video.dispatch('loadedmetadata'); };
   return { context, $, video, logs, metadata, run: code => vm.runInContext(code, context) };
 }
+
+test('progress reports the current screen and connection even when the episode finishes', () => {
+  const h = playbackHarness();
+  h.run('saveProgress(true)');
+  h.context.screenClass = () => 'uhd';
+  h.context.knownMbps = () => 299.4;
+  h.video.currentTime = 850;
+  h.run('saveProgress(true)');
+  const saves = h.logs.filter(entry => entry.path === '/api/me/progress').map(entry => entry.options.body);
+  assert.deepEqual(saves.map(({ time, screen, mbps }) => [time, screen, mbps]), [
+    [500, 'hd', null], [null, 'uhd', 299.4],
+  ]);
+});
 
 test('a finished episode stays finished on this page through later saves at the credits', () => {
   const h = playbackHarness();

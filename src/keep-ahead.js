@@ -35,11 +35,14 @@ export class KeepAhead {
   save() { this.deps.save(Object.fromEntries(this.recs)); }
 
   // They're watching this episode. Resolves when the episodes after it have been asked for.
-  async note({ userId, key, season, episode, episodeEnd = null }) {
+  async note({ userId, key, season, episode, episodeEnd = null, screen, budget }) {
     const id = `${userId}:${key}`, now = this.deps.now(), old = this.recs.get(id);
     const same = old && old.season === season && old.episode === episode;
-    if (same && now - (old.askedAt || 0) < AGAIN_MS) { old.at = now; this.save(); return null; }
-    const rec = { userId, key, season, episode, end: Number.isInteger(episodeEnd) ? episodeEnd : null, at: now, askedAt: now, tries: 0, due: now + RETRY[1], got: [] };
+    // A client still open across an update may send neither field. Keep the last screen for this show only.
+    const display = screen === 'hd' || screen === 'uhd' ? screen : old?.screen;
+    const viewer = display ? { screen: display, budget: Number.isFinite(budget) ? budget : old?.budget || 0 } : {};
+    if (same && display === old.screen && now - (old.askedAt || 0) < AGAIN_MS) { Object.assign(old, viewer, { at: now }); this.save(); return null; }
+    const rec = { userId, key, season, episode, ...viewer, end: Number.isInteger(episodeEnd) ? episodeEnd : null, at: now, askedAt: now, tries: 0, due: now + RETRY[1], got: [] };
     this.recs.set(id, rec);
     this.save(); // (due again if Lilin restarts in the middle of this)
     return this.run(id, { packs: true });
@@ -72,6 +75,10 @@ export class KeepAhead {
         if (out.length < all.length) waiting = true;
         if (rec.seeded) { for (const e of out) got.add(`${season}:${e}`); continue; }
         const here = await deps.have(rec, season, { dub });
+        // A ready HD episode stays playable. Look for an extra version once per window, after missing
+        // episodes, without treating a failed upgrade as a missing episode or retrying it on every sweep.
+        const improve = rec.screen === 'uhd' && !dub && deps.improve
+          ? out.filter((e) => here.hd?.has(e) && !here.uhd?.has(e) && !here.queued?.has(e) && !got.has(tag({ season, episode: e }))) : [];
         let left = out.filter((e) => !here.has(e) && !got.has(`${season}:${e}`));
         for (const e of out) if (here.has(e)) got.add(`${season}:${e}`);
         for (const wantDub of dub ? [true, false] : [false]) {
@@ -88,6 +95,10 @@ export class KeepAhead {
           left = left.filter((e) => !ok.has(e));
           deps.log(`${next.name} S${String(season).padStart(2, '0')} E${[...ok].join(',') || '-'}${wantDub ? ' (dub)' : ''} for ${rec.userId}`
             + (left.length ? `; not E${left.join(',')}: ${job?.error || job?.message || 'nothing found'}` : ''));
+        }
+        if (improve.length && this.recs.get(id) === rec) {
+          try { await deps.improve(rec, season, improve); }
+          catch (e) { deps.log(`${next.name}: 4K: ${e.message}`); }
         }
         failed.push(...left.map((episode) => tag({ season, episode })));
       }

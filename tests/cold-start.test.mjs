@@ -266,7 +266,11 @@ test('a pick whose file list never comes, with no other copy that has one: remov
 
 test('a slow pick: a spare runs next to it and takes over when clearly faster; an episode then brings the next ones', async () => {
   const w = world();
-  w.cold.register({ userId: 1, hash: 'p', name: 'p', kind: 'episode', season: 1, episode: 4, runtime: 45, alternatives: [{ hash: 's1', name: 'one' }] });
+  const viewer = { screen: 'uhd', budget: 5000000 };
+  let followed;
+  const follow = w.deps.followUp;
+  w.deps.followUp = async (c) => { followed = c.viewer; await follow(c); };
+  w.cold.register({ userId: 1, hash: 'p', name: 'p', kind: 'episode', viewer, season: 1, episode: 4, runtime: 45, alternatives: [{ hash: 's1', name: 'one' }] });
   await settle();
   await w.cold.round();
   const c = w.cold.list()[0];
@@ -284,6 +288,7 @@ test('a slow pick: a spare runs next to it and takes over when clearly faster; a
   c.addedAt -= COLD_MAX;
   await w.cold.round();
   assert.deepEqual(w.log.filter(([a]) => a === 'follow'), [['follow', 4]], 'once, after it has started well');
+  assert.deepEqual(followed, viewer, 'the spare inherits the screen and connection');
 });
 
 test('a season pack standing by for one episode downloads only that episode', async () => {

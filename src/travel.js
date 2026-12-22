@@ -233,6 +233,8 @@ export class TravelStore {
         PRIMARY KEY (user_id, show, season, episode, quality));`);
     // dub: the copy leads with the English dub instead of the original audio + burned-in subtitles (2026-12-14).
     try { this.db.exec('ALTER TABLE travel ADD COLUMN dub INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
+    // Carry a reservation through to the real file, including across a reload or a server handover.
+    if (!this.db.prepare('PRAGMA table_info(travel)').all().some((c) => c.name === 'wait_ref')) this.db.exec('ALTER TABLE travel ADD COLUMN wait_ref TEXT');
     fs.mkdirSync(dir, { recursive: true });
     this.cleanTemps();
   }
@@ -309,9 +311,9 @@ export class TravelStore {
       if (it.dub) { try { dub = hasEnglishAudio((await probe(source)).streams); } catch { /* unreadable: plain copy */ } }
       const key = TravelStore.keyFor(source, quality, dub);
       const title = String(it.title || path.basename(source, path.extname(source))).replace(/\s+/g, ' ').trim().slice(0, 160);
-      this.db.prepare(`INSERT INTO travel (user_id, kind, media_id, quality, title, copy_key, requested_at, dub) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, kind, media_id, quality) DO UPDATE SET title = excluded.title, copy_key = excluded.copy_key, requested_at = excluded.requested_at, dub = excluded.dub`)
-        .run(userId, it.kind, it.id, quality, title, key, this.now(), dub ? 1 : 0);
+      this.db.prepare(`INSERT INTO travel (user_id, kind, media_id, quality, title, copy_key, requested_at, dub, wait_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, kind, media_id, quality) DO UPDATE SET title = excluded.title, copy_key = excluded.copy_key, requested_at = excluded.requested_at, dub = excluded.dub, wait_ref = COALESCE(excluded.wait_ref, travel.wait_ref)`)
+        .run(userId, it.kind, it.id, quality, title, key, this.now(), dub ? 1 : 0, it.wait ? JSON.stringify(TravelStore.waitRef(it.wait)) : null);
       this.failed.delete(key); // asking again retries
       if (!this.ready(key)) this.enqueue({ key, kind: it.kind, id: it.id, quality, title, dub });
       out.push(this.row(userId, it.kind, it.id, quality));
@@ -324,6 +326,9 @@ export class TravelStore {
   // ---- Waiting copies: an episode still downloading (ebi 2026-12-14). The server makes the copy once the file lands
   // (server.js resolveTravelWaits); until then it shows in the phone list as "Waiting for the download".
   static waitId(row) { return `${row.season}x${row.episode}-${Buffer.from(row.show).toString('base64url')}`; }
+  static waitRef(row) {
+    return { id: TravelStore.waitId(row), tmdbId: row.tmdb_id, season: row.season, episode: row.episode, at: row.requested_at };
+  }
   waitsFor(userId) {
     return this.db.prepare('SELECT * FROM travel_wait WHERE user_id = ? ORDER BY requested_at DESC').all(userId);
   }

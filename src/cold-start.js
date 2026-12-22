@@ -130,10 +130,10 @@ export class ColdStarts {
   // kind 'movie' | 'episode'; runtime in minutes (for the picture's bitrate before the probe has read it).
   // more(): more candidates found a little later (a season pack for one episode), added as a third spare.
   // pack: the pick is a pack, wanted for one episode. better: a film's better copy to fetch once this one plays well.
-  register({ userId, hash, name, kind, season = null, episode = null, runtime = null, alternatives = [], more = null, title = null, tmdbId = null, pack = false, better = null }) {
+  register({ userId, hash, name, kind, season = null, episode = null, runtime = null, alternatives = [], more = null, title = null, tmdbId = null, pack = false, better = null, viewer = null }) {
     hash = String(hash || '').toLowerCase();
     if (!hash || [...this.starts.values()].some((c) => c.hash === hash)) return null;
-    const c = { id: `c${++this.seq}`, userId, hash, name, kind, season, episode, runtime, title, tmdbId, addedAt: Date.now(),
+    const c = { id: `c${++this.seq}`, userId, hash, name, kind, season, episode, runtime, title, tmdbId, viewer, addedAt: Date.now(),
       metaAt: null, fake: null, fileIndex: null, rate: 0, need: 0, lead: 0, done: false, watching: false, spares: [], settled: false,
       ended: false, swaps: 0, followed: false, pending: alternatives.slice(0, 2), more, pack: Boolean(pack), prepared: false, missing: false, better };
     this.starts.set(c.id, c);
