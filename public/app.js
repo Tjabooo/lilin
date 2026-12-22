@@ -19,8 +19,9 @@ import { resumePoint } from './resume-point.js'; // Resume lands a couple of sec
 import { watchTags, watchRows } from './activity-watch.js';
 import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drives' fill forecast
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
-import { SUB_SIZES, SUB_BACKGROUNDS, SUB_POSITIONS, subLook, subRaise, createNightAudio,
+import { subLook, createNightAudio,
   SLEEP_MINUTES, sleepTimer, sleepSecondsLeft, sleepFade, sleepLabel } from './player-comfort.js';
+import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, LOOK_KEYS } from './player-subs.js';
 import { comingUp, watchStatus, listLine, todayIso } from './watchlist.js';
 import { createRightNow } from './right-now.js';
 import { travelTitle, sizeWords, stateWords, travelSummary, travelOrder, timeLeft } from './travel.js';
@@ -7530,39 +7531,10 @@ function applySubModes() {
   renderCues();
 }
 
-// Signs (on-screen text the server marked: cue id "sign", srtToVtt) show at the top, dialogue at the bottom, always.
-// Nothing else can move a line up: a file's own `line:0`, an old cached copy (2026-12-08: misread fonts sent dialogue
-// to the top). Oliver 2026-12-16: signs and dialogue stacked at the bottom were hard to read.
-const cueAtTop = (c) => c?.id === 'sign';
-
-// A cue broken into three or more short lines stacks up tall and narrow. Its line breaks become
-// spaces (a dialogue line starting with "-" keeps its own line) and the text wraps across the width.
-function widenCue(node) {
-  const texts = [];
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) texts.push(walker.currentNode);
-  const all = texts.map((t) => t.data).join('');
-  if (all.trim().split('\n').length < 3) return;
-  let at = 0;
-  for (const t of texts) {
-    const start = at;
-    at += t.data.length;
-    t.data = t.data.replace(/\n/g, (m, i) => (/^\s*[-\u2010-\u2014]/.test(all.slice(start + i + 1)) ? m : ' '));
-  }
-}
-
+// Signs (on-screen text the server marked) at the top, dialogue at the bottom.
+// How they're drawn: player-subs.js, shared with the player for videos saved on the device (kept.js).
 function renderCues() {
-  const [top, bottom] = subsEl.children;
-  const cues = !burnedOnTv && subTrack?.activeCues ? [...subTrack.activeCues] : []; // burned into the stream already
-  const draw = (list) => list.map((c) => {
-    const text = h('span');
-    if (typeof c.getCueAsHTML === 'function') text.append(c.getCueAsHTML()); // <i>, <b> and friends; never parsed as page HTML
-    else text.textContent = c.text;
-    widenCue(text);
-    return h('div', { class: 'sub-cue' }, text);
-  });
-  top.replaceChildren(...draw(cues.filter(cueAtTop)));
-  bottom.replaceChildren(...draw(cues.filter((c) => !cueAtTop(c))));
+  drawCues(h, subsEl, !burnedOnTv && subTrack?.activeCues ? [...subTrack.activeCues] : []); // burned: into the stream already
 }
 
 // iOS's own fullscreen player picks captions itself and often lands on "Auto", which hides
@@ -7693,18 +7665,7 @@ function subSyncText(s) {
     : null;
 }
 
-// Manual offset: − shows lines earlier (they come after the speech), + later (they come too soon).
-const NUDGES = [-1, -0.25, 0.25, 1];
-function nudgeRow(manual, onNudge) {
-  return h('div', { class: 'cc-nudge' },
-    h('span', { class: 'cc-nudge-label' }, T('Subtitle offset'),
-      h('b', {}, manual ? ` ${manual > 0 ? '+' : '−'}${Math.round(Math.abs(manual) * 100) / 100} s` : ' 0 s')),
-    h('div', { class: 'cc-nudge-buttons' }, NUDGES.map((n) => h('button', {
-      type: 'button', 'aria-label': T('Show subtitles {0} seconds {1}', Math.abs(n), n < 0 ? T('earlier') : T('later')), onclick: () => onNudge(n),
-    }, `${n < 0 ? '−' : '+'}${Math.abs(n) === 0.25 ? '¼' : Math.abs(n)} s`))),
-    h('span', { class: 'cc-nudge-hint' }, T('− earlier · + later')),
-    manual ? h('button', { type: 'button', class: 'cc-nudge-reset', onclick: () => onNudge(-manual) }, T('Reset offset')) : null);
-}
+const nudgeRow = (manual, onNudge) => offsetRow(h, manual, onNudge);
 
 function subSyncItems(f, session) {
   if (party && ccActive) return [
@@ -9385,7 +9346,7 @@ stage.addEventListener('click', (e) => {
   const side = x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : 0;
   const now = Date.now();
   if (side && side === lastTap.side && now - lastTap.at < 350) {
-    if (!lastTap.skipped) setUi(lastTap.uiWas); // undo what the first tap did to the controls
+    if (!lastTap.skipped) { if (lastTap.uiWas) showPlayerUi(); else setUi(false); } // undo what the first tap did to the controls (and let them fade again)
     lastTap = { ...lastTap, at: now, skipped: true };
     skip(10 * side);
     return;
@@ -9819,9 +9780,7 @@ try {
   if (!localStorage.getItem('subs:look-shadow-20261205')) { localStorage.setItem('subs:look', 'shadow'); localStorage.setItem('subs:look-shadow-20261205', '1'); }
   look = subLook({ size: localStorage.getItem('subs:size'), background: localStorage.getItem('subs:look'), position: localStorage.getItem('subs:position') });
 } catch { /* blocked */ }
-function applySubLook() {
-  for (const [v] of SUB_BACKGROUNDS) subsEl.classList.toggle(`look-${v}`, look.background === v);
-}
+const applySubLook = () => applyLook(subsEl, look);
 applySubLook();
 
 function layoutSubs() {
@@ -9837,50 +9796,16 @@ function layoutSubs() {
   }
   const overlay = !upNextEl.hidden ? upNextEl : !skipIntroEl.hidden ? skipIntroEl : null;
   const subtitleBottom = overlay ? Math.min(seekTop - 10, overlay.getBoundingClientRect().top - 10) : seekTop - 10;
-  const vr = video.getBoundingClientRect();
-  let { left, top, width, height } = vr;
-  if (video.videoWidth && video.videoHeight) {
-    const scale = Math.min(vr.width / video.videoWidth, vr.height / video.videoHeight);
-    width = video.videoWidth * scale;
-    height = video.videoHeight * scale;
-    left += (vr.width - width) / 2;
-    top += (vr.height - height) / 2;
-  }
-  if (playerEl.classList.contains('is-zoomed')) { // player-zoom: the picture runs past the stage; subtitles stay on the part you see
-    const r = Math.min(left + width, box.right), b = Math.min(top + height, box.bottom);
-    left = Math.max(left, box.left); top = Math.max(top, box.top); width = r - left; height = b - top;
-  }
-  // A phone held upright shows a short strip of picture with empty black above and below: when
-  // three lines fit between the picture and the controls, the dialogue goes there instead of over
-  // the picture. (The controls take up their space even while faded, so this doesn't jump around.)
-  const below = subtitleBottom - (top + height);
-  const sizeOver = Math.min(Math.max(height * 0.05, 15), 52) * look.size; // ~1/20 of the picture's height
-  const sizeUnder = Math.min(Math.max(width * 0.045, 15), 26) * look.size;
-  const outside = below >= sizeUnder * 1.45 * 3 + sizeUnder; // three lines and a gap
-  subsEl.classList.toggle('subs-below', outside);
-  Object.assign(subsEl.style, {
-    left: `${left - box.left}px`, top: `${top - box.top}px`, width: `${width}px`, height: `${height}px`,
-    fontSize: `${outside ? sizeUnder : sizeOver}px`,
-  });
-  // Under the picture there's nothing to clear, so the position choice applies over it only.
-  const raise = outside ? 0 : height * subRaise(look.position);
-  subsEl.style.setProperty('--raise', `${raise}px`);
-  let lift = 0;
-  let drop = 0;
-  if (playerEl.classList.contains('ui-visible') || !upNextEl.hidden) {
-    const gap = height * 0.05;
-    lift = Math.max(0, top + height - gap - raise - subtitleBottom);
-    if (playerEl.classList.contains('ui-visible')) drop = Math.max(0, $('#player-close').getBoundingClientRect().bottom + 10 - (top + gap));
-  }
-  subsEl.style.setProperty('--lift', `${lift}px`);
-  subsEl.style.setProperty('--drop', `${drop}px`);
+  const showing = playerEl.classList.contains('ui-visible');
+  putSubs(subsEl, placeSubs({ box, video: video.getBoundingClientRect(), videoWidth: video.videoWidth, videoHeight: video.videoHeight,
+    zoomed: playerEl.classList.contains('is-zoomed'), look, floor: subtitleBottom, limit: showing || !upNextEl.hidden ? subtitleBottom : null,
+    ceiling: showing ? $('#player-close').getBoundingClientRect().bottom : null }));
 }
 const playerResize = new ResizeObserver(layoutSubs);
 playerResize.observe(stage);
 playerResize.observe(controlsEl);
 video.addEventListener('loadedmetadata', layoutSubs);
 
-const LOOK_KEYS = { size: 'subs:size', background: 'subs:look', position: 'subs:position' };
 function setSubLook(key, v) {
   look = subLook({ ...look, [key]: v });
   try { localStorage.setItem(LOOK_KEYS[key], String(v)); } catch { /* blocked */ }
@@ -9888,20 +9813,7 @@ function setSubLook(key, v) {
   applySubLook();
   layoutSubs();
 }
-// One line each: a label, then the choices side by side.
-function subLookRows() {
-  const row = (key, label, options) => h('div', { class: 'cc-row', role: 'group', 'aria-label': T('Subtitle {0}', label.toLowerCase()), 'data-look': key },
-    h('span', { class: 'cc-nudge-label' }, label),
-    h('div', { class: 'cc-choices' }, options.map(([text, v, name]) => h('button', {
-      type: 'button', 'data-value': String(v), 'aria-label': name || text, 'aria-pressed': String(String(look[key]) === String(v)),
-      onclick: () => setSubLook(key, v),
-    }, text))));
-  return [
-    row('size', T('Size'), SUB_SIZES.map(([text, v, name]) => [text, v, T('{0} subtitles', name)])),
-    row('background', T('Style'), SUB_BACKGROUNDS.map(([v, text]) => [text, v, T('{0} behind subtitles', text)])),
-    row('position', T('Height'), SUB_POSITIONS.map(([v, text]) => [text, v, T('Subtitles {0} on the picture', text.toLowerCase())])),
-  ];
-}
+const subLookRows = () => lookRows(h, look, setSubLook);
 
 // C turns subtitles off, or back on in the language used last.
 let lastSubLang = null;

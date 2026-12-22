@@ -103,6 +103,11 @@
   "title": "Watch in airplane mode",
   "items": [
     {
+      "kind": "improved",
+      "title": "The same player offline",
+      "text": "Films and episodes saved in Lilin now play in Lilin’s own player: the same controls and settings menu, double tap to skip, hold for 2× and picture size. Subtitles look the way you’ve set them, with size, style, height and timing to change, and they sit under the picture when you hold the phone upright. Open Lilin once with internet to get it. What you’ve already saved stays."
+    },
+    {
       "kind": "new",
       "title": "Watch without internet, inside Lilin",
       "text": "Going on a flight? Open an episode or film, choose Download to phone and then Save in Lilin. It’s saved inside Lilin, and when you open Lilin with no connection it’s right there, with subtitles and your place kept on that device. Keep Lilin open and the screen on while it saves, and on iPhone use Lilin from the Home Screen. It’s a beta, so open what you saved once in airplane mode before you leave."

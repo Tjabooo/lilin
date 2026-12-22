@@ -32,6 +32,10 @@
   "2026-12-22-airplane": {
     "title": "Titta i flygplansläge",
     "items": {
+      "The same player offline": {
+        "title": "Samma spelare offline",
+        "text": "Filmer och avsnitt som är sparade i Lilin spelas nu i Lilins egen spelare: samma kontroller och inställningsmeny, dubbeltryck för att hoppa, håll inne för 2× och bildstorlek. Undertexterna ser ut som du har ställt in dem, med storlek, stil, höjd och tid att ändra, och de ligger under bilden när du håller telefonen upprätt. Öppna Lilin en gång med internet för att få den. Det du redan har sparat är kvar."
+      },
       "Watch without internet, inside Lilin": {
         "title": "Titta utan internet, inne i Lilin",
         "text": "Ska du ut och flyga? Öppna ett avsnitt eller en film, välj Ladda ner till telefonen och sedan Spara i Lilin. Den sparas inne i Lilin, och när du öppnar Lilin utan uppkoppling ligger den där, med undertexter och med din plats sparad på den enheten. Ha Lilin öppet och skärmen på medan den sparas, och på iPhone använder du Lilin från hemskärmen. Det är en beta, så öppna det du sparat en gång i flygplansläge innan du åker."

@@ -346,3 +346,28 @@ test('one button for the picked size: save, go on, watch, and a copy saved befor
   assert.equal(done.badge(here), 'On this device'); assert.match(said(done.choice({ item: { state: 'none' }, local: here, height: 1080, make() {} })), /^Watch Remove from this device/);
   assert.equal(done.badge(done.local({ item: null, kind: 'lib', id: 'x', quality: 'small' })), '');
 });
+
+test('the saved videos’ player: sw.js stores every file it uses, and the pages it opens come from that set', async () => {
+  const listed = new Set([...read('sw.js').match(/KEPT_FILES = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
+  const used = new Set([...read('kept.html').matchAll(/(?:href|src)="\/kept\/([^"]+)"/g)].map((m) => m[1]));
+  for (const name of used) if (name.endsWith('.js')) for (const m of read(name).matchAll(/(?:^import\b[^;]*?from |^export \{[^}]*\} from |import\()['"`]\.\/([^'"`]+)['"`]/gm)) used.add(m[1].replace('${lang}', 'sv'));
+  assert.deepEqual([...used].sort(), [...listed].sort());
+  // A stylesheet stored under /kept/ would look for a relative file there too.
+  for (const name of used) if (name.endsWith('.css')) assert.doesNotMatch(read(name), /url\(["']?(?!["']?(?:data:|\/|#))/, name);
+  const get = worker({ stored: { '/kept/style.css': new Response('SET') }, network: () => new Promise(() => {}) });
+  assert.equal(await (await get('/kept/style.css', { mode: 'no-cors' })).text(), 'SET'); // from the set, however the network does
+  assert.equal(await get('/style.css', { mode: 'no-cors' }), undefined); // the app's own go to the server as always
+});
+
+test('sw.js: half a player is never stored, and a full one is', async () => {
+  for (const missing of ['/player-subs.js', null]) {
+    const handlers = {}, store = new Map();
+    const cache = { match: async (u) => store.get(u), put: async (u, r) => { store.set(u, r); } };
+    vm.runInNewContext(read('sw.js'), { self: { location: { origin: 'https://lilin.test' }, addEventListener: (t, fn) => { handlers[t] = fn; }, registration: {}, clients: {}, skipWaiting() {} }, URL, Response, Promise, console, setTimeout, clearTimeout,
+      caches: { open: async () => cache, match: async (u) => store.get(u) }, fetch: async (u) => new Response(u, { status: u === missing ? 502 : 200 }) });
+    let answer, done;
+    handlers.message({ data: { type: 'lilin:keep-player' }, ports: [{ postMessage: (ok) => { answer = ok; } }], waitUntil: (p) => { done = p; } }); await done;
+    assert.equal(answer, !missing); assert.equal(store.has('/kept.html'), !missing); assert.equal(store.has('/kept/style.css'), !missing); assert.ok(store.has('/offline.html'));
+    if (!missing) assert.equal(await store.get('/kept/style.css').text(), '/style.css');
+  }
+});

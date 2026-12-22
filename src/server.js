@@ -9013,6 +9013,9 @@ const staticFiles = createStaticFiles();
 // new scripts and old stylesheets; a ?v that matches the file is cached for good. Preview browsers get plain URLs.
 const indexHtml = createAssetVersions(PUBLIC_DIR);
 async function serveStatic(req, res, pathname, query = null) {
+  // The player for saved videos asks for the app's files under /kept/, where sw.js answers with its stored set. A browser
+  // without sw.js yet gets them here.
+  if (/^\/kept\/[\w-]+\.(?:js|css)$/.test(pathname)) pathname = pathname.slice('/kept'.length);
   const preview_ = preview.inPreview(req, PREVIEW_DIR);
   const v = query?.get('v');
   for (const root of preview.staticRoots(req, PUBLIC_DIR, PREVIEW_DIR)) {
