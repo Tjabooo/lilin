@@ -291,6 +291,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   let saveTimer = null, lastSaved = '', closed = false, lastY = 0, pin = null;
   let spread = 0, spreads = 1, stride = 0, perView = 1; // pages: the one showing, how many, how far apart
   let words = 0;             // in this chapter
+  let listOnly = false;      // this part of the book is its contents page and nothing else
   let wpm = Number(ls.get(WPM_KEY)) || WPM_DEFAULT;
   let shownAt = Date.now();  // when this page (or scroll spot) came up, for the reading speed
   let marks = { mine: [], shared: [], ahead: 0, readers: [] };
@@ -538,6 +539,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   function footText() {
     const pos = posNow();
     if (isLast() && pos >= 0.999) return T('The end');
+    // nobody reads a contents page for minutes: only which page of it this is, when it has more than one
+    if (listOnly && !['book', 'page'].includes(prefs.foot)) return isPages() && spreads > 1 ? T('{0} of {1}', spread + 1, spreads) : '';
     const left = minutesLeft(words, pos, wpm);
     const chLeft = left < 1 ? T('Under a minute left in the chapter') : T('{0} min left in the chapter', left);
     const pageOf = isPages() ? T('Page {0} of {1}', spread + 1, spreads) : T('{0} % of the chapter', Math.round(pos * 100));
@@ -548,10 +551,12 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   }
   function drawStatus() {
     if (!ch || !d) { status.replaceChildren(); return; }
+    const text = footText();
+    status.style.visibility = text || isPages() ? '' : 'hidden'; // (scrolling, the line is a box of its own: no empty one)
     status.replaceChildren(
       h('span', { class: 'bk-r-st-l' }, chapterLabelOf(chapterLabel())),
-      h('button', { type: 'button', class: 'bk-r-st-r', title: T('Tap to switch: chapter, book, time left, page'), 'aria-label': `${footText()}. ${T('Tap to switch: chapter, book, time left, page')}`,
-        onclick: () => { prefs = cleanPrefs({ ...prefs, foot: FOOTS[(FOOTS.indexOf(prefs.foot) + 1) % FOOTS.length] }); savePrefs(prefs); drawStatus(); } }, footText()));
+      text ? h('button', { type: 'button', class: 'bk-r-st-r', title: T('Tap to switch: chapter, book, time left, page'), 'aria-label': `${text}. ${T('Tap to switch: chapter, book, time left, page')}`,
+        onclick: () => { prefs = cleanPrefs({ ...prefs, foot: FOOTS[(FOOTS.indexOf(prefs.foot) + 1) % FOOTS.length] }); savePrefs(prefs); drawStatus(); } }, text) : '');
     pctBar.style.width = `${pctNow()}%`;
   }
   // Minutes left in the whole book at your pace (null before the chapter's words are counted).
@@ -1762,6 +1767,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     // (an empty last part, as some converted files end, is just the end screen: no "empty" note before it)
     if (!page.textContent.trim() && !page.querySelector('img') && n < d.chapters.length - 1) page.append(h('p', { class: 'bk-note', 'data-ui': '1' }, T('This part of the book is empty.')));
     typeset(page); // chapter openers, first lines, drop caps, page margins (book-style.js)
+    const letters = (x) => x.textContent.replace(/\s+/g, '').length;
+    listOnly = [...page.querySelectorAll('[data-toc], [data-toc-head]')].reduce((k, x) => k + letters(x), 0) >= Math.max(1, letters(page) * 0.7);
     // A play set as a table (Standard Ebooks and others: speaker | speech, a blank speaker for stage directions) reads
     // like a printed script instead: the name above the speech, no grid. Data tables (short cells both sides) stay.
     for (const t of page.querySelectorAll('table:not([data-toc-box])')) {
