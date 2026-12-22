@@ -15,6 +15,8 @@ const LATE_MS = 4 * 3600 * SEC;     // an end line may come this long after the 
 const STALE_MS = MIN;               // records that end this far from the line can't say how much was watched by then
 const NEXT_END_MS = 3 * 3600 * SEC; // where a watch's own end line can turn up after its last record (paused for hours)
 const DOUBLE_MS = MIN;
+const CREDITS_MS = 10 * MIN;        // "finished" is logged with up to a tenth left; pausing in that last bit adds a little
+const PREPARING_MS = 30 * MIN;      // Play now's start line comes when the stream is ready, long after they may have looked away
 const isEnd = (e) => e.action === 'exit' || e.action === 'finished';
 
 // The same video under any of its names: case, punctuation and a "(2007)" year don't count (public/app.js videoKey).
@@ -66,7 +68,8 @@ function factsOf(parts) {
 
 // events: play / exit / finished lines ({ user, action, detail, at, meta }); sittings: pulse-rules.js sessionFromRow.
 // stillOn(user, title): they're in that video now, so it has no end yet.
-// → Map(event → { drop } | { watch, lag, at, meta }); at and meta only when the line belongs somewhere else.
+// → Map(event → { drop } | { watch, lag, at, meta, end }); at and meta only when the line belongs somewhere else.
+// end: { at, meta, watch, lag } on a start whose stop never got a line; meta.idle: a start that never showed a picture.
 export function readWatches(events, sittings, { stillOn = () => false } = {}) {
   const out = new Map();
   const watches = new Map([...group(sittings.filter((s) => !s.live), (s) => keyOf(s.user, s.title))].map(([k, list]) => [k, watchesOf(list)]));
@@ -74,12 +77,33 @@ export function readWatches(events, sittings, { stillOn = () => false } = {}) {
     const lines = [...unsorted].sort((a, b) => a.at - b.at);
     const ends = lines.filter(isEnd);
     const mine = watches.get(key) || [];
+    const ended = new Set(ends.map((e) => placeOf(e, mine)?.watch).filter(Boolean));
+    const on = stillOn(lines[0].user, lines[0].detail);
+    const closedAt = new Map(); // a watch → where its finished line went
     for (const e of lines) {
       if (e.action === 'exit' && nothingNew(e, ends)) { out.set(e, { drop: true }); continue; }
       const found = placeOf(e, mine);
       if (!found) continue;
       const { watch, i } = found;
-      if (e.action !== 'exit') { out.set(e, factsLine(watch, e)); continue; }
+      if (e.action === 'finished') {
+        // Logged at 90 % or as the credits began; they stopped when the player closed, also when they opened it again for the rest.
+        const until = watch.at(-1).updated;
+        const later = !on && until - e.at > 5 * SEC && until - e.at <= (e.meta?.duration || 0) * SEC * 0.15 + CREDITS_MS;
+        if (later) closedAt.set(watch, until);
+        out.set(e, { ...factsLine(watch, e), ...(later ? { at: until, meta: e.meta } : {}) });
+        continue;
+      }
+      if (e.action === 'play') {
+        if (closedAt.get(watch) > e.at) { out.set(e, { drop: true }); continue; } // reopened for the last bit: the finished line has it
+        const line = factsLine(watch, e);
+        if (!on && !ended.has(watch)) {
+          ended.add(watch); // one end per watch, however many starts it logged
+          if (watch.some((s) => s.startMs != null)) line.end = { at: Math.max(e.at, watch.at(-1).updated), meta: spotOf(watch), ...factsLine(watch) };
+          else line.meta = { idle: true };
+        }
+        out.set(e, line);
+        continue;
+      }
       const rest = watch.slice(i + 1);
       if (!rest.some((s) => s.startMs != null)) { out.set(e, factsLine(watch.slice(0, i + 1), e)); continue; }
       // It went on after this line. Its own end says where it stopped; one that got lost is worked out from the records.
@@ -95,6 +119,11 @@ export function readWatches(events, sittings, { stillOn = () => false } = {}) {
     }
   }
   return out;
+}
+// Where a watch without an end line got to: where its picture began plus what played, when the trail says where that was.
+function spotOf(watch) {
+  const pos = watch.find((s) => s.startMs != null)?.trail?.find((x) => x.k === 'start')?.pos;
+  return { about: true, ...(Number.isFinite(pos) ? { time: pos + sum(watch, (s) => s.played) } : {}) };
 }
 function factsLine(parts, e = null) {
   const { facts, lag } = factsOf(parts);
@@ -124,7 +153,8 @@ function placeOf(e, watches) {
   for (const watch of watches) {
     watch.forEach((s, i) => {
       if (e.action === 'play') { // logged when the stream opens, a while after Play was pressed
-        if (s.at <= e.at + 5 * SEC && s.updated >= e.at - 5 * SEC && (!best || s.at > best.s.at)) best = { watch, i, s };
+        const slack = s.source === 'partial' && s.startMs == null ? PREPARING_MS : 5 * SEC;
+        if (s.at <= e.at + 5 * SEC && s.updated >= e.at - slack && (!best || s.at > best.s.at)) best = { watch, i, s };
         return;
       }
       const closes = Math.abs(s.updated - e.at) <= 5 * SEC && s.at < e.at;

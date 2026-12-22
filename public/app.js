@@ -13032,7 +13032,8 @@ const ACTIVITY_TEXT = {
   offline: (d) => T('downloaded {0} to watch offline', d), // the file reached their device (phone copy or full quality)
   pause: (d) => T('paused the download of {0}', d),
   resume: (d) => T('resumed the download of {0}', d),
-  play: (d) => T('started watching {0}', d),
+  // idle: Play now got it ready, but no picture ever showed (they'd gone to another tab)
+  play: (d, meta) => (meta?.idle ? T('opened {0} but didn’t start it', d) : T('started watching {0}', d)),
   cast: (d) => { const [what, tv] = d.split(' → '); return tv ? T('put {0} on {1}', what, tv) : T('put {0} on a TV', d); },
   stop: (d) => T('stopped {0}', d),
   // exit / finished / search carry small facts in meta (src/activity.js cleanMeta), shown as tags by activityTags
@@ -13685,7 +13686,7 @@ function endTags(l, m, tag) {
       // a few seconds' look before closing is not trouble: only a long wait is marked
       return Number.isFinite(m.waited) ? [tag(T('waited {0}', m.waited >= 60 ? `${Math.round(m.waited / 60)} min` : `${Math.round(m.waited)} s`), null, m.waited >= 30 ? ' is-warn' : '')] : [];
     }
-    return [spotTag(m, tag), skippedTag(m, tag), m.lost && tag(T('last known spot'), T('The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was'), ' is-minor')]
+    return [(m.time != null || !m.about) && spotTag(m, tag), skippedTag(m, tag), m.lost && tag(T('last known spot'), T('The player never said it closed (tab shut, laptop asleep, TV off), so this is where its last save was'), ' is-minor')]
       .filter(Boolean);
   }
   if (l.action === 'readstop') { // when the sitting ran, how long, and where they put it down
@@ -13758,7 +13759,7 @@ function activitySummary(events) {
   const todays = events.filter((e) => new Date(e.at).toDateString() === today && e.user !== SYSTEM_USER);
   const peopleList = (state.activity.people || []).filter((p) => p.user !== SYSTEM_USER);
   const on = peopleList.filter((p) => Date.now() - p.at < 3 * 60000).length;
-  const watched = new Set(todays.filter((e) => e.action === 'play').map((e) => videoKey(e.detail))).size;
+  const watched = new Set(todays.filter((e) => e.action === 'play' && !e.meta?.idle).map((e) => videoKey(e.detail))).size;
   const downloads = todays.filter((e) => e.action === 'download').length;
   const who = new Set(todays.map((e) => e.user)).size;
   const tile = (n, label, cls = '') => h('div', { class: `act-stat${cls}` }, h('strong', {}, String(n)), h('span', {}, label));

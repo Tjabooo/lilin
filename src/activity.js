@@ -472,9 +472,16 @@ export function report(opts = {}) {
       out.push(e);
     }
     const read = watchesOf(out);
-    const shown = out.filter((e) => !read.get(e)?.drop).map((e) => {
+    // A start whose stop never got a line of its own (the player vanished between two files) gets one from the playback records.
+    const lost = out.filter((e) => read.get(e)?.end).map((e) => {
+      const { at, meta, watch, lag } = read.get(e).end;
+      const end = { ...e, action: 'exit', at, meta };
+      read.set(end, { watch, lag });
+      return end;
+    });
+    const shown = [...out, ...lost].filter((e) => !read.get(e)?.drop).map((e) => {
       const { watch, lag, at, meta } = read.get(e) || {};
-      return { ...e, ...(at ? { at, meta } : {}), id: idOf(e.user), name: nameOf(e.user), avatar: avatarOf(e.user),
+      return { ...e, ...(at ? { at } : {}), ...(meta ? { meta } : {}), id: idOf(e.user), name: nameOf(e.user), avatar: avatarOf(e.user),
         ...(watch ? { watch } : {}), ...(lag && e.action === 'exit' ? { lag } : {}),
         ...(e.action === 'revoke' ? { subjectName: nameOf(e.detail) } : {}) };
     });

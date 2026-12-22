@@ -1837,6 +1837,7 @@ export default {
   "resumed the download of {0}": "återupptog nedladdningen av {0}",
   "watched {0}": "såg {0}",
   "started watching {0}": "började titta på {0}",
+  "opened {0} but didn’t start it": "öppnade {0} men startade den inte",
   "put {0} on {1}": "spelade {0} på {1}",
   "put {0} on a TV": "spelade {0} på en TV",
   "stopped {0}": "stoppade {0}",

@@ -76,3 +76,35 @@ test('numbers that belong to another moment are left out', () => {
   const quiet = line('exit', T0 + 90 * M, { time: 5000, duration: 8000, lost: true });
   assert.equal(readWatches([quiet], [sitting({ at: T0, updated: T0 + 2 * M, played: 1 })]).get(quiet).watch.played, null);
 });
+
+test('a finished line says when the player closed, also when the last bit was opened again', () => {
+  const film = sitting({ at: T0, updated: T0 + 129 * M, played: 6800 }), rest = sitting({ at: T0 + 129 * M + S, updated: T0 + 134 * M, played: 213 });
+  const done = line('finished', T0 + 128 * M, { why: 'most', duration: 7600 }), again = line('play', T0 + 129 * M + S);
+  const got = readWatches([done, again], [film, rest]);
+  assert.equal(got.get(done).at, T0 + 134 * M);
+  assert.deepEqual(got.get(done).meta, done.meta);
+  assert.deepEqual(got.get(again), { drop: true });
+  const still = readWatches([done, again], [film, rest], { stillOn: () => true });
+  assert.equal(still.get(done).at, undefined, 'still in the credits');
+  assert.equal(still.get(again).drop, undefined);
+  const asleep = readWatches([done], [sitting({ at: T0, updated: T0 + 9 * 60 * M, played: 7000 })]).get(done);
+  assert.equal(asleep.at, undefined, 'left open all night: the line stays where it was');
+});
+
+test('a start whose stop never came gets one from the records, once', () => {
+  const s = sitting({ at: T0, updated: T0 + 14 * M, played: 800, trail: [{ k: 'start', pos: 60 }] });
+  const play = line('play', T0 + 2 * S), twice = line('play', T0 + 3 * S);
+  const got = readWatches([play, twice], [s]);
+  assert.equal(got.get(play).end.at, T0 + 14 * M);
+  assert.deepEqual(got.get(play).end.meta, { about: true, time: 860 });
+  assert.equal(got.get(twice).end, undefined);
+  assert.equal(readWatches([play], [s], { stillOn: () => true }).get(play).end, undefined);
+  assert.equal(readWatches([play, line('exit', T0 + 14 * M, { time: 860, duration: 7600 })], [s]).get(play).end, undefined);
+});
+
+test('Play now that got ready behind another tab was opened, not watched', () => {
+  const s = sitting({ source: 'partial', at: T0, updated: T0 + 25 * S, startMs: null, waitedMs: 25000 });
+  const play = line('play', T0 + 6 * M);
+  assert.deepEqual(readWatches([play], [s]).get(play).meta, { idle: true });
+  assert.equal(readWatches([play], [s], { stillOn: () => true }).get(play).meta, undefined);
+});
