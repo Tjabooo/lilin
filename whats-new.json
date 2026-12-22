@@ -221,6 +221,7 @@
   "date": "2026-12-21",
   "title": "Watching",
   "items": [
+    {"kind": "improved", "title": "No more sitting through a slow download", "text": "When the first copies Lilin tries are all slow, it now goes on to more of them instead of settling for a bad one. And if a better copy arrives while you watch, the player can move over to it at the same spot."},
     {
       "kind": "fix",
       "title": "Sharper from the first episode",
