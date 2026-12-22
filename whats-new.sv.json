@@ -24,7 +24,15 @@
       },
       "Your page is always remembered": {
         "title": "Din sida sparas alltid",
-        "text": "Om du stängde en bok med dålig uppkoppling kunde den öppnas några sidor bakåt nästa gång. Nu sparas din sida på enheten först."
+        "text": "Om du stängde en bok med dålig uppkoppling kunde den öppnas några sidor bakåt nästa gång, eller i ett annat kapitel. Nu sparas din sida på enheten först. Fortsätt här i innehållet går till din sida i stället för kapitlets början, bokens sida visar hur långt du har kommit så fort du stänger boken, och en färdigläst bok du läser igen öppnas där du var."
+      },
+      "Searching for books forgives more": {
+        "title": "Boksökningen är mer förlåtande",
+        "text": "Stavar du fel på ett namn, som frankenstien, får du rätt bok ändå. En författares namn visar först böckerna de har skrivit, inte böcker om dem. Bokstäver försvinner inte längre medan du skriver. I ditt eget bibliotek hittar filtret ord i valfri ordning, med eller utan accenter."
+      },
+      "Highlights open the book again": {
+        "title": "Markeringar öppnar boken igen",
+        "text": "När du tryckte på en av dina markeringar öppnades boken och stängdes direkt. Nu är den kvar, med en knapp tillbaka till där du läste. En anteckning du skriver försvinner inte längre om du trycker bredvid den eller om den inte kan sparas."
       },
       "Save chapters from Continue reading": {
         "title": "Spara kapitel från Fortsätt läsa",
@@ -36,7 +44,7 @@
       },
       "Smaller fixes in Comics and Books": {
         "title": "Mindre rättningar i Serier och Böcker",
-        "text": "Om ingen källa har ett kapitel du vill spara säger Lilin det. Böcker kontrollerar också att alla kapitel har laddats ner innan en bok markeras som sparad."
+        "text": "Om ingen källa har ett kapitel du vill spara säger Lilin det. Böcker kontrollerar också att alla kapitel har laddats ner innan en bok markeras som sparad. Bakåt stänger en boks meny i stället för att lämna Böcker, och Läs nu fortsätter om telefonen låses eller tappar uppkopplingen medan boken är på väg."
       }
     }
   },

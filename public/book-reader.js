@@ -127,6 +127,9 @@ export function resolveHref(base, href) {
     return { path: decodeURIComponent(u.pathname.slice(1)), frag: u.hash ? decodeURIComponent(u.hash.slice(1)) : null };
   } catch { return null; }
 }
+// A finished book being read again: a place well before the end. (Finished stays; opening it carries on from there
+// instead of the first page. Just finished, the place is the end, and it opens at the start.)
+export const readingAgain = (p) => Boolean(p?.done && p.percent >= 1 && p.percent < 90);
 // Reading speed: a new sample (words a minute) folded into the old one; silly samples (skimming, a nap) are dropped.
 export const WPM_DEFAULT = 230;
 export function nextWpm(old, sample) {
@@ -309,6 +312,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   let bookmarksList = [];
   let searchState = { q: '', results: null, more: false, busy: false };
   let recapShown = false;
+  let peeking = false;       // opened at a highlight to look at it: your own place stays until you turn a page there
+  let lastSend = null;       // the last save of the place on its way (books.js waits for it before it asks for places)
   const cache = new Map();   // chapter answers by number (the next one is fetched ahead)
   const lang = () => lang2(d?.language || book.language || 'en');
   const isPages = () => prefs.mode === 'pages';
@@ -472,6 +477,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       if (key === lastSaved) return;
       lastSaved = key;
       try { sessionStorage.setItem('lilin:books:open', JSON.stringify({ id: book.id, chapter: n, pos, offset })); } catch {}
+      if (peeking && !finished) return;
       sendPlace({ chapter: n, pos, offset, percent: pctNow(), ...(finished ? { finished: true } : {}) });
     };
     if (now) go(); else saveTimer = setTimeout(go, 1500);
@@ -490,7 +496,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     // Kept here first, let go once Lilin has it: closing the app before the answer comes (or a connection that only
     // hangs) loses nothing. A newer place kept meanwhile stays (`raw`).
     const raw = offline().keepPlace(book.id, p, base);
-    return api(`/api/books/${book.id}/progress`, { ...jsonPost({ ...p, ...(base != null ? { base } : {}) }), keepalive: true })
+    return lastSend = api(`/api/books/${book.id}/progress`, { ...jsonPost({ ...p, ...(base != null ? { base } : {}) }), keepalive: true })
       .then((r) => {
         offline().forgetPlace(book.id, raw);
         if (Number.isFinite(r?.at)) base = Math.max(base ?? 0, r.at);
@@ -500,7 +506,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
         }
         if (r?.shelved && !closed) toast(T('Added to your library'));
       })
-      .catch((e) => { if (!e?.offline) offline().forgetPlace(book.id, raw); }); // refused, not unreachable
+      // refused (the book is gone), not unreachable, signed out or a server error: those wait here and go later
+      .catch((e) => { if (e?.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status)) offline().forgetPlace(book.id, raw); });
   }
   // "You read further on another device": a chip under the bar for half a minute, Go there or ×.
   let aheadTimer = null;
@@ -813,8 +820,9 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   function turn(dir) {
     // a chapter that couldn't load (offline): turning still moves on to the chapters either side
     if (!ch && retry && d) { if (dir < 0 && n > 0) go(n - 1, { end: true }); else if (dir > 0 && canNext()) go(n + 1, { walked: true }); return; }
-    if (!ch || !d) return;
-    hidePop(); touched();
+    if (!ch || !d) return; // (a chapter on its way: a second tap waits for it instead of skipping past it)
+    if (noteUnsaved()) return;
+    hidePop(); touched(); peeking = false;
     if (dir > 0) learnSpeed(1 / spreads);
     else shownAt = Date.now();
     hideRecap();
@@ -886,7 +894,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     if (hasSelection()) return;
     const t = e.target;
     if (t.closest?.('a[data-href], a[href], [data-toc]:not([data-toc="sub"]), .bk-hl, .bk-fr, .bk-recap, .bk-done, button')) return;
-    if (!pop.hidden) { hidePop(); return; }
+    if (!pop.hidden) { if (!noteUnsaved()) hidePop(); return; } // a note being written closes with Cancel or Save, not a stray tap
     if (panel) { togglePanel(null); return; }
     // Pages: the left third goes back, the right third on, the middle shows or hides the bars. Scroll: every tap
     // shows or hides the bars (keys still move a screen). The top-right corner (under the bar) bookmarks the page.
@@ -912,6 +920,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     // Scrolling down through the end of the last chapter by hand finishes the book (a jump there doesn't).
     if (byHand && y > lastY) scrolledDown += y - lastY;
     lastY = y;
+    if (byHand && Math.abs(y - lastY) > 0) peeking = false;
     if (byHand) pin = null; // someone scrolled: stop holding the saved place while pictures load
     touched();
     hideRecap();
@@ -1035,7 +1044,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     clearTimeout(backTimer);
     backEl.hidden = !back;
     if (!back) { backEl.replaceChildren(); return; }
-    backEl.replaceChildren(h('button', { type: 'button', class: 'chip', onclick: () => { const r = back; back = null; backEl.hidden = true; go(r.chapter, { offset: r.offset, pos: r.pos }); } },
+    backEl.replaceChildren(h('button', { type: 'button', class: 'chip', onclick: () => { const r = back; back = null; backEl.hidden = true; peeking = false; go(r.chapter, { offset: r.offset, pos: r.pos }); } },
       svg('back'), T('Back to where you were ({0})', back.label)));
     if (!sticky) backTimer = setTimeout(() => { back = null; backEl.hidden = true; }, 10000);
   }
@@ -1053,7 +1062,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   }
   const head = (title) => h('div', { class: 'bk-r-panel-head' }, h('b', {}, title), h('button', { type: 'button', class: 'bk-link', onclick: () => togglePanel(null) }, T('Done')));
   // A jump from a panel: the panel closes, the place is remembered for the Back chip.
-  const jumpTo = (chapter, opts = {}) => { rememberPlace(); panel = null; renderPanel(); go(chapter, { ...opts, jumped: true }); };
+  const jumpTo = (chapter, opts = {}) => { peeking = false; rememberPlace(); panel = null; renderPanel(); go(chapter, { ...opts, jumped: true }); };
   function contentsRows() {
     // The same list as the book's page (book-contents.js): title pages and repeats out, chapters numbered.
     const items = d?.contents?.length ? contentsItems(d) : (d?.chapters || []).map((c, i) => ({ label: c.title || T('Part {0}', i + 1), chapter: i, frag: null }));
@@ -1469,6 +1478,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       h('p', { class: 'bk-r-hint' }, T('Only from the parts you’ve read: nothing ahead is spoiled.')));
     if (popFor) placePop(popFor.sel.rect);
   }
+  // A note with words in it that aren't saved yet.
+  const noteUnsaved = () => { const t = pop.hidden ? null : pop.querySelector('.bk-note-in'); return Boolean(t && t.value.trim() && t.value !== t.defaultValue); };
   async function addMark(sel, { color = 'yellow', note = '', shared = false } = {}) {
     getSelection().removeAllRanges();
     hidePop();
@@ -1486,7 +1497,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
         : await api(`/api/books/${book.id}/marks`, jsonPost({ op: 'edit', id: m.id, ...patch }));
       marks.mine = patch.op === 'delete' ? marks.mine.filter((x) => x.id !== m.id) : marks.mine.map((x) => (x.id === m.id ? r.mark : x));
       refreshMarks();
-    } catch (e) { toast(e.message); }
+      return true;
+    } catch (e) { toast(e.message); return false; }
   }
   function refreshMarks() {
     const keep = spread, at0 = anchor;
@@ -1521,9 +1533,10 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       m.shared ? h('p', { class: 'bk-r-hint' }, svg('share'), ' ', T('Friends who read this book see it when they get here.')) : null);
     placePop(rect);
   }
-  function noteEditor({ sel = null, mark = null }) {
+  function noteEditor({ sel = null, mark = null, draft = null }) {
     const ta = h('textarea', { class: 'bk-note-in', rows: '4', maxlength: '2000', placeholder: T('What did you think?') });
-    ta.value = mark?.note || '';
+    ta.defaultValue = mark?.note || '';
+    if (draft != null) ta.value = draft; // it couldn't be saved: the words are still here to try again
     const shareDefault = mark ? mark.shared : ls.get(SHARE_KEY) === '1';
     const share = h('input', { type: 'checkbox' });
     share.checked = shareDefault;
@@ -1537,8 +1550,9 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
         h('button', { type: 'button', class: 'chip', onclick: () => hidePop() }, T('Cancel')),
         h('button', { type: 'button', class: 'chip primary', onclick: async () => {
           ls.set(SHARE_KEY, share.checked ? '1' : '0');
-          if (mark) { hidePop(); await editMark(mark, { note: ta.value, shared: share.checked }); }
-          else if (sel) await addMark(sel, { color: 'yellow', note: ta.value, shared: share.checked });
+          const at0 = n;
+          const ok = mark ? (hidePop(), await editMark(mark, { note: ta.value, shared: share.checked })) : sel ? await addMark(sel, { color: 'yellow', note: ta.value, shared: share.checked }) : true;
+          if (!ok && !closed && n === at0 && pop.hidden) noteEditor({ sel, mark, draft: ta.value });
         } }, T('Save'))));
     placePop(rect);
     setTimeout(() => ta.focus({ preventScroll: true }), 30);
@@ -1622,6 +1636,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     return set ? r : null;
   }
   function ttsStart(fromRange = null) {
+    if (!ch) return; // the chapter is still on its way
     if (!('speechSynthesis' in window)) { toast(T('This browser can’t read aloud.')); return; }
     hidePanels();
     tts.on = true; tts.paused = false; tts.fails = 0; tts.empty = 0;
@@ -1751,6 +1766,9 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     if (!d) return;
     retry = null;
     if (ch) save(true);
+    // Until the new chapter is here there's no place in it: closing the book now keeps the one just saved (it used to
+    // save the old page's position in the new chapter, often its end).
+    ch = null;
     if (tts.on && !keepTts) ttsStop();
     hidePop(); hideRecap();
     if (!jumped) { clearTimeout(backTimer); if (back && !keepTts) { back = null; backEl.hidden = true; } }
@@ -1930,8 +1948,17 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       if (!p || !(p.at > u.t)) { p = { ...plainPlace(u), done: u.finished ? 1 : 0, at: u.t }; sendPlace(plainPlace(u)); }
       else offline().forgetPlace(book.id);
     }
-    if (at) await go(at.chapter ?? 0, { frag: at.frag || null, pos: at.pos || 0, offset: Number.isInteger(at.offset) ? at.offset : null, mark: at.mark ?? null });
-    else if (p && !p.done) {
+    if (at) {
+      // Opened at a highlight or a chapter while you're somewhere else in the book: the way back to your place, as after
+      // any jump (a highlight's stays until it's used, and only looking at one doesn't move your place).
+      const elsewhere = !at.reopened && p && (!p.done || readingAgain(p)) && p.percent >= 1 && (p.chapter !== at.chapter || at.mark != null || at.frag);
+      if (elsewhere) {
+        const num = chapterMap?.bySection[p.chapter];
+        back = { chapter: p.chapter, offset: Number.isInteger(p.offset) ? p.offset : null, pos: p.pos || 0, label: num != null ? T('Ch {0}', num) : chapterLabelOf(chapterName(p.chapter)) };
+      }
+      peeking = Boolean(elsewhere && at.mark != null);
+      await go(at.chapter ?? 0, { frag: at.frag || null, pos: at.pos || 0, offset: Number.isInteger(at.offset) ? at.offset : null, mark: at.mark ?? null, jumped: elsewhere ? (at.mark != null ? 'sticky' : true) : false });
+    } else if (p && (!p.done || readingAgain(p))) {
       await go(p.chapter, { pos: p.pos, offset: Number.isInteger(p.offset) ? p.offset : null });
       if (Date.now() - (p.at || 0) > 2 * DAY && (p.pos > 0.02 || p.chapter > 0)) requestAnimationFrame(() => requestAnimationFrame(() => showRecap(p.at)));
     } else await go(0);
@@ -1964,7 +1991,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       left({ closed: true });
       dispose();
       try { sessionStorage.removeItem('lilin:books:open'); } catch {}
-      onClose();
+      onClose(lastSend);
       if (opener?.isConnected && opener !== document.body) opener.focus?.({ preventScroll: true });
     },
   };

@@ -9,10 +9,10 @@
 import { T, locale } from './i18n.js';
 import { contentsItems, contentsKinds } from './book-contents.js';
 export { contentsKinds } from './book-contents.js';
-import { createReader, localDay, resolveHref } from './book-reader.js';
+import { createReader, localDay, readingAgain, resolveHref } from './book-reader.js';
 import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
 import { viewingAs } from './view-as.js';
-import { offline } from './books-offline.js';
+import { isAway, offline } from './books-offline.js';
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
@@ -56,6 +56,14 @@ export function hueOf(s) {
   let x = 0;
   for (const ch of String(s || '')) x = (x * 31 + ch.codePointAt(0)) >>> 0;
   return x % 360;
+}
+
+// "les miserables bronte" finds "Les Misérables" and "Brontë": every word, in any order, accents and quotes aside.
+const searchable = (s) => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').replace(/['\u2018\u2019\u02bc]/g, '').toLowerCase();
+export function matchesFilter(book, filter) {
+  const words = searchable(filter).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const hay = searchable([book.title, ...(book.authors || []), book.series].filter(Boolean).join(' ')).replace(/[^\p{L}\p{N}]+/gu, ' ');
+  return words.every((w) => hay.includes(w));
 }
 
 // Series: "The Lord of the Rings" and "Lord of the Rings" are one.
@@ -102,6 +110,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // Discover: Open Library's catalogue (src/book-catalogue.js). Nothing is searched until someone types.
   const cat = { home: null, err: null, busy: false, at: 0, since: 0 };
   let query = '', results = null, searching = false, searchErr = null, searchTimer = null, searchSince = 0;
+  let typed = '';            // the search box as typed (query is what was last searched for): a redraw keeps every letter
+  let searchNo = 0;          // counts searches: an answer to an older one (another word, another language) is dropped
   let list = null;           // a genre's See all: { genre, title, sort, items, page, more, busy, error }
   let listIO = null;
   let genresOpen = false;
@@ -117,6 +127,31 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   const fmtDate = (ms) => new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const stars = (b) => (b.rating ? `★ ${b.rating.toFixed(1)}` : null);
   const count = (n) => new Intl.NumberFormat(locale, { notation: n >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(n);
+  // Closes the top screen, then goes on: Back is asynchronous, and a screen opened before it has happened is the one it closes.
+  function closeThen(fn) {
+    let ran = false;
+    const go = () => { if (ran) return; ran = true; window.removeEventListener('popstate', on); fn(); };
+    const on = () => setTimeout(go, 0);
+    window.addEventListener('popstate', on);
+    setTimeout(go, 700); // nothing was open after all
+    closeTopOverlay();
+  }
+  // Asks again while the server says { pending }, and through a short gap in the connection (a phone that locked while
+  // the book was on its way, Lilin updating): the server carries on with the same job meanwhile.
+  async function askOn(ask, alive) {
+    for (let gaps = 0; ;) {
+      try {
+        const r = await ask();
+        if (!r?.pending || !alive()) return r;
+        gaps = 0;
+      } catch (e) {
+        // (a 502 with Lilin's own words is an answer: the download failed. One without is the way to Lilin being down.)
+        const cut = e?.offline || (isAway(e) && e.message === T('The server responded with {0}.', e.status));
+        if (!cut || ++gaps > 4 || !alive()) throw e;
+        await new Promise((ok) => setTimeout(ok, 1500 * gaps));
+      }
+    }
+  }
   const sourceLabel = (s) => T(s?.label || lib?.source?.label || 'the book source');
 
   // Long waits: a line that moves on as the seconds pass (and a clock after a while), so a slow source looks busy,
@@ -182,8 +217,10 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     statsAt = Date.now();
     api(`/api/reading/stats?kind=book&today=${localDay()}`).then((x) => { stats = x; if (active && tab === 'library' && !openSeriesKey) render(); }).catch(() => {});
   }
+  let loadAgain = false;
   async function load(force = false) {
-    if (loading) return loading;
+    // (asked for after a change while an older answer is still on its way: once more when that one is in)
+    if (loading) { if (force) loadAgain = true; return loading; }
     if (!force && lib && Date.now() - loadedAt < 30000) return null;
     loadStats(force);
     loading = (async () => {
@@ -195,6 +232,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         if (here.length) lib = { books: here.map((b) => ({ id: b.id, title: b.title, authors: b.authors || [], cover: b.cover, format: 'epub', progress: null })), reading: [], canUpload: false, saved: true };
       }
       finally { loading = null; }
+      if (loadAgain) { loadAgain = false; await load(true); return; }
       if (active) render();
     })();
     return loading;
@@ -205,29 +243,30 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     if (active) render();
     const want = readLang;
     try { const d = await api(`/api/books/catalogue?${lq()}`); if (want === readLang) { cat.home = d; cat.at = Date.now(); } }
-    catch (e) { cat.err = e.message; }
+    catch (e) { if (want === readLang) cat.err = e.message; }
     finally { cat.busy = false; if (active) render(); }
   }
   async function runSearch(q) {
     q = q.trim();
     if (q === query && (results || searching)) return;
+    const mine = ++searchNo;
     query = q; results = null; searchErr = null;
     if (!q) { searching = false; render(); return; }
     searching = true; searchSince = Date.now(); render();
-    try { const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(q)}&${lq()}`); if (query === q) results = r; }
-    catch (e) { if (query === q) searchErr = e.message; }
-    finally { if (query === q) { searching = false; if (active) render(); } }
+    try { const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(q)}&${lq()}`); if (mine === searchNo) results = r; }
+    catch (e) { if (mine === searchNo) searchErr = e.message; }
+    finally { if (mine === searchNo) { searching = false; if (active) render(); } }
   }
   async function moreResults() {
     if (!results?.more || searching) return;
-    const q = query, page = results.page + 1;
+    const q = query, page = results.page + 1, mine = searchNo;
     searching = true; render();
     try {
       // a corrected search ("white nightse" → "white nights") goes on with what it searched for
       const r = await api(`/api/books/catalogue/search?q=${encodeURIComponent(results.corrected?.query || q)}&page=${page}&${lq()}`);
-      if (query === q) { const seen = new Set(results.items.map((c) => c.id)); results = { ...r, corrected: results.corrected, items: [...results.items, ...r.items.filter((c) => !seen.has(c.id))] }; }
-    } catch (e) { toast(e.message); }
-    finally { searching = false; if (active) render(); }
+      if (mine === searchNo) { const seen = new Set(results.items.map((c) => c.id)); results = { ...r, corrected: results.corrected, items: [...results.items, ...r.items.filter((c) => !seen.has(c.id))] }; }
+    } catch (e) { if (mine === searchNo) toast(e.message); }
+    finally { if (mine === searchNo) { searching = false; if (active) render(); } }
   }
 
   // ---------- dropped files ----------
@@ -307,7 +346,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function openSeriesView(key) {
     const y = window.scrollY;
     openSeriesKey = key;
-    pushOverlay(() => { if (openSeriesKey === key) { openSeriesKey = null; render(); requestAnimationFrame(() => window.scrollTo({ top: y })); } });
+    pushOverlay(() => { if (openSeriesKey === key) { openSeriesKey = null; render(); if (tab === 'library') requestAnimationFrame(() => window.scrollTo({ top: y })); } });
     render();
     window.scrollTo({ top: 0 });
   }
@@ -325,14 +364,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     });
     // Right-click, or press and hold on a phone: the book's menu (Read, not finished, reset, download, remove).
     t.setAttribute('aria-haspopup', 'menu');
-    t.addEventListener('contextmenu', (e) => { e.preventDefault(); bookMenu(b); });
-    let hold = null;
+    let hold = null, held = false;
+    t.addEventListener('contextmenu', (e) => { e.preventDefault(); clearTimeout(hold); if (e.pointerType !== 'mouse') t.heldAt = Date.now(); held = true; bookMenu(b); }); // (Android sends this for a long press too)
     t.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') return;
       const x = e.clientX, y = e.clientY;
-      clearTimeout(hold);
-      hold = setTimeout(() => { t.heldAt = Date.now(); navigator.vibrate?.(10); bookMenu(b); }, 550);
-      const stop = (ev) => { if (ev.type !== 'pointermove' || Math.hypot(ev.clientX - x, ev.clientY - y) > 10) { clearTimeout(hold); t.removeEventListener('pointermove', stop); } };
+      clearTimeout(hold); held = false;
+      hold = setTimeout(() => { held = true; t.heldAt = Date.now(); navigator.vibrate?.(10); bookMenu(b); }, 550);
+      const stop = (ev) => { if (ev.type !== 'pointermove' || Math.hypot(ev.clientX - x, ev.clientY - y) > 10) { clearTimeout(hold); t.removeEventListener('pointermove', stop); if (held) t.heldAt = Date.now(); } }; // letting go isn't a tap, however long it was held
       t.addEventListener('pointermove', stop);
       t.addEventListener('pointerup', stop, { once: true });
       t.addEventListener('pointercancel', stop, { once: true });
@@ -340,14 +379,19 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     return t;
   }
   // A library book's menu: the same things its page offers, without opening it.
+  // It's a screen of its own for Back, like the book's page: Back closes the menu, not the tab under it.
+  let menuOpen = false;
   function bookMenu(b) {
+    if (menuOpen) return;
+    menuOpen = true;
     const p = b.progress;
     const prev = document.activeElement;
-    const close = () => { document.removeEventListener('keydown', onKey, true); wrap.classList.add('is-closing'); setTimeout(() => wrap.remove(), 160); prev?.focus?.(); };
-    const act = (fn) => () => { close(); fn(); };
+    const shut = () => { menuOpen = false; document.removeEventListener('keydown', onKey, true); wrap.classList.add('is-closing'); setTimeout(() => wrap.remove(), 160); prev?.focus?.({ preventScroll: true }); };
+    const close = () => closeTopOverlay();
+    const act = (fn) => () => closeThen(fn);
     const ro = readOnly();
     const items = ro ? [[svg('info'), T('About this book'), act(() => openBook(b))]] : [
-      b.format !== 'pdf' && !b.broken && !gone(b) ? [svg('book'), p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'), act(() => openReader(b))] : null,
+      b.format !== 'pdf' && !b.broken && !gone(b) ? [svg('book'), p && p.percent >= 1 && (!p.done || readingAgain(p)) ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'), act(() => openReader(b))] : null,
       [svg('info'), T('About this book'), act(() => openBook(b))],
       p?.done ? [svg('undo'), T('Mark as not finished'), act(() => unfinish(b, false))] : null,
       p && (p.percent > 0 || p.done) ? [svg('restart'), T('Reset progress'), act(() => unfinish(b, true))] : null,
@@ -367,6 +411,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         h('div', { class: 'bk-ask-item' }, cover(b, 'bk-cover bk-cover-sm bk-ask-cover'), h('div', { class: 'bk-ask-item-txt' }, h('b', {}, b.title), b.authors?.[0] ? h('span', {}, b.authors[0]) : null)),
         h('div', { class: 'bk-menu-list' }, items.map(([ico, label, run, cls]) => h('button', { type: 'button', role: 'menuitem', class: cls || null, onclick: run }, ico, label)))));
     document.body.append(wrap);
+    pushOverlay(shut);
     document.addEventListener('keydown', onKey, true);
     requestAnimationFrame(() => wrap.querySelector('button')?.focus());
   }
@@ -450,8 +495,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     }
     if (!filter) { const rc = readingCard(); if (rc) top.push(rc); }
     if (top.length) kids.push(h('div', { class: 'bk-lib-top' }, top));
-    const q = filter.trim().toLowerCase();
-    let list = lib.books.filter((b) => !q || b.title.toLowerCase().includes(q) || authorLine(b).toLowerCase().includes(q) || (b.series || '').toLowerCase().includes(q));
+    let list = lib.books.filter((b) => matchesFilter(b, filter));
     // Shelves: reading, not started, finished (only the ones with books on them, and only when there's a choice).
     const stateOf = (b) => (b.progress?.done ? 'done' : b.progress?.percent >= 1 ? 'reading' : 'unread');
     const counts = { all: list.length, reading: 0, unread: 0, done: 0, here: 0 };
@@ -549,8 +593,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       save(`lilin-highlights-${localDay()}.md`, out.join('\n'), 'text/markdown');
     };
     const exportAnki = () => {
-      const cell = (t) => String(t || '').replace(/[\t\r]+/g, ' ').replace(/\n/g, '<br>');
-      const rows = shown().map((q) => [cell(q.text), cell(`${q.title}${q.note ? `<br><br>${q.note}` : ''}`), `lilin ${String(q.title).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '')}`].join('\t'));
+      const cell = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\t\r]+/g, ' ').replace(/\n/g, '<br>');
+      const rows = shown().map((q) => [cell(q.text), cell(`${q.title}${q.note ? `\n\n${q.note}` : ''}`), `lilin ${String(q.title).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '')}`].join('\t'));
       save(`lilin-highlights-anki-${localDay()}.txt`, ['#separator:tab', '#html:true', '#tags column:3', ...rows].join('\n'), 'text/plain');
     };
     const s = openSheet(() => {
@@ -574,7 +618,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       if (!items.length) return [top, h('div', { class: 'bk-pad' }, tools, h('p', { class: 'bk-note' }, T('No highlights in that colour here.')))];
       return [top, h('div', { class: 'bk-pad' }, tools, [...groups(items)].map(([id, b]) => h('section', { class: 'bk-q-book' },
         h('div', { class: 'bk-q-book-head' }, cover({ id, title: b.title, cover: b.cover, authors: [] }, 'bk-cover bk-cover-sm'), h('b', {}, b.title), h('span', { class: 'bk-count' }, String(b.items.length))),
-        h('ol', { class: 'bk-quotes' }, b.items.map((q) => h('li', {}, h('button', { type: 'button', class: `bk-q bk-q-${q.color}`, onclick: () => { closeTopOverlay(); openReader({ id, title: b.title, authors: [], format: 'epub' }, { chapter: q.chapter, mark: q.id }); } },
+        h('ol', { class: 'bk-quotes' }, b.items.map((q) => h('li', {}, h('button', { type: 'button', class: `bk-q bk-q-${q.color}`, onclick: () => closeThen(() => openReader({ id, title: b.title, authors: [], format: 'epub' }, { chapter: q.chapter, mark: q.id })) },
           h('q', {}, q.text.length > 400 ? `${q.text.slice(0, 400)}…` : q.text),
           q.note ? h('span', { class: 'bk-q-note' }, q.note) : null,
           h('span', { class: 'bk-q-where' }, [fmtDate(q.at), q.shared ? T('Friends can see the note') : null].filter(Boolean).join(' · ')))))))))];
@@ -634,6 +678,13 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     shelf.sync(api, { open: reader?.bookId ?? null, me: me() }).then((n) => { if (n && active && !reader) load(true); });
   };
   window.addEventListener('online', sendWaiting);
+  // The connection is back: a tab that says it's offline, or couldn't load, looks again by itself.
+  window.addEventListener('online', () => {
+    if (!active) return;
+    if (lib?.saved || libErr) { libErr = null; load(true); }
+    if (tab === 'discover' && cat.err) loadHome(true);
+    if (query && searchErr) { const q = query; query = ''; runSearch(q); }
+  });
   document.addEventListener('visibilitychange', sendWaiting);
   // Saves cut off when Lilin was closed go on by themselves the next time Books is open.
   let resumed = false;
@@ -661,16 +712,17 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // ---------- Discover ----------
 
   function discoverView() {
-    const input = h('input', { class: 'bk-filter', type: 'search', enterkeyhint: 'search', name: 'q', value: query, autocomplete: 'off', 'data-keep': 'search',
+    const input = h('input', { class: 'bk-filter', type: 'search', enterkeyhint: 'search', name: 'q', value: typed, autocomplete: 'off', 'data-keep': 'search',
       // phones: the long hint was cut off mid-word beside the language picker (ebi 12-16), so the short one there
       placeholder: matchMedia('(max-width: 599px)').matches ? T('Search books') : T('Search books, authors, series'), 'aria-label': T('Search books') });
     input.addEventListener('input', () => {
       clearTimeout(searchTimer);
-      const v = input.value.trim();
+      typed = input.value;
+      const v = typed.trim();
       if (!v) { runSearch(''); return; }
       if (v.length >= 2) searchTimer = setTimeout(() => runSearch(v), 600);
     });
-    const form = h('form', { class: 'bk-disc-form', role: 'search', onsubmit: (e) => { e.preventDefault(); clearTimeout(searchTimer); input.blur(); runSearch(input.value); } },
+    const form = h('form', { class: 'bk-disc-form', role: 'search', onsubmit: (e) => { e.preventDefault(); clearTimeout(searchTimer); typed = input.value; input.blur(); runSearch(typed); } },
       h('label', { class: 'bk-filter-wrap' }, svg('search'), input));
     // The reading language: Discover only shows books that exist in it, under their title in it.
     const langPick = h('label', { class: 'bk-lang', title: T('Reading language') }, svg('globe'),
@@ -875,7 +927,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const L = spec.items ? { ...spec, fixed: true, sort: null, items: [...spec.items], page: 1, more: false, busy: false, error: null }
       : { ...spec, sort: 'popular', items: [], page: 0, more: true, busy: false, error: null };
     list = L;
-    pushOverlay(() => { if (list === L) { list = null; listIO?.disconnect(); render(); requestAnimationFrame(() => window.scrollTo({ top: y })); } });
+    pushOverlay(() => { if (list === L) { list = null; listIO?.disconnect(); render(); if (tab === 'discover') requestAnimationFrame(() => window.scrollTo({ top: y })); } });
     render();
     window.scrollTo({ top: 0 });
     loadList();
@@ -925,17 +977,19 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   // `item` (optional): the thing it's about, shown as a small card (a cover, its name, a line under it).
   function askSure({ title, text = '', ok, danger = false, item = null }) {
     return new Promise((resolve) => {
-      let done = false;
+      let done = false, answer = false;
       const prev = document.activeElement;
-      const finish = (v) => {
+      // Back answers no and closes only this box (it used to close the page under it and leave the question up).
+      const shut = () => {
         if (done) return;
         done = true;
         document.removeEventListener('keydown', onKey, true);
         wrap.classList.add('is-closing');
         setTimeout(() => wrap.remove(), 160);
-        prev?.focus?.();
-        resolve(v);
+        prev?.focus?.({ preventScroll: true });
+        resolve(answer);
       };
+      const finish = (v) => { if (done) return; answer = v; closeTopOverlay(); setTimeout(shut, 700); };
       const onKey = (e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
         else if (e.key === 'Tab') { const b = [...wrap.querySelectorAll('button')]; const i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus(); }
@@ -950,6 +1004,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
           text ? h('p', { class: 'bk-ask-text' }, text) : null,
           h('div', { class: 'bk-ask-btns' }, no, yes)));
       document.body.append(wrap);
+      pushOverlay(shut);
       document.addEventListener('keydown', onKey, true);
       requestAnimationFrame(() => (danger ? no : yes).focus());
     });
@@ -1218,7 +1273,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
         isHere ? h('span', { class: 'bk-ch-cont' }, T('Continue here')) : isRead ? h('span', { class: 'bk-ch-read' }, svg('check'), T('Read')) : null,
         mins[i] && kind !== 'extra' ? h('span', {}, T('{0} min', mins[i])) : null,
       ].filter(Boolean);
-      const go = () => openReader(d, { chapter: c.chapter, frag: c.frag });
+      const go = () => (isHere ? openReader(d) : openReader(d, { chapter: c.chapter, frag: c.frag })); // "Continue here": your place, not the chapter's start
       if (hidden(i)) return null;
       if (kind === 'part') return h('li', { class: 'bk-ch-part' }, h('button', { type: 'button', onclick: go }, title));
       return h('li', {}, h('button', {
@@ -1259,7 +1314,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const kicker = seriesKicker(book);
       const read = gone(book) ? h('p', { class: 'bk-note' }, T('This book’s file isn’t on the server any more. Remove it from your library, or find it again in Discover.'))
         : book.broken ? h('p', { class: 'bk-note' }, T('Lilin couldn’t read this file. Download it to open it elsewhere.'))
-        : h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(book) }, book.format === 'pdf' ? T('Open') : p && p.percent >= 1 && !p.done ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'));
+        : h('button', { type: 'button', class: 'chip primary', onclick: () => openReader(book) }, book.format === 'pdf' ? T('Open') : p && p.percent >= 1 && (!p.done || readingAgain(p)) ? T('Continue · {0} %', Math.round(p.percent)) : p?.done ? T('Read again') : T('Read'));
       const ro = readOnly();
       const actions = ro ? h('div', { class: 'bk-row' }, read) : gone(book) ? h('div', { class: 'bk-row' }, read,
         h('button', { type: 'button', class: 'chip primary', onclick: () => del(book) }, svg('trash'), T('Remove from your library'))) : h('div', { class: 'bk-row' }, read,
@@ -1303,6 +1358,8 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     });
     s.bookId = b.id;
     s.book = () => d || b;
+    // Back from reading: your new place on the button, the line under it and the contents.
+    s.refresh = () => api(`/api/books/${b.id}`).then((x) => { d = x; b.progress = x.progress; err = null; s.render(); }).catch(() => {});
     api(`/api/books/${b.id}`).then((x) => { d = x; if (!readOnly()) shelf.follow(x); }).catch((e) => { err = e.message; }).finally(() => s.render());
     if (b.format !== 'pdf') {
       api(`/api/books/${b.id}/marks`).then((x) => { st.marks = x; s.render(); }).catch(() => {});
@@ -1339,14 +1396,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       busy = true; busySince = Date.now(); s.render();
       try {
         let r;
-        do r = await api('/api/books/catalogue/add', jsonPost({ id: c.id, lang: readLang, wait: 60 })); while (r?.pending && alive());
+        r = await askOn(() => api('/api/books/catalogue/add', jsonPost({ id: c.id, lang: readLang, wait: 60 })), alive);
         if (r?.pending) return; // closed while it was still coming
         c.inLibrary = r.book.id; if (d) d.inLibrary = r.book.id;
         markHave(c.id, r.book.id);
         load(true);
         if (!alive()) return;
         toast(T('Added {0} to the library', r.book.title));
-        if (thenRead) { closeTopOverlay(); setTimeout(() => openReader(r.book), 50); return; }
+        if (thenRead) { closeThen(() => openReader(r.book)); return; }
       } catch (e) { if (alive()) toast(e.message); }
       busy = false; s.render();
     };
@@ -1354,9 +1411,9 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const book = d ? { ...c, ...d, cover: c.cover || d.cover } : c;
       const kicker = seriesKicker(book);
       let actions;
-      if (book.inLibrary) actions = h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => { closeTopOverlay(); const own = lib?.books.find((b) => b.id === book.inLibrary); setTimeout(() => openReader(own || { id: book.inLibrary, title: book.title, authors: book.authors }), 50); } }, T('Read')), h('span', { class: 'bk-note' }, svg('check'), T('In your library')));
+      if (book.inLibrary) actions = h('div', { class: 'bk-row' }, h('button', { type: 'button', class: 'chip primary', onclick: () => closeThen(() => openReader(lib?.books.find((b) => b.id === book.inLibrary) || { id: book.inLibrary, title: book.title, authors: book.authors })) }, T('Read')), h('span', { class: 'bk-note' }, svg('check'), T('In your library')));
       else if (copy === undefined) actions = h('p', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.copy(sourceLabel(source)), lookSince));
-      else if (copy && lib?.canUpload) actions = h('div', {},
+      else if (copy && lib?.canUpload !== false) actions = h('div', {},
         h('div', { class: 'bk-row' },
           h('button', { type: 'button', class: 'chip primary', disabled: busy, onclick: () => add(true) }, busy ? T('Getting the book…') : T('Read now')),
           h('button', { type: 'button', class: 'chip', disabled: busy, onclick: () => add(false) }, svg('plus'), T('Add to library'))),
@@ -1389,7 +1446,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     const lookCopy = async () => {
       try {
         let x;
-        do x = await api(`/api/books/catalogue/copy?id=${encodeURIComponent(c.id)}&${lq()}&wait=60`); while (x?.pending && alive());
+        x = await askOn(() => api(`/api/books/catalogue/copy?id=${encodeURIComponent(c.id)}&${lq()}&wait=60`), alive);
         if (!alive()) return;
         copy = x.copy; source = x.source;
       } catch (e) { if (!alive()) return; copy = null; copyErr = e.message; }
@@ -1429,16 +1486,21 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     // r stays the same object if an EPUB guess turns out to be a PDF (the reader hands over to the PDF viewer).
     let inner = null;
     const r = { bookId: book.id, close: () => inner.close() };
-    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, onClose: () => closeReaderNow(el), onPdf: (info) => { inner = pdfReader(el, info); } });
+    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
     reader = r;
     pushOverlay(() => { if (reader === r) r.close(); });
   }
-  function closeReaderNow(el) {
+  // sent: the last save of your place. The library and the book's page ask for theirs once it's in (at most 2.5 s), or
+  // they'd show the place from before it.
+  function closeReaderNow(el, sent = null) {
     const id = reader?.bookId;
     el.remove(); reader = null;
-    if (id && !readOnly()) shelf.freshen(id, api);
     if (!sheet) document.documentElement.classList.remove('bk-lock');
-    load(true);
+    Promise.race([sent, new Promise((ok) => setTimeout(ok, sent ? 2500 : 0))]).catch(() => {}).then(() => {
+      if (id && !readOnly()) shelf.freshen(id, api);
+      if (sheet && sheet.bookId === id && !reader) sheet.refresh?.();
+      load(true);
+    });
   }
 
   // PDFs: the browser's own viewer (and a button to open it full size, which phones handle better).
@@ -1459,7 +1521,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
   function reopen() {
     let o = null;
     try { o = JSON.parse(sessionStorage.getItem('lilin:books:open')); } catch {}
-    if (o?.id && !reader) openReader({ id: o.id, title: '', authors: [] }, { chapter: o.chapter, pos: o.pos, offset: o.offset });
+    if (o?.id && !reader) openReader({ id: o.id, title: '', authors: [] }, { chapter: o.chapter, pos: o.pos, offset: o.offset, reopened: true });
   }
 
   // You → Offline downloads: the books saved on this device, beside the videos.

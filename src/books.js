@@ -21,7 +21,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { database, listUsers } from './accounts.js';
 import { booksConfig } from './books-config.js';
-import { activeSource, classicsSource, metadataSource, sniffFormat, typesetSources } from './book-sources.js';
+import { activeSource, classicsSource, isLooseEpub, metadataSource, sniffFormat, typesetSources } from './book-sources.js';
 import * as catalogue from './book-catalogue.js';
 import { checkMeta, checkPdf, copyQuality, epubParts, epubText, textLanguage, wordCount } from './book-check.js';
 import { betterCover, findCover } from './book-art.js';
@@ -934,7 +934,8 @@ export async function upload(req, user, name) {
     const head = Buffer.alloc(Math.min(size, 8192));
     const fd = await fsp.open(tmp, 'r');
     try { await fd.read(head, 0, head.length, 0); } finally { await fd.close(); }
-    const format = sniffFormat(head);
+    let format = sniffFormat(head);
+    if (format === 'zip' && ext === '.epub' && isLooseEpub(await fsp.readFile(tmp))) format = 'epub';
     if (format !== ext.slice(1)) throw fail(415, (format === 'epub' || format === 'pdf') ? `That file is really a ${format.toUpperCase()}: rename it and try again.` : 'That file isn’t an EPUB, PDF or text file.');
     // A file someone already has in their library: the same book on this person's shelf, not a second copy.
     const twin = await sameFile(path.relative(booksConfig().dir, tmp), size);
@@ -1082,7 +1083,7 @@ function metaWords(meta) {
 const PEEK = fileURLToPath(new URL('../tools/pdf-peek.py', import.meta.url));
 export async function fileMeta(buf) {
   try {
-    const kind = sniffFormat(buf.subarray(0, 8192));
+    const kind = isLooseEpub(buf) ? 'epub' : sniffFormat(buf.subarray(0, 8192));
     if (kind === 'epub') {
       const e = parseEpub(buf);
       const parts = epubParts(e);
@@ -1253,7 +1254,10 @@ export async function findCopy(id, lang) {
         if (catalogue.rankCopies([...pool.values()], book)[0]?.k < 10) break;
       }
       // The source didn't answer at all: say so, and don't remember "no copy" for a book it may well have.
-      if (!answered && !copy) throw fail(503, `The book source didn’t answer${lastErr?.message ? ` (${lastErr.message})` : ''}. Try again in a minute.`);
+      if (!answered && !copy) {
+        console.warn(`[books] ${src.name} didn't answer for "${book.title}": ${lastErr?.message || 'no reason given'}`);
+        throw fail(503, 'The book source isn’t answering. Try again in a bit.');
+      }
       const usable = [...pool.values()].filter((x) => !refused(src.name, x.id));
       const ranked = catalogue.rankCopies(usable, book, await catalogue.isbnVerdicts(usable, book).catch(() => null))
         .map((x, i) => ({ ...x, i, poor: poor(src.name, x.r.id) })).sort((a, b) => a.poor - b.poor || a.i - b.i);

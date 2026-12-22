@@ -266,3 +266,18 @@ and can scroll instead (Aa → Reading). Around the text:
     device read on meanwhile, whichever was read last wins.
   - Changing a file in `BOOK_FILES` or `KEPT_FILES` (`sw.js`) needs a new `OFFLINE_CACHE` number, or devices keep the old
     offline reader.
+
+## Searching the catalogue
+
+- Brackets, wildcards and capital AND/OR/NOT are left out of what Open Library is asked, and a search of only small
+  words ("the", on the way to a title) finds nothing instead of showing its error.
+- A writer's name typed on its own lists what they wrote before books about them, whatever alphabet Open Library files
+  them under (`writtenBy`, `missedWriter` in `src/book-catalogue.js`).
+- When hardly anyone reads anything a search found, a misspelt word is put right from the titles and writers Discover
+  has on its shelves (`respell`), and the page says "Showing results for …". What the typed words found stays below.
+
+## Places and Back
+
+- A book opened at a highlight keeps your place until you turn a page there, with "Back to where you were".
+- While a chapter is on its way there's no place in it to save, and more taps wait for it.
+- Menus and questions in the Books tab are overlays: Back closes them first.

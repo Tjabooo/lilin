@@ -366,13 +366,19 @@ export function chapterHtml(xhtml) {
 
 // ---------- plain text ----------
 
-// Bytes → text: UTF-8 unless that leaves replacement characters all over, then Latin-1 (old Gutenberg files).
+// Bytes → text: UTF-8 unless that leaves replacement characters all over, then Windows-1252 (old Gutenberg files,
+// Notepad's: Latin-1 with curly quotes and dashes in it). A UTF-16 file says so in its first two bytes.
 export function decodeText(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
+  if (buf[0] === 0xfe && buf[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
   const utf = buf.toString('utf8').replace(/^﻿/, '');
   const bad = (utf.match(/�/g) || []).length;
-  return bad > 3 && bad > utf.length / 2000 ? buf.toString('latin1') : utf;
+  return bad > 3 && bad > utf.length / 2000 ? new TextDecoder('windows-1252').decode(buf) : utf;
 }
 const HEADING = /^[ \t]*((?:chapter|book|part|volume|letter|act|canto|stave|section)[ \t]+(?:[0-9]+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|the\s+\w+|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last)\b[^\n]{0,90})$/gim;
+// "Kapitel 3", "KAPITEL TVÅ", "Del II", "Första kapitlet"
+const HEADING_SV = /^[ \t]*((?:kapitel|del|bok)[ \t]+(?:[0-9]+|[ivxlcdm]+|ett|två|tre|fyra|fem|sex|sju|åtta|nio|tio|elva|tolv)(?![\p{L}\p{N}])[^\n]{0,90}|(?:första|andra|tredje|fjärde|femte|sjätte|sjunde|åttonde|nionde|tionde|elfte|tolfte|sista)[ \t]+kapitlet[^\n]{0,90})$/gimu;
+const isHeading = (line) => new RegExp(HEADING.source, 'im').test(line) || new RegExp(HEADING_SV.source, 'imu').test(line);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // A .txt book: its Gutenberg header read for title and author, the licence boilerplate cut off, chapters found.
@@ -390,7 +396,7 @@ export function parseText(buf) {
   // Cut at heading lines that stand alone (a blank line before them); then fold tiny pieces (a contents list of
   // "CHAPTER I." lines) into the next one.
   const cuts = [0];
-  for (const m of text.matchAll(HEADING)) {
+  for (const m of [...text.matchAll(HEADING), ...text.matchAll(HEADING_SV)].sort((a, b) => a.index - b.index)) {
     if (m.index > 0 && /\n[ \t]*\n[ \t]*$/.test(text.slice(Math.max(0, m.index - 8), m.index)) && m.index > cuts.at(-1)) cuts.push(m.index);
   }
   let parts = cuts.map((c, i) => text.slice(c, cuts[i + 1] ?? text.length)).filter((s) => s.trim());
@@ -412,7 +418,7 @@ export function parseText(buf) {
   }
   const chapters = parts.map((p, i) => {
     const firstLine = p.trim().split('\n')[0].trim();
-    const heading = new RegExp(HEADING.source, 'im').test(firstLine) ? firstLine.replace(/[\s.:\])]+$/, '') : null; // "Chapter I.]" (end of a picture caption) → "Chapter I"
+    const heading = isHeading(firstLine) ? firstLine.replace(/[\s.:\])]+$/, '') : null; // "Chapter I.]" (end of a picture caption) → "Chapter I"
     return { title: heading, size: p.length, text: p, n: i };
   });
   return { title, authors: author ? author.split(/\s+and\s+|;\s*/).map((s) => s.trim()).filter(Boolean) : [], chapters };
@@ -424,7 +430,7 @@ export function textChapterHtml(raw) {
   return paras.map((p, i) => {
     const lines = p.split('\n').map((l) => l.trim()).filter(Boolean);
     if (!lines.length) return '';
-    if (i === 0 && lines.length <= 3 && new RegExp(HEADING.source, 'im').test(lines[0])) return `<h2>${lines.map(esc).join('<br>')}</h2>`;
+    if (i === 0 && lines.length <= 3 && isHeading(lines[0])) return `<h2>${lines.map(esc).join('<br>')}</h2>`;
     // Verse and letters keep their lines (short lines throughout); prose is re-flowed.
     const verse = lines.length > 1 && lines.every((l) => l.length < 50);
     return `<p>${verse ? lines.map(esc).join('<br>') : esc(lines.join(' '))}</p>`;

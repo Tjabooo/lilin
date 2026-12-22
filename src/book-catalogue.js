@@ -123,7 +123,8 @@ async function olRequest(url, timeout, low) {
     if (probe && r.status >= 500) { trip(`still ${r.status}`); throw fail(502, `Open Library answered ${r.status}.`); }
     if (probe && Date.now() >= olDown.until) Object.assign(olDown, { until: 0, wait: 0, why: null });
     if (r.status === 404) throw fail(404, 'Open Library doesn’t have that book.');
-    if (!r.ok) throw Object.assign(fail(502, `Open Library answered ${r.status}.`), { retry: r.status >= 500 && r.status !== 503 });
+    if (r.status === 422) throw fail(422, 'Open Library can’t search for that.'); // only small words ("the"), or stray search signs
+    if (!r.ok) throw Object.assign(fail(502, r.status >= 500 ? 'Open Library isn’t answering. Try again in a bit.' : `Open Library answered ${r.status}.`), { retry: r.status >= 500 && r.status !== 503 });
     try { return await r.json(); } catch { throw fail(502, 'Open Library sent something that isn’t a book list.'); }
   } finally {
     if (probe) olDown.probing = false;
@@ -200,17 +201,32 @@ export function titleCase(t) {
 // Words for matching: lower case, no accents or punctuation.
 export const norm = (s) => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+// Is this hit by the writer typed ("jk rowling" is "J. K. Rowling", "dostoevsky" is "Фёдор Достоевский" too)?
+export function writtenBy(d, q) {
+  const whole = norm(q), flat = whole.replace(/ /g, '');
+  if (flat.length < 4) return false;
+  const words = whole.split(' ');
+  return [...(d.author_name || []), ...(d.author_alternative_name || [])].some((a) => {
+    const name = norm(a), has = ` ${name} `;
+    return words.every((w) => has.includes(` ${w} `)) || name.replace(/ /g, '') === flat;
+  });
+}
+
 // Search hits in the order people expect: the books they mean (title or author has every word), the ones people
 // actually read before obscure ones, books with a cover before books without. Open Library's own order still counts.
 export function rankHits(docs, q) {
   const words = norm(q).split(' ').filter(Boolean);
   const whole = norm(q);
+  // A writer's name typed on its own ("jk rowling", "dostoevsky"): the books they wrote, then the ones about them
+  // (three biographies called "J.K. Rowling" came before Harry Potter).
+  const byThem = docs.filter((d) => writtenBy(d, q)).length >= 3;
   return docs.map((d, i) => {
     // The work's own title and the edition the search matched: Camus's work is "L'étranger", its English edition
     // "The Stranger" (ebi 12-16: it came 11th under four obscure "The Stranger"s).
     const titles = [d.title, d.editions?.docs?.[0]?.title].map(norm).filter(Boolean);
     const all = `${titles.join(' ')} ${norm((d.author_name || []).join(' '))}`;
-    const tier = titles.includes(whole) ? 0 : titles.some((t) => words.every((w) => t.includes(w))) ? 1 : words.every((w) => all.includes(w)) ? 1.3 : 2.5;
+    const theirs = byThem && writtenBy(d, q);
+    const tier = titles.includes(whole) && (theirs || !byThem) ? 0 : theirs ? 0.6 : byThem ? 2.5 : titles.some((t) => words.every((w) => t.includes(w))) ? 1 : words.every((w) => all.includes(w)) ? 1.3 : 2.5;
     const pop = Math.log10(1 + (Number(d.readinglog_count) || 0) + 2 * (Number(d.ratings_count) || 0));
     return { d, s: pop - tier * 1.6 - i * 0.06 + (d.cover_i > 0 ? 0.6 : -1.5) };
   }).sort((a, b) => b.s - a.s).map((x) => x.d);
@@ -401,22 +417,114 @@ export function seriesInOrder(items, q) {
   return out;
 }
 
+// Words Open Library's search leaves out: with nothing else in it, it answers an error. People get there by pausing
+// after "The" on the way to a title.
+const UNSEARCHABLE = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'with']);
+// What Open Library is asked for: no brackets or wildcards (one half of a pair finds nothing), no AND/OR/NOT in
+// capitals (they're commands there). '' when there's nothing to search for.
+export function askable(q) {
+  const s = String(q || '').replace(/[()[\]{}^~*\\]+/g, ' ').replace(/\b(?:AND|OR|NOT)\b/g, (w) => w.toLowerCase()).replace(/\s+/g, ' ').trim();
+  const words = norm(s).split(' ').filter(Boolean);
+  return words.length && words.some((w) => !UNSEARCHABLE.has(w)) ? s : '';
+}
+const SEARCH_FIELDS = `${FIELDS},author_alternative_name`;
+const EDITION_FIELDS = 'editions,editions.title,editions.language,editions.cover_i';
+// A writer whose name was typed, but whose best known books Open Library left out of the answer (searching
+// "dostoevsky" finds books about him; Crime and Punishment is filed under "Фёдор Достоевский"): their key.
+function missedWriter(docs, q) {
+  const n = new Map();
+  for (const d of docs) if (writtenBy(d, q)) {
+    if ((Number(d.readinglog_count) || 0) >= 500) return null;
+    const k = d.author_key?.[0];
+    if (/^OL\d{1,12}A$/.test(k || '')) n.set(k, (n.get(k) || 0) + 1);
+  }
+  const best = [...n].sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= 2 ? best[0] : null;
+}
+
 // Search: Open Library's matches, then ranked so the well-known books come first.
 export function search(q, page = 1, lang = 'any') {
   const query = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  if (!query) return Promise.resolve({ query, page: 1, items: [], more: false });
+  const nothing = { query, page: 1, items: [], more: false };
+  const ask = askable(query);
+  if (!ask) return Promise.resolve(nothing);
   const pg = Math.max(1, Math.min(20, Number(page) || 1));
   return cached(`search|${query.toLowerCase()}|${pg}|${lang}`, HOUR, async () => {
     // Any language: still ask for the matched edition, so a translated classic matches (and shows) the title searched.
-    const d = await searchDocs({ q: query, limit: 40, page: pg, ...(lang === 'any' ? { fields: `${FIELDS},editions,editions.title,editions.language,editions.cover_i` } : {}) }, lang);
-    return { query, page: pg, items: seriesInOrder(cards(rankHits(d.docs || [], query)), query), more: (d.numFound || 0) > pg * 40 };
+    const fields = { fields: `${SEARCH_FIELDS},${EDITION_FIELDS}` };
+    const d = await searchDocs({ q: ask, limit: 40, page: pg, ...fields }, lang);
+    let docs = d.docs || [];
+    const writer = pg === 1 ? missedWriter(docs, query) : null;
+    if (writer) {
+      const own = await searchDocs({ q: `author_key:${writer}`, sort: 'readinglog', limit: 20, ...fields }, lang).catch(() => null);
+      const seen = new Set((own?.docs || []).map((x) => x.key));
+      docs = [...(own?.docs || []), ...docs.filter((x) => !seen.has(x.key))];
+    }
+    return { query, page: pg, items: seriesInOrder(cards(rankHits(docs, query)), query), more: (d.numFound || 0) > pg * 40 };
   }).catch(async (e) => {
+    if (e?.status === 422) return nothing;
     // Open Library down and nothing kept for this search: Google Books' catalogue stands in (with GOOGLE_BOOKS_KEY).
     const g = await googleSearch(query, pg, lang).catch(() => null);
     if (g) return g;
     throw e;
   });
 }
+
+// A misspelt word ("frankenstien", "predjudice") put right from the titles and writers people read: the ones Discover
+// has on its shelves, and a short list of names that are hard to spell. Open Library finds something for most typos
+// (self-published books carry the same ones), so a search is only second-guessed when hardly anyone reads what it found.
+const HARD_NAMES = ('frankenstein prejudice sherlock holmes dostoevsky tolstoy nietzsche hemingway fitzgerald shakespeare shakespearean steinbeck salinger '
+  + 'vonnegut bradbury kafka camus proust nabokov bulgakov chekhov pushkin solzhenitsyn murakami ishiguro garcia marquez borges bronte austen dickens '
+  + 'thoreau hawthorne melville faulkner tolkien rowling riordan sanderson rothfuss martin gaiman pratchett asimov heinlein lovecraft orwell huxley '
+  + 'atwood morrison angelou plath woolf christie highsmith larsson backman lindgren strindberg lagerlof mankell nesbo knausgaard hosseini coelho '
+  + 'alchemist mockingbird catcher wuthering gatsby karenina karamazov odyssey iliad aeneid metamorphosis persuasion sensibility silmarillion hobbit '
+  + 'azkaban philosopher sorcerer deathly hallows hunger mockingjay divergent twilight neuromancer dracula leviathan slaughterhouse handmaid '
+  + 'siddhartha meditations machiavelli aurelius').split(' ');
+let spellAt = 0, spell = new Set(HARD_NAMES);
+function spellingWords() {
+  if (Date.now() - spellAt < 30 * MIN) return spell;
+  spellAt = Date.now();
+  const out = new Set(HARD_NAMES);
+  for (const [k, v] of cache) {
+    if (!/^(?:home|genre|most-read|trending)\|/.test(k) || !v.data) continue;
+    const walk = (x) => {
+      if (Array.isArray(x)) x.forEach(walk);
+      else if (x && typeof x === 'object') { if (x.title && Array.isArray(x.authors)) for (const w of norm(`${x.title} ${x.authors.join(' ')}`).split(' ')) { if (w.length >= 5) out.add(w); } else Object.values(x).forEach(walk); }
+    };
+    walk(v.data);
+  }
+  return spell = out;
+}
+// How many letters apart: added, missing, wrong or two swapped (more than max: max + 1).
+export function lettersApart(a, b, max = 2) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let two = [], one = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(one[j] + 1, row[j - 1] + 1, one[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], two[j - 2] + 1);
+    }
+    two = one; one = row;
+  }
+  return Math.min(one[b.length], max + 1);
+}
+// "frankenstien" → "frankenstein"; null when every word is fine or nothing is close. Real words stay as they are.
+export function respell(q, words = spellingWords()) {
+  let changed = false;
+  const out = norm(q).split(' ').map((w) => {
+    if (w.length < 5 || words.has(w) || /\d/.test(w) || englishWord(w)) return w;
+    const max = w.length >= 8 ? 2 : 1;
+    let best = null, d = max + 1;
+    for (const x of words) { if (x[0] !== w[0]) continue; const k = lettersApart(w, x, max); if (k < d) { d = k; best = x; } }
+    if (!best) return w;
+    changed = true;
+    return best;
+  }).join(' ');
+  return changed ? out : null;
+}
+// Hardly anyone reads anything it found.
+export const thinResults = (items) => Math.max(0, ...(items || []).slice(0, 10).map((c) => c.readers || 0)) < 150;
 
 // ---------- Google Books, when Open Library is down ----------
 // Its books carry ids "gb-<volume id>": details() and the copy search (books.js) take them like a work id.

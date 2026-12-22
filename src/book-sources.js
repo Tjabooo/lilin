@@ -115,10 +115,15 @@ export function sniffFormat(buf) {
   if (!buf || buf.length < 4) return null;
   if (buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04) return buf.subarray(0, 200).includes('application/epub+zip') ? 'epub' : 'zip';
   if (buf.subarray(0, 1024).includes('%PDF-')) return 'pdf';
+  if ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff)) return 'txt'; // UTF-16 text (Notepad's "Unicode")
   const head = buf.subarray(0, 8192);
   if (head.includes(0)) return null; // binary
   return 'txt';
 }
+
+// An EPUB zipped by hand doesn't start with its mimetype, so its first bytes only say "zip": the file list inside every
+// EPUB has META-INF/container.xml. buf: the whole file.
+export const isLooseEpub = (buf) => sniffFormat(buf) === 'zip' && buf.includes('META-INF/container.xml');
 
 // Downloads a book's file with a size cap; the format comes from the bytes, not the URL.
 const STALL_MS = 40000;
@@ -150,7 +155,7 @@ export async function fetchBookFile(book, { maxBytes = 100 * 1024 * 1024, header
     } catch (e) { if (e.status) throw e; throw fail(502, 'The book’s file stopped downloading. Try again in a bit.'); }
   } finally { clearTimeout(stall); clearTimeout(total); }
   const body = Buffer.concat(chunks);
-  const format = sniffFormat(body);
+  const format = isLooseEpub(body) ? 'epub' : sniffFormat(body);
   if (!FORMATS.includes(format)) throw fail(502, 'The book source sent a file that isn’t an EPUB, PDF or text.');
   const base = [book.authors[0], book.title].filter(Boolean).join(' - ');
   return { book, format, filename: `${base || 'Book'}.${format}`, body };

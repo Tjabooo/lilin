@@ -81,6 +81,7 @@ import * as reading from './reading.js'; // reading: highlights, word lookup, re
 import * as mangaDiscover from './manga-discover.js'; // read: the front page (Asura + AniList charts)
 import * as mangaEpub from './manga-epub.js'; // read: chapters as an EPUB for an e-reader
 import * as books from './books.js'; // books: the Books tab (watched folder, uploads, Discover, the reader)
+import { respell, thinResults } from './book-catalogue.js'; // a misspelt search put right
 import { createAndroidTv, isAndroidPath } from './android-tv.js';
 import { createTvVersion } from './tv-version.js';
 import { innerPath as tvGatewayPath, gatewayAllows as tvGatewayAllows, createPairLimit } from './tv-gateway.js';
@@ -7343,10 +7344,16 @@ async function handleApi(req, res, url) {
           let found = await books.catalogueSearch(sp.get('q'), sp.get('page'), sp.get('lang'), user);
           const q = String(sp.get('q') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
           // Nothing for a typo ("white nightse"): the same search with the word fixed (search-forgive.js), said on the page.
-          if (q && !(Number(sp.get('page')) > 1) && !found?.items?.length && searchIndexMode() !== 'off') {
-            const fix = ruleVariants(q).find((v) => v.why !== 'spaces');
-            const again = fix && await books.catalogueSearch(fix.text, 1, sp.get('lang'), user).catch(() => null);
-            if (again?.items?.length) found = { ...again, corrected: { query: fix.text, from: q } };
+          // Or only books nobody reads ("frankenstien" finds four self-published ones): a name spelt right from the
+          // catalogue, when that finds something people do read; what was typed finds stays below it.
+          if (q && !(Number(sp.get('page')) > 1) && found?.via !== 'google' && thinResults(found?.items)) {
+            const none = !found?.items?.length;
+            const fix = respell(q) || (none && searchIndexMode() !== 'off' ? ruleVariants(q).find((v) => v.why !== 'spaces')?.text : null);
+            const again = fix && await books.catalogueSearch(fix, 1, sp.get('lang'), user).catch(() => null);
+            if (again?.items?.length && (none || !thinResults(again.items))) {
+              const seen = new Set(again.items.map((c) => c.id));
+              found = { ...again, items: [...again.items, ...(found?.items || []).filter((c) => !seen.has(c.id))], corrected: { query: fix, from: q } };
+            }
           }
           if (q && !(Number(sp.get('page')) > 1)) noteSearch(req, user, 'books', q, { results: Number.isFinite(found?.total) ? found.total : found?.items?.length ?? 0 });
           return sendJson(res, 200, found);

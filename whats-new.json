@@ -32,7 +32,17 @@
     {
       "kind": "fix",
       "title": "Your page is always remembered",
-      "text": "Closing a book on a bad connection could open it a few pages back next time. Your page is now saved on the device first."
+      "text": "Closing a book on a bad connection could open it a few pages back next time, or in another chapter. Your page is now saved on the device first. Continue here in the contents goes to your page instead of the start of the chapter, the book’s page shows how far you’ve come as soon as you close the book, and a finished book you’re reading again opens where you were."
+    },
+    {
+      "kind": "improved",
+      "title": "Searching for books forgives more",
+      "text": "Misspell a name, like frankenstien, and you get the real book. A writer’s name shows the books they wrote first, not books about them. Letters no longer disappear while you type. In your own library, Filter finds words in any order, with or without accents."
+    },
+    {
+      "kind": "fix",
+      "title": "Highlights open the book again",
+      "text": "Tapping one of your highlights opened the book and closed it straight away. Now it stays open, with a button back to where you were reading. A note you’re writing no longer disappears if you tap beside it or if it can’t be saved."
     },
     {
       "kind": "improved",
@@ -47,7 +57,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in Comics and Books",
-      "text": "If no source has a chapter you’re saving, Lilin says so. Books also checks that every chapter downloaded before marking a book as saved."
+      "text": "If no source has a chapter you’re saving, Lilin says so. Books also checks that every chapter downloaded before marking a book as saved. Back closes a book’s menu instead of leaving Books, and Read now carries on if your phone locks or loses its connection while the book is on its way."
     }
   ]
 },
