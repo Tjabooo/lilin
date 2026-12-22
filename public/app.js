@@ -201,10 +201,12 @@ const CLIENT_ID = (() => {
 
 // This page only: live updates (see connectLive) skip changes this page already shows itself.
 const TAB_ID = Math.random().toString(36).slice(2, 12);
+// Opened from the Home Screen icon? Activity says "Lilin app" instead of the browser (src/device.js).
+const IN_APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? '1' : '0';
 async function api(path, opts = {}) {
   let r;
   try {
-    r = await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-Lang': lang, ...viewAsHeaders() } });
+    r = await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-App': IN_APP, 'X-Lilin-Lang': lang, ...viewAsHeaders() } });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     if (await signedOut()) throw new Error(T('You’ve been signed out. Sign in again to carry on.'));

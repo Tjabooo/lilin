@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { background } from './priority.js';
 import path from 'node:path';
-import { osOf, browserOf } from './device.js';
+import { deviceName } from './device.js';
 import { spawn, execFile } from 'node:child_process';
 
 const UPLOAD_MBPS = Number(process.env.UPLOAD_MBPS) || null;           // the internet connection's upload
@@ -107,10 +107,9 @@ function save() {
 
 // ---------- streams ----------
 const clean = (ip) => String(ip || '').replace(/^::ffff:/i, '').replace(/%.*$/, '').trim();
-function deviceOf(ua = '') {
-  const os_ = osOf(ua);
-  const browser = browserOf(ua);
-  return [os_, browser].filter(Boolean).join(' · ') || (ua ? ua.split(/[\s/]/)[0].slice(0, 30) : null);
+function deviceOf(req) {
+  const ua = String(req.headers['user-agent'] || '');
+  return deviceName(req) || (ua ? ua.split(/[\s/]/)[0].slice(0, 30) : null);
 }
 
 // Called for requests that carry a signed-in person, so their video requests (which may not) get a name.
@@ -134,7 +133,7 @@ export function trackStream(req, { file: f, size, label, who = null, tv = null, 
     s = {
       key, where, file: f, size, label: label || path.basename(f),
       who: tv || who || visitorName(ip) || (where === 'internet' ? 'Someone (not signed in)' : nameForIp(ip) || ip),
-      device: tv ? null : deviceOf(String(req.headers['user-agent'] || '')),
+      device: tv ? null : deviceOf(req),
       fromHome: null, started: Date.now(), last: Date.now(), open: 0, rate: new Rate(), needs: null, peak: 0,
     };
     streams.set(key, s);

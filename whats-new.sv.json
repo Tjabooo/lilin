@@ -5474,6 +5474,10 @@
       "Right colours for new people": {
         "title": "Rätt färger för nya personer",
         "text": "Den lilla förhandsvisningen vid Färger i Huset → Nya personer visade Lilins gamla röda. Nu visar den färgerna man faktiskt får, för alla teman. Du → Utseende använder också samma temanamn som väljaren."
+      },
+      "Activity shows who uses the app": {
+        "title": "Aktivitet visar vilka som använder appen",
+        "text": "När någon öppnar Lilin från ikonen på mobilens eller surfplattans hemskärm står det ”iPhone · Lilin app” i Aktivitet i stället för webbläsaren. Sök på ”Lilin app” för att bara se dem. Det gäller från och med nu; äldre rader är som förut."
       }
     }
   },

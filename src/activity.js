@@ -4,7 +4,7 @@
 // local address at home, show up as "Home network".
 import fs from 'node:fs';
 import path from 'node:path';
-import { osOf, browserOf } from './device.js';
+import { osOf, deviceName } from './device.js';
 import { videoKey } from './activity-sittings.js';
 
 let ADMINS = (process.env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -110,13 +110,8 @@ export function replaceAllCi(text, find, replacement) {
   return out + text.slice(from);
 }
 
-// "iPhone · Safari", "Windows · Firefox", ...
-function deviceOf(req) {
-  const ua = String(req.headers['user-agent'] || '');
-  const os = osOf(ua) || 'Unknown device';
-  const browser = browserOf(ua);
-  return browser ? `${os} · ${browser}` : os;
-}
+// "iPhone · Safari", "iPhone · Lilin app" (opened from the Home Screen), "Windows · Firefox", ...
+const deviceOf = (req) => [!osOf(req.headers['user-agent']) && 'Unknown device', deviceName(req)].filter(Boolean).join(' · ');
 
 // Approximate IP location supplied by Cloudflare. Never send visitor IPs to a lookup service.
 export function locationOf(req) {

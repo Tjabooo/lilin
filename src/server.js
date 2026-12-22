@@ -159,7 +159,7 @@ import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, 
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
 import { createAuth, signInPage, safeNext, clientAddress, TV_HEADER, isRemote } from './auth.js';
-import { osOf, browserOf, nameIpad } from './device.js';
+import { osOf, nameIpad, deviceName } from './device.js';
 import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: everything known about a title's files, for the owner
 import { storedMarkers } from './credits.js'; // title doctor: intro / recap / credits marks and where they came from
@@ -6473,9 +6473,7 @@ async function handleApi(req, res, url) {
       // the shared home network account isn't one person; private mode leaves no traces
       if (req.auth.via === 'home' || privateMode.allowed(user.id)) return sendJson(res, 200, { ask: false, why: 'quiet' });
       const title = await playedTitle(body || {}).catch(() => null);
-      const ua = String(req.headers['user-agent'] || '');
-      const device = [osOf(ua), browserOf(ua)].filter(Boolean).join(' · ');
-      return sendJson(res, 200, exitWhy.ask(user, { ...body, title: title || body?.about?.title }, { device }));
+      return sendJson(res, 200, exitWhy.ask(user, { ...body, title: title || body?.about?.title }, { device: deviceName(req) }));
     }
     if (p === '/api/exitwhy/answer' && req.method === 'POST') {
       const body = await readJson(req, 16 * 1024);
