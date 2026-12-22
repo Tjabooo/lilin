@@ -111,6 +111,7 @@ import { scratchPlan, liveRoot, usesScratch } from './scratch.js';
 import { noteMoving, queueJumpCandidate, moveStatus } from './move-queue.js';
 import { createTorrentLine, isLocalUrl } from './torrent-line.js';
 import { LateTrims } from './late-trim.js'; // a pack's trim, applied when its file list comes late
+import { createTwinFinder } from './twin-copy.js';
 import { SwarmClock, tunnelState, deadFor, trackersSayDead } from './swarm-health.js'; // is qBittorrent itself cut off? (no download is judged dead then)
 import { finishedAction, StuckAtEnd, LostPriorities } from './finished-downloads.js';
 import { ErroredDownloads } from './errored-downloads.js'; // stopped on a file error: checked and started again
@@ -3875,7 +3876,7 @@ setInterval(() => sameNameRound(), 5000).unref();
 // line had room (so the swarm, not the line, is the limit) and nobody is watching it: removed with
 // its files, and its Download runs again without it (once). Every measurement is logged with the
 // seeder guess, to tune SEEDER_SPEED.
-const SWARM_SETTLE = 60e3, SWARM_WINDOW = 4 * 60e3, LINE_ROOM = 18 * 1024 ** 2;
+const SWARM_SETTLE = 60e3, SWARM_WINDOW = 4 * 60e3, LINE_ROOM = 18 * 1024 ** 2, SWARM_AGAIN = 5;
 const swarmProbes = new Map(); // hash -> { at, bytes } | 'done'
 let swarmBusy = false;
 // A dead swarm never reaches the speed check above (it waits for data that never comes): 2026-12-09 ebi's All of Us
@@ -4021,7 +4022,6 @@ async function slowSwarmRound() {
       if (now - probe.at < SWARM_WINDOW) continue;
       // The line was down during the measurement (or is now): that says nothing about the swarm. Measured again.
       if (lineUpSince > probe.at) { swarmProbes.set(hash, { first: now }); continue; }
-      swarmProbes.set(hash, 'done');
       const speed = (t.downloaded - probe.bytes) / ((now - probe.at) / 1000);
       const rate = need.need / PLAY_MARGIN;
       line ??= await qbit('/api/v2/transfer/info').catch(() => null);
@@ -4029,6 +4029,9 @@ async function slowSwarmRound() {
       const tooSlow = speed < rate && t.progress < 0.6;
       const MB = (b) => (b / 1024 ** 2).toFixed(1);
       console.log(`[swarm] ${t.name}: ${need.seeders} seeders, guessed ${MB(need.guess)} MB/s, measured ${MB(speed)} MB/s, picture ${MB(rate)} MB/s${tooSlow ? busy ? ' (too slow, but the line is busy)' : '' : ', keeps up'}`);
+      // Too slow while other downloads filled the line says nothing yet: measured again, a few times.
+      const again = (probe.again || 0) + 1;
+      swarmProbes.set(hash, tooSlow && busy && again <= SWARM_AGAIN ? { first: now, again } : 'done');
       if (!tooSlow || busy) continue;
       if (partialStreams.activeHashes().has(hash)) { console.log(`[swarm] ${t.name}: too slow, but someone is watching it: kept`); continue; }
       try { await removeDownloadWithFiles(t); } catch (e) { console.warn(`[swarm] couldn’t remove ${t.name}: ${e.message}`); continue; }
@@ -5424,6 +5427,11 @@ const infoFor = (file) => {
   const show = parsed.season != null ? shows.knownShow(parsed.title, parsed.year) : null;
   return { ...parsed, tmdbId: film?.id || null, parentTmdbId: show?.id || null, hashFile: converter.originalFor(file) || file };
 };
+
+const twinOf = createTwinFinder({
+  items: async (user) => { const mine = accounts.libraryOf(user.id); return (libraryCache.items || []).filter((i) => mine.has(accounts.mediaKey(i.full))); },
+  infoOf: infoFor, probe: (file) => converter.probeDuration(file),
+});
 
 // AniSkip's times for an anime episode file ({ intro, credits, recap }, each possibly null), or null when the file
 // isn't an anime episode Lilin can place on AniList's seasons. Answers within `wait` ms or not at all this time.
@@ -8533,6 +8541,9 @@ async function handleApi(req, res, url) {
     if (status.done) {
       const key = accounts.mediaKey(entry.file);
       if (key && accounts.libraryOf(user.id).has(key)) libraryId = (libraryCache.items || []).find((i) => accounts.mediaKey(i.full) === key)?.id || null;
+    } else {
+      libraryId = await twinOf(user, entry, status).catch(() => null); // too slow, and the same cut is here in another copy
+      if (libraryId) status.done = true;
     }
     return sendJson(res, 200, { ...status, libraryId });
   }

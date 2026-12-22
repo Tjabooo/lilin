@@ -303,7 +303,8 @@ async function add(r, mediaType, spec, deps, need = null, bytes = r.size) {
 }
 
 // The releases that would have been picked next (best first), for a first-time watch's spares (cold-start.js).
-function nextPicks(pool, pick, choosePick, n = 2) {
+const RESERVES = 6; // releases kept ready for when the first two are as slow as the pick (cold-start.js)
+function nextPicks(pool, pick, choosePick, n = 2, more = 0) {
   const out = [];
   const same = (a, b) => a === b || a.name === b.name || (hashOf(a) && hashOf(a) === hashOf(b));
   let left = dropSuperseded(pool).filter((r) => !same(r, pick)); // never a broken original as the spare for its own REPACK
@@ -320,7 +321,10 @@ function nextPicks(pool, pick, choosePick, n = 2) {
     const light = choosePick(left.filter((r) => r.quality && !sharp(r))).pick;
     if (light) { if (out.length >= n) out.pop(); out.push(light); }
   }
-  return out;
+  if (!more) return out;
+  // The ones after those, for a race where none of the first can deliver (cold-start.js reserves).
+  const rest = nextPicks(pool.filter((r) => !out.some((o) => same(o, r))), pick, choosePick, more, 0);
+  return [...out, ...rest];
 }
 // Someone is about to watch what was just added (not a background job, not someone else's download): watch-ready
 // from the start, with spares in case the pick can't deliver. True when it's being looked after that way.
@@ -444,7 +448,7 @@ async function runFilm(job, spec, deps) {
   const pool = results.filter(fine);
   const better = cold ? betterCopy(pool, best.pick, { ...want, freeBytes: Number.isFinite(freeBytes) ? freeBytes - (best.pick.size || 0) : freeBytes }, deps) : null;
   if (better) deps.log?.(`[smart] ${spec.title}: ${best.pick.name} to watch now; ${better.name} follows once it plays`);
-  coldStart(added, best.pick, deps.coldStart ? nextPicks(pool, best.pick, (list) => pickBest(list, want, deps.parseName)) : [], spec, deps,
+  coldStart(added, best.pick, deps.coldStart ? nextPicks(pool, best.pick, (list) => pickBest(list, want, deps.parseName), 2, RESERVES) : [], spec, deps,
     { kind: 'movie', ...(better ? { better } : {}) });
   done(job, 'started', 'On its way. It’ll be ready to watch soon.');
 }
@@ -940,7 +944,7 @@ async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, cover
     job.added.push({ episode: ep, episodes: eps, name: found.pick.name, quality: found.pick.quality, seeders: found.pick.seeders, size: found.pick.size || null, hash: added.hash || null });
     // The pack (that episode only) stands by in case the episode's own swarm can't deliver; when the single release
     // looked lively, the pack search goes on without holding up the Download.
-    coldStart(added, found.pick, deps.coldStart ? nextPicks(found.fits, found.pick, (l) => pickEpisode(l, { ...want, episode: ep })) : [], spec, deps,
+    coldStart(added, found.pick, deps.coldStart ? nextPicks(found.fits, found.pick, (l) => pickEpisode(l, { ...want, episode: ep }), 2, RESERVES) : [], spec, deps,
       { kind: 'episode', season, episode: ep, more: async () => { const p = await packs; return p.pick ? [asSpare(p.pick)] : []; } });
   } catch (e) {
     if (e.status === 503) throw e;

@@ -324,7 +324,7 @@ const wait = async (id) => {
   return smartJob(id);
 };
 
-test('Download on a film: the pick and the next two as spares; background jobs and nobody’s jobs get none', async () => {
+test('Download on a film: the pick, the next two as spares and more in reserve; background jobs and nobody’s jobs get none', async () => {
   const rows = results([['Heat.1995.1080p.BluRay.x264', 900, 9 * GB], ['Heat.1995.1080p.WEB.x264', 400, 6 * GB], ['Heat.1995.720p.BluRay', 300, 4 * GB], ['Heat.1995.1080p.HDTV', 200, 4 * GB]]);
   const starts = [];
   const deps = (over = {}) => ({ parseName, searchTorrents: async () => ({ results: rows }), addDownload: async ({ link }) => ({ existing: false, hash: /btih:(\w+)/.exec(link)[1] }),
@@ -332,7 +332,7 @@ test('Download on a film: the pick and the next two as spares; background jobs a
   await wait(startSmartJob({ type: 'movie', title: 'Heat', year: 1995, requester: 1, want: { profile: 'balanced' } }, deps()));
   assert.equal(starts.length, 1);
   assert.equal(starts[0].name, 'Heat.1995.1080p.BluRay.x264');
-  assert.deepEqual(starts[0].alternatives.map((r) => r.name), ['Heat.1995.1080p.WEB.x264', 'Heat.1995.1080p.HDTV']);
+  assert.deepEqual(starts[0].alternatives.map((r) => r.name), ['Heat.1995.1080p.WEB.x264', 'Heat.1995.1080p.HDTV', 'Heat.1995.720p.BluRay'], 'and the rest in reserve');
   assert.equal(starts[0].kind, 'movie');
   await wait(startSmartJob({ type: 'movie', title: 'Heat', year: 1995, requester: 1, background: true, want: {} }, deps({ filmHave: async () => null })));
   await wait(startSmartJob({ type: 'movie', title: 'Heat', year: 1995, requester: null, want: {} }, deps()));
@@ -432,4 +432,33 @@ test('a quick search lingers for the sharp copy when only a lively plain one has
   assert.deepEqual(names(await settleQuickly([after(1, hd), after(70, uhd)], opts)), ['1080p', '2160p']);
   assert.deepEqual(names(await settleQuickly([after(1, uhd), after(70, hd)], opts)), ['2160p'], 'the sharp one is there: no waiting');
   assert.deepEqual(names(await settleQuickly([after(1, hd), after(500, uhd)], opts)), ['1080p'], 'and never for long');
+});
+
+// 2026-12-22, Deadpool 2: listed with 95 seeders, 6 in truth; the one spare tried was as dead and the race ended there.
+test('race: when no copy keeps up, a spare still fetching its list and then the reserves get their turn', () => {
+  const at = T0 + 10_000 + RATE_SETTLE + SPARE_TRIAL;
+  const dead = spare({ running: true, tried: true, startedAt: at - SPARE_TRIAL, rate: 0 });
+  const late = spare({ hash: 's2', metaAt: null, addedAt: at - 5000 });
+  assert.equal(raceStep(pick({ spares: [dead, late], reserves: 4 }), at), null, 'its file list may still come');
+  assert.deepEqual(raceStep(pick({ spares: [dead], reserves: 4 }), at), { more: true });
+  assert.deepEqual(raceStep(pick({ spares: [{ ...dead, running: false }], reserves: 4 }), at), { more: true });
+  assert.deepEqual(raceStep(pick({ spares: [dead], reserves: 0 }), at), { settle: true });
+  assert.deepEqual(raceStep(pick({ spares: [dead], reserves: 4, watching: true }), at), { settle: true }, 'never while the player is open');
+  assert.deepEqual(raceStep(pick({ spares: [dead], reserves: 4 }), T0 + RACE_MAX), { settle: true });
+  assert.deepEqual(raceStep(pick({ rate: 2e6, spares: [], reserves: 4 }), at), { settle: true }, 'it keeps up');
+});
+
+test('the reserves are added two at a time, and the one that delivers takes over', async () => {
+  const w = world();
+  w.cold.register({ userId: 1, hash: 'p', name: 'p release', kind: 'movie', runtime: 120, alternatives: ['s1', 's2', 's3', 's4', 's5'].map((hash) => ({ hash, name: hash })) });
+  await settle();
+  const c = w.cold.list()[0];
+  await w.cold.round();
+  c.metaAt = Date.now() - RATE_SETTLE - 1;
+  for (const s of c.spares) { s.tried = true; s.metaAt ??= Date.now(); }
+  await w.cold.round();
+  await settle();
+  assert.deepEqual(c.spares.map((s) => s.hash), ['s1', 's2', 's3', 's4']);
+  assert.deepEqual(c.reserve.map((s) => s.hash), ['s5']);
+  assert.equal(c.settled, false);
 });

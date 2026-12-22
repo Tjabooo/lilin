@@ -427,6 +427,12 @@ test('tracker: a hidden page stops the clocks', () => {
   const u = createTracker(0);
   u.playing(500); u.waiting(10000, {}); u.hidden(12000);
   assert.deepEqual([u.snapshot(900000).stalls, u.snapshot(900000).stallMs], [1, 2000]);
+  // Got ready behind another tab (2026-12-22, Deadpool 2: a 28-minute "start"): loading there doesn't start the clock.
+  const w = createTracker(0);
+  w.hidden(25000); w.carryOn(370000); w.play(370100);
+  assert.equal(w.snapshot(1_700_000).waited, 25000);
+  w.shown(2_000_000); w.playing(2_002_000);
+  assert.equal(w.snapshot(2_100_000).start, 27000);
   const v = createTracker(0);
   v.left(4000);
   assert.equal(v.snapshot(999000).waited, 4000, 'leaving stops the wait');

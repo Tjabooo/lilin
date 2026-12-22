@@ -50,14 +50,19 @@ export function stuckEdge(layout, states, edge, since, now = Date.now()) {
   for (let i = edge + 1; i <= layout.last && ahead < STUCK_AHEAD; i++) if (states[i] === 2) ahead++;
   return ahead >= STUCK_AHEAD;
 }
+const RESERVES = 6;                    // more releases to try, two at a time, when the first spares are as slow as the pick
 const SMOOTH = 0.3;                    // speed smoothing (new sample's weight)
 const FAR_BEHIND = 0.7;                // a sharper-than-1080p pick this far under its bitrate tries a lighter spare first
 // Above 1080p (by its release name): a pick that may give way to a lighter copy that plays now.
 const aboveHd = (name) => /\b(2160p|1440p|4k|uhd)\b/i.test(String(name || ''));
 const keepsUp = (x) => x.need > 0 && x.rate >= x.need * KEEPS_UP;
 
+// A spare added a moment ago may still get its file list.
+const listsComing = (c, now) => (c.spares || []).some((s) => s.metaAt == null && !s.fake && now - (s.addedAt ?? c.addedAt) < META_WAIT);
+
 // What to do next. c: { addedAt, metaAt, fake, rate, need, lead, done, watching, spares: [{ hash, metaAt, fake,
-// running, startedAt, rate, tried }] }. Returns { swap, why } | { start } | { settle } | null (wait).
+// running, startedAt, rate, tried }] }. Returns { swap, why } | { start } | { more } (add spares from the
+// reserves: c.reserves releases not tried yet) | { settle } | null (wait).
 export function raceStep(c, now = Date.now()) {
   // What counts is how fast the video arrives in order: a fast download with a hole near the start plays nothing.
   const total = c.rate;
@@ -87,6 +92,9 @@ export function raceStep(c, now = Date.now()) {
     // Neither keeps up: the next spare gets its turn while there's time (before, the race ended after one).
     const another = !c.watching && !keepsUp(c) && now - c.addedAt < RACE_MAX && clean.find((s) => !s.tried && !s.running);
     if (another) return { start: another.hash, stop: running.hash };
+    // A spare whose file list hasn't come yet, or releases not tried at all (2026-12-22 Deadpool 2: listed with 95 seeders,
+    // 6 in truth; the race ended after one spare just as dead, and the picture took six minutes).
+    if (!c.watching && !keepsUp(c) && now - c.addedAt < RACE_MAX && (listsComing(c, now) || c.reserves > 0)) return listsComing(c, now) ? null : { more: true };
     return { settle: true };
   }
   // Early only when the download itself crawls. One that runs fine but hasn't finished its first pieces in order yet
@@ -100,6 +108,7 @@ export function raceStep(c, now = Date.now()) {
   const lighter = aboveHd(c.name) && c.rate < c.need * FAR_BEHIND ? untried.find((s) => !aboveHd(s.name)) : null;
   const next = lighter || untried[0];
   if (next) return { start: next.hash };
+  if (now - c.addedAt < RACE_MAX && !listsComing(c, now) && c.reserves > 0) return { more: true };
   if (now - c.addedAt >= RACE_MAX || !(c.spares || []).some((s) => s.metaAt == null && !s.fake)) return { settle: true };
   return null; // the spares' file lists may still come
 }
@@ -135,7 +144,7 @@ export class ColdStarts {
     if (!hash || [...this.starts.values()].some((c) => c.hash === hash)) return null;
     const c = { id: `c${++this.seq}`, userId, hash, name, kind, season, episode, runtime, title, tmdbId, viewer, addedAt: Date.now(),
       metaAt: null, fake: null, fileIndex: null, rate: 0, need: 0, lead: 0, done: false, watching: false, spares: [], settled: false,
-      ended: false, swaps: 0, followed: false, pending: alternatives.slice(0, 2), more, pack: Boolean(pack), prepared: false, missing: false, better };
+      ended: false, swaps: 0, followed: false, pending: alternatives.slice(0, 2), reserve: alternatives.slice(2, 2 + RESERVES), more, pack: Boolean(pack), prepared: false, missing: false, better };
     this.starts.set(c.id, c);
     this.addSpares(c).catch((e) => this.deps.log?.warn?.(`[cold] ${name}: spares: ${e.message}`));
     return c.id;
@@ -263,7 +272,7 @@ export class ColdStarts {
       }
     }
     if (!c.settled) {
-      const act = raceStep(c, now);
+      const act = raceStep({ ...c, reserves: c.adding ? 0 : c.reserve.length }, now);
       if (act?.drop) {
         // Nothing to switch to: removed, and its Download runs once more without it (smart-download.js, slowFound).
         this.deps.log?.info?.(`[cold] ${c.title || c.name}: ${c.name}: ${act.why} in ${Math.round((now - c.addedAt) / 1000)} s and no other copy has one; looking again without it`);
@@ -273,7 +282,12 @@ export class ColdStarts {
         return;
       }
       if (act?.swap) await this.swapTo(c, c.spares.find((s) => s.hash === act.swap), act.why, t);
-      else if (act?.start) {
+      else if (act?.more) {
+        const next = c.reserve.splice(0, 2);
+        this.deps.log?.info?.(`[cold] ${c.title || c.name}: nothing keeps up yet (${mb(Math.min(c.rate, c.orderRate ?? c.rate))} of ${mb(c.need)} MB/s), trying ${next.map((r) => r.name).join(' and ')} too`);
+        c.pending = next;
+        await this.addSpares(c);
+      } else if (act?.start) {
         const was = act.stop && c.spares.find((x) => x.hash === act.stop);
         if (was) {
           was.running = false;

@@ -36,7 +36,7 @@ export function createTracker(opened) {
     clock: opened, startAcc: 0, startMs: null, metadata: false, resume: false,
     stalls: 0, stallMs: 0, longest: 0, waitingSince: null, seekAt: -Infinity,
     errors: 0, code: 0, card: false, brokeAt: null, recovered: 0, swapping: false,
-    played: 0, playingSince: null,
+    played: 0, playingSince: null, away: false,
     firstType: null, type: null, byType: {}, // what the picture came from, and the stalls each kind had: { hd: [count, ms] }
   };
   const countStall = (into, d) => { if (s.type) into[s.type] = [(into[s.type]?.[0] || 0) + 1, (into[s.type]?.[1] || 0) + d]; };
@@ -54,7 +54,7 @@ export function createTracker(opened) {
     // a new source on the same video: after an error it's the same interruption; otherwise the person switched something
     loadstart() { if (s.startMs != null && s.brokeAt == null) s.swapping = true; },
     metadata(t, paused) { s.metadata = true; if (s.startMs == null && paused) stopClock(t); },
-    play(t) { if (s.startMs == null && s.clock == null) s.clock = t; },
+    play(t) { if (s.startMs == null && s.clock == null) { if (s.away) s.resume = true; else s.clock = t; } },
     pause(t) { if (s.startMs == null && s.metadata) stopClock(t); endStall(t); endRun(t); },
     playing(t) {
       if (s.startMs == null) { stopClock(t); s.startMs = Math.round(s.startAcc); }
@@ -90,10 +90,12 @@ export function createTracker(opened) {
       endStall(t); endRun(t);
       if (s.brokeAt == null && !s.card) s.swapping = s.startMs != null;
       s.card = false;
-      if (s.startMs == null) s.clock ??= t;
+      if (s.startMs == null) { if (s.away) s.resume = true; else s.clock ??= t; }
     },
-    hidden(t) { endStall(t); if (s.startMs == null && s.clock != null) { stopClock(t); s.resume = true; } },
-    shown(t) { if (s.resume && s.startMs == null) s.clock ??= t; s.resume = false; },
+    // Behind another tab nobody is waiting at the screen, and browsers hold a video back until the tab is looked at again
+    // (2026-12-22: Deadpool 2 got ready behind a tab, seen 28 minutes later, and that counted as a 28-minute start).
+    hidden(t) { s.away = true; endStall(t); if (s.startMs == null && s.clock != null) { stopClock(t); s.resume = true; } },
+    shown(t) { s.away = false; if (s.resume && s.startMs == null) s.clock ??= t; s.resume = false; },
     left(t) { endStall(t); endRun(t); if (s.startMs == null) stopClock(t); },
     // the numbers as they stand at t (a stall or a broken connection still going on counts up to now)
     snapshot(t) {
