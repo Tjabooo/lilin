@@ -12,7 +12,8 @@
 //     the Windows watchdog: wanted twice in a row, 30 min after the last switch, waits up to 20 min
 //     while a Play now download has connections)
 //   - checks qBittorrent's binding, its public address and every socket qBittorrent and playhead own;
-//     a connection outside the tunnel stops every torrent (and playhead)
+//     a connection outside the tunnel stops every torrent (and playhead). Once everything has been in order for
+//     two passes in a row, the ones it stopped start again (not those already stopped before the alarm)
 //   - every 10 minutes checks the exit IP through the tunnel
 // Server switches rewrite the [Peer] of /etc/wireguard/<name>.conf and apply it with `wg syncconf`,
 // so the interface stays up and qBittorrent keeps its binding.
@@ -264,6 +265,26 @@ export function judgeSockets(ssOutput, { address, iface, names }) {
   }
   return { leaks, strays };
 }
+// After an alarm: what the watchdog stopped starts again once all is well (2026-12-21: qBittorrent fetching its country
+// list looked like a leak, was over within two minutes, and a download sat stopped until the next day).
+// state.leakStopped: hashes it stopped. Only after two good passes in a row, and at most three times in six hours: an
+// alarm that keeps coming back is no false alarm, so then they stay stopped until the six hours have passed.
+export const RESTART_AFTER_PASSES = 2, RESTART_MAX = 3, RESTART_WINDOW_S = 6 * 3600;
+const STOPPED = /^(paused|stopped)/;
+export function rememberStopped(state, torrents) {
+  const running = (Array.isArray(torrents) ? torrents : []).filter((t) => t?.hash && !STOPPED.test(t.state || '')).map((t) => t.hash);
+  state.leakStopped = [...new Set([...(state.leakStopped || []), ...running])];
+  state.goodPasses = 0;
+}
+// { start: hashes to start now, held: how many stay stopped because of repeated alarms }
+export function restartPlan(state, ok, now) {
+  if (!state.leakStopped?.length) return { start: [], held: 0 };
+  state.goodPasses = ok ? (state.goodPasses || 0) + 1 : 0;
+  state.leakRestarts = (state.leakRestarts || []).filter((t) => now - t < RESTART_WINDOW_S);
+  if (state.leakRestarts.length >= RESTART_MAX) return { start: [], held: state.leakStopped.length };
+  return { start: state.goodPasses >= RESTART_AFTER_PASSES ? state.leakStopped : [], held: 0 };
+}
+
 async function sockets(c, names) {
   const r = await run('ss', ['-tunapH']);
   return judgeSockets(r.out, { address: c.address, iface: c.name, names });
@@ -410,6 +431,8 @@ async function watchdog({ quiet }) {
     if (ph.strays.length) problems.push(`playhead has sockets outside the tunnel: ${ph.strays.join('; ')}`);
     if (leaks.length) {
       log(`LEAK: ${leaks.join('; ')} -> stopping all torrents`);
+      // Which ones were running, to start those again later. Never in the way of the stop itself.
+      rememberStopped(state, await q.call('/api/v2/torrents/info').catch(() => []));
       try { await q.call('/api/v2/torrents/stop', { hashes: 'all' }); } catch { await q.call('/api/v2/torrents/pause', { hashes: 'all' }); }
       state.leakAt = new Date().toISOString();
     }
@@ -420,9 +443,9 @@ async function watchdog({ quiet }) {
   status.lastLeakAt = state.leakAt ?? null;
   status.lastDropAt = state.dropAt ?? null;
 
-  // 5. Exit check through the tunnel: every 10 minutes, and right after it comes back.
+  // 5. Exit check through the tunnel: every 10 minutes, right after it comes back, and before stopped torrents start again.
   let lastExit = state.exit ?? null;
-  if (healthy && routeOk && (!lastExit || !state.wasHealthy || now - (state.exitAt || 0) >= 600)) {
+  if (healthy && routeOk && (!lastExit || !state.wasHealthy || state.leakStopped?.length || now - (state.exitAt || 0) >= 600)) {
     const exit = await exitCheck(c);
     if (exit.ok && exit.ip !== lastExit?.ip) log(`exit IP ${exit.ip} (${exit.server || exit.city || ''}, ${exit.country || ''}) provider=${exit.provider}`);
     state.exit = exit; state.exitAt = now; lastExit = exit;
@@ -432,6 +455,21 @@ async function watchdog({ quiet }) {
   if (healthy && lastExit && !lastExit.ok) problems.push(`exit check failed: ${lastExit.error}`);
   if (lastExit?.ok && lastExit.provider === false) problems.push(`the tunnel exits from ${lastExit.ip}, which the provider says is not one of theirs`);
   if (lastExit?.ok && state.homeIp && lastExit.ip === state.homeIp) problems.push('the tunnel exits from the home IP');
+
+  // 6. Everything in order again after an alarm: start what was stopped for it.
+  const fine = healthy && routeOk && !leaks.length && !problems.length;
+  const { start, held } = restartPlan(state, fine && status.qbit.reachable && lastExit?.ok === true, now);
+  if (start.length) {
+    try {
+      const q = await qbit(c);
+      const hashes = start.join('|');
+      try { await q.call('/api/v2/torrents/start', { hashes }); } catch { await q.call('/api/v2/torrents/resume', { hashes }); }
+      log(`the leak alarm is over: ${start.length} torrent(s) it stopped started again`);
+      state.leakStopped = []; state.goodPasses = 0;
+      state.leakRestarts = [...(state.leakRestarts || []), now];
+    } catch (e) { problems.push(`could not start the stopped torrents again: ${e.message}`); }
+  }
+  if (held) problems.push(`${held} torrent(s) stay stopped: the leak alarm keeps coming back`);
 
   status.problems = problems;
   status.ok = healthy && routeOk && !leaks.length && !problems.length;

@@ -42,3 +42,10 @@ sudo torrent-vpn switch Segin     # move by name (regex, must match one)
 sudo torrent-vpn watchdog         # one pass, prints the status
 journalctl -u torrent-vpn-watchdog   # what it did (switches, drops, leaks)
 ```
+
+## After a leak alarm
+
+A connection outside the tunnel stops every torrent. Once two passes in a row are fine again (tunnel, sockets and
+exit IP), the watchdog starts the ones it stopped; torrents that were already stopped stay that way. After three
+restarts in six hours it leaves them stopped and says so in the status, since an alarm that keeps coming back
+needs a look.
