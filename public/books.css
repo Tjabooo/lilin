@@ -1255,13 +1255,14 @@ html.bk-lock { scrollbar-gutter: stable; } /* the page behind the pop-out keeps 
 .bk-page:is(:lang(he), :lang(iw), :lang(ar), :lang(fa), :lang(ur), :lang(yi), :lang(ps), :lang(syr), :lang(dv)) :is(p, h1, h2, h3, h4, h5, h6, li, td, dd, dt)[data-ltr] { direction: ltr; }
 .bk-reader[data-para="indent"] .bk-page p { margin: 0; }
 .bk-reader[data-para="indent"] .bk-page p + p:not([style*="text-align"]) { text-indent: 1.5em; }
-.bk-reader[data-para="indent"] .bk-page p + :is(div, blockquote, ul, ol, table, figure, pre) { margin-top: .9em; }
-.bk-reader[data-para="indent"] .bk-page :is(div, blockquote, ul, ol, table, figure, pre) + p { margin-top: .9em; }
+.bk-reader[data-para="indent"] .bk-page p:not([data-gap]) + :is(div, blockquote, ul, ol, table, figure, pre) { margin-top: .9em; }
+.bk-reader[data-para="indent"] .bk-page :is(div, blockquote, ul, ol, table, figure, pre) + p:not([data-gap]) { margin-top: .9em; }
 .bk-reader.is-justified .bk-page :is(p, li, blockquote) { hyphens: auto; -webkit-hyphens: auto; word-spacing: -.02em; hyphenate-limit-chars: 6 3 2; text-wrap: pretty; }
 /* scene breaks: an ornament with even space around it (a book's own styled rule keeps its look) */
 .bk-page hr:not([style]) { width: auto; height: auto; margin: 1.5em auto; border: 0; text-align: center; overflow: visible; color: var(--bk-accent); opacity: .8; }
 .bk-page hr:not([style])::after { content: "\2042"; display: block; font-size: 1.05em; line-height: 1; }
 .bk-page p[data-gap] { height: 1lh; margin: 0; } /* a blank line between sections (book-clean.js) that adds no text */
+.bk-page :is(h1, h2, h3, h4, hr) + p[data-gap], .bk-page p[data-gap]:has(+ :is(h1, h2, h3, h4, hr)) { height: 0; } /* those bring their own room */
 /* chapter openers: room above, the number in Lilin's display face, the first line in small caps */
 .bk-page [data-num] { margin: 1.6em 0 1.1em; padding-top: 6vh; font: 800 2.2em/1 var(--display); letter-spacing: .02em; color: var(--bk-accent); text-align: center; }
 /* the book's own <i>/<b> inside a number heading would slant the display face into a slash */
