@@ -10,6 +10,7 @@
 // A video that is still downloading (Play now) has to get its first pieces from other people first, so its start
 // is judged more kindly: smooth within a minute, rough after three.
 import { osOf, browserOf } from './device.js';
+import { cleanTrail } from './playback-trail.js';
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -98,15 +99,18 @@ export function cleanBeacon(raw, now = Date.now()) {
     live: raw.live === true,
     touch: raw.touch === true,
     done: raw.done === true,
+    trail: cleanTrail(raw.trail),
   };
 }
 
+const trailFrom = (text) => { try { return JSON.parse(text || '[]'); } catch { return []; } };
 // A playback_health row (pulse.js) as the rules read it.
 export const sessionFromRow = (r) => ({
   sid: r.sid, user: r.user, userId: r.user_id, at: r.started, updated: r.updated, title: r.title, key: r.title_key, device: r.device, browser: r.browser,
   away: Boolean(r.away), source: r.source, height: r.height, startMs: r.start_ms, waitedMs: r.waited_ms, stalls: r.stalls, stallMs: r.stall_ms,
   longestMs: r.longest_ms, errors: r.errors, code: r.code, fatal: Boolean(r.fatal), recovered: r.recovered, played: r.played, fit: Boolean(r.fit),
   mbps: r.mbps, room: Boolean(r.room), live: Boolean(r.live), done: Boolean(r.done),
+  served: r.served || null, trail: trailFrom(r.trail),
 });
 
 // Coarse on purpose: enough to see "it's the iPads". A Mac with a touch screen is an iPad asking for desktop pages.

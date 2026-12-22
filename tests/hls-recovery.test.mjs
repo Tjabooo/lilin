@@ -25,7 +25,7 @@ async function player(url) {
     attachMedia() {}
     startLoad() { this.retries = (this.retries || 0) + 1; }
   }
-  const ctx = vm.createContext({ video, current: session, party: null, Event, CustomEvent, URL,
+  const ctx = vm.createContext({ video, current: session, party: null, playbackPulse: { note() {} }, Event, CustomEvent, URL,
     location: { href: 'https://test.invalid/' }, sourceMetadataHandler: null,
     loadHls: async () => Hls, followCarriedAudio() {}, updateUpNext() {}, plainMedia: () => false,
     startReconnect(s) { assert.equal(s, session); recover.push(video.currentTime); return true; },

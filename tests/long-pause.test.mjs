@@ -12,7 +12,7 @@ function player({ prepare = async () => ({ url: '/new' }) } = {}) {
   let nextTimer = 1;
   const video = { currentTime: 1044, readyState: 2, paused: false, seeking: false, ended: false,
     addEventListener: (name, fn) => { (listeners[name] ||= []).push(fn); } };
-  const context = vm.createContext({ video, party: null, console: { info() {} }, castingNow: () => false,
+  const context = vm.createContext({ video, party: null, console: { info() {} }, playbackPulse: { note() {} }, castingNow: () => false,
     current: { kind: 'lib', id: 'x', loadedAt: 1, quality: '1080', abort: new AbortController() },
     Date: { now: () => now }, preparePlayerSource: prepare, saveProgress() {},
     startReconnect: (s) => { reconnects.push(s); return true; }, stepDownAfterStalls: (s) => stepDowns.push(s),

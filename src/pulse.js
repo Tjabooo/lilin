@@ -7,6 +7,7 @@ import path from 'node:path';
 import { database } from './accounts.js';
 import { cleanBeacon, deviceClass, browserName, summarise, sessionFromRow, RULES, DAY } from './pulse-rules.js';
 import { readWatches } from './activity-sittings.js';
+import { withServer } from './playback-trail.js';
 
 const KEEP_MS = 30 * DAY;
 const PRUNE_EVERY_MS = 3600 * 1000;
@@ -18,13 +19,14 @@ const db = () => database();
 let resolveName = null;
 let resolveAvatar = null;
 let resolveId = null;
+let serverAround = null;      // load.js around(): what the server was doing at a moment
 let lastPrune = 0;
 const recent = new Map();     // identity -> times of their last beacons
 const STALL_HOLD_MS = 3 * 60 * 1000; // after a reported stall, background work stays held this long
 let stalledAt = 0;            // when an open sitting last reported a new stall
 
-export function initPulse({ nameForUser = null, avatarForUser = null, idForUser = null } = {}) {
-  resolveName = nameForUser; resolveAvatar = avatarForUser; resolveId = idForUser;
+export function initPulse({ nameForUser = null, avatarForUser = null, idForUser = null, around = null } = {}) {
+  resolveName = nameForUser; resolveAvatar = avatarForUser; resolveId = idForUser; serverAround = around;
   lastPrune = 0; recent.clear();
   db().exec(`
     CREATE TABLE IF NOT EXISTS playback_health (
@@ -59,9 +61,10 @@ export function initPulse({ nameForUser = null, avatarForUser = null, idForUser 
     );
     CREATE INDEX IF NOT EXISTS playback_health_started ON playback_health(started);
   `);
-  if (!db().prepare('PRAGMA table_info(playback_health)').all().some(col => col.name === 'startup')) {
-    db().exec('ALTER TABLE playback_health ADD COLUMN startup TEXT');
-  }
+  // startup: how the first frame came to be. served: the file that was sent. trail: every freeze and choppy stretch, with
+  // what the server was doing then (playback-trail.js; tools/why-lag.mjs reads it).
+  const columns = db().prepare('PRAGMA table_info(playback_health)').all().map((col) => col.name);
+  for (const name of ['startup', 'served', 'trail']) if (!columns.includes(name)) db().exec(`ALTER TABLE playback_health ADD COLUMN ${name} TEXT`);
 }
 
 // The same identity Activity logs under (activity.js): the signed-in email, or the home network's shared account.
@@ -86,16 +89,17 @@ export async function accept(req, body, { userId = null, titleOf, fileOf = null,
   const list = Array.isArray(body?.sessions) ? body.sessions.slice(0, PER_BEACON) : [];
   const ua = String(req.headers['user-agent'] || '');
   const away = req.headers['cf-ray'] || req.headers['cf-connecting-ip'] ? 1 : 0;
-  const existing = db().prepare('SELECT user, seq, title, started, stalls FROM playback_health WHERE sid = ?');
+  const existing = db().prepare('SELECT user, seq, title, started, stalls, trail FROM playback_health WHERE sid = ?');
   let quota = PER_DAY - db().prepare('SELECT COUNT(*) AS n FROM playback_health WHERE started >= ? AND user = ?').get(now - DAY, who).n;
   const put = db().prepare(`INSERT INTO playback_health (sid, seq, user, user_id, started, updated, title, title_key, device, browser, away, source, height,
-      start_ms, waited_ms, stalls, stall_ms, longest_ms, errors, code, fatal, recovered, played, fit, mbps, room, live, done, startup)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      start_ms, waited_ms, stalls, stall_ms, longest_ms, errors, code, fatal, recovered, played, fit, mbps, room, live, done, startup, served, trail)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(sid) DO UPDATE SET seq = excluded.seq, updated = excluded.updated, title_key = COALESCE(excluded.title_key, title_key), away = excluded.away,
       source = excluded.source, height = COALESCE(excluded.height, height), start_ms = excluded.start_ms, waited_ms = excluded.waited_ms, stalls = excluded.stalls,
       stall_ms = excluded.stall_ms, longest_ms = excluded.longest_ms, errors = excluded.errors, code = excluded.code, fatal = excluded.fatal,
       recovered = excluded.recovered, played = excluded.played, fit = excluded.fit, mbps = COALESCE(excluded.mbps, mbps), room = excluded.room, live = excluded.live,
-      done = excluded.done, startup = COALESCE(excluded.startup, startup)`);
+      done = excluded.done, startup = COALESCE(excluded.startup, startup),
+      served = COALESCE(excluded.served, served), trail = COALESCE(excluded.trail, trail)`);
   let written = 0;
   for (const raw of list) {
     const s = cleanBeacon(raw, now);
@@ -115,12 +119,21 @@ export async function accept(req, body, { userId = null, titleOf, fileOf = null,
     }
     put.run(s.sid, s.seq, who, userId, old?.started ?? s.at, now, String(title).slice(0, 300), s.key, deviceClass(ua, s.touch), browserName(ua), away, source, s.height,
       s.startMs, s.waitedMs, s.stalls, s.stallMs, s.longestMs, s.errors, s.code, s.fatal ? 1 : 0, s.recovered, s.played, s.fit ? 1 : 0, s.mbps,
-      s.room ? 1 : 0, s.live ? 1 : 0, s.done ? 1 : 0, s.startup ? JSON.stringify(s.startup) : null);
+      s.room ? 1 : 0, s.live ? 1 : 0, s.done ? 1 : 0, s.startup ? JSON.stringify(s.startup) : null,
+      s.served || null, trailOf(s, old, who, now));
     written++;
     if (!s.done && s.stalls > (old?.stalls ?? 0)) stalledAt = now;
   }
   if (written) prune(now);
   return written;
+}
+
+// The sitting's trail as it is kept: what the player saw, and what this server was doing at each of those moments.
+function trailOf(s, old, who, now) {
+  if (!s.trail.length) return null;
+  let before = [];
+  try { before = JSON.parse(old?.trail || '[]'); } catch { /* start over */ }
+  return JSON.stringify(withServer(s.trail, { old: before, startedAt: old?.started ?? s.at, now, around: serverAround, upMs: process.uptime() * 1000, account: who }));
 }
 
 // Someone's video stalled in the last few minutes (the player reports right after a stall ends): background
@@ -168,6 +181,6 @@ export function report(now = Date.now()) {
     ...out,
     rules: RULES,
     // sid stays (the page keys its rows by it); the account id and bookkeeping columns don't travel
-    sessions: out.sessions.slice(0, 3000).map(({ userId, updated, done, errors, longestMs, severity, ...s }) => ({ ...s, rank: severity, ...person(s.user) })), // eslint-disable-line no-unused-vars
+    sessions: out.sessions.slice(0, 3000).map(({ userId, updated, done, errors, longestMs, severity, served, trail, ...s }) => ({ ...s, rank: severity, ...person(s.user) })), // eslint-disable-line no-unused-vars
   };
 }

@@ -408,7 +408,7 @@ house.initHouse({
   qbitCheck: QBIT_URL ? async () => (await qbitRequest('/api/v2/app/version')).ok : null,
 });
 // pulse: playback health beacons and the drives' fill forecast (own tables in the accounts database)
-pulse.initPulse({ nameForUser: accounts.displayNameFor, avatarForUser: accounts.avatarForEmail, idForUser: accounts.idForEmail });
+pulse.initPulse({ nameForUser: accounts.displayNameFor, avatarForUser: accounts.avatarForEmail, idForUser: accounts.idForEmail, around: load.around });
 diskForecast.initDiskForecast({ dirs: [{ label: 'Media', dir: MEDIA_DIR, onSample: reportStorage }, { label: 'Clips', dir: process.env.CLIPS_DIR ? path.resolve(process.env.CLIPS_DIR) : null }] });
 load.initLoad({
   dataDir: DATA_DIR,
@@ -416,6 +416,7 @@ load.initLoad({
   clipsDir: process.env.CLIPS_DIR,
   ipName: house.hostForIp,
   conversionStatus: () => converter.converterStatus().current,
+  behind: () => phoneStreams.starved(),
   torrentsUp: QBIT_URL ? async () => {
     const r = await qbitRequest('/api/v2/transfer/info');
     const t = await r.json();
@@ -5489,6 +5490,7 @@ function trackStream(req, file, size, label) {
   return load.trackStream(req, {
     file, size, label: label || streamLabel(file),
     who: email ? accounts.displayNameFor(email) : null,
+    account: pulse.identityOf(req),
     tv: req.headers['cf-ray'] ? null : tvFor(req),
     fromHome: req.headers['cf-ray'] ? isHomeRequest(req) : null,
   });
@@ -6512,8 +6514,8 @@ async function handleApi(req, res, url) {
   // pulse: playback health (pulse.js). Everyone's player reports how each sitting went (start time, stalls, errors);
   // the page reading them is for owners and whoever may see Activity.
   if (p === '/api/pulse/beacon' && req.method === 'POST') {
-    if (privateMode.allowed(user.id)) { await readJson(req, 16 * 1024); return sendJson(res, 200, { ok: true }); } // private mode: no sittings
-    await pulse.accept(req, await readJson(req, 16 * 1024), { userId: user.id, titleOf: playedTitle, fileOf: sourceFile });
+    if (privateMode.allowed(user.id)) { await readJson(req, 64 * 1024); return sendJson(res, 200, { ok: true }); } // private mode: no sittings
+    await pulse.accept(req, await readJson(req, 64 * 1024), { userId: user.id, titleOf: playedTitle, fileOf: sourceFile });
     return sendJson(res, 200, { ok: true });
   }
   if (p === '/api/pulse' && req.method === 'GET') {

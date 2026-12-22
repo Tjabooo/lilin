@@ -5,8 +5,10 @@
 // stalled, errors, what was sent (the file, a lighter stream, a video still downloading, a TV) and at what size.
 // Everything is counted from the video element's own events: no timer runs while a video plays. A record is sent
 // when something worth knowing changed and the video pauses, ends, the page is hidden or closed, and once more
-// when the player closes (navigator.sendBeacon; fetch when the browser has none or refuses).
+// when the player closes (navigator.sendBeacon; fetch when the browser has none or refuses). Each record carries the
+// sitting's trail (playback-trail.js): every freeze and choppy stretch with its time, buffer and what came of it.
 import { knownMbps } from './connection.js';
+import { createTrail } from './playback-trail.js';
 
 const URL = '/api/pulse/beacon';
 const TRACKED = ['lib', 'dl', 'part'];   // films and episodes; clips, notes and moments are not what Pulse is about
@@ -156,6 +158,7 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
       h: r.height || undefined, ...snap, fit: Boolean(f.fit) || undefined, mbps: knownMbps() ?? undefined,
       room: Boolean(f.room) || undefined, live: Boolean(f.live) || undefined,
       touch: navigator.maxTouchPoints > 1 || undefined, done: done || undefined,
+      trail: r.lastTrail || r.trail.list(),
     };
   }
   // Which stream the first frame came from ("original": the sitting began on the file and moved to a stream), and the
@@ -171,9 +174,9 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
     if (rec && !rec.left) {
       const snap = rec.t.snapshot(clock());
       const sig = signature(snap);
-      if (worthSending(snap) && (sig !== rec.sent || (force && snap.played - rec.sentPlayed >= 60))) {
+      if (worthSending(snap) && (sig !== rec.sent || rec.trail.version !== rec.sentTrail || (force && snap.played - rec.sentPlayed >= 60))) {
         capture(rec);
-        rec.sent = sig; rec.sentPlayed = snap.played;
+        rec.sent = sig; rec.sentPlayed = snap.played; rec.sentTrail = rec.trail.version;
         list.push(payload(rec, false));
       }
     }
@@ -200,6 +203,8 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
     if (rec && rec.key === key && (opts.startAt > 0 || opts.prepared || s.brokeAt != null || s.card || (s.errors > 0 && s.startMs == null))) {
       clearTimeout(rec.timer);
       rec.session = session; rec.left = false; rec.snap = null;
+      rec.trail.endStall('switch'); rec.trail.settle();
+      rec.lastTrail = null;
       rec.t.carryOn(t);
       pressed = null;
       return;
@@ -210,7 +215,9 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
     if (waited > 0 && waited < 30 * 60 * 1000) opened = Math.min(opened, t - waited);
     pressed = null;
     rec = { sid: randomId(), seq: 0, key, session, facts: f, t: createTracker(opened), openedWall: wall() - (t - opened),
-      height: 0, cast: Boolean(f.cast), left: false, snap: null, sent: null, sentPlayed: 0, timer: null };
+      height: 0, cast: Boolean(f.cast), left: false, snap: null, sent: null, sentPlayed: 0, timer: null, lastTrail: null, sentTrail: 0 };
+    const mine = rec;
+    rec.trail = createTrail({ video, now: wall, opened: rec.openedWall, type: () => streamType(mine.facts.quality) });
   }
   // Elapsed foreground time at each first observation. These are milestones, not
   // additive durations. Probing and downloading overlap and can start before Play.
@@ -223,13 +230,27 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
     if (!rec || rec.session !== session || rec.left) return;
     const t = clock();
     capture(rec); // while the video is still in the player
+    rec.trail.endStall('left'); rec.trail.settle();
+    rec.lastTrail = rec.trail.list();
     rec.t.left(t);
     rec.left = true;
     rec.snap = rec.t.snapshot(t);
     // A moment's grace: a reload of the same video (begin) picks the sitting up again instead of closing it.
     rec.timer = setTimeout(finish, 1200);
   }
-  function failed(busy = false) { if (rec && !rec.left) rec.t.failed(clock(), busy); }
+  function failed(busy = false) {
+    if (!rec || rec.left) return;
+    rec.trail.endStall(busy ? 'reconnect' : 'error');
+    if (busy) rec.trail.note('reconnect', {}, []);
+    rec.t.failed(clock(), busy);
+  }
+  // What the player did about it, for the trail: 'switch' ({ why: slow|pause|fast|picked, to }) or 'hls' ({ what, code }).
+  // Before the switch itself, so the freeze that led to it is written down first.
+  function note(k, data = {}) {
+    if (!rec || rec.left) return;
+    if (k === 'switch') rec.trail.endStall('switch');
+    rec.trail.note(k, data, k === 'hls' ? ['what', 'code'] : null);
+  }
   // exitwhy: the open sitting's numbers as they stand (Something off?'s quiet diagnostics), before leave(); else null
   function peek(session) {
     if (!rec || rec.session !== session) return null;
@@ -243,30 +264,50 @@ export function createPlaybackPulse({ video, facts, post = send, clock = () => p
   const on = (name, fn) => video.addEventListener(name, () => { const t = live(); if (t) fn(t, clock()); });
   on('loadstart', (t) => t.loadstart());
   on('loadedmetadata', (t, at) => t.metadata(at, video.paused));
-  on('play', (t, at) => t.play(at));
+  on('play', (t, at) => { rec.trail.played(); t.play(at); });
   // A stall just ended: tell the server now (not at the next pause), so background work makes room for this video.
   const sentStalls = () => Number(String(rec?.sent || '').split('|')[1]) || 0;
   on('playing', (t, at) => {
+    const first = t.state.startMs == null;
+    rec.trail.endStall('playing');
     t.playing(at);
     capture(rec);
+    if (first) rec.trail.started(t.state.startMs);
     t.showing(streamType(rec.facts.quality));
     if (t.snapshot(at).stalls > sentStalls()) flush();
   });
-  on('waiting', (t, at) => t.waiting(at, { seeking: video.seeking, paused: video.paused }));
-  on('seeking', (t, at) => t.seek(at));
+  on('waiting', (t, at) => {
+    t.waiting(at, { seeking: video.seeking, paused: video.paused });
+    if (t.state.waitingSince != null) rec.trail.waiting();
+  });
+  // Choppy for a while: tell the server when the stretch is over, while it still remembers what it was doing.
+  let lookedAt = 0;
+  on('timeupdate', (t, at) => {
+    if (t.state.startMs == null) return;
+    rec.trail.look();
+    if (rec.trail.version !== rec.sentTrail && at - lookedAt > 30_000) { lookedAt = at; flush(); }
+  });
+  on('seeking', (t, at) => { rec.trail.seeked(); t.seek(at); });
   on('seeked', (t, at) => t.seek(at));
-  on('canplay', (t, at) => t.canplay(at, video.paused));
+  on('canplay', (t, at) => { if (video.paused) rec.trail.endStall('pause'); t.canplay(at, video.paused); });
   on('resize', () => capture(rec));
-  on('error', (t, at) => t.error(at, video.error?.code || 0));
-  on('pause', (t, at) => { t.pause(at); if (!video.ended) flush(); });
+  on('error', (t, at) => { rec.trail.endStall('error'); rec.trail.note('error', { code: video.error?.code || 0 }, ['code']); t.error(at, video.error?.code || 0); });
+  on('pause', (t, at) => { rec.trail.paused(); t.pause(at); if (!video.ended) flush(); });
   on('ended', (t, at) => { t.ended(at); flush(true); });
   // The page is hidden or going: whatever is known now goes out (an open sitting stays open: the page may come back).
   const goingAway = () => { if (rec?.left) finish(); else flush(true); };
   document.addEventListener('visibilitychange', () => {
     const t = live();
+    if (t) { if (document.hidden) rec.trail.endStall('hidden'); rec.trail.settle(); }
     if (document.hidden) { t?.hidden(clock()); goingAway(); } else t?.shown(clock());
   });
   window.addEventListener('pagehide', goingAway);
+  // The connection itself: gone, back, or another kind (Wi-Fi to mobile data).
+  const wire = (what) => { if (live() && rec.t.state.startMs != null) rec.trail.note('net', { what, ...(navigator.connection?.type && { type: navigator.connection.type }) }, ['what', 'type']); };
+  window.addEventListener('offline', () => wire('offline'));
+  window.addEventListener('online', () => wire('online'));
+  let netType = navigator.connection?.type;
+  navigator.connection?.addEventListener?.('change', () => { if (navigator.connection.type !== netType) { netType = navigator.connection.type; wire('changed'); } });
 
-  return { opening, begin, leave, failed, milestone, peek };
+  return { opening, begin, leave, failed, milestone, peek, note };
 }

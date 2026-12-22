@@ -24,6 +24,7 @@ const STREAM_IDLE_MS = 30 * 1000;   // browsers buffer ahead then pause: a strea
 const RATE_WINDOW = 10;             // seconds a "current" rate is averaged over
 const HISTORY_MINUTES = 24 * 60;
 const RECENT = 30;
+const FINE_TICKS = 240;             // the last 20 minutes, tick by tick (around(): what was going on when a video froze)
 const SAVE_MS = 5 * 60 * 1000;
 const THREADS = Math.max(1, os.cpus().length);
 
@@ -65,6 +66,9 @@ const VISITOR_MS = 12 * 3600 * 1000;
 const jobs = new Map();          // pid -> job
 let recent = [];                 // finished streams and jobs, newest first
 let history = [];                // one entry per minute
+let fine = [];                   // one entry per tick, the last FINE_TICKS
+const going = new Map();         // account -> { rate, last }: what each person is being sent, whatever file or stream it is
+let liveBehind = () => false;    // a live stream someone watches is being made too slowly
 let minute = null;               // the minute being collected
 let sys = null;                  // latest machine sample: { at, cpu, net, disks, procs }
 let gpu = null;                  // latest nvidia-smi reading
@@ -77,11 +81,12 @@ let fallbackCpu = null;
 const prevProcs = new Map();     // pid -> { cpu seconds, at }
 
 const SAMPLED_ON = ['win32', 'linux'];
-export function initLoad({ dataDir, mediaDir, clipsDir, ipName, torrentsUp, conversionStatus, sample = SAMPLED_ON.includes(process.platform) && process.env.LOAD_SAMPLER !== 'off' } = {}) {
+export function initLoad({ dataDir, mediaDir, clipsDir, ipName, torrentsUp, conversionStatus, behind, sample = SAMPLED_ON.includes(process.platform) && process.env.LOAD_SAMPLER !== 'off' } = {}) {
   file = dataDir ? path.join(dataDir, '.lilin-load.json') : null;
   if (ipName) nameForIp = ipName;
   if (torrentsUp) torrentRate = torrentsUp;
   if (conversionStatus) conversion = conversionStatus;
+  if (behind) liveBehind = behind;
   watched.length = 0;
   for (const [label, dir] of [['Media', mediaDir], ['Clips', clipsDir]]) {
     const drive = dir && (process.platform === 'linux' ? diskForPath(dir) : /^([a-z]):/i.exec(path.resolve(dir))?.[1]?.toUpperCase());
@@ -123,7 +128,7 @@ const visitorName = (ip) => { const v = visitors.get(ip); return v && Date.now()
 
 // Call for every file response. `who` is the person (Cloudflare Access), `tv` the TV's name when a
 // cast is being served, `fromHome` a promise of whether the visitor is at home. Returns { add, done }.
-export function trackStream(req, { file: f, size, label, who = null, tv = null, fromHome = null }) {
+export function trackStream(req, { file: f, size, label, who = null, account = null, tv = null, fromHome = null }) {
   const viaCloudflare = Boolean(req.headers['cf-ray'] || req.headers['cf-connecting-ip']);
   const ip = clean(req.headers['cf-connecting-ip'] || req.socket?.remoteAddress);
   const where = viaCloudflare ? 'internet' : tv ? 'tv' : 'lan';
@@ -142,9 +147,11 @@ export function trackStream(req, { file: f, size, label, who = null, tv = null, 
   }
   s.open++;
   const route = where === 'internet' ? out.internet : out.lan;
+  if (account && !going.has(account)) going.set(account, { rate: new Rate(), last: Date.now() });
+  const theirs = account ? going.get(account) : null;
   let closed = false;
   return {
-    add(n) { const now = Date.now(); s.rate.add(n, now); route.add(n, now); s.last = now; },
+    add(n) { const now = Date.now(); s.rate.add(n, now); route.add(n, now); if (theirs) { theirs.rate.add(n, now); theirs.last = now; } s.last = now; },
     done() { if (!closed) { closed = true; s.open--; s.last = Date.now(); } },
   };
 }
@@ -555,6 +562,9 @@ function tick() {
     nic: fresh?.net.up ?? null, gpu: g?.busy ?? null, enc: g?.enc ?? null, disk: mediaDisk?.busy ?? null,
     streams: [...streams.values()].filter((s) => s.open > 0 || now - s.last < STREAM_IDLE_MS).length, jobs: jobs.size,
   };
+  fine.push({ t: now, cpu: sample.cpu, disk: sample.disk, io: ioPressure(), enc: sample.enc, inet: sample.inet, down: tor?.down ?? null,
+    behind: streamLate(), jobs: [...new Set([...jobs.values()].map((j) => j.kind))], sent: Object.fromEntries(rates(now)) });
+  if (fine.length > FINE_TICKS) fine.shift();
   const t = Math.floor(now / 60000) * 60000;
   if (minute && minute.t !== t) flushMinute();
   if (!minute) minute = { t, n: 0, sums: {}, max: {} };
@@ -564,6 +574,36 @@ function tick() {
     minute.sums[k] = (minute.sums[k] || 0) + v;
     minute.max[k] = Math.max(minute.max[k] ?? 0, v);
   }
+}
+
+// What each person got over the last seconds (bytes/s). Someone who has had nothing for five minutes is forgotten.
+function rates(now) {
+  const list = [];
+  for (const [account, { rate, last }] of going) {
+    if (now - last > 5 * 60_000) { going.delete(account); continue; }
+    list.push([account, rate.perSec(now)]);
+  }
+  return list;
+}
+const streamLate = () => { try { return Boolean(liveBehind()); } catch { return false; } };
+// How much of the last 10 s everything stood still waiting for a drive (Linux only), percent.
+function ioPressure() {
+  if (process.platform !== 'linux') return null;
+  try { return Number(/^full avg10=([\d.]+)/m.exec(fs.readFileSync('/proc/pressure/io', 'utf8'))?.[1] ?? NaN) || 0; } catch { return null; }
+}
+
+// What the server was doing between two moments of the last 20 minutes, and what it sent this person then. null: nothing
+// kept from that time (too long ago, or this process wasn't running yet). Rates in Mbit/s, the rest in percent.
+export function around(from, to, account = null) {
+  const list = fine.filter((s) => s.t >= from - TICK_MS && s.t <= to + TICK_MS);
+  if (!list.length) return null;
+  const top = (k) => { const v = list.map((s) => s[k]).filter((x) => x != null); return v.length ? Math.round(Math.max(...v)) : null; };
+  const mbit = (v) => Math.round((v * 8) / 1e5) / 10;
+  const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+  const downs = list.map((s) => s.down).filter((x) => x != null);
+  return { cpu: top('cpu'), disk: top('disk'), io: top('io'), enc: top('enc'), inet: mbit(mean(list.map((s) => s.inet || 0))),
+    down: downs.length ? mbit(Math.max(...downs)) : null, sent: account ? mbit(mean(list.map((s) => s.sent[account] || 0))) : null,
+    behind: list.some((s) => s.behind), jobs: [...new Set(list.flatMap((s) => s.jobs))] };
 }
 
 function flushMinute() {
@@ -657,7 +697,7 @@ export function loadReport({ hours = 1 } = {}) {
 }
 
 // For tests.
-export function _reset() { upRecent.length = 0; visitors.clear(); streams.clear(); jobs.clear(); recent = []; history = []; minute = null; sys = null; gpu = null; torrents = null; linuxPrev = null; out.internet = new Rate(); out.lan = new Rate(); }
+export function _reset() { upRecent.length = 0; visitors.clear(); streams.clear(); jobs.clear(); recent = []; history = []; fine = []; going.clear(); minute = null; sys = null; gpu = null; torrents = null; linuxPrev = null; out.internet = new Rate(); out.lan = new Rate(); }
 export const _tick = () => tick();
 export const _flush = () => flushMinute();
 export const _setSample = (s) => { sys = s; };

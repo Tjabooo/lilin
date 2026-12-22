@@ -7232,6 +7232,7 @@ function setHlsSource(hls, url, session, onMetadata) {
 function watchStreamErrors(Hls, hls, session) {
   let recoveries = 0;
   hls.on(Hls.Events.ERROR, (_, data) => {
+    if (current === session && data.details) playbackPulse.note('hls', { what: String(data.details), code: data.response?.code || 0, ...(data.fatal && { fatal: 1 }) });
     if (!data.fatal || current !== session || session.hlsPlayer !== hls || session.abort.signal.aborted) return;
     const details = Hls.ErrorDetails;
     const manifestFailed = data.details && [details.MANIFEST_LOAD_ERROR, details.MANIFEST_LOAD_TIMEOUT,
@@ -8941,6 +8942,7 @@ async function setQuality(pref) {
     // The audio choices belong to the file being streamed: start over with its default track.
     resetAudioSelection(session);
     session.audio = null;
+    playbackPulse.note('switch', { why: 'picked', to: link.quality || 'original' });
     session.quality = link.quality || 'original';
     session.browserName = link.name;
     await swapQualitySource(session, link, () => watchAudio(session, session));
@@ -10683,6 +10685,7 @@ async function freshConnection(session) {
   if (!stillFrozen()) { session.stepping = false; return; }
   if (!prepared) { if (!startReconnect(session)) session.stepping = false; return; }
   console.info('[connection] frozen after a long pause: fresh connection, same quality');
+  playbackPulse.note('switch', { why: 'pause' });
   saveProgress(true);
   loadPlayerMedia(f, { prepared, fitted: true, startAt: at });
 }
@@ -10711,6 +10714,7 @@ async function stepDownAfterStalls(session) {
   const fitted = await fitToConnection(session.origin || session, { mbps }).catch(() => null);
   if (!fitted || stale() || (fitted.id === session.id && (fitted.speedStream || null) === onStream)) return;
   console.info(`[connection] ${session.waits.length} freezes in a minute: stepping down (${Math.round(mbps * 10) / 10} Mbps)`);
+  playbackPulse.note('switch', { why: 'slow', to: String(fitted.speedStream || fitted.height || 'original'), mbps: Math.round(mbps * 10) / 10 });
   // No stepping back up for a while, and never again for this title after an upgrade that froze.
   stepUpQuiet.set(stepUpKey(session), session.steppedUp ? Infinity : Date.now() + STEP_UP_QUIET_MS);
   const at = video.currentTime || 0;
@@ -10741,6 +10745,7 @@ async function roomStepDown(session) {
     if (Number.isFinite(mbps)) noteSlowLine(mbps);
     next = (Number.isFinite(mbps) && streamFor(kbps, mbps, session.sourceHeight || 0)) || '720';
   }
+  playbackPulse.note('switch', { why: 'slow', to: next });
   session.speedStream = next;
   session.qualityBusy = true;
   let swapped = false;
@@ -10811,6 +10816,7 @@ async function stepUpCheck() {
     if (s.stepUpPasses < 2) { s.stepUpAt = now - STEP_UP_EVERY_MS + 30_000; return; } // confirm in 30 s
     rememberSpeed(measured);
     console.info(`[connection] ${measured} Mbps twice: stepping up to ${target.versionLabel || target.id}${target.speedStream ? ` (live ${target.speedStream}p)` : ''}`);
+    playbackPulse.note('switch', { why: 'fast', to: String(target.speedStream || 'original'), mbps: Math.round(measured * 10) / 10 });
     const at = video.currentTime || 0;
     saveProgress(true);
     const versions = s.wanted.versions || target.versions;
