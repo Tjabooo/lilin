@@ -45,12 +45,13 @@ async function fakePlayNow(req, url, headers) {
 // TV_DEV_FILE=video.mkv: every video plays that file (range requests, like the real server), so a player problem can
 // be tried on a TV or an emulator without touching the library. TV_DEV_MBPS=N: sent no faster than N Mbit/s.
 // TV_DEV_HANG=REGEX: requests whose path matches never get an answer (a connection that died without saying so);
-// TV_DEV_HANG_N=N: only the first N of them.
+// TV_DEV_HANG_N=N: only the first N of them. TV_DEV_HANG_MS=N: they are answered, but N ms late.
 // TV_DEV_REPORTS=1: the app sends its playback reports (health.rs); they're printed here.
 const devReports = process.env.TV_DEV_REPORTS === '1';
 const devFile = process.env.TV_DEV_FILE || '';
 const devMbps = Number(process.env.TV_DEV_MBPS) || 0;
 const devHang = process.env.TV_DEV_HANG ? new RegExp(process.env.TV_DEV_HANG) : null;
+const devLate = Number(process.env.TV_DEV_HANG_MS) || 0;
 let hangsLeft = Number(process.env.TV_DEV_HANG_N) || Infinity;
 function sendFile(req, res) {
   const size = fs.statSync(devFile).size;
@@ -80,7 +81,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (devHang && hangsLeft > 0 && devHang.test(url.pathname)) { hangsLeft--; console.log('[hang]', req.method, url.pathname); return; }
+  if (devHang && hangsLeft > 0 && devHang.test(url.pathname)) { hangsLeft--; console.log('[hang]', req.method, url.pathname); if (!devLate) return; await new Promise((ok) => setTimeout(ok, devLate)); }
+  // Messages can't be marked as seen here (that's a write), so with a made-up library they'd pop up again and again.
+  if (fakeLib && url.pathname === '/api/notices/pending') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"next":null}'); }
   if (devFile && url.pathname === '/play/dev-file.mkv') { console.log('[file]', req.headers.range || 'all'); return sendFile(req, res); }
   if (devFile && url.pathname === '/api/play-link') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"url":"/play/dev-file.mkv"}'); }
   if (url.pathname === '/api/client/report' || url.pathname === '/api/pulse/beacon') { // what the app would tell the server: printed

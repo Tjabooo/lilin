@@ -434,7 +434,7 @@ impl Player {
             exo: crate::platform::android(),
             adaptive: false,
             framed: false,
-            opened: 0.0,
+            opened: host::time(),
             stall_times: Vec::new(),
             net: None,
             opening: false,
@@ -975,7 +975,8 @@ impl Player {
         }
         if self.exo {
             if !self.adaptive {
-                let slow_start = !self.framed && t - self.opened > 25000.0;
+                // (Counted from the video's own link: before that there is nothing a lighter stream could be better than.)
+                let slow_start = !self.framed && !self.stream.is_empty() && t - self.opened > 25000.0;
                 let long_stall = self.framed && self.buffering_since > 0.0 && t - self.buffering_since > 6000.0;
                 let slow_net = self.framed
                     && self.net.is_some_and(|(bw, buf, br, at)| t - at < 5000.0 && bw > 0.0 && br > 0.0 && bw < br * 1.2 && buf < 15000.0);
@@ -1826,6 +1827,10 @@ impl Screen for Player {
                 self.open_stream(cx, at);
             }
             LINK => {
+                // Something else is on its way or playing already: a late answer doesn't start the video over.
+                if self.adaptive || self.reopening || !self.stream.is_empty() {
+                    return;
+                }
                 if !res.ok() {
                     let e = res.error();
                     self.fail(cx, &e);
