@@ -187,6 +187,15 @@ pub fn focus_ring(cx: &mut Cx, r: Rect, radius: f32, lit: f32) {
     cx.g.ring(r.grow(5.0), radius + 5.0, 5.0, bulb().alpha(lit));
 }
 
+/// `shadow` and `focus_ring` for a card that is solid all over: not painted behind it (a screen has thirty of them).
+pub fn card_shadow(cx: &mut Cx, r: Rect, radius: f32, blur: f32, a: f32, lit: f32) {
+    cx.g.glow_around(r.shift(0.0, blur * 0.4), radius, blur, hexa(0x000000, a), r);
+    if lit > 0.0 {
+        cx.g.glow_around(r, radius, 46.0, bulb().alpha(0.40 * lit), r);
+        cx.g.ring(r.grow(5.0), radius + 5.0, 5.0, bulb().alpha(lit));
+    }
+}
+
 pub fn shadow(cx: &mut Cx, r: Rect, radius: f32, blur: f32, a: f32) {
     cx.g.glow(r.shift(0.0, blur * 0.4), radius, blur, hexa(0x000000, a));
 }

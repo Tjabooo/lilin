@@ -82,3 +82,22 @@ test('a removed download is given up on after one look, with a way on', () => {
   const java = read('tv/android/app/src/main/java/app/lilin/tv/VideoPlayer.java');
   assert.match(java, /info\.errorCount > GONE_RETRIES && isGone\(info\.exception\) \? C\.TIME_UNSET/);
 });
+
+// Until 2026-12-22 `opened` began at 0, the moment the app started: 25 s into the app, every library video whose link took
+// longer than the first tick (half a second) counted as a slow start, went to the adaptive stream and was then opened
+// from the beginning again by the link itself.
+test('a slow start is counted from the video’s own link, and a late link doesn’t start it over', () => {
+  assert.match(rs, /\n\s+opened: host::time\(\),/);
+  assert.match(fn('watch_stall'), /let slow_start = !self\.framed && !self\.stream\.is_empty\(\) && t - self\.opened > 25000\.0;/);
+  assert.match(rs, /\n            LINK => \{[^\n]*\n[^\n]*\n\s+if self\.adaptive \|\| self\.reopening \|\| !self\.stream\.is_empty\(\) \{\s*return;/);
+});
+
+test('the Android player never buffers more than the TV has memory for', () => {
+  // ExoPlayer's own 144 MB target ran a Fire TV Stick out of memory about 100 s in (the picture stopped at 1:36).
+  const java = read('tv/android/app/src/main/java/app/lilin/tv/VideoPlayer.java');
+  assert.match(java, /\.setTargetBufferBytes\(bufferBytes\(\)\)/);
+  const f = java.slice(java.indexOf('private int bufferBytes()'), java.indexOf('void prepare()'));
+  assert.match(f, /rt\.maxMemory\(\)/);
+  assert.match(f, /isLowRamDevice\(\)/);
+  assert.match(f, /free \/ 2/);
+});

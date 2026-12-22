@@ -315,6 +315,9 @@ pub struct Player {
     /// Play now: the finished file being looked for in the library (its id, or "" for the same mediaKey/episode),
     /// and whether the stream is in trouble (then a miss carries on with a fresh link).
     lib_wanted: Option<(String, bool)>,
+    /// How it went, for House → Pulse (health.rs), and when it last jumped (the wait after that isn't a stall).
+    health: crate::health::Health,
+    jumped: f64,
 }
 
 impl Player {
@@ -357,7 +360,10 @@ impl Player {
                 cx.get(&alloc::format!("/api/tv/{}/seasons", tm), sid, SEASONS_NEXT);
             }
         }
+        let health = crate::health::Health::new(crate::util::f(&f, "pressedAt"));
         let mut p = Player {
+            health,
+            jumped: -1.0e9,
             credits_on: false,
             credits_dismissed: false,
             song: None,
@@ -428,7 +434,7 @@ impl Player {
             exo: crate::platform::android(),
             adaptive: false,
             framed: false,
-            opened: 0.0,
+            opened: host::time(),
             stall_times: Vec::new(),
             net: None,
             opening: false,
@@ -522,6 +528,8 @@ impl Player {
         let hi = if self.duration > 0.0 { self.duration - 2.0 } else { sec };
         let sec = sec.min(hi).max(0.0);
         self.time = sec;
+        self.jumped = host::time();
+        self.health.calm(self.jumped);
         av::seek(libm::floor(sec * 1000.0));
         cx.redraw();
     }
@@ -545,6 +553,7 @@ impl Player {
         self.moved_at = host::time();
         self.count_played();
         if pause {
+            self.health.calm(self.moved_at);
             self.save(cx, true);
         }
         self.show_osd(cx, pause);
@@ -698,6 +707,7 @@ impl Player {
         }
         self.save(cx, true);
         self.closed = true;
+        self.health.send(cx, &self.f, self.adaptive, true);
         for t in self.timers {
             cx.cancel(t);
         }
@@ -728,8 +738,18 @@ impl Player {
         let at = if logic::resumable(p.as_ref()) { f(p.as_ref().unwrap(), "time").unwrap_or(0.0) } else { 0.0 };
         play(cx, &next, at, true);
     }
+    /// One line for the server's log: what happened, where in the video, on what, and how the line and buffer were.
+    fn report(&mut self, cx: &mut Cx, what: &str, msg: &str) {
+        let kind = if self.part() { "Play now" } else { "library" };
+        let net = self.net.map(|(bw, buf, br, _)| alloc::format!(", line {:.1} Mbit/s, video {:.1}, buffered {:.0} s", bw / 1e6, br / 1e6, buf / 1000.0)).unwrap_or_default();
+        let line = alloc::format!("{} at {} ({}{}, try {}{}): {}", what, logic::fmt_time(self.time), kind, if self.adaptive { ", adaptive" } else { "" }, self.retries, net, msg);
+        self.health.log(cx, &line);
+    }
     fn fail(&mut self, cx: &mut Cx, msg: &str) {
         self.failed = true;
+        self.health.gave_up(host::time());
+        self.report(cx, "gave up", msg);
+        self.health.send(cx, &self.f, self.adaptive, false);
         self.opening = false;
         self.reopening = false;
         self.spinner = Some(fail_words(msg));
@@ -738,6 +758,8 @@ impl Player {
     /// OK on the error: the same spot again, on a fresh link.
     fn retry(&mut self, cx: &mut Cx) {
         self.failed = false;
+        self.health.again();
+        self.health.broke(host::time());
         self.retries = 0;
         self.stall_times.clear();
         self.spinner = Some(String::from(t!("Loading…")));
@@ -792,6 +814,8 @@ impl Player {
             return false;
         }
         let at = self.playing_at();
+        self.report(cx, "moved to the adaptive stream", "");
+        self.health.broke(host::time());
         self.adaptive = true;
         self.reopening = true;
         self.opening = false;
@@ -825,6 +849,8 @@ impl Player {
         }
         let at = self.playing_at();
         self.retries += 1;
+        self.report(cx, "reopened", "");
+        self.health.broke(host::time());
         self.reopening = true;
         self.opening = false;
         self.time = at;
@@ -949,7 +975,8 @@ impl Player {
         }
         if self.exo {
             if !self.adaptive {
-                let slow_start = !self.framed && t - self.opened > 25000.0;
+                // (Counted from the video's own link: before that there is nothing a lighter stream could be better than.)
+                let slow_start = !self.framed && !self.stream.is_empty() && t - self.opened > 25000.0;
                 let long_stall = self.framed && self.buffering_since > 0.0 && t - self.buffering_since > 6000.0;
                 let slow_net = self.framed
                     && self.net.is_some_and(|(bw, buf, br, at)| t - at < 5000.0 && bw > 0.0 && br > 0.0 && bw < br * 1.2 && buf < 15000.0);
@@ -1800,6 +1827,10 @@ impl Screen for Player {
                 self.open_stream(cx, at);
             }
             LINK => {
+                // Something else is on its way or playing already: a late answer doesn't start the video over.
+                if self.adaptive || self.reopening || !self.stream.is_empty() {
+                    return;
+                }
                 if !res.ok() {
                     let e = res.error();
                     self.fail(cx, &e);
@@ -2050,6 +2081,8 @@ impl Screen for Player {
                 cx.get(&path, self.sid, SHARPER_JOB);
             }
             TICK_T => {
+                let t = host::time();
+                self.health.tick(t, self.playing && t - self.moved_at < 1500.0);
                 if self.playing && self.seek_target.is_none() {
                     self.time = self.now_time();
                 }
@@ -2133,6 +2166,9 @@ impl Screen for Player {
             1 => {
                 self.spinner = Some(String::from(if self.waiting_download() { t!("Waiting for the download to catch up…") } else { t!("Loading…") }));
                 self.buffering_since = now;
+                if now - self.jumped > 1000.0 && self.playing && !self.opening {
+                    self.health.waits(now);
+                }
                 if self.framed && self.seek_target.is_none() {
                     self.stall_times.retain(|t| now - *t < 180_000.0);
                     self.stall_times.push(now);
@@ -2153,6 +2189,11 @@ impl Screen for Player {
                     self.moved_at = now;
                     if self.buffering_since == 0.0 {
                         self.framed = true;
+                        // (The spot it was opened at, reported right after the jump there, isn't a picture that moves yet.)
+                        let moves = libm::fabs(value - self.open_at * 1000.0) > 1.0;
+                        if moves && !self.opening && self.playing && self.health.playing(now) {
+                            self.health.send(cx, &self.f, self.adaptive, false);
+                        }
                     }
                     // Playing well past where it last opened: the next trouble starts counting again. (The seek on a reopen
                     // reports its spot at once, which used to reset this every time, so it never gave up.)
@@ -2181,6 +2222,8 @@ impl Screen for Player {
                 }
             }
             5 => {
+                self.health.error(text);
+                self.report(cx, "stopped", text);
                 if !self.reopen(cx) {
                     self.fail(cx, text);
                 }
@@ -2201,6 +2244,8 @@ impl Screen for Player {
                 }
             }
             7 => {
+                self.health.error(text);
+                self.report(cx, "didn’t open", text);
                 if !self.reopen(cx) {
                     self.fail(cx, text);
                 }

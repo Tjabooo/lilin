@@ -255,6 +255,8 @@ impl Ready {
                 p.get("file").cloned().unwrap_or(Value::Null)
             };
             self.stop(cx);
+            let mut file = file;
+            file["pressedAt"] = Value::from(self.since); // Pulse counts the wait from the press (health.rs)
             let pr = cx.state.progress.get(logic::progress_ref(&file)).cloned();
             let at = if logic::resumable(pr.as_ref()) { pr.as_ref().and_then(|p| f(p, "time")).unwrap_or(0.0) } else { 0.0 };
             super::player::play(cx, &file, at, true);

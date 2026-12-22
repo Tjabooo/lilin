@@ -42,6 +42,36 @@ async function fakePlayNow(req, url, headers) {
   }
   return null;
 }
+// TV_DEV_FILE=video.mkv: every video plays that file (range requests, like the real server), so a player problem can
+// be tried on a TV or an emulator without touching the library. TV_DEV_MBPS=N: sent no faster than N Mbit/s.
+// TV_DEV_HANG=REGEX: requests whose path matches never get an answer (a connection that died without saying so);
+// TV_DEV_HANG_N=N: only the first N of them. TV_DEV_HANG_MS=N: they are answered, but N ms late.
+// TV_DEV_REPORTS=1: the app sends its playback reports (health.rs); they're printed here.
+const devReports = process.env.TV_DEV_REPORTS === '1';
+const devFile = process.env.TV_DEV_FILE || '';
+const devMbps = Number(process.env.TV_DEV_MBPS) || 0;
+const devHang = process.env.TV_DEV_HANG ? new RegExp(process.env.TV_DEV_HANG) : null;
+const devLate = Number(process.env.TV_DEV_HANG_MS) || 0;
+let hangsLeft = Number(process.env.TV_DEV_HANG_N) || Infinity;
+function sendFile(req, res) {
+  const size = fs.statSync(devFile).size;
+  const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+  const from = m ? Number(m[1]) : 0, to = m && m[2] ? Math.min(size - 1, Number(m[2])) : size - 1;
+  if (from >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+  res.writeHead(m ? 206 : 200, { 'Content-Type': 'video/x-matroska', 'Accept-Ranges': 'bytes', 'Content-Length': to - from + 1,
+    ...(m && { 'Content-Range': `bytes ${from}-${to}/${size}` }) });
+  const file = fs.createReadStream(devFile, { start: from, end: to, highWaterMark: 64 * 1024 });
+  const t0 = Date.now();
+  let sent = 0;
+  file.on('data', (d) => {
+    sent += d.length;
+    const early = devMbps ? sent * 8 / (devMbps * 1000) - (Date.now() - t0) : 0; // ms ahead of the line's speed
+    const full = !res.write(d);
+    if (early > 5) { file.pause(); setTimeout(() => file.resume(), early); } else if (full) { file.pause(); res.once('drain', () => file.resume()); }
+  });
+  file.on('end', () => res.end());
+  res.on('close', () => file.destroy());
+}
 // TV_DEV_LIBRARY=file.json: /api/library answers with that file ({ items, shows }), and /api/me/progress takes its
 // `progress` too (to see the library screens, Continue watching and Play on a film you have from an empty account).
 const fakeLib = process.env.TV_DEV_LIBRARY ? JSON.parse(fs.readFileSync(process.env.TV_DEV_LIBRARY, 'utf8')) : null;
@@ -51,6 +81,15 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (devHang && hangsLeft > 0 && devHang.test(url.pathname)) { hangsLeft--; console.log('[hang]', req.method, url.pathname); if (!devLate) return; await new Promise((ok) => setTimeout(ok, devLate)); }
+  // Messages can't be marked as seen here (that's a write), so with a made-up library they'd pop up again and again.
+  if (fakeLib && url.pathname === '/api/notices/pending') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"next":null}'); }
+  if (devFile && url.pathname === '/play/dev-file.mkv') { console.log('[file]', req.headers.range || 'all'); return sendFile(req, res); }
+  if (devFile && url.pathname === '/api/play-link') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"url":"/play/dev-file.mkv"}'); }
+  if (url.pathname === '/api/client/report' || url.pathname === '/api/pulse/beacon') { // what the app would tell the server: printed
+    let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { console.log('[report]', url.pathname, b); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{}'); });
+    return;
+  }
   if (url.pathname === '/' || url.pathname === '/tv.html') {
     // The Tizen shell, pointed at this server.
     let html = fs.readFileSync(path.join(root, 'tv/tizen/index.html'), 'utf8')
@@ -107,9 +146,10 @@ http.createServer(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(j));
       }
-      if (fakeTheme && url.pathname === '/api/status' && r.ok) {
+      if ((fakeTheme || devReports) && url.pathname === '/api/status' && r.ok) {
         const j = await r.json();
-        if (j.me) j.me.settings = { ...(j.me.settings || {}), theme: { preset: fakeTheme } };
+        if (devReports) j.tvReports = true;
+        if (fakeTheme && j.me) j.me.settings = { ...(j.me.settings || {}), theme: { preset: fakeTheme } };
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(j));
       }

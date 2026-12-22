@@ -279,6 +279,67 @@
       return true;
     }
 
+    // ---------- the still background, painted once (see gl_frame) ----------
+    var QUAD = 4 * FLOATS; // numbers per box
+    var layer = { fb: null, tex: null, n: 0, screens: 0, bad: false }; // n: how many of the frame's first boxes it holds
+    // One box over the whole screen showing the layer (a framebuffer's rows run bottom to top, so upside down).
+    var LAYER_BOX = (function () {
+      var f = new Float32Array(QUAD), c = new Uint32Array(f.buffer);
+      [[0, 0, 0, 1], [W, 0, 1, 1], [0, H, 0, 0], [W, H, 1, 0]].forEach(function (v, i) {
+        f.set([v[0], v[1], v[2], v[3], W / 2, H / 2, W / 2, H / 2, 0, 0, 0, 1], i * FLOATS);
+        c[i * FLOATS + 12] = 0xffffffff;
+      });
+      return f;
+    })();
+    function layerReady() {
+      if (layer.bad) return false;
+      if (layer.fb) return true;
+      layer.tex = newTexture();
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      layer.fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, layer.fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, layer.tex, 0);
+      layer.bad = gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return !layer.bad;
+    }
+    // How many boxes from the start are exactly as in the last frame, on the same textures.
+    function stillQuads(now, words, bt, nb) {
+      var n = Math.min(words, shownWords), i = 0;
+      while (i < n && now[i] === shown[i]) i++;
+      var q = Math.floor(i / QUAD);
+      for (var b = 0; b < nb && bt[b * 4 + 2] < q; b++) {
+        var o = b * 4;
+        if (o >= shownBatches || bt[o] !== shownB[o] || bt[o + 1] !== shownB[o + 1] || bt[o + 2] !== shownB[o + 2]) return bt[o + 2];
+        if (bt[o + 3] !== shownB[o + 3]) q = Math.min(q, bt[o + 2] + Math.min(bt[o + 3], shownB[o + 3]));
+      }
+      return q;
+    }
+    // The background among them: up to the last big box (small ones after it, a card or a button, are about to move).
+    // screens: how much painting it saves, in whole screens.
+    function backdropEnd(f, still, quads) {
+      var n = 0, px = 0, at = 0;
+      for (var q = 0; q < still && q < quads; q++) {
+        var o = q * QUAD, a = (f[o + 39] - f[o]) * (f[o + 40] - f[o + 1]) / (W * H);
+        px += a;
+        // (gfx.rs shade() is a grid of plain boxes with square corners: those count from much smaller.)
+        var plain = f[o + 8] === 0 && f[o + 9] === 0 && f[o + 10] === 0 && f[o + 11] === 0;
+        if (a > (plain ? 0.002 : 0.05)) { n = q + 1; at = px; }
+      }
+      return { n: n, screens: at };
+    }
+    // Draws the frame's boxes from..to, one call per run on the same texture.
+    function boxes(bt, nb, from, to) {
+      for (var i = 0; i < nb; i++) {
+        var kind = bt[i * 4], tex = bt[i * 4 + 1], a = Math.max(from, bt[i * 4 + 2]), z = Math.min(to, bt[i * 4 + 2] + bt[i * 4 + 3]);
+        if (z <= a) continue;
+        gl.bindTexture(gl.TEXTURE_2D, (kind === 1 ? images[tex + idBase] : kind === 2 ? pages[tex] : white) || white);
+        gl.drawElements(gl.TRIANGLES, (z - a) * 6, gl.UNSIGNED_SHORT, a * 12);
+      }
+    }
+
     // ---------- images: fetched as blobs (no CORS taint), decoded off the main thread ----------
     var images = {}; // id -> texture
     var loading = {}; // id -> true while fetching (image_free during a load drops the result)
@@ -360,11 +421,29 @@
         var method = str(mp, ml), url = str(up, ul), hs = str(hp, hl), body = bl ? str(bp, bl) : undefined;
         var headers = {};
         hs.split('\n').forEach(function (line) { var i = line.indexOf(':'); if (i > 0) headers[line.slice(0, i)] = line.slice(i + 1).replace(/^\s+/, ''); });
-        fetch(url, { method: method, headers: headers, body: body, credentials: 'omit' }).then(function (r) {
-          return r.arrayBuffer().then(function (buf) { return { status: r.status, body: new Uint8Array(buf) }; });
-        }).catch(function (e) {
-          return { status: 0, body: utf8(String(e && e.message || e)) };
-        }).then(guard(function (res) {
+        // A connection can die without a word (wifi asleep, a router swapping lines): with no limit the screen, or the
+        // player waiting for its link, sat on "Loading…" for good. A read that gets no answer in time, or finds the
+        // server restarting (502, 504, Cloudflare's 52x), is asked again twice. A write is sent once.
+        var get = method === 'GET';
+        // Samsung and LG wait inside /api/play-link while a copy is made for them (server.js tizenLink): no limit there.
+        var limit = /\/api\/play-link\?/.test(url) ? (platform.android ? 25000 : 0) : get ? 20000 : 90000;
+        function ask() {
+          var ctrl = typeof AbortController === 'function' ? new AbortController() : null, timer = null;
+          var p = fetch(url, { method: method, headers: headers, body: body, credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+            .then(function (r) { return r.arrayBuffer().then(function (buf) { return { status: r.status, body: new Uint8Array(buf) }; }); });
+          var late = new Promise(function (ok, bad) {
+            if (limit) timer = setTimeout(function () { bad(new Error('timeout')); if (ctrl) ctrl.abort(); }, limit);
+          });
+          return Promise.race([p, late]).catch(function (e) {
+            return { status: 0, body: utf8(String(e && e.message || e)) };
+          }).then(function (res) { clearTimeout(timer); return res; });
+        }
+        function answered(res, n) {
+          var again = get && n < 2 && !failed && (res.status === 0 || res.status === 502 || res.status === 504 || (res.status >= 520 && res.status <= 524));
+          if (!again) return res;
+          return new Promise(function (ok) { setTimeout(ok, 1000 + 2000 * n); }).then(ask).then(function (r) { return answered(r, n + 1); });
+        }
+        ask().then(function (res) { return answered(res, 0); }).then(guard(function (res) {
           ex.http_done(id, res.status, give(res.body), res.body.length);
         }));
       },
@@ -467,24 +546,40 @@
       gl_frame: function (vp, quads, bp, nb, clear) {
         // The same boxes on the same textures as the frame on screen (a timer or an answer that changed nothing):
         // the canvas keeps that frame, so the GPU and the page's compositing get a rest.
-        var words = quads * 4 * FLOATS, now = new Int32Array(mem.buffer, vp, words), bt = new Int32Array(mem.buffer, bp, nb * 4);
+        var words = quads * QUAD, now = new Int32Array(mem.buffer, vp, words), bt = new Int32Array(mem.buffer, bp, nb * 4);
         if (shownEpoch === texEpoch && shownWords === words && shownBatches === nb * 4 && same(now, shown, words) && same(bt, shownB, nb * 4)) return;
+        var still = shownEpoch === texEpoch ? stillQuads(now, words, bt, nb) : 0;
         if (!shown || shown.length < words) shown = new Int32Array(words + 4096);
         if (!shownB || shownB.length < nb * 4) shownB = new Int32Array(nb * 4 + 256);
         shown.set(now); shownB.set(bt);
         shownWords = words; shownBatches = nb * 4; shownEpoch = texEpoch;
+        if (!quads) { layer.n = 0; gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return; }
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, (quads + 1) * 4 * stride, gl.STREAM_DRAW);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Uint8Array(mem.buffer, vp, quads * 4 * stride));
+        // The still background (the room, its picture and the shades over it: most of what a frame paints) is painted
+        // once into a texture and laid down as one box from then on. A Fire TV Stick's GPU can't paint the whole
+        // screen six times over 60 times a second, and nothing looks any different: it's the same pixels.
+        if (still < layer.n) layer.n = 0;
+        var to = backdropEnd(new Float32Array(mem.buffer, vp, words), still, quads);
+        if (to.n > layer.n && to.screens - layer.screens * (layer.n ? 1 : 0) > 0.8 && layerReady()) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, layer.fb);
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          boxes(bt, nb, 0, to.n);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          layer.n = to.n; layer.screens = to.screens;
+        }
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        if (!quads) return;
-        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(mem.buffer, vp, quads * 4 * stride), gl.STREAM_DRAW);
-        var b = new Int32Array(mem.buffer, bp, nb * 4);
-        for (var i = 0; i < nb; i++) {
-          var kind = b[i * 4], tex = b[i * 4 + 1], first = b[i * 4 + 2], count = b[i * 4 + 3];
-          var t = kind === 1 ? images[tex + idBase] : kind === 2 ? pages[tex] : white;
-          gl.bindTexture(gl.TEXTURE_2D, t || white);
-          gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, first * 12);
+        if (layer.n) {
+          gl.bufferSubData(gl.ARRAY_BUFFER, quads * 4 * stride, LAYER_BOX);
+          gl.disable(gl.BLEND); // a plain copy, see-through parts and all
+          gl.bindTexture(gl.TEXTURE_2D, layer.tex);
+          gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, quads * 12);
+          gl.enable(gl.BLEND);
         }
+        boxes(bt, nb, layer.n, quads);
       },
       // The page under the canvas: velvet normally, see-through while a video plays (AVPlay draws below the page).
       video_mode: function (on) {
@@ -605,6 +700,7 @@
       if (!ex) return; // still starting: nothing else was on the GPU yet
       if (!ex.gl_restored) { giveUp('WebGL context lost'); return; }
       idBase += 1000000;
+      layer.fb = layer.tex = null; layer.n = 0;
       loading = {};
       images = {};
       textReset();

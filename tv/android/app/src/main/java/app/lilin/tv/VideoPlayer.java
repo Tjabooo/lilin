@@ -1,6 +1,8 @@
 package app.lilin.tv;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -46,6 +48,7 @@ final class VideoPlayer implements Player.Listener {
 
   private static final int TICK_MS = 500;
   private static final int NET_MS = 2000;
+  private static final int MB = 1024 * 1024;
   /** A dropped connection or a proxy hiccup (Cloudflare 502/524) is retried this often before the page hears of it. */
   private static final int LOAD_RETRIES = 8;
   /** "Not there" (404/410) is an answer, not a hiccup: the page hears of it after this many more tries (a few seconds). */
@@ -116,9 +119,10 @@ final class VideoPlayer implements Player.Listener {
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(10_000)
         .setReadTimeoutMs(20_000);
-    // Start as soon as 1.5 s is buffered (3 s after a stall); keep up to 2 minutes ahead.
+    // Start as soon as 1.5 s is buffered (3 s after a stall); keep up to 2 minutes ahead, as far as memory allows.
     DefaultLoadControl load = new DefaultLoadControl.Builder()
         .setBufferDurationsMs(30_000, 120_000, 1_500, 3_000)
+        .setTargetBufferBytes(bufferBytes())
         .build();
     DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity)
         .setEnableDecoderFallback(true);
@@ -148,6 +152,22 @@ final class VideoPlayer implements Player.Listener {
     box.setVisibility(View.VISIBLE);
     main.postDelayed(netTick, NET_MS);
     activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  }
+
+  /**
+   * How much video to hold. The buffer lives in the app's own heap, and ExoPlayer's default (144 MB) is more than a
+   * Fire TV Stick has to give: the loader ran out of memory about 100 s in and the picture stopped once what it had
+   * was played (Leon, 1:36 into True Detective; short of that it pushed the TV into killing other apps). So: at most
+   * half of what's free in the heap, and 48 MB on a TV with little memory (about 45 s of a 9 Mbit/s episode).
+   */
+  private int bufferBytes() {
+    Runtime rt = Runtime.getRuntime();
+    long free = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory());
+    ActivityManager.MemoryInfo mem = new ActivityManager.MemoryInfo();
+    ActivityManager am = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
+    am.getMemoryInfo(mem);
+    boolean small = am.isLowRamDevice() || mem.totalMem < 1_600L * MB;
+    return (int) Math.max(16L * MB, Math.min((small ? 48L : 112L) * MB, free / 2));
   }
 
   void prepare() { if (exo != null) exo.prepare(); }
@@ -238,6 +258,12 @@ final class VideoPlayer implements Player.Listener {
         msg += " " + ((HttpDataSource.InvalidResponseCodeException) c).responseCode;
         break;
       }
+    }
+    // A code that says nothing (IO_UNSPECIFIED was the TV running out of memory): what was really thrown.
+    if (msg.endsWith("UNSPECIFIED")) {
+      Throwable root = error;
+      while (root.getCause() != null) root = root.getCause();
+      msg += " " + root.getClass().getSimpleName();
     }
     send(event("error").putOpt("msg", msg));
   }

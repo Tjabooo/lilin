@@ -255,6 +255,8 @@ function writeRoomsFile() {
 setInterval(writeRoomsFile, 15000).unref();
 // Live TV (live-tv.js, channels.js): always-on channels from the library, played in Watch Together rooms.
 // Parked with LIVE_TV=off: no Live tab, channels or API, and the picks stop downloading (docs/live-tv.md).
+// TV_REPORTS=on: the TV apps send how each video played (like the website's players) and why one stopped.
+const TV_REPORTS = /^(on|1|true|yes)$/i.test(String(process.env.TV_REPORTS || '').trim());
 const LIVE_TV = !/^(off|0|false|no)$/i.test(String(process.env.LIVE_TV || '').trim());
 const LIVE_TV_NAME = String(process.env.LIVE_TV_NAME || '').trim().slice(0, 30) || 'Lilin TV';
 // DESKTOP_APP_URL: where the desktop app's installers are (Tjabooo/lilin-desktop's releases/latest/download, or a mirror
@@ -7881,6 +7883,7 @@ async function handleApi(req, res, url) {
       clips: canSeeClips(req) && clips.clipsConfigured(),
       me: { ...meOut(user, req), hasPassword: auth.hasPassword(req.auth.email), needsPassword: needsPassword(req) },
       rules: accounts.serverSettings(),
+      tvReports: TV_REPORTS, // the TV apps tell how videos play there (Pulse, and the log: tv/rust/src/health.rs)
       liveTv: LIVE_TV, // off: no Live tab (Watch with someone is in You)
       liveName: liveTvName(),
       desktopApp: DESKTOP_APP_URL, // the header's download button (null: none)
