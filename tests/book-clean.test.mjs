@@ -259,3 +259,47 @@ test('a part\'s quoted name in capitals under its heading is its second line', (
   assert.match(cleanChapter('<h1>PART I</h1><p>“THE TRIBUTES” </p><p>When I wake up, the other side of the bed is cold.</p>'), /^<h1>PART I<\/h1><h3>“THE TRIBUTES”<\/h3>/);
   assert.match(cleanChapter('<h1>PART I</h1><p>“NO, THANKS.”</p><p>When I wake up, the other side of the bed is cold.</p>'), /<p>“NO, THANKS\.”<\/p>/);
 });
+
+test('a number and a name on two lines of one heading become two headings; hgroup lines are headings', () => {
+  assert.equal(cleanChapter('<h2 id="c1">CHAPTER I.<br/><br/>TO DELIVER YOU FROM THE PRELIMINARY TERRORS.</h2><p>x</p>'), '<h2 id="c1">CHAPTER I.</h2><h2>TO DELIVER YOU FROM THE PRELIMINARY TERRORS.</h2><p>x</p>');
+  assert.equal(cleanChapter('<h2>1. <br/>Um Animal Insignificante</h2>'), '<h2>1.</h2><h2>Um Animal Insignificante</h2>');
+  // a title on two lines stays one, and so does a heading whose markup spans the break
+  assert.equal(cleanChapter('<h1>The Life<br/>and Opinions</h1>'), '<h1>The Life<br/>and Opinions</h1>');
+  assert.equal(cleanChapter('<h2><b>CHAPTER I<br/>Down</b></h2>'), '<h2><b>CHAPTER I<br/>Down</b></h2>');
+  assert.equal(cleanChapter('<hgroup><h3 epub:type="z3998:roman">I</h3><p epub:type="title">Of the Nature of Flatland</p></hgroup><p>I call our world Flatland.</p>'),
+    '<h3 epub:type="z3998:roman">I</h3><h4 epub:type="title">Of the Nature of Flatland</h4><p>I call our world Flatland.</p>');
+});
+
+test('the speakers of a play are marked, the words stay', () => {
+  const play = '<p>NORA.<br/>[smiling] I do.</p><p>RANK.<br/>And to be obliged to leave it all—</p><p>NORA.<br/>Nonsense.</p><p><b>RANK</b> (rising).<br/>For what?</p><p>HELMER.<br/>Nora!</p>';
+  const out = cleanChapter(play);
+  assert.equal(out.match(/<p data-speech="">/g).length, 5);
+  assert.match(out, /<span data-who=""><b>RANK<\/b> \(rising\)\.<\/span><br\/>For what\?/);
+  assert.match(out, /^<p data-speech=""><span data-who="">NORA\.<\/span><br\/>\[smiling\] I do\.<\/p>/);
+  const letters = (h) => h.replace(/<[^>]*>/g, '');
+  assert.equal(letters(out), letters(play));
+  // an address or a list of capitals is no play
+  const card = '<p>LONDON<br/>1894</p><p>PARIS<br/>1895</p><p>ROME<br/>1896</p><p>OSLO<br/>1897</p>';
+  assert.equal(cleanChapter(card), card);
+});
+
+test('CHAPTER TWO as a plain line in the middle of a file is a heading, its name too', () => {
+  const prose = '<p>Okonkwo was well known throughout the nine villages and even beyond, and his fame rested on solid achievements.</p>';
+  const out = cleanChapter(`<h1>Things Fall Apart</h1>${prose}<p id="c1">CHAPTER ONE</p>${prose}<p>Chapter 2</p><p>The Worst Birthday</p>${prose}`);
+  assert.match(out, /<h2>CHAPTER ONE<\/h2>/);
+  assert.match(out, /<h2>Chapter 2<\/h2><h3>The Worst Birthday<\/h3>/);
+  const list = '<h2>Contents</h2><p>Chapter One</p><p>Chapter Two</p><p>Chapter Three</p><p>Notes</p>';
+  assert.equal(cleanChapter(list), list);
+  assert.match(cleanChapter(`<h1>T</h1><p>See chapter two</p>${prose}`), /<p>See chapter two<\/p>/);
+});
+
+test('a scene break in a box of its own is an ornament; a lone bullet is not', () => {
+  assert.equal(cleanChapter('<p>One.</p><div style="text-align: center">•••</div><p>Two.</p>'), '<p>One.</p><hr/><p>Two.</p>');
+  assert.equal(cleanChapter('<p>One.</p><div><span>* * *</span></div><p>Two.</p>'), '<p>One.</p><hr/><p>Two.</p>');
+  assert.equal(cleanChapter('<div>•</div><div>Milk</div>'), '<div>•</div><div>Milk</div>');
+});
+
+test('verse in <pre> gets curly quotes and dashes; code and diagrams keep theirs', () => {
+  assert.equal(cleanChapter('<pre>"Be of Good Cheer--the sullen Month will die,\n And a young Moon\'s to come!"</pre>'), '<pre>“Be of Good Cheer—the sullen Month will die,\n And a young Moon’s to come!”</pre>');
+  for (const pre of ['<pre>x = "a"</pre>', '<pre>+---+\n| "a" |\n+---+</pre>']) assert.equal(cleanChapter(pre), pre);
+});

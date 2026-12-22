@@ -111,6 +111,9 @@ export function isbnsIn(list) {
   }
   return [...out].slice(0, 6);
 }
+// A contents label without a converter's leftovers: its page rule pasted in front ("@page { margin-bottom: 5pt; } The
+// priest…") and characters lost in a bad encoding ("\uFFFD\uFFFD"); '' when nothing readable is left.
+export const cleanLabel = (label) => String(label || '').replace(/@[\w-]+\s*\{[^{}]*\}/g, ' ').replace(/\uFFFD+/g, '').replace(/\s+/g, ' ').trim();
 export function parseEpub(buf) {
   const zip = openZip(buf);
   const container = zip.text('META-INF/container.xml');
@@ -171,7 +174,7 @@ export function parseEpub(buf) {
       if (/^<ol/i.test(t[0])) { depth++; continue; }
       if (/^<\/ol/i.test(t[0])) { depth = Math.max(0, depth - 1); continue; }
       const href = attr(t[0], 'href');
-      const label = stripTags(t[2]).replace(/\s+/g, ' ');
+      const label = cleanLabel(stripTags(t[2]));
       if (href && label) toc.push({ label, path: joinPath(dir, href), frag: href.includes('#') ? href.split('#')[1] : null, depth: Math.max(0, depth - 1) });
     }
     const marks = navXml.match(/<nav\b[^>]*epub:type\s*=\s*["'][^"']*\blandmarks\b[^"']*["'][^>]*>([\s\S]*?)<\/nav>/i)?.[1] || '';
@@ -190,7 +193,7 @@ export function parseEpub(buf) {
         if (/^<navPoint/i.test(t[0])) { depth++; continue; }
         if (/^<\/navPoint/i.test(t[0])) { depth = Math.max(0, depth - 1); continue; }
         const href = attr(t[2], 'src');
-        const label = stripTags(t[1]).replace(/\s+/g, ' ');
+        const label = cleanLabel(stripTags(t[1]));
         if (href && label) toc.push({ label, path: joinPath(dir, href), frag: href.includes('#') ? href.split('#')[1] : null, depth: Math.max(0, depth - 1) });
       }
     }
@@ -477,23 +480,59 @@ export const usableTitle = (t) => Boolean(t && t.trim().length > 1 && !/^(untitl
 
 // ---------- a book's own styling ----------
 
-// A stylesheet → { class name → [[order, prop, value]…] } for its simple class rules (".x", "p.x", "span.x"); rules
-// with descendants, pseudo-classes or several classes at once are skipped. order keeps the sheet's cascade.
+// A stylesheet → { class name → [[order, prop, value]…] } for its simple class rules (".x", "p.x", "span.x"), and
+// map.rules for the ones that depend on what an element sits in (".poem p", "blockquote cite", "i > i"): the last part,
+// the parts around it, the declarations. Pseudo-classes, ids, attributes and siblings are skipped. order keeps the
+// sheet's cascade. A rule without any class in it ("h2", "header", "b") says how the book sets that element
+// everywhere: only for a few small elements and only alignment, slant, weight and capitals (headings, paragraphs,
+// lists and links have the reader's own look), and before every class rule.
+const PLAIN_TAGS = new Set(['header', 'footer', 'cite', 'address', 'b', 'strong', 'i', 'em', 'small', 'figcaption', 'caption', 'dt']);
+const PLAIN_PROPS = /^(?:text-align|font-style|font-weight|font-variant(?:-caps)?|text-transform)$/i;
+const HEAD_PROPS = /^(?:text-align|font-style|font-variant(?:-caps)?|text-transform)$/i;
 export function cssClassMap(css, map = new Map()) {
   let order = map.order || 0;
-  const text = String(css || '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/@(?:media|supports)[^{]*\{([\s\S]*?\})\s*\}/g, '$1');
+  map.rules ||= [];
+  const text = String(css || '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/@(?:namespace|import|charset)\b[^;{}]*;/gi, '')
+    .replace(/@(?:media|supports)[^{]*\{([\s\S]*?\})\s*\}/g, '$1');
   for (const m of text.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
     const decls = parseDecls(m[2]);
     if (!decls.length) continue;
     for (const sel of m[1].split(',')) {
       const k = /^\s*[a-z0-9]*\.([\w-]+)\s*$/i.exec(sel)?.[1];
-      if (!k) continue;
-      if (!map.has(k)) map.set(k, []);
-      for (const [p, v] of decls) map.get(k).push([order++, p, v]);
+      if (k) {
+        if (!map.has(k)) map.set(k, []);
+        for (const [p, v] of decls) map.get(k).push([order++, p, v]);
+        continue;
+      }
+      const one = sel.trim();
+      if (!one || /[:[\]#+~*()"'\\]/.test(one)) continue;
+      const parts = one.replace(/\s*>\s*/g, ' >').split(/\s+/).map((x) => {
+        const [tag, ...classes] = x.replace(/^>/, '').split('.');
+        return { child: x[0] === '>', tag: tag.toLowerCase(), classes };
+      });
+      if (parts.length > 5 || parts.some((x) => !/^[a-z0-9]*$/.test(x.tag) || (!x.tag && !x.classes.length) || x.classes.some((c) => !/^[\w-]+$/.test(c)))) continue;
+      const last = parts.at(-1), classed = parts.some((x) => x.classes.length);
+      if (/^(?:html|body|a|img|image|svg|table|tr|hr)$/.test(last.tag) || (!classed && !PLAIN_TAGS.has(last.tag))) continue;
+      const only = !classed ? PLAIN_PROPS : /^h[1-6]$/.test(last.tag) ? HEAD_PROPS : null;
+      const list = decls.filter(([p]) => !only || only.test(p.trim())).map(([p, v]) => [classed ? order++ : (order++) - 1e9, p, v]);
+      if (list.length) map.rules.push({ last, around: parts.slice(0, -1), list });
     }
   }
   map.order = order;
   return map;
+}
+// Does an element (tag, its classes) fit a rule, given the elements around it (outermost first)?
+const fitsPart = (part, tag, classes) => (!part.tag || part.tag === tag) && part.classes.every((c) => classes.includes(c));
+function fitsAround(rule, stack) {
+  let i = stack.length - 1, child = rule.last.child;
+  for (let k = rule.around.length - 1; k >= 0; k--) {
+    const part = rule.around[k];
+    if (child) { if (i < 0 || !fitsPart(part, stack[i].tag, stack[i].classes)) return false; }
+    else { while (i >= 0 && !fitsPart(part, stack[i].tag, stack[i].classes)) i--; if (i < 0) return false; }
+    i--;
+    child = part.child;
+  }
+  return true;
 }
 
 // The class map for one chapter: its linked stylesheets and <style> blocks. zip: the book's; cache: Map per book.
@@ -516,18 +555,29 @@ export function chapterStyles(zip, chapterPath, xhtml, cache = new Map()) {
 
 // Chapter body HTML: every class="…" (and style="…") becomes a safe inline style from the book's stylesheet
 // (public/book-style.js decides what's safe), so lists, centred lines and small caps look as the book meant.
+// The old align="center" / align="right" of a paragraph, heading or box counts too, before the stylesheet.
 export function inlineClassStyles(html, classes) {
-  return String(html || '').replace(/<([a-zA-Z][\w:-]*)(\s[^<>]*?)?(\/?)>/g, (all, tag, attrs = '', close) => {
-    if (!attrs || !/\s(class|style)\s*=/i.test(attrs)) return all;
+  const rules = classes?.rules || [];
+  const stack = []; // the open elements around the current one, for rules like ".poem p"
+  return String(html || '').replace(/<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)(\s[^<>]*?)?(\/?)>/g, (all, end, name, attrs = '', close) => {
+    if (!name) return all;
+    const tag = name.toLowerCase();
+    if (end) { const at = stack.findLastIndex((x) => x.tag === tag); if (at >= 0) stack.length = at; return all; }
     const cls = /\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+    const own = String(cls?.[1] ?? cls?.[2] ?? '').split(/\s+/).filter(Boolean);
     const sty = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+    const align = /^(?:p|div|h[1-6])$/.test(tag) && /\salign\s*=\s*["']?(center|right)\b/i.exec(attrs)?.[1].toLowerCase();
     const decls = [];
-    for (const c of String(cls?.[1] ?? cls?.[2] ?? '').split(/\s+/).filter(Boolean)) for (const d of classes?.get(c) || []) decls.push(d);
+    for (const r of rules) if (fitsPart(r.last, tag, own) && fitsAround(r, stack)) decls.push(...r.list);
+    if (!close && !VOID.has(tag)) stack.push({ tag, classes: own });
+    if (!cls && !sty && !align && !decls.length) return all;
+    for (const c of own) for (const d of classes?.get(c) || []) decls.push(d);
     decls.sort((a, b) => a[0] - b[0]);
     const list = decls.map(([, p, v]) => [p, v]).concat(parseDecls(sty?.[1] ?? sty?.[2] ?? ''));
+    if (align) list.unshift(['text-align', align]);
     const style = safeStyle(list);
     const rest = attrs.replace(/\s(class|style)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
-    return `<${tag}${rest}${style ? ` style="${style.replace(/"/g, "'")}"` : ''}${close}>`;
+    return `<${name}${rest}${style ? ` style="${style.replace(/"/g, "'")}"` : ''}${close}>`;
   });
 }
 
