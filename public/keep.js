@@ -10,21 +10,20 @@ const NO_HEVC = 'lilin:offline:nohevc'; // kept.html sets it when a saved HEVC c
 const KBPS = { small: 1000, standard: 2320, hevc: 3160, full: 5160 }, CODEC = { small: 'H.264', standard: 'H.264', hevc: 'HEVC', full: 'H.264' };
 
 const EN = {
-  prepare: 'Prepare a file', fileTitle: 'Or as a file, for your phone’s own player', removeOf: (t) => `Remove ${t} from this device`,
+  fold: 'Save it as a file instead', best: 'The sharpest picture', asFile: 'As a file', whenReady: 'Save in Lilin when it’s ready', onDevice: 'On this device', removeOf: (t) => `Remove ${t} from this device`,
   bar: (n) => (n === 1 ? 'No connection. 1 video is saved on this device.' : `No connection. ${n} videos are saved on this device.`),
   waitHint: 'The server downloads it first, which can take minutes or hours. You can close Lilin: with notifications on, you’ll hear when it’s ready. Then open Lilin on Wi-Fi so it can save. It’s on your phone once it says Watch.',
-  file: 'Download saves a separate file. Choose Save in Lilin to watch here in airplane mode.',
+  file: 'For your phone’s own player or VLC. It won’t be in Lilin.',
+  list: 'Save in Lilin to watch it here in airplane mode. “As a file” is for your phone’s own player.',
   season: (n) => `Save in Lilin · ${n} ${n === 1 ? 'episode' : 'episodes'}`,
   later: 'Will save in Lilin when ready', stop: 'Cancel offline save', queued: 'Waiting to save in Lilin',
-  title: 'Watch in Lilin without internet', beta: 'Beta',
-  make: 'Make a 1080p copy', makeHint: (codec, size) => `1080p, ${codec}${size ? `, about ${size}` : ''}. Saved inside Lilin, so it plays in airplane mode.`,
-  making: (p) => (p == null ? 'Making the 1080p copy…' : `Making the 1080p copy… ${p}%`), line: 'Waiting its turn',
+  title: 'Saved inside Lilin, so it plays in airplane mode.', beta: 'Beta',
+  makeHint: 'The server makes your copy first, then it saves by itself. Keep Lilin open until it says Watch.',
   makingHint: 'Keep Lilin open and it saves by itself when the copy is made. If you close it, open Lilin again later and tap Save.',
   savingNow: 'Saving in Lilin', saveShort: 'Save in Lilin', goShort: (p) => `Go on saving · ${p}%`, watchShort: 'Watch', savedTitle: 'Saved in Lilin on this device',
   offer: (t) => `${t} is ready to save in Lilin.`, offerMore: (n) => `${n} videos are ready to save in Lilin.`, offerGo: (t) => `${t} isn’t fully saved yet.`, offerSave: 'Save', offerOn: 'Go on',
   iosTab: 'You’re in Safari, and what you save here isn’t in the Lilin app on your Home Screen. Open Lilin from there and save it there instead.',
-  save: (size) => `Save in Lilin · ${size}`, go: (p) => `Go on saving · ${p}% done`,
-  saveHint: 'Keep Lilin open and the screen on while it saves. If it’s interrupted, it goes on from where it was.',
+  saveHint: 'Keep Lilin open and the screen on until it says Watch. If it’s interrupted, it goes on from where it was.',
   saving: (p, left) => `Saving ${p}%${left ? ` · ${left}` : ''}`, waiting: (p) => `Waiting for a connection · ${p}%`,
   under: 'under a minute left', mins: (n) => `about ${n} min left`,
   pause: 'Pause', watch: 'Watch the saved copy', remove: 'Remove from this device',
@@ -36,21 +35,20 @@ const EN = {
     busy: 'It’s already being saved in another Lilin window.', unsupported: 'This browser can’t keep videos (a private window can’t either).', write: 'Couldn’t write to this device.' },
 };
 const SV = {
-  prepare: 'Förbered en fil', fileTitle: 'Eller som en fil, för telefonens egen spelare', removeOf: (t) => `Ta bort ${t} från den här enheten`,
+  fold: 'Spara som en fil i stället', best: 'Den skarpaste bilden', asFile: 'Som en fil', whenReady: 'Spara i Lilin när den är klar', onDevice: 'På den här enheten', removeOf: (t) => `Ta bort ${t} från den här enheten`,
   bar: (n) => (n === 1 ? 'Ingen anslutning. 1 video är sparad på enheten.' : `Ingen anslutning. ${n} videor är sparade på enheten.`),
   waitHint: 'Servern laddar ner den först, vilket kan ta minuter eller timmar. Du kan stänga Lilin: med aviseringar på får du veta när den är klar. Öppna sedan Lilin på wifi så att den kan sparas. Den finns på telefonen när det står Titta.',
-  file: 'Ladda ner sparar en separat fil. Välj Spara i Lilin för att titta här i flygplansläge.',
+  file: 'För telefonens egen spelare eller VLC. Den hamnar inte i Lilin.',
+  list: 'Spara i Lilin för att titta här i flygplansläge. ”Som en fil” är för telefonens egen spelare.',
   season: (n) => `Spara i Lilin · ${n} avsnitt`,
   later: 'Sparas i Lilin när kopian är klar', stop: 'Avbryt offlinesparandet', queued: 'Väntar på att sparas i Lilin',
-  title: 'Titta i Lilin utan internet', beta: 'Beta',
-  make: 'Gör en kopia i 1080p', makeHint: (codec, size) => `1080p, ${codec}${size ? `, ungefär ${size}` : ''}. Sparas inne i Lilin, så den spelar i flygplansläge.`,
-  making: (p) => (p == null ? 'Gör kopian i 1080p…' : `Gör kopian i 1080p… ${p} %`), line: 'Väntar på sin tur',
+  title: 'Sparas inne i Lilin, så den spelar i flygplansläge.', beta: 'Beta',
+  makeHint: 'Servern gör din kopia först, sedan sparas den av sig själv. Ha Lilin öppet tills det står Titta.',
   makingHint: 'Ha Lilin öppet så sparas den av sig själv när kopian är klar. Stänger du Lilin öppnar du det igen senare och trycker på Spara.',
   savingNow: 'Sparar i Lilin', saveShort: 'Spara i Lilin', goShort: (p) => `Fortsätt spara · ${p} %`, watchShort: 'Titta', savedTitle: 'Sparat i Lilin på den här enheten',
   offer: (t) => `${t} är klar att spara i Lilin.`, offerMore: (n) => `${n} videor är klara att spara i Lilin.`, offerGo: (t) => `${t} är inte helt sparad än.`, offerSave: 'Spara', offerOn: 'Fortsätt',
   iosTab: 'Du är i Safari, och det du sparar här finns inte i Lilin-appen på hemskärmen. Öppna Lilin därifrån och spara den där i stället.',
-  save: (size) => `Spara i Lilin · ${size}`, go: (p) => `Fortsätt spara · ${p} % klart`,
-  saveHint: 'Ha Lilin öppet och skärmen på medan den sparas. Blir det avbrott fortsätter den där den var.',
+  saveHint: 'Ha Lilin öppet och skärmen på tills det står Titta. Blir det avbrott fortsätter den där den var.',
   saving: (p, left) => `Sparar ${p} %${left ? ` · ${left}` : ''}`, waiting: (p) => `Väntar på anslutning · ${p} %`,
   under: 'under en minut kvar', mins: (n) => `ungefär ${n} min kvar`,
   pause: 'Pausa', watch: 'Titta på den sparade kopian', remove: 'Ta bort från den här enheten',
@@ -329,26 +327,41 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     } }, icon('download'), entry?.have ? l.goShort(percent(entry)) : l.saveShort);
   }
 
-  // Save the selected size directly, whether it exists already or needs making first.
-  function choice({ item, height, count, make, away = false, inline = false }) {
-    if (!on() || !supported()) return '';
-    const l = L(), key = requestKey(item), entry = all()[key];
-    const busy = asked.has(key) && item?.state !== 'ready'; // its progress, with Cancel, stands above this
-    const btn = busy ? '' : (item && row(item)) || primary('download', count ? l.season(count) : `${l.saveShort} · ${height}p`, (e) => {
-      e.currentTarget.disabled = true;
-      make();
-    });
-    const extra = entry?.done ? quiet(l.remove, () => remove(key)) : live.has(key) ? quiet(l.pause, () => pause(key)) : '';
-    const msg = entry?.done ? l.done : asked.has(key) ? `${status(item)}. ${item.kind === 'wait' ? l.waitHint : l.makingHint}` : item?.state === 'ready' ? l.saveHint : item?.kind === 'wait' || away ? l.waitHint : l.makingHint;
-    const controls = h('div', { class: 'travel-action travel-offline' }, btn, extra, hint(msg), !inline && iosTab() && !entry?.done ? warn(l.iosTab) : '');
-    return inline ? controls : panel(controls);
+  const usable = () => on() && supported();
+  // The copy of one size on this device: the server's own, else the same video saved before (that copy may be gone there).
+  function local({ item, kind, id, dub = false, quality: q }) {
+    const saved = Object.entries(all());
+    return saved.find(([k]) => k === item?.key)
+      || saved.find(([, e]) => e.done && e.kind === kind && e.id === id && Boolean(e.dub) === dub && (e.quality === q || (['hevc', 'full'].includes(q) && (!e.quality || ['hevc', 'full'].includes(e.quality)))))
+      || [item?.key || null, null];
   }
-  const panel = (...content) => h('section', { class: 'travel-keep' },
-    h('h3', {}, L().title, h('span', { class: 'travel-size-rec' }, L().beta)), ...content);
-  const prepareLabel = () => on() && supported() ? L().prepare : '';
-  const fileHint = () => on() && supported() ? L().file : '';
-  const listHint = () => (!fileHint() ? '' : iosTab() ? warn(L().iosTab) : hint(L().file));
-  const fileTitle = () => (fileHint() ? h('h3', { class: 'travel-file-title' }, L().fileTitle) : '');
+  const badge = ([key, entry]) => (entry?.done ? L().onDevice : live.has(key) ? L().savingNow : '');
+
+  // The one button of the sheet: saves the picked size (made first when it isn't on the server), and turns into how far
+  // that is and then Watch. A copy still being made has its progress above this (app.js travelAction).
+  function choice({ item, local: mine, height, count, make, options, away = false }) {
+    if (!usable()) return '';
+    const l = L(), [key, entry] = mine || [requestKey(item), all()[requestKey(item)]];
+    const box = (...content) => h('div', { class: 'travel-action travel-keep' }, ...content.filter(Boolean));
+    if (entry?.done) return box(h('a', { class: 'btn-primary stroke-icon travel-primary', href: `/kept.html#${key}` }, icon('play'), l.watchShort), quiet(l.remove, () => remove(key)), hint(l.done));
+    if (key && live.has(key)) return box(savingBar(key, entry || {}), quiet(l.pause, () => pause(key)), hint(l.saveHint));
+    const safari = iosTab() && warn(l.iosTab);
+    if (item?.state === 'failed') return '';
+    if (['making', 'queued', 'waiting'].includes(item?.state)) {
+      return asked.has(key) ? safari || '' : box(primary('download', l.whenReady, () => { request(item, options); redraw(); }), safari);
+    }
+    if (queue.has(key)) return box(bar(0, l.queued), quiet(l.stop, () => { forget(key); redraw(); }), hint(l.saveHint));
+    const ready = item?.state === 'ready' && item.key;
+    const label = ready && entry?.have ? l.goShort(percent(entry)) : count ? l.season(count) : `${l.saveShort} · ${height}p`;
+    return box(primary('download', label, (e) => { e.currentTarget.disabled = true; if (ready) start(item, options); else make(); }),
+      entry && quiet(l.remove, () => remove(key)), hint(ready ? l.saveHint : away ? l.waitHint : l.makeHint), safari);
+  }
+  // Under the progress of a copy that will be saved by itself.
+  const progressHint = (item) => (usable() && asked.has(requestKey(item)) ? (item.kind === 'wait' ? L().waitHint : L().makingHint) : '');
+  // Under the title: what this is for. Without the storage it needs (a private window), why there's only the file.
+  const lead = () => (!on() ? '' : usable() ? h('p', { class: 'travel-lead' }, L().title, ' ', h('span', { class: 'travel-size-rec' }, L().beta)) : hint(L().unsupported));
+  const words = () => L();
+  const listHint = () => (!usable() ? '' : iosTab() ? warn(L().iosTab) : hint(L().list));
   const watchLink = (key) => h('a', { class: 'chip travel-get travel-save', href: `/kept.html#${key}` }, icon('play'), L().watchShort);
   const savingBar = (key, entry) => { const p = percent(entry); return bar(p, live.get(key).waiting ? L().waiting(p) : L().saving(p, timeLeft(key, entry)), key); };
   // Saved on this device while the server has no copy of it any more (they go after a week): watch it, or free the space.
@@ -367,35 +380,5 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   const iosTab = () => (/iPhone|iPad|iPod/.test(nav.userAgent || '') || (nav.maxTouchPoints > 1 && /Macintosh/.test(nav.userAgent || '')))
     && !nav.standalone && !env.matchMedia?.('(display-mode: standalone)').matches;
 
-  // The part of the Download to phone sheet. item: their Full copy on the server, if they asked for one.
-  function section({ kind, id, item, dub = false, subs, duration, make, selected }) {
-    if (!on()) return '';
-    const l = L(), saved = Object.entries(all());
-    // This copy, else another one of the same video already saved here (H.264 from before, or gone from the server).
-    const [key, entry] = saved.find(([k]) => k === item?.key) || saved.find(([, e]) => (!e.quality || ['hevc', 'full'].includes(e.quality)) && e.kind === kind && e.id === id && Boolean(e.dub) === dub && (e.done || !item)) || [];
-    let body;
-    if (!supported()) body = [hint(l.unsupported)];
-    else if (entry?.done) {
-      body = [h('a', { class: 'btn-primary stroke-icon travel-primary', href: `/kept.html#${key}` }, icon('play'), l.watch), quiet(l.remove, () => remove(key)), hint(l.done)];
-    } else if (entry && live.has(key)) {
-      const p = percent(entry);
-      body = [bar(p, live.get(key).waiting ? l.waiting(p) : l.saving(p, timeLeft(key, entry)), key), quiet(l.pause, () => pause(key)), hint(l.saveHint)];
-    } else if (item?.key && asked.has(item.key)) {
-      body = [bar(item.percent ?? 0, queue.has(item.key) ? l.queued : item.state === 'making' ? l.making(item.percent) : l.line),
-        quiet(l.stop, () => { forget(item.key); redraw(); }), hint(l.makingHint)];
-    } else if (item?.state === 'ready' && (!entry || key === item.key)) {
-      body = [primary('download', entry?.have ? l.go(percent(entry)) : l.save(fmtBytes(item.size)), () => start(item, { subs, duration })), entry && quiet(l.remove, () => remove(key)), hint(l.saveHint)];
-    } else if (item && ['making', 'queued'].includes(item.state)) {
-      body = [bar(item.percent ?? 0, item.state === 'making' ? l.making(item.percent) : l.line), row(item), hint(l.makingHint)];
-    } else {
-      const size = keepEstimate(quality(), duration);
-      const onclick = (e) => { e.currentTarget.disabled = true; make(); };
-      body = [item?.state === 'failed' && h('p', { class: 'travel-error', role: 'alert' }, item.error || ''),
-        selected ? h('button', { type: 'button', class: 'chip travel-get', onclick }, icon('download'), l.make) : primary('download', l.make, onclick),
-        hint(l.makeHint(CODEC[quality()], size && fmtBytes(size)))];
-    }
-    if (iosTab() && (selected || !entry?.done)) body.push(warn(l.iosTab));
-    return panel(selected ? choice({ ...selected, inline: true }) : '', h('div', { class: 'travel-action travel-hd' }, ...body.filter(Boolean)));
-  }
-  return { on, quality, section, choice, prepareLabel, fileHint, fileTitle, listHint, savedList, count, offlineLine, wanted, requestKey, start, remove, sync, row, request, waiting, forget, status };
+  return { on, usable, quality, local, badge, choice, progressHint, lead, words, listHint, savedList, count, offlineLine, wanted, requestKey, start, remove, sync, row, request, waiting, forget, status };
 }

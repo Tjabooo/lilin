@@ -3929,11 +3929,10 @@ html.wrapped-on { overflow: hidden; }
 .travel-cancel:hover { color: var(--text); }
 .travel-hint { margin: 0; font-size: 13px; line-height: 1.45; text-align: center; color: var(--text-2); }
 .travel-error { margin: 0; padding: 12px 14px; font-size: 14px; line-height: 1.45; color: var(--alert); background: color-mix(in srgb, var(--alert) 10%, transparent); border-radius: var(--r-md); }
-.travel-keep { margin: 0 0 14px; padding-top: 16px; border-top: 1px solid var(--hairline); }
-.travel-keep h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font-size: 15px; font-weight: 700; }
-.travel-file-title { margin: 0 0 12px; padding-top: 16px; border-top: 1px solid var(--hairline); font-size: 15px; font-weight: 700; }
+.travel-lead { margin: 0 0 14px; font-size: 14.5px; line-height: 1.45; color: var(--text-2); }
+.travel-lead .travel-size-rec { white-space: nowrap; }
 /* Next to Save in Lilin, the loose file is the second choice: same button, no fill */
-:root :is(.travel-file-title + .travel-action .travel-primary, .travel-hd .travel-get:not(.travel-save), .travel-row .travel-save ~ .travel-get, .travel-row .travel-save ~ .travel-safari .travel-get) {
+:root :is(.travel-keep ~ .travel-more .travel-primary, .travel-keep ~ .travel-more .travel-get, .travel-row .travel-save ~ .travel-get, .travel-row .travel-save ~ .travel-safari .travel-get) {
   color: var(--text) !important; background: rgb(255 255 255 / .05) !important; border-color: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .travel-hint.is-warn { padding: 10px 12px; color: var(--text); background: color-mix(in srgb, var(--bulb) 14%, transparent); border-radius: 10px; }
 .travel-saved h3 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
@@ -3946,7 +3945,9 @@ html.wrapped-on { overflow: hidden; }
   background: var(--surface-solid-glass); border: 1px solid color-mix(in srgb, var(--bulb) 40%, var(--line)); border-radius: 14px; box-shadow: 0 18px 44px -14px rgb(0 0 0 / .7); }
 .offline-line b { flex: none; color: var(--bulb); font-weight: 750; }
 .travel-more { margin: 0 0 14px; }
-.travel-more > summary { padding: 8px 0; cursor: pointer; }
+.travel-more > summary { display: flex; align-items: center; min-height: 44px; padding: 8px 0; cursor: pointer; }
+.travel-more > summary::before { content: '›'; width: 18px; font-size: 18px; line-height: 1; transition: rotate .15s; transform-origin: 30% 55%; }
+.travel-more[open] > summary::before { rotate: 90deg; }
 .travel-all { display: block; margin: 0 auto; }
 
 /* Scan to download on the phone (computers only): the code on white, big enough for any camera. */
@@ -3954,7 +3955,8 @@ html.wrapped-on { overflow: hidden; }
 .travel-qr svg { display: block; width: 100%; height: auto; }
 .travel-row .row-actions .chip:not(.travel-get) svg { width: 18px; height: 18px; }
 .travel-row .row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-.travel-more > summary { cursor: pointer; font-size: 13px; padding: 6px 0; min-height: 32px; }
+.travel-more > summary { font-size: 14px; }
+.travel-more > summary::-webkit-details-marker { display: none; }
 .travel-more[open] > summary { margin-bottom: 8px; }
 
 /* ---------- Faces: profile pictures, or an initial on the person's own colour (people.js) ---------- */

@@ -294,7 +294,8 @@ test('a film that isn’t here: how long it can take, when it’s on the phone, 
   assert.match(said(p.keep.choice({ item: null, away: true, height: 720, make() {} })), /Save in Lilin · 720p.*minutes or hours.*once it says Watch/s);
   p.keep.request(wait);
   assert.equal(p.keep.wanted(wait), true);
-  assert.doesNotMatch(said(p.keep.choice({ item: wait, away: true, height: 720, make() {} })), /Cancel/);
+  assert.equal(p.keep.choice({ item: wait, away: true, height: 720, make() {} }), '');
+  assert.match(p.keep.progressHint(wait), /once it says Watch/); // its progress and Cancel stand above, with this under them
   // Its download failed: the list says that, not that it will be saved, and trying again still saves it afterwards.
   const failed = { ...wait, state: 'failed' };
   p.keep.sync([failed]);
@@ -314,4 +315,17 @@ test('what the server has cleared away is still listed on the device that saved 
   assert.match(said(p.keep.savedList([])), /Candy \(2006\)/);
   assert.equal(p.keep.savedList([ready]), '');
   assert.match(said(p.keep.offlineLine()), /1 video is saved/);
+});
+
+test('one button for the picked size: save, go on, watch, and a copy saved before the server cleared it', () => {
+  const p = phone(), at = (o) => said(p.keep.choice({ height: 720, make() {}, ...o }));
+  assert.match(at({ item: { state: 'none' } }), /^Save in Lilin · 720p The server makes your copy first/);
+  assert.match(at({ item: ready, height: 1080 }), /^Save in Lilin · 1080p Keep Lilin open/);
+  assert.match(at({ item: { ...ready, state: 'making' } }), /^Save in Lilin when it’s ready$/);
+  assert.equal(at({ item: { ...ready, state: 'failed' } }), ''); // the error and Try again stand above
+  const store = (e) => phone({ store: { 'lilin:offline:videos': { [KEY]: { kind: 'lib', id: 'x', quality: 'hevc', size: 1000, ...e } } } }).keep;
+  const half = store({ have: 400 }); assert.match(said(half.choice({ item: ready, height: 1080, make() {} })), /^Go on saving · 40%/);
+  const done = store({ done: true }), here = done.local({ item: null, kind: 'lib', id: 'x', quality: 'hevc' });
+  assert.equal(done.badge(here), 'On this device'); assert.match(said(done.choice({ item: { state: 'none' }, local: here, height: 1080, make() {} })), /^Watch Remove from this device/);
+  assert.equal(done.badge(done.local({ item: null, kind: 'lib', id: 'x', quality: 'small' })), '');
 });
