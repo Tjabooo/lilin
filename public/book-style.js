@@ -297,7 +297,13 @@ function contentsPage(page) {
     for (let i = 0; i < run.length;) {
       let k = i;
       while (k < run.length && run[k].el.dataset.toc === 'num' && run[k].el.parentElement === run[i].el.parentElement) k++;
-      if (!few && k - i >= 3) { if (run[k]) run[k].el.dataset.tocAfter = ''; }
+      if (!few && k - i >= 3) {
+        const box = doc.createElement('div'), all = [...run[i].el.parentElement.childNodes];
+        run[i].el.before(box);
+        box.append(...all.slice(all.indexOf(run[i].el), all.indexOf(run[k - 1].el) + 1));
+        box.dataset.tocTiles = '';
+        if (run[k]) run[k].el.dataset.tocAfter = '';
+      }
       else for (let j = i; j < Math.max(k, i + 1); j++) if (run[j].el.dataset.toc === 'num') run[j].el.dataset.toc = '';
       i = Math.max(k, i + 1);
     }
