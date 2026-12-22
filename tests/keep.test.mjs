@@ -148,7 +148,7 @@ test('HEVC is picked only where the device decodes it in hardware', async () => 
   assert.equal(await hevcWorks({}), false);
 });
 
-function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = true, api = async () => ({}) } = {}) {
+function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = true, api = async () => ({}), extra = {} } = {}) {
   let worker;
   const said = [], offers = [], posts = [];
   const data = new Map(Object.entries(store).map(([k, v]) => [k, JSON.stringify(v)]));
@@ -158,7 +158,7 @@ function phone({ store = {}, quota = 50e9, userAgent = 'iPhone', standalone = tr
     localStorage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }, matchMedia: () => ({ matches: false }),
     Worker: class { constructor() { worker = this; } postMessage(m) { posts.push(m); } }, fetch: async () => ({ ok: false }) };
   const keep = createKeep({ h, icon: () => '', toast: (t) => said.push(t), actionToast: (t, label, run) => offers.push({ t, label, run }), fmtBytes: (b) => `${(b / 1e9).toFixed(1)} GB`,
-    api, jsonPost: (b) => b, me: () => ({ settings: {} }), redraw() {}, languageName: (l) => l, onResume: () => offers.shown = true, env });
+    api, jsonPost: (b) => b, me: () => ({ id: 7, settings: {} }), redraw() {}, languageName: (l) => l, onResume: () => offers.shown = true, env, ...extra });
   return { keep, said, offers, posts, finish: ({ key, size }) => worker.onmessage({ data: { type: 'done', key, size, have: size } }), read: (k) => JSON.parse(data.get(k) || '{}') };
 }
 const ready = { kind: 'lib', id: 'x', title: 'Film (2006)', quality: 'hevc', url: '/file', state: 'ready', key: KEY, size: 2e9 };
@@ -382,4 +382,55 @@ test('the times for Skip intro and the next episode are saved with an episode, a
   p.keep.sync([]); await tick(); assert.equal(asked.length, 3, 'once, and not for a film');
   const down = phone({ api: async () => { throw new Error('offline'); }, store: { 'lilin:offline:videos': { [KEY]: entry } } });
   down.keep.sync([]); await tick(); assert.equal(down.read('lilin:offline:videos')[KEY].cues, undefined, 'no connection: asked again next time');
+});
+
+// ---------- watched on the plane, told at home ----------
+const VIDEOS = 'lilin:offline:videos', PLACES = 'lilin:offline:places', K2 = 'b'.repeat(24), K3 = 'c'.repeat(24);
+const about = (kind, id) => (id === 'gone' ? null : { ref: `m:${id}`, about: { titleKey: 'tv:9', title: 'Show', season: 1, episode: Number(id.slice(1)) } });
+const home = (places, videos, { fail = null, ...rest } = {}) => {
+  const calls = [], sent = [];
+  const p = phone({ store: { [PLACES]: places, [VIDEOS]: videos }, api: async (url, body) => {
+    if (url !== '/api/me/progress/offline') return {};
+    if (fail) throw Object.assign(new Error('no'), { status: fail });
+    calls.push(body); return { ok: true };
+  }, extra: { about, onSent: (s) => sent.push(...s), ...rest } });
+  return { ...p, calls, sent };
+};
+const clipOf = (id) => ({ kind: 'lib', id, title: id, done: true, size: 1, have: 1 });
+
+test('places from the plane go to Lilin once, oldest first, with when they were', async () => {
+  const p = home({ [KEY]: { t: 600, d: 2700, at: 5000, watched: 590 }, [K2]: { t: 0, d: 2700, seen: true, done: 3000, at: 3000, watched: 2600 } }, { [KEY]: clipOf('e2'), [K2]: clipOf('e1') });
+  const mine = [{ key: KEY, state: 'ready' }, { key: K2, state: 'ready' }];
+  p.keep.sync(mine); await tick();
+  assert.deepEqual(p.calls.map((c) => [c.ref, c.time, c.at, c.watched, c.duration]), [['m:e1', null, 3000, 2600, 2700], ['m:e2', 600, 5000, 590, 2700]]);
+  assert.deepEqual(p.sent, [{ id: 'e1', finished: true }, { id: 'e2', finished: false }]);
+  assert.deepEqual([p.read(PLACES)[KEY].t, p.read(PLACES)[KEY].sent, p.read(PLACES)[KEY].watched], [600, 5000, 0], 'the place stays on the phone');
+  assert.deepEqual([p.read(VIDEOS)[KEY].who, p.read(VIDEOS)[KEY].ref], [7, 'm:e2']);
+  p.keep.sync(mine); await tick();
+  assert.equal(p.calls.length, 2, 'not twice');
+});
+
+test('finished and begun again tells both, and a place from before this counts by its last save', async () => {
+  const p = home({ [KEY]: { t: 90, d: 2700, seen: true, done: 4000, at: 6000, watched: 100 }, [K2]: { t: 0, d: 2700, seen: true, at: 2000 } }, { [KEY]: clipOf('e2'), [K2]: clipOf('e1') });
+  p.keep.sync([{ key: KEY }, { key: K2 }]); await tick();
+  assert.deepEqual(p.calls.map((c) => [c.ref, c.time, c.at, c.watched]), [['m:e1', null, 2000, 0], ['m:e2', null, 4000, 100], ['m:e2', 90, 6000, 0]]);
+});
+
+test('no connection or a server without it yet: kept for next time; an answer of no isn’t asked again', async () => {
+  for (const [fail, kept] of [[404, true], [undefined, true], [400, false]]) {
+    const p = home({ [KEY]: { t: 600, d: 2700, at: 5000, watched: 5 } }, { [KEY]: clipOf('e2') }, { fail: fail ?? 502 });
+    p.keep.sync([{ key: KEY }]); await tick();
+    assert.equal(p.read(PLACES)[KEY].sent === undefined, kept, String(fail));
+  }
+});
+
+test('someone else’s video, or one nobody can name, isn’t sent; removed after watching still is', async () => {
+  const p = home({ [KEY]: { t: 600, d: 2700, at: 5000 }, [K2]: { t: 600, d: 2700, at: 5000 }, [K3]: { t: 0, d: 2700, seen: true, done: 5000, at: 5000, watched: 9, of: { kind: 'lib', id: 'x', who: 7, ref: 'm:x', about: { title: 'X' } } } },
+    { [KEY]: { ...clipOf('e2'), who: 8, ref: 'm:e2' }, [K2]: clipOf('gone') });
+  p.keep.sync([{ key: KEY }, { key: K2 }]); await tick();
+  assert.deepEqual(p.calls.map((c) => c.ref), ['m:x']);
+  assert.equal(p.read(PLACES)[K3], undefined, 'nothing left of it on the phone');
+  const viewing = home({ [KEY]: { t: 600, d: 2700, at: 5000 } }, { [KEY]: clipOf('e2') }, { self: () => false });
+  viewing.keep.sync([{ key: KEY }]); await tick();
+  assert.deepEqual([viewing.calls.length, viewing.read(VIDEOS)[KEY].who], [0, undefined], 'not while viewing as someone else');
 });

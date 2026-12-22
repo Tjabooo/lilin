@@ -142,7 +142,14 @@ const lastLog = new Map(); // `${userId}|${ref}` -> ms of the previous logged sa
 // about: { titleKey?, title, season?, episode? }. companions: other people's user ids in the same
 // Watch Together room. shuffled (queue): played by Shuffle; the row keeps that when the finish was a shuffled one.
 // Returns the seconds logged.
-export function logWatch(userId, { ref, about = {}, watched, finished = false, companions = [], shuffled = false, now = Date.now() }) {
+// When this person last finished this video: any copy of the same episode or film counts (0: never).
+export function finishedAt(userId, ref, about = {}) {
+  const key = validTitleKey(about.titleKey) ? about.titleKey : null;
+  return db().prepare(`SELECT MAX(COALESCE(finished_at, last_at)) AS at FROM watch_log WHERE user_id = ? AND finished = 1
+    AND (ref = ? OR (title_key = ? AND season IS ? AND episode IS ?))`).get(userId, String(ref || ''), key, int(about.season), int(about.episode))?.at || 0;
+}
+// away: watched without a connection and told afterwards, all in one go (POST /api/me/progress/offline); now = when it was.
+export function logWatch(userId, { ref, about = {}, watched, finished = false, companions = [], shuffled = false, away = false, now = Date.now() }) {
   ref = String(ref || '');
   if (!REF.test(ref)) return 0;
   const seconds = Number(watched);
@@ -151,9 +158,9 @@ export function logWatch(userId, { ref, about = {}, watched, finished = false, c
   }
   const k = `${userId}|${ref}`;
   const prev = lastLog.get(k);
-  const allowed = prev ? Math.min(180, Math.max(0, (now - prev) / 1000) * 2.1 + 3) : 30;
+  const allowed = away ? Infinity : prev ? Math.min(180, Math.max(0, (now - prev) / 1000) * 2.1 + 3) : 30;
   const credit = Math.max(0, Math.min(Number.isFinite(seconds) ? seconds : 0, allowed));
-  lastLog.set(k, now);
+  if (!away) lastLog.set(k, now);
   if (lastLog.size > 5000) lastLog.delete(lastLog.keys().next().value);
   const title = cleanText(about.title, 200);
   if (!title || (credit <= 0 && !finished)) return 0;
@@ -167,7 +174,8 @@ export function logWatch(userId, { ref, about = {}, watched, finished = false, c
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id, day, ref) DO UPDATE SET seconds = seconds + excluded.seconds, together = together + excluded.together,
       finished = MAX(finished, excluded.finished), title = excluded.title, title_key = COALESCE(excluded.title_key, title_key),
-      last_at = excluded.last_at, finished_at = COALESCE(excluded.finished_at, finished_at),
+      first_at = MIN(first_at, excluded.first_at), last_at = MAX(last_at, excluded.last_at),
+      finished_at = CASE WHEN finished_at > excluded.finished_at THEN finished_at ELSE COALESCE(excluded.finished_at, finished_at) END,
       shuffled = CASE WHEN excluded.finished = 1 AND finished = 1 THEN MIN(shuffled, excluded.shuffled)
         WHEN excluded.finished = 1 THEN excluded.shuffled WHEN finished = 1 THEN shuffled ELSE excluded.shuffled END`)
     .run(userId, day, ref, titleKey, title, season, episode, credit, together, finished ? 1 : 0, now, now, finished ? now : null, shuffled ? 1 : 0);

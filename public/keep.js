@@ -76,7 +76,7 @@ export async function hevcWorks(nav) {
   } catch { return false; }
 }
 
-export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost, me, redraw, languageName, onRequest = () => {}, onResume = () => {}, env = window }) {
+export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost, me, redraw, languageName, onRequest = () => {}, onResume = () => {}, about = () => null, self = () => true, onSent = () => {}, env = window }) {
   const L = () => (env.document.documentElement.lang === 'sv' ? SV : EN);
   const nav = env.navigator;
   const live = new Map(); // key -> { waiting, from, since }: being saved right now
@@ -221,6 +221,54 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     } finally { cueing = false; }
   }
 
+  // What they watched without a connection goes back to Lilin: Continue watching, watched episodes, watch time. What Lilin
+  // knows the video by is kept with it while the library has it, and whose it is: a shared tablet can have two accounts.
+  const PLACES = 'lilin:offline:places';
+  let mine = new Set(), sending = false, again = false; // mine: the copies this account asked for
+  const theirs = (key, v) => (v.who == null ? mine.has(key) : v.who === me()?.id);
+  function name() {
+    if (!self()) return;
+    for (const [key, v] of Object.entries(all())) {
+      if (!theirs(key, v) || (v.ref && v.who != null)) continue;
+      const known = v.ref ? null : about(v.kind, v.id);
+      if (v.who == null || known) patch(key, { who: me().id, ...known });
+    }
+  }
+  async function sendPlaces() {
+    if (sending) { again = true; return; }
+    if (!on() || !self()) return;
+    sending = true;
+    const sent = [], places = () => { try { return JSON.parse(env.localStorage.getItem(PLACES)) || {}; } catch { return {}; } };
+    try {
+      name();
+      const todo = [], kept = all();
+      for (const [key, p] of Object.entries(places())) {
+        const v = kept[key] || p.of, since = p.sent || 0, done = p.done ?? (p.seen && !p.t ? p.at : 0); // of: removed from the device since
+        if (!v || !theirs(key, v) || !(p.d > 0) || !(p.at > since)) continue;
+        const known = v.ref ? v : about(v.kind, v.id);
+        if (!known) continue;
+        const video = { ref: known.ref, about: known.about, kind: v.kind, id: v.id, duration: p.d };
+        if (done > since) todo.push({ key, video, at: done, time: null });
+        if (p.t > 0 && p.at > done) todo.push({ key, video, at: p.at, time: p.t });
+      }
+      // In the order they were watched, so the last one is where the show goes on.
+      for (const { key, video, at, time } of todo.sort((a, b) => a.at - b.at)) {
+        const watched = places()[key]?.watched || 0;
+        try { await api('/api/me/progress/offline', jsonPost({ ...video, time, watched, at })); }
+        catch (err) { if (err?.status !== 400) break; } // no connection, or signed out: next time
+        const now = places(), p = now[key];
+        if (p) {
+          now[key] = { ...p, sent: at, watched: Math.max(0, (p.watched || 0) - watched) };
+          if (!all()[key] && !(p.at > at)) delete now[key];
+          try { env.localStorage.setItem(PLACES, JSON.stringify(now)); } catch { /* sent again next time: the server knows it by its time */ }
+        }
+        sent.push({ id: video.id, finished: time == null });
+      }
+    } finally { sending = false; }
+    if (sent.length) onSent(sent);
+    if (again) { again = false; sendPlaces(); }
+  }
+
   // Said when they ask, not after an hour of downloading and making it.
   async function room(need) {
     try {
@@ -255,6 +303,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     patch(key, { paused: false, quality: item.quality, kind: item.kind, id: item.id, title: item.title, size: item.size, have, done: false, codec: CODEC[item.quality] || '', dub: Boolean(item.dub), duration: duration || item.duration || null, at: Date.now() });
     if (!all()[key]) { live.delete(key); toast(L().errors.write, 7000); redraw(); return; }
     remember(key, null);
+    patch(key, { who: me()?.id, ...about(item.kind, item.id) });
     stayAwake(); redraw();
     getWorker().postMessage({ cmd: 'save', key, url: item.url, size: item.size });
     saveSubs(key, { kind: item.kind, id: item.id, subs });
@@ -284,7 +333,9 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   function sync(items, complete = true) {
     if (!on() || !supported()) return;
     const saved = all(), list = pending(), offers = [];
+    if (complete) mine = new Set(items.map((i) => i.key));
     if (Object.keys(saved).length) saveCues();
+    sendPlaces();
     // The server carries the exact reservation into the real copy. A title can refer to several films.
     for (const item of items) {
       const ref = waitKey(item);
@@ -421,5 +472,5 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   const iosTab = () => (/iPhone|iPad|iPod/.test(nav.userAgent || '') || (nav.maxTouchPoints > 1 && /Macintosh/.test(nav.userAgent || '')))
     && !nav.standalone && !env.matchMedia?.('(display-mode: standalone)').matches;
 
-  return { on, usable, quality, local, badge, choice, progressHint, lead, words, listHint, savedList, count, offlineLine, wanted, requestKey, start, remove, sync, row, request, waiting, saving, summary, forget, status };
+  return { on, usable, quality, local, badge, choice, progressHint, lead, words, listHint, savedList, count, offlineLine, wanted, requestKey, start, remove, sync, sendPlaces, row, request, waiting, saving, summary, forget, status };
 }

@@ -918,7 +918,12 @@ export function dropProgressBefore(userId, refs, before) {
   for (const ref of refs) n += Number(del.run(userId, String(ref), before).changes || 0);
   return n;
 }
-export function saveProgress(userId, ref, time, duration, { loose = false } = {}) { // queue: loose = a shuffled episode
+// When a resume point on any of these refs was last written (0: none).
+export function progressAt(userId, refs) {
+  const get = db.prepare('SELECT updated_at AS at FROM progress WHERE user_id = ? AND ref = ?');
+  return Math.max(0, ...refs.map((ref) => get.get(userId, String(ref))?.at || 0));
+}
+export function saveProgress(userId, ref, time, duration, { loose = false, at = Date.now() } = {}) { // queue: loose = a shuffled episode; at: when they stopped there (offline: earlier)
   ref = String(ref || '');
   if (!REF.test(ref)) throw httpError(400, 'Unknown video.');
   if (time == null) { db.prepare('DELETE FROM progress WHERE user_id = ? AND ref = ?').run(userId, ref); return; }
@@ -927,5 +932,5 @@ export function saveProgress(userId, ref, time, duration, { loose = false } = {}
   if (!Number.isFinite(time) || !Number.isFinite(duration) || time < 0 || duration <= 0) throw httpError(400, 'Bad position.');
   db.prepare(`INSERT INTO progress (user_id, ref, position, duration, updated_at, loose) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id, ref) DO UPDATE SET position = excluded.position, duration = excluded.duration, updated_at = excluded.updated_at, loose = excluded.loose`)
-    .run(userId, ref, time, duration, Date.now(), loose ? 1 : 0);
+    .run(userId, ref, time, duration, at, loose ? 1 : 0);
 }

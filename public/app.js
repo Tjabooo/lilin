@@ -237,7 +237,7 @@ function offlineLine(off) {
   document.body.append(offlineNode);
 }
 addEventListener('offline', () => offlineLine(true));
-addEventListener('online', () => offlineLine(false));
+addEventListener('online', () => { offlineLine(false); keep.sendPlaces(); });
 
 // Lilin's own sign-in (auth.js): a 401 with `signin` means this browser needs to sign in.
 function toSignIn() {
@@ -1024,6 +1024,16 @@ const keep = createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPost: 
   if (state.view === 'library') renderLibrary();
   redrawOffline();
 }, languageName: subLanguage, onRequest: checkPendingCopies,
+  // What the server knows a saved video by (progress is per account: not while viewing as someone else).
+  about: (kind, id) => {
+    const f = kind === 'lib' && state.library?.find((x) => x.id === id);
+    return f ? { ref: progressRef(libraryFile(f)), about: watchAbout(f) } : null;
+  },
+  self: () => !viewAsUi.viewing(),
+  onSent: (sent) => { // watched offline: Continue watching goes on from there
+    for (const s of sent) if (s.finished) { try { localStorage.removeItem(resumeKey({ kind: 'lib', key: s.id })); } catch { /* blocked */ } }
+    loadProgress().then(() => { invalidateLibraryProgress(); if (state.view === 'library') renderLibrary(); else followContinueShelf(); updateUpNext(); });
+  },
   onResume: () => openTravelList() }); // tapped Save after reopening: show it saving, or the tap looks like it did nothing
 
 // A phone can miss the live update while asleep. Check again on return and while waiting for a copy.
@@ -15976,6 +15986,7 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
   syncSkin();
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab
   await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel()]);
+  keep.sendPlaces(); // the library may have come after the list of copies
   playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives
   // A reload stays on the page it was on (#library, #you/watching; old addresses like #settings land on their new
   // homes); a fresh visit opens the chosen start view.

@@ -1863,6 +1863,17 @@ function dropStaleEpisodeProgress(userId, titleKey) {
 // Stopped this far in counts as finished (long credits, or the last scene skipped), from every app: the TV apps only
 // count the credits or the last 90 s themselves. Same share as Plex and Jellyfin.
 const FINISHED_SHARE = 0.9;
+// What follows from finishing a film or an episode, watched here or offline.
+function finishedWatching(user, { ref, about, kind, id }) {
+  if (tmdbOn()) wraps.noteFinish(user.id, about, wrapDeps).catch(() => {}); // finish: a finale stamps the show as finished (wrap.js)
+  if (about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
+  queue.dropPlayed(user.id, about, /^m:(.+)$/.exec(String(ref || ''))?.[1] || null); // queue: finished = out of the queue
+  if (privateMode.deletesFor(user.id)) { // private mode, or DELETE_FINISHED: finished = off the disk soon
+    finishedIds(user, { id: kind === 'lib' ? id : null, ref }).then((ids) => privateMode.finished(user.id, { ids, ref, label: about.title || '' }))
+      .catch((e) => console.warn(`[private-mode] ${e.message}`));
+  }
+  if (about.season != null) pactApi.finished(user, about); // together: the partner's page, "is waiting for you", done together
+}
 function saveProgressAllVersions(userId, ref, time, duration, opts = {}) { // opts.loose (queue): a shuffled episode
   accounts.saveProgress(userId, ref, time, duration, opts);
   const key = /^m:(.+)$/.exec(String(ref || ''))?.[1];
@@ -6639,18 +6650,11 @@ async function handleApi(req, res, url) {
         const companions = /^[A-Za-z0-9_-]{24}$/.test(String(room || '')) ? watchRooms.companions(room, user.id) : [];
         const finished = !onAir && !auto && time == null;
         const credit = social.logWatch(user.id, { ref, about, watched, finished, companions, shuffled });
-        if (finished && tmdbOn()) wraps.noteFinish(user.id, about, wrapDeps).catch(() => {}); // finish: a finale stamps the show as finished (wrap.js)
         // doze (doze.js): where they last pressed something and what autoplay chained after it. Not in a room (others are awake).
         if (!onAir && !companions.length && !room) {
           try { doze.noteSave(user.id, about, { ref, auto, time, duration, credit, watched, touch, rest }); } catch (e) { console.warn(`[doze] ${e.message}`); }
         }
-        if (finished && about.season != null && /^tv:\d+$/.test(String(about.titleKey || ''))) dropStaleEpisodeProgress(user.id, about.titleKey);
-        if (finished) queue.dropPlayed(user.id, about, /^m:(.+)$/.exec(String(ref || ''))?.[1] || null); // queue: finished = out of the queue
-        if (finished && privateMode.deletesFor(user.id)) { // private mode, or DELETE_FINISHED: finished = off the disk soon
-          finishedIds(user, { id: kind === 'lib' ? id : null, ref }).then((ids) => privateMode.finished(user.id, { ids, ref, label: about?.title || '' }))
-            .catch((e) => console.warn(`[private-mode] ${e.message}`));
-        }
-        if (finished && about.season != null) pactApi.finished(user, about); // together: the partner's page, "is waiting for you", done together
+        if (finished) finishedWatching(user, { ref, about, kind, id });
         if (!onAir && !shuffled && about.season != null && (time == null || Number(time) >= 120)) { // a shuffled episode isn't a reason to fetch the ones after it
           // A two-episode library file ("S01E01-E02"): keep ahead from its second episode.
           const item = kind === 'lib' ? libraryCache.items.find((i) => i.id === id) : null;
@@ -6666,6 +6670,35 @@ async function handleApi(req, res, url) {
       parked: moviePark.parkedOf(user.id), // films off the disk with their place kept (movie-park.js)
       parkedShows: moviePark.parkedShowsOf(user.id), // shows off the disk, with the episode to go on from
       doze: doze.offersOf(user.id) }); // doze: "You dozed off" offers, per show
+  }
+  // Watched in the offline player (public/kept.js), sent once there's a connection (public/keep.js): where they stopped, or
+  // that they finished it, and when. Whatever they did here since then counts over it; the watch time is added either way.
+  if (p === '/api/me/progress/offline' && req.method === 'POST') {
+    const { ref, about: sentAbout, kind, id, time: sentTime, duration: sentDuration, watched, at: sentAt, screen } = await readJson(req, 4096);
+    const about = sentAbout && typeof sentAbout === 'object' ? sentAbout : {}, now = Date.now();
+    const at = Math.min(now, Math.round(Number(sentAt))), duration = secondsOrNull(sentDuration);
+    if (!(at > 0) || !(duration > 0) || (sentTime != null && secondsOrNull(sentTime) == null)) throw new HttpError(400, 'Bad position.');
+    const time = sentTime == null || sentTime / duration >= FINISHED_SHARE ? null : Number(sentTime), finished = time == null;
+    const mediaKey = /^m:(.+)$/.exec(String(ref || ''))?.[1];
+    const placeAt = accounts.progressAt(user.id, [ref, ...(versionSiblings.get(mediaKey) || []).map((k) => `m:${k}`)]), doneAt = social.finishedAt(user.id, ref, about);
+    if ((finished ? doneAt : placeAt) === at) return sendJson(res, 200, { ok: true, newer: false }); // the answer got lost last time: it's in already
+    const newer = placeAt > at || doneAt > at;
+    if (!newer) saveProgressAllVersions(user.id, ref, time, duration, { at });
+    social.logWatch(user.id, { ref, about, watched: Math.min(Number(watched) || 0, duration * 2), finished, away: true, now: at });
+    if (!newer) {
+      const [, type, titleId] = /^(movie|tv):(\d+)$/.exec(String(about.titleKey || '')) || [];
+      if (type === 'movie') moviePark.unpark(user.id, titleId);
+      if (type === 'tv') moviePark.unparkShow(user.id, titleId);
+      if (finished) finishedWatching(user, { ref, about, kind, id });
+      // Further on in the show since then: that's where they are, not here.
+      if (!(type === 'tv' && social.lastFinished(user.id)[about.titleKey]?.at > at)) {
+        medialog.track(user.id, about, { time, duration, finished, closing: true }).catch(() => {});
+        if (about.season != null && (finished || time >= 120)) keepAhead(user, about, req, screen).catch((e) => console.warn(`[keep-ahead] ${e.message}`));
+      }
+      if (finished) playedTitle({ kind, id, about }).then((title) => title && activity.record(req, 'finished', title, { at, quietMs: 3 * 3600 * 1000, meta: { duration } })).catch(() => {});
+    }
+    live.publish('progress', { audience: 'user', userId: user.id, exceptTab: String(req.headers['x-lilin-tab'] || '') });
+    return sendJson(res, 200, { ok: true, newer });
   }
   // doze (doze.js): "You may have fallen asleep in E5 around 23:40". GET: this person's open offers ({ offers, undone }).
   // POST { key: "tv:ID", answer: 'back' | 'keep' }: Go back (the chained episodes are un-watched again and the show
@@ -9392,7 +9425,7 @@ async function handleRequest(req, res) {
         || /^\/api\/exitwhy\/(ask|answer|handled)$/.test(url.pathname) // exitwhy: Something off? after an early close
         || /^\/api\/access\/(invite|remove|rename|password-link|invite\/\w+\/revoke|requests\/[a-f0-9]{8}\/(?:accept|decline))$/.test(url.pathname) || /^\/api\/invites(?:\/[a-f0-9]{8}\/revoke)?$/.test(url.pathname) || /^\/api\/invite-requests(?:\/[a-f0-9]{8}\/cancel)?$/.test(url.pathname) || /^\/api\/ideas(?:\/[a-f0-9]{8}(?:\/delete)?)?$/.test(url.pathname) || /^\/api\/notices(?:\/[a-f0-9]{8}\/(seen|stop|delete))?$/.test(url.pathname) || /^\/api\/friends\/(request|accept|remove)$/.test(url.pathname) || url.pathname === '/api/feed/heart' || url.pathname === '/api/profiles/me' || /^\/api\/profiles\/me\/(?:hidden|diary\/(?:move|delete)|banner|letterboxd(?:\/sync|\/import)?|anime(?:\/sync|\/full|\/parts)?)$/.test(url.pathname) || /^\/api\/profiles\/\d{1,9}\/comments(?:\/\d{1,12}\/(?:delete|like|report))?$/.test(url.pathname) || /^\/api\/moments(?:\/[a-f0-9]{12}\/(send|delete|seen))?$/.test(url.pathname) || /^\/api\/match(?:\/[A-Za-z0-9_-]{22}\/(join|vote|more|invite|leave|watch))?$/.test(url.pathname) || /^\/c\/i\/[\w-]+\/?$/.test(url.pathname)
         || /^\/api\/auth\/(login|logout|password|first-password|devices\/sign-out)$/.test(url.pathname) || /^\/c\/oidc\/(login|token|userinfo)$/.test(url.pathname) || url.pathname === '/c/qr/start'
-        || /^\/api\/(me|me\/progress|me\/seen|me\/history-cleanup|me\/fits\/forget|me\/queue|me\/continue\/hide|me\/recent-search|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
+        || /^\/api\/(me|me\/progress(?:\/offline)?|me\/seen|me\/history-cleanup|me\/fits\/forget|me\/queue|me\/continue\/hide|me\/recent-search|me\/avatar|library\/add|library\/identify|admin\/settings|admin\/users\/\d+|admin\/users\/\d+\/avatar|push\/subscribe|push\/unsubscribe|push\/test)$/.test(url.pathname)
         || /^\/api\/title\/(movie|tv)\/\d+\/dub$/.test(url.pathname) || /^\/api\/media\/(lib|dl|part)\/[A-Za-z0-9_-]+\/audio-language$/.test(url.pathname) || /^\/api\/watchlist(?:\/seen)?$/.test(url.pathname) || /^\/api\/travel(?:\/remove|\/wait|\/again)?$/.test(url.pathname)
         || /^\/api\/admin\/notes(?:\/import|\/\d+(?:\/(?:trash|restore|share|unshare))?)?$/.test(url.pathname)
         || /^\/api\/admin\/notes\/uploads(?:\/[a-f0-9]{32}(?:\/(?:finish|cancel))?)?$/.test(url.pathname)

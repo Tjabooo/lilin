@@ -87,7 +87,10 @@ function row(key, v, place) {
 }
 async function remove(key, v) {
   const all = read(STORE), places = read(PLACES);
-  delete all[key]; delete places[key]; write(STORE, all); write(PLACES, places); files.delete(key);
+  delete all[key];
+  const p = places[key]; // watched and removed on the plane: Lilin still hears about it (keep.js)
+  if (p?.at > (p?.sent || 0)) p.of = { kind: v.kind, id: v.id, ref: v.ref, about: v.about, who: v.who }; else delete places[key];
+  write(STORE, all); write(PLACES, places); files.delete(key);
   try { const dir = await folder(); for (const n of [`${key}.mp4`, ...(v.subs || []).map((s) => `${key}.${s.lang}.vtt`)]) await dir.removeEntry(n).catch(() => {}); } catch { /* gone already */ }
   draw();
 }
@@ -160,11 +163,15 @@ function close(quiet = false) {
 const leave = () => { if (location.hash) history.replaceState(null, '', location.pathname); close(); };
 
 // Your place, on this device. Within the last bit of it counts as seen: next time it starts over.
-let savedAt = 0;
+let savedAt = 0, played = 0, lastTime = null; // played: seconds since the last save, skips not counted
 function savePlace() {
   if (!cur || !(video.duration > 0) || video.readyState < 1) return;
   const places = read(PLACES), t = video.currentTime, d = video.duration, seen = cur.finished || t > d - Math.min(120, d * .05);
-  places[cur.key] = { t: seen || t < 5 ? 0 : t, d, seen: seen || Boolean(places[cur.key]?.seen), at: Date.now() };
+  const was = places[cur.key] || {}, now = Date.now();
+  // done: when it was last watched to the end; watched: seconds played that Lilin hasn't heard about; sent: up to when it has (keep.js).
+  places[cur.key] = { t: seen || t < 5 ? 0 : t, d, seen: seen || Boolean(was.seen), at: now, done: seen ? (was.t || !was.done ? now : was.done) : was.done ?? (was.seen && !was.t ? was.at : undefined),
+    watched: Math.round(((was.watched || 0) + played) * 10) / 10, sent: was.sent };
+  played = 0;
   write(PLACES, places); savedAt = Date.now();
 }
 
@@ -524,6 +531,11 @@ video.addEventListener('loadedmetadata', () => {
 });
 video.addEventListener('resize', layoutSubs);
 video.addEventListener('error', () => { if (cur && video.getAttribute('src')) nextWay(cur, `error ${video.error?.code || '?'}`); });
+video.addEventListener('timeupdate', () => {
+  const step = video.currentTime - (lastTime ?? video.currentTime);
+  if (cur && !video.paused && step > 0 && step < 3) played += step;
+  lastTime = video.currentTime;
+});
 video.addEventListener('timeupdate', () => { if (cur && !video.paused && Date.now() - savedAt > 5000) savePlace(); });
 for (const ev of ['pause', 'ended']) video.addEventListener(ev, savePlace);
 document.addEventListener('visibilitychange', () => { if (document.hidden) savePlace(); });

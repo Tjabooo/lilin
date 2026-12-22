@@ -373,7 +373,7 @@ function endedSince(user, detail, since, time = null) {
   }
   return false;
 }
-export function record(req, action, detail, { quietMs = 0, user: who = null, meta = null } = {}) {
+export function record(req, action, detail, { quietMs = 0, user: who = null, meta = null, at = null } = {}) { // at: it happened earlier (watched offline)
   if (untraced(req)) return;
   const user = who || userOf(req);
   if (action === 'exit' && endedSince(user, detail, Date.now() - EXIT_TWIN_MS)) return;
@@ -381,7 +381,7 @@ export function record(req, action, detail, { quietMs = 0, user: who = null, met
   if (quietMs && Date.now() - (recentKeys.get(key) ?? loggedAt(user, action, meta?.mode, detail, quietMs)) < quietMs) return;
   recentKeys.set(key, Date.now());
   if (recentKeys.size > 500) recentKeys.delete(recentKeys.keys().next().value);
-  const entry = { at: Date.now(), user, device: deviceOf(req), location: locationOf(req), action, detail: String(detail || '').slice(0, 300) };
+  const entry = { at: at || Date.now(), user, device: deviceOf(req), location: locationOf(req), action, detail: String(detail || '').slice(0, 300) };
   if (!req?.socket) entry.auto = 1; // made by Lilin itself (server.js SYSTEM), not a request
   const extra = cleanMeta(meta);
   if (extra) entry.meta = extra;
