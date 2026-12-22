@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { safeStyle, parseDecls, numberHead, numberStart } from '../public/book-style.js';
+import { safeStyle, parseDecls, numberHead, numberStart, bareStart } from '../public/book-style.js';
 import { cssClassMap, inlineClassStyles, cleanLabel } from '../src/book-files.js';
 
 test('safeStyle keeps the book look the reader allows', () => {
@@ -78,4 +78,10 @@ test('a chapter number at the start of a longer heading', () => {
   assert.equal('Chapter I: An Unexpected Party'.slice(numberStart('Chapter I: An Unexpected Party')), 'An Unexpected Party');
   assert.equal('BOOK I. INSCRIPTIONS'.slice(numberStart('BOOK I. INSCRIPTIONS')), 'INSCRIPTIONS');
   for (const t of ['Chapter 1', 'CHAPTER I.', 'Part of the World', 'Partisan: a life', '1984', 'Chapter 3 of the story']) assert.equal(numberStart(t), 0, t);
+});
+
+test('a bare number at the start of a chapter\'s heading is told from its name', () => {
+  assert.equal("1. Nabokov's Puppet Show".slice(bareStart("1. Nabokov's Puppet Show")), "Nabokov's Puppet Show");
+  assert.equal('IV. Laying Plans'.slice(bareStart('IV. Laying Plans')), 'Laying Plans');
+  for (const t of ['1984', '1.', 'I. ', 'I am Legend', '3.5 metres', 'Dr. No']) assert.equal(bareStart(t), 0, t);
 });

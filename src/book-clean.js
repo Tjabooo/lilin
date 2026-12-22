@@ -299,7 +299,7 @@ export function cleanChapter(html, { label = '', typeset = null, source = null }
         .replace(new RegExp(`([(\\[])${SPACE}+`, 'g'), '$1')
         // a plain space next to a no-break one ("those &nbsp;Cunninghams"): one plain space (the pair started the
         // next line with a stray indent)
-        .replace(/(?:[ \t\r\n]+(?:&nbsp;|&#160;|\u00a0)|(?:&nbsp;|&#160;|\u00a0)[ \t\r\n])(?:[ \t\r\n]|&nbsp;|&#160;|\u00a0)*/g, ' ')
+        .replace(/(?:[ \t\r\n]+(?:&nbsp;|&#160;|\u00a0)|(?:&nbsp;|&#160;|\u00a0)+[ \t\r\n])(?:[ \t\r\n]|&nbsp;|&#160;|\u00a0)*/g, ' ')
         // "weekend— the": a space after a dash but none before it is a leftover from the import
         .replace(/(?<=[\p{L},;])— (?=\p{Ll})/gu, '—')
         .replace(/^— (?=\p{Ll})/u, /\p{L}/u.test(prev) ? '—' : '— ')

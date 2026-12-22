@@ -150,6 +150,10 @@ export function numberHead(text) {
 const NUMBER_START = new RegExp(`^\\s*${LABELS}\\s+(?:\\d{1,3}|[ivxlcdm]{1,7}|${NUMBER_WORDS})\\s*(?:[.:—–]|\\s-\\s)[\\s.:—–-]*(?=[“"‘'(]?[\\p{L}\\d])`, 'iu');
 export const numberStart = (text) => NUMBER_START.exec(String(text || ''))?.[0].length || 0;
 
+// (at the top of a chapter also without the word: "1. Nabokov's Puppet Show", "IV. Laying Plans")
+const BARE_START = /^\s*(?:\d{1,3}|[IVX]{1,6})\.\s+(?=[“"‘'(]?\p{L}{2})/u;
+export const bareStart = (text) => BARE_START.exec(String(text || ''))?.[0].length || 0;
+
 const HEADS = 'h1, h2, h3, h4';
 const isHead = (x) => /^h[1-4]$/.test(x.localName);
 const words = (x) => x.textContent.replace(/[\s\u00a0\u200b]+/g, ' ').trim();
@@ -206,7 +210,7 @@ export function typeset(page) {
   // A chapter told almost wholly in block quotes (Dracula's journals and letters) is running text, not one long quote.
   const quotes = [...page.querySelectorAll('blockquote')].filter((q) => !q.parentElement.closest('blockquote'));
   const quoted = quotes.reduce((n, q) => n + words(q).length, 0);
-  if (quoted >= total * 0.6) for (const q of quotes) if (words(q).length >= Math.min(1200, total * 0.3)) q.dataset.bulk = '';
+  if (quoted >= total * 0.6) for (const q of page.querySelectorAll('blockquote')) if (words(q).length >= (quotes.includes(q) ? Math.min(1200, total * 0.3) : total * 0.5)) q.dataset.bulk = '';
 
   for (const p of page.querySelectorAll('p, li, h1, h2, h3, h4')) if (p.querySelector('[style*="font-size"]')) liftSize(p);
   // English paragraphs in a Hebrew or Arabic book (a licence, a title) run left to right.
@@ -236,15 +240,16 @@ export function typeset(page) {
   const firstText = [...page.querySelectorAll(`${HEADS}, p, li, td, blockquote`)].find((x) => words(x) && !/^\s*$/.test(words(x)));
   const openers = [];
   for (const hd of heads) {
-    const num = hd.localName !== 'h4' && numberHead(hd.textContent);
+    let num = numberHead(hd.textContent);
+    if (num && hd.localName === 'h4' && !num.label) num = null;
     if (!num) {
       if (hd === firstText) openers.push(hd);
       // number and name in one line: the number becomes a small line over the name (the same text underneath)
-      const t = hd.ownerDocument.createTreeWalker(hd, 4).nextNode(), at = t && t.nodeValue.trim() ? numberStart(t.nodeValue) : 0;
+      const t = hd.ownerDocument.createTreeWalker(hd, 4).nextNode(), worded = t && t.nodeValue.trim() ? numberStart(t.nodeValue) : 0, at = worded || (hd === firstText && t ? bareStart(t.nodeValue) : 0);
       if (at && words(hd).length > at) {
         t.splitText(at);
         const span = hd.ownerDocument.createElement('span');
-        span.className = 'bk-over';
+        span.className = worded ? 'bk-over' : 'bk-over is-num';
         t.replaceWith(span); span.append(t);
         hd.dataset.title = '';
         hd.style.removeProperty('font-size');
@@ -253,7 +258,7 @@ export function typeset(page) {
       // ("<h2><span>1</span> “If You Want to Gather Honey”</h2>": the same, the number has a box of its own already)
       const lead = [...hd.childNodes].find((x) => (x.nodeType === 1 ? words(x) : x.nodeValue.trim()));
       if (!at && lead?.nodeType === 1 && /^(?:\d{1,3}|[IVXL]{1,7})[.:]?$/.test(words(lead)) && words(hd).length > words(lead).length + 3 && /^\s/.test(hd.textContent.trimStart().slice(words(lead).length))) {
-        lead.removeAttribute('style'); lead.classList.add('bk-over'); hd.dataset.title = '';
+        lead.removeAttribute('style'); lead.classList.add('bk-over', 'is-num'); hd.dataset.title = '';
       }
       continue;
     }
@@ -264,7 +269,7 @@ export function typeset(page) {
     let next = nextBlock(hd, page);
     if (next && !words(next) && next.localName !== 'hr' && !next.querySelector('hr')) next = nextBlock(next, page); // (a drawing between them)
     if (next && isHead(next) && !numberHead(next.textContent) && words(next).length <= 160) { next.dataset.title = ''; hd.dataset.kicker = ''; next.style.removeProperty('font-size'); for (const x of next.querySelectorAll('[style*="font-size"]')) x.style.removeProperty('font-size'); }
-    else if (num.label && next && isHead(next) && !numberHead(next.textContent)?.label && numberHead(next.textContent)) hd.dataset.kicker = ''; // ("Part One" / "I")
+    else if (num.label && next && isHead(next) && numberHead(next.textContent)) hd.dataset.kicker = ''; // ("Part One" / "I")
     openers.push(hd);
   }
   // Many short numbered pieces (quatrains, sonnets, a chapter's scenes): small numbers close to their text, not a page
@@ -292,7 +297,7 @@ export function typeset(page) {
         if (x.style.fontSize !== size) { if (words(x).length >= 100 && !/font-style|small-caps/.test(styleOf(x))) x.style.fontSize = size; else set = true; }
       }
       if (set || x.localName === 'hr' || x.localName === 'blockquote' || (!words(x) && x.localName !== 'table')) continue;
-      if (x.localName === 'p' && !x.querySelector('br') && !('speech' in x.dataset) && !x.closest('blockquote:not([data-bulk]), li, td, [id^="bk-pg-"]')) { x.dataset.first = ''; firsts.add(x); }
+      if (x.localName === 'p' && !x.querySelector('br') && !/^\d+[.)]/.test(words(x)) && !('speech' in x.dataset) && !x.closest('blockquote:not([data-bulk]), li, td, [id^="bk-pg-"]')) { x.dataset.first = ''; firsts.add(x); }
       break;
     }
   }

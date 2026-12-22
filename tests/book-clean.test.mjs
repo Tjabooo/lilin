@@ -147,6 +147,7 @@ test('prose broken with <br> at every printed line runs on again; verse keeps it
 });
 
 test('a plain space beside a no-break space becomes one plain space', () => {
+  assert.equal(cleanChapter('<p>Tzu himself,\u00a0\u00a0 but&nbsp;&nbsp; no one</p>'), '<p>Tzu himself, but no one</p>');
   assert.equal(cleanChapter('<p>It was just a nest of those &nbsp;Cunninghams, drunk.&nbsp; “Aw.”</p>'), '<p>It was just a nest of those Cunninghams, drunk. “Aw.”</p>');
 });
 
