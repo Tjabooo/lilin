@@ -2043,7 +2043,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       onclick: () => stopSave(d.series.id, job),
     }, h('i', { class: 'mg-save-fill', 'aria-hidden': 'true' }),
     h('i', { class: 'mg-save-spin stop', 'aria-hidden': 'true' }),
-    h('span', { class: 'mg-save-sync', 'aria-hidden': 'true' }, ...['a', 'b', 'l', 'w'].map((c) => h('i', { class: c }))), // PHASE LOCK draws this one (phase.css)
+    h('span', { class: 'mg-save-sync', 'aria-hidden': 'true' }, ...['a', 'l'].map((c) => h('i', { class: c }))), // PHASE LOCK draws this one (phase.css)
     h('span', { class: 'mg-save-words' }, h('span', { class: 'mg-save-label' }, saveWord(job)),
       h('span', { class: `mg-save-count${job.of >= 100 ? ' long' : ''}` }, saveCount(job))));
     const kept = keptOf(d.series.id).length;
