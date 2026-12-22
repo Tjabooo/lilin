@@ -168,10 +168,12 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
     try {
       await nav.serviceWorker.ready;
       if (await env.caches.match('/kept.html') && await env.caches.match('/offline.html')) return true;
-      const name = (await env.caches.keys()).filter((n) => n.startsWith('lilin-offline-')).pop();
-      if (!name) return false;
-      await (await env.caches.open(name)).addAll(['/offline.html', '/kept.html']);
-      return true;
+      const sw = nav.serviceWorker.controller || (await nav.serviceWorker.ready).active, talk = new env.MessageChannel();
+      return await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), 20000);
+        talk.port1.onmessage = (e) => { clearTimeout(timer); resolve(Boolean(e.data)); };
+        sw.postMessage({ type: 'lilin:keep-player' }, [talk.port2]); // sw.js stores the page with everything it uses
+      });
     } catch { return false; }
   }
 

@@ -34,7 +34,7 @@ const RESET_HOURS = 48; // reset links can take over an existing account, so the
 const EMAIL = /^[^\s@<>"']{1,64}@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
 
 let file = null;
-let invites = {};        // token -> { id, note, created, expires, usedAt, email, forEmail, reset, by, byName }
+let invites = {};        // token -> { id, note, created, expires, keep, usedAt, email, forEmail, reset, by, byName }
 let record = () => {};   // activity logger, from server.js
 let hasPassword = () => false;   // does this email have a Lilin password? (auth.js, when Lilin signs people in)
 const attempts = [];     // timestamps of invite form posts, for a simple global rate limit
@@ -113,7 +113,7 @@ export function renameIdentity(previous, next) {
 // password popup, setup.js): it leaves the owner's list and stops working. A reset link stays open
 // until it's used (its person already has a password).
 const state = (inv) => (inv.usedAt ? 'used' : inv.forEmail && !inv.reset && hasPassword(inv.forEmail) ? 'done'
-  : inv.expires < Date.now() ? 'expired' : 'open');
+  : !inv.keep && inv.expires < Date.now() ? 'expired' : 'open'); // keep: stays open until it's used
 export function listInvites() {
   return Object.entries(invites)
     .map(([token, inv]) => ({ ...inv, token, state: state(inv) }))

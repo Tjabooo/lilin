@@ -41,6 +41,11 @@
       "kind": "new",
       "title": "An AT Field for what you’re waiting for",
       "text": "You → Waiting for is now a field with you as the core. What you’re waiting for floats around you, closer the sooner Lilin looks for it, with a clock counting down to the next look. When something arrives, the field breaks. Touch it and it pushes back."
+    },
+    {
+      "kind": "improved",
+      "title": "See how long an invite has left",
+      "text": "Links waiting to be used under You → Invite someone to Lilin now show how many days or hours they have left. On a phone the buttons sit on their own line, so names and times are no longer cut off."
     }
   ]
 },
@@ -82,7 +87,7 @@
     {
       "kind": "improved",
       "title": "Save chapters from Continue reading",
-      "text": "Tap ⋯ on a series and choose Download for offline reading. Pick how many chapters to save from your place. The card and series page both show how far along the download is, and a wave on the button fills with colour page by page, so you can see it’s still working."
+      "text": "Tap ⋯ on a series and choose Download for offline reading. Pick how many chapters to save from your place. The card and series page both show how far along the download is, and a line along the button’s edge fills up page by page, so you can see it’s still working."
     },
     {
       "kind": "fix",
@@ -102,6 +107,11 @@
   "date": "2026-12-22",
   "title": "Watch in airplane mode",
   "items": [
+    {
+      "kind": "improved",
+      "title": "The same player offline",
+      "text": "Films and episodes saved in Lilin now play in Lilin’s own player: the same controls and settings menu, double tap to skip, hold for 2× and picture size. Subtitles look the way you’ve set them, with size, style, height and timing to change, and they sit under the picture when you hold the phone upright. Open Lilin once with internet to get it. What you’ve already saved stays."
+    },
     {
       "kind": "new",
       "title": "Watch without internet, inside Lilin",

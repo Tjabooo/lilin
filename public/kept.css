@@ -1,0 +1,22 @@
+/* The page for videos saved on this device (kept.html): the list. Its player is Lilin's own (style.css, phase.css). */
+#kept { max-width: 600px; margin: 0 auto; min-height: 0; padding: max(20px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) max(32px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
+.kv-home { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--dust); font-weight: 650; font-size: 15px; text-decoration: none; }
+.kv-home svg { width: 18px; height: 18px; }
+#kept h1 { margin: 20px 0 6px; font: 750 clamp(28px, 7.5vw, 36px)/1.08 var(--display); letter-spacing: -.01em; }
+.kv-sum { margin: 0 0 26px; color: var(--dust); font-size: 15px; font-variant-numeric: tabular-nums; }
+.kv-list { list-style: none; margin: 0; padding: 0; }
+.kv-list li { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
+.kv-list li:last-child { border-bottom: 1px solid var(--line); }
+.kv-list li.kv-none { border: 0; }
+.kv-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding: 16px 0; text-align: left; background: none; border: 0; }
+.kv-go { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--seat); }
+.kv-go svg { width: 20px; height: 20px; margin-left: 2px; fill: currentColor; stroke: none; }
+.kv-text { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.kv-text b { font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.kv-text small { color: var(--dust); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.kv-bar { height: 3px; margin-top: 4px; background: var(--line); }
+.kv-bar i { display: block; height: 100%; background: var(--bulb); }
+.kv-drop { flex: none; min-width: 44px; padding: 0 4px 0 14px; color: var(--dust); font-size: 14px; font-weight: 650; background: none; border: 0; }
+.kv-drop.sure { color: var(--bulb); }
+.kv-empty { margin: 0; color: var(--dust); font-size: 16px; line-height: 1.5; }
+:is(.kv-home, .kv-open, .kv-drop):focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }

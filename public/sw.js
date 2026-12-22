@@ -5,24 +5,47 @@
 // reloads once Lilin answers. Page loads always go to the network first and nothing else is cached,
 // so updates still arrive right away.
 // Bump OFFLINE_CACHE when offline.html or kept.html changes: a changed sw.js makes browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v10';
+const OFFLINE_CACHE = 'lilin-offline-v11';
 const OFFLINE_URL = '/offline.html';
 const KEPT_URL = '/kept.html';
-const OFFLINE_ASSETS = [OFFLINE_URL, KEPT_URL, '/fonts/bricolage-grotesque-latin.woff2'];
+const FONT_URL = '/fonts/bricolage-grotesque-latin.woff2';
+// What kept.html is made of, the app's own files among them: stored together under /kept/, so a plane plays with one
+// matching set, while the app itself keeps getting these from the server.
+const KEPT_FILES = ['kept.css', 'kept.js', 'style.css', 'phase.css', 'player-qol.css', 'i18n.js', 'i18n-sv.js',
+  'player-comfort.js', 'player-subs.js', 'player-qol.js', 'player-zoom.js', 'watch-sync.js'];
+const KEPT_PAGE = [...KEPT_FILES.map((name) => `/kept/${name}`), KEPT_URL]; // the page last: it's only there once the rest is
+const OFFLINE_ASSETS = [OFFLINE_URL, FONT_URL, ...KEPT_PAGE];
 // What a page load gets when the server is unreachable or stopped: gateway errors and Cloudflare's 52x/530.
 const DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
 
-// Stores the offline page. Never fails the install over it (push must keep working): a page load later fills it in.
+// A file under its /kept/ name. A response remembers the address it came from, and kept.js's imports would be looked for
+// there (/i18n.js, not in the set) instead of beside it: a fresh one has only the address it's asked for by.
+const renamed = async (res) => new Response(await res.blob(), { headers: { 'Content-Type': res.headers.get('Content-Type') || '' } });
+
+// Stores the offline page and the player. Never fails the install over it (push must keep working): a page load later
+// fills in what's missing. Resolves to whether the player is all there.
 async function keepOfflineCopy({ force = false } = {}) {
   try {
     const cache = await caches.open(OFFLINE_CACHE);
-    await Promise.all(OFFLINE_ASSETS.map(async (url) => {
-      if (!force && await cache.match(url)) return;
+    const get = async (url) => {
       const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
-      if (res.ok && !res.redirected) await cache.put(url, res); // never a sign-in page
-    }));
-  } catch { /* signed out or offline right now: try again on a later page load */ }
+      return res.ok && !res.redirected ? res : Promise.reject(res); // never a sign-in page
+    };
+    const single = async (url) => { if (force || !(await cache.match(url))) await cache.put(url, await get(url)); };
+    // The player's files all come before any is stored: half of an old set and half of a new one might not fit together.
+    const player = async () => {
+      if (!force && (await Promise.all(KEPT_PAGE.map((url) => cache.match(url)))).every(Boolean)) return;
+      const got = await Promise.all(KEPT_PAGE.map(async (url) => renamed(await get(url.replace('/kept/', '/')))));
+      for (const [i, url] of KEPT_PAGE.entries()) await cache.put(url, got[i]);
+    };
+    const done = await Promise.allSettled([player(), single(OFFLINE_URL), single(FONT_URL)]);
+    return done[0].status === 'fulfilled';
+  } catch { return false; } // signed out or offline right now: try again on a later page load
 }
+// keep.js asks after saving a video: it's no use on a plane without the page that plays it.
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'lilin:keep-player') event.waitUntil(keepOfflineCopy().then((ok) => event.ports[0]?.postMessage(ok)));
+});
 
 self.addEventListener('install', (event) => event.waitUntil(keepOfflineCopy({ force: true }).then(() => self.skipWaiting())));
 self.addEventListener('activate', (event) => event.waitUntil((async () => {
@@ -124,7 +147,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(url.pathname === KEPT_URL ? keptPage(event) : pageLoad(event));
   } else if (READING.test(url.pathname)) {
     event.respondWith(readingFetch(req));
-  } else if (OFFLINE_ASSETS.includes(url.pathname) && url.pathname !== OFFLINE_URL && url.pathname !== KEPT_URL) {
+  } else if (KEPT_PAGE.includes(url.pathname) && url.pathname !== KEPT_URL) {
+    // The player's own files: the stored set, like its page. Without one yet, from the server.
+    event.respondWith(caches.match(url.pathname, { cacheName: OFFLINE_CACHE }).then((kept) => kept || fetch(url.pathname.replace('/kept/', '/')).then((res) => (res.ok ? renamed(res) : res))));
+  } else if (url.pathname === FONT_URL) {
     // The offline page's font: from the network as usual, from the stored copy when the server is gone.
     event.respondWith(fetch(req).then((res) => (DOWN.has(res.status) ? Promise.reject(res) : res))
       .catch(async (res) => (await caches.match(url.pathname, { cacheName: OFFLINE_CACHE })) || (res instanceof Response ? res : Response.error())));
