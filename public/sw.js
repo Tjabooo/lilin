@@ -5,14 +5,14 @@
 // reloads once Lilin answers. Page loads always go to the network first and nothing else is cached,
 // so updates still arrive right away.
 // Bump OFFLINE_CACHE when offline.html or kept.html changes: a changed sw.js makes browsers fetch the new copy.
-const OFFLINE_CACHE = 'lilin-offline-v11';
+const OFFLINE_CACHE = 'lilin-offline-v12';
 const OFFLINE_URL = '/offline.html';
 const KEPT_URL = '/kept.html';
 const FONT_URL = '/fonts/bricolage-grotesque-latin.woff2';
 // What kept.html is made of, the app's own files among them: stored together under /kept/, so a plane plays with one
 // matching set, while the app itself keeps getting these from the server.
-const KEPT_FILES = ['kept.css', 'kept.js', 'style.css', 'phase.css', 'player-qol.css', 'i18n.js', 'i18n-sv.js',
-  'player-comfort.js', 'player-subs.js', 'player-qol.js', 'player-zoom.js', 'watch-sync.js'];
+const KEPT_FILES = ['kept.css', 'kept.js', 'kept-next.js', 'player-next.js', 'style.css', 'phase.css', 'player-qol.css',
+  'i18n.js', 'i18n-sv.js', 'player-comfort.js', 'player-subs.js', 'player-qol.js', 'player-zoom.js', 'watch-sync.js'];
 const KEPT_PAGE = [...KEPT_FILES.map((name) => `/kept/${name}`), KEPT_URL]; // the page last: it's only there once the rest is
 const OFFLINE_ASSETS = [OFFLINE_URL, FONT_URL, ...KEPT_PAGE];
 // What a page load gets when the server is unreachable or stopped: gateway errors and Cloudflare's 52x/530.
