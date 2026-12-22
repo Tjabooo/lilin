@@ -371,6 +371,7 @@ export default {
   "Remove the offline copy": "Ta bort offlinekopian",
   "On this device": "På den här enheten",
   "Keep offline": "Spara offline",
+  "Cover": "Omslag",
   "Saving {0} stopped. What’s here is kept, tap to go on.": "{0} blev inte helt sparad. Det som hunnit komma finns kvar, tryck för att fortsätta.",
   "{0} isn’t saved on this device any more": "{0} är inte längre sparad på den här enheten",
   "{0} is saved. Safari clears it after a week without a visit: add Lilin to your Home Screen to keep it.": "{0} är sparad. Safari rensar den efter en vecka utan besök: lägg till Lilin på hemskärmen för att behålla den.",

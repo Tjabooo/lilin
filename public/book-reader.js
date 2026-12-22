@@ -550,7 +550,9 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     const after = s.slice(n + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
     return (after * (words / size)) / wpm;
   }
-  const chapterLabel = () => ch?.title || d?.chapters[n]?.title || (d?.contents || []).filter((t) => t.chapter <= n).at(-1)?.label || T('Part {0} of {1}', n + 1, d?.chapters.length || 1);
+  // A picture with no words before the first named part: the cover.
+  const isCover = () => n === 0 && !words && Boolean(page.querySelector('img'));
+  const chapterLabel = () => ch?.title || (isCover() ? T('Cover') : null) || d?.chapters[n]?.title || (d?.contents || []).filter((t) => t.chapter <= n).at(-1)?.label || T('Part {0} of {1}', n + 1, d?.chapters.length || 1);
 
   // Reading speed and time: a page read at a believable pace teaches the speed; time counts while someone's
   // actually here (a page turn, a scroll or the voice in the last 2 minutes).

@@ -17,7 +17,11 @@ export function searchTexts(texts, q) {
     const folded = foldText(text);
     for (let at = folded.indexOf(want), index = 0; at >= 0; at = folded.indexOf(want, at + want.length), index++) {
       if (results.length >= 200) return { q: want, results, more: true };
-      const a = Math.max(0, at - 60), b = Math.min(text.length, at + want.length + 80);
+      // sixty characters before and eighty after, let out to whole words ("…behind the face of", not "…ehind")
+      let a = Math.max(0, at - 60), b = Math.min(text.length, at + want.length + 80);
+      const from = a ? text.indexOf(' ', a) : -1, to = b < text.length ? text.lastIndexOf(' ', b) : -1;
+      if (from >= 0 && from < at) a = from + 1;
+      if (to >= at + want.length) b = to;
       results.push({ chapter, index, before: (a ? '…' : '') + text.slice(a, at).trimStart(), match: text.slice(at, at + want.length), after: text.slice(at + want.length, b).trimEnd() + (b < text.length ? '…' : '') });
     }
   }

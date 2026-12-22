@@ -158,6 +158,8 @@ test('finished on a plane stays finished when you page back; another person’s 
 test('search and names: quotes match plain ones, two hundred at most, nothing past the chapter you’re in', () => {
   assert.equal(searchTexts(['It’s — fine'], "it's - fine").results.length, 1);
   const r = searchTexts([Array(300).fill('cat').join(' ')], 'cat'); assert.equal(r.results.length, 200); assert.equal(r.more, true);
+  const hit = searchTexts([`${'alphabet '.repeat(20)}needle ${'haystack '.repeat(20)}`], 'needle').results[0];
+  assert.match(hit.before, /^…(alphabet )+$/); assert.match(hit.after, /^( haystack)+…$/, 'whole words either side');
   assert.equal(searchTexts(['a'], 'a').results.length, 0);
   assert.equal(mentions(['Ann sat.', 'Ann left. Joanna stayed.'], 'Ann', 1).count, 2);
   assert.throws(() => mentions(['x'], '!', 0), (e) => e.status === 400);
