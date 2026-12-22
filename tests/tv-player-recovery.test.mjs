@@ -82,3 +82,13 @@ test('a removed download is given up on after one look, with a way on', () => {
   const java = read('tv/android/app/src/main/java/app/lilin/tv/VideoPlayer.java');
   assert.match(java, /info\.errorCount > GONE_RETRIES && isGone\(info\.exception\) \? C\.TIME_UNSET/);
 });
+
+test('the Android player never buffers more than the TV has memory for', () => {
+  // ExoPlayer's own 144 MB target ran a Fire TV Stick out of memory about 100 s in (the picture stopped at 1:36).
+  const java = read('tv/android/app/src/main/java/app/lilin/tv/VideoPlayer.java');
+  assert.match(java, /\.setTargetBufferBytes\(bufferBytes\(\)\)/);
+  const f = java.slice(java.indexOf('private int bufferBytes()'), java.indexOf('void prepare()'));
+  assert.match(f, /rt\.maxMemory\(\)/);
+  assert.match(f, /isLowRamDevice\(\)/);
+  assert.match(f, /free \/ 2/);
+});
