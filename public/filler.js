@@ -7,6 +7,7 @@
 //   episodes, here or not, and the Up next card says what it skipped. Nothing is hidden: filler stays in the list and
 //   plays when someone picks it. Mixed episodes are never skipped.
 import { T } from './i18n.js';
+import { playingFile } from './player-next.js';
 
 const within = (list, season, episode) => (list || []).some((r) => r[0] === season && episode >= r[1] && episode <= r[2]);
 // 'filler', 'mixed' or null (canon, or not on the list).
@@ -81,8 +82,7 @@ export function createFiller({ h, cachedFor, prefs, saveMe, toggle, shows, libra
 
   // nextLibraryEpisode's options for what's playing (its show looked up afresh, as nextLibraryEpisode does).
   const nextOptions = (playing) => {
-    const ref = playing?.id || playing?.key;
-    const show = ref && (library() || []).find((f) => f.id === ref)?.show;
+    const show = playingFile(playing, library())?.show;
     return { skip: skipper(show ? libraryGuide(show) : null, on()) };
   };
   // Continue watching: an episode Skip filler passes over.

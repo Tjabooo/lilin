@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
-import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN, tvIntroShowing, tvNextShowing, tvFinished } from '../public/player-next.js';
+import { nextLibraryEpisode, playingFile, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, AUTOPLAY_CHAIN, tvIntroShowing, tvNextShowing, tvFinished } from '../public/player-next.js';
 import { autoFlag, askLimit } from '../public/doze.js'; // doze: Still watching? (the card itself needs a real page)
 
 const episode = (id, number, extra = {}) => ({ id, show: 'tv-123', title: 'Example Show', season: 1, episode: number, file: `${id}.mp4`, ...extra });
@@ -17,6 +17,20 @@ test('Next uses the refreshed current file identity, immediate episode and only 
   assert.equal(nextLibraryEpisode(playing, [one, wrongShow], []), null);
   assert.equal(nextLibraryEpisode({ ...playing, kind: 'dl' }, [one, two], []), null);
   assert.equal(nextLibraryEpisode(playing, [two], []), null, 'removed current files cannot retain a stale recommendation');
+});
+
+test('Next still knows the episode when its MKV became an MP4 while it was being watched', () => {
+  const id = (rel) => Buffer.from(rel).toString('base64url');
+  const key = (rel) => rel.replace(/\.[^./]+$/, '').toLowerCase();
+  const rel = 'Gilmore Girls S02/Gilmore Girls S02E16 1080p DD+ 2.0 Åäö.mkv';
+  const mp4 = episode(id(rel.replace('.mkv', '.mp4')), 16, { mediaKey: key(rel) });
+  const next = episode('next', 17, { mediaKey: 'gilmore girls s02/e17' });
+  const watched = { kind: 'lib', id: id(rel), key: id(rel) };
+  assert.equal(nextLibraryEpisode({ ...watched, mediaKey: key(rel) }, [mp4, next], []).id, 'next');
+  assert.equal(nextLibraryEpisode(watched, [mp4, next], []).id, 'next', 'the phone as TV remote only knows the id');
+  assert.equal(playingFile(watched, [next]), null, 'a file that is gone stays gone');
+  assert.equal(playingFile({ kind: 'lib', id: '%%' }, [mp4, { id: 'x', mediaKey: null }]), null);
+  assert.equal(playingFile(null, [mp4]), null);
 });
 
 test('Next never skips an episode or infers a finale from downloaded files', () => {

@@ -5,6 +5,24 @@ const positiveInteger = (n) => Number.isSafeInteger(n) && n > 0;
 const usableEpisode = (f) => Boolean(f?.id && f.show && positiveInteger(f.season) && positiveInteger(f.episode)
   && f.done !== false);
 
+// The library file that's playing. A video being watched can be converted meanwhile: the library then lists the MP4 copy
+// instead of the MKV, under another id (ebi 12-22: no Next episode after an episode begun with Play now). Its mediaKey,
+// the path without the extension, stays the same; an id is that path in base64url, so it can be read from one too.
+function keyFromId(id) {
+  try {
+    const bytes = Uint8Array.from(atob(String(id).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/\\/g, '/').replace(/\.[^./]+$/, '').toLowerCase();
+  } catch { return null; }
+}
+export function playingFile(playing, library) {
+  const id = playing?.id || playing?.key;
+  if (!id) return null;
+  const same = (library || []).find((f) => f.id === id);
+  if (same) return same;
+  const key = playing.mediaKey || keyFromId(id);
+  return (key && (library || []).find((f) => f.mediaKey === key)) || null;
+}
+
 // server: episodes on the server that aren't in this person's library yet (someone else downloaded them).
 // Your own copy wins; a server one is marked fromServer so the player adds it to your library first.
 // skip (filler.js, Skip filler): (season, episode) => true for episodes to pass over, here or not. The first one it
@@ -12,7 +30,7 @@ const usableEpisode = (f) => Boolean(f?.id && f.show && positiveInteger(f.season
 export function nextLibraryEpisode(playing, library, shows, server = [], { skip = null } = {}) {
   if (playing?.kind !== 'lib') return null;
   // Group IDs can change when a delayed TMDB lookup resolves. Resolve the current file afresh.
-  const current = library.find((f) => f.id === (playing.id || playing.key));
+  const current = playingFile(playing, library);
   if (!usableEpisode(current)) return null;
   const sameShow = (list) => (list || []).filter((f) => usableEpisode(f) && f.show === current.show);
   const episodes = sameShow(library);

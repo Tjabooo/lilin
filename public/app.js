@@ -4,7 +4,7 @@ import { WatchSession, offsetCues } from './watch-sync.js';
 import { createNotesView } from './notes-view.js';
 import { createLiveView, channelName, clock as liveClock, programmeLine } from './live.js';
 import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
-import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
+import { nextLibraryEpisode, playingFile, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
 import { audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio } from './player-audio.js';
 import { createSeekPreview } from './seek-preview.js';
 import { measureSpeed, knownMbps, speedWithin, slowForUhd, versionForSpeed, streamFor, fits, rateOf, noteSlowLine, rememberSpeed, HEADROOM, STREAM_KBPS } from './connection.js';
@@ -5946,7 +5946,7 @@ function openRemote(session, { replace = false } = {}) {
     if (counting && cue.autoLeft == null && !cue.autoTimer) startTvAutoplay();
     else if (!counting && !(show && st.state === 'paused')) stopTvAutoplay();
     if (!show) return;
-    if (r.upNextArt.dataset.for !== next.id) r.upNextArt.dataset.hide = upNextHidden(state.library.find((f) => f.id === session.media?.id), next); // spoilers
+    if (r.upNextArt.dataset.for !== next.id) r.upNextArt.dataset.hide = upNextHidden(playingFile(session.media, state.library), next); // spoilers
     const title = [episodeLabel(next), r.upNextArt.dataset.hide !== 'all' && (next.episodeName || next.title)].filter(Boolean).join(' · ');
     if (r.upNextTitle.textContent !== title) r.upNextTitle.textContent = title;
     if (r.upNextArt.dataset.for !== next.id) {
@@ -6244,7 +6244,7 @@ function renderParty() {
   const bar = $('#watch-bar');
   bar.hidden = !party || !watchPanelOpen;
   const roomButton = $('#watch-btn');
-  roomButton.hidden = !party && !(current?.kind === 'part' || (current?.kind === 'lib' && state.library.some((f) => f.id === mediaId(current))));
+  roomButton.hidden = !party && !(current?.kind === 'part' || (current?.kind === 'lib' && playingFile(current, state.library)));
   roomButton.setAttribute('aria-expanded', String(Boolean(party && watchPanelOpen)));
   roomButton.classList.toggle('is-on', Boolean(party));
   renderRoomButton(party?.state);
@@ -9334,7 +9334,7 @@ async function pauseInfo(s) {
     if (episodic && s.season != null && s.episode != null) {
       const d = await cachedFor(`/api/tv/${id}/season/${s.season}`, 60 * 60 * 1000).catch(() => null);
       synopsis = d?.episodes?.find((e) => e.number === s.episode)?.overview || '';
-    } else if (!episodic && !synopsis) synopsis = state.library.find((f) => f.id === s.id)?.overview || '';
+    } else if (!episodic && !synopsis) synopsis = playingFile(s, state.library)?.overview || '';
   }
   return { kicker: T('You’re watching'), name: show?.title || s.filmTitle || s.title || '', episode: episodic ? playerEpisodeText(s) : '',
     synopsis: synopsis || show?.overview || '', logo, stay: stayNote };
