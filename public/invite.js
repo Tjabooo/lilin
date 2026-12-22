@@ -36,9 +36,21 @@ export function inviteAccess(kind, me, { admin = false, live = false, canInvite 
   }
 }
 
+// How long a link still works, in whole days (rounded down), then hours on its last day.
+export function timeLeft(expires, now = Date.now()) {
+  const hours = Math.floor((expires - now) / 3600000), days = Math.floor(hours / 24);
+  if (days >= 1) return days === 1 ? T('1 day left') : T('{0} days left', days);
+  if (hours >= 1) return hours === 1 ? T('1 hour left') : T('{0} hours left', hours);
+  return T('Less than an hour left');
+}
+
 export function createInvite({ h, api, jsonPost, toast, icon, people, me, admin, copyWithToast, friendsUI, sheet }) {
   let shown = null; // the context in the open sheet, so a live update can redraw it
   const hintLine = (text) => h('p', { class: 'invite-hint' }, text);
+  // A waiting row (a link, a request): what it is, then its buttons, which drop to a line of their own on a phone.
+  const openRow = (name, small, buttons, attrs = {}) => h('li', { class: 'invite-open', ...attrs },
+    h('span', { class: 'invite-open-what' }, h('strong', {}, name), small && h('small', {}, small)),
+    buttons.length > 0 && h('span', { class: 'invite-open-acts' }, ...buttons));
 
   // ---------- the parts every context shares ----------
   // People to ask: tap one and they get a notification. send(u) resolves true when it reached them.
@@ -191,15 +203,14 @@ export function createInvite({ h, api, jsonPost, toast, icon, people, me, admin,
         make.addEventListener('click', go);
         note.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
         const date = (ms) => new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-        const row = (i) => h('li', { class: 'invite-open' },
-          h('span', { class: 'invite-open-what' }, h('strong', {}, i.note || T('Invite')),
-            h('small', {}, [T('expires {0}', date(i.expires)), owner && i.byName && T('by {0}', i.byName)].filter(Boolean).join(' · '))),
+        const row = (i) => openRow(i.note || T('Invite'),
+          [i.keep ? T('No time limit') : `${timeLeft(i.expires)} · ${T('expires {0}', date(i.expires))}`, owner && i.byName && T('by {0}', i.byName)].filter(Boolean).join(' · '), [
           ...linkButtons({ link: `${location.origin}/c/i/${i.token}`, copied: T('Invite link copied'), title: T('Invite someone to Lilin'), compact: true }),
           h('button', { type: 'button', class: 'chip', onclick: async (e) => {
             e.currentTarget.disabled = true;
             try { await api(paths.revoke(i), jsonPost({})); } catch (err) { toast(err.message); }
             load();
-          } }, T('Cancel')));
+          } }, T('Cancel'))]);
         const requests = owner ? data.requests || [] : [];
         const answer = (r, yes) => async (e) => {
           e.currentTarget.closest('li').querySelectorAll('button').forEach((b) => { b.disabled = true; });
@@ -209,11 +220,9 @@ export function createInvite({ h, api, jsonPost, toast, icon, people, me, admin,
           } catch (err) { toast(err.message); }
           load();
         };
-        const ask = (r) => h('li', { class: 'invite-open' },
-          h('span', { class: 'invite-open-what' }, h('strong', {}, T('{0} wants to invite {1}', r.userName || T('Someone'), r.name)),
-            h('small', {}, [r.why, date(r.created)].filter(Boolean).join(' · '))),
+        const ask = (r) => openRow(T('{0} wants to invite {1}', r.userName || T('Someone'), r.name), [r.why, date(r.created)].filter(Boolean).join(' · '), [
           h('button', { type: 'button', class: 'chip', onclick: answer(r, true) }, icon('check'), T('Yes')),
-          h('button', { type: 'button', class: 'chip', onclick: answer(r, false) }, T('No')));
+          h('button', { type: 'button', class: 'chip', onclick: answer(r, false) }, T('No'))]);
         slot.replaceChildren(
           requests.length > 0 && h('p', { class: 'invite-open-head' }, T('Asking to invite someone')),
           requests.length > 0 && h('ul', { class: 'invite-open-list invite-asks' }, requests.map(ask)),
@@ -265,18 +274,17 @@ export function createInvite({ h, api, jsonPost, toast, icon, people, me, admin,
         if (r.state === 'pending') return T('Waiting for an owner · asked {0}', date(r.created));
         if (r.state === 'declined') return T('An owner said no');
         const st = r.invite?.state;
-        if (st === 'open') return T('Yes! Send them the link · expires {0}', date(r.invite.expires));
+        if (st === 'open') return `${T('Yes! Send them the link')} · ${timeLeft(r.invite.expires)}`;
         if (st === 'used') return T('Joined with your link');
         return T('The link expired. Ask again if they still want in.');
       };
-      const row = (r) => h('li', { class: 'invite-open', 'data-state': r.state },
-        h('span', { class: 'invite-open-what' }, h('strong', {}, r.name), h('small', {}, status(r))),
+      const row = (r) => openRow(r.name, status(r), [
         ...(r.state === 'accepted' && r.invite?.state === 'open'
           ? linkButtons({ link: r.invite.url, copied: T('Invite link copied: send it to {0}', r.name), title: T('Invite someone to Lilin'), compact: true }) : []),
         r.state === 'pending' && h('button', { type: 'button', class: 'chip', onclick: async (e) => {
           e.currentTarget.disabled = true;
           try { paint(cache.asks = await api(`/api/invite-requests/${r.id}/cancel`, jsonPost({}))); } catch (err) { toast(err.message); load(); }
-        } }, T('Cancel')));
+        } }, T('Cancel'))].filter(Boolean), { 'data-state': r.state });
       slot.replaceChildren(h('div', { class: 'invite-make invite-ask' }, name, why, send),
         list.length > 0 && h('p', { class: 'invite-open-head' }, T('Your requests')),
         list.length > 0 && h('ul', { class: 'invite-open-list' }, list.map(row)));

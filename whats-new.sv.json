@@ -5427,6 +5427,10 @@
   "2026-12-22-waits": {
     "title": "Hämta den när den kommer",
     "items": {
+      "See how long an invite has left": {
+        "title": "Se hur länge en inbjudan gäller",
+        "text": "Länkar som väntar på att användas under Du → Bjud in någon till Lilin visar nu hur många dagar eller timmar de har kvar. På mobilen ligger knapparna på en egen rad, så att namn och tider inte längre klipps av."
+      },
       "Get it when it’s out": {
         "title": "Hämta den när den kommer",
         "text": "När något inte går att ladda ner än säger Lilin nu direkt varför, i stället för en väntan som aldrig tar slut: den har inte kommit ut än (med datum), eller den är ute men ingen delar den just nu. Tryck på ”Hämta den när den kommer” så fortsätter Lilin leta åt dig, laddar ner den så fort en bra kopia dyker upp och skickar en notis med en Spela-knapp. Allt du väntar på hittar du under Du → Väntar på, där du kan avbryta vad som helst."
