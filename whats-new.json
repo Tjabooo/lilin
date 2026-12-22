@@ -93,6 +93,11 @@
       "kind": "improved",
       "title": "See how long an invite has left",
       "text": "Links waiting to be used under You → Invite someone to Lilin now show how many days or hours they have left. On a phone the buttons sit on their own line, so names and times are no longer cut off."
+    },
+    {
+      "kind": "fix",
+      "title": "iPads are called iPads",
+      "text": "An iPad could show up as a Mac in Activity and in your list of signed-in devices, because iPads tell websites they’re Macs. Lilin now sees the difference."
     }
   ]
 },

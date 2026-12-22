@@ -19,3 +19,14 @@ export function browserOf(ua = '') {
   return /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser\//.test(ua) ? 'Samsung Internet' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox'
     : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : null;
 }
+
+// iPadOS browsers ask for desktop pages by default, with a user agent identical to a Mac's. Only the page can tell
+// (no Mac has a touch screen), so it leaves a cookie (IPAD_SCRIPT, also inline in public/index.html) and the request's
+// user agent is put right here, once, before anything reads it: labels, sessions and Pulse all say iPad.
+export const IPAD_COOKIE = 'lilin_ipad';
+export const IPAD_SCRIPT = `<script>if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) document.cookie = '${IPAD_COOKIE}=1; Path=/; Max-Age=31536000; SameSite=Lax';</script>`;
+export function nameIpad(req) {
+  const ua = String(req.headers['user-agent'] || '');
+  if (!/\(Macintosh;/.test(ua) || !/(?:^|;\s*)lilin_ipad=1(?:;|$)/.test(String(req.headers.cookie || ''))) return;
+  req.headers['user-agent'] = ua.replace('(Macintosh;', '(iPad; Macintosh;');
+}

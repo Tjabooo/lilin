@@ -5466,6 +5466,10 @@
       "An AT Field for what you’re waiting for": {
         "title": "Ett AT-fält för det du väntar på",
         "text": "Du → Väntar på är nu ett fält med dig som kärnan. Det du väntar på svävar runt dig, närmare ju snarare Lilin letar efter det, och en klocka räknar ner till nästa koll. När något kommer går fältet sönder. Rör vid det så trycker det tillbaka."
+      },
+      "iPads are called iPads": {
+        "title": "En iPad heter iPad",
+        "text": "En iPad kunde visas som en Mac i Aktivitet och i listan över inloggade enheter, eftersom iPads säger till webbplatser att de är en Mac. Nu ser Lilin skillnaden."
       }
     }
   },

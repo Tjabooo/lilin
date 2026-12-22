@@ -159,7 +159,7 @@ import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, 
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
 import { createAuth, signInPage, safeNext, clientAddress, TV_HEADER, isRemote } from './auth.js';
-import { osOf, browserOf } from './device.js';
+import { osOf, browserOf, nameIpad } from './device.js';
 import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: everything known about a title's files, for the owner
 import { storedMarkers } from './credits.js'; // title doctor: intro / recap / credits marks and where they came from
@@ -9355,6 +9355,7 @@ async function handleRequest(req, res) {
       req.tvGateway = true;
       delete req.headers.cookie; // only the TV's own session counts here
     }
+    nameIpad(req); // an iPad says it's a Mac (device.js)
     // Liveness for Docker, service managers and setup.js doctor. Says nothing about the library.
     if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD') && !ownersOnly.active()) return sendJson(res, 200, { status: 'ok', version: VERSION });
     await trust.sanitize(req, { open: Boolean(req.tvGateway) }); // through the gateway only the TV's own session says who it is
