@@ -422,3 +422,14 @@ test('race: a 4K pick that gave way to a 1080p one still sets the quality of the
   assert.equal(c.name, 'Show.S02E03.1080p.WEB.H264-GRP');
   assert.equal(c.sharpName, 'Show.S02E03.2160p.WEB.H265-GRP');
 });
+
+test('a quick search lingers for the sharp copy when only a lively plain one has turned up', async () => {
+  const { settleQuickly } = await import('../src/torrents.js');
+  const after = (ms, value) => new Promise((r) => setTimeout(r, ms, value));
+  const opts = { grace: 20, linger: 150, wait: 1000, good: (r) => r.seeders >= 20, sharp: (r) => r.q === '2160p' };
+  const names = (out) => out.flatMap((o) => o.value || []).map((r) => r.q);
+  const hd = [{ q: '1080p', seeders: 40 }], uhd = [{ q: '2160p', seeders: 60 }];
+  assert.deepEqual(names(await settleQuickly([after(1, hd), after(70, uhd)], opts)), ['1080p', '2160p']);
+  assert.deepEqual(names(await settleQuickly([after(1, uhd), after(70, hd)], opts)), ['2160p'], 'the sharp one is there: no waiting');
+  assert.deepEqual(names(await settleQuickly([after(1, hd), after(500, uhd)], opts)), ['1080p'], 'and never for long');
+});

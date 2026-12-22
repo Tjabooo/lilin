@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import { showKey } from './shows.js';
 import { sameShow, episodesIn, episodeQueries, seasonSet } from './season.js';
-import { pickBest, swarmOf, pickEpisode, choose, preferUhdAhead, fitsUhdAhead, fitsSharpWatch, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
+import { pickBest, swarmOf, pickEpisode, choose, preferUhdAhead, fitsUhdAhead, fitsSharpWatch, fitsWatch, fidelity, languageFit, dropSuperseded, foreignSubs, pictureScore, diskSize, perItemSize, sourceOf, isDualAudio, bitrateOf, swarmSpeed, packTitle, PLAY_MARGIN, MIN_SEEDERS } from './recommend.js';
 import { seasonPacks, packQueries, episodeQueriesAnime } from './anime.js';
 
 const jobs = new Map();          // id -> job
@@ -809,7 +809,7 @@ async function findEpisode(job, season, episode, want, deps, ctx = null, hurry =
     if (hurried && i > 0) break;
     for (const type of ctx ? ['all'] : ['tv', 'all']) {
       try {
-        const found = await search(query, type, deps, { ...patience(job, good), ...(hurry ? { hurry } : {}) });
+        const found = await search(query, type, deps, { ...patience(job, good), sharp: hopedFor(want, good, 'episode'), ...(hurry ? { hurry } : {}) });
         fits = found.filter(fits1);
         known.push(...found.filter((r) => !r.cam && ofEpisode(r)));
       } catch (e) { if (e.status === 503) throw e; error = e; continue; }
@@ -852,10 +852,30 @@ export const packFirst = (one, pack, lang = '') => Boolean(pack) && (!one || (fo
 const sharpWatch = (want) => Boolean(want.cold) && want.screen === 'uhd' && want.profile === 'best' && !want.anime
   && (!want.quality || ['all', '1440p', '2160p'].includes(want.quality));
 const isSharp = (r) => ['1440p', '2160p'].includes(r?.quality);
+// The same on any screen (Oliver 2026-12-22: Best Quality has to hold for the first episode too): when someone presses
+// Play, a healthy single is compared with the season packs, and a pack with a better picture and at least THICKER times
+// the bitrate (HEVC counted 1.5x) goes first if its swarm can feed it. Being popular isn't enough to skip that.
+const THICKER = 1.5;
+const comparing = (want) => Boolean(want.cold) && want.profile === 'best' && !want.anime;
+const clearlyBetter = (pack, one, want) => {
+  if (!comparing(want) || !one || !fitsWatch(pack, want, 'pack')) return false;
+  if (languageFit(pack.name, want.audioLang || 'en') < Math.min(1, languageFit(one.name, want.audioLang || 'en'))) return false;
+  const a = fidelity(pack, want, 'pack'), b = fidelity(one, want, 'episode');
+  return a != null && b != null && a - b >= Math.log2(THICKER) && pictureScore(pack, want, 'pack') > pictureScore(one, want, 'episode');
+};
+// The picture a quick search holds out for a little longer (torrents.js, sharp): 4K or 1440p on a screen that shows it,
+// else a full-bitrate copy. null: not a first watch on Best, the first lively answers will do.
+const SOLID_PICTURE = 1.7; // pictureScore: an untouched web download, or a Blu-ray encode with bits to spare
+const hopedFor = (want, good, kind) => (!comparing(want) ? null
+  : (r) => good(r) && (sharpWatch(want) ? isSharp(r) && fitsSharpWatch(r, want, kind) : pictureScore(r, want, kind) >= SOLID_PICTURE));
+// How long the packs get, from the start of the search, when a healthy single is there already (a new weekly episode has
+// no pack at all). Slower than that, the pack is only its spare. A little more than torrents.js QUICK_SHARP_MS.
+const PACK_WAIT_MS = 5500;
 const singleEnough = (one, want) => one && one.seeders >= SINGLE_HEALTHY && !foreignSubs(one.name, want.audioLang)
-  && !sdSingle(one) && (sharpWatch(want) ? isSharp(one) : !preferUhdAhead(want) || one.quality === '2160p');
+  && !sdSingle(one) && (comparing(want) ? want.screen === 'uhd' && isSharp(one) : !preferUhdAhead(want) || one.quality === '2160p');
 const preferPack = (one, pack, want) => {
   if (sharpWatch(want) && one && !isSharp(one) && fitsSharpWatch(pack, want, 'pack')) return true;
+  if (clearlyBetter(pack, one, want)) return true;
   if (preferUhdAhead(want) && one && pack && one.quality !== pack.quality) {
     if (fitsUhdAhead(pack, want, 'pack')) return true;
     if (fitsUhdAhead(one, want, 'episode')) return false;
@@ -870,12 +890,18 @@ async function oneEpisode(job, spec, deps, { season, ep, aired, want, ctx, cover
   const packWant = { ...want, type: 'tv', season, episodes: aired?.length || 0, missing: 1 };
   // A lively pack found: the episode's own search stops waiting for slow sites (it would have to beat the pack).
   let hurry = null;
+  const searchedAt = Date.now();
   const hurried = new Promise((resolve) => { hurry = resolve; });
   const packs = findPack(job, season, ep, packWant, deps, ctx).then((p) => { if (p.pick?.seeders >= SINGLE_HEALTHY) hurry(); return p; });
   packs.catch(() => {}); // (waited for below, or only as a spare)
   const found = await findEpisode(job, season, ep, want, deps, ctx, hurried);
   hurry();
-  const pack = singleEnough(found.pick, want) ? null : await packs.catch((e) => { if (e.status === 503) throw e; return { pick: null, rest: [] }; });
+  const noPack = { pick: null, rest: [] };
+  const packsIn = packs.catch((e) => { if (e.status === 503) throw e; return noPack; });
+  let timer = null;
+  const healthy = found.pick?.seeders >= SINGLE_HEALTHY && !foreignSubs(found.pick.name, want.audioLang) && !sdSingle(found.pick);
+  const pack = singleEnough(found.pick, want) ? null : !(comparing(want) && healthy) ? await packsIn
+    : await Promise.race([packsIn, new Promise((r) => { timer = setTimeout(r, Math.max(0, searchedAt + (deps.packWait ?? PACK_WAIT_MS) - Date.now()), noPack); })]).finally(() => clearTimeout(timer));
   const asSpare = (r) => ({ ...r, pack: true });
   if (pack && preferPack(found.pick, pack.pick, packWant)) {
     try {
@@ -969,7 +995,7 @@ async function findPack(job, season, ep, want, deps, ctx) {
   const setOf = (name) => titles.map((t) => seasonSet(name, t, season, deps.parseName)).find(Boolean) || null;
   const isPack = (r) => ((t) => t != null && ofShow(deps.parseName(t, { file: false }).title, job))(packTitle(r.name, season));
   const good = (r) => !r.cam && r.seeders >= GOOD_SEEDERS && usable(r) && (isPack(r) || Boolean(setOf(r.name)));
-  const run = (q) => search(q, 'tv', deps, patience(job, good)).catch((e) => { if (e.status === 503) throw e; return []; });
+  const run = (q) => search(q, 'tv', deps, { ...patience(job, good), sharp: hopedFor(want, good, 'pack') }).catch((e) => { if (e.status === 503) throw e; return []; });
   const results = unique((await Promise.all(seasonQueries(titles, season, 'balanced').slice(0, 2).map(run))).flat()).filter(usable);
   const season1 = withRest(results, (l) => pickBest(l, want, deps.parseName));
   if (season1.pick) return season1;

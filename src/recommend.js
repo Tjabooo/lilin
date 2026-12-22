@@ -333,7 +333,8 @@ function score(r, want, kind) {
   // A first-time watch: someone is waiting, and seeder counts from the sites are often stale, so a lively swarm counts
   // for much more (18 reported seeders gave 0 bytes/s while 130 and 282 were right there).
   // Best Quality first watches only weigh it a little: the pool is already copies whose swarm can feed them (coldStreamable).
-  if (want.cold) s += (profile === 'best' ? 0.5 : 2) * Math.log10(Math.min(r.seeders || 0, 1000) + 1);
+  // Episodes less still: 400 seeders made a 2 GB copy beat a 6 GB one with 40 that played just as well (2026-12-22).
+  if (want.cold) s += (profile !== 'best' ? 2 : kind === 'movie' ? 0.5 : 0.1) * Math.log10(Math.min(r.seeders || 0, 1000) + 1);
   // A browser that can't play HEVC (want.hevc false: Firefox, most PCs) waits for a converted copy of one: an H.264 copy
   // of about the same picture goes first; a clearly better HEVC still wins.
   if (want.hevc === false && NOT_H264_NAME.test(r.name)) s -= 0.75;
@@ -476,8 +477,9 @@ export const fitsUhdAhead = (r, want, kind) => r.quality === '2160p' && r.seeder
   && !starved(r, want, kind) && !overShowCap(r, want, kind) && !overBudget(r, want, kind) && !isRemux(r);
 
 // The same for the episode someone just pressed Play on: 1440p or 4K, and a swarm that can feed it while it plays.
-export const fitsSharpWatch = (r, want, kind) => Boolean(r) && ABOVE_HD.has(r.quality) && r.seeders >= HEALTHY && bitrateOf(r, want, kind) > 0
+export const fitsWatch = (r, want, kind) => Boolean(r) && r.seeders >= MIN_SEEDERS && bitrateOf(r, want, kind) > 0
   && coldStreamable(r, want, kind) && !starved(r, want, kind) && !overShowCap(r, want, kind) && !overBudget(r, want, kind) && !isRemux(r);
+export const fitsSharpWatch = (r, want, kind) => fitsWatch(r, want, kind) && ABOVE_HD.has(r.quality);
 
 export function choose(found, want, kind, minAlive = ALIVE) {
   if (showProfile(want, kind) !== want.profile) want = { ...want, profile: showProfile(want, kind) };

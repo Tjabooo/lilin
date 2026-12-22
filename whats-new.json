@@ -219,7 +219,7 @@
     {
       "kind": "fix",
       "title": "Sharper from the first episode",
-      "text": "On a screen sharper than 1080p, the first episode you pressed Play on could come in a plain 1080p copy while the next ones came in 4K. The first one now gets the sharp copy too, whenever it can play without stopping."
+      "text": "The first episode you pressed Play on could come in a softer copy than the ones after it, just because that copy was popular. The first one now gets the best picture your screen can show too, whenever it can play without stopping."
     },
     {
       "kind": "fix",

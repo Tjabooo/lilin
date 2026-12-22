@@ -2581,7 +2581,7 @@ async function startSmartFor(user, body, { background = false, onAdded = null, v
     parseName, magnetFor1337x: torrents.magnetFor1337x, titleTwin: () => tvTitleTwin(title, tmdbId),
     // Someone is waiting to watch: the sites that answer quickly decide (torrents.js, quick).
     // (opts: what settles a search, how long the slower sites may take: smart-download.js)
-    searchTorrents: (q, t, opts = {}) => torrents.searchTorrents(q, t, { documentary, quick: !background && !upgrade, good: opts.good, wait: opts.wait, hurry: opts.hurry }),
+    searchTorrents: (q, t, opts = {}) => torrents.searchTorrents(q, t, { documentary, quick: !background && !upgrade, good: opts.good, wait: opts.wait, hurry: opts.hurry, sharp: opts.sharp }),
     alternative: upgrade || extraUhd || animeCtx || forServer ? null : svtAlternative(user, { type, title, originalTitle: original, year, tmdbId }),
     addDownload: async (opts) => {
       const early = forServer && accounts.magnetHash(opts.link);

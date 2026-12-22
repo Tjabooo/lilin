@@ -387,8 +387,12 @@ export const QUICK_GRACE_MS = 2500;
 export const QUICK_WAIT_MS = 15_000;
 export const QUICK_EMPTY_MS = 5000;
 // hurry: a promise; once it settles, nothing more is waited for than the plain grace (the caller found what it needed elsewhere).
-export async function searchTorrents(rawQuery, rawType, { adult = false, documentary = false, quick = false, good = null, wait = QUICK_WAIT_MS, hurry = null } = {}) {
-  const data = await searchAll(rawQuery, rawType, documentary, quick && { good, wait, hurry });
+// sharp(result): good is lively enough to play, but this is the picture hoped for (4K on a 4K screen): while none has it, the
+// other sites get QUICK_SHARP_MS instead of the plain grace. (2026-12-22: the site with Game of Thrones' 4K pack answered
+// just after the grace, so whether a 4K screen got 4K was a coin toss.)
+export const QUICK_SHARP_MS = 4500;
+export async function searchTorrents(rawQuery, rawType, { adult = false, documentary = false, quick = false, good = null, wait = QUICK_WAIT_MS, hurry = null, sharp = null } = {}) {
+  const data = await searchAll(rawQuery, rawType, documentary, quick && { good, wait, hurry, sharp });
   return adult ? data : withoutAdult(data);
 }
 
@@ -397,16 +401,17 @@ export async function searchTorrents(rawQuery, rawType, { adult = false, documen
 // found or not (the slower sites' answers still reach the cache). hurry settled: `grace` after the start is enough.
 // (A number instead of options is the grace alone: then a search that finds nothing waits for every site.)
 export function settleQuickly(promises, options = QUICK_GRACE_MS) {
-  const { grace = QUICK_GRACE_MS, wait = QUICK_WAIT_MS, good = null, hurry = null, empty = QUICK_EMPTY_MS } = typeof options === 'number' ? { grace: options } : options || {};
+  const { grace = QUICK_GRACE_MS, wait = QUICK_WAIT_MS, good = null, hurry = null, sharp = null, linger = QUICK_SHARP_MS, empty = QUICK_EMPTY_MS } = typeof options === 'number' ? { grace: options } : options || {};
   return new Promise((resolve) => {
     const out = new Array(promises.length).fill(null);
     const startAt = Date.now();
     let left = promises.length, timer = null, firstAt = null, settled = false, deadline = Infinity, hurried = false;
     const finish = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(out.map((o) => o || { status: 'rejected', reason: new Error('still searching') })); };
     const goodSoFar = () => !good || hurried || out.some((o) => o?.status === 'fulfilled' && Array.isArray(o.value) && o.value.some((r) => { try { return good(r); } catch { return false; } }));
+    const sharpSoFar = () => !sharp || hurried || out.some((o) => o?.status === 'fulfilled' && Array.isArray(o.value) && o.value.some((r) => { try { return sharp(r); } catch { return false; } }));
     const plan = () => {
       if (settled) return;
-      const at = firstAt != null ? firstAt + (goodSoFar() ? grace : Math.max(grace, wait))
+      const at = firstAt != null ? firstAt + (goodSoFar() ? (sharpSoFar() ? grace : Math.max(grace, linger)) : Math.max(grace, wait))
         : !good ? Infinity                                        // plain: the first answer with results starts the grace
         : hurried ? startAt + grace : startAt + Math.max(empty, wait);
       if (at >= deadline) return;
@@ -445,7 +450,7 @@ async function searchAll(rawQuery, rawType, documentary = false, quick = false) 
   }
   if (NYAA_URL) sources.push(['Nyaa', guarded('index-nyaa', () => searchNyaa(q))]);
   const promises = sources.map((s) => s[1]);
-  const settled = quick ? await settleQuickly(promises, { grace: QUICK_GRACE_MS, wait: quick.wait ?? QUICK_WAIT_MS, good: quick.good || null, hurry: quick.hurry || null }) : await Promise.allSettled(promises);
+  const settled = quick ? await settleQuickly(promises, { grace: QUICK_GRACE_MS, wait: quick.wait ?? QUICK_WAIT_MS, good: quick.good || null, hurry: quick.hurry || null, sharp: quick.sharp || null }) : await Promise.allSettled(promises);
   const data = mergeSources(sources, settled);
   if (!data.problems.length) cacheSearch(key, data); // cache complete results only
   else if (quick && settled.some((s) => s.reason?.message === 'still searching')) {

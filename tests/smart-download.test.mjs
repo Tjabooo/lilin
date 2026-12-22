@@ -541,6 +541,26 @@ test('pressing Play on a sharp screen: a 4K or 1440p pack that can keep up beats
   assert.equal((await play(['Severance.S02.2160p.UHD.BluRay.x265', 12, 60 * GB])).quality, '1080p', 'a swarm too thin to play from');
 });
 
+test('pressing Play on any screen: popularity never hides a clearly better picture, and no pack never means a long wait', async () => {
+  const play = async (rows, want = {}, extra = {}) => {
+    const job = await wait(startSmartJob({ type: 'tv', title: 'Severance', season: 2, episodes: [1], requester: 1,
+      want: { profile: 'best', screen: 'hd', hevc: true, budget: 30000000, ...want } }, seasonDeps({
+      searchTorrents: async () => ({ results: results(rows) }), coldStart: () => {}, ...extra })));
+    return job.added[0].name;
+  };
+  const thin = ['Severance.S02E01.1080p.BluRay.x264-THIN', 300, 1.8 * GB];
+  const pack = (gb, seeders = 60, tag = '') => [`Severance.S02.${tag}1080p.BluRay.x264-PACK`, seeders, gb * 8 * GB];
+  assert.match(await play([thin, pack(4.5)]), /PACK/, 'a 1080p screen gets the better pack too');
+  assert.match(await play([thin, pack(2.2)]), /THIN/, 'about the same picture: the single stays');
+  assert.match(await play([thin, pack(4.5, 11)]), /THIN/, 'a swarm too thin to play from');
+  assert.match(await play([thin, pack(4.5, 60, 'FRENCH.')]), /THIN/, 'never a dub for a sharper picture');
+  assert.match(await play([thin, ['Severance.S02E01.1080p.BluRay.x264-FULL', 45, 4.5 * GB]]), /FULL/, 'the same between singles');
+  const t0 = Date.now();
+  const slowPacks = async (q) => { if (!/E0?1|x01/i.test(q)) await new Promise((r) => setTimeout(r, 1500)); return { results: results([/E0?1|x01/i.test(q) ? thin : pack(4.5)]) }; };
+  assert.match(await play([], {}, { searchTorrents: slowPacks, packWait: 50 }), /THIN/);
+  assert.ok(Date.now() - t0 < 1000, 'a slow pack search is not waited out');
+});
+
 test('an extra UHD copy cannot fall back to HD or bypass disk, bitrate or connection limits', () => {
   const want = { type: 'tv', title: 'Severance', season: 2, episodes: 8, missing: 2, profile: 'best',
     screen: 'uhd', prefer: '2160p', quality: '2160p', extraUhd: true, budget: 5000000 };
