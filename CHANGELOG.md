@@ -4,6 +4,12 @@ All notable changes to Lilin. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+### Added
+- Books: kept books open offline in the real reader, with search, highlights, bookmarks and reading time that sync later.
+
+### Changed
+- Books is no longer marked Beta.
+
 ## [3.0.0] - 2026-12-20
 
 Four weeks and about 950 commits after 2.1.0: Lilin now reads as well as it plays. Books and Comics are full tabs,

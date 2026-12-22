@@ -247,5 +247,13 @@ and can scroll instead (Aa → Reading). Around the text:
 - **Time spent reading** goes to `/api/reading/time` (`read_log`, per day). The Books tab shows the streak and the
   week; *Your year in reading* (`/api/reading/stats`) adds finished books (`read_done`), comic chapters and the
   biggest day.
-- **Keep offline** stores the book's chapters and pictures in the browser's `lilin-reading-v1` cache; `sw.js` answers
-  from it when the network or the server is gone, and `offline.html` lists what's kept.
+- **Keep offline** (`public/books-offline.js`) stores the book's chapters, pictures, cover and the reader's fonts in the
+  browser's `lilin-reading-v1` cache. A save that's cut off goes on where it stopped. `sw.js` answers from the cache when
+  the network or the server is gone (or silent for 4 s), and renews a kept copy when Lilin has a newer one.
+  - Without a connection, `offline.html` lists what's kept and `kept-book.html` opens it in the same reader as always
+    (`book-reader.js`): search, *Who's this?*, contents, highlights, notes and bookmarks work there too.
+  - The place is written to the device before it's sent, and removed once the server has it. Highlights, bookmarks and
+    reading time made offline wait in an outbox (`lilin:books:outbox`) and go in order once Lilin answers. If another
+    device read on meanwhile, whichever was read last wins.
+  - Changing a file in `BOOK_FILES` or `KEPT_FILES` (`sw.js`) needs a new `OFFLINE_CACHE` number, or devices keep the old
+    offline reader.
