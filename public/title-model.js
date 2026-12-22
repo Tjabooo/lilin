@@ -75,7 +75,8 @@ export function titleModel(x) {
     menu('delete', tools);
   }
   // A film still on its way (yours, downloading): To phone waits for it and makes the copy when it lands (David 2026-12-16).
-  menu('toPhoneWait', !tv && x.tmdb && state === 'onItsWay');
+  // One that isn't here at all is downloaded first, like Play would (ebi 2026-12-22).
+  menu('toPhoneWait', !tv && x.tmdb && (state === 'onItsWay' || (state === 'notOnLilin' && getMore)));
   if (!tv && !owned) {
     menu('download', tools && getMore && state === 'notOnLilin'); // fetch it without playing
     menu('advanced', tools && getMore && state !== 'unreleased' && state !== 'onServer');

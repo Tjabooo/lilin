@@ -1022,6 +1022,8 @@ export default {
   "Play": "Spela upp",
   "Watch party": "Tittarkväll",
   "To phone": "Till telefonen",
+  "Download it and make my copy": "Ladda ner och gör min kopia",
+  "It isn’t on Lilin yet, so the server downloads it first and then makes your copy. You can close this (with notifications on, you’ll hear when it’s ready).": "Den finns inte på Lilin än, så servern laddar ner den först och gör sedan din kopia. Du kan stänga det här (med aviseringar på får du veta när den är klar).",
   "Identify film": "Identifiera film",
   "Film title": "Filmtitel",
   "Search": "Sök",

@@ -936,7 +936,7 @@ function travelAction(item, act) {
         h('span', {}, [item.percent != null ? T('Making your copy… {0}%', item.percent) : T('Making your copy…'), item.eta ? timeLeft(item.eta) : ''].filter(Boolean).join(' · '))),
       cancel(), hint(T('You can close this. With notifications on, you’ll hear when it’s ready.')));
     case 'queued': case 'waiting': return h('div', { class: 'travel-action' },
-      h('div', { class: 'travel-progress is-waiting', role: 'status' }, h('span', {}, stateWords(item))),
+      h('div', { class: 'travel-progress is-waiting', role: 'status' }, h('span', {}, item.step || stateWords(item))),
       cancel(), hint(T('You can close this. With notifications on, you’ll hear when it’s ready.')));
     case 'failed': return h('div', { class: 'travel-action' },
       h('p', { class: 'travel-error', role: 'alert' }, item.error || T('Couldn’t make it')),
@@ -1052,29 +1052,45 @@ function openTravelSeason(files, label, opener) {
 
 // An episode (or a film) that's still downloading: pick a size now, the server makes the copy as soon as it lands
 // (ebi 2026-12-14; films: David 2026-12-16).
-function openTravelWait({ film = false, show, tmdbId, season, episode, title }, opener) {
-  let picked = null;
+// fetch: the download command for one that isn't on Lilin at all: the server gets it first, then makes the copy.
+function openTravelWait({ film = false, show, tmdbId, season, episode, title, fetch = null }, opener) {
+  let picked = null, error = null;
+  const redraw = () => { if (travelView.open === draw) draw(); };
+  const dropWait = async (item) => { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: item.kind, id: item.id, quality: item.quality }))).items; };
   function draw() {
     const waiting = (q) => travelView.items.find((i) => i.kind === 'wait' && i.title === title && i.quality === q);
     picked ||= TRAVEL_SIZES.find((s) => waiting(s.quality))?.quality || 'standard';
-    const mine = waiting(picked);
+    // Once it's here the wait turns into a real copy with the same title: the sheet follows it to Download.
+    const mine = waiting(picked) || travelView.items.find((i) => i.kind !== 'wait' && i.title === title && i.quality === picked);
     $('#picker-body').replaceChildren(
       h('h2', { id: 'picker-title' }, T('Download to phone')),
       h('p', { class: 'muted picker-sub' }, title),
       h('div', { class: 'travel-sizes', role: 'radiogroup', 'aria-label': T('Size') }, TRAVEL_SIZES.map((s) => travelSizeCard({
         ...s, selected: s.quality === picked, onPick: () => { picked = s.quality; draw(); }, meta: [T(s.per), T(TRAVEL_NOTES[s.quality])],
         badge: waiting(s.quality) ? travelBadge('waiting') : '' }))),
-      travelAction(mine ? { ...mine, state: 'waiting' } : { state: 'none' }, {
-        makeLabel: T('Make it when it’s downloaded'),
-        hint: film ? T('This film is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).')
+      travelAction(mine ? mine.kind !== 'wait' ? mine : { ...mine, state: 'waiting', step: fetch && downloadCommands.get(commandKey(fetch))?.busy ? T('Finding the best copy…') : null }
+        : error ? { state: 'failed', error } : { state: 'none' }, {
+        makeLabel: fetch ? T('Download it and make my copy') : T('Make it when it’s downloaded'),
+        hint: fetch ? T('It isn’t on Lilin yet, so the server downloads it first and then makes your copy. You can close this (with notifications on, you’ll hear when it’s ready).')
+          : film ? T('This film is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).')
           : T('This episode is still downloading. The server makes your copy as soon as it’s here (with notifications on, you’ll hear when it’s ready).'),
         make: async () => {
-          try { travelView.items = (await api('/api/travel/wait', jsonPost({ film, show, tmdbId, season, episode, title, quality: picked }))).items; travelView.loaded = true; } catch (err) { toast(err.message); }
-          draw();
+          error = null;
+          try { travelView.items = (await api('/api/travel/wait', jsonPost({ film, show, tmdbId, season, episode, title, quality: picked }))).items; travelView.loaded = true; } catch (err) { toast(err.message); return redraw(); }
+          if (!fetch) return redraw();
+          // The wait is saved first, so closing Lilin while the server searches loses nothing. Nothing found: no wait left behind.
+          const run = runDownloadCommand(fetch);
+          redraw();
+          const result = commandResult(await run);
+          if (result?.retry) {
+            error = result.text || T('Couldn’t make it');
+            for (const item of travelView.items.filter((i) => i.kind === 'wait' && i.title === title)) await dropWait(item).catch(() => {});
+          }
+          redraw();
         },
         cancel: async () => {
-          try { travelView.items = (await api('/api/travel/remove', jsonPost({ kind: 'wait', id: mine.id, quality: mine.quality }))).items; } catch (err) { toast(err.message); }
-          draw();
+          try { await dropWait(mine); } catch (err) { toast(err.message); }
+          redraw();
         },
       }),
       travelView.items.length > 0 ? h('button', { type: 'button', class: 'retry travel-all', onclick: () => openTravelList() }, T('All phone copies')) : '');
@@ -3089,6 +3105,7 @@ const TITLE_ACTIONS = {
   playOnTv: (c) => filmCopy(c) && titleChip('playOnTv', false, 'tv', T('Play on TV'), (e) => openPicker(filmCopy(c), e.currentTarget)),
   toPhone: (c) => filmCopy(c) && [icon('phone'), T('To phone'), (o) => openTravel(filmCopy(c), o)],
   toPhoneWait: (c) => c.t.id != null && [icon('phone'), T('To phone'), (o) => openTravelWait({ film: true, tmdbId: c.t.id,
+    fetch: c.model.state === 'notOnLilin' ? c.fa?.body() || { type: 'movie', tmdbId: c.t.id } : null,
     title: c.t.year ? `${c.t.title} (${c.t.year})` : c.t.title }, o)],
   // The owner's tools (title-model.js: admin).
   download: (c) => c.fa && [icon('download'), T('Download without playing'), () => c.fa.download()],
@@ -3553,6 +3570,8 @@ function episodeRowOf(c, row, hide) {
     (copy || mark() || startable) && rowMenu(T('More for {0}', name), [
       mark(),
       ...(startable ? queueItems() : []), // queue
+      !copy && startable && season != null && [icon('phone'), T('Download to phone'), (o) => openTravelWait({ show: c.t.title, tmdbId: tvT.id, season, episode: k,
+        title: travelTitle({ title: c.t.title, season, episode: k }), fetch: { type: 'tv', tmdbId: tvT.id, season, episodes: [k] } }, o)],
       copy && [icon('tv'), T('Play on TV'), (o) => openPicker(copy, o)],
       copy && [icon('phone'), T('Download to phone'), (o) => openTravel(copy, o)],
       copy && tools && [icon('trash'), T('Delete'), (o) => openDelete(copy, o), 'is-danger'],
@@ -4640,7 +4659,7 @@ function filmActions(t, { stateOf = () => titleState(t) } = {}) {
   const tools = Boolean(state.status.admin);
   const progress = tools ? transferSummary(() => stateOf().transfers, t.title, { lead: () => false }) : null;
   const root = h('div', { class: 'title-film' }, progress, h('div', { class: 'action-result' }, status, retry));
-  root.play = play; root.get = get; root.buttons = [play];
+  root.play = play; root.get = get; root.buttons = [play]; root.body = body;
   const advanced = canGet() && t.id ? advancedOptions(`movie-${t.id}`, {
     exact: filmExact.get(t.id) || '', onExact: (v) => filmExact.set(t.id, v),
     browse: () => ({ query: [t.title, t.year].filter(Boolean).join(' '), type: 'movie', movieId: t.id, canonicalTitle: t.title, strict: true }),

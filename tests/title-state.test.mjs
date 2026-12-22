@@ -81,6 +81,9 @@ test('a film someone else has here can go to a TV or a phone, like one of yours'
     assert.deepEqual(has(FIXTURES.ready), [true, true]);
     assert.deepEqual(has(FIXTURES.preparing), [false, false]);
     assert.deepEqual(has(FIXTURES.notOnLilin), [false, false]);
+    const missing = titleModel({ ...base, ...r, type: 'movie' });
+    assert.equal(missing.more.includes('toPhoneWait'), r.canGet, 'not here at all: fetched first, for people who may download');
+    assert.ok(!titleModel({ ...base, ...r, unreleased: true, type: 'movie' }).more.includes('toPhoneWait'), 'not out yet');
   }
   assert.ok(!titleModel({ ...base, ...ROLES.dl, ...FIXTURES.onItsWay, onServer: 1, type: 'movie' }).more.includes('toPhone'), 'on its way: toPhoneWait instead');
 });

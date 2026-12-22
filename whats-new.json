@@ -11,6 +11,11 @@
       "text": "Going on a flight? Open an episode or film, choose Download to phone and then “Make a 1080p copy” under Watch in Lilin without internet. It’s saved inside Lilin, and when you open Lilin with no connection it’s right there, with subtitles and your place kept on that device. Keep Lilin open and the screen on while it saves, and on iPhone use Lilin from the Home Screen. It’s a beta, so open what you saved once in airplane mode before you leave."
     },
     {
+      "kind": "new",
+      "title": "Download to phone, even if it isn’t on Lilin yet",
+      "text": "Packing for a trip? Films and episodes nobody has fetched yet now have Download to phone in their ⋯ menu too. Lilin downloads it first, then makes your copy and tells you when it’s ready (with notifications on). Ask in good time: the download can take a while."
+    },
+    {
       "kind": "fix",
       "title": "Films already on Lilin go to your phone or TV",
       "text": "A film someone else brought to Lilin now has To phone in its ⋯ menu and Play on TV beside Play, the same as films in your own library."
