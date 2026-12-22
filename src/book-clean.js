@@ -138,7 +138,11 @@ function markSpeakers(s) {
 const LEAF_DIV = /<div\b([^>]*)>((?:(?!<\/?(?:div|p|h[1-6]|ul|ol|li|dl|table|tr|td|blockquote|figure|section|article|aside|hr|pre|img|svg|image)\b)[\s\S])*?)<\/div\s*>/gi;
 const BLANK_RUN = /(?:<div\b[^>]*>(?:\s|&nbsp;|&#160;|<br\b[^>]*>|<a\b(?![^>]*\bhref)[^>]*>\s*<\/a>)*<\/div\s*>\s*)+/gi;
 const ANCHORS = /<a\b(?![^>]*\bhref)[^>]*\b(?:id|name)\s*=[^>]*>\s*<\/a>/gi;
+// (or one <blockquote> per paragraph, a converter's idea of an indent: One Hundred Years of Solitude)
+const LEAF_QUOTE = new RegExp(LEAF_DIV.source.replace('<div\\b(', '<blockquote\\b(').replace('<\\/div\\s*>', '<\\/blockquote\\s*>'), 'gi');
 function divText(s) {
+  const quotes = [...s.matchAll(LEAF_QUOTE)].map((m) => textOf(m[2]).length).filter(Boolean);
+  if (quotes.length >= 8 && quotes.reduce((a, b) => a + b, 0) >= textOf(s).length * 0.4) s = s.replace(LEAF_QUOTE, (all, attrs, inner) => `<p${attrs}>${inner.trim()}</p>`);
   const lens = [...s.matchAll(LEAF_DIV)].map((m) => textOf(m[2]).length).filter(Boolean).sort((a, b) => a - b);
   if (lens.length < 5) return s;
   const blanks = [...s.matchAll(BLANK_RUN)].map((m) => (m[0].match(/<div\b/gi) || []).length);

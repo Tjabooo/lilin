@@ -319,6 +319,9 @@ test('prose set in <div>s becomes paragraphs; short rows of a list stay as they 
   const out = cleanChapter(`<h1>1</h1>${`<div style="font-size: 0.774em">${text}\n </div>`.repeat(6)}<div>“No,” he said.</div>`);
   assert.equal((out.match(/<p style="font-size: 0\.774em">/g) || []).length, 6);
   assert.match(out, /<p>“No,” he said\.<\/p>$/);
+  // one block quote per paragraph is running text too; a letter quoted in a story stays a quote
+  assert.equal((cleanChapter(`<blockquote>${text}</blockquote>`.repeat(9)).match(/<p>/g) || []).length, 9);
+  assert.match(cleanChapter(`<p>${text}</p>`.repeat(9) + `<blockquote>${text}</blockquote>`), /<blockquote>The terror/);
   const rows = '<div>One</div><div>Two</div><div>Three</div><div>Four</div><div>Five</div><div>Six</div>';
   assert.equal(cleanChapter(rows), rows);
 });
