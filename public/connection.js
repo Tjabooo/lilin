@@ -12,7 +12,13 @@ const TEST_KB = 8192;        // at most 8 MB: done in under a second on a fast l
 const TEST_MS = 2500;        // ...and never longer than this on a slow one
 export const HEADROOM = 0.7; // share of the measured speed a video may use
 // The live streams (phone-stream.js QUALITIES): average video + audio, kbps.
-export const STREAM_KBPS = { 1080: 6200, 720: 2700, 480: 1050 };
+// hd: what a computer gets for a picture its browser can't decode (HEVC in Firefox), made live from the file.
+export const STREAM_KBPS = { hd: 12000, 1080: 6200, 720: 2700, 480: 1050 };
+// What really comes down the line for a file, from /api/bitrates. The live "hd" stream is H.264 and much heavier than
+// the HEVC or AV1 it is made from: True Detective S01 (5.5 Mbps HEVC) came out at 10-13 Mbps, peaks of 17. Counted as
+// 5.5 it froze on lines that looked fast enough (2026-12-22). A 4K file is lighter this way, never above the hd rate.
+const HD_GROWTH = 2.2;
+export const rateOf = (r) => (!(r?.kbps > 0) ? 0 : r.live === 'hd' ? Math.min(STREAM_KBPS.hd, Math.round(r.kbps * HD_GROWTH)) : r.kbps);
 // Above this a connection counts as fast enough for any 4K file.
 const FAST_MBPS = 60;
 

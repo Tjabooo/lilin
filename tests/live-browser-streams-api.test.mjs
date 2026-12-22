@@ -82,6 +82,10 @@ test('LIVE_BROWSER_STREAMS=1: a file whose sound this browser can\'t play stream
   assert.match((await api(`/api/play-link?kind=lib&id=${quiet}&variant=browser&quality=original&plays=`)).url, /Quiet\.Film\.2021\.mp4$/);
   assert.match((await api(`/api/play-link?kind=lib&id=${loud}&variant=browser`)).url, /Loud\.Film\.2020\.mp4$/);
   assert.match((await api(`/api/play-link?kind=lib&id=${loud}&variant=tv`)).url, /Loud\.Film\.2020\.mp4$/);
+  // The bitrates say which files come as a live stream here; without plays, nothing is added.
+  const rates = (await api(`/api/bitrates?ids=${loud},${quiet}&variant=browser&plays=`)).bitrates;
+  assert.deepEqual([rates[loud].live, rates[quiet].live], ['copy', null]);
+  assert.equal('live' in (await api(`/api/bitrates?ids=${loud}`)).bitrates[loud], false);
   // The audio check makes nothing and says to move to the live stream.
   const audio = await api(`/api/media/lib/${loud}/audio?plays=`);
   assert.equal(audio.live, true);

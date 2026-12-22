@@ -4956,7 +4956,7 @@ const playsParam = (q) => (q.has('plays') ? new Set(String(q.get('plays') || '')
 // 'copy' needs the file's keyframes (an MP4's index, phone-stream.js copyKeyframes); anything else gets 'hd'.
 // Rooms: every member asks for their own link, so each browser gets what it plays; the live stream keeps the file's
 // timeline, so the room still syncs on the same seconds.
-async function liveChoice(kind, id, variant, plays, { selectedAudio = false } = {}) {
+async function liveChoice(kind, id, variant, plays, { selectedAudio = false, peek = false } = {}) { // peek: only asking, nothing is queued
   if (!converter.liveBrowserStreams() || !BROWSER_VARIANTS.includes(variant) || !['lib', 'dl'].includes(kind)) return null;
   const file = await streamFile(kind, id, variant);
   let tracks = null, vid = null;
@@ -4970,7 +4970,7 @@ async function liveChoice(kind, id, variant, plays, { selectedAudio = false } = 
     if (!info || !(await copyKeyframes(file, info))) need = 'hd';
   }
   // An MKV streamed live because its MP4 copy isn't there yet: the copy (which replaces it) moves up the queue.
-  if (kind === 'lib' && converter.needsConversion(file) && converter.requestMp4Copy(await sourceFile(kind, id))) {
+  if (!peek && kind === 'lib' && converter.needsConversion(file) && converter.requestMp4Copy(await sourceFile(kind, id))) {
     console.log(`[convert] ${path.basename(file)}: streamed live to a browser, its MP4 copy moved up`);
   }
   return need;
@@ -8545,13 +8545,15 @@ async function handleApi(req, res, url) {
   // can compress them), timed in the browser. Its result picks the version and stream that will play smoothly.
   if (p === '/api/speedtest' && req.method === 'GET') return sendSpeedtest(req, res, url.searchParams.get('kb'));
   // Bitrates of library files (kbps, picture height), for that choice. Probes are cached per file.
+  // With variant and plays (as for a play link): live = the live stream this browser would get instead, or null.
   if (p === '/api/bitrates' && req.method === 'GET') {
     const ids = String(url.searchParams.get('ids') || '').split(',').filter((id) => /^[A-Za-z0-9_-]{1,600}$/.test(id)).slice(0, 8);
-    const out = {};
+    const out = {}, plays = playsParam(url.searchParams);
     await Promise.all(ids.map(async (id) => {
       try {
         const info = await Promise.race([probePhone(librarySource(id)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 5000))]);
-        out[id] = { kbps: Math.round((info.bitrate || 0) / 1000) || null, height: info.height || null };
+        const live = plays && await liveChoice('lib', id, url.searchParams.get('variant') || 'browser', plays, { peek: true }).catch(() => null);
+        out[id] = { kbps: Math.round((info.bitrate || 0) / 1000) || null, height: info.height || null, ...(plays ? { live } : {}) };
       } catch { out[id] = null; }
     }));
     return sendJson(res, 200, { bitrates: out });
@@ -9257,6 +9259,7 @@ var privateMode = createPrivateMode({ // var: notify() may run before this line 
     const user = accounts.userById(userId);
     if (!user) throw new Error('no such account');
     if (open) await scanLibrary();
+    let gone = 0;
     for (const id of ids) {
       if (open && !finishDeletes(user, id)) continue;
       if (mediaFreeTarget()) {
@@ -9265,10 +9268,12 @@ var privateMode = createPrivateMode({ // var: notify() may run before this line 
             || accounts.database().prepare("SELECT 1 FROM library WHERE media_key = ? AND source = 'existing'").get(key)) continue;
       }
       for (const file of await deleteMedia(id, 'file', { user, everyone: open })) {
+        gone += 1;
         const k = accounts.mediaKey(file);
         if (k) { accounts.removeAll(k); accounts.markGone(k); }
       }
     }
+    return gone;
   },
 });
 activity.setQuiet((email) => { const id = email ? accounts.idForEmail(email) : null; return id != null && privateMode.allowed(id); });

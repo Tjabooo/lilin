@@ -7,7 +7,7 @@ import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
 import { nextLibraryEpisode, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
 import { audioChoices, audioLanguage, nativeAudioMapping, nativeDefaultTrack, sameAudio } from './player-audio.js';
 import { createSeekPreview } from './seek-preview.js';
-import { measureSpeed, knownMbps, speedWithin, slowForUhd, versionForSpeed, streamFor, fits, noteSlowLine, rememberSpeed, HEADROOM, STREAM_KBPS } from './connection.js';
+import { measureSpeed, knownMbps, speedWithin, slowForUhd, versionForSpeed, streamFor, fits, rateOf, noteSlowLine, rememberSpeed, HEADROOM, STREAM_KBPS } from './connection.js';
 import * as pushDevice from './notifications.js';
 import { createStreamStats } from './player-stats.js';
 import { createHoldSpeed, createSeekMap, createAmbient } from './player-qol.js';
@@ -10014,15 +10014,18 @@ function setPlayerTitle(f) {
 // Before a library video starts: a quick connection test (connection.js) and the bitrates of its versions. The best
 // version that fits the connection plays (a version picked by hand stays), and when even the lightest is too heavy,
 // the live 1080p/720p stream of it. Waits at most ~3 s; unknown speed or bitrates = as before.
+// Bitrates by id. variant and plays: how this browser gets each file (as it is, or as a heavier live stream: rateOf).
+const mediaRates = (ids) => api(`/api/bitrates?ids=${ids.map(encodeURIComponent).join(',')}&variant=${baseVariant()}&plays=${extraPlayable()}`)
+  .then((r) => r.bitrates || {}).catch(() => ({}));
 let fitToken = 0;
 async function fitToConnection(f, { mbps: given = null } = {}) {
   const vers = f.versions?.length > 1 ? f.versions : [f];
   const [mbps, rates] = await Promise.all([
     given > 0 ? given : speedWithin(3000), // given: what the line really carried (stepDownAfterStalls)
-    api(`/api/bitrates?ids=${vers.map((v) => encodeURIComponent(v.id)).join(',')}`).then((r) => r.bitrates || {}).catch(() => ({})),
+    mediaRates(vers.map((v) => v.id)),
   ]);
   if (!mbps) return f;
-  const rated = vers.map((v) => ({ ...v, kbps: rates[v.id]?.kbps || 0, height: rates[v.id]?.height || 0 }));
+  const rated = vers.map((v) => ({ ...v, kbps: rateOf(rates[v.id]), height: rates[v.id]?.height || 0 }));
   // Smooth beats sharp (Oliver 12-10): a version picked by hand earlier stays only while the line carries it.
   // A pick made in this sitting (session.manual) never reaches here: those reloads skip the fit.
   const own = rated.find((v) => v.id === f.id) || rated[0];
@@ -10560,7 +10563,9 @@ async function playNextEpisode() {
       loadLibrary().catch(() => {});
     }
     // Keep the paused current file available if signing or checking the next stream fails.
-    const file = libraryFile(next);
+    // This one played lighter for a slow line: the next one is weighed too, instead of starting on the heavy file again.
+    const wanted = libraryFile(next);
+    const file = session.speedNote && !session.manual ? { ...await fitToConnection(wanted).catch(() => wanted), wanted } : wanted;
     const prepared = await preparePlayerSource(file, null, session.nextAbort.signal);
     if (current !== session || party || session.upNextDismissed) return;
     const stillNext = upNextFor(session);
@@ -10632,12 +10637,12 @@ async function stepDownAfterStalls(session) {
   const stale = () => current !== session;
   const [measured, rates] = await Promise.all([
     measureSpeed({ force: true }).catch(() => null),
-    api(`/api/bitrates?ids=${encodeURIComponent(session.id)}`).then((r) => r.bitrates || {}).catch(() => ({})),
+    mediaRates([session.id]),
   ]);
   if (stale()) return;
   // The line didn't carry this file, whatever a test between dips says: count it as a bit under what the file needs.
   // On a live stream that is what it carries (STREAM_KBPS), not the file's bitrate.
-  const kbps = onStream ? STREAM_KBPS[onStream] : rates[session.id]?.kbps || 0;
+  const kbps = onStream ? STREAM_KBPS[onStream] : rateOf(rates[session.id]);
   const mbps = Math.min(...[measured, kbps ? (kbps / 1000 / HEADROOM) * 0.6 : 0].filter((x) => x > 0));
   if (!Number.isFinite(mbps)) return;
   noteSlowLine(mbps);
@@ -10667,9 +10672,9 @@ async function roomStepDown(session) {
   if (!next) {
     // No fresh speed test first (ebi 12-16: the switch took ages or never came): a test on a line that is already
     // freezing takes long and says little. The last result this browser saw, capped by what the file needs.
-    const rates = await api(`/api/bitrates?ids=${encodeURIComponent(session.id)}`).then((r) => r.bitrates || {}).catch(() => ({}));
+    const rates = await mediaRates([session.id]);
     if (stale()) return;
-    const kbps = rates[session.id]?.kbps || 0;
+    const kbps = rateOf(rates[session.id]);
     const mbps = Math.min(...[knownMbps(), kbps ? (kbps / 1000 / HEADROOM) * 0.6 : 0].filter((x) => x > 0));
     if (Number.isFinite(mbps)) noteSlowLine(mbps);
     next = (Number.isFinite(mbps) && streamFor(kbps, mbps, session.sourceHeight || 0)) || '720';
@@ -10736,8 +10741,8 @@ async function stepUpCheck() {
     const target = await fitToConnection(ceiling, { mbps: measured / STEP_UP_MARGIN }).catch(() => null);
     if (current !== s || !target) return;
     const ids = [...new Set([s.id, target.id])];
-    const rates = await api(`/api/bitrates?ids=${ids.map(encodeURIComponent).join(',')}`).then((r) => r.bitrates || {}).catch(() => ({}));
-    const weight = (f) => (f.speedStream ? STREAM_KBPS[f.speedStream] : rates[f.id]?.kbps || 0);
+    const rates = await mediaRates(ids);
+    const weight = (f) => (f.speedStream ? STREAM_KBPS[f.speedStream] : rateOf(rates[f.id]));
     const now0 = weight({ id: s.id, speedStream: s.speedStream }), next = weight(target);
     if (current !== s || !(next > now0 * 1.2)) { s.stepUpPasses = 0; return; }
     s.stepUpPasses = (s.stepUpPasses || 0) + 1;
