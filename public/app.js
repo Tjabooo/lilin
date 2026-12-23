@@ -61,7 +61,7 @@ import { createThemeMusic, themeUrl } from './theme-music.js'; // theme: theme m
 import { ROUTES, allowedRoute, tabsFor, pagesOf, resolve, linkRoute, startRoute } from './routes.js'; // the shell: tabs, addresses, Back
 import { createMedialog, targetOf as medialogTarget, logo as medialogLogo } from './medialog.js'; // medialog: a connected Medialog account
 import { createFinishCard } from './finish-card.js'; // finish: a show's own Wrapped when you finish it
-import { createSearch } from './search.js'; // search: titles + Go to (places.js)
+import { createSearch, titleHas } from './search.js'; // search: titles + Go to (places.js)
 import { createQuoteLines } from './quote-search.js'; // lines: quote search in the search layer
 import { titleModel } from './title-model.js'; // the one title page: its state, gold button, chips and ⋯ menu
 import { createCreditsCard } from './credits-card.js'; // the credits card: picture in the corner, song + Up next
@@ -15815,9 +15815,7 @@ const searchInstantRow = ({ t }) => h('button', { type: 'button', class: 'sr-row
 function instantMatches(q) {
   const n = norm(q).trim();
   if (!n) return [];
-  // norm drops the spaces, so a short one must sit inside a word: "asa" isn't in "Reincarnated as a Slime"
-  const inWord = (title) => n.length > 3 || norm(title).startsWith(n) || title.split(/[^\p{L}\p{M}\p{N}]+/u).some((w) => norm(w).includes(n));
-  const hits = instantTitles().filter((x) => norm(x.t.title).includes(n) && inWord(x.t.title));
+  const hits = instantTitles().filter((x) => titleHas(x.t.title, n, norm));
   return [...hits.filter((x) => norm(x.t.title).startsWith(n)), ...hits.filter((x) => !norm(x.t.title).startsWith(n))].slice(0, 4);
 }
 const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'), me: () => state.me, status: () => state.status,

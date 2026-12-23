@@ -17,6 +17,11 @@ const RECENT_TITLES_KEY = 'lilin:recent-search-titles';
 const RECENT_SYNCED_KEY = 'lilin:recent-search-synced'; // this device's list has been moved to the server
 const titleKey = (t) => `${t.type}:${t.id ?? String(t.title || '').toLowerCase()}`;
 
+// Does this title have what was typed (n, already normalized) in it? norm drops the spaces ("spiderman" is Spider Man), so
+// up to three letters must sit inside one word or start the title: "asa" isn't in "Reincarnated as a Slime".
+export const titleHas = (title, n, norm) => norm(title).includes(n)
+  && (n.length > 3 || norm(title).startsWith(n) || String(title).split(/[^\p{L}\p{M}\p{N}]+/u).some((w) => norm(w).includes(n)));
+
 export function createSearch({ h, T, lang, api, input, layer, me, status, onLilin, openPlace, titleGrid, titleCard, carousel,
   skeletonGrid, emptyState, notice, footer, onChange, findPeople = null, findChannels = null, icon, openTitle, poster, lines = null,
   playEpisode = null, episodeHidden = () => ({}), veil = (el) => el, dateText = (iso) => iso }) {
