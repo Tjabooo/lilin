@@ -3058,7 +3058,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 .set-card { padding: 16px; background: var(--surface-1); border-radius: var(--r-md); }
 .set-card p { margin: 0 0 6px; }
 .set-card p:last-child { margin-bottom: 0; }
-.set-stack > .set-details { padding: 0; }
+.set-stack > details.set-details { padding: 0; } /* also over Compact's padding for a plain details */
 .set-details > summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; gap: 16px;
   padding: 14px 16px; transition: background-color var(--d-1);
