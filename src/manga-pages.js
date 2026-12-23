@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 
 const HEAVY = 300 * 1024;      // lighter pages than this aren't worth it
 const KEEP_MS = 14 * 86400000;
+const KEEP_BYTES = 6 * 1024 ** 3; // and no more than this in all: the oldest go first
 const HOLD_MS = 60000;         // a page got ready ahead waits this long in memory for its reader
 const AT_ONCE = 4;
 const WEBP_MAX = 16383;        // the tallest picture WebP can hold
@@ -59,7 +60,12 @@ let swept = 0;
 function sweep() {
   if (Date.now() - swept < 86400000) return;
   swept = Date.now();
-  fs.readdir(dir, (e, names) => (names || []).forEach((n) => { const f = path.join(dir, n); fs.stat(f, (er, st) => { if (!er && Date.now() - st.mtimeMs > KEEP_MS) fs.unlink(f, () => {}); }); }));
+  (async () => {
+    const files = [];
+    for (const n of await fs.promises.readdir(dir)) { const f = path.join(dir, n); const st = await fs.promises.stat(f).catch(() => null); if (st) files.push({ f, at: st.mtimeMs, size: st.size }); }
+    let total = 0;
+    for (const x of files.sort((a, b) => b.at - a.at)) { total += x.size; if (Date.now() - x.at > KEEP_MS || total > KEEP_BYTES) await fs.promises.unlink(x.f).catch(() => {}); }
+  })().catch(() => {});
 }
 
 const jobs = new Map(); // "chapter-page" → the page on its way (or just in): { file } | { buf, type }

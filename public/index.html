@@ -473,7 +473,7 @@
       const lang = document.documentElement.classList.contains('i18n-wait') ? 'sv' : 'en';
       {
         Object.assign(headers, { 'X-Lilin-Client': id, 'X-Lilin-Lang': lang });
-        const page = { read: ['/api/manga/home'], books: ['/api/books/library'], friends: ['/api/feed?filter=all'] }[at] || (/^(discover)?$/.test(at) ? ['/api/discover/genres', '/api/discover/home?type=all'] : []);
+        const page = { read: ['/api/manga/home', '/api/manga/discover?kind=' + encodeURIComponent(['Manga', 'Manhwa', 'Manhua'].includes(localStorage.getItem('lilin:manga:kind')) ? localStorage.getItem('lilin:manga:kind') : '')], books: ['/api/books/library'], friends: ['/api/feed?filter=all'] }[at] || (/^(discover)?$/.test(at) ? ['/api/discover/genres', '/api/discover/home?type=all'] : []);
         window.lilinEarly = Object.fromEntries(['/api/status', '/api/library', localStorage.getItem('lilin:all-downloads') ? '/api/downloads?all=1' : '/api/downloads', '/api/cast/sessions',
           '/api/me/progress', '/api/watchlist', '/api/travel', ...page].map((p) => {
           // read to the end right away: an answer nobody picks up must not hang on to the connection
