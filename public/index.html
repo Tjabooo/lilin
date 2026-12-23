@@ -472,9 +472,13 @@
       const lang = document.documentElement.classList.contains('i18n-wait') ? 'sv' : 'en';
       {
         Object.assign(headers, { 'X-Lilin-Client': id, 'X-Lilin-Lang': lang });
-        const page = { read: ['/api/manga/home'], books: ['/api/books'], friends: ['/api/feed'] }[at] || (/^(discover)?$/.test(at) ? ['/api/discover/genres', '/api/discover/home?type=all'] : []);
+        const page = { read: ['/api/manga/home'], books: ['/api/books/library'], friends: ['/api/feed?filter=all'] }[at] || (/^(discover)?$/.test(at) ? ['/api/discover/genres', '/api/discover/home?type=all'] : []);
         window.lilinEarly = Object.fromEntries(['/api/status', '/api/library', localStorage.getItem('lilin:all-downloads') ? '/api/downloads?all=1' : '/api/downloads', '/api/cast/sessions',
-          '/api/me/progress', '/api/watchlist', '/api/travel', ...page].map((p) => { const r = fetch(p, { headers }); r.catch(() => {}); return [p, r]; }));
+          '/api/me/progress', '/api/watchlist', '/api/travel', ...page].map((p) => {
+          // read to the end right away: an answer nobody picks up must not hang on to the connection
+          const r = fetch(p, { headers }).then(async (x) => new Response(await x.blob(), { status: x.status, headers: x.headers }));
+          r.catch(() => {}); return [p, r];
+        }));
       }
     } catch { /* storage blocked: app.js asks */ }
   </script>
