@@ -153,7 +153,11 @@ function panelsOf(img, dir) {
 }
 
 // "Chapter 104 - The Return" → "Chapter 104" for the small chapter pills (the full name stays in title=).
-export const shortName = (name) => String(name || '').replace(/\s*[-–:|]\s+.*$/, '').trim() || String(name || '');
+export const shortName = (name) => {
+  const short = String(name || '').replace(/\s*[-–:|]\s+.*$/, '').trim() || String(name || '');
+  const n = /^Chapter (\d[\d.]*)$/.exec(short); // the sources write in English; the reader's language says "Kapitel 12"
+  return n ? T('Chapter {0}', n[1]) : short;
+};
 
 // Reading style, one setting for everything (on the Read tab and in the reader's cog): 'pages' flips through a
 // chapter like a book, 'strip' scrolls it as one long strip, 'auto' does what each type is made for (manga flips,
@@ -1683,7 +1687,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     // One description for every series: AniList's (else MangaUpdates', else MangaDex's) once the series loads; the
     // chart card's or the source's own only when none of them has one (ebi 12-16).
     const descText = (d?.series.blurb && plainDesc(d.series.blurb)) || (chart?.desc ? plainDesc(chart.desc) : d ? meta.text : '');
-    const tags = chart?.desc ? (chart.genres || []).map((g) => T(g)) : d ? d.series.genres.slice(0, 12) : [];
+    const tags = chart?.desc ? (chart.genres || []).map((g) => T(g)) : d ? d.series.genres.slice(0, 12).map((g) => T(g)) : [];
     // No English description anywhere (AniList, MangaUpdates, MangaDex, Kitsu, the source): the source's own text with
     // its language named; nothing at all: a line saying so, so the page doesn't look broken (ebi 12-17).
     const foreign = !descText && d && meta.foreign ? meta : null;
