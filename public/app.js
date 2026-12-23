@@ -11431,7 +11431,12 @@ function appearanceSection() {
   // The custom editor starts from whatever is showing now.
   const customColors = () => {
     if (theme?.preset === 'custom') return { ...theme.colors };
-    const c = themeColors(theme);
+    // PHASE LOCK draws the presets in its own colours (phase.js): what's on the page, not what app.js calls the preset.
+    const css = getComputedStyle(document.documentElement), c = { ...themeColors(theme) };
+    for (const [k, name] of [['bg', '--velvet'], ['surface', '--curtain'], ['text', '--paper'], ['accent', '--bulb']]) {
+      const shown = css.getPropertyValue(name).trim();
+      if (/^#[0-9a-f]{6}$/i.test(shown)) c[k] = shown;
+    }
     return { bg: c.bg.toLowerCase(), surface: c.surface.toLowerCase(), text: c.text.toLowerCase(), accent: c.accent.toLowerCase() };
   };
   const grid = h('div', { class: 'swatches', role: 'group', 'aria-label': T('Colour themes') },
