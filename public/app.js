@@ -15815,7 +15815,9 @@ const searchInstantRow = ({ t }) => h('button', { type: 'button', class: 'sr-row
 function instantMatches(q) {
   const n = norm(q).trim();
   if (!n) return [];
-  const hits = instantTitles().filter((x) => norm(x.t.title).includes(n));
+  // norm drops the spaces, so a short one must sit inside a word: "asa" isn't in "Reincarnated as a Slime"
+  const inWord = (title) => n.length > 3 || norm(title).startsWith(n) || title.split(/[^\p{L}\p{M}\p{N}]+/u).some((w) => norm(w).includes(n));
+  const hits = instantTitles().filter((x) => norm(x.t.title).includes(n) && inWord(x.t.title));
   return [...hits.filter((x) => norm(x.t.title).startsWith(n)), ...hits.filter((x) => !norm(x.t.title).startsWith(n))].slice(0, 4);
 }
 const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'), me: () => state.me, status: () => state.status,
