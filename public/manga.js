@@ -6,6 +6,7 @@
 // app.js passes in its helpers; this file owns its own DOM and state. The series sheet and the reader are overlays
 // (pushOverlay), so Back closes them like any other sheet.
 import { T, locale } from './i18n.js';
+import { scrollMode } from './motion.js';
 import { localDay, duration } from './book-reader.js';
 import { yearTop, biggestDay } from './reading-card.js';
 import { plainDesc, descMeta, scoreText } from './comic-text.js';
@@ -759,7 +760,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
       h('p', { class: 'os-facts' },
         [n === 1 ? T('1 source') : T('{0} sources', n), T('Manga, manhwa and manhua'), T('Charts from Asura Scans and AniList'),
           data.shelf?.following?.length ? T('{0} following', data.shelf.following.length) : null].filter(Boolean).map((x) => h('span', {}, x)),
-        h('button', { type: 'button', class: 'os-link', onclick: () => { prefsOpen = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, T('Reading settings'))));
+        h('button', { type: 'button', class: 'os-link', onclick: () => { prefsOpen = true; render(); window.scrollTo({ top: 0, behavior: scrollMode() }); } }, T('Reading settings'))));
   }
 
   // Trending this week up top (ebi 12-14: that's what people come here to read): #1 as the big card, the rest of
@@ -920,8 +921,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
   }
   function osRail(cards, label) {
     const ul = h('ul', { class: 'os-rail', tabindex: '0', 'aria-label': label }, cards.map((c) => h('li', {}, c)));
-    const prev = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Previous'), disabled: true, onclick: () => ul.scrollBy({ left: -ul.clientWidth * 0.9, behavior: 'smooth' }) }, svg('prev'));
-    const next = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Next'), onclick: () => ul.scrollBy({ left: ul.clientWidth * 0.9, behavior: 'smooth' }) }, svg('next'));
+    const prev = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Previous'), disabled: true, onclick: () => ul.scrollBy({ left: -ul.clientWidth * 0.9, behavior: scrollMode() }) }, svg('prev'));
+    const next = h('button', { type: 'button', class: 'os-arrow', 'aria-label': T('Next'), onclick: () => ul.scrollBy({ left: ul.clientWidth * 0.9, behavior: scrollMode() }) }, svg('next'));
     // soft edges like the films and shows rows: a side with more to scroll fades out instead of cutting a cover in half
     const measure = () => [ul.scrollLeft < 4, ul.scrollLeft + ul.clientWidth >= ul.scrollWidth - 4];
     const apply = ([atStart, atEnd]) => {
@@ -1064,7 +1065,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     const all = pool(dd);
     const formats = h('div', { class: 'os-formats' }, FORMAT().map((f) => {
       const covers = (f.k ? all.filter((m) => m.kind === f.k) : all).slice(0, 3);
-      return h('button', { type: 'button', class: 'os-format', 'aria-pressed': String(kind === f.k), onclick: () => { if (kind !== f.k) setKind(f.k); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+      return h('button', { type: 'button', class: 'os-format', 'aria-pressed': String(kind === f.k), onclick: () => { if (kind !== f.k) setKind(f.k); window.scrollTo({ top: 0, behavior: scrollMode() }); } },
         h('span', { class: 'os-format-mark', lang: f.k === 'Manhwa' ? 'ko' : f.k === 'Manhua' ? 'zh' : 'ja', 'aria-hidden': 'true' }, f.word),
         h('span', { class: 'os-fan', 'aria-hidden': 'true' }, covers.map((m) => osCover(m))),
         h('span', { class: 'os-format-foot' },
@@ -1139,7 +1140,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         h('p', {}, T('Everything you read here is kept on your Lilin profile: your place in each chapter, on every device. Follow a series and its new chapters download ahead, ready when you are.')),
         h('div', { class: 'os-slide-actions' },
           h('button', { type: 'button', class: 'os-btn os-btn-accent', onclick: () => openImport() }, T('Import from Asura')),
-          h('button', { type: 'button', class: 'os-link', onclick: () => { prefsOpen = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, T('Reading settings')))));
+          h('button', { type: 'button', class: 'os-link', onclick: () => { prefsOpen = true; render(); window.scrollTo({ top: 0, behavior: scrollMode() }); } }, T('Reading settings')))));
   }
 
   // A sideways row with arrows (app.js's carousel; a plain scrolling row without it).
@@ -1305,7 +1306,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
           m.recent[0] ? h('p', { class: 'mg-hero-latest' }, T('Latest: {0}', shortName(m.recent[0].name)), m.recent[0].date ? h('span', {}, ` · ${when(m.recent[0].date)}`) : null) : null,
           h('div', { class: 'mg-actions' },
             h('button', { type: 'button', class: 'btn-primary stroke-icon', onclick: () => openSeries(m) }, svg('book'), T('Read')))))))) ;
-    const step = (d) => track.scrollBy({ left: d * track.clientWidth, behavior: 'smooth' });
+    const step = (d) => track.scrollBy({ left: d * track.clientWidth, behavior: scrollMode() });
     return h('section', { class: 'mg-hero', 'aria-label': T('Popular') }, track,
       h('button', { type: 'button', class: 'mg-hero-nav prev', 'aria-label': T('Previous'), onclick: () => step(-1) }, svg('prev')),
       h('button', { type: 'button', class: 'mg-hero-nav next', 'aria-label': T('Next'), onclick: () => step(1) }, svg('next')));
@@ -2425,7 +2426,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         pin = null; touched();
         const page = body.clientHeight * 0.85, step = body.clientHeight * 0.15;
         const dy = { ' ': e.shiftKey ? -page : page, PageDown: page, PageUp: -page, ArrowDown: step, ArrowUp: -step }[k];
-        body.scrollBy({ top: dy, behavior: e.repeat ? 'auto' : 'smooth' });
+        body.scrollBy({ top: dy, behavior: e.repeat ? 'auto' : scrollMode() });
       } else if (k === 'ArrowRight' && ch.next) { e.preventDefault(); e.stopPropagation(); go(ch.next.id); }
       else if (k === 'ArrowLeft' && ch.prev) { e.preventDefault(); e.stopPropagation(); go(ch.prev.id); }
     };

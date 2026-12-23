@@ -7,6 +7,7 @@
 // app.js passes in its helpers; this file owns its own DOM and state. The book sheet and the reader are overlays
 // (pushOverlay), so Back closes them like any other sheet.
 import { T, locale } from './i18n.js';
+import { scrollMode } from './motion.js';
 import { contentsItems, contentsKinds } from './book-contents.js';
 export { contentsKinds } from './book-contents.js';
 import { createReader, localDay, readingAgain, resolveHref } from './book-reader.js';
@@ -775,7 +776,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       const gap = parseFloat(cs.columnGap) || 0;
       const per = (li?.getBoundingClientRect().width || 200) + gap;
       const room = track.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) + gap;
-      track.scrollBy({ left: d * Math.max(1, Math.floor(room / per + 0.01)) * per, behavior: 'smooth' });
+      track.scrollBy({ left: d * Math.max(1, Math.floor(room / per + 0.01)) * per, behavior: scrollMode() });
     };
     const prev = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Previous in {0}', title), onclick: () => step(-1) }, svg('prev'));
     const next = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Next in {0}', title), onclick: () => step(1) }, svg('next'));
