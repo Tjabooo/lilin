@@ -2290,10 +2290,48 @@ function rowSlot(promise, signal, id = null) {
     if (signal.aborted || !slot.isConnected) return;
     const nodes = el instanceof DocumentFragment ? [...el.childNodes] : el ? [el] : [];
     holdPictures(nodes);
+    if (slot._late) { Object.assign(slot._late, { nodes, sig: rowSig(nodes), mark: document.createComment(id) }); slot.before(slot._late.mark); }
     slot.replaceWith(...nodes);
     if (name) measureRow(name, nodes, signal);
   }).catch(() => slot.remove());
   return slot;
+}
+// Coming back to Discover shows the page as it was drawn: drawing its hundreds of cards again each time took a phone most
+// of a second. It's drawn anew when something its cards show has changed (the library, downloads, My list, settings, the
+// day); the rows that ask the server ask again a moment after it's up, and only a row whose answer changed is swapped.
+const rowSig = (nodes) => nodes.map((n) => `${n.textContent}|${[...(n.querySelectorAll?.('img') || [])].map((i) => i.dataset.src || i.getAttribute('src')).join()}`).join('\n');
+const homeSig = () => JSON.stringify([disc.type, state.me?.settings, canGet(), new Date().toDateString(), document.documentElement.dataset.skin,
+  watch.items, watch.autoDownload, state.downloads.map((d) => [d.hash, d.done, d.mine]), playQueue.homeRow()?.textContent, disc.page?.featured.map((t) => quickAction(t)?.label)]);
+function showDiscover() {
+  const p = disc.page;
+  if (!p?.content.isConnected || !discoverAtHome() || Date.now() - p.at > 3600e3 || p.library !== state.library || p.server !== state.server
+    || p.sig !== homeSig() || p.watching !== continueItems(state.library.filter(homeType), homeType).length > 0) return renderDiscover();
+  if (Date.now() - p.shown < 1000) return; // the same visit
+  p.shown = Date.now();
+  // from the top, like a new page: the billboard's first title, every row from its start
+  const moved = [...p.content.querySelectorAll('.bb-track, .shelf-items')].filter((el) => el.scrollLeft);
+  for (const el of moved) el.scrollTo({ left: 0, behavior: 'instant' });
+  followContinueShelf();
+  daypartUi.apply();
+  setTimeout(() => { if (disc.page === p && state.view === 'discover' && Date.now() - p.asked > 30e3) { p.asked = Date.now(); refreshLateRows(p); } }, 1500);
+}
+function refreshLateRows(p) {
+  const run = {};
+  for (const late of p.late) {
+    if (!late.mark?.isConnected) continue;
+    if (late.nodes[0]?._refresh) { late.nodes[0]._refresh(); continue; } // keeps itself up to date
+    late.make(run).then((el) => {
+      if (p.signal.aborted || !late.mark.isConnected) return;
+      const nodes = el instanceof DocumentFragment ? [...el.childNodes] : el ? [el] : [], sig = rowSig(nodes);
+      if (sig === late.sig) return;
+      const x = late.nodes[0]?.querySelector?.('.shelf-items')?.scrollLeft || 0;
+      late.nodes.forEach((n) => n.remove());
+      late.mark.after(...nodes);
+      Object.assign(late, { nodes, sig });
+      const list = x && nodes[0]?.querySelector?.('.shelf-items'); if (list) list.scrollLeft = x;
+      if (late.name) measureRow(late.name, nodes, p.signal);
+    }).catch(() => {});
+  }
 }
 // Measured together, once the rows have settled (the designs add to their headings after they land).
 const rowSizes = { wait: [], timer: 0 };
@@ -2360,6 +2398,7 @@ async function pagedGrid(content, urlFor, signal, gridClass = 'grid', cardOf = t
 // Trending · For you · Popular on Lilin · then TMDB's rows (on All, Popular and Top rated are one row each).
 // Films and Shows keep the same order with their own TMDB rows. Sub-pages (See all, a genre, a mood) have no Right now.
 async function renderDiscover() {
+  disc.page = null;
   const body = $('#discover-body');
   const heading = $('#discover-heading');
   heading.textContent = T('Discover');
@@ -2432,9 +2471,13 @@ async function renderDiscover() {
   try {
     const data = await cachedApi(`/api/discover/home?type=${disc.type}`, signal);
     const ranked = anime ? await Promise.race([tabMoods, new Promise((r) => setTimeout(r, 800))]) : null; // never holds the page long
+    // The rows that ask the server; make can be asked again (showDiscover). For you and Because share one pass (run).
+    const late = [];
+    const lateRow = (id, make, first = make({})) => { const slot = rowSlot(first, signal, id); slot._late = { name: `${disc.type}/${id}`, make: async (run) => make(run) }; late.push(slot._late); return slot; };
     // Popular on Lilin arrives separately (it's quick, but shouldn't hold up TMDB's rows).
     let popularReady; // asked for once the page is up
-    const popularSlot = rowSlot(new Promise((ok) => { popularReady = ok; }), signal, 'popular-lilin');
+    const popular = () => social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => shelf || null);
+    const popularSlot = lateRow('popular-lilin', popular, new Promise((ok) => { popularReady = ok; }));
     const rawRows = disc.type === 'all' ? mergeHomeRows(data.rows) : tasteOrder(data.rows, ranked?.moods);
     const rows = disc.type === 'anime' ? [] : rawRows.map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
     const [trending, ...rest] = rows;
@@ -2442,9 +2485,10 @@ async function renderDiscover() {
       .then((pick) => vibesUi.row(disc.type, signal, { lead: pick })); // vibes: the Moods row
     const bb = data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null;
     if (bb) holdForFirstPicture(bb);
-    const fy = afterFirstPicture(() => forYouSeeds()).then((seeds) => (seeds.length || hasTaste(tasteOf(state.me)) ? forYouRows(seeds, signal) : null));
+    const forYou = (run) => (run.fy ||= afterFirstPicture(() => forYouSeeds()).then((seeds) => (seeds.length || hasTaste(tasteOf(state.me)) ? forYouRows(seeds, signal) : null)));
+    const firstRun = {};
     // One seasonal slot: a holiday row in its week (Christmas, Halloween…), else Good morning / Late night (daypart)
-    const moment = !anime && holidayUi.row(disc.type, signal).catch(() => null).then((r) => r || daypartUi.row(disc.type, signal));
+    const moment = !anime && (() => holidayUi.row(disc.type, signal).catch(() => null).then((r) => r || daypartUi.row(disc.type, signal)));
     // Every block has an id, so Customize home (home-layout.js) can hide and move it per tab.
     const tmdbIds = rawRows.map((r) => r.key);
     // Anime (anime-home.js): a few AniList-style sections, your two genres, and every genre in one Genres block.
@@ -2463,12 +2507,12 @@ async function renderDiscover() {
       { id: 'continue', title: T('Continue watching'), el: continueRow() },
       { id: 'queue', title: T('Your queue'), el: playQueue.homeRow() }, // queue: only while something is queued
       { id: 'my-list', title: T('My list'), el: savedRow() }, // My list: right under Continue watching
-      disc.type !== 'movie' && sharesSocial() && { id: 'with-friends', title: T('Watching with friends'), el: rowSlot(pactsUI.homeRow(signal, disc.type), signal, 'with-friends') }, // together: pacts, then friends part-way through what you watch
-      { id: 'new-episodes', title: T('New episodes'), el: rowSlot(newEpisodesRow(signal), signal, 'new-episodes') },
-      { id: 'time-fit', title: T('Got some time?'), el: rowSlot(timePlanUi.row(disc.type, signal), signal, 'time-fit') }, // timeplan: what fits in the time you have
-      { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal, 'for-you') },
-      { id: 'because', title: T('Because you watched …'), el: rowSlot(fy.then((x) => x?.because || null), signal, 'because') },
-      moment && { id: 'moment', title: T('Holidays and time of day'), el: rowSlot(moment, signal, 'moment') },
+      disc.type !== 'movie' && sharesSocial() && { id: 'with-friends', title: T('Watching with friends'), el: lateRow('with-friends', () => pactsUI.homeRow(signal, disc.type)) }, // together: pacts, then friends part-way through what you watch
+      { id: 'new-episodes', title: T('New episodes'), el: lateRow('new-episodes', () => newEpisodesRow(signal)) },
+      { id: 'time-fit', title: T('Got some time?'), el: lateRow('time-fit', () => timePlanUi.row(disc.type, signal)) }, // timeplan: what fits in the time you have
+      { id: 'for-you', title: T('For you'), el: lateRow('for-you', (run) => forYou(run).then((x) => x?.row || null), forYou(firstRun).then((x) => x?.row || null)) },
+      { id: 'because', title: T('Because you watched …'), el: lateRow('because', (run) => forYou(run).then((x) => x?.because || null), forYou(firstRun).then((x) => x?.because || null)) },
+      moment && { id: 'moment', title: T('Holidays and time of day'), el: lateRow('moment', moment) },
       moodsBlock,
       ...listBlocks,
     ].filter((b) => b && b.id);
@@ -2480,7 +2524,10 @@ async function renderDiscover() {
     ].filter(Boolean);
     holdPictures(page);
     content.replaceChildren(...page);
-    if (popularSlot.isConnected) social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => popularReady(shelf || null), () => popularReady(null));
+    if (popularSlot.isConnected) popular().then(popularReady, () => popularReady(null));
+    disc.page = { content, late, signal, library: state.library, server: state.server, featured: (data.featured || []).slice(0, 6), at: Date.now(), shown: Date.now(), asked: Date.now(),
+      watching: continueItems(state.library.filter(homeType), homeType).length > 0 };
+    disc.page.sig = homeSig();
   } catch (err) {
     if (err.name !== 'AbortError') content.replaceChildren(notice(T('Couldn’t load Discover'), err.message, renderDiscover));
   }
@@ -11146,7 +11193,7 @@ async function openClipsAt(game) {
 }
 
 function renderView() {
-  if (state.view === 'discover') renderDiscover();
+  if (state.view === 'discover') showDiscover();
   if (state.view === 'live') renderLive();
   if (state.view === 'library') renderLibrary();
   if (state.view === 'activity') renderActivity();
@@ -16136,7 +16183,7 @@ async function setView(target, { address = true } = {}) {
   if (view === 'live') await Promise.all([liveView.load(true), loadParties()]);
   if (view === 'notes') await notesView.load();
   const news = view !== 'you' || (Date.now() - libraryLastChecked > 30000 && await loadLibrary()); // asked a moment ago (Lilin just opened): live updates tell the rest
-  if (state.route === id) { if (view !== 'you') renderView(); else if (news) renderSettingsWhenStill(); } // You: only when the library changed, the page is drawn already
+  if (state.route === id && view !== 'discover') { if (view !== 'you') renderView(); else if (news) renderSettingsWhenStill(); } // You: only when the library changed, the page is drawn already; Discover asks for its own rows
   schedulePoll();
 }
 $('#home-link').addEventListener('click', async (e) => {
