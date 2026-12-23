@@ -221,7 +221,7 @@
 .cs-date small { font: 700 11px/1 var(--body); letter-spacing: .02em; text-transform: uppercase; color: var(--ph-support-pic); }
 .cs-date b { font: 800 12px/1 var(--display, var(--body)); letter-spacing: .02em; text-transform: uppercase; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .cs-date.is-near { color: var(--on-bulb); background: var(--bulb); box-shadow: none; }
-.cs-date.is-near small { color: inherit; opacity: .75; }
+.cs-date.is-near small { color: inherit; opacity: .9; }
 .poster:has(> .instant-mark) > .cs-date { left: 38px; max-width: calc(100% - 80px); } /* a new season of something already here: the bolt keeps the corner */
 @container (max-width: 132px) { .poster:has(> .instant-mark) > .cs-date { left: 8px; top: 38px; max-width: calc(100% - 16px); } } /* phones: under the bolt */
 /* Save / Follow, top right of the art: a small cut-corner cell with a hairline, not a floating glass circle.
