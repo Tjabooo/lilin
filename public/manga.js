@@ -231,7 +231,7 @@ export function offlineSaveError(error, data, saved, count = 0) {
   return T('Couldn’t save this chapter for offline reading. Try again later.');
 }
 
-export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
+export function createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast = null, root, pushOverlay, closeTopOverlay, carousel = null, rateRow = null, people = null, headerSearch = false, searchEverything = null }) {
   let active = false;
   // The front page is only rebuilt when something on it changed (ebi 12-15: tabs were slow; it rebuilt ~4,000 elements
   // on every visit and every 8 s while chapters filled in). Data that lands while the tab is hidden marks it stale.
@@ -381,7 +381,7 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
     const kids = [head()];
     if (query) kids.push(searchBody());
     else if (list) kids.push(...listBody());
-    else if (error && !data) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('Couldn’t load Comics')), h('p', {}, error), h('button', { type: 'button', class: 'chip', onclick: () => { error = null; render(); load(true); } }, T('Try again'))));
+    else if (error && !data) kids.push(notice(T('Couldn’t load Comics'), error, () => { error = null; render(); load(true); }));
     else if (!data) kids.push(skeleton());
     else if (!data.sources.length) kids.push(h('div', { class: 'mg-empty' }, h('h3', {}, T('No sources yet')), h('p', {}, people?.me?.()?.isOwner ? T('The server owner adds manga sources in Suwayomi (see docs/manga.md).') : T('Comics aren’t set up on this Lilin yet. The owner can turn them on.'))));
     else kids.push(...homeBody());
@@ -462,7 +462,7 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
 
   function searchResults() {
     if (searching && !results) return h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Looking through every source…'));
-    if (results?.error) return h('div', { class: 'mg-empty' }, h('p', {}, results.error), h('button', { type: 'button', class: 'chip', onclick: () => { results = null; runSearch(query); } }, T('Try again')));
+    if (results?.error) return notice(T('Couldn’t load this'), results.error, () => { results = null; runSearch(query); });
     const all = results?.items || [];
     const items = ofKind(all);
     const down = results?.down?.length ? h('p', { class: 'mg-note' }, T('Not answering right now: {0}', results.down.join(', '))) : null;
@@ -1251,7 +1251,8 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
     }
     const kids = [head];
     if (L.items.length) kids.push(h('div', { class: 'mg-grid' }, L.items.map((c) => chartCard(c))));
-    if (L.error) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, L.error), h('button', { type: 'button', class: 'chip', onclick: () => { L.error = null; loadList(); } }, T('Try again'))));
+    if (L.error && !L.items.length) kids.push(notice(T('Couldn’t load this'), L.error, () => { L.error = null; loadList(); }));
+    else if (L.error) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, L.error), h('button', { type: 'button', class: 'chip', onclick: () => { L.error = null; loadList(); } }, T('Try again'))));
     else if (L.busy) kids.push(h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), T('Loading…')));
     else if (!L.items.length) kids.push(L.genre && kind
       ? emptyPage({ icon: 'book', title: T('No {0} here', kind), text: T('Nothing in {0} right now. The other types may have some.', L.title), label: T('Show all types'), run: () => setKind('') })
@@ -1696,7 +1697,7 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
         title: a.chapters != null ? T('{0} on {1}, {2} chapters', a.title, a.source, a.chapters) : T('{0} on {1}', a.title, a.source),
         onclick: () => switchCopy(s, a),
       }, a.chapters != null ? [a.source, T('{0} chapters', a.chapters)].join(' · ') : a.source))));
-    if (s.error && !d) kids.push(h('div', { class: 'mg-empty' }, h('p', {}, s.error), h('button', { type: 'button', class: 'chip', onclick: () => { s.error = null; s.render(); loadSheet(s); } }, T('Try again'))));
+    if (s.error && !d) kids.push(notice(T('Couldn’t load this'), s.error, () => { s.error = null; s.render(); loadSheet(s); }));
     const searching = !d && !s.error && h('div', { class: 'mg-searching' }, h('span', { class: 'mg-spin' }), s.id ? T('Loading the series…') : T('Finding the chapters…'));
     // One description for every series: AniList's (else MangaUpdates', else MangaDex's) once the series loads; the
     // chart card's or the source's own only when none of them has one (ebi 12-16).
@@ -2559,12 +2560,13 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
     // A page that didn't come: asked for again twice by itself, then its spot says so and a tap asks again (the strip).
     function failed(img) {
       let tries = 0;
-      const name = img.alt;
-      img.addEventListener('load', () => { img.classList.remove('broken'); img.alt = name; tries = 0; });
+      const says = h('span', { class: 'mg-r-gone' }); // beside the picture, so the browser's own broken-picture mark can go
+      img.addEventListener('load', () => { img.classList.remove('broken'); says.remove(); tries = 0; });
       img.addEventListener('error', () => {
         if (!img.isConnected || !img.getAttribute('src')) return;
         img.classList.add('broken');
-        img.alt = view?.mode === 'strip' ? T('{0} didn’t load. Tap to try again.', name) : T('{0} didn’t load.', name);
+        says.textContent = view?.mode === 'strip' ? T('{0} didn’t load. Tap to try again.', img.alt) : T('{0} didn’t load.', img.alt);
+        img.after(says);
         if (++tries <= 2) setTimeout(() => again(img), 2500 * tries);
       });
     }

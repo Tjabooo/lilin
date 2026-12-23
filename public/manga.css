@@ -353,7 +353,10 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-r-img { width: 100%; max-width: 820px; height: auto; min-height: 60vh; background: #0b0b0b; user-select: none; -webkit-user-select: none; }
 .mg-r-img.loaded { min-height: 0; background: none; }
 .mg-r-img.broken { min-height: 30vh; background: #1a0f12; cursor: pointer; }
-:is(.mg-r-img, .mg-r-page).broken { font-size: 14px; line-height: 30vh; text-align: center; color: rgb(255 255 255 / .75); }
+.mg-r-img.broken { content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"); height: 30vh; font-size: 0; color: transparent; } /* no browser mark */
+.mg-r-gone { padding: 0 var(--s4); font-size: 14px; text-align: center; color: rgb(255 255 255 / .75); }
+.mg-seg > .mg-r-gone { height: 0; line-height: 20px; translate: 0 calc(-15vh - 10px); pointer-events: none; } /* lies in the middle of the page's own spot */
+.mg-pg > .mg-r-gone { flex: 0 1 auto; display: grid; place-items: center; min-width: min(50vw, 50%); min-height: 50vh; background: #1a0f12; }
 .mg-r-img.slept { visibility: hidden; }
 .mg-reader[data-width="narrow"] .mg-r-img { max-width: 620px; }
 .mg-reader[data-width="full"] .mg-r-img { max-width: none; }
@@ -369,7 +372,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
    off the top and bottom of the window (JoJo, fullscreen). The stage has a real height, so the page fits inside it. */
 .mg-pages { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; touch-action: none; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: pointer; }
 .mg-r-page { flex: none; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; pointer-events: none; }
-.mg-r-page.broken { min-width: 50vw; min-height: 50vh; background: #1a0f12; }
+.mg-r-page.broken { display: none; }
 .mg-pages .mg-r-end { min-height: auto; }
 
 .mg-r-end {
@@ -426,7 +429,10 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-steps li > div { margin-top: var(--s2); }
 .mg-bookmarklet { cursor: grab; text-decoration: none; }
 .mg-alt { padding: var(--s3) var(--s4); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-md); }
-.mg-alt summary { cursor: pointer; font-weight: 700; }
+.mg-alt summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 28px; cursor: pointer; font-weight: 700; list-style: none; }
+.mg-alt summary::-webkit-details-marker { display: none; }
+.mg-alt summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.mg-alt[open] summary::after { transform: translateY(4px) rotate(225deg); }
 .mg-alt[open] summary { margin-bottom: var(--s3); }
 .mg-code {
   max-height: 160px; overflow: auto; margin: 0 0 var(--s3); padding: var(--s3);
@@ -1299,3 +1305,5 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 :root[data-skin="phase"] .os-rail > li .os-art:has(> .os-corner.rank) .os-cover::before { content: none; }
 /* Series page on a tablet: a cover the size of the words beside it, from the same line down (it sat small at the bottom). */
 @media (min-width: 600px) and (max-width: 1099px) { .mg-s-hero { align-items: start; } .mg-s-hero .mg-cover-lg { width: clamp(150px, 24vw, 210px); } }
+/* A series that didn't load: the framed card keeps the page's margin */
+.mg-sheet-inner > .notice { margin: var(--s5) var(--gutter); }
