@@ -3,7 +3,14 @@
 // Kept in localStorage: only sizes, for the person, width and design they were measured at.
 const KEY = 'lilin:heights';
 
-export function createHeld({ user, skin, width = () => innerWidth, storage = () => localStorage }) {
+// The window's width, kept: reading innerWidth in the middle of drawing makes the browser lay the page out on the spot.
+let wide = 0;
+const windowWidth = () => {
+  if (!wide) { wide = innerWidth; addEventListener('resize', () => { wide = innerWidth; }, { passive: true }); }
+  return wide;
+};
+
+export function createHeld({ user, skin, width = windowWidth, storage = () => localStorage }) {
   const read = () => { try { return JSON.parse(storage().getItem(KEY)) || {}; } catch { return {}; } };
   // undefined: never seen · 0: there was nothing · -1: it was there, but measured at another width or design · else px
   function get(name) {

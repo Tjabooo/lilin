@@ -11680,7 +11680,16 @@ function youIdentity({ numbers = false } = {}) {
       h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget) }, sharesSocial() ? T('View public page') : T('View your profile'), icon('chevron'))),
     stats);
 }
-function renderYouIdentity() { $('#you-id').replaceChildren(h('div', { class: 'set-stack you-hero' }, youIdentity({ numbers: true }))); }
+function renderYouIdentity() { drawIfNew($('#you-id'), [h('div', { class: 'set-stack you-hero' }, youIdentity({ numbers: true }))]); }
+// You draws itself again for every answer that comes in (your profile, the library, a live update). What came out the
+// same stays as it is: no new layout, no pictures loading again. Only for blocks whose buttons need nothing the page
+// doesn't show (a route, your own page).
+function drawIfNew(box, nodes) {
+  const now = nodes.map((n) => n.outerHTML).join('');
+  if (box.drawn?.html === now && box.drawn.first === box.firstChild) return;
+  box.replaceChildren(...nodes);
+  box.drawn = { html: now, first: box.firstChild };
+}
 
 // Waiting for you (For you in the code): 0-3 cards for what's waiting (requests first: they need an answer), each handled right there. Empty: gone.
 function forYouCards() {
@@ -11703,7 +11712,7 @@ function renderForYou() {
   const room = youView.loading ? held.get('you/waiting') : 0;
   box.style.minHeight = room > 0 ? `${room}px` : '';
   box.hidden = !cards && !(room > 0);
-  if (!youView.loading && box.parentElement.getClientRects().length) held.set({ 'you/waiting': cards ? box.offsetHeight : 0 });
+  if (!youView.loading && (!cards || box.parentElement.getClientRects().length)) held.set({ 'you/waiting': cards ? box.offsetHeight : 0 });
 }
 function setYouDot(n) {
   for (const dot of document.querySelectorAll('.tab[data-view="you"] .tab-dot, #me-btn .tab-dot')) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : n ? String(n) : ''; }
@@ -11814,7 +11823,7 @@ function renderYouRows() {
     }
     return (ids.length || (key === 'ideas' && !restricted)) && h('section', { class: `set-group you-group you-group-${key}` }, title && h('h3', { class: 'set-head' }, title), ...body.filter(Boolean));
   });
-  $('#you-rows').replaceChildren(h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean));
+  drawIfNew($('#you-rows'), [h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean)]);
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
 const YOU_ICONS = { waiting: 'bell', offline: 'download', history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
@@ -11965,7 +11974,7 @@ function renderYouPage() {
   const page = $('#you-page');
   const sub = state.view === 'you' ? state.sub : null;
   $('#view-you').classList.toggle('on-page', Boolean(sub));
-  if (!sub || !YOU_PAGES[sub]) { page.replaceChildren(...youOverview()); return; }
+  if (!sub || !YOU_PAGES[sub]) { page.replaceChildren(...(youWide.matches ? youOverview() : [])); return; } // phones never show it
   const title = sub === 'ratings' && state.me.restricted ? T('Ratings') : T(ROUTES[`you/${sub}`].label);
   const nodes = YOU_PAGES[sub]().filter(Boolean);
   page.replaceChildren(h('div', { class: 'you-page-head' },
@@ -11974,6 +11983,8 @@ function renderYouPage() {
     ...(nodes.length ? settingsGroups(nodes, title) : [h('p', { class: 'muted' }, T('Nothing here yet.'))]));
   if (ideasView.jump) { ideasView.jump = false; requestAnimationFrame(() => $('#idea-box')?.scrollIntoView({ block: 'start' })); }
 }
+const youWide = matchMedia('(min-width: 900px)');
+youWide.addEventListener('change', () => { if (state.view === 'you' && state.me && !state.sub) renderYouPage(); });
 // Only the open page (its own lists loading more): the list beside it stays as it is.
 function redrawYouPage() { if (state.view === 'you' && YOU_PAGES[state.sub] && !editingSettings()) renderYouPage(); }
 // Overview: the private view of you (wide screens; on phones its card and For you sit on top of the list).
