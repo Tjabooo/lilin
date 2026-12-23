@@ -380,6 +380,7 @@ body.has-billboard:not(.searching) .wordmark .wm { filter: drop-shadow(0 1px 6px
 .search-toggle svg { width: 20px; height: 20px; }
 .search { position: relative; display: none; align-items: center; flex: 1; min-width: 0; }
 body.searching .search { display: flex; }
+:where(body.searching) :where(.top, .search-layer) { color: var(--dust); }
 body.searching .wordmark, body.searching .search-toggle, body.searching .news-btn { display: none; }
 body.searching .top-actions { flex: 1; margin-left: 0; }
 .search-icon { position: absolute; left: 13px; width: 19px; height: 19px; color: var(--text-2); pointer-events: none; }
@@ -1929,7 +1930,7 @@ body.in-player:has(#player.room-docked) .toast { left: calc((100% - clamp(300px,
 .device-status { font-size: 13px; color: var(--bulb-ink); }
 .device-status:empty { display: none; }
 .device-status.is-error { color: var(--alert); }
-.searching { padding: 18px 4px; color: var(--dust); }
+.searching:not(body) { padding: 18px 4px; color: var(--dust); } /* a waiting line; not <body class="searching">, where it re-laid the whole page out each time search opened */
 .picker-notes p { font-size: 14px; margin: 0 0 8px; }
 
 /* Remote: full screen, big thumb-sized controls */
