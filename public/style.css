@@ -501,7 +501,7 @@ body:not(.searching) .search-cancel { display: none; }
   }
 }
 @media (max-width: 429px) {
-  .tabs:has(.tab:nth-child(n of :not([hidden])):nth-last-child(n + 6 of :not([hidden]))) .tab span {
+  .tabs:has(.tab:nth-child(n of :not([hidden])):nth-last-child(n + 6 of :not([hidden]))) .tab .tab-word {
     padding-inline: 0;
     letter-spacing: normal;
     font-size: min(3.1vw, 1em);
