@@ -117,3 +117,4 @@
 .notice-people-none { margin: 0; }
 @media (max-width: 520px) { .notice-start-btns { width: 100%; } .notice-start-btns .chip { flex: 1 1 auto; justify-content: center; white-space: nowrap; } }
 .notice-person-handle { font-size: 12px; color: var(--text-3); }
+@media (pointer: coarse) { .notice-cancel, .notice-people-search { min-width: 44px; min-height: 44px; } }

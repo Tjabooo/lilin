@@ -9,12 +9,12 @@
   }
   :root :is(.chip, .retry, .segmented button, .ph-sel, .rate-review, .thumb, .taste-chip, .idea-filter, .idea-kind, .idea-mark, .idea-answer-open, .ani-genre, .mg-chip, .bk-gchip,
     .trailer-btn, .notice-start-btns .chip, .ff-review-action, .pf-actions .chip, .md-service-btn, .ls-maker, .sr-recent, .taste-shuffle, .search-cancel, .load-more, .fold-btn, .hc-search, .taste-search,
-    .pf-comment-field, .people-find-input):not(.player *) { min-height: var(--tap); }
+    .pf-comment-field, .people-find-input, .clips-back):not(.player *) { min-height: var(--tap); }
   :root :is(.filter-field input, .you-search input, .search input, .tv-code, .hc-search, .taste-search):not(.player *) { height: var(--tap); min-height: var(--tap); }
   :root .segmented:not(.player *) { height: auto; }
   :root :is(.segmented button, .thumb):not(.player *) { min-width: var(--tap); }
   :root .title-bar > .play-btn { min-height: var(--tap); }
-  :root :is(.icon-btn, .friend-x, .ff-heart, .search-clear, .search-toggle, .news-btn, .note-attach, .note-reminder-toggle, .note-send, .idea-delete, .pf-comment-pic-btn, .pf-comment-send, button.bk-ico):not(.player *, .bk-reader *, .mg-reader *, .hit44 > *) {
+  :root :is(.icon-btn, .friend-x, .ff-heart, .search-clear, .search-toggle, .news-btn, .note-attach, .note-reminder-toggle, .note-send, .idea-delete, .pf-comment-pic-btn, .pf-comment-send, button.bk-ico, .clip-fav):not(.player *, .bk-reader *, .mg-reader *, .hit44 > *) {
     min-width: var(--tap); min-height: var(--tap);
   }
   /* words: no box to see, so the extra is invisible */

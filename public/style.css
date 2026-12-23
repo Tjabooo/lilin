@@ -2828,6 +2828,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: var(--ring); }
 }
 .clip-actions .retry svg { flex: none; width: 18px; height: 18px; }
 .clip-actions .icon-btn { flex: none; }
+.clip-actions .clip-working { flex: 1 1 100%; } /* a line of its own: beside the buttons it pushed the bin onto a second row */
 .clip-btn-label { overflow: hidden; text-overflow: ellipsis; }
 /* Narrow card (four icon buttons since Download), or "Delete?" taking extra room: Copy link shows just its icon. */
 @container (max-width: 349px) { .clip-copy .clip-btn-label { display: none; } }

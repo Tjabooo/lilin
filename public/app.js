@@ -14041,7 +14041,7 @@ function renderActivity() {
   // Rebuilding mid-typing would throw away the box being typed in (the filter).
   if (editingIn('#activity-body')) return;
   const body = $('#activity-body');
-  if (state.activityError) { body.replaceChildren(notice(T('Couldn’t get activity'), state.activityError)); return; }
+  if (state.activityError) { body.replaceChildren(notice(T('Couldn’t get activity'), state.activityError, () => loadActivity().then(renderActivity))); return; }
   if (!state.activity) return;
   filterField('activity', T('Filter by person or title'), renderActivity);
   const q = norm(pageFilters.activity);

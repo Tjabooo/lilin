@@ -119,3 +119,4 @@
 .house-disk-forecast.is-soon { color: var(--alert); }
 .storage-disk { margin-bottom: 14px; }
 @media (max-width: 480px) { .house-disk-forecast { grid-column: 1 / -1; margin-top: -3px; } }
+.pulse > .retry { justify-self: start; margin-top: 0; }
