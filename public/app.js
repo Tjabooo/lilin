@@ -9220,8 +9220,10 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
 // Comics and Books load when they're first needed (and quietly once the first page is in, warmParts), so opening Lilin
 // doesn't wait for them. Until then mangaUI and booksUI below stand in: the call is passed on when the part has arrived.
 function part(load) {
-  let coming = null; const p = { ui: null, active: false };
+  let coming = null, typed = ''; const p = { ui: null, active: false };
   p.get = () => (coming ||= load().then((ui) => (p.ui = ui), (e) => { coming = null; throw e; }));
+  // Typed in the top search box before it's here: only the last text counts, and an emptied box searches nothing.
+  p.search = (q) => { typed = q; if (p.ui) p.ui.search(q); else if (q) p.get().then((ui) => { if (typed === q) ui.search(q); }).catch((e) => toast(e.message)); };
   // setActive(true) before it's here: the tab shows grey rows, and the part starts if that tab is still open by then.
   p.setActive = (on, root) => {
     p.active = on;
@@ -9237,14 +9239,14 @@ const comicsPart = part(async () => (await import('./manga.js')).createManga({ h
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
   headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches comics on this tab
 const mangaUI = { setActive: (on) => comicsPart.setActive(on, $('#read-body')), openSeries: (id) => comicsPart.get().then((ui) => ui.openSeries(id)).catch((e) => toast(e.message)),
-  search: (q) => { if (comicsPart.ui) comicsPart.ui.search(q); else if (q) comicsPart.get().then((ui) => ui.search(q)).catch(() => {}); } };
+  search: (q) => comicsPart.search(q) };
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksPart = part(async () => (await import('./books.js')).createBooks({ h, emptyPage, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'),
   searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches books on this tab
 const booksUI = { setActive: (on) => booksPart.setActive(on, $('#books-body')), openBookById: async (id) => (await booksPart.get()).openBookById(id),
-  search: (q) => { if (booksPart.ui) booksPart.ui.search(q); else if (q) booksPart.get().then((ui) => ui.search(q)).catch((e) => toast(e.message)); },
+  search: (q) => booksPart.search(q),
   savedCount: () => offlineBooks().list().filter((b) => b.done).length,
   savedList: () => { if (!offlineBooks().list().length) return null; if (booksPart.ui) return booksPart.ui.savedList(); booksPart.get().then(() => redrawOffline()).catch(() => {}); return null; } };
 offlineBooks().onChange(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
