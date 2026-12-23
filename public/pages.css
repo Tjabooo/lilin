@@ -99,7 +99,9 @@ button:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 .pw-wrap .peek:hover { filter: none; background-color: rgb(239 232 225 / .07); }
 .pw-wrap .peek:active { transform: none; }
 .card form .safe-note { margin: 4px 0 0; }
-.card form .err { margin: 12px 0 0; }
+.card form .err { margin: 12px 0 0; padding: 11px 14px; font-size: 14px; line-height: 1.45; text-align: left; color: var(--paper); background: color-mix(in srgb, var(--alert) 14%, transparent); border: 1px solid color-mix(in srgb, var(--alert) 45%, transparent); border-radius: 12px; }
+.card form .err[hidden] { display: none; }
+button.go[aria-busy] { opacity: .7; cursor: progress; }
 button.go { display: block; width: 100%; margin-top: 10px; }
 .card form .safe-note + button.go, .card form .err + button.go { margin-top: 18px; }
 .card .foot { margin: 18px 0 0; }

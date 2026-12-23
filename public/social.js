@@ -179,7 +179,7 @@ export function createSocial({ h, api, jsonPost, toast, icon, people }) {
     return [h('h2', { id: 'picker-title' }, T('Party planned')),
       h('p', { class: 'del-name' }, title),
       h('p', {}, T('Starts {0}. Send the invite to whoever\'s watching; the party also waits for you in Live.', startLabel(room.startsAt))),
-      h('button', { type: 'button', class: 'play-btn', onclick: () => copy(link) }, icon('copy'), T('Copy invite'))];
+      h('button', { type: 'button', class: 'play-btn stroke-icon', onclick: () => copy(link) }, icon('copy'), T('Copy invite'))];
   }
 
   // Planned parties you made or joined (Live's Watch with someone), with a live countdown: one card each.

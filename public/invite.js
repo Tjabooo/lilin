@@ -163,13 +163,13 @@ export function createInvite({ h, api, jsonPost, toast, icon, people, me, admin,
     // Add a friend: requests waiting for you, then find someone by name. The link is your own profile.
     friend(ctx, access, { people: slot, link, hint }) {
       slot.replaceChildren(...friendsUI.addNodes());
-      hint.textContent = T('They say yes first. Friends can send each other moments from films and episodes.');
-      link.replaceChildren(...linkButtons({ link: async () => {
+      hint.textContent = T('They say yes first. After that you can see what each other watches and reads.');
+      link.replaceChildren(hintLine(T('Or send them your link. It opens your profile, where they tap Add friend.')), ...linkButtons({ link: async () => {
         cache.handle ||= (await api('/api/profiles/me'))?.person?.handle || null;
         const handle = cache.handle;
         if (!handle) throw new Error(T('Your profile has no address yet. Open it once to get one.'));
         return `${location.origin}/#@${handle}`;
-      }, title: T('{0} on Lilin', me()?.name || ''), copied: T('Link copied. It opens for people who can see your profile.') }));
+      }, title: T('{0} on Lilin', me()?.name || ''), copied: T('Link copied: send it to them') }));
     },
 
     // Invite someone to Lilin: a one-time link per person, and the links still waiting to be used. Members without
@@ -191,7 +191,7 @@ export function createInvite({ h, api, jsonPost, toast, icon, people, me, admin,
         const open = (data.invites || []).filter((i) => !i.state || i.state === 'open');
         const full = data.max != null && open.length >= data.max;
         const note = h('input', { class: 'invite-note', type: 'text', maxlength: '60', placeholder: T('Who’s it for?'), 'aria-label': T('Who’s it for?') });
-        const make = h('button', { type: 'button', class: 'play-btn', disabled: full }, icon('copy'), T('Make link'));
+        const make = h('button', { type: 'button', class: 'play-btn stroke-icon', disabled: full }, icon('copy'), T('Make link'));
         const go = async () => {
           make.disabled = true;
           try {
@@ -259,7 +259,7 @@ export function createInvite({ h, api, jsonPost, toast, icon, people, me, admin,
       const full = data.max != null && waiting.length >= data.max;
       const name = h('input', { class: 'invite-note', type: 'text', maxlength: '60', placeholder: T('Who’s it for?'), 'aria-label': T('Who’s it for?') });
       const why = h('input', { class: 'invite-note', type: 'text', maxlength: '140', placeholder: T('How do you know them? (optional)'), 'aria-label': T('How do you know them? (optional)') });
-      const send = h('button', { type: 'button', class: 'play-btn', disabled: full }, icon('send'), T('Ask'));
+      const send = h('button', { type: 'button', class: 'play-btn stroke-icon', disabled: full }, icon('send'), T('Ask'));
       const go = async () => {
         if (!name.value.trim()) { name.focus(); toast(T('Who’s it for? Enter their name.')); return; }
         send.disabled = true;

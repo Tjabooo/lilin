@@ -92,7 +92,7 @@ export function createTaste(ui) {
   // The You row's quiet line.
   function summary() {
     const t = pending && taste ? taste : ui.getTaste();
-    if (!hasTaste(t)) return T('Optional · tune For you');
+    if (!hasTaste(t)) return T('Pick genres and favourites');
     const parts = [];
     if (t.love.length) parts.push(t.love.length === 1 ? T('1 genre') : T('{0} genres', t.love.length));
     if (t.titles.length) parts.push(t.titles.length === 1 ? T('1 favourite') : T('{0} favourites', t.titles.length));

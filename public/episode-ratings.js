@@ -43,7 +43,7 @@ export function cellLabel(season, e, { seen = false, here = false } = {}) {
   const what = [T('Season {0}, episode {1}', season, e.n), e.name].filter(Boolean).join(': ');
   const score = e.rating != null ? scoreLabel(e)
     : e.upcoming ? T('Not out yet') : T('Too few votes yet');
-  return [what, score, seen && T('Watched'), here && T('On the server')].filter(Boolean).join(' · ');
+  return [what, score, seen && T('Watched'), here && T('Plays instantly')].filter(Boolean).join(' · ');
 }
 // Whether a show gets the fold: enough episodes for a grid (the episode list's season list says how many).
 export const worthAGrid = (seasons) => {
@@ -146,7 +146,7 @@ export function createEpisodeRatings({ h, cachedFor, me, searchOn, seasons }) {
       h('ul', { class: 'er-scale', 'aria-label': T('Colour key') }, STEPS.map(([k], i) => h('li', {}, h('span', { class: 'er-swatch', 'data-step': k, 'aria-hidden': 'true' }), stepLabel(i)))),
       (anySeen || anyHere) && h('ul', { class: 'er-marks' },
         anySeen && h('li', {}, h('span', { class: 'er-sample is-seen', 'aria-hidden': 'true' }), T('Watched')),
-        anyHere && h('li', {}, h('span', { class: 'er-sample is-here', 'aria-hidden': 'true' }), T('On the server'))));
+        anyHere && h('li', {}, h('span', { class: 'er-sample is-here', 'aria-hidden': 'true' }), T('Plays instantly'))));
     return [scroller, key,
       h('p', { class: 'er-note' }, sourceNote(data.sources, data.minVotes),
         data.partial ? ` ${T('Some seasons are missing for now.')}` : '')];

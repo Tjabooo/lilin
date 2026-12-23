@@ -74,7 +74,7 @@ export function createFiller({ h, cachedFor, prefs, saveMe, toggle, shows, libra
 
   // Settings → Watching.
   function settings(settingsRow, rerender) {
-    return settingsRow(T('Anime filler'), on()
+    return settingsRow(T('Skip anime filler'), on()
       ? T('Up next passes over filler episodes of long anime and says how many it skipped. They stay in the episode list.')
       : T('Episode lists of long anime mark filler and mixed episodes. Up next plays every episode.'),
     toggle(on(), (v) => saveMe({ skipFiller: v ? 'skip' : 'play' }).then(rerender, rerender), T('Skip filler')));

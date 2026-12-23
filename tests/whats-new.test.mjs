@@ -28,9 +28,10 @@ test('someone who has seen an update only gets the newer ones', () => {
   assert.deepEqual(unseenFor(user({ seenUpdate: 'u3' }), list), []);
 });
 
-test('a newcomer sees only updates from the day they joined on', () => {
+test('a newcomer sees only updates that came after the day they joined', () => {
   const list = parseEntries([entry('old', '2026-02-01'), entry('new', '2026-04-10')]);
-  assert.deepEqual(unseenFor(user({}, Date.parse('2026-04-10T15:00:00Z')), list).map((e) => e.id), ['new']);
+  assert.deepEqual(unseenFor(user({}, Date.parse('2026-04-09T15:00:00Z')), list).map((e) => e.id), ['new']);
+  assert.deepEqual(unseenFor(user({}, Date.parse('2026-04-10T15:00:00Z')), list), [], 'what was there when they arrived isn’t news');
   assert.deepEqual(unseenFor(user({}, Date.parse('2026-05-01')), list), []);
 });
 

@@ -166,6 +166,7 @@
   border-top: 3px double var(--mz-rule-2);
 }
 :root[data-skin="magazine"] .tab { border-radius: 0; font: 600 11px/1 var(--mz-sans); letter-spacing: .08em; text-transform: uppercase; }
+@media (max-width: 429px) { :root[data-skin="magazine"] .tab { letter-spacing: .02em; } } /* five tabs on a phone: "Discover" was cut short */
 :root[data-skin="magazine"] .tab svg { width: 21px; height: 21px; stroke-width: 1.6; }
 :root[data-skin="magazine"] .tab[aria-current="page"] svg { filter: none; color: var(--paper); }
 :root[data-skin="magazine"] .tab[aria-current="page"] span { color: var(--paper); }

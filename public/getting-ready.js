@@ -80,7 +80,7 @@ export function createGettingReady(ui) {
       parts.art,
       h('button', { type: 'button', class: 'icon-btn gr-back', 'aria-label': T('Back'), onclick: () => ui.onBack() }, icon('back')),
       h('div', { class: 'gr-copy' },
-        h('p', { class: 'gr-kicker' }, T('Getting it ready')),
+        parts.kicker = h('p', { class: 'gr-kicker' }),
         parts.title, parts.sub, parts.track, parts.mark, parts.line, parts.hint,
         h('div', { class: 'gr-actions' }, parts.wait, parts.retry, parts.cancel), parts.report, parts.unwait));
     ui.mount.append(root);
@@ -118,6 +118,7 @@ export function createGettingReady(ui) {
     parts.hint.hidden = !words.hint;
     const failed = run.words.phase === 'failed';
     const out = run.words.phase === 'unavailable';
+    parts.kicker.textContent = failed ? T('Didn’t start') : T('Getting it ready');
     root.classList.toggle('is-failed', failed);
     root.classList.toggle('is-unavailable', out);
     root.classList.toggle('is-waiting', out && Boolean(run.words.waiting));

@@ -114,7 +114,7 @@ export function dragSort(ol, list, done) {
   return ol;
 }
 
-export function createProfiles({ h, api, jsonPost, toast, icon, people, me, openTitle, openComic = null, overlay, picker, copyText, friendsChanged = () => {},
+export function createProfiles({ h, emptyPage, api, jsonPost, toast, icon, people, me, openTitle, openComic = null, overlay, picker, copyText, friendsChanged = () => {}, findTitle = null, actionToast = null,
   changePicture, removePicture, saveName, mineChanged = () => {}, lists = () => null, toneOf = () => Promise.resolve(null), medialog = null, finish = () => null }) {
   const locale = () => appLocale;
   const nestedNow = () => ['#sheet', '#picker'].some((s) => document.querySelector(s)?.classList.contains('open'))
@@ -297,7 +297,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       actions(ctx, d),
       d.ownerPeek && h('p', { class: 'pf-vis pf-owner-peek', title: T('Owners can see every profile.') }, icon('lock'),
         d.visibility === 'friends' ? T('Friends only · you see it as an owner') : T('Private · you see it as an owner')),
-      !d.locked && on(d, 'stats') && d.stats && statsRow(d.stats, d.statKeys));
+      !d.locked && showStats(d) && statsRow(d.stats, d.statKeys));
   }
 
   function actions(ctx, d) {
@@ -352,14 +352,35 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
 
   const on = (d, id) => (d.sections || []).some((s) => s.id === id && s.on);
 
+  // A profile nobody has filled in yet: nothing watched, rated, reviewed or finished.
+  const isNew = (d) => !d.recent?.length && !d.ratings?.total && !d.reviews?.reviews?.length && !d.finished?.items?.length;
+  const showStats = (d) => on(d, 'stats') && d.stats && ((d.me && !isNew(d)) || (d.statKeys?.length ? d.statKeys : STATS_DEFAULT).some((k) => d.stats[k] > 0)); // no row of zeros
+  // Your own new profile: the sections that fill in by themselves as one list, not a wall of empty boxes.
+  const FILLS_IN = ['recent', 'finished', 'ratings', 'anime', 'reviews', 'quotes'];
+  // What makes a profile yours; without any of these a visitor reads that it's new, above the comments.
+  const NOT_CONTENT = ['match', 'friends', 'comments'];
+
   function sections(ctx, d) {
-    const out = [];
+    const out = [], later = [];
+    let laterAt = -1, content = false;
     for (const s of d.sections || []) {
       if (!s.on || s.id === 'stats') continue;
       const node = SECTION[s.id]?.(ctx, d);
-      if (node) out.push(node);
+      if (!node) continue;
+      const empty = d.me && isNew(d) && FILLS_IN.includes(s.id) && node.querySelector('.pf-empty');
+      if (empty) {
+        if (laterAt < 0) laterAt = out.length;
+        later.push(h('li', {}, h('strong', {}, SECTION_NAMES[s.id]), h('span', {}, empty.textContent)));
+        continue;
+      }
+      if (!NOT_CONTENT.includes(s.id)) content = true;
+      out.push(node);
     }
-    if (!out.length && !d.me) out.push(h('p', { class: 'pf-empty pf-quiet' }, T('Nothing here yet.')));
+    if (later.length) {
+      out.splice(laterAt, 0, sectionBox('later', T('Fills in as you go'), null,
+        h('p', { class: 'pf-empty' }, T('Only you see this list. Each part shows up for others once there’s something in it.')), h('ul', { class: 'pf-later' }, later)));
+    }
+    if (!content && !d.me) out.unshift(h('p', { class: 'pf-empty pf-quiet' }, T('Nothing here yet. What {0} watches, rates and picks as favourites shows up here.', d.person.name)));
     if (d.me && d.hidden?.length) out.push(hiddenShelf(ctx, d)); // hide from my profile
     return out;
   }
@@ -419,7 +440,8 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
         if (f) slots.push(h('li', {}, posterButton(ctx, f, f)));
         else if (d.me) slots.push(h('li', {}, h('button', { type: 'button', class: 'pf-poster pf-slot', 'aria-label': T('Pick a favourite'), onclick: (e) => openEditor(ctx, e.currentTarget, 'favorites') }, icon('plus'))));
       }
-      return sectionBox('favorites', T('Favourites'), null, h('ul', { class: 'pf-grid4' }, slots));
+      return sectionBox('favorites', T('Favourites'), null, h('ul', { class: 'pf-grid4' }, slots),
+        !favs.length && h('p', { class: 'pf-empty pf-favs-hint' }, T('Pick four films or shows you love. The first one also becomes your banner.')));
     },
     recent(ctx, d) {
       const list = d.recent || [];
@@ -1167,6 +1189,9 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       stats: [...(d.statKeys || STATS_DEFAULT)], pinned: d.pinned?.key || null, pinnedReview: d.pinned || null, myReviews: null,
     };
     const statusBefore = `${ctx.draft.status}|${ctx.draft.statusClear}`;
+    const answers = (x) => JSON.stringify([x.name, x.handle, x.pronouns, x.bio, x.visibility, x.favorites.map(keyOf), x.look, x.sections, x.status, x.statusClear, x.stats, x.pinned]);
+    const before = answers(ctx.draft);
+    if (own.kept) { ctx.draft = own.kept; own.kept = null; } // Keep editing, after closing with changes
     let saved = false;
     const draft = ctx.draft;
     const repaint = () => paint(ctx);
@@ -1214,7 +1239,17 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       } catch (err) { toast(err.message); btn.disabled = false; }
     }
     draw();
-    picker.open([body], opener, () => { if (!saved) { ctx.draft = null; paint(ctx); } }, ctx.nested);
+    picker.open([body], opener, () => {
+      if (saved) return;
+      ctx.draft = null; paint(ctx);
+      // Closed with changes (a swipe is enough on a phone): say so, with a way back to them.
+      if (actionToast && answers(draft) !== before) {
+        actionToast(T('Your changes weren’t saved'), T('Keep editing'), () => {
+          own.kept = draft;
+          if (ctx.page.isConnected && ctx.page.classList.contains('open')) openEditor(ctx, opener); else openMine(null, { edit: true });
+        });
+      }
+    }, ctx.nested);
   }
 
   // Letterboxd (letterboxd.js). Linking happens right away, not on Save: it reads their feed, and a typo should say so
@@ -1436,12 +1471,12 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
         return [
           h('div', { class: 'pf-ed-group' },
             row(T('Name'), name, { note: T('Shown everywhere in Lilin.') }),
-            row(T('Username'), h('span', { class: 'pf-ed-at' }, h('span', { 'aria-hidden': 'true' }, '@'), handle), { note: T('3 to 20 letters, numbers, dots or underscores.') }),
+            row(T('Username'), h('span', { class: 'pf-ed-at' }, h('span', { 'aria-hidden': 'true' }, '@'), handle), { note: me()?.usernameSignIn ? T('3 to 20 letters, numbers, dots or underscores. You sign in with it too.') : T('3 to 20 letters, numbers, dots or underscores.') }),
             row(T('Pronouns'), pronouns),
             row(T('Status'), status, { extra: statusCount, note: T('A line under your name: what you’re watching, or anything.') }),
             row(T('Bio'), bio, { extra: count })),
           block(T('Clear the status'), segmented([['never', T('Never')], ['day', T('After a day')], ['week', T('After a week')]], draft.statusClear, (v) => { draft.statusClear = v; redraw(); })),
-          hint(T('Tap your picture on your profile to change it.'),
+          hint(avatar ? T('Tap your picture on your profile to change it.') : T('To add a picture, save, then tap the round letter on your profile.'),
             avatar && removePicture && h('button', { type: 'button', class: 'pf-pic-remove',
               onclick: async (e) => { e.currentTarget.disabled = true; await removePicture(); ctx.data.person.avatar = null; repaint(); redraw(); } }, T('Remove picture'))),
           // friends: Restrict (solo): no linked accounts
@@ -1839,16 +1874,17 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const wrap = (...kids) => h('div', { class: 'you-own' }, ...kids);
     if (kind === 'history') {
       if (!ctx.diary) { openDiary(ctx); return [wrap(h('p', { class: 'muted' }, T('Loading…')))]; }
-      if (!ctx.diary.entries.length && (ctx.diary.type || 'all') === 'all') return [wrap(h('p', { class: 'pf-empty' }, T('Films and episodes you watch show up here.')))];
+      if (!ctx.diary.entries.length && (ctx.diary.type || 'all') === 'all') return [emptyPage({ icon: 'clock', title: T('Nothing watched yet'), text: T('Every film and episode you watch lands here, with the date, so you can find it again.'), label: T('Find something to watch'), run: findTitle })];
       return [wrap(diaryList(ctx))];
     }
     if (kind === 'ratings') {
+      if (!d.ratings?.total && !d.reviews?.reviews?.length) return [emptyPage({ icon: 'star', title: T('No ratings yet'), text: me()?.restricted ? T('Open a film or show you’ve seen and give it stars. They’re kept here.') : T('Open a film or show you’ve seen, give it stars and write a few words if you like. They’re kept here.'), label: T('Find something to rate'), run: findTitle })];
       return [wrap(SECTION.ratings(ctx, d)), wrap(SECTION.reviews(ctx, d))];
     }
     if (kind === 'liked') {
       if (!ctx.likedAll) { loadLiked(ctx); return [wrap(h('p', { class: 'muted' }, T('Loading…')))]; }
       const list = ctx.likedAll.liked;
-      if (!list.length) return [wrap(h('p', { class: 'pf-empty' }, T('Titles you give a thumbs up show up here.')))];
+      if (!list.length) return [emptyPage({ icon: 'heart', title: T('Nothing liked yet'), text: T('Give a film or show a thumbs up on its page and it’s kept here.'), label: T('Find something you like'), run: findTitle })];
       return [wrap(h('ul', { class: 'pf-grid4' }, list.map((l) => h('li', {}, posterButton(ctx, l.card, l, { size: 'w185' })))),
         ctx.likedAll.more && h('button', { type: 'button', class: 'pf-more', onclick: (e) => loadLiked(ctx, e.currentTarget) }, h('span', {}, T('More')), icon('chevron')))];
     }

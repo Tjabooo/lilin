@@ -9,7 +9,7 @@ import { T, locale } from './i18n.js';
 const FILTERS = [['all', 'All'], ['watch', 'Watching'], ['review', 'Reviews'], ['read', 'Reading']];
 const NOW_EVERY = 30000;
 
-export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends, joinRoom, isSaved, savePick }) {
+export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends, waiting = () => [], joinRoom, isSaved, savePick }) {
   const st = { data: null, error: null, filter: 'all', active: false, timer: 0, request: 0, pageBusy: false, pageError: null,
     weekOpen: null, weekAll: false, picksAll: false, reaction: null };
   const wide = matchMedia('(min-width: 900px)');
@@ -516,11 +516,12 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
       root.replaceChildren(head, reactionBox, st.error ? h('div', { class: 'ff-empty ff-panel' }, h('h3', {}, T('Couldn’t load Friends')), h('p', {}, st.error), h('button', { type: 'button', class: 'chip', onclick: load }, T('Try again')))
         : h('div', { class: 'ff-loading', 'aria-busy': 'true' }, [0, 1, 2, 3].map(() => h('div', { class: 'ff-skel' }))));
     } else if (!d.hasFriends) {
-      root.replaceChildren(head, reactionBox, h('div', { class: 'ff-welcome ff-panel' },
+      const asked = waiting(); // requests each way: sending one shows it here, not the same empty page
+      root.replaceChildren(head, reactionBox, ...(asked.length ? [h('div', { class: 'friends ff-waiting ff-panel' }, asked)] : []), h('div', { class: 'ff-welcome ff-panel' },
         h('div', { class: 'ff-welcome-art', 'aria-hidden': 'true' }, icon('heart')),
         h('h3', {}, T('Lilin is better with friends')),
         h('p', {}, T('Add your friends to see what they watch and read, what they thought of it, and what they’re on right now. Give their picks a heart, and see who watched the most this week.')),
-        h('button', { type: 'button', class: 'chip ff-cta', onclick: () => findFriends() }, T('Find friends'))));
+        h('button', { type: 'button', class: 'chip ff-cta', onclick: (e) => findFriends(e.currentTarget) }, T('Find friends'))));
     } else {
       const filters = h('div', { class: 'segmented ff-filters', role: 'group', 'aria-label': T('Show') }, FILTERS.map(([id, label]) => h('button', {
         type: 'button', 'aria-pressed': String(st.filter === id),
@@ -544,5 +545,12 @@ export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root,
     if (restoreReaction) reactionBox.querySelector('h3')?.focus({ preventScroll: true });
   }
 
-  return { setActive, openReaction };
+  // A request was sent or answered: the first friend brings the feed, until then the waiting list follows along.
+  function friendsChanged(friends) {
+    if (!st.active || !st.data) return;
+    if (st.data.hasFriends !== (friends > 0)) load();
+    else if (!st.data.hasFriends) render();
+  }
+
+  return { setActive, openReaction, friendsChanged };
 }

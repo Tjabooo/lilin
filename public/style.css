@@ -120,7 +120,7 @@
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--velvet); scroll-padding-top: calc(var(--safe-top) + var(--head-h) + 8px); overflow-x: clip; } /* never pan sideways on phones, even if something pokes out */
+html { background: var(--velvet); scroll-padding-top: calc(var(--safe-top) + var(--head-h) + var(--tip-h, 0px) + 8px); overflow-x: clip; } /* never pan sideways on phones, even if something pokes out */
 /* no page scrollbar in the browser, phone or desktop: it still scrolls, it just doesn't draw a bar (Oliver) */
 html, .search-layer { scrollbar-width: none; }
 html::-webkit-scrollbar, body::-webkit-scrollbar, .search-layer::-webkit-scrollbar { display: none; }
@@ -415,6 +415,9 @@ body:not(.searching) .search-cancel { display: none; }
 .sr-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); max-width: var(--page-max); margin: 0 auto; }
 .sr-head { margin: 0 0 var(--s3); font: 700 var(--t-h3)/1.3 var(--display); }
 .sr-chips, .sr-more { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.sr-hint { margin: 0; }
+.sr-also { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.sr-also-label { margin-right: var(--s1); }
 .sr-recent { padding: 0; gap: 0; max-width: 100%; }
 .sr-recent:active:not(:disabled) { transform: none; }
 .sr-recent-pick { align-self: stretch; min-width: 0; padding: 0 4px 0 15px; border: 0; background: none; font-weight: inherit;
@@ -536,7 +539,7 @@ body:not(.searching) .search-cancel { display: none; }
 
 /* ---------- views ---------- */
 main {
-  padding: calc(var(--safe-top) + var(--head-h) + var(--s2)) var(--gutter) calc(var(--tabs-h) + var(--safe-bottom) + var(--s6));
+  padding: calc(var(--safe-top) + var(--head-h) + var(--tip-h, 0px) + var(--s2)) var(--gutter) calc(var(--tabs-h) + var(--safe-bottom) + var(--s6));
   padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
   padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
   min-height: 100dvh;
@@ -764,7 +767,7 @@ main {
 /* Edge to edge, under the header. Phones: a tall 4:5 picture you swipe through. Wide screens: up to 82 % of the window. */
 .billboard {
   position: relative;
-  margin: calc(-1 * (var(--safe-top) + var(--head-h) + var(--s2))) calc(-1 * var(--gutter)) var(--s5);
+  margin: calc(-1 * (var(--safe-top) + var(--head-h) + var(--tip-h, 0px) + var(--s2))) calc(-1 * var(--gutter)) var(--s5);
   isolation: isolate;
 }
 .bb-track {
@@ -1047,6 +1050,13 @@ html.has-vt .view { animation: none; }
 .notice p { margin: 0 auto; max-width: 40ch; }
 .notice code { font-size: 14px; color: var(--bulb-ink); }
 /* An unlit lilin sign above empty states */
+/* empty.js: the page a new account meets before there's anything in it (what it's for, one next step) */
+.empty-page { display: grid; justify-items: center; gap: 10px; max-width: 520px; margin-inline: auto; padding: 28px 16px; text-align: center; }
+.empty-page-art { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; color: var(--bulb-ink); background: color-mix(in srgb, var(--bulb) 14%, transparent); }
+.empty-page-art svg { width: 26px; height: 26px; }
+.empty-page h3 { margin: 0; color: var(--text); font: 800 var(--t-h2) var(--display); }
+.empty-page p { margin: 0; max-width: 42ch; color: var(--text-2); line-height: 1.5; text-wrap: pretty; }
+.empty-page .empty-page-go { min-height: 44px; margin-top: 6px; }
 .lilin-sign { display: inline-flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: var(--s4); }
 .lilin-sign-bulbs { display: flex; gap: 9px; }
 .lilin-sign-bulbs i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--bulb) 45%, var(--dust)); }
@@ -4220,6 +4230,7 @@ html.wrapped-on { overflow: hidden; }
 .invite { display: grid; gap: 12px; }
 .invite-title { margin: 0; }
 .invite-link, .invite-make { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.invite-link > .invite-hint { flex: 1 1 100%; }
 .invite-make .invite-note { flex: 1 1 12rem; min-height: 44px; }
 .invite-hint { margin: 0; font-size: 13px; color: var(--text-2); }
 .invite-hint:empty { display: none; }
@@ -4620,6 +4631,7 @@ html.wrapped-on { overflow: hidden; }
 .together .live-sub { margin-top: 0; }
 #you-page .together .live-sub { display: none; } /* the page's own title says it (Live parked) */
 .together .party-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.together-how { margin: 0; padding: 14px 16px; }
 .together-pick { width: 100%; height: 100%; flex-wrap: nowrap; justify-content: flex-start; color: var(--text); text-align: left; }
 .together-pick:hover { border-color: var(--glow-color); }
 .together-pick:focus-visible { outline: none; box-shadow: var(--ring); }
@@ -5009,6 +5021,7 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
 .instant-toggle { min-height: 40px; }
 .instant-toggle svg, .instant-title svg { width: 14px; height: 14px; fill: var(--bulb); stroke: none; }
 .instant-toggle[aria-pressed="true"] svg { fill: currentColor; }
+.instant-toggle svg + span + svg { fill: none; stroke: currentColor; }
 .instant-title { display: flex; align-items: center; gap: 10px; margin: var(--s3) 0 var(--s4); font: 800 var(--t-h1)/1.1 var(--display); letter-spacing: -.02em; }
 .instant-title svg { width: .72em; height: .72em; }
 .instant-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); margin: -8px 0 var(--s4); font-size: var(--t-small); }
@@ -5364,6 +5377,9 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
   margin: 6px auto 8px; width: min(100% - 24px, 880px); padding: 8px 8px 8px 16px; border-radius: var(--r-md, 14px);
   background: var(--curtain); color: var(--paper); border: 1px solid color-mix(in srgb, var(--bulb) 45%, transparent);
   box-shadow: 0 8px 24px rgb(0 0 0 / .28); pointer-events: auto; font-size: .92rem; line-height: 1.35; }
+/* Not while searching (it covered the first results), nor beside the designs themselves. */
+body:is(.searching, .at-designs) { --tip-h: 0px; }
+body:is(.searching, .at-designs) .skin-tip { display: none; }
 .skin-tip-text { flex: 1 1 240px; margin: 0; }
 .skin-tip-text strong { color: var(--bulb-ink); }
 .skin-tip-go { flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; cursor: pointer;

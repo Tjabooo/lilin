@@ -255,6 +255,7 @@ export function sanitizeChapter(doc, html, { base = '', resUrl = (p) => p } = {}
 
 const PREFS_KEY = 'lilin:books:prefs';
 const WPM_KEY = 'lilin:books:wpm';
+const TIP_KEY = 'lilin:books:tip'; // told once how pages turn
 const SHARE_KEY = 'lilin:books:share-notes';
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -276,7 +277,7 @@ const DAY = 86400000;
 // ---------- the reader ----------
 
 // el: the overlay (books.js made it); book: { id, title, authors, format }; at: { chapter, pos, frag } to open at.
-export function createReader(el, book, at, { h, api: request, jsonPost, toast, closeTopOverlay, pushOverlay = null, onClose, onPdf = null, keptFirst = false, ahead = null }) {
+export function createReader(el, book, at, { h, api: request, jsonPost, toast, closeTopOverlay, pushOverlay = null, onClose, onPdf = null, keptFirst = false, ahead = null, newcomer = false }) {
   const api = offline().api(request, { keptFirst }); // without a connection: the saved copy, and changes wait their turn
   let bookOnly = ownPrefs(book.id); // "This book only": the settings live under this book
   let prefs = loadPrefs(book.id);
@@ -508,6 +509,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   let aheadTimer = null;
   function offerAhead(q) {
     if (!d || !Number.isInteger(q.chapter) || q.done) return;
+    if (tip) { tip = false; hideAhead(); }
     const num = chapterMap?.bySection[q.chapter];
     const where = `${num != null ? T('Ch {0}', num) : chapterLabelOf(chapterName(q.chapter))} · ${T('{0} % of the book', Math.round(q.percent || 0))}`;
     clearTimeout(aheadTimer);
@@ -518,7 +520,21 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     aheadEl.hidden = false;
     aheadTimer = setTimeout(hideAhead, 30000);
   }
-  function hideAhead() { clearTimeout(aheadTimer); aheadEl.hidden = true; aheadEl.replaceChildren(); }
+  function hideAhead() { clearTimeout(aheadTimer); aheadEl.hidden = true; aheadEl.classList.remove('is-tip'); aheadEl.replaceChildren(); }
+  // The first book on a new account: once the bar slides away nothing on the page says how to get it back. Goes when
+  // they bring the bar back, after a few turns, or with its ×, and never comes again.
+  let tip = false, tipTurns = 0;
+  function showTip() {
+    if (!newcomer || !isPages() || ls.get(TIP_KEY) || !aheadEl.hidden) return;
+    const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+    aheadEl.replaceChildren(
+      h('p', { class: 'bk-r-tip' }, mouse ? T('Click the sides or use the arrow keys to turn pages. Click the middle to show or hide the menu.') : T('Tap the sides to turn pages. Tap the middle to show or hide the menu.')),
+      h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Dismiss'), onclick: () => dropTip() }, svg('x')));
+    aheadEl.hidden = false;
+    aheadEl.classList.add('is-tip'); // at the foot: a book's first page has its title at the top
+    tip = true;
+  }
+  function dropTip() { if (!tip) return; tip = false; ls.set(TIP_KEY, '1'); hideAhead(); }
   const unsent = () => offline().placeOf(book.id);
   const plainPlace = ({ t, u, base: _, ...p }) => p;
   const onOnline = () => {
@@ -563,7 +579,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   }
   // Minutes left in the whole book at your pace (null before the chapter's words are counted).
   function bookMinutesLeft() {
-    if (!d || !ch || !words) return null;
+    if (!d || !ch || !words || listOnly) return null; // (a contents page's few words would make a five-hour book last minutes)
     const s = sizes();
     const size = s[n] || 1;
     const after = s.slice(n + 1, lastSection(d) + 1).reduce((a, b) => a + b, 0) + size * (1 - posNow());
@@ -680,7 +696,8 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
   // A table wider than the column gets smaller type and tighter cells; one that still doesn't fit (a dozen columns of
   // figures) scrolls sideways on its own instead of dragging the page along or running off it.
   function fitTables() {
-    for (const t of page.querySelectorAll('table:not(.bk-script)')) {
+    // (a contents page set as a table is rows by now: a scroll box can't break across pages, so its last chapters were cut off)
+    for (const t of page.querySelectorAll('table:not(.bk-script, [data-toc-box])')) {
       if (t.parentElement.closest('table')) continue;
       t.classList.remove('bk-tight', 'bk-wide');
       const room = () => { const box = t.parentElement, s = getComputedStyle(box); return Math.min(box.clientWidth || Infinity, isPages() && ch ? (frame.clientWidth - (perView - 1) * (parseFloat(page.style.columnGap) || 0)) / perView : page.clientWidth) - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) + 1; };
@@ -822,6 +839,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     if (!ch || !d) return; // (a chapter on its way: a second tap waits for it instead of skipping past it)
     if (noteUnsaved()) return;
     hidePop(); touched(); peeking = false;
+    if (tip && ++tipTurns >= 3) dropTip();
     if (dir > 0) learnSpeed(1 / spreads);
     else shownAt = Date.now();
     hideRecap();
@@ -889,10 +907,19 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     if (long || Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
     setTimeout(() => tapAt(e), 0); // after the browser has settled any selection
   });
+  // On a book's own contents page the whole row is a link, but the sides still turn the page: there only its words open it.
+  const sideTap = (e) => {
+    if (!isPages()) return false;
+    const a = e.target.closest?.('a[data-href], a[href]'); // (a phone gives a tap in the margin to the nearest link)
+    if (a && (!a.closest('[data-toc]') || [...a.getClientRects()].some((q) => e.clientX >= q.left && e.clientX <= q.right))) return false;
+    const r = body.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+    return x < 1 / 3 || x > 2 / 3;
+  };
+  let tapTurned = 0; // when a tap last turned the page: the click that follows it lands on the new page, and must not open a link there
   function tapAt(e) {
     if (hasSelection()) return;
     const t = e.target;
-    if (t.closest?.('a[data-href], a[href], [data-toc]:not([data-toc="sub"]), .bk-hl, .bk-fr, .bk-recap, .bk-done, button')) return;
+    if (t.closest?.('.bk-hl, .bk-fr, .bk-recap, .bk-done, button') || (t.closest?.('a[data-href], a[href], [data-toc]:not([data-toc="sub"])') && !sideTap(e))) return;
     if (!pop.hidden) { if (!noteUnsaved()) hidePop(); return; } // a note being written closes with Cancel or Save, not a stray tap
     if (panel) { togglePanel(null); return; }
     // Pages: the left third goes back, the right third on, the middle shows or hides the bars. Scroll: every tap
@@ -900,9 +927,9 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     const r = body.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     if (e.clientX > r.right - 64 && e.clientY < r.top + 64 + (el.classList.contains('bars-hidden') ? 0 : 60)) { toggleBookmark(); return; }
-    if (isPages() && x < 1 / 3) { turn(-1); return; }
-    if (isPages() && x > 2 / 3) { turn(1); return; }
-    el.classList.toggle('bars-hidden');
+    if (isPages() && x < 1 / 3) { tapTurned = Date.now(); turn(-1); return; }
+    if (isPages() && x > 2 / 3) { tapTurned = Date.now(); turn(1); return; }
+    if (!el.classList.toggle('bars-hidden')) dropTip();
   }
 
   const onScroll = () => {
@@ -982,10 +1009,12 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
 
   // Links in the book: other chapters (and spots in them), footnotes in this one; other sites in a new tab.
   page.addEventListener('click', (e) => {
+    if (e.detail && Date.now() - tapTurned < 400) { e.preventDefault(); return; }
     const hl = e.target.closest('.bk-hl, .bk-fr');
     if (hl && !hasSelection()) { e.preventDefault(); openMark(hl); return; }
     // (a contents page: the whole row is the link, and a bare "3" there is a chapter, not a footnote)
     const row = hasSelection() ? null : e.target.closest('[data-toc]');
+    if (row && e.detail && sideTap(e)) { e.preventDefault(); return; }
     const a = e.target.closest('a[data-href]') || row?.querySelector('a[data-href]');
     if (!a) return;
     e.preventDefault();
@@ -1194,10 +1223,12 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     };
     const pick = (label, key, opts) => h('div', { class: 'bk-r-set' }, h('span', {}, label),
       h('div', { class: 'bk-pick' }, opts.map(([v, l, cls]) => h('button', { type: 'button', class: cls || null, 'aria-pressed': String(prefs[key] === v), onclick: () => set({ [key]: v }) }, l))));
-    const slider = (label, key, min, max, stepBy, show) => {
+    // flip: the setting counts down (dim) while its label counts up (Brightness): full to the right, like any slider.
+    const slider = (label, key, min, max, stepBy, show, flip = false) => {
+      const turned = (v) => (flip ? Math.round((max - v) * 100) / 100 : v);
       const out = h('output', {}, show(prefs[key]));
-      const input = h('input', { type: 'range', min, max, step: stepBy, value: prefs[key], 'aria-label': label });
-      input.addEventListener('input', () => { out.textContent = show(Number(input.value)); prefs = cleanPrefs({ ...prefs, [key]: Number(input.value) }); apply(); });
+      const input = h('input', { type: 'range', min, max, step: stepBy, value: turned(prefs[key]), 'aria-label': label });
+      input.addEventListener('input', () => { const v = turned(Number(input.value)); out.textContent = show(v); prefs = cleanPrefs({ ...prefs, [key]: v }); apply(); });
       input.addEventListener('change', () => { savePrefs(prefs); });
       return h('div', { class: 'bk-r-set bk-r-slide' }, h('span', {}, label), input, out);
     };
@@ -1226,7 +1257,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       pick(T('Lines'), 'justify', [[false, T('Ragged')], [true, T('Justified')]]),
       pick(T('Paragraphs'), 'para', [['indent', T('Indented')], ['spaced', T('Spaced')]]),
       pick(T('Theme'), 'theme', [['dark', T('Dark'), 'bk-swatch bk-swatch-dark'], ['black', T('Black'), 'bk-swatch bk-swatch-black'], ['lilin', 'Lilin', 'bk-swatch bk-swatch-lilin'], ['sepia', T('Sepia'), 'bk-swatch bk-swatch-sepia'], ['light', T('White'), 'bk-swatch bk-swatch-light']]),
-      slider(T('Brightness'), 'dim', 0, 0.7, 0.05, (v) => `${Math.round((1 - v) * 100)} %`),
+      slider(T('Brightness'), 'dim', 0, 0.7, 0.05, (v) => `${Math.round((1 - v) * 100)} %`, true),
       pick(T('Warm light'), 'warm', [['off', T('Off')], ['auto', T('Evenings')], ['on', T('Always')]]),
       prefs.warm !== 'off' ? slider(T('Warmth'), 'warmPower', 0.1, 1, 0.05, (v) => `${Math.round(v * 100)} %`) : null,
       prefs.warm === 'auto' ? h('div', { class: 'bk-r-set' }, h('span', {}, T('From')), fromSel) : null,
@@ -2007,6 +2038,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       await go(p.chapter, { pos: p.pos, offset: Number.isInteger(p.offset) ? p.offset : null });
       if (Date.now() - (p.at || 0) > 2 * DAY && (p.pos > 0.02 || p.chapter > 0)) requestAnimationFrame(() => requestAnimationFrame(() => showRecap(p.at)));
     } else await go(0);
+    if (!closed) showTip();
     loadMarks();
     loadBookmarks();
   };

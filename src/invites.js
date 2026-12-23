@@ -156,6 +156,33 @@ async function readForm(req) {
   return Object.fromEntries(new URLSearchParams(raw));
 }
 
+// Sends the form without leaving the page, so a taken username or a slip in the password doesn't wipe what was typed, and
+// the button says it's working (adding someone to Cloudflare can take a few seconds). Without scripts it's a plain form.
+function keepTyped() {
+  const say = (s) => JSON.stringify(tr(s)).replace(/</g, '\\u003c');
+  return `<script>(function () {
+  var f = document.querySelector('.card form'); if (!f || !window.fetch || !window.DOMParser) return;
+  var err = f.querySelector('.err'), go = f.querySelector('.go'), label = go.textContent, a = f.querySelector('#password'), b = f.querySelector('#again');
+  function tell(text, field) {
+    err.textContent = text; err.hidden = !text; go.disabled = false; go.textContent = label; go.removeAttribute('aria-busy');
+    if (text) { err.scrollIntoView({ block: 'nearest' }); if (field) field.focus({ preventScroll: true }); }
+  }
+  f.addEventListener('submit', function (e) {
+    e.preventDefault(); if (go.disabled) return;
+    if (a.value !== b.value) return tell(${say('The two passwords aren’t the same.')}, b);
+    tell(''); go.disabled = true; go.setAttribute('aria-busy', 'true'); go.textContent = ${say('One moment…')};
+    fetch(location.href, { method: 'POST', body: new URLSearchParams(new FormData(f)), redirect: 'manual' }).then(function (r) {
+      if (r.type === 'opaqueredirect' || r.redirected) return location.replace('/');
+      return r.text().then(function (html) {
+        var d = new DOMParser().parseFromString(html, 'text/html'), p = d.querySelector('.card .err');
+        if (p && p.textContent) return tell(p.textContent);
+        document.querySelector('.card').replaceWith(d.querySelector('.card')); // used up, expired or too many tries
+      });
+    }).catch(function () { tell(${say('Couldn’t reach Lilin. Check your connection and try again.')}); });
+  });
+})();</script>`;
+}
+
 // Returns true when it handled the request.
 // `auth`: Lilin's sign-in (auth.js), passed when Lilin is Cloudflare's sign-in provider.
 // `usernames`: with `auth`, new people pick a username (usernames.js) instead of entering an email.
@@ -169,7 +196,7 @@ export async function handlePublic(req, res, url, { auth = null, usernames = nul
   };
   const base = baseUrl(req);
   const view = (title, inner, extra) => send(200, page({
-    title, desc: 'You’ve been invited to Lilin, your own cinema: films and shows on your phone, your TV, anywhere.',
+    title, desc: 'You’ve been invited to Lilin, with films, shows, comics and books on your phone, your TV, anywhere.',
     url: `${base}${url.pathname}`, image: brandCard(base), body: `<div class="card">${inner}</div>`,
   }), extra);
 
@@ -197,19 +224,19 @@ export async function handlePublic(req, res, url, { auth = null, usernames = nul
   const form = (email = '', error = '') => (auth ? `
     <div class="card-brand">${brandMark()}</div>
     <h1>${reset ? 'Pick a new password' : bound ? 'Pick a password' : 'You’re invited to Lilin'}</h1>
-    <p>${reset ? 'Your old password stops working, and you’re signed out everywhere else.' : bound ? (boundIsName ? 'From now on you sign in to Lilin with your username and this password.' : 'From now on you sign in to Lilin with your email and this password.') : 'Your own cinema: films and shows on your phone, your TV, anywhere.'}</p>
+    <p>${reset ? 'Your old password stops working, and you’re signed out everywhere else.' : bound ? (boundIsName ? 'From now on you sign in to Lilin with your username and this password.' : 'From now on you sign in to Lilin with your email and this password.') : 'Films, shows, comics and books, on your phone, your TV, anywhere.'}</p>
     <form method="post">${who(email)}
       <div class="field field-password"><label for="password">Choose a password (10+ characters)</label>
       <div class="pw-wrap"><input id="password" name="password" type="password" required minlength="10" autocomplete="new-password" ${bound ? 'autofocus' : ''}></div></div>
       <div class="field field-password"><label for="again">Same password again</label>
       <div class="pw-wrap"><input id="again" name="again" type="password" required minlength="10" autocomplete="new-password"></div></div>
       <p class="safe-note">Only you know this password. Lilin scrambles it before saving it, so nobody can see it, not even the people who run Lilin.</p>
-      ${error ? `<p class="err">${esc(translate(error))}</p>` : ''}
+      <p class="err" role="alert"${error ? '' : ' hidden'}>${error ? esc(translate(error)) : ''}</p>
       <button type="submit" class="go">${bound ? 'Save password' : 'Join Lilin'}</button>
     </form>
-    <p class="foot">${byName && (!bound || boundIsName) ? 'On a new phone or computer, open Lilin and sign in with this username and password.' : 'On a new phone or computer, open Lilin and sign in with this email and password.'}</p>${passwordPeek()}` : `
+    <p class="foot">${byName && (!bound || boundIsName) ? 'On a new phone or computer, open Lilin and sign in with this username and password.' : 'On a new phone or computer, open Lilin and sign in with this email and password.'}</p>${passwordPeek()}${keepTyped()}` : `
     <h1>You’re invited to Lilin</h1>
-    <p>Your own cinema: films and shows on your phone, your TV, anywhere.</p>
+    <p>Films, shows, comics and books, on your phone, your TV, anywhere.</p>
     <form method="post">
       <div class="field field-email"><label for="email">The email you’ll sign in with</label>
       <input id="email" name="email" type="email" required autocomplete="email" autofocus value="${esc(email)}" placeholder="you@example.com"></div>

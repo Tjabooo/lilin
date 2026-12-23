@@ -156,8 +156,8 @@ export function createHomeLayout(ui) {
       } catch (err) { status.textContent = err.message; }
     };
     ui.sheet([h('div', { class: 'cm hl' },
-      h('p', { class: 'ph-kick cm-kick' }, T('Customize home')),
-      h('h2', { id: 'picker-title', class: 'cm-title hl-title' }, tabName),
+      h('p', { class: 'ph-kick cm-kick' }, `${T('Discover')} · ${tabName}`),
+      h('h2', { id: 'picker-title', class: 'cm-title hl-title' }, T('Customize home')),
       h('p', { class: 'muted hl-lead' }, T('Hide rows you never use and drag the ones you love up. Only you see it, on every device.')),
       items, live, status,
       h('div', { class: 'hl-actions' },

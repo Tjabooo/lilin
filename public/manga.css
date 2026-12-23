@@ -59,9 +59,9 @@
   background: rgb(var(--picture-dark) / .72); border-radius: 6px;
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
-.mg-kind::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--bulb); }
-.mg-kind-manhwa::before { background: var(--info); }
-.mg-kind-manhua::before { background: var(--ok); }
+.mg-kind::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--hue-manga, var(--bulb)); } /* the same colours as the type switch */
+.mg-kind-manhwa::before { background: var(--hue-manhwa, var(--info)); }
+.mg-kind-manhua::before { background: var(--hue-manhua, var(--ok)); }
 .mg-cover-sm .mg-kind, .mg-cont .mg-kind { display: none; }
 
 /* hero: the source's most popular, swiped through */
@@ -344,7 +344,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-r-track { flex: 1; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .15); overflow: hidden; display: flex; }
 .mg-r-track.rtl { justify-content: flex-end; }
 .mg-r-track i { display: block; height: 100%; background: var(--bulb); border-radius: inherit; transition: width var(--d-2) var(--ease-out); }
-.mg-r-wait { min-height: 100%; color: rgb(255 255 255 / .7); flex-direction: column; }
+.mg-r-wait { min-height: 100%; text-align: center; color: rgb(255 255 255 / .7); flex-direction: column; }
 
 /* long strip: pages edge to edge, one column */
 .mg-strip { display: flex; flex-direction: column; align-items: center; padding: calc(var(--safe-top) + 60px) 0 0; }
@@ -471,6 +471,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 /* See all / a genre */
 .mg-list-head { display: grid; gap: var(--s3); justify-items: start; margin: 0 0 var(--s5); }
 .mg-back { padding: 0; background: none; border: 0; cursor: pointer; }
+.mg-list-head .mg-back { margin-left: 3px; } /* the arrow's tip was cut off at the page's edge */
 .mg-list-title { margin: 0; font: 800 var(--t-h1)/1.05 var(--display); letter-spacing: -0.025em; }
 .mg-list-head .mg-chips { margin-top: var(--s1); }
 
@@ -496,6 +497,14 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
   display: grid; gap: 10px; justify-items: start; padding: 14px; color: #fff; background: rgb(16 14 16 / .94); border: 1px solid rgb(255 255 255 / .12);
   border-radius: 16px; box-shadow: 0 18px 50px rgb(0 0 0 / .5); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
+.mg-tip {
+  position: absolute; z-index: 1; bottom: calc(var(--safe-bottom) + 72px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(460px, calc(100% - 20px));
+  display: flex; align-items: center; gap: 6px; padding: 6px 4px 6px 16px; color: #fff; background: rgb(16 14 16 / .94); border: 1px solid rgb(255 255 255 / .16);
+  border-radius: 14px; box-shadow: 0 12px 36px rgb(0 0 0 / .5); pointer-events: none; /* a tap on it still turns the page */
+}
+.mg-tip p { margin: 0; padding: 6px 0; font-size: 14.5px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.mg-tip .mg-r-btn { pointer-events: auto; font-size: 20px; }
+.mg-r-wait small { max-width: 34ch; text-align: center; color: rgb(255 255 255 / .6); font-size: 13.5px; }
 .mg-recap .mg-kicker { color: var(--bulb-ink); }
 .mg-recap-row { display: flex; gap: 8px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .mg-recap-pg { flex: none; padding: 0; background: none; border: 0; border-radius: 6px; overflow: hidden; }
@@ -574,6 +583,7 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .mg-type-manhwa { background: var(--hue-manhwa); }
 .mg-type-manhua { background: var(--hue-manhua); }
 .mg-head .mg-prefs { padding: var(--s3) var(--s4); }
+.mg-style-hint { flex-basis: 100%; margin: 0; color: var(--text-2); font-size: var(--t-small); }
 @media (min-width: 900px) {
   .mg-head { display: flex; align-items: center; gap: var(--s6); }
   .mg-head-row { display: contents; }
@@ -852,6 +862,8 @@ html.mg-lock, html.mg-lock body { overflow: hidden; }
 .os-join-title { margin: 0; font: 800 clamp(1.5rem, 1.1rem + 1vw, 1.9rem)/1.1 var(--display); letter-spacing: -.02em; }
 .os-join-body p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.55; }
 .os-join .os-btn { height: 40px; font-size: 14px; }
+.os-join .os-slide-actions { flex-wrap: wrap; } /* phones: whole labels on two rows, not three buttons squeezed onto one */
+.os-join .os-slide-actions .os-btn { flex: 0 1 auto; white-space: nowrap; }
 
 /* Tablets and phones. */
 @media (max-width: 1099px) { .os-formats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .os-format:nth-child(2) { border-right: 0; } .os-format:nth-child(-n+2) { border-bottom: 1px solid var(--os-line); } }
