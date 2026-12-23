@@ -915,8 +915,10 @@ function relabelSwatches() {
 }
 
 /* ================= You: a profile file, not a settings list (round 2b) ================= */
+const youNarrow = matchMedia('(max-width: 899px)'); // phones: an open page takes the card's place
 function enhanceYou() {
-  if (viewHidden('you')) return;
+  const v = $('#view-you');
+  if (!v || v.hidden || (v.classList.contains('on-page') && youNarrow.matches)) return; // measuring it would lay out whatever page is open; watchViews asks again when it shows
   $$('#view-you .you-id').forEach((id) => {
     if (!$('.pf-stats', id)) return;
     id.closest('.set-stack')?.classList.add('ph-you-hero');

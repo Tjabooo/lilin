@@ -239,7 +239,7 @@
 :root[data-skin="cinema"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .top .wm-letters { fill: var(--cn-screen); }
 :root[data-skin="cinema"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .top :is(.search-toggle, .news-btn, .me-btn > svg) { color: var(--cn-screen); border-color: rgb(243 238 230 / .3); }
 :root[data-skin="cinema"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .top .search input { color: var(--cn-screen); background: rgb(243 238 230 / .08); border-color: rgb(243 238 230 / .25); }
-:root[data-skin="cinema"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .top .search input { --q-hint: rgb(243 238 230 / .7); }
+:root[data-skin="cinema"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .top .search input { --ph-hint: rgb(243 238 230 / .7); }
 :root[data-skin="cinema"][data-scheme="light"]:not(.scrolled) body.has-billboard:not(.searching) .top .search-icon { color: rgb(243 238 230 / .7); }
 :root[data-skin="cinema"] .bb-img { transition: opacity 1.2s var(--ease-out); }
 :root[data-skin="cinema"] .bb-rank { gap: 10px; font: 600 11px/1 var(--body); letter-spacing: var(--cn-label-ls); text-transform: uppercase; color: rgb(243 238 230 / .96); text-shadow: 0 0 3px rgb(0 0 0 / .8), 0 1px 10px rgb(0 0 0 / .8); }
