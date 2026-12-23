@@ -55,7 +55,7 @@ export function createFriends({ h, emptyPage, api, jsonPost, toast, icon, people
     const asks = waitingAsks();
     const answered = new Map(); // id → 'yes' | 'no'
     const list = h('ul', { class: 'friend-list friend-asks-list' });
-    const done = h('button', { class: 'play-btn whats-new-done', type: 'button', onclick: () => close() }, T('Later'));
+    const done = h('button', { type: 'button', onclick: () => close() });
     const draw = () => {
       list.replaceChildren(...asks.map((p) => {
         const a = answered.get(p.id);
@@ -73,14 +73,16 @@ export function createFriends({ h, emptyPage, api, jsonPost, toast, icon, people
         } }, icon('close'));
         return row(p, null, yes, no);
       }));
-      done.textContent = answered.size === asks.length ? T('Done') : T('Later');
+      const all = answered.size === asks.length;
+      done.textContent = all ? T('Done') : T('Later');
+      done.className = `play-btn whats-new-done${all ? '' : ' is-quiet'}`; // Accept is the main button until everyone has an answer
     };
     draw();
     const one = asks.length === 1;
     const node = h('div', { class: 'whats-new friend-asks' },
       h('p', { class: 'whats-new-eyebrow' }, T('Friend requests')),
       h('h2', { id: 'picker-title' }, one ? T('{0} wants to be your friend', asks[0].name) : T('{0} people want to be your friend', asks.length)),
-      h('p', { class: 'picker-sub muted' }, T('Friends can see what each other watches and reads. Choose what you share under You → Privacy.')),
+      h('p', { class: 'friend-asks-why muted' }, T('Friends can see what each other watches and reads. Choose what you share under You → Privacy.')),
       list,
       h('div', { class: 'whats-new-actions' }, done));
     return { node, count: asks.length, unanswered: () => asks.filter((p) => !answered.has(p.id)) };

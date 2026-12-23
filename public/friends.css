@@ -116,3 +116,5 @@
 
 /* ---- the friend request popup (friends.js askSheet, app.js maybeAskFriends) ---- */
 .friend-asks .friend-asks-list { margin-top: 10px; }
+.friend-asks-why { margin: 4px 0 8px; }
+#picker .play-btn.is-quiet { color: var(--paper); background: var(--seat); box-shadow: none; } /* Later: Play's shape in every design, without its fill */

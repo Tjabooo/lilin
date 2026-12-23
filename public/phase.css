@@ -2644,7 +2644,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 :root #picker :is(.picker-sub, .del-name) { display: flex; align-items: center; gap: 8px; margin: 0 0 16px;
   font: 600 11px/1.3 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--ph-warn); }
 :root #picker :is(.picker-sub, .del-name)::before { content: ""; flex: none; width: 14px; height: 2px; background: var(--ph-accent-pic); }
-:root #picker .sheet-content > p.muted:not(.picker-sub), :root #picker .muted.hl-lead, :root #picker .travel-hint, :root #picker .invite-hint {
+:root #picker .sheet-content > p.muted:not(.picker-sub), :root #picker .muted.hl-lead, :root #picker .travel-hint, :root #picker .invite-hint, :root #picker .friend-asks-why {
   font-size: 14.5px; line-height: 1.5; color: color-mix(in srgb, var(--paper) 72%, transparent); }
 
 /* section heads inside (Waiting to be used, Or from this phone): the same key, smaller and quieter */
@@ -2658,7 +2658,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
   font: 700 15px/1 var(--body); letter-spacing: 0; text-transform: none; box-shadow: none; }
 :root #picker :is(.play-btn, .btn-primary, .compose-save):not(:disabled) { background: var(--ph-accent-pic); color: var(--on-bulb); }
-:root #picker :is(.del-cancel, .retry, .del-confirm.del-secondary) {
+:root #picker :is(.del-cancel, .retry, .play-btn.is-quiet, .del-confirm.del-secondary) {
   background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--hairline-2) calc(50% - .5px), var(--hairline-2) calc(50% + .5px), transparent calc(50% + 1px)) right bottom / var(--c) var(--c) no-repeat,
     rgb(255 255 255 / .03);
   box-shadow: inset 0 0 0 1px var(--hairline-2); color: var(--ph-lock); }
@@ -2677,8 +2677,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 
 /* chips in a dialog (Search, I like it, Copy link, Cancel): small hairline cut buttons */
 :root #picker .chip:not(.travel-get) { border-radius: 0 !important; --chip-bg: rgb(255 255 255 / .03); }
-/* Accept in the friend-request popup sits on that dark fill: white words, not the dark on-bulb ink (Oliver 12-21) */
-:root #picker .chip.friend-yes { color: #fff; background-color: rgb(255 255 255 / .03); --bl: var(--hairline-2); }
+/* Accept is the dialog's main button, filled like Play (it was dark ink on the dark fill once: Oliver 12-21) */
+:root #picker .chip.friend-yes { color: var(--on-bulb); background-color: var(--ph-accent-pic); }
 
 /* fields: dark wells, an underline that lights on focus */
 :root #picker :is(input[type="text"], input[type="search"], input:not([type]), textarea, .invite-note):not(.pf-editor *) {
