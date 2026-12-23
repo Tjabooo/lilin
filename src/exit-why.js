@@ -41,7 +41,7 @@ function save() {
   if (!file) return;
   try {
     const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(records));
+    fs.writeFileSync(tmp, JSON.stringify(records), { mode: 0o600 });
     fs.renameSync(tmp, file);
   } catch (e) { console.warn('[exitwhy] save:', e.message); }
 }

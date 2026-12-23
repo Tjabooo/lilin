@@ -33,7 +33,7 @@ export function tokenAllowed(req) {
 function save() {
   if (!file) return;
   try {
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(data));
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(data), { mode: 0o600 });
     fs.renameSync(`${file}.tmp`, file);
   } catch { /* kept in memory */ }
 }

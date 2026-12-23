@@ -107,7 +107,7 @@ export function initLoad({ dataDir, mediaDir, clipsDir, ipName, torrentsUp, conv
 
 function save() {
   if (!file) return;
-  try { fs.writeFileSync(file, JSON.stringify({ history, recent })); } catch { /* kept in memory */ }
+  try { fs.writeFileSync(file, JSON.stringify({ history, recent }), { mode: 0o600 }); } catch { /* kept in memory */ }
 }
 
 // ---------- streams ----------

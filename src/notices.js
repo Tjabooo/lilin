@@ -22,7 +22,7 @@ function save() {
   if (!file) return;
   try {
     const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(notices, null, 1));
+    fs.writeFileSync(tmp, JSON.stringify(notices, null, 1), { mode: 0o600 });
     fs.renameSync(tmp, file);
   } catch (e) { console.warn('[notices] save:', e.message); }
 }

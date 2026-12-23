@@ -56,20 +56,38 @@ export function ensureDataDir(dataDir = DATA_DIR) {
 // provider's private key, the database (password hashes, sessions, Notes) and the push keys.
 export const SECRET_FILES = ['.lilin-secret', '.lilin-oidc-key.pem', '.lilin.db', '.lilin.db-wal', '.lilin.db-shm', '.lilin-push.json'];
 
+// Files (and folders of files) in the data folder about people: what they watch, read and write, invites and one-time links,
+// emails, who is on right now. Caches of public things (title lists, subtitles, ratings) aren't in here.
+export const PRIVATE_FILES = ['once-links.json', 'owners-only.json', 'closed-notify.json', 'private-mode-deletes.json',
+  '.lilin-activity.jsonl', '.lilin-invites.json', '.lilin-invite-requests.json', '.lilin-shares.json', '.lilin-screentime.json',
+  '.lilin-now-playing.json', '.lilin-now-reading.json', '.lilin-rooms.json', '.lilin-exitwhy.json', '.lilin-ideas.json', '.lilin-scout.json',
+  '.lilin-notices.json', '.lilin-live-chat.json', '.lilin-waits.json', '.lilin-pick-requests.json', '.lilin-follow-ups.json',
+  '.lilin-play-holds.json', '.lilin-play-holds.json.head', '.lilin-keep-ahead.json', '.lilin-load.json', '.lilin-house.json',
+  '.lilin-power.json', '.lilin-nightfall.json', '.lilin-clip-favorites.json', '.lilin-clip-titles.json'];
+export const PRIVATE_DIRS = ['.lilin-notes-files', '.lilin-notes-imports', '.lilin-comment-images'];
+// Copies of the two biggest secrets someone set aside before a change (.lilin.db.pre-…, .lilin-activity.jsonl.bak-…).
+const SET_ASIDE = /^\.lilin(?:\.db|-activity\.jsonl|-secret|-invites\.json)\.[\w.-]+$/;
+
 // Which of these files other accounts on the machine can read (POSIX: any "group" or "others" bit).
 export function readableByOthers(files) {
   return files.filter((f) => { try { return (fs.statSync(f).mode & 0o077) !== 0; } catch { return false; } });
 }
 
-// Makes Lilin's own secret files readable by the account Lilin runs as only. New files get the system's
+// Makes Lilin's own secret and private files readable by the account Lilin runs as only. New files get the system's
 // default (readable by everyone), and files copied from a Windows drive or out of a backup arrive wide open:
-// every other account and service on the machine could then read the signing key and the accounts.
+// every other account and service on the machine could then read the signing key, the accounts and who watched what.
 // Returns the files it closed. Nothing to do on Windows (the folder's access list decides there).
 export function closeSecrets(dataDir = DATA_DIR, platform = process.platform) {
   if (platform === 'win32') return [];
+  let asideCopies = [];
+  try { asideCopies = fs.readdirSync(dataDir).filter((name) => SET_ASIDE.test(name)); } catch { /* no folder yet */ }
   const closed = [];
-  for (const f of readableByOthers(SECRET_FILES.map((name) => path.join(dataDir, name)))) {
-    try { fs.chmodSync(f, 0o600); closed.push(f); } catch { /* not ours to change (another owner, a read-only mount) */ }
-  }
+  const close = (names, mode) => {
+    for (const f of readableByOthers(names.map((name) => path.join(dataDir, name)))) {
+      try { fs.chmodSync(f, mode); closed.push(f); } catch { /* not ours to change (another owner, a read-only mount) */ }
+    }
+  };
+  close([...new Set([...SECRET_FILES, ...PRIVATE_FILES, ...asideCopies])], 0o600);
+  close(PRIVATE_DIRS, 0o700);
   return closed;
 }

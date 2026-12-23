@@ -7,7 +7,8 @@
 // step, so the file always holds either the old contents or the new ones.
 import fs from 'node:fs';
 
-export function writeStateFile(file, data, options) {
+// A new file is for Lilin's own account only (these files say who watches, invites and asks for what).
+export function writeStateFile(file, data, options = { mode: 0o600 }) {
   let target = file, mode = null;
   // A linked file (a .env kept elsewhere) is replaced where it really is; the new file keeps the old one's permissions.
   try { target = fs.realpathSync(file); mode = fs.statSync(target).mode & 0o777; } catch { /* first write */ }

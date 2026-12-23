@@ -106,7 +106,7 @@ export function renameIdentity(previous, next) {
   }
   for (const [user, now] of [...nowReading]) if (String(user).toLowerCase() === from) { nowReading.delete(user); nowReading.set(next, now); }
   ADMINS = ADMINS.map((e) => (e === from ? next : e));
-  if (file) fs.writeFileSync(file, events.map((e) => `${JSON.stringify(e)}\n`).join(''));
+  if (file) fs.writeFileSync(file, events.map((e) => `${JSON.stringify(e)}\n`).join(''), { mode: 0o600 });
 }
 // Every match of `find`, any case, replaced (no regex, so dots and pluses in an email mean themselves).
 export function replaceAllCi(text, find, replacement) {
@@ -223,11 +223,11 @@ export function lostPlayers(at = Date.now()) {
 export function saveNow() {
   if (readDirty && readFile) {
     readDirty = false;
-    try { fs.writeFileSync(readFile, JSON.stringify(Object.fromEntries(nowReading))); } catch { /* best effort */ }
+    try { fs.writeFileSync(readFile, JSON.stringify(Object.fromEntries(nowReading)), { mode: 0o600 }); } catch { /* best effort */ }
   }
   if (!nowDirty || !nowFile) return;
   nowDirty = false;
-  try { fs.writeFileSync(nowFile, JSON.stringify(Object.fromEntries([...nowPlaying, ...leftPlaying]))); } catch { /* best effort */ }
+  try { fs.writeFileSync(nowFile, JSON.stringify(Object.fromEntries([...nowPlaying, ...leftPlaying])), { mode: 0o600 }); } catch { /* best effort */ }
 }
 // The title already worked out for this video (saves come every 15 s; no need to look the file up each time).
 export function playingTitle(req, ref) {
@@ -403,7 +403,7 @@ function addEntry(entry) {
   console.log(`[activity] ${entry.user} (${entry.device}): ${entry.action} ${entry.detail}`);
   if (!file) return;
   try {
-    fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
+    fs.appendFileSync(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
     if (fs.statSync(file).size > MAX_FILE) fs.writeFileSync(file, (events = kept(events)).map((e) => JSON.stringify(e)).join('\n') + '\n');
   } catch { /* best effort */ }
 }

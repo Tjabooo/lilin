@@ -261,7 +261,7 @@ export class PartialStreams {
       for (const e of this.entries.values()) if (e.restorePriorities.length) (mine[e.hash] ||= []).push(...e.restorePriorities);
       if (Object.keys(mine).length) all[process.pid] = mine; else delete all[process.pid];
       const tmp = `${this.holdsFile}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(all));
+      fs.writeFileSync(tmp, JSON.stringify(all), { mode: 0o600 });
       fs.renameSync(tmp, this.holdsFile);
     } catch (error) { this.log.warn?.(`[play now] couldn't save pack priorities: ${error.message}`); }
   }
@@ -296,7 +296,7 @@ export class PartialStreams {
     if (!changed) return;
     try {
       const tmp = `${this.holdsFile}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(all));
+      fs.writeFileSync(tmp, JSON.stringify(all), { mode: 0o600 });
       fs.renameSync(tmp, this.holdsFile);
     } catch { /* next time */ }
     this.saveHolds();
@@ -715,7 +715,7 @@ export class PartialStreams {
     try {
       const all = this.readHeads();
       if (at) all[hash] = at; else delete all[hash];
-      fs.writeFileSync(`${this.holdsFile}.head.tmp`, JSON.stringify(all));
+      fs.writeFileSync(`${this.holdsFile}.head.tmp`, JSON.stringify(all), { mode: 0o600 });
       fs.renameSync(`${this.holdsFile}.head.tmp`, `${this.holdsFile}.head`);
       return true;
     } catch (error) { this.log.warn?.(`[play now] ${error.message}`); return false; }
