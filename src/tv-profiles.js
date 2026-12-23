@@ -35,6 +35,8 @@ export const SCHEMA = `
 export function createTvProfiles(db, { now = () => Date.now() } = {}) {
   db.exec(SCHEMA);
   return {
+    // Whether this key belongs to a TV that has checked in before (it won't be handed a new one).
+    knows: (key) => validKey(key) && Boolean(db.prepare('SELECT 1 FROM tv_devices WHERE id = ?').get(hashKey(key))),
     // The TV checks in: { device } when it got a new key, and the profiles waiting for it.
     // home: it asks from the home network without a session of its own (may take the "home-tv" drops).
     inbox(key, { address = null, who = '', home = false } = {}) {

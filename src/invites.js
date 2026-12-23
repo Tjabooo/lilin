@@ -42,11 +42,12 @@ const attempts = [];     // timestamps of invite form posts, for a simple global
 export function initInvites({ dataDir, onEvent, passwordFor = null }) {
   file = path.join(dataDir, '.lilin-invites.json');
   try { invites = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { invites = {}; }
+  try { fs.chmodSync(file, 0o600); } catch { /* not made yet */ } // open links are as good as a password
   record = onEvent || record;
   if (passwordFor) hasPassword = passwordFor;
 }
 export const invitesConfigured = () => Boolean(CF_TOKEN && CF_ACCOUNT && CF_LIST);
-const save = () => { try { writeStateFile(file, JSON.stringify(invites, null, 1)); } catch { /* memory only */ } };
+const save = () => { try { writeStateFile(file, JSON.stringify(invites, null, 1), { mode: 0o600 }); } catch { /* memory only */ } };
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
 // ---------- Cloudflare Zero Trust email list ----------
@@ -146,6 +147,24 @@ export function revokeInvite(id, byUserId = null) {
   delete invites[t];
   save();
 }
+
+// Someone was removed: links made for them would set a password and let them back in, and links they made themselves
+// would do the same under another name.
+export function forgetPerson(identity, userId = null) {
+  const who = String(identity || '').trim().toLowerCase();
+  let gone = 0;
+  for (const [t, i] of Object.entries(invites)) {
+    if (i.usedAt || !((who && i.forEmail === who) || (userId != null && i.by === userId))) continue;
+    delete invites[t];
+    gone += 1;
+  }
+  if (gone) save();
+  return gone;
+}
+
+// A link is used once. Accepting one takes a while (Cloudflare, the password), so the link is held meanwhile:
+// two forms sent at the same moment can't both get in on it. (Not saved: a restart lets go of it.)
+const accepting = new Set();
 
 // ---------- the public invite page (/c/i/<token>) ----------
 async function readForm(req) {
@@ -255,55 +274,66 @@ export async function handlePublic(req, res, url, { auth = null, usernames = nul
   attempts.push(now);
 
   const body = await readForm(req);
-  if (byName && !bound) return joinWithUsername(req, res, body, inv, { auth, usernames, view: (error) => view(title, form(String(body.username || '').trim().slice(0, 40), error)) });
-  const email = bound || String(body.email || '').trim().toLowerCase();
-  if (!EMAIL.test(email) || email.length > 254) return view(title, form(email, 'That doesn’t look like an email address.'));
-  if (auth) {
-    // An open invite may only create a new account: an email that's already on the list or already has
-    // a password belongs to someone, and only a password link made for that email may set it.
-    const password = String(body.password || '');
-    if (password !== String(body.again || '')) return view(title, form(email, 'The two passwords aren’t the same.'));
-    const problem = passwordProblem(password, boundIsName ? boundShown.replace(/^@/, '') : email);
-    if (problem) return view(title, form(email, problem));
-    if (!bound && auth.hasPassword(email)) return view(title, form(email, 'That email already has a Lilin account. Open Lilin and sign in.'));
-    if (!bound) {
-      let taken = false;
-      try { taken = (await members()).includes(email); } catch (e) { console.error('[invites]', e.message); return view(title, form(email, 'Couldn’t add you right now. Try again in a minute, or tell whoever sent the link.')); }
-      if (taken) return view(title, form(email, 'That email already has access. Ask whoever sent the link for a password link instead.'));
+  // The form can arrive slowly: the link may have been used, cancelled or picked up by another form since.
+  if (accepting.has(m[1]) || invites[m[1]] !== inv || state(inv) !== 'open') {
+    return view(title, form(String((byName && !bound ? body.username : body.email) || '').trim().slice(0, 254), 'Couldn’t add you right now. Try again in a minute, or tell whoever sent the link.'));
+  }
+  accepting.add(m[1]);
+  try { return await accept(); } finally { accepting.delete(m[1]); }
+
+  async function accept() {
+    if (byName && !bound) return joinWithUsername(req, res, body, inv, { auth, usernames, view: (error) => view(title, form(String(body.username || '').trim().slice(0, 40), error)) });
+    const email = bound || String(body.email || '').trim().toLowerCase();
+    if (!EMAIL.test(email) || email.length > 254) return view(title, form(email, 'That doesn’t look like an email address.'));
+    if (auth) {
+      // An open invite may only create a new account: an email that's already on the list or already has
+      // a password belongs to someone, and only a password link made for that email may set it.
+      const password = String(body.password || '');
+      if (password !== String(body.again || '')) return view(title, form(email, 'The two passwords aren’t the same.'));
+      const problem = passwordProblem(password, boundIsName ? boundShown.replace(/^@/, '') : email);
+      if (problem) return view(title, form(email, problem));
+      if (!bound && auth.hasPassword(email)) return view(title, form(email, 'That email already has a Lilin account. Open Lilin and sign in.'));
+      if (!bound) {
+        let taken = false;
+        try { taken = (await members()).includes(email); } catch (e) { console.error('[invites]', e.message); return view(title, form(email, 'Couldn’t add you right now. Try again in a minute, or tell whoever sent the link.')); }
+        if (taken) return view(title, form(email, 'That email already has access. Ask whoever sent the link for a password link instead.'));
+      }
+      try {
+        if (!bound) await addMember(email);
+        await auth.store.setPassword(email, password);
+        // "You're signed out everywhere else": Cloudflare's own sign-ins too, as a password change does (server.js).
+        if (reset) await revokeAccess(email).catch((e) => console.warn('[invites] revoke:', e.message));
+      } catch (e) {
+        console.error('[invites]', e.message);
+        return view(title, form(email, e.status === 400 ? e.message : 'Couldn’t add you right now. Try again in a minute, or tell whoever sent the link.'));
+      }
+      inv.usedAt = now;
+      inv.email = email;
+      save();
+      record(req, bound ? 'signin' : 'joined', reset ? 'Reset their Lilin password' : bound ? 'Set a Lilin password' : (inv.note || 'with an invite'), { user: email });
+      const { setCookie } = auth.startSession(req, email);
+      // Straight in: Cloudflare sends them to Lilin's sign-in, which sees this session and lets them through.
+      res.writeHead(303, { Location: '/', 'Set-Cookie': setCookie, 'Cache-Control': 'no-store' });
+      res.end();
+      return true;
     }
     try {
-      if (!bound) await addMember(email);
-      await auth.store.setPassword(email, password);
+      await addMember(email);
     } catch (e) {
       console.error('[invites]', e.message);
-      return view(title, form(email, e.status === 400 ? e.message : 'Couldn’t add you right now. Try again in a minute, or tell whoever sent the link.'));
+      return view('You’re invited to Lilin', form(email, 'Couldn’t add you right now. Try again in a minute, or tell whoever sent the link.'));
     }
     inv.usedAt = now;
     inv.email = email;
     save();
-    record(req, bound ? 'signin' : 'joined', reset ? 'Reset their Lilin password' : bound ? 'Set a Lilin password' : (inv.note || 'with an invite'), { user: email });
-    const { setCookie } = auth.startSession(req, email);
-    // Straight in: Cloudflare sends them to Lilin's sign-in, which sees this session and lets them through.
-    res.writeHead(303, { Location: '/', 'Set-Cookie': setCookie, 'Cache-Control': 'no-store' });
-    res.end();
-    return true;
-  }
-  try {
-    await addMember(email);
-  } catch (e) {
-    console.error('[invites]', e.message);
-    return view('You’re invited to Lilin', form(email, 'Couldn’t add you right now. Try again in a minute, or tell whoever sent the link.'));
-  }
-  inv.usedAt = now;
-  inv.email = email;
-  save();
-  record(req, 'joined', inv.note || 'with an invite', { user: email });
-  return view('Welcome to Lilin', `
+    record(req, 'joined', inv.note || 'with an invite', { user: email });
+    return view('Welcome to Lilin', `
     <h1>You’re in</h1>
     <p class="ok">${esc(tr('{0} can now sign in to Lilin.', email))}</p>
     <p>Taking you there… pick how you want to sign in (with a code sent to this email, or an account that uses it). Next time just open Lilin and sign in the same way.</p>
     <form method="get" action="/"><button type="submit">Open Lilin</button></form>
     <script>setTimeout(() => location.replace('/'), 2500)</script>`);
+  }
 }
 
 // A new person through an open invite, when Lilin signs people in: they pick a username and a password.

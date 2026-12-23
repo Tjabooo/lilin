@@ -9,6 +9,10 @@
 //     (Cf-Access-Jwt-Assertion, signed by the team's Access keys). The email then comes from the
 //     verified token, wherever the connection came from. Recommended when cloudflared runs on
 //     another machine or container.
+//   * Without those two, when Lilin is Access's own sign-in (OIDC_REDIRECT_URIS points at
+//     <team>.cloudflareaccess.com, oidc.js), the team is known from there and the same proof is asked for: the
+//     header counts only next to the token Access itself puts on the request. A path (or a whole site) that
+//     Access bypasses gets no token, and there the header is only something the visitor typed.
 //
 // A request whose identity headers are removed is an ordinary visit from the home network: it gets
 // the shared "Home network" account, never someone's own account or the owner's rights.
@@ -66,10 +70,11 @@ export function matches(rules, address) {
 // ---------- Cloudflare Access JWT ----------
 const b64url = (s) => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
 
-export function createAccessVerifier({ teamDomain, audience, fetchImpl = fetch, now = () => Date.now() }) {
+// anyAudience: accept any of the team's applications (the team is known, this application's tag isn't).
+export function createAccessVerifier({ teamDomain, audience, anyAudience = false, fetchImpl = fetch, now = () => Date.now() }) {
   const team = String(teamDomain || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
   const aud = String(audience || '').trim();
-  if (!team || !aud) return null;
+  if (!team || (!aud && !anyAudience)) return null;
   const issuer = `https://${team}`;
   let keys = new Map();
   let fetchedAt = 0;
@@ -115,7 +120,7 @@ export function createAccessVerifier({ teamDomain, audience, fetchImpl = fetch, 
     if (!ok) return null;
     const seconds = now() / 1000;
     const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-    if (!audiences.includes(aud) || payload.iss !== issuer) return null;
+    if ((aud && !audiences.includes(aud)) || payload.iss !== issuer) return null;
     if (typeof payload.exp !== 'number' || payload.exp < seconds - 30) return null;
     if (typeof payload.nbf === 'number' && payload.nbf > seconds + 30) return null;
     const email = String(payload.email || '').trim().toLowerCase();
@@ -123,26 +128,38 @@ export function createAccessVerifier({ teamDomain, audience, fetchImpl = fetch, 
   };
 }
 
+// "https://team.cloudflareaccess.com/cdn-cgi/access/callback" → "team.cloudflareaccess.com", or ''.
+export function accessTeamOf(redirectUris) {
+  for (const uri of String(redirectUris || '').split(',')) {
+    try { const u = new URL(uri.trim()); if (u.protocol === 'https:' && u.hostname.endsWith('.cloudflareaccess.com')) return u.hostname; } catch { /* not an address */ }
+  }
+  return '';
+}
+
 // ---------- request sanitizing ----------
 export function createTrust({
   trustedProxies = process.env.TRUSTED_PROXIES ?? '127.0.0.1,::1',
   teamDomain = process.env.CF_ACCESS_TEAM_DOMAIN,
   audience = process.env.CF_ACCESS_AUD,
+  oidcRedirectUris = process.env.OIDC_REDIRECT_URIS,
   fetchImpl,
 } = {}) {
   const { rules, invalid } = parseProxies(trustedProxies);
   if (invalid.length) console.warn(`TRUSTED_PROXIES: ignoring ${invalid.join(', ')} (not an IP address or CIDR range)`);
-  const verify = createAccessVerifier({ teamDomain, audience, ...(fetchImpl ? { fetchImpl } : {}) });
+  const configured = createAccessVerifier({ teamDomain, audience, ...(fetchImpl ? { fetchImpl } : {}) });
+  const verify = configured || createAccessVerifier({ teamDomain: accessTeamOf(oidcRedirectUris), anyAudience: true, ...(fetchImpl ? { fetchImpl } : {}) });
 
-  // `open`: the request is for a path the proxy lets through without signing anyone in (the TV gateway under
-  // /c, which Cloudflare Access bypasses). Access adds no identity there, and Cloudflare passes a header the
+  // `open`: the request is for a path the proxy lets through without signing anyone in (the TV gateway and,
+  // through Cloudflare, everything else under /c, which Access bypasses). Access adds no identity there, and Cloudflare passes a header the
   // client typed itself on to the origin, so an identity header on such a request is the visitor's own claim:
   // "I'm the owner", from anyone who knows the owner's email. Only a verified token counts there.
   async function sanitize(req, { open = false } = {}) {
     const fromProxy = matches(rules, req.socket?.remoteAddress);
     if (!fromProxy) for (const h of PROXY_HEADERS) delete req.headers[h];
     if (verify) {
-      const token = req.headers[JWT] || cookie(req.headers.cookie, 'CF_Authorization');
+      // The browser's own copy of the token (its cookie) outlives a sign-out at Cloudflare, so with only the team
+      // known it isn't enough: Access puts the token on the request itself wherever it signs someone in.
+      const token = req.headers[JWT] || (configured && cookie(req.headers.cookie, 'CF_Authorization'));
       const email = token ? await verify(token) : null;
       if (email) req.headers[IDENTITY] = email;
       else delete req.headers[IDENTITY];

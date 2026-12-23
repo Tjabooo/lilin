@@ -69,6 +69,18 @@ export function clientAddress(req) {
   return cleanIp(forwarded || req.socket?.remoteAddress);
 }
 
+// What a rate limit counts as one visitor: an IPv4 address, or an IPv6 /64 (one home or phone has a whole /64 to
+// pick addresses from, so counting single addresses there would count nothing).
+export function addressBucket(address) {
+  const ip = cleanIp(address).toLowerCase();
+  if (net.isIP(ip) !== 6) return ip;
+  const [head, tail] = ip.split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return `${groups.slice(0, 4).map((g) => parseInt(g || '0', 16).toString(16)).join(':')}::/64`;
+}
+
 // Through Cloudflare, or from an address outside the home network.
 export const isRemote = (req) => Boolean(req.headers['cf-ray']) || !isPrivateAddress(clientAddress(req));
 
@@ -233,7 +245,12 @@ export function createLimiter({ now = () => Date.now() } = {}) {
       if (!ip || t - ip.first > 900_000) ip = { fails: 0, first: t, last: t };
       addresses.set(address, { ...ip, fails: ip.fails + 1, last: t });
     },
-    success(email) { accounts.delete(email); },
+    // The right password: the account starts over, and the try counted for it up front is taken back.
+    success(email, address) {
+      accounts.delete(email);
+      const ip = addresses.get(address);
+      if (ip && ip.fails > 0) ip.fails -= 1;
+    },
   };
 }
 
@@ -354,9 +371,26 @@ export function createAuth({
     return Boolean(store.db.prepare('SELECT 1 FROM ended_sessions WHERE id = ? AND expires_at > ?').get(tokenHash(token), now()));
   };
 
+  // Counts a password try before the password is checked: checking takes a moment, and tries sent side by side would
+  // otherwise all get in before the first miss is counted. Returns what takes it back once the password was right.
+  // An address this account is signed in from counts on its own, so strangers' misses can't lock its owner out there.
+  function beginTry(req, key, email) {
+    const address = addressBucket(clientAddress(req));
+    const known = email && store.db.prepare(`SELECT address FROM sessions WHERE email = ? AND expires_at > ?
+      UNION SELECT address FROM tv_sessions WHERE email = ? AND expires_at > ?`).all(email, now(), email, now())
+      .some((r) => r.address && addressBucket(r.address) === address);
+    const account = known ? `${key}|${address}` : key;
+    const wait = limiter.wait(account, address);
+    if (wait) throw httpError(429, `Too many tries. Wait ${Math.ceil(wait / 60_000)} min and try again.`, { retryAfter: Math.ceil(wait / 1000) });
+    limiter.fail(account, address);
+    return () => limiter.success(account, address);
+  }
+
   // Sets req.auth = { via: 'proxy' | 'session' | 'home' | null, remote, email }.
   function identify(req) {
     const remote = isRemote(req);
+    // "home" is what the shared Home network account is called inside (accounts.js): never someone a proxy signed in.
+    if (['home', 'home network'].includes(normalEmail(req.headers[IDENTITY]))) delete req.headers[IDENTITY];
     const proxied = normalEmail(req.headers[IDENTITY]);
     if (proxied && unknownToLilin(proxied)) {
       const moved = sessionFor(sessionCookie(req));
@@ -385,13 +419,11 @@ export function createAuth({
     let e = byEmail ? typed : '';
     if (!byEmail && typed) { try { e = normalEmail(resolveLogin(typed) || ''); } catch { e = ''; } }
     const key = e || typed;
-    const address = clientAddress(req);
-    const wait = limiter.wait(key, address);
-    if (wait) throw httpError(429, `Too many tries. Wait ${Math.ceil(wait / 60_000)} min and try again.`, { retryAfter: Math.ceil(wait / 1000) });
+    const passed = beginTry(req, key, e);
     const login = validEmail(e) ? store.login(e) : null;
     const ok = login ? await verifyPassword(password, login.password) : (await verifyPassword(password, await decoy), false);
-    if (!ok) { limiter.fail(key, address); throw httpError(401, byEmail ? 'That email didn’t work. Lilin uses usernames now: sign in with your username and the same password.' : 'That username and password don’t match.'); }
-    limiter.success(key);
+    if (!ok) throw httpError(401, byEmail ? 'That email didn’t work. Lilin uses usernames now: sign in with your username and the same password.' : 'That username and password don’t match.');
+    passed();
     return startSession(req, e);
   }
 
@@ -476,12 +508,12 @@ export function createAuth({
   async function changePassword(req, current, next) {
     const login = req.auth?.email ? store.login(req.auth.email) : null;
     if (!login && req.auth?.via !== 'session') throw httpError(400, 'Your password is managed where you sign in (Cloudflare or your proxy).');
-    if (!login || !(await verifyPassword(current, login.password))) {
-      limiter.fail(req.auth.email, clientAddress(req));
-      throw httpError(403, 'Your current password isn’t right.');
-    }
+    if (!login) throw httpError(403, 'Your current password isn’t right.');
+    const passed = beginTry(req, normalEmail(req.auth.email), normalEmail(req.auth.email));
+    if (!(await verifyPassword(current, login.password))) throw httpError(403, 'Your current password isn’t right.');
+    passed();
     await store.setPassword(req.auth.email, next); // signs out every session
-    return signIn(req, req.auth.email, next);
+    return startSession(req, req.auth.email);
   }
 
   return {
@@ -508,7 +540,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export function safeNext(next) {
   const n = String(next || '/');
-  return n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\') && !/[\r\n]/.test(n) ? n : '/';
+  // Control characters: browsers drop tabs and line breaks from an address, so "/<tab>/evil.example" is "//evil.example".
+  return n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\') && !/[\u0000-\u001f\u007f]/.test(n) ? n : '/';
 }
 
 // Lilin's wordmark (public/wordmark.svg, drawn LiLiN caps in bone), inlined at the top of the sign-in

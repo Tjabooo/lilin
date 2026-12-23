@@ -124,7 +124,7 @@ export function createOidc({
     if (basic) {
       const raw = Buffer.from(basic[1], 'base64').toString();
       const i = raw.indexOf(':');
-      id = decodeURIComponent(raw.slice(0, i)); secret = decodeURIComponent(raw.slice(i + 1));
+      try { id = decodeURIComponent(raw.slice(0, i)); secret = decodeURIComponent(raw.slice(i + 1)); } catch { return false; }
     }
     return id === clientId && sameSecret(secret || '', clientSecret);
   }
