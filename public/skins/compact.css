@@ -203,6 +203,7 @@
 :root[data-skin="compact"] .tab-dot { width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--velvet); }
 :root[data-skin="compact"] .tab-badge { border-radius: 3px; }
 @media (min-width: 900px) {
+  :root[data-skin="compact"] .tabs { background: none; border: 0; } /* or it covers the header's own line */
   :root[data-skin="compact"] .wordmark { margin-right: var(--s3); }
   :root[data-skin="compact"] .wordmark .wm { height: 21px; }
   :root[data-skin="compact"] .tab { height: 34px; padding: 0 11px; font-size: 14px; border-radius: var(--r-sm); }
