@@ -1,4 +1,21 @@
 [
+  {
+    "id": "2026-12-23-design",
+    "date": "2026-12-23",
+    "title": "Calmer pages",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Pages stop jumping while they load",
+        "text": "Discover and You keep room for what’s still on its way, so nothing moves just as you’re about to tap it."
+      },
+      {
+        "kind": "fix",
+        "title": "Smaller fixes in the design",
+        "text": "“Trending this week” can be read on any poster, page titles under You look like the ones everywhere else on phones, and the player’s buttons are a little bigger there."
+      }
+    ]
+  },
 {
   "id": "2026-12-23-editor",
   "date": "2026-12-23",

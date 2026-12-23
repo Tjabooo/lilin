@@ -32,6 +32,7 @@ import { rateHooks } from './social.js'; // reviews: the Review button beside th
 import { createDocumentaries } from './documentaries.js';
 import { createAnimeHome, animeSections, ANIME_TOP, ANIME_UPCOMING } from './anime-home.js'; // Discover → Anime: AniList-style sections + Genres
 import { createVibes, genreForMood } from './vibes.js'; // vibes: Discover's Moods row and pages
+import { createHeld } from './held.js'; // room for rows that arrive late
 import { createHomeLayout } from './home-layout.js'; // Customize home: hide and move Discover's rows
 import { createHistoryCleanup } from './history-cleanup.js'; // owners: You → Clean up history
 import { createTimePlanUi } from './time-plan-ui.js'; // timeplan: Got 45 minutes?, a show's time to finish, Up next's end time
@@ -2236,17 +2237,51 @@ function mergeHomeRows(rows) {
   return out;
 }
 // Rows that arrive later fill a slot, so nothing above them jumps.
-function rowSlot(promise, signal) {
+// id: the slot keeps the room this row took last time (held.js), so nothing under it moves when it lands.
+const held = createHeld({ user: () => state.me?.id ?? 0, skin: () => document.documentElement.dataset.skin || '' });
+const HELD_FIRST = { 'time-fit': 380, moment: 360, moods: 190, 'popular-lilin': 360 }; // nearly always there: a first visit keeps about this much for them
+function rowSlot(promise, signal, id = null) {
+  const name = id && `${disc.type}/${id}`, px = name ? held.get(name) : 0;
   const slot = h('div', { class: 'row-slot' });
-  promise.then((el) => { if (signal.aborted || !slot.isConnected) return; slot.replaceWith(el || ''); }).catch(() => slot.remove());
+  const room = px > 0 ? px : px !== 0 && HELD_FIRST[id]; // the usual size too when it was measured at another width
+  if (room || px === -1) {
+    slot.classList.add('is-held');
+    if (room) slot.style.height = `${room}px`;
+    slot.append(h('div', { class: 'skel skel-line shelf-skel-head' }), skeletonPosters(8));
+  }
+  promise.then((el) => {
+    if (signal.aborted || !slot.isConnected) return;
+    const nodes = el instanceof DocumentFragment ? [...el.childNodes] : el ? [el] : [];
+    slot.replaceWith(...nodes);
+    if (name) measureRow(name, nodes, signal);
+  }).catch(() => slot.remove());
   return slot;
 }
+// Measured together, once the rows have settled (the designs add to their headings after they land).
+const rowSizes = { wait: [], timer: 0 };
+function measureRow(name, nodes, signal) {
+  rowSizes.wait.push({ name, nodes, signal });
+  clearTimeout(rowSizes.timer);
+  rowSizes.timer = setTimeout(() => {
+    const out = {};
+    for (const { name, nodes, signal } of rowSizes.wait.splice(0)) {
+      if (signal.aborted) continue;
+      const first = nodes[0], last = nodes.at(-1);
+      if (!first) { out[name] = 0; continue; }
+      if (!first.isConnected || !first.getClientRects().length) continue; // another tab is open: next time
+      const next = last.nextElementSibling, box = last.getBoundingClientRect();
+      const end = next?.getClientRects().length ? next.getBoundingClientRect().top : box.bottom + (parseFloat(getComputedStyle(last).marginBottom) || 0);
+      out[name] = end - first.getBoundingClientRect().top + (parseFloat(getComputedStyle(first).marginTop) || 0);
+    }
+    if (Object.keys(out).length) held.set(out);
+  }, 1200);
+}
+const skeletonPosters = (n) => h('ul', { class: 'shelf-items', 'aria-hidden': 'true' }, Array.from({ length: n }, () => h('li', { class: 'skeleton' }, h('div', { class: 'poster' }), h('div', { class: 'bar' }))));
 // Shaped like what's coming: the billboard, then rows of posters.
 function homeSkeleton() {
-  const posters = (n) => h('ul', { class: 'shelf-items', 'aria-hidden': 'true' }, Array.from({ length: n }, () => h('li', { class: 'skeleton' }, h('div', { class: 'poster' }), h('div', { class: 'bar' }))));
   return h('div', { class: 'home-skeleton', 'aria-busy': 'true', 'aria-label': T('Loading…') },
     h('div', { class: 'billboard skel-billboard' }, h('div', { class: 'bb-copy' }, h('div', { class: 'skel skel-line wide' }), h('div', { class: 'skel skel-line' }), h('div', { class: 'skel skel-btn' }))),
-    ...[0, 1].map(() => h('div', { class: 'shelf' }, h('div', { class: 'skel skel-line shelf-skel-head' }), posters(8))));
+    ...[0, 1].map(() => h('div', { class: 'shelf' }, h('div', { class: 'skel skel-line shelf-skel-head' }), skeletonPosters(8))));
 }
 
 // Paged grid for a genre or a "See all" list, with a Load more button.
@@ -2360,7 +2395,8 @@ async function renderDiscover() {
     const data = await cachedApi(`/api/discover/home?type=${disc.type}`, signal);
     const ranked = anime ? await Promise.race([tabMoods, new Promise((r) => setTimeout(r, 800))]) : null; // never holds the page long
     // Popular on Lilin arrives separately (it's quick, but shouldn't hold up TMDB's rows).
-    const popularSlot = h('div', { class: 'popular-slot' });
+    let popularReady; // asked for once the page is up
+    const popularSlot = rowSlot(new Promise((ok) => { popularReady = ok; }), signal, 'popular-lilin');
     const rawRows = disc.type === 'all' ? mergeHomeRows(data.rows) : tasteOrder(data.rows, ranked?.moods);
     const rows = disc.type === 'anime' ? [] : rawRows.map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
     const [trending, ...rest] = rows;
@@ -2381,18 +2417,18 @@ async function renderDiscover() {
       : [{ id: tmdbIds[0], title: rawRows[0]?.title, el: trending }, lilinBlock,
         ...rest.map((el, i) => ({ id: tmdbIds[i + 1], title: rawRows[i + 1].title, el }))];
     const moodsBlock = ani
-      ? { id: 'moods', title: T('Genres'), el: rowSlot(Promise.resolve(tabMoods).then((m) => animeHome.genreBlock(animeSections(data.rows, m?.moods).genres)), signal) }
-      : { id: 'moods', title: T('Moods'), el: rowSlot(moods, signal) };
+      ? { id: 'moods', title: T('Genres'), el: rowSlot(Promise.resolve(tabMoods).then((m) => animeHome.genreBlock(animeSections(data.rows, m?.moods).genres)), signal, 'moods') }
+      : { id: 'moods', title: T('Moods'), el: rowSlot(moods, signal, 'moods') };
     const blocks = [
       { id: 'continue', title: T('Continue watching'), el: continueRow() },
       { id: 'queue', title: T('Your queue'), el: playQueue.homeRow() }, // queue: only while something is queued
       { id: 'my-list', title: T('My list'), el: savedRow() }, // My list: right under Continue watching
-      disc.type !== 'movie' && sharesSocial() && { id: 'with-friends', title: T('Watching with friends'), el: rowSlot(pactsUI.homeRow(signal, disc.type), signal) }, // together: pacts, then friends part-way through what you watch
-      { id: 'new-episodes', title: T('New episodes'), el: rowSlot(newEpisodesRow(signal), signal) },
-      { id: 'time-fit', title: T('Got some time?'), el: rowSlot(timePlanUi.row(disc.type, signal), signal) }, // timeplan: what fits in the time you have
-      { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal) },
-      { id: 'because', title: T('Because you watched …'), el: rowSlot(fy.then((x) => x?.because || null), signal) },
-      moment && { id: 'moment', title: T('Holidays and time of day'), el: rowSlot(moment, signal) },
+      disc.type !== 'movie' && sharesSocial() && { id: 'with-friends', title: T('Watching with friends'), el: rowSlot(pactsUI.homeRow(signal, disc.type), signal, 'with-friends') }, // together: pacts, then friends part-way through what you watch
+      { id: 'new-episodes', title: T('New episodes'), el: rowSlot(newEpisodesRow(signal), signal, 'new-episodes') },
+      { id: 'time-fit', title: T('Got some time?'), el: rowSlot(timePlanUi.row(disc.type, signal), signal, 'time-fit') }, // timeplan: what fits in the time you have
+      { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal, 'for-you') },
+      { id: 'because', title: T('Because you watched …'), el: rowSlot(fy.then((x) => x?.because || null), signal, 'because') },
+      moment && { id: 'moment', title: T('Holidays and time of day'), el: rowSlot(moment, signal, 'moment') },
       moodsBlock,
       ...listBlocks,
     ].filter((b) => b && b.id);
@@ -2402,7 +2438,7 @@ async function renderDiscover() {
       ...homeLayout.apply(disc.type, blocks),
       h('div', { class: 'hl-foot' }, h('button', { type: 'button', class: 'chip hl-open', onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'), h('span', {}, T('Customize home')))),
     ].filter(Boolean));
-    if (popularSlot.isConnected) social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => { if (shelf && !signal.aborted) popularSlot.replaceWith(shelf); });
+    if (popularSlot.isConnected) social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => popularReady(shelf || null), () => popularReady(null));
   } catch (err) {
     if (err.name !== 'AbortError') content.replaceChildren(notice(T('Couldn’t load Discover'), err.message, renderDiscover));
   }
@@ -11577,15 +11613,17 @@ function friendsInvite() {
 
 // What the list's lines and For you need: your profile's numbers, friends, moments, your ideas. Fetched when You
 // opens (again after half a minute); live updates refresh them on their own.
-const youView = { asked: 0 };
+const youView = { asked: 0, loading: false };
 function loadYouData() {
   if (Date.now() - youView.asked < 30000) return;
   youView.asked = Date.now();
   const jobs = [profiles.mine().catch(() => null)];
   if (sharesSocial() && !friendsUI.summary().loaded) jobs.push(friendsUI.load());
   if (!momentsUI.summary().loaded) jobs.push(momentsUI.load());
+  if (!pactsUI.loaded()) jobs.push(pactsUI.load()); // together: asks wait here too
   if (!state.me.isOwner && !ideasView.loaded) jobs.push(loadIdeas());
-  Promise.allSettled(jobs).then(() => { updateYouDot(); if (state.view === 'you') renderSettingsWhenStill(); });
+  youView.loading = true;
+  Promise.allSettled(jobs).then(() => { youView.loading = false; updateYouDot(); if (state.view === 'you') renderSettingsWhenStill(); });
 }
 // The tab's dot, from anywhere: Lilin opening, a live update, an answer in the friend popup.
 async function loadForYou() {
@@ -11619,7 +11657,8 @@ function updateYouDot() { if (state.me) setYouDot(forYouCount()); }
 function youIdentity({ numbers = false } = {}) {
   const me = state.me;
   const d = profiles.mineNow();
-  const stats = numbers && d?.stats && h('div', { class: 'you-id-actions you-own' }, profiles.numbers(d));
+  const coming = numbers && !d && youView.loading; // your numbers are on their way: their place is kept, empty
+  const stats = numbers && (d?.stats || coming) && h('div', { class: `you-id-actions you-own${coming ? ' is-coming' : ''}` }, profiles.numbers(d || { stats: {} }));
   if (!me.email) {
     return h('div', { class: 'you-id' }, people.face(me, { size: 56 }),
       h('div', { class: 'you-id-text' }, h('strong', { class: 'you-id-name' }, T('Home network')),
@@ -11630,8 +11669,9 @@ function youIdentity({ numbers = false } = {}) {
     people.face(me, { size: 56 }),
     h('div', { class: 'you-id-text' },
       h('strong', { class: 'you-id-name' }, me.name),
-      h('span', { class: 'you-id-text set-hint' }, d?.person?.handle && h('span', {}, `@${d.person.handle}`),
+      h('span', { class: 'you-id-text set-hint' }, d?.person?.handle ? h('span', {}, `@${d.person.handle}`) : coming && h('span', { class: 'is-coming' }, `@${me.name}`),
         sharesSocial() && vis && h('span', { class: 'pf-vis' }, icon(d.visibility === 'public' ? 'globe' : 'lock'), T('Visible to: {0}', vis)),
+        sharesSocial() && coming && h('span', { class: 'pf-vis is-coming' }, icon('lock'), T('Visible to: {0}', T('Friends'))),
         state.me.restricted && h('span', { class: 'pf-vis' }, icon('lock'), T('Private: only you can see it')), // friends: Restrict
         me.isOwner && h('span', { class: 'tag' }, T('Owner')), !me.canDownload && h('span', { class: 'tag' }, T('Can’t download')))),
     // friends: Restrict. Their page is only for them: nothing "public" about it.
@@ -11659,7 +11699,11 @@ function renderForYou() {
   const box = $('#you-foryou');
   const cards = forYouCards();
   box.replaceChildren(...[cards].filter(Boolean));
-  box.hidden = !cards;
+  // While they load: the room they took last time (held.js), so the list under them stays put.
+  const room = youView.loading ? held.get('you/waiting') : 0;
+  box.style.minHeight = room > 0 ? `${room}px` : '';
+  box.hidden = !cards && !(room > 0);
+  if (!youView.loading && box.parentElement.getClientRects().length) held.set({ 'you/waiting': cards ? box.offsetHeight : 0 });
 }
 function setYouDot(n) {
   for (const dot of document.querySelectorAll('.tab[data-view="you"] .tab-dot, #me-btn .tab-dot')) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : n ? String(n) : ''; }

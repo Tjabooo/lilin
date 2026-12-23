@@ -1,4 +1,17 @@
 {
+  "2026-12-23-design": {
+    "title": "Lugnare sidor",
+    "items": {
+      "Pages stop jumping while they load": {
+        "title": "Sidor hoppar inte när de laddas",
+        "text": "Upptäck och Du sparar plats åt det som är på väg, så inget flyttar sig precis när du ska trycka."
+      },
+      "Smaller fixes in the design": {
+        "title": "Mindre fixar i utseendet",
+        "text": "”Populärt den här veckan” går att läsa på alla bilder, rubrikerna under Du ser ut som på andra ställen i mobilen, och spelarens knappar är lite större där."
+      }
+    }
+  },
   "2026-12-23-editor": {
     "title": "Redigerare",
     "items": {

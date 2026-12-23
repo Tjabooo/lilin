@@ -49,3 +49,5 @@
   :root :is(summary.row-title, #privacy-hide-search) { padding-block: 10px; margin-block: -10px; }
   :root :is(.taste-tune, .friend-link, .friend-open, .md-links a) { min-height: var(--tap); }
 }
+/* Watch together in the player's row: a small pill, a full-size area */
+@media (pointer: coarse) { .pc-row .watch-start::before { content: ""; position: absolute; inset: 50% -4px auto; height: var(--tap); transform: translateY(-50%); } }
