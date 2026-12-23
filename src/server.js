@@ -7388,7 +7388,7 @@ async function handleApi(req, res, url) {
           return sendJson(res, 200, { people });
         }
         if ((m = p.match(/^\/api\/books\/cover\/(\d{1,9})$/))) return books.cover(res, Number(m[1]));
-        if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, await books.details(user, Number(m[1])));
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, await books.details(user, Number(m[1]), { reading: Boolean(req.headers['x-lilin-reading']) }));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/search$/))) return sendJson(res, 200, await books.search(user, Number(m[1]), sp.get('q')));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/bookmarks$/))) return sendJson(res, 200, { bookmarks: books.bookmarks(user, Number(m[1])) });
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/chapter\/(\d{1,5})$/))) return sendJson(res, 200, await books.chapter(user, Number(m[1]), Number(m[2])));
