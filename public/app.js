@@ -16045,8 +16045,8 @@ async function setView(target, { address = true } = {}) {
   if (view === 'editor') await editorUI.load();
   if (view === 'live') await Promise.all([liveView.load(true), loadParties()]);
   if (view === 'notes') await notesView.load();
-  if (view === 'you') await loadLibrary();
-  if (state.route === id) { if (view === 'you') renderSettingsWhenStill(); else renderView(); }
+  const news = view !== 'you' || await loadLibrary();
+  if (state.route === id) { if (view !== 'you') renderView(); else if (news) renderSettingsWhenStill(); } // You: only when the library changed, the page is drawn already
   schedulePoll();
 }
 $('#home-link').addEventListener('click', async (e) => {
