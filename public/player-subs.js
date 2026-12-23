@@ -24,6 +24,14 @@ export function widenCue(node) {
   }
 }
 
+// A list that scrolls fades at its bottom edge while more of it waits below (the languages): it often ended on a whole row.
+export function moreBelow(el) {
+  const look = () => el.classList.toggle('more-below', el.scrollHeight - el.scrollTop - el.clientHeight > 6);
+  el.addEventListener('scroll', look, { passive: true });
+  new ResizeObserver(look).observe(el); // also the moment the menu opens
+  return el;
+}
+
 // layer: .player-subs with its .subs-top and .subs-bottom.
 export function drawCues(h, layer, cues) {
   const [top, bottom] = layer.children;

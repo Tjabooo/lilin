@@ -73,6 +73,7 @@
 .player .chat-line.mine .chat-meta :is(strong, time) { opacity: 1; }
 /* a phone shows fewer languages at once, so the timing rows under the look peek out and say there's more below */
 @media (max-width: 520px) { .player .cc-langs { max-height: 26dvh; } }
+.cc-langs.more-below { -webkit-mask-image: linear-gradient(to top, transparent, #000 64px); mask-image: linear-gradient(to top, transparent, #000 64px); } /* more languages below */
 @media (pointer: coarse) {
   .player :is(.cc-item, .cc-choices button, .cc-nudge-buttons button, .crd-back) { min-height: var(--tap, 44px); }
   .player .reaction-btn { max-width: 44px; min-height: var(--tap, 44px); aspect-ratio: auto; }

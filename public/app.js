@@ -22,7 +22,7 @@ import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drive
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
 import { subLook, createNightAudio,
   SLEEP_MINUTES, sleepTimer, sleepSecondsLeft, sleepFade, sleepLabel } from './player-comfort.js';
-import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, LOOK_KEYS } from './player-subs.js';
+import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, moreBelow, LOOK_KEYS } from './player-subs.js';
 import { comingUp, watchStatus, listLine, todayIso } from './watchlist.js';
 import { createRightNow } from './right-now.js';
 import { travelTitle, sizeWords, stateWords, travelSummary, travelOrder, timeLeft } from './travel.js';
@@ -7728,13 +7728,13 @@ document.addEventListener('click', (e) => { if (!ccMenu.hidden && !ccMenu.contai
 function renderCcMenu(f, session, message) {
   const items = [{ code: null, name: T('Off') }, ...ccLangs];
   // Two halves: the languages scroll on the left, the look and timing of the chosen one sit on the right.
-  const langs = h('div', { class: 'cc-langs' },
+  const langs = moreBelow(h('div', { class: 'cc-langs' },
     h('p', { class: 'cc-col-title' }, T('Language')),
     ...items.map((l) => h('button', {
       role: 'menuitemradio', class: 'cc-item', 'aria-checked': String(ccActive === l.code),
       onclick: () => pickPlayerSub(f, session, l),
     }, l.name)),
-    ...(message ? [h('p', { class: 'cc-message' }, message)] : []));
+    ...(message ? [h('p', { class: 'cc-message' }, message)] : [])));
   const settings = h('div', { class: 'cc-settings' },
     h('p', { class: 'cc-col-title' }, T('Subtitle settings')),
     ...(ccActive
@@ -9111,7 +9111,7 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
   enterRoom: async (room) => { await openPlayer({ ...room.media, key: room.media.id, done: true }, { watchRoom: room }); setWatchPanel(true); } });
 // friends: Moments (moments.js): player scissors button (next to the cog) → Clip a moment, and Settings → Moments.
 // read: manga, manhwa and manhua (manga.js). The series sheet and the reader are overlays, so Back closes them.
-const mangaUI = createManga({ h, emptyPage, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const mangaUI = createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
   headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.

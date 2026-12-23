@@ -4,7 +4,7 @@
 // A new import here also goes into KEPT_FILES in sw.js, or the page is missing it on a plane (tests/keep.test.mjs checks).
 import { T, lang, locale, translatePage } from './i18n.js';
 import { subLook } from './player-comfort.js';
-import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, LOOK_KEYS } from './player-subs.js';
+import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, moreBelow, LOOK_KEYS } from './player-subs.js';
 import { offsetCues } from './watch-sync.js';
 import { createHoldSpeed, createSeekMap } from './player-qol.js';
 import { createPictureZoom, zoomLabel } from './player-zoom.js';
@@ -469,9 +469,9 @@ function subsMenu() {
   const c = cur, pick = (code, name) => h('button', { type: 'button', role: 'menuitemradio', class: 'cc-item', 'aria-checked': String(c.sub === code), onclick: () => { pickSub(code); subsMenu(); } }, name);
   const note = (text) => h('p', { class: 'cc-message' }, text);
   showMenu('cc-split', backRow(), h('div', { class: 'cc-cols' },
-    h('div', { class: 'cc-langs' }, h('p', { class: 'cc-col-title' }, T('Language')), pick('', T('Off')),
+    moreBelow(h('div', { class: 'cc-langs' }, h('p', { class: 'cc-col-title' }, T('Language')), pick('', T('Off')),
       (c.entry.subs || []).filter((s) => c.tracks.has(s.lang)).map((s) => pick(s.lang, s.label || s.lang)),
-      !c.tracks.size && note(T('No subtitles were saved with this copy.'))),
+      !c.tracks.size && note(T('No subtitles were saved with this copy.')))),
     h('div', { class: 'cc-settings' }, h('p', { class: 'cc-col-title' }, T('Subtitle settings')),
       c.sub ? [...lookRows(h, look, setLook), h('div', { class: 'cc-divider', role: 'separator' }), offsetRow(h, c.shift, nudge)]
         : note(T('Pick a language to change the size, style and timing.')))));
