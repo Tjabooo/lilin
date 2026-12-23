@@ -80,6 +80,8 @@ export default {
   "Activity and rooms": "Aktivitet och rum",
   "Live watching and reading": "Tittar och läser just nu",
   "Activity on title pages": "Aktivitet på titelsidor",
+  "Who sees your name on your reviews, likes and reading progress: on the pages of films, shows and comics, and in Popular. Books only ever show it to friends. Your profile has its own setting above.": "Vem som ser ditt namn på dina recensioner, gillningar och läsframsteg: på sidorna för filmer, serier och manga, och i Populärt. Böcker visar det bara för vänner. Din profil har en egen inställning ovanför.",
+  "Nobody": "Ingen",
   "Show your reviews, likes and reading progress on title pages and in Popular. Profile sharing and shared highlights have their own controls.": "Visa dina recensioner, gillningar och läsframsteg på titelsidor och i Populärt. Profilen och delade markeringar har egna inställningar.",
   "List new Watch Together rooms": "Lista nya Titta tillsammans-rum",
   "Friends can find rooms you start. With this off, share the room link or invite people. You can change this for each room.": "Vänner kan hitta rum du startar. När detta är av kan du dela rumslänken eller bjuda in personer. Du kan ändra det för varje rum.",

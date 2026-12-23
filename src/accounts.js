@@ -409,9 +409,12 @@ export function restrictedIds() {
   return new Set(db.prepare('SELECT id, email FROM users WHERE restricted = 1').all().filter((r) => !admins.includes(r.email)).map((r) => r.id));
 }
 
-// Shared title pages and Popular shelves can show names and faces beside activity.
-export function privateTitleActivityIds() {
-  return new Set(db.prepare("SELECT id FROM users WHERE json_extract(settings, '$.shareTitleActivity') = 0").all().map((r) => r.id));
+// Shared title pages and Popular shelves can show names and faces beside activity. Everyone (true, the default), only
+// friends ('friends') or nobody (false): who stays unnamed there for this viewer. friendIds: the viewer's friends.
+export function privateTitleActivityIds(viewerId = null, friendIds = []) {
+  const seen = new Set([viewerId, ...friendIds]);
+  return new Set(db.prepare("SELECT id, json_extract(settings, '$.shareTitleActivity') AS v FROM users WHERE json_extract(settings, '$.shareTitleActivity') IN (0, 'friends')").all()
+    .filter((r) => r.v !== 'friends' || !seen.has(r.id)).map((r) => r.id));
 }
 
 // The server's owner (first of ADMIN_EMAILS): files added outside Lilin go in their library.
@@ -481,6 +484,7 @@ export function updateMe(user, patch) {
   for (const key of ['shareLiveActivity', 'shareTitleActivity', 'listWatchRooms']) {
     if (typeof patch[key] === 'boolean') s[key] = patch[key];
   }
+  if (patch.shareTitleActivity === 'friends') s.shareTitleActivity = 'friends';
   if ('pushPact' in patch) s.pushPact = Boolean(patch.pushPact); // together: watch-along pacts
   // House (owners): their own tool order, the tools they tucked under "More tools", and when they last pressed
   // "Caught up" on the hub's "Since you looked" card. Synced so a phone and a computer agree.

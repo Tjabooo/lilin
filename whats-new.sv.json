@@ -10,6 +10,10 @@
         "title": "Hitta vänner med @användarnamn",
         "text": "Att söka på någons @användarnamn hittar dem nu, inte bara namnet. Vänförfrågningar syns också på fliken Vänner."
       },
+      "Title pages for friends only": {
+        "title": "Titelsidor bara för vänner",
+        "text": "Under Du → Integritet kan Aktivitet på titelsidor nu vara Alla, Vänner eller Ingen. Det bestämmer vem som ser ditt namn på dina gillningar, recensioner och läsframsteg. Ditt nuvarande val gäller tills du ändrar det."
+      },
       "A kinder start for new people": {
         "title": "En snällare start för nya",
         "text": "Tomma sidor säger vad de är till för och vad du kan göra, läsarna visar hur man bläddrar första gången, och registreringen behåller det du skrev om något behöver rättas."
@@ -38,7 +42,7 @@
       },
       "Your look and your picture are easier to change": {
         "title": "Enklare att byta utseende och bild",
-        "text": "Under Du → Språk och utseende kommer de sex designerna först, precis ovanför färgerna. I Redigera profil kan du lägga till, byta eller ta bort din bild, och den sparas direkt."
+        "text": "Under Du → Språk och utseende kommer de sex designerna först, precis ovanför färgerna. I Redigera profil kan du lägga till, byta eller ta bort din bild, och den sparas direkt. I mobilen är Nyheter ett AT-fält i stället för en tom cirkel."
       },
       "Smaller fixes in the design": {
         "title": "Mindre fixar i utseendet",
