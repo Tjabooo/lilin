@@ -1,5 +1,32 @@
 [
   {
+    "id": "2026-12-23-first-visit",
+    "date": "2026-12-23",
+    "title": "Finding your way",
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Search leads to books and comics too",
+        "text": "Whatever tab you search from, one tap takes what you typed on to Books or Comics."
+      },
+      {
+        "kind": "improved",
+        "title": "Find friends by @username",
+        "text": "Searching for someone’s @username finds them now, not just their name. Friend requests also show in the Friends tab."
+      },
+      {
+        "kind": "improved",
+        "title": "A kinder start for new people",
+        "text": "Empty pages say what they’re for and what to do next, the readers show how to turn pages the first time, and sign-up keeps what you typed if something needs fixing."
+      },
+      {
+        "kind": "fix",
+        "title": "Smaller fixes for getting around",
+        "text": "Back closes search and returns from See all, moods and genres instead of leaving Lilin. A comic closed while it was loading stays closed, a book’s brightness slider goes the right way, and a book being fetched says when it’s ready."
+      }
+    ]
+  },
+  {
     "id": "2026-12-23-activity",
     "date": "2026-12-23",
     "title": "Activity",
