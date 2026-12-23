@@ -1,5 +1,6 @@
 // Lilin web client. Plain ES modules, no build step.
 import { T, lang, langTag, locale, LANGUAGES, saveLanguage, translatePage } from './i18n.js';
+import { scrollMode } from './motion.js';
 import { WatchSession, offsetCues } from './watch-sync.js';
 import { createLiveView, channelName, clock as liveClock, programmeLine } from './live.js';
 import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
@@ -20,7 +21,7 @@ import { createPulse } from './pulse.js'; // pulse: the Pulse page and the drive
 import { playPartial, loadHls, fmtEta as fmtWait } from './player-partial.js';
 import { subLook, createNightAudio,
   SLEEP_MINUTES, sleepTimer, sleepSecondsLeft, sleepFade, sleepLabel } from './player-comfort.js';
-import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, LOOK_KEYS } from './player-subs.js';
+import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, moreBelow, LOOK_KEYS } from './player-subs.js';
 import { comingUp, watchStatus, listLine, todayIso } from './watchlist.js';
 import { createRightNow } from './right-now.js';
 import { travelTitle, sizeWords, stateWords, travelSummary, travelOrder, timeLeft } from './travel.js';
@@ -58,7 +59,7 @@ import { createThemeMusic, themeUrl } from './theme-music.js'; // theme: theme m
 import { ROUTES, allowedRoute, tabsFor, pagesOf, resolve, linkRoute, startRoute } from './routes.js'; // the shell: tabs, addresses, Back
 import { createMedialog, targetOf as medialogTarget, logo as medialogLogo } from './medialog.js'; // medialog: a connected Medialog account
 import { createFinishCard } from './finish-card.js'; // finish: a show's own Wrapped when you finish it
-import { createSearch } from './search.js'; // search: titles + Go to (places.js)
+import { createSearch, titleHas } from './search.js'; // search: titles + Go to (places.js)
 import { createQuoteLines } from './quote-search.js'; // lines: quote search in the search layer
 import { titleModel } from './title-model.js'; // the one title page: its state, gold button, chips and ⋯ menu
 import { createCreditsCard } from './credits-card.js'; // the credits card: picture in the corner, song + Up next
@@ -621,15 +622,16 @@ function applyTheme(theme) {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.style.colorScheme = light ? 'light' : 'dark';
   root.dataset.scheme = light ? 'light' : 'dark';
+  const favicon = themeIcon(c.accent, onAccent);
+  // Stored before phase.js swaps its colours in, which updates this copy: the first paint and the offline pages read it.
+  try { localStorage.setItem('lilin:theme', JSON.stringify({ vars, scheme: light ? 'light' : 'dark', icon: favicon })); } catch { /* blocked */ }
   // PHASE LOCK has its own version of each preset (phase.js): swapped in here at once. Left to its observer, any layout read in
   // between made every accent-coloured word fade from Lilin's red to the preset's colour on each status refresh.
   window.phThemeMap?.();
   pageThemeColor = getThemeBg() || c.bg;
   if (!current) setTheme(pageThemeColor);
-  const favicon = themeIcon(c.accent, onAccent);
   const link = document.getElementById('favicon');
   if (link && link.getAttribute('href') !== favicon) link.setAttribute('href', favicon);
-  try { localStorage.setItem('lilin:theme', JSON.stringify({ vars, scheme: light ? 'light' : 'dark', icon: favicon })); } catch { /* blocked */ }
 }
 
 // ---------- shared UI bits ----------
@@ -1515,28 +1517,29 @@ function titleCard(t) {
     h('div', { class: 'poster', style: tone ? `--tone:${tone}` : null },
       art
         ? toneArt(art, tone)
-        : h('div', { class: 'poster-fallback' }, t.title),
+        : h('div', { class: 'poster-fallback' }, h('span', {}, t.title)),
       ownershipBadge(t),
       dubMark(t),
       t.fresh && h('span', { class: 'new-badge' }, freshTag(t.fresh)),
       svt && h('span', { class: 'svt-mark' }, 'SVT Play')),
     h('div', { class: 'name' }, t.title),
     // Narrow grid cards drop the Film/Series word (style.css) so the rating always fits.
-    t.fresh ? h('div', { class: 'sub' }, freshLine(t.fresh),
-      t.rating ? h('span', { class: 'star', 'aria-label': T('Rated {0} out of 10', fmtRating(t.rating)) }, ` · ★ ${fmtRating(t.rating)}`) : null)
-    : h('div', { class: 'sub' }, t.year ? String(t.year) : '',
-      h('span', { class: t.year ? 'kind' : null }, `${t.year ? ' · ' : ''}${isSeries(t) ? T('Series') : T('Film')}`),
-      t.rating ? h('span', { class: 'star', 'aria-label': T('Rated {0} out of 10', fmtRating(t.rating)) }, ` · ★ ${fmtRating(t.rating)}`) : null));
+    h('div', { class: `sub${t.fresh ? ' is-fresh' : ''}` }, subParts([
+      ...(t.fresh ? freshParts(t.fresh) : [t.year ? String(t.year) : null, h('span', { class: t.year ? 'kind' : null }, isSeries(t) ? T('Series') : T('Film'))]),
+      t.rating && h('span', { class: 'star', 'aria-label': T('Rated {0} out of 10', fmtRating(t.rating)) }, `★ ${fmtRating(t.rating)}`)])));
   button._title = t; // peek.js: the preview on hover or long press
   return h('li', {}, button);
 }
+// A caption in parts, "1998 · Series · ★ 7.3". Each part carries the dot before it, and a dot that ends up first on a
+// line is clipped away (style.css .part), so a caption that wraps never starts or ends a line with one.
+const subParts = (parts) => parts.filter(Boolean).map((part, i) => h('span', { class: 'part' }, i ? h('i', { class: 'part-dot' }, ' · ') : null, part));
 // New episodes this week (src/new-episodes.js): what just came out. The tag: New season / New series for a month,
 // New episode for a week; the line under the card: "S3 · E5 · 2 days ago".
 const freshTag = (f) => (f.kind === 'series' ? T('New series') : f.kind === 'season' ? T('New season') : T('New episode'));
-function freshLine(f) {
+function freshParts(f) {
   const days = Math.round((Date.parse(`${isoToday()}T00:00:00Z`) - Date.parse(`${f.date}T00:00:00Z`)) / 86400000);
   const when = days <= 0 ? T('today') : days === 1 ? T('yesterday') : T('{0} days ago', days);
-  return `S${f.season} · E${f.episode} · ${when}`;
+  return [`S${f.season} · E${f.episode}`, when];
 }
 // An episode that aired in the last week gets a New tag in the season list.
 const freshEpisode = (airDate) => /^\d{4}-\d{2}-\d{2}$/.test(airDate || '') && airDate <= isoToday()
@@ -1667,9 +1670,17 @@ function discoverControls() {
   // Customize home (home-layout.js): on the home of every tab but Documentaries
   const custom = disc.type !== 'docs' && !instantPage() && !disc.list && !disc.genre && h('button', { type: 'button', class: 'chip hl-chip',
     title: T('Customize home'), 'aria-label': T('Customize home'), onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'));
-  return h('div', { class: 'discover-controls' },
-    h('div', { class: 'dc-line' }, instantPage() ? segmented(TYPE_LABELS.slice(0, 3), allOnInstant(disc.type), (type) => pick({ type }), T('Show'))
-      : segmented(disc.list?.key === 'for-you' ? TYPE_LABELS.filter(([t]) => t !== 'docs') : TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant, custom),
+  const line = h('div', { class: 'dc-line' }, instantPage() ? segmented(TYPE_LABELS.slice(0, 3), allOnInstant(disc.type), (type) => pick({ type }), T('Show'))
+      : segmented(disc.list?.key === 'for-you' ? TYPE_LABELS.filter(([t]) => t !== 'docs') : TYPE_LABELS, disc.type, (type) => pick({ type }), T('Show')), disc.type !== 'docs' && !instantPage() && toggle, instant, custom);
+  // Phones: the row slides sideways, and it's drawn anew on every tab. The picked tab (Documentaries, or "Comedy ✕") is
+  // brought into view before the first paint, so it's always clear where you are.
+  new ResizeObserver((entries, watcher) => {
+    if (!line.clientWidth) return;
+    watcher.disconnect();
+    const on = line.querySelector('.genres-toggle[aria-pressed="true"]') || line.querySelector('[aria-pressed="true"]');
+    if (on) line.scrollLeft += Math.max(0, on.getBoundingClientRect().right + 40 - line.getBoundingClientRect().right);
+  }).observe(line);
+  return h('div', { class: 'discover-controls' }, line,
     disc.type !== 'docs' && !disc.genre && !instantPage() && chips);
 }
 const instantPage = () => state.route === 'discover/instant';
@@ -2100,7 +2111,9 @@ async function newEpisodesRow(signal) {
   const cards = items.map(({ s, e }) => {
     const li = titleCard({ type: 'tv', id: s.tmdbId, title: s.title, year: s.year, poster: s.poster, backdrop: s.backdrop, overview: s.overview });
     li.querySelector('.poster').append(h('span', { class: 'new-badge' }, T('New episodes')));
-    li.querySelector('.sub').textContent = freshLine(e);
+    const sub = li.querySelector('.sub');
+    sub.classList.add('is-fresh');
+    sub.replaceChildren(...subParts(freshParts(e)));
     return li;
   });
   return carousel(T('New episodes'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('New episodes') }, cards), null, 'home-shelf');
@@ -3474,7 +3487,8 @@ function titleContext(ref) {
 }
 // A title page follows along from any tab (renderLibrary and patchUnifiedLibrary call this).
 function updateOpenTitle() {
-  if (!titleView.ref || !$('#sheet').classList.contains('open')) return;
+  // sheetsOpen, not the open class: that one comes a frame later, and a release date answered from the cache was missed
+  if (!titleView.ref || !sheetsOpen.has($('#sheet'))) return;
   const c = titleContext(titleView.ref), drawn = titleView.drawn;
   if (c.key === titleView.key || sheetBusy()) return;
   // Only a chip or a ⋯ line came or went (Shuffle's answer, on every sitcom): the buttons, not the whole page again.
@@ -4592,24 +4606,46 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- sheets ----------
 const sheetHideTimers = new Map();
+const sheetsOpen = new Set(); // #sheet and #picker while they show (style.css html.sheet-lock)
+// Tab goes round inside an open sheet instead of walking out into the page behind it.
+function keepTabInside(sheet, e) {
+  if (e.key !== 'Tab' || e.defaultPrevented || !sheetsOpen.has(sheet)) return;
+  const list = [...sheet.querySelectorAll('a[href], button, input, select, textarea, summary, iframe, [tabindex]')]
+    .filter((el) => el.tabIndex >= 0 && !el.disabled && (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length));
+  const end = list[e.shiftKey ? 0 : list.length - 1];
+  if (!end || (document.activeElement !== end && document.activeElement !== sheet)) return;
+  e.preventDefault();
+  list[e.shiftKey ? list.length - 1 : 0].focus();
+}
 function showSheet(sheet, backdrop, onClosed, { instant = false } = {}) {
   clearTimeout(sheetHideTimers.get(sheet));
   sheet.hidden = backdrop.hidden = false;
   sheet.scrollTop = 0;
+  sheetsOpen.add(sheet); document.documentElement.classList.add('sheet-lock'); // the page behind stays where it is
   const open = () => { sheet.classList.add('open'); backdrop.classList.add('open'); };
   if (instant) open(); else requestAnimationFrame(open); // instant: inside a view transition, which animates it
   sheet.querySelector('.sheet-close').focus({ preventScroll: true });
   return () => {
     sheet.classList.remove('open');
     backdrop.classList.remove('open');
+    sheetsOpen.delete(sheet); document.documentElement.classList.toggle('sheet-lock', sheetsOpen.size > 0);
     sheetHideTimers.set(sheet, setTimeout(() => { sheet.hidden = backdrop.hidden = true; }, 300));
     onClosed?.();
   };
 }
 
+// The × stays put while a title page scrolls: Trailer and the theme tune fade as they pass under it, so a tap there is never a mix-up.
+$('#sheet').addEventListener('scroll', () => {
+  const buttons = $('#sheet').querySelectorAll('.sheet-hero > :is(.trailer-btn, .theme-btn)');
+  if (!buttons.length) return;
+  const x = $('#sheet .sheet-close').getBoundingClientRect();
+  for (const b of buttons) { const r = b.getBoundingClientRect(); b.classList.toggle('is-under-close', r.top < x.bottom + 4 && r.right > x.left); }
+}, { passive: true });
+
 for (const [sheetSel, backdropSel] of [['#sheet', '#sheet-backdrop'], ['#picker', '#picker-backdrop']]) {
   const sheet = $(sheetSel);
   sheet.querySelector('.sheet-close').addEventListener('click', closeTopOverlay);
+  sheet.addEventListener('keydown', (e) => keepTabInside(sheet, e));
   $(backdropSel).addEventListener('click', closeTopOverlay);
   // Swipe down to close
   let startY = null;
@@ -5117,7 +5153,7 @@ function filmActions(t, { stateOf = () => titleState(t) } = {}) {
   if (advanced) root.append(advanced);
   // Advanced options wait behind the page's ⋯ until asked for (or opened before).
   let showAdvanced = false;
-  root.revealAdvanced = () => { if (!advanced) return; showAdvanced = true; advanced.open = true; advancedOpen.set(`movie-${t.id}`, true); root._update(); advanced.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  root.revealAdvanced = () => { if (!advanced) return; showAdvanced = true; advanced.open = true; advancedOpen.set(`movie-${t.id}`, true); root._update(); advanced.scrollIntoView({ block: 'nearest', behavior: scrollMode() }); };
   // Not out to stream or buy yet: no Add (only cinema recordings exist); Save is the page's button then.
   // The card's date guesses first; the page's release info (digital/disc dates) settles it.
   const day = String(t.date || t.releaseDate || '').slice(0, 10) || null;
@@ -5263,7 +5299,7 @@ const notices = createNotices({ h, api, jsonPost, toast: (t) => toast(t), ago: (
 const people = createPeople({ h, api, toast, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener) }); // faces and profile pictures (people.js); a face with an id opens its profile
 const social = createSocial({ h, api, jsonPost, toast, icon, people }); // likes, Popular, watch parties, Wrapped (social.js)
 // friends: You → Friends (friends.js); requests are also For you cards and light the You tab's dot
-const friendsUI = createFriends({ h, emptyPage, api, jsonPost, toast, icon, people, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener), invite: friendsInvite,
+const friendsUI = createFriends({ h, emptyPage, api, jsonPost, toast, icon, people, notice, me: () => state.me, openProfile: (p, opener) => profiles.open(p, opener), invite: friendsInvite,
   addFriend: (opener) => invite.open({ kind: 'friend' }, opener),
   rerender: () => { updateYouDot(); if (settingsOpen()) renderSettingsWhenStill(); invite.refresh('friend'); friendsFeed.friendsChanged(friendsUI.friendList().length); } });
 // One Invite sheet (invite.js): Lilin and Friend open in the picker; Room, Pick and Moment draw where they're used.
@@ -5277,7 +5313,7 @@ const houseHub = createHouseHub({ h, api, toast: (t) => toast(t), people: { face
   compose: async (to) => {
     notices.compose(to);
     await setView('house/rules');
-    requestAnimationFrame(() => { const p = $('#house-body .notice-panel'); p?.scrollIntoView({ block: 'center', behavior: 'smooth' }); p?.querySelector('textarea, input')?.focus({ preventScroll: true }); });
+    requestAnimationFrame(() => { const p = $('#house-body .notice-panel'); p?.scrollIntoView({ block: 'center', behavior: scrollMode() }); p?.querySelector('textarea, input')?.focus({ preventScroll: true }); });
   },
   ago: (ms) => ago(ms), span: (ms) => fmtFor(ms) });
 const invite = createInvite({ h, api, jsonPost, toast, icon, people, me: () => state.me, admin: () => Boolean(state.status?.admin), copyWithToast, friendsUI,
@@ -5378,7 +5414,7 @@ const finishCard = createFinishCard({ h, api, jsonPost, icon, people, me: () => 
   openTitle: (t) => openDetails(t, null), openProfile: (p) => profiles.open(p, null),
   washColour: (url) => washColour(url), logoIsDark: (url) => logoIsDark(url), logoIsLight: (url) => logoIsLight(url),
   medialogOpen: () => medialogUI.isOpen(), busy: () => overlayStack.length > 0 });
-const profiles = createProfiles({ h, emptyPage, findTitle: () => setView('discover'), actionToast: (...a) => actionToast(...a), api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
+const profiles = createProfiles({ h, emptyPage, findTitle: () => setView('discover'), actionToast: (...a) => actionToast(...a), api, jsonPost, toast, icon, people, notice, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
   openTitle: openTitleFromProfile,
   openComic: (id) => mangaUI.openSeries(id), // Liked: a comic opens its series sheet over the profile
   overlay: { push: pushOverlay, close: closeTopOverlay },
@@ -5470,7 +5506,7 @@ function openCustomizeHome(opener) {
 // timeplan (time-plan-ui.js): Discover's "Got 45 minutes?" row, a show page's time to finish, Up next's "ends at".
 // Owners: You → Clean up history. A removal changes the profile's numbers, so You's tiles are asked again.
 // Get it when it's out (waits.js): the waits, their buttons and notes, You → Waiting for.
-const waitsUI = createWaits({ h, icon: (name) => icon(name), api, jsonPost: (body) => jsonPost(body), toast: (t) => toast(t), me: () => state.me, canWait: () => canGet(),
+const waitsUI = createWaits({ h, notice, icon: (name) => icon(name), api, jsonPost: (body) => jsonPost(body), toast: (t) => toast(t), me: () => state.me, canWait: () => canGet(),
   ago: (ms) => ago(ms), openTitle: (t, opener, w) => openWaited(t, opener, w),
   onChange: () => { readyTick(); redrawEpisodeList(); if (state.route === 'you/waiting') redrawYouPage(); if (state.view === 'you') renderYouRows(); } });
 // A wait's title from the list: its page; one that's here plays.
@@ -7834,13 +7870,13 @@ document.addEventListener('click', (e) => { if (!ccMenu.hidden && !ccMenu.contai
 function renderCcMenu(f, session, message) {
   const items = [{ code: null, name: T('Off') }, ...ccLangs];
   // Two halves: the languages scroll on the left, the look and timing of the chosen one sit on the right.
-  const langs = h('div', { class: 'cc-langs' },
+  const langs = moreBelow(h('div', { class: 'cc-langs' },
     h('p', { class: 'cc-col-title' }, T('Language')),
     ...items.map((l) => h('button', {
       role: 'menuitemradio', class: 'cc-item', 'aria-checked': String(ccActive === l.code),
       onclick: () => pickPlayerSub(f, session, l),
     }, l.name)),
-    ...(message ? [h('p', { class: 'cc-message' }, message)] : []));
+    ...(message ? [h('p', { class: 'cc-message' }, message)] : [])));
   const settings = h('div', { class: 'cc-settings' },
     h('p', { class: 'cc-col-title' }, T('Subtitle settings')),
     ...(ccActive
@@ -9235,13 +9271,13 @@ function part(load) {
   };
   return p;
 }
-const comicsPart = part(async () => (await import('./manga.js')).createManga({ h, emptyPage, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const comicsPart = part(async () => (await import('./manga.js')).createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
   headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches comics on this tab
 const mangaUI = { setActive: (on) => comicsPart.setActive(on, $('#read-body')), openSeries: (id) => comicsPart.get().then((ui) => ui.openSeries(id)).catch((e) => toast(e.message)),
   search: (q) => comicsPart.search(q) };
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
-const booksPart = part(async () => (await import('./books.js')).createBooks({ h, emptyPage, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const booksPart = part(async () => (await import('./books.js')).createBooks({ h, emptyPage, notice, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'),
   searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches books on this tab
@@ -9251,7 +9287,7 @@ const booksUI = { setActive: (on) => booksPart.setActive(on, $('#books-body')), 
   savedList: () => { if (!offlineBooks().list().length) return null; if (booksPart.ui) return booksPart.ui.savedList(); booksPart.get().then(() => redrawOffline()).catch(() => {}); return null; } };
 offlineBooks().onChange(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
 // The Friends tab (friends-feed.js): titles open their page, faces the profile, books and comics their sheets.
-const friendsFeed = createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, people, root: $('#friends-body'),
+const friendsFeed = createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, people, notice, root: $('#friends-body'),
   openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
   openBook: (id) => booksUI.openBookById(id).catch((e) => toast(e.message || T('That book isn’t on Lilin any more.'))),
   openComic: (id) => mangaUI.openSeries(id), findFriends: (opener) => (opener ? invite.open({ kind: 'friend' }, opener) : setView('you/friends')), waiting: () => friendsUI.waiting(),
@@ -9273,7 +9309,7 @@ medialogBtn.addEventListener('click', (e) => {
   const session = current;
   medialogUI.openEditor(target, { title: watchAbout(current).title, onClose: () => { if (resume && current === session && !playerEl.hidden) video.play().catch(() => {}); } });
 });
-const momentsUI = createMoments({ h, emptyPage, findTitle: () => setView('discover'), api, jsonPost, toast, icon, people, me: () => state.me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl: $('#player'),
+const momentsUI = createMoments({ h, emptyPage, findTitle: () => setView('discover'), api, jsonPost, toast, icon, people, notice, me: () => state.me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl: $('#player'),
   current: () => current, subCues: () => (subTrack?.cues ? [...subTrack.cues] : []), inRoom: () => Boolean(party),
   describe: (f) => {
     const show = f.show != null ? state.libraryShows.find((s) => s.id === f.show) : null;
@@ -9423,7 +9459,7 @@ const settingsMenu = $('#settings-menu');
 const tuckedMenus = () => [
   { btn: ccBtn, menu: ccMenu, label: T('Subtitles'), value: () => ccLangs.find((l) => l.code === ccActive)?.name || T('Off') },
   { btn: audioBtn, menu: audioMenu, label: T('Audio'), value: () => afterColon(audioBtn) },
-  { btn: nightBtn, menu: nightMenu, label: T('Night mode'), value: () => (nightBtn.classList.contains('is-on') ? nightBtn.getAttribute('aria-label') : T('Off')) },
+  { btn: nightBtn, menu: nightMenu, label: T('Bedtime'), value: () => (nightBtn.classList.contains('is-on') ? nightBtn.getAttribute('aria-label') : T('Off')) },
   { btn: qualityBtn, menu: qualityMenu, label: T('Quality'), value: () => afterColon(qualityBtn) },
 ];
 function afterColon(btn) {
@@ -9559,7 +9595,7 @@ const nightfall = createNightfall({ h, host: playerEl, video, // nightfall (src/
     && !playerEl.hidden && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
   played: () => { if (state.me) state.me.fx = null; api('/api/me/fx', jsonPost({ played: 'nightfall' })).catch(() => {}); } });
 const pauseScreen = createPauseScreen({ h, playerEl, stage, video,
-  canRest: () => Boolean(current?.ready) && !nightfall.active() && !menuOpen() && seeking == null && !gettingReady.active() && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
+  canRest: () => Boolean(current?.ready) && !nightfall.active() && hsNudge.hidden && !menuOpen() && seeking == null && !gettingReady.active() && !playerEl.classList.contains('has-up-next') && !playerEl.classList.contains('is-credits') && !inPip(),
   info: pauseInfo,
   onRest: (on) => { if (on) { clearTimeout(uiTimer); setUi(false); } else showPlayerUi(); } });
 async function pauseInfo(s) {
@@ -11254,7 +11290,7 @@ window.addEventListener('pageshow', (event) => {
 // ---------- search box + tabs ----------
 const input = $('#q');
 let notesView = null, clipUploads = null, editorUI = null; // notes, clips and the editor: here before their page opens (partsFor)
-const makeNotesView = async () => (await import('./notes-view.js')).createNotesView({ h, icon, api, jsonPost, toast, copyText, query: () => pageFilters.notes,
+const makeNotesView = async () => (await import('./notes-view.js')).createNotesView({ h, icon, notice, api, jsonPost, toast, copyText, query: () => pageFilters.notes,
   playVideo: (a) => openPlayer({ kind: 'note', id: a.fileId, key: `note:${a.fileId}`, title: a.name }),
   overlay: { push: pushOverlay, close: closeTopOverlay },
   clearQuery: () => clearFilter('notes') });
@@ -11524,7 +11560,7 @@ function openWhatsNew(updates, { latest = null, stale = false, history = false, 
   const kinds = UPDATE_KINDS.filter(([k]) => counts[k]);
   if (!counts[whatsNewView.kind]) whatsNewView.kind = 'all';
   const list = h('div', { class: 'whats-new-list' });
-  const tabs = kinds.length > 2 && h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') });
+  const tabs = kinds.length > 2 ? h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') }) : null;
   let drawn = 0;
   const draw = () => {
     const kind = whatsNewView.kind;
@@ -11647,7 +11683,12 @@ function appearanceSection() {
   // The custom editor starts from whatever is showing now.
   const customColors = () => {
     if (theme?.preset === 'custom') return { ...theme.colors };
-    const c = themeColors(theme);
+    // PHASE LOCK draws the presets in its own colours (phase.js): what's on the page, not what app.js calls the preset.
+    const css = getComputedStyle(document.documentElement), c = { ...themeColors(theme) };
+    for (const [k, name] of [['bg', '--velvet'], ['surface', '--curtain'], ['text', '--paper'], ['accent', '--bulb']]) {
+      const shown = css.getPropertyValue(name).trim();
+      if (/^#[0-9a-f]{6}$/i.test(shown)) c[k] = shown;
+    }
     return { bg: c.bg.toLowerCase(), surface: c.surface.toLowerCase(), text: c.text.toLowerCase(), accent: c.accent.toLowerCase() };
   };
   const grid = h('div', { class: 'swatches', role: 'group', 'aria-label': T('Colour themes') },
@@ -11859,8 +11900,8 @@ function loadYouData() {
   if (Date.now() - youView.asked < 30000) return;
   youView.asked = Date.now();
   const jobs = [profiles.mine().catch(() => null)];
-  if (sharesSocial() && !friendsUI.summary().loaded) jobs.push(friendsUI.load());
-  if (!momentsUI.summary().loaded) jobs.push(momentsUI.load());
+  if (sharesSocial() && (!friendsUI.summary().loaded || friendsUI.summary().failed)) jobs.push(friendsUI.load());
+  if (!momentsUI.summary().loaded || momentsUI.summary().failed) jobs.push(momentsUI.load());
   if (!pactsUI.loaded()) jobs.push(pactsUI.load()); // together: asks wait here too
   if (!state.me.isOwner && !ideasView.loaded) jobs.push(loadIdeas());
   youView.loading = true;
@@ -11997,13 +12038,13 @@ function youRowMeta(sub) {
     case 'liked': return st && (st.likes ? n1(st.likes, T('1 title'), T('{0} titles', st.likes)) : T('Nothing yet'));
     case 'friends': {
       const f = friendsUI.summary();
-      if (!f.loaded) return null;
+      if (!f.loaded || f.failed) return null;
       if (!f.friends && !f.requests) return T('Find people you know');
       return [n1(f.friends, T('1 friend'), T('{0} friends', f.friends)), f.requests && n1(f.requests, T('1 request'), T('{0} requests', f.requests))].filter(Boolean).join(' · ');
     }
     case 'moments': {
       const m = momentsUI.summary();
-      if (!m.loaded) return null;
+      if (!m.loaded || m.failed) return null;
       if (m.unseen) return n1(m.unseen, T('1 new from a friend'), T('{0} new from friends', m.unseen));
       const all = m.mine + m.shared;
       return all ? n1(all, T('1 moment'), T('{0} moments', all)) : T('Clips you save while watching');
@@ -12328,17 +12369,25 @@ function devicesSection() {
     settingsRow(T('Lost a phone or shared a password?'), T('Every other browser and TV has to sign in again with your password.'), everywhere),
   ];
 }
+// A setting that changes in place (a dropdown, a switch): the list beside it says the new value, and if it couldn't be
+// saved the control goes back to what's stored.
+async function savePref(patch) {
+  await saveMe(patch);
+  const p = prefs();
+  if (Object.entries(patch).every(([k, v]) => (p[k] ?? '') == (v ?? ''))) { if (state.view === 'you') renderYouRows(); }
+  else renderSettings();
+}
 function watchingPage() {
   const p = prefs();
   const out = [];
   out.push(settingsRow(T('Subtitles'), T('Turned on automatically when a video has them in this language. Picking subtitles in the player changes it too.'),
-    select([['', T('Off')], ...(state.status.subLangs || []).map((l) => [l.code, l.name])], p.subLang || '', (v) => saveMe({ subLang: v }), T('Default subtitles'))));
+    select([['', T('Off')], ...(state.status.subLangs || []).map((l) => [l.code, l.name])], p.subLang || '', (v) => savePref({ subLang: v }), T('Default subtitles'))));
   out.push(settingsRow(T('Intros'), p.skipIntro === 'auto' ? T('Opening titles are skipped as they start (not in Watch Together).') : T('A Skip intro button shows during opening titles.'),
     segmented([['button', T('Show a button')], ['auto', T('Skip automatically')]], p.skipIntro || 'button', (v) => saveMe({ skipIntro: v }).then(renderSettings), T('Intros'))));
   out.push(...dozeUI.settings(settingsRow, toggle, select, renderSettings)); // doze: Autoplay next episode, Ask if I'm still watching
   out.push(fillerGuide.settings(settingsRow, renderSettings)); // filler: Skip filler
   out.push(settingsRow(T('Ambient glow'), T('A soft glow of the picture’s colours fills the empty space around the video. Also a switch in the player’s settings.'),
-    toggle(Boolean(p.ambient), (v) => { ambient.set(v); saveMe({ ambient: v }); }, T('Ambient glow')))); // player-qol
+    toggle(Boolean(p.ambient), (v) => { ambient.set(v); savePref({ ambient: v }); }, T('Ambient glow')))); // player-qol
   out.push(spoilers.settings(settingsRow, renderSettings)); // spoilers: hide later episodes
   out.push(lastTime.settings(settingsRow, renderSettings)); // previously: the "Last time" card
   out.push(themeMusic.settings(settingsRow, segmented, renderSettings)); // theme
@@ -12367,9 +12416,9 @@ function downloadPrefsPage() {
       : phoneSized() ? T('Automatic. On a phone, films come in 1080p: at this size 4K looks no sharper. Someone on a bigger screen can still get 4K.')
         : T('Automatic. This is a 1080p screen, so films come in 1080p. Someone on a sharper screen can still get 4K.'), ''),
     settingsRow(T('Largest copy'), T('Per film or episode. Bigger copies are skipped.'),
-      select(MAX_SIZE_OPTIONS, p.maxSize || 0, (v) => saveMe({ maxSize: Number(v) }), T('Largest copy'))),
+      select(MAX_SIZE_OPTIONS, p.maxSize || 0, (v) => savePref({ maxSize: Number(v) }), T('Largest copy'))),
     settingsRow(T('Audio language'), T('Copies in this language come first. Copies dubbed into another language are skipped when there’s a choice.'),
-      select(AUDIO_LANGUAGES, p.audioLang || '', (v) => saveMe({ audioLang: v }), T('Audio language'))),
+      select(AUDIO_LANGUAGES, p.audioLang || '', (v) => savePref({ audioLang: v }), T('Audio language'))),
   ];
 }
 // Live updates redraw Settings; not in the middle of a scroll (on a phone that stops the scroll dead), but once it settles.
@@ -12846,31 +12895,31 @@ function notificationSettings() {
   }
   if (pushView.devices.length) {
     out.push(settingsRow(T('Downloads ready'), T('When something you downloaded can be watched.'),
-      toggle(p.pushDownload !== false, (v) => saveMe({ pushDownload: v }), T('Notify when downloads are ready'))));
+      toggle(p.pushDownload !== false, (v) => savePref({ pushDownload: v }), T('Notify when downloads are ready'))));
     out.push(settingsRow(T('My list'), T('When something on your list, or something you’re waiting for, is out in good quality and ready to watch.'),
-      toggle(p.pushMyList !== false, (v) => saveMe({ pushMyList: v }), T('Notify about My list'))));
+      toggle(p.pushMyList !== false, (v) => savePref({ pushMyList: v }), T('Notify about My list'))));
     out.push(settingsRow(T('New episodes'), T('When a new episode of a show you watch or have on your list arrives on Lilin.'),
-      toggle(p.pushEpisode !== false, (v) => saveMe({ pushEpisode: v }), T('Notify about new episodes'))));
+      toggle(p.pushEpisode !== false, (v) => savePref({ pushEpisode: v }), T('Notify about new episodes'))));
     if (state.status?.manga) out.push(settingsRow(T('New chapters'), T('When a comic you follow gets a new chapter.'), // reading: chapter alerts (reading.js)
-      toggle(p.pushChapter !== false, (v) => saveMe({ pushChapter: v }), T('Notify about new chapters'))));
+      toggle(p.pushChapter !== false, (v) => savePref({ pushChapter: v }), T('Notify about new chapters'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Watch Together invites'), T('When someone asks you to join their room. Off: nobody can invite you this way.'), // friends: Restrict: nobody can invite them
-      toggle(p.pushWatch !== false, (v) => saveMe({ pushWatch: v }), T('Notify about Watch Together invites'))));
+      toggle(p.pushWatch !== false, (v) => savePref({ pushWatch: v }), T('Notify about Watch Together invites'))));
     out.push(settingsRow(T('Lilin updates'), T('When Lilin gets something new.'),
-      toggle(p.pushUpdate !== false, (v) => saveMe({ pushUpdate: v }), T('Notify about Lilin updates'))));
+      toggle(p.pushUpdate !== false, (v) => savePref({ pushUpdate: v }), T('Notify about Lilin updates'))));
     if (!state.me?.isOwner) out.push(settingsRow(T('Answers to your ideas'), T('When the owner answers an idea or bug you sent.'),
-      toggle(p.pushIdea !== false, (v) => saveMe({ pushIdea: v }), T('Notify about answers to your ideas'))));
+      toggle(p.pushIdea !== false, (v) => savePref({ pushIdea: v }), T('Notify about answers to your ideas'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Friends'), T('When someone asks to be your friend, or says yes.'), // friends
-      toggle(p.pushFriend !== false, (v) => saveMe({ pushFriend: v }), T('Notify about friend requests'))));
+      toggle(p.pushFriend !== false, (v) => savePref({ pushFriend: v }), T('Notify about friend requests'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Watching with a friend'), T('When a friend asks to watch a show with you, or is waiting for you to catch up.'), // together
-      toggle(p.pushPact !== false, (v) => saveMe({ pushPact: v }), T('Notify about watching with a friend'))));
+      toggle(p.pushPact !== false, (v) => savePref({ pushPact: v }), T('Notify about watching with a friend'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Moments'), T('When a friend sends you a moment from a film or episode.'), // friends
-      toggle(p.pushShare !== false, (v) => saveMe({ pushShare: v }), T('Notify about moments friends send'))));
+      toggle(p.pushShare !== false, (v) => savePref({ pushShare: v }), T('Notify about moments friends send'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Profile comments'), T('When someone comments on your profile.'), // profile comments
-      toggle(p.pushComment !== false, (v) => saveMe({ pushComment: v }), T('Notify about comments on your profile'))));
+      toggle(p.pushComment !== false, (v) => savePref({ pushComment: v }), T('Notify about comments on your profile'))));
     if (state.me?.isOwner) out.push(settingsRow(T('New ideas'), T('When someone sends an idea through the idea box.'),
-      toggle(p.pushIdea !== false, (v) => saveMe({ pushIdea: v }), T('Notify about new ideas'))));
+      toggle(p.pushIdea !== false, (v) => savePref({ pushIdea: v }), T('Notify about new ideas'))));
     if (state.me?.isOwner) out.push(settingsRow(T('Agents'), T('When a script or AI agent on your home machines asks for your attention.'),
-      toggle(p.pushAgent !== false, (v) => saveMe({ pushAgent: v }), T('Notify when an agent needs you'))));
+      toggle(p.pushAgent !== false, (v) => savePref({ pushAgent: v }), T('Notify when an agent needs you'))));
     // One test every ten seconds; the wait lives in pushView so a redraw of the page doesn't undo it.
     const test = h('button', { class: 'chip', type: 'button' }, T('Send a test'));
     const testWait = () => {
@@ -13208,7 +13257,7 @@ function peopleReadout() {
   const openInvites = () => {
     state.peopleInvitesOpen = true;
     const fold = $('.people-invites');
-    if (fold) { fold.open = true; fold.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    if (fold) { fold.open = true; fold.scrollIntoView({ block: 'center', behavior: scrollMode() }); }
   };
   return h('div', { class: `hx-read people-read${here ? '' : ' is-wait'}` },
     h('div', { class: 'hx-state' },
@@ -14277,7 +14326,7 @@ function renderActivity() {
   // Rebuilding mid-typing would throw away the box being typed in (the filter).
   if (editingIn('#activity-body')) return;
   const body = $('#activity-body');
-  if (state.activityError) { body.replaceChildren(notice(T('Couldn’t get activity'), state.activityError)); return; }
+  if (state.activityError) { body.replaceChildren(notice(T('Couldn’t get activity'), state.activityError, () => loadActivity().then(renderActivity))); return; }
   if (!state.activity) return;
   filterField('activity', T('Filter by person or title'), renderActivity);
   const q = norm(pageFilters.activity);
@@ -14334,7 +14383,7 @@ function activityDevice(entry) {
 
 // ---------- pulse: playback health (pulse.js) ----------
 // House → Pulse for owners, You → Pulse for members who may see Activity; also the drives' fill forecast (diskRows).
-const pulseUI = createPulse({ h, api, people, segmented, clock, fmtBytes,
+const pulseUI = createPulse({ h, notice, api, people, segmented, clock, fmtBytes,
   openTitle: (t, opener) => openDetails(t, opener),
   openPerson: (s) => { state.activityPerson = s.user; setView(state.status?.admin ? 'house/activity' : 'you/activity'); },
   // the page itself, or the House tiles (Pulse's tile says how the last 24 hours went)
@@ -14764,7 +14813,7 @@ function houseReadout() {
   const streams = state.houseLoad ? (state.houseLoad.streams || []).length : null;
   const toStreams = async () => {
     if (state.sub !== 'machines') await setView('house/machines');
-    requestAnimationFrame(() => $('[data-anchor="house-streams"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    requestAnimationFrame(() => $('[data-anchor="house-streams"]')?.scrollIntoView({ behavior: scrollMode(), block: 'center' }));
   };
   return h('div', { class: `hx-read${bad ? ' has-issues' : ''}` },
     h('div', { class: 'hx-state' },
@@ -16059,7 +16108,7 @@ const searchInstantRow = ({ t }) => h('button', { type: 'button', class: 'sr-row
 function instantMatches(q) {
   const n = norm(q).trim();
   if (!n) return [];
-  const hits = instantTitles().filter((x) => norm(x.t.title).includes(n));
+  const hits = instantTitles().filter((x) => titleHas(x.t.title, n, norm));
   return [...hits.filter((x) => norm(x.t.title).startsWith(n)), ...hits.filter((x) => !norm(x.t.title).startsWith(n))].slice(0, 4);
 }
 const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'), me: () => state.me, status: () => state.status,
@@ -16239,10 +16288,11 @@ function renderTabs() {
   const tabs = tabsFor(state.me, state.status);
   document.querySelectorAll('.tab').forEach((t) => { t.hidden = !tabs.includes(t.dataset.view); });
 }
+const glideToTop = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 function openTab(tab) {
   const r = ROUTES[state.route];
   if (document.body.classList.contains('searching')) { endSearch(); if (r?.tab === tab) return; } // a tab closes search
-  if (r?.tab === tab) { if (state.route !== tab) goUp(); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (r?.tab === tab) { if (state.route !== tab) goUp(); else glideToTop(); return; }
   const last = tabStack[tab];
   setView(last && ROUTES[last]?.tab === tab && allowedRoute(last, state.me, state.status) ? last : tab);
 }
@@ -16308,7 +16358,7 @@ async function setView(target, { address = true, push = false } = {}) {
   const r = ROUTES[id];
   if (document.body.classList.contains('searching')) endSearch();
   if (r.view === 'library') invalidateLibraryProgress();
-  if (id === state.route) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (id === state.route) { glideToTop(); return; }
   const fromRoot = state.route === r.tab;
   if (address) rememberView(id, push || (Boolean(r.sub) && fromRoot));
   state.route = id; state.sub = r.sub || null; state.view = r.view;

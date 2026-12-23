@@ -80,7 +80,7 @@
 .tg-gate-room svg { fill: none; stroke: currentColor; stroke-width: 2; }
 .tg-gate-more { display: flex; gap: 10px; }
 .tg-gate-more .chip { flex: 1; justify-content: center; min-height: 44px; }
-.tg-gate-hint { margin: 14px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-3); text-wrap: pretty; }
+.tg-gate-hint { margin: 14px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-2); text-wrap: pretty; }
 @media (prefers-reduced-motion: no-preference) {
   .tg-gate-back { animation: tg-fade var(--d-2) var(--ease-out); }
   .tg-gate { animation: tg-rise var(--d-2) var(--ease-out); }
@@ -105,3 +105,13 @@
   border-radius: 999px; background: rgb(var(--picture-dark) / .72);
 }
 .tg-card-faces .faces { --ring: rgb(var(--picture-dark)); }
+
+/* ---------- the room on an upright tablet ----------
+   The sheet takes what a 16:9 picture leaves, like on phones, and the chat keeps room for a few lines (it was squeezed
+   to a sliver under the people and the link). */
+@media (min-width: 700px) and (max-width: 1099.98px) and (orientation: portrait) {
+  .player { --room-h: clamp(min(58dvh, 520px), calc(100dvh - var(--safe-top) - 56.25vw - 56px), 64dvh); }
+  .player .room-body { max-height: 34%; }
+  .player .room-chat { min-height: 220px; }
+  .player .room-roster { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}

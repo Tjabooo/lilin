@@ -206,6 +206,9 @@
     repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in srgb, var(--paper) 4%, transparent) 10px 20px),
     radial-gradient(120% 80% at 30% 0%, color-mix(in srgb, var(--bulb) 14%, transparent), transparent 60%), var(--surface-2);
 }
+@container (max-width: 132px) {
+  :root[data-skin="videostore"] .title-card .poster-fallback > span { font-size: 11px; } /* capitals are wider */
+}
 
 /* ---------- stickers: price-gun labels with a punched edge ---------- */
 :root[data-skin="videostore"] {
@@ -373,7 +376,7 @@
 :root[data-skin="videostore"] .you-hero .you-id .face { border-radius: 6px; }
 :root[data-skin="videostore"] .you-id-name { font: 800 var(--t-h2)/1.1 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; letter-spacing: .02em; }
 :root[data-skin="videostore"] .set-head { font: 800 var(--t-small)/1.2 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; letter-spacing: .1em; }
-:root[data-skin="videostore"] .set-stack { border-radius: 8px; }
+:root[data-skin="videostore"] :is(.set-stack, .notice:not(.set-stack *), .empty-page:not(.set-stack *)) { border-radius: 8px; }
 :root[data-skin="videostore"] :is(.you-tile, .swatch, .skin-pick, .set-card) { border-radius: 8px; }
 :root[data-skin="videostore"] .you-tile-num { font-family: var(--vs-sign-font); font-stretch: 75%; }
 :root[data-skin="videostore"] .you-page-title { font: 800 var(--t-h1)/1 var(--vs-sign-font); font-stretch: 75%; text-transform: uppercase; }

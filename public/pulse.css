@@ -119,3 +119,8 @@
 .house-disk-forecast.is-soon { color: var(--alert); }
 .storage-disk { margin-bottom: 14px; }
 @media (max-width: 480px) { .house-disk-forecast { grid-column: 1 / -1; margin-top: -3px; } }
+
+/* four numbers in a row on a phone: their labels take two lines instead of being cut ("Sessions · 2…") */
+@media (max-width: 640px) {
+  :root .pulse-read .hx-cells .hx-cell small { white-space: normal; text-wrap: balance; line-height: 1.25; }
+}

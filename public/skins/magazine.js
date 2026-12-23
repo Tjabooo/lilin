@@ -121,7 +121,7 @@ function shelves() {
   const seen = new Map();
   for (const head of list) {
     const shelf = head.parentElement;
-    const box = shelf.parentElement;
+    const box = shelf.closest('#discover-body') || shelf.parentElement; // rows in a slot of their own count along
     const n = (seen.get(box) || 0) + 1;
     seen.set(box, n);
     const word = department(shelf);

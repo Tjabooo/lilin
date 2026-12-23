@@ -27,7 +27,7 @@ root.classList.add('ph');
 if (LAB.reduced) root.classList.add('ph-rm');
 
 // the skin's own words: Swedish here (the app's catalogue doesn't have them), everything else through the app's T()
-const SV = { 'In step': 'I takt', Locked: 'Låst', 'Getting in step': 'Kommer i takt', Together: 'Tillsammans', watched: 'sedda', day: 'dag', days: 'dagar', You: 'Du', Lilin: 'Lilin' };
+const SV = { 'In step': 'I takt', Locked: 'Låst', 'Getting in step': 'Kommer i takt', Together: 'Ihop', watched: 'sedda', day: 'dag', days: 'dagar', You: 'Du', Lilin: 'Lilin' };
 const W_ = (s) => { const t = T(s); return t === s && /^sv\b/.test(root.lang || '') && SV[s] ? SV[s] : t; };
 const el = (tag, cls, text) => { const e = D.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const deco = (tag, cls, html) => { const e = D.createElement(tag); if (cls) e.className = cls; e.setAttribute('aria-hidden', 'true'); if (html) e.innerHTML = html; return e; };
@@ -632,7 +632,7 @@ function enhanceEpisodes(sheet) {
   if (eps.length >= 2 && eps.length <= 60) {
     if (!cells) { keyEl = deco('div', 'ph-cells-key'); cells = deco('div', 'ph-cells'); list.before(keyEl, cells); }
     const seen = eps.filter((e) => e.classList.contains('is-watched')).length;
-    keyEl.innerHTML = `<span><b>${seen}</b> / ${eps.length} ${W_('watched')}</span>${next ? `<span><b class="n">${pad2(next.dataset.episode || '')}</b> ${T('Up next')}</span>` : ''}`;
+    keyEl.innerHTML = `<span><b>${seen}</b> / ${eps.length} ${sv() ? 'sedda' : 'watched'}</span>${next ? `<span><b class="n">${pad2(next.dataset.episode || '')}</b> ${T('Up next')}</span>` : ''}`;
     cells.innerHTML = eps.map((e) => `<i class="${e === next ? 'n' : e.classList.contains('is-watched') ? 'w' : e._phSoon ? 's' : e.classList.contains('is-missing') ? 'u' : ''}">${e.dataset.episode || ''}</i>`).join('');
   } else { cells?.remove(); keyEl?.remove(); }
   // B7: the countdown band for the next episode with a date ahead

@@ -22,6 +22,7 @@ import { parseDecls, safeStyle, typeset } from './book-style.js';
 import { foldText } from './book-text.js';
 import { duration, localDay, openingAt, readingAgain } from './reading-time.js';
 import { offline } from './books-offline.js';
+import { scrollMode } from './motion.js';
 export { duration, localDay, readingAgain };
 
 const SVG = {
@@ -518,7 +519,9 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
         T('You read further on another device ({0}). Go there', where)),
       h('button', { type: 'button', class: 'bk-r-btn', 'aria-label': T('Dismiss'), onclick: () => hideAhead() }, svg('x')));
     aheadEl.hidden = false;
-    aheadTimer = setTimeout(hideAhead, 30000);
+    // it stays out of an open panel's way (books.css), so its half minute starts when the panel closes
+    const wait = () => { aheadTimer = panel ? setTimeout(wait, 1000) : setTimeout(() => (panel ? wait() : hideAhead()), 30000); };
+    wait();
   }
   function hideAhead() { clearTimeout(aheadTimer); aheadEl.hidden = true; aheadEl.classList.remove('is-tip'); aheadEl.replaceChildren(); }
   // The first book on a new account: once the bar slides away nothing on the page says how to get it back. Goes when
@@ -1414,7 +1417,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     const here = (list) => list.filter((m) => m.chapter === n).sort((a, b) => a.start - b.start);
     for (const m of here(marks.shared)) {
       const first = wrap(m.start, m.end, () => h('span', { class: 'bk-fr', 'data-fr': String(m.id), title: m.by?.name || '' }));
-      if (first && m.note) first.append(h('span', { class: 'bk-fr-dot', 'data-ui': 'note', 'aria-label': T('Note from {0}', m.by?.name || T('a friend')) }, initials(m.by?.name)));
+      if (first && m.note) first.append(h('span', { class: 'bk-fr-dot', 'data-ui': 'note', 'aria-label': T('Note from {0}', m.by?.name || T('a friend')) }, initial(m.by?.name)));
     }
     for (const m of here(marks.mine)) {
       const first = wrap(m.start, m.end, () => h('span', { class: `bk-hl bk-hl-${m.color}${m.note ? ' has-note' : ''}`, 'data-mark': String(m.id) }));
@@ -1422,6 +1425,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     }
   }
   const initials = (name) => String(name || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  const initial = (name) => ([...String(name || '?').trim()][0] || '?').toUpperCase(); // the small dots hold one letter
   async function loadMarks() {
     try { marks = await api(`/api/books/${book.id}/marks`); } catch { return; }
     if (closed) return;
@@ -1440,7 +1444,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     pctEl.querySelectorAll('.bk-r-dot').forEach((x) => x.remove());
     for (const r of marks.readers || []) {
       const dot = h('span', { class: 'bk-r-dot', style: `left:${Math.max(1, Math.min(99, r.percent))}%`, title: T('{0} is {1}% in', r.name, Math.round(r.percent)) },
-        r.avatar ? h('img', { src: r.avatar, alt: '' }) : initials(r.name));
+        r.avatar ? h('img', { src: r.avatar, alt: '' }) : initial(r.name));
       pctEl.append(dot);
     }
     el.classList.toggle('has-readers', Boolean(marks.readers?.length));
@@ -1761,7 +1765,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       if (spread < from || spread > to) { spread = from; place(); save(); }
     } else {
       const rr = r.getBoundingClientRect(), b = body.getBoundingClientRect();
-      if (rr.bottom > b.bottom - 90 || rr.top < b.top + topLine()) body.scrollTo({ top: body.scrollTop + rr.top - b.top - body.clientHeight * 0.3, behavior: 'smooth' });
+      if (rr.bottom > b.bottom - 90 || rr.top < b.top + topLine()) body.scrollTo({ top: body.scrollTop + rr.top - b.top - body.clientHeight * 0.3, behavior: scrollMode() });
     }
   }
   function ttsPause(p) {
@@ -2000,6 +2004,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
 
   const start = async () => {
     retry = null;
+    if (!page.firstChild) page.append(h('div', { class: 'bk-wait is-late', 'data-ui': '1' }, h('span', { class: 'bk-spin' }))); // a slow start isn't a blank page
     const info = api(`/api/books/${book.id}`, { headers: { 'X-Lilin-Reading': '1' } });
     // The chapter it most likely opens at, asked for at the same time instead of after the answer.
     const likely = book.format === 'pdf' ? null : openingAt(book, at, unsent());
@@ -2009,8 +2014,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       if (closed) return;
       const again = !(e?.status >= 400 && e.status < 500);
       retry = again ? () => { page.replaceChildren(h('div', { class: 'bk-wait', 'data-ui': '1' }, h('span', { class: 'bk-spin' }))); start(); } : null;
-      page.replaceChildren(h('div', { class: 'bk-empty', 'data-ui': '1' }, h('p', {}, e.message), again ? h('button', { type: 'button', class: 'chip', onclick: () => retry?.() }, T('Try again')) : null));
-      body.replaceChildren(page);
+      page.replaceChildren(h('div', { class: 'bk-empty', 'data-ui': '1' }, h('p', {}, e.message), again ? h('button', { type: 'button', class: 'chip', onclick: () => retry?.() }, T('Try again')) : null)); // (in the frame apply() gave it: loose in the body it lay under the bar, and Try again opened the book there)
       return;
     }
     if (closed) return;
@@ -2018,7 +2022,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     if (d.format === 'pdf' && onPdf) { closed = true; dispose(); el.className = 'bk-reader'; el.removeAttribute('data-theme'); el.replaceChildren(); onPdf(d); return; }
     titleEl.firstChild.textContent = d.title;
     if (d.language) page.lang = d.language;
-    if (!d.chapters.length) { body.replaceChildren(page); page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, T('Lilin couldn’t read this file. Download it to open it elsewhere.')))); return; }
+    if (!d.chapters.length) { page.replaceChildren(h('div', { class: 'bk-empty' }, h('p', {}, T('Lilin couldn’t read this file. Download it to open it elsewhere.')))); return; }
     chapterMap = chapterPositions(d);
     let p = d.progress;
     base = Number.isFinite(p?.at) ? p.at : null;

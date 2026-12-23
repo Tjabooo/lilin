@@ -63,7 +63,7 @@ input[type=email], input[type=password], input[type=text] {
   background: rgb(18 9 14 / .7); border: 1px solid var(--hairline-2); border-radius: 14px;
   transition: border-color .15s, box-shadow .15s;
 }
-input:focus { outline: none; border-color: rgb(251 44 22 / .7); box-shadow: 0 0 0 4px rgb(251 44 22 / .18); }
+input[type]:focus { outline: none; border-color: color-mix(in srgb, var(--bulb) 70%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bulb) 18%, transparent); } /* [type]: as strong as the page's own red outline (clips.js), which it replaces */
 button {
   height: 52px; padding: 0 22px;
   font: 700 16px/1 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--velvet);
@@ -200,7 +200,7 @@ body.signin:has(#email:valid):has(#password:valid) .si-on { display: inline; col
 .si-desk .err { margin: 0 0 20px; padding: 11px 14px; font-size: 14px; color: var(--paper); background: color-mix(in srgb, var(--you) 12%, transparent); border: 1px solid color-mix(in srgb, var(--you) 40%, transparent); border-radius: 10px; }
 .user-hint { margin: 8px 0 0; padding-left: 2px; font-size: 12.5px; line-height: 1.45; color: color-mix(in srgb, var(--dust) 80%, transparent); }
 .si-desk button.go {
-  height: 48px; margin-top: 8px; border-radius: 10px; background: var(--you); color: var(--on-you);
+  height: 48px; margin-top: 8px; border-radius: 10px; background: color-mix(in srgb, var(--you) 96%, #000); color: var(--on-you);
   font: 650 15px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .01em; text-transform: none; box-shadow: none;
 }
 .si-desk .foot { margin: 28px 0 0; font-size: 12.5px; text-align: center; color: color-mix(in srgb, var(--dust) 80%, transparent); }

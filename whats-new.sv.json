@@ -63,7 +63,15 @@
       },
       "Smaller fixes in the design": {
         "title": "Mindre fixar i utseendet",
-        "text": "”Populärt den här veckan” går att läsa på alla bilder, rubrikerna under Du ser ut som på andra ställen i mobilen, och spelarens knappar är lite större där."
+        "text": "”Populärt den här veckan” går att läsa på alla bilder, rubrikerna under Du ser ut som på andra ställen i mobilen, och spelarens knappar är lite större där. Långa namn, datum och betyg får plats i mobilen, alla färgteman är lättare att läsa, och sparade sidor utan internet behåller dina färger."
+      },
+      "A way back when a page doesn’t load": {
+        "title": "En väg vidare när en sida inte laddas",
+        "text": "Vänner, profiler, Klipp, Aktivitet och serieläsaren säger nu till när något inte gick att ladda och ger dig en knapp för att försöka igen, i stället för att ladda för evigt."
+      },
+      "Short searches find the right thing": {
+        "title": "Korta sökningar hittar rätt",
+        "text": "Ett kort ord som ”åsa” ger inte längre träffar på titlar som bara har bokstäverna utspridda över två ord."
       }
     }
   },

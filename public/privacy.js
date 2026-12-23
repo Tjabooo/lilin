@@ -136,7 +136,8 @@ export function createPrivacy({ h, api, jsonPost, toast, row, toggle, segmented,
 
       data && heading('Hidden films and shows'),
       data && note('Hide individual titles from shared activity, likes and reviews. Your own history stays available.'),
-      hiddenSearch && h('details', {}, h('summary', { id: 'privacy-hide-search' }, T('Hide a film or show')), hiddenSearch.node),
+      hiddenSearch && h('details', { class: 'set-details' }, h('summary', { id: 'privacy-hide-search' },
+        h('span', { class: 'set-text set-label' }, T('Hide a film or show')), h('span', { class: 'set-details-chev', 'aria-hidden': 'true' })), hiddenSearch.node),
       data && !data.hidden?.length && note('No hidden titles.'),
       ...(data?.hidden || []).map(({ key, card }) => {
         const [type, id] = key.split(':');

@@ -160,7 +160,7 @@
   font: 700 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3);
   background: linear-gradient(var(--curtain) 80%, color-mix(in srgb, var(--curtain) 0%, transparent));
 }
-:root .ph-sel-kick { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root .ph-sel-kick { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }
 :root .ph-sel-count { flex: none; font-variant-numeric: tabular-nums; color: var(--ph-warn); letter-spacing: .08em; }
 :root .ph-sel-list { display: grid; padding-top: 6px; }
 :root .ph-sel-head + .ph-sel-list { padding-top: 0; }
@@ -218,11 +218,12 @@
   color: #fff; background: rgb(var(--picture-dark) / .82); box-shadow: inset 2px 0 0 var(--ph-warn, var(--bulb));
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
-.cs-date small { font: 700 11px/1 var(--body); letter-spacing: .02em; text-transform: uppercase; color: var(--ph-warn, var(--text-2)); }
+.cs-date small { font: 700 11px/1 var(--body); letter-spacing: .02em; text-transform: uppercase; color: var(--ph-support-pic); }
 .cs-date b { font: 800 12px/1 var(--display, var(--body)); letter-spacing: .02em; text-transform: uppercase; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .cs-date.is-near { color: var(--on-bulb); background: var(--bulb); box-shadow: none; }
-.cs-date.is-near small { color: inherit; opacity: .75; }
+.cs-date.is-near small { color: inherit; opacity: .9; }
 .poster:has(> .instant-mark) > .cs-date { left: 38px; max-width: calc(100% - 80px); } /* a new season of something already here: the bolt keeps the corner */
+@container (max-width: 132px) { .poster:has(> .instant-mark) > .cs-date { left: 8px; top: 38px; max-width: calc(100% - 16px); } } /* phones: under the bolt */
 /* Save / Follow, top right of the art: a small cut-corner cell with a hairline, not a floating glass circle.
    Outside the card's button (buttons can't nest), so it's placed over it. */
 .cs-save {
@@ -511,6 +512,8 @@ html.ph .view { animation: none; }
 
 /* ---------- Discover: the billboard ---------- */
 .billboard { --ph-lock: var(--on-image); --ph-film: var(--ph-support-pic); --ph-you: var(--ph-accent-pic); }
+/* light presets: the picture fades into the page only below the row of names, which stays white on dark */
+:root[data-scheme="light"] .bb-art { --bb-fade: 5%; }
 .billboard .ph-ribbon { top: var(--ph-rb-top, 46%); transition: transform var(--d-2) var(--ease-out); }
 .bb-copy { align-items: flex-start; text-align: left; }
 .bb-copy.ph-has-name > .bb-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -671,7 +674,6 @@ html.ph-hidden .ph-loader .ph-lw > span { animation-play-state: paused; }
 .ph-cd.is-today small + small { color: inherit; }
 
 /* empty and error states: a flatline with one red blip */
-.notice { border-radius: 24px; }
 .notice:not(:has(.lilin-sign))::before { content: ""; display: block; height: 34px; margin: 0 auto 14px; max-width: 320px;
   background: linear-gradient(90deg, var(--ph-dim) 0 41%, var(--ph-you) 41% 55%, var(--ph-dim) 55%);
   -webkit-mask: var(--ph-flat) center / 100% 100% no-repeat; mask: var(--ph-flat) center / 100% 100% no-repeat; }
@@ -763,11 +765,11 @@ html.ph-hidden .live-mark { animation-play-state: paused; }
 #you-rows .you-group:not(.you-group-watching) > .set-stack > .lrow::after { display: none; }
 #you-rows .you-group:not(.you-group-watching) .lrow .you-icon { width: 36px; height: 36px; border-radius: 50%; background: none; color: var(--ph-you-ink);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ph-you) 60%, transparent); }
-#you-rows .you-group:not(.you-group-watching) .lrow .lrow-text { min-width: 0; }
+#you-rows .you-group:not(.you-group-watching) .lrow .lrow-text { min-width: 0; align-content: start; }
 #you-rows .you-group:not(.you-group-watching) .lrow .set-label { font: 700 15px/1.2 var(--display); }
 #you-rows .you-group:not(.you-group-watching) .lrow .set-hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.35; }
 #you-rows .you-group:not(.you-group-watching) .lrow .lrow-chev { position: absolute; right: 16px; top: 22px; }
-#you-rows .lrow[aria-current="page"] { box-shadow: inset 0 0 0 1.5px var(--ph-lock); }
+#you-rows .lrow[aria-current="page"], #you-rows .you-group:not(.you-group-watching) > .set-stack > .lrow[aria-current="page"][data-route] { box-shadow: inset 0 0 0 1.5px var(--ph-lock); }
 .set-stack.you-me { border-radius: 22px; }
 
 /* ---------- the player (round 2f): one chrome, after the FUI frames ----------
@@ -888,7 +890,7 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 .dc-line .chip[aria-pressed="true"], .segmented button[aria-pressed="true"], .segmented [aria-checked="true"] { background-color: transparent; color: var(--text); border-color: transparent;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 55%, transparent); }
 .segmented { background: none; border-color: transparent; box-shadow: none; }
-.dc-line .genres-toggle, .dc-line .instant-toggle { background: none; box-shadow: inset 0 0 0 1px var(--hairline-2); border-color: transparent; }
+.dc-line .genres-toggle, .dc-line .instant-toggle:not([aria-pressed="true"]) { background: none; box-shadow: inset 0 0 0 1px var(--hairline-2); border-color: transparent; }
 /* "Plays instantly" and the like: a quiet line, not a filled badge */
 .title-state .instant-mark.has-words { background: none; color: var(--ph-warn); box-shadow: none; padding: 0; font: 650 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; }
 /* alignment marks: four hairline corners on the billboard picture and the title backdrop */
@@ -908,10 +910,11 @@ html.ph-rm .ph-ribbon.is-drift .rb-drift, html.ph-rm .live-mark, html.ph-rm .ph-
 /* section numbers on the sheet (Episodes, Cast, Reviews, More like this) and on every settings page */
 #sheet .sheet-content { counter-reset: ph-sec; }
 #sheet .sheet-content :is(.page-section, .page-shelf) h3:first-child, #sheet .sheet-content .shelf-head h3 { counter-increment: ph-sec; }
-#sheet .sheet-content :is(.page-section > h3, .shelf-head h3)::before { content: counter(ph-sec, decimal-leading-zero); margin-right: 10px; font: 800 12px/1 var(--display);
+#sheet .sheet-content :is(.page-section > h3, .reviews-head h3, .shelf-head h3)::before { content: counter(ph-sec, decimal-leading-zero); margin-right: 10px; font: 800 12px/1 var(--display);
   color: var(--ph-warn); font-variant-numeric: tabular-nums; vertical-align: 3px; }
 #view-you { counter-reset: ph-you; }
-#view-you .set-group { counter-increment: ph-you; }
+#view-you .set-group:has(> .set-head) { counter-increment: ph-you; } /* a card without a heading isn't counted */
+#you-page { counter-reset: ph-pf; } /* Ratings and reviews: two profile sections in a row */
 #you-page .set-head { display: flex; align-items: baseline; gap: 10px; font: 760 17px/1.2 var(--display); letter-spacing: -.01em; text-transform: none; color: var(--text); }
 #you-page .set-head::before { content: counter(ph-you, decimal-leading-zero); font: 800 12px/1 var(--display); color: var(--ph-warn); }
 .you-page-title { font-family: var(--display); font-weight: 800; letter-spacing: -.02em; }
@@ -1133,6 +1136,7 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
   position: relative; border-radius: 0; border: 0; box-shadow: none; overflow: hidden;
   background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl); }
 #you-rows > .set-group, #you-page > .set-stack, #view-you .ph-you-hero { padding: 18px 16px 18px; }
+.taste-panel:not(.taste-hero) { background: linear-gradient(var(--ph-sq), var(--ph-sq)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl); }
 #you-rows > .set-stack.you-me { padding: 0; }
 #you-rows > .set-stack.you-me .lrow { background: none; border: 0; box-shadow: none; }
 #you-list, #you-rows, #you-page { gap: 10px; }
@@ -1291,19 +1295,23 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 .chip:hover:not(:disabled, [aria-pressed="true"]) { --chip-bg: color-mix(in srgb, var(--paper) 6%, transparent); }
 .chip[aria-pressed="true"] { --bl: var(--paper); --hl: var(--velvet); }
 /* filled chips: no hairline, a light top edge (their fill is their own, see .chip in style.css) */
-:is(.chip.primary, .chip.friend-yes, .chip.pf-friend, .chip.ff-cta, .chip.notice-write, .chip.notice-send:not(:disabled), .chip.moment-next, .chip.compose-thumb[aria-pressed="true"]) { --bl: transparent; --hl: rgb(255 255 255 / .6); }
+:is(.chip.primary, .chip.friend-yes, .chip.pf-friend, .chip.notice-write, .chip.notice-send:not(:disabled), .chip.moment-next, .chip.compose-thumb[aria-pressed="true"]) { --bl: transparent; --hl: rgb(255 255 255 / .6); }
 /* filter words stay words; only the current one is outlined */
 .dc-line .chip:not(.genres-toggle):not(.instant-toggle) { --bl: transparent; --hl: transparent; }
 .dc-line .chip[aria-pressed="true"] { --bl: color-mix(in srgb, var(--text) 55%, transparent); --hl: var(--text); }
+/* these two need more weight than the shared button rule above, which sets --bl and --hl too */
+.dc-line .instant-toggle[aria-pressed="true"]:not(.player *):not(.me-btn) { --bl: color-mix(in srgb, var(--text) 55%, transparent); background-color: color-mix(in srgb, var(--text) 8%, transparent); } /* the switches' current cell */
+:root[data-scheme="light"] .btn-glass:not(.player *):not(.me-btn) { --bl: rgb(255 255 255 / .34); --hl: rgb(255 255 255 / .85); } /* over a picture: a light edge, also in light themes */
 /* icon-only: small chamfered cells (close, ⋯, like/dislike) */
 .icon-btn:not(.player *), .row-more-btn { --c: 8px; border-radius: 0; }
 .title-bar .row-more { --chip-bg: transparent; }
 #sheet .sheet-close { --bl: rgb(255 255 255 / .34); --hl: rgb(255 255 255 / .85); border-radius: 0; }
 /* press: one frame of a lit edge; focus: the hairline turns solid text colour, drawn inside so nothing clips it */
-:is(.play-btn, .btn-primary, .btn-glass, .chip, .icon-btn, .row-more-btn):not(.player *):active { --bl: var(--ph-you); --hl: var(--ph-you); transition: none; }
-:is(.play-btn, .btn-primary, .btn-glass, .chip, .icon-btn, .row-more-btn):not(.player *):focus-visible { outline: none; --bl: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
-:is(.play-btn, .btn-primary):not(.player *):focus-visible { box-shadow: inset 0 0 0 2px var(--on-bulb-bold); }
-.btn-glass:focus-visible, #sheet .sheet-close:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
+:root:root :is(.play-btn, .btn-primary, .btn-glass, .chip, .icon-btn, .row-more-btn):not(.player *):active:not(:disabled) { --bl: var(--ph-you); --hl: var(--ph-you); transition: none; }
+:root:root :is(.play-btn, .btn-primary, .btn-glass, .chip, .icon-btn, .row-more-btn):not(.player *):focus-visible { outline: none; --bl: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
+:root:root .chip:is([aria-pressed="true"], [aria-selected="true"], .primary, .friend-yes):not(.player *):focus-visible { box-shadow: inset 0 0 0 2px var(--text), inset 0 0 0 4px var(--velvet); } /* filled: a dark line inside, or the frame drowns in the fill */
+:root:root :is(.play-btn, .btn-primary):not(.player *):focus-visible, #sheet .sheet-content .play-btn:not(:disabled):focus-visible { box-shadow: inset 0 0 0 2px var(--on-bulb-bold); }
+:root:root .btn-glass:not(.player *):focus-visible, #sheet .sheet-close:focus-visible, :root #picker .sheet-close:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
 
 /* poster corners (round 2h): the index moves to the bottom-left, above the progress meter, so it never meets the
    top-left "Plays instantly" mark or the top-right New/SVT badges; the badges themselves become chamfered cells */
@@ -1325,6 +1333,9 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 .poster > .new-badge { max-width: calc(100% - 16px); height: 20px; padding: 0 9px 0 7px; display: block; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font: 800 11px/20px var(--body); letter-spacing: .08em; text-transform: uppercase; }
 .poster:has(> .instant-mark) > .new-badge { max-width: calc(100% - 46px); }
+@container (max-width: 132px) { .poster > .new-badge { padding: 0 6px; font-size: 10.5px; letter-spacing: 0; } }
+/* friends' faces stand in the corner the index uses */
+:is(.shelf-items, .poster-grid, .grid) > li .poster:has(> .tg-card-faces)::after { content: ""; }
 .poster > .dub-mark { border-radius: 0; border: 0; right: 8px; bottom: 8px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3);
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
 
@@ -1483,11 +1494,11 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
    cards: they sit one level deeper (.set-group > .set-stack) than the 2e panel rule reaches. Now square with the
    same cut as the buttons: top-left + bottom-right chamfer, hairline frame drawn in ::after so row fills can't cover
    it. The theme tiles' little previews lose their radius too (the colour dot stays round). */
-:is(#you-page, #house-body) .set-group > .set-stack, :is(#you-page, #house-body) .set-card:not(.set-stack > *) {
+:is(#you-page, #house-body) .set-group > .set-stack, :is(#you-page, #house-body) .set-card:not(.set-stack > *), :is(.notice, .empty-page):not(.set-stack *, #picker *) {
   --c: 14px; --bl: var(--hairline-2);
   position: relative; border: 0; border-radius: 0;
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
-:is(#you-page, #house-body) .set-group > .set-stack::after, :is(#you-page, #house-body) .set-card:not(.set-stack > *)::after {
+:is(#you-page, #house-body) .set-group > .set-stack::after, :is(#you-page, #house-body) .set-card:not(.set-stack > *)::after, :is(.notice, .empty-page):not(.set-stack *, #picker *)::after {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background:
     linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bl) calc(50% - .5px), var(--bl) calc(50% + .5px), transparent calc(50% + 1px)) left top / var(--c) var(--c) no-repeat,
@@ -1706,9 +1717,15 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 #view-house #house-heading::before { content: attr(data-kick); text-transform: uppercase; }
 #view-activity .view-heading::before { content: "04 · HOUSE / ACTIVITY"; }
 #view-library .view-heading::before { content: "04 · HOUSE / DOWNLOADS"; }
-#view-notes .view-heading::before, #view-clips .view-heading::before { display: block; margin: 0 0 8px; font: 700 11px/1 var(--body); letter-spacing: .19em; color: var(--text-2); }
+#view-notes .view-heading::before, #view-clips .view-heading::before, #view-editor .view-heading::before { display: block; margin: 0 0 8px; font: 700 11px/1 var(--body); letter-spacing: .19em; color: var(--text-2); }
 #view-notes .view-heading::before { content: "04 · HOUSE / NOTES"; }
 #view-clips .view-heading::before { content: "04 · HOUSE / CLIPS"; }
+#view-editor .view-heading::before { content: "04 · HOUSE / EDITOR"; }
+html[lang="sv"] #view-activity .view-heading::before { content: "04 · HUSET / AKTIVITET"; }
+html[lang="sv"] #view-library .view-heading::before { content: "04 · HUSET / NEDLADDNINGAR"; }
+html[lang="sv"] #view-notes .view-heading::before { content: "04 · HUSET / ANTECKNINGAR"; }
+html[lang="sv"] #view-clips .view-heading::before { content: "04 · HUSET / KLIPP"; }
+html[lang="sv"] #view-editor .view-heading::before { content: "04 · HUSET / REDIGERARE"; }
 
 /* the readout */
 .hx-read { --c: 16px; --hx: var(--ok); position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px 20px;
@@ -1988,6 +2005,11 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   .ep-credits .md-list { grid-template-columns: max-content minmax(0, 1fr); }
 }
 
+/* Phones and tablets: the "06 / 15" tag clears a last card with a two-line title */
+@media (max-width: 899px) {
+  #discover-body .shelf:not(.vibes-shelf) { padding-bottom: 20px; }
+  #discover-body .shelf:not(.vibes-shelf)::after { bottom: 3px; }
+}
 /* Phones: shelf titles get the whole width (ebi 12-08). The hairline after the title gives its room back, so most fit on
    one line; a long one ("Because you watched …") wraps into two even lines instead of being cut or leaving one word alone. */
 @media (max-width: 599px) {
@@ -2280,6 +2302,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 #house-body .fb-tab:hover { background-color: var(--ph-pnl2); }
 #house-body .fb-tab[aria-selected="true"] { background: linear-gradient(var(--ph-you), var(--ph-you)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl2); box-shadow: inset 0 -2px 0 var(--ph-you); }
 #house-body .fb-tab-top { font-size: 11px; letter-spacing: .22em; }
+@media (max-width: 640px) { #house-body .fb-tab-top { letter-spacing: .06em; } }
 #house-body .fb-tab.has-new .fb-tab-n { color: var(--ph-warn); }
 #house-body .fb-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
 #house-body .idea-inbox .idea-item { --c: 10px; border: 0; background: var(--ph-pnl);
@@ -2624,7 +2647,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 :root #picker :is(.picker-sub, .del-name) { display: flex; align-items: center; gap: 8px; margin: 0 0 16px;
   font: 600 11px/1.3 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--ph-warn); }
 :root #picker :is(.picker-sub, .del-name)::before { content: ""; flex: none; width: 14px; height: 2px; background: var(--ph-accent-pic); }
-:root #picker .sheet-content > p.muted:not(.picker-sub), :root #picker .muted.hl-lead, :root #picker .travel-hint, :root #picker .invite-hint {
+:root #picker .sheet-content > p.muted:not(.picker-sub), :root #picker .muted.hl-lead, :root #picker .travel-hint, :root #picker .invite-hint, :root #picker .friend-asks-why {
   font-size: 14.5px; line-height: 1.5; color: color-mix(in srgb, var(--paper) 72%, transparent); }
 
 /* section heads inside (Waiting to be used, Or from this phone): the same key, smaller and quieter */
@@ -2638,7 +2661,7 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
   font: 700 15px/1 var(--body); letter-spacing: 0; text-transform: none; box-shadow: none; }
 :root #picker :is(.play-btn, .btn-primary, .compose-save):not(:disabled) { background: var(--ph-accent-pic); color: var(--on-bulb); }
-:root #picker :is(.del-cancel, .retry, .del-confirm.del-secondary) {
+:root #picker :is(.del-cancel, .retry, .play-btn.is-quiet, .del-confirm.del-secondary) {
   background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--hairline-2) calc(50% - .5px), var(--hairline-2) calc(50% + .5px), transparent calc(50% + 1px)) right bottom / var(--c) var(--c) no-repeat,
     rgb(255 255 255 / .03);
   box-shadow: inset 0 0 0 1px var(--hairline-2); color: var(--ph-lock); }
@@ -2657,8 +2680,8 @@ button.hx-cell:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--
 
 /* chips in a dialog (Search, I like it, Copy link, Cancel): small hairline cut buttons */
 :root #picker .chip:not(.travel-get) { border-radius: 0 !important; --chip-bg: rgb(255 255 255 / .03); }
-/* Accept in the friend-request popup sits on that dark fill: white words, not the dark on-bulb ink (Oliver 12-21) */
-:root #picker .chip.friend-yes { color: #fff; background-color: rgb(255 255 255 / .03); --bl: var(--hairline-2); }
+/* Accept is the dialog's main button, filled like Play (it was dark ink on the dark fill once: Oliver 12-21) */
+:root #picker .chip.friend-yes { color: var(--on-bulb); background-color: var(--ph-accent-pic); }
 
 /* fields: dark wells, an underline that lights on focus */
 :root #picker :is(input[type="text"], input[type="search"], input:not([type]), textarea, .invite-note):not(.pf-editor *) {

@@ -86,7 +86,7 @@
 @media (min-width: 1600px) { :root[data-skin="compact"] :focus-visible { outline-width: 2px; outline-offset: 2px; } }
 /* condensed headings: the display face at 85 % width, so long titles fit and rows stay short */
 :root[data-skin="compact"] :is(.view-heading, .view-head h2, .shelf-head h3, .discover-head h3, .sheet-content h2, .sheet-content h3, .page-section > h3,
-  .bb-title, .set-head, .you-page-title, .notice h3, .sr-head, .lib-subhead, .rn-head, .you-id-name, .player-title) {
+  .bb-title, .set-head, .you-page-title, :is(.notice, .empty-page) h3, .sr-head, .lib-subhead, .rn-head, .you-id-name, .player-title) {
   font-stretch: 85%;
 }
 /* no decorative motion: views, badges, menus and pictures arrive in place */
@@ -203,6 +203,7 @@
 :root[data-skin="compact"] .tab-dot { width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--velvet); }
 :root[data-skin="compact"] .tab-badge { border-radius: 3px; }
 @media (min-width: 900px) {
+  :root[data-skin="compact"] .tabs { background: none; border: 0; } /* or it covers the header's own line */
   :root[data-skin="compact"] .wordmark { margin-right: var(--s3); }
   :root[data-skin="compact"] .wordmark .wm { height: 21px; }
   :root[data-skin="compact"] .tab { height: 34px; padding: 0 11px; font-size: 14px; border-radius: var(--r-sm); }
@@ -248,10 +249,11 @@
   margin-top: 1px; font-size: 12px; line-height: 1.3;
   white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-@container (max-width: 132px) { :root[data-skin="compact"] .title-card .sub .kind { display: inline-block; } }
+@container (max-width: 132px) { :root[data-skin="compact"] .title-card .sub .part:has(> .kind) { display: inline-block; } }
 :where(:root[data-skin="compact"]) .title-card .sub .star { color: var(--text); font-weight: 600; }
-:where(:root[data-skin="compact"]) .title-card .sub :is(.kind, .star) { display: inline-block; white-space: nowrap; }
+:where(:root[data-skin="compact"]) .title-card .sub > .part { display: inline-block; }
 /* badges on the art: small, square, solid */
+:where(:root[data-skin="compact"]) .cs-save { top: 4px; right: 4px; }
 :where(:root[data-skin="compact"]) .poster > .instant-mark, :where(:root[data-skin="compact"]) .peek-art > .instant-mark { top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 3px; box-shadow: none; }
 :where(:root[data-skin="compact"]) .poster > .instant-mark svg { width: 11px; height: 11px; }
 :where(:root[data-skin="compact"]) .instant-mark.has-words { height: 20px; padding: 0 7px 0 5px; font-size: 11.5px; border-radius: 3px; }
@@ -321,7 +323,7 @@
 :root[data-skin="compact"] .bb-sound svg { width: 17px; height: 17px; }
 :root[data-skin="compact"] .skel-billboard { height: clamp(212px, 54vw, 260px); min-height: 0; border-radius: var(--r-md); background: var(--cp-panel); }
 @media (min-width: 600px) {
-  :root[data-skin="compact"] .bb-slide, :root[data-skin="compact"] .skel-billboard { height: clamp(260px, 30vw, 360px); }
+  :root[data-skin="compact"] .bb-slide, :root[data-skin="compact"] .skel-billboard { height: clamp(300px, 30vw, 360px); }
   :root[data-skin="compact"] .bb-copy { left: 22px; right: auto; bottom: 44px; width: min(560px, 62%); }
   :root[data-skin="compact"] .bb-overview { margin-top: 8px; max-width: 60ch; font-size: 14px; line-height: 1.45; text-shadow: none; -webkit-line-clamp: 2; }
   :root[data-skin="compact"] .bb-foot { left: 22px; right: 22px; bottom: 10px; }
@@ -351,7 +353,7 @@
 :where(:root[data-skin="compact"]) .bulbs { --dot: linear-gradient(currentColor, currentColor) 0 50% / 100% 3px no-repeat; height: 3px; margin: 8px 0 6px; }
 :where(:root[data-skin="compact"]) .bulbs > i { filter: none; }
 :where(:root[data-skin="compact"]) .dl-stats { gap: 2px 12px; font-size: 12.5px; }
-:where(:root[data-skin="compact"]) .notice { padding: var(--s5) var(--s4); background: var(--cp-panel); border-radius: var(--r-md); }
+:where(:root[data-skin="compact"]) :is(.notice, .empty-page) { padding: var(--s5) var(--s4); background: var(--cp-panel); border-radius: var(--r-md); }
 :where(:root[data-skin="compact"]) .lilin-sign-bulbs i:nth-child(3n + 1) { box-shadow: none; }
 :where(:root[data-skin="compact"]) .lilin-sign-word { font-size: 18px; }
 :where(:root[data-skin="compact"]) .transfer-track { height: 3px; border-radius: 0; }
@@ -477,7 +479,7 @@
 :where(:root[data-skin="compact"]) .row-menu { min-width: 220px; padding: 4px 0; border-radius: var(--r-md); background: var(--cp-panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
 :where(:root[data-skin="compact"]) .row-menu .row-menu-item {
   display: flex; align-items: center; gap: 10px;
-  min-height: 40px; padding: 0 14px; font-size: 13.5px; font-weight: 550; transition: none;
+  min-height: 44px; padding: 0 14px; font-size: 13.5px; font-weight: 550; transition: none;
 }
 :where(:root[data-skin="compact"]) .row-menu .row-menu-item::after { content: none; }
 :where(:root[data-skin="compact"]) .row-menu .row-menu-item::before { left: 0; top: 0; bottom: 0; width: 2px; transform: scaleY(0); transition: none; }
@@ -573,7 +575,7 @@
 :root[data-skin="compact"] .ph-sel-head { padding: 8px 12px 6px; font-size: 11px; letter-spacing: .1em; }
 :root[data-skin="compact"] .ph-sel-count { color: var(--text-2); }
 :root[data-skin="compact"] .ph-sel-opt { min-height: 34px; margin: 0 4px; padding: 5px 10px; }
-@media (pointer: coarse) { :root[data-skin="compact"] .ph-sel-opt { min-height: 42px; } }
+@media (pointer: coarse) { :root[data-skin="compact"] .ph-sel-opt { min-height: 44px; } }
 :root[data-skin="compact"] .ph-sel-opt.is-active { clip-path: none; border-radius: 3px; background: var(--cp-raised); }
 :root[data-skin="compact"] .ph-sel-opt[aria-selected="true"]::after { clip-path: none; width: 2px; height: 14px; margin-top: -7px; }
 

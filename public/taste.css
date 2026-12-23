@@ -1,7 +1,7 @@
 /* Your taste (taste.js): You → Your taste. A meter that lights up as you pick, genre pills (tap: love, skip, clear)
    in each genre's own two colours, your favourites shelf and a poster wall with a heart that pops. */
 .taste-panel { position: relative; min-width: 0; max-width: 100%; padding: 18px 16px; overflow: hidden; overflow: clip; border-radius: var(--r-lg);
-  background: linear-gradient(var(--ph-sq, transparent), var(--ph-sq, transparent)) 8px 8px / 4px 4px no-repeat, var(--ph-pnl, var(--surface-1)); }
+  background: var(--ph-pnl, var(--surface-1)); }
 .taste-hero { display: grid; gap: 14px; padding: 22px 18px 18px;
   background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--bulb) 18%, transparent), transparent 60%), var(--ph-pnl, var(--surface-1)); }
 .taste-hero h3 { margin: 0 0 6px; font: 800 22px/1.15 var(--display); color: var(--text); }
@@ -25,23 +25,24 @@
   transition: background .2s, color .2s, opacity .2s, border-color .2s; }
 .taste-chip-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--ga);
   background: color-mix(in srgb, var(--ga) 14%, transparent); }
+:root[data-scheme="light"] .taste-chip-mark { color: color-mix(in srgb, var(--ga) 45%, var(--text)); }
 .taste-chip-mark svg { width: 14px; height: 14px; }
 .taste-chip[data-state="love"] { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--ga), var(--gb));
   box-shadow: 0 6px 18px -8px var(--ga); text-shadow: 0 1px 2px rgb(0 0 0 / .35); }
 .taste-chip[data-state="love"] .taste-chip-mark { color: #fff; background: rgb(255 255 255 / .22); }
 .taste-chip[data-state="love"] .taste-chip-mark svg { fill: currentColor; }
-.taste-chip[data-state="nope"] { opacity: .5; border-style: dashed; }
+.taste-chip[data-state="nope"] { color: var(--text-2); background: transparent; border-style: dashed; }
 .taste-chip[data-state="nope"] .taste-chip-name { text-decoration: line-through; }
 .taste-chip[data-state="nope"] .taste-chip-mark { color: var(--text-2); background: var(--surface-2); }
 .taste-chip.pop { animation: taste-pop .32s cubic-bezier(.3, 1.8, .5, 1); }
 @keyframes taste-pop { 0% { transform: scale(.9); } 60% { transform: scale(1.07); } 100% { transform: scale(1); } }
 
 .taste-faves-head { display: flex; align-items: baseline; gap: 10px; }
-.taste-count { font: 700 13px/1 var(--body); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.taste-count { font: 700 13px/1 var(--body); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .taste-faves { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; margin: 0 0 12px; padding: 2px; list-style: none; }
 @media (min-width: 600px) { .taste-faves { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); } }
 .taste-faves .taste-faves-empty { grid-column: 1 / -1; }
-.taste-faves-empty { color: var(--text-3); font-size: 14px; padding: 0 0 4px; list-style: none; }
+.taste-faves-empty { color: var(--text-2); font-size: 14px; padding: 0 0 4px; list-style: none; }
 .taste-wall .taste-faves-empty { grid-column: 1 / -1; }
 .taste-fave { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; padding: 0; overflow: hidden; border: 0;
   border-radius: var(--r-sm); background: var(--surface-2); box-shadow: 0 0 0 2px var(--bulb); animation: taste-in .3s ease-out; }

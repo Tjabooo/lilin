@@ -115,13 +115,13 @@ export function createComingSoon(ui) {
     const days = daysUntil(t.soon.date, today);
     const open = h('button', { class: 'title-card', onclick: (e) => { if (ui.peek?.swallow(e)) return; ui.openDetails(t, e.currentTarget); } },
       h('div', { class: 'poster' },
-        t.poster ? h('img', { src: t.poster, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'poster-fallback' }, t.title),
+        t.poster ? h('img', { src: t.poster, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'poster-fallback' }, h('span', {}, t.title)),
         ui.ownershipBadge(t),
         (() => { const r = dateReadout(t.soon.date, today); return r && h('span', { class: `cs-date${days <= 7 ? ' is-near' : ''}`, 'aria-label': shortDate(t.soon.date, today) },
           h('small', { 'aria-hidden': 'true' }, r.tag), h('b', { 'aria-hidden': 'true' }, r.main)); })()),
       h('div', { class: 'name' }, t.title),
       h('div', { class: 'sub' }, ...[kindLabel(t.soon), relativeDay(t.soon.date, today)].filter(Boolean)
-        .flatMap((part, i) => [i ? ' · ' : null, h('span', { class: 'cs-part' }, part)]).filter(Boolean)));
+        .map((part, i) => h('span', { class: 'part' }, i ? h('i', { class: 'part-dot' }, ' · ') : null, part))));
     open._title = t; // peek.js
     return h('li', { class: 'cs-card' }, open, saveButton(t));
   }

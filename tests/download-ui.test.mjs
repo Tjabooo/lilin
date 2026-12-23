@@ -51,8 +51,8 @@ test('Settings has one Downloads group: automatic quality, size limit, audio lan
   const settings = between('function renderSettings() {', 'function ownerSettings()');
   assert.doesNotMatch(settings, /downloadProfile/);
   assert.match(settings, /settingsRow\(T\('Quality'\), sharpScreen\(\)/);
-  assert.match(settings, /saveMe\(\{ maxSize: Number\(v\) \}\)/);
-  assert.match(settings, /saveMe\(\{ audioLang: v \}\)/);
+  assert.match(settings, /savePref\(\{ maxSize: Number\(v\) \}\)/);
+  assert.match(settings, /savePref\(\{ audioLang: v \}\)/);
   assert.doesNotMatch(settings, /Preferred quality/);
 });
 

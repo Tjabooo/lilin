@@ -158,7 +158,7 @@ function place() {
   const { trig, pop } = opened;
   const r = trig.getBoundingClientRect();
   const vw = document.documentElement.clientWidth, vh = window.innerHeight, gap = 6, edge = 10;
-  const width = Math.min(Math.max(r.width, 200), vw - edge * 2);
+  const width = Math.min(Math.max(r.width, 236), vw - edge * 2);
   pop.style.width = `${width}px`;
   // a button on the right half opens its list leftwards (right edges line up), one on the left half rightwards
   const x = r.left + r.width / 2 > vw / 2 ? r.right - width : r.left;

@@ -12,8 +12,13 @@
 .cs-date small { font: 600 11px/1 var(--body); color: rgb(255 255 255 / .72); }
 .cs-date b { font: 700 12px/1.1 var(--body); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .cs-date.is-near { color: var(--on-bulb); background: var(--bulb); border-color: transparent; box-shadow: 0 0 14px -3px var(--glow-color, transparent); }
-.cs-date.is-near small { color: inherit; opacity: .75; }
+.cs-date.is-near small { color: inherit; opacity: .9; }
 .poster:has(> .instant-mark) > .cs-date { left: 44px; max-width: calc(100% - 94px); } /* a new season of something already here: the bolt keeps the corner */
+/* phones: the date fits beside Save; with the bolt in the corner too, it moves under it */
+@container (max-width: 132px) {
+  .cs-date { left: 4px; padding-inline: 4px; max-width: calc(100% - 42px); }
+  .poster:has(> .instant-mark) > .cs-date { left: 4px; top: 38px; max-width: calc(100% - 12px); }
+}
 /* Save / Follow, top right of the art. Outside the card's button (buttons can't nest), so it's placed over it. */
 .cs-save {
   position: absolute; top: 6px; right: 6px; z-index: 2;
@@ -42,5 +47,5 @@
 }
 .cs-count { font: 700 12px/1 var(--body); color: var(--text-3); }
 /* "In cinemas · tomorrow" wraps on narrow cards instead of losing its end */
-.cs-card .title-card .sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.cs-part { white-space: nowrap; }
+.cs-card .title-card .sub { display: block; white-space: normal; }
+.cs-card .sub > .part { display: inline-block; }

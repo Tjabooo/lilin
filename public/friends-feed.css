@@ -1,13 +1,13 @@
 /* The Friends tab (public/friends-feed.js): right now, this week, friends' picks and the feed. */
 #friends-body { padding: var(--s4) 0 var(--s8); max-width: 1180px; margin: 0 auto; }
 .ff-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: var(--s4); }
-.ff-title-main { margin: 0; font-family: var(--display); font-size: var(--t-h1, 28px); line-height: 1.1; }
+.ff-top .ff-title-main { margin: 0; } /* the design's own page title (.view-heading) */
 .ff-sub { margin: 4px 0 0; font-size: 14px; color: var(--text-2); }
 .ff-find { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .ff-find svg { width: 16px; height: 16px; }
 .ff-panel { background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--r-md, 14px); }
 .ff-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 10px; font-size: 15px; font-weight: 700; }
-.ff-head small { font-size: 12.5px; font-weight: 500; color: var(--text-3); }
+.ff-head small { font-size: 12.5px; font-weight: 500; color: var(--text-2); }
 
 /* faces and names open profiles */
 .ff-face { flex: none; padding: 0; background: none; border: 0; border-radius: 50%; line-height: 0; }
@@ -45,6 +45,10 @@
 .ff-now-text { display: grid; gap: 3px; min-width: 0; line-height: 1.25; }
 .ff-now-title { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ff-now-text small, .ff-room-who > span { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a name that opens a profile is a button: it has to cut itself short, or the whole name goes */
+:is(.ff-now-text small, .ff-room-who > span, .ff-week-line b) > .person-link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ff-room-who > span { display: flex; min-width: 0; white-space: pre; }
+.ff-room-who .person-link { flex: 0 1 auto; min-width: 0; }
 .ff-status { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; line-height: 1.25; }
 .ff-status i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ff-watch, var(--bulb)); }
 .ff-status.is-paused i { background: var(--ff-pause, #d9a85d); }
@@ -93,7 +97,7 @@
 .ff-week-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .ff-week-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; margin: 0 -8px; border-radius: 10px; }
 .ff-week-row.is-me { background: color-mix(in srgb, var(--bulb) 10%, transparent); }
-.ff-rank { width: 22px; flex: none; text-align: center; font-size: 13px; font-weight: 700; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.ff-rank { width: 22px; flex: none; text-align: center; font-size: 13px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .ff-week-main { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .ff-week-line { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
 .ff-week-line b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -108,7 +112,7 @@
 .ff-week-times small::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); }
 .ff-week-times .ff-week-watch::before { background: var(--ff-watch, var(--bulb)); }
 .ff-week-times .ff-week-read::before { background: var(--ff-read, color-mix(in srgb, var(--bulb) 45%, var(--text-3))); }
-.ff-week-main .ff-week-counts { color: var(--text-3); }
+.ff-week-main .ff-week-counts { color: var(--text-2); }
 .ff-more { display: block; width: 100%; margin-top: 6px; padding: 8px; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-2); background: none; border: 0; border-radius: 8px; }
 .ff-more:hover { color: var(--text); background: var(--surface-2); }
 
@@ -151,18 +155,18 @@
 
 /* ---- the feed ---- */
 .ff-filters { margin-bottom: 6px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.ff-day { position: sticky; top: var(--head-h, 56px); z-index: 2; margin: 18px 0 4px; padding: 6px 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3);
+.ff-day { position: sticky; top: var(--head-h, 56px); z-index: 2; margin: 18px 0 4px; padding: 6px 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2);
   background: linear-gradient(var(--velvet) 70%, transparent); }
 .ff-list { margin: 0; padding: 0; list-style: none; }
 .ff-item { display: grid; grid-template-columns: auto minmax(0, 1fr) 54px; gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
 .ff-list > .ff-item:last-child { border-bottom: 0; }
 .ff-poster { width: 54px; }
-.ff-body { min-width: 0; display: grid; gap: 4px; }
+.ff-body { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .ff-line { margin: 0; font-size: 15px; line-height: 1.35; }
 .ff-verb { color: var(--text-2); }
 .ff-title { max-width: 100%; padding: 0; font: inherit; font-weight: 700; color: var(--text); text-align: left; overflow-wrap: anywhere; background: none; border: 0; }
-.ff-year { color: var(--text-3); font-size: 13px; }
-.ff-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; color: var(--text-3); }
+.ff-year { color: var(--text-2); font-size: 13px; }
+.ff-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; color: var(--text-2); }
 .ff-clock { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
 .ff-clock svg { display: none; width: 13px; height: 13px; flex: none; }
 .ff-stars { color: var(--bulb-ink); letter-spacing: .04em; font-size: 14px; }
@@ -184,33 +188,25 @@
 .ff-page-more { margin-top: 12px; min-height: 42px; }
 .ff-acts { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .ff-heart { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; min-width: 44px; padding: 0 10px 0 8px; margin-left: -8px; font: inherit; font-size: 13px; font-weight: 600;
-  color: var(--text-3); background: none; border: 0; border-radius: 999px; transition: color var(--d-1, .15s), background var(--d-1, .15s); }
+  color: var(--text-2); background: none; border: 0; border-radius: 999px; transition: color var(--d-1, .15s), background var(--d-1, .15s); }
 .ff-heart svg { width: 18px; height: 18px; }
 .ff-heart:hover { color: var(--text); background: var(--surface-2); }
-.ff-heart.is-on { color: #ff4d6d; }
+.ff-heart.is-on { color: var(--heart); }
 .ff-heart.is-on svg { fill: currentColor; }
 .ff-heart.is-pop svg { animation: ff-pop .4s var(--ease-pop, cubic-bezier(.3, 1.6, .5, 1)); }
 @keyframes ff-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.3); } 100% { transform: none; } }
-.ff-hearts-by { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ff-hearts-by { font-size: 12px; line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; min-width: 0; }
 
 /* ---- empty, welcome, loading ---- */
 .ff-empty { padding: 28px 20px; text-align: center; color: var(--text-2); }
-.ff-empty h3 { margin: 0 0 6px; color: var(--text); font: 800 var(--t-h2) var(--display); }
 .ff-empty p { margin: 0 0 10px; }
-.ff-welcome { display: grid; justify-items: center; gap: 10px; max-width: 520px; margin: var(--s6, 32px) auto 0; padding: 32px 24px; text-align: center; }
 .ff-waiting { max-width: 520px; margin: var(--s6, 32px) auto 0; }
-.ff-welcome h3 { margin: 0; font-family: var(--display); font-size: 22px; }
-.ff-welcome p { margin: 0; color: var(--text-2); line-height: 1.5; }
-.ff-welcome-art { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: #ff4d6d; background: color-mix(in srgb, #ff4d6d 14%, transparent); }
-.ff-welcome-art svg { width: 30px; height: 30px; fill: currentColor; }
-.ff-cta { margin-top: 6px; color: var(--on-bulb); background: var(--bulb); border-color: var(--bulb); }
 .ff-loading { display: grid; gap: 14px; }
 .ff-skel { height: 76px; border-radius: 12px; background: linear-gradient(90deg, var(--surface-1), var(--surface-2), var(--surface-1)); background-size: 200% 100%; animation: ff-shimmer 1.3s linear infinite; }
 @keyframes ff-shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .ff-skel, .ff-heart.is-pop svg { animation: none; } }
 
 @media (max-width: 899px) {
-  .ff-title-main { font-size: 24px; }
   .ff-room-card { grid-template: "art state state" "art title title" "art who join" / 52px minmax(0, 1fr) auto;
     gap: 4px 9px; padding: 9px; }
   .ff-room-card .ff-now-pic { aspect-ratio: 1; }

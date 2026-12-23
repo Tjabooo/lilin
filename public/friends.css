@@ -6,7 +6,7 @@
 .friends-find-field { position: relative; display: flex; }
 .friends-find-field > svg { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
 .friends-search { height: 44px; padding-left: 42px; }
-:root #picker .friends-find-field input.friends-search.invite-note { padding-left: 42px; } /* phase.css's #picker fields set their own padding: the glass sat on the text */
+:root #picker .friends-find-field > input.friends-search.invite-note { padding-left: 42px; } /* the Add a friend sheet: clear of the magnifier */
 .friends-search::-webkit-search-cancel-button { display: none; }
 .friend-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .friend { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; }
@@ -108,7 +108,7 @@
 .moment-len { position: absolute; right: 4px; bottom: 4px; padding: 1px 5px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; background: rgb(0 0 0 / .7); border-radius: 4px; }
 .moment-row.is-new .moment-thumb { box-shadow: 0 0 0 2px var(--bulb); }
 .moment-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
-.moment-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.moment-name { font-weight: 650; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; } /* two lines: a phone's buttons leave little room */
 .moment-meta { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .moment-note-text { font-size: 13px; color: var(--text); font-style: italic; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 @media (max-width: 400px) { .moment-thumb { width: 88px; } }
@@ -116,3 +116,5 @@
 
 /* ---- the friend request popup (friends.js askSheet, app.js maybeAskFriends) ---- */
 .friend-asks .friend-asks-list { margin-top: 10px; }
+.friend-asks-why { margin: 4px 0 8px; }
+#picker .play-btn.is-quiet { color: var(--paper); background: var(--seat); box-shadow: none; } /* Later: Play's shape in every design, without its fill */

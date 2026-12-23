@@ -106,7 +106,7 @@ main:has(#view-notes:not([hidden])) { padding-bottom: 0; }
 .note-import p { font-size: 13px; }
 .notes-empty { text-align: center; padding: 25px 10px; color: var(--dust); }
 @media (max-width: 600px) {
-  #view-notes .view-heading { display: none; }
+  body.notes-keyboard #view-notes > .view-head .view-heading { display: none; } /* the keyboard takes half the screen */
   /* until fitted: under the header, above the tab bar */
   .notes-app { height: calc(100dvh - var(--safe-top) - var(--head-h) - var(--tabs-h) - var(--safe-bottom) - 26px); }
   .note-message { padding: 12px 14px; } .note-compose-options { position: static; } .note-reminder-panel { right: 0; }
@@ -149,3 +149,6 @@ body.notes-keyboard main { padding-top: calc(var(--safe-top) + 6px); }
 .note-viewer-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-viewer-bar a { color: var(--bulb-ink); padding: 8px 0; }
 .note-viewer-close { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--curtain); color: var(--paper); font-size: 24px; line-height: 1; }
+.note-edit-form .note-actions { align-items: center; gap: 8px; }
+.note-edit-form .note-actions .retry { margin: 0; }
+@media (pointer: coarse) { .note-menu-panel .note-action, .note-message > .note-actions .note-action { min-height: 44px; } .note-file-link { justify-self: start; padding-block: 12px; margin-block: -12px; } }

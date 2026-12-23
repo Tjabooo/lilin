@@ -6,12 +6,12 @@
 // app.js passes in its helpers; this file keeps its own little state and asks app.js to redraw the You page.
 import { T } from './i18n.js';
 
-export function createFriends({ h, emptyPage, api, jsonPost, toast, icon, people, me, rerender, openProfile = null, invite = () => null, addFriend = null }) {
+export function createFriends({ h, emptyPage, api, jsonPost, toast, icon, people, me, rerender, openProfile = null, invite = () => null, addFriend = null, notice = null }) {
   const view = { loaded: false, loading: null, data: { friends: [], incoming: [], outgoing: [] }, query: '', results: null, searching: 0 };
 
   function load() {
-    view.loading ||= api('/api/friends').then((r) => { view.data = r; view.loaded = true; })
-      .catch(() => { view.loaded = true; }).finally(() => { view.loading = null; });
+    view.loading ||= api('/api/friends').then((r) => { view.data = r; view.loaded = true; view.error = null; })
+      .catch((err) => { view.loaded = true; view.error = err.message; }).finally(() => { view.loading = null; });
     return view.loading;
   }
   const needed = () => { if (view.loaded || view.loading) return; load().then(rerender); };
@@ -55,7 +55,7 @@ export function createFriends({ h, emptyPage, api, jsonPost, toast, icon, people
     const asks = waitingAsks();
     const answered = new Map(); // id → 'yes' | 'no'
     const list = h('ul', { class: 'friend-list friend-asks-list' });
-    const done = h('button', { class: 'play-btn whats-new-done', type: 'button', onclick: () => close() }, T('Later'));
+    const done = h('button', { type: 'button', onclick: () => close() });
     const draw = () => {
       list.replaceChildren(...asks.map((p) => {
         const a = answered.get(p.id);
@@ -73,14 +73,16 @@ export function createFriends({ h, emptyPage, api, jsonPost, toast, icon, people
         } }, icon('close'));
         return row(p, null, yes, no);
       }));
-      done.textContent = answered.size === asks.length ? T('Done') : T('Later');
+      const all = answered.size === asks.length;
+      done.textContent = all ? T('Done') : T('Later');
+      done.className = `play-btn whats-new-done${all ? '' : ' is-quiet'}`; // Accept is the main button until everyone has an answer
     };
     draw();
     const one = asks.length === 1;
     const node = h('div', { class: 'whats-new friend-asks' },
       h('p', { class: 'whats-new-eyebrow' }, T('Friend requests')),
       h('h2', { id: 'picker-title' }, one ? T('{0} wants to be your friend', asks[0].name) : T('{0} people want to be your friend', asks.length)),
-      h('p', { class: 'picker-sub muted' }, T('Friends can see what each other watches and reads. Choose what you share under You → Privacy.')),
+      h('p', { class: 'friend-asks-why muted' }, T('Friends can see what each other watches and reads. Choose what you share under You → Privacy.')),
       list,
       h('div', { class: 'whats-new-actions' }, done));
     return { node, count: asks.length, unanswered: () => asks.filter((p) => !answered.has(p.id)) };
@@ -157,6 +159,7 @@ export function createFriends({ h, emptyPage, api, jsonPost, toast, icon, people
     if (me()?.restricted || !me()?.email) return [];
     needed();
     const d = view.data;
+    if (view.error && notice && !d.friends?.length) return [notice(T('Couldn’t load Friends'), view.error, () => { view.error = null; view.loaded = false; rerender(); })];
     const body = [];
     body.push(...incomingBlock());
     const nobody = view.loaded && ![d.friends, d.incoming, d.outgoing].some((list) => list?.length);
@@ -182,7 +185,7 @@ export function createFriends({ h, emptyPage, api, jsonPost, toast, icon, people
     if (me()?.restricted || !me()?.email) return [];
     return (view.data.incoming || []).slice(0, limit).map((p) => row(p, T('Wants to be your friend'), ...answerButtons(p)));
   }
-  const summary = () => ({ friends: friendList().length, requests: incomingCount(), loaded: view.loaded });
+  const summary = () => ({ friends: friendList().length, requests: incomingCount(), loaded: view.loaded, failed: Boolean(view.error) });
 
   return { page, waiting, forYou, summary, addNodes, load, invalidate, friendList, incomingCount, waitingAsks, askLater, askSheet, jumpNext: () => { view.loaded = false; } };
 }

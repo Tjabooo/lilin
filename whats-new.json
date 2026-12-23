@@ -83,11 +83,22 @@
         "text": "In You → Language and look, the six designs now come first, right above the colours. In Edit profile you can add, change or remove your picture, and it’s saved right away. On phones, What’s new is an AT Field instead of an empty circle."
       },
       {
+        "kind": "improved",
+        "title": "A way back when a page doesn’t load",
+        "text": "Friends, profiles, Clips, Activity and the comic reader now say when something didn’t load and give you a button to try again, instead of loading forever."
+      },
+      {
+        "kind": "fix",
+        "title": "Short searches find the right thing",
+        "text": "A short word like “åsa” no longer brings up titles that only have those letters across two words."
+      },
+      {
         "kind": "fix",
         "title": "Smaller fixes in the design",
-        "text": "“Trending this week” can be read on any poster, page titles under You look like the ones everywhere else on phones, and the player’s buttons are a little bigger there."
+        "text": "“Trending this week” can be read on any poster, page titles under You look like the ones everywhere else on phones, and the player’s buttons are a little bigger there. Long names, dates and ratings fit on phones, every colour theme got easier to read, and saved pages offline keep your colours."
       }
-    ]
+    ],
+    "push": false
   },
 {
   "id": "2026-12-23-editor",

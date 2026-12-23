@@ -91,7 +91,7 @@ export function forecastText(f) {
 export const forecastSoon = (f) => f?.state === 'filling' && f.days < 14;
 
 // ---- the page ----
-export function createPulse({ h, api, people, segmented, clock, fmtBytes, openTitle, openPerson, rerender }) {
+export function createPulse({ h, notice, api, people, segmented, clock, fmtBytes, openTitle, openPerson, rerender }) {
   const view = { data: null, error: null, at: 0, loading: null, range: 'day', more: false };
 
   function load() {
@@ -217,7 +217,7 @@ export function createPulse({ h, api, people, segmented, clock, fmtBytes, openTi
   function page() {
     if (!view.loading && Date.now() - view.at > 60000) load().then(rerender);
     const d = view.data;
-    if (!d) return [h('div', { class: 'pulse' }, h('p', { class: 'muted' }, view.error || T('Loading…')))];
+    if (!d) return [h('div', { class: 'pulse' }, view.error ? notice(T('Couldn’t load Pulse'), view.error, () => { view.error = null; view.at = 0; rerender(); }) : h('p', { class: 'muted' }, T('Loading…')))];
     const range = view.range === 'day' ? d.day : d.week;
     const list = d.sessions.filter((s) => view.range === 'week' || s.at >= d.now - DAY);
     return [h('div', { class: 'pulse' },

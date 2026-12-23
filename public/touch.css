@@ -9,11 +9,12 @@
   }
   :root :is(.chip, .retry, .segmented button, .ph-sel, .rate-review, .thumb, .taste-chip, .idea-filter, .idea-kind, .idea-mark, .idea-answer-open, .ani-genre, .mg-chip, .bk-gchip,
     .trailer-btn, .notice-start-btns .chip, .ff-review-action, .pf-actions .chip, .md-service-btn, .ls-maker, .sr-recent, .taste-shuffle, .search-cancel, .load-more, .fold-btn, .hc-search, .taste-search,
-    .pf-comment-field, .people-find-input):not(.player *) { min-height: var(--tap); }
+    .pf-comment-field, .people-find-input, .clips-back):not(.player *) { min-height: var(--tap); }
   :root :is(.filter-field input, .you-search input, .search input, .tv-code, .hc-search, .taste-search):not(.player *) { height: var(--tap); min-height: var(--tap); }
   :root .segmented:not(.player *) { height: auto; }
-  :root .segmented button:not(.player *) { min-width: var(--tap); }
-  :root :is(.icon-btn, .friend-x, .ff-heart, .search-clear, .search-toggle, .news-btn, .note-attach, .note-reminder-toggle, .note-send, .idea-delete, .pf-comment-pic-btn, .pf-comment-send, button.bk-ico):not(.player *, .bk-reader *, .mg-reader *, .hit44 > *) {
+  :root :is(.segmented button, .thumb):not(.player *) { min-width: var(--tap); }
+  :root .title-bar > .play-btn { min-height: var(--tap); }
+  :root :is(.icon-btn, .friend-x, .ff-heart, .search-clear, .search-toggle, .news-btn, .note-attach, .note-reminder-toggle, .note-send, .idea-delete, .pf-comment-pic-btn, .pf-comment-send, button.bk-ico, .clip-fav):not(.player *, .bk-reader *, .mg-reader *, .hit44 > *) {
     min-width: var(--tap); min-height: var(--tap);
   }
   /* words: no box to see, so the extra is invisible */
@@ -22,17 +23,20 @@
   :root :is(.see-all, .back-link, .you-back, .view-back, .pf-more, .review-link, .review-more, .idea-link, .fold-btn, .pf-comment-act) { min-height: var(--tap); margin-block: -8px; }
   :root :is(.st-setup a, .wordmark a) { display: inline-flex; align-items: center; min-height: var(--tap); margin-block: -8px; }
   :root .review-more { margin-block: -6px -10px; }
+  :root .sr-fix-to { padding-block: 20px 3px; margin-block: -20px -3px; } /* two lines close together: each grows away from the other */
+  :root .sr-fix-undo { position: relative; padding-block: 2px 22px; margin-block: -2px -22px; }
   :root .ep-credits > summary { padding-block: 8px; margin-block: -6px; }
   :root .idea-mine > summary { padding-block: 12px; margin-block: -12px; }
   :root .pf-comment-act { min-width: var(--tap); }
   :root .bb-bulb { min-height: var(--tap); margin-block: -8px; }
+  :root[data-skin="phase"] .bb-bulbs { padding-block: 8px; margin-block: -8px; } /* the row clips its height */
   :root .see-all { min-width: var(--tap); justify-content: flex-end; }
   /* faces: the picture keeps its size in the middle of a 44 px button */
   :root :is(.ff-face, .face-btn, .review-face-btn, .pf-comment-face):not(.faces *, span) { padding: 4px; margin: -4px; border-radius: 0; }
   :root .ff-now-who .ff-face { padding: 11px; margin: -11px; }
   :root .is-reply .pf-comment-face { padding: 8px; margin: -8px; }
   :root .faces .face-btn { padding-block: 9px; margin-block: -9px; }
-  :root .pf-comment-del { padding: 8px; margin: -8px; box-sizing: content-box; }
+  :root .pf-comment-del { padding: 8px; margin: -8px -8px -8px auto; box-sizing: content-box; }
   :root .sr-recent-pick { min-height: var(--tap); }
   :root .sr-recent-x { width: var(--tap); height: var(--tap); margin: 0 -8px 0 -6px; }
   :root .pf-run-toggle { min-width: var(--tap); }
@@ -47,7 +51,7 @@
   .bk-r-panel-head .bk-link { min-width: var(--tap); margin-block: 0; }
   :root:not([data-skin="phase"]) .cs-save::after { content: ""; position: absolute; inset: -8px; }
   .player .pc-duration { min-height: var(--tap); min-width: var(--tap); }
-  :root :is(summary.row-title, #privacy-hide-search) { padding-block: 10px; margin-block: -10px; }
+  :root summary.row-title { padding-block: 10px; margin-block: -10px; }
   :root :is(.taste-tune, .friend-link, .friend-open, .md-links a) { min-height: var(--tap); }
 }
 /* Watch together in the player's row: a small pill, a full-size area */

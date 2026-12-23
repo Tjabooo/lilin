@@ -4,7 +4,7 @@
 // A new import here also goes into KEPT_FILES in sw.js, or the page is missing it on a plane (tests/keep.test.mjs checks).
 import { T, lang, locale, translatePage } from './i18n.js';
 import { subLook } from './player-comfort.js';
-import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, LOOK_KEYS } from './player-subs.js';
+import { drawCues, applyLook, placeSubs, putSubs, lookRows, offsetRow, moreBelow, LOOK_KEYS } from './player-subs.js';
 import { offsetCues } from './watch-sync.js';
 import { createHoldSpeed, createSeekMap } from './player-qol.js';
 import { createPictureZoom, zoomLabel } from './player-zoom.js';
@@ -45,7 +45,7 @@ const get = (k) => { try { return localStorage.getItem(k); } catch { return null
 const set = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 const patch = (key, more) => { const all = read(STORE); if (all[key]) { Object.assign(all[key], more); write(STORE, all); } };
 const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-const size = (b) => (b >= 1e9 ? `${nf.format(b / 1e9)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+const size = (b) => (b >= 2 ** 30 ? `${nf.format(b / 2 ** 30)} GB` : `${Math.max(1, Math.round(b / 2 ** 20))} MB`); // counted as the app does, so a video weighs the same in both
 function clock(s) {
   s = Math.max(0, Math.floor(s || 0));
   const hr = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = (n) => String(n).padStart(2, '0');
@@ -78,6 +78,7 @@ function row(key, v, place) {
   if (bar) bar.firstChild.style.width = `${Math.min(100, at / total * 100)}%`;
   const drop = h('button', { type: 'button', class: 'kv-drop', 'aria-label': T('Remove {0}', v.title), onclick: () => {
     if (drop.classList.contains('sure')) { remove(key, v); return; }
+    drop.style.minWidth = `${drop.offsetWidth}px`; // the title beside it stays put
     drop.classList.add('sure'); drop.textContent = T('Sure?');
     setTimeout(() => { drop.classList.remove('sure'); drop.textContent = T('Remove'); }, 4000);
   } }, T('Remove'));
@@ -468,9 +469,9 @@ function subsMenu() {
   const c = cur, pick = (code, name) => h('button', { type: 'button', role: 'menuitemradio', class: 'cc-item', 'aria-checked': String(c.sub === code), onclick: () => { pickSub(code); subsMenu(); } }, name);
   const note = (text) => h('p', { class: 'cc-message' }, text);
   showMenu('cc-split', backRow(), h('div', { class: 'cc-cols' },
-    h('div', { class: 'cc-langs' }, h('p', { class: 'cc-col-title' }, T('Language')), pick('', T('Off')),
+    moreBelow(h('div', { class: 'cc-langs' }, h('p', { class: 'cc-col-title' }, T('Language')), pick('', T('Off')),
       (c.entry.subs || []).filter((s) => c.tracks.has(s.lang)).map((s) => pick(s.lang, s.label || s.lang)),
-      !c.tracks.size && note(T('No subtitles were saved with this copy.'))),
+      !c.tracks.size && note(T('No subtitles were saved with this copy.')))),
     h('div', { class: 'cc-settings' }, h('p', { class: 'cc-col-title' }, T('Subtitle settings')),
       c.sub ? [...lookRows(h, look, setLook), h('div', { class: 'cc-divider', role: 'separator' }), offsetRow(h, c.shift, nudge)]
         : note(T('Pick a language to change the size, style and timing.')))));

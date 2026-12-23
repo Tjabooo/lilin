@@ -9,7 +9,7 @@ import { T, locale } from './i18n.js';
 const FILTERS = [['all', 'All'], ['watch', 'Watching'], ['review', 'Reviews'], ['read', 'Reading']];
 const NOW_EVERY = 30000;
 
-export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends, waiting = () => [], joinRoom, isSaved, savePick }) {
+export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends, waiting = () => [], joinRoom, isSaved, savePick, notice }) {
   const st = { data: null, error: null, filter: 'all', active: false, timer: 0, request: 0, pageBusy: false, pageError: null,
     weekOpen: null, weekAll: false, picksAll: false, reaction: null };
   const wide = matchMedia('(min-width: 900px)');
@@ -507,21 +507,19 @@ export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, pe
     const d = st.data;
     const restoreReaction = reactionBox?.contains(document.activeElement);
     const head = h('header', { class: 'ff-top' },
-      h('div', {}, h('h2', { class: 'ff-title-main', id: 'friends-heading', tabindex: '-1' }, T('Friends')),
+      h('div', {}, h('h2', { class: 'view-heading ff-title-main', id: 'friends-heading', tabindex: '-1' }, T('Friends')),
         d?.friends > 0 ? h('p', { class: 'ff-sub' }, d.friends === 1 ? T('What your friend has been up to') : T('What your {0} friends have been up to', d.friends)) : null),
       d?.hasFriends ? h('button', { type: 'button', class: 'chip ff-find', onclick: () => findFriends() }, icon('plus'), T('Add friends')) : null);
     reactionBox = h('section', { class: 'ff-reaction ff-panel', hidden: true });
     drawReaction();
     if (!d) {
-      root.replaceChildren(head, reactionBox, st.error ? h('div', { class: 'ff-empty ff-panel' }, h('h3', {}, T('Couldn’t load Friends')), h('p', {}, st.error), h('button', { type: 'button', class: 'chip', onclick: load }, T('Try again')))
+      root.replaceChildren(head, reactionBox, st.error ? notice(T('Couldn’t load Friends'), st.error, load)
         : h('div', { class: 'ff-loading', 'aria-busy': 'true' }, [0, 1, 2, 3].map(() => h('div', { class: 'ff-skel' }))));
     } else if (!d.hasFriends) {
       const asked = waiting(); // requests each way: sending one shows it here, not the same empty page
-      root.replaceChildren(head, reactionBox, ...(asked.length ? [h('div', { class: 'friends ff-waiting ff-panel' }, asked)] : []), h('div', { class: 'ff-welcome ff-panel' },
-        h('div', { class: 'ff-welcome-art', 'aria-hidden': 'true' }, icon('heart')),
-        h('h3', {}, T('Lilin is better with friends')),
-        h('p', {}, T('Add your friends to see what they watch and read, what they thought of it, and what they’re on right now. Give their picks a heart, and see who watched the most this week.')),
-        h('button', { type: 'button', class: 'chip ff-cta', onclick: (e) => findFriends(e.currentTarget) }, T('Find friends'))));
+      root.replaceChildren(head, reactionBox, ...(asked.length ? [h('div', { class: 'friends ff-waiting ff-panel' }, asked)] : []), emptyPage({ icon: 'heart', title: T('Lilin is better with friends'),
+        text: T('Add your friends to see what they watch and read, what they thought of it, and what they’re on right now. Give their picks a heart, and see who watched the most this week.'),
+        label: T('Find friends'), run: (e) => findFriends(e.currentTarget) }));
     } else {
       const filters = h('div', { class: 'segmented ff-filters', role: 'group', 'aria-label': T('Show') }, FILTERS.map(([id, label]) => h('button', {
         type: 'button', 'aria-pressed': String(st.filter === id),

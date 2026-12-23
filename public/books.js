@@ -7,6 +7,7 @@
 // app.js passes in its helpers; this file owns its own DOM and state. The book sheet and the reader are overlays
 // (pushOverlay), so Back closes them like any other sheet.
 import { T, locale } from './i18n.js';
+import { scrollMode } from './motion.js';
 import { contentsItems, contentsKinds, firstSection } from './book-contents.js';
 export { contentsKinds } from './book-contents.js';
 import { localDay, openingAt, readingAgain } from './reading-time.js';
@@ -51,7 +52,7 @@ export function bytes(n) {
   const u = ['B', 'KB', 'MB', 'GB'];
   let i = 0, v = n;
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+  return `${v >= 10 || i === 0 ? Math.round(v) : v.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${u[i]}`;
 }
 // A colour for a book without a cover, the same every time for the same title.
 export function hueOf(s) {
@@ -95,7 +96,7 @@ export const READ_LANGS = [['eng', 'English'], ['swe', 'Svenska'], ['spa', 'Espa
   ['ukr', 'Українська'], ['tur', 'Türkçe'], ['ara', 'العربية'], ['jpn', '日本語'], ['chi', '中文'], ['kor', '한국어']];
 const SORT_KEY = 'lilin:books:sort';
 
-export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null, searchEverything = null }) {
+export function createBooks({ h, emptyPage, notice, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null, searchEverything = null }) {
   let active = false;
   let lib = null;            // /api/books/library
   let libErr = null;
@@ -478,7 +479,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
     if (getting.size) kids.push(h('ul', { class: 'bk-uploads bk-getting' }, [...getting.values()].map((g) => h('li', {}, h('span', {}, g.title),
       h('span', { class: 'bk-note bk-looking' }, h('span', { class: 'bk-spin bk-spin-sm' }), patience(WAIT.fetch(), g.since))))));
     if (!lib) {
-      kids.push(libErr ? h('div', { class: 'bk-empty' }, h('h3', {}, T('Couldn’t load your books')), h('p', {}, libErr), h('button', { type: 'button', class: 'chip', onclick: () => { libErr = null; render(); load(true); } }, T('Try again')))
+      kids.push(libErr ? notice(T('Couldn’t load your books'), libErr, () => { libErr = null; render(); load(true); })
         : h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Opening your library…')));
       return kids;
     }
@@ -798,7 +799,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
       const gap = parseFloat(cs.columnGap) || 0;
       const per = (li?.getBoundingClientRect().width || 200) + gap;
       const room = track.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) + gap;
-      track.scrollBy({ left: d * Math.max(1, Math.floor(room / per + 0.01)) * per, behavior: 'smooth' });
+      track.scrollBy({ left: d * Math.max(1, Math.floor(room / per + 0.01)) * per, behavior: scrollMode() });
     };
     const prev = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Previous in {0}', title), onclick: () => step(-1) }, svg('prev'));
     const next = h('button', { type: 'button', class: 'bk-arrow', 'aria-label': T('Next in {0}', title), onclick: () => step(1) }, svg('next'));
@@ -832,7 +833,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   function homeBody() {
     const d = cat.home;
     if (!d) {
-      if (cat.err) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Couldn’t load Discover')), h('p', {}, cat.err), h('button', { type: 'button', class: 'chip', onclick: () => loadHome(true) }, T('Try again')))];
+      if (cat.err) return [notice(T('Couldn’t load Discover'), cat.err, () => loadHome(true))];
       if (!cat.busy) loadHome();
       return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.home(), cat.since || Date.now())), h('div', { class: 'bk-skel' }, Array.from({ length: 6 }, () => h('i')))];
     }
@@ -935,7 +936,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   }
 
   function searchBody() {
-    if (searchErr) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Search didn’t work')), h('p', {}, searchErr), h('button', { type: 'button', class: 'chip', onclick: () => { const q = query; query = ''; runSearch(q); } }, T('Try again')))];
+    if (searchErr) return [notice(T('Search didn’t work'), searchErr, () => { const q = query; query = ''; runSearch(q); })];
     if (!results) return [h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), patience(WAIT.search(), searchSince || Date.now()))];
     if (!results.items.length) return [h('div', { class: 'bk-empty' }, h('h3', {}, T('Nothing found')), h('p', {}, T('Nothing found for “{0}”.', query), ' ', T('Check the spelling, or try the author’s name.')),
       // "Brott och straff" while reading in English: it's there, in the other languages.
@@ -986,7 +987,8 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
           onclick: () => { if (L.sort === v) return; Object.assign(L, { sort: v, items: [], page: 0, more: true, error: null, busy: false }); loadList(); },
         }, label))))];
     if (L.items.length) kids.push(h('div', { class: 'bk-tiles' }, L.items.map((c) => tile(c))));
-    if (L.error) kids.push(h('div', { class: 'bk-empty' }, h('p', {}, L.error), h('button', { type: 'button', class: 'chip', onclick: () => { L.error = null; loadList(); } }, T('Try again'))));
+    if (L.error && !L.items.length) kids.push(notice(T('Couldn’t open this list'), L.error, () => { L.error = null; loadList(); }));
+    else if (L.error) kids.push(h('div', { class: 'bk-empty' }, h('p', {}, L.error), h('button', { type: 'button', class: 'chip', onclick: () => { L.error = null; loadList(); } }, T('Try again'))));
     else if (L.busy) kids.push(h('div', { class: 'bk-wait' }, h('span', { class: 'bk-spin' }), T('Loading…')));
     else if (!L.items.length) kids.push(h('div', { class: 'bk-empty' }, h('p', {}, T('Nothing here yet.'))));
     else if (L.more) {
@@ -1580,10 +1582,9 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   function savedList() {
     const list = shelf.list();
     if (!list.length) return null;
-    const mb = (n) => `${n >= 1e7 ? Math.round(n / 1e6) : Math.max(0.1, Math.round(n / 1e5) / 10).toLocaleString(locale)} MB`;
     return h('section', { class: 'travel-saved bk-saved-list' }, h('h3', {}, T('Books')), h('ul', { class: 'rows travel-list' }, list.map((b) => h('li', { class: 'row travel-row' },
       h('div', { class: 'row-text' }, h('div', { class: 'row-title' }, b.title || ''), h('div', { class: 'row-meta' },
-        h('span', {}, [(b.authors || [])[0], b.done ? (b.bytes ? mb(b.bytes) : null) : T('Not all of it is here yet')].filter(Boolean).join(' · ')))),
+        h('span', {}, [(b.authors || [])[0], b.done ? (b.bytes ? bytes(b.bytes) : null) : T('Not all of it is here yet')].filter(Boolean).join(' · ')))),
       h('div', { class: 'row-actions' },
         b.done ? h('a', { class: 'chip travel-get', href: `/kept-book.html#${b.id}` }, svg('book'), T('Read')) : h('button', { type: 'button', class: 'chip travel-get', onclick: () => keepBook(b) }, T('Go on saving')),
         h('button', { type: 'button', class: 'cast-btn del-btn', title: T('Remove from this device'), 'aria-label': T('Remove {0}', b.title), onclick: () => unkeep(b) }, svg('trash')))))));

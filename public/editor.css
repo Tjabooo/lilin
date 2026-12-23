@@ -12,6 +12,9 @@ body.ed-open { overflow: hidden; }
 .ed-home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); margin: var(--s2) 0 var(--s5); }
 .ed-home-line { max-width: 56ch; font-size: var(--t-small); }
 .ed-home-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.ed-home-actions > button { box-sizing: border-box; height: 46px; min-height: 46px; }
+.ed-proj-shape > .ed-ico { display: grid; place-items: center; height: 100%; color: var(--text-3); }
+.ed-proj-shape > .ed-ico svg { width: 34px; height: 34px; }
 .ed-home-actions .retry { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
 .ed-home-empty { padding: var(--s7) 0; text-align: center; }
 .ed-home-empty p { margin: 0 0 6px; }
@@ -56,6 +59,8 @@ body.ed-open { overflow: hidden; }
 .clip-up-art { display: grid; place-items: center; background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--info) 22%, var(--surface-2)), var(--surface-1)); }
 .clip-up-art > .ed-ico svg { width: 46%; height: auto; stroke-width: 1.2; opacity: .9; }
 .clip-up-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .35; }
+/* no dark picture behind this one, so the name follows the theme (it was white on white in light themes) */
+.clip-up-art .clip-poster-made-name { color: var(--text); text-shadow: 0 1px 10px var(--surface-1); }
 .clips-upload-row { margin: 0 0 var(--s4); }
 
 /* ---------- the open edit ---------- */
@@ -75,7 +80,7 @@ body.ed-open { overflow: hidden; }
 .ed-back { display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 12px 0 6px; border: 0; border-radius: 999px; background: none; cursor: pointer; font-weight: 600; color: var(--text-2); }
 .ed-back:hover { background: var(--surface-2); color: var(--text); }
 .ed-name { min-width: 80px; width: min(360px, 34vw); height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text);
-  font: 700 17px/1 var(--display); }
+  font: 700 17px/1 var(--display); text-overflow: ellipsis; }
 .ed-name:hover { border-color: var(--hairline-2); }
 .ed-name:focus { outline: none; border-color: var(--bulb); background: var(--velvet); }
 .ed-save { font-size: 12px; color: var(--text-3); white-space: nowrap; }
@@ -253,7 +258,7 @@ body.ed-open { overflow: hidden; }
 .ed-lane-x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 5px; background: none; cursor: pointer; color: var(--text-3); opacity: 0; }
 .ed-head:hover .ed-lane-x, .ed-lane-x:focus-visible { opacity: 1; }
 .ed-lane-x .ed-ico svg { width: 13px; height: 13px; }
-.ed-add-lane { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px 0 4px; border: 0; border-radius: 7px; background: none; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-2); justify-self: start; }
+.ed-add-lane { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px 0 4px; border: 0; border-radius: 7px; background: none; cursor: pointer; font-size: 12px; white-space: nowrap; font-weight: 600; color: var(--text-2); justify-self: start; }
 .ed-add-lane:hover { background: var(--surface-2); color: var(--text); }
 .ed-add-lane .ed-ico svg { width: 15px; height: 15px; }
 
@@ -272,7 +277,7 @@ body.ed-open { overflow: hidden; }
 .ed-block-label > span:not(.ed-ico) { overflow: hidden; text-overflow: ellipsis; }
 .ed-block-label small { font-weight: 500; opacity: .75; font-size: 11px; }
 .ed-block-label .ed-ico svg { width: 13px; height: 13px; }
-.ed-mblock .ed-block-label { top: auto; bottom: 3px; background: none; padding: 0 2px; color: var(--paper); text-shadow: 0 1px 2px rgb(0 0 0 / .7); }
+.ed-mblock .ed-block-label { top: auto; bottom: 3px; background: none; padding: 0 2px; color: var(--text); text-shadow: 0 0 3px var(--surface-2), 0 1px 2px var(--surface-2); }
 .ed-handle { position: absolute; top: 0; bottom: 0; width: 9px; z-index: 3; cursor: ew-resize; }
 .ed-handle.is-l { left: 0; }
 .ed-handle.is-r { right: 0; }
@@ -404,3 +409,19 @@ body.ed-open { overflow: hidden; }
 .ed-cam-toggle { width: 20px; height: 20px; display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 5px; background: rgb(0 0 0 / .35); color: inherit; cursor: pointer; }
 .ed-cam-toggle .ed-ico svg { width: 14px; height: 14px; }
 .ed-cam-toggle:hover { color: var(--bulb-ink); }
+
+/* the words on the details panel's buttons stay on phones and tablets: a lone turning arrow said nothing (the timeline's row keeps icons) */
+@media (max-width: 1000px) { .ed-insp .ed-tool > span:not(.ed-ico) { display: inline; } .ed-insp .ed-tool { gap: 5px; padding: 0 7px 0 3px; } .ed-insp .ed-sec-tools { column-gap: 2px; } }
+/* no mouse to hover with: a music lane's × is always there */
+@media (hover: none) { .ed-lane-x { opacity: 1; } }
+/* fingers: controls with a face are 44 px high, the small ones on the timeline answer around themselves */
+@media (pointer: coarse) {
+  .ed :is(.ed-seg button, .ed-event-chip, .ed-tab, .ed-filter, .ed-back, .ed-name, .ed-btn, .ed-tool, .ed-play, .ed-render, .retry) { min-width: 44px; min-height: 44px; }
+  .ed-toolbar { gap: 0; padding: 0 6px; }
+  .ed .ed-toolbar :is(button.ed-tool, button.ed-btn) { min-width: 40px; padding: 0; justify-content: center; }
+  .ed .ed-toolbar input.ed-zoom { width: 54px; }
+  .ed-slider input[type="range"] { box-sizing: content-box; padding-block: 11px; margin-block: -11px; }
+  .ed-lane-mute, .ed-add-lane { position: relative; }
+  :is(.ed-lane-mute, .ed-lane-x, .ed-clip-add, .ed-proj-del, .ed-add-lane)::after { content: ""; position: absolute; inset: -8px; }
+  .ed-lane-mute::after { inset: -9px -6px -9px -10px; }
+}

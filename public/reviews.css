@@ -15,6 +15,15 @@
 .rate-review.has-stars { color: var(--paper); border-color: color-mix(in srgb, var(--bulb) 55%, var(--line)); }
 .rate-review.has-stars .rate-review-star { color: var(--bulb-ink); }
 .rate-review span:last-child { font-variant-numeric: tabular-nums; }
+/* Phones: thumbs, Your review and Add to list share one row, in Swedish too; the smallest screens drop the two icons */
+@media (max-width: 479px) {
+  .title-reactions .rate-row { gap: 8px 6px; }
+  .title-reactions .rate-review { padding: 0 9px 0 8px; gap: 5px; }
+}
+@media (max-width: 389px) {
+  .title-reactions .rate-review { padding-inline: 9px; }
+  .title-reactions .rate-review:not(.has-stars) > :is(svg, .rate-review-star) { display: none; }
+}
 
 /* The Reviews section on a title page */
 .reviews-section { display: grid; gap: var(--s3); }
@@ -30,6 +39,8 @@
 }
 .review-link:hover { color: var(--text); text-decoration-color: currentColor; }
 .review-more { display: block; margin-top: 2px; min-height: 28px; }
+/* the focus ring's 2px stay outside the text's edge, so the words line up with the review */
+:is(.review-more, .review-actions .review-link:first-child) { margin-left: -2px; }
 .review-more[hidden] { display: none; }
 .review-link.armed, .chip.armed { color: var(--alert); }
 
