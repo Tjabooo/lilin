@@ -2154,6 +2154,8 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     } catch {}
     // Ask the browser to keep them when the phone runs low on space (Chrome grants this to installed apps).
     navigator.storage?.persist?.().catch(() => {});
+    // The worker that hands saved chapters out without a connection: on a first visit it may not be there yet.
+    navigator.serviceWorker?.register('/sw.js', { scope: '/' }).catch(() => {});
     if (saving.has(id)) return;
     const job = { done: 0, part: 0, of: pick.length, stop: false }; // part: how much of the current chapter is in
     saving.set(id, job);
@@ -2473,13 +2475,14 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     // The next chapter's answer, asked for while this one still has a few pages left: on a slow source the list of
     // pages alone takes seconds, and that used to start only at the end of the chapter.
     const early = new Map();
+    let askedFor = null;
     const fetchChapter = (id) => { const p = early.get(id); early.delete(id); return p || api(`/api/manga/chapter/${id}`); };
     function comeUp() {
       const id = ch?.next?.id;
-      if (!id || early.has(id) || at < Math.min(ch.pages.length - 4, ch.pages.length * 0.6) || segs.at(-1)?.c.chapter.id === id) return;
+      if (!id || askedFor === id || at < Math.min(ch.pages.length - 4, ch.pages.length * 0.6) || segs.at(-1)?.c.chapter.id === id) return;
       const p = api(`/api/manga/chapter/${id}`);
       p.catch(() => { if (early.get(id) === p) early.delete(id); }); // asked again when it's really needed
-      early.clear(); early.set(id, p);
+      askedFor = id; early.clear(); early.set(id, p);
     }
     async function go(id, { fromEnd = false } = {}) {
       flush();
@@ -2556,6 +2559,7 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
         let img = null, best = Infinity;
         for (const x of wanted) { const f = x.isConnected ? far(x) : Infinity; if (f < best) { best = f; img = x; } }
         if (!img) { wanted.clear(); return; }
+        for (const x of coming) if (!x.isConnected || !x.getAttribute('src')) coming.delete(x); // gone from the strip
         if (coming.size >= (alone ? 1 : best === 0 ? 5 : 3)) return; // the page on screen doesn't wait for pages scrolled past
         wanted.delete(img);
         fetchImg(img, best === 0);
@@ -2563,7 +2567,10 @@ export function createManga({ h, api, jsonPost, toast, actionToast = null, root,
     }
     function fetchImg(img, first) {
       coming.add(img);
-      const done = () => { coming.delete(img); alone = false; pump(); };
+      // A picture that hangs (no picture and no error: a connection that died on the way) gives its place to the next after
+      // a while and keeps trying on its own; without this three of them stopped every page after them.
+      const done = () => { clearTimeout(limit); if (!coming.delete(img)) return; alone = false; pump(); };
+      const limit = setTimeout(done, 12000);
       img.addEventListener('load', () => { img.style.height = img.style.minHeight = img.style.aspectRatio = ''; if (img.dataset.trim) trimSides(img); img.classList.add('loaded'); done(); }, { once: true });
       img.addEventListener('error', () => { img.classList.add('broken'); done(); }, { once: true });
       if (first) img.fetchPriority = 'high';
