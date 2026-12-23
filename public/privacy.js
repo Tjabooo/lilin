@@ -55,6 +55,20 @@ export function createPrivacy({ h, api, jsonPost, toast, row, toggle, segmented,
     return switchRow(id, label, hint, checked, (on) => save(() => saveMe({ [key]: on }), `#${id}`), inactive);
   }
 
+  // Who sees your name on title pages: everyone, friends or nobody (the setting is true, 'friends' or false).
+  function titleActivity() {
+    const label = 'Activity on title pages', hint = 'Who sees your name on your reviews, likes and reading progress: on the pages of films, shows and comics, and in Popular. Books only ever show it to friends. Your profile has its own setting above.';
+    // An older server only knows on and off: offered once it answers for Friends (until its next reload).
+    if (!me().titleActivityFriends) return accountToggle('shareTitleActivity', label, 'Show your reviews, likes and reading progress on title pages and in Popular. Profile sharing and shared highlights have their own controls.');
+    const now = me().settings?.shareTitleActivity ?? true;
+    const pick = segmented([['true', T('Everyone')], ['friends', T('Friends')], ['false', T('Nobody')]], String(now), (v) => {
+      if (v !== String(now)) save(() => saveMe({ shareTitleActivity: v === 'friends' ? v : v === 'true' }), '#privacy-title-activity [aria-pressed="true"]');
+    }, T(label));
+    pick.id = 'privacy-title-activity';
+    for (const button of pick.children) button.disabled = busy || readOnly();
+    return row(T(label), T(hint), pick);
+  }
+
   function sectionToggle(data, key, label, hint, supported) {
     const section = data.sections.find((s) => s.id === key);
     if (!section) return null;
@@ -112,7 +126,7 @@ export function createPrivacy({ h, api, jsonPost, toast, row, toggle, segmented,
       supported && data && accountToggle('shareLiveActivity', 'Live watching and reading',
         liveBlocked || 'Show what you’re watching or reading in Friends → Right now. Listed rooms have their own setting.',
         { inactive: Boolean(liveBlocked) }),
-      supported ? accountToggle('shareTitleActivity', 'Activity on title pages', 'Show your reviews, likes and reading progress on title pages and in Popular. Profile sharing and shared highlights have their own controls.') : null,
+      supported ? titleActivity() : null,
       supported ? accountToggle('listWatchRooms', 'List new Watch Together rooms', 'Friends can find rooms you start. With this off, share the room link or invite people. You can change this for each room.') : note('Room and activity switches will appear after Lilin updates.'),
       supported && note('Activity sharing and new room listings are on by default.'),
 

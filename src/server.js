@@ -375,7 +375,7 @@ watchRooms.attachStore(social.partyStore); // planned watch parties survive rest
 const personName = (id) => accounts.userById(id)?.name || 'Someone';
 const avatarOf = (id) => accounts.userById(id)?.avatar || null;
 // friends: who a person may see in social spots. Restricted people see nobody else (blind); nobody sees them (hide).
-const socialSight = (user) => ({ blind: accounts.isRestricted(user), hide: new Set([...accounts.restrictedIds(), ...accounts.privateTitleActivityIds()]) });
+const socialSight = (user) => ({ blind: accounts.isRestricted(user), hide: new Set([...accounts.restrictedIds(), ...accounts.privateTitleActivityIds(user.id, friends.friendIds(user.id))]) });
 const notes = new NotesStore(DATA_DIR, { fileDir: process.env.NOTES_FILES_DIR });
 const watchlist = new WatchlistStore(DATA_DIR);
 const waitStore = new WaitStore(path.join(DATA_DIR, '.lilin-waits.json')); // waits.js: "Get it when it's out"
@@ -9205,6 +9205,7 @@ async function readCredentials(req) {
 // You, for the app: plus how you sign in ("@ebi", or your email until you switch to a username).
 function meOut(user, req) {
   const out = { ...accounts.publicUser(user), via: req.auth.via };
+  out.titleActivityFriends = true; // You → Privacy offers Friends for title pages (an older server only knew on and off)
   if (out.email) Object.assign(out, { handle: profiles.profileOf(user).handle, signIn: usernames.signInName(out.email), usernameSignIn: isAccountId(out.email), canSwitchToUsername: !USERNAMES_PAUSED && Boolean(oidc.configured) && !isAccountId(out.email) && auth.hasPassword(out.email) });
   // Medialog (medialog.js): the player's Medialog button and the rating popup need to know it's connected.
   if (!req.viewAs && nightfall.armedFor(user.id)) out.fx = { nightfall: true }; // nightfall (src/nightfall.js)

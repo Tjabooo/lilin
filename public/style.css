@@ -474,7 +474,16 @@ body:not(.searching) .search-cancel { display: none; }
 .filter-field input { width: 100%; height: 38px; padding: 0 12px 0 36px; font-size: 16px; color: var(--text); background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: var(--r-pill, 999px); -webkit-appearance: none; appearance: none; }
 .filter-field input:focus { outline: none; border-color: var(--bulb); }
 
-@media (max-width: 599px) { .news-btn .news-label { display: none !important; } .news-btn { padding: 0 11px; } }
+/* Phones have no room for the words, so there the button is an AT Field (ebi's pick; a bare ring said nothing), lit while there's news. */
+.news-field { display: none; flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.news-core { fill: currentColor; }
+@media (max-width: 599px) {
+  .news-btn .news-label { display: none !important; }
+  .news-btn { padding: 0 11px; }
+  .news-btn .news-bulb { display: none; }
+  .news-field { display: block; }
+  .news-btn.has-new .news-field { color: var(--bulb); }
+}
 
 /* ---------- sections: tab bar on phones and tablets, links in the header on wide screens ---------- */
 .tabs {
@@ -5276,9 +5285,11 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
   .crd-bg img { transition: none; scale: 1; }
 }
 
-/* Phones in a browser tab: "Better from your Home Screen" popup over the player. */
+/* Phones in a browser tab: "Better from your Home Screen", a card over the page once the first video is closed. Dark in
+   every theme, like the player it belongs to. */
 .hs-nudge {
-  position: absolute; z-index: 8; left: 50%; top: 50%; translate: -50% -50%;
+  --paper: #EFE8E1; --dust: #B8AAB2;
+  position: fixed; z-index: 62; left: 50%; top: 50%; translate: -50% -50%;
   width: min(340px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow-y: auto; overscroll-behavior: contain;
   padding: 16px 6px 8px;
   color: var(--paper);
@@ -5288,6 +5299,7 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
   animation: menu-in var(--d-2) var(--ease-out);
 }
 .hs-nudge[hidden] { display: none; }
+.hs-nudge:focus { outline: none; }
 .hs-nudge-title { margin: 0 12px 6px; font: 600 19px/1.25 var(--display, var(--body)); color: var(--paper); }
 .hs-nudge .fs-guide-lead { margin-bottom: 14px; }
 .hs-nudge .cc-message { margin: 10px 12px 4px; }
@@ -5405,8 +5417,8 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
   background: var(--curtain); color: var(--paper); border: 1px solid color-mix(in srgb, var(--bulb) 45%, transparent);
   box-shadow: 0 8px 24px rgb(0 0 0 / .28); pointer-events: auto; font-size: .92rem; line-height: 1.35; }
 /* Not while searching (it covered the first results), nor beside the designs themselves. */
-body:is(.searching, :has(#view-you:not([hidden]) .skin-picks)) { --tip-h: 0px; }
-body:is(.searching, :has(#view-you:not([hidden]) .skin-picks)) .skin-tip { display: none; }
+body:is(.searching, .at-designs) { --tip-h: 0px; }
+body:is(.searching, .at-designs) .skin-tip { display: none; }
 .skin-tip-text { flex: 1 1 240px; margin: 0; }
 .skin-tip-text strong { color: var(--bulb-ink); }
 .skin-tip-go { flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; cursor: pointer;

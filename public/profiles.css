@@ -348,6 +348,12 @@
 .pf-ed-group { overflow: hidden; background: var(--surface-2); border: 1px solid var(--hairline); border-radius: var(--r-md); }
 .pf-ed-row { display: grid; gap: 3px; padding: 11px 14px 10px; cursor: text; transition: background-color var(--d-1), box-shadow var(--d-1); }
 .pf-ed-row + .pf-ed-row { border-top: 1px solid var(--hairline); }
+/* your picture: the first row of the Profile tab */
+.pf-ed-pic { display: flex; align-items: center; gap: 14px; cursor: default; counter-increment: none; }
+.pf-ed-pic-face { flex: none; display: grid; border-radius: 50%; }
+.pf-ed-pic-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.pf-ed-pic-acts .chip svg { width: 16px; height: 16px; }
+.pf-ed-pic .pf-pic-remove { min-height: 44px; font-size: 14px; }
 .pf-ed-row:focus-within { background: color-mix(in srgb, var(--bulb) 5%, var(--surface-2)); box-shadow: inset 3px 0 0 var(--bulb); }
 .pf-ed-row:focus-within .pf-ed-label > span:first-child { color: var(--bulb-ink); }
 .pf-ed-input { width: 100%; min-width: 0; height: 28px; padding: 0; font: 500 16px/1.4 var(--body); color: var(--text); background: none; border: 0; border-radius: 0; outline: none; }

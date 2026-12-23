@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentsKinds } from '../public/books.js';
-import { chapterPositions, lastSection } from '../public/book-contents.js';
+import { chapterPositions, firstSection, lastSection } from '../public/book-contents.js';
 
 const kinds = (labels, title) => contentsKinds(labels, title).map((r) => `${r.kind}${r.n ?? ''}:${r.title}`);
 
@@ -133,4 +133,21 @@ test('the book ends before Project Gutenberg\'s licence', () => {
   assert.equal(lastSection(book([2950], 0)), 0);
   assert.equal(lastSection(book([1200, 4000, 2950], 2, 'The Project Gutenberg eBook of Frankenstein')), 2);
   assert.equal(lastSection({ chapters: [{}, {}] }), 1);
+});
+
+test('a new book opens where it begins, past the front matter', () => {
+  const chapters = (...words) => words.map((w) => ({ words: w }));
+  const entry = (label, chapter, words, frag = null) => ({ label, chapter, words, frag });
+  // cover, title page, contents, then the first letter
+  assert.deepEqual(firstSection({ title: 'Frankenstein', chapters: chapters(1, 20, 200, 1200, 1300),
+    contents: [entry('Cover', 0, 1), entry('Contents', 2, 200), entry('Letter 1', 3, 1200), entry('Letter 2', 4, 1300)] }), { chapter: 3, frag: null });
+  // a foreword is part of the book
+  assert.equal(firstSection({ title: 'X', chapters: chapters(1, 900, 4000, 4000),
+    contents: [entry('Title Page', 0, 1), entry('Foreword', 1, 900), entry('Chapter 1', 2, 4000), entry('Chapter 2', 3, 4000)] }).chapter, 1);
+  // the title page and chapter 1 in one file: the exact spot in it
+  assert.deepEqual(firstSection({ title: 'X', chapters: chapters(1, 4000, 4000),
+    contents: [entry('Copyright', 1, 100), entry('Chapter 1', 1, 3900, 'c1'), entry('Chapter 2', 2, 4000)] }), { chapter: 1, frag: 'c1' });
+  // no contents, or a long piece before the first entry: the very start
+  assert.deepEqual(firstSection({ title: 'X', chapters: chapters(4000, 4000), contents: [] }), { chapter: 0, frag: null });
+  assert.equal(firstSection({ title: 'X', chapters: chapters(9000, 4000, 4000), contents: [entry('Chapter 2', 1, 4000), entry('Chapter 3', 2, 4000)] }).chapter, 0);
 });

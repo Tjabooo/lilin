@@ -2254,7 +2254,7 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
       s.epub ? epubPanel(s) : null,
       ask,
       !d.chapters.length ? h('p', { class: 'mg-note' }, T('This source has no chapters for it yet.'))
-        : !list.length ? h('p', { class: 'mg-note', role: 'status' }, T('No chapter matches “{0}”.', s.filter.trim()))
+        : !shown.length ? h('p', { class: 'mg-note', role: 'status' }, T('No chapter matches “{0}”.', s.filter.trim()))
         : tiles ? h('ol', { class: 'mg-tiles' }, shown.map((c) => chapterTile(s, c)))
           : h('ol', { class: 'mg-ch-list' }, shown.map((c) => chapterRow(s, c))),
       !s.showAll && !q && list.length > (tiles ? 600 : LIMIT) ? h('button', { type: 'button', class: 'chip mg-more', onclick: () => { s.showAll = true; s.render(); } }, T('Show all {0} chapters', list.length)) : null);
@@ -2440,16 +2440,16 @@ export function createManga({ h, emptyPage, notice, api, jsonPost, toast, action
         const fwd = view.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight', bwd = view.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
         if (k === fwd || k === ' ' || k === 'PageDown') { e.preventDefault(); e.stopPropagation(); turn(1); }
         else if (k === bwd || k === 'PageUp') { e.preventDefault(); e.stopPropagation(); turn(-1); }
-      } else if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' '].includes(k) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      } else if (['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', ' '].includes(k) && !e.altKey && !e.ctrlKey && !e.metaKey) {
         // The strip scrolls from the keyboard straight away: focus stays on whatever opened the reader, so the browser's
-        // own Space/PageDown never reached it until the strip was clicked.
+        // own Space/PageDown never reached it until the strip was clicked. → and ← go a screen on and back, as they do
+        // in the pages view (they used to jump a whole chapter; the next one loads below by itself).
         e.preventDefault(); e.stopPropagation();
         pin = null; touched();
         const page = body.clientHeight * 0.85, step = body.clientHeight * 0.15;
-        const dy = { ' ': e.shiftKey ? -page : page, PageDown: page, PageUp: -page, ArrowDown: step, ArrowUp: -step }[k];
+        const dy = { ' ': e.shiftKey ? -page : page, PageDown: page, PageUp: -page, ArrowRight: page, ArrowLeft: -page, ArrowDown: step, ArrowUp: -step }[k];
         body.scrollBy({ top: dy, behavior: e.repeat ? 'auto' : scrollMode() });
-      } else if (k === 'ArrowRight' && ch.next) { e.preventDefault(); e.stopPropagation(); go(ch.next.id); }
-      else if (k === 'ArrowLeft' && ch.prev) { e.preventDefault(); e.stopPropagation(); go(ch.prev.id); }
+      }
     };
     document.addEventListener('keydown', keys, true);
 

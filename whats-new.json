@@ -7,12 +7,17 @@
       {
         "kind": "improved",
         "title": "Search leads to books and comics too",
-        "text": "Whatever tab you search from, one tap takes what you typed on to Books or Comics."
+        "text": "Whatever tab you search from, one tap takes what you typed on to Books or Comics. In the Books tab, the search at the top now looks for books right away."
       },
       {
         "kind": "improved",
         "title": "Find friends by @username",
         "text": "Searching for someone’s @username finds them now, not just their name. Friend requests also show in the Friends tab."
+      },
+      {
+        "kind": "new",
+        "title": "Title pages for friends only",
+        "text": "In You → Privacy, Activity on title pages can now be Everyone, Friends or Nobody. It decides who sees your name on your likes, reviews and reading progress. Your current choice stays until you change it."
       },
       {
         "kind": "improved",
@@ -22,7 +27,7 @@
       {
         "kind": "fix",
         "title": "Smaller fixes for getting around",
-        "text": "Back closes search and returns from See all, moods and genres instead of leaving Lilin. A comic closed while it was loading stays closed, a book’s brightness slider goes the right way, and a book being fetched says when it’s ready."
+        "text": "Back closes search and returns from See all, moods and genres instead of leaving Lilin. A comic closed while it was loading stays closed, a book’s brightness slider goes the right way, a book being fetched says when it’s ready, and a book’s own contents page shows every chapter. In a scrolling comic, → and ← move a screen instead of a whole chapter, and the Home Screen tip waits until your first video is over."
       }
     ]
   },
@@ -48,6 +53,11 @@
         "kind": "improved",
         "title": "Pages stop jumping while they load",
         "text": "Discover and You keep room for what’s still on its way, so nothing moves just as you’re about to tap it."
+      },
+      {
+        "kind": "improved",
+        "title": "Your look and your picture are easier to change",
+        "text": "In You → Language and look, the six designs now come first, right above the colours. In Edit profile you can add, change or remove your picture, and it’s saved right away. On phones, What’s new is an AT Field instead of an empty circle."
       },
       {
         "kind": "improved",
@@ -94,7 +104,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in Books",
-      "text": "Back closes the contents, search or text settings first, and the book after that. Some books no longer show their title in another language when you read in English, and the genre pages list each book once. If a search finds nothing in your reading language, you can search in all of them."
+      "text": "A new book opens where it really begins, past the cover, licence and contents. Back closes the contents, search or text settings first, and the book after that. Some books no longer show their title in another language when you read in English, and the genre pages list each book once. If a search finds nothing in your reading language, you can search in all of them."
     }
   ]
 },

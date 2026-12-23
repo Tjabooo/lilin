@@ -13,7 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { Readable } from 'node:stream';
-import { database, userById, restrictedIds, isRestricted } from './accounts.js';
+import { database, userById, restrictedIds, isRestricted, privateTitleActivityIds } from './accounts.js';
+import { friendIds } from './friends.js';
 import { anilistQuery } from './anime.js';
 import { niceTitle } from './comic-titles.js';
 import { sameWriter, sameTitle, bareTitle, twinOf, rankCopies, newerIn, mergeBorrowed } from './manga-standin.js';
@@ -646,10 +647,8 @@ async function shelf(user) {
   }
   following.sort((a, b) => (b.recent[0]?.date || 0) - (a.recent[0]?.date || 0));
   // Popular on Lilin: names are the other people behind each series (who liked it first, then who read it).
-  const nameOf = (id) => {
-    const person = id === user.id ? null : userById(id);
-    return person?.settings.shareTitleActivity === false ? null : person?.name;
-  };
+  const unnamed = privateTitleActivityIds(user.id, friendIds(user.id)); // You → Privacy → Activity on title pages
+  const nameOf = (id) => (id === user.id || unnamed.has(id) ? null : userById(id)?.name);
   const popular = popRows.map((r) => {
     const c = cards.get(r.id);
     const others = [...new Set([...r.likedBy, ...r.readBy])].filter((id) => nameOf(id));
