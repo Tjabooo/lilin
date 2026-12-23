@@ -31,6 +31,7 @@ import { chapterPositions } from '../public/book-contents.js';
 import { foldText, searchTexts } from '../public/book-text.js';
 import { cleanChapter, isTypeset } from './book-clean.js';
 import { scanRepairOf } from './book-scan.js';
+import { forgetReady, initReady, readReady, writeReady } from './book-ready.js';
 import { shrink } from './manga.js';
 import { markDone, unmarkDone } from './reading.js';
 
@@ -150,6 +151,7 @@ const abs = (rel) => path.join(booksConfig().dir, rel);
 
 export function initBooks({ cacheDir } = {}) {
   if (cacheDir) { coverDir = path.join(cacheDir, 'book-covers'); artDir = path.join(cacheDir, 'book-art'); }
+  initReady(cacheDir);
   if (!enabled()) return;
   db(); // the tables, now: not in the middle of someone's first read (or an owner's View as)
   const { dir } = booksConfig();
@@ -168,6 +170,7 @@ export function initBooks({ cacheDir } = {}) {
   // Open Library for a front page's worth of books and writers every time it starts)
   if (process.env.BOOKS_WARM !== 'off') setTimeout(() => catalogue.warm(), 20000).unref();
   setTimeout(() => queueMeta(), 30000).unref();
+  setTimeout(() => warmReading(), 45000).unref();
 }
 // Half-written files from a stop mid-upload, mid-download or mid-conversion (.incoming/*.part, .converting/*.epub)
 // are never picked up again: cleared at start. Only old ones, as a worker on the previous code may still be busy
@@ -277,6 +280,7 @@ function forget(id) {
   db().prepare('DELETE FROM book_progress WHERE book_id = ?').run(id);
   db().prepare('DELETE FROM book_shelf WHERE book_id = ?').run(id);
   parsed.delete(id);
+  forgetReady(id);
   if (coverDir) fs.rm(path.join(coverDir, `${id}.jpg`), { force: true }, () => {});
 }
 
@@ -345,6 +349,7 @@ export async function addFile(rel, extra = {}, st = null) {
   queueCovers();
   queueMeta();
   if (row.format === 'pdf' && !row.broken) queueConvert();
+  if (extra.added_by && row.format === 'epub' && !row.broken) warmBook(row.id); // someone is about to open it
   return row;
 }
 
@@ -540,19 +545,60 @@ export function cover(res, id) {
 
 // The last few books opened, parsed (an EPUB's zip stays in memory while someone reads it).
 const parsed = new Map();
-async function load(row) {
+const opening = new Map(); // book id + mtime → the parse under way (the reader asks for the book and its chapter at once)
+function load(row) {
   const hit = parsed.get(row.id);
   if (hit && hit.mtime === row.mtime) { parsed.delete(row.id); parsed.set(row.id, hit); return hit.book; }
+  const key = `${row.id}:${row.mtime}`;
+  if (!opening.has(key)) opening.set(key, openBook(row).finally(() => opening.delete(key)));
+  return opening.get(key);
+}
+async function openBook(row) {
   const buf = await fsp.readFile(abs(row.path)).catch(() => { throw fail(404, 'That book’s file isn’t in the Books folder any more.'); });
   let book = row.format === 'epub' ? parseEpub(buf) : row.format === 'txt' ? parseText(buf) : null;
   if (!book) throw fail(400, 'PDFs open in the PDF viewer.');
   if (row.format === 'epub' && splitWanted(row)) book = splitEpub(book);
   if (row.parts !== book.chapters.length) { db().prepare('UPDATE books SET parts = ? WHERE id = ?').run(book.chapters.length, row.id); row.parts = book.chapters.length; }
+  if (row.format === 'epub') book.ready = await readReady(row, book);
+  if (book.ready) book.entryWords = book.ready.entryWords;
   parsed.set(row.id, { mtime: row.mtime, book });
   while (parsed.size > 4) parsed.delete(parsed.keys().next().value);
   return book;
 }
 const epubOf = (row) => load(row);
+// Every chapter tidied and counted, once per file (book-ready.js keeps it): a chapter at a time, so the rest of Lilin
+// carries on in between. null when a part of the file can't be read.
+function makeReady(row, book) {
+  book.making ||= (async () => {
+    try {
+      const html = [], words = [];
+      for (let i = 0; i < book.chapters.length; i++) {
+        html.push(tidyChapter(row, book, i));
+        words.push((plain(html[i]).match(/\S+/g) || []).length);
+        await new Promise((ok) => setImmediate(ok));
+      }
+      book.entryWords ||= contentsWords(book.zip, book.chapters, book.contents);
+      book.ready = { html, words, entryWords: book.entryWords };
+      writeReady(row, book, book.ready);
+      return book.ready;
+    } catch { return null; }
+  })();
+  return book.making;
+}
+// Ahead of anyone asking: a book just added, and after a restart the ones people are in the middle of.
+let warming = Promise.resolve();
+function warmBook(id) {
+  warming = warming.then(async () => {
+    const row = rowById(id), had = parsed.has(id);
+    if (!row || row.broken || row.format !== 'epub') return;
+    const book = await load(row);
+    if (!book.ready) await makeReady(row, book);
+    if (!had) parsed.delete(id); // (the few kept open are for people reading)
+  }).catch(() => {});
+}
+function warmReading() {
+  for (const r of db().prepare('SELECT book_id AS id FROM book_progress WHERE done = 0 AND at > ? GROUP BY book_id ORDER BY MAX(at) DESC LIMIT 30').all(Date.now() - 30 * 24 * HOUR)) warmBook(r.id);
+}
 // Many chapters in one file open as pieces (book-files.js splitEpub). Decided once per book, the first time it opens,
 // and only when nobody has a place, bookmark or highlight in it yet: those count chapters of the file as it came, and
 // would land on other text. (A change to how books are cut must keep the old cut for books already cut: places.)
@@ -648,17 +694,24 @@ export function library(user) {
 }
 
 const langChecked = new Set(); // book ids whose language details() has looked at since the start
-export async function details(user, id) {
+const blurbAsked = new Map(); // book id → when a page last waited for its blurb in vain (not again for a while)
+// reading: the reader asks, which shows no blurb and waits for none.
+export async function details(user, id, { reading = false } = {}) {
   const row = mustGet(id);
   // The same blurb everywhere when one is found (book-blurbs.js: Standard Ebooks, Wikipedia, Apple Books), else the file's own.
   // At most a few seconds: the reader asks for this too, and it doesn't wait on a blurb (the lookup carries on for next time).
-  const better = await findBlurb(row.title, authorsOf(row)[0] || '', row.language || 'en', { wait: 3000 }).catch(() => null);
-  const out = { ...card(row, user), description: better || row.description, language: row.language, canDelete: canDelete(user, row), chapters: [], contents: [] };
+  const wait = reading || Date.now() - (blurbAsked.get(id) || 0) < 10 * MIN ? 0 : 3000;
+  const asked = Date.now();
+  const blurb = findBlurb(row.title, authorsOf(row)[0] || '', row.language || 'en', { wait }).catch(() => null)
+    .then((b) => { if (wait && !b && Date.now() - asked >= wait - 50) blurbAsked.set(id, Date.now()); return b; });
+  const out = { ...card(row, user), description: row.description, language: row.language, canDelete: canDelete(user, row), chapters: [], contents: [] };
   // The file is gone (a dead disk, deleted by hand): the page still opens, so it can be removed from the library.
-  if (row.format === 'pdf' || row.broken || out.missing) return out;
+  const told = async () => { out.description = (await blurb) || out.description; return out; };
+  if (row.format === 'pdf' || row.broken || out.missing) return told();
   const book = await load(row);
   // Words per chapter (the same plain text Who's this? reads, cached): the Contents list shows minutes from them.
-  const words = await textsOf(row.id, Infinity).then((t) => t.map((x) => (x.match(/\S+/g) || []).length)).catch(() => []);
+  const words = row.format === 'epub' ? (book.ready || await makeReady(row, book))?.words || []
+    : await textsOf(row.id, Infinity).then((t) => t.map((x) => (x.match(/\S+/g) || []).length)).catch(() => []);
   out.chapters = book.chapters.map((c, i) => ({ title: c.title || null, size: c.size || 0, path: c.path || `#${i}`, words: words[i] ?? null }));
   out.contents = contentsOf(book, words);
   if (row.format === 'epub') out.bodyStart = book.bodyStart ?? null;
@@ -669,7 +722,7 @@ export async function details(user, id) {
     const lang = bookLanguage(row.language, () => epubText(book));
     if (lang !== row.language) { db().prepare('UPDATE books SET language = ? WHERE id = ?').run(lang, row.id); out.language = lang; }
   }
-  return out;
+  return told();
 }
 
 export async function chapter(user, id, n) {
@@ -686,6 +739,7 @@ export async function chapter(user, id, n) {
 // Done once per chapter and kept (the last few hundred chapters), keyed on the file's mtime.
 const tidied = new Map();
 function tidyChapter(row, book, n) {
+  if (book.ready) return book.ready.html[n];
   const key = `${row.id}:${row.mtime}:${book.split ? 's' : ''}${n}`;
   const hit = tidied.get(key);
   if (hit != null) { tidied.delete(key); tidied.set(key, hit); return hit; }
