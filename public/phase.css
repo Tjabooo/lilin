@@ -1709,6 +1709,10 @@ body::after { content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0
 #view-notes .view-heading::before, #view-clips .view-heading::before { display: block; margin: 0 0 8px; font: 700 11px/1 var(--body); letter-spacing: .19em; color: var(--text-2); }
 #view-notes .view-heading::before { content: "04 · HOUSE / NOTES"; }
 #view-clips .view-heading::before { content: "04 · HOUSE / CLIPS"; }
+html[lang="sv"] #view-activity .view-heading::before { content: "04 · HUSET / AKTIVITET"; }
+html[lang="sv"] #view-library .view-heading::before { content: "04 · HUSET / NEDLADDNINGAR"; }
+html[lang="sv"] #view-notes .view-heading::before { content: "04 · HUSET / ANTECKNINGAR"; }
+html[lang="sv"] #view-clips .view-heading::before { content: "04 · HUSET / KLIPP"; }
 
 /* the readout */
 .hx-read { --c: 16px; --hx: var(--ok); position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px 20px;
