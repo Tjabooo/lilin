@@ -12068,17 +12068,25 @@ function devicesSection() {
     settingsRow(T('Lost a phone or shared a password?'), T('Every other browser and TV has to sign in again with your password.'), everywhere),
   ];
 }
+// A setting that changes in place (a dropdown, a switch): the list beside it says the new value, and if it couldn't be
+// saved the control goes back to what's stored.
+async function savePref(patch) {
+  await saveMe(patch);
+  const p = prefs();
+  if (Object.entries(patch).every(([k, v]) => (p[k] ?? '') == (v ?? ''))) { if (state.view === 'you') renderYouRows(); }
+  else renderSettings();
+}
 function watchingPage() {
   const p = prefs();
   const out = [];
   out.push(settingsRow(T('Subtitles'), T('Turned on automatically when a video has them in this language. Picking subtitles in the player changes it too.'),
-    select([['', T('Off')], ...(state.status.subLangs || []).map((l) => [l.code, l.name])], p.subLang || '', (v) => saveMe({ subLang: v }), T('Default subtitles'))));
+    select([['', T('Off')], ...(state.status.subLangs || []).map((l) => [l.code, l.name])], p.subLang || '', (v) => savePref({ subLang: v }), T('Default subtitles'))));
   out.push(settingsRow(T('Intros'), p.skipIntro === 'auto' ? T('Opening titles are skipped as they start (not in Watch Together).') : T('A Skip intro button shows during opening titles.'),
     segmented([['button', T('Show a button')], ['auto', T('Skip automatically')]], p.skipIntro || 'button', (v) => saveMe({ skipIntro: v }).then(renderSettings), T('Intros'))));
   out.push(...dozeUI.settings(settingsRow, toggle, select, renderSettings)); // doze: Autoplay next episode, Ask if I'm still watching
   out.push(fillerGuide.settings(settingsRow, renderSettings)); // filler: Skip filler
   out.push(settingsRow(T('Ambient glow'), T('A soft glow of the picture’s colours fills the empty space around the video. Also a switch in the player’s settings.'),
-    toggle(Boolean(p.ambient), (v) => { ambient.set(v); saveMe({ ambient: v }); }, T('Ambient glow')))); // player-qol
+    toggle(Boolean(p.ambient), (v) => { ambient.set(v); savePref({ ambient: v }); }, T('Ambient glow')))); // player-qol
   out.push(spoilers.settings(settingsRow, renderSettings)); // spoilers: hide later episodes
   out.push(lastTime.settings(settingsRow, renderSettings)); // previously: the "Last time" card
   out.push(themeMusic.settings(settingsRow, segmented, renderSettings)); // theme
@@ -12107,9 +12115,9 @@ function downloadPrefsPage() {
       : phoneSized() ? T('Automatic. On a phone, films come in 1080p: at this size 4K looks no sharper. Someone on a bigger screen can still get 4K.')
         : T('Automatic. This is a 1080p screen, so films come in 1080p. Someone on a sharper screen can still get 4K.'), ''),
     settingsRow(T('Largest copy'), T('Per film or episode. Bigger copies are skipped.'),
-      select(MAX_SIZE_OPTIONS, p.maxSize || 0, (v) => saveMe({ maxSize: Number(v) }), T('Largest copy'))),
+      select(MAX_SIZE_OPTIONS, p.maxSize || 0, (v) => savePref({ maxSize: Number(v) }), T('Largest copy'))),
     settingsRow(T('Audio language'), T('Copies in this language come first. Copies dubbed into another language are skipped when there’s a choice.'),
-      select(AUDIO_LANGUAGES, p.audioLang || '', (v) => saveMe({ audioLang: v }), T('Audio language'))),
+      select(AUDIO_LANGUAGES, p.audioLang || '', (v) => savePref({ audioLang: v }), T('Audio language'))),
   ];
 }
 // Live updates redraw Settings; not in the middle of a scroll (on a phone that stops the scroll dead), but once it settles.
@@ -12586,31 +12594,31 @@ function notificationSettings() {
   }
   if (pushView.devices.length) {
     out.push(settingsRow(T('Downloads ready'), T('When something you downloaded can be watched.'),
-      toggle(p.pushDownload !== false, (v) => saveMe({ pushDownload: v }), T('Notify when downloads are ready'))));
+      toggle(p.pushDownload !== false, (v) => savePref({ pushDownload: v }), T('Notify when downloads are ready'))));
     out.push(settingsRow(T('My list'), T('When something on your list, or something you’re waiting for, is out in good quality and ready to watch.'),
-      toggle(p.pushMyList !== false, (v) => saveMe({ pushMyList: v }), T('Notify about My list'))));
+      toggle(p.pushMyList !== false, (v) => savePref({ pushMyList: v }), T('Notify about My list'))));
     out.push(settingsRow(T('New episodes'), T('When a new episode of a show you watch or have on your list arrives on Lilin.'),
-      toggle(p.pushEpisode !== false, (v) => saveMe({ pushEpisode: v }), T('Notify about new episodes'))));
+      toggle(p.pushEpisode !== false, (v) => savePref({ pushEpisode: v }), T('Notify about new episodes'))));
     if (state.status?.manga) out.push(settingsRow(T('New chapters'), T('When a comic you follow gets a new chapter.'), // reading: chapter alerts (reading.js)
-      toggle(p.pushChapter !== false, (v) => saveMe({ pushChapter: v }), T('Notify about new chapters'))));
+      toggle(p.pushChapter !== false, (v) => savePref({ pushChapter: v }), T('Notify about new chapters'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Watch Together invites'), T('When someone asks you to join their room. Off: nobody can invite you this way.'), // friends: Restrict: nobody can invite them
-      toggle(p.pushWatch !== false, (v) => saveMe({ pushWatch: v }), T('Notify about Watch Together invites'))));
+      toggle(p.pushWatch !== false, (v) => savePref({ pushWatch: v }), T('Notify about Watch Together invites'))));
     out.push(settingsRow(T('Lilin updates'), T('When Lilin gets something new.'),
-      toggle(p.pushUpdate !== false, (v) => saveMe({ pushUpdate: v }), T('Notify about Lilin updates'))));
+      toggle(p.pushUpdate !== false, (v) => savePref({ pushUpdate: v }), T('Notify about Lilin updates'))));
     if (!state.me?.isOwner) out.push(settingsRow(T('Answers to your ideas'), T('When the owner answers an idea or bug you sent.'),
-      toggle(p.pushIdea !== false, (v) => saveMe({ pushIdea: v }), T('Notify about answers to your ideas'))));
+      toggle(p.pushIdea !== false, (v) => savePref({ pushIdea: v }), T('Notify about answers to your ideas'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Friends'), T('When someone asks to be your friend, or says yes.'), // friends
-      toggle(p.pushFriend !== false, (v) => saveMe({ pushFriend: v }), T('Notify about friend requests'))));
+      toggle(p.pushFriend !== false, (v) => savePref({ pushFriend: v }), T('Notify about friend requests'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Watching with a friend'), T('When a friend asks to watch a show with you, or is waiting for you to catch up.'), // together
-      toggle(p.pushPact !== false, (v) => saveMe({ pushPact: v }), T('Notify about watching with a friend'))));
+      toggle(p.pushPact !== false, (v) => savePref({ pushPact: v }), T('Notify about watching with a friend'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Moments'), T('When a friend sends you a moment from a film or episode.'), // friends
-      toggle(p.pushShare !== false, (v) => saveMe({ pushShare: v }), T('Notify about moments friends send'))));
+      toggle(p.pushShare !== false, (v) => savePref({ pushShare: v }), T('Notify about moments friends send'))));
     if (!state.me?.restricted) out.push(settingsRow(T('Profile comments'), T('When someone comments on your profile.'), // profile comments
-      toggle(p.pushComment !== false, (v) => saveMe({ pushComment: v }), T('Notify about comments on your profile'))));
+      toggle(p.pushComment !== false, (v) => savePref({ pushComment: v }), T('Notify about comments on your profile'))));
     if (state.me?.isOwner) out.push(settingsRow(T('New ideas'), T('When someone sends an idea through the idea box.'),
-      toggle(p.pushIdea !== false, (v) => saveMe({ pushIdea: v }), T('Notify about new ideas'))));
+      toggle(p.pushIdea !== false, (v) => savePref({ pushIdea: v }), T('Notify about new ideas'))));
     if (state.me?.isOwner) out.push(settingsRow(T('Agents'), T('When a script or AI agent on your home machines asks for your attention.'),
-      toggle(p.pushAgent !== false, (v) => saveMe({ pushAgent: v }), T('Notify when an agent needs you'))));
+      toggle(p.pushAgent !== false, (v) => savePref({ pushAgent: v }), T('Notify when an agent needs you'))));
     // One test every ten seconds; the wait lives in pushView so a redraw of the page doesn't undo it.
     const test = h('button', { class: 'chip', type: 'button' }, T('Send a test'));
     const testWait = () => {
