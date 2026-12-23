@@ -397,7 +397,9 @@ function lastTimeOnPage(c) {
 // Not while the page itself is still arriving: on a slow line up to 8 MB of test would hold back the first pictures (and
 // measure what they left over). Waits for quiet, at most a minute; Play measures by itself when it's needed sooner.
 const whenPageIsIn = async () => {
-  const quiet = () => { const e = performance.getEntriesByType('resource'); const last = Math.max(0, ...e.slice(-40).map((x) => x.responseEnd || performance.now())); return performance.now() - last > 2000; };
+  const quiet = () => { const e = performance.getEntriesByType('resource'); const last = Math.max(0, ...e.slice(-40).map((x) => x.responseEnd || performance.now())); if (performance.now() - last < 2000) return false;
+    // a picture on screen that's still on its way isn't in that list yet
+    return ![...document.images].some((i) => { if (i.complete) return false; const r = i.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; }); };
   const end = Date.now() + 60_000;
   await new Promise((ok) => { if (document.readyState === 'complete') ok(); else addEventListener('load', ok, { once: true }); });
   while (!quiet() && Date.now() < end) await new Promise((ok) => setTimeout(ok, 1000));
@@ -11690,9 +11692,10 @@ function loadYouData() {
   Promise.allSettled(jobs).then(() => { youView.loading = false; updateYouDot(); if (state.view === 'you') renderSettingsWhenStill(); });
 }
 // The tab's dot, from anywhere: Lilin opening, a live update, an answer in the friend popup.
-async function loadForYou() {
+async function loadForYou() { // only what You hasn't fetched already
   if (!state.me) return;
-  await Promise.allSettled([sharesSocial() && friendsUI.load(), momentsUI.load(), !state.me.isOwner && loadIdeas()].filter(Boolean));
+  await Promise.allSettled([sharesSocial() && !friendsUI.summary().loaded && friendsUI.load(), !momentsUI.summary().loaded && momentsUI.load(),
+    !state.me.isOwner && !ideasView.loaded && loadIdeas()].filter(Boolean));
   updateYouDot();
 }
 
@@ -11744,7 +11747,16 @@ function youIdentity({ numbers = false } = {}) {
       h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget) }, sharesSocial() ? T('View public page') : T('View your profile'), icon('chevron'))),
     stats);
 }
-function renderYouIdentity() { $('#you-id').replaceChildren(h('div', { class: 'set-stack you-hero' }, youIdentity({ numbers: true }))); }
+function renderYouIdentity() { drawIfNew($('#you-id'), [h('div', { class: 'set-stack you-hero' }, youIdentity({ numbers: true }))]); }
+// You draws itself again for every answer that comes in (your profile, the library, a live update). What came out the
+// same stays as it is: no new layout, no pictures loading again. Only for blocks whose buttons need nothing the page
+// doesn't show (a route, your own page).
+function drawIfNew(box, nodes) {
+  const now = nodes.map((n) => n.outerHTML).join('');
+  if (box.drawn?.html === now && box.drawn.first === box.firstChild) return;
+  box.replaceChildren(...nodes);
+  box.drawn = { html: now, first: box.firstChild };
+}
 
 // Waiting for you (For you in the code): 0-3 cards for what's waiting (requests first: they need an answer), each handled right there. Empty: gone.
 function forYouCards() {
@@ -11759,6 +11771,10 @@ function forYouCards() {
   return cards.length ? h('section', { class: 'set-group' },
     h('h3', { class: 'set-head' }, T('Waiting for you')), h('ul', { class: 'set-stack friend-list foryou-list' }, cards)) : null;
 }
+// How much room they take, noted once the browser has laid them out (asking for it while drawing costs a layout).
+const forYouSize = new ResizeObserver(([{ target: box }]) => {
+  if (box.firstChild && !box.style.minHeight && box.offsetHeight) held.set({ 'you/waiting': box.offsetHeight });
+});
 function renderForYou() {
   const box = $('#you-foryou');
   const cards = forYouCards();
@@ -11767,7 +11783,7 @@ function renderForYou() {
   const room = youView.loading ? held.get('you/waiting') : 0;
   box.style.minHeight = room > 0 ? `${room}px` : '';
   box.hidden = !cards && !(room > 0);
-  if (!youView.loading && box.parentElement.getClientRects().length) held.set({ 'you/waiting': cards ? box.offsetHeight : 0 });
+  if (!cards) { if (!youView.loading) held.set({ 'you/waiting': 0 }); } else forYouSize.observe(box);
 }
 function setYouDot(n) {
   for (const dot of document.querySelectorAll('.tab[data-view="you"] .tab-dot, #me-btn .tab-dot')) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : n ? String(n) : ''; }
@@ -11878,7 +11894,7 @@ function renderYouRows() {
     }
     return (ids.length || (key === 'ideas' && !restricted)) && h('section', { class: `set-group you-group you-group-${key}` }, title && h('h3', { class: 'set-head' }, title), ...body.filter(Boolean));
   });
-  $('#you-rows').replaceChildren(h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean));
+  drawIfNew($('#you-rows'), [h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean)]);
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
 const YOU_ICONS = { waiting: 'bell', offline: 'download', history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
@@ -12029,7 +12045,7 @@ function renderYouPage() {
   const page = $('#you-page');
   const sub = state.view === 'you' ? state.sub : null;
   $('#view-you').classList.toggle('on-page', Boolean(sub));
-  if (!sub || !YOU_PAGES[sub]) { page.replaceChildren(...youOverview()); return; }
+  if (!sub || !YOU_PAGES[sub]) { page.replaceChildren(...(youWide.matches ? youOverview() : [])); return; } // phones never show it
   const title = sub === 'ratings' && state.me.restricted ? T('Ratings') : T(ROUTES[`you/${sub}`].label);
   const nodes = YOU_PAGES[sub]().filter(Boolean);
   page.replaceChildren(h('div', { class: 'you-page-head' },
@@ -12038,6 +12054,8 @@ function renderYouPage() {
     ...(nodes.length ? settingsGroups(nodes, title) : [h('p', { class: 'muted' }, T('Nothing here yet.'))]));
   if (ideasView.jump) { ideasView.jump = false; requestAnimationFrame(() => $('#idea-box')?.scrollIntoView({ block: 'start' })); }
 }
+const youWide = matchMedia('(min-width: 900px)');
+youWide.addEventListener('change', () => { if (state.view === 'you' && state.me && !state.sub) renderYouPage(); });
 // Only the open page (its own lists loading more): the list beside it stays as it is.
 function redrawYouPage() { if (state.view === 'you' && YOU_PAGES[state.sub] && !editingSettings()) renderYouPage(); }
 // Overview: the private view of you (wide screens; on phones its card and For you sit on top of the list).
@@ -16099,8 +16117,8 @@ async function setView(target, { address = true } = {}) {
   if (view === 'editor') await editorUI.load();
   if (view === 'live') await Promise.all([liveView.load(true), loadParties()]);
   if (view === 'notes') await notesView.load();
-  if (view === 'you') await loadLibrary();
-  if (state.route === id) { if (view === 'you') renderSettingsWhenStill(); else renderView(); }
+  const news = view !== 'you' || (Date.now() - libraryLastChecked > 30000 && await loadLibrary()); // asked a moment ago (Lilin just opened): live updates tell the rest
+  if (state.route === id) { if (view !== 'you') renderView(); else if (news) renderSettingsWhenStill(); } // You: only when the library changed, the page is drawn already
   schedulePoll();
 }
 $('#home-link').addEventListener('click', async (e) => {

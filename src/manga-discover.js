@@ -11,7 +11,8 @@ import crypto from 'node:crypto';
 import { database } from './accounts.js';
 import { anilistQuery } from './anime.js';
 import { alTitle, niceTitle } from './comic-titles.js';
-import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, cacheDirOf, readerBusy, workingCopy } from './manga.js';
+import { keeper } from './manga-keep.js';
+import { sources, listing, refreshSeries, rememberKind, findOnAsura, titleKey, shrink, isFresh, imageType, remakeLater, cacheDirOf, readerBusy, workingCopy } from './manga.js';
 
 const MIN = 60000;
 const HOUR = 60 * MIN;
@@ -215,11 +216,25 @@ function remember(items) {
 const out = (c, links) => { const { titles, ...rest } = c; const id = links.get(c.key); return id ? { ...rest, id } : rest; };
 
 const cache = new Map(); // `${kind}` | `row|${id}|${page}` → { at, data, pending }
+// The front pages and their genre blocks outlive a restart (manga-keep.js).
+const kept = keeper('manga-charts', cacheDirOf);
+const lasting = (key) => /^page\|/.test(key) || /^row\|.*\|1$/.test(key);
+let loaded = false;
+function loadKept() {
+  loaded = true;
+  for (const [key, e] of kept.load() || []) {
+    if (cache.has(key) || !e?.data) continue;
+    cache.set(key, { at: e.at, data: e.data, pending: null });
+    for (const l of e.data.items ? [e.data.items] : [e.data.hero, e.data.top, ...(e.data.rows || []).map((r) => r.items)]) remember(l || []);
+  }
+}
+const keepCharts = () => kept.save(() => [...cache].filter(([key, e]) => e.data && lasting(key)).map(([key, e]) => [key, { at: e.at, data: e.data }]), 20000);
 async function cached(key, ttl, load) {
+  if (!loaded) loadKept();
   const hit = cache.get(key);
   const refresh = () => {
     const e = cache.get(key) || { at: 0, data: null, pending: null };
-    e.pending = load().then((data) => { e.at = Date.now(); e.data = data; return data; }).finally(() => { e.pending = null; });
+    e.pending = load().then((data) => { e.at = Date.now(); e.data = data; if (lasting(key)) keepCharts(); return data; }).finally(() => { e.pending = null; });
     cache.set(key, e);
     if (cache.size > 300) cache.delete(cache.keys().next().value);
     return e.pending;
@@ -429,33 +444,38 @@ function warmLinks(cards) {
 
 const ART_HOSTS = new Set(['cdn.asurascans.com', 's4.anilist.co', 'img.anili.st']);
 const artJobs = new Map();
-async function artFile(url, wide) {
+async function artFile(url, wide, webp, remake = false) {
   const dir = path.join(cacheDirOf() || '/tmp', 'manga-art');
-  const file = path.join(dir, `${crypto.createHash('sha1').update(`${url}|${wide}`).digest('hex')}.jpg`);
-  try { if (Date.now() - fs.statSync(file).mtimeMs < 7 * DAY) return { file }; } catch { /* not yet */ }
+  const jpg = path.join(dir, `${crypto.createHash('sha1').update(`${url}|${wide === 1280 ? true : wide === 360 ? false : wide}`).digest('hex')}.jpg`); // (true/false: the names the first two sizes have always had)
+  const file = webp ? jpg.replace(/jpg$/, 'webp') : jpg;
+  if (isFresh(file, 7)) return { file };
+  if (webp && !remake && isFresh(jpg, 7)) { remakeLater(() => artOnce(url, wide, true, true), jpg); return { file: jpg }; }
   let r;
   try { r = await fetch(url, { headers: { 'user-agent': UA, accept: 'image/avif,image/webp,image/*' }, signal: AbortSignal.timeout(20000) }); }
   catch { throw fail(502, 'Couldn’t load that image.'); }
   const type = r.headers.get('content-type') || '';
   if (!r.ok || !/^image\//.test(type)) throw fail(r.status === 404 ? 404 : 502, 'Couldn’t load that image.');
   const buf = Buffer.from(await r.arrayBuffer());
-  const small = await shrink(buf, wide ? 1280 : 360);
+  const small = await shrink(buf, wide, { webp });
   if (!small) return { buf, type };
   try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${file}.tmp`, small); fs.renameSync(`${file}.tmp`, file); return { file }; }
-  catch { return { buf: small, type: 'image/jpeg' }; }
+  catch { return { buf: small, type: imageType(file) }; }
 }
-export async function artImage(res, u, w) {
+function artOnce(url, wide, webp, remake = false) {
+  const k = `${url}|${wide}|${webp}|${remake}`;
+  let job = artJobs.get(k);
+  if (!job) { job = artFile(url, wide, webp, remake).finally(() => artJobs.delete(k)); artJobs.set(k, job); }
+  return job;
+}
+export async function artImage(res, u, w, { webp = false } = {}) {
   let url;
   try { url = new URL(String(u || '')); } catch { throw fail(400, 'Which picture?'); }
   if (url.protocol !== 'https:' || !ART_HOSTS.has(url.hostname)) throw fail(400, 'Not a picture Lilin loads.');
-  const wide = w === 'wide';
-  const k = `${url.href}|${wide}`;
-  let job = artJobs.get(k);
-  if (!job) { job = artFile(url.href, wide).finally(() => artJobs.delete(k)); artJobs.set(k, job); }
-  const got = await job;
+  const wide = w === 'wide' ? 1280 : w === 'mid' ? 640 : 360; // mid: the blurred banner behind the cover on phones
+  const got = await artOnce(url.href, wide, webp);
   const h = { 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff' };
   if (got.file) {
-    res.writeHead(200, { ...h, 'Content-Type': 'image/jpeg', 'Content-Length': fs.statSync(got.file).size });
+    res.writeHead(200, { ...h, 'Content-Type': imageType(got.file), 'Content-Length': fs.statSync(got.file).size });
     return fs.createReadStream(got.file).pipe(res);
   }
   res.writeHead(200, { ...h, 'Content-Type': got.type, 'Content-Length': got.buf.length });

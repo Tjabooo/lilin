@@ -7285,14 +7285,14 @@ async function handleApi(req, res, url) {
       }
       if ((m = p.match(/^\/api\/manga\/series\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, { ...await manga.series(user, Number(m[1])), readers: manga.readersOf(user.id, Number(m[1]), personName, avatarOf, socialSight(user)) });
       if ((m = p.match(/^\/api\/manga\/chapter\/(\d{1,9})$/)) && req.method === 'GET') return sendJson(res, 200, await manga.chapter(user, Number(m[1])));
-      if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]));
-      if ((m = p.match(/^\/api\/manga\/cover\/(\d{1,9})$/)) && req.method === 'GET') return await manga.cover(res, Number(m[1]));
+      if ((m = p.match(/^\/api\/manga\/page\/(\d{1,9})\/(\d{1,4})$/)) && req.method === 'GET') return await manga.page(res, Number(m[1]), Number(m[2]), { webp: /image\/webp/.test(req.headers.accept || '') });
+      if ((m = p.match(/^\/api\/manga\/cover\/(\d{1,9})$/)) && req.method === 'GET') return await manga.cover(res, Number(m[1]), { webp: /image\/webp/.test(req.headers.accept || '') });
       // A run of chapters as one EPUB for an e-reader (manga-epub.js), made while it downloads.
       if (p === '/api/manga/epub' && req.method === 'GET') return await mangaEpubDownload(req, res, user, Number(sp.get('from')), Number(sp.get('to')), sp.get('check') === '1');
       if (p === '/api/manga/discover' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.discover(sp.get('kind') || ''));
       if (p === '/api/manga/row' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.row(sp.get('id') || mangaDiscover.genreRow(sp.get('kind') || '', sp.get('genre'), sp.get('sort') || 'popular'), sp.get('page')));
       if (p === '/api/manga/open' && req.method === 'GET') return sendJson(res, 200, await mangaDiscover.open(sp.get('key')));
-      if (p === '/api/manga/art' && req.method === 'GET') return await mangaDiscover.artImage(res, sp.get('u'), sp.get('w'));
+      if (p === '/api/manga/art' && req.method === 'GET') return await mangaDiscover.artImage(res, sp.get('u'), sp.get('w'), { webp: /image\/webp/.test(req.headers.accept || '') });
       if (p === '/api/manga/progress' && req.method === 'POST') {
         const r = await manga.progress(user, await readJson(req));
         if (r.log) activity.record(req, 'read', r.log, { quietMs: 6 * 3600000, meta: { comic: r.mangaId } });
@@ -7388,7 +7388,7 @@ async function handleApi(req, res, url) {
           return sendJson(res, 200, { people });
         }
         if ((m = p.match(/^\/api\/books\/cover\/(\d{1,9})$/))) return books.cover(res, Number(m[1]));
-        if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, await books.details(user, Number(m[1])));
+        if ((m = p.match(/^\/api\/books\/(\d{1,9})$/))) return sendJson(res, 200, await books.details(user, Number(m[1]), { reading: Boolean(req.headers['x-lilin-reading']) }));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/search$/))) return sendJson(res, 200, await books.search(user, Number(m[1]), sp.get('q')));
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/bookmarks$/))) return sendJson(res, 200, { bookmarks: books.bookmarks(user, Number(m[1])) });
         if ((m = p.match(/^\/api\/books\/(\d{1,9})\/chapter\/(\d{1,5})$/))) return sendJson(res, 200, await books.chapter(user, Number(m[1]), Number(m[2])));
@@ -9079,9 +9079,16 @@ const staticFiles = createStaticFiles();
 // The live index.html points at versioned asset URLs (asset-versions.js), so a deploy can't leave a browser with
 // new scripts and old stylesheets; a ?v that matches the file is cached for good. Preview browsers get plain URLs.
 const indexHtml = createAssetVersions(PUBLIC_DIR);
-setTimeout(() => {
-  try { staticFiles.warm(fs.readdirSync(PUBLIC_DIR).filter((n) => /\.(css|js)$/.test(n)).map((n) => [path.join(PUBLIC_DIR, n), MIME[path.extname(n)]])); } catch { /* made on demand */ }
-}, 1500).unref();
+// The small (brotli) copies are made ahead of the first visitor: at start, and again when a file in public/ changed.
+let warmedFor = null;
+function warmStatic(index = indexHtml()) {
+  if (index === warmedFor) return;
+  warmedFor = index;
+  setTimeout(() => {
+    try { staticFiles.warm(fs.readdirSync(PUBLIC_DIR).filter((n) => /\.(css|js)$/.test(n)).map((n) => [path.join(PUBLIC_DIR, n), MIME[path.extname(n)]])); } catch { /* made on demand */ }
+  }, 300).unref();
+}
+setTimeout(() => warmStatic(), 1200).unref();
 async function serveStatic(req, res, pathname, query = null) {
   // The player for saved videos asks for the app's files under /kept/, where sw.js answers with its stored set. A browser
   // without sw.js yet gets them here.
@@ -9092,6 +9099,7 @@ async function serveStatic(req, res, pathname, query = null) {
     const full = preview.staticFile(root, pathname);
     if (!full) throw new HttpError(400, 'Bad path.');
     const body = !preview_ && root === PUBLIC_DIR && full === path.join(PUBLIC_DIR, 'index.html') ? indexHtml() : null;
+    if (body) warmStatic(body);
     // A typeface never changes under its name (a new one gets a new name): no asking about it on every visit.
     const font = !preview_ && full.endsWith('.woff2');
     if (await staticFiles.send(req, res, full, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream', {

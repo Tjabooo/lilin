@@ -732,6 +732,7 @@ function watchViews() {
       if (view.hidden) { view._phShown = false; return; }
       if (view._phShown) return;
       view._phShown = true;
+      if (name === 'you') schedule();
       tabMoment(view, name);
     }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
     view._phShown = !view.hidden;
@@ -1112,6 +1113,7 @@ async function start() {
   themeCheck();
   if (wantBoot()) boot();
   try { await D.fonts.load('800 100px "Bricolage Grotesque"'); } catch { /* offline: fit with what we have */ }
+  $$('.ph-you-name').forEach((b) => { b._fitW = 0; }); // measured before the font came: once more
   schedule();
   D.fonts.ready.then(() => { fitBillboard(); const s = $('#sheet.open'); if (s) enhanceSheet(s); });
 }
