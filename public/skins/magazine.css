@@ -464,6 +464,7 @@
   :root[data-skin="magazine"] #sheet .sheet-content > .page-tagline { grid-column: 1; }
   :root[data-skin="magazine"] #sheet .sheet-content > .facts { grid-column: 2; grid-row: span 4; align-self: start; grid-template-columns: minmax(0, 1fr); margin-top: 18px; }
   :root[data-skin="magazine"] #sheet .sheet-content > :is(.title-state, .title-bar, .title-reactions, .overview, .watch-box, .transfer-summary) { grid-column: 1; }
+  :root[data-skin="magazine"] #sheet .sheet-content > .title-state { margin-top: 12px; }
   :root[data-skin="magazine"] #sheet .overview { column-count: 1; }
   :root[data-skin="magazine"] .ep { grid-template-columns: 200px minmax(0, 1fr) auto; }
 }

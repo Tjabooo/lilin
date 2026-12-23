@@ -206,6 +206,9 @@
     repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in srgb, var(--paper) 4%, transparent) 10px 20px),
     radial-gradient(120% 80% at 30% 0%, color-mix(in srgb, var(--bulb) 14%, transparent), transparent 60%), var(--surface-2);
 }
+@container (max-width: 132px) {
+  :root[data-skin="videostore"] .title-card .poster-fallback > span { font-size: 11px; } /* capitals are wider */
+}
 
 /* ---------- stickers: price-gun labels with a punched edge ---------- */
 :root[data-skin="videostore"] {
