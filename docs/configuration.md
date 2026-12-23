@@ -105,7 +105,8 @@ Medialog library counts as watched here, and what they watch here updates Medial
 | `TZ` | `Europe/Stockholm` | The time zone reading days are counted in (streaks, the year in books) when the reader doesn't send its own date. |
 | `GOOGLE_BOOKS_API` | `https://www.googleapis.com/books/v1/volumes` | The Google Books volumes search used for blurbs. Change it only to point at a mirror or a test server. |
 | `BOOK_ART_ISBN_URL` | `https://images-na.ssl-images-amazon.com/images/P/{isbn}.01._SCLZZZZZZZ_.jpg` | Where Lilin fetches a book cover by ISBN when the store search finds none. `{isbn}` is replaced. Change it only to point at a mirror or a test server. |
-| `BOOK_ART_ISBN` | `on` | `off` skips the by-ISBN cover lookup. |
+| `BOOK_ART_ISBN` | `on` | `off` skips the by-ISBN cover lookup (and with it the originals for film covers). |
+| `BOOK_ART_OCR` | `on` | Reads book covers with Tesseract (when it's installed) and swaps film and series covers for the book's original one. `off` keeps whatever the store has. |
 | `X1337_URL` | built-in list | 1337x mirrors, comma-separated, tried in order. |
 | `NYAA_URL` | `https://nyaa.si` | Nyaa, searched alongside the others for anime. `off` leaves it out. |
 | `KNABEN_URL` | `https://api.knaben.org/v1` | Knaben, an index over many torrent sites with live seeder counts, searched alongside the others. The best at Swedish and documentary releases. `off` leaves it out. |

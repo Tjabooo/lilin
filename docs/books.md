@@ -43,6 +43,12 @@ Books Apple doesn't sell get the publisher's cover for their ISBN instead (the e
 from Open Library, then Amazon's image server, as calibre does; `BOOK_ART_ISBN=off` skips it). Discover shows Open Library's cover until a card's lookup is done. `BOOK_ART=off` (or `BOOKS_LOOKUP=off`) turns
 it off; `BOOK_ART_API` points it at another iTunes-compatible address.
 
+Stores often swap a book's cover for the film's. With Tesseract installed, Lilin reads each cover once, and when it
+advertises a film or series ("Now a major motion picture", a Netflix sticker) it goes through the book's paper editions
+in the reading language, oldest first, and takes the first cover without that. One that still looks like the film's
+poster is only used when there is no other, and with no clean edition at all the store's cover stays. Covers found
+before this are checked when they are next shown. `BOOK_ART_OCR=off` turns it off.
+
 ### PDFs become EPUBs
 
 PDFs read badly on a phone, so with `BOOKS_PDF_PYTHON` set to a Python that has

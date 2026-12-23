@@ -6,6 +6,7 @@
         "title": "Boksökningen förstår vad du menar",
         "text": "Felskrivningar som råkar vara riktiga ord fungerar också: sherlock homes, war and piece och jane air hittar rätt böcker. Det gör även kortnamn som lotr och acotar, en halv titel och dune book 2. Boken du menar kommer först, med studieguider, dubbletter och namnar under. Gissade Lilin fel trycker du på Sök efter … i stället."
       },
+      "Books keep their own covers": { "title": "Böckerna får sina egna omslag", "text": "Dune ser ut som Dune igen, inte som filmaffischen. När en butik har bytt ut bokens omslag mot ett från filmen eller serien letar Lilin nu upp bokens originalomslag i stället. Äldre omslag gås igenom efter hand, och några böcker finns bara med filmomslaget." },
       "Smaller fixes in Books": {
         "title": "Småfixar i Böcker",
         "text": "Bakåt stänger först innehållet, sökningen eller textinställningarna, och sedan boken. Vissa böcker visar inte längre titeln på ett annat språk när du läser på engelska, och genresidorna visar varje bok en gång. Hittar en sökning inget på ditt lässpråk kan du söka på alla språk."

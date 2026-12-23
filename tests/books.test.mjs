@@ -12,7 +12,7 @@ import {
 } from '../src/book-sources.js';
 import { openZip, parseEpub, chapterHtml, parseText, textChapterHtml, pdfString, parsePdf, nameFromFile, joinPath, usableTitle } from '../src/book-files.js';
 import { safeName, seriesFromTitle } from '../src/books.js';
-import { pickArt, normTitle, storeFor, titleForms, isbn10 } from '../src/book-art.js';
+import { pickArt, normTitle, storeFor, titleForms, isbn10, isTieIn, originalIsbns, jpegSize, likeness } from '../src/book-art.js';
 import { toCard, rankHits, pickCopy, coreTitle, workId, GENRES, fileIsBook, cleanBlurb } from '../src/book-catalogue.js';
 import { percentOf, resolveHref, cleanPrefs, bytes, hueOf, groupSeries, seriesKey } from '../public/books.js';
 
@@ -520,6 +520,31 @@ test('covers: ISBN-13 to ISBN-10 for the ISBN cover fallback', () => {
   assert.equal(isbn10('978-0-306-40615-7'), '0306406152');
   assert.equal(isbn10('080442957X'), '080442957X');
   assert.equal(isbn10('9790000000001'), null);
+});
+
+test('covers: a film or series on the cover is noticed, praise and series names are not (Dune, Oliver 12-23)', () => {
+  for (const s of ['DUNE: PART TWO NOW A MAJOR\n\nMOTION\n\nPICTURE', 'NOW AN APPLE ORIGINAL SERIES', 'A NETFLIX SERIES', 'Now a Lifetime Movie', 'NOW A MAJOR BBC SERIES', 'now streaming on Peacock', 'hulu', 'Movie Tie-In', 'Starring Kate Winslet'])
+    assert.equal(isTieIn(s), true, s);
+  for (const s of ['', null, 'DUNE FRANK HERBERT', 'BOOK ONE OF THE CUTLER SERIES', 'BY THE CREATOR OF HBO’S THE WIRE', 'The read of a lifetime', 'NOW A #1 NEW YORK TIMES BESTSELLER', 'A major new voice'])
+    assert.equal(isTieIn(s), false, String(s));
+  const r = (trackName, n) => ({ trackName, artistName: 'Frank Herbert', artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/${n}/x.jpg/100x100bb.jpg` });
+  assert.match(pickArt([r('Dune (Movie Tie-In)', 'film'), r('Dune', 'book')], 'Dune', 'Frank Herbert'), /\/book\//);
+  assert.match(pickArt([r('Dune (Movie Tie-In)', 'film')], 'Dune', 'Frank Herbert'), /\/film\//, 'better than nothing (its cover is checked after)');
+});
+
+test('covers: the original is looked for among this book’s own paper editions, oldest first', () => {
+  const e = (title, isbns, langs = ['eng'], format = 'Paperback') => ({ title, isbns, langs, format });
+  const eds = [e('Dune', ['9780399128967']), e('Dune', ['0425038912'], []), e('Dune', ['8497596824'], []), e('Dune', ['2266320483'], ['fre']), e('Dune', ['1427201439'], ['eng'], 'Audio CD'),
+    e('Dune Messiah', ['0441172695']), e('Dune (Movie Tie-In)', ['0593099322']), e('Dune', ['0399128964', 'junk'])];
+  assert.deepEqual(originalIsbns(eds, ['Dune', null], 'eng'), ['0399128964', '0425038912']);
+  assert.deepEqual(originalIsbns(eds, ['Dune'], 'fre'), ['2266320483']);
+});
+
+test('covers: a JPEG’s size, and how alike two covers are', () => {
+  assert.deepEqual(jpegSize(Buffer.from('ffd8ffe000040000ffc0001108020300f00301', 'hex')), { w: 240, h: 515 });
+  assert.equal(jpegSize(Buffer.from('GIF89a..........')), null);
+  const a = Buffer.from([0, 50, 100, 200]), same = Buffer.from([10, 60, 105, 210]), other = Buffer.from([200, 100, 50, 0]);
+  assert.ok(likeness(a, same) > 0.95 && likeness(a, other) < 0.1 && likeness(a, null) === 0);
 });
 
 test('book tags keep the English subjects (Rich Dad Poor Dad, ebi 12-15)', async () => {

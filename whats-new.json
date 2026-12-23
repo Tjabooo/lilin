@@ -9,6 +9,7 @@
       "title": "Book search finds what you meant",
       "text": "Slips that are real words work too: sherlock homes, war and piece and jane air find the right books. So do short names like lotr and acotar, half a title, and dune book 2. The book you mean comes first, with study guides, copies and namesakes below it. If Lilin guessed wrong, tap Search for … instead."
     },
+    { "kind": "improved", "title": "Books keep their own covers", "text": "Dune looks like Dune again, not the film poster. When a shop has swapped a book’s cover for a film or series one, Lilin now looks for the book’s original cover instead. Older covers are gone through bit by bit, and a few books only come with the film cover." },
     {
       "kind": "fix",
       "title": "Smaller fixes in Books",

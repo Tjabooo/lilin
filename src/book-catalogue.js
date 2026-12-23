@@ -992,6 +992,20 @@ export async function lookup(title, author = '') {
   return list.find((c) => norm(c.title) === norm(t)) || list.find((c) => norm(c.title).startsWith(norm(t)) || norm(t).startsWith(norm(c.title))) || null;
 }
 
+// Every edition Open Library knows of a book, oldest first, for its original cover (book-art.js): [{ title, at, isbns,
+// langs, format }]. Background work; throws while Open Library is down.
+export async function editionsOf(title, author = '') {
+  const q = [`title:"${title.replace(/"/g, ' ')}"`, author && `author:"${author.replace(/"/g, ' ')}"`].filter(Boolean).join(' ');
+  const found = await searchDocs({ q, limit: 5 }, 'any', { low: true });
+  const card = cards(rankHits(found.docs || [], title)).find((c) => coreTitle(c.title) === coreTitle(title)) || await lookup(title, author);
+  if (!card) return [];
+  const d = await getJson(`${urls().base}/works/${card.id}/editions.json?limit=300`, 30000, { low: true });
+  // A bare year sorts after that year's full dates: those are the ones known to be first.
+  const when = (v) => { const y = String(v || '').match(/\b(1[5-9]|20)\d\d\b/)?.[0]; return y ? (/^\s*\d{4}\s*$/.test(v) ? 0 : Date.parse(v)) || Date.UTC(y, 11, 31) : Infinity; };
+  return (d?.entries || []).map((e) => ({ title: String(e.title || ''), at: when(e.publish_date), isbns: [...(e.isbn_10 || []), ...(e.isbn_13 || [])].map(String),
+    langs: (e.languages || []).map((l) => String(l?.key || '').split('/').pop()), format: String(e.physical_format || '') })).sort((a, b) => (a.at === b.at ? 0 : a.at - b.at));
+}
+
 // ---------- matching a copy from the book source ----------
 
 // "The Fellowship of the Ring: Being the First Part…" → "fellowship of the ring"
