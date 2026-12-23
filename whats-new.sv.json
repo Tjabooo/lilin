@@ -1,4 +1,17 @@
 {
+  "2026-12-23-speed": {
+    "title": "Ett snabbare Lilin",
+    "items": {
+      "Everything opens faster, mostly on phones": {
+        "title": "Allt öppnas snabbare, mest på mobilen",
+        "text": "Sidorna kommer fram tidigare, det som syns laddas före resten, och att byta flik, söka och gå tillbaka till Upptäck kräver bara en bråkdel av arbetet. Inget ser annorlunda ut, det är bara mindre väntan."
+      },
+      "Comics and books load ahead": {
+        "title": "Serier och böcker laddas i förväg",
+        "text": "Sidan du tittar på kommer alltid först, nästa är på väg innan du är framme, och tunga seriesidor skickas i ett lättare format."
+      }
+    }
+  },
   "2026-12-23-first-visit": {
     "title": "Hitta rätt",
     "items": {

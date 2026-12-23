@@ -2,7 +2,6 @@
 import { T, lang, langTag, locale, LANGUAGES, saveLanguage, translatePage } from './i18n.js';
 import { scrollMode } from './motion.js';
 import { WatchSession, offsetCues } from './watch-sync.js';
-import { createNotesView } from './notes-view.js';
 import { createLiveView, channelName, clock as liveClock, programmeLine } from './live.js';
 import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
 import { nextLibraryEpisode, playingFile, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
@@ -44,11 +43,8 @@ import { createTogether } from './together.js'; // together: watch-along pacts w
 import { createProfiles } from './profiles.js'; // profiles: everyone's own page
 import { createLists } from './lists.js'; // lists: shelves on profiles, with their own links
 import { createMoments } from './moments.js'; // friends: Moments
-import { createManga } from './manga.js'; // read: manga, manhwa and manhua
-import { createBooks } from './books.js'; // books: the Books tab
 import { offline as offlineBooks } from './books-offline.js'; // books saved on this device
 import { createFriendsFeed } from './friends-feed.js'; // the Friends tab
-import { createEditor, createUploads } from './editor.js'; // editor: House › Editor, and Clips › Uploads
 import { createGhosts } from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { createInvite } from './invite.js'; // one Invite sheet: Lilin, Friend, Room, Pick, Moment
@@ -207,10 +203,22 @@ const CLIENT_ID = (() => {
 const TAB_ID = Math.random().toString(36).slice(2, 12);
 // Opened from the Home Screen icon? Activity says "Lilin app" instead of the browser (src/device.js).
 const IN_APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? '1' : '0';
+// index.html's head asked for the first few answers while the scripts were still loading: each is used once, then gone.
+async function earlyAnswer(path, opts) {
+  const early = window.lilinEarly?.[path];
+  if (!early || opts.method || viewAsHeaders()['X-Lilin-View-As']) return null;
+  delete window.lilinEarly[path];
+  const { signal } = opts;
+  signal?.throwIfAborted();
+  // (one that never answers must not outlast the request's own time limit: Lilin would never start)
+  let stop; const over = signal && new Promise((_, no) => { stop = () => no(signal.reason); signal.addEventListener('abort', stop, { once: true }); });
+  const r = await Promise.race([early.catch(() => null), ...(over ? [over] : [])]).finally(() => { if (over) signal.removeEventListener('abort', stop); });
+  return r?.ok ? r : null; // anything else: ask again the usual way
+}
 async function api(path, opts = {}) {
   let r;
   try {
-    r = await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-App': IN_APP, 'X-Lilin-Lang': lang, ...viewAsHeaders() } });
+    r = await earlyAnswer(path, opts) || await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-App': IN_APP, 'X-Lilin-Lang': lang, ...viewAsHeaders() } });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     if (await signedOut()) throw new Error(T('You’ve been signed out. Sign in again to carry on.'));
@@ -392,7 +400,17 @@ function lastTimeOnPage(c) {
 // picked for its season (matched by quality and source, so one choice covers a season pack), else
 // the best one, or on a phone the lightest 720p/1080p one. Picks are kept per device.
 // The connection test runs a few seconds after the app opens, so pressing Play rarely waits for it (connection.js).
-setTimeout(() => { measureSpeed().catch(() => {}); }, 5000);
+// Not while the page itself is still arriving: on a slow line up to 8 MB of test would hold back the first pictures (and
+// measure what they left over). Waits for quiet, at most a minute; Play measures by itself when it's needed sooner.
+const whenPageIsIn = async (calm = 2000) => {
+  const quiet = () => { const e = performance.getEntriesByType('resource'); const last = Math.max(0, ...e.slice(-40).map((x) => x.responseEnd || performance.now())); if (performance.now() - last < calm) return false;
+    // a picture on screen that's still on its way isn't in that list yet
+    return ![...document.images].some((i) => { if (i.complete) return false; const r = i.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; }); };
+  const end = Date.now() + 60_000;
+  await new Promise((ok) => { if (document.readyState === 'complete') ok(); else addEventListener('load', ok, { once: true }); });
+  while (!quiet() && Date.now() < end) await new Promise((ok) => setTimeout(ok, Math.min(calm, 1000)));
+};
+setTimeout(() => { whenPageIsIn().then(() => measureSpeed()).catch(() => {}); }, 5000);
 const VERSION_PICKS = 'lilin:versions';
 let versionPicks = {};
 try { versionPicks = JSON.parse(localStorage.getItem(VERSION_PICKS)) || {}; } catch { /* blocked */ }
@@ -557,7 +575,9 @@ const luminance = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 // A TMDB rating the same way everywhere: one decimal, in the reader's language ("8.0", Swedish "8,0").
-const fmtRating = (r) => Number(r).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// One formatter each, made once: toLocaleString with options makes a new one every call, which adds up over a page of cards.
+const RATING_FMT = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmtRating = (r) => RATING_FMT.format(Number(r));
 // WCAG contrast ratio between two colours (1 to 21).
 const contrastRatio = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
@@ -2276,6 +2296,22 @@ function mergeHomeRows(rows) {
   }
   return out;
 }
+// The first time Discover draws, the billboard's picture goes first: every poster and still on the page waits until it's
+// in. Together they'd share a phone's line and the largest picture came last, seconds later.
+const firstPicture = { wait: null, used: false };
+const afterFirstPicture = (f) => (firstPicture.wait ? firstPicture.wait.then(f) : f());
+function holdForFirstPicture(bb) {
+  if (firstPicture.used) return;
+  firstPicture.used = true;
+  firstPicture.wait = bb._firstIn.then(() => { firstPicture.wait = null; });
+}
+// The lazy pictures in these nodes start once wait is over (a title page's faces wait for its big picture the same way).
+function holdPictures(nodes, wait = firstPicture.wait) {
+  if (!wait) return;
+  const held = nodes.flatMap((node) => [...(node.querySelectorAll?.('img[loading="lazy"][src]') || [])]);
+  for (const img of held) for (const a of ['srcset', 'src']) if (img.hasAttribute(a)) { img.dataset[a] = img.getAttribute(a); img.removeAttribute(a); }
+  wait.then(() => { for (const img of held) for (const a of ['srcset', 'src']) if (img.dataset[a]) { img.setAttribute(a, img.dataset[a]); delete img.dataset[a]; } });
+}
 // Rows that arrive later fill a slot, so nothing above them jumps.
 // id: the slot keeps the room this row took last time (held.js), so nothing under it moves when it lands.
 const held = createHeld({ user: () => state.me?.id ?? 0, skin: () => document.documentElement.dataset.skin || '' });
@@ -2292,10 +2328,53 @@ function rowSlot(promise, signal, id = null) {
   promise.then((el) => {
     if (signal.aborted || !slot.isConnected) return;
     const nodes = el instanceof DocumentFragment ? [...el.childNodes] : el ? [el] : [];
+    holdPictures(nodes);
+    if (slot._late) { Object.assign(slot._late, { nodes, sig: rowSig(nodes), mark: document.createComment(id) }); slot.before(slot._late.mark); }
     slot.replaceWith(...nodes);
     if (name) measureRow(name, nodes, signal);
   }).catch(() => slot.remove());
   return slot;
+}
+// Coming back to Discover shows the page as it was drawn: drawing its hundreds of cards again each time took a phone most
+// of a second. It's drawn anew when something its cards show has changed (the library, downloads, My list, settings, the
+// day); the rows that ask the server ask again a moment after it's up, and only a row whose answer changed is swapped.
+const rowSig = (nodes) => nodes.map((n) => `${n.textContent}|${[...(n.querySelectorAll?.('img') || [])].map((i) => i.dataset.src || i.getAttribute('src')).join()}`).join('\n');
+const homeSig = () => JSON.stringify([disc.type, state.me?.settings, canGet(), new Date().toDateString(), document.documentElement.dataset.skin,
+  watch.items, watch.autoDownload, state.downloads.map((d) => [d.hash, d.done, d.mine]), playQueue.homeRow()?.textContent, disc.page?.featured.map((t) => quickAction(t)?.label)]);
+$('#discover-body').addEventListener('scroll', (e) => { if (e.target.matches?.('.bb-track, .shelf-items')) disc.page?.moved.add(e.target); }, { capture: true, passive: true });
+function showDiscover() {
+  const p = disc.page;
+  if (!p?.content.isConnected || !discoverAtHome() || Date.now() - p.at > 3600e3 || p.library !== state.library || p.server !== state.server
+    || p.sig !== homeSig() || p.watching !== continueItems(state.library.filter(homeType), homeType).length > 0) return renderDiscover();
+  if (Date.now() - p.shown < 1000) return; // the same visit
+  p.shown = Date.now();
+  // from the top, like a new page: the billboard's first title, every row from its start
+  const rows = [...p.moved].filter((el) => el.isConnected);
+  p.moved.clear();
+  for (const el of rows) el.style.contentVisibility = 'visible'; // a row the browser is still skipping doesn't know its place
+  for (const el of rows) el.scrollTo({ left: 0, behavior: 'instant' });
+  for (const el of rows) el.style.contentVisibility = '';
+  followContinueShelf();
+  daypartUi.apply();
+  setTimeout(() => { if (disc.page === p && state.view === 'discover' && Date.now() - p.asked > 30e3) { p.asked = Date.now(); refreshLateRows(p); } }, 1500);
+}
+function refreshLateRows(p) {
+  const run = {};
+  for (const late of p.late) {
+    if (!late.mark?.isConnected) continue;
+    if (late.nodes[0]?._refresh) { late.nodes[0]._refresh(); continue; } // keeps itself up to date
+    late.make(run).then((el) => {
+      if (p.signal.aborted || !late.mark.isConnected) return;
+      const nodes = el instanceof DocumentFragment ? [...el.childNodes] : el ? [el] : [], sig = rowSig(nodes);
+      if (sig === late.sig) return;
+      const x = late.nodes[0]?.querySelector?.('.shelf-items')?.scrollLeft || 0;
+      late.nodes.forEach((n) => n.remove());
+      late.mark.after(...nodes);
+      Object.assign(late, { nodes, sig });
+      const list = x && nodes[0]?.querySelector?.('.shelf-items'); if (list) list.scrollLeft = x;
+      if (late.name) measureRow(late.name, nodes, p.signal);
+    }).catch(() => {});
+  }
 }
 // Measured together, once the rows have settled (the designs add to their headings after they land).
 const rowSizes = { wait: [], timer: 0 };
@@ -2362,6 +2441,7 @@ async function pagedGrid(content, urlFor, signal, gridClass = 'grid', cardOf = t
 // Trending · For you · Popular on Lilin · then TMDB's rows (on All, Popular and Top rated are one row each).
 // Films and Shows keep the same order with their own TMDB rows. Sub-pages (See all, a genre, a mood) have no Right now.
 async function renderDiscover() {
+  disc.page = null;
   const body = $('#discover-body');
   const heading = $('#discover-heading');
   heading.textContent = T('Discover');
@@ -2435,17 +2515,24 @@ async function renderDiscover() {
   try {
     const data = await cachedApi(`/api/discover/home?type=${disc.type}`, signal);
     const ranked = anime ? await Promise.race([tabMoods, new Promise((r) => setTimeout(r, 800))]) : null; // never holds the page long
+    // The rows that ask the server; make can be asked again (showDiscover). For you and Because share one pass (run).
+    const late = [];
+    const lateRow = (id, make, first = make({})) => { const slot = rowSlot(first, signal, id); slot._late = { name: `${disc.type}/${id}`, make: async (run) => make(run) }; late.push(slot._late); return slot; };
     // Popular on Lilin arrives separately (it's quick, but shouldn't hold up TMDB's rows).
     let popularReady; // asked for once the page is up
-    const popularSlot = rowSlot(new Promise((ok) => { popularReady = ok; }), signal, 'popular-lilin');
+    const popular = () => social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => shelf || null);
+    const popularSlot = lateRow('popular-lilin', popular, new Promise((ok) => { popularReady = ok; }));
     const rawRows = disc.type === 'all' ? mergeHomeRows(data.rows) : tasteOrder(data.rows, ranked?.moods);
     const rows = disc.type === 'anime' ? [] : rawRows.map((r) => (comingSoon.handles(r.key) ? comingSoon.row(r) : row(r))); // comingsoon: dated cards
     const [trending, ...rest] = rows;
     const moods = disc.type === 'anime' ? null : anime ? vibesUi.tabRow(tabMoods, signal) : pickUi.tile(signal).catch(() => null) // pick: the first Moods tile
       .then((pick) => vibesUi.row(disc.type, signal, { lead: pick })); // vibes: the Moods row
-    const fy = forYouSeeds().then((seeds) => (seeds.length || hasTaste(tasteOf(state.me)) ? forYouRows(seeds, signal) : null));
+    const bb = data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null;
+    if (bb) holdForFirstPicture(bb);
+    const forYou = (run) => (run.fy ||= afterFirstPicture(() => forYouSeeds()).then((seeds) => (seeds.length || hasTaste(tasteOf(state.me)) ? forYouRows(seeds, signal) : null)));
+    const firstRun = {};
     // One seasonal slot: a holiday row in its week (Christmas, Halloween…), else Good morning / Late night (daypart)
-    const moment = !anime && holidayUi.row(disc.type, signal).catch(() => null).then((r) => r || daypartUi.row(disc.type, signal));
+    const moment = !anime && (() => holidayUi.row(disc.type, signal).catch(() => null).then((r) => r || daypartUi.row(disc.type, signal)));
     // Every block has an id, so Customize home (home-layout.js) can hide and move it per tab.
     const tmdbIds = rawRows.map((r) => r.key);
     // Anime (anime-home.js): a few AniList-style sections, your two genres, and every genre in one Genres block.
@@ -2464,22 +2551,27 @@ async function renderDiscover() {
       { id: 'continue', title: T('Continue watching'), el: continueRow() },
       { id: 'queue', title: T('Your queue'), el: playQueue.homeRow() }, // queue: only while something is queued
       { id: 'my-list', title: T('My list'), el: savedRow() }, // My list: right under Continue watching
-      disc.type !== 'movie' && sharesSocial() && { id: 'with-friends', title: T('Watching with friends'), el: rowSlot(pactsUI.homeRow(signal, disc.type), signal, 'with-friends') }, // together: pacts, then friends part-way through what you watch
-      { id: 'new-episodes', title: T('New episodes'), el: rowSlot(newEpisodesRow(signal), signal, 'new-episodes') },
-      { id: 'time-fit', title: T('Got some time?'), el: rowSlot(timePlanUi.row(disc.type, signal), signal, 'time-fit') }, // timeplan: what fits in the time you have
-      { id: 'for-you', title: T('For you'), el: rowSlot(fy.then((x) => x?.row || null), signal, 'for-you') },
-      { id: 'because', title: T('Because you watched …'), el: rowSlot(fy.then((x) => x?.because || null), signal, 'because') },
-      moment && { id: 'moment', title: T('Holidays and time of day'), el: rowSlot(moment, signal, 'moment') },
+      disc.type !== 'movie' && sharesSocial() && { id: 'with-friends', title: T('Watching with friends'), el: lateRow('with-friends', () => pactsUI.homeRow(signal, disc.type)) }, // together: pacts, then friends part-way through what you watch
+      { id: 'new-episodes', title: T('New episodes'), el: lateRow('new-episodes', () => newEpisodesRow(signal)) },
+      { id: 'time-fit', title: T('Got some time?'), el: lateRow('time-fit', () => timePlanUi.row(disc.type, signal)) }, // timeplan: what fits in the time you have
+      { id: 'for-you', title: T('For you'), el: lateRow('for-you', (run) => forYou(run).then((x) => x?.row || null), forYou(firstRun).then((x) => x?.row || null)) },
+      { id: 'because', title: T('Because you watched …'), el: lateRow('because', (run) => forYou(run).then((x) => x?.because || null), forYou(firstRun).then((x) => x?.because || null)) },
+      moment && { id: 'moment', title: T('Holidays and time of day'), el: lateRow('moment', moment) },
       moodsBlock,
       ...listBlocks,
     ].filter((b) => b && b.id);
     disc.home = { tab: disc.type, list: blocks.map(({ id, title }) => ({ id, title })) };
-    content.replaceChildren(...[
-      ...homeTop(data.featured.length ? billboard(data.featured, { signal, label: anime ? T('New this season') : T('Trending this week') }) : null),
+    const page = [
+      ...homeTop(bb),
       ...homeLayout.apply(disc.type, blocks),
       h('div', { class: 'hl-foot' }, h('button', { type: 'button', class: 'chip hl-open', onclick: (e) => openCustomizeHome(e.currentTarget) }, icon('pencil'), h('span', {}, T('Customize home')))),
-    ].filter(Boolean));
-    if (popularSlot.isConnected) social.popularShelf(disc.type, { carousel, titleCard, signal }).then((shelf) => popularReady(shelf || null), () => popularReady(null));
+    ].filter(Boolean);
+    holdPictures(page);
+    content.replaceChildren(...page);
+    if (popularSlot.isConnected) popular().then(popularReady, () => popularReady(null));
+    disc.page = { content, late, moved: new Set(), signal, library: state.library, server: state.server, featured: (data.featured || []).slice(0, 6), at: Date.now(), shown: Date.now(), asked: Date.now(),
+      watching: continueItems(state.library.filter(homeType), homeType).length > 0 };
+    disc.page.sig = homeSig();
   } catch (err) {
     if (err.name !== 'AbortError') content.replaceChildren(notice(T('Couldn’t load Discover'), err.message, renderDiscover));
   }
@@ -2554,6 +2646,7 @@ let libraryLastChecked = 0;
 let libraryProgressRevision = 0;
 function invalidateLibraryProgress() { libraryProgressRevision++; }
 let librarySignature = null;
+let libraryTag = ''; // the server's name for the answer on this page: sent back, so an unchanged library is a few bytes
 let libraryRenderPending = false;
 let libraryRefreshNeeded = false;
 const libraryContentSignature = (data) => JSON.stringify([
@@ -2567,8 +2660,11 @@ function loadLibrary() {
   libraryLastChecked = Date.now();
   libraryRequest = (async () => {
     try {
-      const data = await api('/api/library', { signal: AbortSignal.timeout(15000) });
-      const signature = libraryContentSignature(data);
+      const have = librarySignature !== null && libraryTag;
+      let data = await api(have ? `/api/library?have=${have}` : '/api/library', { signal: AbortSignal.timeout(15000) });
+      if (data.same && librarySignature === null) data = await api('/api/library', { signal: AbortSignal.timeout(15000) }); // an Undo asked for all of it meanwhile
+      if (!data.same) libraryTag = data.tag || '';
+      const signature = data.same ? librarySignature : libraryContentSignature(data);
       const changed = signature !== librarySignature || state.libraryError !== null;
       if (signature !== librarySignature) {
         state.libraryItems = data.items;
@@ -2890,7 +2986,7 @@ function stoppedFrame(id, time, art) {
     art.insertBefore(frame, art.querySelector('.poster-progress'));
     requestAnimationFrame(() => requestAnimationFrame(() => frame.classList.add('is-in')));
   };
-  img.src = url;
+  afterFirstPicture(() => { img.src = url; });
 }
 const CONTINUE_SIZES = '(min-width: 1600px) 420px, (min-width: 900px) 340px, (min-width: 600px) 300px, 74vw'; // --row-wide
 // Continue watching: landscape cards that resume playback. Episodes show their still, films a backdrop.
@@ -3260,6 +3356,9 @@ function openTitle(ref, opener) {
     return;
   }
   titleView.ref = ref; titleView.hero = null;
+  // The cast and More like this (hundreds of nodes, below the first screen) come right after the sheet's first frame.
+  const shown = titleView.opening = new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 300); });
+  shown.then(() => { if (titleView.opening === shown) titleView.opening = null; });
   const onClosed = () => {
     stopTrailer(); // closing the sheet stops the trailer
     titleView.ref = null; titleView.showId = null; titleView.hero = null;
@@ -3379,17 +3478,29 @@ function titleContext(ref) {
     shuffle: tv && t.id != null && state.status.search ? playQueue.episodic(t) : false, // queue: sitcoms, cartoons, procedurals
   };
   const model = titleModel(facts);
-  const key = JSON.stringify([ref.t ? `${t.type}:${t.id}` : ref.fileId || ref.showId, model.state, model.primary, model.secondary, model.more,
+  // body: what the page itself shows; key adds the quiet buttons and the ⋯ menu, which can change without redrawing it.
+  const body = JSON.stringify([ref.t ? `${t.type}:${t.id}` : ref.fileId || ref.showId, model.state, model.primary, model.inline,
     libFiles.map((f) => [f.id, f.converting, f.mediaKey]), s.transfers.map((d) => [d.hash, d.done, d.season,
       (d.episodes || []).map((ep) => [ep.season, ep.episode, ep.available, ep.started, ep.libraryId])]), facts.onServer]);
-  return { ref, t, tv, entry, film, entryNow, stateOf, file, up, showId, facts, model, key };
+  const key = body + JSON.stringify([model.secondary, model.more]);
+  return { ref, t, tv, entry, film, entryNow, stateOf, file, up, showId, facts, model, key, body };
 }
 // A title page follows along from any tab (renderLibrary and patchUnifiedLibrary call this).
 function updateOpenTitle() {
   // sheetsOpen, not the open class: that one comes a frame later, and a release date answered from the cache was missed
   if (!titleView.ref || !sheetsOpen.has($('#sheet'))) return;
-  const { key } = titleContext(titleView.ref);
-  if (key !== titleView.key && !sheetBusy()) { const top = $('#sheet').scrollTop; renderTitle(); $('#sheet').scrollTop = top; }
+  const c = titleContext(titleView.ref), drawn = titleView.drawn;
+  if (c.key === titleView.key || sheetBusy()) return;
+  // Only a chip or a ⋯ line came or went (Shuffle's answer, on every sitcom): the buttons, not the whole page again.
+  if (drawn?.bar.isConnected && drawn.body === c.body) {
+    const focused = drawn.bar.contains(document.activeElement) ? document.activeElement.dataset?.act : null;
+    Object.assign(drawn, c, { queueMenu: null });
+    titleView.key = c.key;
+    drawn.bar.replaceChildren(...titleBarItems(drawn));
+    if (focused) ($(`#sheet-body [data-act="${focused}"]:not([hidden])`) || $('#sheet-body .title-bar button:not([hidden])'))?.focus({ preventScroll: true });
+    return;
+  }
+  { const top = $('#sheet').scrollTop; renderTitle(); $('#sheet').scrollTop = top; }
 }
 // The film left (deleted here, elsewhere or by the clean-up): a calm card instead of a bare heading,
 // without the old backdrop's colour wash.
@@ -3519,6 +3630,21 @@ function titleStateLine(c) {
   return parts.length ? h('p', { class: `title-state is-${model.state}` }, parts.map((p) => (p instanceof Node ? p : h('span', {}, p)))) : null;
 }
 
+// The buttons under the title: the gold one, the quiet chips, the ⋯ menu.
+function titleBarItems(c) {
+  const { t, tv, model } = c, out = [];
+  if (c.fa) out.push(c.fa.play);
+  const seen = new Set(out);
+  for (const id of [model.primary, ...model.secondary]) {
+    const node = id && TITLE_ACTIONS[id](c, model.primary === id);
+    if (node && !seen.has(node)) { seen.add(node); out.push(node); }
+  }
+  const items = model.more.map((id) => TITLE_ACTIONS[id](c)).filter(Boolean);
+  items.push(titleDoctor.menuItem(c)); // title doctor: owners, on every title
+  { const withFriend = tv && pactsUI.menuItem(t); if (withFriend) items.unshift(withFriend); } // together: Watch with a friend…
+  if (items.length) out.push(rowMenu(T('More for {0}', t.title), items));
+  return out;
+}
 function renderTitle() {
   const ref = titleView.ref;
   if (!ref) return;
@@ -3532,17 +3658,8 @@ function renderTitle() {
   // The parts with buttons of their own: films' Play / Add pair, shows' download panel, My list.
   if (!tv) c.fa = filmActions(t, { stateOf: c.stateOf });
   if (state.status.search && t.id != null) c.watch = watchBox(t, { lead: lead('save') ? 'save' : null });
-  const bar = h('div', { class: 'title-bar' });
-  if (c.fa) bar.append(c.fa.play);
-  const seen = new Set(c.fa ? [c.fa.play] : []);
-  for (const id of [model.primary, ...model.secondary]) {
-    const node = id && TITLE_ACTIONS[id](c, lead(id));
-    if (node && !seen.has(node)) { seen.add(node); bar.append(node); }
-  }
-  const items = model.more.map((id) => TITLE_ACTIONS[id](c)).filter(Boolean);
-  items.push(titleDoctor.menuItem(c)); // title doctor: owners, on every title
-  { const withFriend = tv && pactsUI.menuItem(t); if (withFriend) items.unshift(withFriend); } // together: Watch with a friend…
-  if (items.length) bar.append(rowMenu(T('More for {0}', t.title), items));
+  const bar = c.bar = h('div', { class: 'title-bar' }, titleBarItems(c));
+  titleView.drawn = c;
   // The hero stays while the same title is redrawn, so a playing trailer (and the picture's fade) carries on.
   const heroKey = `${t.type}:${t.id}:${t.backdrop}`;
   if (!titleView.hero || titleView.heroKey !== heroKey) {
@@ -3663,7 +3780,14 @@ function episodeList(c) {
   const tvT = { id: t.id ?? null, title: t.title, type: 'tv' }; // episodeRow decides what pressing an episode does
   const asks = new Map(); // season -> TMDB episodes (or [] when TMDB had none)
   let tmdbSeasons = null;
+  // The seasons, the season's episodes and the scores answer within moments of each other: drawn once, not once each.
+  let drawing = 0;
+  const drawSoon = () => {
+    if (!section.querySelector('.ep:not(.skeleton)')) { draw(); return; }
+    clearTimeout(drawing); drawing = setTimeout(draw, 80);
+  };
   const draw = () => {
+    clearTimeout(drawing);
     if (section._drawn && !section.isConnected) return;
     section._drawn = true;
     const s = c.stateOf(), show = c.entryNow()?.show;
@@ -3712,10 +3836,10 @@ function episodeList(c) {
     if (t.id != null && state.status.search && !asks.has(n)) {
       asks.set(n, null);
       cachedFor(`/api/tv/${t.id}/season/${n}`, 60 * 60 * 1000).then((d) => { asks.set(n, d.episodes || []); }, () => { asks.set(n, []); })
-        .then(() => { if (titleView.season.get(skey) === n || !titleView.season.has(skey)) draw(); });
+        .then(() => { if (titleView.season.get(skey) === n || !titleView.season.has(skey)) drawSoon(); });
     }
     const info = new Map((asks.get(n) || []).map((ep) => [ep.number, ep]));
-    const guide = fillerGuide.guideFor(t, show, () => draw()); // filler
+    const guide = fillerGuide.guideFor(t, show, () => drawSoon()); // filler
     const seasonFiles = files.filter((f) => f.season === n);
     const mine = new Map();
     for (const f of [...seasonFiles].sort((a, b) => a.episode - b.episode || String(a.id).localeCompare(String(b.id)))) if (!mine.has(f.episode)) mine.set(f.episode, f);
@@ -3783,10 +3907,10 @@ function episodeList(c) {
         : rows.length ? rows : [h('li', { class: 'muted' }, T('No episode details for this season yet.'))]));
   };
   if (t.id != null && state.status.search) {
-    tvSeasons(t.id).then((list) => { tmdbSeasons = list || []; }, () => { tmdbSeasons = []; }).then(() => draw());
+    tvSeasons(t.id).then((list) => { tmdbSeasons = list || []; }, () => { tmdbSeasons = []; }).then(() => drawSoon());
   }
   section.showEpisode = (x) => { titleView.season.set(skey, x); draw(); return section; }; // ratings: a grid cell picks its season
-  section.redraw = () => draw(); // ratings: the row scores arrived
+  section.redraw = () => drawSoon(); // ratings: the row scores arrived
   draw();
   return section;
 }
@@ -4327,7 +4451,7 @@ function schedulePoll() {
         await Promise.all([refreshMediaLibrary(), loadSessions(), state.view === 'library' ? loadConvert() : null]);
         if (state.view === 'activity' && !$('#activity-body .person-name .clip-rename-form')) { await loadActivity(); if (state.view === 'activity') renderActivityIfChanged(); }
         if (houseLive()) { await loadHouse(); if (houseLive()) renderHouse(); }
-        if (state.view === 'notes') await notesView.poll();
+        if (state.view === 'notes') await notesView?.poll();
         if (state.view === 'clips' && clipsBusy && !$('#clips-body .clip-rename-form')) { await loadClips(); if (state.view === 'clips') renderClips(); }
         if (state.view === 'library') renderConvertBanner();
       }
@@ -4419,7 +4543,7 @@ async function applyLive() {
       if (settingsOpen()) renderSettingsWhenStill();
     })());
   }
-  if (has('notes') && view === 'notes') jobs.push(notesView.poll());
+  if (has('notes') && view === 'notes') jobs.push(notesView?.poll());
   if (has('clips') && view === 'clips' && !$('#clips-body .clip-rename-form')) jobs.push(loadClips().then(() => { if (state.view === 'clips') renderClips(); }));
   if (has('house') && houseLive()) jobs.push(loadHouse().then(() => { if (state.view === 'house') renderHouse(); }));
   // Every change shows up in the Activity log.
@@ -4575,6 +4699,10 @@ function pageHero(backdrop) {
   if (!backdrop) return hero;
   const src = bigArt(backdrop);
   const img = h('img', { class: `hero-img${loadedArt.has(src) ? ' is-loaded' : ''}`, src, alt: '', decoding: 'async', fetchpriority: 'high' });
+  if (!loadedArt.has(src)) {
+    const wait = titleView.picture = new Promise((ok) => { for (const e of ['load', 'error']) img.addEventListener(e, ok, { once: true }); setTimeout(ok, 3000); });
+    wait.then(() => { if (titleView.picture === wait) titleView.picture = null; });
+  }
   img.addEventListener('load', () => { loadedArt.add(src); img.classList.add('is-loaded'); }, { once: true });
   img.addEventListener('error', () => { hero.style.backgroundImage = `url("${backdrop}")`; img.remove(); }, { once: true });
   hero.append(img);
@@ -4743,7 +4871,8 @@ function pageFacts(base, type, id) {
 function castRail(type, id) {
   if (!id || !['movie', 'tv'].includes(type) || !state.status.search) return null;
   const section = h('section', { class: 'page-section cast-section', hidden: true });
-  pageInfo(type, id).then((page) => {
+  pageInfo(type, id).then(async (page) => {
+    await titleView.opening;
     const people = page?.cast || [];
     if (!people.length || !section.isConnected) return;
     // Same arrows as the other rows (hidden on touch screens and while every face fits).
@@ -4753,6 +4882,7 @@ function castRail(type, id) {
             : h('span', { class: 'cast-face no-photo', 'aria-hidden': 'true' }, p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('')),
           h('span', { class: 'cast-name' }, p.name),
           p.character && h('span', { class: 'cast-role' }, p.character))))), null, 'page-shelf'));
+    holdPictures([section], titleView.picture);
     section.hidden = false;
   }).catch(() => {});
   return section;
@@ -4761,10 +4891,12 @@ function castRail(type, id) {
 function moreLike(type, id) {
   if (!id || !['movie', 'tv'].includes(type) || !state.status.search) return null;
   const section = h('section', { class: 'page-section more-like', hidden: true });
-  pageInfo(type, id).then((page) => {
+  pageInfo(type, id).then(async (page) => {
+    await titleView.opening;
     const items = (page?.similar || []).slice(0, 18);
     if (items.length < 3 || !section.isConnected) return;
     section.replaceChildren(carousel(T('More like this'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('More like this') }, items.map(titleCard)), null, 'page-shelf'));
+    holdPictures([section], titleView.picture);
     section.hidden = false;
   }).catch(() => {});
   return section;
@@ -9121,15 +9253,39 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
   enterRoom: async (room) => { await openPlayer({ ...room.media, key: room.media.id, done: true }, { watchRoom: room }); setWatchPanel(true); } });
 // friends: Moments (moments.js): player scissors button (next to the cog) → Clip a moment, and Settings → Moments.
 // read: manga, manhwa and manhua (manga.js). The series sheet and the reader are overlays, so Back closes them.
-const mangaUI = createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+// Comics and Books load when they're first needed (and quietly once the first page is in, warmParts), so opening Lilin
+// doesn't wait for them. Until then mangaUI and booksUI below stand in: the call is passed on when the part has arrived.
+function part(load) {
+  let coming = null, typed = ''; const p = { ui: null, active: false };
+  p.get = () => (coming ||= load().then((ui) => (p.ui = ui), (e) => { coming = null; throw e; }));
+  // Typed in the top search box before it's here: only the last text counts, and an emptied box searches nothing.
+  p.search = (q) => { typed = q; if (p.ui) p.ui.search(q); else if (q) p.get().then((ui) => { if (typed === q) ui.search(q); }).catch((e) => toast(e.message)); };
+  // setActive(true) before it's here: the tab shows grey rows, and the part starts if that tab is still open by then.
+  p.setActive = (on, root) => {
+    p.active = on;
+    if (p.ui) { p.ui.setActive(on); return; }
+    if (!on) return;
+    if (!root.firstChild) root.append(h('div', { class: 'boot-wait', role: 'status', 'aria-label': T('Loading…') }, [0, 1, 2].map(() => h('div', { class: 'skel boot-wait-row', 'aria-hidden': 'true' }))));
+    p.get().then((ui) => { if (p.active) ui.setActive(true); })
+      .catch(() => { if (p.active) root.replaceChildren(emptyState(T('No connection to Lilin. Check your Wi-Fi and try again.'), '', { label: T('Try again'), run: () => { root.replaceChildren(); p.setActive(p.active, root); } })); });
+  };
+  return p;
+}
+const comicsPart = part(async () => (await import('./manga.js')).createManga({ h, emptyPage, notice, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
-  headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
+  headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches comics on this tab
+const mangaUI = { setActive: (on) => comicsPart.setActive(on, $('#read-body')), openSeries: (id) => comicsPart.get().then((ui) => ui.openSeries(id)).catch((e) => toast(e.message)),
+  search: (q) => comicsPart.search(q) };
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
-const booksUI = createBooks({ h, emptyPage, notice, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const booksPart = part(async () => (await import('./books.js')).createBooks({ h, emptyPage, notice, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'),
-  searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches books on this tab
-booksUI.onSaved(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
+  searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches books on this tab
+const booksUI = { setActive: (on) => booksPart.setActive(on, $('#books-body')), openBookById: async (id) => (await booksPart.get()).openBookById(id),
+  search: (q) => booksPart.search(q),
+  savedCount: () => offlineBooks().list().filter((b) => b.done).length,
+  savedList: () => { if (!offlineBooks().list().length) return null; if (booksPart.ui) return booksPart.ui.savedList(); booksPart.get().then(() => redrawOffline()).catch(() => {}); return null; } };
+offlineBooks().onChange(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
 // The Friends tab (friends-feed.js): titles open their page, faces the profile, books and comics their sheets.
 const friendsFeed = createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, people, notice, root: $('#friends-body'),
   openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
@@ -11133,21 +11289,39 @@ window.addEventListener('pageshow', (event) => {
 
 // ---------- search box + tabs ----------
 const input = $('#q');
-const notesView = createNotesView({ h, icon, notice, api, jsonPost, toast, copyText, query: () => pageFilters.notes,
+let notesView = null, clipUploads = null, editorUI = null; // notes, clips and the editor: here before their page opens (partsFor)
+const makeNotesView = async () => (await import('./notes-view.js')).createNotesView({ h, icon, notice, api, jsonPost, toast, copyText, query: () => pageFilters.notes,
   playVideo: (a) => openPlayer({ kind: 'note', id: a.fileId, key: `note:${a.fileId}`, title: a.name }),
   overlay: { push: pushOverlay, close: closeTopOverlay },
   clearQuery: () => clearFilter('notes') });
 
 // editor: House › Editor (the people who see Clips), and the uploader Clips › Uploads shares with it
-const clipUploads = createUploads({ h, api, toast, onDone: async () => { editorUI.uploaded(); await loadClips(); if (state.view === 'clips') renderClips(); } });
-const editorUI = createEditor({ h, icon, api, jsonPost, toast, pushOverlay, closeTopOverlay, uploads: clipUploads, openClips: (game) => openClipsAt(game) });
+const makeEditor = async () => {
+  const { createEditor, createUploads } = await import('./editor.js');
+  clipUploads = createUploads({ h, api, toast, onDone: async () => { editorUI.uploaded(); await loadClips(); if (state.view === 'clips') renderClips(); } });
+  return createEditor({ h, icon, api, jsonPost, toast, pushOverlay, closeTopOverlay, uploads: clipUploads, openClips: (game) => openClipsAt(game) });
+};
+let notesComing = null, editorComing = null;
+const partsFor = async (view) => {
+  if (view === 'notes' && !notesView) notesView = await (notesComing ||= makeNotesView().catch((e) => { notesComing = null; throw e; }));
+  if ((view === 'clips' || view === 'editor') && !editorUI) editorUI = await (editorComing ||= makeEditor().catch((e) => { editorComing = null; throw e; }));
+};
+// The first page is in and the line is quiet: fetch what the other tabs need, so opening them doesn't wait.
+async function warmParts() {
+  const may = (id) => Boolean(resolve(id, state.me, state.status));
+  const breath = () => new Promise((ok) => setTimeout(ok, 50)); // a tap in between isn't kept waiting
+  if (may('books')) { await booksPart.get().catch(() => {}); await breath(); }
+  if (may('read')) { await comicsPart.get().catch(() => {}); await breath(); }
+  if (may('house/notes')) import('./notes-view.js').catch(() => {});
+  if (may('house/clips')) import('./editor.js').catch(() => {});
+}
 async function openClipsAt(game) {
   await setView('house/clips');
   if (game && state.clips?.clips?.some((c) => c.game === game)) openClipShelf(game);
 }
 
 function renderView() {
-  if (state.view === 'discover') renderDiscover();
+  if (state.view === 'discover') showDiscover();
   if (state.view === 'live') renderLive();
   if (state.view === 'library') renderLibrary();
   if (state.view === 'activity') renderActivity();
@@ -11387,14 +11561,21 @@ function openWhatsNew(updates, { latest = null, stale = false, history = false, 
   if (!counts[whatsNewView.kind]) whatsNewView.kind = 'all';
   const list = h('div', { class: 'whats-new-list' });
   const tabs = kinds.length > 2 ? h('div', { class: 'segmented whats-new-tabs', role: 'group', 'aria-label': T('Show') }) : null;
+  let drawn = 0;
   const draw = () => {
     const kind = whatsNewView.kind;
     tabs?.replaceChildren(...kinds.map(([k, label]) => h('button', {
       type: 'button', class: `is-${k}`, 'aria-pressed': String(k === kind),
       onclick: () => { if (whatsNewView.kind === k) return; whatsNewView.kind = k; draw(); list.closest('.sheet')?.scrollTo({ top: 0 }); },
     }, k !== 'all' && h('span', { class: 'update-bulb', 'aria-hidden': 'true' }), T(label), h('span', { class: 'whats-new-count' }, counts[k]))));
-    const shown = updates.map((e) => updateEntry(e, !single, kind)).filter(Boolean);
-    list.replaceChildren(...(shown.length ? shown : [h('p', { class: 'muted' }, T('No updates yet.'))]));
+    // Hundreds of updates: the first screens now, the rest a few at a time right after, so the sheet opens at once.
+    const run = ++drawn, left = updates.filter((e) => e.items.some((i) => kind === 'all' || updateKind(i) === kind));
+    const more = () => {
+      list.append(...left.splice(0, 25).map((e) => updateEntry(e, !single, kind)));
+      if (left.length) setTimeout(() => { if (run === drawn && list.isConnected) more(); }, 30);
+    };
+    list.replaceChildren(...(left.length ? [] : [h('p', { class: 'muted' }, T('No updates yet.'))]));
+    more();
   };
   draw();
   $('#picker-body').replaceChildren(h('div', { class: 'whats-new' },
@@ -11727,9 +11908,10 @@ function loadYouData() {
   Promise.allSettled(jobs).then(() => { youView.loading = false; updateYouDot(); if (state.view === 'you') renderSettingsWhenStill(); });
 }
 // The tab's dot, from anywhere: Lilin opening, a live update, an answer in the friend popup.
-async function loadForYou() {
+async function loadForYou() { // only what You hasn't fetched already
   if (!state.me) return;
-  await Promise.allSettled([sharesSocial() && friendsUI.load(), momentsUI.load(), !state.me.isOwner && loadIdeas()].filter(Boolean));
+  await Promise.allSettled([sharesSocial() && !friendsUI.summary().loaded && friendsUI.load(), !momentsUI.summary().loaded && momentsUI.load(),
+    !state.me.isOwner && !ideasView.loaded && loadIdeas()].filter(Boolean));
   updateYouDot();
 }
 
@@ -11780,7 +11962,16 @@ function youIdentity({ numbers = false } = {}) {
       h('button', { type: 'button', class: 'chip', onclick: (e) => profiles.openMine(e.currentTarget) }, T('View your profile'), icon('chevron'))),
     stats);
 }
-function renderYouIdentity() { $('#you-id').replaceChildren(h('div', { class: 'set-stack you-hero' }, youIdentity({ numbers: true }))); }
+function renderYouIdentity() { drawIfNew($('#you-id'), [h('div', { class: 'set-stack you-hero' }, youIdentity({ numbers: true }))]); }
+// You draws itself again for every answer that comes in (your profile, the library, a live update). What came out the
+// same stays as it is: no new layout, no pictures loading again. Only for blocks whose buttons need nothing the page
+// doesn't show (a route, your own page).
+function drawIfNew(box, nodes) {
+  const now = nodes.map((n) => n.outerHTML).join('');
+  if (box.drawn?.html === now && box.drawn.first === box.firstChild) return;
+  box.replaceChildren(...nodes);
+  box.drawn = { html: now, first: box.firstChild };
+}
 
 // Waiting for you (For you in the code): 0-3 cards for what's waiting (requests first: they need an answer), each handled right there. Empty: gone.
 function forYouCards() {
@@ -11795,6 +11986,10 @@ function forYouCards() {
   return cards.length ? h('section', { class: 'set-group' },
     h('h3', { class: 'set-head' }, T('Waiting for you')), h('ul', { class: 'set-stack friend-list foryou-list' }, cards)) : null;
 }
+// How much room they take, noted once the browser has laid them out (asking for it while drawing costs a layout).
+const forYouSize = new ResizeObserver(([{ target: box }]) => {
+  if (box.firstChild && !box.style.minHeight && box.offsetHeight) held.set({ 'you/waiting': box.offsetHeight });
+});
 function renderForYou() {
   const box = $('#you-foryou');
   const cards = forYouCards();
@@ -11803,7 +11998,7 @@ function renderForYou() {
   const room = youView.loading ? held.get('you/waiting') : 0;
   box.style.minHeight = room > 0 ? `${room}px` : '';
   box.hidden = !cards && !(room > 0);
-  if (!youView.loading && box.parentElement.getClientRects().length) held.set({ 'you/waiting': cards ? box.offsetHeight : 0 });
+  if (!cards) { if (!youView.loading) held.set({ 'you/waiting': 0 }); } else forYouSize.observe(box);
 }
 function setYouDot(n) {
   for (const dot of document.querySelectorAll('.tab[data-view="you"] .tab-dot, #me-btn .tab-dot')) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : n ? String(n) : ''; }
@@ -11918,7 +12113,7 @@ function renderYouRows() {
     }
     return (ids.length || (key === 'ideas' && !restricted)) && h('section', { class: `set-group you-group you-group-${key}` }, title && h('h3', { class: 'set-head' }, title), ...body.filter(Boolean));
   });
-  $('#you-rows').replaceChildren(h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean));
+  drawIfNew($('#you-rows'), [h('div', { class: 'set-stack you-me' }, me), ...groups.filter(Boolean)]);
 }
 const KOFI_URL = 'https://ko-fi.com/tjabo';
 const YOU_ICONS = { waiting: 'bell', offline: 'download', history: 'clock', ratings: 'star', liked: 'heart', friends: 'friends', together: 'party', moments: 'camera', activity: 'bell', pulse: 'bolt', invite: 'send',
@@ -12069,7 +12264,7 @@ function renderYouPage() {
   const page = $('#you-page');
   const sub = state.view === 'you' ? state.sub : null;
   $('#view-you').classList.toggle('on-page', Boolean(sub));
-  if (!sub || !YOU_PAGES[sub]) { page.replaceChildren(...youOverview()); return; }
+  if (!sub || !YOU_PAGES[sub]) { page.replaceChildren(...(youWide.matches ? youOverview() : [])); return; } // phones never show it
   const title = sub === 'ratings' && state.me.restricted ? T('Ratings') : T(ROUTES[`you/${sub}`].label);
   const nodes = YOU_PAGES[sub]().filter(Boolean);
   page.replaceChildren(h('div', { class: 'you-page-head' },
@@ -12078,6 +12273,8 @@ function renderYouPage() {
     ...(nodes.length ? settingsGroups(nodes, title) : [h('p', { class: 'muted' }, T('Nothing here yet.'))]));
   if (ideasView.jump) { ideasView.jump = false; requestAnimationFrame(() => $('#idea-box')?.scrollIntoView({ block: 'start' })); }
 }
+const youWide = matchMedia('(min-width: 900px)');
+youWide.addEventListener('change', () => { if (state.view === 'you' && state.me && !state.sub) renderYouPage(); });
 // Only the open page (its own lists loading more): the list beside it stays as it is.
 function redrawYouPage() { if (state.view === 'you' && YOU_PAGES[state.sub] && !editingSettings()) renderYouPage(); }
 // Overview: the private view of you (wide screens; on phones its card and For you sit on top of the list).
@@ -13297,14 +13494,16 @@ function activityViewAs(picked) {
 }
 const personName = (person) => typeof person === 'string' ? person.split('@')[0]
   : person.name || String(person.user || T('Viewer')).split('@')[0];
-const clock = (ms) => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const CLOCK_FMT = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (ms) => { const d = new Date(ms); return Number.isNaN(d.getTime()) ? String(d) : CLOCK_FMT.format(d); };
+let DAY_FMT = null;
 function dayLabel(ms) {
   const d = new Date(ms);
   const today = new Date();
   const yesterday = new Date(Date.now() - 86400000);
   if (d.toDateString() === today.toDateString()) return T('Today');
   if (d.toDateString() === yesterday.toDateString()) return T('Yesterday');
-  return d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  return (DAY_FMT ||= new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })).format(d);
 }
 function lastSeenText(ms) {
   const min = (Date.now() - ms) / 60000;
@@ -14174,10 +14373,11 @@ function renderActivity() {
   if (body.querySelector('.act-now-card')) nowTicker ||= setInterval(tickWatchingNow, 1000);
 }
 
+let REGION_NAMES = null;
 function activityDevice(entry) {
   const loc = entry.location;
   let country = loc?.country || '';
-  if (country) { try { country = new Intl.DisplayNames([lang], { type: 'region' }).of(country); } catch { /* use country code */ } }
+  if (country) { try { country = (REGION_NAMES ||= new Intl.DisplayNames([lang], { type: 'region' })).of(country); } catch { /* use country code */ } }
   return [T(entry.device), [loc?.city, country].filter(Boolean).join(', ') || T('Location unavailable')].filter(Boolean).join(' · ');
 }
 
@@ -16178,6 +16378,8 @@ async function setView(target, { address = true, push = false } = {}) {
   };
   show();
 
+  try { await partsFor(r.view); } catch { toast(T('No connection to Lilin. Check your Wi-Fi and try again.')); if (state.route === id) state.route = null; return; }
+  if (state.route !== id) return; // another page opened while this one's part was on its way
   renderView(); // render cached data, then refresh
   const view = r.view;
   if (view === 'library') { await loadDownloads(); await Promise.all([loadLibrary(), loadConvert()]); }
@@ -16187,8 +16389,8 @@ async function setView(target, { address = true, push = false } = {}) {
   if (view === 'editor') await editorUI.load();
   if (view === 'live') await Promise.all([liveView.load(true), loadParties()]);
   if (view === 'notes') await notesView.load();
-  if (view === 'you') await loadLibrary();
-  if (state.route === id) { if (view === 'you') renderSettingsWhenStill(); else renderView(); }
+  const news = view !== 'you' || (Date.now() - libraryLastChecked > 30000 && await loadLibrary()); // asked a moment ago (Lilin just opened): live updates tell the rest
+  if (state.route === id && view !== 'discover') { if (view !== 'you') renderView(); else if (news) renderSettingsWhenStill(); } // You: only when the library changed, the page is drawn already; Discover asks for its own rows
   schedulePoll();
 }
 $('#home-link').addEventListener('click', async (e) => {
@@ -16269,7 +16471,15 @@ function showWaiting(id) {
   return wait;
 }
 
+// The stylesheets index.html fetches on the side (media="print" until they're in): no page is drawn half dressed.
+const stylesIn = () => Promise.race([new Promise((ok) => setTimeout(ok, 8000)), Promise.all([...document.querySelectorAll('link[rel="stylesheet"][media="print"]')]
+  .map((l) => new Promise((ok) => { l.addEventListener('load', ok); l.addEventListener('error', ok); })))]);
+
 (async function init() {
+  // An Asura import link, or a reload with a chapter open: Comics changes the address itself, before it's read here.
+  let toComics = location.hash.startsWith('#mangaimport=');
+  try { toComics ||= /^#?$/.test(location.hash) && Boolean(sessionStorage.getItem('lilin:manga:open')); } catch { /* storage blocked */ }
+  if (toComics) await comicsPart.get().catch(() => {});
   const linkHash = location.hash; // a profile link (/#@ebicat) opens once Lilin has started
   try {
     state.status = await api('/api/status');
@@ -16282,6 +16492,8 @@ function showWaiting(id) {
     return;
   }
   state.me = state.status.me;
+  if (state.status.viewAs) window.lilinEarly = null; // those answers were the owner's own
+  try { if (state.me?.isOwner) localStorage.setItem('lilin:all-downloads', '1'); else localStorage.removeItem('lilin:all-downloads'); } catch { /* only which address the head asks for */ }
   viewAsUi.begin(state.status.viewAs); // view as: the read-only banner when this page shows Lilin as someone else
   renderTabs();
   renderMeButton();
@@ -16300,7 +16512,7 @@ function showWaiting(id) {
   // Reloaded with a profile or a list open: the page it was opened on is under it again.
   const under = () => { try { return history.state?.overlay && /^#(@|list\/)/.test(linkHash) ? resolve(sessionStorage.getItem('lilin:route') || '', state.me, state.status) : null; } catch { return null; } };
   const waiting = showWaiting(resolve(linkHash, state.me, state.status) || under() || startRoute(prefs().startView, state.me, state.status));
-  await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel()]);
+  await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel(), stylesIn()]);
   waiting?.remove();
   keep.sendPlaces(); // the library may have come after the list of copies
   playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives
@@ -16368,7 +16580,8 @@ function showWaiting(id) {
   { const url = new URL(location.href); if (url.searchParams.has('title')) await openTitleLink(url); } // a "here" notification
   schedulePoll();
   connectLive();
-  pushDevice.registerWorker();
+  whenPageIsIn(400).then(warmParts).catch(() => {});
+  whenPageIsIn().then(() => pushDevice.registerWorker()); // a new worker downloads its offline pages: after this one
   if (!viewAsUi.viewing()) notices.showPending(); // owner popups: over everything, OK to carry on (view as: theirs stay unread)
   setTimeout(maybeShowWhatsNew, 1200); // let the first screen settle before showing update notes
   // For you (the You tab's dot) and friend requests waiting for an answer (their popup)

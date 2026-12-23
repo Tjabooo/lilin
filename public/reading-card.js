@@ -1,7 +1,7 @@
 // The reading card (streak, today, this week) and the year sheet, shared by the Books tab and the Comics tab.
 // Each tab asks /api/reading/stats for its own kind, so book time and comic time stay apart.
 import { T, locale } from './i18n.js';
-import { duration } from './book-reader.js';
+import { duration } from './reading-time.js';
 
 const mins = (secs) => Math.floor((secs || 0) / 60); // whole minutes: 50 s read "1 min" beside "Start a reading streak today"
 

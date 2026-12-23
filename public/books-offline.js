@@ -83,6 +83,7 @@ export function createOffline(env = globalThis) {
   async function pageReady() {
     try {
       const sw = env.navigator.serviceWorker;
+      sw.register?.('/sw.js', { scope: '/' }).catch(() => {}); // on a first visit it may not be there yet
       const reg = await Promise.race([sw.ready, wait(8000).then(() => null)]);
       if (!reg) return false;
       if (await env.caches.match('/kept-book.html') && await env.caches.match('/offline.html')) return true;

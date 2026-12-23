@@ -24,6 +24,11 @@ export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, pe
     if (before) params.set('before', before);
     return `${base}?${params}`;
   }
+  // The last overview, so the tab shows it at once when you come back while the new one is on its way (a slow phone
+  // line: no grey boxes each time). A heart given or taken drops it. "Right now" is kept apart: it changes all the time.
+  let kept = null;
+  const feedText = ({ now, ...rest }) => JSON.stringify(rest);
+  const keptData = () => (kept && kept.filter === st.filter && Date.now() - kept.at < 10 * 60000 ? { ...JSON.parse(kept.text), now: kept.now } : null);
   async function load() {
     const request = ++st.request;
     st.error = null;
@@ -31,9 +36,13 @@ export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, pe
     st.pageBusy = false;
     try {
       const data = await api(feedUrl('/api/feed'));
-      if (request === st.request) st.data = data;
+      if (request !== st.request) return;
+      const text = feedText(data), same = st.data && kept?.text === text;
+      kept = { text, now: data.now, filter: st.filter, at: Date.now() };
+      if (same) { st.data.now = data.now; if (st.active) drawNow(); return; } // already on screen
+      st.data = data;
     } catch (e) {
-      if (request === st.request) st.error = e.message || T('Couldn’t load your friends’ activity.');
+      if (request === st.request) { st.data = null; st.error = e.message || T('Couldn’t load your friends’ activity.'); }
     }
     if (request === st.request && st.active) render();
   }
@@ -79,7 +88,7 @@ export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, pe
     st.active = on;
     clearInterval(st.timer);
     if (!on) { st.request++; st.reaction = null; return; }
-    st.data = null;
+    st.data = keptData();
     st.error = null;
     st.pageBusy = false;
     render();
@@ -100,10 +109,11 @@ export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, pe
   }
 
   // ---- little pieces ----
+  let agoFormat = null; // one for the page: making one costs as much as drawing a line
   const ago = (t) => {
     const s = Math.max(0, (Date.now() - t) / 1000);
     if (s < 60) return T('just now');
-    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
+    const rtf = agoFormat ??= new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
     if (s < 3600) return rtf.format(-Math.floor(s / 60), 'minute');
     if (s < 86400) return rtf.format(-Math.floor(s / 3600), 'hour');
     return new Date(t).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
@@ -409,6 +419,7 @@ export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, pe
     const key = `${it.who.id}:${it.id}`;
     if (reacting.has(key)) return;
     reacting.add(key);
+    kept = null;
     const names = btn.nextElementSibling;
     const before = it.hearts || { n: 0, mine: false, names: [] };
     const on = !before.mine;

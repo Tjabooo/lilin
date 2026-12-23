@@ -15,7 +15,7 @@ const FONT_URL = '/fonts/bricolage-grotesque-latin.woff2';
 const KEPT_FILES = ['kept.css', 'kept.js', 'kept-next.js', 'player-next.js', 'style.css', 'phase.css', 'player-qol.css',
   'i18n.js', 'i18n-sv.js', 'player-comfort.js', 'player-subs.js', 'player-qol.js', 'player-zoom.js', 'watch-sync.js'];
 // The same for kept-book.html, which opens saved books in Lilin's own reader.
-const BOOK_FILES = ['kept.css', 'kept-book.css', 'kept-book.js', 'books-offline.js', 'book-reader.js', 'motion.js', 'book-contents.js', 'book-style.js', 'book-text.js',
+const BOOK_FILES = ['kept.css', 'kept-book.css', 'kept-book.js', 'books-offline.js', 'book-reader.js', 'motion.js', 'book-contents.js', 'book-style.js', 'book-text.js', 'reading-time.js',
   'books.css', 'style.css', 'phase.css', 'i18n.js', 'i18n-sv.js'];
 const KEPT_PAGE = [...new Set([...KEPT_FILES, ...BOOK_FILES])].map((name) => `/kept/${name}`).concat(KEPT_URL, BOOK_URL); // the pages last: they're only there once the rest is
 const KEPT_PAGES = new Set([KEPT_URL, BOOK_URL]);

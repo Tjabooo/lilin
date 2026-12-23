@@ -166,6 +166,7 @@ export function createKeep({ h, icon, toast, actionToast, fmtBytes, api, jsonPos
   // The video is no use on a plane without the page that plays it: make sure sw.js's copy is there.
   async function playerCached() {
     try {
+      nav.serviceWorker.register?.('/sw.js', { scope: '/' }).catch(() => {}); // on a first visit it may not be there yet
       await nav.serviceWorker.ready;
       if (await env.caches.match('/kept.html') && await env.caches.match('/offline.html')) return true;
       const sw = nav.serviceWorker.controller || (await nav.serviceWorker.ready).active, talk = new env.MessageChannel();
