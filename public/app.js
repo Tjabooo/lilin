@@ -2255,23 +2255,19 @@ function mergeHomeRows(rows) {
 }
 // The first time Discover draws, the billboard's picture goes first: every poster and still on the page waits until it's
 // in. Together they'd share a phone's line and the largest picture came last, seconds later.
-const firstPicture = { wait: null, used: false, held: new Set() };
+const firstPicture = { wait: null, used: false };
 const afterFirstPicture = (f) => (firstPicture.wait ? firstPicture.wait.then(f) : f());
 function holdForFirstPicture(bb) {
   if (firstPicture.used) return;
   firstPicture.used = true;
-  firstPicture.wait = bb._firstIn.then(() => {
-    firstPicture.wait = null;
-    for (const img of firstPicture.held) { for (const a of ['srcset', 'src']) if (img.dataset[a]) { img.setAttribute(a, img.dataset[a]); delete img.dataset[a]; } }
-    firstPicture.held.clear();
-  });
+  firstPicture.wait = bb._firstIn.then(() => { firstPicture.wait = null; });
 }
-function holdPictures(nodes) {
-  if (!firstPicture.wait) return;
-  for (const node of nodes) for (const img of node.querySelectorAll?.('img[loading="lazy"][src]') || []) {
-    for (const a of ['srcset', 'src']) if (img.hasAttribute(a)) { img.dataset[a] = img.getAttribute(a); img.removeAttribute(a); }
-    firstPicture.held.add(img);
-  }
+// The lazy pictures in these nodes start once wait is over (a title page's faces wait for its big picture the same way).
+function holdPictures(nodes, wait = firstPicture.wait) {
+  if (!wait) return;
+  const held = nodes.flatMap((node) => [...(node.querySelectorAll?.('img[loading="lazy"][src]') || [])]);
+  for (const img of held) for (const a of ['srcset', 'src']) if (img.hasAttribute(a)) { img.dataset[a] = img.getAttribute(a); img.removeAttribute(a); }
+  wait.then(() => { for (const img of held) for (const a of ['srcset', 'src']) if (img.dataset[a]) { img.setAttribute(a, img.dataset[a]); delete img.dataset[a]; } });
 }
 // Rows that arrive later fill a slot, so nothing above them jumps.
 // id: the slot keeps the room this row took last time (held.js), so nothing under it moves when it lands.
@@ -3312,6 +3308,9 @@ function openTitle(ref, opener) {
     return;
   }
   titleView.ref = ref; titleView.hero = null;
+  // The cast and More like this (hundreds of nodes, below the first screen) come right after the sheet's first frame.
+  const shown = titleView.opening = new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 300); });
+  shown.then(() => { if (titleView.opening === shown) titleView.opening = null; });
   const onClosed = () => {
     stopTrailer(); // closing the sheet stops the trailer
     titleView.ref = null; titleView.showId = null; titleView.hero = null;
@@ -3431,16 +3430,28 @@ function titleContext(ref) {
     shuffle: tv && t.id != null && state.status.search ? playQueue.episodic(t) : false, // queue: sitcoms, cartoons, procedurals
   };
   const model = titleModel(facts);
-  const key = JSON.stringify([ref.t ? `${t.type}:${t.id}` : ref.fileId || ref.showId, model.state, model.primary, model.secondary, model.more,
+  // body: what the page itself shows; key adds the quiet buttons and the ⋯ menu, which can change without redrawing it.
+  const body = JSON.stringify([ref.t ? `${t.type}:${t.id}` : ref.fileId || ref.showId, model.state, model.primary, model.inline,
     libFiles.map((f) => [f.id, f.converting, f.mediaKey]), s.transfers.map((d) => [d.hash, d.done, d.season,
       (d.episodes || []).map((ep) => [ep.season, ep.episode, ep.available, ep.started, ep.libraryId])]), facts.onServer]);
-  return { ref, t, tv, entry, film, entryNow, stateOf, file, up, showId, facts, model, key };
+  const key = body + JSON.stringify([model.secondary, model.more]);
+  return { ref, t, tv, entry, film, entryNow, stateOf, file, up, showId, facts, model, key, body };
 }
 // A title page follows along from any tab (renderLibrary and patchUnifiedLibrary call this).
 function updateOpenTitle() {
   if (!titleView.ref || !$('#sheet').classList.contains('open')) return;
-  const { key } = titleContext(titleView.ref);
-  if (key !== titleView.key && !sheetBusy()) { const top = $('#sheet').scrollTop; renderTitle(); $('#sheet').scrollTop = top; }
+  const c = titleContext(titleView.ref), drawn = titleView.drawn;
+  if (c.key === titleView.key || sheetBusy()) return;
+  // Only a chip or a ⋯ line came or went (Shuffle's answer, on every sitcom): the buttons, not the whole page again.
+  if (drawn?.bar.isConnected && drawn.body === c.body) {
+    const focused = drawn.bar.contains(document.activeElement) ? document.activeElement.dataset?.act : null;
+    Object.assign(drawn, c, { queueMenu: null });
+    titleView.key = c.key;
+    drawn.bar.replaceChildren(...titleBarItems(drawn));
+    if (focused) ($(`#sheet-body [data-act="${focused}"]:not([hidden])`) || $('#sheet-body .title-bar button:not([hidden])'))?.focus({ preventScroll: true });
+    return;
+  }
+  { const top = $('#sheet').scrollTop; renderTitle(); $('#sheet').scrollTop = top; }
 }
 // The film left (deleted here, elsewhere or by the clean-up): a calm card instead of a bare heading,
 // without the old backdrop's colour wash.
@@ -3569,6 +3580,21 @@ function titleStateLine(c) {
   return parts.length ? h('p', { class: `title-state is-${model.state}` }, parts.map((p) => (p instanceof Node ? p : h('span', {}, p)))) : null;
 }
 
+// The buttons under the title: the gold one, the quiet chips, the ⋯ menu.
+function titleBarItems(c) {
+  const { t, tv, model } = c, out = [];
+  if (c.fa) out.push(c.fa.play);
+  const seen = new Set(out);
+  for (const id of [model.primary, ...model.secondary]) {
+    const node = id && TITLE_ACTIONS[id](c, model.primary === id);
+    if (node && !seen.has(node)) { seen.add(node); out.push(node); }
+  }
+  const items = model.more.map((id) => TITLE_ACTIONS[id](c)).filter(Boolean);
+  items.push(titleDoctor.menuItem(c)); // title doctor: owners, on every title
+  { const withFriend = tv && pactsUI.menuItem(t); if (withFriend) items.unshift(withFriend); } // together: Watch with a friend…
+  if (items.length) out.push(rowMenu(T('More for {0}', t.title), items));
+  return out;
+}
 function renderTitle() {
   const ref = titleView.ref;
   if (!ref) return;
@@ -3582,17 +3608,8 @@ function renderTitle() {
   // The parts with buttons of their own: films' Play / Add pair, shows' download panel, My list.
   if (!tv) c.fa = filmActions(t, { stateOf: c.stateOf });
   if (state.status.search && t.id != null) c.watch = watchBox(t, { lead: lead('save') ? 'save' : null });
-  const bar = h('div', { class: 'title-bar' });
-  if (c.fa) bar.append(c.fa.play);
-  const seen = new Set(c.fa ? [c.fa.play] : []);
-  for (const id of [model.primary, ...model.secondary]) {
-    const node = id && TITLE_ACTIONS[id](c, lead(id));
-    if (node && !seen.has(node)) { seen.add(node); bar.append(node); }
-  }
-  const items = model.more.map((id) => TITLE_ACTIONS[id](c)).filter(Boolean);
-  items.push(titleDoctor.menuItem(c)); // title doctor: owners, on every title
-  { const withFriend = tv && pactsUI.menuItem(t); if (withFriend) items.unshift(withFriend); } // together: Watch with a friend…
-  if (items.length) bar.append(rowMenu(T('More for {0}', t.title), items));
+  const bar = c.bar = h('div', { class: 'title-bar' }, titleBarItems(c));
+  titleView.drawn = c;
   // The hero stays while the same title is redrawn, so a playing trailer (and the picture's fade) carries on.
   const heroKey = `${t.type}:${t.id}:${t.backdrop}`;
   if (!titleView.hero || titleView.heroKey !== heroKey) {
@@ -3713,7 +3730,14 @@ function episodeList(c) {
   const tvT = { id: t.id ?? null, title: t.title, type: 'tv' }; // episodeRow decides what pressing an episode does
   const asks = new Map(); // season -> TMDB episodes (or [] when TMDB had none)
   let tmdbSeasons = null;
+  // The seasons, the season's episodes and the scores answer within moments of each other: drawn once, not once each.
+  let drawing = 0;
+  const drawSoon = () => {
+    if (!section.querySelector('.ep:not(.skeleton)')) { draw(); return; }
+    clearTimeout(drawing); drawing = setTimeout(draw, 80);
+  };
   const draw = () => {
+    clearTimeout(drawing);
     if (section._drawn && !section.isConnected) return;
     section._drawn = true;
     const s = c.stateOf(), show = c.entryNow()?.show;
@@ -3762,10 +3786,10 @@ function episodeList(c) {
     if (t.id != null && state.status.search && !asks.has(n)) {
       asks.set(n, null);
       cachedFor(`/api/tv/${t.id}/season/${n}`, 60 * 60 * 1000).then((d) => { asks.set(n, d.episodes || []); }, () => { asks.set(n, []); })
-        .then(() => { if (titleView.season.get(skey) === n || !titleView.season.has(skey)) draw(); });
+        .then(() => { if (titleView.season.get(skey) === n || !titleView.season.has(skey)) drawSoon(); });
     }
     const info = new Map((asks.get(n) || []).map((ep) => [ep.number, ep]));
-    const guide = fillerGuide.guideFor(t, show, () => draw()); // filler
+    const guide = fillerGuide.guideFor(t, show, () => drawSoon()); // filler
     const seasonFiles = files.filter((f) => f.season === n);
     const mine = new Map();
     for (const f of [...seasonFiles].sort((a, b) => a.episode - b.episode || String(a.id).localeCompare(String(b.id)))) if (!mine.has(f.episode)) mine.set(f.episode, f);
@@ -3833,10 +3857,10 @@ function episodeList(c) {
         : rows.length ? rows : [h('li', { class: 'muted' }, T('No episode details for this season yet.'))]));
   };
   if (t.id != null && state.status.search) {
-    tvSeasons(t.id).then((list) => { tmdbSeasons = list || []; }, () => { tmdbSeasons = []; }).then(() => draw());
+    tvSeasons(t.id).then((list) => { tmdbSeasons = list || []; }, () => { tmdbSeasons = []; }).then(() => drawSoon());
   }
   section.showEpisode = (x) => { titleView.season.set(skey, x); draw(); return section; }; // ratings: a grid cell picks its season
-  section.redraw = () => draw(); // ratings: the row scores arrived
+  section.redraw = () => drawSoon(); // ratings: the row scores arrived
   draw();
   return section;
 }
@@ -4603,6 +4627,10 @@ function pageHero(backdrop) {
   if (!backdrop) return hero;
   const src = bigArt(backdrop);
   const img = h('img', { class: `hero-img${loadedArt.has(src) ? ' is-loaded' : ''}`, src, alt: '', decoding: 'async', fetchpriority: 'high' });
+  if (!loadedArt.has(src)) {
+    const wait = titleView.picture = new Promise((ok) => { for (const e of ['load', 'error']) img.addEventListener(e, ok, { once: true }); setTimeout(ok, 3000); });
+    wait.then(() => { if (titleView.picture === wait) titleView.picture = null; });
+  }
   img.addEventListener('load', () => { loadedArt.add(src); img.classList.add('is-loaded'); }, { once: true });
   img.addEventListener('error', () => { hero.style.backgroundImage = `url("${backdrop}")`; img.remove(); }, { once: true });
   hero.append(img);
@@ -4771,7 +4799,8 @@ function pageFacts(base, type, id) {
 function castRail(type, id) {
   if (!id || !['movie', 'tv'].includes(type) || !state.status.search) return null;
   const section = h('section', { class: 'page-section cast-section', hidden: true });
-  pageInfo(type, id).then((page) => {
+  pageInfo(type, id).then(async (page) => {
+    await titleView.opening;
     const people = page?.cast || [];
     if (!people.length || !section.isConnected) return;
     // Same arrows as the other rows (hidden on touch screens and while every face fits).
@@ -4781,6 +4810,7 @@ function castRail(type, id) {
             : h('span', { class: 'cast-face no-photo', 'aria-hidden': 'true' }, p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('')),
           h('span', { class: 'cast-name' }, p.name),
           p.character && h('span', { class: 'cast-role' }, p.character))))), null, 'page-shelf'));
+    holdPictures([section], titleView.picture);
     section.hidden = false;
   }).catch(() => {});
   return section;
@@ -4789,10 +4819,12 @@ function castRail(type, id) {
 function moreLike(type, id) {
   if (!id || !['movie', 'tv'].includes(type) || !state.status.search) return null;
   const section = h('section', { class: 'page-section more-like', hidden: true });
-  pageInfo(type, id).then((page) => {
+  pageInfo(type, id).then(async (page) => {
+    await titleView.opening;
     const items = (page?.similar || []).slice(0, 18);
     if (items.length < 3 || !section.isConnected) return;
     section.replaceChildren(carousel(T('More like this'), h('ul', { class: 'shelf-items', tabindex: '0', 'aria-label': T('More like this') }, items.map(titleCard)), null, 'page-shelf'));
+    holdPictures([section], titleView.picture);
     section.hidden = false;
   }).catch(() => {});
   return section;
