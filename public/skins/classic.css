@@ -52,7 +52,8 @@
 }
 
 /* ---------- tab bar (phones): a calm dock; the current section sits on a soft pill ---------- */
-:root[data-skin="classic"] .tabs { border-top: 0; box-shadow: 0 -12px 30px -20px rgb(0 0 0 / .55); }
+:root[data-skin="classic"] .tabs { border-top: 0; }
+@media (max-width: 899px) { :root[data-skin="classic"] .tabs { box-shadow: 0 -12px 30px -20px rgb(0 0 0 / .55); } }
 :root[data-skin="classic"] .tab::before { display: none; }
 :root[data-skin="classic"] .tab svg { position: relative; z-index: 1; }
 :root[data-skin="classic"] .tab::after {

@@ -23,6 +23,8 @@
   :root :is(.see-all, .back-link, .you-back, .view-back, .pf-more, .review-link, .review-more, .idea-link, .fold-btn, .pf-comment-act) { min-height: var(--tap); margin-block: -8px; }
   :root :is(.st-setup a, .wordmark a) { display: inline-flex; align-items: center; min-height: var(--tap); margin-block: -8px; }
   :root .review-more { margin-block: -6px -10px; }
+  :root .sr-fix-to { padding-block: 20px 2px; margin-block: -20px -2px; } /* two lines close together: each grows away from the other */
+  :root .sr-fix-undo { padding-block: 2px 20px; margin-block: -2px -20px; }
   :root .ep-credits > summary { padding-block: 8px; margin-block: -6px; }
   :root .idea-mine > summary { padding-block: 12px; margin-block: -12px; }
   :root .pf-comment-act { min-width: var(--tap); }
