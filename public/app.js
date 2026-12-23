@@ -207,8 +207,11 @@ async function earlyAnswer(path, opts) {
   const early = window.lilinEarly?.[path];
   if (!early || opts.method || viewAsHeaders()['X-Lilin-View-As']) return null;
   delete window.lilinEarly[path];
-  const r = await early.catch(() => null);
-  opts.signal?.throwIfAborted();
+  const { signal } = opts;
+  signal?.throwIfAborted();
+  // (one that never answers must not outlast the request's own time limit: Lilin would never start)
+  let stop; const over = signal && new Promise((_, no) => { stop = () => no(signal.reason); signal.addEventListener('abort', stop, { once: true }); });
+  const r = await Promise.race([early.catch(() => null), ...(over ? [over] : [])]).finally(() => { if (over) signal.removeEventListener('abort', stop); });
   return r?.ok ? r : null; // anything else: ask again the usual way
 }
 async function api(path, opts = {}) {

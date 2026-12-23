@@ -217,9 +217,9 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   // The reading card: streak, this week, this year (reading.js on the server).
   let stats = null, statsAt = 0;
   function loadStats(force = false) {
-    if (!force && stats && Date.now() - statsAt < 60000) return;
+    if (!force && stats && Date.now() - statsAt < 60000) return null;
     statsAt = Date.now();
-    api(`/api/reading/stats?kind=book&today=${localDay()}`).then((x) => { const same = JSON.stringify(x) === JSON.stringify(stats); stats = x; if (!same) drawStats(); }).catch(() => {});
+    return api(`/api/reading/stats?kind=book&today=${localDay()}`).then((x) => { const same = JSON.stringify(x) === JSON.stringify(stats); stats = x; if (!same) drawStats(); }).catch(() => {});
   }
   // Only the reading card changes with it: the covers under it stay as they are.
   function drawStats() {
@@ -233,7 +233,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
     // (asked for after a change while an older answer is still on its way: once more when that one is in)
     if (loading) { if (force) loadAgain = true; return loading; }
     if (!force && lib && Date.now() - loadedAt < 30000) return null;
-    loadStats(force);
+    const card = loadStats(force), first = !lib; // the first time the shelf waits a moment for the card above it, or it jumps down when that comes
     loading = (async () => {
       const plain = (x) => JSON.stringify({ ...x, scan: null }), was = !force && lib && !libErr ? plain(lib) : null;
       try { lib = await api('/api/books/library'); libErr = null; loadedAt = Date.now(); if (was && !loadAgain && was === plain(lib)) return; }
@@ -243,7 +243,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
         const here = e.offline && !lib ? shelf.list().filter((b) => b.done) : [];
         if (here.length) lib = { books: here.map((b) => ({ id: b.id, title: b.title, authors: b.authors || [], cover: b.cover, format: 'epub', progress: null })), reading: [], canUpload: false, saved: true };
       }
-      finally { loading = null; }
+      finally { if (first && card && lib && !lib.saved) await Promise.race([card, new Promise((ok) => setTimeout(ok, 1500))]); loading = null; }
       if (loadAgain) { loadAgain = false; await load(true); return; }
       draw();
     })();
