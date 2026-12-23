@@ -218,7 +218,7 @@
   color: #fff; background: rgb(var(--picture-dark) / .82); box-shadow: inset 2px 0 0 var(--ph-warn, var(--bulb));
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
-.cs-date small { font: 700 11px/1 var(--body); letter-spacing: .02em; text-transform: uppercase; color: var(--ph-warn, var(--text-2)); }
+.cs-date small { font: 700 11px/1 var(--body); letter-spacing: .02em; text-transform: uppercase; color: var(--ph-support-pic); }
 .cs-date b { font: 800 12px/1 var(--display, var(--body)); letter-spacing: .02em; text-transform: uppercase; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .cs-date.is-near { color: var(--on-bulb); background: var(--bulb); box-shadow: none; }
 .cs-date.is-near small { color: inherit; opacity: .75; }
@@ -512,6 +512,8 @@ html.ph .view { animation: none; }
 
 /* ---------- Discover: the billboard ---------- */
 .billboard { --ph-lock: var(--on-image); --ph-film: var(--ph-support-pic); --ph-you: var(--ph-accent-pic); }
+/* light presets: the picture fades into the page only below the row of names, which stays white on dark */
+:root[data-scheme="light"] .bb-art { --bb-fade: 5%; }
 .billboard .ph-ribbon { top: var(--ph-rb-top, 46%); transition: transform var(--d-2) var(--ease-out); }
 .bb-copy { align-items: flex-start; text-align: left; }
 .bb-copy.ph-has-name > .bb-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
