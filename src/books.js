@@ -548,7 +548,7 @@ const parsed = new Map();
 const opening = new Map(); // book id + mtime → the parse under way (the reader asks for the book and its chapter at once)
 function load(row) {
   const hit = parsed.get(row.id);
-  if (hit && hit.mtime === row.mtime) { parsed.delete(row.id); parsed.set(row.id, hit); return hit.book; }
+  if (hit && hit.mtime === row.mtime) { parsed.delete(row.id); parsed.set(row.id, hit); return Promise.resolve(hit.book); }
   const key = `${row.id}:${row.mtime}`;
   if (!opening.has(key)) opening.set(key, openBook(row).finally(() => opening.delete(key)));
   return opening.get(key);
