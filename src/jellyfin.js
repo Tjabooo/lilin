@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createTvPairing } from './tv.js';
+import { addressBucket } from './auth.js';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 
@@ -167,7 +168,7 @@ export function createJellyfin({ dataDir, now = () => Date.now(), ...deps }) {
     const p = url.pathname.slice(API.length);
     let m;
     if (p === '/pair/start' && req.method === 'POST') {
-      startRate(deps.clientAddress(req));
+      startRate(addressBucket(deps.clientAddress(req)));
       const body = await deps.readJson(req, 4096).catch(() => ({}));
       const started = pairing.start({ label: cleanName(body?.name) || null });
       return deps.sendJson(res, 200, { ...started, approveAt: '/#settings' }), true;

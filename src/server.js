@@ -160,7 +160,7 @@ import { waitProgress, waitFetch } from './travel-waits.js';
 import { TravelStore, QUALITIES as TRAVEL_QUALITIES, travelName, estimateBytes, validQuality } from './travel.js';
 import { isHomeRequest, describeRequest } from './network.js';
 import { createTrust } from './trust.js';
-import { createAuth, signInPage, safeNext, clientAddress, TV_HEADER, isRemote } from './auth.js';
+import { createAuth, signInPage, safeNext, clientAddress, addressBucket, TV_HEADER, isRemote } from './auth.js';
 import { osOf, nameIpad, deviceName } from './device.js';
 import { createViewAs } from './view-as.js'; // view as: an owner sees Lilin as someone else, read-only
 import { createTitleDoctor } from './title-doctor.js'; // title doctor: everything known about a title's files, for the owner
@@ -358,6 +358,7 @@ const tvPairLimit = createPairLimit(); // sign-in codes asked for from outside t
 // Scan to sign in on a computer (signin-link.js): the sign-in page's QR codes, approved from a signed-in phone.
 const webPairing = createTvPairing({ ttl: WEB_TTL_MS, maxPending: 300 });
 const webPairLimit = createPairLimit({ max: 40 });
+const tvDeviceLimit = createPairLimit({ max: 30 }); // new TV device keys handed out over the internet
 // The Jellyfin plugin (jellyfin.js, jellyfin/): someone's own Jellyfin server showing their Lilin library.
 const jellyfin = createJellyfin({
   dataDir: DATA_DIR,
@@ -6171,7 +6172,7 @@ async function handleApi(req, res, url) {
   // good once a signed-in person enters it on their phone.
   if (p === '/api/tv/pair/start' && req.method === 'POST') {
     if (req.auth.remote && !req.tvGateway) throw new HttpError(403, 'Sign in a TV from the home network.');
-    if (req.auth.remote && !tvPairLimit(clientAddress(req))) throw Object.assign(new HttpError(429, 'Too many sign-in codes. Wait a few minutes and try again.'), { retryAfter: 600 });
+    if (req.auth.remote && !tvPairLimit(addressBucket(clientAddress(req)))) throw Object.assign(new HttpError(429, 'Too many sign-in codes. Wait a few minutes and try again.'), { retryAfter: 600 });
     const started = tvPairing.start({ label: { kind: 'tv' }, where: signInPlace(req) });
     return sendJson(res, 200, { ...started, ...tvSignInExtras(started.code, clips.baseUrl(req)) });
   }
@@ -6185,6 +6186,7 @@ async function handleApi(req, res, url) {
   // or with a TV's own session.
   if (p === '/api/tv/profiles/inbox' && req.method === 'GET') {
     if (req.auth.remote && !req.tvGateway && req.auth.via !== 'session') throw new HttpError(403, 'Sign in a TV from the home network.');
+    if (req.auth.remote && !tvProfiles.knows(req.headers[TV_DEVICE_HEADER]) && !tvDeviceLimit(addressBucket(clientAddress(req)))) throw Object.assign(new HttpError(429, 'Too many sign-in codes. Wait a few minutes and try again.'), { retryAfter: 600 });
     const got = tvProfiles.inbox(req.headers[TV_DEVICE_HEADER], { address: clientAddress(req), who: req.auth.email || req.auth.via || '',
       home: !req.auth.remote && req.auth.via === 'home' });
     const profiles = got.drops.map((d) => {
@@ -7831,6 +7833,7 @@ async function handleApi(req, res, url) {
       invites.revokeAccess(String(email || '')).catch((e) => console.warn('[invites] revoke:', e.message))
         .then(() => invites.unseat?.(String(email || ''))).catch((e) => console.warn('[invites] seat:', e.message));
       const gone = accounts.listUsers().find((u) => u.email && u.email === String(email || '').trim().toLowerCase());
+      invites.forgetPerson(email, gone?.id ?? null); // no open link lets them back in
       if (gone) { push.forgetUser(gone.id); jellyfin.store.removeUser(gone.id); inviteRequests.forgetUser(gone.id); } // their devices stop getting notifications, their Jellyfin servers lose access
       activity.record(req, 'revoke', String(email || '').toLowerCase());
       return sendJson(res, 200, { members: left });
@@ -9151,11 +9154,14 @@ function handleQrSignIn(req, res, url) {
   const p = url.pathname;
   if (p === '/c/qr/start' && req.method === 'POST') {
     if (!auth.hasLogins()) throw new HttpError(404, 'Not found.');
-    if (!webPairLimit(clientAddress(req))) throw Object.assign(new HttpError(429, 'Too many sign-in codes. Wait a few minutes and try again.'), { retryAfter: 600 });
+    if (!webPairLimit(addressBucket(clientAddress(req)))) throw Object.assign(new HttpError(429, 'Too many sign-in codes. Wait a few minutes and try again.'), { retryAfter: 600 });
     sendJson(res, 200, startWebSignIn(webPairing, req, clips.baseUrl(req)));
     return true;
   }
   if (p === '/c/qr/poll' && req.method === 'GET') {
+    // The answer signs this browser in, so only the sign-in page's own script may ask: a link or picture on another
+    // site pointing here would sign a visitor in to the account of whoever made it.
+    if (!['same-origin', undefined].includes(req.headers['sec-fetch-site'])) throw new HttpError(403, 'This request came from another website, so Lilin refused it.');
     const r = webPairing.poll(url.searchParams.get('id'));
     if (r.state !== 'approved') { sendJson(res, 200, { state: r.state }); return true; }
     const { setCookie, email } = auth.startSession(req, r.grant.email);
@@ -9368,8 +9374,15 @@ lifecycle.attach(server);
 // Idle connections are kept longer than the proxy keeps them instead.
 server.keepAliveTimeout = Math.max(5, Number(process.env.KEEP_ALIVE_SECONDS) || 120) * 1000;
 server.headersTimeout = server.keepAliveTimeout + 5000;
+// One way to write each address. "//c/api/me", "/c/..\\api/me" and "/c/%2e%2e/api/me" are all read as /api/me here, but a
+// proxy that opens /c to everyone can take them for something under /c. Browsers and the apps never send these.
+function plainPath(target) {
+  const p = String(target || '').split(/[?#]/)[0];
+  return p.startsWith('/') && !p.startsWith('//') && !p.includes('\\') && !/\/(?:\.|%2e){1,2}(?:\/|$)/i.test(p);
+}
 async function handleRequest(req, res) {
   try {
+    if (!plainPath(req.url)) throw new HttpError(404, 'Not found.');
     let url = new URL(req.url, 'http://localhost');
     // TV apps from outside the home network come in under /c/tv (tv-gateway.js): served as the path behind it.
     const tvInner = tvGatewayPath(url.pathname);
@@ -9383,7 +9396,8 @@ async function handleRequest(req, res) {
     nameIpad(req); // an iPad says it's a Mac (device.js)
     // Liveness for Docker, service managers and setup.js doctor. Says nothing about the library.
     if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD') && !ownersOnly.active()) return sendJson(res, 200, { status: 'ok', version: VERSION });
-    await trust.sanitize(req, { open: Boolean(req.tvGateway) }); // through the gateway only the TV's own session says who it is
+    // Through the TV gateway only the TV's own session says who it is, and Cloudflare signs nobody in under /c.
+    await trust.sanitize(req, { open: Boolean(req.tvGateway) || (Boolean(req.headers['cf-ray']) && /^\/c(\/|$)/.test(url.pathname)) });
     auth.guard(req, res);       // DNS rebinding, cross-site requests, security headers (auth.js)
     auth.identify(req);         // proxy identity, Lilin sign-in, or the shared home account
     { const once = ONCE_PATH.exec(url.pathname); if (once) return handleOnceLink(req, res, once[1]); } // one-time sign-in link

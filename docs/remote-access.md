@@ -126,7 +126,11 @@ on your router.
    CF_ACCESS_AUD=<the AUD tag>
    ```
 
-   `CF_ACCESS_TEAM_DOMAIN`/`CF_ACCESS_AUD` are optional when cloudflared runs on the same machine,
+   Set `CF_ACCESS_TEAM_DOMAIN`/`CF_ACCESS_AUD` whenever you can: Lilin then believes only sign-ins that
+   Access has signed. They are a must if you ever put a **Bypass** policy on the whole application, because
+   nothing vouches for the identity header there. (With [Lilin as the sign-in](#lilin-as-the-sign-in-for-access-no-email-codes)
+   Lilin finds the team in `OIDC_REDIRECT_URIS` and asks for the same proof by itself.)
+   They are optional when cloudflared runs on the same machine,
    and required for a correct setup when it doesn't (e.g. cloudflared in its own container). Without
    them, set `TRUSTED_PROXIES` to cloudflared's address, and make sure nothing else can connect from
    that address.
