@@ -172,6 +172,7 @@ import { PhoneStreams, segmentIndex, isHeavy, pickAudio, probe as probePhone, co
 import { preferredAudio, audioCode } from './audio-pref.js';
 import { creditsSong } from '../public/credits-song.js';
 import * as historyCleanup from './history-cleanup.js'; // owners: You → Clean up history
+import { createAirDates } from './air-dates.js'; // episodes that came out before TMDB's date
 import { createTimePlan, tzOf } from './time-plan.js'; // timeplan: Got 40 minutes?, a show's time to finish
 import { PartialStreams, parsePartialId, roomGate } from './partial-stream.js';
 import { PartMemory } from './part-memory.js';
@@ -887,8 +888,9 @@ function parseFile(full) {
 
 // ---------- TMDB ----------
 function tmdb(endpoint, params = {}, language = TMDB_LANG) {
-  return guarded('tmdb', () => tmdbRequest(endpoint, params, language));
+  return guarded('tmdb', () => tmdbRequest(endpoint, params, language)).then((body) => airDates(endpoint, body));
 }
+const airDates = createAirDates({ externalIds: (id) => guarded('tmdb', () => tmdbRequest(`/tv/${id}/external_ids`, {}, TMDB_LANG)) });
 async function tmdbRequest(endpoint, params, language) {
   const url = new URL(`https://api.themoviedb.org/3${endpoint}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);

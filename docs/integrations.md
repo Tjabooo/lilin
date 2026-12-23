@@ -8,6 +8,9 @@ How to connect the optional services. Each one is off until its settings are fil
 2. Go to **Settings > API** and request an API key.
 3. Copy the **API Read Access Token** into `TMDB_TOKEN`.
 
+When TMDB dates an episode within the next few days, Lilin also asks [TVmaze](https://www.tvmaze.com/api) (free, no key)
+and uses its date if the episode came out earlier. Only the show's public IMDb or TVDB number is sent.
+
 ## Medialog
 
 [Medialog](https://github.com/dinkelspiel/medialog) is a self-hosted log of films, shows and books. With it connected,

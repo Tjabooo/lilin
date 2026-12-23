@@ -296,6 +296,7 @@ src/
   pulse.js, pulse-rules.js, disk-forecast.js   playback health (House → Pulse, the janitor's Rough nights); when a drive fills
   social.js, reviews.js thumbs, Popular, Wrapped, watch parties; stars + written reviews
   profiles.js, taste-match.js  profile pages; Taste match on a friend's profile
+  air-dates.js       an episode days away on TMDB: TVmaze's date when it came out earlier
   time-plan.js       what fits in the time you have, a show's time to finish (sums shared with the page: public/time-plan.js)
   match.js           Pick together (swipe to match)
   quote-search.js    Quote search: the subtitle line index (CACHE_DIR/lines.db) and Search's Lines group
