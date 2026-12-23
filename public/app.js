@@ -16087,6 +16087,7 @@ async function setView(target, { address = true, push = false } = {}) {
   const fromRoot = state.route === r.tab;
   if (address) rememberView(id, push || (Boolean(r.sub) && fromRoot));
   state.route = id; state.sub = r.sub || null; state.view = r.view;
+  document.body.classList.toggle('at-designs', id === 'you/look'); // the design tip steps aside there (style.css)
   mangaUI.setActive(r.view === 'read'); // read: loads when its tab shows
   searchPlaceholder(); // "Search comics" on the Comics tab
   booksUI.setActive(r.view === 'books'); // books: loads when its tab shows

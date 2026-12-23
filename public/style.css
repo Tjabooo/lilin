@@ -5377,8 +5377,8 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
   background: var(--curtain); color: var(--paper); border: 1px solid color-mix(in srgb, var(--bulb) 45%, transparent);
   box-shadow: 0 8px 24px rgb(0 0 0 / .28); pointer-events: auto; font-size: .92rem; line-height: 1.35; }
 /* Not while searching (it covered the first results), nor beside the designs themselves. */
-body:is(.searching, :has(#view-you:not([hidden]) .skin-picks)) { --tip-h: 0px; }
-body:is(.searching, :has(#view-you:not([hidden]) .skin-picks)) .skin-tip { display: none; }
+body:is(.searching, .at-designs) { --tip-h: 0px; }
+body:is(.searching, .at-designs) .skin-tip { display: none; }
 .skin-tip-text { flex: 1 1 240px; margin: 0; }
 .skin-tip-text strong { color: var(--bulb-ink); }
 .skin-tip-go { flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; cursor: pointer;
