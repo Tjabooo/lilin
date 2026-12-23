@@ -2462,16 +2462,16 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
         const fwd = view.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight', bwd = view.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
         if (k === fwd || k === ' ' || k === 'PageDown') { e.preventDefault(); e.stopPropagation(); turn(1); }
         else if (k === bwd || k === 'PageUp') { e.preventDefault(); e.stopPropagation(); turn(-1); }
-      } else if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' '].includes(k) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      } else if (['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', ' '].includes(k) && !e.altKey && !e.ctrlKey && !e.metaKey) {
         // The strip scrolls from the keyboard straight away: focus stays on whatever opened the reader, so the browser's
-        // own Space/PageDown never reached it until the strip was clicked.
+        // own Space/PageDown never reached it until the strip was clicked. → and ← go a screen on and back, as they do
+        // in the pages view (they used to jump a whole chapter; the next one loads below by itself).
         e.preventDefault(); e.stopPropagation();
         pin = null; touched();
         const page = body.clientHeight * 0.85, step = body.clientHeight * 0.15;
-        const dy = { ' ': e.shiftKey ? -page : page, PageDown: page, PageUp: -page, ArrowDown: step, ArrowUp: -step }[k];
+        const dy = { ' ': e.shiftKey ? -page : page, PageDown: page, PageUp: -page, ArrowRight: page, ArrowLeft: -page, ArrowDown: step, ArrowUp: -step }[k];
         body.scrollBy({ top: dy, behavior: e.repeat ? 'auto' : 'smooth' });
-      } else if (k === 'ArrowRight' && ch.next) { e.preventDefault(); e.stopPropagation(); go(ch.next.id); }
-      else if (k === 'ArrowLeft' && ch.prev) { e.preventDefault(); e.stopPropagation(); go(ch.prev.id); }
+      }
     };
     document.addEventListener('keydown', keys, true);
 

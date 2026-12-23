@@ -9237,9 +9237,10 @@ const mangaUI = { setActive: (on) => comicsPart.setActive(on, $('#read-body')), 
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
 const booksPart = part(async () => (await import('./books.js')).createBooks({ h, emptyPage, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
-  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') }));
+  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'),
+  searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches books on this tab
 const booksUI = { setActive: (on) => booksPart.setActive(on, $('#books-body')), openBookById: async (id) => (await booksPart.get()).openBookById(id),
-  search: (q) => booksPart.get().then((ui) => ui.search(q)).catch((e) => toast(e.message)),
+  search: (q) => { if (booksPart.ui) booksPart.ui.search(q); else if (q) booksPart.get().then((ui) => ui.search(q)).catch((e) => toast(e.message)); },
   savedCount: () => offlineBooks().list().filter((b) => b.done).length,
   savedList: () => { if (!offlineBooks().list().length) return null; if (booksPart.ui) return booksPart.ui.savedList(); booksPart.get().then(() => redrawOffline()).catch(() => {}); return null; } };
 offlineBooks().onChange(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
@@ -9816,8 +9817,8 @@ function openFsGuide() {
 // Capture phase: the other menu buttons stop their clicks from bubbling.
 document.addEventListener('click', (e) => { if (!fsGuide.hidden && !fsGuide.contains(e.target) && !fsBtn.contains(e.target)) closeFsGuide(); }, true);
 fsGuide.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFsGuide(); fsBtn.focus(); } });
-// Phones watching in a browser tab: the first time something plays, suggest the Home Screen app (no
-// browser bars, real fullscreen). "Not now" asks again after a week, "Don't show again" never does.
+// Phones watching in a browser tab: once the first video is closed (never on top of it), suggest the Home Screen app
+// (no browser bars, real fullscreen). "Not now" asks again after a week, "Don't show again" never does.
 // Android Chrome hands over its own install prompt, so there the popup has a one-tap Add button.
 const isPhone = !isIPad && matchMedia('(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 600px)').matches;
 const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
@@ -9825,8 +9826,8 @@ let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { if (!isPhone) return; e.preventDefault(); installPrompt = e; });
 window.addEventListener('appinstalled', () => { installPrompt = null; closeHsNudge(true); });
 const HS_NUDGE = 'tip:homescreen-nudge';
-const hsNudge = h('div', { class: 'hs-nudge', role: 'dialog', 'aria-labelledby': 'hs-nudge-title', hidden: true });
-playerEl.append(hsNudge);
+const hsNudge = h('div', { class: 'hs-nudge', role: 'dialog', 'aria-labelledby': 'hs-nudge-title', tabindex: '-1', hidden: true });
+document.body.append(hsNudge);
 let hsNudgeShown = false; // once per page load at most
 function hsNudgeDue() {
   if (!isPhone || isStandalone || hsNudgeShown) return false;
@@ -9837,8 +9838,12 @@ function hsNudgeDue() {
 }
 function closeHsNudge(never) {
   if (hsNudge.hidden) return;
-  hsNudge.hidden = true;
   try { localStorage.setItem(HS_NUDGE, never ? 'never' : String(Date.now())); } catch { /* private mode */ }
+  closeTopOverlay(); // Back closes it the same way
+}
+function hideHsNudge() {
+  hsNudge.hidden = true;
+  try { if (localStorage.getItem(HS_NUDGE) !== 'never') localStorage.setItem(HS_NUDGE, String(Date.now())); } catch { /* private mode */ }
 }
 function androidHomeSteps() {
   return h('ol', { class: 'fs-guide-steps' },
@@ -9863,14 +9868,26 @@ function openHsNudge() {
       h('button', { type: 'button', class: 'hs-nudge-never', onclick: () => closeHsNudge(true) }, T('Don’t show again')),
       h('button', { type: 'button', class: 'hs-nudge-ok', onclick: () => closeHsNudge(false) }, T('Not now'))),
   );
+  pushOverlay(hideHsNudge);
   hsNudge.hidden = false;
+  hsNudge.focus({ preventScroll: true });
 }
-video.addEventListener('playing', () => {
-  if (!hsNudgeDue()) return;
-  hsNudgeShown = true;
-  setTimeout(() => { if (current && !video.paused) openHsNudge(); else hsNudgeShown = false; }, 1500);
-});
-document.addEventListener('click', (e) => { if (!hsNudge.hidden && !hsNudge.contains(e.target)) closeHsNudge(false); }, true);
+let hsPlayedAt = 0; // when something first played in this sitting
+video.addEventListener('playing', () => { hsPlayedAt ||= Date.now(); });
+// The player closed (openPlayerShell). Something seen for only a moment doesn't count, and one question at a time:
+// Something off? (exit-why.js) goes first.
+function hsNudgeAfter() {
+  const watched = hsPlayedAt && Date.now() - hsPlayedAt > 60000;
+  hsPlayedAt = 0;
+  if (!watched || !hsNudgeDue()) return;
+  setTimeout(() => {
+    if (!playerEl.hidden || exitWhyUI.isOpen() || !hsNudgeDue()) return;
+    hsNudgeShown = true;
+    openHsNudge();
+  }, 1500);
+}
+// A tap beside the card only closes it.
+document.addEventListener('click', (e) => { if (!hsNudge.hidden && !hsNudge.contains(e.target)) { e.preventDefault(); e.stopPropagation(); closeHsNudge(false); } }, true);
 hsNudge.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeHsNudge(false); } });
 function toggleFullscreen() {
   if (fsElement()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
@@ -10544,6 +10561,7 @@ function openPlayerShell(opts = {}) {
     redrawEpisodeList(); // spoilers: an episode finished meanwhile moves the line on the page underneath
     redrawPlaceViews(); // Continue watching + the title page's Resume show where you stopped, no reload
     exitWhyUI.closed(leaving); // exitwhy: an early close may get the one-tap Something off?
+    hsNudgeAfter(); // phones in a browser tab: the Home Screen app, once the first video is over
   });
   playerEl.hidden = false;
   document.body.style.overflow = 'hidden';
@@ -16041,8 +16059,8 @@ function instantMatches(q) {
 const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'), me: () => state.me, status: () => state.status,
   onLilin: (q) => instantMatches(q).map(searchInstantRow),
   // Books and comics are searched on their own tabs: a chip each, taking what's typed along.
-  elsewhere: (q) => [['books', (x) => booksUI.search(x)], ['read', searchComicsFor]].filter(([id]) => allowedRoute(id, state.me, state.status))
-    .map(([id, run]) => h('button', { type: 'button', class: 'chip', onclick: async () => { searchUi.remember(q); await setView(id); endSearch(); run(q); } }, T(ROUTES[id].label))),
+  elsewhere: (q) => ['books', 'read'].filter((id) => allowedRoute(id, state.me, state.status))
+    .map((id) => h('button', { type: 'button', class: 'chip', onclick: async () => { searchUi.remember(q); await setView(id); endSearch(); searchTabFor(q); } }, T(ROUTES[id].label))),
   openPlace: (p) => openPlace(p), titleGrid, titleCard, carousel, skeletonGrid, emptyState, notice,
   icon, openTitle: (t, el) => openDetails(t, el), poster: (t) => t.poster && toneArt(t.poster, posterTone(t.poster)),
   // "bleach season 2, episode 45" (search-forgive.js): that episode plays like any other (here, from the server, or
@@ -16082,26 +16100,28 @@ const searchUi = createSearch({ h, T, lang, api, input, layer: $('#search-layer'
       .filter(({ c, now }) => norm(`${channelName(c, state.me)} ${now}`).includes(n)).slice(0, 4)
       .map(({ c, now }) => ({ number: c.number, name: channelName(c, state.me), now, tune: () => tuneIn(c.id) }));
   } });
-// On the Comics tab the box searches comics (results on the page, not the layer) until "Search all of Lilin" (ebi 12-14).
+// On the Comics and Books tabs the box searches that tab (results on the page, not the layer) until "Search all of
+// Lilin" (ebi 12-14, books 12-23).
 let searchAll = false;
-const comicsSearch = () => state.view === 'read' && !searchAll;
-let comicsTimer = 0;
+const SEARCH_TABS = { read: mangaUI, books: booksUI };
+const tabSearch = () => (!searchAll && SEARCH_TABS[state.view]) || null;
+let tabTimer = 0;
 function searchPlaceholder() {
-  const label = comicsSearch() ? T('Search comics') : T('Search Lilin');
+  const label = !tabSearch() ? T('Search Lilin') : state.view === 'read' ? T('Search comics') : T('Search books');
   input.placeholder = label; input.setAttribute('aria-label', label);
 }
 function searchAllOfLilin(q) {
+  clearTimeout(tabTimer); tabSearch()?.search('');
   searchAll = true; searchPlaceholder();
-  clearTimeout(comicsTimer); mangaUI.search('');
   input.value = q; $('#q-clear').hidden = !q;
   setSearching(true); searchUi.render();
 }
-// The other way round: what was typed elsewhere, searched on the Comics tab (no focus: the results are there to look at).
-function searchComicsFor(q) {
+// The other way round: what was typed elsewhere, searched on this tab (no focus: the results are there to look at).
+function searchTabFor(q) {
   input.value = q; $('#q-clear').hidden = !q;
   document.body.classList.add('searching');
   enterSearch();
-  mangaUI.search(q);
+  tabSearch()?.search(q);
 }
 // Open search has a history entry of its own, so Back closes it instead of leaving Lilin. Closed another way, that entry
 // stays behind (searchLeft) and Back steps over it: stepping back at once could undo the page a tap just opened.
@@ -16115,8 +16135,9 @@ function setSearching(on) {
   document.body.classList.toggle('searching', on);
   if (!on) { if (history.state?.search) searchLeft = true; } else if (!wideHeader.matches || input.value) enterSearch(); // the wide box is always there: from the first letter
   searchToggle.setAttribute('aria-expanded', String(on));
-  if (comicsSearch()) {
-    if (on) { if (document.activeElement !== input) input.focus(); } else { clearTimeout(comicsTimer); mangaUI.search(''); }
+  const tab = tabSearch();
+  if (tab) {
+    if (on) { if (document.activeElement !== input) input.focus(); } else { clearTimeout(tabTimer); tab.search(''); }
     return;
   }
   if (on) { searchUi.open(); if (document.activeElement !== input) input.focus(); if (liveOn()) liveView.load(); } else searchUi.close(); // the channels, for search's Live group
@@ -16139,14 +16160,15 @@ async function openPlace(p) {
   if (p.id === 'saved') $('#discover-body .saved-shelf')?.scrollIntoView({ block: 'center' }); // My list lives on Discover
 }
 searchToggle.addEventListener('click', () => setSearching(true));
-input.addEventListener('focus', () => { if (comicsSearch()) { if (!document.body.classList.contains('searching')) setSearching(true); } else if (!searchUi.isOpen()) setSearching(true); });
+input.addEventListener('focus', () => { if (tabSearch()) { if (!document.body.classList.contains('searching')) setSearching(true); } else if (!searchUi.isOpen()) setSearching(true); });
 input.addEventListener('input', () => {
   $('#q-clear').hidden = !input.value;
   if (input.value) enterSearch();
-  if (comicsSearch()) {
-    clearTimeout(comicsTimer);
+  const tab = tabSearch();
+  if (tab) {
+    clearTimeout(tabTimer);
     const v = input.value;
-    if (!v.trim()) mangaUI.search(''); else comicsTimer = setTimeout(() => mangaUI.search(v), 550);
+    if (!v.trim()) tab.search(''); else tabTimer = setTimeout(() => tab.search(v), 550);
     if (!document.body.classList.contains('searching')) setSearching(true);
     return;
   }
@@ -16154,13 +16176,15 @@ input.addEventListener('input', () => {
 });
 $('#search-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (comicsSearch()) { clearTimeout(comicsTimer); mangaUI.search(input.value); input.blur(); window.scrollTo({ top: 0 }); return; }
+  const tab = tabSearch();
+  if (tab) { clearTimeout(tabTimer); tab.search(input.value); input.blur(); window.scrollTo({ top: 0 }); return; }
   searchUi.remember();
   input.blur(); // hides the phone keyboard; the results stay
 });
 $('#q-clear').addEventListener('click', () => {
   input.value = ''; $('#q-clear').hidden = true;
-  if (comicsSearch()) { clearTimeout(comicsTimer); mangaUI.search(''); } else searchUi.render();
+  const tab = tabSearch();
+  if (tab) { clearTimeout(tabTimer); tab.search(''); } else searchUi.render();
   input.focus();
 });
 $('#search-cancel').addEventListener('click', () => { endSearch(); if (!wideHeader.matches) searchToggle.focus(); });
@@ -16284,7 +16308,7 @@ async function setView(target, { address = true, push = false } = {}) {
   state.route = id; state.sub = r.sub || null; state.view = r.view;
   document.body.classList.toggle('at-designs', id === 'you/look'); // the design tip steps aside there (style.css)
   mangaUI.setActive(r.view === 'read'); // read: loads when its tab shows
-  searchPlaceholder(); // "Search comics" on the Comics tab
+  searchPlaceholder(); // "Search comics" on the Comics tab, "Search books" on Books
   booksUI.setActive(r.view === 'books'); // books: loads when its tab shows
   friendsFeed.setActive(r.view === 'friends'); // the Friends tab: loads when it shows, keeps Right now fresh
   tabStack[r.tab] = id;

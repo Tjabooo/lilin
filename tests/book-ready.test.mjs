@@ -40,9 +40,9 @@ test('imageSize: PNG, GIF, JPEG (one stored on its side shows turned), WebP', ()
 });
 
 test('openingAt: the chapter a book most likely opens at', () => {
-  assert.equal(openingAt({}), 0);
+  assert.equal(openingAt({}), null, 'from the start: firstSection says where');
   assert.equal(openingAt({ progress: { chapter: 4, percent: 30, at: 5 } }), 4);
-  assert.equal(openingAt({ progress: { chapter: 9, percent: 100, done: 1 } }), 0, 'finished: from the start');
+  assert.equal(openingAt({ progress: { chapter: 9, percent: 100, done: 1 } }), null, 'finished: from the start');
   assert.equal(openingAt({ progress: { chapter: 3, percent: 20, done: 1 } }), 3, 'read again');
   assert.equal(openingAt({ progress: { chapter: 4, percent: 30, at: 5 } }, { chapter: 2 }), 2);
   assert.equal(openingAt({ progress: { chapter: 4, percent: 30, at: 5 } }, null, { chapter: 6, t: 9 }), 6, 'a place not sent yet');

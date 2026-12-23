@@ -5249,9 +5249,11 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
   .crd-bg img { transition: none; scale: 1; }
 }
 
-/* Phones in a browser tab: "Better from your Home Screen" popup over the player. */
+/* Phones in a browser tab: "Better from your Home Screen", a card over the page once the first video is closed. Dark in
+   every theme, like the player it belongs to. */
 .hs-nudge {
-  position: absolute; z-index: 8; left: 50%; top: 50%; translate: -50% -50%;
+  --paper: #EFE8E1; --dust: #B8AAB2;
+  position: fixed; z-index: 62; left: 50%; top: 50%; translate: -50% -50%;
   width: min(340px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow-y: auto; overscroll-behavior: contain;
   padding: 16px 6px 8px;
   color: var(--paper);
@@ -5261,6 +5263,7 @@ div.idea-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 
   animation: menu-in var(--d-2) var(--ease-out);
 }
 .hs-nudge[hidden] { display: none; }
+.hs-nudge:focus { outline: none; }
 .hs-nudge-title { margin: 0 12px 6px; font: 600 19px/1.25 var(--display, var(--body)); color: var(--paper); }
 .hs-nudge .fs-guide-lead { margin-bottom: 14px; }
 .hs-nudge .cc-message { margin: 10px 12px 4px; }

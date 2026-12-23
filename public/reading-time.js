@@ -6,10 +6,10 @@ import { T } from './i18n.js';
 // instead of the first page. Just finished, the place is the end, and it opens at the start.)
 export const readingAgain = (p) => Boolean(p?.done && p.percent >= 1 && p.percent < 90);
 // Which chapter a book most likely opens at, from what's known before its own answer is here. unsent: a place saved on
-// this device that the server hasn't had yet.
+// this device that the server hasn't had yet. null: from the start (book-contents.js firstSection knows where that is, once the book has answered).
 export const openingAt = (book, at = null, unsent = null) => {
   const p = unsent && !(book.progress?.at > unsent.t) ? unsent : book.progress;
-  return at ? at.chapter ?? 0 : p && (!p.done || readingAgain(p)) ? p.chapter || 0 : 0;
+  return at ? at.chapter ?? 0 : p && (!p.done || readingAgain(p)) ? p.chapter || 0 : null;
 };
 // "3 h 20 min" / "45 min"
 export function duration(min) {

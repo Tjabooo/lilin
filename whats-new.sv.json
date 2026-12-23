@@ -17,7 +17,7 @@
     "items": {
       "Search leads to books and comics too": {
         "title": "Sök leder till böcker och manga också",
-        "text": "Vilken flik du än söker från tar ett tryck med det du skrev till Böcker eller Manga."
+        "text": "Vilken flik du än söker från tar ett tryck med det du skrev till Böcker eller Manga. På fliken Böcker söker rutan högst upp nu direkt efter böcker."
       },
       "Find friends by @username": {
         "title": "Hitta vänner med @användarnamn",
@@ -29,7 +29,7 @@
       },
       "Smaller fixes for getting around": {
         "title": "Mindre rättningar när du hittar runt",
-        "text": "Tillbaka stänger sökningen och går tillbaka från Visa alla, stämningar och genrer i stället för att lämna Lilin. Ett mangakapitel som stängs medan det laddas förblir stängt, bokens ljusstyrka går åt rätt håll, en bok som hämtas säger till när den är klar, och bokens egen innehållssida visar alla kapitel."
+        "text": "Tillbaka stänger sökningen och går tillbaka från Visa alla, stämningar och genrer i stället för att lämna Lilin. Ett mangakapitel som stängs medan det laddas förblir stängt, bokens ljusstyrka går åt rätt håll, en bok som hämtas säger till när den är klar, och bokens egen innehållssida visar alla kapitel. I en manga som scrollas flyttar → och ← en skärm i stället för ett helt kapitel, och tipset om hemskärmen väntar tills din första video är slut."
       }
     }
   },
@@ -77,7 +77,7 @@
       },
       "Smaller fixes in Books": {
         "title": "Småfixar i Böcker",
-        "text": "Bakåt stänger först innehållet, sökningen eller textinställningarna, och sedan boken. Vissa böcker visar inte längre titeln på ett annat språk när du läser på engelska, och genresidorna visar varje bok en gång. Hittar en sökning inget på ditt lässpråk kan du söka på alla språk."
+        "text": "En ny bok öppnas där den verkligen börjar, förbi omslag, licens och innehåll. Bakåt stänger först innehållet, sökningen eller textinställningarna, och sedan boken. Vissa böcker visar inte längre titeln på ett annat språk när du läser på engelska, och genresidorna visar varje bok en gång. Hittar en sökning inget på ditt lässpråk kan du söka på alla språk."
       }
     }
   },
