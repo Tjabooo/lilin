@@ -1046,6 +1046,13 @@ html.has-vt .view { animation: none; }
 .notice p { margin: 0 auto; max-width: 40ch; }
 .notice code { font-size: 14px; color: var(--bulb-ink); }
 /* An unlit lilin sign above empty states */
+/* empty.js: the page a new account meets before there's anything in it (what it's for, one next step) */
+.empty-page { display: grid; justify-items: center; gap: 10px; max-width: 520px; margin-inline: auto; padding: 28px 16px; text-align: center; }
+.empty-page-art { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; color: var(--bulb-ink); background: color-mix(in srgb, var(--bulb) 14%, transparent); }
+.empty-page-art svg { width: 26px; height: 26px; }
+.empty-page h3 { margin: 0; color: var(--text); font: 800 var(--t-h2) var(--display); }
+.empty-page p { margin: 0; max-width: 42ch; color: var(--text-2); line-height: 1.5; text-wrap: pretty; }
+.empty-page .empty-page-go { min-height: 44px; margin-top: 6px; }
 .lilin-sign { display: inline-flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: var(--s4); }
 .lilin-sign-bulbs { display: flex; gap: 9px; }
 .lilin-sign-bulbs i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--bulb) 45%, var(--dust)); }

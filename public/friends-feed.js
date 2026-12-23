@@ -9,7 +9,7 @@ import { T, locale } from './i18n.js';
 const FILTERS = [['all', 'All'], ['watch', 'Watching'], ['review', 'Reviews'], ['read', 'Reading']];
 const NOW_EVERY = 30000;
 
-export function createFriendsFeed({ h, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends, joinRoom, isSaved, savePick }) {
+export function createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, people, root, openTitle, openProfile, openBook, openComic, findFriends, joinRoom, isSaved, savePick }) {
   const st = { data: null, error: null, filter: 'all', active: false, timer: 0, request: 0, pageBusy: false, pageError: null,
     weekOpen: null, weekAll: false, picksAll: false, reaction: null };
   const wide = matchMedia('(min-width: 900px)');

@@ -32,6 +32,7 @@ import { rateHooks } from './social.js'; // reviews: the Review button beside th
 import { createDocumentaries } from './documentaries.js';
 import { createAnimeHome, animeSections, ANIME_TOP, ANIME_UPCOMING } from './anime-home.js'; // Discover → Anime: AniList-style sections + Genres
 import { createVibes, genreForMood } from './vibes.js'; // vibes: Discover's Moods row and pages
+import { createEmptyPage } from './empty.js'; // the empty page a new account meets: what it's for, one next step
 import { createHeld } from './held.js'; // room for rows that arrive late
 import { createHomeLayout } from './home-layout.js'; // Customize home: hide and move Discover's rows
 import { createHistoryCleanup } from './history-cleanup.js'; // owners: You → Clean up history
@@ -189,6 +190,7 @@ const ICONS = {
   magic: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M10 3.5c.5 3.6 2.4 5.5 6 6-3.6.5-5.5 2.4-6 6-.5-3.6-2.4-5.5-6-6 3.6-.5 5.5-2.4 6-6zM18 14c.25 1.8 1.2 2.75 3 3-1.8.25-2.75 1.2-3 3-.25-1.8-1.2-2.75-3-3 1.8-.25 2.75-1.2 3-3z"/></svg>',
 };
 const icon = (name) => { const s = h('span'); s.innerHTML = ICONS[name]; return s.firstChild; };
+const emptyPage = createEmptyPage({ h, icon });
 
 // A random ID for this browser, so each phone sees its own TV remotes.
 const CLIENT_ID = (() => {
@@ -5217,7 +5219,7 @@ const finishCard = createFinishCard({ h, api, jsonPost, icon, people, me: () => 
   openTitle: (t) => openDetails(t, null), openProfile: (p) => profiles.open(p, null),
   washColour: (url) => washColour(url), logoIsDark: (url) => logoIsDark(url), logoIsLight: (url) => logoIsLight(url),
   medialogOpen: () => medialogUI.isOpen(), busy: () => overlayStack.length > 0 });
-const profiles = createProfiles({ h, api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
+const profiles = createProfiles({ h, emptyPage, api, jsonPost, toast, icon, people, me: () => state.me, copyText, medialog: medialogUI, finish: () => finishCard,
   openTitle: openTitleFromProfile,
   openComic: (id) => mangaUI.openSeries(id), // Liked: a comic opens its series sheet over the profile
   overlay: { push: pushOverlay, close: closeTopOverlay },
@@ -9058,12 +9060,12 @@ const mangaUI = createManga({ h, api, jsonPost, toast, actionToast, root: $('#re
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
   headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
-const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const booksUI = createBooks({ h, emptyPage, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
 booksUI.onSaved(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
 // The Friends tab (friends-feed.js): titles open their page, faces the profile, books and comics their sheets.
-const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, root: $('#friends-body'),
+const friendsFeed = createFriendsFeed({ h, emptyPage, api, jsonPost, toast, icon, people, root: $('#friends-body'),
   openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
   openBook: (id) => booksUI.openBookById(id).catch((e) => toast(e.message || T('That book isn’t on Lilin any more.'))),
   openComic: (id) => mangaUI.openSeries(id), findFriends: () => setView('you/friends'),
@@ -9085,7 +9087,7 @@ medialogBtn.addEventListener('click', (e) => {
   const session = current;
   medialogUI.openEditor(target, { title: watchAbout(current).title, onClose: () => { if (resume && current === session && !playerEl.hidden) video.play().catch(() => {}); } });
 });
-const momentsUI = createMoments({ h, api, jsonPost, toast, icon, people, me: () => state.me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl: $('#player'),
+const momentsUI = createMoments({ h, emptyPage, api, jsonPost, toast, icon, people, me: () => state.me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl: $('#player'),
   current: () => current, subCues: () => (subTrack?.cues ? [...subTrack.cues] : []), inRoom: () => Boolean(party),
   describe: (f) => {
     const show = f.show != null ? state.libraryShows.find((s) => s.id === f.show) : null;
@@ -11549,7 +11551,7 @@ function renderSkinTip() {
   if (!state.me || viewAsUi.viewing() || prefs().skin || prefs().skinTip) { old?.remove(); return; }
   if (old || !$('#top')) return;
   const tip = h('div', { class: 'skin-tip', id: 'skin-tip', role: 'region', 'aria-label': T('Lilin designs') },
-    h('p', { class: 'skin-tip-text' }, h('strong', {}, T('New:')), ' ', T('Lilin comes in six designs now. Pick yours in You → Language and look.')),
+    h('p', { class: 'skin-tip-text' }, T('Lilin comes in six designs. Change yours any time in You → Language and look.')),
     h('button', { type: 'button', class: 'skin-tip-go', onclick: () => setView('you/look') }, T('Choose a design')),
     h('button', { type: 'button', class: 'skin-tip-x', 'aria-label': T('Close'), title: T('Close'), onclick: () => { tip.remove(); saveMe({ skinTip: true }, null); } }, '×'));
   $('#top').append(tip);

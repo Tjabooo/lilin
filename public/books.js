@@ -93,7 +93,7 @@ export const READ_LANGS = [['eng', 'English'], ['swe', 'Svenska'], ['spa', 'Espa
   ['ukr', 'Українська'], ['tur', 'Türkçe'], ['ara', 'العربية'], ['jpn', '日本語'], ['chi', '中文'], ['kor', '한국어']];
 const SORT_KEY = 'lilin:books:sort';
 
-export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null }) {
+export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null }) {
   let active = false;
   let lib = null;            // /api/books/library
   let libErr = null;

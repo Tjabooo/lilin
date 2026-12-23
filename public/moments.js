@@ -40,7 +40,7 @@ export function clampRange(start, end, edge, duration) {
   return { start: Math.round(start * 10) / 10, end: Math.round(end * 10) / 10 };
 }
 
-export function createMoments({ h, api, jsonPost, toast, icon, people, me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl,
+export function createMoments({ h, emptyPage, api, jsonPost, toast, icon, people, me, friendsUI, invite, copyWithToast, fmtAgo, video, playerEl,
   current, describe, subCues, inRoom, closeOthers, openMoment, rerender }) {
   const clipBtn = document.getElementById('clip-btn');
   let clip = null; // { start, end, win, panel, step: 'pick' | 'share', ... } while clipping
