@@ -9,7 +9,7 @@
 import { T, locale } from './i18n.js';
 import { contentsItems, contentsKinds } from './book-contents.js';
 export { contentsKinds } from './book-contents.js';
-import { createReader, localDay, openingAt, readingAgain, resolveHref } from './book-reader.js';
+import { localDay, openingAt, readingAgain } from './reading-time.js';
 import { readingCard as card, yearTop, biggestDay } from './reading-card.js';
 import { viewingAs } from './view-as.js';
 import { isAway, offline } from './books-offline.js';
@@ -40,8 +40,10 @@ const svg = (name, cls = 'bk-ico') => { const s = document.createElement('span')
 
 // ---------- pure helpers (tests/books.test.mjs) ----------
 
-// The reader and its helpers live in book-reader.js (these stay importable from here for the tests).
-export { cleanPrefs, percentOf, resolveHref, sanitizeChapter, FONT_MIN, FONT_MAX, THEMES, FACES } from './book-reader.js';
+// The reader (book-reader.js, as big as this file) loads on its own: quietly while the Books tab shows, else with the
+// first book opened.
+let createReader = null;
+const loadReader = async () => (createReader ||= (await import('./book-reader.js')).createReader);
 
 // "1.4 MB"
 export function bytes(n) {
@@ -1497,8 +1499,14 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
     document.documentElement.classList.add('bk-lock');
     // r stays the same object if an EPUB guess turns out to be a PDF (the reader hands over to the PDF viewer).
     let inner = null;
-    const r = { bookId: book.id, close: () => inner.close() };
-    inner = book.format === 'pdf' ? pdfReader(el, book) : createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, pushOverlay, ahead: (i) => (aheadOf?.id === book.id && aheadOf.chapter === i ? aheadOf.answer : null), onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
+    const r = { bookId: book.id, close: () => (inner ? inner.close() : closeReaderNow(el)) };
+    const open = () => createReader(el, book, at, { h, api, jsonPost, toast, closeTopOverlay, pushOverlay, ahead: (i) => (aheadOf?.id === book.id && aheadOf.chapter === i ? aheadOf.answer : null), onClose: (sent) => closeReaderNow(el, sent), onPdf: (info) => { inner = pdfReader(el, info); } });
+    if (book.format === 'pdf') inner = pdfReader(el, book);
+    else if (createReader) inner = open();
+    else {
+      loadReader().then(() => { if (reader === r) inner = open(); })
+        .catch(() => { if (reader === r) { toast(T('No connection to Lilin. Check your Wi-Fi and try again.')); closeTopOverlay(); } });
+    }
     reader = r;
     pushOverlay(() => { if (reader === r) r.close(); });
   }
@@ -1561,6 +1569,7 @@ export function createBooks({ h, api, jsonPost, toast, root, pushOverlay, closeT
       load();
       sendWaiting();
       resumeSaves();
+      setTimeout(() => { if (active) loadReader().catch(() => {}); }, 1500); // once the tab itself is in
       if (tab === 'discover') loadHome(); // the catalogue's front page; nothing is searched until someone types
       reopen();
     },

@@ -7,6 +7,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { slimCss } from '../src/slim.js';
 import { previewDir, previewProblem, staticFile, previewRoute, staticRoots } from '../src/preview.js';
 import { killTree } from './kill-tree.mjs';
 
@@ -122,7 +123,7 @@ test('PREVIEW_DIR serves a second web app to browsers that opt in, and title pag
   // Files the preview doesn't have come from public/.
   r = await get('/style.css', withCookie);
   assert.equal(r.status, 200);
-  assert.equal(await r.text(), await fs.readFile(path.join(app, 'public', 'style.css'), 'utf8'));
+  assert.equal(await r.text(), slimCss(await fs.readFile(path.join(app, 'public', 'style.css'), 'utf8')));
   r = await get('/pages.css', withCookie);
   assert.equal(await r.text(), 'body{color:red}');
   // A file only the preview has: the preview's for preview browsers, nothing for everyone else.

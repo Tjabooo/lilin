@@ -1,7 +1,6 @@
 // Lilin web client. Plain ES modules, no build step.
 import { T, lang, langTag, locale, LANGUAGES, saveLanguage, translatePage } from './i18n.js';
 import { WatchSession, offsetCues } from './watch-sync.js';
-import { createNotesView } from './notes-view.js';
 import { createLiveView, channelName, clock as liveClock, programmeLine } from './live.js';
 import { createLiveChat, liveWatchers } from './live-chat.js'; // livechat
 import { nextLibraryEpisode, playingFile, isNextEpisodeTime, nextEpisodePromptAt, upNextShowing, AUTOPLAY_SECONDS, tvIntroShowing, tvNextShowing, tvFinished } from './player-next.js';
@@ -42,11 +41,8 @@ import { createTogether } from './together.js'; // together: watch-along pacts w
 import { createProfiles } from './profiles.js'; // profiles: everyone's own page
 import { createLists } from './lists.js'; // lists: shelves on profiles, with their own links
 import { createMoments } from './moments.js'; // friends: Moments
-import { createManga } from './manga.js'; // read: manga, manhwa and manhua
-import { createBooks } from './books.js'; // books: the Books tab
 import { offline as offlineBooks } from './books-offline.js'; // books saved on this device
 import { createFriendsFeed } from './friends-feed.js'; // the Friends tab
-import { createEditor, createUploads } from './editor.js'; // editor: House › Editor, and Clips › Uploads
 import { createGhosts } from './ghosts.js'; // ghost reactions: emoji left at a moment for friends who watch later
 import { createMatch } from './match.js'; // pick: Pick together (swipe to match)
 import { createInvite } from './invite.js'; // one Invite sheet: Lilin, Friend, Room, Pick, Moment
@@ -204,10 +200,19 @@ const CLIENT_ID = (() => {
 const TAB_ID = Math.random().toString(36).slice(2, 12);
 // Opened from the Home Screen icon? Activity says "Lilin app" instead of the browser (src/device.js).
 const IN_APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? '1' : '0';
+// index.html's head asked for the first few answers while the scripts were still loading: each is used once, then gone.
+async function earlyAnswer(path, opts) {
+  const early = window.lilinEarly?.[path];
+  if (!early || opts.method || viewAsHeaders()['X-Lilin-View-As']) return null;
+  delete window.lilinEarly[path];
+  const r = await early.catch(() => null);
+  opts.signal?.throwIfAborted();
+  return r?.ok ? r : null; // anything else: ask again the usual way
+}
 async function api(path, opts = {}) {
   let r;
   try {
-    r = await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-App': IN_APP, 'X-Lilin-Lang': lang, ...viewAsHeaders() } });
+    r = await earlyAnswer(path, opts) || await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-App': IN_APP, 'X-Lilin-Lang': lang, ...viewAsHeaders() } });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     if (await signedOut()) throw new Error(T('You’ve been signed out. Sign in again to carry on.'));
@@ -389,7 +394,15 @@ function lastTimeOnPage(c) {
 // picked for its season (matched by quality and source, so one choice covers a season pack), else
 // the best one, or on a phone the lightest 720p/1080p one. Picks are kept per device.
 // The connection test runs a few seconds after the app opens, so pressing Play rarely waits for it (connection.js).
-setTimeout(() => { measureSpeed().catch(() => {}); }, 5000);
+// Not while the page itself is still arriving: on a slow line up to 8 MB of test would hold back the first pictures (and
+// measure what they left over). Waits for quiet, at most a minute; Play measures by itself when it's needed sooner.
+const whenPageIsIn = async () => {
+  const quiet = () => { const e = performance.getEntriesByType('resource'); const last = Math.max(0, ...e.slice(-40).map((x) => x.responseEnd || performance.now())); return performance.now() - last > 2000; };
+  const end = Date.now() + 60_000;
+  await new Promise((ok) => { if (document.readyState === 'complete') ok(); else addEventListener('load', ok, { once: true }); });
+  while (!quiet() && Date.now() < end) await new Promise((ok) => setTimeout(ok, 1000));
+};
+setTimeout(() => { whenPageIsIn().then(() => measureSpeed()).catch(() => {}); }, 5000);
 const VERSION_PICKS = 'lilin:versions';
 let versionPicks = {};
 try { versionPicks = JSON.parse(localStorage.getItem(VERSION_PICKS)) || {}; } catch { /* blocked */ }
@@ -4284,7 +4297,7 @@ function schedulePoll() {
         await Promise.all([refreshMediaLibrary(), loadSessions(), state.view === 'library' ? loadConvert() : null]);
         if (state.view === 'activity' && !$('#activity-body .person-name .clip-rename-form')) { await loadActivity(); if (state.view === 'activity') renderActivityIfChanged(); }
         if (houseLive()) { await loadHouse(); if (houseLive()) renderHouse(); }
-        if (state.view === 'notes') await notesView.poll();
+        if (state.view === 'notes') await notesView?.poll();
         if (state.view === 'clips' && clipsBusy && !$('#clips-body .clip-rename-form')) { await loadClips(); if (state.view === 'clips') renderClips(); }
         if (state.view === 'library') renderConvertBanner();
       }
@@ -4376,7 +4389,7 @@ async function applyLive() {
       if (settingsOpen()) renderSettingsWhenStill();
     })());
   }
-  if (has('notes') && view === 'notes') jobs.push(notesView.poll());
+  if (has('notes') && view === 'notes') jobs.push(notesView?.poll());
   if (has('clips') && view === 'clips' && !$('#clips-body .clip-rename-form')) jobs.push(loadClips().then(() => { if (state.view === 'clips') renderClips(); }));
   if (has('house') && houseLive()) jobs.push(loadHouse().then(() => { if (state.view === 'house') renderHouse(); }));
   // Every change shows up in the Activity log.
@@ -9054,14 +9067,35 @@ const pickUi = createMatch({ h, api, jsonPost, toast, icon, people, me: () => st
   enterRoom: async (room) => { await openPlayer({ ...room.media, key: room.media.id, done: true }, { watchRoom: room }); setWatchPanel(true); } });
 // friends: Moments (moments.js): player scissors button (next to the cog) → Clip a moment, and Settings → Moments.
 // read: manga, manhwa and manhua (manga.js). The series sheet and the reader are overlays, so Back closes them.
-const mangaUI = createManga({ h, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+// Comics and Books load when they're first needed (and quietly once the first page is in, warmParts), so opening Lilin
+// doesn't wait for them. Until then mangaUI and booksUI below stand in: the call is passed on when the part has arrived.
+function part(load) {
+  let coming = null; const p = { ui: null, active: false };
+  p.get = () => (coming ||= load().then((ui) => (p.ui = ui), (e) => { coming = null; throw e; }));
+  // setActive(true) before it's here: the tab shows grey rows, and the part starts if that tab is still open by then.
+  p.setActive = (on, root) => {
+    p.active = on;
+    if (p.ui) { p.ui.setActive(on); return; }
+    if (!on) return;
+    if (!root.firstChild) root.append(h('div', { class: 'boot-wait', role: 'status', 'aria-label': T('Loading…') }, [0, 1, 2].map(() => h('div', { class: 'skel boot-wait-row', 'aria-hidden': 'true' }))));
+    p.get().then((ui) => { if (p.active) ui.setActive(true); })
+      .catch(() => { if (p.active) root.replaceChildren(emptyState(T('No connection to Lilin. Check your Wi-Fi and try again.'), '', { label: T('Try again'), run: () => { root.replaceChildren(); p.setActive(p.active, root); } })); });
+  };
+  return p;
+}
+const comicsPart = part(async () => (await import('./manga.js')).createManga({ h, api, jsonPost, toast, actionToast, root: $('#read-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel'), rateRow: (key, title, opts) => social.rateRow(key, title, opts), people, // thumbs on a series, as on a title; faces of who else reads it
-  headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) }); // the top search box searches comics on this tab
+  headerSearch: true, searchEverything: (q) => searchAllOfLilin(q) })); // the top search box searches comics on this tab
+const mangaUI = { setActive: (on) => comicsPart.setActive(on, $('#read-body')), openSeries: (id) => comicsPart.get().then((ui) => ui.openSeries(id)).catch((e) => toast(e.message)),
+  search: (q) => { if (comicsPart.ui) comicsPart.ui.search(q); else if (q) comicsPart.get().then((ui) => ui.search(q)).catch(() => {}); } };
 // books: the Books tab (books.js). The book sheet and the reader are overlays, so Back closes them.
-const booksUI = createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
+const booksPart = part(async () => (await import('./books.js')).createBooks({ h, api, jsonPost, toast, root: $('#books-body'), pushOverlay: (close) => pushOverlay(close), closeTopOverlay: () => closeTopOverlay(),
   openProfile: (p, opener) => profiles.open(p, opener), me: () => state.me?.id ?? null,
-  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') });
-booksUI.onSaved(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
+  carousel: (title, list, seeAll) => carousel(title, list, seeAll, 'mg-carousel') }));
+const booksUI = { setActive: (on) => booksPart.setActive(on, $('#books-body')), openBookById: async (id) => (await booksPart.get()).openBookById(id),
+  savedCount: () => offlineBooks().list().filter((b) => b.done).length,
+  savedList: () => { if (!offlineBooks().list().length) return null; if (booksPart.ui) return booksPart.ui.savedList(); booksPart.get().then(() => redrawOffline()).catch(() => {}); return null; } };
+offlineBooks().onChange(() => { if (!offlineBooks().list().some((b) => offlineBooks().job(b.id))) redrawOffline(); });
 // The Friends tab (friends-feed.js): titles open their page, faces the profile, books and comics their sheets.
 const friendsFeed = createFriendsFeed({ h, api, jsonPost, toast, icon, people, root: $('#friends-body'),
   openTitle: (card, opener) => openDetails(card, opener), openProfile: (p, opener) => profiles.open(p, opener),
@@ -11048,14 +11082,31 @@ window.addEventListener('pageshow', (event) => {
 
 // ---------- search box + tabs ----------
 const input = $('#q');
-const notesView = createNotesView({ h, icon, api, jsonPost, toast, copyText, query: () => pageFilters.notes,
+let notesView = null, clipUploads = null, editorUI = null; // notes, clips and the editor: here before their page opens (partsFor)
+const makeNotesView = async () => (await import('./notes-view.js')).createNotesView({ h, icon, api, jsonPost, toast, copyText, query: () => pageFilters.notes,
   playVideo: (a) => openPlayer({ kind: 'note', id: a.fileId, key: `note:${a.fileId}`, title: a.name }),
   overlay: { push: pushOverlay, close: closeTopOverlay },
   clearQuery: () => clearFilter('notes') });
 
 // editor: House › Editor (the people who see Clips), and the uploader Clips › Uploads shares with it
-const clipUploads = createUploads({ h, api, toast, onDone: async () => { editorUI.uploaded(); await loadClips(); if (state.view === 'clips') renderClips(); } });
-const editorUI = createEditor({ h, icon, api, jsonPost, toast, pushOverlay, closeTopOverlay, uploads: clipUploads, openClips: (game) => openClipsAt(game) });
+const makeEditor = async () => {
+  const { createEditor, createUploads } = await import('./editor.js');
+  clipUploads = createUploads({ h, api, toast, onDone: async () => { editorUI.uploaded(); await loadClips(); if (state.view === 'clips') renderClips(); } });
+  return createEditor({ h, icon, api, jsonPost, toast, pushOverlay, closeTopOverlay, uploads: clipUploads, openClips: (game) => openClipsAt(game) });
+};
+let notesComing = null, editorComing = null;
+const partsFor = async (view) => {
+  if (view === 'notes' && !notesView) notesView = await (notesComing ||= makeNotesView().catch((e) => { notesComing = null; throw e; }));
+  if ((view === 'clips' || view === 'editor') && !editorUI) editorUI = await (editorComing ||= makeEditor().catch((e) => { editorComing = null; throw e; }));
+};
+// The first page is in and the line is quiet: fetch what the other tabs need, so opening them doesn't wait.
+function warmParts() {
+  const may = (id) => Boolean(resolve(id, state.me, state.status));
+  if (may('read')) import('./manga.js').catch(() => {});
+  if (may('books')) import('./books.js').catch(() => {});
+  if (may('house/notes')) import('./notes-view.js').catch(() => {});
+  if (may('house/clips')) import('./editor.js').catch(() => {});
+}
 async function openClipsAt(game) {
   await setView('house/clips');
   if (game && state.clips?.clips?.some((c) => c.game === game)) openClipShelf(game);
@@ -16021,6 +16072,8 @@ async function setView(target, { address = true } = {}) {
   };
   show();
 
+  try { await partsFor(r.view); } catch { toast(T('No connection to Lilin. Check your Wi-Fi and try again.')); if (state.route === id) state.route = null; return; }
+  if (state.route !== id) return; // another page opened while this one's part was on its way
   renderView(); // render cached data, then refresh
   const view = r.view;
   if (view === 'library') { await loadDownloads(); await Promise.all([loadLibrary(), loadConvert()]); }
@@ -16112,7 +16165,15 @@ function showWaiting(id) {
   return wait;
 }
 
+// The stylesheets index.html fetches on the side (media="print" until they're in): no page is drawn half dressed.
+const stylesIn = () => Promise.race([new Promise((ok) => setTimeout(ok, 8000)), Promise.all([...document.querySelectorAll('link[rel="stylesheet"][media="print"]')]
+  .map((l) => new Promise((ok) => { l.addEventListener('load', ok); l.addEventListener('error', ok); })))]);
+
 (async function init() {
+  // An Asura import link, or a reload with a chapter open: Comics changes the address itself, before it's read here.
+  let toComics = location.hash.startsWith('#mangaimport=');
+  try { toComics ||= /^#?$/.test(location.hash) && Boolean(sessionStorage.getItem('lilin:manga:open')); } catch { /* storage blocked */ }
+  if (toComics) await comicsPart.get().catch(() => {});
   const linkHash = location.hash; // a profile link (/#@ebicat) opens once Lilin has started
   try {
     state.status = await api('/api/status');
@@ -16125,6 +16186,8 @@ function showWaiting(id) {
     return;
   }
   state.me = state.status.me;
+  if (state.status.viewAs) window.lilinEarly = null; // those answers were the owner's own
+  try { if (state.me?.isOwner) localStorage.setItem('lilin:all-downloads', '1'); else localStorage.removeItem('lilin:all-downloads'); } catch { /* only which address the head asks for */ }
   viewAsUi.begin(state.status.viewAs); // view as: the read-only banner when this page shows Lilin as someone else
   renderTabs();
   renderMeButton();
@@ -16141,7 +16204,7 @@ function showWaiting(id) {
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab
   // On a slow line the lists below take seconds: meanwhile the page being opened shows, with its tab lit and a skeleton.
   const waiting = showWaiting(resolve(linkHash, state.me, state.status) || startRoute(prefs().startView, state.me, state.status));
-  await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel()]);
+  await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel(), stylesIn()]);
   waiting?.remove();
   keep.sendPlaces(); // the library may have come after the list of copies
   playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives
@@ -16209,7 +16272,7 @@ function showWaiting(id) {
   { const url = new URL(location.href); if (url.searchParams.has('title')) await openTitleLink(url); } // a "here" notification
   schedulePoll();
   connectLive();
-  pushDevice.registerWorker();
+  whenPageIsIn().then(() => { warmParts(); pushDevice.registerWorker(); }); // a new worker downloads its offline pages: after this one
   if (!viewAsUi.viewing()) notices.showPending(); // owner popups: over everything, OK to carry on (view as: theirs stay unread)
   setTimeout(maybeShowWhatsNew, 1200); // let the first screen settle before showing update notes
   // For you (the You tab's dot) and friend requests waiting for an answer (their popup)

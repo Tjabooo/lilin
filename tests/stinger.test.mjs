@@ -117,7 +117,7 @@ test('stinger: the credits card shows the line, and shows for a film with a scen
   assert.match(app, /stayCredits\.room\(\);/);
   assert.match(app, /stay: stayNote \};/);
   assert.match(read('public/pause-screen.js'), /d\.stay \|\| null\);/);
-  assert.match(read('public/index.html'), /<link rel="stylesheet" href="\/stinger\.css">/);
+  assert.match(read('public/index.html'), /<link rel="stylesheet" href="\/stinger\.css"[^>]*>/);
 });
 
 // A tiny DOM, enough for createStay.

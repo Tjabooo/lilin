@@ -59,45 +59,46 @@
   </script>
   <style>html.i18n-wait body { visibility: hidden; }</style>
   <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- media="print" … onload: fetched without holding up the first picture; app.js waits for them before it draws a page. Same order, same rules. -->
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/notes.css">
-  <link rel="stylesheet" href="/friends.css">
-  <link rel="stylesheet" href="/friends-feed.css"><!-- the Friends tab -->
-  <link rel="stylesheet" href="/coming-soon.css">
-  <link rel="stylesheet" href="/reviews.css"><!-- reviews -->
-  <link rel="stylesheet" href="/lists.css"><!-- lists -->
-  <link rel="stylesheet" href="/ghosts.css"><!-- ghost reactions -->
-  <link rel="stylesheet" href="/play-queue.css"><!-- queue: Tonight's queue and Shuffle -->
-  <link rel="stylesheet" href="/player-episodes.css"><!-- player-episodes: the player's Episodes panel -->
-  <link rel="stylesheet" href="/details.css"><!-- details: More details on title pages -->
-  <link rel="stylesheet" href="/vibes.css">
-  <link rel="stylesheet" href="/anime-home.css">
-  <link rel="stylesheet" href="/match.css"><!-- pick: Pick together -->
-  <link rel="stylesheet" href="/profiles.css"><!-- profiles -->
-  <link rel="stylesheet" href="/taste-match.css"><!-- taste: Taste match on friends' profiles -->
-  <link rel="stylesheet" href="/stinger.css"><!-- stinger: a scene during or after a film's credits -->
-  <link rel="stylesheet" href="/filler.css"><!-- filler: anime filler tags and Skip filler -->
-  <link rel="stylesheet" href="/time-plan.css"><!-- timeplan: Got 45 minutes?, time to finish, Up next's end time -->
-  <link rel="stylesheet" href="/episode-ratings.css"><!-- ratings: the Episode ratings grid on show pages -->
-  <link rel="stylesheet" href="/theme-music.css"><!-- theme: theme music on show pages -->
-  <link rel="stylesheet" href="/notices.css"><!-- owner popups -->
-  <link rel="stylesheet" href="/view-as.css"><!-- view as: the owner's read-only banner -->
-  <link rel="stylesheet" href="/title-doctor.css"><!-- title doctor: the owner's sheet about a title's files -->
-  <link rel="stylesheet" href="/manga.css"><!-- read: manga, manhwa and manhua -->
-  <link rel="stylesheet" href="/books.css"><!-- books: the Books tab -->
-  <link rel="stylesheet" href="/editor.css"><!-- editor: House › Editor + Clips › Uploads -->
-  <link rel="stylesheet" href="/quote-search.css"><!-- lines: quote search in the search layer -->
-  <link rel="stylesheet" href="/medialog.css"><!-- medialog: the rating popup and Medialog's entry editor -->
-  <link rel="stylesheet" href="/taste.css"><!-- taste: You → Your taste -->
-  <link rel="stylesheet" href="/player-qol.css"><!-- player-qol: hold for 2×, the seek bar's map, ambient glow -->
-  <link rel="stylesheet" href="/spoilers.css"><!-- spoilers: hidden later episodes + the "Last time" card -->
-  <link rel="stylesheet" href="/finish-card.css"><!-- finish: the card for a show you finished, and the Finished stamps on profiles -->
-  <link rel="stylesheet" href="/pulse.css"><!-- pulse: House → Pulse (playback health) and the drives' fill forecast -->
-  <link rel="stylesheet" href="/together.css"><!-- together: watch-along pacts with a friend -->
-  <link rel="stylesheet" href="/doze.css"><!-- doze: Still watching? and the You dozed off offers -->
-  <link rel="stylesheet" href="/exit-why.css"><!-- exitwhy: Something off? after an early close, and Early exits for owners -->
-  <link rel="stylesheet" href="/house-hub.css"><!-- House hub for owners: On now, Since you looked, quick actions, Arrange -->
-  <link rel="stylesheet" href="/waits.css"><!-- Get it when it’s out: the wait button, title note, You → Waiting for -->
+  <link rel="stylesheet" href="/notes.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/friends.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/friends-feed.css" media="print" onload="this.media='all'"><!-- the Friends tab -->
+  <link rel="stylesheet" href="/coming-soon.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/reviews.css" media="print" onload="this.media='all'"><!-- reviews -->
+  <link rel="stylesheet" href="/lists.css" media="print" onload="this.media='all'"><!-- lists -->
+  <link rel="stylesheet" href="/ghosts.css" media="print" onload="this.media='all'"><!-- ghost reactions -->
+  <link rel="stylesheet" href="/play-queue.css" media="print" onload="this.media='all'"><!-- queue: Tonight's queue and Shuffle -->
+  <link rel="stylesheet" href="/player-episodes.css" media="print" onload="this.media='all'"><!-- player-episodes: the player's Episodes panel -->
+  <link rel="stylesheet" href="/details.css" media="print" onload="this.media='all'"><!-- details: More details on title pages -->
+  <link rel="stylesheet" href="/vibes.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/anime-home.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/match.css" media="print" onload="this.media='all'"><!-- pick: Pick together -->
+  <link rel="stylesheet" href="/profiles.css" media="print" onload="this.media='all'"><!-- profiles -->
+  <link rel="stylesheet" href="/taste-match.css" media="print" onload="this.media='all'"><!-- taste: Taste match on friends' profiles -->
+  <link rel="stylesheet" href="/stinger.css" media="print" onload="this.media='all'"><!-- stinger: a scene during or after a film's credits -->
+  <link rel="stylesheet" href="/filler.css" media="print" onload="this.media='all'"><!-- filler: anime filler tags and Skip filler -->
+  <link rel="stylesheet" href="/time-plan.css" media="print" onload="this.media='all'"><!-- timeplan: Got 45 minutes?, time to finish, Up next's end time -->
+  <link rel="stylesheet" href="/episode-ratings.css" media="print" onload="this.media='all'"><!-- ratings: the Episode ratings grid on show pages -->
+  <link rel="stylesheet" href="/theme-music.css" media="print" onload="this.media='all'"><!-- theme: theme music on show pages -->
+  <link rel="stylesheet" href="/notices.css" media="print" onload="this.media='all'"><!-- owner popups -->
+  <link rel="stylesheet" href="/view-as.css" media="print" onload="this.media='all'"><!-- view as: the owner's read-only banner -->
+  <link rel="stylesheet" href="/title-doctor.css" media="print" onload="this.media='all'"><!-- title doctor: the owner's sheet about a title's files -->
+  <link rel="stylesheet" href="/manga.css" media="print" onload="this.media='all'"><!-- read: manga, manhwa and manhua -->
+  <link rel="stylesheet" href="/books.css" media="print" onload="this.media='all'"><!-- books: the Books tab -->
+  <link rel="stylesheet" href="/editor.css" media="print" onload="this.media='all'"><!-- editor: House › Editor + Clips › Uploads -->
+  <link rel="stylesheet" href="/quote-search.css" media="print" onload="this.media='all'"><!-- lines: quote search in the search layer -->
+  <link rel="stylesheet" href="/medialog.css" media="print" onload="this.media='all'"><!-- medialog: the rating popup and Medialog's entry editor -->
+  <link rel="stylesheet" href="/taste.css" media="print" onload="this.media='all'"><!-- taste: You → Your taste -->
+  <link rel="stylesheet" href="/player-qol.css" media="print" onload="this.media='all'"><!-- player-qol: hold for 2×, the seek bar's map, ambient glow -->
+  <link rel="stylesheet" href="/spoilers.css" media="print" onload="this.media='all'"><!-- spoilers: hidden later episodes + the "Last time" card -->
+  <link rel="stylesheet" href="/finish-card.css" media="print" onload="this.media='all'"><!-- finish: the card for a show you finished, and the Finished stamps on profiles -->
+  <link rel="stylesheet" href="/pulse.css" media="print" onload="this.media='all'"><!-- pulse: House → Pulse (playback health) and the drives' fill forecast -->
+  <link rel="stylesheet" href="/together.css" media="print" onload="this.media='all'"><!-- together: watch-along pacts with a friend -->
+  <link rel="stylesheet" href="/doze.css" media="print" onload="this.media='all'"><!-- doze: Still watching? and the You dozed off offers -->
+  <link rel="stylesheet" href="/exit-why.css" media="print" onload="this.media='all'"><!-- exitwhy: Something off? after an early close, and Early exits for owners -->
+  <link rel="stylesheet" href="/house-hub.css" media="print" onload="this.media='all'"><!-- House hub for owners: On now, Since you looked, quick actions, Arrange -->
+  <link rel="stylesheet" href="/waits.css" media="print" onload="this.media='all'"><!-- Get it when it’s out: the wait button, title note, You → Waiting for -->
   <link rel="stylesheet" href="/phase.css" id="skin-phase"><!-- PHASE LOCK look: after every other stylesheet -->
   <script>
     // Another skin: PHASE LOCK's sheet is switched off and the skin's own sheet takes its place (same spot in the cascade)
@@ -461,13 +462,27 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script>
+    // What app.js asks for first, asked for now, while the scripts are still on their way: app.js's api() takes these
+    // answers instead of asking again (window.lilinEarly). Same headers as there; a miss or a failure just asks as usual.
+    try {
+      const at = location.hash.slice(1), headers = { 'X-Lilin-App': /lilin_app=1/.test(document.cookie) ? '1' : '0' };
+      let id = localStorage.getItem('lilin:client');
+      if (!id) { id = Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join(''); localStorage.setItem('lilin:client', id); } // as app.js makes it
+      const lang = document.documentElement.classList.contains('i18n-wait') ? 'sv' : 'en';
+      {
+        Object.assign(headers, { 'X-Lilin-Client': id, 'X-Lilin-Lang': lang });
+        const page = { read: ['/api/manga/home'], books: ['/api/books'], friends: ['/api/feed'] }[at] || (/^(discover)?$/.test(at) ? ['/api/discover/genres', '/api/discover/home?type=all'] : []);
+        window.lilinEarly = Object.fromEntries(['/api/status', '/api/library', localStorage.getItem('lilin:all-downloads') ? '/api/downloads?all=1' : '/api/downloads', '/api/cast/sessions',
+          '/api/me/progress', '/api/watchlist', '/api/travel', ...page].map((p) => { const r = fetch(p, { headers }); r.catch(() => {}); return [p, r]; }));
+      }
+    } catch { /* storage blocked: app.js asks */ }
+  </script>
+  <!-- With versioned addresses the server swaps these for one short script (asset-versions.js): it runs once the stylesheets
+       above are in, so they never share a slow line with the scripts, and then asks for every script at once. -->
   <script type="module" src="/ph-select.js"></script><!-- every <select> gets the themed picker -->
   <script type="module" src="/ride-along.js"></script><!-- tall side columns move with the page, no scroll of their own -->
   <script type="module" src="/app.js"></script>
-  <script type="module">
-    // the skin's motion layer: phase.js for PHASE LOCK, public/skins/NAME.js for the others
-    const skin = document.documentElement.dataset.skin;
-    import(skin === 'phase' ? '/phase.js' : `/skins/${skin}.js`).catch((e) => console.warn('skin', skin, e));
-  </script>
+  <script type="module" src="/skin-start.js"></script><!-- the skin's motion layer -->
 </body>
 </html>
