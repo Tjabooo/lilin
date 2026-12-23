@@ -28,7 +28,8 @@ async function rig() {
   return { dir, files, get, close: () => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
-const big = (n) => `// app\n${Array.from({ length: n }, (_, i) => `export const x${i} = 'value ${i}';`).join('\n')}\n`;
+// (no comment or indentation in it: those don't go out, tests/slim.test.mjs)
+const big = (n) => `${Array.from({ length: n }, (_, i) => `export const x${i}='value ${i}';`).join('\n')}\n`;
 
 test('Accept-Encoding: br before gzip, q=0 turns one off, * counts', () => {
   assert.deepEqual(acceptedEncodings('gzip, deflate, br, zstd'), ['br', 'gzip']);

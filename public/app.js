@@ -204,10 +204,19 @@ const CLIENT_ID = (() => {
 const TAB_ID = Math.random().toString(36).slice(2, 12);
 // Opened from the Home Screen icon? Activity says "Lilin app" instead of the browser (src/device.js).
 const IN_APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? '1' : '0';
+// index.html's head asked for the first few answers while the scripts were still loading: each is used once, then gone.
+async function earlyAnswer(path, opts) {
+  const early = window.lilinEarly?.[path];
+  if (!early || opts.method || viewAsHeaders()['X-Lilin-View-As']) return null;
+  delete window.lilinEarly[path];
+  const r = await early.catch(() => null);
+  opts.signal?.throwIfAborted();
+  return r?.ok ? r : null; // anything else: ask again the usual way
+}
 async function api(path, opts = {}) {
   let r;
   try {
-    r = await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-App': IN_APP, 'X-Lilin-Lang': lang, ...viewAsHeaders() } });
+    r = await earlyAnswer(path, opts) || await fetch(path, { ...opts, headers: { ...opts.headers, 'X-Lilin-Client': CLIENT_ID, 'X-Lilin-Tab': TAB_ID, 'X-Lilin-App': IN_APP, 'X-Lilin-Lang': lang, ...viewAsHeaders() } });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     if (await signedOut()) throw new Error(T('You’ve been signed out. Sign in again to carry on.'));
@@ -389,7 +398,15 @@ function lastTimeOnPage(c) {
 // picked for its season (matched by quality and source, so one choice covers a season pack), else
 // the best one, or on a phone the lightest 720p/1080p one. Picks are kept per device.
 // The connection test runs a few seconds after the app opens, so pressing Play rarely waits for it (connection.js).
-setTimeout(() => { measureSpeed().catch(() => {}); }, 5000);
+// Not while the page itself is still arriving: on a slow line up to 8 MB of test would hold back the first pictures (and
+// measure what they left over). Waits for quiet, at most a minute; Play measures by itself when it's needed sooner.
+const whenPageIsIn = async () => {
+  const quiet = () => { const e = performance.getEntriesByType('resource'); const last = Math.max(0, ...e.slice(-40).map((x) => x.responseEnd || performance.now())); return performance.now() - last > 2000; };
+  const end = Date.now() + 60_000;
+  await new Promise((ok) => { if (document.readyState === 'complete') ok(); else addEventListener('load', ok, { once: true }); });
+  while (!quiet() && Date.now() < end) await new Promise((ok) => setTimeout(ok, 1000));
+};
+setTimeout(() => { whenPageIsIn().then(() => measureSpeed()).catch(() => {}); }, 5000);
 const VERSION_PICKS = 'lilin:versions';
 let versionPicks = {};
 try { versionPicks = JSON.parse(localStorage.getItem(VERSION_PICKS)) || {}; } catch { /* blocked */ }
@@ -16112,6 +16129,10 @@ function showWaiting(id) {
   return wait;
 }
 
+// The stylesheets index.html fetches on the side (media="print" until they're in): no page is drawn half dressed.
+const stylesIn = () => Promise.race([new Promise((ok) => setTimeout(ok, 8000)), Promise.all([...document.querySelectorAll('link[rel="stylesheet"][media="print"]')]
+  .map((l) => new Promise((ok) => { l.addEventListener('load', ok); l.addEventListener('error', ok); })))]);
+
 (async function init() {
   const linkHash = location.hash; // a profile link (/#@ebicat) opens once Lilin has started
   try {
@@ -16125,6 +16146,8 @@ function showWaiting(id) {
     return;
   }
   state.me = state.status.me;
+  if (state.status.viewAs) window.lilinEarly = null; // those answers were the owner's own
+  try { if (state.me?.isOwner) localStorage.setItem('lilin:all-downloads', '1'); else localStorage.removeItem('lilin:all-downloads'); } catch { /* only which address the head asks for */ }
   viewAsUi.begin(state.status.viewAs); // view as: the read-only banner when this page shows Lilin as someone else
   renderTabs();
   renderMeButton();
@@ -16141,7 +16164,7 @@ function showWaiting(id) {
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab
   // On a slow line the lists below take seconds: meanwhile the page being opened shows, with its tab lit and a skeleton.
   const waiting = showWaiting(resolve(linkHash, state.me, state.status) || startRoute(prefs().startView, state.me, state.status));
-  await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel()]);
+  await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel(), stylesIn()]);
   waiting?.remove();
   keep.sendPlaces(); // the library may have come after the list of copies
   playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives
@@ -16209,7 +16232,7 @@ function showWaiting(id) {
   { const url = new URL(location.href); if (url.searchParams.has('title')) await openTitleLink(url); } // a "here" notification
   schedulePoll();
   connectLive();
-  pushDevice.registerWorker();
+  whenPageIsIn().then(() => pushDevice.registerWorker()); // a new worker downloads its offline pages: after this one
   if (!viewAsUi.viewing()) notices.showPending(); // owner popups: over everything, OK to carry on (view as: theirs stay unread)
   setTimeout(maybeShowWhatsNew, 1200); // let the first screen settle before showing update notes
   // For you (the You tab's dot) and friend requests waiting for an answer (their popup)

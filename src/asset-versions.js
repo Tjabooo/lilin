@@ -14,8 +14,24 @@ export const contentVersion = (buf) => crypto.createHash('sha1').update(buf).dig
 // True when ?v names the current content of this file (its ETag hash from static-files.js starts with it).
 export const versionMatches = (v, etagHash) => typeof v === 'string' && v.length === VERSION_LENGTH && typeof etagHash === 'string' && etagHash.startsWith(v);
 
+// The scripts these scripts import, and theirs (static imports only): what the browser would find out one step at a time,
+// each step a trip to the server. read(name) → a script's text.
+export function moduleGraph(start, read) {
+  const seen = new Set();
+  const visit = (name) => {
+    if (seen.has(name)) return;
+    const text = read(name);
+    if (text == null) return;
+    seen.add(name);
+    for (const m of text.matchAll(/^\s*(?:import|export)\s(?:[^'";]*?\sfrom\s*)?['"]\.?\/([\w.-]+\.js)['"]/gm)) visit(m[1]);
+  };
+  start.forEach(visit);
+  return [...seen];
+}
+
 // index.html with versioned URLs. files: { 'style.css': 'AbC…', 'app.js': '…' } (top-level files only).
-export function rewriteIndex(html, files) {
+// preload: scripts to ask for right away, together with the page's stylesheets (moduleGraph).
+export function rewriteIndex(html, files, preload = []) {
   const v = (name) => files[name];
   let out = html.replace(/(<link\b[^>]*\bhref=|<script\b[^>]*\bsrc=)"\/([A-Za-z0-9_.-]+\.(?:css|js))"/g,
     (all, before, name) => (v(name) ? `${before}"/${name}?v=${v(name)}"` : all));
@@ -23,11 +39,27 @@ export function rewriteIndex(html, files) {
   if (!Object.keys(imports).length) return out;
   // `<` can't appear in the JSON (file names are plain), so it can't close the script early.
   const map = `<script type="importmap">${JSON.stringify({ imports })}</script>`;
-  // Before the first module script (an import map has to come first), else at the end of <head>.
-  const at = out.search(/<script\b[^>]*type="module"/);
-  if (at >= 0) out = out.slice(0, at) + map + '\n  ' + out.slice(at);
-  else out = out.replace('</head>', `${map}\n</head>`);
-  return out;
+  // The page's own scripts go out as one inline script at the same spot. An inline script waits for the stylesheets before
+  // it, so the first picture doesn't share a slow line with the scripts; then it asks for all of them in one go (preload),
+  // not one import at a time, and starts them in their order.
+  const starts = [...out.matchAll(/[ \t]*<script\b[^>]*type="module"[^>]*\bsrc="\/([\w.-]+\.js)(?:\?v=[\w-]+)?"[^>]*><\/script>(?:<!--.*?-->)?\n?/g)];
+  if (!starts.length || !starts.every((m) => v(m[1]))) {
+    const at = [out.search(/<script\b[^>]*type="module"/), out.indexOf('</head>')].filter((i) => i >= 0).sort((a, b) => a - b)[0];
+    return at == null ? out : `${out.slice(0, at)}${map}\n  ${out.slice(at)}`;
+  }
+  const run = starts.map((m) => `/${m[1]}?v=${v(m[1])}`);
+  const ahead = preload.filter((n) => v(n) && !run.includes(`/${n}?v=${v(n)}`)).map((n) => `/${n}?v=${v(n)}`);
+  const extra = { sv: v('i18n-sv.js') && `/i18n-sv.js?v=${v('i18n-sv.js')}`, phase: v('phase.js') && `/phase.js?v=${v('phase.js')}` };
+  const go = `<script>(() => {
+    const run = ${JSON.stringify(run)}, ahead = ${JSON.stringify(ahead)}, extra = ${JSON.stringify(extra)}, root = document.documentElement;
+    if (extra.sv && root.classList.contains('i18n-wait')) ahead.unshift(extra.sv);
+    if (extra.phase && root.dataset.skin === 'phase') ahead.push(extra.phase);
+    for (const href of [...run, ...ahead]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }));
+    for (const src of run) document.body.append(Object.assign(document.createElement('script'), { type: 'module', async: false, src }));
+  })();</script>`;
+  const at = starts[0].index;
+  for (const m of starts.reverse()) out = out.slice(0, m.index) + out.slice(m.index + m[0].length);
+  return `${out.slice(0, at)}  ${map}\n  ${go}\n${out.slice(at)}`;
 }
 
 // Keeps the rewritten index.html for a public/ folder, rebuilt only when a file in it changes (one stat per
@@ -49,7 +81,10 @@ export function createAssetVersions(dir) {
       if (!a || a.key !== k) { a = { key: k, version: contentVersion(fs.readFileSync(path.join(dir, n))) }; assets.set(n, a); }
       files[n] = a.version;
     }
-    const body = Buffer.from(rewriteIndex(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), files));
+    const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    const first = [...html.matchAll(/<script\b[^>]*type="module"[^>]*src="\/([\w.-]+\.js)"/g)].map((m) => m[1]);
+    const read = (n) => { try { return files[n] ? fs.readFileSync(path.join(dir, n), 'utf8') : null; } catch { return null; } };
+    const body = Buffer.from(rewriteIndex(html, files, moduleGraph(first, read)));
     cached = { key, body };
     return body;
   };
