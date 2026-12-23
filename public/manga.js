@@ -3035,6 +3035,7 @@ export function createManga({ h, emptyPage, api, jsonPost, toast, actionToast = 
     return {
       go,
       close() {
+        token++; // a chapter still loading must not land: it would be remembered as open and come back on the next visit
         pin = null;
         stopAuto();
         const p = flush();

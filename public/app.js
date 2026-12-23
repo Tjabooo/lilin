@@ -11585,7 +11585,7 @@ function renderSkinTip() {
   if (old || !$('#top')) return;
   const tip = h('div', { class: 'skin-tip', id: 'skin-tip', role: 'region', 'aria-label': T('Lilin designs') },
     h('p', { class: 'skin-tip-text' }, T('Lilin comes in six designs. Change yours any time in You → Language and look.')),
-    h('button', { type: 'button', class: 'skin-tip-go', onclick: async () => { await setView('you/look'); showDesigns(); } }, T('Choose a design')),
+    h('button', { type: 'button', class: 'skin-tip-go', onclick: async () => { await setView('you/look', { push: true }); showDesigns(); } }, T('Choose a design')),
     h('button', { type: 'button', class: 'skin-tip-x', 'aria-label': T('Close'), title: T('Close'), onclick: () => { tip.remove(); saveMe({ skinTip: true }, null); } }, '×'));
   $('#top').append(tip);
   // The page starts under the banner (--tip-h, style.css), so it never lies on a tab's own buttons.
@@ -15905,10 +15905,20 @@ function searchAllOfLilin(q) {
 function searchComicsFor(q) {
   input.value = q; $('#q-clear').hidden = !q;
   document.body.classList.add('searching');
+  enterSearch();
   mangaUI.search(q);
+}
+// Open search has a history entry of its own, so Back closes it instead of leaving Lilin. Closed another way, that entry
+// stays behind (searchLeft) and Back steps over it: stepping back at once could undo the page a tap just opened.
+let searchLeft = Boolean(history.state?.search); // reloaded with search open
+function enterSearch() {
+  if (overlayStack.length) return;
+  searchLeft = false;
+  if (!history.state?.search) history.pushState({ ...history.state, search: true }, '');
 }
 function setSearching(on) {
   document.body.classList.toggle('searching', on);
+  if (!on) { if (history.state?.search) searchLeft = true; } else if (!wideHeader.matches || input.value) enterSearch(); // the wide box is always there: from the first letter
   searchToggle.setAttribute('aria-expanded', String(on));
   if (comicsSearch()) {
     if (on) { if (document.activeElement !== input) input.focus(); } else { clearTimeout(comicsTimer); mangaUI.search(''); }
@@ -15937,6 +15947,7 @@ searchToggle.addEventListener('click', () => setSearching(true));
 input.addEventListener('focus', () => { if (comicsSearch()) { if (!document.body.classList.contains('searching')) setSearching(true); } else if (!searchUi.isOpen()) setSearching(true); });
 input.addEventListener('input', () => {
   $('#q-clear').hidden = !input.value;
+  if (input.value) enterSearch();
   if (comicsSearch()) {
     clearTimeout(comicsTimer);
     const v = input.value;
@@ -16029,10 +16040,13 @@ function renderBackLink() {
 }
 // The address: #route. A replaced entry keeps its overlay mark, and its page mark if it had one.
 function rememberView(id, push = false) {
+  try { if (id) sessionStorage.setItem('lilin:route', id); } catch { /* private mode: a reloaded profile opens over the start view */ }
   if (!id || location.hash === `#${id}`) return;
   const url = `${location.pathname}${location.search}#${id}`;
-  if (push && !overlayStack.length) history.pushState({ page: id }, '', url);
-  else history.replaceState(history.state?.overlay ? history.state : { page: history.state?.page ? id : null }, '', url);
+  const search = Boolean(history.state?.search); // opened from search: takes search's entry, so Back returns to the page before it
+  if (push && !overlayStack.length && !search) history.pushState({ page: id }, '', url);
+  else history.replaceState(history.state?.overlay ? history.state : { page: history.state?.page && !search ? id : null }, '', url);
+  searchLeft = false;
 }
 // Back and Forward: closing a sheet restores the address it opened on (the profile still open on top, #@ebicat, so
 // a reload comes back to it); with no sheet open they move between pages.
@@ -16052,6 +16066,7 @@ window.addEventListener('popstate', () => {
         || (state.route === 'discover' && !discoverAtHome() && !history.state?.disc)) history.forward();
       return;
     }
+    if (searchLeft && !history.state?.search) { searchLeft = false; discGoingBack = wasGoingBack; history.back(); return; }
     // Out of a list, genre or mood on Discover: its home again.
     if (!wasGoingBack && state.route === 'discover' && !discoverAtHome() && !history.state?.disc
       && resolve(location.hash, state.me, state.status) === 'discover') { closeDiscoverPage(); return; }
@@ -16061,7 +16076,8 @@ window.addEventListener('popstate', () => {
   rememberView(state.route);
 });
 // Opens a route (or an old address: 'settings', 'downloads'). Unknown or not allowed: nothing happens.
-async function setView(target, { address = true } = {}) {
+// push: always a step of its own in the history (a page offered on the first screen), so Back returns to where it was offered.
+async function setView(target, { address = true, push = false } = {}) {
   const id = resolve(target, state.me, state.status);
   if (!id) return;
   const r = ROUTES[id];
@@ -16069,7 +16085,7 @@ async function setView(target, { address = true } = {}) {
   if (r.view === 'library') invalidateLibraryProgress();
   if (id === state.route) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   const fromRoot = state.route === r.tab;
-  if (address) rememberView(id, Boolean(r.sub) && fromRoot);
+  if (address) rememberView(id, push || (Boolean(r.sub) && fromRoot));
   state.route = id; state.sub = r.sub || null; state.view = r.view;
   mangaUI.setActive(r.view === 'read'); // read: loads when its tab shows
   searchPlaceholder(); // "Search comics" on the Comics tab
@@ -16205,14 +16221,16 @@ function showWaiting(id) {
   syncSkin();
   if (state.status.admin) loadIdeas().then(updateHouseDot); // House → Needs you lights the tab
   // On a slow line the lists below take seconds: meanwhile the page being opened shows, with its tab lit and a skeleton.
-  const waiting = showWaiting(resolve(linkHash, state.me, state.status) || startRoute(prefs().startView, state.me, state.status));
+  // Reloaded with a profile or a list open: the page it was opened on is under it again.
+  const under = () => { try { return history.state?.overlay && /^#(@|list\/)/.test(linkHash) ? resolve(sessionStorage.getItem('lilin:route') || '', state.me, state.status) : null; } catch { return null; } };
+  const waiting = showWaiting(resolve(linkHash, state.me, state.status) || under() || startRoute(prefs().startView, state.me, state.status));
   await Promise.all([loadLibrary(), loadDownloads(), loadSessions(), loadProgress(), loadWatchlist(), loadTravel()]);
   waiting?.remove();
   keep.sendPlaces(); // the library may have come after the list of copies
   playQueue.load(); // queue: not waited for; Discover's row and the player's button follow when it arrives
   // A reload stays on the page it was on (#library, #you/watching; old addresses like #settings land on their new
   // homes); a fresh visit opens the chosen start view.
-  const start = resolve(linkHash, state.me, state.status) || startRoute(prefs().startView, state.me, state.status);
+  const start = resolve(linkHash, state.me, state.status) || under() || startRoute(prefs().startView, state.me, state.status);
   state.route = null;
   if (start !== 'discover') await setView(start);
   else { state.route = 'discover'; rememberView('discover'); $('.tab[data-view="discover"]').setAttribute('aria-current', 'page'); renderDiscover(); }
