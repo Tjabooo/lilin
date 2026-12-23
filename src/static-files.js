@@ -12,6 +12,9 @@ const brotli = promisify(zlib.brotliCompress);
 const gzip = promisify(zlib.gzip);
 
 const COMPRESSIBLE = /^(text\/|application\/(javascript|json|manifest\+json|wasm|xml)|image\/svg\+xml)/;
+// A versioned address (?v=<hash>) never changes what it means, so the browser and Cloudflare may both keep it. Told never
+// to keep it (no-store), Cloudflare now and then left one of these files hanging, and Lilin stayed blank (2026-12-23).
+const FOREVER = { 'Cache-Control': 'public, max-age=31536000, immutable', 'CDN-Cache-Control': 'public, max-age=31536000' };
 const MIN_SIZE = 1024;          // smaller files gain nothing worth a Vary
 const MAX_FILE = 8 << 20;       // bigger files are sent as they are, uncached and uncompressed
 const MAX_TOTAL = 96 << 20;     // all cached copies together
@@ -112,7 +115,7 @@ export function createStaticFiles({ maxTotal = MAX_TOTAL, maxFile = MAX_FILE, br
     }
     const compressible = !entry.loose && COMPRESSIBLE.test(contentType) && entry.raw.length >= MIN_SIZE;
     const base = { 'Content-Type': contentType, ...headers };
-    if (immutableIf && entry.hash.startsWith(immutableIf) && immutableIf.length >= 8) base['Cache-Control'] = 'private, max-age=31536000, immutable';
+    if (immutableIf && entry.hash.startsWith(immutableIf) && immutableIf.length >= 8) Object.assign(base, FOREVER);
     if (compressible) base.Vary = base.Vary ? `${base.Vary}, Accept-Encoding` : 'Accept-Encoding';
     if (matches(req.headers['if-none-match'], entry.hash)) {
       res.writeHead(304, { ...base, ETag: `"${entry.hash}"` });
