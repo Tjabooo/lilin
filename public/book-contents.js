@@ -197,3 +197,20 @@ export function lastSection(book) {
   const words = book?.chapters?.[at]?.words;
   return at > 0 && at <= last && words > 2500 && words < 3300 ? at - 1 : last;
 }
+
+// Where a book you haven't opened before begins: its foreword, prologue, first part or first chapter, past the cover,
+// title page, copyright, licence and contents (all still a page turn back). { chapter, frag }; the very start when the
+// contents don't say, or when that would jump over a real piece of the book.
+export function firstSection(book) {
+  const start = { chapter: 0, frag: null };
+  const items = contentsItems(book || {});
+  const kinds = contentsKinds(items, book?.title, { bodyStart: book?.bodyStart ?? null });
+  const i = kinds.findIndex((k) => k.kind === 'ch' || k.kind === 'named' || k.kind === 'part');
+  const at = items[i]?.chapter;
+  if (i < 0 || !Number.isInteger(at) || at < 0 || at >= book.chapters.length) return start;
+  const words = (list) => list.reduce((t, c) => t + (c.words || 0), 0);
+  if (words(book.chapters.slice(0, at)) > Math.min(6000, words(book.chapters) * 0.1)) return start;
+  // Only a file that holds front matter as well needs the exact spot in it.
+  const shared = items.slice(0, i).some((c) => c.chapter === at);
+  return { chapter: at, frag: shared ? items[i].frag || null : null };
+}

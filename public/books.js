@@ -93,7 +93,7 @@ export const READ_LANGS = [['eng', 'English'], ['swe', 'Svenska'], ['spa', 'Espa
   ['ukr', 'Українська'], ['tur', 'Türkçe'], ['ara', 'العربية'], ['jpn', '日本語'], ['chi', '中文'], ['kor', '한국어']];
 const SORT_KEY = 'lilin:books:sort';
 
-export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null }) {
+export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOverlay, closeTopOverlay, openProfile = null, me = () => null, searchEverything = null }) {
   let active = false;
   let lib = null;            // /api/books/library
   let libErr = null;
@@ -111,6 +111,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   // Discover: Open Library's catalogue (src/book-catalogue.js). Nothing is searched until someone types.
   const cat = { home: null, err: null, busy: false, at: 0, since: 0 };
   let query = '', results = null, searching = false, searchErr = null, searchTimer = null, searchSince = 0;
+  let topSearch = null;      // searched from the app's own box: { back: the tab to return to when that's emptied }
   let typed = '';            // the search box as typed (query is what was last searched for): a redraw keeps every letter
   let searchNo = 0;          // counts searches: an answer to an older one (another word, another language) is dropped
   let list = null;           // a genre's See all: { genre, title, sort, items, page, more, busy, error }
@@ -318,6 +319,7 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
   function setTab(id) {
     if (tab === id) return;
     tab = id;
+    if (topSearch) topSearch.back = id;
     try { localStorage.setItem(TAB_KEY, id); } catch { /* private mode */ }
     if (id === 'discover') loadHome();
     render();
@@ -736,7 +738,9 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
       h('select', { 'aria-label': T('Reading language'), onchange: (e) => setReadLang(e.target.value) },
         h('option', { value: 'any', selected: readLang === 'any' }, T('Any language')),
         ...READ_LANGS.map(([c, name]) => h('option', { value: c, selected: readLang === c }, name))));
-    const kids = [h('div', { class: 'bk-disc-bar' }, form, langPick)];
+    // Searched from the box at the top of the app: one box is enough, and the way on to films and shows sits here.
+    const all = topSearch && query && searchEverything && h('button', { type: 'button', class: 'chip bk-search-all', onclick: () => searchEverything(query) }, T('Search all of Lilin'));
+    const kids = [h('div', { class: 'bk-disc-bar' }, all || form, langPick)];
     if (query) kids.push(...searchBody());
     else if (list) kids.push(...listBody());
     else kids.push(...homeBody());
@@ -1563,10 +1567,20 @@ export function createBooks({ h, emptyPage, api, jsonPost, toast, root, pushOver
     savedList, savedCount, onSaved: (fn) => shelf.onChange(fn),
     // Activity's book links: the book sheet for a library id (anyone's copy), over whatever page is showing.
     async openBookById(id) { openBook(await api(`/api/books/${Number(id)}`)); },
-    // Lilin's search box ("Look for it in Books"): the catalogue, searched for what was typed there.
+    // The app's search box while this tab shows: the catalogue, whichever half was open. '' goes back to that half.
     search(q) {
+      q = String(q || '').trim();
+      if (!q) {
+        if (!topSearch) return;
+        const { back } = topSearch;
+        topSearch = null; typed = ''; tab = back;
+        runSearch('');
+        return;
+      }
+      if (q.length < 2) return;
+      topSearch ||= { back: tab };
       typed = q;
-      setTab('discover');
+      if (tab !== 'discover') { tab = 'discover'; loadHome(); if (q === query) render(); }
       runSearch(q);
     },
     setActive(on) {

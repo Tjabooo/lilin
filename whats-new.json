@@ -7,7 +7,7 @@
       {
         "kind": "improved",
         "title": "Search leads to books and comics too",
-        "text": "Whatever tab you search from, one tap takes what you typed on to Books or Comics."
+        "text": "Whatever tab you search from, one tap takes what you typed on to Books or Comics. In the Books tab, the search at the top now looks for books right away."
       },
       {
         "kind": "improved",
@@ -22,7 +22,7 @@
       {
         "kind": "fix",
         "title": "Smaller fixes for getting around",
-        "text": "Back closes search and returns from See all, moods and genres instead of leaving Lilin. A comic closed while it was loading stays closed, a book’s brightness slider goes the right way, a book being fetched says when it’s ready, and a book’s own contents page shows every chapter."
+        "text": "Back closes search and returns from See all, moods and genres instead of leaving Lilin. A comic closed while it was loading stays closed, a book’s brightness slider goes the right way, a book being fetched says when it’s ready, and a book’s own contents page shows every chapter. In a scrolling comic, → and ← move a screen instead of a whole chapter, and the Home Screen tip waits until your first video is over."
       }
     ]
   },
@@ -83,7 +83,7 @@
     {
       "kind": "fix",
       "title": "Smaller fixes in Books",
-      "text": "Back closes the contents, search or text settings first, and the book after that. Some books no longer show their title in another language when you read in English, and the genre pages list each book once. If a search finds nothing in your reading language, you can search in all of them."
+      "text": "A new book opens where it really begins, past the cover, licence and contents. Back closes the contents, search or text settings first, and the book after that. Some books no longer show their title in another language when you read in English, and the genre pages list each book once. If a search finds nothing in your reading language, you can search in all of them."
     }
   ]
 },

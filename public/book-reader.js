@@ -17,7 +17,7 @@
 //   (Space, arrows, PageUp/PageDown, T contents, A text, L listen, / search, B bookmark, Esc).
 // Time spent reading (and listening) goes to /api/reading/time (streaks and the year in books on the Books tab).
 import { T, locale } from './i18n.js';
-import { chapterPositions, contentsItems, contentsKinds, lastSection } from './book-contents.js';
+import { chapterPositions, contentsItems, contentsKinds, firstSection, lastSection } from './book-contents.js';
 import { parseDecls, safeStyle, typeset } from './book-style.js';
 import { foldText } from './book-text.js';
 import { offline } from './books-offline.js';
@@ -2017,7 +2017,10 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
     } else if (p && (!p.done || readingAgain(p))) {
       await go(p.chapter, { pos: p.pos, offset: Number.isInteger(p.offset) ? p.offset : null });
       if (Date.now() - (p.at || 0) > 2 * DAY && (p.pos > 0.02 || p.chapter > 0)) requestAnimationFrame(() => requestAnimationFrame(() => showRecap(p.at)));
-    } else await go(0);
+    } else {
+      const first = firstSection(d); // past the cover, the licence and the contents
+      await go(first.chapter, { frag: first.frag });
+    }
     if (!closed) showTip();
     loadMarks();
     loadBookmarks();
