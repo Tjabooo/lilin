@@ -21,6 +21,7 @@ import { chapterPositions, contentsItems, contentsKinds, lastSection } from './b
 import { parseDecls, safeStyle, typeset } from './book-style.js';
 import { foldText } from './book-text.js';
 import { offline } from './books-offline.js';
+import { scrollMode } from './motion.js';
 
 const SVG = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -1745,7 +1746,7 @@ export function createReader(el, book, at, { h, api: request, jsonPost, toast, c
       if (spread < from || spread > to) { spread = from; place(); save(); }
     } else {
       const rr = r.getBoundingClientRect(), b = body.getBoundingClientRect();
-      if (rr.bottom > b.bottom - 90 || rr.top < b.top + topLine()) body.scrollTo({ top: body.scrollTop + rr.top - b.top - body.clientHeight * 0.3, behavior: 'smooth' });
+      if (rr.bottom > b.bottom - 90 || rr.top < b.top + topLine()) body.scrollTo({ top: body.scrollTop + rr.top - b.top - body.clientHeight * 0.3, behavior: scrollMode() });
     }
   }
   function ttsPause(p) {
