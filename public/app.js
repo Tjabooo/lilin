@@ -11704,6 +11704,10 @@ function forYouCards() {
   return cards.length ? h('section', { class: 'set-group' },
     h('h3', { class: 'set-head' }, T('Waiting for you')), h('ul', { class: 'set-stack friend-list foryou-list' }, cards)) : null;
 }
+// How much room they take, noted once the browser has laid them out (asking for it while drawing costs a layout).
+const forYouSize = new ResizeObserver(([{ target: box }]) => {
+  if (box.firstChild && !box.style.minHeight && box.offsetHeight) held.set({ 'you/waiting': box.offsetHeight });
+});
 function renderForYou() {
   const box = $('#you-foryou');
   const cards = forYouCards();
@@ -11712,7 +11716,7 @@ function renderForYou() {
   const room = youView.loading ? held.get('you/waiting') : 0;
   box.style.minHeight = room > 0 ? `${room}px` : '';
   box.hidden = !cards && !(room > 0);
-  if (!youView.loading && (!cards || box.parentElement.getClientRects().length)) held.set({ 'you/waiting': cards ? box.offsetHeight : 0 });
+  if (!cards) { if (!youView.loading) held.set({ 'you/waiting': 0 }); } else forYouSize.observe(box);
 }
 function setYouDot(n) {
   for (const dot of document.querySelectorAll('.tab[data-view="you"] .tab-dot, #me-btn .tab-dot')) { dot.hidden = !n; dot.textContent = n > 9 ? '9+' : n ? String(n) : ''; }

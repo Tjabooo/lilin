@@ -31,6 +31,13 @@ export function summaryText({ average, ratings = 0, count = 0 }) {
 
 // A clamped review gets a "Read more" link, shown only when the text really is cut off (checked again
 // whenever its size changes, e.g. when a spoiler is revealed or the window is resized).
+const cuts = new WeakMap(); // review text -> its button
+let cutWatch = null;
+// One observer for them all: every text is measured before any button changes, so a page of reviews costs one layout.
+function checkCuts(entries) {
+  const found = entries.map((e) => { const c = cuts.get(e.target); return [c?.btn, c?.short() ?? null]; });
+  for (const [btn, hide] of found) if (btn && hide !== null && btn.hidden !== hide) btn.hidden = hide;
+}
 export function readMore(h, textEl, cls = 'clamp') {
   const btn = h('button', { type: 'button', class: 'review-link review-more', hidden: true, 'aria-expanded': 'false' }, T('Read more'));
   btn.onclick = () => {
@@ -38,9 +45,9 @@ export function readMore(h, textEl, cls = 'clamp') {
     btn.textContent = open ? T('Show less') : T('Read more');
     btn.setAttribute('aria-expanded', String(open));
   };
-  const check = () => { if (textEl.classList.contains(cls)) btn.hidden = textEl.hidden || textEl.scrollHeight <= textEl.clientHeight + 1; };
-  if (typeof ResizeObserver === 'function') new ResizeObserver(check).observe(textEl);
-  else requestAnimationFrame(check);
+  const short = () => (textEl.classList.contains(cls) ? textEl.hidden || textEl.scrollHeight <= textEl.clientHeight + 1 : null);
+  if (typeof ResizeObserver === 'function') { cuts.set(textEl, { btn, short }); (cutWatch ??= new ResizeObserver(checkCuts)).observe(textEl); }
+  else requestAnimationFrame(() => { btn.hidden = short() ?? btn.hidden; });
   return btn;
 }
 

@@ -190,13 +190,13 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
     const look = d.look || {};
     const paint = paintOf(look, look.accent || tintOf(d.person.name));
     const page = ctx.page;
+    const scrollTop = page.scrollTop; // before anything changes: asked for later it costs a layout
     page.className = ['pf', 'open', ctx.nested && 'pf-nested', `pf-font-${look.font || 'display'}`, `pf-posters-${look.posters || 'soft'}`,
       `pf-bg-${paint ? 'color' : look.background === 'color' ? 'glow' : look.background || 'glow'}`, `pf-align-${look.align || 'center'}`, paint && 'pf-painted', paint?.page2 && 'pf-paint-grad',
       `pf-frame-${frameOf(look)}`, paint && (paint.light ? 'pf-ink-light' : 'pf-ink-dark'),
       d.locked && 'pf-locked', ctx.scrolled && 'scrolled'].filter(Boolean).join(' ');
     paintVars(page, look, paint, d.person.name);
     page.setAttribute('aria-label', T('{0}’s profile', d.person.name));
-    const scrollTop = page.scrollTop;
     const banner = bannerOf(d);
     page.replaceChildren(...[ // filter: replaceChildren writes null/false out as text
       patternLayer(look),
@@ -208,7 +208,7 @@ export function createProfiles({ h, api, jsonPost, toast, icon, people, me, open
       !d.locked && d.pinned && pinnedBox(ctx, d),
       ...(d.locked ? [lockedNote(ctx, d)] : sections(ctx, d)),
       !d.locked && d.person.since && h('p', { class: 'pf-since' }, T('On Lilin since {0}', new Date(d.person.since).toLocaleDateString(locale(), { month: 'long', year: 'numeric' })))].filter(Boolean));
-    page.scrollTop = scrollTop;
+    if (scrollTop) page.scrollTop = scrollTop;
   }
 
   function bannerOf(d) {
