@@ -474,15 +474,7 @@ body:not(.searching) .search-cancel { display: none; }
 .filter-field input { width: 100%; height: 38px; padding: 0 12px 0 36px; font-size: 16px; color: var(--text); background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: var(--r-pill, 999px); -webkit-appearance: none; appearance: none; }
 .filter-field input:focus { outline: none; border-color: var(--bulb); }
 
-/* Phones have no room for the words, so there the button is a sparkle (a bare ring said nothing), lit while there's news. */
-.news-star { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 599px) {
-  .news-btn .news-label { display: none !important; }
-  .news-btn { padding: 0 11px; }
-  .news-btn .news-bulb { display: none; }
-  .news-star { display: block; }
-  .news-btn.has-new .news-star { color: var(--bulb); fill: color-mix(in srgb, var(--bulb) 35%, transparent); }
-}
+@media (max-width: 599px) { .news-btn .news-label { display: none !important; } .news-btn { padding: 0 11px; } }
 
 /* ---------- sections: tab bar on phones and tablets, links in the header on wide screens ---------- */
 .tabs {
