@@ -171,7 +171,7 @@
 :root[data-skin="classic"] .row-menu { border: 0; box-shadow: 0 0 0 1px var(--hairline), var(--e2); }
 
 /* ---------- You and settings: rounded cards without rules ---------- */
-:root[data-skin="classic"] .set-stack { border-color: transparent; }
+:root[data-skin="classic"] :is(.set-stack, .notice, .empty-page) { border-color: transparent; }
 :root[data-skin="classic"] .lrow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--bulb); }
 
 /* ---------- toasts ---------- */

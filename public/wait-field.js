@@ -251,9 +251,9 @@ export function createField({ h, onPick = () => {} }) {
     pulse(e.clientX - r.left, e.clientY - r.top, true);
   });
 
-  // The waits changed (null: not loaded yet).
-  function set(waits) {
-    if (!waits) { status.textContent = T('Loading…'); return; }
+  // The waits changed (null: not loaded yet, or it couldn't be).
+  function set(waits, failed = false) {
+    if (!waits) { status.textContent = failed ? T('No signal') : T('Loading…'); return; }
     const list = onField(waits), now = Date.now();
     const open = waits.filter((w) => w.state === 'waiting' || w.state === 'coming').length, here = waits.some((w) => w.state === 'here');
     if (list.some((w) => w.state === 'here' && before.get(w.id) !== 'here')) shatter();

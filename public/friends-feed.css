@@ -1,7 +1,7 @@
 /* The Friends tab (public/friends-feed.js): right now, this week, friends' picks and the feed. */
 #friends-body { padding: var(--s4) 0 var(--s8); max-width: 1180px; margin: 0 auto; }
 .ff-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: var(--s4); }
-.ff-title-main { margin: 0; font-family: var(--display); font-size: var(--t-h1, 28px); line-height: 1.1; }
+.ff-top .ff-title-main { margin: 0; } /* the design's own page title (.view-heading) */
 .ff-sub { margin: 4px 0 0; font-size: 14px; color: var(--text-2); }
 .ff-find { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .ff-find svg { width: 16px; height: 16px; }
@@ -200,20 +200,13 @@
 /* ---- empty, welcome, loading ---- */
 .ff-empty { padding: 28px 20px; text-align: center; color: var(--text-2); }
 .ff-empty p { margin: 0 0 10px; }
-.ff-welcome { display: grid; justify-items: center; gap: 10px; max-width: 520px; margin: var(--s6, 32px) auto 0; padding: 32px 24px; text-align: center; }
 .ff-waiting { max-width: 520px; margin: var(--s6, 32px) auto 0; }
-.ff-welcome h3 { margin: 0; font-family: var(--display); font-size: 22px; }
-.ff-welcome p { margin: 0; color: var(--text-2); line-height: 1.5; }
-.ff-welcome-art { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: #ff4d6d; background: color-mix(in srgb, #ff4d6d 14%, transparent); }
-.ff-welcome-art svg { width: 30px; height: 30px; fill: currentColor; }
-.ff-cta { margin-top: 6px; color: var(--on-bulb); background: var(--bulb); border-color: var(--bulb); }
 .ff-loading { display: grid; gap: 14px; }
 .ff-skel { height: 76px; border-radius: 12px; background: linear-gradient(90deg, var(--surface-1), var(--surface-2), var(--surface-1)); background-size: 200% 100%; animation: ff-shimmer 1.3s linear infinite; }
 @keyframes ff-shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .ff-skel, .ff-heart.is-pop svg { animation: none; } }
 
 @media (max-width: 899px) {
-  .ff-title-main { font-size: 24px; }
   .ff-room-card { grid-template: "art state state" "art title title" "art who join" / 52px minmax(0, 1fr) auto;
     gap: 4px 9px; padding: 9px; }
   .ff-room-card .ff-now-pic { aspect-ratio: 1; }

@@ -254,7 +254,7 @@ export function createWaits({ h, icon, api, jsonPost, toast, me, canWait, openTi
     const root = h('div', { class: 'wt-page' }, field.root, body);
     const draw = () => {
       const mine = view.mine;
-      field.set(mine);
+      field.set(mine, Boolean(view.error));
       if (mine == null) {
         body.replaceChildren(view.error && notice ? notice(T('Couldn’t load this'), view.error, () => { view.error = null; draw(); load(true).then(draw); }) : h('p', { class: 'set-hint' }, T('Loading…')));
         return;

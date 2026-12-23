@@ -86,7 +86,7 @@
 @media (min-width: 1600px) { :root[data-skin="compact"] :focus-visible { outline-width: 2px; outline-offset: 2px; } }
 /* condensed headings: the display face at 85 % width, so long titles fit and rows stay short */
 :root[data-skin="compact"] :is(.view-heading, .view-head h2, .shelf-head h3, .discover-head h3, .sheet-content h2, .sheet-content h3, .page-section > h3,
-  .bb-title, .set-head, .you-page-title, .notice h3, .sr-head, .lib-subhead, .rn-head, .you-id-name, .player-title) {
+  .bb-title, .set-head, .you-page-title, :is(.notice, .empty-page) h3, .sr-head, .lib-subhead, .rn-head, .you-id-name, .player-title) {
   font-stretch: 85%;
 }
 /* no decorative motion: views, badges, menus and pictures arrive in place */
@@ -353,7 +353,7 @@
 :where(:root[data-skin="compact"]) .bulbs { --dot: linear-gradient(currentColor, currentColor) 0 50% / 100% 3px no-repeat; height: 3px; margin: 8px 0 6px; }
 :where(:root[data-skin="compact"]) .bulbs > i { filter: none; }
 :where(:root[data-skin="compact"]) .dl-stats { gap: 2px 12px; font-size: 12.5px; }
-:where(:root[data-skin="compact"]) .notice { padding: var(--s5) var(--s4); background: var(--cp-panel); border-radius: var(--r-md); }
+:where(:root[data-skin="compact"]) :is(.notice, .empty-page) { padding: var(--s5) var(--s4); background: var(--cp-panel); border-radius: var(--r-md); }
 :where(:root[data-skin="compact"]) .lilin-sign-bulbs i:nth-child(3n + 1) { box-shadow: none; }
 :where(:root[data-skin="compact"]) .lilin-sign-word { font-size: 18px; }
 :where(:root[data-skin="compact"]) .transfer-track { height: 3px; border-radius: 0; }
